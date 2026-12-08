@@ -20,13 +20,13 @@ function makeConfig(overrides: Partial<PublicConfig> = {}, texts: Partial<Public
     languages: ["es", "en"],
     theme: "light",
     style: { accent: "#0a7d4f", radius: "lg", position: "right" },
-    brand: { name: "Acme" },
+    brand: { name: "Acme Lighting" },
     texts: {
-      launcherLabel: "Abrir el chat de Acme",
-      title: "Asistente de Acme",
+      launcherLabel: "Abrir el chat de Acme Lighting",
+      title: "Asistente de Acme Lighting",
       subtitle: "acme.example",
-      aiNotice: "Hablas con un asistente de IA de Acme.",
-      privacyFirstLayer: "Acme trata tus mensajes para responderte.",
+      aiNotice: "Hablas con un asistente de IA de Acme Lighting.",
+      privacyFirstLayer: "Acme Lighting trata tus mensajes para responderte.",
       privacyUrl: "https://acme.example/privacidad",
       legalUrl: "https://acme.example/aviso-legal",
       welcome: "Hola, ¿en qué te ayudo?",
@@ -152,7 +152,7 @@ describe("loading on the host page", () => {
     expect(calls.map((call) => `${call.method} ${call.url.href}`)).toEqual([
       "GET https://bc.example/api/widget/config?a=app_1&lang=es",
     ]);
-    expect(launcher()?.getAttribute("aria-label")).toBe("Abrir el chat de Acme");
+    expect(launcher()?.getAttribute("aria-label")).toBe("Abrir el chat de Acme Lighting");
     expect(launcher()?.getAttribute("aria-expanded")).toBe("false");
     expect(sessionStorage.length).toBe(0);
     expect(localStorage.length).toBe(0);
@@ -223,10 +223,10 @@ describe("opening the chat", () => {
     const panel = dialog();
     const description = shadow().getElementById(panel?.getAttribute("aria-describedby") ?? "");
     expect(shadow().getElementById(panel?.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(
-      "Asistente de Acme",
+      "Asistente de Acme Lighting",
     );
-    expect(description?.textContent).toBe("IA Hablas con un asistente de IA de Acme.");
-    expect(text()).toContain("Acme trata tus mensajes para responderte.");
+    expect(description?.textContent).toBe("IA Hablas con un asistente de IA de Acme Lighting.");
+    expect(text()).toContain("Acme Lighting trata tus mensajes para responderte.");
     const links = [...shadow().querySelectorAll("a")].map((link) => link.getAttribute("href"));
     expect(links).toEqual(["https://acme.example/privacidad", "https://acme.example/aviso-legal"]);
   });
