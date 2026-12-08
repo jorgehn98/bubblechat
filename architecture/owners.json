@@ -25,6 +25,24 @@
         "streamChat"
       ]
     },
+    "clients": {
+      "kind": "core",
+      "level": 0,
+      "paths": [
+        "src/cores/clients/**"
+      ],
+      "tablePrefix": "cli_",
+      "publicSurface": "src/cores/clients/index.ts",
+      "channels": [
+        "createClient",
+        "renameClient",
+        "archiveClient",
+        "restoreClient",
+        "listClients",
+        "getClient",
+        "clientStatus"
+      ]
+    },
     "app": {
       "kind": "composition",
       "paths": [

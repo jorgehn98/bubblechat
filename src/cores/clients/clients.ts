@@ -1,0 +1,149 @@
+import { and, count, desc, eq, ilike, sql } from "drizzle-orm";
+import { z } from "zod";
+
+import { record } from "@/platform/audit";
+import { containsPattern, getDb, isUniqueViolation, type Executor } from "@/platform/db";
+import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
+
+import { cliClients } from "./schema";
+
+export type ClientStatus = "active" | "archived";
+
+export interface Client {
+  id: string;
+  name: string;
+  status: ClientStatus;
+  createdAt: Date;
+  archivedAt: Date | null;
+}
+
+const NAME_KEY = "cli_clients_name_key";
+
+const nameSchema = z.string().trim().min(1, "required").max(120, "too_long");
+const clientInputSchema = z.strictObject({ name: nameSchema });
+
+const listSchema = z.strictObject({
+  search: z.string().trim().max(120, "too_long").optional(),
+  status: z.enum(["active", "archived", "all"]).default("all"),
+  cursor: z.string().max(512).optional(),
+  limit: pageLimitSchema,
+});
+
+export type ListClientsInput = z.input<typeof listSchema>;
+
+const columns = {
+  id: cliClients.id,
+  name: cliClients.name,
+  status: cliClients.status,
+  createdAt: cliClients.createdAt,
+  archivedAt: cliClients.archivedAt,
+};
+
+const subject = (id: string) => ({ type: "client", id, clientId: id });
+
+/** Runs a command on one client, locked; a malformed or unknown id is NotFoundError. */
+async function withClient<T>(id: string, run: (tx: Executor, client: Client) => Promise<T>): Promise<T> {
+  if (!isUuid(id)) throw new NotFoundError();
+  return getDb().transaction(async (tx) => {
+    const [client] = await tx.select(columns).from(cliClients).where(eq(cliClients.id, id)).for("update");
+    if (!client) throw new NotFoundError();
+    return run(tx, client);
+  });
+}
+
+async function nameTaken<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (isUniqueViolation(error, NAME_KEY)) throw new ConflictError("name_taken");
+    throw error;
+  }
+}
+
+export async function createClient(scope: Scope, input: { name: string }): Promise<{ id: string }> {
+  assertAdmin(scope);
+  const { name } = parseInput(clientInputSchema, input);
+  return nameTaken(() =>
+    getDb().transaction(async (tx) => {
+      const [created] = await tx.insert(cliClients).values({ name }).returning({ id: cliClients.id });
+      if (!created) throw new Error("insert returned no row");
+      await record(actorOf(scope), subject(created.id), { action: "client.create", fields: ["name"] }, tx);
+      return { id: created.id };
+    }),
+  );
+}
+
+/** Names are unique without regard to case: a duplicate is ConflictError("name_taken"). */
+export async function renameClient(scope: Scope, id: string, input: { name: string }): Promise<void> {
+  assertAdmin(scope);
+  const { name } = parseInput(clientInputSchema, input);
+  await nameTaken(() =>
+    withClient(id, async (tx, client) => {
+      if (client.name === name) return;
+      await tx.update(cliClients).set({ name, updatedAt: sql`now()` }).where(eq(cliClients.id, id));
+      await record(actorOf(scope), subject(id), { action: "client.rename", fields: ["name"] }, tx);
+    }),
+  );
+}
+
+/**
+ * Archives a client: from the next request on, access denies its users. The
+ * composition calls access.revokeClientSessions right after this command.
+ * Archiving an archived client changes nothing and records nothing.
+ */
+export async function archiveClient(scope: Scope, id: string): Promise<void> {
+  assertAdmin(scope);
+  await setStatus(scope, id, "archived");
+}
+
+export async function restoreClient(scope: Scope, id: string): Promise<void> {
+  assertAdmin(scope);
+  await setStatus(scope, id, "active");
+}
+
+async function setStatus(scope: Scope, id: string, status: ClientStatus): Promise<void> {
+  await withClient(id, async (tx, client) => {
+    if (client.status === status) return;
+    await tx
+      .update(cliClients)
+      .set({ status, archivedAt: status === "archived" ? sql`now()` : null, updatedAt: sql`now()` })
+      .where(eq(cliClients.id, id));
+    await record(actorOf(scope), subject(id), { action: status === "archived" ? "client.archive" : "client.restore", fields: ["status"] }, tx);
+  });
+}
+
+/** All clients, newest first, for the admin. */
+export async function listClients(scope: Scope, input: ListClientsInput): Promise<Page<Client>> {
+  assertAdmin(scope);
+  const { search, status, cursor, limit } = parseInput(listSchema, input);
+  const filter = and(
+    status === "all" ? undefined : eq(cliClients.status, status),
+    search ? ilike(cliClients.name, containsPattern(search)) : undefined,
+  );
+  const db = getDb();
+  const [rows, [totalRow]] = await Promise.all([
+    db
+      .select({ ...columns, cursorAt: cursorAt(cliClients.createdAt) })
+      .from(cliClients)
+      .where(and(filter, afterCursor(cliClients.createdAt, cliClients.id, cursor)))
+      .orderBy(desc(cliClients.createdAt), desc(cliClients.id))
+      .limit(limit + 1),
+    db.select({ total: count() }).from(cliClients).where(filter),
+  ]);
+  return toPage(rows, limit, totalRow?.total ?? 0, ({ cursorAt: _cursor, ...client }) => client);
+}
+
+/** One client: the admin sees any, a client user only its own; anything else is null, like a missing id. */
+export async function getClient(scope: Scope, id: string): Promise<Client | null> {
+  if (!isUuid(id) || (scope.kind === "client" && scope.clientId !== id)) return null;
+  const [client] = await getDb().select(columns).from(cliClients).where(eq(cliClients.id, id));
+  return client ?? null;
+}
+
+/** The status of a client for other cores (access, publication), or null if it does not exist. */
+export async function clientStatus(clientId: string): Promise<ClientStatus | null> {
+  if (!isUuid(clientId)) return null;
+  const [client] = await getDb().select({ status: cliClients.status }).from(cliClients).where(eq(cliClients.id, clientId));
+  return client?.status ?? null;
+}
