@@ -50,6 +50,7 @@
   --bc-tracking-display: -0.02em;
   --bc-tracking-title: -0.035em;
   --bc-tracking-logo: -0.01em;   /* same as the jorgex.pro logotype */
+  --bc-tracking-snug: -0.01em;   /* the finding's sentence */
 
   /* Spacing (multiples of 4). A single gutter, horizontal and vertical. */
   --bc-space-1: 4px;
@@ -59,6 +60,10 @@
   --bc-space-5: 24px;
   --bc-space-6: 32px;
   --bc-space-7: 48px;
+  /* Half steps system.html uses for tight gaps (not new rhythm). */
+  --bc-space-0-5: 2px;   /* between stacked lines: nav rows, KPI label and value */
+  --bc-space-1-5: 6px;   /* label to control, icon to text in tags and notes */
+  --bc-space-2-5: 10px;  /* icon to label in rows, mark to wordmark, row padding */
   --bc-gutter: var(--bc-space-5);
   --bc-gutter-phone: var(--bc-space-4);
 
@@ -66,6 +71,8 @@
   --bc-sidebar-w: 232px;
   --bc-side-col: 380px;
   --bc-row-h: 36px;          /* single-line row and navigation row */
+  --bc-row-h-2: 60px;        /* two-line table row */
+  --bc-row-h-total: 48px;    /* table total row */
   --bc-control-h: 38px;      /* form fields and buttons */
   --bc-control-h-sm: 30px;   /* filters and compact buttons */
   --bc-touch: 44px;          /* minimum touch target */
@@ -79,8 +86,23 @@
   --bc-launcher: 56px;
   --bc-widget-w: 376px;
   --bc-widget-h: 640px;
+  --bc-sidebar-w-rail: 68px; /* sidebar folded to icons on tablets (641–1024 px) */
+  --bc-icon-btn: 32px;       /* icon-only button on desktop; --bc-touch on phones */
+  --bc-avatar: 30px;         /* the person's initial in the sidebar */
+  --bc-pill-h: 22px;         /* status pill */
+  --bc-count-h: 20px;        /* navigation counter */
+  --bc-count-h-sm: 16px;     /* counter on the phone tab bar */
+  --bc-finding-icon: 36px;   /* tone square of a finding */
+  --bc-spinner: 14px;        /* «Guardando…» spinner */
+  --bc-spinner-stroke: 2px;
+  --bc-dialog-w: 440px;      /* confirmation dialog */
+  --bc-toast-w: 360px;
+  --bc-menu-w: 240px;        /* user menu panel */
+  --bc-switch-w: 36px;       /* switch track */
+  --bc-switch-h: 20px;
 
   /* JorgeX radii: 8 controls, 12 small surfaces, 16 panels, pill */
+  --bc-radius-xs: 4px;   /* skeleton bars */
   --bc-radius-sm: 8px;
   --bc-radius-md: 12px;
   --bc-radius-lg: 16px;
@@ -99,6 +121,7 @@
   --bc-dur-micro: 150ms;
   --bc-dur-ui: 250ms;
   --bc-move-ui: 8px;          /* maximum offset when opening the widget or a menu */
+  --bc-dur-spin: 900ms;       /* one turn of the spinner, the only loop; stops with reduced motion */
 
   /* Layers */
   --bc-z-sticky: 10;
@@ -151,6 +174,7 @@
   --bc-swatch-ring: rgb(16 17 19 / 0.22);
   --bc-shadow-float: 0 18px 42px rgb(16 17 19 / 0.16);
   --bc-skeleton: #e6e8eb;
+  --bc-scrim: rgb(16 17 19 / 0.4);   /* behind a modal dialog */
 
   /* Light derivation: the accent as text stays at or below L 0.50 */
   --bc-k-floor: 0;
@@ -176,6 +200,7 @@
   --bc-swatch-ring: rgb(243 244 246 / 0.34);
   --bc-shadow-float: 0 18px 42px rgb(0 0 0 / 0.45);
   --bc-skeleton: #2a2c33;
+  --bc-scrim: rgb(0 0 0 / 0.6);
 
   /* Dark derivation: the fill rises to at least L 0.70 to read
      on charcoal; accent text never drops below L 0.78 */
@@ -191,7 +216,8 @@
    is recalculated right there.
    --------------------------------------------------------------------- */
 :root,
-[data-theme] {
+[data-theme],
+[data-bc-accent] {
   /* Fill: the accent, outside the dead band and with the theme's floor */
   --bc-accent-fill: oklch(from var(--bc-accent)
     max(var(--bc-k-floor),
@@ -220,6 +246,35 @@
 
   --bc-logo-ink: var(--bc-text-1);
   --bc-logo-accent: var(--bc-accent-text);
+}
+
+/* Browsers without relative colour syntax (before Chrome/Edge 119,
+   Safari 16.4, Firefox 128) cannot compute the derivatives above and would
+   lose the primary button. They fall back to the DEFAULT accent (#0891b2),
+   whatever the instance chose. The values are deriveAccent("#0891b2", …)
+   from src/ui/brand/contrast.ts with this file's light and dark constants;
+   contrast.test.ts fails if they drift, so recompute them when the default
+   accent or a --bc-k-* constant changes. The widget's --w-* are not covered. */
+@supports not (color: oklch(from red l c h)) {
+  :root,
+  [data-theme="light"],
+  [data-bc-accent] {
+    --bc-accent-fill: #1394b6;
+    --bc-accent-ink: #121212;
+    --bc-accent-hover: #449db8;
+    --bc-accent-text: #007090;
+    --bc-accent-tint: #e7f2f6;
+  }
+
+  [data-theme="dark"],
+  [data-theme="dark"][data-bc-accent],
+  [data-theme="dark"] [data-bc-accent] {
+    --bc-accent-fill: #3baecf;
+    --bc-accent-ink: #121212;
+    --bc-accent-hover: #5ab2ce;
+    --bc-accent-text: #59c7ea;
+    --bc-accent-tint: #1f282f;
+  }
 }
 
 /* ---------------------------------------------------------------------

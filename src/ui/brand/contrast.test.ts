@@ -1,0 +1,139 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import { DANGER_REFERENCE } from "./accent";
+import { ACCENT_FORMULA, contrastRatio, deriveAccent, mixHex, oklchToHex } from "./contrast";
+import type { AccentConstants, AccentTheme } from "./contrast";
+
+// The guarantees of DESIGN.md §4 and §11, checked against the real tokens.css:
+// any change to a token or to a formula that breaks 4.5:1 fails here.
+const css = readFileSync(fileURLToPath(new URL("../../styles/tokens.css", import.meta.url)), "utf8");
+
+/** Declarations of the first rule whose selector starts at `selector`. */
+function rule(selector: string): Record<string, string> {
+  const start = css.indexOf(selector);
+  if (start < 0) throw new Error(`Selector not found in tokens.css: ${selector}`);
+  const body = css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start));
+  return Object.fromEntries([...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
+}
+
+const num = (vars: Record<string, string>, name: string) => {
+  const value = Number(vars[name]);
+  if (!Number.isFinite(value)) throw new Error(`${name} is not a number in tokens.css`);
+  return value;
+};
+
+const scales = rule(":root {\n  /* Families");
+const constants: AccentConstants = {
+  split: num(scales, "--bc-k-split"),
+  fillDarkMax: num(scales, "--bc-k-fill-dark-max"),
+  fillLightMin: num(scales, "--bc-k-fill-light-min"),
+  inkDarkL: num(scales, "--bc-k-ink-dark-l"),
+};
+
+const themes = {
+  light: rule(':root,\n[data-theme="light"] {'),
+  dark: rule('[data-theme="dark"] {'),
+};
+const derivatives = rule(":root,\n[data-theme],\n[data-bc-accent] {");
+
+/** Percentage of the state colour in its `-soft` mix, read from section 4. */
+function softShare(state: string): number {
+  const m = new RegExp(`color-mix\\(in oklab, var\\(--bc-${state}\\) (\\d+)%, var\\(--bc-bg\\)\\)`).exec(
+    derivatives[`--bc-${state}-soft`] ?? "",
+  );
+  if (!m) throw new Error(`--bc-${state}-soft is no longer a color-mix with --bc-bg`);
+  return Number(m[1]) / 100;
+}
+
+const ACCENTS = [
+  "#0891b2", // default
+  "#e11d48",
+  "#FFCB00",
+  "#002d44",
+  "#22d3ee",
+  "#7c3aed", // purple
+  "#16a34a", // green
+  "#ea580c", // orange
+  "#808080",
+  "#777777",
+  "#000000",
+  "#ffffff",
+];
+// A programmatic sweep: every 15° of hue, OKLCH lightness 0.15–0.95 and three chromas.
+const GRID: string[] = [];
+for (let h = 0; h < 360; h += 15)
+  for (let l = 0.15; l <= 0.951; l += 0.05) for (const c of [0.04, 0.12, 0.25]) GRID.push(oklchToHex({ l, c, h }));
+
+const MIN = 4.5;
+
+describe.each(Object.entries(themes))("tokens.css, %s theme", (_name, roles) => {
+  const color = (name: string) => {
+    const value = roles[name];
+    if (!value || !/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`${name} is not a #rrggbb colour: ${value}`);
+    return value;
+  };
+  const theme: AccentTheme = {
+    bg: color("--bc-bg"),
+    floor: num(roles, "--bc-k-floor"),
+    textMin: num(roles, "--bc-k-text-min"),
+    textMax: num(roles, "--bc-k-text-max"),
+  };
+
+  it.each(["--bc-text-1", "--bc-text-2", "--bc-text-3"])("%s reaches 4.5:1 on bg, frame and surface 2", (text) => {
+    for (const surface of ["--bc-bg", "--bc-frame", "--bc-surface-2"]) {
+      expect(contrastRatio(color(text), color(surface)), `${text} on ${surface}`).toBeGreaterThanOrEqual(MIN);
+    }
+  });
+
+  it.each(["success", "warning", "danger"])("--bc-%s reaches 4.5:1 on its -soft", (state) => {
+    const fg = color(`--bc-${state}`);
+    expect(contrastRatio(fg, mixHex(fg, theme.bg, softShare(state)))).toBeGreaterThanOrEqual(MIN);
+  });
+
+  it.each([...ACCENTS, ...GRID])("accent %s: ink on fill and hover, and accent text on the sheet", (accent) => {
+    const d = deriveAccent(accent.toLowerCase(), theme, constants);
+    expect(contrastRatio(d.ink, d.fill), `ink ${d.ink} on fill ${d.fill}`).toBeGreaterThanOrEqual(MIN);
+    expect(contrastRatio(d.ink, d.hover), `ink ${d.ink} on hover ${d.hover}`).toBeGreaterThanOrEqual(MIN);
+    expect(contrastRatio(d.text, theme.bg), `text ${d.text} on bg ${theme.bg}`).toBeGreaterThanOrEqual(MIN);
+  });
+});
+
+describe("tokens.css and contrast.ts stay in step", () => {
+  it("keeps the literals deriveAccent mirrors", () => {
+    expect(derivatives["--bc-accent-fill"]).toContain(`(c - ${ACCENT_FORMULA.greyChroma}) * 1000`);
+    expect(derivatives["--bc-accent-text"]).toContain(`${ACCENT_FORMULA.textChromaMax}) h`);
+    expect(derivatives["--bc-accent-hover"]).toBe(
+      `color-mix(in oklab, var(--bc-accent-fill) ${ACCENT_FORMULA.hoverFill * 100}%, var(--bc-accent-anti))`,
+    );
+    expect(derivatives["--bc-accent-tint"]).toBe(
+      `color-mix(in oklab, var(--bc-accent-fill) ${ACCENT_FORMULA.tintFill * 100}%, var(--bc-bg))`,
+    );
+  });
+
+  it("precomputes the no-relative-colour fallback from the default accent", () => {
+    const fallback = css.slice(css.indexOf("@supports not (color: oklch(from red l c h))"));
+    const defaultAccent = rule(":root {\n  /* Panel accent")["--bc-accent"]!;
+    for (const [name, roles, selector] of [
+      ["light", themes.light, ':root,\n  [data-theme="light"],'],
+      ["dark", themes.dark, '[data-theme="dark"],\n  [data-theme="dark"][data-bc-accent],'],
+    ] as const) {
+      const start = fallback.indexOf(selector);
+      const body = fallback.slice(fallback.indexOf("{", start) + 1, fallback.indexOf("}", start));
+      const written = Object.fromEntries([...body.matchAll(/--bc-accent-(\w+):\s*(#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
+      const theme = {
+        bg: roles["--bc-bg"]!,
+        floor: num(roles, "--bc-k-floor"),
+        textMin: num(roles, "--bc-k-text-min"),
+        textMax: num(roles, "--bc-k-text-max"),
+      };
+      expect(written, `${name} fallback`).toEqual(deriveAccent(defaultAccent, theme, constants));
+    }
+  });
+
+  it("uses the light danger colour as the danger-hue reference", () => {
+    expect(themes.light["--bc-danger"]).toBe(DANGER_REFERENCE);
+  });
+});
