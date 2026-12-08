@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { isPublicPanelPath, safeNextPath } from "./paths";
 
 describe("isPublicPanelPath", () => {
-  it("lets the login and source pages through without a session", () => {
+  it("lets the login and source pages and the language switch through without a session", () => {
     expect(isPublicPanelPath("/login")).toBe(true);
     expect(isPublicPanelPath("/source")).toBe(true);
+    expect(isPublicPanelPath("/locale")).toBe(true);
   });
 
   it.each(["/", "/clients", "/login/x", "/loginx", "/sources", "/Login"])("keeps %s behind the session", (path) => {

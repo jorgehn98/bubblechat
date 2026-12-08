@@ -1,5 +1,5 @@
-// Panel pages reachable without a session cookie.
-const publicPaths = new Set(["/login", "/source"]);
+// Panel routes reachable without a session cookie (/locale: the language switch of the login page).
+const publicPaths = new Set(["/login", "/source", "/locale"]);
 
 export function isPublicPanelPath(pathname: string): boolean {
   return publicPaths.has(pathname);

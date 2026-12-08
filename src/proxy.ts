@@ -24,7 +24,10 @@ export function proxy(request: NextRequest): NextResponse {
 
   const { pathname, search } = request.nextUrl;
   let response: NextResponse;
-  if (isPublicPanelPath(pathname) || getSessionCookie(request, { cookiePrefix: "bubblechat" })) {
+  if (process.env.NODE_ENV === "production" && (pathname === "/dev" || pathname.startsWith("/dev/"))) {
+    // The UI gallery is development-only; its pages also call notFound() on their own.
+    response = new NextResponse(null, { status: 404 });
+  } else if (isPublicPanelPath(pathname) || getSessionCookie(request, { cookiePrefix: "bubblechat" })) {
     const headers = new Headers(request.headers);
     headers.set(NONCE_HEADER, nonce);
     headers.set("Content-Security-Policy", csp);

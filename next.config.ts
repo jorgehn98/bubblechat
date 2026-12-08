@@ -15,6 +15,9 @@ const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   reactStrictMode: true,
+  // next dev would otherwise write and keep rewriting an AGENTS.md at the repository root.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   // Shown on /source.
   env: { BUBBLECHAT_VERSION: packageJson.version },
   async headers() {

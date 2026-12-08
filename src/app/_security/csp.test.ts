@@ -32,8 +32,8 @@ describe("buildPanelCsp", () => {
 
   it("requires the nonce on <style> elements and allows only style attributes inline", () => {
     expect(production.get("style-src")).toEqual(["'self'", `'nonce-${nonce}'`]);
+    expect(production.get("style-src-elem")).toEqual(["'self'", `'nonce-${nonce}'`]);
     expect(production.get("style-src-attr")).toEqual(["'unsafe-inline'"]);
-    expect(production.has("style-src-elem")).toBe(false);
   });
 
   it("blocks plugins, base rewriting and framing, and keeps everything else same-origin", () => {
@@ -43,7 +43,7 @@ describe("buildPanelCsp", () => {
     expect(production.get("frame-ancestors")).toEqual(["'none'"]);
     expect(production.get("form-action")).toEqual(["'self'"]);
     expect(production.get("connect-src")).toEqual(["'self'"]);
-    expect(production.get("img-src")).toEqual(["'self'", "data:", "blob:"]);
+    expect(production.get("img-src")).toEqual(["'self'"]);
     expect(production.get("font-src")).toEqual(["'self'"]);
   });
 
@@ -56,5 +56,6 @@ describe("buildPanelCsp", () => {
     const dev = directives(buildPanelCsp(nonce, { dev: true, https: false }));
     expect(dev.get("script-src")).toEqual(["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "'unsafe-eval'"]);
     expect(dev.get("style-src")).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(dev.get("style-src-elem")).toEqual(["'self'", "'unsafe-inline'"]);
   });
 });

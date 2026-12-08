@@ -54,6 +54,20 @@ describe("proxy", () => {
     expect(redirectTarget(proxy(request(path)))).toBeNull();
   });
 
+  it.each(["/dev", "/dev/ui", "/dev/ui/templates/login?lang=en"])("answers %s with a 404 in production, session or not", (path) => {
+    for (const response of [proxy(request(path)), proxy(request(path, session))]) {
+      expect(response.status).toBe(404);
+      expect(response.headers.get("content-security-policy")).toContain("default-src 'self'");
+    }
+  });
+
+  it("leaves the gallery to development and keeps /devices-like paths as panel paths", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    expect(redirectTarget(proxy(request("/dev/ui", session)))).toBeNull();
+    vi.stubEnv("NODE_ENV", "production");
+    expect(proxy(request("/devices")).status).toBe(307);
+  });
+
   it("lets a request with a session cookie through, including the __Secure- form used over https", () => {
     expect(redirectTarget(proxy(request("/clients", session)))).toBeNull();
     expect(redirectTarget(proxy(request("/clients", { cookie: "__Secure-bubblechat.session_token=x" })))).toBeNull();
