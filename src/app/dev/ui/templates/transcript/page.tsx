@@ -1,0 +1,46 @@
+import { TranscriptTemplate } from "@/ui/templates/transcript/TranscriptTemplate";
+
+import type { SearchParams } from "../../_context";
+import { galleryContext } from "../../_context";
+import { sample } from "../../_sample";
+import { pickState, ShellB, stateHref } from "../_shell-b";
+import { T } from "../_sample-b";
+import { copy } from "./_copy";
+import { conversation, items } from "./_sample";
+
+const STATES = ["admin", "client"] as const;
+
+/** TranscriptTemplate: ?state=admin (with model, tokens and cost) | client. */
+export default async function TranscriptGallery({ searchParams }: { searchParams: SearchParams }) {
+  const ctx = await galleryContext(searchParams, `${T}/transcript`);
+  const c = copy[ctx.lang];
+  const state = pickState(ctx, STATES);
+  const admin = state === "admin";
+  const { usage } = conversation;
+
+  return (
+    <ShellB
+      ctx={ctx}
+      role={state}
+      current="conversations"
+      states={{ label: c.states.label, current: state, items: STATES.map((key) => ({ key, label: c.states[key] })) }}
+    >
+      <TranscriptTemplate
+        title={conversation.title}
+        status="unresolved"
+        appearance={conversation.appearance}
+        language={c.language}
+        started={c.started}
+        bot={sample.bot}
+        notices={conversation.notices}
+        items={items}
+        counts={c.counts}
+        showCost={admin}
+        usage={admin ? { model: usage.model, tokens: usage.tokens[ctx.lang], cost: usage.cost[ctx.lang] } : undefined}
+        backHref={stateHref(ctx, state, `${T}/conversations`)}
+        deleteAction="#deleted"
+        texts={c.texts}
+      />
+    </ShellB>
+  );
+}
