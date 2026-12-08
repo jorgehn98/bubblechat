@@ -5,7 +5,7 @@
       "level": 0,
       "paths": ["src/cores/alpha/**"],
       "publicSurface": "src/cores/alpha/index.ts",
-      "channels": ["declared", "renamed", "default"]
+      "channels": ["declared", "renamed", "default", "items", "tables"]
     }
   }
 }

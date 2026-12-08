@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { db } from "@/platform/db";
 import { low } from "@/cores/low";
 // Violations: past the public surface, and into presentation.

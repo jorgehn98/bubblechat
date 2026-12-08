@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { stream } from "@/cores/models";
 // Violation: composition uses OpenRouter directly.
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";

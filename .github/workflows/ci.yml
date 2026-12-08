@@ -44,6 +44,22 @@ jobs:
           cache: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec node --version
+      # Known guardian exceptions may only shrink: compare the ratchet with the base
+      # branch (pull requests) or main (pushes). The checkout keeps no credentials,
+      # so the fetch passes the job's read-only token for this one command, as
+      # actions/checkout does. If the base cannot be fetched, the script passes only
+      # an empty ratchet.
+      - name: Ratchet only shrinks
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || 'main' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          basic="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          echo "::add-mask::${basic}"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${basic}" \
+            fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}" \
+            || echo "::warning::Cannot fetch origin/${BASE_REF}; only an empty ratchet passes."
+          pnpm exec node tests/guardians/ratchet-shrinks.ts "origin/${BASE_REF}"
       - run: pnpm validate
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level high

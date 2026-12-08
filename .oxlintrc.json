@@ -14,7 +14,7 @@
   },
   "overrides": [
     {
-      "files": ["widget/scripts/**", "tests/**/global-setup.ts"],
+      "files": ["widget/scripts/**", "tests/**/global-setup.ts", "tests/guardians/ratchet-shrinks.ts"],
       "rules": { "eslint/no-console": "off" }
     },
     {

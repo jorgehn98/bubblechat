@@ -1,6 +1,6 @@
 # Architecture guardians
 
-`owners.json` is the single source of who owns what (see `core.md` §2 and §6 in the v1 work notes). The guardians in `tests/guardians/` read it and fail when the code disagrees. When a task creates a core, it adds the core here in the same change.
+`owners.json` is the single source of who owns what (owner map and levels of the v1 core design). The guardians in `tests/guardians/` read it and fail when the code disagrees. When a task creates a core, it adds the core here in the same change.
 
 ## owners.json
 
@@ -10,7 +10,7 @@
     "<name>": {                        // lowercase letters and digits; also the <owner> of migration file names
       "kind": "platform | core | crosscut | composition | presentation",
       "paths": ["src/cores/<name>/**"], // globs relative to the repository root (** spans folders, * one segment)
-      "tablePrefix": "abc_",           // owners with tables (platform, core, crosscut)
+      "tablePrefix": "abc_",           // owners with tables (platform, core, crosscut); unique per owner
       "level": 0,                      // core only: 0..6
       "publicSurface": "src/cores/<name>/index.ts", // core only
       "channels": ["createThing"],     // core only: every value exported by index.ts
@@ -20,13 +20,46 @@
 }
 ```
 
-Migrations are owned by the owner in their name: `drizzle/NNNN_<owner>_<description>.sql`.
+- Every path pattern must match a live file (a `.gitkeep` counts): add an owner or a pattern when its first file lands, not before.
+- Migrations are owned by the owner in their name: `drizzle/NNNN_<owner>_<description>.sql`. They may only touch objects (tables, indexes, types, views, sequences, triggers, policies, rules, comments) with the owner's prefix; only `platform` manages extensions.
+- Database objects (`pgTable`, `pgEnum`, `pgSequence`, `pgView`, `pgMaterializedView`) are declared only as a direct call with a literal name in the owner's `schema.ts`. Any other use of a `drizzle-orm/pg-core` builder, `pgTableCreator` and `pgSchema` included, fails the tables guardian. `index.ts` never exports a value declared in a `schema.ts`.
+- Scripts are `.ts` or `.tsx`: the metatest rejects `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` under `src/`, `widget/` and `drizzle/`.
+
+## Jobs of a core
+
+The platform cannot import cores, so a core's jobs are registered from composition: `src/instrumentation.ts` imports the core's `index.ts` and calls `registerJob` from `@/platform/jobs` for each job, before `startNodeServer()` starts the worker. The handler calls one of the core's commands and passes only ids.
+
+## Scoped reads (guardian 5)
+
+Every client-scoped read registers a case in `tests/guardians/scoped-reads.ts` (`scopedReads`), and the integration test runs it against the run's database:
+
+```ts
+{
+  name: "conversations.listConversations",
+  // Seed at least two rows per client. `markers` are unique strings written into text
+  // columns the read returns, so a leak shows even when the rows carry no ids.
+  async seed(db, clientA, clientB) {
+    return { a: { ids, total: 2, markers }, b: { ids, total: 2, markers } };
+  },
+  // Call the core's read as `scope` and adapt its result.
+  async read(db, scope, { cursor, limit }) {
+    const page = await listConversations(scopeFor(scope), { cursor, limit });
+    return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
+  },
+}
+```
+
+The harness reads as each client one row at a time until `nextCursor` is null. It fails if any page or decoded cursor holds the other client's ids or markers, if a page reports a total other than the client's own, if the pages add up to a different row count, or if the other client accepts this client's cursor differently from an invalid one (a cursor must be bound to its scope).
 
 ## ratchet.json
 
-Known exceptions, `[{ "guardian": "imports", "key": "<violation key>", "reason": "…" }]`. Empty at the start; it only shrinks, since the metatest fails on entries that no longer match a violation. Only the static guardians (`imports`, `tables`, `migrations`, `surfaces`, `model-sdk`, `channels`) accept entries: data leaks and secrets in the public widget config are never accepted debt.
+Known exceptions, `[{ "guardian": "imports", "key": "<violation key>", "reason": "…" }]`. Empty at the start, and it only shrinks:
 
-## Registries
+- The metatest fails on entries that no longer match a violation, so a fixed exception has to be removed.
+- `node tests/guardians/ratchet-shrinks.ts <base-ref>` fails on any entry missing from the base ref; CI runs it against the pull request's base branch, or `main` on pushes.
+- Keys are fine-grained so one entry cannot cover new violations: an import cycle is keyed by all the files in it, and per-file findings by their occurrence (`file#2`).
+- Only the static guardians (`imports`, `tables`, `migrations`, `surfaces`, `model-sdk`, `channels`) accept entries: data leaks and secrets in the public widget config are never accepted debt.
 
-- `tests/guardians/scoped-reads.ts`: each client-scoped read registers a `{ name, seed, read }` case (integration test, two seeded clients).
-- `tests/guardians/public-config.ts`: each producer of the widget's public configuration registers a `{ name, produce }`; public URL keys are allowlisted in `publicUrlKeys`.
+## Public widget config (guardian 7)
+
+Each producer of the widget's public configuration registers a `{ name, produce }` in `tests/guardians/public-config.ts`; public URL keys are allowlisted in `publicUrlKeys`.

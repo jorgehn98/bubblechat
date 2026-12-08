@@ -4,11 +4,13 @@ import ts from "@typescript/typescript6";
 
 import {
   importGraph,
+  matchesGlob,
   migrationFile,
   migrationName,
   ownerOf,
   ownersOf,
   sourceFile,
+  ungovernedScript,
   type GuardianId,
   type Owner,
   type Project,
@@ -36,9 +38,14 @@ export function checkImports(project: Project): Violation[] {
       });
     }
   }
-  for (const cycle of findCycles(graph.edges)) {
-    const chain = cycle.join(" -> ");
-    violations.push({ guardian: "imports", key: `cycle [${chain}]`, message: `import cycle: ${chain}` });
+  for (const { members, chain } of findCycles(graph.edges)) {
+    // Keyed by the members of the strongly connected component, so a ratchet entry for one
+    // cycle cannot silently cover new files that join it.
+    violations.push({
+      guardian: "imports",
+      key: `cycle [${members.join(", ")}]`,
+      message: `import cycle: ${chain.join(" -> ")}`,
+    });
   }
   return unique(violations);
 }
@@ -70,8 +77,8 @@ function importRule(from: Owner, to: Owner, file: string): string | null {
   }
 }
 
-/** One concrete cycle per strongly connected component, starting at its smallest file. */
-function findCycles(edges: { from: string; to?: string }[]): string[][] {
+/** Each strongly connected component (sorted members) with one concrete cycle starting at its smallest file. */
+function findCycles(edges: { from: string; to?: string }[]): { members: string[]; chain: string[] }[] {
   const next = new Map<string, Set<string>>();
   for (const { from, to } of edges) {
     if (to === undefined) continue;
@@ -110,7 +117,7 @@ function findCycles(edges: { from: string; to?: string }[]): string[][] {
   };
   for (const node of [...next.keys()].toSorted()) if (!index.has(node)) connect(node);
 
-  const cycles: string[][] = [];
+  const cycles: { members: string[]; chain: string[] }[] = [];
   for (const component of components) {
     const members = new Set(component);
     const start = component.toSorted()[0] as string;
@@ -134,85 +141,159 @@ function findCycles(edges: { from: string; to?: string }[]): string[][] {
     }
     const chain = [start];
     for (let node = closing; node !== undefined && node !== start; node = parent.get(node)) chain.splice(1, 0, node);
-    cycles.push([...chain, start]);
+    cycles.push({ members: component.toSorted(), chain: [...chain, start] });
   }
   return cycles;
 }
 
-// ---------------------------------------------------------------- 2. tables
+// ---------------------------------------------------------------- 2. tables and other schema objects
 
-export interface TableDeclaration {
-  /** Undefined when the name is not a string literal. */
-  table: string | undefined;
+export type SchemaObjectKind = "table" | "enum" | "sequence" | "view";
+
+/**
+ * drizzle-orm/pg-core builders that create database objects, with the kind each
+ * one declares when called directly. The others produce computed names or
+ * objects in another Postgres schema, so the guardian cannot attribute them.
+ */
+const schemaBuilders = new Map<string, SchemaObjectKind | undefined>([
+  ["pgTable", "table"],
+  ["pgEnum", "enum"],
+  ["pgSequence", "sequence"],
+  ["pgView", "view"],
+  ["pgMaterializedView", "view"],
+  ["pgTableCreator", undefined],
+  ["pgSchema", undefined],
+]);
+const pgCore = "drizzle-orm/pg-core";
+
+export interface SchemaObject {
+  kind: SchemaObjectKind;
+  name: string;
   file: string;
   line: number;
 }
 
-/** `pgTable("name", …)` calls in every governed schema.ts, through any local name or namespace of drizzle-orm/pg-core. */
-export function tableDeclarations(project: Project): TableDeclaration[] {
-  const declarations: TableDeclaration[] = [];
-  for (const file of project.files.filter((f) => path.posix.basename(f) === "schema.ts")) {
+interface SchemaScan {
+  objects: SchemaObject[];
+  /** Every builder reference the guardian cannot attribute: it fails closed instead of skipping them. */
+  unsupported: Violation[];
+}
+
+const schemaScans = new WeakMap<Project, SchemaScan>();
+
+/**
+ * Tables, enums, sequences and views (they share Postgres' namespace) declared in
+ * the project. The only supported form is a direct call of a pg-core builder with
+ * a literal name in a schema.ts; any other reference to a builder, from any
+ * governed script, is reported as unsupported.
+ */
+export function schemaObjects(project: Project): SchemaScan {
+  const cached = schemaScans.get(project);
+  if (cached) return cached;
+  const scan: SchemaScan = { objects: [], unsupported: [] };
+  for (const file of project.files.filter((f) => /\.tsx?$/.test(f))) {
     const source = sourceFile(project, file);
-    const names = new Set<string>();
+    if (!source.text.includes(pgCore)) continue; // any binding needs the specifier in the text
+    const inSchema = path.posix.basename(file) === "schema.ts";
+    const locals = new Map<string, string>();
     const namespaces = new Set<string>();
+    let count = 0;
+    const lineOf = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+    const unsupported = (node: ts.Node, what: string) =>
+      scan.unsupported.push({
+        guardian: "tables",
+        key: `${file}#${++count} [unsupported-table-declaration]`,
+        message: `${file}:${lineOf(node)} ${what}; declare database objects only as a direct call with a literal name in a schema.ts`,
+      });
+
     for (const statement of source.statements) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      if (statement.moduleSpecifier.text !== "drizzle-orm/pg-core") continue;
-      const bindings = statement.importClause?.namedBindings;
-      if (bindings && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
-      if (bindings && ts.isNamedImports(bindings)) {
-        for (const element of bindings.elements) {
-          if ((element.propertyName ?? element.name).text === "pgTable") names.add(element.name.text);
+      const from = (statement as { moduleSpecifier?: ts.Expression }).moduleSpecifier;
+      if (!from || !ts.isStringLiteral(from) || from.text !== pgCore) continue;
+      if (ts.isImportDeclaration(statement)) {
+        const clause = statement.importClause;
+        if (!clause || clause.isTypeOnly) continue;
+        if (clause.name) namespaces.add(clause.name.text);
+        const bindings = clause.namedBindings;
+        if (bindings && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
+        if (bindings && ts.isNamedImports(bindings)) {
+          for (const element of bindings.elements) {
+            const imported = (element.propertyName ?? element.name).text;
+            if (!element.isTypeOnly && schemaBuilders.has(imported)) locals.set(element.name.text, imported);
+          }
         }
+      } else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
+        const clause = statement.exportClause;
+        const reexported =
+          !clause ||
+          ts.isNamespaceExport(clause) ||
+          clause.elements.some((e) => !e.isTypeOnly && schemaBuilders.has((e.propertyName ?? e.name).text));
+        if (reexported) unsupported(statement, `re-exports builders of ${pgCore}`);
       }
     }
-    const isPgTable = (callee: ts.Expression) =>
-      (ts.isIdentifier(callee) && names.has(callee.text)) ||
-      (ts.isPropertyAccessExpression(callee) &&
-        ts.isIdentifier(callee.expression) &&
-        namespaces.has(callee.expression.text) &&
-        callee.name.text === "pgTable");
+
+    const check = (reference: ts.Expression, builder: string) => {
+      const call = reference.parent;
+      const kind = schemaBuilders.get(builder);
+      const direct = ts.isCallExpression(call) && call.expression === reference;
+      const first = direct ? call.arguments[0] : undefined;
+      const literal = first && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) ? first.text : undefined;
+      if (inSchema && kind && literal !== undefined) scan.objects.push({ kind, name: literal, file, line: lineOf(reference) });
+      else unsupported(reference, `${builder} is used in a way the guardian cannot attribute`);
+    };
     const visit = (node: ts.Node) => {
-      if (ts.isCallExpression(node) && isPgTable(node.expression)) {
+      // Import bindings and re-exports from pg-core were handled above.
+      if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) return;
+      if (ts.isCallExpression(node) && node.arguments.length > 0) {
+        const callee = node.expression;
+        const loader = callee.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(callee) && callee.text === "require");
         const [first] = node.arguments;
-        const literal = first && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first));
-        declarations.push({
-          table: literal ? first.text : undefined,
-          file,
-          line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
-        });
+        if (loader && first && ts.isStringLiteralLike(first) && first.text === pgCore) unsupported(node, `loads ${pgCore} at runtime`);
+      }
+      if (ts.isIdentifier(node) && (locals.has(node.text) || namespaces.has(node.text))) {
+        const parent = node.parent;
+        const notAReference =
+          (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
+          (ts.isQualifiedName(parent) && parent.right === node) ||
+          (ts.isPropertyAssignment(parent) && parent.name === node);
+        if (!notAReference) {
+          if (!namespaces.has(node.text)) {
+            check(node, locals.get(node.text) as string);
+          } else if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
+            if (schemaBuilders.has(parent.name.text)) check(parent, parent.name.text);
+          } else if (ts.isQualifiedName(parent) && parent.left === node) {
+            if (schemaBuilders.has(parent.right.text)) unsupported(parent, `${parent.right.text} is referenced as a type`);
+          } else {
+            unsupported(node, `the ${pgCore} namespace ${node.text} is used indirectly`);
+          }
+        }
       }
       ts.forEachChild(node, visit);
     };
     visit(source);
   }
-  return declarations;
+  schemaScans.set(project, scan);
+  return scan;
 }
 
 export function checkTables(project: Project): Violation[] {
-  const violations: Violation[] = [];
-  const declarations = tableDeclarations(project);
-  for (const declaration of declarations) {
-    const { table, file, line } = declaration;
-    if (table === undefined) {
-      violations.push({ guardian: "tables", key: `${file} [dynamic-table-name]`, message: `${file}:${line} table name is not a string literal` });
-      continue;
-    }
+  const { objects, unsupported } = schemaObjects(project);
+  const violations: Violation[] = [...unsupported];
+  for (const { kind, name, file, line } of objects) {
     const owner = ownerOf(project, file);
     const prefix = owner && "tablePrefix" in owner ? owner.tablePrefix : undefined;
-    if (!prefix || !table.startsWith(prefix)) {
+    if (!prefix || !name.startsWith(prefix)) {
       violations.push({
         guardian: "tables",
-        key: `table ${table} [prefix]`,
-        message: `${file}:${line} table ${table} does not carry the prefix of its owner ${owner?.name ?? "(none)"} (${prefix ?? "no prefix"})`,
+        key: `${kind} ${name} [prefix]`,
+        message: `${file}:${line} ${kind} ${name} does not carry the prefix of its owner ${owner?.name ?? "(none)"} (${prefix ?? "no prefix"})`,
       });
     }
-    const all = declarations.filter((other) => other.table === table);
+    const all = objects.filter((other) => other.name === name);
     if (all.length > 1) {
       violations.push({
         guardian: "tables",
-        key: `table ${table} [duplicate]`,
-        message: `table ${table} is declared ${all.length} times: ${all.map((d) => `${d.file}:${d.line}`).join(", ")}`,
+        key: `name ${name} [duplicate]`,
+        message: `${name} is declared ${all.length} times: ${all.map((o) => `${o.kind} in ${o.file}:${o.line}`).join(", ")}`,
       });
     }
   }
@@ -234,7 +315,7 @@ export function checkTables(project: Project): Violation[] {
 // ---------------------------------------------------------------- 3. migrations
 
 export interface SqlTouch {
-  kind: "table" | "index" | "extension";
+  kind: "table" | "index" | "extension" | "type" | "view" | "sequence";
   name: string;
 }
 
@@ -274,7 +355,10 @@ interface SqlToken {
   quoted: boolean;
 }
 
-const sqlTokenPattern = /\s+|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*(?:'|$)|"((?:[^"]|"")*)"|\$[A-Za-z_]*\$|([A-Za-z_][A-Za-z0-9_$]*)|[\s\S]/gy;
+// Escape strings (E'…\'…') come before plain strings: read as plain, their \' would end the
+// literal early and the rest of the script would be swallowed as a string.
+const sqlTokenPattern =
+  /\s+|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|[Ee]'(?:[^'\\]|\\[\s\S]|'')*(?:'|$)|'(?:[^']|'')*(?:'|$)|"((?:[^"]|"")*)"|\$[A-Za-z_]*\$|([A-Za-z_][A-Za-z0-9_$]*)|[\s\S]/gy;
 
 /**
  * Lexes just enough SQL to find what a statement targets: comments and string
@@ -295,8 +379,16 @@ function tokenizeSql(sql: string): SqlToken[] {
 // A DML keyword preceded by one of these is part of a trigger, grant, lock or ON CONFLICT clause, not a statement.
 const notStatement = new Set(["on", "for", "do", "or", "before", "after", "key", "of", "grant", "revoke", ","]);
 const tableModifiers = new Set(["global", "local", "temp", "temporary", "unlogged", "foreign"]);
+const viewModifiers = new Set(["or", "replace", "temp", "temporary", "recursive", "materialized"]);
+const ruleModifiers = new Set(["or", "replace", "constraint"]);
+const sequenceModifiers = new Set(["temp", "temporary", "unlogged"]);
+const ddlVerbs = ["create", "alter", "drop"];
 
-/** Tables (and indexes and extensions) that a SQL script creates, alters, drops or writes to. References (FKs) do not count. */
+/**
+ * Objects a SQL script creates, alters, drops, comments on or writes to: tables
+ * (also through indexes, triggers, policies and rules), indexes, types, views,
+ * sequences and extensions. References (FKs) do not count.
+ */
 export function touchedBySql(sql: string): SqlTouch[] {
   const tokens = tokenizeSql(sql);
   const touches: SqlTouch[] = [];
@@ -308,23 +400,24 @@ export function touchedBySql(sql: string): SqlTouch[] {
     while (word(i, ...words)) i++;
     return i;
   };
-  // A possibly schema-qualified name; returns the last part and the index after it.
-  const name = (i: number): [string | undefined, number] => {
+  // A possibly schema-qualified name: its parts and the index after it.
+  const qualified = (i: number): [string[], number] => {
     const token = tokens[i];
-    if (!token || (!token.quoted && !/^[a-z_]/.test(token.text))) return [undefined, i];
-    let last = token.text;
+    if (!token || (!token.quoted && !/^[a-z_]/.test(token.text))) return [[], i];
+    const parts = [token.text];
     i++;
     while (word(i, ".") && tokens[i + 1]) {
-      last = (tokens[i + 1] as SqlToken).text;
+      parts.push((tokens[i + 1] as SqlToken).text);
       i += 2;
     }
-    return [last, i];
+    return [parts, i];
   };
-  const names = (i: number, kind: SqlTouch["kind"], list: boolean) => {
+  const names = (i: number, kind: SqlTouch["kind"], list: boolean): number => {
     for (;;) {
-      const [found, after] = name(i);
-      if (found !== undefined) touches.push({ kind, name: found });
-      if (!list || !word(after, ",")) return;
+      const [parts, after] = qualified(i);
+      const last = parts.at(-1);
+      if (last !== undefined) touches.push({ kind, name: last });
+      if (!list || !word(after, ",")) return after;
       i = after + 1;
     }
   };
@@ -332,6 +425,11 @@ export function touchedBySql(sql: string): SqlTouch[] {
     let j = i - 1;
     while (j >= 0 && word(j, ...modifiers)) j--;
     return tokens[j]?.quoted ? undefined : tokens[j]?.text;
+  };
+  // Index of the first unquoted `target` word after i within the statement, or -1.
+  const find = (i: number, target: string) => {
+    for (let j = i + 1; j < tokens.length && !word(j, ";"); j++) if (word(j, target)) return j;
+    return -1;
   };
 
   tokens.forEach((token, i) => {
@@ -341,29 +439,61 @@ export function touchedBySql(sql: string): SqlTouch[] {
     switch (token.text) {
       case "table": {
         const verb = verbBefore(i, tableModifiers);
-        if (verb === "create" || verb === "alter" || verb === "drop") {
-          names(skip(i + 1, "if", "not", "exists", "only"), "table", verb === "drop");
-        }
+        if (verb === undefined || !ddlVerbs.includes(verb)) break;
+        const after = names(skip(i + 1, "if", "not", "exists", "only"), "table", verb === "drop");
+        if (verb === "alter" && word(after, "rename") && word(after + 1, "to")) names(after + 2, "table", false);
         break;
       }
       case "index": {
         const verb = verbBefore(i, new Set(["unique"]));
         if (verb === "create") {
-          let j = i + 1;
-          while (j < tokens.length && !word(j, "on", ";")) j++;
-          if (word(j, "on")) names(skip(j + 1, "only"), "table", false);
+          const on = find(i, "on");
+          if (on !== -1) names(skip(on + 1, "only"), "table", false);
         } else if (verb === "drop") {
           names(skip(i + 1, "concurrently", "if", "exists"), "index", true);
         }
         break;
       }
+      case "trigger":
+      case "policy":
+      case "rule": {
+        const verb = verbBefore(i, ruleModifiers);
+        if (verb === undefined || !ddlVerbs.includes(verb)) break;
+        // CREATE RULE r AS ON <event> TO <table>; everything else names its table after ON.
+        const target = find(i, token.text === "rule" && verb === "create" ? "to" : "on");
+        if (target !== -1) names(skip(target + 1, "only"), "table", false);
+        break;
+      }
+      case "comment":
+        if (!word(i + 1, "on")) break;
+        if (word(i + 2, "table")) {
+          names(i + 3, "table", false);
+        } else if (word(i + 2, "column")) {
+          const [parts] = qualified(i + 3);
+          const table = parts.at(-2);
+          if (table !== undefined) touches.push({ kind: "table", name: table });
+        }
+        break;
+      case "view": {
+        const verb = verbBefore(i, viewModifiers);
+        if (verb !== undefined && ddlVerbs.includes(verb)) names(skip(i + 1, "if", "not", "exists"), "view", verb === "drop");
+        break;
+      }
+      case "type":
+      case "sequence": {
+        const verb = verbBefore(i, token.text === "sequence" ? sequenceModifiers : new Set());
+        if (verb !== undefined && ddlVerbs.includes(verb)) {
+          names(skip(i + 1, "if", "not", "exists"), token.text as "type" | "sequence", verb === "drop");
+        }
+        break;
+      }
       case "extension":
-        if (word(i - 1, "create", "alter", "drop")) {
-          touches.push({ kind: "extension", name: name(skip(i + 1, "if", "not", "exists"))[0] ?? "?" });
+        if (word(i - 1, ...ddlVerbs)) {
+          touches.push({ kind: "extension", name: qualified(skip(i + 1, "if", "not", "exists"))[0].at(-1) ?? "?" });
         }
         break;
       case "into":
-        if (word(i - 1, "insert")) names(i + 1, "table", false);
+        if (word(i - 1, "insert", "merge")) names(i + 1, "table", false);
         break;
       case "from":
         if (word(i - 1, "delete")) names(skip(i + 1, "only"), "table", false);
@@ -402,18 +532,39 @@ export function checkSurfaces(project: Project): Violation[] {
 
 // ---------------------------------------------------------------- 6. model SDK
 
-const modelSdk = /^(ai|@ai-sdk\/[^/]+|@openrouter\/[^/]+)(\/|$)/;
+const modelSdk =
+  /^(ai|openai|@ai-sdk\/[^/]+|@openrouter\/[^/]+|@anthropic-ai\/[^/]+|@google\/genai|@google\/generative-ai|@mistralai\/[^/]+)(\/|$)/;
 
-/** Only the owner named `models` may import the model SDK or OpenRouter. */
+/** Only the owner named `models` may import a model SDK or talk to OpenRouter. */
 export function checkModelSdk(project: Project): Violation[] {
   const violations: Violation[] = [];
+  const isModels = (file: string) => ownerOf(project, file)?.name === "models";
   for (const edge of importGraph(project).edges) {
-    if (edge.to !== undefined || !modelSdk.test(edge.specifier) || ownerOf(project, edge.from)?.name === "models") continue;
+    if (edge.to !== undefined || !modelSdk.test(edge.specifier) || isModels(edge.from)) continue;
     violations.push({
       guardian: "model-sdk",
       key: `${edge.from} -> ${edge.specifier} [model-sdk]`,
       message: `${edge.from}:${edge.line} imports ${edge.specifier}; only the models core may`,
     });
+  }
+  // Raw HTTP to OpenRouter bypasses the SDK check: any literal naming its host counts.
+  for (const file of project.files.filter((f) => /\.tsx?$/.test(f) && !isModels(f))) {
+    const source = sourceFile(project, file);
+    if (!source.text.toLowerCase().includes("openrouter.ai")) continue;
+    let count = 0;
+    const visit = (node: ts.Node) => {
+      const literal = ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node);
+      if (literal && node.text.toLowerCase().includes("openrouter.ai")) {
+        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        violations.push({
+          guardian: "model-sdk",
+          key: `${file}#${++count} [openrouter-url]`,
+          message: `${file}:${line} names openrouter.ai; only the models core may`,
+        });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
   }
   return unique(violations);
 }
@@ -423,6 +574,8 @@ export function checkModelSdk(project: Project): Violation[] {
 export interface CoreExports {
   values: string[];
   types: string[];
+  /** Value exports whose declaration lives in a schema.ts: tables must not leave their owner. */
+  schemaValues: string[];
 }
 
 const exportsCache = new WeakMap<Project, Map<string, CoreExports>>();
@@ -441,9 +594,16 @@ export function coreExports(project: Project): Map<string, CoreExports> {
     for (const [name, file] of surfaces) {
       const source = program.getSourceFile(file);
       const symbol = source && checker.getSymbolAtLocation(source);
-      const exports: CoreExports = { values: [], types: [] };
+      const exports: CoreExports = { values: [], types: [], schemaValues: [] };
       for (const exported of symbol ? checker.getExportsOfModule(symbol) : []) {
-        (isValueExport(checker, exported) ? exports.values : exports.types).push(exported.name);
+        if (!isValueExport(checker, exported)) {
+          exports.types.push(exported.name);
+          continue;
+        }
+        exports.values.push(exported.name);
+        const target = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+        const fromSchema = target.declarations?.some((d) => path.basename(d.getSourceFile().fileName) === "schema.ts");
+        if (fromSchema) exports.schemaValues.push(exported.name);
       }
       result.set(name, exports);
     }
@@ -475,12 +635,20 @@ export function checkChannels(project: Project): Violation[] {
   const violations: Violation[] = [];
   for (const owner of project.owners) {
     if (owner.kind !== "core") continue;
-    for (const value of coreExports(project).get(owner.name)?.values ?? []) {
+    const exports = coreExports(project).get(owner.name);
+    for (const value of exports?.values ?? []) {
       if (owner.channels.includes(value)) continue;
       violations.push({
         guardian: "channels",
         key: `${owner.name}.${value} [undeclared-channel]`,
         message: `${owner.publicSurface} exports ${value}, which is not among the channels of ${owner.name} in owners.json`,
+      });
+    }
+    for (const value of exports?.schemaValues ?? []) {
+      violations.push({
+        guardian: "channels",
+        key: `${owner.name}.${value} [schema-export]`,
+        message: `${owner.publicSurface} exports ${value} from a schema.ts; tables stay inside their owner`,
       });
     }
   }
@@ -502,14 +670,16 @@ export const staticGuardians: Partial<Record<GuardianId, (project: Project) => V
   channels: checkChannels,
 };
 
-/** The map, the ratchet and the tree agree: every entry is live and every file and table has exactly one owner. */
+/** The map, the ratchet and the tree agree: every entry is live and every file and schema object has exactly one owner. */
 export function checkMeta(project: Project): Violation[] {
   const violations: Violation[] = [];
   const meta = (key: string, message: string) => violations.push({ guardian: "meta", key, message });
 
   for (const owner of project.owners) {
-    if (!project.liveFiles.some((file) => ownersOf(project, file).includes(owner))) {
-      meta(`owner ${owner.name} [no-live-files]`, `owners.json: no file matches the paths of ${owner.name}`);
+    for (const glob of owner.paths) {
+      if (!project.liveFiles.some((file) => matchesGlob(file, glob))) {
+        meta(`owner ${owner.name}: ${glob} [no-live-files]`, `owners.json: no file matches ${glob} of ${owner.name}`);
+      }
     }
     if (owner.kind !== "core") continue;
     if (!project.files.includes(owner.publicSurface)) {
@@ -521,6 +691,10 @@ export function checkMeta(project: Project): Violation[] {
     }
   }
 
+  for (const file of project.liveFiles.filter((f) => ungovernedScript.test(f))) {
+    meta(`${file} [script-extension]`, `${file}: no guardian parses this extension; use .ts or .tsx`);
+  }
+
   for (const file of project.files) {
     const owners = ownersOf(project, file);
     if (owners.length !== 1) {
@@ -530,11 +704,10 @@ export function checkMeta(project: Project): Violation[] {
   }
 
   const prefixed = project.owners.flatMap((owner) => ("tablePrefix" in owner && owner.tablePrefix ? [{ owner, prefix: owner.tablePrefix }] : []));
-  for (const { table } of tableDeclarations(project)) {
-    if (table === undefined) continue;
-    const owners = prefixed.filter(({ prefix }) => table.startsWith(prefix)).map(({ owner }) => owner.name);
+  for (const { kind, name } of schemaObjects(project).objects) {
+    const owners = prefixed.filter(({ prefix }) => name.startsWith(prefix)).map(({ owner }) => owner.name);
     if (owners.length !== 1) {
-      meta(`table ${table} [owners:${owners.length}]`, `table ${table} must match exactly one owner prefix, matches ${owners.length}`);
+      meta(`${kind} ${name} [owners:${owners.length}]`, `${kind} ${name} must match exactly one owner prefix, matches ${owners.length}`);
     }
   }
 

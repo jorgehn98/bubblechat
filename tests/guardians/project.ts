@@ -69,7 +69,13 @@ export type RatchetEntry = z.infer<typeof ratchetSchema>[number];
 export function loadOwners(root: string): Owner[] {
   const parsed = ownersFileSchema.parse(readJson(path.join(root, "architecture/owners.json")));
   const owners = Object.entries(parsed.owners).map(([name, owner]) => ({ ...owner, name }));
+  const prefixes = new Map<string, string>();
   for (const owner of owners) {
+    if ("tablePrefix" in owner && owner.tablePrefix) {
+      const other = prefixes.get(owner.tablePrefix);
+      if (other) throw new Error(`owners.json: ${other} and ${owner.name} share tablePrefix ${owner.tablePrefix}`);
+      prefixes.set(owner.tablePrefix, owner.name);
+    }
     if (owner.kind === "core" && !owner.paths.some((glob) => matchesGlob(owner.publicSurface, glob))) {
       throw new Error(`owners.json: ${owner.name}.publicSurface is outside its paths`);
     }
@@ -97,6 +103,8 @@ function readJson(file: string): unknown {
 const governedRoots = ["src", "widget", "drizzle"];
 const skippedDirs = new Set(["widget/dist", "widget/public"]);
 const governedExtension = /\.(ts|tsx|css|sql|json)$/;
+/** Next compiles these even with allowJs off, and no guardian parses them: the metatest rejects them. */
+export const ungovernedScript = /\.(js|jsx|mjs|cjs|mts|cts)$/;
 
 /** Top-level migration files are owned by the owner named in the file name, not by a glob. */
 export const migrationFile = /^drizzle\/[^/]+\.sql$/;
@@ -220,12 +228,14 @@ export function importGraph(project: Project): ImportGraph {
   const cache = ts.createModuleResolutionCache(project.root, (name) => name, project.compilerOptions);
   const graph: ImportGraph = { edges: [], problems: [] };
   for (const from of project.files.filter(isScript)) {
+    let computed = 0;
     for (const found of findImports(sourceFile(project, from))) {
       if (found.specifier === undefined) {
+        // Keyed by occurrence, not by line, so a ratchet entry names one import and survives unrelated edits.
         graph.problems.push({
           guardian: "imports",
-          key: `${from} [dynamic-specifier]`,
-          message: `${from}:${found.line} dynamic import() with a non-literal specifier cannot be checked`,
+          key: `${from}#${++computed} [dynamic-specifier]`,
+          message: `${from}:${found.line} import() or require() with a non-literal specifier cannot be checked`,
         });
         continue;
       }
@@ -250,7 +260,7 @@ interface FoundImport {
   line: number;
 }
 
-/** Static, type-only (including `import("x").T` types), re-exported and dynamic imports. */
+/** Static, type-only (including `import("x").T` types), re-exported and dynamic imports, and require() calls. */
 function findImports(source: ts.SourceFile): FoundImport[] {
   const found: FoundImport[] = [];
   const add = (node: ts.Node, specifier: ts.Node | undefined) => {
@@ -267,7 +277,11 @@ function findImports(source: ts.SourceFile): FoundImport[] {
       add(node, node.moduleSpecifier);
     } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
       add(node, node.moduleReference.expression);
-    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    } else if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === "require"))
+    ) {
       add(node, node.arguments[0]);
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
       add(node, node.argument.literal);

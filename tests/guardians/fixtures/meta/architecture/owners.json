@@ -4,7 +4,7 @@
     "alpha": {
       "kind": "core",
       "level": 0,
-      "paths": ["src/cores/alpha/**"],
+      "paths": ["src/cores/alpha/**", "src/cores/alpha-legacy/**"],
       "tablePrefix": "alp_",
       "publicSurface": "src/cores/alpha/index.ts",
       "channels": ["run", "ghost"]
@@ -16,7 +16,7 @@
       "publicSurface": "src/cores/beta/index.ts",
       "channels": []
     },
-    "reports": { "kind": "crosscut", "paths": ["src/crosscut/reports/**"], "tablePrefix": "alp_" },
+    "reports": { "kind": "crosscut", "paths": ["src/crosscut/reports/**"] },
     "app": { "kind": "composition", "paths": ["src/app/**"] },
     "ui": { "kind": "presentation", "paths": ["src/ui/**", "src/platform/ui/**"] }
   }

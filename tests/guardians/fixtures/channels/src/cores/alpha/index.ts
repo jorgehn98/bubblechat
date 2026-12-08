@@ -15,3 +15,7 @@ export * from "./more";
 export { value as renamed, default } from "./values";
 export type { Service } from "./service";
 export { type Other } from "./service";
+// Violations: schema objects leave their owner, even when declared as channels.
+export { items } from "./schema";
+export * as tables from "./schema";
+export type { Item } from "./schema";

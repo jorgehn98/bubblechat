@@ -9,11 +9,21 @@ describe("guardian 6: model SDK", () => {
     expect(unratcheted(repo, checkModelSdk(repo))).toEqual([]);
   });
 
-  it("reports any import of ai, @ai-sdk/* or @openrouter/* outside the models core", () => {
-    expect(checkModelSdk(fixture("model-sdk")).map((v) => v.key).toSorted()).toEqual([
-      "src/app/chat.ts -> @openrouter/ai-sdk-provider [model-sdk]",
-      "src/cores/bots/index.ts -> @ai-sdk/openai [model-sdk]",
-      "src/cores/bots/index.ts -> ai [model-sdk]",
-    ]);
+  it("reports model SDK imports and literals naming openrouter.ai outside the models core", () => {
+    expect(checkModelSdk(fixture("model-sdk")).map((v) => v.key).toSorted()).toEqual(
+      [
+        "src/app/chat.ts -> @openrouter/ai-sdk-provider [model-sdk]",
+        "src/cores/bots/index.ts -> @ai-sdk/openai [model-sdk]",
+        "src/cores/bots/index.ts -> ai [model-sdk]",
+        "src/app/direct.ts -> @anthropic-ai/sdk [model-sdk]",
+        "src/app/direct.ts -> @google/genai [model-sdk]",
+        "src/app/direct.ts -> @google/generative-ai [model-sdk]",
+        "src/app/direct.ts -> @mistralai/mistralai [model-sdk]",
+        "src/app/direct.ts -> openai [model-sdk]",
+        "src/app/direct.ts#1 [openrouter-url]",
+        "src/app/direct.ts#2 [openrouter-url]",
+        "src/app/direct.ts#3 [openrouter-url]",
+      ].toSorted(),
+    );
   });
 });

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import "@/styles/theme.css";
 import { high } from "@/cores/high";
 import { report } from "@/crosscut/reports";

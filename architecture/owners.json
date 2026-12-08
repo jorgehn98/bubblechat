@@ -12,8 +12,7 @@
       "kind": "composition",
       "paths": [
         "src/app/**",
-        "src/instrumentation.ts",
-        "src/cli/**"
+        "src/instrumentation.ts"
       ]
     },
     "ui": {

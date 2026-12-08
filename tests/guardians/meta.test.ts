@@ -1,26 +1,37 @@
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { checkImports, checkMeta } from "./checks";
-import { fixture, loadProject, repoRoot, unratcheted } from "./project";
+import { fixture, loadOwners, loadProject, repoRoot, unratcheted } from "./project";
 
 describe("metatest: owner map, ratchet and tree agree", () => {
   it("holds for the repository", () => {
     expect(checkMeta(loadProject(repoRoot))).toEqual([]);
   });
 
-  it("reports dead owners and channels, stale ratchet entries, and files or tables without exactly one owner", () => {
+  it("reports dead paths and channels, ungoverned script extensions, stale ratchet entries, and files or schema objects without exactly one owner", () => {
     expect(checkMeta(fixture("meta")).map((v) => v.key).toSorted()).toEqual(
       [
-        "owner beta [no-live-files]",
+        "owner alpha: src/cores/alpha-legacy/** [no-live-files]",
+        "owner beta: src/cores/beta/** [no-live-files]",
         "owner beta [missing-surface]",
         "alpha.ghost [missing-channel]",
+        "src/app/legacy.js [script-extension]",
+        "widget/src/entry.mts [script-extension]",
         "src/orphan.ts [owners:0]",
         "src/platform/ui/widget.ts [owners:2]",
         "drizzle/0001_ghost_init.sql [owners:0]",
         "table zzz_nobody [owners:0]",
-        "table alp_items [owners:2]",
+        "enum zzz_mood [owners:0]",
         "ratchet imports:src/x.ts -> src/y.ts [sibling] [stale]",
       ].toSorted(),
+    );
+  });
+
+  it("rejects an owner map where two owners share a table prefix", () => {
+    expect(() => loadOwners(path.join(import.meta.dirname, "fixtures/duplicate-prefix"))).toThrow(
+      "owners.json: platform and reports share tablePrefix plt_",
     );
   });
 

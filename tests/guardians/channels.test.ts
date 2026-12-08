@@ -9,17 +9,19 @@ describe("guardian 8: channels", () => {
     expect(unratcheted(repo, checkChannels(repo))).toEqual([]);
   });
 
-  it("reports value exports of index.ts missing from owners.json, re-exports and export * included", () => {
+  it("reports undeclared value exports (re-exports and export * included) and schema objects exported by index.ts", () => {
     expect(checkChannels(fixture("channels")).map((v) => v.key).toSorted()).toEqual([
       "alpha.Mode [undeclared-channel]",
       "alpha.fromStar [undeclared-channel]",
+      "alpha.items [schema-export]",
+      "alpha.tables [schema-export]",
       "alpha.undeclared [undeclared-channel]",
     ]);
   });
 
   it("classifies type-only exports as types, even when they name a class", () => {
     const exports = coreExports(fixture("channels")).get("alpha");
-    expect(exports?.types.toSorted()).toEqual(["Other", "Port", "Service", "Shape", "StarType"]);
-    expect(exports?.values.toSorted()).toEqual(["Mode", "declared", "default", "fromStar", "renamed", "undeclared"]);
+    expect(exports?.types.toSorted()).toEqual(["Item", "Other", "Port", "Service", "Shape", "StarType"]);
+    expect(exports?.values.toSorted()).toEqual(["Mode", "declared", "default", "fromStar", "items", "renamed", "tables", "undeclared"]);
   });
 });
