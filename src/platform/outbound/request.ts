@@ -127,7 +127,10 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
   }
   const started = performance.now();
   const { url, host, internal } = resolveTarget(input.url, input.internalHosts);
-  checkHeaders(input.headers);
+  // One plain copy, so the names checked are exactly the names sent (a getter or
+  // Proxy cannot change them between the check and the request).
+  const headers = input.headers ? { ...input.headers } : undefined;
+  checkHeaders(headers);
   const cap = input.maxResponseBytes ?? 0;
   const secure = url.protocol === "https:";
   const pinned = internal ? undefined : createPinnedLookup(started + timeoutMs);
@@ -154,7 +157,7 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
 
     const options: RequestOptions = {
       method: input.method,
-      headers: input.headers,
+      headers,
       agent: secure ? httpsAgent : httpAgent,
       // Internal names keep the system resolver (compose service names, /etc/hosts);
       // IP literals never reach `lookup`.
