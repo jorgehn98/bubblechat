@@ -14,9 +14,30 @@
   --w-gap: var(--bc-space-3);
   --w-control: var(--bc-control-h);
   --w-quick: var(--bc-control-h-sm);
-  font-family: var(--bc-font-body);
-  font-size: var(--bc-text-md);
-  line-height: var(--bc-leading-body);
+  /* Every inherited text property is set here: the page's rules reach the host
+     element (they beat :host) and would otherwise flow into the widget. */
+  font: var(--bc-weight-regular) var(--bc-text-md) / var(--bc-leading-body) var(--bc-font-body);
+  font-feature-settings: normal;
+  font-variation-settings: normal;
+  font-kerning: auto;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-indent: 0;
+  text-shadow: none;
+  text-align: start;
+  text-rendering: auto;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: manual;
+  quotes: auto;
+  list-style: none;
+  visibility: visible;
+  cursor: auto;
+  /* The layout uses physical sides (launcher right or left), so it stays LTR. */
+  direction: ltr;
+  writing-mode: horizontal-tb;
   color: var(--w-text-1);
 }
 .bc-widget[data-radius="sm"] { --w-radius: var(--bc-radius-sm); }
