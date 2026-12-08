@@ -1,0 +1,122 @@
+/* Full page outside the shell: the frame floor with one centred sheet. */
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--bc-space-5);
+  padding: var(--bc-space-7) var(--bc-gutter);
+  background: var(--bc-frame);
+  color: var(--bc-text-1);
+}
+
+/* The sheet is as wide as a dialog: one short task, read top to bottom. */
+.main {
+  width: min(100%, var(--bc-dialog-w));
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-5);
+  margin-top: auto;
+}
+
+.lockup {
+  align-self: center;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-5);
+  padding: var(--bc-space-6);
+  border-radius: var(--bc-radius-lg);
+  background: var(--bc-bg);
+}
+
+.foot {
+  width: min(100%, var(--bc-dialog-w));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--bc-space-3);
+  margin-bottom: auto;
+}
+
+.prefs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--bc-space-2);
+}
+
+/* Forms of the auth screens. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+.submit {
+  width: 100%;
+}
+
+.note {
+  display: flex;
+  gap: var(--bc-space-1-5);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.note svg {
+  margin-top: var(--bc-space-0-5);
+}
+
+.account {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.account b {
+  font-family: var(--bc-font-mono);
+  font-weight: var(--bc-weight-medium);
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+}
+
+.signOut {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--bc-space-4);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+/* Phones: the sheet takes the screen, as in the panel. */
+@media (max-width: 640px) {
+  .page {
+    padding: var(--bc-space-5) var(--bc-gutter-phone);
+    background: var(--bc-bg);
+  }
+
+  .main {
+    margin-top: 0;
+  }
+
+  .lockup {
+    align-self: flex-start;
+  }
+
+  .sheet {
+    padding: 0;
+    border-radius: 0;
+  }
+
+  .foot {
+    align-items: flex-start;
+    margin-bottom: 0;
+    padding-top: var(--bc-space-5);
+    border-top: var(--bc-border-width) solid var(--bc-border);
+  }
+
+  .prefs {
+    justify-content: flex-start;
+  }
+}

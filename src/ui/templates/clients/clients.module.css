@@ -1,0 +1,115 @@
+/* Layout glue for the clients screens; everything else comes from the kit. */
+
+/* Client identity in a row: swatch + name (a link in ink, never the accent) + bots. */
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2-5);
+}
+
+/* Keeps the pinned column readable when the table scrolls on phones. */
+.who > span {
+  min-width: 9em;
+}
+
+.who small {
+  display: block;
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.name {
+  display: block;
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+  text-decoration: none;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.date {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+/* Status tabs on the left, search on the right, sharing the tabs' rule. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--bc-space-3) var(--bc-gutter);
+}
+
+.filters > nav {
+  flex: 1 1 auto;
+}
+
+.search {
+  flex: 0 1 var(--bc-side-col);
+  padding-bottom: var(--bc-space-2);
+}
+
+.searchForm {
+  display: flex;
+  gap: var(--bc-space-2);
+}
+
+/* New client form. */
+/* The form is the column's last child: its card stretches to share the row's bottom edge. */
+.formWrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.formWrap > * {
+  flex: 1;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--bc-space-4);
+  align-items: start;
+  padding-bottom: var(--bc-space-2);
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+.coatInput {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+.hex {
+  font-family: var(--bc-font-mono);
+}
+
+.after {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  color: var(--bc-text-2);
+  font-size: var(--bc-text-sm);
+}
+
+.after li {
+  padding-left: var(--bc-space-3);
+  border-left: var(--bc-border-width) solid var(--bc-border-strong);
+}
+
+@media (max-width: 640px) {
+  .search {
+    flex-basis: 100%;
+    padding-bottom: 0;
+  }
+
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

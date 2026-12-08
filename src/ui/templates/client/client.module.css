@@ -1,0 +1,72 @@
+/* Layout glue for the client detail; everything else comes from the kit. */
+.named {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+}
+
+.strong {
+  font-weight: var(--bc-weight-strong);
+  white-space: nowrap;
+}
+
+.name {
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+  text-decoration: none;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  white-space: nowrap;
+}
+
+.muted {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: inline-flex;
+  gap: var(--bc-space-2);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-1-5) var(--bc-space-3);
+}
+
+/* The one-time password: mono, selectable as one word. */
+.secret {
+  font-family: var(--bc-font-mono);
+  font-weight: var(--bc-weight-medium);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--bc-space-4);
+  align-items: start;
+  padding-bottom: var(--bc-space-2);
+}
+
+@media (max-width: 1024px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

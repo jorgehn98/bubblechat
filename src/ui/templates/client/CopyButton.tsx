@@ -1,0 +1,35 @@
+"use client";
+
+import { useState } from "react";
+
+import { Button } from "../../controls/Button";
+
+type CopyButtonProps = { value: string; label: string; copiedLabel: string };
+
+/** Copies a one-time secret; the change of label is announced through a status region. */
+export function CopyButton({ value, label, copiedLabel }: CopyButtonProps) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <Button
+        size="sm"
+        icon={copied ? "check" : "copy"}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            setCopied(true);
+          } catch {
+            // No clipboard (insecure context, denied permission): the secret stays selectable as one word.
+          }
+        }}
+      >
+        {copied ? copiedLabel : label}
+      </Button>
+      {/* A plain polite live region; <output> would imply a calculation result. */}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+      <span role="status" className="bc-sr-only">
+        {copied ? copiedLabel : ""}
+      </span>
+    </>
+  );
+}
