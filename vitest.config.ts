@@ -20,7 +20,9 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
-          include: ["src/**/*.test.{ts,tsx}", "tests/unit/**/*.test.{ts,tsx}"],
+          include: ["src/**/*.test.{ts,tsx}", "tests/unit/**/*.test.{ts,tsx}", "tests/guardians/**/*.test.ts"],
+          // Tests that need Postgres are named *.int.test.ts and run in the integration project.
+          exclude: ["**/*.int.test.ts", "**/node_modules/**", "tests/guardians/fixtures/**"],
         },
       },
       {
@@ -28,7 +30,8 @@ export default defineConfig({
         test: {
           name: "integration",
           environment: "node",
-          include: ["tests/integration/**/*.test.ts"],
+          include: ["tests/integration/**/*.test.ts", "src/**/*.int.test.ts", "tests/guardians/**/*.int.test.ts"],
+          exclude: ["**/node_modules/**", "tests/guardians/fixtures/**"],
           globalSetup: ["tests/integration/global-setup.ts"],
           // Files of one run share its database: run them one at a time.
           fileParallelism: false,
