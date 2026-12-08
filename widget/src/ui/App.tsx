@@ -1,0 +1,63 @@
+import { useCallback, useMemo, useRef, useState } from "preact/hooks";
+import type { WidgetApi } from "../api/client";
+import type { PublicConfig } from "../api/types";
+import { createSessionStore } from "../chat/session-store";
+import { useChat } from "../chat/use-chat";
+import { messagesFor } from "../i18n/messages";
+import { coatAccent, useColorScheme } from "./appearance";
+import { Icon } from "./icons";
+import { Panel } from "./Panel";
+
+type Props = {
+  config: PublicConfig;
+  api: WidgetApi;
+  apiOrigin: string;
+  /** Session and turn language, already fitted to `config.languages`. */
+  language: string;
+};
+
+export function App({ config, api, apiOrigin, language }: Props) {
+  const t = messagesFor(language);
+  const scheme = useColorScheme(config.theme);
+  const accent = coatAccent(config.style.accent);
+  const store = useMemo(() => createSessionStore(config.appearanceId), [config.appearanceId]);
+  const chat = useChat({ api, store, appearanceId: config.appearanceId, language, t });
+  const [open, setOpen] = useState(false);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+
+  const toggle = () => {
+    // Nothing is stored or read from storage until this first click.
+    if (!open && chat.phase === "idle") void chat.start();
+    setOpen(!open);
+  };
+
+  // Stable: the panel binds Escape and moves the focus only when it opens.
+  const close = useCallback(() => {
+    setOpen(false);
+    launcherRef.current?.focus();
+  }, []);
+
+  return (
+    <div
+      class="bc-widget"
+      data-theme={scheme}
+      data-bc-coat={accent ? "" : undefined}
+      style={accent ? `--bc-widget-accent:${accent}` : undefined}
+      data-position={config.style.position}
+      data-radius={config.style.radius}
+      data-density={config.style.density}
+    >
+      {open && <Panel config={config} apiOrigin={apiOrigin} chat={chat} t={t} onClose={close} />}
+      <button
+        ref={launcherRef}
+        class="launcher"
+        type="button"
+        aria-expanded={open}
+        aria-label={open ? t.close : config.texts.launcherLabel}
+        onClick={toggle}
+      >
+        <Icon name={open ? "down" : "chat"} />
+      </button>
+    </div>
+  );
+}

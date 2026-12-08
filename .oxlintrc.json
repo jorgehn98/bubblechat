@@ -18,8 +18,8 @@
       "rules": { "eslint/no-console": "off" }
     },
     {
-      "files": ["widget/src/main.ts"],
-      "rules": { "unicorn/no-empty-file": "off" }
+      "files": ["widget/src/**"],
+      "rules": { "nextjs/no-img-element": "off" }
     }
   ],
   "ignorePatterns": [".next/**", "node_modules/**", "public/widget.js", "coverage/**", "next-env.d.ts"]
