@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { auditFor } from "@/platform/audit";
-import { closeDb, runMigrations } from "@/platform/db";
+import { closeDb, InvalidCursorError, runMigrations } from "@/platform/db";
+import { encodeCursor } from "@/platform/db/cursor";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 
 import {
@@ -101,6 +102,11 @@ describe("clients", () => {
     expect(await allPages({ search: `${run} a_`, limit: 2 })).toEqual({ names: [`${run} a_b`], total: 1 });
     expect(await allPages({ search: run, status: "active", limit: 2 })).toEqual({ names: names.slice(0, 3).toReversed(), total: 3 });
     expect(await allPages({ search: run, status: "archived", limit: 2 })).toEqual({ names: [`${run} plain`], total: 1 });
+  });
+
+  it("rejects a well-formed cursor whose id is not a uuid instead of failing in Postgres", async () => {
+    const cursor = encodeCursor({ at: "2026-12-08T10:15:30.123456Z", id: "abc" });
+    await expect(listClients(admin, { cursor, limit: 10 })).rejects.toThrow(InvalidCursorError);
   });
 
   it("refuses commands and the list to a client scope, which sees only its own client", async () => {

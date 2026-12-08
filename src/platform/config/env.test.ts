@@ -50,13 +50,38 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...valid, BUBBLECHAT_WORKER_ENABLED: "0" }).BUBBLECHAT_WORKER_ENABLED).toBe(false);
   });
 
-  it("reads the client IP from x-forwarded-for unless another header is named", () => {
-    expect(parseEnv(valid).BUBBLECHAT_CLIENT_IP_HEADER).toBe("x-forwarded-for");
-    expect(parseEnv({ ...valid, BUBBLECHAT_CLIENT_IP_HEADER: "" }).BUBBLECHAT_CLIENT_IP_HEADER).toBe("x-forwarded-for");
-    expect(parseEnv({ ...valid, BUBBLECHAT_CLIENT_IP_HEADER: "X-Real-IP" }).BUBBLECHAT_CLIENT_IP_HEADER).toBe("x-real-ip");
+  it("names no client IP header and trusts no proxy by default", () => {
+    expect(parseEnv(valid).BUBBLECHAT_CLIENT_IP_HEADER).toBeUndefined();
+    expect(parseEnv({ ...valid, BUBBLECHAT_CLIENT_IP_HEADER: "" }).BUBBLECHAT_CLIENT_IP_HEADER).toBeUndefined();
+    expect(parseEnv({ ...valid, BUBBLECHAT_CLIENT_IP_HEADER: "CF-Connecting-IP" }).BUBBLECHAT_CLIENT_IP_HEADER).toBe("cf-connecting-ip");
+    expect(parseEnv(valid).BUBBLECHAT_TRUSTED_PROXIES).toEqual([]);
+    expect(parseEnv({ ...valid, BUBBLECHAT_TRUSTED_PROXIES: " 172.16.0.0/12, 10.0.0.7,fd00::/8 " }).BUBBLECHAT_TRUSTED_PROXIES).toEqual([
+      "172.16.0.0/12",
+      "10.0.0.7",
+      "fd00::/8",
+    ]);
+  });
+
+  it("accepts plain http only on localhost", () => {
+    for (const url of ["http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000"]) {
+      expect(parseEnv({ ...valid, BUBBLECHAT_PUBLIC_URL: url, BETTER_AUTH_URL: url }).BUBBLECHAT_PUBLIC_URL).toBe(url);
+    }
+    expect(issuesFor({ BUBBLECHAT_PUBLIC_URL: "http://chat.example.com", BETTER_AUTH_URL: "http://chat.example.com" })).toEqual([
+      "BUBBLECHAT_PUBLIC_URL: must use https outside localhost",
+    ]);
+  });
+
+  it("requires the auth URL on the public origin", () => {
+    expect(issuesFor({ BETTER_AUTH_URL: "https://auth.example.com" })).toEqual(["BETTER_AUTH_URL: must have the same origin as BUBBLECHAT_PUBLIC_URL"]);
+    expect(issuesFor({ BETTER_AUTH_URL: "https://chat.example.com:8443" })).toHaveLength(1);
+    expect(issuesFor({ BETTER_AUTH_URL: "https://chat.example.com/" })).toEqual([]);
   });
 
   it.each([
+    ["BUBBLECHAT_TRUSTED_PROXIES", "10.0.0.0/33"],
+    ["BUBBLECHAT_TRUSTED_PROXIES", "proxy.internal"],
+    ["BUBBLECHAT_TRUSTED_PROXIES", "10.0.0.1/8/1"],
+    ["ADMIN_PASSWORD", "x".repeat(129)],
     ["BUBBLECHAT_CLIENT_IP_HEADER", "x-real-ip: 1.2.3.4"],
     ["BUBBLECHAT_WORKER_ENABLED", "maybe"],
     ["DATABASE_URL", undefined],

@@ -78,6 +78,27 @@ describe("startNodeServer", () => {
     expect(db.runMigrations).not.toHaveBeenCalled();
   });
 
+  it("refuses to start in production when nothing makes the client IP trustworthy", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    await freshStart();
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(String(logged.mock.calls[0]?.[0])).toContain("client IP preload is not loaded");
+    expect(db.runMigrations).not.toHaveBeenCalled();
+  });
+
+  it("starts in production with the client IP preload, or with a proxy-set header", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("BUBBLECHAT_CLIENT_IP_HEADER", "cf-connecting-ip");
+    await freshStart();
+    expect(exit).not.toHaveBeenCalled();
+
+    vi.stubEnv("BUBBLECHAT_CLIENT_IP_HEADER", "");
+    vi.resetModules();
+    (await import("@/platform/http")).installClientIpChannel();
+    await (await import("./startup")).startNodeServer();
+    expect(exit).not.toHaveBeenCalled();
+  });
+
   it("starts the worker with the log purge when enabled", async () => {
     await freshStart();
     expect(exit).not.toHaveBeenCalled();

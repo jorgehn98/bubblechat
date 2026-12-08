@@ -12,6 +12,7 @@ Object.assign(process.env, {
   BETTER_AUTH_URL: "http://localhost:3000",
   ADMIN_EMAIL: "admin@example.test",
   ADMIN_PASSWORD: "admin-password-for-tests",
-  // A header no proxy would send, so tests choose the client IP of each sign-in.
-  BUBBLECHAT_CLIENT_IP_HEADER: "x-test-client-ip",
+  // Sign-ins in tests arrive as if through a reverse proxy in TEST-NET-1 that appends to
+  // x-forwarded-for, the way the client IP preload hands them to Better Auth.
+  BUBBLECHAT_TRUSTED_PROXIES: "192.0.2.0/24",
 });

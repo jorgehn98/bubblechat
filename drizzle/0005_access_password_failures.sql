@@ -1,0 +1,1 @@
+ALTER TABLE "acc_user" ADD COLUMN "password_failures" integer DEFAULT 0 NOT NULL;

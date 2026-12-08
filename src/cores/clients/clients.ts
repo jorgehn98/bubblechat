@@ -97,6 +97,7 @@ export async function archiveClient(scope: Scope, id: string): Promise<void> {
   await setStatus(scope, id, "archived");
 }
 
+/** The composition calls access.revokeClientSessions right after, so no session opened while archived revives. */
 export async function restoreClient(scope: Scope, id: string): Promise<void> {
   assertAdmin(scope);
   await setStatus(scope, id, "active");
@@ -126,7 +127,7 @@ export async function listClients(scope: Scope, input: ListClientsInput): Promis
     db
       .select({ ...columns, cursorAt: cursorAt(cliClients.createdAt) })
       .from(cliClients)
-      .where(and(filter, afterCursor(cliClients.createdAt, cliClients.id, cursor)))
+      .where(and(filter, afterCursor(cliClients.createdAt, cliClients.id, cursor, undefined, isUuid)))
       .orderBy(desc(cliClients.createdAt), desc(cliClients.id))
       .limit(limit + 1),
     db.select({ total: count() }).from(cliClients).where(filter),

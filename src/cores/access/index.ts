@@ -1,6 +1,8 @@
 // Archiving a client is composed by the caller: clients.archiveClient, then
 // access.revokeClientSessions (decision 0006). getScope denies the archived
 // client's users on their next request even if the second step fails.
+// Restoring is composed the same way: clients.restoreClient, then
+// access.revokeClientSessions, so sessions opened while archived do not revive.
 export { bootstrapAdmin, resetAdmin } from "./admin";
 export { getScope, handleAuthRequest, type ScopeResult } from "./session";
 export {

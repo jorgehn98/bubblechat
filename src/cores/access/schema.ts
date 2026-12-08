@@ -23,6 +23,8 @@ export const accUser = pgTable(
     clientId: uuid("client_id"),
     mustChangePassword: boolean("must_change_password").notNull().default(true),
     disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    // Wrong current passwords in a row in changeOwnPassword.
+    passwordFailures: integer("password_failures").notNull().default(0),
   },
   (table) => [
     check("acc_user_role_check", sql`${table.role} in ('admin', 'user')`),

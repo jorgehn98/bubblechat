@@ -69,6 +69,8 @@ export async function createClientUser(
 ): Promise<{ userId: string; temporaryPassword: string }> {
   assertAdmin(scope);
   const { clientId, email, name } = parseInput(newUserSchema, input);
+  // Read outside the transaction: if the client is archived right after, its new user is
+  // still denied on every request, because getScope checks the client's status each time.
   const status = await clientStatus(clientId);
   if (status === null) throw new NotFoundError();
   if (status !== "active") throw new ConflictError("client_archived");
@@ -135,19 +137,25 @@ export async function disableUser(scope: Scope, userId: string): Promise<void> {
   });
 }
 
+/** Unblocks a client user. Sessions opened while disabled end: the user signs in again. */
 export async function enableUser(scope: Scope, userId: string): Promise<void> {
   await withClientUser(scope, userId, async (tx, user) => {
     if (!user.disabledAt) return;
     await tx.update(accUser).set({ disabledAt: null, updatedAt: sql`now()` }).where(eq(accUser.id, user.id));
+    await tx.delete(accSession).where(eq(accSession.userId, user.id));
     await record(actorOf(scope), userSubject(user.id, user.clientId), { action: "access.user_enable", fields: ["disabledAt"] }, tx);
   });
 }
+
+/** Wrong current passwords in a row before every session of the user ends (changePassword skips the rate limiter). */
+const MAX_PASSWORD_FAILURES = 5;
 
 /**
  * Changes the caller's own password (admin or client user, also while a change
  * is required) and clears the obligation to change it. Better Auth checks the
  * current password and replaces every session of the user with a new one,
- * whose cookie nextCookies sets in a Server Action.
+ * whose cookie nextCookies sets in a Server Action. After 5 wrong current
+ * passwords in a row, every session of the user ends.
  */
 export async function changeOwnPassword(
   headers: Headers,
@@ -157,26 +165,68 @@ export async function changeOwnPassword(
   const userId = result.status === "ok" ? result.scope.userId : result.status === "password-change-required" ? result.userId : null;
   if (userId === null) throw new ForbiddenError();
   const { currentPassword, newPassword } = parseInput(passwordChangeSchema, input);
+  let token: string | null;
   try {
-    await getAuth().api.changePassword({ body: { currentPassword, newPassword, revokeOtherSessions: true }, headers });
+    ({ token } = await getAuth().api.changePassword({ body: { currentPassword, newPassword, revokeOtherSessions: true }, headers }));
   } catch (error) {
-    if (isAPIError(error) && error.body?.code === "INVALID_PASSWORD") throw new InvalidInputError({ currentPassword: "invalid" });
-    throw error;
+    if (!isAPIError(error)) throw error;
+    const code = error.body?.code;
+    if (code === "INVALID_PASSWORD") {
+      await countPasswordFailure(userId);
+      throw new InvalidInputError({ currentPassword: "invalid" });
+    }
+    if (code === "PASSWORD_TOO_SHORT") throw new InvalidInputError({ newPassword: "too_short" });
+    if (code === "PASSWORD_TOO_LONG") throw new InvalidInputError({ newPassword: "too_long" });
+    // The session ended between getScope and the change (revoked, expired).
+    if (error.statusCode === 401) throw new ForbiddenError();
+    // Codes only, and no cause: Better Auth error bodies can carry request details.
+    // oxlint-disable-next-line eslint/preserve-caught-error
+    throw new Error(`Password change failed: ${error.statusCode} ${typeof code === "string" ? code : ""}`.trim());
   }
-  // Not in Better Auth's transaction: if this fails, the user keeps the new
-  // password and is asked to change it again, which is safe to retry.
+  // Better Auth committed the new password in its own transaction. Between that and
+  // here, setTemporaryPassword or resetAdmin may have replaced it with a temporary one;
+  // both delete the user's sessions in their transaction, under this same row lock.
+  // So the obligation is cleared only while the session Better Auth just created lives.
+  const kept = await getDb().transaction(async (tx) => {
+    const [user] = await tx
+      .select({ role: accUser.role, clientId: accUser.clientId })
+      .from(accUser)
+      .where(eq(accUser.id, userId))
+      .for("update");
+    if (!user) return false;
+    const [session] = token
+      ? await tx
+          .select({ id: accSession.id })
+          .from(accSession)
+          .where(and(eq(accSession.token, token), eq(accSession.userId, userId)))
+      : [];
+    await tx
+      .update(accUser)
+      .set({ passwordFailures: 0, ...(session ? { mustChangePassword: false } : {}), updatedAt: sql`now()` })
+      .where(eq(accUser.id, userId));
+    const actor = { type: user.role === "admin" ? "admin" : "user", id: userId } as const;
+    const subject = user.clientId ? userSubject(userId, user.clientId) : { type: "user", id: userId };
+    await record(actor, subject, { action: "access.password_change", fields: ["password"] }, tx);
+    return session !== undefined;
+  });
+  if (!kept) throw new ForbiddenError();
+}
+
+/** Counts a wrong current password; the fifth in a row ends every session of the user. */
+async function countPasswordFailure(userId: string): Promise<void> {
   await getDb().transaction(async (tx) => {
     const [user] = await tx
       .update(accUser)
-      .set({ mustChangePassword: false, updatedAt: sql`now()` })
+      .set({ passwordFailures: sql`${accUser.passwordFailures} + 1` })
       .where(eq(accUser.id, userId))
-      .returning({ role: accUser.role, clientId: accUser.clientId });
-    const actor = { type: user?.role === "admin" ? "admin" : "user", id: userId } as const;
-    const subject = user?.clientId ? userSubject(userId, user.clientId) : { type: "user", id: userId };
-    await record(actor, subject, { action: "access.password_change", fields: ["password"] }, tx);
+      .returning({ failures: accUser.passwordFailures, clientId: accUser.clientId });
+    if (!user || user.failures < MAX_PASSWORD_FAILURES) return;
+    await tx.update(accUser).set({ passwordFailures: 0 }).where(eq(accUser.id, userId));
+    await tx.delete(accSession).where(eq(accSession.userId, userId));
+    const subject = user.clientId ? userSubject(userId, user.clientId) : { type: "user", id: userId };
+    await record({ type: "system", id: "access" }, subject, { action: "access.sessions_revoke_password_failures" }, tx);
   });
 }
-
 /**
  * Ends every session of a client's users. The composition calls it right
  * after clients.archiveClient; even if it fails, getScope already denies the
@@ -184,7 +234,7 @@ export async function changeOwnPassword(
  */
 export async function revokeClientSessions(scope: Scope, clientId: string): Promise<void> {
   assertAdmin(scope);
-  if (!isUuid(clientId)) throw new NotFoundError();
+  if ((await clientStatus(clientId)) === null) throw new NotFoundError();
   await getDb().transaction(async (tx) => {
     const users = tx.select({ id: accUser.id }).from(accUser).where(eq(accUser.clientId, clientId));
     await tx.delete(accSession).where(inArray(accSession.userId, users));
@@ -220,7 +270,7 @@ export async function listUsers(scope: Scope, input: ListUsersInput): Promise<Pa
         cursorAt: cursorAt(accUser.createdAt),
       })
       .from(accUser)
-      .where(and(filter, afterCursor(accUser.createdAt, accUser.id, cursor, clientId)))
+      .where(and(filter, afterCursor(accUser.createdAt, accUser.id, cursor, clientId, isUuid)))
       .orderBy(desc(accUser.createdAt), desc(accUser.id))
       .limit(limit + 1),
     db.select({ total: count() }).from(accUser).where(filter),

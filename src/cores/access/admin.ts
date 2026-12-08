@@ -31,7 +31,8 @@ export async function bootstrapAdmin(email: string, password: string): Promise<v
     await getDb().transaction(async (tx) => {
       const [admin] = await tx
         .insert(accUser)
-        .values({ name: "Admin", email: address, emailVerified: true, role: "admin", mustChangePassword: false })
+        // ADMIN_PASSWORD sits in the environment for good: it only works until the first change.
+        .values({ name: "Admin", email: address, emailVerified: true, role: "admin", mustChangePassword: true })
         .returning({ id: accUser.id });
       if (!admin) throw new Error("insert returned no row");
       await setCredential(tx, admin.id, hash);

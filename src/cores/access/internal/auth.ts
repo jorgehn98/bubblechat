@@ -51,7 +51,12 @@ function createAuth() {
     advanced: {
       cookiePrefix: "bubblechat",
       database: { generateId: "uuid" },
-      ipAddress: { ipAddressHeaders: [env.BUBBLECHAT_CLIENT_IP_HEADER] },
+      // x-forwarded-for as rewritten from the TCP peer by the client IP preload
+      // (src/platform/http/client-ip.ts), or a header the reverse proxy sets.
+      ipAddress: {
+        ipAddressHeaders: [env.BUBBLECHAT_CLIENT_IP_HEADER ?? "x-forwarded-for"],
+        trustedProxies: env.BUBBLECHAT_TRUSTED_PROXIES,
+      },
     },
     // Must stay the last plugin: it writes the cookies of a Server Action (changePassword).
     plugins: [nextCookies()],

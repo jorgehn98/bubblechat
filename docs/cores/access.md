@@ -7,7 +7,23 @@ Las órdenes de usuarios (`createClientUser`, `setTemporaryPassword`, `disableUs
 `handleAuthRequest` deja pasar a `auth.handler` únicamente `POST /api/auth/sign-in/email` y `POST /api/auth/sign-out`; cualquier otra ruta o método responde 404 sin tocar Better Auth. El cambio de contraseña va por `changeOwnPassword` (`auth.api.changePassword`), nunca por HTTP directo. `role`, `client_id`, `must_change_password` y `disabled_at` son columnas de `access` que Better Auth no conoce: no hay `additionalFields`, y `getScope` las lee con Drizzle en cada llamada.
 
 ## ACC-D3. Un usuario desactivado o de un cliente archivado puede abrir sesión, pero no obtiene ámbito
-El inicio de sesión no consulta el estado del usuario ni del cliente: `getScope` devuelve `denied` en la primera petición. Así el login no distingue esos casos de una contraseña correcta, y la denegación vive en un solo sitio.
+El inicio de sesión no consulta el estado del usuario ni del cliente: `getScope` devuelve `denied` en la primera petición. Así el login no distingue esos casos de una contraseña correcta, y la denegación vive en un solo sitio. Las sesiones abiertas mientras tanto no reviven: `enableUser` las borra, y la composición del restaurado de un cliente llama a `revokeClientSessions` tras `clients.restoreClient`.
 
 ## ACC-D4. El tipo `Scope` vive en la plataforma
 Desviación pequeña de core.md (que hace a `access` dueño de `Scope`): `clients` e `instance` (nivel 0) lo reciben y no pueden importar `access` (nivel 1), así que el tipo, `assertAdmin`, `actorOf` y los errores de órdenes están en `src/platform/domain`. `access.getScope` sigue siendo el único que lo fabrica.
+
+## ACC-D5. La IP del límite de intentos sale de la conexión TCP (2026-12-09)
+Next.js solo rellena `X-Forwarded-For` con la dirección del socket cuando el cliente no la envía (`??=` en `base-server`), así que, tal como llega, la elige el cliente. La imagen arranca el servidor con un preload (`node --import ./cli/client-ip-preload.mjs server.js`, código en `src/platform/http/client-ip.ts`) que se suscribe a `http.server.request.start` de `diagnostics_channel` y reescribe la cabecera con la dirección del par TCP:
+- sin `BUBBLECHAT_TRUSTED_PROXIES`, la cabecera pasa a ser solo esa dirección: expuesta directamente, una cabecera falsificada no cambia el cubo;
+- con proxies de confianza, se añade a la cadena recibida y Better Auth (`advanced.ipAddress.trustedProxies`) la recorre desde la derecha hasta la primera dirección que no es de confianza: la del cliente que vio el primer proxy. Así, los proxies que añaden (nginx `$proxy_add_x_forwarded_for`, Traefik) no hacen que todos compartan un cubo.
+
+`BUBBLECHAT_CLIENT_IP_HEADER` queda para proxies que fijan su propia cabecera (`cf-connecting-ip`). Sin preload ni esa variable, el arranque en producción falla: ningún valor por defecto confía en algo que el cliente controla.
+
+## ACC-D6. Sin límite de intentos por cuenta
+El límite es solo por dirección (10 intentos cada 5 minutos). Un límite por cuenta permitiría a cualquiera bloquear a voluntad al único admin, y las contraseñas tienen al menos 12 caracteres, lo que hace inútil la fuerza bruta lenta desde unas pocas direcciones.
+
+## ACC-D7. El admin creado por entorno debe cambiar la contraseña
+`bootstrapAdmin` lo crea con `must_change_password = true`: `ADMIN_PASSWORD` se queda en el entorno, así que solo sirve para el primer acceso.
+
+## ACC-D8. Límite de prueba de la contraseña actual
+`changeOwnPassword` llama a `auth.api.changePassword`, que no pasa por el limitador. `acc_user.password_failures` cuenta los fallos seguidos de la contraseña actual; al quinto se cierran todas las sesiones del usuario (auditado como `system`) y el contador vuelve a 0; un acierto también lo pone a 0. La obligación de cambio solo se quita si la sesión que creó Better Auth sigue viva bajo el bloqueo de la fila: `setTemporaryPassword` y `resetAdmin` borran las sesiones en su transacción, así que una contraseña temporal emitida durante el cambio conserva su obligación.

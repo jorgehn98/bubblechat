@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import { archiveClient, createClient, restoreClient } from "@/cores/clients";
 import { auditFor } from "@/platform/audit";
-import { closeDb, getDb, isUniqueViolation, runMigrations } from "@/platform/db";
+import { closeDb, getDb, InvalidCursorError, isUniqueViolation, runMigrations } from "@/platform/db";
+import { encodeCursor } from "@/platform/db/cursor";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
+import { installClientIpChannel } from "@/platform/http";
 
 import {
   bootstrapAdmin,
@@ -21,9 +25,11 @@ import {
   revokeClientSessions,
   setTemporaryPassword,
 } from ".";
+import { getAuth } from "./internal/auth";
 
 const BASE = process.env.BETTER_AUTH_URL as string;
-const IP_HEADER = process.env.BUBBLECHAT_CLIENT_IP_HEADER as string;
+// In BUBBLECHAT_TRUSTED_PROXIES (tests/integration/setup-env.ts).
+const PROXY = "192.0.2.10";
 const ADMIN_EMAIL = "admin@example.test";
 const ADMIN_PASSWORD = "admin-password-for-tests";
 
@@ -35,8 +41,15 @@ afterAll(() => closeDb());
 let lastIp = 0;
 const nextIp = () => `10.20.${Math.floor(++lastIp / 250)}.${(lastIp % 250) + 1}`;
 
-function authRequest(path: string, init: { method?: string; body?: unknown; ip?: string; cookie?: Headers } = {}) {
-  const headers = new Headers({ origin: BASE, [IP_HEADER]: init.ip ?? nextIp() });
+/**
+ * A request as Better Auth receives it from a client at `ip` behind the trusted proxy:
+ * x-forwarded-for as the client IP preload leaves it, with the proxy's address appended.
+ */
+function authRequest(
+  path: string,
+  init: { method?: string; body?: unknown; ip?: string; forwardedFor?: string; cookie?: Headers } = {},
+) {
+  const headers = new Headers({ origin: BASE, "x-forwarded-for": init.forwardedFor ?? `${init.ip ?? nextIp()}, ${PROXY}` });
   if (init.body !== undefined) headers.set("content-type", "application/json");
   const cookie = init.cookie?.get("cookie");
   if (cookie) headers.set("cookie", cookie);
@@ -116,7 +129,7 @@ describe("auth routes", () => {
   it("signs out", async () => {
     const admin = await adminScope();
     const headers = await signIn(ADMIN_EMAIL, ADMIN_PASSWORD);
-    expect(await getScope(headers)).toEqual({ status: "ok", scope: admin });
+    expect(await getScope(headers)).toMatchObject({ userId: admin.userId });
     expect((await authRequest("sign-out", { cookie: headers })).status).toBe(200);
     expect(await getScope(headers)).toEqual({ status: "anonymous" });
   });
@@ -188,9 +201,16 @@ describe("archived clients", () => {
       new ConflictError("client_archived"),
     );
 
+    const bystander = await activeClientUser(admin);
+    const adminHeaders = await signIn(ADMIN_EMAIL, ADMIN_PASSWORD);
     await revokeClientSessions(admin, user.clientId);
     expect(await sessionsOf(user.userId)).toBe(0);
     expect(await getScope(user.headers)).toEqual({ status: "anonymous" });
+    // Only that client's sessions end.
+    expect(await getScope(bystander.headers)).toMatchObject({ status: "ok" });
+    expect(await getScope(adminHeaders)).toMatchObject({ userId: admin.userId });
+    await expect(revokeClientSessions(admin, randomUUID())).rejects.toThrow(NotFoundError);
+    await expect(revokeClientSessions(admin, "not-a-uuid")).rejects.toThrow(NotFoundError);
     expect(await actionsOf("client", user.clientId)).toContain("admin:access.client_sessions_revoke");
 
     await restoreClient(admin, user.clientId);
@@ -209,9 +229,12 @@ describe("disabled users", () => {
     await disableUser(admin, user.userId);
     await disableUser(admin, user.userId);
     expect(await sessionsOf(user.userId)).toBe(0);
-    expect(await getScope(await signIn(user.email, user.password))).toEqual({ status: "denied" });
+    const whileDisabled = await signIn(user.email, user.password);
+    expect(await getScope(whileDisabled)).toEqual({ status: "denied" });
 
     await enableUser(admin, user.userId);
+    // A session opened while disabled does not come back to life.
+    expect(await getScope(whileDisabled)).toEqual({ status: "anonymous" });
     expect(await getScope(await signIn(user.email, user.password))).toMatchObject({ status: "ok" });
     expect(await actionsOf("user", user.userId)).toEqual([
       "admin:access.user_create",
@@ -231,11 +254,17 @@ describe("the single admin", () => {
     const [admin, ...others] = await admins();
     expect(others).toEqual([]);
     expect(admin?.email).toBe(ADMIN_EMAIL);
-    expect(await getScope(await signIn(ADMIN_EMAIL, ADMIN_PASSWORD))).toEqual({
+    expect(await actionsOf("user", admin?.id as string)).toEqual(["system:access.admin_create"]);
+
+    // ADMIN_PASSWORD only opens the way to choosing another password.
+    const first = await signIn(ADMIN_EMAIL, ADMIN_PASSWORD);
+    expect(await getScope(first)).toEqual({ status: "password-change-required", userId: admin?.id });
+    await changeOwnPassword(first, { currentPassword: ADMIN_PASSWORD, newPassword: "the-admin-own-password" });
+    expect((await signInResponse(ADMIN_EMAIL, ADMIN_PASSWORD)).status).toBe(401);
+    expect(await getScope(await signIn(ADMIN_EMAIL, "the-admin-own-password"))).toEqual({
       status: "ok",
       scope: { kind: "admin", userId: admin?.id },
     });
-    expect(await actionsOf("user", admin?.id as string)).toEqual(["system:access.admin_create"]);
   });
 
   it("is stored with a lowercase email", async () => {
@@ -330,6 +359,9 @@ describe("client scopes", () => {
     const error = await listUsers(admin, { limit: 10 }).catch((e: unknown) => e);
     expect((error as InvalidInputError).fields).toEqual({ clientId: "required" });
     expect((await listUsers(admin, { clientId: "not-a-uuid", limit: 10 })).total).toBe(0);
+    // A well-formed cursor whose id is not a uuid never reaches Postgres.
+    const foreignId = encodeCursor({ at: "2026-12-08T10:15:30.123456Z", id: "abc" }, a.clientId);
+    await expect(listUsers(asA, { cursor: foreignId, limit: 10 })).rejects.toThrow(InvalidCursorError);
     expect((await listUsers(admin, { clientId: a.clientId, search: "%", limit: 10 })).total).toBe(0);
     expect((await listUsers(admin, { clientId: a.clientId, search: a.email.slice(0, 10).toUpperCase(), limit: 10 })).total).toBe(1);
   });
@@ -381,5 +413,152 @@ describe("sign-in failures", () => {
     expect(new Set(bodies).size).toBe(1);
     // Another address is not affected.
     expect((await signInResponse(ADMIN_EMAIL, ADMIN_PASSWORD)).status).toBe(200);
+  });
+});
+
+/** A real HTTP server in front of handleAuthRequest, so requests carry a TCP peer (127.0.0.1). */
+async function withAuthServer(run: (origin: string) => Promise<void>): Promise<void> {
+  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    void (async () => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(req.headers)) {
+        if (typeof value === "string" && name !== "host" && name !== "connection") headers.set(name, value);
+      }
+      const response = await handleAuthRequest(
+        new Request(`${BASE}${req.url}`, { method: req.method, headers, body: chunks.length > 0 ? Buffer.concat(chunks) : undefined }),
+      );
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.end(Buffer.from(await response.arrayBuffer()));
+    })();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+describe("the client address of the sign-in rate limit", () => {
+  it("is the TCP peer of a direct connection, whatever X-Forwarded-For the client forges", async () => {
+    await adminScope();
+    // What the Docker image loads before the server (node --import ./cli/client-ip-preload.mjs).
+    installClientIpChannel();
+    await withAuthServer(async (origin) => {
+      const attempt = (forged: string) =>
+        fetch(`${origin}/api/auth/sign-in/email`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: BASE, "x-forwarded-for": forged },
+          body: JSON.stringify({ email: ADMIN_EMAIL, password: "wrong-password" }),
+        });
+      for (let i = 1; i <= 10; i++) expect((await attempt(`198.51.100.${i}`)).status).toBe(401);
+      expect((await attempt("198.51.100.11")).status).toBe(429);
+      expect((await attempt(`198.51.100.12, ${PROXY}`)).status).toBe(429);
+    });
+  });
+
+  it("is the address the trusted proxy saw, not the proxy's nor one the client forged before it", async () => {
+    await adminScope();
+    const client = "203.0.113.7";
+    for (let i = 1; i <= 10; i++) {
+      // The client sent a forged X-Forwarded-For; the proxy appended the address it saw.
+      const response = await authRequest("sign-in/email", {
+        body: { email: ADMIN_EMAIL, password: "wrong-password" },
+        forwardedFor: `198.51.100.${i}, ${client}, ${PROXY}`,
+      });
+      expect(response.status).toBe(401);
+    }
+    const limited = await authRequest("sign-in/email", {
+      body: { email: ADMIN_EMAIL, password: "wrong-password" },
+      forwardedFor: `${client}, ${PROXY}`,
+    });
+    expect(limited.status).toBe(429);
+    // Another visitor behind the same proxy keeps its own budget.
+    const other = await authRequest("sign-in/email", {
+      body: { email: ADMIN_EMAIL, password: "wrong-password" },
+      forwardedFor: `203.0.113.8, ${PROXY}`,
+    });
+    expect(other.status).toBe(401);
+  });
+});
+
+/** Runs `before` and then Better Auth's changePassword, or `after` once it returns. */
+async function interceptChangePassword(
+  hooks: { before?: () => Promise<void>; after?: () => Promise<void>; newPassword?: string },
+  run: () => Promise<unknown>,
+): Promise<unknown> {
+  const api = getAuth().api;
+  const original = api.changePassword;
+  const spy = vi.spyOn(api, "changePassword").mockImplementation((async (context: Parameters<typeof original>[0]) => {
+    await hooks.before?.();
+    const body = hooks.newPassword ? { ...context?.body, newPassword: hooks.newPassword } : context?.body;
+    const result = await original({ ...context, body } as Parameters<typeof original>[0]);
+    await hooks.after?.();
+    return result;
+  }) as typeof original);
+  try {
+    return await run().catch((error: unknown) => error);
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+async function newClientUser(admin: Scope) {
+  const { id: clientId } = await createClient(admin, { name: `Client ${unique()}` });
+  const email = `user-${unique()}@example.test`;
+  const created = await createClientUser(admin, { clientId, email, name: "Ana" });
+  return { ...created, clientId, email, headers: await signIn(email, created.temporaryPassword) };
+}
+
+const wrongPasswordChange = (headers: Headers) =>
+  changeOwnPassword(headers, { currentPassword: "not-the-password", newPassword: "whatever-new-password" }).catch((e: unknown) => e);
+
+describe("changeOwnPassword", () => {
+  it("keeps the obligation of a temporary password the admin issued while the change was in flight", async () => {
+    const admin = await adminScope();
+    const user = await newClientUser(admin);
+    let issued = "";
+    const error = await interceptChangePassword(
+      { after: async () => void ({ temporaryPassword: issued } = await setTemporaryPassword(admin, user.userId)) },
+      () => changeOwnPassword(user.headers, { currentPassword: user.temporaryPassword, newPassword: "a-brand-new-password" }),
+    );
+    expect(error).toBeInstanceOf(ForbiddenError);
+    expect(await getScope(await signIn(user.email, issued))).toEqual({ status: "password-change-required", userId: user.userId });
+  });
+
+  it("maps Better Auth's refusals to domain errors", async () => {
+    const admin = await adminScope();
+    const user = await newClientUser(admin);
+    const change = () => changeOwnPassword(user.headers, { currentPassword: user.temporaryPassword, newPassword: "a-brand-new-password" });
+
+    const short = await interceptChangePassword({ newPassword: "short" }, change);
+    expect((short as InvalidInputError).fields).toEqual({ newPassword: "too_short" });
+    const long = await interceptChangePassword({ newPassword: "x".repeat(129) }, change);
+    expect((long as InvalidInputError).fields).toEqual({ newPassword: "too_long" });
+
+    // The session ends between getScope and the change.
+    const revoked = await interceptChangePassword(
+      { before: async () => void (await getDb().execute(sql`delete from acc_session where user_id = ${user.userId}`)) },
+      change,
+    );
+    expect(revoked).toBeInstanceOf(ForbiddenError);
+  });
+
+  it("ends every session after five wrong current passwords in a row; a right one starts the count again", async () => {
+    const admin = await adminScope();
+    const user = await activeClientUser(admin);
+    for (let i = 0; i < 4; i++) expect(await wrongPasswordChange(user.headers)).toBeInstanceOf(InvalidInputError);
+    await changeOwnPassword(user.headers, { currentPassword: user.password, newPassword: "the-second-password" });
+    const headers = await signIn(user.email, "the-second-password");
+    const other = await signIn(user.email, "the-second-password");
+
+    for (let i = 0; i < 4; i++) expect(await wrongPasswordChange(headers)).toBeInstanceOf(InvalidInputError);
+    expect(await getScope(headers)).toMatchObject({ status: "ok" });
+    expect(await wrongPasswordChange(headers)).toBeInstanceOf(InvalidInputError);
+    expect(await getScope(headers)).toEqual({ status: "anonymous" });
+    expect(await getScope(other)).toEqual({ status: "anonymous" });
+    expect(await actionsOf("user", user.userId)).toContain("system:access.sessions_revoke_password_failures");
   });
 });

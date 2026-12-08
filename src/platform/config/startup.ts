@@ -1,6 +1,7 @@
 import { purgeExpiredAudit } from "@/platform/audit";
 import { getDb, runMigrations, safeErrorCode } from "@/platform/db";
 import { purgeExpiredEvents } from "@/platform/events";
+import { clientIpChannelInstalled } from "@/platform/http";
 import { registerJob, startSender, startWorker, stopWorker } from "@/platform/jobs";
 
 import { getEnv, InvalidEnvError } from "./env";
@@ -18,6 +19,14 @@ export async function startNodeServer(): Promise<void> {
   let stage = "configuration";
   try {
     const env = getEnv();
+    // Without the preload, x-forwarded-for is whatever the client sends, and the sign-in
+    // rate limit would trust it. Development servers are local, so only production refuses.
+    if (process.env.NODE_ENV === "production" && !env.BUBBLECHAT_CLIENT_IP_HEADER && !clientIpChannelInstalled()) {
+      throw new InvalidEnvError([
+        "BUBBLECHAT_CLIENT_IP_HEADER: unset, and the client IP preload is not loaded. Start the server with " +
+          "node --import ./cli/client-ip-preload.mjs server.js (the Docker image does), or name a header your reverse proxy sets",
+      ]);
+    }
 
     stage = "migrations";
     await runMigrations(env.DATABASE_URL);
