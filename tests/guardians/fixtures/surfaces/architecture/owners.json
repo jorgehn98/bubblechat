@@ -1,0 +1,19 @@
+{
+  "owners": {
+    "low": {
+      "kind": "core",
+      "level": 0,
+      "paths": ["src/cores/low/**"],
+      "publicSurface": "src/cores/low/index.ts",
+      "channels": ["low"]
+    },
+    "high": {
+      "kind": "core",
+      "level": 1,
+      "paths": ["src/cores/high/**"],
+      "publicSurface": "src/cores/high/index.ts",
+      "channels": ["high"]
+    },
+    "app": { "kind": "composition", "paths": ["src/app/**"] }
+  }
+}

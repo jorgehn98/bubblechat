@@ -1,0 +1,44 @@
+{
+  "owners": {
+    "platform": {
+      "kind": "platform",
+      "paths": [
+        "src/platform/**",
+        "drizzle/meta/**"
+      ],
+      "tablePrefix": "plt_"
+    },
+    "app": {
+      "kind": "composition",
+      "paths": [
+        "src/app/**",
+        "src/instrumentation.ts",
+        "src/cli/**"
+      ]
+    },
+    "ui": {
+      "kind": "presentation",
+      "paths": [
+        "src/ui/**"
+      ],
+      "mayImport": [
+        "styles"
+      ]
+    },
+    "styles": {
+      "kind": "presentation",
+      "paths": [
+        "src/styles/**"
+      ]
+    },
+    "widget": {
+      "kind": "presentation",
+      "paths": [
+        "widget/**"
+      ],
+      "mayImport": [
+        "styles"
+      ]
+    }
+  }
+}

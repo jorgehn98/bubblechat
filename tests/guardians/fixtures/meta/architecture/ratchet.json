@@ -1,0 +1,8 @@
+[
+  {
+    "guardian": "imports",
+    "key": "src/cores/alpha/index.ts -> src/app/page.ts [composition]",
+    "reason": "live: still matches a violation"
+  },
+  { "guardian": "imports", "key": "src/x.ts -> src/y.ts [sibling]", "reason": "stale: fixed long ago" }
+]
