@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
-ARG NODE_VERSION=26.14.0
+# Pinned by digest because tags can be rebuilt. Update tag and digest together.
+ARG NODE_IMAGE=node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 
-FROM node:${NODE_VERSION}-trixie-slim AS base
+FROM ${NODE_IMAGE} AS base
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 

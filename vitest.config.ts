@@ -3,11 +3,12 @@ import { defineConfig } from "vitest/config";
 
 const src = fileURLToPath(new URL("./src", import.meta.url));
 
-// Local default: the compose Postgres on host port 55432 (see docker-compose.yml).
-// CI overrides it with its own service. Tests use a separate database so they
-// never touch development data. Set on process.env so both the global setup
-// (main process) and the test workers see it.
-process.env.TEST_DATABASE_URL ??= "postgres://bubblechat:bubblechat@127.0.0.1:55432/bubblechat_test";
+// Server for integration tests. The global setup connects with this URL, creates
+// a fresh database per run and drops it at the end, so the database in the URL
+// only needs to exist and the user needs CREATEDB. Local default: the compose
+// Postgres on host port 55432. Set on process.env so the global setup (main
+// process) sees it.
+process.env.TEST_DATABASE_URL ??= "postgres://bubblechat:bubblechat@127.0.0.1:55432/postgres";
 
 export default defineConfig({
   resolve: { alias: { "@": src } },
@@ -18,7 +19,7 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
-          include: ["src/**/*.test.ts", "tests/unit/**/*.test.ts"],
+          include: ["src/**/*.test.{ts,tsx}", "tests/unit/**/*.test.{ts,tsx}"],
         },
       },
       {
@@ -28,7 +29,7 @@ export default defineConfig({
           environment: "node",
           include: ["tests/integration/**/*.test.ts"],
           globalSetup: ["tests/integration/global-setup.ts"],
-          // Integration tests share one database: run files one at a time.
+          // Files of one run share its database: run them one at a time.
           fileParallelism: false,
         },
       },

@@ -16,16 +16,14 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p widget/tsconfig.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p widget/tsconfig.json && tsc --noEmit -p widget/tsconfig.node.json",
     "lint": "oxlint --deny-warnings",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "build:widget": "vite build --config widget/vite.config.ts && node widget/scripts/check-budget.ts",
     "validate": "pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm build:widget",
-    "db:up": "docker compose up -d --wait db",
-    "db:down": "docker compose stop db"
+    "db:up": "docker compose up -d --wait db"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.1",

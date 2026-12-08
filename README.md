@@ -32,7 +32,7 @@ The server validates its configuration on start and exits with the list of inval
 | `ADMIN_EMAIL` | yes | Email of the single admin account, created on first start. |
 | `ADMIN_PASSWORD` | yes | Initial admin password, at least 12 characters. |
 | `OPENROUTER_API_KEY` | no | A single OpenRouter key for the whole instance. |
-| `POSTGRES_PASSWORD` | compose only | Password of the compose Postgres (default `bubblechat`). |
+| `POSTGRES_PASSWORD` | compose only | Password of the compose Postgres (default `bubblechat`). URL-safe characters only, since it is part of `DATABASE_URL`. |
 | `POSTGRES_PORT`, `APP_PORT` | compose only | Host ports for Postgres (default `55432`, loopback only) and the app (default `3000`). |
 
 ## Scripts
@@ -47,9 +47,9 @@ The server validates its configuration on start and exits with the list of inval
 | `pnpm build` | Production build of the app (`.next/standalone`). |
 | `pnpm build:widget` | Builds `public/widget.js` and fails if it exceeds 40 KB gzip. |
 | `pnpm validate` | Everything CI runs: typecheck, lint, tests, build and widget build with its budget. |
-| `pnpm db:up`, `pnpm db:down` | Start or stop the compose Postgres. |
+| `pnpm db:up` | Start the compose Postgres. Every checkout of the repository shares it (compose project `bubblechat`); stop it with `docker compose stop db` only when nobody else is using it. |
 
-Integration tests use the database in `TEST_DATABASE_URL` (default `postgres://bubblechat:bubblechat@127.0.0.1:55432/bubblechat_test`) and create it if it does not exist, so they never touch development data.
+Integration tests connect to the server in `TEST_DATABASE_URL` (default `postgres://bubblechat:bubblechat@127.0.0.1:55432/postgres`), create a fresh database for each run and drop it at the end, so runs never share state or touch development data. Inside a test, read that run's database URL with `inject("testDatabaseUrl")`.
 
 ## Docker
 
