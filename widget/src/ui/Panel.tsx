@@ -39,6 +39,14 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
     return () => panel?.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
+  // A field that disappears with the focus inside (bot paused, start failed, 409)
+  // would drop it on the page's body, where Escape no longer reaches the panel.
+  useEffect(() => {
+    const panel = panelRef.current;
+    const root = panel?.getRootNode() as ShadowRoot | Document | undefined;
+    if (!showsField && panel && !panel.contains(root?.activeElement ?? null)) panel.focus();
+  }, [showsField]);
+
   useEffect(() => {
     const body = bodyRef.current;
     if (body) body.scrollTop = body.scrollHeight;
@@ -69,14 +77,14 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
           <span class="w-tag">
             <Icon name="bot" small />
             {t.ai}
-          </span>
-          {texts.aiNotice.trim() || t.aiNotice}
+          </span>{" "}
+          <span class="w-ai-text">{texts.aiNotice.trim() || t.aiNotice}</span>
         </p>
       </div>
 
       <div class="w-body" ref={bodyRef}>
         {chat.phase === "status" && chat.status ? (
-          <p class="w-status">{statusMessage(chat.status, t)}</p>
+          <output class="w-status">{statusMessage(chat.status, t)}</output>
         ) : (
           <>
             <div class="w-privacy">
@@ -121,14 +129,14 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
                 })}
               </div>
             )}
-            <div class="w-log" aria-live="polite">
+            <div class="w-log" aria-live="polite" aria-busy={chat.busy ? "true" : undefined}>
               {chat.items.map((item) => (
                 <Item key={item.id} item={item} t={t} onRetry={(text) => chat.send(text, item.id)} />
               ))}
             </div>
             {chat.phase === "loading" && <p class="w-note">{t.loading}</p>}
             {chat.phase === "failed" && (
-              <div class="w-error">
+              <div class="w-error" role="alert">
                 <p>{t.startError}</p>
                 <button type="button" onClick={() => void chat.start()}>
                   {t.retry}
@@ -193,7 +201,7 @@ function Item({ item, t, onRetry }: { item: ChatItem; t: Messages; onRetry: (tex
     );
   }
   return (
-    <div class="msg msg-bot" aria-busy={item.streaming ? "true" : undefined}>
+    <div class="msg msg-bot">
       {item.streaming && !item.text ? (
         <span class="w-note">{t.typing}</span>
       ) : (

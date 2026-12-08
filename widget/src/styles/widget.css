@@ -166,17 +166,19 @@
   display: grid;
   place-items: center;
 }
+/* Tag and notice side by side; a long notice wraps in its own column. */
 .w-ai {
   margin-top: var(--bc-space-3);
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--bc-space-2);
   font-size: var(--bc-text-xs);
   line-height: var(--bc-leading-snug);
   color: var(--w-head-ink-2);
 }
+.w-ai-text { flex: 1 1 auto; min-width: 0; }
 .w-tag {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: var(--bc-space-1);
@@ -211,7 +213,7 @@
 }
 .w-privacy .i { margin-top: var(--bc-border-width); color: var(--w-text-3); }
 .w-privacy a { color: var(--w-text-1); }
-.w-status { color: var(--w-text-2); }
+.w-status { display: block; color: var(--w-text-2); }
 .w-note { color: var(--w-text-3); font-size: var(--bc-text-sm); }
 .msg .w-note { display: block; }
 
@@ -333,6 +335,8 @@
     box-shadow: none;
   }
   .bc-widget[data-position="left"] .w { inset: 0; }
+  /* The full-screen panel would sit under the launcher; its header × closes it. */
+  .bc-widget[data-open] .launcher { display: none; }
   .w-head { padding: var(--bc-space-3) var(--bc-space-2) var(--bc-space-3) var(--bc-gutter-phone); }
   .w-x { width: var(--bc-touch); height: var(--bc-touch); }
   .w-body { padding: var(--bc-gutter-phone); font-size: var(--bc-text-base); }

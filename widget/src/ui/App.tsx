@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { WidgetApi } from "../api/client";
 import type { PublicConfig } from "../api/types";
 import { createSessionStore } from "../chat/session-store";
@@ -32,15 +32,21 @@ export function App({ config, api, apiOrigin, language }: Props) {
   };
 
   // Stable: the panel binds Escape and moves the focus only when it opens.
-  const close = useCallback(() => {
-    setOpen(false);
-    launcherRef.current?.focus();
-  }, []);
+  const close = useCallback(() => setOpen(false), []);
+
+  // Back to the launcher once it is shown again (it is hidden on phones while open).
+  const wasOpenRef = useRef(false);
+  useEffect(() => {
+    if (wasOpenRef.current && !open) launcherRef.current?.focus();
+    wasOpenRef.current = open;
+  }, [open]);
 
   return (
     <div
       class="bc-widget"
+      lang={language}
       data-theme={scheme}
+      data-open={open ? "" : undefined}
       data-bc-coat={accent ? "" : undefined}
       style={accent ? `--bc-widget-accent:${accent}` : undefined}
       data-position={config.style.position}

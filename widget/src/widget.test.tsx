@@ -225,7 +225,7 @@ describe("opening the chat", () => {
     expect(shadow().getElementById(panel?.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(
       "Asistente de Acme",
     );
-    expect(description?.textContent).toBe("IAHablas con un asistente de IA de Acme.");
+    expect(description?.textContent).toBe("IA Hablas con un asistente de IA de Acme.");
     expect(text()).toContain("Acme trata tus mensajes para responderte.");
     const links = [...shadow().querySelectorAll("a")].map((link) => link.getAttribute("href"));
     expect(links).toEqual(["https://acme.example/privacidad", "https://acme.example/aviso-legal"]);
@@ -236,7 +236,7 @@ describe("opening the chat", () => {
 
     await openWidget();
 
-    expect(shadow().getElementById("bc-ai")?.textContent).toBe("IAEstás hablando con un asistente de IA.");
+    expect(shadow().getElementById("bc-ai")?.textContent).toBe("IA Estás hablando con un asistente de IA.");
   });
 
   it("shows the status message without a field when the bot is paused", async () => {
@@ -269,6 +269,19 @@ describe("opening the chat", () => {
 
     await vi.waitFor(() => expect(text()).toContain("No se ha podido iniciar el chat."));
     expect(text()).not.toContain("No debe verse.");
+  });
+
+  it("keeps the focus in the panel when the field goes away, so Escape still closes", async () => {
+    routes["POST session"] = () => json({ token: null, expiresAt: null, status: { state: "paused" } });
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("Este chat está en pausa."));
+    await vi.waitFor(() => expect(shadow().activeElement).toBe(dialog()));
+    shadow().activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(shadow().activeElement).toBe(launcher());
   });
 
   it("resumes the tab's conversation from its history", async () => {
@@ -326,12 +339,14 @@ describe("conversation", () => {
     expect(bodyOf(turn)).toEqual({ text: "¿Hacéis envíos?", language: "es" });
     expect(authOf(turn)).toBe("Bearer tok_1");
 
+    expect(log()?.getAttribute("aria-busy")).toBe("true");
     stream.push("Sí, a toda");
-    await vi.waitFor(() => expect(shadow().querySelector("[aria-busy=true]")?.textContent).toBe("Sí, a toda"));
+    await vi.waitFor(() => expect(log()?.lastElementChild?.textContent).toBe("Sí, a toda"));
+    expect(log()?.getAttribute("aria-busy")).toBe("true");
     stream.push(" España.");
     stream.end();
 
-    await vi.waitFor(() => expect(shadow().querySelector("[aria-busy]")).toBeNull());
+    await vi.waitFor(() => expect(log()?.hasAttribute("aria-busy")).toBe(false));
     expect(text()).toContain("Sí, a toda España.");
     expect(text()).not.toContain("Escribiendo…");
     await waitForField();
