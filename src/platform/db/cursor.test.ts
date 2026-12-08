@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { decodeCursor, encodeCursor, InvalidCursorError } from "./cursor";
 
+const isUuidLike = (id: string | number) => typeof id === "string" && /^[0-9a-f-]{36}$/.test(id);
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 describe("cursor", () => {
@@ -28,6 +29,14 @@ describe("cursor", () => {
     ["a position without its scope element", encode(["2026-12-08T10:15:30.123456Z", 1])],
   ])("rejects %s", (_, cursor) => {
     expect(() => decodeCursor(cursor)).toThrow(InvalidCursorError);
+  });
+
+  it("rejects an id the key column cannot hold when the read checks it", () => {
+    const at = "2026-12-08T10:15:30.123456Z";
+    expect(() => decodeCursor(encodeCursor({ at, id: "abc" }), "", isUuidLike)).toThrow(InvalidCursorError);
+    expect(() => decodeCursor(encodeCursor({ at, id: 7 }), "", isUuidLike)).toThrow(InvalidCursorError);
+    const id = "0190f3a0-6c1e-7d2a-8b3c-4d5e6f708192";
+    expect(decodeCursor(encodeCursor({ at, id }), "", isUuidLike)).toEqual({ at, id });
   });
 
   it("binds a cursor to the scope that issued it", () => {

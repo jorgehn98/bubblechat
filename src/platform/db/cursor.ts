@@ -55,8 +55,15 @@ export function encodeCursor(position: CursorPosition, scopeKey: string = UNSCOP
   return Buffer.from(JSON.stringify([position.at, position.id, scopeKey])).toString("base64url");
 }
 
-/** Client-scoped reads must pass their scope key (the client id) when encoding and decoding. */
-export function decodeCursor(cursor: string, scopeKey: string = UNSCOPED): CursorPosition {
+/** Checks the id of a decoded cursor against the key column's type, such as isUuid for a uuid key. */
+export type CursorIdCheck = (id: string | number) => boolean;
+
+/**
+ * Client-scoped reads must pass their scope key (the client id) when encoding
+ * and decoding. Reads keyed by a uuid pass `isValidId`: a well-formed cursor
+ * with an id of another type would otherwise reach Postgres and fail there (a 500).
+ */
+export function decodeCursor(cursor: string, scopeKey: string = UNSCOPED, isValidId?: CursorIdCheck): CursorPosition {
   let raw: unknown;
   try {
     raw = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
@@ -66,6 +73,7 @@ export function decodeCursor(cursor: string, scopeKey: string = UNSCOPED): Curso
   const parsed = positionSchema.safeParse(raw);
   if (!parsed.success || parsed.data[2] !== scopeKey) throw new InvalidCursorError();
   const [at, id] = parsed.data;
+  if (isValidId && !isValidId(id)) throw new InvalidCursorError();
   return { at, id };
 }
 
@@ -80,9 +88,10 @@ export function afterCursor(
   id: AnyPgColumn,
   cursor: string | undefined,
   scopeKey: string = UNSCOPED,
+  isValidId?: CursorIdCheck,
 ): SQL | undefined {
   if (cursor === undefined) return undefined;
-  const position = decodeCursor(cursor, scopeKey);
+  const position = decodeCursor(cursor, scopeKey, isValidId);
   return sql`(${at}, ${id}) < (${position.at}::timestamptz, ${position.id})`;
 }
 
