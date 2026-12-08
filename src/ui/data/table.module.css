@@ -73,7 +73,8 @@
   text-align: right;
 }
 
-.numeric {
+/* Figures only: headers keep the header type (DESIGN.md §7). */
+td.numeric {
   font-family: var(--bc-font-mono);
   font-size: var(--bc-text-sm);
   font-variant-numeric: tabular-nums;
