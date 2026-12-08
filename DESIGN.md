@@ -178,7 +178,7 @@ Archivos en `public/brand/` (Propuesto, a partir de lo aprobado):
 | `bubblechat-mark.svg` | Marca completa, un color; cambia a claro con `prefers-color-scheme: dark` |
 | `bubblechat-wordmark-light.svg` | Marca + «BubbleChat» para fondos claros |
 | `bubblechat-wordmark-dark.svg` | Marca + «BubbleChat» para carbón |
-| `favicon-32.svg`, `favicon-16.svg` | Versiones simplificadas, con modo oscuro del navegador |
+| `favicon-32.svg`, `favicon-16.svg` | Versiones simplificadas, con modo oscuro del navegador. La marca va sobre una placa con su silueta y un borde del color contrario (blanco en claro, carbón en oscuro), así que se lee en pestañas oscuras aunque el sistema esté en claro, y al revés |
 
 - **Geometría.** El ojo es el trazado real de `jorgex.pro/public/images/logo-white.svg` (el mismo que usa `jorgex.si/public/favicon.svg`), solo escalado y trasladado, recortado en una burbuja con tres esquinas de radio amplio y la de abajo a la izquierda casi recta. Es un único trazado con regla par-impar: la burbuja en tinta, el ojo en el color del fondo, el iris y las pupilas otra vez en tinta. Sobre claro se ve como el ojo blanco de JorgeX sobre carbón; sobre oscuro, invertido, como en la dirección B.
 - **Tres tamaños de dibujo.** ≥ 48 px: completo. 20–47 px: sin el punto pequeño. ≤ 19 px: solo la silueta con su pico y una pupila agrandada; las cuñas del iris se emborronaban a 16 px.
@@ -205,4 +205,5 @@ Archivos en `public/brand/` (Propuesto, a partir de lo aprobado):
 - **La «C» del logotipo va en el color de acento**, con la misma lógica que la X de JorgeX. En marca blanca toma el acento de la instancia.
 - **Tema del widget por apariencia**: claro, oscuro o según el visitante. Por defecto, claro.
 - **«Funciona con»:** se configura **por apariencia**, que hereda el valor por defecto de la instancia, lo sobrescribe o lo oculta (PRD). El aviso de IA no se puede ocultar nunca.
-- **Pendiente:** el favicon actual es oscuro y se pierde en pestañas con tema oscuro. Necesita una versión con contorno o clara. La versión de tableta también falta.
+- **Favicon en pestañas oscuras (resuelto en la etapa 2):** la marca va sobre una placa del color contrario con su silueta y un borde de 2 px (1 px a 16), sin cambiar el dibujo. Capturas internas (privadas).
+- **Pendiente:** la versión de tableta.
