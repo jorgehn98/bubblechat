@@ -1,0 +1,169 @@
+# Widget API
+
+The embeddable widget (`/widget.js`) talks to its BubbleChat instance through four JSON endpoints under `/api/widget/`. This page is the contract for people embedding the widget and for anyone implementing the server side. The TypeScript types live in [`widget/src/api/types.ts`](../widget/src/api/types.ts); this document mirrors them. Changes to the contract go through the project coordinator.
+
+## Embedding
+
+```html
+<script src="https://<instance>/widget.js" data-appearance="<appearanceId>" async></script>
+```
+
+The widget derives the API base URL from the origin of its own `<script src>`, so the same snippet works on any instance. It mounts once per page even if the script is included twice, inside a Shadow DOM attached to `document.body`, so the host page's CSS does not reach it.
+
+## CORS
+
+Every `/api/widget/*` route requires an `Origin` header that the appearance authorizes. A request without `Origin`, or from an origin that is not authorized, gets `403` with `origin_denied`.
+
+- Preflight `OPTIONS` answers `204` with `Access-Control-Allow-Origin` (the request origin echoed), `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age` and `Vary: Origin`.
+- Every response to an authorized origin, errors included, carries `Access-Control-Allow-Origin` (echoed), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After`.
+
+`Access-Control-Expose-Headers: Retry-After` is part of the contract: without it the browser hides `Retry-After` from a cross-origin `fetch`, and the widget cannot tell the visitor when to try again after a `429`.
+
+## Errors
+
+Every error is JSON:
+
+```ts
+type ApiErrorBody = {
+  error: { code: ApiErrorCode; message?: string };
+  status?: PublicStatus; // only on not_active (409)
+};
+```
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `invalid` | 400 | Malformed body or parameters, empty turn text or longer than 2000 characters. |
+| `unauthorized` | 401 | Bearer token missing, unknown, expired or issued for another appearance. |
+| `origin_denied` | 403 | `Origin` missing or not authorized. |
+| `not_found` | 404 | Unknown appearance or route. |
+| `not_active` | 409 | The appearance is not accepting messages; `status` sits next to `error`. |
+| `rate_limited` | 429 | Too many requests; `Retry-After` says how many seconds to wait. |
+| `internal` | 500 | Unexpected server error. |
+
+`message` is optional and meant for developers, never shown as the reason for a status. Visitor-facing text comes from `status.message`.
+
+## Endpoints
+
+### `GET /api/widget/config?a=<appearanceId>&lang=<bcp47>`
+
+Public configuration of an appearance. It creates and stores nothing. `lang` is fitted to the closest supported language: exact match, then the primary subtag (`en-GB` → `en`), otherwise the appearance's first language. The texts come back in that language.
+
+```ts
+type PublicConfig = {
+  appearanceId: string;
+  language: string;    // the fitted language
+  languages: string[]; // supported languages, the first is the default
+  theme: "light" | "dark" | "auto";
+  style: {
+    accent: string;    // hex color; empty or invalid means a neutral accent
+    radius: "sm" | "md" | "lg";
+    position: "right" | "left";
+    density?: "comfortable" | "compact";
+  };
+  brand: { name: string; logoUrl?: string; avatarUrl?: string };
+  texts: {
+    launcherLabel: string;
+    title: string;
+    subtitle?: string;
+    aiNotice: string;          // never empty
+    privacyFirstLayer: string; // shown before the first message
+    privacyUrl?: string;
+    legalUrl?: string;
+    welcome: string;
+    inputPlaceholder: string;
+    buttons: { label: string; kind: "message" | "link"; value: string }[];
+  };
+  poweredBy: { show: boolean; label?: string; url?: string };
+  status: PublicStatus;
+};
+
+type PublicStatus = {
+  state: "active" | "paused" | "unavailable" | "limit_reached";
+  message?: string; // localized for the visitor, never the internal reason
+};
+```
+
+Style values are bounded to the design tokens by the server. The widget treats an empty or invalid `accent` as neutral instead of failing.
+
+### `POST /api/widget/session`
+
+Called only when the visitor opens the chat for the first time in the tab.
+
+```ts
+type SessionRequest = { appearanceId: string; language: string };
+type SessionResponse = { token: string | null; expiresAt: string | null; status: PublicStatus };
+```
+
+`token` is opaque and `expiresAt` is an ISO 8601 timestamp. When `status.state` is not `active` there is no session: `token` and `expiresAt` are `null` and the widget shows `status.message`.
+
+### `GET /api/widget/history`
+
+Header `Authorization: Bearer <token>`. Resumes the conversation in the same tab.
+
+```ts
+type HistoryResponse = {
+  messages: { role: "user" | "assistant"; text: string; at: string }[]; // at: ISO 8601
+  status: PublicStatus;
+};
+```
+
+### `POST /api/widget/turn`
+
+Header `Authorization: Bearer <token>`.
+
+```ts
+type TurnRequest = { text: string; language: string }; // text: 1 to 2000 characters after trimming
+```
+
+Errors are reported before the stream starts, with the codes above; `not_active` includes `status`.
+
+On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store` and `X-Accel-Buffering: no` (so reverse proxies do not buffer it). The body is the assistant's answer in limited Markdown, sent in chunks as it is generated; the widget renders it progressively.
+
+If generation fails midway, the server ends the stream early, possibly by dropping the connection, and the widget shows its generic error. The server always stores the visitor's message before answering, so a failed turn never loses it.
+
+## Widget rules
+
+- **Browser storage.** Nothing is stored in the browser before the visitor opens the chat. The session token goes in `sessionStorage` under `bubblechat:<appearanceId>:session`, so it lives only as long as the tab. No cookies.
+- **AI notice.** `texts.aiNotice` is never empty: the visitor must always know they are talking to an AI.
+- **Links.** Only `https:` links are rendered as links, in Markdown answers, welcome buttons of kind `link`, `privacyUrl`, `legalUrl` and `poweredBy.url`. Raw HTML in answers is shown as text, never parsed.
+- **Language.** The widget asks for `document.documentElement.lang`, then `navigator.language`, and the server fits it to the appearance's languages as described in `/config`.
+
+## Development mock server
+
+`widget/dev/server.ts` implements this contract in memory, with canned streaming answers, so the widget can be built and walked through in a browser without the app or a database.
+
+```sh
+pnpm build:widget   # builds public/widget.js
+pnpm dev:widget     # starts the mock server; Ctrl+C stops it
+```
+
+| URL | What |
+| --- | --- |
+| `http://127.0.0.1:5181` | API (`/api/widget/*`) and `/widget.js`, served from `public/widget.js` with `Cache-Control: no-store`. Rebuild and reload to pick up changes. |
+| `http://localhost:5180` | Host page on the allowed origin. |
+| `http://localhost:5182` | The same host page on an origin that is not allowed: every API call gets `403 origin_denied`. |
+
+Ports can be changed with `WIDGET_DEV_API_PORT`, `WIDGET_DEV_HOST_PORT` and `WIDGET_DEV_DENIED_PORT`; the allowed origin follows `WIDGET_DEV_HOST_PORT`.
+
+The host page applies deliberately hostile CSS to check the Shadow DOM isolation and links to every useful variant. Its query parameters:
+
+| Parameter | Values |
+| --- | --- |
+| `a` | Appearance id: `demo` (light, neutral accent, right), `coat` (auto theme, left), `dark` (dark theme), `paused`; any other id tests `not_found`. |
+| `lang` | `lang` attribute of the page. Empty means no attribute, to test `navigator.language`. |
+| `host` | `light` or `dark` background of the page itself. |
+| `twice` | `1` includes the script twice; the widget must mount once. |
+
+Every mock appearance supports `es` and `en`. Turn texts that trigger specific behavior:
+
+| Text | Result |
+| --- | --- |
+| `/429` | `429 rate_limited` with `Retry-After: 30`. |
+| `/409` | `409 not_active` with a `paused` status. |
+| `/500` | `500 internal`. |
+| `/401` | `401 unauthorized`; the session is dropped, as if it had expired. |
+| `/fail` | Starts streaming and drops the connection halfway. |
+| `/xss` | Streams Markdown with injection attempts (raw HTML, `javascript:` and `data:` links, an `http:` link) next to legitimate formatting. |
+| anything else | A Markdown answer in the turn's language that echoes the question, with bold, italics, a list, an https link and inline code. |
+
+Sessions last two hours and disappear when the server stops.
