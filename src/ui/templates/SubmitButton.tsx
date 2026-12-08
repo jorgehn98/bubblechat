@@ -10,14 +10,16 @@ type SubmitButtonProps = {
   children: ReactNode;
   pendingLabel: ReactNode;
   icon?: IconName;
+  /** "secondary" for a second form on a screen whose primary action is another (DESIGN §15: one primary). */
+  variant?: "primary" | "secondary";
   className?: string;
 };
 
-/** The screen's primary submit: shows the spinner and `pendingLabel` while its form is submitting. */
-export function SubmitButton({ children, pendingLabel, icon, className }: SubmitButtonProps) {
+/** A form's submit (the screen's primary by default): shows the spinner and `pendingLabel` while its form is submitting. */
+export function SubmitButton({ children, pendingLabel, icon, variant = "primary", className }: SubmitButtonProps) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" variant="primary" icon={icon} className={className} loading={pending} loadingLabel={pendingLabel}>
+    <Button type="submit" variant={variant} icon={icon} className={className} loading={pending} loadingLabel={pendingLabel}>
       {children}
     </Button>
   );

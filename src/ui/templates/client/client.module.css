@@ -65,6 +65,20 @@
   padding-bottom: var(--bc-space-2);
 }
 
+.full {
+  grid-column: 1 / -1;
+}
+
+/* Beside the fields, at the height of the controls: the password is generated, not typed. */
+.note {
+  align-self: end;
+  min-height: var(--bc-control-h);
+  display: flex;
+  align-items: center;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
 @media (max-width: 1024px) {
   .fields {
     grid-template-columns: minmax(0, 1fr);

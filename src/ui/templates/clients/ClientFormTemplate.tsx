@@ -37,6 +37,8 @@ export type ClientFormTemplateProps = {
   /** Per field, each saying how to fix it. */
   errors?: { name?: string; coat?: string };
   formError?: string;
+  /** False hides the coat field (renaming, or while clients have no coat of their own). */
+  showCoat?: boolean;
 };
 
 /** New client: its name and its coat colour, with a live swatch. */
@@ -47,6 +49,7 @@ export function ClientFormTemplate({
   values = {},
   errors = {},
   formError,
+  showCoat = true,
 }: ClientFormTemplateProps) {
   return (
     <>
@@ -83,9 +86,11 @@ export function ClientFormTemplate({
                     />
                   )}
                 </Field>
-                <Field label={texts.coat} help={texts.coatHelp} error={errors.coat}>
-                  {(p) => <CoatInput {...p} name="coat" defaultValue={values.coat} placeholder={texts.coatPlaceholder} />}
-                </Field>
+                {showCoat && (
+                  <Field label={texts.coat} help={texts.coatHelp} error={errors.coat}>
+                    {(p) => <CoatInput {...p} name="coat" defaultValue={values.coat} placeholder={texts.coatPlaceholder} />}
+                  </Field>
+                )}
               </div>
             </Card>
           </form>

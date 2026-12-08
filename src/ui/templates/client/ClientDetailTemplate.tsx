@@ -59,6 +59,8 @@ export type ClientDetailTexts = {
     resetPassword: { trigger: string; title: string; description: string; confirm: string };
     /** `title` takes `{name}`, the user's name. */
     deactivate: { trigger: string; title: string; description: string; confirm: string };
+    /** Re-enables a deactivated user; nothing to confirm. */
+    activate: string;
     empty: string;
     emptyAction: string;
   };
@@ -66,8 +68,7 @@ export type ClientDetailTexts = {
     title: string;
     email: string;
     name: string;
-    password: string;
-    /** It is shown once and must be changed at the first sign-in. */
+    /** The temporary password is generated: it is shown once and must be changed at the first sign-in. */
     passwordHelp: string;
     submit: string;
     submitting: string;
@@ -103,14 +104,17 @@ export type ClientDetailTemplateProps = {
     /** Per user: a Server Function bound to the id. */
     resetPassword: (userId: string) => FormAction;
     deactivate: (userId: string) => FormAction;
-    /** Receives `email`, `name` and `password`. */
+    activate: (userId: string) => FormAction;
+    /** Receives `email` and `name`; the result carries the generated temporary password. */
     createUser: FormAction;
   };
   users: ClientUserRow[];
   bots: ClientBotRow[];
   newUser?: {
     values?: { email?: string; name?: string };
-    errors?: { email?: string; name?: string; password?: string };
+    errors?: { email?: string; name?: string };
+    /** A failure that is not about one field. */
+    formError?: string;
   };
   /** Result of the last row or status action (archive, restore, reset, deactivate). */
   notice?: { tone: "success" | "danger"; text: string };
@@ -166,7 +170,13 @@ export function ClientDetailTemplate({
             cancelLabel={texts.cancel}
             action={actions.resetPassword(row.id)}
           />
-          {row.status !== "disabled" && (
+          {row.status === "disabled" ? (
+            <form action={actions.activate(row.id)}>
+              <Button type="submit" size="sm">
+                {u.activate}
+              </Button>
+            </form>
+          ) : (
             <ConfirmDialog
               trigger={{ label: u.deactivate.trigger, size: "sm" }}
               title={fill(u.deactivate.title, { name: row.name })}
@@ -354,13 +364,15 @@ function NewUserCard({
   emailId,
   values = {},
   errors = {},
+  formError,
 }: {
   texts: ClientDetailTexts["newUser"];
   action: FormAction;
   /** The empty users list links here. */
   emailId: string;
   values?: { email?: string; name?: string };
-  errors?: { email?: string; name?: string; password?: string };
+  errors?: { email?: string; name?: string };
+  formError?: string;
 }) {
   return (
     <form action={action}>
@@ -373,24 +385,18 @@ function NewUserCard({
         }
       >
         <div className={styles.fields}>
+          {formError !== undefined && (
+            <InlineAlert tone="danger" role="alert" className={styles.full}>
+              {formError}
+            </InlineAlert>
+          )}
           <Field label={texts.email} error={errors.email} id={emailId}>
             {(p) => <Input {...p} type="email" name="email" required autoComplete="off" defaultValue={values.email} />}
           </Field>
           <Field label={texts.name} error={errors.name}>
             {(p) => <Input {...p} name="name" required autoComplete="off" defaultValue={values.name} />}
           </Field>
-          <Field label={texts.password} help={texts.passwordHelp} error={errors.password}>
-            {(p) => (
-              <Input
-                {...p}
-                name="password"
-                required
-                autoComplete="off"
-                spellCheck={false}
-                className={styles.mono}
-              />
-            )}
-          </Field>
+          <p className={styles.note}>{texts.passwordHelp}</p>
         </div>
       </Card>
     </form>

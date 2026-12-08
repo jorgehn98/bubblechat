@@ -42,6 +42,7 @@ export default async function ClientGallery({ searchParams }: { searchParams: Se
             restore: noop,
             resetPassword: () => noop,
             deactivate: () => noop,
+            activate: () => noop,
             createUser: noop,
           }}
           users={userRows}

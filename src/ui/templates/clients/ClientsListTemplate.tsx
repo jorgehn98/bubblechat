@@ -24,10 +24,11 @@ export type ClientRow = {
   coat: string;
   href: string;
   status: "active" | "archived";
-  bots: string[];
-  /** Counts arrive preformatted by the platform i18n. */
-  users: string;
-  conversations30d: string;
+  /** null while there is no data (the cell shows the missing-value dash). */
+  bots: string[] | null;
+  /** Counts arrive preformatted by the platform i18n; null while there is no data. */
+  users: string | null;
+  conversations30d: string | null;
   /** Preformatted by the platform i18n. */
   created: string;
 };
@@ -103,7 +104,7 @@ export function ClientsListTemplate({
             <Link href={c.href} className={styles.name}>
               {c.name}
             </Link>
-            {c.bots.length > 0 && <small>{c.bots.join(" · ")}</small>}
+            {c.bots !== null && c.bots.length > 0 && <small>{c.bots.join(" · ")}</small>}
           </span>
         </span>
       ),
@@ -119,7 +120,7 @@ export function ClientsListTemplate({
           <StatusPill tone="neutral">{texts.status.archived}</StatusPill>
         ),
     },
-    { key: "bots", header: texts.columns.bots, numeric: true, skeleton: "2ch", render: (c) => c.bots.length },
+    { key: "bots", header: texts.columns.bots, numeric: true, skeleton: "2ch", render: (c) => c.bots?.length },
     { key: "users", header: texts.columns.users, numeric: true, skeleton: "2ch", render: (c) => c.users },
     {
       key: "conversations",

@@ -31,18 +31,24 @@ export type PasswordChangeTemplateProps = Omit<AuthLayoutProps, "children"> & {
   /** Receives `current`, `next` and `confirm`. */
   action: FormAction;
   signOut: FormAction;
+  /** A voluntary change (from the user menu) offers the way back to the panel. */
+  back?: { href: string; label: string };
   /** Per field, each saying how to fix it (mismatch, too short, same as the temporary one). */
   errors?: { current?: string; next?: string; confirm?: string };
   /** A failure that is not about one field. */
   formError?: string;
 };
 
-/** Mandatory change after a temporary password: the only thing the user can do until it is done. */
+/**
+ * Mandatory change after a temporary password (the only thing the user can do until it
+ * is done), or a voluntary one with `back`.
+ */
 export function PasswordChangeTemplate({
   texts,
   account,
   action,
   signOut,
+  back,
   errors = {},
   formError,
   ...layout
@@ -74,11 +80,18 @@ export function PasswordChangeTemplate({
           {texts.submit}
         </SubmitButton>
       </form>
-      <form action={signOut} className={styles.signOut}>
-        <Button type="submit" variant="ink" icon="logout">
-          {texts.signOut}
-        </Button>
-      </form>
+      <div className={styles.signOut}>
+        {back && (
+          <Button variant="ink" href={back.href} icon="chevron-left">
+            {back.label}
+          </Button>
+        )}
+        <form action={signOut}>
+          <Button type="submit" variant="ink" icon="logout">
+            {texts.signOut}
+          </Button>
+        </form>
+      </div>
     </AuthLayout>
   );
 }
