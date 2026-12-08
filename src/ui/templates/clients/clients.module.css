@@ -8,7 +8,7 @@
 }
 
 /* Keeps the pinned column readable when the table scrolls on phones. */
-.who > span {
+.whoText {
   min-width: 9em;
 }
 

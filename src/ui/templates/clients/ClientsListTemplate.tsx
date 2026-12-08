@@ -96,7 +96,7 @@ export function ClientsListTemplate({
       render: (c) => (
         <span className={styles.who}>
           <Coat color={c.coat} size="lg" />
-          <span>
+          <span className={styles.whoText}>
             <Link href={c.href} className={styles.name}>
               {c.name}
             </Link>
