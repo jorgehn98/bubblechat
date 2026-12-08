@@ -43,6 +43,28 @@
         "clientStatus"
       ]
     },
+    "access": {
+      "kind": "core",
+      "level": 1,
+      "paths": [
+        "src/cores/access/**"
+      ],
+      "tablePrefix": "acc_",
+      "publicSurface": "src/cores/access/index.ts",
+      "channels": [
+        "handleAuthRequest",
+        "getScope",
+        "bootstrapAdmin",
+        "resetAdmin",
+        "createClientUser",
+        "setTemporaryPassword",
+        "disableUser",
+        "enableUser",
+        "changeOwnPassword",
+        "revokeClientSessions",
+        "listUsers"
+      ]
+    },
     "app": {
       "kind": "composition",
       "paths": [

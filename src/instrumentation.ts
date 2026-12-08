@@ -1,6 +1,9 @@
+import { safeErrorCode } from "./platform/db/errors";
+
 export async function register() {
   // Node-only startup code lives in its own module so the Edge build never sees it.
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    let stage = "loading";
     try {
       const { registerJob } = await import("./platform/jobs");
       const { resolveCall, settleCallJob } = await import("./cores/models");
@@ -9,9 +12,16 @@ export async function register() {
 
       const { startNodeServer } = await import("./platform/config/startup");
       await startNodeServer();
+
+      stage = "admin bootstrap";
+      const [{ bootstrapAdmin }, { getEnv }] = await Promise.all([import("./cores/access"), import("./platform/config/env")]);
+      const env = getEnv();
+      await bootstrapAdmin(env.ADMIN_EMAIL, env.ADMIN_PASSWORD);
     } catch (error) {
-      // startNodeServer exits on its own failures; this covers failing to load it or to register jobs.
-      console.error(`Startup failed: ${error instanceof Error ? error.name : "unknown"}`);
+      // startNodeServer exits on its own failures; this covers loading, registering jobs
+      // and the admin bootstrap. Only a code is logged
+      // (admin_email_taken, a SQLSTATE...), never the email or the password.
+      console.error(`Startup failed during ${stage}: ${safeErrorCode(error)}`);
       process.exit(1);
     }
   }

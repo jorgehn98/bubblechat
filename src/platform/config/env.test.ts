@@ -50,7 +50,14 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...valid, BUBBLECHAT_WORKER_ENABLED: "0" }).BUBBLECHAT_WORKER_ENABLED).toBe(false);
   });
 
+  it("reads the client IP from x-forwarded-for unless another header is named", () => {
+    expect(parseEnv(valid).BUBBLECHAT_CLIENT_IP_HEADER).toBe("x-forwarded-for");
+    expect(parseEnv({ ...valid, BUBBLECHAT_CLIENT_IP_HEADER: "" }).BUBBLECHAT_CLIENT_IP_HEADER).toBe("x-forwarded-for");
+    expect(parseEnv({ ...valid, BUBBLECHAT_CLIENT_IP_HEADER: "X-Real-IP" }).BUBBLECHAT_CLIENT_IP_HEADER).toBe("x-real-ip");
+  });
+
   it.each([
+    ["BUBBLECHAT_CLIENT_IP_HEADER", "x-real-ip: 1.2.3.4"],
     ["BUBBLECHAT_WORKER_ENABLED", "maybe"],
     ["DATABASE_URL", undefined],
     ["DATABASE_URL", "mysql://db/bubblechat"],

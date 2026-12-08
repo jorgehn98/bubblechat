@@ -1,0 +1,229 @@
+import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { isAPIError } from "better-auth/api";
+import { hashPassword } from "better-auth/crypto";
+import { z } from "zod";
+
+import { clientStatus } from "@/cores/clients";
+import { record } from "@/platform/audit";
+import { containsPattern, getDb, isForeignKeyViolation, isUniqueViolation, type Executor } from "@/platform/db";
+import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import {
+  actorOf,
+  assertAdmin,
+  ConflictError,
+  ForbiddenError,
+  InvalidInputError,
+  isUuid,
+  NotFoundError,
+  parseInput,
+  type Scope,
+} from "@/platform/domain";
+
+import { getAuth, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./internal/auth";
+import { setCredential } from "./internal/credentials";
+import { generateTemporaryPassword } from "./internal/passwords";
+import { accSession, accUser } from "./schema";
+import { getScope } from "./session";
+
+export interface ClientUser {
+  id: string;
+  email: string;
+  name: string;
+  mustChangePassword: boolean;
+  disabled: boolean;
+  createdAt: Date;
+}
+
+const newUserSchema = z.strictObject({
+  clientId: z.string().refine(isUuid, "invalid"),
+  email: z.string().trim().toLowerCase().max(254, "too_long").pipe(z.email("invalid")),
+  name: z.string().trim().min(1, "required").max(120, "too_long"),
+});
+
+const listSchema = z.strictObject({
+  clientId: z.string().max(64).optional(),
+  search: z.string().trim().max(254, "too_long").optional(),
+  cursor: z.string().max(512).optional(),
+  limit: pageLimitSchema,
+});
+
+export type ListUsersInput = z.input<typeof listSchema>;
+
+const passwordChangeSchema = z
+  .strictObject({
+    currentPassword: z.string().min(1, "required").max(MAX_PASSWORD_LENGTH, "too_long"),
+    newPassword: z.string().min(MIN_PASSWORD_LENGTH, "too_short").max(MAX_PASSWORD_LENGTH, "too_long"),
+  })
+  .refine((input) => input.newPassword !== input.currentPassword, { message: "same_as_current", path: ["newPassword"] });
+
+const userSubject = (id: string, clientId: string) => ({ type: "user", id, clientId });
+
+/**
+ * Creates a user of an active client with a temporary password the user must
+ * change on first sign-in. The email is unique across the instance:
+ * ConflictError("email_taken") says nothing more about who has it.
+ */
+export async function createClientUser(
+  scope: Scope,
+  input: { clientId: string; email: string; name: string },
+): Promise<{ userId: string; temporaryPassword: string }> {
+  assertAdmin(scope);
+  const { clientId, email, name } = parseInput(newUserSchema, input);
+  const status = await clientStatus(clientId);
+  if (status === null) throw new NotFoundError();
+  if (status !== "active") throw new ConflictError("client_archived");
+  const temporaryPassword = generateTemporaryPassword();
+  const hash = await hashPassword(temporaryPassword);
+  try {
+    const userId = await getDb().transaction(async (tx) => {
+      const [user] = await tx
+        .insert(accUser)
+        .values({ name, email, emailVerified: true, role: "user", clientId, mustChangePassword: true })
+        .returning({ id: accUser.id });
+      if (!user) throw new Error("insert returned no row");
+      await setCredential(tx, user.id, hash);
+      await record(actorOf(scope), userSubject(user.id, clientId), { action: "access.user_create", fields: ["email", "name"] }, tx);
+      return user.id;
+    });
+    return { userId, temporaryPassword };
+  } catch (error) {
+    if (isUniqueViolation(error, "acc_user_email_key")) throw new ConflictError("email_taken");
+    if (isForeignKeyViolation(error)) throw new NotFoundError();
+    throw error;
+  }
+}
+
+/** Runs an admin command on one client user, locked. The admin, a malformed or an unknown id are NotFoundError. */
+async function withClientUser<T>(
+  scope: Scope,
+  userId: string,
+  run: (tx: Executor, user: { id: string; clientId: string; disabledAt: Date | null }) => Promise<T>,
+): Promise<T> {
+  assertAdmin(scope);
+  if (!isUuid(userId)) throw new NotFoundError();
+  return getDb().transaction(async (tx) => {
+    const [user] = await tx
+      .select({ id: accUser.id, clientId: accUser.clientId, disabledAt: accUser.disabledAt })
+      .from(accUser)
+      .where(and(eq(accUser.id, userId), eq(accUser.role, "user")))
+      .for("update");
+    if (!user?.clientId) throw new NotFoundError();
+    return run(tx, { ...user, clientId: user.clientId });
+  });
+}
+
+/** A new temporary password for a client user, who must change it; their sessions end. The admin uses reset-admin. */
+export async function setTemporaryPassword(scope: Scope, userId: string): Promise<{ temporaryPassword: string }> {
+  const temporaryPassword = generateTemporaryPassword();
+  const hash = await hashPassword(temporaryPassword);
+  await withClientUser(scope, userId, async (tx, user) => {
+    await setCredential(tx, user.id, hash);
+    await tx.update(accUser).set({ mustChangePassword: true, updatedAt: sql`now()` }).where(eq(accUser.id, user.id));
+    await tx.delete(accSession).where(eq(accSession.userId, user.id));
+    await record(actorOf(scope), userSubject(user.id, user.clientId), { action: "access.user_password_reset", fields: ["password"] }, tx);
+  });
+  return { temporaryPassword };
+}
+
+/** Blocks a client user and ends their sessions. Disabling a disabled user changes nothing. */
+export async function disableUser(scope: Scope, userId: string): Promise<void> {
+  await withClientUser(scope, userId, async (tx, user) => {
+    if (user.disabledAt) return;
+    await tx.update(accUser).set({ disabledAt: sql`now()`, updatedAt: sql`now()` }).where(eq(accUser.id, user.id));
+    await tx.delete(accSession).where(eq(accSession.userId, user.id));
+    await record(actorOf(scope), userSubject(user.id, user.clientId), { action: "access.user_disable", fields: ["disabledAt"] }, tx);
+  });
+}
+
+export async function enableUser(scope: Scope, userId: string): Promise<void> {
+  await withClientUser(scope, userId, async (tx, user) => {
+    if (!user.disabledAt) return;
+    await tx.update(accUser).set({ disabledAt: null, updatedAt: sql`now()` }).where(eq(accUser.id, user.id));
+    await record(actorOf(scope), userSubject(user.id, user.clientId), { action: "access.user_enable", fields: ["disabledAt"] }, tx);
+  });
+}
+
+/**
+ * Changes the caller's own password (admin or client user, also while a change
+ * is required) and clears the obligation to change it. Better Auth checks the
+ * current password and replaces every session of the user with a new one,
+ * whose cookie nextCookies sets in a Server Action.
+ */
+export async function changeOwnPassword(
+  headers: Headers,
+  input: { currentPassword: string; newPassword: string },
+): Promise<void> {
+  const result = await getScope(headers);
+  const userId = result.status === "ok" ? result.scope.userId : result.status === "password-change-required" ? result.userId : null;
+  if (userId === null) throw new ForbiddenError();
+  const { currentPassword, newPassword } = parseInput(passwordChangeSchema, input);
+  try {
+    await getAuth().api.changePassword({ body: { currentPassword, newPassword, revokeOtherSessions: true }, headers });
+  } catch (error) {
+    if (isAPIError(error) && error.body?.code === "INVALID_PASSWORD") throw new InvalidInputError({ currentPassword: "invalid" });
+    throw error;
+  }
+  // Not in Better Auth's transaction: if this fails, the user keeps the new
+  // password and is asked to change it again, which is safe to retry.
+  await getDb().transaction(async (tx) => {
+    const [user] = await tx
+      .update(accUser)
+      .set({ mustChangePassword: false, updatedAt: sql`now()` })
+      .where(eq(accUser.id, userId))
+      .returning({ role: accUser.role, clientId: accUser.clientId });
+    const actor = { type: user?.role === "admin" ? "admin" : "user", id: userId } as const;
+    const subject = user?.clientId ? userSubject(userId, user.clientId) : { type: "user", id: userId };
+    await record(actor, subject, { action: "access.password_change", fields: ["password"] }, tx);
+  });
+}
+
+/**
+ * Ends every session of a client's users. The composition calls it right
+ * after clients.archiveClient; even if it fails, getScope already denies the
+ * archived client's users.
+ */
+export async function revokeClientSessions(scope: Scope, clientId: string): Promise<void> {
+  assertAdmin(scope);
+  if (!isUuid(clientId)) throw new NotFoundError();
+  await getDb().transaction(async (tx) => {
+    const users = tx.select({ id: accUser.id }).from(accUser).where(eq(accUser.clientId, clientId));
+    await tx.delete(accSession).where(inArray(accSession.userId, users));
+    await record(actorOf(scope), { type: "client", id: clientId, clientId }, { action: "access.client_sessions_revoke" }, tx);
+  });
+}
+
+/**
+ * The users of one client, newest first, never the admin. The admin names the
+ * client; a client user always gets its own client's users, whatever it passes.
+ */
+export async function listUsers(scope: Scope, input: ListUsersInput): Promise<Page<ClientUser>> {
+  const { clientId: requested, search, cursor, limit } = parseInput(listSchema, input);
+  const clientId = scope.kind === "client" ? scope.clientId : requested;
+  if (clientId === undefined) throw new InvalidInputError({ clientId: "required" });
+  if (!isUuid(clientId)) return { items: [], nextCursor: null, total: 0 };
+  const pattern = search ? containsPattern(search) : undefined;
+  const filter: SQL | undefined = and(
+    eq(accUser.clientId, clientId),
+    eq(accUser.role, "user"),
+    pattern ? or(ilike(accUser.email, pattern), ilike(accUser.name, pattern)) : undefined,
+  );
+  const db = getDb();
+  const [rows, [totalRow]] = await Promise.all([
+    db
+      .select({
+        id: accUser.id,
+        email: accUser.email,
+        name: accUser.name,
+        mustChangePassword: accUser.mustChangePassword,
+        disabled: sql<boolean>`${accUser.disabledAt} is not null`,
+        createdAt: accUser.createdAt,
+        cursorAt: cursorAt(accUser.createdAt),
+      })
+      .from(accUser)
+      .where(and(filter, afterCursor(accUser.createdAt, accUser.id, cursor, clientId)))
+      .orderBy(desc(accUser.createdAt), desc(accUser.id))
+      .limit(limit + 1),
+    db.select({ total: count() }).from(accUser).where(filter),
+  ]);
+  return toPage(rows, limit, totalRow?.total ?? 0, ({ cursorAt: _cursor, ...user }) => user, clientId);
+}

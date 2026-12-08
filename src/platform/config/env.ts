@@ -37,6 +37,16 @@ export const envSchema = z.object({
   OPENROUTER_BASE_URL: z.preprocess(emptyAsUndefined, openRouterBaseUrl.optional()),
   // Turns off the in-process job worker (decision 0005); the web server keeps running.
   BUBBLECHAT_WORKER_ENABLED: z.preprocess(emptyAsUndefined, z.stringbool().default(true)),
+  // Header with the client IP for login rate limits. Only trustworthy when the
+  // reverse proxy in front of the app sets it and overwrites any value the client sent.
+  BUBBLECHAT_CLIENT_IP_HEADER: z.preprocess(
+    emptyAsUndefined,
+    z
+      .string()
+      .regex(/^[A-Za-z0-9-]{1,64}$/, "must be an HTTP header name")
+      .transform((value) => value.toLowerCase())
+      .default("x-forwarded-for"),
+  ),
 });
 
 export type Env = z.infer<typeof envSchema>;
