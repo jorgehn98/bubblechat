@@ -334,22 +334,20 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
         texts={texts.options}
       />
       <Card title={texts.sampleTitle} aside={texts.sampleMeta} flush>
-        <div className={styles.tableBox}>
-          <Table
-            caption={texts.sampleTitle}
-            captionHidden
-            columns={sample.columns.map((header, i) => ({
-              key: `${i}`,
-              header,
-              render: (row: { line: number; cells: string[] }) =>
-                row.cells[i] ? <span className={styles.cell}>{row.cells[i]}</span> : undefined,
-            }))}
-            // Two lines of a file can be identical: key by position.
-            rows={sample.rows.map((cells, line) => ({ line, cells }))}
-            rowKey={(row) => String(row.line)}
-            missingLabel={texts.missing}
-          />
-        </div>
+        <Table
+          caption={texts.sampleTitle}
+          captionHidden
+          columns={sample.columns.map((header, i) => ({
+            key: `${i}`,
+            header,
+            render: (row: { line: number; cells: string[] }) =>
+              row.cells[i] ? <span className={styles.cell}>{row.cells[i]}</span> : undefined,
+          }))}
+          // Two lines of a file can be identical: key by position.
+          rows={sample.rows.map((cells, line) => ({ line, cells }))}
+          rowKey={(row) => String(row.line)}
+          missingLabel={texts.missing}
+        />
       </Card>
       <form action={applyAction} className={styles.apply}>
         <Hidden values={{ importId }} />

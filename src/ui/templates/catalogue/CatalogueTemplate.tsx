@@ -201,18 +201,16 @@ export function CatalogueTemplate({
                 {fill(texts.noResults, { query: search.value ?? "" })}
               </EmptyState>
             ) : (
-              <div className={styles.tableBox}>
-                <Table
-                  caption={texts.table.caption}
-                  captionHidden
-                  columns={tableColumns}
-                  rows={rows}
-                  rowKey={(row) => row.id}
-                  loading={loading}
-                  loadingRows={6}
-                  missingLabel={texts.table.missing}
-                />
-              </div>
+              <Table
+                caption={texts.table.caption}
+                captionHidden
+                columns={tableColumns}
+                rows={rows}
+                rowKey={(row) => row.id}
+                loading={loading}
+                loadingRows={6}
+                missingLabel={texts.table.missing}
+              />
             )}
           </Card>
         </>

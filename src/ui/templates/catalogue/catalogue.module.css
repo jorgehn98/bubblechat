@@ -14,13 +14,6 @@
   text-decoration: underline;
 }
 
-/* Containing block for the table's screen-reader text: Table's "Sin dato"
-   is absolutely positioned and, without a positioned ancestor inside the
-   card, escapes its scroll box and scrolls the whole page sideways on phones. */
-.tableBox {
-  position: relative;
-}
-
 /* Free cells: long text wraps at a limit instead of widening the table. */
 .cell {
   display: block;
