@@ -32,10 +32,10 @@ type ApiErrorBody = {
 
 | Code | HTTP | When |
 | --- | --- | --- |
-| `invalid` | 400 | Malformed body or parameters, empty turn text or longer than 2000 characters. |
+| `invalid` | 400 | Malformed body or parameters, or turn text empty or longer than 2000 characters (JavaScript `.length`, UTF-16 code units, after `trim()`). |
 | `unauthorized` | 401 | Bearer token missing, unknown, expired or issued for another appearance. |
-| `origin_denied` | 403 | `Origin` missing or not authorized. |
-| `not_found` | 404 | Unknown appearance or route. |
+| `origin_denied` | 403 | `Origin` missing or not authorized, or the appearance does not exist. Both cases get the same answer so appearance ids cannot be enumerated from foreign origins. |
+| `not_found` | 404 | Unknown route, or a resource behind a valid token. |
 | `not_active` | 409 | The appearance is not accepting messages; `status` sits next to `error`. |
 | `rate_limited` | 429 | Too many requests; `Retry-After` says how many seconds to wait. |
 | `internal` | 500 | Unexpected server error. |
@@ -112,7 +112,7 @@ type HistoryResponse = {
 Header `Authorization: Bearer <token>`.
 
 ```ts
-type TurnRequest = { text: string; language: string }; // text: 1 to 2000 characters after trimming
+type TurnRequest = { text: string; language: string }; // text: 1 to 2000 after trim(), counted as JavaScript .length (UTF-16 code units)
 ```
 
 Errors are reported before the stream starts, with the codes above; `not_active` includes `status`.
@@ -149,7 +149,7 @@ The host page applies deliberately hostile CSS to check the Shadow DOM isolation
 
 | Parameter | Values |
 | --- | --- |
-| `a` | Appearance id: `demo` (light, neutral accent, right), `coat` (auto theme, left), `dark` (dark theme), `paused`; any other id tests `not_found`. |
+| `a` | Appearance id: `demo` (light, neutral accent, right), `coat` (auto theme, left), `dark` (dark theme), `paused`; any other id tests the unknown-appearance answer (`403 origin_denied`). |
 | `lang` | `lang` attribute of the page. Empty means no attribute, to test `navigator.language`. |
 | `host` | `light` or `dark` background of the page itself. |
 | `twice` | `1` includes the script twice; the widget must mount once. |

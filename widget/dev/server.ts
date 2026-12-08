@@ -180,8 +180,7 @@ async function handleConfig(url: URL, origin: string, res: ServerResponse): Prom
   const appearanceId = url.searchParams.get("a");
   if (!appearanceId) return sendError(res, 400, "invalid", headers, { message: "Missing a." });
   const appearance = appearances.get(appearanceId);
-  if (!appearance) return sendError(res, 404, "not_found", headers);
-  if (!appearance.origins.includes(origin)) return sendError(res, 403, "origin_denied", headers);
+  if (!appearance?.origins.includes(origin)) return sendError(res, 403, "origin_denied", headers);
   const language = fitLanguage(url.searchParams.get("lang"), appearance.languages);
   sendJson(res, 200, publicConfig(appearance, language), headers);
 }
@@ -193,8 +192,7 @@ async function handleSession(req: IncomingMessage, origin: string, res: ServerRe
     return sendError(res, 400, "invalid", headers, { message: "Expected { appearanceId, language }." });
   }
   const appearance = appearances.get(body.appearanceId);
-  if (!appearance) return sendError(res, 404, "not_found", headers);
-  if (!appearance.origins.includes(origin)) return sendError(res, 403, "origin_denied", headers);
+  if (!appearance?.origins.includes(origin)) return sendError(res, 403, "origin_denied", headers);
   const language = fitLanguage(body.language, appearance.languages);
   const status = publicStatus(appearance, language);
   if (status.state !== "active") {

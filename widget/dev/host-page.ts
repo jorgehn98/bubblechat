@@ -52,7 +52,7 @@ function variants(appearances: Map<string, MockAppearance>): Variant[] {
     { label: "lang=fr (unsupported, falls back to es)", query: "?a=demo&lang=fr" },
     { label: "no lang attribute (uses navigator.language)", query: "?a=demo&lang=" },
     { label: "script included twice (must mount once)", query: "?a=demo&twice=1" },
-    { label: "unknown appearance (404 not_found)", query: "?a=missing" },
+    { label: "unknown appearance (403 origin_denied)", query: "?a=missing" },
   ];
 }
 
