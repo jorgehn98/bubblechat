@@ -55,6 +55,24 @@
       "mayImport": [
         "styles"
       ]
+    },
+    "instance": {
+      "kind": "core",
+      "level": 0,
+      "paths": [
+        "src/cores/instance/**"
+      ],
+      "tablePrefix": "ins_",
+      "publicSurface": "src/cores/instance/index.ts",
+      "channels": [
+        "getSettings",
+        "updateSettings",
+        "setPanelLogo",
+        "removePanelLogo",
+        "panelBranding",
+        "panelLogo",
+        "sourceUrl"
+      ]
     }
   }
 }

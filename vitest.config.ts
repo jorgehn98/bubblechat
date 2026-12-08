@@ -33,6 +33,7 @@ export default defineConfig({
           include: ["tests/integration/**/*.test.ts", "src/**/*.int.test.ts", "tests/guardians/**/*.int.test.ts"],
           exclude: ["**/node_modules/**", "tests/guardians/fixtures/**"],
           globalSetup: ["tests/integration/global-setup.ts"],
+          setupFiles: ["tests/integration/setup-env.ts"],
           // Files of one run share its database: run them one at a time.
           fileParallelism: false,
         },
