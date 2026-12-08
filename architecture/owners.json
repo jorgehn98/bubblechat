@@ -8,6 +8,23 @@
       ],
       "tablePrefix": "plt_"
     },
+    "models": {
+      "kind": "core",
+      "level": 1,
+      "paths": [
+        "src/cores/models/**"
+      ],
+      "tablePrefix": "mdl_",
+      "publicSurface": "src/cores/models/index.ts",
+      "channels": [
+        "checkBudget",
+        "MissingApiKeyError",
+        "ModelCallError",
+        "resolveCall",
+        "settleCallJob",
+        "streamChat"
+      ]
+    },
     "app": {
       "kind": "composition",
       "paths": [

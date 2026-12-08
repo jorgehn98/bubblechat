@@ -1,0 +1,29 @@
+# Núcleo `models`: registro de decisiones
+
+Nivel 1, prefijo `mdl_`. Es el único que importa `ai` y `@openrouter/ai-sdk-provider` (guardián 6). Canales: `streamChat` (`agent`), `checkBudget` (`publication`, `agent`), `resolveCall` y `settleCallJob` (el trabajo, registrado desde `src/instrumentation.ts`), y los errores `MissingApiKeyError` y `ModelCallError`.
+
+## MDL-D1. Ids de cliente, bot y conversación sin claves foráneas
+
+`mdl_calls` guarda `client_id`, `bot_id` y `conversation_id` como texto, sin FK. Los núcleos `clients`, `bots` y `conversations` aún no existen (llegan en T04b y T05), y además `bots` y `conversations` están por encima de `models`: una FK haría que un núcleo inferior dependiera de las tablas de uno superior. Una FK a `clients` (nivel 0) se puede valorar cuando exista. `conversation_id` admite nulo porque la privacidad lo borra y conserva el coste.
+
+## MDL-D2. La fila previa garantiza que ninguna llamada queda sin registrar
+
+`streamChat` inserta la fila del paso 0 (`started`) en su propia escritura antes de llamar al modelo; si esa escritura falla, lanza el error y no llama. Durante el streaming no hay transacción abierta (core.md, problema 6). Al terminar, fallar o abortarse (también si el consumidor cancela el stream), el cierre escribe una vez el resultado de cada paso. Si esa escritura falla, se registra el evento `models.record_failed` y se encola el trabajo de cada paso con id de generación; el texto llega al consumidor igualmente.
+
+## MDL-D3. Un solo trabajo, `models.settle-call`, que completa por `GET /generation`
+
+Si un paso no trae coste, proveedor o modelo pero sí id de generación, se encola `models.settle-call` con `{ turnId, step, generationId }` y 10 s de retraso. El trabajo consulta `GET /generation?id=…`, rellena lo que falta y, si la fila no existe, la crea con la atribución del paso 0. Es idempotente y solo avanza: lo ya escrito se conserva, el resultado sale de `started` una vez y el estado del coste pasa de `pending` a `known` o `unavailable`, con `known` siempre por encima, porque el cierre y el trabajo pueden escribir en cualquier orden. Un 404, 408, 429 o 5xx lanza para que pg-boss reintente (8 veces, desde 15 s con espera exponencial); otro 4xx marca el coste `unavailable` con un aviso. Agotados los reintentos, el coste se queda `pending`.
+
+El id de generación, el modelo y el proveedor se leen de los chunks crudos de OpenRouter (`include.rawChunks`). Son los mismos valores que el SDK pone en `response.id`, `response.modelId` y `providerMetadata.openrouter.provider`, pero también existen para el paso que se corta a medias (un abort no produce `finish-step`, y OpenRouter puede cobrar lo generado) y nunca son los valores por defecto que el SDK rellena cuando el proveedor no los envía.
+
+## MDL-D4. Coste en créditos USD, `numeric`, y rotulado como estimación en modo instancia
+
+`cost_usd` es `numeric(18, 12)`, el coste que informa OpenRouter (`usage.cost` del stream o `total_cost` de `/generation`) en créditos, que se usan como USD. Se lee y escribe como texto, nunca con aritmética de coma flotante. En la etapa 1 todas las llamadas usan la clave única de instancia (`key_mode = 'instance'`): ese coste es una estimación propia y no se cuadra con OpenRouter ([0013](../decisions/0013-gasto-por-cliente-v2.md)).
+
+## MDL-D5. `data_collection: "deny"` por defecto
+
+Toda petición lleva `provider.data_collection: "deny"` salvo que quien llama pida `allow`, y `zdr: true` solo si lo pide ([0015](../decisions/0015-openrouter-cuenta-personal-workspaces.md)). Si ningún proveedor cumple, OpenRouter devuelve un error: el stream falla con un código seguro (`http_404`), la fila queda `failed` y se registra `models.call_failed`. Los respaldos van en el ajuste tipado `models` (como mucho 3, el límite que documenta OpenRouter) y el SDK no reintenta (`maxRetries: 0`): OpenRouter ya cambia de modelo y de proveedor.
+
+## MDL-D6. Solo ids y códigos fuera del núcleo
+
+Eventos, trabajos y logs llevan ids, números y códigos (estado HTTP o código de error), nunca el texto de los mensajes, la respuesta del modelo ni el mensaje de error del proveedor, que puede repetir el prompt. La clave no sale del núcleo.

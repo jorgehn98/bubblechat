@@ -15,6 +15,13 @@
       "when": 1796768624507,
       "tag": "0001_platform_base",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796770592697,
+      "tag": "0002_models_calls",
+      "breakpoints": true
     }
   ]
 }
