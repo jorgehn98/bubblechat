@@ -17,6 +17,7 @@
   },
   "include": [
     "scripts/**/*.ts",
+    "dev/**/*.ts",
     "vite.config.ts"
   ]
 }
