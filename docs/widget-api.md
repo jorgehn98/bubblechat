@@ -55,7 +55,7 @@ type PublicConfig = {
   languages: string[]; // supported languages, the first is the default
   theme: "light" | "dark" | "auto";
   style: {
-    accent: string;    // hex color; empty or invalid means a neutral accent
+    accent: string;    // "#rrggbb" (six hex digits); anything else means a neutral accent
     radius: "sm" | "md" | "lg";
     position: "right" | "left";
     density?: "comfortable" | "compact";
@@ -83,7 +83,7 @@ type PublicStatus = {
 };
 ```
 
-Style values are bounded to the design tokens by the server. The widget treats an empty or invalid `accent` as neutral instead of failing.
+Style values are bounded to the design tokens by the server. `accent` must be exactly `#rrggbb` (`^#[0-9a-fA-F]{6}$`): the widget writes it into an inline style, so it treats any other value (shorthand `#abc`, color names, empty) as neutral instead of failing.
 
 ### `POST /api/widget/session`
 
@@ -119,10 +119,11 @@ Errors are reported before the stream starts, with the codes above; `not_active`
 
 On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store` and `X-Accel-Buffering: no` (so reverse proxies do not buffer it). The body is the assistant's answer in limited Markdown, sent in chunks as it is generated; the widget renders it progressively.
 
-If generation fails midway, the server ends the stream early, possibly by dropping the connection, and the widget shows its generic error. The server always stores the visitor's message before answering, so a failed turn never loses it.
+If generation fails midway, the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. The widget keeps the text received so far, marks it incomplete and offers a retry. It treats the same way a `200` whose stream ends without any text, and a reply that sends nothing for 30 seconds. The server always stores the visitor's message before answering, so a failed turn never loses it.
 
 ## Widget rules
 
+- **Requests.** Every call uses `credentials: "omit"` (the token travels in `Authorization`, cookies are never sent) and `referrerPolicy: "no-referrer"`, so the API never learns the URL of the page the visitor is on. Authorization relies on `Origin`, which the browser still sends.
 - **Browser storage.** Nothing is stored in the browser before the visitor opens the chat. The session token goes in `sessionStorage` under `bubblechat:<appearanceId>:session`, so it lives only as long as the tab. No cookies.
 - **AI notice.** `texts.aiNotice` is never empty: the visitor must always know they are talking to an AI.
 - **Links.** Only `https:` links are rendered as links, in Markdown answers, welcome buttons of kind `link`, `privacyUrl`, `legalUrl` and `poweredBy.url`. Raw HTML in answers is shown as text, never parsed.
