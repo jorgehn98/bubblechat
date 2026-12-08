@@ -1,0 +1,113 @@
+import { and, count, desc, eq, sql, type SQL } from "drizzle-orm";
+import { z } from "zod";
+
+import { getDb, type Db } from "@/platform/db/client";
+import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import { codeSchema, fieldNameSchema, idSchema, parseRecord } from "@/platform/events/codes";
+
+import { pltAuditLog } from "./schema";
+
+const actorSchema = z.strictObject({ type: z.enum(["admin", "user", "system"]), id: idSchema });
+const subjectSchema = z.strictObject({ type: codeSchema, id: idSchema, clientId: idSchema.optional() });
+// Field names only: the values may be personal data or secrets.
+const changeSchema = z.strictObject({ action: codeSchema, fields: z.array(fieldNameSchema).max(64).optional() });
+
+export type AuditActor = z.input<typeof actorSchema>;
+export type AuditSubject = z.input<typeof subjectSchema>;
+export type AuditChange = z.input<typeof changeSchema>;
+
+const pageSchema = z.strictObject({ cursor: z.string().max(512).optional(), limit: pageLimitSchema });
+const listSchema = pageSchema.extend({ clientId: idSchema.optional() });
+
+export type AuditPageInput = z.input<typeof pageSchema>;
+export type ListAuditInput = z.input<typeof listSchema>;
+
+export interface AuditEntry {
+  id: number;
+  at: Date;
+  actor: { type: AuditActor["type"]; id: string };
+  subject: { type: string; id: string; clientId: string | null };
+  change: { action: string; fields: string[] };
+}
+
+/**
+ * Records who changed what. Unlike events, a failed write throws: a command
+ * must not complete while silently losing its audit trail.
+ */
+export async function record(
+  actor: AuditActor,
+  subject: AuditSubject,
+  change: AuditChange,
+  db: Db = getDb(),
+): Promise<void> {
+  const who = parseRecord(actorSchema, actor, "audit actor");
+  const what = parseRecord(subjectSchema, subject, "audit subject");
+  const how = parseRecord(changeSchema, change, "audit change");
+  await db.insert(pltAuditLog).values({
+    actorType: who.type,
+    actorId: who.id,
+    subjectType: what.type,
+    subjectId: what.id,
+    clientId: what.clientId ?? null,
+    action: how.action,
+    fields: how.fields ?? [],
+  });
+}
+
+/** History of one subject, newest first. */
+export async function auditFor(
+  subject: Pick<AuditSubject, "type" | "id">,
+  page: AuditPageInput,
+  db: Db = getDb(),
+): Promise<Page<AuditEntry>> {
+  const what = parseRecord(subjectSchema.pick({ type: true, id: true }), subject, "audit subject");
+  const { cursor, limit } = parseRecord(pageSchema, page, "audit query");
+  return listWhere(and(eq(pltAuditLog.subjectType, what.type), eq(pltAuditLog.subjectId, what.id)), cursor, limit, db);
+}
+
+/** All changes, or one client's, newest first. */
+export async function listAudit(input: ListAuditInput, db: Db = getDb()): Promise<Page<AuditEntry>> {
+  const { clientId, cursor, limit } = parseRecord(listSchema, input, "audit query");
+  return listWhere(clientId ? eq(pltAuditLog.clientId, clientId) : undefined, cursor, limit, db);
+}
+
+async function listWhere(
+  filter: SQL | undefined,
+  cursor: string | undefined,
+  limit: number,
+  db: Db,
+): Promise<Page<AuditEntry>> {
+  const [rows, [totalRow]] = await Promise.all([
+    db
+      .select({
+        id: pltAuditLog.id,
+        at: pltAuditLog.at,
+        actorType: pltAuditLog.actorType,
+        actorId: pltAuditLog.actorId,
+        subjectType: pltAuditLog.subjectType,
+        subjectId: pltAuditLog.subjectId,
+        clientId: pltAuditLog.clientId,
+        action: pltAuditLog.action,
+        fields: pltAuditLog.fields,
+        cursorAt: cursorAt(pltAuditLog.at),
+      })
+      .from(pltAuditLog)
+      .where(and(filter, afterCursor(pltAuditLog.at, pltAuditLog.id, cursor)))
+      .orderBy(desc(pltAuditLog.at), desc(pltAuditLog.id))
+      .limit(limit + 1),
+    db.select({ total: count() }).from(pltAuditLog).where(filter),
+  ]);
+  return toPage(rows, limit, totalRow?.total ?? 0, (row) => ({
+    id: row.id,
+    at: row.at,
+    actor: { type: row.actorType, id: row.actorId },
+    subject: { type: row.subjectType, id: row.subjectId, clientId: row.clientId },
+    change: { action: row.action, fields: row.fields },
+  }));
+}
+
+/** Deletes entries older than the 12-month retention (decision 0004). Returns how many. */
+export async function purgeExpiredAudit(db: Db = getDb()): Promise<number> {
+  const result = await db.delete(pltAuditLog).where(sql`${pltAuditLog.at} < now() - interval '12 months'`);
+  return result.count;
+}

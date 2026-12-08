@@ -18,7 +18,7 @@ pnpm db:up               # Postgres with pgvector on 127.0.0.1:55432
 pnpm dev                 # http://localhost:3000
 ```
 
-The server validates its configuration on start and exits with the list of invalid variables, without printing their values.
+On start the server validates its configuration (and exits with the list of invalid variables, without printing their values), applies pending database migrations and starts the job worker. If the migrations fail it exits instead of serving.
 
 ## Configuration
 
@@ -32,6 +32,7 @@ The server validates its configuration on start and exits with the list of inval
 | `ADMIN_EMAIL` | yes | Email of the single admin account, created on first start. |
 | `ADMIN_PASSWORD` | yes | Initial admin password, at least 12 characters. |
 | `OPENROUTER_API_KEY` | no | A single OpenRouter key for the whole instance. |
+| `BUBBLECHAT_WORKER_ENABLED` | no | `false` turns off the in-process job worker (pg-boss). Default `true`. Without it scheduled jobs stop and `/healthz` answers 503. |
 | `POSTGRES_PASSWORD` | compose only | Password of the compose Postgres (default `bubblechat`). URL-safe characters only, since it is part of `DATABASE_URL`. |
 | `POSTGRES_PORT`, `APP_PORT` | compose only | Host ports for Postgres (default `55432`, loopback only) and the app (default `3000`). |
 
@@ -47,9 +48,25 @@ The server validates its configuration on start and exits with the list of inval
 | `pnpm build` | Production build of the app (`.next/standalone`). |
 | `pnpm build:widget` | Builds `public/widget.js` and fails if it exceeds 40 KB gzip. |
 | `pnpm validate` | Everything CI runs: typecheck, lint, tests, build and widget build with its budget. |
+| `pnpm db:generate --name <owner>_<description>` | Generates the next migration from the `schema.ts` files (see below). |
 | `pnpm db:up` | Start the compose Postgres. Every checkout of the repository shares it (compose project `bubblechat`); stop it with `docker compose stop db` only when nobody else is using it. |
 
 Integration tests connect to the server in `TEST_DATABASE_URL` (default `postgres://bubblechat:bubblechat@127.0.0.1:55432/postgres`), create a fresh database for each run and drop it at the end, so runs never share state or touch development data. Inside a test, read that run's database URL with `inject("testDatabaseUrl")`.
+
+## Database migrations
+
+Each owner (`platform` or a core) declares its tables in its own `schema.ts`, with its table prefix (`plt_` for the platform). After changing one, generate the migration and commit it:
+
+```sh
+pnpm db:generate --name platform_add_something            # drizzle/NNNN_platform_add_something.sql
+pnpm db:generate --custom --name platform_something_sql   # empty file for hand-written SQL
+```
+
+Name every migration `<owner>_<description>` and keep it to that owner's tables. Migrations are immutable once merged; the journal in `drizzle/meta/` keeps their order. The server applies pending migrations on start, under a Postgres advisory lock, so several instances starting together apply each one once.
+
+## Health check
+
+`GET /healthz` answers `200 {"status":"ok"}` when the database responds and the job worker has beaten in the last 3 minutes, and `503` with `{"status":"error","checks":{"database":"ok"|"fail","worker":"ok"|"stale"|"fail"}}` otherwise.
 
 ## Docker
 

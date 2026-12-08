@@ -34,7 +34,16 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...valid, OPENROUTER_API_KEY: "sk-or-1" }).OPENROUTER_API_KEY).toBe("sk-or-1");
   });
 
+  it("enables the worker unless BUBBLECHAT_WORKER_ENABLED turns it off", () => {
+    expect(parseEnv(valid).BUBBLECHAT_WORKER_ENABLED).toBe(true);
+    expect(parseEnv({ ...valid, BUBBLECHAT_WORKER_ENABLED: "" }).BUBBLECHAT_WORKER_ENABLED).toBe(true);
+    expect(parseEnv({ ...valid, BUBBLECHAT_WORKER_ENABLED: "true" }).BUBBLECHAT_WORKER_ENABLED).toBe(true);
+    expect(parseEnv({ ...valid, BUBBLECHAT_WORKER_ENABLED: "false" }).BUBBLECHAT_WORKER_ENABLED).toBe(false);
+    expect(parseEnv({ ...valid, BUBBLECHAT_WORKER_ENABLED: "0" }).BUBBLECHAT_WORKER_ENABLED).toBe(false);
+  });
+
   it.each([
+    ["BUBBLECHAT_WORKER_ENABLED", "maybe"],
     ["DATABASE_URL", undefined],
     ["DATABASE_URL", "mysql://db/bubblechat"],
     ["BUBBLECHAT_PUBLIC_URL", "chat.example.com"],

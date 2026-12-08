@@ -23,6 +23,8 @@ export const envSchema = z.object({
   ADMIN_EMAIL: z.email(),
   ADMIN_PASSWORD: z.string().min(12, "must be at least 12 characters"),
   OPENROUTER_API_KEY: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
+  // Turns off the in-process job worker (decision 0005); the web server keeps running.
+  BUBBLECHAT_WORKER_ENABLED: z.preprocess(emptyAsUndefined, z.stringbool().default(true)),
 });
 
 export type Env = z.infer<typeof envSchema>;
