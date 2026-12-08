@@ -54,6 +54,8 @@
       "channels": [
         "handleAuthRequest",
         "getScope",
+        "signIn",
+        "signOut",
         "bootstrapAdmin",
         "resetAdmin",
         "createClientUser",

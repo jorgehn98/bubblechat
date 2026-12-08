@@ -4,7 +4,8 @@
 // Restoring is composed the same way: clients.restoreClient, then
 // access.revokeClientSessions, so sessions opened while archived do not revive.
 export { bootstrapAdmin, resetAdmin } from "./admin";
-export { getScope, handleAuthRequest, type ScopeResult } from "./session";
+export { getScope, handleAuthRequest, type Account, type ScopeResult } from "./session";
+export { signIn, signOut, type SignInResult } from "./sign-in";
 export {
   changeOwnPassword,
   createClientUser,

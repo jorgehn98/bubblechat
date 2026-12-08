@@ -7,11 +7,17 @@ import type { Scope } from "@/platform/domain";
 import { getAuth, isRoutedToBetterAuth } from "./internal/auth";
 import { accUser } from "./schema";
 
+/** The signed-in person, for display only: authorization goes by `scope`. */
+export interface Account {
+  name: string;
+  email: string;
+}
+
 export type ScopeResult =
   | { status: "anonymous" }
   | { status: "denied" }
-  | { status: "password-change-required"; userId: string }
-  | { status: "ok"; scope: Scope };
+  | { status: "password-change-required"; userId: string; account: Account }
+  | { status: "ok"; scope: Scope; account: Account };
 
 /**
  * The auth route (/api/auth/[...all]): signing in and out go to Better Auth,
@@ -46,8 +52,9 @@ export async function getScope(headers: Headers): Promise<ScopeResult> {
   if (user.role === "user") {
     if (!user.clientId || (await clientStatus(user.clientId)) !== "active") return { status: "denied" };
   }
-  if (user.mustChangePassword) return { status: "password-change-required", userId: user.id };
+  const account = { name: session.user.name, email: session.user.email };
+  if (user.mustChangePassword) return { status: "password-change-required", userId: user.id, account };
   return user.role === "admin"
-    ? { status: "ok", scope: { kind: "admin", userId: user.id } }
-    : { status: "ok", scope: { kind: "client", userId: user.id, clientId: user.clientId as string } };
+    ? { status: "ok", scope: { kind: "admin", userId: user.id }, account }
+    : { status: "ok", scope: { kind: "client", userId: user.id, clientId: user.clientId as string }, account };
 }

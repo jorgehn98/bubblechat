@@ -1,0 +1,88 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
+
+import { closeDb, runMigrations } from "@/platform/db";
+
+import { bootstrapAdmin, getScope, signIn, signOut } from ".";
+
+// The cookies of the Server Action response: signIn and signOut write them through next/headers.
+const jar = vi.hoisted(() => new Map<string, { value: string; options: Record<string, unknown> }>());
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    set: (name: string, value: string, options: Record<string, unknown>) => jar.set(name, { value, options }),
+  }),
+}));
+
+const ADMIN_EMAIL = "admin@example.test";
+const ADMIN_PASSWORD = "admin-password-for-tests";
+const SESSION = "bubblechat.session_token";
+// In BUBBLECHAT_TRUSTED_PROXIES (tests/integration/setup-env.ts).
+const PROXY = "192.0.2.10";
+
+beforeAll(async () => {
+  await runMigrations(inject("testDatabaseUrl"));
+  await bootstrapAdmin(ADMIN_EMAIL, ADMIN_PASSWORD);
+});
+afterAll(() => closeDb());
+beforeEach(() => jar.clear());
+
+let lastIp = 0;
+/** The headers of a Server Action request from a client of its own, as the client IP preload leaves them. */
+const fromNewAddress = () => new Headers({ "x-forwarded-for": `10.30.0.${++lastIp}, ${PROXY}`, "user-agent": "test" });
+
+/** Request headers carrying the session cookie that signIn set. */
+function sessionHeaders(): Headers {
+  const cookie = jar.get(SESSION);
+  expect(cookie).toBeDefined();
+  return new Headers({ cookie: `${SESSION}=${encodeURIComponent((cookie as { value: string }).value)}` });
+}
+
+describe("signIn", () => {
+  it("sets an http-only session cookie that getScope accepts", async () => {
+    expect(await signIn(fromNewAddress(), { email: ADMIN_EMAIL, password: ADMIN_PASSWORD })).toEqual({ status: "ok" });
+    expect(jar.get(SESSION)?.options).toMatchObject({ httpOnly: true, path: "/", sameSite: "lax" });
+    // The admin created from the environment must change the password first (ACC-D7).
+    expect(await getScope(sessionHeaders())).toMatchObject({ status: "password-change-required" });
+  });
+
+  it("answers a wrong password, an unknown email and a malformed one alike, without a cookie", async () => {
+    for (const input of [
+      { email: ADMIN_EMAIL, password: "wrong-password" },
+      { email: "nobody@example.test", password: "wrong-password" },
+      { email: "not an email", password: "wrong-password" },
+    ]) {
+      expect(await signIn(fromNewAddress(), input)).toEqual({ status: "invalid" });
+    }
+    expect(jar.size).toBe(0);
+  });
+
+  it("is rate-limited per client address, whether the account exists or not, and the right password included", async () => {
+    const address = fromNewAddress();
+    for (let i = 0; i < 10; i++) {
+      const email = i % 2 ? ADMIN_EMAIL : `nobody-${i}@example.test`;
+      expect(await signIn(address, { email, password: "wrong-password" })).toEqual({ status: "invalid" });
+    }
+    for (const email of [ADMIN_EMAIL, "nobody@example.test"]) {
+      expect(await signIn(address, { email, password: "wrong-password" })).toEqual({ status: "rate_limited" });
+    }
+    expect(await signIn(address, { email: ADMIN_EMAIL, password: ADMIN_PASSWORD })).toEqual({ status: "rate_limited" });
+    expect(jar.size).toBe(0);
+    // Only the address is limited: the same account from another one still gets in.
+    expect(await signIn(fromNewAddress(), { email: ADMIN_EMAIL, password: ADMIN_PASSWORD })).toEqual({ status: "ok" });
+  });
+});
+
+describe("signOut", () => {
+  it("ends the session and expires its cookie", async () => {
+    await signIn(fromNewAddress(), { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    const headers = sessionHeaders();
+    jar.clear();
+    await signOut(headers);
+    expect(await getScope(headers)).toEqual({ status: "anonymous" });
+    expect(jar.get(SESSION)).toMatchObject({ value: "", options: { maxAge: 0 } });
+  });
+
+  it("does nothing without a session", async () => {
+    await expect(signOut(new Headers())).resolves.toBeUndefined();
+    await expect(signOut(new Headers({ cookie: `${SESSION}=not-a-session` }))).resolves.toBeUndefined();
+  });
+});

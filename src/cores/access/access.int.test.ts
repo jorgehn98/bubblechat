@@ -145,12 +145,13 @@ describe("temporary passwords", () => {
 
     // Stored in lowercase, as Better Auth looks emails up.
     const headers = await signIn(email, temporaryPassword);
-    expect(await getScope(headers)).toEqual({ status: "password-change-required", userId });
+    const account = { name: "Ana", email: email.toLowerCase() };
+    expect(await getScope(headers)).toEqual({ status: "password-change-required", userId, account });
 
     // update-user is not routed, so the flag cannot be cleared over HTTP.
     const update = await authRequest("update-user", { cookie: headers, body: { mustChangePassword: false, name: "x" } });
     expect(update.status).toBe(404);
-    expect(await getScope(headers)).toEqual({ status: "password-change-required", userId });
+    expect(await getScope(headers)).toMatchObject({ status: "password-change-required", userId });
 
     const wrong = await changeOwnPassword(headers, { currentPassword: "not-the-password", newPassword: "a-brand-new-password" }).catch((e: unknown) => e);
     expect((wrong as InvalidInputError).fields).toEqual({ currentPassword: "invalid" });
@@ -158,14 +159,14 @@ describe("temporary passwords", () => {
     expect((same as InvalidInputError).fields).toEqual({ newPassword: "same_as_current" });
     const short = await changeOwnPassword(headers, { currentPassword: temporaryPassword, newPassword: "short" }).catch((e: unknown) => e);
     expect((short as InvalidInputError).fields).toEqual({ newPassword: "too_short" });
-    expect(await getScope(headers)).toEqual({ status: "password-change-required", userId });
+    expect(await getScope(headers)).toMatchObject({ status: "password-change-required", userId });
 
     await changeOwnPassword(headers, { currentPassword: temporaryPassword, newPassword: "a-brand-new-password" });
     // Every previous session ended with the change.
     expect(await getScope(headers)).toEqual({ status: "anonymous" });
     expect((await signInResponse(email, temporaryPassword)).status).toBe(401);
     const fresh = await signIn(email, "a-brand-new-password");
-    expect(await getScope(fresh)).toEqual({ status: "ok", scope: { kind: "client", userId, clientId } });
+    expect(await getScope(fresh)).toEqual({ status: "ok", scope: { kind: "client", userId, clientId }, account });
 
     expect(await actionsOf("user", userId)).toEqual(["admin:access.user_create", "user:access.password_change"]);
   });
@@ -176,7 +177,7 @@ describe("temporary passwords", () => {
     const { temporaryPassword } = await setTemporaryPassword(admin, user.userId);
     expect(await getScope(user.headers)).toEqual({ status: "anonymous" });
     expect((await signInResponse(user.email, user.password)).status).toBe(401);
-    expect(await getScope(await signIn(user.email, temporaryPassword))).toEqual({
+    expect(await getScope(await signIn(user.email, temporaryPassword))).toMatchObject({
       status: "password-change-required",
       userId: user.userId,
     });
@@ -215,7 +216,7 @@ describe("archived clients", () => {
 
     await restoreClient(admin, user.clientId);
     expect(await getScope(user.headers)).toEqual({ status: "anonymous" });
-    expect(await getScope(await signIn(user.email, user.password))).toEqual({
+    expect(await getScope(await signIn(user.email, user.password))).toMatchObject({
       status: "ok",
       scope: { kind: "client", userId: user.userId, clientId: user.clientId },
     });
@@ -258,10 +259,10 @@ describe("the single admin", () => {
 
     // ADMIN_PASSWORD only opens the way to choosing another password.
     const first = await signIn(ADMIN_EMAIL, ADMIN_PASSWORD);
-    expect(await getScope(first)).toEqual({ status: "password-change-required", userId: admin?.id });
+    expect(await getScope(first)).toMatchObject({ status: "password-change-required", userId: admin?.id });
     await changeOwnPassword(first, { currentPassword: ADMIN_PASSWORD, newPassword: "the-admin-own-password" });
     expect((await signInResponse(ADMIN_EMAIL, ADMIN_PASSWORD)).status).toBe(401);
-    expect(await getScope(await signIn(ADMIN_EMAIL, "the-admin-own-password"))).toEqual({
+    expect(await getScope(await signIn(ADMIN_EMAIL, "the-admin-own-password"))).toMatchObject({
       status: "ok",
       scope: { kind: "admin", userId: admin?.id },
     });
@@ -310,10 +311,10 @@ describe("reset-admin", () => {
     expect(await getScope(headers)).toEqual({ status: "anonymous" });
     expect((await signInResponse(ADMIN_EMAIL, ADMIN_PASSWORD)).status).toBe(401);
     const fresh = await signIn(ADMIN_EMAIL, temporary);
-    expect(await getScope(fresh)).toEqual({ status: "password-change-required", userId: admin.userId });
+    expect(await getScope(fresh)).toMatchObject({ status: "password-change-required", userId: admin.userId });
 
     await changeOwnPassword(fresh, { currentPassword: temporary, newPassword: ADMIN_PASSWORD });
-    expect(await getScope(await signIn(ADMIN_EMAIL, ADMIN_PASSWORD))).toEqual({ status: "ok", scope: admin });
+    expect(await getScope(await signIn(ADMIN_EMAIL, ADMIN_PASSWORD))).toMatchObject({ status: "ok", scope: admin });
     expect(await actionsOf("user", admin.userId)).toEqual([
       "system:access.admin_create",
       "system:access.admin_reset",
@@ -525,7 +526,7 @@ describe("changeOwnPassword", () => {
       () => changeOwnPassword(user.headers, { currentPassword: user.temporaryPassword, newPassword: "a-brand-new-password" }),
     );
     expect(error).toBeInstanceOf(ForbiddenError);
-    expect(await getScope(await signIn(user.email, issued))).toEqual({ status: "password-change-required", userId: user.userId });
+    expect(await getScope(await signIn(user.email, issued))).toMatchObject({ status: "password-change-required", userId: user.userId });
   });
 
   it("maps Better Auth's refusals to domain errors", async () => {
