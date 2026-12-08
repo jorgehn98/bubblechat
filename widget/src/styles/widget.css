@@ -26,10 +26,11 @@
   --w-gap: var(--bc-space-2);
 }
 .bc-widget *, .bc-widget *::before, .bc-widget *::after { box-sizing: border-box; }
-.bc-widget p { margin: 0; }
-.bc-widget button, .bc-widget input { font: inherit; color: inherit; }
-.bc-widget button { cursor: pointer; }
-.bc-widget button:disabled { cursor: default; }
+/* Resets at zero specificity (:where) so any component rule wins over them. */
+:where(.bc-widget) p { margin: 0; }
+:where(.bc-widget) :is(button, input) { font: inherit; color: inherit; letter-spacing: inherit; }
+:where(.bc-widget) button { cursor: pointer; }
+:where(.bc-widget) button:disabled { cursor: default; }
 .bc-widget :focus-visible {
   outline: var(--bc-focus-width) solid var(--bc-focus-color);
   outline-offset: var(--bc-focus-offset);
