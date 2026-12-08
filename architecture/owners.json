@@ -69,7 +69,9 @@
       "kind": "composition",
       "paths": [
         "src/app/**",
-        "src/instrumentation.ts"
+        "src/instrumentation.ts",
+        "src/proxy.ts",
+        "src/proxy.test.ts"
       ]
     },
     "cli": {

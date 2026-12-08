@@ -1,0 +1,55 @@
+import { randomBytes } from "node:crypto";
+
+import { getSessionCookie } from "better-auth/cookies";
+import { NextResponse, type NextRequest } from "next/server";
+
+import { buildPanelCsp, NONCE_HEADER } from "@/app/_security/csp";
+import { isPublicPanelPath, safeNextPath } from "@/app/_security/paths";
+
+/**
+ * Panel gate. It only checks that a Better Auth session cookie exists, without opening the
+ * database: each page authorizes for real through access.getScope. It also sets a CSP with
+ * a fresh nonce per request, which Next.js stamps on its scripts during rendering.
+ *
+ * Reads process.env directly so a bad value elsewhere in the configuration cannot take the
+ * proxy down. Never export `runtime` from this file: the proxy always runs on Node.js and
+ * Next.js fails the build when it is set.
+ */
+export function proxy(request: NextRequest): NextResponse {
+  const nonce = randomBytes(16).toString("base64");
+  const csp = buildPanelCsp(nonce, {
+    dev: process.env.NODE_ENV === "development",
+    https: process.env.BUBBLECHAT_PUBLIC_URL?.startsWith("https:") ?? false,
+  });
+
+  const { pathname, search } = request.nextUrl;
+  let response: NextResponse;
+  if (isPublicPanelPath(pathname) || getSessionCookie(request, { cookiePrefix: "bubblechat" })) {
+    const headers = new Headers(request.headers);
+    headers.set(NONCE_HEADER, nonce);
+    headers.set("Content-Security-Policy", csp);
+    response = NextResponse.next({ request: { headers } });
+  } else {
+    const login = new URL("/login", request.url);
+    const next = safeNextPath(pathname + search);
+    if (next) login.searchParams.set("next", next);
+    response = NextResponse.redirect(login);
+  }
+  response.headers.set("Content-Security-Policy", csp);
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return response;
+}
+
+export const config = {
+  matcher: [
+    {
+      // Not the API (route handlers set their own headers), framework or public assets, the
+      // health check, the widget script or the white-label logo route.
+      source: "/((?!api/|_next/|brand/|branding/|healthz(?:/|$)|widget\\.js$|favicon\\.ico$).*)",
+      missing: [
+        { type: "header", key: "next-router-prefetch" },
+        { type: "header", key: "purpose", value: "prefetch" },
+      ],
+    },
+  ],
+};

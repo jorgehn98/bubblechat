@@ -1,0 +1,131 @@
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { config, proxy } from "./proxy";
+
+const origin = "http://localhost:3000";
+const session = { cookie: "bubblechat.session_token=opaque.signed" };
+
+function request(path: string, headers: Record<string, string> = {}): NextRequest {
+  // Concatenate: new URL("//evil.com", origin) would resolve to another host.
+  return new NextRequest(origin + path, { headers });
+}
+
+function nonceOf(csp: string | null): string | undefined {
+  return csp?.match(/'nonce-([^']+)'/)?.[1];
+}
+
+/** Path and query of the redirect target, or null when the proxy lets the request through. */
+function redirectTarget(response: Response): string | null {
+  const location = response.headers.get("location");
+  if (!location) return null;
+  const url = new URL(location);
+  return url.pathname + url.search;
+}
+
+beforeEach(() => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("BUBBLECHAT_PUBLIC_URL", "http://localhost:3000");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("proxy", () => {
+  it("sends a panel request without a session cookie to the login page, remembering where it was going", () => {
+    const response = proxy(request("/clients?page=2"));
+    expect(response.status).toBe(307);
+    expect(redirectTarget(response)).toBe("/login?next=%2Fclients%3Fpage%3D2");
+  });
+
+  // The URL parser turns "/\evil.com" into "//evil.com" as well.
+  it.each(["//evil.com", "/\\evil.com", "//evil.com/clients?x=1"])(
+    "drops a return path that could leave the instance: %s",
+    (path) => {
+      const response = proxy(request(path));
+      expect(response.status).toBe(307);
+      expect(redirectTarget(response)).toBe("/login");
+    },
+  );
+
+  it.each(["/login", "/source", "/login?next=%2Fclients"])("lets %s through without a session", (path) => {
+    expect(redirectTarget(proxy(request(path)))).toBeNull();
+  });
+
+  it("lets a request with a session cookie through, including the __Secure- form used over https", () => {
+    expect(redirectTarget(proxy(request("/clients", session)))).toBeNull();
+    expect(redirectTarget(proxy(request("/clients", { cookie: "__Secure-bubblechat.session_token=x" })))).toBeNull();
+    // Another app's Better Auth cookie on the same host does not count.
+    expect(proxy(request("/clients", { cookie: "better-auth.session_token=x" })).status).toBe(307);
+  });
+
+  it("puts the panel CSP and noindex on every response, redirects included", () => {
+    for (const response of [proxy(request("/clients")), proxy(request("/login")), proxy(request("/", session))]) {
+      expect(response.headers.get("content-security-policy")).toContain("script-src 'self' 'nonce-");
+      expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    }
+  });
+
+  it("uses a fresh nonce per request and hands the same one to the render", () => {
+    const first = proxy(request("/clients", session));
+    const second = proxy(request("/clients", session));
+    const nonce = nonceOf(first.headers.get("content-security-policy"));
+
+    expect(nonce).toMatch(/^[A-Za-z0-9+/]{22}==$/); // 16 random bytes
+    expect(nonceOf(second.headers.get("content-security-policy"))).not.toBe(nonce);
+    // NextResponse.next({ request: { headers } }) forwards each overridden request header
+    // as x-middleware-request-<name>; Next applies them to the request the page renders.
+    expect(first.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
+    expect(first.headers.get("x-middleware-request-content-security-policy")).toBe(
+      first.headers.get("content-security-policy"),
+    );
+  });
+
+  it("follows the environment: eval in development, upgrade-insecure-requests behind https", () => {
+    const local = proxy(request("/login")).headers.get("content-security-policy");
+    expect(local).not.toContain("unsafe-eval");
+    expect(local).not.toContain("upgrade-insecure-requests");
+
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("BUBBLECHAT_PUBLIC_URL", "https://chat.example.com");
+    const dev = proxy(request("/login")).headers.get("content-security-policy");
+    expect(dev).toContain("'unsafe-eval'");
+    expect(dev).toContain("upgrade-insecure-requests");
+  });
+});
+
+function matches(url: string, headers?: Record<string, string>): boolean {
+  return unstable_doesMiddlewareMatch({ config, url, headers });
+}
+
+describe("proxy matcher", () => {
+  // The last four only share a prefix with an excluded path.
+  it.each(["/", "/clients", "/clients/abc?tab=users", "/login", "/source", "/healthzz", "/widget.json", "/brandnew", "/apis"])(
+    "runs on the panel page %s",
+    (url) => {
+      expect(matches(url)).toBe(true);
+    },
+  );
+
+  // The API, framework and public assets, the health check, the widget and the logo route.
+  it.each([
+    "/api/auth/sign-in/email",
+    "/api/widget/abc/chat",
+    "/_next/static/chunks/x.js",
+    "/_next/image?url=%2Fbrand%2Fx.svg&w=64&q=75",
+    "/widget.js",
+    "/healthz",
+    "/brand/bubblechat-mark.svg",
+    "/branding/logo",
+    "/favicon.ico",
+  ])("skips %s", (url) => {
+    expect(matches(url)).toBe(false);
+  });
+
+  it("skips router prefetches", () => {
+    expect(matches("/clients", { "next-router-prefetch": "1" })).toBe(false);
+    expect(matches("/clients", { purpose: "prefetch" })).toBe(false);
+  });
+});
