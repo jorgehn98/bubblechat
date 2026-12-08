@@ -8,11 +8,27 @@ const limits = { maxBytes: 1_000_000, maxRows: 1_000, maxColumns: 50, maxCellCha
 describe("toCsv", () => {
   it("writes a UTF-8 BOM, CRLF line endings and quotes only where needed", () => {
     const csv = toCsv(["name", "notes"], [["Smith, J.", 'say "hi"'], ["multi\nline", "plain"]], { delimiter: "," });
-    expect(csv).toBe('﻿name,notes\r\n"Smith, J.","say ""hi"""\r\n"multi\nline",plain\r\n');
+    expect(csv).toBe('\uFEFFname,notes\r\n"Smith, J.","say ""hi"""\r\n"multi\nline",plain\r\n');
   });
 
   it("neutralises formulas but leaves plain numbers alone", () => {
-    const cells = ['=HYPERLINK("http://x")', "@SUM(A1)", "+34 600", "-5", "+3.5", "-0,75", "1e-3", ".5", "-", "'=x", "'plain"];
+    const cells = [
+      '=HYPERLINK("http://x")',
+      "@SUM(A1)",
+      "+34 600",
+      "-5",
+      "+3.5",
+      "-0,75",
+      "1e-3",
+      ".5",
+      "-",
+      "'=x",
+      "'plain",
+      "＝1+1",
+      "＋34",
+      "－5",
+      "＠SUM(A1)",
+    ];
     const csv = toCsv(["v"], cells.map((cell) => [cell]), { delimiter: ";" });
     expect(csv.slice(1).split("\r\n")).toEqual([
       "v",
@@ -28,12 +44,17 @@ describe("toCsv", () => {
       "'-",
       "''=x",
       "'plain",
+      // Full-width forms (U+FF1D, U+FF0B, U+FF0D, U+FF20), which some spreadsheets also run.
+      "'＝1+1",
+      "'＋34",
+      "'－5",
+      "'＠SUM(A1)",
       "",
     ]);
   });
 
   it("writes a lone empty cell as a quoted empty string so the row is not a blank line", () => {
-    expect(toCsv(["a"], [[""]], { delimiter: "," })).toBe('﻿a\r\n""\r\n');
+    expect(toCsv(["a"], [[""]], { delimiter: "," })).toBe('\uFEFFa\r\n""\r\n');
   });
 
   const tricky = [
@@ -60,6 +81,11 @@ describe("toCsv", () => {
     "\tstarts with tab",
     "\rstarts with cr",
     "-",
+    "＝1+1",
+    "＋34",
+    "－5",
+    "＠SUM(A1)",
+    "'＝x",
     "",
     "  spaced  ",
     "ñandú € 中文 🚀",

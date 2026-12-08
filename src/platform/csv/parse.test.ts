@@ -85,6 +85,9 @@ describe("parseCsv", () => {
     ["the comma on a tie without commas", "a;b\tc\n1;2", ",", ["1;2"]],
     ["the comma with no delimiter", "only\nx;y", ",", ["x;y"]],
     ["the delimiter outside quotes", '"a;b;c",d\n1,2', ",", ["1", "2"]],
+    // A quote opens a field only at its start, as in the reader; elsewhere it is an inch mark.
+    ["the delimiter after a literal quote", 'Pantalla 5";Precio;Ref\n1;2;3', ";", ["1", "2", "3"]],
+    ["the delimiter after a quoted header with a line break", '"a\nb";c;d\n1;2;3', ";", ["1", "2", "3"]],
   ])("detects %s on the header line", (_, text, delimiter, cells) => {
     const result = parseCsv(utf8(text), limits);
     expect(result.delimiter).toBe(delimiter);

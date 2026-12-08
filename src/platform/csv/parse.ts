@@ -5,6 +5,7 @@ export interface CsvLimits {
   maxBytes: number;
   maxRows: number;
   maxColumns: number;
+  /** Counted in UTF-16 code units (`string.length`), so an emoji counts as 2. */
   maxCellChars: number;
 }
 
@@ -53,7 +54,7 @@ export class CsvError extends Error {
 
 // Spreadsheets run cells that start with these characters; on export one `'`
 // neutralises them (see toCsv), and this removes exactly that one apostrophe.
-const ESCAPED_FORMULA = /^'+[=+\-@\t\r]/;
+const ESCAPED_FORMULA = /^'+[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/;
 
 function decode(bytes: Uint8Array): { text: string; encoding: CsvEncoding } {
   if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) {
@@ -74,18 +75,32 @@ const isBreak = (char: string | undefined) => char === "\n" || char === "\r";
 // Index after the line break at `index` (CRLF counts as one break).
 const afterBreak = (text: string, index: number) => (text[index] === "\r" && text[index + 1] === "\n" ? index + 2 : index + 1);
 
-// Counts the candidates outside quotes on the first non-blank line; the most
-// frequent wins, and none or a tie falls back to the comma.
+const isCandidate = (char: string): char is CsvDelimiter => char === "," || char === ";" || char === "\t";
+
+// Counts the candidates outside quotes in the first non-blank record; the most
+// frequent wins, and none or a tie falls back to the comma. Quotes follow the
+// reader's rule: one opens a quoted field only at the start of a field (after
+// any candidate, since the delimiter is not known yet) and is literal elsewhere.
 function detectDelimiter(text: string): CsvDelimiter {
   const counts: Record<CsvDelimiter, number> = { ",": 0, ";": 0, "\t": 0 };
   let index = 0;
   while (isBreak(text[index])) index++;
   let quoted = false;
+  let fieldStart = true;
   for (; index < text.length; index++) {
     const char = text[index]!;
-    if (char === '"') quoted = !quoted;
-    else if (!quoted && isBreak(char)) break;
-    else if (!quoted && (char === "," || char === ";" || char === "\t")) counts[char]++;
+    if (quoted) {
+      if (char === '"' && text[index + 1] === '"') index++;
+      else if (char === '"') quoted = false;
+    } else if (isBreak(char)) {
+      break;
+    } else if (isCandidate(char)) {
+      counts[char]++;
+      fieldStart = true;
+    } else {
+      quoted = char === '"' && fieldStart;
+      fieldStart = false;
+    }
   }
   const [first, second] = (Object.entries(counts) as [CsvDelimiter, number][]).toSorted((a, b) => b[1] - a[1]);
   return first![1] > 0 && first![1] !== second![1] ? first![0] : ",";

@@ -1,9 +1,9 @@
 import type { CsvDelimiter } from "./parse";
 
-// A cell that starts with these, after any apostrophes, runs as a formula in a
-// spreadsheet (CSV injection). Apostrophe-led cells are escaped too, so that
+// A cell that starts with these (or their full-width forms), after any
+// apostrophes, runs as a formula in a spreadsheet (CSV injection). Apostrophe-led cells are escaped too, so that
 // parseCsv's `unescapeFormulas` (remove one `'`) restores every value exactly.
-const FORMULA_START = /^'*[=+\-@\t\r]/;
+const FORMULA_START = /^'*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/;
 
 // A plain number such as -5, +3.5, -0,75 or 1e-3 is data, not a formula.
 const NUMBER = /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+-]?\d+)?$/;
@@ -29,5 +29,5 @@ function formatRecord(cells: string[], delimiter: CsvDelimiter): string {
  * encoding), CRLF line endings and formula-injection neutralised.
  */
 export function toCsv(headers: string[], rows: string[][], options: { delimiter: CsvDelimiter }): string {
-  return `﻿${[headers, ...rows].map((cells) => `${formatRecord(cells, options.delimiter)}\r\n`).join("")}`;
+  return `\uFEFF${[headers, ...rows].map((cells) => `${formatRecord(cells, options.delimiter)}\r\n`).join("")}`;
 }
