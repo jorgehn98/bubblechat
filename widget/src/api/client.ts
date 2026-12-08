@@ -39,8 +39,14 @@ export function createApi(origin: string) {
   async function call(path: string, init: RequestInit = {}, token?: string): Promise<Response> {
     const headers = new Headers(init.headers);
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    // The token travels in a header; the API never needs the host page's cookies.
-    const response = await fetch(`${origin}/api/widget/${path}`, { ...init, headers, credentials: "omit" });
+    // The token travels in a header, so the host page's cookies are never needed.
+    // The API authorizes by Origin, which is still sent; the page URL is not.
+    const response = await fetch(`${origin}/api/widget/${path}`, {
+      ...init,
+      headers,
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+    });
     if (!response.ok) {
       const body = (await response.json().catch(() => undefined)) as ApiErrorBody | undefined;
       const retryAfter = response.headers.get("Retry-After");

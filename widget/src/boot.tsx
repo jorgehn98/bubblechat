@@ -8,7 +8,9 @@ export const HOST_TAG = "bubblechat-widget";
 
 /** The embed tag; `currentScript` is only set while the script first runs. */
 function findScript(doc: Document): HTMLScriptElement | null {
-  const current = doc.currentScript;
+  // Through the prototype getter: named elements such as <img name="currentScript">
+  // shadow `document.currentScript` (DOM clobbering).
+  const current: unknown = Object.getOwnPropertyDescriptor(Document.prototype, "currentScript")?.get?.call(doc);
   if (current instanceof HTMLScriptElement) return current;
   const tags = doc.querySelectorAll<HTMLScriptElement>('script[data-appearance][src$="/widget.js"]');
   return tags[tags.length - 1] ?? null;
