@@ -34,6 +34,14 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...valid, OPENROUTER_API_KEY: "sk-or-1" }).OPENROUTER_API_KEY).toBe("sk-or-1");
   });
 
+  it("accepts an https OpenRouter base URL, or http only on the loopback", () => {
+    expect(parseEnv(valid).OPENROUTER_BASE_URL).toBeUndefined();
+    expect(parseEnv({ ...valid, OPENROUTER_BASE_URL: "" }).OPENROUTER_BASE_URL).toBeUndefined();
+    for (const url of ["https://proxy.example.com/api/v1/", "http://localhost:8080/api/v1", "http://127.0.0.1:4010/v1", "http://[::1]:4010/v1"]) {
+      expect(parseEnv({ ...valid, OPENROUTER_BASE_URL: url }).OPENROUTER_BASE_URL).toBe(url.replace(/\/$/, ""));
+    }
+  });
+
   it("enables the worker unless BUBBLECHAT_WORKER_ENABLED turns it off", () => {
     expect(parseEnv(valid).BUBBLECHAT_WORKER_ENABLED).toBe(true);
     expect(parseEnv({ ...valid, BUBBLECHAT_WORKER_ENABLED: "" }).BUBBLECHAT_WORKER_ENABLED).toBe(true);
@@ -54,6 +62,12 @@ describe("parseEnv", () => {
     ["BETTER_AUTH_URL", undefined],
     ["ADMIN_EMAIL", "admin"],
     ["ADMIN_PASSWORD", "short"],
+    ["OPENROUTER_BASE_URL", "http://proxy.example.com/api/v1"],
+    ["OPENROUTER_BASE_URL", "http://10.0.0.5/api/v1"],
+    ["OPENROUTER_BASE_URL", "https://user:pass@proxy.example.com/api/v1"],
+    ["OPENROUTER_BASE_URL", "https://proxy.example.com/api/v1?key=1"],
+    ["OPENROUTER_BASE_URL", "https://proxy.example.com/api/v1#v1"],
+    ["OPENROUTER_BASE_URL", "ftp://proxy.example.com/api/v1"],
   ])("rejects %s = %s", (name, value) => {
     const issues = issuesFor({ [name]: value });
     expect(issues).toHaveLength(1);

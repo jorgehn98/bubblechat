@@ -32,7 +32,7 @@ On start the server validates its configuration (and exits with the list of inva
 | `ADMIN_EMAIL` | yes | Email of the single admin account, created on first start. |
 | `ADMIN_PASSWORD` | yes | Initial admin password, at least 12 characters. |
 | `OPENROUTER_API_KEY` | no | A single OpenRouter key for the whole instance. |
-| `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible base URL (`http` or `https`), such as a proxy. Default: OpenRouter's API. |
+| `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible base URL, such as a proxy: `https` (`http` only for `localhost`, `127.0.0.1` or `::1`), without credentials, query or fragment. Default: OpenRouter's API. |
 | `BUBBLECHAT_WORKER_ENABLED` | no | `false` runs the job queue (pg-boss) in send-only mode: this process queues jobs but runs none, and a separate worker process must run them, including the heartbeat and the daily log purge. Default `true`. A process without the worker answers 503 on `/healthz` unless a worker process keeps the heartbeat fresh. |
 | `POSTGRES_PASSWORD` | compose only | Password of the `bubblechat` role the app connects as (default `bubblechat`). URL-safe characters only, since it is part of `DATABASE_URL`. |
 | `POSTGRES_SUPERUSER_PASSWORD` | compose only | Password of the `postgres` superuser of the compose Postgres (default `postgres`, for local development only). The app never uses it. |
