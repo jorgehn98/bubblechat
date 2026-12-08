@@ -2,9 +2,11 @@ import { Button } from "@/ui/controls/Button";
 import { BotDetailTemplate } from "@/ui/templates/bot/BotDetailTemplate";
 
 import type { SearchParams } from "../../_context";
+import { noop } from "../../_actions";
 import { galleryContext } from "../../_context";
-import { sample } from "../../_sample";
-import { pickState, ShellB, stateHref } from "../_shell-b";
+import { count, sample } from "../../_sample";
+import { ShellB } from "../_shell-b";
+import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
 import { agentValues, appearances, faroConversations, kpiValues, models } from "./_sample";
@@ -28,7 +30,7 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
         label: c.pausedFinding.label,
         text: c.pausedFinding.text,
         action: (
-          <form action="#resumed">
+          <form action={noop}>
             <Button type="submit" variant="primary">
               {c.pausedFinding.action}
             </Button>
@@ -55,9 +57,16 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
     >
       <BotDetailTemplate
         bot={{ name: sample.bot, status, subtitle: c.subtitle }}
-        appearances={appearances.map((a) => ({ ...a, href: stateHref(ctx, role, `${T}/appearance`) }))}
+        appearances={appearances.map((a) => ({
+          ...a,
+          conversations30d: count(ctx.lang, a.conversations30d),
+          href: stateHref(ctx, role, `${T}/appearance`),
+        }))}
         finding={finding}
-        kpis={c.kpis.map((k, i) => ({ ...k, ...kpiValues[i]!, deltaTone: i === 2 ? "warn" : "neutral" }))}
+        kpis={c.kpis.map((k, i) => {
+          const { value, unit } = kpiValues[i]!;
+          return { ...k, value: count(ctx.lang, value), unit, deltaTone: i === 2 ? "warn" : "neutral" };
+        })}
         recent={faroConversations(ctx.lang).map((row) => ({ ...row, href: transcript, cost: undefined }))}
         tab={state === "agent" ? "agent" : "summary"}
         links={{
@@ -74,9 +83,9 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
             : {
                 values: agentValues,
                 models,
-                action: "#saved",
-                pauseAction: "#paused",
-                resumeAction: "#resumed",
+                action: noop,
+                pauseAction: noop,
+                resumeAction: noop,
                 texts: c.agent,
               }
         }

@@ -28,7 +28,7 @@ const es: ClientCopy = {
     rename: "Renombrar",
     archive: {
       trigger: "Archivar cliente",
-      title: (name) => `¿Archivar ${name}?`,
+      title: "¿Archivar {name}?",
       description:
         "Sus usuarios no podrán entrar y sus bots dejarán de responder en las webs. Las conversaciones se conservan y puedes restaurarlo cuando quieras.",
       confirm: "Archivar",
@@ -46,13 +46,13 @@ const es: ClientCopy = {
       never: "Nunca ha entrado",
       resetPassword: {
         trigger: "Asignar contraseña temporal",
-        title: (name) => `¿Asignar una contraseña temporal a ${name}?`,
+        title: "¿Asignar una contraseña temporal a {name}?",
         description: "Su contraseña actual dejará de valer. Verás la temporal una sola vez y tendrá que cambiarla al entrar.",
         confirm: "Asignar",
       },
       deactivate: {
         trigger: "Desactivar",
-        title: (name) => `¿Desactivar a ${name}?`,
+        title: "¿Desactivar a {name}?",
         description: "No podrá entrar en el panel. Sus datos y las conversaciones se conservan.",
         confirm: "Desactivar",
       },
@@ -69,7 +69,7 @@ const es: ClientCopy = {
       submitting: "Creando…",
     },
     oneTime: {
-      intro: (email) => `Usuario creado. Contraseña temporal de ${email}:`,
+      intro: "Usuario creado. Contraseña temporal de {email}:",
       once: "Cópiala ahora: no se volverá a mostrar.",
       copy: "Copiar",
       copied: "Copiada",
@@ -103,7 +103,7 @@ const en: ClientCopy = {
     rename: "Rename",
     archive: {
       trigger: "Archive client",
-      title: (name) => `Archive ${name}?`,
+      title: "Archive {name}?",
       description:
         "Its users will not be able to sign in and its bots will stop answering on the sites. Conversations are kept and you can restore it at any time.",
       confirm: "Archive",
@@ -120,13 +120,13 @@ const en: ClientCopy = {
       never: "Never signed in",
       resetPassword: {
         trigger: "Assign temporary password",
-        title: (name) => `Assign a temporary password to ${name}?`,
+        title: "Assign a temporary password to {name}?",
         description: "Their current password will stop working. You will see the temporary one once and they will have to change it when they sign in.",
         confirm: "Assign",
       },
       deactivate: {
         trigger: "Deactivate",
-        title: (name) => `Deactivate ${name}?`,
+        title: "Deactivate {name}?",
         description: "They will not be able to sign in to the panel. Their data and conversations are kept.",
         confirm: "Deactivate",
       },
@@ -143,7 +143,7 @@ const en: ClientCopy = {
       submitting: "Creating…",
     },
     oneTime: {
-      intro: (email) => `User created. Temporary password for ${email}:`,
+      intro: "User created. Temporary password for {email}:",
       once: "Copy it now: it will not be shown again.",
       copy: "Copy",
       copied: "Copied",

@@ -50,6 +50,10 @@ export type AgentPanelProps = {
   resumeAction: FormAction;
   /** Server-side errors by field name. */
   errors?: { systemPrompt?: string; model?: string };
+  /** A failure that is not about one field. */
+  formError?: string;
+  /** Result of the last save, pause or resume. */
+  notice?: { tone: "success" | "danger"; text: string };
   texts: AgentPanelTexts;
 };
 
@@ -59,7 +63,18 @@ function withVariables(text: string) {
 }
 
 /** The Agente tab: prompt, models and data policy; the status lives beside it. */
-export function AgentPanel({ values, models, status, action, pauseAction, resumeAction, errors, texts }: AgentPanelProps) {
+export function AgentPanel({
+  values,
+  models,
+  status,
+  action,
+  pauseAction,
+  resumeAction,
+  errors,
+  formError,
+  notice,
+  texts,
+}: AgentPanelProps) {
   const s = texts.state;
   return (
     <Grid>
@@ -76,6 +91,18 @@ export function AgentPanel({ values, models, status, action, pauseAction, resume
             }
           >
             <div className={styles.fields}>
+              {notice && (
+                // InlineAlert's role prop, not a DOM element that could be an <output>.
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+                <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
+                  {notice.text}
+                </InlineAlert>
+              )}
+              {formError !== undefined && (
+                <InlineAlert tone="danger" role="alert">
+                  {formError}
+                </InlineAlert>
+              )}
               <Field
                 label={texts.prompt.label}
                 help={<span className={styles.help}>{withVariables(texts.prompt.help)}</span>}

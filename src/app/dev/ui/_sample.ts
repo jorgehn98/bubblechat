@@ -5,12 +5,8 @@
 export const sample = {
   instance: "BubbleChat",
   whiteLabel: "Agencia Norte (muestra)",
-  // A sample white-label logo (a grey rounded square with an N), as a data URL.
-  whiteLabelLogo:
-    "data:image/svg+xml," +
-    encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="none" stroke="#6b7280" stroke-width="2.5"/><path d="M8 17V7l8 10V7" fill="none" stroke="#6b7280" stroke-width="2.5" stroke-linejoin="round"/></svg>',
-    ),
+  // A sample white-label logo served by the gallery (same-origin, as Lockup requires).
+  whiteLabelLogo: "/dev/ui/sample-logo.svg",
   client: { name: "Lumbre Norte", coat: "#002d44", legal: "Lumbre Norte S.L. (muestra)" },
   bot: "Faro",
   viewer: "Marta (muestra)",
@@ -32,6 +28,11 @@ export const sample = {
 } as const;
 
 export type SampleClient = (typeof sample.clients)[number];
+
+/** A count as the platform i18n will deliver it. */
+export function count(lang: "es" | "en", value: number): string {
+  return new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-GB").format(value);
+}
 
 export function euro(lang: "es" | "en", value: number): string {
   return new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-GB", {

@@ -1,9 +1,11 @@
 import { TranscriptTemplate } from "@/ui/templates/transcript/TranscriptTemplate";
 
 import type { SearchParams } from "../../_context";
+import { noop } from "../../_actions";
 import { galleryContext } from "../../_context";
 import { sample } from "../../_sample";
-import { pickState, ShellB, stateHref } from "../_shell-b";
+import { ShellB } from "../_shell-b";
+import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
 import { conversation, items } from "./_sample";
@@ -38,7 +40,7 @@ export default async function TranscriptGallery({ searchParams }: { searchParams
         showCost={admin}
         usage={admin ? { model: usage.model, tokens: usage.tokens[ctx.lang], cost: usage.cost[ctx.lang] } : undefined}
         backHref={stateHref(ctx, state, `${T}/conversations`)}
-        deleteAction="#deleted"
+        deleteAction={noop}
         texts={c.texts}
       />
     </ShellB>

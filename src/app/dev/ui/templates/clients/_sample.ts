@@ -3,6 +3,7 @@
 import type { ClientRow } from "@/ui/templates/clients/ClientsListTemplate";
 
 import type { Lang } from "../../_copy";
+import { count } from "../../_sample";
 
 const CLIENT_PAGE = "/dev/ui/templates/client";
 
@@ -37,6 +38,8 @@ export function clientRows(lang: Lang, clientHref: (path: string) => string): Cl
     { id: "brisa", name: "Estudio Brisa (muestra)", coat: "#9d174d", bots: [], users: 1, conversations30d: 0, created: dates[4]! },
   ].map((row) => ({
     ...row,
+    users: count(lang, row.users),
+    conversations30d: count(lang, row.conversations30d),
     href: clientHref(CLIENT_PAGE),
     status: row.id === "brisa" ? ("archived" as const) : ("active" as const),
   }));

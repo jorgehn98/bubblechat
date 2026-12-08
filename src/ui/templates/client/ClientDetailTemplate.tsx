@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useId } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "../../controls/Button";
@@ -14,8 +15,10 @@ import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
 import { PageHeader } from "../../layout/PageHeader";
 import { LinkTabs } from "../../navigation/LinkTabs";
+import { fill } from "../fill";
 import type { FormAction } from "../form-action";
-import { CopyButton } from "./CopyButton";
+import { SubmitButton } from "../SubmitButton";
+import { CopyButton } from "../../controls/CopyButton";
 import styles from "./client.module.css";
 
 export type ClientUserRow = {
@@ -39,7 +42,8 @@ export type ClientBotRow = {
 export type ClientDetailTexts = {
   status: { active: string; archived: string };
   rename: string;
-  archive: { trigger: string; title: (client: string) => string; description: string; confirm: string };
+  /** `title` takes `{name}`, the client's name. */
+  archive: { trigger: string; title: string; description: string; confirm: string };
   cancel: string;
   /** Shown while archived: access is denied to its users and bots. */
   archived: string;
@@ -51,8 +55,10 @@ export type ClientDetailTexts = {
     columns: { name: string; email: string; status: string; lastAccess: string; actions: string };
     status: { temporary: string; active: string; disabled: string };
     never: string;
-    resetPassword: { trigger: string; title: (name: string) => string; description: string; confirm: string };
-    deactivate: { trigger: string; title: (name: string) => string; description: string; confirm: string };
+    /** `title` takes `{name}`, the user's name. */
+    resetPassword: { trigger: string; title: string; description: string; confirm: string };
+    /** `title` takes `{name}`, the user's name. */
+    deactivate: { trigger: string; title: string; description: string; confirm: string };
     empty: string;
     emptyAction: string;
   };
@@ -67,8 +73,8 @@ export type ClientDetailTexts = {
     submitting: string;
   };
   oneTime: {
-    /** E.g. "Contraseña temporal de marta@example.com:". */
-    intro: (email: string) => string;
+    /** Takes `{email}`, e.g. "Contraseña temporal de {email}:". */
+    intro: string;
     /** It will not be shown again. */
     once: string;
     copy: string;
@@ -94,7 +100,7 @@ export type ClientDetailTemplateProps = {
     renameHref: string;
     archive: FormAction;
     restore: FormAction;
-    /** Per user: a bound Server Function or a URL that carries the id. */
+    /** Per user: a Server Function bound to the id. */
     resetPassword: (userId: string) => FormAction;
     deactivate: (userId: string) => FormAction;
     /** Receives `email`, `name` and `password`. */
@@ -105,8 +111,9 @@ export type ClientDetailTemplateProps = {
   newUser?: {
     values?: { email?: string; name?: string };
     errors?: { email?: string; name?: string; password?: string };
-    pending?: boolean;
   };
+  /** Result of the last row or status action (archive, restore, reset, deactivate). */
+  notice?: { tone: "success" | "danger"; text: string };
   /** Right after creating a user or assigning a temporary password: shown this once. */
   oneTimePassword?: { email: string; password: string };
 };
@@ -124,8 +131,10 @@ export function ClientDetailTemplate({
   bots,
   newUser = {},
   oneTimePassword,
+  notice,
 }: ClientDetailTemplateProps) {
   const archived = client.status === "archived";
+  const newUserEmailId = useId();
   const u = texts.users;
 
   const userColumns: Array<Column<ClientUserRow>> = [
@@ -151,7 +160,7 @@ export function ClientDetailTemplate({
         <span className={styles.rowActions}>
           <ConfirmDialog
             trigger={{ label: u.resetPassword.trigger, icon: "lock", size: "sm" }}
-            title={u.resetPassword.title(row.name)}
+            title={fill(u.resetPassword.title, { name: row.name })}
             description={u.resetPassword.description}
             confirmLabel={u.resetPassword.confirm}
             cancelLabel={texts.cancel}
@@ -160,7 +169,7 @@ export function ClientDetailTemplate({
           {row.status !== "disabled" && (
             <ConfirmDialog
               trigger={{ label: u.deactivate.trigger, size: "sm" }}
-              title={u.deactivate.title(row.name)}
+              title={fill(u.deactivate.title, { name: row.name })}
               description={u.deactivate.description}
               confirmLabel={u.deactivate.confirm}
               cancelLabel={texts.cancel}
@@ -237,7 +246,7 @@ export function ClientDetailTemplate({
             <EmptyState
               action={
                 archived ? undefined : (
-                  <Button variant="ink" href="#new-user-email" iconEnd="arrow">
+                  <Button variant="ink" href={`#${newUserEmailId}`} iconEnd="arrow">
                     {u.emptyAction}
                   </Button>
                 )
@@ -253,7 +262,9 @@ export function ClientDetailTemplate({
     body = (
       <>
         {usersCard}
-        {!archived && <NewUserCard texts={texts.newUser} action={actions.createUser} {...newUser} />}
+        {!archived && (
+          <NewUserCard texts={texts.newUser} action={actions.createUser} emailId={newUserEmailId} {...newUser} />
+        )}
       </>
     );
   }
@@ -281,7 +292,7 @@ export function ClientDetailTemplate({
             {!archived && (
               <ConfirmDialog
                 trigger={{ label: texts.archive.trigger, variant: "danger" }}
-                title={texts.archive.title(client.name)}
+                title={fill(texts.archive.title, { name: client.name })}
                 description={texts.archive.description}
                 confirmLabel={texts.archive.confirm}
                 cancelLabel={texts.cancel}
@@ -292,11 +303,18 @@ export function ClientDetailTemplate({
           </span>
         }
       />
+      {notice && (
+        // InlineAlert's role prop, not a DOM element that could be an <output>.
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+        <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
+          {notice.text}
+        </InlineAlert>
+      )}
       {archived && (
         <InlineAlert
           tone="warn"
           action={
-            <form action={actions.restore} method="post">
+            <form action={actions.restore}>
               <Button type="submit" size="sm" icon="refresh">
                 {texts.restore}
               </Button>
@@ -314,7 +332,7 @@ export function ClientDetailTemplate({
           role="status"
           action={<CopyButton value={oneTimePassword.password} label={texts.oneTime.copy} copiedLabel={texts.oneTime.copied} />}
         >
-          {texts.oneTime.intro(oneTimePassword.email)} <code className={styles.secret}>{oneTimePassword.password}</code>{" "}
+          {fill(texts.oneTime.intro, { email: oneTimePassword.email })} <code className={styles.secret}>{oneTimePassword.password}</code>{" "}
           {texts.oneTime.once}
         </InlineAlert>
       )}
@@ -333,28 +351,29 @@ export function ClientDetailTemplate({
 function NewUserCard({
   texts,
   action,
+  emailId,
   values = {},
   errors = {},
-  pending = false,
 }: {
   texts: ClientDetailTexts["newUser"];
   action: FormAction;
+  /** The empty users list links here. */
+  emailId: string;
   values?: { email?: string; name?: string };
   errors?: { email?: string; name?: string; password?: string };
-  pending?: boolean;
 }) {
   return (
-    <form action={action} method="post">
+    <form action={action}>
       <Card
         title={texts.title}
         footer={
-          <Button type="submit" variant="primary" icon="plus" loading={pending} loadingLabel={texts.submitting}>
+          <SubmitButton icon="plus" pendingLabel={texts.submitting}>
             {texts.submit}
-          </Button>
+          </SubmitButton>
         }
       >
         <div className={styles.fields}>
-          <Field label={texts.email} error={errors.email} id="new-user-email">
+          <Field label={texts.email} error={errors.email} id={emailId}>
             {(p) => <Input {...p} type="email" name="email" required autoComplete="off" defaultValue={values.email} />}
           </Field>
           <Field label={texts.name} error={errors.name}>

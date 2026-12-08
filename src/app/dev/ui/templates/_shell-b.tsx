@@ -7,29 +7,14 @@ import { LocaleSelect } from "@/ui/locale/LocaleSelect";
 import { AppShell } from "@/ui/shell/AppShell";
 import { ThemeSelect } from "@/ui/theme/ThemeSelect";
 
+import { noop } from "../_actions";
 import type { GalleryContext } from "../_context";
 import { GalleryFrame } from "../_frame";
 import { sample } from "../_sample";
 import styles from "../gallery.module.css";
 import { navFor } from "./_nav-b";
 import type { Role } from "./_nav-b";
-
-/** A gallery URL that keeps lang/theme/accent and sets ?state= (not kept by galleryContext). */
-export function stateHref(
-  ctx: GalleryContext,
-  state: string | undefined,
-  path?: string,
-  changes: Parameters<GalleryContext["href"]>[0] = {},
-): string {
-  const base = ctx.href(changes, path);
-  return state ? `${base}${base.includes("?") ? "&" : "?"}state=${state}` : base;
-}
-
-/** The current ?state=, or the first allowed one. */
-export function pickState<S extends string>(ctx: GalleryContext, states: readonly S[]): S {
-  const value = ctx.param("state");
-  return states.find((s) => s === value) ?? states[0]!;
-}
+import { stateHref } from "./_state";
 
 type ShellBProps = {
   ctx: GalleryContext;
@@ -91,7 +76,7 @@ export function ShellB({ ctx, role, current, states, children }: ShellBProps) {
           name: role === "admin" ? sample.admin : sample.viewer,
           role: role === "admin" ? s.admin.role : s.client.role,
           menu,
-          signOut: { label: s.signOut },
+          signOut: { label: s.signOut, action: noop },
         }}
       >
         {children}

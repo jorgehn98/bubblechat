@@ -5,14 +5,12 @@ import type { Lang } from "../../_copy";
 
 export const listTextsEs: ConversationListTexts = {
   status: { resolved: "Resuelta", unresolved: "Sin resolver" },
-  messages: (n) => (n === 1 ? "1 mensaje" : `${n} mensajes`),
   costLabel: "Estimación",
   missing: "Sin dato",
 };
 
 export const listTextsEn: ConversationListTexts = {
   status: { resolved: "Resolved", unresolved: "Unresolved" },
-  messages: (n) => (n === 1 ? "1 message" : `${n} messages`),
   costLabel: "Estimate",
   missing: "No data",
 };

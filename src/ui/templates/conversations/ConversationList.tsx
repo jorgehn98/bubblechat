@@ -21,15 +21,14 @@ export type ConversationRow = {
   answer?: string;
   status: ConversationStatus;
   topic?: string;
-  messages: number;
+  /** Preformatted with its unit by the platform i18n, e.g. "8 mensajes". */
+  messages: string;
   /** Preformatted estimate; only rendered when the list has `showCost` (admin). */
   cost?: string;
 };
 
 export type ConversationListTexts = {
   status: Record<ConversationStatus, string>;
-  /** E.g. (8) => "8 mensajes". */
-  messages: (n: number) => string;
   /** Under the cost, e.g. "Estimación". */
   costLabel: string;
   /** Read for a missing cost, e.g. "Sin dato". */
@@ -75,7 +74,7 @@ export function ConversationList({ rows, texts, showCost = false }: Conversation
           </div>
           <div className={styles.side}>
             <StatusPill tone={row.status === "resolved" ? "ok" : "warn"}>{texts.status[row.status]}</StatusPill>
-            <span className={styles.topic}>{[row.topic, texts.messages(row.messages)].filter(Boolean).join(" · ")}</span>
+            <span className={styles.topic}>{[row.topic, row.messages].filter(Boolean).join(" · ")}</span>
           </div>
           {showCost && (
             <div className={styles.cost}>

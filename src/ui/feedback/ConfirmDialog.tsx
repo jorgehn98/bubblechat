@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "../controls/Button";
 import type { IconName } from "../icons/Icon";
+import type { FormAction } from "../templates/form-action";
 import styles from "./confirm-dialog.module.css";
 
 type ConfirmDialogProps = {
@@ -18,8 +19,8 @@ type ConfirmDialogProps = {
   destructive?: boolean;
   /** Client callback on confirm. */
   onConfirm?: () => void;
-  /** Or a form action (URL or Server Function) submitted on confirm. */
-  action?: string | ((formData: FormData) => void | Promise<void>);
+  /** Or a Server Function submitted on confirm. */
+  action?: FormAction;
 };
 
 /**
@@ -65,7 +66,10 @@ export function ConfirmDialog({
         className={styles.dialog}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        onClose={() => triggerRef.current?.focus()}
+        onClose={() => {
+          // The trigger may be gone (e.g. its row was removed by the action).
+          if (triggerRef.current?.isConnected) triggerRef.current.focus();
+        }}
       >
         <h2 id={titleId} className={styles.title}>
           {title}

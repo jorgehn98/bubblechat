@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 
-import { Button } from "../../controls/Button";
+import { Button } from "./Button";
 
 type CopyButtonProps = { value: string; label: string; copiedLabel: string };
 
-/** Copies a one-time secret; the change of label is announced through a status region. */
+/** Copies a value (a one-time secret, the embed code); the change of label is announced through a status region. */
 export function CopyButton({ value, label, copiedLabel }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   return (

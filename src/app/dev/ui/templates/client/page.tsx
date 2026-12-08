@@ -1,9 +1,11 @@
 import { ClientDetailTemplate } from "@/ui/templates/client/ClientDetailTemplate";
 
+import { noop } from "../../_actions";
 import { galleryContext } from "../../_context";
 import type { SearchParams } from "../../_context";
 import { GalleryFrame } from "../../_frame";
-import { AdminShell, pickState, stateHref, StateLinks } from "../_frame-a";
+import { AdminShell, StateLinks } from "../_frame-a";
+import { pickState, stateHref } from "../_state";
 import { copy } from "./_copy";
 import type { ClientState } from "./_copy";
 import { bots, client, oneTime, users } from "./_sample";
@@ -16,7 +18,6 @@ export default async function ClientGallery({ searchParams }: { searchParams: Se
   const state = pickState(ctx, STATES);
   const c = copy[ctx.lang];
   const query = state === "default" ? undefined : state;
-  const here = stateHref(ctx, query);
   const emptyUsers = state === "empty-users";
   const userRows = emptyUsers ? [] : users(ctx.lang);
   const botRows = emptyUsers ? [] : bots.map((b) => ({ ...b, href: ctx.href({}, b.href) }));
@@ -37,11 +38,11 @@ export default async function ClientGallery({ searchParams }: { searchParams: Se
           meta={{ users: c.meta.users(userRows.length), bots: c.meta.bots(botRows.length) }}
           actions={{
             renameHref: "#rename",
-            archive: here,
-            restore: here,
-            resetPassword: () => here,
-            deactivate: () => here,
-            createUser: here,
+            archive: noop,
+            restore: noop,
+            resetPassword: () => noop,
+            deactivate: () => noop,
+            createUser: noop,
           }}
           users={userRows}
           bots={botRows}

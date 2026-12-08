@@ -1,10 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { KeyboardEvent, ReactNode } from "react";
 
 import { parseHexColor } from "../../brand/accent";
 import { Button } from "../../controls/Button";
+import { CopyButton } from "../../controls/CopyButton";
 import { Field } from "../../controls/Field";
 import { IconButton } from "../../controls/IconButton";
 import { Input } from "../../controls/Input";
@@ -145,6 +147,9 @@ export type AppearanceEditorTemplateProps = {
   /**
    * Saves everything. Fields: name, domains[], coat, theme, position,
    * texts.<code>.<key>, texts.<code>.buttons.<i>.{label,kind,value}, poweredBy.{mode,name,url}.
+   * With `canEditStyle=false` those fieldsets are disabled and do not submit
+   * name, domains, coat, theme, position or poweredBy.*: the server must
+   * ignore their absence (keep the stored values), never read it as "cleared".
    */
   action: FormAction;
   /** Server-side errors by field name (the names above). */
@@ -194,6 +199,12 @@ export function AppearanceEditorTemplate({
   const coatError = parseHexColor(values.coat) === null ? texts.style.coatInvalid : errors?.coat;
   const s = texts.style;
   const p = texts.poweredBy;
+  // Open the first language with an error, so the person sees what to fix.
+  const errorKeys = Object.keys(errors ?? {});
+  const firstWithError = locales.find(
+    (l) =>
+      errorKeys.some((key) => key.startsWith(`texts.${l.code}.`)) || initial.texts[l.code]?.aiNotice.trim() === "",
+  );
 
   return (
     <>
@@ -253,7 +264,9 @@ export function AppearanceEditorTemplate({
 
         <form action={action} className={styles.form}>
           {notice && (
-            <InlineAlert tone={notice.tone} role="alert">
+            // InlineAlert's role prop, not a DOM element that could be an <output>.
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+            <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
               {notice.text}
             </InlineAlert>
           )}
@@ -312,7 +325,7 @@ export function AppearanceEditorTemplate({
             <p className={cx(styles.help, styles.lead)}>{texts.copy.meta}</p>
             <Tabs
               label={texts.copy.tabs}
-              defaultTab={locales[0]?.code}
+              defaultTab={firstWithError?.code ?? locales[0]?.code}
               tabs={locales.map((l) => ({
                 id: l.code,
                 label: l.label,
@@ -433,6 +446,14 @@ function Domains({
 }) {
   const [draft, setDraft] = useState("");
   const labelId = useId();
+  const removeButtons = useRef(new Map<string, HTMLButtonElement>());
+  const draftRef = useRef<HTMLInputElement>(null);
+  // Focus the next domain's remove button, or the new-domain field after the last one.
+  const remove = (domain: string) => {
+    const next = domains[domains.indexOf(domain) + 1];
+    flushSync(() => onChange(domains.filter((d) => d !== domain)));
+    (next === undefined ? draftRef.current : removeButtons.current.get(next))?.focus();
+  };
   const add = () => {
     const domain = draft.trim().toLowerCase();
     if (domain && !domains.includes(domain)) onChange([...domains, domain]);
@@ -461,10 +482,14 @@ function Domains({
               <span className={styles.mono}>{domain}</span>
               <input type="hidden" name="domains" value={domain} />
               <IconButton
+                ref={(node) => {
+                  if (node) removeButtons.current.set(domain, node);
+                  else removeButtons.current.delete(domain);
+                }}
                 icon="x"
                 iconSize="sm"
                 label={`${texts.domainRemove} ${domain}`}
-                onClick={() => onChange(domains.filter((d) => d !== domain))}
+                onClick={() => remove(domain)}
               />
             </li>
           ))}
@@ -475,6 +500,7 @@ function Domains({
           <span className={styles.addRow}>
             <Input
               {...f}
+              ref={draftRef}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={onKeyDown}
@@ -520,6 +546,13 @@ function LocaleFields({
   const setButton = (i: number, patch: Partial<WelcomeButton>) =>
     onChange({ buttons: value.buttons.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
   const aiEmpty = value.aiNotice.trim() === "";
+  const removeButtons = useRef<Array<HTMLButtonElement | null>>([]);
+  const addButton = useRef<HTMLButtonElement>(null);
+  // Rows are keyed by index: after removing row i, the next row is the new row i.
+  const removeButton = (i: number) => {
+    flushSync(() => onChange({ buttons: value.buttons.filter((_, j) => j !== i) }));
+    (i < value.buttons.length - 1 ? removeButtons.current[i] : addButton.current)?.focus();
+  };
 
   return (
     <div className={styles.stack} lang={code}>
@@ -560,16 +593,20 @@ function LocaleFields({
               )}
             </Field>
             <IconButton
+              ref={(node) => {
+                removeButtons.current[i] = node;
+              }}
               icon="x"
               iconSize="sm"
               label={`${t.removeButton} ${i + 1}`}
               className={styles.remove}
-              onClick={() => onChange({ buttons: value.buttons.filter((_, j) => j !== i) })}
+              onClick={() => removeButton(i)}
             />
           </fieldset>
         ))}
         <div>
           <Button
+            ref={addButton}
             size="sm"
             icon="plus"
             onClick={() => onChange({ buttons: [...value.buttons, { label: "", kind: "message", value: "" }] })}
@@ -581,7 +618,7 @@ function LocaleFields({
 
       <Field label={t.aiNotice} help={t.aiNoticeHelp} error={aiEmpty ? t.aiNoticeRequired : errors?.[name("aiNotice")]}>
         {(f) => (
-          <Input {...f} name={name("aiNotice")} required value={value.aiNotice} onChange={(e) => onChange({ aiNotice: e.target.value })} />
+          <Input {...f} name={name("aiNotice")} value={value.aiNotice} onChange={(e) => onChange({ aiNotice: e.target.value })} />
         )}
       </Field>
       {text("privacy", t.privacy, { help: t.privacyHelp, long: true })}
@@ -603,35 +640,13 @@ function LocaleFields({
 }
 
 function Snippet({ code, texts }: { code: string; texts: AppearanceEditorTexts["snippet"] }) {
-  const [copied, setCopied] = useState(false);
   return (
-    <Card
-      title={texts.title}
-      aside={
-        <Button
-          size="sm"
-          icon={copied ? "check" : "copy"}
-          onClick={() => {
-            navigator.clipboard.writeText(code).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            );
-          }}
-        >
-          {copied ? texts.copied : texts.copy}
-        </Button>
-      }
-    >
+    <Card title={texts.title} aside={<CopyButton value={code} label={texts.copy} copiedLabel={texts.copied} />}>
       <div className={styles.stack}>
         <p className={styles.help}>{texts.help}</p>
         <pre className={styles.code}>
           <code>{code}</code>
         </pre>
-        {/* A plain polite live region; <output> would imply a calculation result. */}
-        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
-        <span role="status" className="bc-sr-only">
-          {copied ? texts.copied : ""}
-        </span>
       </div>
     </Card>
   );

@@ -20,6 +20,8 @@ export type ConversationFilters = {
   /** Admin only: the bot select. Omit it for client users. */
   bot?: { options: Option[]; value: string };
   appearance: { options: Option[]; value: string };
+  /** Kept by the filter form, e.g. the status tab, as hidden inputs. */
+  hidden?: Record<string, string>;
   /** `YYYY-MM-DD`, the date inputs' own format. */
   from?: string;
   to?: string;
@@ -151,6 +153,9 @@ export function ConversationsListTemplate({
           <Field label={texts.filters.to}>
             {(p) => <Input {...p} type="date" name="to" defaultValue={filters.to} />}
           </Field>
+          {Object.entries(filters.hidden ?? {}).map(([name, value]) => (
+            <input key={name} type="hidden" name={name} value={value} />
+          ))}
           <Button type="submit">{texts.filters.apply}</Button>
         </form>
       </div>

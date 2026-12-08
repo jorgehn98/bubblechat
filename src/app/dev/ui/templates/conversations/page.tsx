@@ -2,7 +2,8 @@ import { ConversationsListTemplate } from "@/ui/templates/conversations/Conversa
 
 import type { SearchParams } from "../../_context";
 import { galleryContext } from "../../_context";
-import { pickState, ShellB, stateHref } from "../_shell-b";
+import { ShellB } from "../_shell-b";
+import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
 import { allConversations, appearanceOptions, botOptions, faroConversations, range } from "./_sample";
@@ -42,6 +43,8 @@ export default async function ConversationsGallery({ searchParams }: { searchPar
         filters={{
           bot: admin ? { options: [{ value: "", label: c.allBots }, ...botOptions], value: "" } : undefined,
           appearance: { options: [{ value: "", label: c.allAppearances }, ...appearanceOptions], value: "" },
+          // The real page keeps its status tab here; the gallery keeps its ?state=.
+          hidden: state === "admin" ? undefined : { state },
           from: range.from,
           to: range.to,
           status: [

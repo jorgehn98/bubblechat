@@ -8,6 +8,7 @@ import { IconButton } from "../controls/IconButton";
 import { Coat } from "../data/Coat";
 import { Count } from "../feedback/Count";
 import { Icon } from "../icons/Icon";
+import type { FormAction } from "../templates/form-action";
 import type { IconName } from "../icons/Icon";
 import { Person } from "../navigation/Person";
 import { UserMenu } from "../navigation/UserMenu";
@@ -40,7 +41,8 @@ export type AppShellProps = {
     initial?: string;
     /** When given, the person becomes a disclosure with this panel (theme, locale…). */
     menu?: ReactNode;
-    signOut?: { label: string; action?: string | ((formData: FormData) => void | Promise<void>) };
+    /** The action is required: a sign-out button that does nothing is worse than none. */
+    signOut?: { label: string; action: FormAction };
   };
   labels: { navigation: string; openMenu: string; closeMenu: string; skipToContent: string; more: string };
   children: ReactNode;
@@ -97,14 +99,11 @@ export function AppShell({ brand, scope, navLabel, nav, mobileTabs, user, labels
           {user.menu}
         </UserMenu>
       )}
-      {user.signOut &&
-        (user.signOut.action === undefined ? (
-          <IconButton icon="logout" iconSize="sm" label={user.signOut.label} />
-        ) : (
-          <form action={user.signOut.action}>
-            <IconButton type="submit" icon="logout" iconSize="sm" label={user.signOut.label} />
-          </form>
-        ))}
+      {user.signOut && (
+        <form action={user.signOut.action}>
+          <IconButton type="submit" icon="logout" iconSize="sm" label={user.signOut.label} />
+        </form>
+      )}
     </div>
   );
 

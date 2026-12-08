@@ -6,6 +6,7 @@ import { InlineAlert } from "../../feedback/InlineAlert";
 import { Col, Grid } from "../../layout/Grid";
 import { PageHeader } from "../../layout/PageHeader";
 import type { FormAction } from "../form-action";
+import { SubmitButton } from "../SubmitButton";
 import { CoatInput } from "./CoatInput";
 import styles from "./clients.module.css";
 
@@ -36,7 +37,6 @@ export type ClientFormTemplateProps = {
   /** Per field, each saying how to fix it. */
   errors?: { name?: string; coat?: string };
   formError?: string;
-  pending?: boolean;
 };
 
 /** New client: its name and its coat colour, with a live swatch. */
@@ -47,14 +47,13 @@ export function ClientFormTemplate({
   values = {},
   errors = {},
   formError,
-  pending = false,
 }: ClientFormTemplateProps) {
   return (
     <>
       <PageHeader title={texts.title} subtitle={texts.subtitle} />
       <Grid>
         <Col>
-          <form action={action} method="post" className={styles.formWrap}>
+          <form action={action} className={styles.formWrap}>
             <Card
               title={texts.formTitle}
               footer={
@@ -62,9 +61,7 @@ export function ClientFormTemplate({
                   <Button variant="ink" href={cancelHref}>
                     {texts.cancel}
                   </Button>
-                  <Button type="submit" variant="primary" loading={pending} loadingLabel={texts.submitting}>
-                    {texts.submit}
-                  </Button>
+                  <SubmitButton pendingLabel={texts.submitting}>{texts.submit}</SubmitButton>
                 </>
               }
             >

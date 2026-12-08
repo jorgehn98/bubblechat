@@ -62,7 +62,8 @@ export type TranscriptTemplateProps = {
   showCost?: boolean;
   usage?: { model: string; tokens: string; cost: string };
   backHref?: string;
-  deleteAction: FormAction;
+  /** Without it there is no delete button (T06 decides who may delete). */
+  deleteAction?: FormAction;
   texts: TranscriptTexts;
 };
 
@@ -158,15 +159,17 @@ export function TranscriptTemplate({
           <Card
             title={texts.meta.title}
             footer={
-              <ConfirmDialog
-                trigger={{ label: texts.remove.trigger, variant: "danger" }}
-                title={texts.remove.title}
-                description={texts.remove.description}
-                confirmLabel={texts.remove.confirm}
-                cancelLabel={texts.remove.cancel}
-                destructive
-                action={deleteAction}
-              />
+              deleteAction === undefined ? undefined : (
+                <ConfirmDialog
+                  trigger={{ label: texts.remove.trigger, variant: "danger" }}
+                  title={texts.remove.title}
+                  description={texts.remove.description}
+                  confirmLabel={texts.remove.confirm}
+                  cancelLabel={texts.remove.cancel}
+                  destructive
+                  action={deleteAction}
+                />
+              )
             }
           >
             <dl className={styles.meta}>

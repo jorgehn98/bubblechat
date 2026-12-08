@@ -7,6 +7,7 @@ import { AuthLayout } from "../auth/AuthLayout";
 import type { AuthLayoutProps } from "../auth/AuthLayout";
 import styles from "../auth/auth.module.css";
 import type { FormAction } from "../form-action";
+import { SubmitButton } from "../SubmitButton";
 
 export type PasswordChangeTexts = {
   title: string;
@@ -34,7 +35,6 @@ export type PasswordChangeTemplateProps = Omit<AuthLayoutProps, "children"> & {
   errors?: { current?: string; next?: string; confirm?: string };
   /** A failure that is not about one field. */
   formError?: string;
-  pending?: boolean;
 };
 
 /** Mandatory change after a temporary password: the only thing the user can do until it is done. */
@@ -45,7 +45,6 @@ export function PasswordChangeTemplate({
   signOut,
   errors = {},
   formError,
-  pending = false,
   ...layout
 }: PasswordChangeTemplateProps) {
   return (
@@ -54,7 +53,9 @@ export function PasswordChangeTemplate({
       <p className={styles.account}>
         {texts.account} <b>{account}</b>
       </p>
-      <form action={action} method="post" className={styles.form}>
+      <form action={action} className={styles.form}>
+        {/* Password managers need the account next to the new password (Chromium asks for it). */}
+        <input type="text" autoComplete="username" value={account} readOnly hidden />
         {formError !== undefined && (
           <InlineAlert tone="danger" role="alert">
             {formError}
@@ -69,11 +70,11 @@ export function PasswordChangeTemplate({
         <Field label={texts.confirm} error={errors.confirm}>
           {(p) => <Input {...p} type="password" name="confirm" autoComplete="new-password" required />}
         </Field>
-        <Button type="submit" variant="primary" loading={pending} loadingLabel={texts.submitting} className={styles.submit}>
+        <SubmitButton pendingLabel={texts.submitting} className={styles.submit}>
           {texts.submit}
-        </Button>
+        </SubmitButton>
       </form>
-      <form action={signOut} method="post" className={styles.signOut}>
+      <form action={signOut} className={styles.signOut}>
         <Button type="submit" variant="ink" icon="logout">
           {texts.signOut}
         </Button>

@@ -6,7 +6,7 @@ import type { Lang } from "../../_copy";
 
 type LoginCopy = {
   statesLabel: string;
-  states: Record<"default" | "error" | "loading" | "limited" | "whitelabel", string>;
+  states: Record<"default" | "error" | "limited" | "whitelabel", string>;
   texts: LoginTexts;
   error: string;
   notice: string;
@@ -20,7 +20,6 @@ const es: LoginCopy = {
   states: {
     default: "Normal",
     error: "Error",
-    loading: "Entrando",
     limited: "Demasiados intentos",
     whitelabel: "Marca blanca",
   },
@@ -46,7 +45,6 @@ const en: LoginCopy = {
   states: {
     default: "Default",
     error: "Error",
-    loading: "Signing in",
     limited: "Too many attempts",
     whitelabel: "White label",
   },

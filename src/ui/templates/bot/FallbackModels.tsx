@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Button } from "../../controls/Button";
 import { IconButton } from "../../controls/IconButton";
@@ -35,6 +36,16 @@ export function FallbackModels({ name, options, defaultValue, texts }: FallbackM
   const labelId = useId();
   const helpId = useId();
   const pickId = useId();
+  const removeButtons = useRef(new Map<string, HTMLButtonElement>());
+  const pickRef = useRef<HTMLSelectElement>(null);
+
+  // Keyboard users keep their place: focus goes to the next model's remove
+  // button, or to the picker when the removed one was the last.
+  const remove = (id: string) => {
+    const next = list[list.indexOf(id) + 1];
+    flushSync(() => setList(list.filter((m) => m !== id)));
+    (next === undefined ? pickRef.current : removeButtons.current.get(next))?.focus();
+  };
 
   return (
     <div className={styles.fallback}>
@@ -56,10 +67,14 @@ export function FallbackModels({ name, options, defaultValue, texts }: FallbackM
               <span className={styles.modelId}>{id}</span>
               <input type="hidden" name={name} value={id} />
               <IconButton
+                ref={(node) => {
+                  if (node) removeButtons.current.set(id, node);
+                  else removeButtons.current.delete(id);
+                }}
                 icon="x"
                 iconSize="sm"
                 label={`${texts.remove} ${id}`}
-                onClick={() => setList(list.filter((m) => m !== id))}
+                onClick={() => remove(id)}
               />
             </li>
           ))}
@@ -70,7 +85,7 @@ export function FallbackModels({ name, options, defaultValue, texts }: FallbackM
           <label htmlFor={pickId} className="bc-sr-only">
             {texts.pick}
           </label>
-          <Select id={pickId} value={chosen} onChange={(e) => setPick(e.target.value)}>
+          <Select ref={pickRef} id={pickId} value={chosen} onChange={(e) => setPick(e.target.value)}>
             {available.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.label}

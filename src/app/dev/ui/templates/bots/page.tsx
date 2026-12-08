@@ -2,9 +2,10 @@ import { BotsListTemplate } from "@/ui/templates/bots/BotsListTemplate";
 
 import type { SearchParams } from "../../_context";
 import { galleryContext } from "../../_context";
-import { sample } from "../../_sample";
-import { pickState, ShellB, stateHref } from "../_shell-b";
+import { count, sample } from "../../_sample";
+import { ShellB } from "../_shell-b";
 import { T } from "../_sample-b";
+import { pickState, stateHref } from "../_state";
 import { copy } from "./_copy";
 import { bots } from "./_sample";
 
@@ -16,29 +17,37 @@ export default async function BotsGallery({ searchParams }: { searchParams: Sear
   const c = copy[ctx.lang];
   const state = pickState(ctx, STATES);
   const scope = state === "client" ? "client" : "admin";
-  const botHref = stateHref(ctx, scope, `${T}/bot`);
-  const rows = (scope === "client" ? bots.filter((b) => b.client?.name === sample.client.name) : bots).map((b) => ({
-    ...b,
-    href: botHref,
-  }));
-  const texts =
-    scope === "client"
-      ? { ...c.admin, subtitle: c.client.subtitle, listTitle: c.client.listTitle, listMeta: c.client.listMeta, empty: c.client.empty }
-      : c.admin;
+  const href = stateHref(ctx, scope, `${T}/bot`);
+  const adminRows = bots.map((b) => ({ ...b, href, conversations30d: count(ctx.lang, b.conversations30d) }));
+  // A client page gets only its own bots, and never their client or model.
+  const clientRows = adminRows
+    .filter((b) => b.client.name === sample.client.name)
+    .map(({ id, name, status, appearances, conversations30d }) => ({ id, name, href, status, appearances, conversations30d }));
+  const empty = state === "empty";
+  const loading = state === "loading";
+  const shell = {
+    ctx,
+    role: scope,
+    current: scope === "admin" ? "bots" : "home",
+    states: { label: c.states.label, current: state, items: STATES.map((key) => ({ key, label: c.states[key] })) },
+  } as const;
 
+  if (scope === "client") {
+    const texts = { ...c.admin, subtitle: c.client.subtitle, listTitle: c.client.listTitle, listMeta: c.client.listMeta, empty: c.client.empty };
+    return (
+      <ShellB {...shell}>
+        <BotsListTemplate scope="client" bots={clientRows} texts={texts} />
+      </ShellB>
+    );
+  }
   return (
-    <ShellB
-      ctx={ctx}
-      role={scope}
-      current={scope === "admin" ? "bots" : "home"}
-      states={{ label: c.states.label, current: state, items: STATES.map((key) => ({ key, label: c.states[key] })) }}
-    >
+    <ShellB {...shell}>
       <BotsListTemplate
-        scope={scope}
-        bots={state === "empty" ? [] : rows}
-        loading={state === "loading"}
+        scope="admin"
+        bots={empty ? [] : adminRows}
+        loading={loading}
         newBotHref="#new-bot"
-        texts={state === "empty" ? { ...texts, subtitle: undefined, listMeta: undefined } : texts}
+        texts={empty ? { ...c.admin, subtitle: undefined, listMeta: undefined } : c.admin}
       />
     </ShellB>
   );

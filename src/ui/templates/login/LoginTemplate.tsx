@@ -1,6 +1,5 @@
 import { useId } from "react";
 
-import { Button } from "../../controls/Button";
 import { Field } from "../../controls/Field";
 import type { FieldControlProps } from "../../controls/Field";
 import { Input } from "../../controls/Input";
@@ -12,6 +11,7 @@ import { AuthLayout } from "../auth/AuthLayout";
 import type { AuthLayoutProps } from "../auth/AuthLayout";
 import styles from "../auth/auth.module.css";
 import type { FormAction } from "../form-action";
+import { SubmitButton } from "../SubmitButton";
 
 export type LoginTexts = {
   title: string;
@@ -35,12 +35,11 @@ export type LoginTemplateProps = Omit<AuthLayoutProps, "children"> & {
   error?: string;
   /** Optional extra notice, e.g. "try again in a few minutes". */
   notice?: string;
-  pending?: boolean;
   /** The email typed before a failed attempt. */
   email?: string;
 };
 
-export function LoginTemplate({ texts, action, error, notice, pending = false, email, ...layout }: LoginTemplateProps) {
+export function LoginTemplate({ texts, action, error, notice, email, ...layout }: LoginTemplateProps) {
   const errorId = useId();
   // The generic error is about both fields: link it to each one.
   const control = (p: FieldControlProps) => ({
@@ -52,7 +51,7 @@ export function LoginTemplate({ texts, action, error, notice, pending = false, e
   return (
     <AuthLayout {...layout}>
       <PageHeader title={texts.title} subtitle={texts.lead} />
-      <form action={action} method="post" className={styles.form}>
+      <form action={action} className={styles.form}>
         {notice !== undefined && (
           // InlineAlert's role prop, not a DOM element that could be an <output>.
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
@@ -71,9 +70,9 @@ export function LoginTemplate({ texts, action, error, notice, pending = false, e
         <Field label={texts.password}>
           {(p) => <Input {...control(p)} type="password" name="password" autoComplete="current-password" required />}
         </Field>
-        <Button type="submit" variant="primary" loading={pending} loadingLabel={texts.submitting} className={styles.submit}>
+        <SubmitButton pendingLabel={texts.submitting} className={styles.submit}>
           {texts.submit}
-        </Button>
+        </SubmitButton>
       </form>
       <p className={styles.note}>
         <Icon name="info" size="sm" />

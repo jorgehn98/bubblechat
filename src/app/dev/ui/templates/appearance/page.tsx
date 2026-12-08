@@ -1,9 +1,11 @@
 import { AppearanceEditorTemplate } from "@/ui/templates/appearance/AppearanceEditorTemplate";
 
 import type { SearchParams } from "../../_context";
+import { noop } from "../../_actions";
 import { galleryContext } from "../../_context";
 import { sample } from "../../_sample";
-import { pickState, ShellB, stateHref } from "../_shell-b";
+import { ShellB } from "../_shell-b";
+import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
 import { appearance, snippet } from "./_sample";
@@ -45,7 +47,7 @@ export default async function AppearanceGallery({ searchParams }: { searchParams
         assistantName={sample.bot}
         instanceName={sample.instance}
         snippet={snippet}
-        action="#saved"
+        action={noop}
         errors={error ? { domains: c.domainError } : undefined}
         notice={error ? { tone: "danger", text: c.saveError } : undefined}
         texts={c.texts}

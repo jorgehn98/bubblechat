@@ -1,12 +1,14 @@
-import type { BotRow } from "@/ui/templates/bots/BotsListTemplate";
+import type { AdminBotRow } from "@/ui/templates/bots/BotsListTemplate";
 
 import { sample } from "../../_sample";
 import { appearances, otherClients } from "../_sample-b";
 
 const lumbre = { name: sample.client.name, coat: sample.client.coat };
 
+type SampleBot = Omit<AdminBotRow, "href" | "conversations30d"> & { conversations30d: number };
+
 /** Every bot of the instance; a client user sees only the Lumbre Norte ones. */
-export const bots: Array<Omit<BotRow, "href">> = [
+export const bots: SampleBot[] = [
   {
     id: "faro",
     name: sample.bot,

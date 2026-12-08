@@ -12,18 +12,23 @@ import styles from "./bots.module.css";
 
 export type BotStatus = "active" | "paused";
 
+/** What a client user may see of a bot. */
 export type BotRow = {
   id: string;
   name: string;
   /** The bot's page. */
   href: string;
-  /** Rendered only in the admin scope. */
-  client?: { name: string; coat: string };
   status: BotStatus;
+  appearances: Array<{ name: string; coat: string }>;
+  /** Preformatted by the platform i18n. */
+  conversations30d: string;
+};
+
+/** The admin also sees whose bot it is and its model. */
+export type AdminBotRow = BotRow & {
+  client: { name: string; coat: string };
   /** OpenRouter model id, e.g. "anthropic/claude-haiku-5-5". */
   model: string;
-  appearances: Array<{ name: string; coat: string }>;
-  conversations30d: number;
 };
 
 export type BotsListTexts = {
@@ -40,111 +45,109 @@ export type BotsListTexts = {
   empty: string;
 };
 
-export type BotsListTemplateProps = {
-  /** "client" hides the client column and the new-bot action. */
-  scope: "admin" | "client";
-  bots: BotRow[];
-  loading?: boolean;
-  /** Admin only. */
-  newBotHref?: string;
-  texts: BotsListTexts;
-};
+type Common = { loading?: boolean; texts: BotsListTexts };
+
+/**
+ * "client" has no client or model column and no new-bot action, and its rows
+ * cannot even carry a model: the type keeps admin-only data out of a client page.
+ */
+export type BotsListTemplateProps = Common &
+  ({ scope: "admin"; bots: AdminBotRow[]; newBotHref?: string } | { scope: "client"; bots: BotRow[] });
 
 const MAX_COATS = 3;
 
 /** Bots of the instance (admin) or of one client (client user). */
-export function BotsListTemplate({ scope, bots, loading = false, newBotHref, texts }: BotsListTemplateProps) {
-  const admin = scope === "admin";
-  const newBot =
-    admin && newBotHref !== undefined ? (
-      <Button href={newBotHref} icon="plus">
-        {texts.newBot}
-      </Button>
-    ) : undefined;
+export function BotsListTemplate(props: BotsListTemplateProps) {
+  const { loading = false, texts } = props;
 
-  const columns: Array<Column<BotRow>> = [
-    {
-      key: "bot",
-      header: texts.columns.bot,
-      emphasis: true,
-      skeleton: "12ch",
-      render: (bot) => (
-        <Link href={bot.href} className={styles.name}>
-          {bot.name}
-        </Link>
-      ),
+  const name: Column<BotRow> = {
+    key: "bot",
+    header: texts.columns.bot,
+    emphasis: true,
+    skeleton: "12ch",
+    render: (bot) => (
+      <Link href={bot.href} className={styles.name}>
+        {bot.name}
+      </Link>
+    ),
+  };
+  const status: Column<BotRow> = {
+    key: "status",
+    header: texts.columns.status,
+    skeleton: "8ch",
+    render: (bot) => <StatusPill tone={bot.status === "active" ? "ok" : "neutral"}>{texts.status[bot.status]}</StatusPill>,
+  };
+  const appearances: Column<BotRow> = {
+    key: "appearances",
+    header: texts.columns.appearances,
+    skeleton: "6ch",
+    render: (bot) => {
+      if (bot.appearances.length === 0) return null;
+      const extra = bot.appearances.length - MAX_COATS;
+      return (
+        <span className={styles.coats}>
+          {bot.appearances.slice(0, MAX_COATS).map((a) => (
+            <Coat key={a.name} color={a.coat} />
+          ))}
+          {extra > 0 && <span aria-hidden="true">+{extra}</span>}
+          <span className="bc-sr-only">{bot.appearances.map((a) => a.name).join(", ")}</span>
+        </span>
+      );
     },
-    ...(admin
-      ? [
-          {
-            key: "client",
-            header: texts.columns.client,
-            skeleton: "18ch",
-            render: (bot: BotRow) =>
-              bot.client && (
-                <span className={styles.client}>
-                  <Coat color={bot.client.coat} />
-                  {bot.client.name}
-                </span>
-              ),
-          } satisfies Column<BotRow>,
-        ]
-      : []),
-    {
-      key: "status",
-      header: texts.columns.status,
-      skeleton: "8ch",
-      render: (bot) => (
-        <StatusPill tone={bot.status === "active" ? "ok" : "neutral"}>{texts.status[bot.status]}</StatusPill>
-      ),
-    },
-    {
-      key: "model",
-      header: texts.columns.model,
-      skeleton: "22ch",
-      render: (bot) => <span className={styles.model}>{bot.model}</span>,
-    },
-    {
-      key: "appearances",
-      header: texts.columns.appearances,
-      skeleton: "6ch",
-      render: (bot) => {
-        if (bot.appearances.length === 0) return null;
-        const extra = bot.appearances.length - MAX_COATS;
-        return (
-          <span className={styles.coats}>
-            {bot.appearances.slice(0, MAX_COATS).map((a) => (
-              <Coat key={a.name} color={a.coat} />
-            ))}
-            {extra > 0 && <span aria-hidden="true">+{extra}</span>}
-            <span className="bc-sr-only">{bot.appearances.map((a) => a.name).join(", ")}</span>
-          </span>
-        );
-      },
-    },
-    {
-      key: "conversations30d",
-      header: texts.columns.conversations30d,
-      numeric: true,
-      render: (bot) => bot.conversations30d,
-    },
-  ];
+  };
+  const conversations: Column<BotRow> = {
+    key: "conversations30d",
+    header: texts.columns.conversations30d,
+    numeric: true,
+    render: (bot) => bot.conversations30d,
+  };
+  const client: Column<AdminBotRow> = {
+    key: "client",
+    header: texts.columns.client,
+    skeleton: "18ch",
+    render: (bot) => (
+      <span className={styles.client}>
+        <Coat color={bot.client.coat} />
+        {bot.client.name}
+      </span>
+    ),
+  };
+  const model: Column<AdminBotRow> = {
+    key: "model",
+    header: texts.columns.model,
+    skeleton: "22ch",
+    render: (bot) => <span className={styles.model}>{bot.model}</span>,
+  };
+
+  const shared = {
+    caption: texts.listTitle,
+    captionHidden: true,
+    rowKey: (bot: BotRow) => bot.id,
+    loading,
+    loadingRows: 3,
+    missingLabel: texts.missing,
+    empty: <EmptyState>{texts.empty}</EmptyState>,
+  };
 
   return (
     <>
-      <PageHeader title={texts.title} subtitle={texts.subtitle} aside={newBot} />
+      <PageHeader
+        title={texts.title}
+        subtitle={texts.subtitle}
+        aside={
+          props.scope === "admin" && props.newBotHref !== undefined ? (
+            <Button href={props.newBotHref} icon="plus">
+              {texts.newBot}
+            </Button>
+          ) : undefined
+        }
+      />
       <Card title={texts.listTitle} aside={texts.listMeta} flush busy={loading || undefined}>
-        <Table
-          caption={texts.listTitle}
-          captionHidden
-          columns={columns}
-          rows={bots}
-          rowKey={(bot) => bot.id}
-          loading={loading}
-          loadingRows={3}
-          missingLabel={texts.missing}
-          empty={<EmptyState>{texts.empty}</EmptyState>}
-        />
+        {props.scope === "admin" ? (
+          <Table {...shared} columns={[name, client, status, model, appearances, conversations]} rows={props.bots} />
+        ) : (
+          <Table {...shared} columns={[name, status, appearances, conversations]} rows={props.bots} />
+        )}
       </Card>
     </>
   );

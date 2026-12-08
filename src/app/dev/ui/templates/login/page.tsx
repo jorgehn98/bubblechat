@@ -1,16 +1,18 @@
 import { LoginTemplate } from "@/ui/templates/login/LoginTemplate";
 
+import { noop } from "../../_actions";
 import { galleryContext } from "../../_context";
 import type { SearchParams } from "../../_context";
 import { GalleryFrame } from "../../_frame";
 import { sample } from "../../_sample";
-import { localeOptions, pickState, stateHref, StateLinks } from "../_frame-a";
+import { localeOptions, StateLinks } from "../_frame-a";
+import { pickState } from "../_state";
 import { copy } from "./_copy";
 import { typed } from "./_sample";
 
-const STATES = ["default", "error", "loading", "limited", "whitelabel"] as const;
+const STATES = ["default", "error", "limited", "whitelabel"] as const;
 
-/** LoginTemplate: ?state=default|error|loading|limited|whitelabel. */
+/** LoginTemplate: ?state=default|error|limited|whitelabel. The pending state comes from the form itself (SubmitButton). */
 export default async function LoginGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, "/dev/ui/templates/login");
   const state = pickState(ctx, STATES);
@@ -31,11 +33,10 @@ export default async function LoginGallery({ searchParams }: { searchParams: Sea
         locale={{ label: c.language, value: ctx.lang, options: localeOptions(ctx, query, true) }}
         source={{ href: "/source", label: c.source }}
         texts={c.texts}
-        action={stateHref(ctx, query)}
+        action={noop}
         error={state === "error" ? c.error : undefined}
         notice={state === "limited" ? c.notice : undefined}
-        pending={state === "loading"}
-        email={state === "error" || state === "loading" ? typed.email : undefined}
+        email={state === "error" ? typed.email : undefined}
       />
     </GalleryFrame>
   );

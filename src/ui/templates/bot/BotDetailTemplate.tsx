@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
 import Link from "next/link";
+import { useId } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "../../controls/Button";
 import { Card } from "../../data/Card";
@@ -24,14 +25,16 @@ export type BotAppearance = {
   name: string;
   domain: string;
   coat: string;
-  conversations30d: number;
+  /** Preformatted by the platform i18n. */
+  conversations30d: string;
   /** The appearance editor. */
   href?: string;
 };
 
 export type BotKpi = {
   label: string;
-  value: ReactNode;
+  /** Preformatted by the platform i18n. */
+  value: string;
   unit?: string;
   delta?: string;
   deltaTone?: "neutral" | "warn" | "danger";
@@ -82,6 +85,7 @@ export function BotDetailTemplate({
   agent,
   texts,
 }: BotDetailTemplateProps) {
+  const kpisId = useId();
   const showAgent = canEditAgent && agent !== undefined;
   const current: BotTab = tab === "agent" && showAgent ? "agent" : "summary";
   const tabs = [
@@ -122,8 +126,8 @@ export function BotDetailTemplate({
         </Finding>
       )}
       {current === "summary" && kpis.length > 0 && (
-        <section aria-labelledby="bot-kpis">
-          <BlockHeader id="bot-kpis" title={texts.kpis.title} meta={texts.kpis.meta} />
+        <section aria-labelledby={kpisId}>
+          <BlockHeader id={kpisId} title={texts.kpis.title} meta={texts.kpis.meta} />
           <KpiStrip cols={kpis.length}>
             {kpis.map((k, i) => (
               <Kpi

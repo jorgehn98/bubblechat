@@ -5,7 +5,7 @@
 import type { ConversationRow } from "@/ui/templates/conversations/ConversationList";
 
 import type { Lang } from "../_copy";
-import { sample } from "../_sample";
+import { count, sample } from "../_sample";
 
 type ByLang = Record<Lang, string>;
 
@@ -143,6 +143,10 @@ const others: Conv[] = [
   },
 ];
 
+/** The message count with its unit, as the platform i18n will deliver it. */
+const messagesLabel = (lang: Lang, n: number) =>
+  lang === "es" ? (n === 1 ? "1 mensaje" : `${count(lang, n)} mensajes`) : n === 1 ? "1 message" : `${count(lang, n)} messages`;
+
 const toRow = (lang: Lang) => (c: Conv): ConversationRow => ({
   id: c.id,
   href: `${T}/transcript`,
@@ -154,7 +158,7 @@ const toRow = (lang: Lang) => (c: Conv): ConversationRow => ({
   answer: c.answer,
   status: c.status,
   topic: c.topic[lang],
-  messages: c.messages,
+  messages: messagesLabel(lang, c.messages),
   cost: c.cost[lang],
 });
 

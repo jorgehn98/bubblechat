@@ -8,33 +8,12 @@ import { LocaleSelect } from "@/ui/locale/LocaleSelect";
 import { AppShell } from "@/ui/shell/AppShell";
 import { ThemeSelect } from "@/ui/theme/ThemeSelect";
 
+import { noop } from "../_actions";
 import type { GalleryContext } from "../_context";
 import { sample } from "../_sample";
 import styles from "../gallery.module.css";
 import { adminNav } from "./_nav";
-
-/**
- * This page with the gallery parameters and `?state=`. The gallery's own
- * `ctx.href` keeps lang, theme, accent and view but not state, so the
- * toolbar links go back to the default state.
- */
-export function stateHref(
-  ctx: GalleryContext,
-  state: string | undefined,
-  changes: Parameters<GalleryContext["href"]>[0] = {},
-): string {
-  const [path = "", query = ""] = ctx.href(changes).split("?");
-  const params = new URLSearchParams(query);
-  if (state) params.set("state", state);
-  const qs = params.toString();
-  return qs ? `${path}?${qs}` : path;
-}
-
-/** The `?state=` value if it is one of `states`, else the first one. */
-export function pickState<S extends string>(ctx: GalleryContext, states: readonly S[]): S {
-  const value = ctx.param("state");
-  return states.find((s) => s === value) ?? states[0]!;
-}
+import { stateHref } from "./_state";
 
 export function StateLinks<S extends string>({
   ctx,
@@ -70,7 +49,7 @@ export function localeOptions(ctx: GalleryContext, state: string | undefined, lo
   return (["es", "en"] as const).map((locale) => ({
     locale,
     label: long ? (locale === "es" ? "Español" : "English") : locale.toUpperCase(),
-    href: stateHref(ctx, state, { lang: locale }),
+    href: stateHref(ctx, state, undefined, { lang: locale }),
   }));
 }
 
@@ -106,7 +85,7 @@ export function AdminShell({
             <LocaleSelect label={t.menu.language} value={ctx.lang} options={localeOptions(ctx, state)} />
           </>
         ),
-        signOut: { label: s.signOut },
+        signOut: { label: s.signOut, action: noop },
       }}
     >
       {children}

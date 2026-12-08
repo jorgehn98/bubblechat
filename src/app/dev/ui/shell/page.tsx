@@ -16,6 +16,7 @@ import { ThemeSelect } from "@/ui/theme/ThemeSelect";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { noop } from "../_actions";
 import { galleryContext } from "../_context";
 import type { SearchParams } from "../_context";
 import { GalleryFrame } from "../_frame";
@@ -71,7 +72,7 @@ export default async function ShellGallery({ searchParams }: { searchParams: Sea
         navLabel={sample.bot}
         nav={nav}
         mobileTabs={mobileTabs}
-        user={{ name: sample.viewer, role: s.client.role, menu, signOut: { label: s.signOut } }}
+        user={{ name: sample.viewer, role: s.client.role, menu, signOut: { label: s.signOut, action: noop } }}
       >
         <PageHeader
           title={sample.bot}
@@ -137,7 +138,7 @@ export default async function ShellGallery({ searchParams }: { searchParams: Sea
         navLabel={s.admin.navLabel}
         nav={nav}
         mobileTabs={mobileTabs}
-        user={{ name: sample.admin, role: s.admin.role, menu, signOut: { label: s.signOut } }}
+        user={{ name: sample.admin, role: s.admin.role, menu, signOut: { label: s.signOut, action: noop } }}
       >
         <PageHeader
           title={s.admin.title}

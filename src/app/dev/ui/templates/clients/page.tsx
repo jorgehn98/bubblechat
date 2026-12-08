@@ -3,10 +3,12 @@ import { Finding } from "@/ui/feedback/Finding";
 import { ClientFormTemplate } from "@/ui/templates/clients/ClientFormTemplate";
 import { ClientsListTemplate } from "@/ui/templates/clients/ClientsListTemplate";
 
+import { noop } from "../../_actions";
 import { galleryContext } from "../../_context";
 import type { SearchParams } from "../../_context";
 import { GalleryFrame } from "../../_frame";
-import { AdminShell, pickState, stateHref, StateLinks } from "../_frame-a";
+import { AdminShell, StateLinks } from "../_frame-a";
+import { pickState, stateHref } from "../_state";
 import { copy } from "./_copy";
 import type { ClientsState } from "./_copy";
 import { clientRows, search } from "./_sample";
@@ -32,7 +34,7 @@ export default async function ClientsGallery({ searchParams }: { searchParams: S
     state === "new" || state === "new-error" ? (
       <ClientFormTemplate
         texts={c.form}
-        action={href(state)}
+        action={noop}
         cancelHref={href()}
         values={state === "new-error" ? { name: search.name, coat: search.invalidCoat } : undefined}
         errors={state === "new-error" ? { coat: c.coatError } : undefined}

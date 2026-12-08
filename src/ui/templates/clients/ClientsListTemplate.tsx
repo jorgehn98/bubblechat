@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useId } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "../../controls/Button";
@@ -24,8 +25,9 @@ export type ClientRow = {
   href: string;
   status: "active" | "archived";
   bots: string[];
-  users: number;
-  conversations30d: number;
+  /** Counts arrive preformatted by the platform i18n. */
+  users: string;
+  conversations30d: string;
   /** Preformatted by the platform i18n. */
   created: string;
 };
@@ -88,6 +90,7 @@ export function ClientsListTemplate({
   pagination,
   loading = false,
 }: ClientsListTemplateProps) {
+  const searchId = useId();
   const columns: Array<Column<ClientRow>> = [
     {
       key: "client",
@@ -176,12 +179,12 @@ export function ClientsListTemplate({
         <div className={styles.filters}>
           <LinkTabs label={texts.filtersLabel} tabs={filters.statusTabs} />
           <search className={styles.search}>
-            <form action={filters.action} className={styles.searchForm}>
-            <label htmlFor="clients-search" className="bc-sr-only">
+            <form action={filters.action} method="get" className={styles.searchForm}>
+            <label htmlFor={searchId} className="bc-sr-only">
               {texts.searchLabel}
             </label>
             <Input
-              id="clients-search"
+              id={searchId}
               type="search"
               name="q"
               defaultValue={filters.query}

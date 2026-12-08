@@ -2,7 +2,7 @@ import { models } from "../_sample-b";
 
 export { appearances, faroConversations, models } from "../_sample-b";
 
-export const kpiValues = [{ value: 14 }, { value: 79, unit: "%" }, { value: 2 }, { value: 23 }];
+export const kpiValues: Array<{ value: number; unit?: string }> = [{ value: 14 }, { value: 79, unit: "%" }, { value: 2 }, { value: 23 }];
 
 export const agentValues = {
   systemPrompt:

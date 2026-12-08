@@ -1,10 +1,12 @@
 import { PasswordChangeTemplate } from "@/ui/templates/password/PasswordChangeTemplate";
 
+import { noop } from "../../_actions";
 import { galleryContext } from "../../_context";
 import type { SearchParams } from "../../_context";
 import { GalleryFrame } from "../../_frame";
 import { sample } from "../../_sample";
-import { localeOptions, pickState, stateHref, StateLinks } from "../_frame-a";
+import { localeOptions, StateLinks } from "../_frame-a";
+import { pickState } from "../_state";
 import { copy } from "./_copy";
 import { account } from "./_sample";
 
@@ -33,8 +35,8 @@ export default async function PasswordGallery({ searchParams }: { searchParams: 
         source={{ href: "/source", label: c.source }}
         texts={c.texts}
         account={account.email}
-        action={stateHref(ctx, query)}
-        signOut={ctx.href({}, "/dev/ui/templates/login")}
+        action={noop}
+        signOut={noop}
         errors={errors}
       />
     </GalleryFrame>
