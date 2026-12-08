@@ -5,6 +5,10 @@
   border: var(--bc-border-width) solid var(--bc-border);
   border-radius: var(--bc-radius-md);
   background: var(--bc-bg);
+  /* Rows and tables reach the edges: clip them to the rounded corners.
+     clip (not hidden) does not create a scroll container, so sticky
+     table columns keep working. */
+  overflow: clip;
 }
 
 .header {

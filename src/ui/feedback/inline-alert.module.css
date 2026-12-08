@@ -53,4 +53,9 @@
   .alert {
     flex-wrap: wrap;
   }
+
+  /* Keep the icon beside the text; only the action wraps below. */
+  .text {
+    flex: 1 1 0;
+  }
 }

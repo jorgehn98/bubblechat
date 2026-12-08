@@ -8,7 +8,7 @@ import type { IconName } from "../icons/Icon";
 import styles from "./confirm-dialog.module.css";
 
 type ConfirmDialogProps = {
-  trigger: { label: ReactNode; variant?: "secondary" | "danger"; icon?: IconName };
+  trigger: { label: ReactNode; variant?: "secondary" | "danger"; icon?: IconName; size?: "md" | "sm" };
   title: ReactNode;
   /** What will happen, including what cannot be undone. */
   description: ReactNode;
@@ -49,6 +49,7 @@ export function ConfirmDialog({
       <Button
         ref={triggerRef}
         variant={trigger.variant ?? "secondary"}
+        size={trigger.size}
         icon={trigger.icon}
         aria-haspopup="dialog"
         onClick={() => {

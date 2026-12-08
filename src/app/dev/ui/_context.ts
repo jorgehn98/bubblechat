@@ -11,7 +11,7 @@ export type SearchParams = Promise<Record<string, string | string[] | undefined>
 
 /** The instance default accent (tokens.css section 1). */
 export const DEFAULT_ACCENT = "#0891b2";
-const KEPT = ["lang", "theme", "accent", "view"] as const;
+const KEPT = ["lang", "theme", "accent", "view", "state"] as const;
 
 export type GalleryContext = {
   lang: Lang;
