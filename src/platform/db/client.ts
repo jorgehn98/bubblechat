@@ -1,10 +1,20 @@
 import { sql } from "drizzle-orm";
+import type { PgDatabase } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js/session";
 import postgres from "postgres";
 
 import { getEnv } from "@/platform/config/env";
 
+import { safeErrorCode } from "./errors";
+
 export type Db = PostgresJsDatabase & { $client: postgres.Sql };
+
+/**
+ * The database or a transaction opened on it. Writes that belong to a command
+ * (audit entries, events) take one, so they commit or roll back with it.
+ */
+export type Executor = PgDatabase<PostgresJsQueryResultHKT>;
 
 /** A database handle on its own connection pool. Tests use it to point at their per-run database. */
 export function createDb(url: string, options: { max?: number } = {}): Db {
@@ -28,12 +38,12 @@ export async function closeDb(): Promise<void> {
 }
 
 /** True when the database answers a trivial query. */
-export async function ping(db: Db = getDb()): Promise<boolean> {
+export async function ping(db: Executor = getDb()): Promise<boolean> {
   try {
     await db.execute(sql`select 1`);
     return true;
   } catch (error) {
-    console.error("Database ping failed:", (error as Error).message);
+    console.error(`Database ping failed: ${safeErrorCode(error)}`);
     return false;
   }
 }

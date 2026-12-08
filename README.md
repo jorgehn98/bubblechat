@@ -18,7 +18,7 @@ pnpm db:up               # Postgres with pgvector on 127.0.0.1:55432
 pnpm dev                 # http://localhost:3000
 ```
 
-On start the server validates its configuration (and exits with the list of invalid variables, without printing their values), applies pending database migrations and starts the job worker. If the migrations fail it exits instead of serving.
+On start the server validates its configuration (and exits with the list of invalid variables, without printing their values), applies pending database migrations and starts the job queue. If any of these steps fails it exits instead of serving.
 
 ## Configuration
 
@@ -32,8 +32,9 @@ On start the server validates its configuration (and exits with the list of inva
 | `ADMIN_EMAIL` | yes | Email of the single admin account, created on first start. |
 | `ADMIN_PASSWORD` | yes | Initial admin password, at least 12 characters. |
 | `OPENROUTER_API_KEY` | no | A single OpenRouter key for the whole instance. |
-| `BUBBLECHAT_WORKER_ENABLED` | no | `false` turns off the in-process job worker (pg-boss). Default `true`. Without it scheduled jobs stop and `/healthz` answers 503. |
-| `POSTGRES_PASSWORD` | compose only | Password of the compose Postgres (default `bubblechat`). URL-safe characters only, since it is part of `DATABASE_URL`. |
+| `BUBBLECHAT_WORKER_ENABLED` | no | `false` runs the job queue (pg-boss) in send-only mode: this process queues jobs but runs none, and a separate worker process must run them, including the heartbeat and the daily log purge. Default `true`. A process without the worker answers 503 on `/healthz` unless a worker process keeps the heartbeat fresh. |
+| `POSTGRES_PASSWORD` | compose only | Password of the `bubblechat` role the app connects as (default `bubblechat`). URL-safe characters only, since it is part of `DATABASE_URL`. |
+| `POSTGRES_SUPERUSER_PASSWORD` | compose only | Password of the `postgres` superuser of the compose Postgres (default `postgres`, for local development only). The app never uses it. |
 | `POSTGRES_PORT`, `APP_PORT` | compose only | Host ports for Postgres (default `55432`, loopback only) and the app (default `3000`). |
 
 ## Scripts
@@ -51,6 +52,19 @@ On start the server validates its configuration (and exits with the list of inva
 | `pnpm db:generate --name <owner>_<description>` | Generates the next migration from the `schema.ts` files (see below). |
 | `pnpm db:up` | Start the compose Postgres. Every checkout of the repository shares it (compose project `bubblechat`); stop it with `docker compose stop db` only when nobody else is using it. |
 
+### The database role
+
+The app connects as `bubblechat`, a role without superuser rights that owns the `bubblechat` database and may create databases (`CREATEDB`, used by the integration tests). The app needs the `vector` and `pg_trgm` extensions, and `vector` is not a trusted extension, so a role without superuser rights cannot create it. On a new compose volume, `docker/postgres/init/10-bubblechat.sh` runs once as the `postgres` superuser: it creates the role, the database and both extensions, in `bubblechat` and in `template1` so every database created later already has them.
+
+On an existing database (a volume created before this setup, or a managed Postgres), a superuser must create the extensions once in the app's database, and in `template1` if the integration tests run there:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+```
+
+The first migration creates them only if they are missing, so it succeeds without superuser rights once they exist. A local volume initialised before this change, where `bubblechat` is still a superuser, keeps working as it is.
+
 Integration tests connect to the server in `TEST_DATABASE_URL` (default `postgres://bubblechat:bubblechat@127.0.0.1:55432/postgres`), create a fresh database for each run and drop it at the end, so runs never share state or touch development data. Inside a test, read that run's database URL with `inject("testDatabaseUrl")`.
 
 ## Database migrations
@@ -64,9 +78,13 @@ pnpm db:generate --custom --name platform_something_sql   # empty file for hand-
 
 Name every migration `<owner>_<description>` and keep it to that owner's tables. Migrations are immutable once merged; the journal in `drizzle/meta/` keeps their order. The server applies pending migrations on start, under a Postgres advisory lock, so several instances starting together apply each one once.
 
+## Background jobs
+
+Jobs run on pg-boss in the same database. Platform jobs (the worker heartbeat every minute and the daily purge of events and audit entries older than 12 months) are registered by the platform itself. Core jobs are registered with `registerJob` from composition, in `src/instrumentation.ts` before it calls `startNodeServer()`, because the platform cannot import cores. Job payloads carry ids only.
+
 ## Health check
 
-`GET /healthz` answers `200 {"status":"ok"}` when the database responds and the job worker has beaten in the last 3 minutes, and `503` with `{"status":"error","checks":{"database":"ok"|"fail","worker":"ok"|"stale"|"fail"}}` otherwise.
+`GET /healthz` answers `200 {"status":"ok"}` when the database responds and the job worker has beaten in the last 3 minutes, and `503` with `{"status":"error","checks":{"database":"ok"|"fail","worker":"ok"|"stale"|"fail"}}` otherwise. The heartbeat is written by whichever process runs the worker.
 
 ## Docker
 

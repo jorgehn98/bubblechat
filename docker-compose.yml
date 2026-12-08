@@ -18,17 +18,23 @@ services:
   db:
     image: pgvector/pgvector:1.0.0-pg19
     environment:
-      POSTGRES_USER: bubblechat
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bubblechat}
-      POSTGRES_DB: bubblechat
+      # The superuser only runs the init script and administration; the app
+      # connects as "bubblechat", which the init script creates without superuser rights.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
+      BUBBLECHAT_DB_PASSWORD: ${POSTGRES_PASSWORD:-bubblechat}
     # Published on loopback only, for local development and tests.
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
     volumes:
       # Postgres 18+ images keep PGDATA under a versioned subdirectory of this path.
       - db-data:/var/lib/postgresql
+      # Runs only when the volume is empty. "z" lets SELinux hosts share the files with the container.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro,z
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bubblechat -d bubblechat"]
+      # Over TCP: during initialisation the temporary server listens on the socket only,
+      # so this stays unhealthy until the init script has finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bubblechat -d bubblechat"]
       interval: 5s
       timeout: 5s
       retries: 20

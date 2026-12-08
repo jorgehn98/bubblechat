@@ -4,7 +4,7 @@ import path from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { runMigrations } from "./migrate";
+import { MIGRATION_LOCK_KEY, MigrationLockTimeoutError, runMigrations } from "./migrate";
 
 // A scratch database next to the run's database, so this test always starts
 // from an empty schema whatever other test files migrated before it.
@@ -50,6 +50,17 @@ describe("runMigrations", () => {
     await runMigrations(scratchUrl);
     const applied = await scratch<{ n: number }[]>`select count(*)::int as n from drizzle.__drizzle_migrations`;
     expect(applied[0]?.n).toBe(journal.entries.length);
+  });
+
+  it("gives up after the deadline while another session holds the lock", async () => {
+    await scratch`select pg_advisory_lock(${MIGRATION_LOCK_KEY})`;
+    try {
+      const started = Date.now();
+      await expect(runMigrations(scratchUrl, { lockTimeoutMs: 400 })).rejects.toThrow(MigrationLockTimeoutError);
+      expect(Date.now() - started).toBeLessThan(5_000);
+    } finally {
+      await scratch`select pg_advisory_unlock(${MIGRATION_LOCK_KEY})`;
+    }
   });
 
   it("releases the lock so a later process can migrate", async () => {

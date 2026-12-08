@@ -45,6 +45,21 @@ describe("audit", () => {
     expect(clientA.total).toBe(1);
   });
 
+  it("leaves no entry when the command's transaction rolls back", async () => {
+    await expect(
+      db.transaction(async (tx) => {
+        await record(admin, { type: "bot", id: "bot_1" }, { action: "bot.update", fields: ["prompt"] }, tx);
+        throw new Error("command failed");
+      }),
+    ).rejects.toThrow("command failed");
+    expect((await listAudit({ limit: 10 }, db)).total).toBe(0);
+
+    await db.transaction(async (tx) => {
+      await record(admin, { type: "bot", id: "bot_1" }, { action: "bot.update", fields: ["prompt"] }, tx);
+    });
+    expect((await listAudit({ limit: 10 }, db)).total).toBe(1);
+  });
+
   it("throws when the write fails", async () => {
     const broken = createDb(url.replace(/\/[^/]+$/, "/bubblechat_missing_database"), { max: 1 });
     try {

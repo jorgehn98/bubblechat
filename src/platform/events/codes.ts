@@ -7,7 +7,12 @@ import { z, type ZodType } from "zod";
 /** A machine code such as `widget.origin_denied`. */
 export const codeSchema = z.string().regex(/^[a-z][a-z0-9_.-]{0,63}$/, "must be a code (a-z, 0-9, _ . -)");
 
-/** An identifier or short token such as a uuid, `bot_123` or `2026-12`. */
+/**
+ * An identifier or short token such as a uuid, `bot_123` or `2026-12`. The
+ * pattern only rules out text with spaces and punctuation: it cannot tell an id
+ * from personal data without spaces (an email local part, a phone number), so
+ * passing ids and nothing else stays the caller's responsibility.
+ */
 export const idSchema = z.string().regex(/^[A-Za-z0-9_.:-]{1,128}$/, "must be an identifier");
 
 /** A field or key name such as `clientId` or `retention_days`. */

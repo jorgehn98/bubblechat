@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { decodeCursor, encodeCursor, InvalidCursorError } from "./cursor";
 
+const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
 describe("cursor", () => {
-  it("round-trips a position with microsecond precision", () => {
-    const position = { at: "2026-12-08 10:15:30.123456+00", id: 42 };
+  it.each([
+    ["a numeric id", { at: "2026-12-08T10:15:30.123456Z", id: 42 }],
+    ["a uuid id", { at: "2026-02-28T23:59:59.000000Z", id: "0190f3a0-6c1e-7d2a-8b3c-4d5e6f708192" }],
+  ])("round-trips a position with %s", (_, position) => {
     const cursor = encodeCursor(position);
     expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(decodeCursor(cursor)).toEqual(position);
@@ -12,9 +16,15 @@ describe("cursor", () => {
 
   it.each([
     ["not base64 json", "%%%"],
-    ["json of the wrong shape", Buffer.from(JSON.stringify({ at: "x", id: 1 })).toString("base64url")],
-    ["a negative id", Buffer.from(JSON.stringify(["2026-12-08", -1])).toString("base64url")],
     ["an empty string", ""],
+    ["json of the wrong shape", encode({ at: "2026-12-08T10:15:30.123456Z", id: 1 })],
+    ["a negative id", encode(["2026-12-08T10:15:30.123456Z", -1])],
+    ["an id with spaces", encode(["2026-12-08T10:15:30.123456Z", "a b"])],
+    ["a timestamp Postgres cannot parse", encode(["yesterday-ish", 1])],
+    ["a timestamp in another format", encode(["2026-12-08 10:15:30.123456+00", 1])],
+    ["a timestamp without microseconds", encode(["2026-12-08T10:15:30Z", 1])],
+    ["an impossible date", encode(["2026-02-30T10:15:30.123456Z", 1])],
+    ["an impossible hour", encode(["2026-12-08T25:15:30.123456Z", 1])],
   ])("rejects %s", (_, cursor) => {
     expect(() => decodeCursor(cursor)).toThrow(InvalidCursorError);
   });

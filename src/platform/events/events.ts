@@ -1,8 +1,9 @@
 import { and, count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { getDb, type Db } from "@/platform/db/client";
+import { getDb, type Executor } from "@/platform/db/client";
 import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import { safeErrorCode } from "@/platform/db/errors";
 
 import { codeSchema, idRecordSchema, idSchema, parseRecord, type IdRecord } from "./codes";
 import { pltEvents } from "./schema";
@@ -46,20 +47,25 @@ export interface EventEntry {
 /**
  * Records an event. Invalid input throws (a programming error); a failed write
  * is logged and returns false, so logging never breaks the caller's flow.
+ * Given a transaction, the event commits or rolls back with it; the insert runs
+ * in a savepoint so its own failure does not abort the caller's transaction.
  */
-export async function record(input: EventInput, db?: Db): Promise<boolean> {
+export async function record(input: EventInput, db?: Executor): Promise<boolean> {
   const event = parseRecord(recordSchema, input, "event");
   try {
-    await (db ?? getDb()).insert(pltEvents).values({ ...event, data: event.data ?? {} });
+    await (db ?? getDb()).transaction((tx) => tx.insert(pltEvents).values({ ...event, data: event.data ?? {} }));
     return true;
   } catch (error) {
-    console.error(`Could not record event ${event.code}:`, (error as Error).message);
+    console.error(`Could not record event ${event.code}: ${safeErrorCode(error)}`);
     return false;
   }
 }
 
-/** Events newest first, filtered by level, code and client. */
-export async function listEvents(input: ListEventsInput, db: Db = getDb()): Promise<Page<EventEntry>> {
+/**
+ * Events newest first, filtered by level, code and client. Admin-only read: it
+ * takes no Scope by design, so client-facing surfaces must never call it.
+ */
+export async function listEvents(input: ListEventsInput, db: Executor = getDb()): Promise<Page<EventEntry>> {
   const { level, code, clientId, cursor, limit } = parseRecord(listSchema, input, "event query");
   const filter = and(
     level ? eq(pltEvents.level, level) : undefined,
@@ -98,7 +104,7 @@ export async function listEvents(input: ListEventsInput, db: Db = getDb()): Prom
 }
 
 /** Deletes events older than the 12-month retention (decision 0004). Returns how many. */
-export async function purgeExpiredEvents(db: Db = getDb()): Promise<number> {
+export async function purgeExpiredEvents(db: Executor = getDb()): Promise<number> {
   const result = await db.delete(pltEvents).where(sql`${pltEvents.at} < now() - interval '12 months'`);
   return result.count;
 }

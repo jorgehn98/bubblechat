@@ -60,11 +60,24 @@ describe("events", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       expect(await record({ level: "error", code: "x.failed" }, broken)).toBe(false);
-      expect(logged).toHaveBeenCalledWith("Could not record event x.failed:", expect.any(String));
+      expect(logged).toHaveBeenCalledWith("Could not record event x.failed: 3D000");
     } finally {
       logged.mockRestore();
       await broken.$client.end({ timeout: 5 });
     }
+  });
+
+  it("commits and rolls back with the caller's transaction", async () => {
+    await db.transaction(async (tx) => {
+      await record({ level: "info", code: "bot.created" }, tx);
+    });
+    await expect(
+      db.transaction(async (tx) => {
+        await record({ level: "info", code: "bot.deleted" }, tx);
+        throw new Error("command failed");
+      }),
+    ).rejects.toThrow("command failed");
+    expect((await listEvents({ limit: 10 }, db)).items.map((item) => item.code)).toEqual(["bot.created"]);
   });
 
   it("purges events older than 12 months only", async () => {

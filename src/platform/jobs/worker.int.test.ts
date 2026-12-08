@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { PgBoss } from "pg-boss";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { createDb } from "@/platform/db/client";
@@ -11,10 +12,17 @@ import { registerJob, sendJob, startWorker, stopWorker } from "./worker";
 
 const url = inject("testDatabaseUrl");
 const db = createDb(url, { max: 2 });
+// A second pg-boss client, standing in for an earlier deploy and for inspecting the queues.
+const other = new PgBoss({ connectionString: url, supervise: false, schedule: false });
+other.on("error", () => {});
 
-beforeAll(() => runMigrations(url));
+beforeAll(async () => {
+  await runMigrations(url);
+  await other.start();
+});
 afterAll(async () => {
   await stopWorker({ timeoutMs: 5_000 });
+  await other.stop({ graceful: false });
   await db.$client.end({ timeout: 5 });
 });
 
@@ -24,6 +32,12 @@ async function waitFor(condition: () => Promise<boolean>, timeoutMs: number): Pr
     if (Date.now() > deadline) throw new Error(`Condition not met within ${timeoutMs} ms`);
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
+}
+async function jobRow(name: string, id: string) {
+  const rows = await db.execute<{ state: string; output: unknown }>(
+    sql`select state, output from pgboss.job where name = ${name} and id = ${id}`,
+  );
+  return rows[0];
 }
 
 describe("workerHealth", () => {
@@ -40,12 +54,12 @@ describe("workerHealth", () => {
     expect(await workerHealth(db)).toBe("stale");
   });
 
-  it("fails when the database cannot be read", async () => {
+  it("fails when the database cannot be read, logging only a code", async () => {
     const broken = createDb(url.replace(/\/[^/]+$/, "/bubblechat_missing_database"), { max: 1 });
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       expect(await workerHealth(broken)).toBe("fail");
-      expect(logged).toHaveBeenCalledOnce();
+      expect(logged).toHaveBeenCalledWith("Worker health check failed: 3D000");
     } finally {
       logged.mockRestore();
       await broken.$client.end({ timeout: 5 });
@@ -54,23 +68,83 @@ describe("workerHealth", () => {
 });
 
 describe("worker", () => {
-  it("beats on start, schedules the heartbeat and runs registered jobs with their ids", { timeout: 60_000 }, async () => {
+  const received: IdRecord[] = [];
+
+  beforeAll(async () => {
+    // State left by an earlier deploy: a queue with other options and schedules no job owns now.
+    await other.createQueue("test.echo", { retryLimit: 7 });
+    await other.schedule("test.echo", "0 0 * * *");
+    await other.createQueue("test.retired");
+    await other.schedule("test.retired", "0 0 * * *");
+
     await db.update(pltWorkerHeartbeat).set({ beatAt: sql`now() - interval '1 hour'` });
-    const received: IdRecord[] = [];
     registerJob("test.echo", async (data) => {
       received.push(data);
     });
-
-    await startWorker({ url, db });
-    await waitFor(async () => (await workerHealth(db)) === "ok", 30_000);
-
-    const schedules = await db.execute<{ name: string; cron: string }>(
-      sql`select name, cron from pgboss.schedule where name = 'platform.heartbeat'`,
+    registerJob(
+      "test.fails",
+      async () => {
+        throw Object.assign(new Error("Failed query: insert ... params: ana@example.com"), { cause: { code: "23505" } });
+      },
+      { retryLimit: 0 },
     );
-    expect([...schedules]).toEqual([{ name: "platform.heartbeat", cron: "* * * * *" }]);
+    registerJob("test.nightly", async () => {}, { cron: "0 2 * * *" });
+    await startWorker({ url, db });
+  });
 
+  it("beats on start", { timeout: 40_000 }, async () => {
+    await waitFor(async () => (await workerHealth(db)) === "ok", 30_000);
+    expect(await workerHealth(db)).toBe("ok");
+  });
+
+  it("keeps only the schedules of registered cron jobs", async () => {
+    const schedules = await db.execute<{ name: string; cron: string }>(
+      sql`select name, cron from pgboss.schedule order by name`,
+    );
+    expect([...schedules]).toEqual([
+      { name: "platform.heartbeat", cron: "* * * * *" },
+      { name: "test.nightly", cron: "0 2 * * *" },
+    ]);
+  });
+
+  it("applies the current queue options to an existing queue", async () => {
+    expect((await other.getQueue("test.echo"))?.retryLimit).toBe(2);
+    expect((await other.getQueue("test.fails"))?.retryLimit).toBe(0);
+  });
+
+  it("runs registered jobs with their ids, and with {} when sent without data", { timeout: 40_000 }, async () => {
     await sendJob("test.echo", { documentId: "doc_1", attempt: 1 });
-    await waitFor(async () => received.length > 0, 30_000);
-    expect(received).toEqual([{ documentId: "doc_1", attempt: 1 }]);
+    await other.send("test.echo");
+    await waitFor(async () => received.length === 2, 30_000);
+    expect(received).toContainEqual({ documentId: "doc_1", attempt: 1 });
+    expect(received).toContainEqual({});
+  });
+
+  it("fails a job with only its code, keeping the message out of logs and job output", { timeout: 40_000 }, async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const id = (await sendJob("test.fails", { documentId: "doc_2" })) ?? "";
+      await waitFor(async () => (await jobRow("test.fails", id))?.state === "failed", 30_000);
+      const row = await jobRow("test.fails", id);
+      expect(JSON.stringify(row?.output)).toContain("Job test.fails failed: 23505");
+      expect(JSON.stringify(row?.output)).not.toContain("ana@example.com");
+      expect(logged).toHaveBeenCalledWith(`Job test.fails ${id} failed: 23505`);
+      expect(JSON.stringify(logged.mock.calls)).not.toContain("ana@example.com");
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("rejects a payload that is not ids only before the handler runs", { timeout: 40_000 }, async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const before = received.length;
+      const id = (await other.send("test.echo", { note: "call Ana back" }, { retryLimit: 0 })) ?? "";
+      await waitFor(async () => (await jobRow("test.echo", id))?.state === "failed", 30_000);
+      expect(received).toHaveLength(before);
+      expect(logged).toHaveBeenCalledWith(`Job test.echo ${id} rejected: invalid_payload`);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });

@@ -1,7 +1,7 @@
 import { and, count, desc, eq, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
-import { getDb, type Db } from "@/platform/db/client";
+import { getDb, type Executor } from "@/platform/db/client";
 import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
 import { codeSchema, fieldNameSchema, idSchema, parseRecord } from "@/platform/events/codes";
 
@@ -32,13 +32,14 @@ export interface AuditEntry {
 
 /**
  * Records who changed what. Unlike events, a failed write throws: a command
- * must not complete while silently losing its audit trail.
+ * must not complete while silently losing its audit trail. Pass the command's
+ * transaction so the entry commits or rolls back with the change.
  */
 export async function record(
   actor: AuditActor,
   subject: AuditSubject,
   change: AuditChange,
-  db: Db = getDb(),
+  db: Executor = getDb(),
 ): Promise<void> {
   const who = parseRecord(actorSchema, actor, "audit actor");
   const what = parseRecord(subjectSchema, subject, "audit subject");
@@ -54,11 +55,14 @@ export async function record(
   });
 }
 
+// The reads below are admin-only: they take no Scope by design, so
+// client-facing surfaces must never call them.
+
 /** History of one subject, newest first. */
 export async function auditFor(
   subject: Pick<AuditSubject, "type" | "id">,
   page: AuditPageInput,
-  db: Db = getDb(),
+  db: Executor = getDb(),
 ): Promise<Page<AuditEntry>> {
   const what = parseRecord(subjectSchema.pick({ type: true, id: true }), subject, "audit subject");
   const { cursor, limit } = parseRecord(pageSchema, page, "audit query");
@@ -66,7 +70,7 @@ export async function auditFor(
 }
 
 /** All changes, or one client's, newest first. */
-export async function listAudit(input: ListAuditInput, db: Db = getDb()): Promise<Page<AuditEntry>> {
+export async function listAudit(input: ListAuditInput, db: Executor = getDb()): Promise<Page<AuditEntry>> {
   const { clientId, cursor, limit } = parseRecord(listSchema, input, "audit query");
   return listWhere(clientId ? eq(pltAuditLog.clientId, clientId) : undefined, cursor, limit, db);
 }
@@ -75,7 +79,7 @@ async function listWhere(
   filter: SQL | undefined,
   cursor: string | undefined,
   limit: number,
-  db: Db,
+  db: Executor,
 ): Promise<Page<AuditEntry>> {
   const [rows, [totalRow]] = await Promise.all([
     db
@@ -107,7 +111,7 @@ async function listWhere(
 }
 
 /** Deletes entries older than the 12-month retention (decision 0004). Returns how many. */
-export async function purgeExpiredAudit(db: Db = getDb()): Promise<number> {
+export async function purgeExpiredAudit(db: Executor = getDb()): Promise<number> {
   const result = await db.delete(pltAuditLog).where(sql`${pltAuditLog.at} < now() - interval '12 months'`);
   return result.count;
 }

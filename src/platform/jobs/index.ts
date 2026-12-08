@@ -2,6 +2,7 @@ export { workerHealth, type WorkerHealth } from "./heartbeat";
 export {
   registerJob,
   sendJob,
+  startSender,
   startWorker,
   stopWorker,
   type JobHandler,

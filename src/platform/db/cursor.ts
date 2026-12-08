@@ -11,12 +11,13 @@ export interface Page<T> {
 
 /**
  * Position of the last row of a page in `at desc, id desc` order. `at` is the
- * timestamp as Postgres prints it: a JS Date would drop the microseconds and
- * make the next page skip or repeat rows that share a millisecond.
+ * timestamp in UTC with microseconds, as `cursorAt` selects it: a JS Date would
+ * drop the microseconds and make the next page skip or repeat rows. `id` is a
+ * numeric identity or a text/uuid key.
  */
 export interface CursorPosition {
   at: string;
-  id: number;
+  id: string | number;
 }
 
 export class InvalidCursorError extends Error {
@@ -26,7 +27,20 @@ export class InvalidCursorError extends Error {
   }
 }
 
-const positionSchema = z.tuple([z.string().min(1).max(64), z.number().int().nonnegative()]);
+const AT_FORMAT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{6})Z$/;
+
+// The regex fixes the shape; the round trip through Date rejects impossible
+// dates such as 02-30, which Postgres would refuse with an error (a 500).
+function isValidAt(at: string): boolean {
+  if (!AT_FORMAT.test(at)) return false;
+  const date = new Date(`${at.slice(0, 23)}Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 23) === at.slice(0, 23);
+}
+
+const positionSchema = z.tuple([
+  z.string().refine(isValidAt),
+  z.union([z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), z.string().regex(/^[A-Za-z0-9_.:-]{1,128}$/)]),
+]);
 
 export const pageLimitSchema = z.number().int().min(1).max(100);
 
@@ -47,9 +61,9 @@ export function decodeCursor(cursor: string): CursorPosition {
   return { at, id };
 }
 
-/** Text form of a timestamp column, to select alongside a row and build its cursor. */
+/** The timestamp in the cursor format, to select alongside a row. Independent of the session's TimeZone and DateStyle. */
 export function cursorAt(at: AnyPgColumn): SQL<string> {
-  return sql<string>`${at}::text`;
+  return sql<string>`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 }
 
 /** Condition for the rows after the cursor in `at desc, id desc` order. */
@@ -63,7 +77,7 @@ export function afterCursor(at: AnyPgColumn, id: AnyPgColumn, cursor: string | u
  * Builds a page from up to `limit + 1` rows: the extra row only tells whether
  * there is a next page.
  */
-export function toPage<R extends { id: number; cursorAt: string }, T>(
+export function toPage<R extends { id: string | number; cursorAt: string }, T>(
   rows: R[],
   limit: number,
   total: number,
