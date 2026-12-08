@@ -1,0 +1,124 @@
+/* Knowledge: documents list and document detail. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+/* Above the documents card: usage on the left, the add button on the right. */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bc-space-3);
+}
+
+.usage {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--bc-text-3);
+}
+
+/* Row link in ink: the accent never marks a row link (DESIGN.md §15). */
+.name {
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: break-word;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.nowrap {
+  white-space: nowrap;
+  color: var(--bc-text-2);
+}
+
+.rowActions {
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: var(--bc-space-2);
+}
+
+.submit {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.agentAside {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+.agentRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bc-space-4);
+}
+
+/* Detail */
+.sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1) var(--bc-space-3);
+  font-size: var(--bc-text-sm);
+}
+
+.figure {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono,
+.code {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+}
+
+.code {
+  margin-left: var(--bc-space-2);
+  color: var(--bc-text-3);
+}
+
+/* The extracted text, read-only: body type, so long text stays readable. */
+.preview {
+  max-height: var(--bc-preview-h);
+  overflow-y: auto;
+  padding: var(--bc-space-4);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+  color: var(--bc-text-2);
+  line-height: var(--bc-leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* The pinned first column keeps a readable width; the rest scrolls beside it. */
+  .name {
+    display: inline-flex;
+    align-items: center;
+    min-width: 16ch;
+    min-height: var(--bc-touch);
+  }
+
+  .submit,
+  .agentRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .findingForm {
+    display: flex;
+    flex-direction: column;
+  }
+}

@@ -99,6 +99,7 @@
   --bc-spinner-stroke: 2px;
   --bc-dialog-w: 440px;      /* confirmation dialog */
   --bc-dialog-w-wide: 640px; /* dialog with a form or a preview */
+  --bc-preview-h: 480px;     /* scrollable read-only text preview (document detail) */
   --bc-toast-w: 360px;
   --bc-menu-w: 240px;        /* user menu panel */
   --bc-switch-w: 36px;       /* switch track */

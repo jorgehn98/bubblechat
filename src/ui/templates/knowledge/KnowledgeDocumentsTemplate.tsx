@@ -1,0 +1,275 @@
+import Link from "next/link";
+
+import { Button } from "../../controls/Button";
+import { Switch } from "../../controls/Switch";
+import { Card } from "../../data/Card";
+import { Table } from "../../data/Table";
+import type { Column } from "../../data/Table";
+import { ConfirmDialog } from "../../feedback/ConfirmDialog";
+import { EmptyState } from "../../feedback/EmptyState";
+import { Finding } from "../../feedback/Finding";
+import { InlineAlert } from "../../feedback/InlineAlert";
+import { Skeleton } from "../../feedback/Skeleton";
+import { StatusPill } from "../../feedback/StatusPill";
+import { ContentHeader } from "../content/ContentHeader";
+import type { BotSwitcher } from "../content/ContentHeader";
+import { fill } from "../fill";
+import type { FormAction } from "../form-action";
+import { AddDocumentDialog } from "./AddDocumentDialog";
+import type { AddDocumentProps, AddDocumentTexts } from "./AddDocumentDialog";
+import { DocumentStatusPill } from "./DocumentStatus";
+import type { DocumentStatus, DocumentTexts, DocumentType } from "./DocumentStatus";
+import styles from "./knowledge.module.css";
+
+export type DocumentRow = {
+  id: string;
+  name: string;
+  /** The document's detail page. */
+  href: string;
+  type: DocumentType;
+  /** Preformatted: "2,3 MB" or "48 páginas". */
+  size: string;
+  /** Preformatted; omitted while there are none yet (a grey dash). */
+  chunks?: string;
+  status: DocumentStatus;
+  /** Preformatted, e.g. "hoy 10:42". */
+  updated: string;
+  /** Rendered for failed documents only. */
+  retryAction?: FormAction;
+  deleteAction: FormAction;
+};
+
+export type KnowledgeDocumentsTexts = {
+  document: DocumentTexts;
+  sectionsLabel: string;
+  sections: { documents: string; catalogue: string };
+  listTitle: string;
+  columns: { name: string; type: string; size: string; chunks: string; status: string; updated: string; actions: string };
+  missing: string;
+  /** When the list is empty: what the documents are for; the add button follows. */
+  empty: string;
+  finding: { label: string; action: string };
+  retry: string;
+  /** `{name}` is the document's name. */
+  remove: { trigger: string; title: string; description: string; confirm: string; cancel: string };
+  add: AddDocumentTexts;
+  agent: {
+    title: string;
+    meta?: string;
+    label: string;
+    description: string;
+    save: string;
+    /** on: in use; waiting: on but no ready document yet; off: switched off. */
+    state: { on: string; waiting: string; off: string };
+  };
+};
+
+export type KnowledgeAgentSetting = {
+  enabled: boolean;
+  /** Enabled and at least one ready document (knowledge.agentStatus). */
+  inUse: boolean;
+  /** Field `agentEnabled` ("on" when checked, absent when not). */
+  action: FormAction;
+  /** Result of the last save. */
+  notice?: { tone: "success" | "danger"; text: string };
+};
+
+export type KnowledgeDocumentsTemplateProps = {
+  /** The bot's name, or "Conocimiento". */
+  title: string;
+  subtitle?: string;
+  /** Rendered only with two or more bots. */
+  bots?: BotSwitcher;
+  /** Section links: Documentos (this page) / Catálogo. */
+  sections: { documents: string; catalogue: string };
+  documents: DocumentRow[];
+  /** Preformatted, e.g. "3 de 200 documentos · 412 trozos de 20.000". */
+  usage?: string;
+  /** Shown when some documents failed: one sentence and, if there is one, the failed document's page. */
+  failed?: { text: string; href?: string };
+  loading?: boolean;
+  add: AddDocumentProps;
+  /** Client users never see the agent switch, even if `agent` is passed. */
+  canEditAgent: boolean;
+  /** Needed when `canEditAgent`. */
+  agent?: KnowledgeAgentSetting;
+  texts: KnowledgeDocumentsTexts;
+};
+
+/** A bot's knowledge: documents with their status, the add dialog and, for the admin, the agent switch. */
+export function KnowledgeDocumentsTemplate({
+  title,
+  subtitle,
+  bots,
+  sections,
+  documents,
+  usage,
+  failed,
+  loading = false,
+  add,
+  canEditAgent,
+  agent,
+  texts,
+}: KnowledgeDocumentsTemplateProps) {
+  const t = texts;
+  const empty = !loading && documents.length === 0;
+  const addDialog = <AddDocumentDialog {...add} texts={t.add} />;
+
+  const columns: Array<Column<DocumentRow>> = [
+    {
+      key: "name",
+      header: t.columns.name,
+      emphasis: true,
+      skeleton: "24ch",
+      render: (d) => (
+        <Link href={d.href} className={styles.name}>
+          {d.name}
+        </Link>
+      ),
+    },
+    { key: "type", header: t.columns.type, skeleton: "4ch", render: (d) => t.document.types[d.type] },
+    { key: "size", header: t.columns.size, numeric: true, render: (d) => d.size },
+    { key: "chunks", header: t.columns.chunks, numeric: true, render: (d) => d.chunks },
+    {
+      key: "status",
+      header: t.columns.status,
+      skeleton: "10ch",
+      render: (d) => <DocumentStatusPill status={d.status} texts={t.document} />,
+    },
+    {
+      key: "updated",
+      header: t.columns.updated,
+      skeleton: "10ch",
+      render: (d) => <span className={styles.nowrap}>{d.updated}</span>,
+    },
+    {
+      key: "actions",
+      header: <span className="bc-sr-only">{t.columns.actions}</span>,
+      align: "end",
+      skeleton: "8ch",
+      render: (d) => (
+        <span className={styles.rowActions}>
+          {d.status === "failed" && d.retryAction !== undefined && (
+            <form action={d.retryAction}>
+              <Button type="submit" size="sm" icon="refresh">
+                {t.retry}
+                <span className="bc-sr-only"> {d.name}</span>
+              </Button>
+            </form>
+          )}
+          <ConfirmDialog
+            trigger={{
+              label: (
+                <>
+                  {t.remove.trigger}
+                  <span className="bc-sr-only"> {d.name}</span>
+                </>
+              ),
+              size: "sm",
+            }}
+            title={fill(t.remove.title, { name: d.name })}
+            description={fill(t.remove.description, { name: d.name })}
+            confirmLabel={t.remove.confirm}
+            cancelLabel={t.remove.cancel}
+            destructive
+            action={d.deleteAction}
+          />
+        </span>
+      ),
+    },
+  ];
+
+  const toolbar = empty ? undefined : (
+    <div className={styles.toolbar}>
+      <p className={styles.usage}>{loading ? <Skeleton width="28ch" /> : usage}</p>
+      {addDialog}
+    </div>
+  );
+
+  const list = (
+    <Card title={t.listTitle} flush busy={loading || undefined}>
+      <Table
+        caption={t.listTitle}
+        captionHidden
+        columns={columns}
+        rows={documents}
+        rowKey={(d) => d.id}
+        loading={loading}
+        missingLabel={t.missing}
+        empty={<EmptyState action={addDialog}>{t.empty}</EmptyState>}
+      />
+    </Card>
+  );
+
+  const showAgent = canEditAgent && agent !== undefined;
+
+  return (
+    <>
+      <ContentHeader
+        title={title}
+        subtitle={subtitle}
+        bots={bots}
+        sections={{
+          label: t.sectionsLabel,
+          items: [
+            { href: sections.documents, label: t.sections.documents, current: true },
+            { href: sections.catalogue, label: t.sections.catalogue },
+          ],
+        }}
+      />
+      {failed !== undefined && !loading && (
+        <Finding
+          tone="danger"
+          label={t.finding.label}
+          action={
+            failed.href === undefined ? undefined : (
+              <Button href={failed.href} iconEnd="arrow">
+                {t.finding.action}
+              </Button>
+            )
+          }
+        >
+          {failed.text}
+        </Finding>
+      )}
+      {showAgent && <AgentCard agent={agent} texts={t.agent} />}
+      {toolbar}
+      {list}
+    </>
+  );
+}
+
+/** Admin only: whether the agent searches these documents. A small card above the list. */
+function AgentCard({ agent, texts }: { agent: KnowledgeAgentSetting; texts: KnowledgeDocumentsTexts["agent"] }) {
+  const state = !agent.enabled ? "off" : agent.inUse ? "on" : "waiting";
+  const tone = { on: "ok", waiting: "warn", off: "neutral" } as const;
+  return (
+    <form action={agent.action}>
+      <Card
+        title={texts.title}
+        aside={
+          <span className={styles.agentAside}>
+            {texts.meta}
+            <StatusPill tone={tone[state]}>{texts.state[state]}</StatusPill>
+          </span>
+        }
+      >
+        <div className={styles.stack}>
+          {agent.notice && (
+            // InlineAlert's role prop, not a DOM element that could be an <output>.
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+            <InlineAlert tone={agent.notice.tone} role={agent.notice.tone === "danger" ? "alert" : "status"}>
+              {agent.notice.text}
+            </InlineAlert>
+          )}
+          <div className={styles.agentRow}>
+            <Switch name="agentEnabled" label={texts.label} description={texts.description} defaultChecked={agent.enabled} />
+            <Button type="submit" size="sm">
+              {texts.save}
+            </Button>
+          </div>
+        </div>
+      </Card>
+    </form>
+  );
+}
