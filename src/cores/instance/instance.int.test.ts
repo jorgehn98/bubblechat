@@ -65,7 +65,21 @@ describe("instance settings", () => {
     ]);
   });
 
+  it("records nothing when restoring hosts that are already the default", async () => {
+    await updateSettings(admin, { internalHosts: null });
+    await updateSettings(admin, { internalHosts: [] });
+    expect(await instanceAudit()).toEqual([]);
+  });
+
+  it("stores IPv6 hosts in canonical form", async () => {
+    await updateSettings(admin, { internalHosts: ["FD00:0:0::1", "fd00::1"] });
+    expect((await getSettings(admin)).internalHosts).toEqual(["fd00::1"]);
+  });
+
   it.each([
+    [{ internalHosts: ["2130706433"] }, { "internalHosts.0": "invalid" }],
+    [{ internalHosts: ["0x7f000001"] }, { "internalHosts.0": "invalid" }],
+    [{ internalHosts: ["10.0.0.256"] }, { "internalHosts.0": "invalid" }],
     [{ accent: "red" }, { accent: "invalid" }],
     [{ accent: "#abcd" }, { accent: "invalid" }],
     [{ panelName: " " }, { panelName: "required" }],

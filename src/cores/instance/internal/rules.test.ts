@@ -1,18 +1,44 @@
 import { describe, expect, it } from "vitest";
 
-import { isHost, sniffImageType } from "./rules";
+import { canonicalHost, sniffImageType } from "./rules";
 
-describe("isHost", () => {
-  it.each(["n8n", "api.internal.example", "a-b.c9", "10.0.0.5", "::1", "fd00::1"])("accepts %s", (host) => {
-    expect(isHost(host)).toBe(true);
+describe("canonicalHost", () => {
+  it.each(["n8n", "api.internal.example", "a-b.c9", "10.0.0.5", "::1", "fd00::1", "xn--bcher-kva.example"])("keeps %s", (host) => {
+    expect(canonicalHost(host)).toBe(host);
   });
 
-  it.each(["", "http://n8n", "n8n:5678", "[::1]", "n8n/path", "-n8n", "n8n-", "n8n.", "a..b", "UPPER.example", `${"a".repeat(64)}.example`, "n8n 2"])(
-    "rejects %j",
-    (host) => {
-      expect(isHost(host)).toBe(false);
-    },
-  );
+  it.each([
+    ["fd00:0:0::1", "fd00::1"],
+    ["::ffff:7f00:1", "::ffff:7f00:1"],
+    ["fd00:0000:0000:0000:0000:0000:0000:0001", "fd00::1"],
+  ])("stores IPv6 %s compressed as %s", (input, canonical) => {
+    expect(canonicalHost(input)).toBe(canonical);
+  });
+
+  it.each([
+    "",
+    "http://n8n",
+    "n8n:5678",
+    "[::1]",
+    "n8n/path",
+    "-n8n",
+    "n8n-",
+    "n8n.",
+    "a..b",
+    "UPPER.example",
+    `${"a".repeat(64)}.example`,
+    "n8n 2",
+    // Numeric forms that URL parsers read as 127.0.0.1 or 10.0.0.x.
+    "2130706433",
+    "0x7f000001",
+    "127.1",
+    "0177.0.0.1",
+    "10.0.0.256",
+    "intranet.123",
+    "host.0x1f",
+  ])("rejects %j", (host) => {
+    expect(canonicalHost(host)).toBeNull();
+  });
 });
 
 const bytes = (...values: number[]) => Uint8Array.from(values);

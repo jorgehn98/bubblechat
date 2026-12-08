@@ -15,15 +15,22 @@ export type LogoType = (typeof logoTypes)[number];
 
 const label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 const hostname = new RegExp(`^(?=.{1,253}$)${label}(?:\\.${label})*$`);
+// A last label of digits or hex reads as IPv4 to URL parsers: 2130706433, 0x7f000001, 10.1.
+const numericLastLabel = /(?:^|\.)(?:\d+|0x[0-9a-f]*)$/;
 
 /**
- * A bare host name or IP address, lowercase: no scheme, port, path, brackets
- * or trailing dot. Single-label names (a compose service such as `n8n`) count.
+ * The canonical form of a host name or IP address, or null if it is not one.
+ * Host names and IPv4 must already be canonical (lowercase, no trailing dot,
+ * dotted-quad IPv4): forms that a URL parser rewrites, such as 2130706433 or
+ * 0x7f000001 for 127.0.0.1, would let a host slip past a comparison against
+ * this list. IPv6 is stored compressed and without brackets (fd00:0::1 becomes fd00::1).
+ * Single-label names (a compose service such as `n8n`) count.
  */
-export function isHost(value: string): boolean {
-  return isIP(value) !== 0 || hostname.test(value);
+export function canonicalHost(value: string): string | null {
+  if (isIP(value) === 6) return URL.parse(`http://[${value}]`)?.hostname.slice(1, -1) ?? null;
+  if (isIP(value) === 0 && (!hostname.test(value) || numericLastLabel.test(value))) return null;
+  return URL.parse(`http://${value}`)?.hostname === value ? value : null;
 }
-
 /**
  * The source link is shown publicly on /source (AGPL), so only https is
  * accepted, without credentials in it.
@@ -33,7 +40,15 @@ function isPublicHttpsUrl(value: string): boolean {
   return url !== null && url.protocol === "https:" && url.hostname !== "" && url.username === "" && url.password === "";
 }
 
-const hostSchema = z.string().trim().toLowerCase().refine(isHost, "invalid");
+const hostSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .transform((value, context) => {
+    const host = canonicalHost(value);
+    if (host === null) context.addIssue({ code: "custom", message: "invalid" });
+    return host ?? value;
+  });
 
 /** A patch of the editable settings; null restores a field's default. */
 export const settingsPatchSchema = z.strictObject({
@@ -58,6 +73,8 @@ export const settingsPatchSchema = z.strictObject({
     .max(MAX_INTERNAL_HOSTS, "too_many")
     .transform((hosts) => [...new Set(hosts)])
     .nullable()
+    // null restores the default, the empty list: normalised here so it compares equal to it.
+    .transform((hosts) => hosts ?? [])
     .optional(),
 });
 

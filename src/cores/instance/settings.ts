@@ -63,7 +63,7 @@ export async function updateSettings(scope: Scope, patch: SettingsPatch): Promis
     await tx
       .update(insSettings)
       .set({
-        ...Object.fromEntries(changed.map((field) => [field, field === "internalHosts" ? (values[field] ?? []) : values[field]])),
+        ...Object.fromEntries(changed.map((field) => [field, values[field]])),
         updatedAt: sql`now()`,
       })
       .where(ROW);
