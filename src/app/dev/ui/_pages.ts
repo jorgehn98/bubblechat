@@ -9,13 +9,13 @@ export const galleryPages: GalleryPage[] = [
   { href: "/dev/ui/templates/password", title: { es: "Plantilla · contraseña", en: "Template · password" }, ready: true },
   { href: "/dev/ui/templates/clients", title: { es: "Plantilla · clientes", en: "Template · clients" }, ready: true },
   { href: "/dev/ui/templates/client", title: { es: "Plantilla · cliente", en: "Template · client" }, ready: true },
-  { href: "/dev/ui/templates/bots", title: { es: "Plantilla · bots", en: "Template · bots" }, ready: false },
-  { href: "/dev/ui/templates/bot", title: { es: "Plantilla · bot", en: "Template · bot" }, ready: false },
-  { href: "/dev/ui/templates/appearance", title: { es: "Plantilla · apariencia", en: "Template · appearance" }, ready: false },
+  { href: "/dev/ui/templates/bots", title: { es: "Plantilla · bots", en: "Template · bots" }, ready: true },
+  { href: "/dev/ui/templates/bot", title: { es: "Plantilla · bot", en: "Template · bot" }, ready: true },
+  { href: "/dev/ui/templates/appearance", title: { es: "Plantilla · apariencia", en: "Template · appearance" }, ready: true },
   {
     href: "/dev/ui/templates/conversations",
     title: { es: "Plantilla · conversaciones", en: "Template · conversations" },
-    ready: false,
+    ready: true,
   },
-  { href: "/dev/ui/templates/transcript", title: { es: "Plantilla · transcripción", en: "Template · transcript" }, ready: false },
+  { href: "/dev/ui/templates/transcript", title: { es: "Plantilla · transcripción", en: "Template · transcript" }, ready: true },
 ];

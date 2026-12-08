@@ -6,7 +6,7 @@ import { StatusPill } from "../../feedback/StatusPill";
 import { Icon } from "../../icons/Icon";
 import { Col, Grid } from "../../layout/Grid";
 import { PageHeader } from "../../layout/PageHeader";
-import type { FormAction } from "../actions";
+import type { FormAction } from "../form-action";
 import type { ConversationStatus } from "../conversations/ConversationList";
 import styles from "./transcript.module.css";
 

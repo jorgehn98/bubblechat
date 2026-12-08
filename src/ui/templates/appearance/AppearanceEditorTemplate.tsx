@@ -18,7 +18,7 @@ import { InlineAlert } from "../../feedback/InlineAlert";
 import { PageHeader } from "../../layout/PageHeader";
 import { Tabs } from "../../navigation/Tabs";
 import { WidgetPreview } from "../../widget-preview/WidgetPreview";
-import type { FormAction } from "../actions";
+import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import styles from "./appearance.module.css";
 

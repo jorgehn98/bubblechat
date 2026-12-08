@@ -8,7 +8,7 @@ import { ConfirmDialog } from "../../feedback/ConfirmDialog";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
 import { Col, Grid } from "../../layout/Grid";
-import type { FormAction } from "../actions";
+import type { FormAction } from "../form-action";
 import type { BotStatus } from "../bots/BotsListTemplate";
 import { SubmitButton } from "../SubmitButton";
 import { FallbackModels } from "./FallbackModels";

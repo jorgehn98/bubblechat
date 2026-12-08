@@ -17,7 +17,7 @@ const conversationsTab = { es: "Charlas", en: "Chats" };
 
 /** Gallery targets; the rest are placeholders. Each href gets the gallery parameters and a ?state=. */
 const ADMIN: Array<[AdminKey, IconName, string, string?]> = [
-  ["clients", "users", "#clients"],
+  ["clients", "users", `${T}/clients`],
   ["bots", "bot", `${T}/bots`, "admin"],
   ["conversations", "chat", `${T}/conversations`, "admin"],
   ["errors", "alert", "#errors"],
