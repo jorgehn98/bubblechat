@@ -10,7 +10,7 @@ const ICONS = {
 
 export function Icon({ name, small }: { name: keyof typeof ICONS; small?: boolean }) {
   return (
-    <svg class={small ? "i i-sm" : "i"} viewBox="0 0 24 24" aria-hidden="true">
+    <svg class={small ? "i i-sm" : "i"} viewBox="0 0 24 24" stroke-width="1.75" aria-hidden="true">
       <path d={ICONS[name]} />
     </svg>
   );
