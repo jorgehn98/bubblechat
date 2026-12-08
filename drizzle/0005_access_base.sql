@@ -46,6 +46,7 @@ CREATE TABLE "acc_user" (
 	"client_id" uuid,
 	"must_change_password" boolean DEFAULT true NOT NULL,
 	"disabled_at" timestamp with time zone,
+	"password_failures" integer DEFAULT 0 NOT NULL,
 	CONSTRAINT "acc_user_email_key" UNIQUE("email"),
 	CONSTRAINT "acc_user_role_check" CHECK ("acc_user"."role" in ('admin', 'user')),
 	CONSTRAINT "acc_user_client_check" CHECK (("acc_user"."role" = 'admin') = ("acc_user"."client_id" is null)),
