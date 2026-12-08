@@ -282,13 +282,7 @@ export function ContactsListTemplate({
           ) : undefined
         }
       >
-        {/*
-          The table's screen-reader-only texts are absolutely positioned; this box
-          is their containing block, so they stay inside the card instead of
-          widening the page on phones (Table's own scroll box is not positioned).
-        */}
-        <div className={styles.tableBox}>
-          <Table
+        <Table
             caption={texts.listTitle}
             captionHidden
             columns={table}
@@ -299,7 +293,6 @@ export function ContactsListTemplate({
             empty={empty}
             missingLabel={texts.missing}
           />
-        </div>
       </Card>
     </>
   );

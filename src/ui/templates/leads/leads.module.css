@@ -12,10 +12,6 @@
   min-width: 0;
 }
 
-.tableBox {
-  position: relative;
-}
-
 .date {
   font-size: var(--bc-text-sm);
   color: var(--bc-text-2);
