@@ -67,8 +67,8 @@ export function createApi(origin: string) {
       return (await call("history", {}, token)).json() as Promise<HistoryResponse>;
     },
     /** Resolves with the reply stream; errors before the stream reject with ApiError. */
-    async turn(token: string, request: TurnRequest): Promise<ReadableStream<Uint8Array>> {
-      const response = await call("turn", json(request), token);
+    async turn(token: string, request: TurnRequest, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+      const response = await call("turn", { ...json(request), signal }, token);
       if (!response.body) throw new ApiError(response.status, undefined, undefined);
       return response.body;
     },

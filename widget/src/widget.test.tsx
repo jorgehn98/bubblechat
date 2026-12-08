@@ -2,6 +2,7 @@ import { render } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicConfig } from "./api/types";
 import { HOST_TAG, start } from "./boot";
+import { STREAM_IDLE_MS } from "./chat/use-chat";
 
 const API = "https://bc.example";
 const SESSION_KEY = "bubblechat:app_1:session";
@@ -47,9 +48,14 @@ const session = (token = "tok_1") => json({ token, expiresAt: "2099-01-01T00:00:
 /** A reply stream the test feeds chunk by chunk. */
 function controlledStream() {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
-  const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+  const state = { cancelled: false };
+  const body = new ReadableStream<Uint8Array>({
+    start: (c) => void (controller = c),
+    cancel: () => void (state.cancelled = true),
+  });
   const encoder = new TextEncoder();
   return {
+    state,
     response: () => new Response(body, { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } }),
     push: (text: string) => controller.enqueue(encoder.encode(text)),
     end: () => controller.close(),
@@ -83,6 +89,7 @@ const shadow = () => {
 const launcher = () => shadow().querySelector<HTMLButtonElement>("button[aria-expanded]");
 const dialog = () => shadow().querySelector("dialog");
 const field = () => shadow().querySelector<HTMLInputElement>("input");
+const log = () => shadow().querySelector("[aria-live]");
 const text = () => dialog()?.textContent ?? "";
 const buttonNamed = (name: string) =>
   [...shadow().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === name);
@@ -131,6 +138,7 @@ afterEach(() => {
     host.remove();
   }
   document.head.querySelectorAll("script").forEach((script) => script.remove());
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -243,6 +251,26 @@ describe("opening the chat", () => {
     expect(sessionStorage.length).toBe(0);
   });
 
+  it("shows the status when creating the session answers 409", async () => {
+    routes["POST session"] = () =>
+      json({ error: { code: "not_active" }, status: { state: "unavailable", message: "Chat cerrado." } }, 409);
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("Chat cerrado."));
+    expect(field()).toBeNull();
+  });
+
+  it("ignores a status inside an error that is not a 409", async () => {
+    routes["POST session"] = () =>
+      json({ error: { code: "internal" }, status: { state: "paused", message: "No debe verse." } }, 500);
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido iniciar el chat."));
+    expect(text()).not.toContain("No debe verse.");
+  });
+
   it("resumes the tab's conversation from its history", async () => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
     routes["GET history"] = () =>
@@ -318,6 +346,53 @@ describe("conversation", () => {
     await vi.waitFor(() =>
       expect(text()).toContain("Has enviado demasiados mensajes. Vuelve a intentarlo en 30 s."),
     );
+  });
+
+  it("drops earlier failure notices when a new turn starts", async () => {
+    routes["POST turn"] = [
+      () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" }),
+      textReply("Ya puedes seguir."),
+    ];
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+
+    await sendMessage("¿Seguimos?");
+
+    await vi.waitFor(() => expect(text()).toContain("Ya puedes seguir."));
+    expect(text()).not.toContain("demasiados mensajes");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+  });
+
+  it("treats a reply stream that ends without text as a failure", async () => {
+    const empty = controlledStream();
+    routes["POST turn"] = [() => empty.response(), textReply("Ahora sí.")];
+    await openWidget();
+
+    await sendMessage("Hola");
+    empty.end();
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido enviar el mensaje."));
+    expect(log()?.querySelectorAll("div:empty")).toHaveLength(0);
+    buttonNamed("Reintentar")?.click();
+    await vi.waitFor(() => expect(text()).toContain("Ahora sí."));
+  });
+
+  it("gives up on a reply that stops sending text and offers a retry", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    await openWidget();
+    await waitForField();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    await sendMessage("Cuéntame más");
+    stream.push("La tira IP65 sirve");
+    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
+    await vi.advanceTimersByTimeAsync(STREAM_IDLE_MS);
+
+    await vi.waitFor(() => expect(text()).toContain("Respuesta incompleta"));
+    expect(buttonNamed("Reintentar")).toBeDefined();
+    expect(stream.state.cancelled).toBe(true);
   });
 
   it("switches to the status view when the bot stops mid-conversation", async () => {
