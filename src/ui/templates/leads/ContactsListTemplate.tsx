@@ -283,16 +283,16 @@ export function ContactsListTemplate({
         }
       >
         <Table
-            caption={texts.listTitle}
-            captionHidden
-            columns={table}
-            rows={rows}
-            rowKey={(r) => r.id}
-            loading={loading}
-            loadingRows={5}
-            empty={empty}
-            missingLabel={texts.missing}
-          />
+          caption={texts.listTitle}
+          captionHidden
+          columns={table}
+          rows={rows}
+          rowKey={(r) => r.id}
+          loading={loading}
+          loadingRows={5}
+          empty={empty}
+          missingLabel={texts.missing}
+        />
       </Card>
     </>
   );
