@@ -1,0 +1,69 @@
+import type { PublicStatus } from "../api/types";
+
+type InactiveState = Exclude<PublicStatus["state"], "active">;
+
+// The widget's own interface texts. Appearance texts come localized in the config.
+const en = {
+  ai: "AI",
+  aiNotice: "You are chatting with an AI assistant.",
+  poweredBy: "Powered by",
+  close: "Close the chat",
+  send: "Send",
+  message: "Message",
+  loading: "Loading…",
+  typing: "Typing…",
+  retry: "Retry",
+  error: "The message could not be sent. Please try again.",
+  startError: "The chat could not start. Please try again.",
+  incomplete: "Incomplete reply",
+  rateLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "You have sent too many messages. Please wait a moment and try again."
+      : `You have sent too many messages. Please try again in ${seconds} s.`,
+  privacy: "Privacy policy",
+  legal: "Legal notice",
+  status: {
+    paused: "This chat is paused. Please come back later.",
+    unavailable: "This chat is not available right now.",
+    limit_reached: "This chat has reached its limit for now. Please come back later.",
+  } satisfies Record<InactiveState, string>,
+};
+
+export type Messages = typeof en;
+
+const es: Messages = {
+  ai: "IA",
+  aiNotice: "Estás hablando con un asistente de IA.",
+  poweredBy: "Funciona con",
+  close: "Cerrar el chat",
+  send: "Enviar",
+  message: "Mensaje",
+  loading: "Cargando…",
+  typing: "Escribiendo…",
+  retry: "Reintentar",
+  error: "No se ha podido enviar el mensaje. Inténtalo de nuevo.",
+  startError: "No se ha podido iniciar el chat. Inténtalo de nuevo.",
+  incomplete: "Respuesta incompleta",
+  rateLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "Has enviado demasiados mensajes. Espera un momento y vuelve a intentarlo."
+      : `Has enviado demasiados mensajes. Vuelve a intentarlo en ${seconds} s.`,
+  privacy: "Política de privacidad",
+  legal: "Aviso legal",
+  status: {
+    paused: "Este chat está en pausa. Vuelve más tarde.",
+    unavailable: "Este chat no está disponible ahora mismo.",
+    limit_reached: "Este chat ha llegado a su límite por ahora. Vuelve más tarde.",
+  },
+};
+
+/** Spanish or English; any other language falls back to English. */
+export function messagesFor(language: string): Messages {
+  return language.toLowerCase().split("-")[0] === "es" ? es : en;
+}
+
+/** The visitor only ever sees the localized message or the interface default, never a reason. */
+export function statusMessage(status: PublicStatus, t: Messages): string {
+  if (status.message) return status.message;
+  return status.state === "active" ? t.status.unavailable : t.status[status.state];
+}
