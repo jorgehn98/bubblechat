@@ -1,7 +1,7 @@
-import { lookup as dnsLookup, type LookupAddress } from "node:dns";
-import { Agent as HttpAgent, request as httpRequest, type IncomingMessage } from "node:http";
-import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
-import type { LookupFunction } from "node:net";
+import { lookup as systemLookup, Resolver, type LookupAddress } from "node:dns";
+import { Agent as HttpAgent, request as httpRequest, type ClientRequest, type IncomingMessage } from "node:http";
+import { Agent as HttpsAgent, request as httpsRequest, type RequestOptions } from "node:https";
+import { isIP, type LookupFunction } from "node:net";
 
 import { isPublicAddress } from "./address";
 import { OutboundError } from "./errors";
@@ -10,9 +10,10 @@ import { resolveTarget } from "./target";
 export interface OutboundRequest {
   url: string;
   method: string;
+  /** Framing, routing and hop-by-hop headers (Host, Content-Length, Proxy-*…) are refused. */
   headers?: Record<string, string>;
   body?: string | Uint8Array;
-  /** One deadline for the whole call: DNS, connect, TLS, sending and reading. */
+  /** One deadline for the whole call: DNS, connect, TLS, sending and reading. Integer ms. */
   timeoutMs: number;
   /** Omitted or 0: the response body is not read and `body` is undefined. */
   maxResponseBytes?: number;
@@ -26,6 +27,22 @@ export interface OutboundResponse {
   body?: Uint8Array;
 }
 
+// The largest delay setTimeout accepts; anything above fires at once.
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+// Headers that frame the message or route it belong to this module. A caller's
+// Host would also become the TLS server name and smuggle a different authority.
+const forbiddenHeaders = new Set([
+  "host",
+  "connection",
+  "keep-alive",
+  "transfer-encoding",
+  "te",
+  "upgrade",
+  "content-length",
+  "trailer",
+]);
+
 // Dedicated agents: without `proxyEnv` an agent never uses a proxy, even when the
 // global agent was built from NODE_USE_ENV_PROXY / --use-env-proxy or replaced by
 // http.setGlobalProxyFromEnv(). A proxy would resolve the host itself and bypass
@@ -33,24 +50,50 @@ export interface OutboundResponse {
 const httpAgent = new HttpAgent({ keepAlive: false });
 const httpsAgent = new HttpsAgent({ keepAlive: false });
 
+export interface PinnedLookup {
+  lookup: LookupFunction;
+  /** Cancels the outstanding DNS queries, if any. */
+  cancel(): void;
+}
+
 /**
- * Resolves with dns.lookup and refuses the whole call if ANY address is not
- * public, then hands exactly the validated addresses to the socket, so there is
- * no second resolution an attacker could rebind. `net` asks for `all: true`
- * when autoSelectFamily (happy eyeballs) is on and for one address otherwise.
+ * A `lookup` for targets outside the instance. It queries A and AAAA with its own
+ * c-ares Resolver: those queries run on the event loop, not on libuv's 4-thread
+ * pool where dns.lookup's getaddrinfo would let a target whose DNS never answers
+ * stall fs and crypto for the whole app. Bounded by the remaining deadline, one try.
+ *
+ * The whole call is refused if ANY address is not public; otherwise exactly the
+ * validated addresses go to the socket, so there is no second resolution an
+ * attacker could rebind. `net` asks for `all: true` when autoSelectFamily (happy
+ * eyeballs) is on and for one address otherwise.
  */
-export const pinnedLookup: LookupFunction = (hostname, options, callback) => {
-  dnsLookup(hostname, { ...options, all: true }, (error, addresses: LookupAddress[]) => {
-    if (error) return callback(error, "");
-    if (addresses.length === 0) return callback(new OutboundError("dns_failed"), "");
-    if (!addresses.every(({ address }) => isPublicAddress(address))) {
-      return callback(new OutboundError("blocked_address"), "");
-    }
-    if (options.all) return callback(null, addresses);
-    const [first] = addresses as [LookupAddress];
-    callback(null, first.address, first.family);
-  });
-};
+export function createPinnedLookup(deadline: number): PinnedLookup {
+  let resolver: Resolver | undefined;
+  const lookup: LookupFunction = (hostname, options, callback) => {
+    const remaining = Math.max(1, Math.ceil(deadline - performance.now()));
+    const current = new Resolver({ timeout: remaining, tries: 1 });
+    resolver = current;
+    // A family that fails or has no records (ENODATA, ENOTFOUND, SERVFAIL…) only
+    // counts as empty: the call fails when neither family answers.
+    const answers: LookupAddress[][] = [[], []];
+    let pending = 2;
+    const collect = (slot: number, family: 4 | 6) => (error: Error | null, addresses: string[]) => {
+      if (!error) answers[slot] = addresses.map((address) => ({ address, family }));
+      if (--pending > 0) return;
+      const all = answers.flat();
+      if (all.length === 0) return callback(new OutboundError("dns_failed"), "");
+      if (!all.every(({ address }) => isPublicAddress(address))) {
+        return callback(new OutboundError("blocked_address"), "");
+      }
+      if (options.all) return callback(null, all);
+      const [first] = all as [LookupAddress];
+      callback(null, first.address, first.family);
+    };
+    current.resolve4(hostname, collect(0, 4));
+    current.resolve6(hostname, collect(1, 6));
+  };
+  return { lookup, cancel: () => resolver?.cancel() };
+}
 
 const elapsedMs = (since: number) => Math.round(performance.now() - since);
 
@@ -64,37 +107,67 @@ function toOutboundError(error: unknown): OutboundError {
   return new OutboundError("network");
 }
 
+function checkHeaders(headers: Record<string, string> | undefined): void {
+  for (const name of Object.keys(headers ?? {})) {
+    const lower = name.toLowerCase();
+    if (forbiddenHeaders.has(lower) || lower.startsWith("proxy-")) throw new OutboundError("invalid_request");
+  }
+}
+
 /**
  * Sends one request to an outbound target. Redirects are refused, private
  * addresses are blocked (unless the host is internal) and the module never logs.
+ * A `timeoutMs` that is not an integer from 1 to 2147483647 is a programming
+ * error and rejects with a TypeError.
  */
 export async function request(input: OutboundRequest): Promise<OutboundResponse> {
+  const { timeoutMs } = input;
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS) {
+    throw new TypeError("timeoutMs must be an integer from 1 to 2147483647");
+  }
   const started = performance.now();
-  const { url, internal } = resolveTarget(input.url, input.internalHosts);
+  const { url, host, internal } = resolveTarget(input.url, input.internalHosts);
+  checkHeaders(input.headers);
   const cap = input.maxResponseBytes ?? 0;
-  const send = url.protocol === "https:" ? httpsRequest : httpRequest;
+  const secure = url.protocol === "https:";
+  const pinned = internal ? undefined : createPinnedLookup(started + timeoutMs);
 
   return new Promise((resolve, reject) => {
-    // Internal host names use plain resolution; IP literals never reach `lookup`.
-    // For https, SNI and certificate checks still use the URL's host name.
-    const req = send(url, {
-      method: input.method,
-      headers: input.headers,
-      agent: url.protocol === "https:" ? httpsAgent : httpAgent,
-      lookup: internal ? undefined : pinnedLookup,
-    });
+    let req: ClientRequest | undefined;
+    const timer = setTimeout(() => fail(new OutboundError("timeout")), timeoutMs);
 
-    const timer = setTimeout(() => fail(new OutboundError("timeout")), input.timeoutMs);
+    function settle() {
+      clearTimeout(timer);
+      pinned?.cancel();
+    }
 
     function fail(error: unknown) {
-      clearTimeout(timer);
+      settle();
       reject(toOutboundError(error));
-      req.destroy();
+      req?.destroy();
     }
 
     function succeed(response: OutboundResponse) {
-      clearTimeout(timer);
+      settle();
       resolve(response);
+    }
+
+    const options: RequestOptions = {
+      method: input.method,
+      headers: input.headers,
+      agent: secure ? httpsAgent : httpAgent,
+      // Internal names keep the system resolver (compose service names, /etc/hosts);
+      // IP literals never reach `lookup`.
+      lookup: pinned?.lookup ?? systemLookup,
+      // The certificate is always checked against the URL's host name, whatever
+      // address the lookup pinned. IP literals send no SNI.
+      servername: secure && !isIP(host) ? url.hostname : undefined,
+    };
+    try {
+      // Throws synchronously on an invalid method or header name or value.
+      req = secure ? httpsRequest(url, options) : httpRequest(url, options);
+    } catch {
+      return fail(new OutboundError("invalid_request"));
     }
 
     req.on("error", fail);
@@ -104,7 +177,7 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
       if (status >= 300 && status < 400) return fail(new OutboundError("redirect_refused"));
       if (cap <= 0) {
         succeed({ status, durationMs: elapsedMs(started) });
-        req.destroy();
+        req?.destroy();
         return;
       }
       const chunks: Buffer[] = [];
@@ -120,6 +193,11 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
       });
     });
 
-    req.end(input.body);
+    try {
+      // Throws synchronously on a body that is neither a string nor bytes.
+      req.end(input.body);
+    } catch {
+      fail(new OutboundError("invalid_request"));
+    }
   });
 }

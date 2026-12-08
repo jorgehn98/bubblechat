@@ -74,8 +74,13 @@ describe("validateTargetUrl", () => {
     expect(codeOf(url)).toBe("blocked_address");
   });
 
-  it("never puts the URL in the error", () => {
-    const url = "https://user:s3cret@private-host.example/token";
+  it("ignores internal entries the URL parser refuses, such as an IPv6 zone id", () => {
+    const hosts = ["fe80::1%eth0", "[fe80::1%25eth0]", "n8n"];
+    expect(validateTargetUrl("http://n8n:5678/webhook", hosts).hostname).toBe("n8n");
+    expect(validateTargetUrl("https://hooks.example.com/x", hosts).hostname).toBe("hooks.example.com");
+  });
+
+  it("never puts the URL in the error", () => {    const url = "https://user:s3cret@private-host.example/token";
     let error: unknown;
     try {
       validateTargetUrl(url, []);

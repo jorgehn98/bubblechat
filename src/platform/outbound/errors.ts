@@ -1,5 +1,6 @@
 export type OutboundErrorCode =
   | "invalid_url"
+  | "invalid_request"
   | "blocked_address"
   | "dns_failed"
   | "timeout"

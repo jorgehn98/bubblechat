@@ -22,6 +22,7 @@ const nonPublicIpv4 = blockList("ipv4", [
   ["203.0.113.0", 24],
   ["224.0.0.0", 4],
   ["240.0.0.0", 4],
+  ["168.63.129.16", 32], // Azure WireServer, reachable from every Azure VM
 ]);
 
 // IPv6 is an allowlist: only global unicast counts as public, so new or obscure
@@ -30,6 +31,10 @@ const globalUnicast = blockList("ipv6", [["2000::", 3]]);
 const reservedInGlobal = blockList("ipv6", [
   ["2001:db8::", 32], // documentation
   ["2001::", 32], // Teredo: the real endpoint is hidden in the address
+  ["2001:2::", 48], // benchmarking
+  ["2001:10::", 28], // ORCHID
+  ["2001:20::", 28], // ORCHIDv2
+  ["3fff::", 20], // documentation (RFC 9637)
 ]);
 
 // Forms that carry an IPv4 address; they are as public as the address they carry.

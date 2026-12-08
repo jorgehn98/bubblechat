@@ -15,6 +15,9 @@ describe("isPublicAddress", () => {
     ["mapped public IPv4 in hex", "::ffff:808:808"],
     ["NAT64 of a public IPv4", "64:ff9b::808:808"],
     ["6to4 of a public IPv4", "2002:808:808::1"],
+    ["next to Azure WireServer", "168.63.129.17"],
+    ["global unicast just past 3fff::/20", "3fff:1000::1"],
+    ["global unicast just past ORCHIDv2", "2001:30::1"],
   ])("%s is public (%s)", (_, address) => {
     expect(isPublicAddress(address)).toBe(true);
   });
@@ -55,6 +58,12 @@ describe("isPublicAddress", () => {
     ["6to4 of loopback", "2002:7f00:1::"],
     ["Teredo", "2001:0:4136:e378:8000:63bf:3fff:fdd2"],
     ["IPv6 documentation", "2001:db8::1"],
+    ["IPv6 documentation (RFC 9637)", "3fff:fff::1"],
+    ["IPv6 benchmarking", "2001:2:0:ffff::1"],
+    ["ORCHID", "2001:1f::1"],
+    ["ORCHIDv2", "2001:20::1"],
+    ["ORCHIDv2 upper edge", "2001:2f:ffff::1"],
+    ["Azure WireServer", "168.63.129.16"],
     ["a host name", "example.com"],
     ["an empty string", ""],
     ["an IPv4 shorthand", "127.1"],

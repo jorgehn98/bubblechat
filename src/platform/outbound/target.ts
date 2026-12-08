@@ -9,18 +9,22 @@ const stripBrackets = (host: string) => host.replace(/^\[|\]$/g, "");
 
 // The list should already hold lowercase names and compressed IPv6 without
 // brackets; normalise anyway so a stray format never turns into a mismatch.
+// An entry the URL parser refuses (an IPv6 zone id, say) can never equal a URL
+// host, so it is dropped instead of breaking every call.
 function normaliseHosts(hosts: readonly string[]): Set<string> {
-  return new Set(
-    hosts.map((entry) => {
-      const host = stripBrackets(entry.trim().toLowerCase());
-      if (!isIPv6(host)) return host;
-      return stripBrackets(new URL(`http://[${host}]`).hostname);
-    }),
-  );
+  const normalised = new Set<string>();
+  for (const entry of hosts) {
+    const host = stripBrackets(entry.trim().toLowerCase());
+    const canonical = isIPv6(host) ? URL.parse(`http://[${host}]`)?.hostname : host;
+    if (canonical) normalised.add(stripBrackets(canonical));
+  }
+  return normalised;
 }
 
 export interface Target {
   url: URL;
+  /** `url.hostname` without IPv6 brackets. */
+  host: string;
   /** A host from the instance's internal list: no address checks, `http:` allowed. */
   internal: boolean;
 }
@@ -42,7 +46,7 @@ export function resolveTarget(raw: string, internalHosts: readonly string[]): Ta
   if (url.protocol === "http:" && !internal) throw new OutboundError("invalid_url");
   // Node connects to IP literals without calling `lookup`, so they are judged here.
   if (!internal && isIP(host) && !isPublicAddress(host)) throw new OutboundError("blocked_address");
-  return { url, internal };
+  return { url, host, internal };
 }
 
 /**
