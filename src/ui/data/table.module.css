@@ -1,4 +1,7 @@
 .scroll {
+  /* The containing block of the visually hidden labels in the cells (.bc-sr-only is
+     absolutely positioned): without it they escape this box and widen the page on phones. */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
