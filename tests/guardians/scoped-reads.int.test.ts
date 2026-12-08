@@ -1,20 +1,38 @@
 import postgres, { type Sql } from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 
-import { checkScopedReads, scopedReads, type ClientScope, type PageRequest, type ScopedRead } from "./scoped-reads";
+import { closeDb, runMigrations } from "@/platform/db";
 
-const db = postgres(inject("testDatabaseUrl"), { max: 1, onnotice: () => {} });
+import {
+  checkScopedLookups,
+  checkScopedReads,
+  scopedLookups,
+  scopedReads,
+  type ClientScope,
+  type PageRequest,
+  type ScopedLookup,
+  type ScopedRead,
+} from "./scoped-reads";
 
-afterAll(() => db.end({ timeout: 5 }));
+const url = inject("testDatabaseUrl");
+const db = postgres(url, { max: 1, onnotice: () => {} });
 
-// Fixture reads over a table of their own in this run's database. Numeric ids
-// prove that ids are matched as whole values, not only as uuid strings.
+afterAll(async () => {
+  await db.end({ timeout: 5 });
+  await closeDb();
+});
+
+// The registered reads run against the cores' tables; the fixtures use tables
+// of their own in this run's database. Numeric ids prove that ids are matched
+// as whole values, not only as uuid strings.
 beforeAll(async () => {
+  await runMigrations(url);
   await db`create table guardian_fixture_items (
     id integer generated always as identity primary key, client_id uuid not null, label text not null)`;
+  await db`create table guardian_fixture_records (id uuid primary key default gen_random_uuid(), client_id uuid not null)`;
 });
 beforeEach(async () => {
-  await db`truncate guardian_fixture_items`;
+  await db`truncate guardian_fixture_items, guardian_fixture_records`;
 });
 
 const seed: ScopedRead["seed"] = async (sql, clientA, clientB) => {
@@ -123,5 +141,71 @@ describe("guardian 5: scoped reads", () => {
       seed: async () => ({ a: { ids: [1], total: 1, markers: ["m"] }, b: { ids: [2], total: 1, markers: ["n"] } }),
     };
     expect(await keysOf(small)).toEqual(["small [weak-seed]"]);
+  });
+});
+
+// Fixture lookups by id over a uuid-keyed table: each bug answers an id the
+// scope cannot see, or a malformed one, differently from a missing id.
+interface LookupBugs {
+  unscoped?: boolean;
+  forbidsForeign?: boolean;
+  unvalidated?: boolean;
+  blind?: boolean;
+}
+
+class FixtureForbiddenError extends Error {
+  override name = "FixtureForbiddenError";
+}
+
+function fixtureLookup(name: string, bugs: LookupBugs = {}): ScopedLookup {
+  return {
+    name,
+    async seed(sql, clientA, clientB) {
+      const rows = await sql<{ id: string; client_id: string }[]>`
+        insert into guardian_fixture_records ${sql([clientA, clientB].map((clientId) => ({ client_id: clientId })))}
+        returning id, client_id`;
+      const idOf = (clientId: string) => rows.find((row) => row.client_id === clientId)?.id as string;
+      return { a: idOf(clientA), b: idOf(clientB) };
+    },
+    async lookup(sql, scope, id) {
+      if (bugs.blind) return null;
+      if (!bugs.unvalidated && !/^[0-9a-f-]{36}$/.test(id)) return null;
+      const [row] = await sql<{ id: string; client_id: string }[]>`select id, client_id from guardian_fixture_records where id = ${id}`;
+      if (!row) return null;
+      if (row.client_id !== scope.clientId && !bugs.unscoped) {
+        if (bugs.forbidsForeign) throw new FixtureForbiddenError();
+        return null;
+      }
+      return row;
+    },
+  };
+}
+
+const lookupKeys = async (lookup: ScopedLookup) =>
+  [...new Set((await checkScopedLookups(db, [lookup])).map((v) => v.key))].toSorted();
+
+describe("guardian 5: scoped lookups by id", () => {
+  it("finds no leak in the registered lookups", async () => {
+    expect(await checkScopedLookups(db, scopedLookups)).toEqual([]);
+  });
+
+  it("accepts a lookup that answers foreign and malformed ids like missing ones", async () => {
+    expect(await checkScopedLookups(db, [fixtureLookup("correct")])).toEqual([]);
+  });
+
+  it("reports a lookup that returns the other client's record", async () => {
+    expect(await lookupKeys(fixtureLookup("unscoped", { unscoped: true }))).toEqual(["unscoped [foreign-differs]"]);
+  });
+
+  it("reports a lookup that refuses a foreign id but returns null for a missing one", async () => {
+    expect(await lookupKeys(fixtureLookup("forbidden", { forbidsForeign: true }))).toEqual(["forbidden [foreign-differs]"]);
+  });
+
+  it("reports a lookup that fails on a malformed id", async () => {
+    expect(await lookupKeys(fixtureLookup("malformed", { unvalidated: true }))).toEqual(["malformed [malformed-differs]"]);
+  });
+
+  it("reports a lookup that cannot find even the client's own record", async () => {
+    expect(await lookupKeys(fixtureLookup("blind", { blind: true }))).toEqual(["blind [own-missing]"]);
   });
 });

@@ -51,6 +51,20 @@ Every client-scoped read registers a case in `tests/guardians/scoped-reads.ts` (
 
 The harness reads as each client one row at a time until `nextCursor` is null. It fails if any page or decoded cursor holds the other client's ids or markers, if a page reports a total other than the client's own, if the pages add up to a different row count, or if the other client accepts this client's cursor differently from an invalid one (a cursor must be bound to its scope).
 
+A read of one record by id (such as `clients.getClient`) registers in `scopedLookups` instead, since it returns a single row:
+
+```ts
+{
+  name: "clients.getClient",
+  // One record per client; returns their ids.
+  async seed(db, clientA, clientB) {
+    return { a: idOfA, b: idOfB };
+  },
+  lookup: (db, scope, id) => getClient(scopeFor(scope), id),
+}
+```
+
+For each client the harness reads its own id, which must return something, and then the other client's id, a random uuid that exists nowhere and a malformed id. All three must get exactly the same answer, result or error kind: an id the scope cannot see is answered like a missing one (`[foreign-differs]` otherwise), and a malformed id never reaches the database as an error of its own (`[malformed-differs]`).
 ## ratchet.json
 
 Known exceptions, `[{ "guardian": "imports", "key": "<violation key>", "reason": "…" }]`. Empty at the start, and it only shrinks:

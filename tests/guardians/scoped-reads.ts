@@ -2,13 +2,17 @@ import { randomUUID } from "node:crypto";
 
 import type { Sql } from "postgres";
 
+import { listUsers } from "@/cores/access";
+import { getClient } from "@/cores/clients";
+
 import type { Violation } from "./project";
 
 /**
  * Guardian 5: a client-scoped read never returns another client's data: not in
  * its rows, its totals, its cursors, nor by replaying another client's cursor.
- * Each core with client-scoped reads registers a case here (none today); the
- * harness seeds two clients and reads as each of them, one row per page.
+ * Each core with client-scoped reads registers a case here; the harness seeds
+ * two clients and reads as each of them, one row per page. Reads by id register
+ * in `scopedLookups` instead.
  */
 export interface ClientScope {
   readonly kind: "client";
@@ -43,8 +47,37 @@ export interface ScopedRead {
   read(db: Sql, scope: ClientScope, page: PageRequest): Promise<ReadPage>;
 }
 
-export const scopedReads: ScopedRead[] = [];
+/** Inserts a client row: client-scoped tables reference cli_clients. */
+async function seedClient(db: Sql, id: string, name: string): Promise<void> {
+  await db`insert into cli_clients (id, name) values (${id}, ${name})`;
+}
 
+const clientScope = (scope: ClientScope) => ({ kind: "client" as const, userId: randomUUID(), clientId: scope.clientId });
+
+export const scopedReads: ScopedRead[] = [
+  {
+    name: "access.listUsers",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string): Promise<SeededClient> => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const markers = [`marker-${randomUUID()}`, `marker-${randomUUID()}`];
+        const ids: string[] = [];
+        for (const marker of markers) {
+          const [row] = await db<{ id: string }[]>`
+            insert into acc_user (name, email, role, client_id)
+            values (${marker}, ${`${marker}@example.test`}, 'user', ${clientId}) returning id`;
+          ids.push((row as { id: string }).id);
+        }
+        return { ids, total: ids.length, markers };
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    async read(_db, scope, { cursor, limit }) {
+      const page = await listUsers(clientScope(scope), { cursor, limit });
+      return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
+    },
+  },
+];
 /** A cursor no read can accept; another client's cursor must be treated exactly like it. */
 export const invalidCursor = "invalid-cursor";
 
@@ -102,8 +135,64 @@ export async function checkScopedReads(db: Sql, reads: readonly ScopedRead[]): P
   return violations;
 }
 
+/**
+ * Guardian 5 for reads by id: an id the scope cannot see gets exactly the
+ * answer of an id that does not exist, and so does a malformed id. Each core
+ * with a client-scoped read by id registers a case here.
+ */
+export interface ScopedLookup {
+  name: string;
+  /** Seeds one record per client and returns their ids. */
+  seed(db: Sql, clientA: string, clientB: string): Promise<{ a: string; b: string }>;
+  /** Runs the read by id as the client in `scope`. */
+  lookup(db: Sql, scope: ClientScope, id: string): Promise<unknown>;
+}
+
+export const scopedLookups: ScopedLookup[] = [
+  {
+    name: "clients.getClient",
+    async seed(db, clientA, clientB) {
+      await seedClient(db, clientA, `guardian-${clientA}`);
+      await seedClient(db, clientB, `guardian-${clientB}`);
+      return { a: clientA, b: clientB };
+    },
+    lookup: (_db, scope, id) => getClient(clientScope(scope), id),
+  },
+];
+
+/** An id in no valid format; reads must answer it as they answer a missing id. */
+export const malformedId = "not-a-valid-id";
+
+export async function checkScopedLookups(db: Sql, lookups: readonly ScopedLookup[]): Promise<Violation[]> {
+  const violations: Violation[] = [];
+  for (const lookup of lookups) {
+    const report = (reason: string, message: string) =>
+      violations.push({ guardian: "scoped-reads", key: `${lookup.name} [${reason}]`, message: `${lookup.name}: ${message}` });
+    const clientA = randomUUID();
+    const clientB = randomUUID();
+    const ids = await lookup.seed(db, clientA, clientB);
+    for (const [clientId, own, foreign] of [
+      [clientA, ids.a, ids.b],
+      [clientB, ids.b, ids.a],
+    ] as const) {
+      const scope: ClientScope = { kind: "client", clientId };
+      const read = (id: string) => outcome(() => lookup.lookup(db, scope, id));
+      const ownResult = await read(own);
+      if (ownResult.startsWith("error") || ownResult === "result null" || ownResult === "result undefined") {
+        report("own-missing", `${clientId} cannot read its own record ${own}: ${ownResult}`);
+      }
+      // A random uuid stands for an id that exists nowhere.
+      const missing = await read(randomUUID());
+      const crossed = await read(foreign);
+      if (crossed !== missing) report("foreign-differs", `${clientId} reading ${foreign} of the other client gets ${crossed} instead of ${missing}`);
+      const malformed = await read(malformedId);
+      if (malformed !== missing) report("malformed-differs", `${clientId} reading a malformed id gets ${malformed} instead of ${missing}`);
+    }
+  }
+  return violations;
+}
 /** Result or error kind of a read, comparable as a string. */
-async function outcome(run: () => Promise<ReadPage>): Promise<string> {
+async function outcome(run: () => Promise<unknown>): Promise<string> {
   try {
     return `result ${JSON.stringify(await run())}`;
   } catch (error) {
