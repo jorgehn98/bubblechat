@@ -1,0 +1,15 @@
+.switcher {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--bc-space-2);
+}
+
+@media (max-width: 640px) {
+  .switcher {
+    width: 100%;
+  }
+
+  .switcher > :first-of-type {
+    flex: 1;
+  }
+}

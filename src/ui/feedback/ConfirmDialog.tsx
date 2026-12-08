@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Button } from "../controls/Button";
 import type { IconName } from "../icons/Icon";
 import type { FormAction } from "../templates/form-action";
-import styles from "./confirm-dialog.module.css";
+import styles from "./dialog.module.css";
 
 type ConfirmDialogProps = {
   trigger: { label: ReactNode; variant?: "secondary" | "danger"; icon?: IconName; size?: "md" | "sm" };

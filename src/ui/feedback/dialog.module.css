@@ -7,6 +7,21 @@
   color: var(--bc-text-1);
 }
 
+.wide {
+  width: min(var(--bc-dialog-w-wide), calc(100% - 2 * var(--bc-gutter-phone)));
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--bc-space-3);
+}
+
+.body {
+  margin-top: var(--bc-space-5);
+}
+
 .dialog::backdrop {
   background: var(--bc-scrim);
 }
