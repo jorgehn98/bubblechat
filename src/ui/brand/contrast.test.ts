@@ -148,9 +148,7 @@ describe("tokens.css and contrast.ts stay in step", () => {
   });
 
   it("precomputes the no-relative-colour fallback from the default accent", () => {
-    const fallbackStart = css.indexOf(
-      "@supports not ((color: oklch(from red l c h)) and (width: round(up, 1.5px, 1px)))",
-    );
+    const fallbackStart = css.indexOf("@supports not (color: oklch(from red calc(round(up,");
     expect(fallbackStart, "the fallback block").toBeGreaterThan(-1);
     const fallback = css.slice(fallbackStart);
     const defaultAccent = rule(":root {\n  /* Panel accent")["--bc-accent"]!;

@@ -252,14 +252,16 @@
   --bc-logo-accent: var(--bc-accent-text);
 }
 
-/* Browsers without relative colour syntax or round() (before Chrome/Edge
-   125, Safari 16.4, Firefox 128) cannot compute the derivatives above and
-   would lose the primary button. They fall back to the DEFAULT accent (#0891b2),
+/* Browsers that cannot compute the derivatives above would lose the primary
+   button. The probe uses the same syntax the formulas need (channel keywords
+   as numbers inside calc(), plus round()), because a bare "oklch(from red l c h)"
+   also passes in Safari 16.4–17, whose relative colour support stops short of
+   that. In practice: before Chrome/Edge 125, Safari 18, Firefox 128. They fall back to the DEFAULT accent (#0891b2),
    whatever the instance chose. The values are deriveAccent("#0891b2", …)
    from src/ui/brand/contrast.ts with this file's light and dark constants;
    contrast.test.ts fails if they drift, so recompute them when the default
    accent or a --bc-k-* constant changes. The widget's --w-* are not covered. */
-@supports not ((color: oklch(from red l c h)) and (width: round(up, 1.5px, 1px))) {
+@supports not (color: oklch(from red calc(round(up, clamp(0, (l - 0.5) * 1000, 1), 1) * l) calc(c * 1) h)) {
   :root,
   [data-theme="light"],
   [data-bc-accent] {
