@@ -61,11 +61,9 @@ export function LoginTemplate({ texts, action, error, notice, pending = false, e
           </InlineAlert>
         )}
         {error !== undefined && (
-          <div id={errorId}>
-            <InlineAlert tone="danger" role="alert">
-              {error}
-            </InlineAlert>
-          </div>
+          <InlineAlert id={errorId} tone="danger" role="alert">
+            {error}
+          </InlineAlert>
         )}
         <Field label={texts.email}>
           {(p) => <Input {...control(p)} type="email" name="email" autoComplete="username" required defaultValue={email} />}

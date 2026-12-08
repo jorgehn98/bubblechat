@@ -150,7 +150,7 @@ export function ClientDetailTemplate({
       render: (row) => (
         <span className={styles.rowActions}>
           <ConfirmDialog
-            trigger={{ label: u.resetPassword.trigger, icon: "lock" }}
+            trigger={{ label: u.resetPassword.trigger, icon: "lock", size: "sm" }}
             title={u.resetPassword.title(row.name)}
             description={u.resetPassword.description}
             confirmLabel={u.resetPassword.confirm}
@@ -159,7 +159,7 @@ export function ClientDetailTemplate({
           />
           {row.status !== "disabled" && (
             <ConfirmDialog
-              trigger={{ label: u.deactivate.trigger }}
+              trigger={{ label: u.deactivate.trigger, size: "sm" }}
               title={u.deactivate.title(row.name)}
               description={u.deactivate.description}
               confirmLabel={u.deactivate.confirm}
