@@ -68,7 +68,8 @@ Reglas (Propuesto):
 
 - Las constantes `--bc-k-*` fijan el umbral y los límites. Los grises (croma muy baja) se fuerzan a croma 0, porque Chromium da su tono por nulo y un grafito saldría rosado.
 - Verificado en Chromium 157 con cian, `#e11d48`, `#FFCB00`, `#002d44`, `#22d3ee`, morado, verde, naranja y grises, en claro y en oscuro: todos los pares ≥ 4,5:1 (la tabla «Contraste medido» de `system.html` lo calcula en vivo).
-- Necesita navegadores con sintaxis de color relativa (Chrome/Edge 119+, Safari 16.4+, Firefox 128+). Sin ella, el panel debe caer al acento por defecto: **pendiente de verificación técnica** en la implementación.
+- El corte de luz que elige tinta blanca o carbón es un escalón real, `round(up, clamp(0, (l − split) × 1000, 1), 1)`, en el relleno y la tinta del panel y del widget. Sin `round()` la `clamp` era una rampa de 0,001 de ancho: un acento con luz entre 0,600 y 0,601 caía en la franja muerta con tinta blanca (hasta 3,82:1).
+- Necesita navegadores con sintaxis de color relativa y `round()`: Chrome/Edge 125+, Safari 16.4+ (`round()` desde 15.4), Firefox 128+ (`round()` desde 118). Sin cualquiera de las dos, el panel cae al acento por defecto con valores precalculados en `tokens.css` (`@supports not`); el widget no tiene ese respaldo.
 
 ## 5. Tipografía
 

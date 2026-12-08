@@ -135,7 +135,10 @@
   --bc-focus-offset: 2px;
 
   /* Accent derivation constants (OKLCH lightness, 0–1).
-     split: above it, charcoal ink; below it, white ink.
+     split: above it, charcoal ink; below it, white ink. The derivations
+     use round(up, clamp(0, (l - split) * 1000, 1), 1) as a true 0/1 step:
+     without round() the clamp is a ramp 0.001 wide, and an accent with
+     L in (0.600, 0.601) got a fill inside the dead band with white ink.
      Between fill-dark-max and fill-light-min no ink reaches 4.5:1,
      so the fill is pushed out of that band. */
   --bc-k-split: 0.6;
@@ -221,12 +224,12 @@
   /* Fill: the accent, outside the dead band and with the theme's floor */
   --bc-accent-fill: oklch(from var(--bc-accent)
     max(var(--bc-k-floor),
-        calc(clamp(0, (l - var(--bc-k-split)) * 1000, 1) * max(l, var(--bc-k-fill-light-min))
-           + (1 - clamp(0, (l - var(--bc-k-split)) * 1000, 1)) * min(l, var(--bc-k-fill-dark-max))))
+        calc(round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1) * max(l, var(--bc-k-fill-light-min))
+           + (1 - round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1)) * min(l, var(--bc-k-fill-dark-max))))
     calc(c * clamp(0, (c - 0.022) * 1000, 1)) h);
   /* Ink on the fill: white or charcoal depending on the fill's lightness */
   --bc-accent-ink: oklch(from var(--bc-accent-fill)
-    calc(1 - clamp(0, (l - var(--bc-k-split)) * 1000, 1) * (1 - var(--bc-k-ink-dark-l))) 0 0);
+    calc(1 - round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1) * (1 - var(--bc-k-ink-dark-l))) 0 0);
   /* The opposite of the ink: hover moves away from it and raises contrast */
   --bc-accent-anti: oklch(from var(--bc-accent-ink) calc(1 - l) 0 0);
   --bc-accent-hover: color-mix(in oklab, var(--bc-accent-fill) 84%, var(--bc-accent-anti));
@@ -248,14 +251,14 @@
   --bc-logo-accent: var(--bc-accent-text);
 }
 
-/* Browsers without relative colour syntax (before Chrome/Edge 119,
-   Safari 16.4, Firefox 128) cannot compute the derivatives above and would
-   lose the primary button. They fall back to the DEFAULT accent (#0891b2),
+/* Browsers without relative colour syntax or round() (before Chrome/Edge
+   125, Safari 16.4, Firefox 128) cannot compute the derivatives above and
+   would lose the primary button. They fall back to the DEFAULT accent (#0891b2),
    whatever the instance chose. The values are deriveAccent("#0891b2", …)
    from src/ui/brand/contrast.ts with this file's light and dark constants;
    contrast.test.ts fails if they drift, so recompute them when the default
    accent or a --bc-k-* constant changes. The widget's --w-* are not covered. */
-@supports not (color: oklch(from red l c h)) {
+@supports not ((color: oklch(from red l c h)) and (width: round(up, 1.5px, 1px))) {
   :root,
   [data-theme="light"],
   [data-bc-accent] {
@@ -287,11 +290,11 @@
 [data-bc-coat] {
   --w-accent: var(--bc-widget-accent, var(--bc-text-1));
   --w-fill: oklch(from var(--w-accent)
-    calc(clamp(0, (l - var(--bc-k-split)) * 1000, 1) * max(l, var(--bc-k-fill-light-min))
-       + (1 - clamp(0, (l - var(--bc-k-split)) * 1000, 1)) * min(l, var(--bc-k-fill-dark-max)))
+    calc(round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1) * max(l, var(--bc-k-fill-light-min))
+       + (1 - round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1)) * min(l, var(--bc-k-fill-dark-max)))
     calc(c * clamp(0, (c - 0.022) * 1000, 1)) h);
   --w-ink: oklch(from var(--w-fill)
-    calc(1 - clamp(0, (l - var(--bc-k-split)) * 1000, 1) * (1 - var(--bc-k-ink-dark-l))) 0 0);
+    calc(1 - round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1) * (1 - var(--bc-k-ink-dark-l))) 0 0);
 
   --w-bg: var(--bc-bg);
   --w-surface: var(--bc-surface-2);

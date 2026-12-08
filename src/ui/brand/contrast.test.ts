@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { DANGER_REFERENCE } from "./accent";
-import { ACCENT_FORMULA, contrastRatio, deriveAccent, mixHex, oklchToHex } from "./contrast";
+import { ACCENT_FORMULA, contrastRatio, deriveAccent, deriveCoat, mixHex, oklchToHex } from "./contrast";
 import type { AccentConstants, AccentTheme } from "./contrast";
 
 // The guarantees of DESIGN.md §4 and §11, checked against the real tokens.css:
@@ -38,6 +38,7 @@ const themes = {
   dark: rule('[data-theme="dark"] {'),
 };
 const derivatives = rule(":root,\n[data-theme],\n[data-bc-accent] {");
+const widget = rule(".bc-widget,\n[data-bc-coat] {");
 
 /** Percentage of the state colour in its `-soft` mix, read from section 4. */
 function softShare(state: string): number {
@@ -61,11 +62,24 @@ const ACCENTS = [
   "#777777",
   "#000000",
   "#ffffff",
+  // Regressions: L in (0.600, 0.601) fell into the dead band while the split was a ramp.
+  "#609043",
+  "#977872",
+  "#678692",
+  "#ba673f",
+  "#898065",
+  "#937b69",
 ];
 // A programmatic sweep: every 15° of hue, OKLCH lightness 0.15–0.95 and three chromas.
 const GRID: string[] = [];
 for (let h = 0; h < 360; h += 15)
   for (let l = 0.15; l <= 0.951; l += 0.05) for (const c of [0.04, 0.12, 0.25]) GRID.push(oklchToHex({ l, c, h }));
+// Dense around the split (L 0.600), and around the grey chroma gate (C 0.022).
+for (let h = 0; h < 360; h += 30) {
+  for (let l = 0.5995; l <= 0.60151; l += 0.0001) for (const c of [0, 0.03, 0.12]) GRID.push(oklchToHex({ l, c, h }));
+  for (let c = 0.02; c <= 0.0241; c += 0.0002) for (const l of [0.53, 0.6, 0.62]) GRID.push(oklchToHex({ l, c, h }));
+}
+const SWEEP = [...new Set([...ACCENTS.map((a) => a.toLowerCase()), ...GRID])];
 
 const MIN = 4.5;
 
@@ -93,15 +107,35 @@ describe.each(Object.entries(themes))("tokens.css, %s theme", (_name, roles) => 
     expect(contrastRatio(fg, mixHex(fg, theme.bg, softShare(state)))).toBeGreaterThanOrEqual(MIN);
   });
 
-  it.each([...ACCENTS, ...GRID])("accent %s: ink on fill and hover, and accent text on the sheet", (accent) => {
-    const d = deriveAccent(accent.toLowerCase(), theme, constants);
+  it.each(SWEEP)("accent %s: ink on fill and hover, and accent text on the sheet", (accent) => {
+    const d = deriveAccent(accent, theme, constants);
     expect(contrastRatio(d.ink, d.fill), `ink ${d.ink} on fill ${d.fill}`).toBeGreaterThanOrEqual(MIN);
     expect(contrastRatio(d.ink, d.hover), `ink ${d.ink} on hover ${d.hover}`).toBeGreaterThanOrEqual(MIN);
     expect(contrastRatio(d.text, theme.bg), `text ${d.text} on bg ${theme.bg}`).toBeGreaterThanOrEqual(MIN);
   });
 });
 
+// The widget coat has no lightness floor, so its fill and ink do not depend on
+// the theme; it is checked once per theme as the decision asks, same sweep.
+describe.each(["light", "dark"])("widget coat, %s theme", () => {
+  it.each(SWEEP)("coat %s: --w-ink on --w-fill", (coat) => {
+    const d = deriveCoat(coat, constants);
+    expect(contrastRatio(d.ink, d.fill), `ink ${d.ink} on fill ${d.fill}`).toBeGreaterThanOrEqual(MIN);
+  });
+});
+
 describe("tokens.css and contrast.ts stay in step", () => {
+  it("splits lightness with a real step, not a ramp", () => {
+    for (const [name, value] of [
+      ["--bc-accent-fill", derivatives["--bc-accent-fill"]],
+      ["--bc-accent-ink", derivatives["--bc-accent-ink"]],
+      ["--w-fill", widget["--w-fill"]],
+      ["--w-ink", widget["--w-ink"]],
+    ]) {
+      expect(value, `${name}`).toContain("round(up");
+    }
+  });
+
   it("keeps the literals deriveAccent mirrors", () => {
     expect(derivatives["--bc-accent-fill"]).toContain(`(c - ${ACCENT_FORMULA.greyChroma}) * 1000`);
     expect(derivatives["--bc-accent-text"]).toContain(`${ACCENT_FORMULA.textChromaMax}) h`);
@@ -114,7 +148,11 @@ describe("tokens.css and contrast.ts stay in step", () => {
   });
 
   it("precomputes the no-relative-colour fallback from the default accent", () => {
-    const fallback = css.slice(css.indexOf("@supports not (color: oklch(from red l c h))"));
+    const fallbackStart = css.indexOf(
+      "@supports not ((color: oklch(from red l c h)) and (width: round(up, 1.5px, 1px)))",
+    );
+    expect(fallbackStart, "the fallback block").toBeGreaterThan(-1);
+    const fallback = css.slice(fallbackStart);
     const defaultAccent = rule(":root {\n  /* Panel accent")["--bc-accent"]!;
     for (const [name, roles, selector] of [
       ["light", themes.light, ':root,\n  [data-theme="light"],'],

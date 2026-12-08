@@ -109,10 +109,12 @@ export type DerivedAccent = { fill: string; ink: string; hover: string; text: st
 
 // CSS `clamp(min, v, max)`: min wins when it exceeds max.
 const clamp = (min: number, v: number, max: number) => Math.max(min, Math.min(v, max));
-// `clamp(0, x * 1000, 1)`: the near-step function tokens.css uses as an if.
-const step = (x: number) => clamp(0, x * 1000, 1);
-// `c * clamp(0, (c - 0.022) * 1000, 1)`: greys are forced to chroma 0.
-const gateChroma = (c: number) => c * step(c - 0.022);
+// `round(up, clamp(0, x * 1000, 1), 1)`: the true 0/1 step tokens.css uses as
+// an if for the lightness split (round up = ceil for these non-negative values).
+const step = (x: number) => Math.ceil(clamp(0, x * 1000, 1));
+// `c * clamp(0, (c - 0.022) * 1000, 1)`: greys are forced to chroma 0. Still a
+// ramp in tokens.css: it only scales chroma, and the sweep shows that is harmless.
+const gateChroma = (c: number) => c * clamp(0, (c - 0.022) * 1000, 1);
 // Literals copied from tokens.css section 4; the contrast test checks they are still there.
 export const ACCENT_FORMULA = { greyChroma: 0.022, textChromaMax: 0.14, hoverFill: 0.84, tintFill: 0.12 } as const;
 
@@ -123,13 +125,8 @@ export const ACCENT_FORMULA = { greyChroma: 0.022, textChromaMax: 0.14, hoverFil
  */
 export function deriveAccent(hex: string, theme: AccentTheme, k: AccentConstants): DerivedAccent {
   const { l, c, h } = hexToOklch(hex);
-  const s = step(l - k.split);
-  const fill: OkLch = {
-    l: Math.max(theme.floor, s * Math.max(l, k.fillLightMin) + (1 - s) * Math.min(l, k.fillDarkMax)),
-    c: gateChroma(c),
-    h,
-  };
-  const ink: OkLch = { l: 1 - step(fill.l - k.split) * (1 - k.inkDarkL), c: 0, h: 0 };
+  const fill = fillFor({ l, c, h }, theme.floor, k);
+  const ink = inkFor(fill, k);
   const anti: OkLch = { l: 1 - ink.l, c: 0, h: 0 };
   const hover = mixOklab(oklchToOklab(fill), oklchToOklab(anti), ACCENT_FORMULA.hoverFill);
   const text: OkLch = {
@@ -145,6 +142,26 @@ export function deriveAccent(hex: string, theme: AccentTheme, k: AccentConstants
     text: oklchToHex(text),
     tint: rgbToHex(oklabToRgb(tint)),
   };
+}
+
+// Shared by the panel accent and the widget coat; the widget has no floor.
+function fillFor({ l, c, h }: OkLch, floor: number, k: AccentConstants): OkLch {
+  const s = step(l - k.split);
+  return { l: Math.max(floor, s * Math.max(l, k.fillLightMin) + (1 - s) * Math.min(l, k.fillDarkMax)), c: gateChroma(c), h };
+}
+
+function inkFor(fill: OkLch, k: AccentConstants): OkLch {
+  return { l: 1 - step(fill.l - k.split) * (1 - k.inkDarkL), c: 0, h: 0 };
+}
+
+/**
+ * Mirrors tokens.css section 5: `--w-fill` and `--w-ink` for a bot's coat.
+ * Same formulas as the panel accent without the lightness floor, so it does
+ * not depend on the theme.
+ */
+export function deriveCoat(hex: string, k: AccentConstants): { fill: string; ink: string } {
+  const fill = fillFor(hexToOklch(hex), 0, k);
+  return { fill: oklchToHex(fill), ink: oklchToHex(inkFor(fill, k)) };
 }
 
 /** `color-mix(in oklab, fg p, bg)` for two `#rrggbb` colours, clipped to sRGB. */
