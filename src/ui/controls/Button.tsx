@@ -1,0 +1,112 @@
+import Link from "next/link";
+import { useId } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+
+import { cx } from "../cx";
+import { Spinner } from "../feedback/Spinner";
+import { Icon } from "../icons/Icon";
+import type { IconName } from "../icons/Icon";
+import styles from "./button.module.css";
+
+type Common = {
+  /** primary: one per screen. ink: a link-styled action in text colour. */
+  variant?: "primary" | "secondary" | "danger" | "ink";
+  size?: "md" | "sm";
+  icon?: IconName;
+  iconEnd?: IconName;
+  children: ReactNode;
+  className?: string;
+};
+
+type ButtonAsLink = Common & { href: string };
+
+type ButtonAsButton = Common &
+  Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "className"> & {
+    href?: undefined;
+    ref?: Ref<HTMLButtonElement>;
+    /** Shows the spinner and `loadingLabel` in place of the label, without changing the width. */
+    loading?: boolean;
+    loadingLabel?: ReactNode;
+    /**
+     * Why it is disabled. The button stays focusable (`aria-disabled`) so the
+     * reason, linked with `aria-describedby`, is announced.
+     */
+    disabledReason?: ReactNode;
+  };
+
+export type ButtonProps = ButtonAsLink | ButtonAsButton;
+
+export function Button(props: ButtonProps) {
+  const reasonId = useId();
+  const { variant = "secondary", size = "md", icon, iconEnd, children, className } = props;
+  const classes = cx(styles.button, styles[variant], size === "sm" && styles.sm, className);
+  const face = (
+    <>
+      {icon && <Icon name={icon} size="sm" />}
+      {children}
+      {iconEnd && <Icon name={iconEnd} size="sm" />}
+    </>
+  );
+
+  if (props.href !== undefined) {
+    return (
+      <Link href={props.href} className={classes}>
+        {face}
+      </Link>
+    );
+  }
+
+  const {
+    variant: _variant,
+    size: _size,
+    icon: _icon,
+    iconEnd: _iconEnd,
+    children: _children,
+    className: _className,
+    href: _href,
+    loading = false,
+    loadingLabel,
+    disabled = false,
+    disabledReason,
+    type = "button",
+    onClick,
+    ...rest
+  } = props;
+  const explained = disabled && disabledReason !== undefined;
+  const blocked = explained || loading;
+  const describedBy = cx(rest["aria-describedby"], explained && reasonId) || undefined;
+
+  return (
+    <>
+      <button
+        {...rest}
+        type={blocked ? "button" : type}
+        className={classes}
+        disabled={disabled && !explained}
+        aria-disabled={blocked || undefined}
+        aria-busy={loading || undefined}
+        aria-describedby={describedBy}
+        onClick={blocked ? undefined : onClick}
+      >
+        {loading || loadingLabel !== undefined ? (
+          <span className={styles.stack}>
+            <span className={styles.face} data-hidden={loading || undefined}>
+              {face}
+            </span>
+            <span className={styles.face} data-hidden={!loading || undefined}>
+              <Spinner />
+              {loadingLabel ?? children}
+            </span>
+          </span>
+        ) : (
+          face
+        )}
+      </button>
+      {explained && (
+        <span id={reasonId} className={styles.reason}>
+          {disabledReason}
+        </span>
+      )}
+    </>
+  );
+}

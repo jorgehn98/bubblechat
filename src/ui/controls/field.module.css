@@ -1,0 +1,24 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1-5);
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-1-5);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.invalid .message {
+  color: var(--bc-danger);
+}

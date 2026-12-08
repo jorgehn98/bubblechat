@@ -1,0 +1,15 @@
+.icon {
+  width: var(--bc-icon);
+  height: var(--bc-icon);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sm {
+  width: var(--bc-icon-sm);
+  height: var(--bc-icon-sm);
+}

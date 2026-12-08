@@ -1,0 +1,34 @@
+.iconButton {
+  width: var(--bc-icon-btn);
+  height: var(--bc-icon-btn);
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--bc-radius-sm);
+  background: transparent;
+  color: var(--bc-text-2);
+  cursor: pointer;
+  transition:
+    background-color var(--bc-dur-micro) var(--bc-ease),
+    color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.iconButton:hover {
+  background: var(--bc-hover);
+  color: var(--bc-text-1);
+}
+
+.iconButton:disabled {
+  color: var(--bc-text-3);
+  background: transparent;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .iconButton {
+    width: var(--bc-touch);
+    height: var(--bc-touch);
+  }
+}

@@ -1,0 +1,48 @@
+/* Tabs in ink: the accent never marks a tab (DESIGN.md §15). */
+.list {
+  display: flex;
+  gap: var(--bc-space-5);
+  overflow-x: auto;
+  border-bottom: var(--bc-border-width) solid var(--bc-border);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  height: var(--bc-row-h);
+  padding: 0;
+  margin-bottom: calc(-1 * var(--bc-border-width));
+  border: 0;
+  border-bottom: var(--bc-focus-width) solid transparent;
+  background: none;
+  color: var(--bc-text-2);
+  font-size: var(--bc-text-md);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--bc-dur-micro) var(--bc-ease),
+    border-color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.tab:hover {
+  color: var(--bc-text-1);
+  border-bottom-color: var(--bc-border-strong);
+}
+
+.current,
+.current:hover {
+  color: var(--bc-text-1);
+  font-weight: var(--bc-weight-strong);
+  border-bottom-color: var(--bc-text-1);
+}
+
+.panel {
+  padding-top: var(--bc-space-4);
+}
+
+@media (max-width: 640px) {
+  .tab {
+    height: var(--bc-touch);
+  }
+}

@@ -1,0 +1,19 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-6) var(--bc-gutter);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.empty p {
+  max-width: 52ch;
+  color: var(--bc-text-2);
+}
+
+@media (max-width: 640px) {
+  .empty {
+    padding-inline: var(--bc-gutter-phone);
+  }
+}

@@ -1,0 +1,116 @@
+.scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--bc-text-md);
+}
+
+.caption {
+  padding: 0 var(--bc-gutter) var(--bc-space-3);
+  text-align: left;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-3);
+}
+
+.table th {
+  padding: 0 var(--bc-space-3) var(--bc-space-2);
+  text-align: left;
+  font-size: var(--bc-text-xs);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-3);
+  white-space: nowrap;
+}
+
+.table td {
+  height: var(--bc-row-h-2);
+  padding: var(--bc-space-2-5) var(--bc-space-3);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+  vertical-align: middle;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: var(--bc-gutter);
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: var(--bc-gutter);
+}
+
+/* Rows carry the sheet colour so the pinned first column can inherit it. */
+.table tr {
+  background: var(--bc-bg);
+  transition: background-color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.table tbody tr:hover {
+  background: var(--bc-surface-2);
+}
+
+.table tbody tr[aria-current="true"] {
+  background: var(--bc-accent-tint);
+}
+
+.table th:first-child,
+.table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: inherit;
+}
+
+.end {
+  text-align: right;
+}
+
+.table th.end {
+  text-align: right;
+}
+
+.numeric {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--bc-text-2);
+}
+
+.table td.emphasis {
+  color: var(--bc-text-1);
+  font-weight: var(--bc-weight-medium);
+}
+
+.missing {
+  color: var(--bc-text-3);
+}
+
+.table tfoot td {
+  height: var(--bc-row-h-total);
+  border-top: var(--bc-border-width) solid var(--bc-text-1);
+  font-weight: var(--bc-weight-bold);
+  color: var(--bc-text-1);
+}
+
+.table td.emptyCell {
+  height: auto;
+  padding: 0;
+  border-top: 0;
+}
+
+@media (max-width: 640px) {
+  .table th:first-child,
+  .table td:first-child {
+    padding-left: var(--bc-gutter-phone);
+  }
+
+  .table th:last-child,
+  .table td:last-child {
+    padding-right: var(--bc-gutter-phone);
+  }
+}

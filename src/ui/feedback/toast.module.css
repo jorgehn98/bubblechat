@@ -1,0 +1,66 @@
+.region {
+  position: fixed;
+  right: var(--bc-gutter);
+  bottom: var(--bc-gutter);
+  z-index: var(--bc-z-toast);
+  width: min(var(--bc-toast-w), calc(100% - 2 * var(--bc-gutter)));
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+  pointer-events: none;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+}
+
+/* It floats over content: a strong border, no shadow (one or the other). */
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-3) var(--bc-space-2) var(--bc-space-3) var(--bc-space-4);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  border-radius: var(--bc-radius-md);
+  background: var(--bc-bg);
+  color: var(--bc-text-1);
+  font-size: var(--bc-text-sm);
+  pointer-events: auto;
+}
+
+.icon {
+  margin-top: var(--bc-space-1-5);
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+  padding-top: var(--bc-space-1);
+}
+
+.info .icon {
+  color: var(--bc-text-2);
+}
+
+.success .icon {
+  color: var(--bc-success);
+}
+
+.warn .icon {
+  color: var(--bc-warning);
+}
+
+.danger .icon {
+  color: var(--bc-danger);
+}
+
+/* Phones: above the tab bar, full width within the gutter. */
+@media (max-width: 640px) {
+  .region {
+    right: var(--bc-gutter-phone);
+    bottom: calc(var(--bc-tabbar-h) + var(--bc-gutter-phone));
+    width: calc(100% - 2 * var(--bc-gutter-phone));
+  }
+}

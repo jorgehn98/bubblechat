@@ -1,0 +1,45 @@
+.dialog {
+  width: min(var(--bc-dialog-w), calc(100% - 2 * var(--bc-gutter-phone)));
+  padding: var(--bc-space-5);
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-lg);
+  background: var(--bc-bg);
+  color: var(--bc-text-1);
+}
+
+.dialog::backdrop {
+  background: var(--bc-scrim);
+}
+
+.title {
+  font-family: var(--bc-font-display);
+  font-weight: var(--bc-weight-bold);
+  font-size: var(--bc-text-lg);
+  line-height: var(--bc-leading-snug);
+  letter-spacing: var(--bc-tracking-display);
+}
+
+.description {
+  margin-top: var(--bc-space-2);
+  color: var(--bc-text-2);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+  margin-top: var(--bc-space-5);
+}
+
+@media (max-width: 640px) {
+  .actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .actions > form {
+    display: flex;
+    flex-direction: column;
+  }
+}

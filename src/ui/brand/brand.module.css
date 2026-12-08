@@ -1,0 +1,31 @@
+.mark {
+  display: block;
+  flex: none;
+}
+
+.lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-2-5);
+  color: var(--bc-logo-ink);
+  font-size: var(--bc-text-base);
+  text-decoration: none;
+}
+
+.logo {
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
+
+.wordmark {
+  font-family: var(--bc-font-mono);
+  font-weight: var(--bc-weight-medium);
+  letter-spacing: var(--bc-tracking-logo);
+  color: var(--bc-logo-ink);
+  white-space: nowrap;
+}
+
+.accent {
+  color: var(--bc-logo-accent);
+}

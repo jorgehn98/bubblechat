@@ -1,0 +1,345 @@
+/* Desktop: graphite frame with an inner sheet. */
+.app {
+  display: grid;
+  grid-template-columns: var(--bc-sidebar-w) minmax(0, 1fr);
+  align-items: start;
+  min-height: 100vh;
+  padding: var(--bc-space-3) var(--bc-space-3) var(--bc-space-3) 0;
+  background: var(--bc-frame);
+  color: var(--bc-text-1);
+}
+
+.skip {
+  position: absolute;
+  top: var(--bc-space-2);
+  left: var(--bc-space-2);
+  z-index: var(--bc-z-dialog);
+  padding: var(--bc-space-2) var(--bc-space-3);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-bg);
+  color: var(--bc-text-1);
+  font-weight: var(--bc-weight-strong);
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+.side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-5);
+  padding: var(--bc-space-4);
+}
+
+.lockup {
+  height: var(--bc-control-h-sm);
+  padding: 0 var(--bc-space-2);
+}
+
+.scope {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--bc-space-2-5);
+  align-items: center;
+  padding: var(--bc-space-3);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  border-radius: var(--bc-radius-md);
+}
+
+.scope > :first-child {
+  grid-row: span 2;
+}
+
+.scope b {
+  font-weight: var(--bc-weight-bold);
+  font-size: var(--bc-text-md);
+  line-height: var(--bc-leading-snug);
+}
+
+.scope span:last-child {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.instanceIcon {
+  width: var(--bc-swatch-lg);
+  height: var(--bc-swatch-lg);
+  display: grid;
+  place-items: center;
+  color: var(--bc-text-2);
+}
+
+.navLabel {
+  margin-bottom: var(--bc-space-1);
+  padding: 0 var(--bc-space-2);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-0-5);
+}
+
+.navLink {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2-5);
+  height: var(--bc-row-h);
+  padding: 0 var(--bc-space-2);
+  border-radius: var(--bc-radius-sm);
+  color: var(--bc-text-2);
+  text-decoration: none;
+  transition: background-color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.navLink svg {
+  color: var(--bc-text-3);
+}
+
+.navLink:hover {
+  background: var(--bc-hover);
+}
+
+/* Current: a pill of the sheet with a 1px ring; never a dark bar or a colour pill. */
+.navLink[aria-current="page"] {
+  background: var(--bc-bg);
+  color: var(--bc-text-1);
+  font-weight: var(--bc-weight-strong);
+  box-shadow: 0 0 0 var(--bc-border-width) var(--bc-border);
+}
+
+.navLink[aria-current="page"] svg {
+  color: var(--bc-text-1);
+}
+
+.navText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.navCount {
+  margin-left: auto;
+}
+
+/* The person sits right under the navigation: no gap down to a footer. */
+.viewer {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2-5);
+  padding: var(--bc-space-3) var(--bc-space-2) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border-strong);
+}
+
+.viewer > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-gutter);
+  min-width: 0;
+  padding: var(--bc-space-6);
+  border-radius: var(--bc-radius-lg);
+  background: var(--bc-bg);
+}
+
+.sheet:focus {
+  outline: none;
+}
+
+.topbar,
+.tabbar,
+.menuPanel {
+  display: none;
+}
+
+/* Tablet band (DESIGN.md §13, Propuesto): the sidebar folds to icons. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .app {
+    grid-template-columns: var(--bc-sidebar-w-rail) minmax(0, 1fr);
+  }
+
+  .side {
+    align-items: center;
+    padding: var(--bc-space-4) var(--bc-space-2);
+  }
+
+  .lockup {
+    padding: 0;
+  }
+
+  .scope {
+    display: flex;
+    padding: var(--bc-space-2);
+  }
+
+  /* Visually hidden, still read (same technique as .bc-sr-only in base.css). */
+  .navLabel,
+  .scopeText,
+  .navText,
+  .side [data-bc-collapsible] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .navLink {
+    justify-content: center;
+    width: var(--bc-touch);
+    height: var(--bc-touch);
+    padding: 0;
+  }
+
+  .navCount {
+    position: absolute;
+    top: 0;
+    right: calc(-1 * var(--bc-space-1));
+    margin: 0;
+    padding: 0 var(--bc-space-1);
+    line-height: var(--bc-count-h-sm);
+  }
+
+  .viewer {
+    flex-direction: column;
+    padding: var(--bc-space-3) 0 0;
+  }
+
+  .viewer > :last-child:not(:first-child) {
+    margin-left: 0;
+  }
+}
+
+/* Phone: top bar, sheet edge to edge, bottom tab bar. */
+@media (max-width: 640px) {
+  .app {
+    display: block;
+    min-height: 100vh;
+    padding: 0 0 var(--bc-tabbar-h);
+    background: var(--bc-bg);
+  }
+
+  .side {
+    display: none;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: var(--bc-z-sticky);
+    display: flex;
+    align-items: center;
+    gap: var(--bc-space-3);
+    height: var(--bc-topbar-h);
+    padding: 0 var(--bc-space-1) 0 var(--bc-gutter-phone);
+    border-bottom: var(--bc-border-width) solid var(--bc-border);
+    background: var(--bc-bg);
+  }
+
+  .scopeMobile {
+    display: flex;
+    align-items: center;
+    gap: var(--bc-space-2);
+    min-width: 0;
+    font-size: var(--bc-text-sm);
+    color: var(--bc-text-2);
+  }
+
+  .scopeMobile b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--bc-text-1);
+    font-weight: var(--bc-weight-bold);
+  }
+
+  .menuButton {
+    margin-left: auto;
+  }
+
+  .menuPanel {
+    position: fixed;
+    inset: var(--bc-topbar-h) 0 var(--bc-tabbar-h);
+    z-index: var(--bc-z-menu);
+    display: flex;
+    flex-direction: column;
+    gap: var(--bc-space-5);
+    padding: var(--bc-space-4) var(--bc-gutter-phone);
+    overflow-y: auto;
+    background: var(--bc-bg);
+  }
+
+  .menuPanel[hidden] {
+    display: none;
+  }
+
+  .menuPanel .navLink {
+    height: var(--bc-touch);
+  }
+
+  .menuPanel .viewer {
+    padding-inline: 0;
+  }
+
+  .sheet {
+    gap: var(--bc-space-5);
+    padding: var(--bc-space-5) var(--bc-gutter-phone);
+    border-radius: 0;
+  }
+
+  .tabbar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: var(--bc-z-sticky);
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    height: var(--bc-tabbar-h);
+    border-top: var(--bc-border-width) solid var(--bc-border);
+    background: var(--bc-bg);
+  }
+
+  .tab {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--bc-space-0-5);
+    min-width: 0;
+    min-height: var(--bc-touch);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--bc-text-3);
+    font-size: var(--bc-text-xs);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .tab[aria-current="page"] {
+    color: var(--bc-text-1);
+    font-weight: var(--bc-weight-strong);
+  }
+
+  .tabCount {
+    position: absolute;
+    top: var(--bc-space-1-5);
+    left: calc(50% + var(--bc-space-1-5));
+    padding: 0 var(--bc-space-1);
+    line-height: var(--bc-count-h-sm);
+  }
+}

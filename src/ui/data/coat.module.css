@@ -1,0 +1,27 @@
+.coat {
+  display: inline-block;
+  flex: none;
+  width: var(--bc-swatch);
+  height: var(--bc-swatch);
+  border-radius: var(--bc-radius-bubble);
+  background: var(--bc-coat);
+  box-shadow: 0 0 0 var(--bc-border-width) var(--bc-swatch-ring);
+}
+
+.lg {
+  width: var(--bc-swatch-lg);
+  height: var(--bc-swatch-lg);
+}
+
+.neutral {
+  background: var(--bc-surface-2);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1-5);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}

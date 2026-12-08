@@ -1,0 +1,122 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bc-space-2);
+  height: var(--bc-control-h);
+  padding: 0 var(--bc-space-4);
+  border-radius: var(--bc-radius-sm);
+  border: var(--bc-border-width) solid transparent;
+  font-size: var(--bc-text-md);
+  font-weight: var(--bc-weight-strong);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--bc-dur-micro) var(--bc-ease),
+    border-color var(--bc-dur-micro) var(--bc-ease),
+    color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.sm {
+  height: var(--bc-control-h-sm);
+  padding: 0 var(--bc-space-3);
+  font-size: var(--bc-text-sm);
+}
+
+/* Hover and focus raise contrast; focus on the accent fill goes in ink. */
+.primary {
+  background: var(--bc-accent-fill);
+  color: var(--bc-accent-ink);
+}
+
+.primary:hover {
+  background: var(--bc-accent-hover);
+}
+
+.primary:focus-visible {
+  outline-color: var(--bc-text-1);
+}
+
+.secondary {
+  background: var(--bc-bg);
+  color: var(--bc-text-1);
+  border-color: var(--bc-border-strong);
+}
+
+.secondary:hover {
+  background: var(--bc-hover);
+  border-color: var(--bc-text-3);
+}
+
+.danger {
+  background: var(--bc-bg);
+  color: var(--bc-danger);
+  border-color: var(--bc-danger);
+}
+
+.danger:hover {
+  background: var(--bc-danger-soft);
+}
+
+.ink {
+  height: auto;
+  padding: 0;
+  gap: var(--bc-space-1);
+  background: none;
+  border: 0;
+  color: var(--bc-text-1);
+  font-size: var(--bc-text-sm);
+}
+
+.ink:hover {
+  color: var(--bc-accent-text);
+  text-decoration: underline;
+}
+
+.button:disabled,
+.button[aria-disabled="true"]:not([aria-busy="true"]) {
+  background: var(--bc-surface-2);
+  color: var(--bc-text-3);
+  border-color: var(--bc-border);
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
+.ink:disabled,
+.ink[aria-disabled="true"]:not([aria-busy="true"]) {
+  background: none;
+}
+
+.button[aria-busy="true"] {
+  cursor: progress;
+  pointer-events: none;
+}
+
+/* Both labels share one cell, so the width is the larger one and never jumps. */
+.stack {
+  display: inline-grid;
+}
+
+.face {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bc-space-2);
+}
+
+.face[data-hidden] {
+  visibility: hidden;
+}
+
+.reason {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+@media (max-width: 640px) {
+  .button {
+    min-height: var(--bc-touch);
+  }
+}

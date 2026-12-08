@@ -1,0 +1,75 @@
+/* Shared by Input, Textarea and Select. */
+.input {
+  width: 100%;
+  height: var(--bc-control-h);
+  padding: 0 var(--bc-space-3);
+  border-radius: var(--bc-radius-sm);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  background: var(--bc-bg);
+  color: var(--bc-text-1);
+  font-size: var(--bc-text-md);
+  transition: border-color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.input::placeholder {
+  color: var(--bc-text-3);
+  opacity: 1;
+}
+
+.input:hover:not(:disabled) {
+  border-color: var(--bc-text-3);
+}
+
+.input:focus-visible {
+  outline: var(--bc-focus-width) solid var(--bc-focus-color);
+  outline-offset: 0;
+  border-color: var(--bc-focus-color);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--bc-danger);
+}
+
+.input:disabled {
+  background: var(--bc-surface-2);
+  color: var(--bc-text-3);
+  border-color: var(--bc-border);
+  cursor: not-allowed;
+}
+
+.textarea {
+  height: auto;
+  min-height: calc(var(--bc-control-h) * 2.5);
+  padding: var(--bc-space-2) var(--bc-space-3);
+  line-height: var(--bc-leading-body);
+  resize: vertical;
+}
+
+.selectWrap {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.select {
+  appearance: none;
+  padding-right: calc(var(--bc-space-3) * 2 + var(--bc-icon-sm));
+  cursor: pointer;
+}
+
+.chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--bc-space-3);
+  translate: 0 -50%;
+  color: var(--bc-text-2);
+  pointer-events: none;
+}
+
+/* Phones: touch height and 16px text so iOS does not zoom. */
+@media (max-width: 640px) {
+  .input {
+    min-height: var(--bc-touch);
+    font-size: var(--bc-text-base);
+  }
+}
