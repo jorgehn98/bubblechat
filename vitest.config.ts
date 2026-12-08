@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { bubblechatStyles } from "./widget/vite.config";
 
 const src = fileURLToPath(new URL("./src", import.meta.url));
 
@@ -31,6 +32,18 @@ export default defineConfig({
           globalSetup: ["tests/integration/global-setup.ts"],
           // Files of one run share its database: run them one at a time.
           fileParallelism: false,
+        },
+      },
+      {
+        extends: true,
+        plugins: [bubblechatStyles()],
+        oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
+        test: {
+          name: "widget",
+          environment: "happy-dom",
+          include: ["widget/src/**/*.test.{ts,tsx}"],
+          // Tests add the embed <script> tag; never fetch or run it.
+          environmentOptions: { happyDOM: { settings: { handleDisabledFileLoadingAsSuccess: true } } },
         },
       },
     ],
