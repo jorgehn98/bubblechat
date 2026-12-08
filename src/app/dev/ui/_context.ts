@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
 
 import { parseHexColor } from "@/ui/brand/accent";
 import { themeFromCookies } from "@/ui/theme/theme";
@@ -29,6 +30,8 @@ export type GalleryContext = {
  * `?accent=%23RRGGBB` (validated; anything else falls back to the default).
  */
 export async function galleryContext(searchParams: SearchParams, path: string): Promise<GalleryContext> {
+  // Defence in depth: the layout's notFound() does not stop page code from running.
+  if (process.env.NODE_ENV === "production") notFound();
   const [params, store] = await Promise.all([searchParams, cookies()]);
   const param = (name: string) => {
     const value = params[name];
