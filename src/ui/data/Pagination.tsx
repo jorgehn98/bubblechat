@@ -5,10 +5,8 @@ import styles from "./pagination.module.css";
 
 export type PageControl = {
   label: ReactNode;
-  /** A link… */
+  /** The page's URL. Without it, or with `disabled`, it renders disabled. */
   href?: string;
-  /** …or a client callback. With neither, or `disabled`, it renders disabled. */
-  onClick?: () => void;
   disabled?: boolean;
 };
 
@@ -40,23 +38,16 @@ function Control({
   icon?: "chevron-left";
   iconEnd?: "chevron-right";
 }) {
-  const { label, href, onClick, disabled = false } = control;
-  if (disabled || (href === undefined && onClick === undefined)) {
+  const { label, href, disabled = false } = control;
+  if (disabled || href === undefined) {
     return (
       <Button size="sm" icon={icon} iconEnd={iconEnd} disabled>
         {label}
       </Button>
     );
   }
-  if (href !== undefined) {
-    return (
-      <Button size="sm" icon={icon} iconEnd={iconEnd} href={href}>
-        {label}
-      </Button>
-    );
-  }
   return (
-    <Button size="sm" icon={icon} iconEnd={iconEnd} onClick={onClick}>
+    <Button size="sm" icon={icon} iconEnd={iconEnd} href={href}>
       {label}
     </Button>
   );

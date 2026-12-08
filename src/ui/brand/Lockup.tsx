@@ -1,6 +1,7 @@
 import { cx } from "../cx";
 import styles from "./brand.module.css";
 import { Mark } from "./Mark";
+import { parseImageUrl } from "./url";
 
 /** The product name whose "C" carries the accent (DESIGN.md §14 and §16). */
 const PRODUCT_NAME = "BubbleChat";
@@ -8,7 +9,10 @@ const PRODUCT_NAME = "BubbleChat";
 type LockupProps = {
   /** Instance name. Only the exact product name gets the accented "C". */
   name: string;
-  /** White-label logo; replaces the mark. Decorative: the name is next to it. */
+  /**
+   * White-label logo; replaces the mark. Decorative: the name is next to it.
+   * Only a same-origin path or an https URL; anything else shows the default mark.
+   */
   logoUrl?: string;
   markSize?: number;
   className?: string;
@@ -16,12 +20,13 @@ type LockupProps = {
 
 /** Mark + wordmark. A white-label name renders plain, without accent. */
 export function Lockup({ name, logoUrl, markSize = 28, className }: LockupProps) {
+  const logo = parseImageUrl(logoUrl);
   return (
     <span className={cx(styles.lockup, className)}>
-      {logoUrl ? (
+      {logo !== null ? (
         // A plain img: instance logos are arbitrary admin-provided files, not build assets.
         // oxlint-disable-next-line nextjs/no-img-element
-        <img className={styles.logo} src={logoUrl} alt="" width={markSize} height={markSize} />
+        <img className={styles.logo} src={logo} alt="" width={markSize} height={markSize} />
       ) : (
         <Mark size={markSize} />
       )}

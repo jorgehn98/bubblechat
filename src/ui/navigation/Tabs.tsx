@@ -20,7 +20,9 @@ type TabsProps = {
  * For tabs that are routes, use LinkTabs.
  */
 export function Tabs({ label, tabs, defaultTab }: TabsProps) {
-  const [active, setActive] = useState(defaultTab ?? tabs[0]?.id);
+  const [chosen, setActive] = useState(defaultTab);
+  // An unknown or missing id falls back to the first tab, so one tab is always focusable.
+  const active = tabs.some((t) => t.id === chosen) ? chosen : tabs[0]?.id;
   const base = useId();
   const refs = useRef(new Map<string, HTMLButtonElement>());
 
