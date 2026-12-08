@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { chatInputSchema, modelSlugSchema } from "./internal/input";
+import {
+  chatInputSchema,
+  MAX_INSTRUCTIONS_CHARS,
+  MAX_MESSAGE_CHARS,
+  MAX_MESSAGES,
+  MAX_OUTPUT_TOKENS,
+  modelSlugSchema,
+} from "./internal/input";
 
 describe("model ids", () => {
   it.each([
@@ -42,6 +49,17 @@ describe("chat input", () => {
     messages: [{ role: "user", content: "Hola" }],
   };
 
+  it("accepts inputs at the ceilings", () => {
+    const atCeilings = {
+      ...valid,
+      instructions: "x".repeat(MAX_INSTRUCTIONS_CHARS),
+      messages: Array.from({ length: MAX_MESSAGES }, () => ({ role: "user", content: "x".repeat(10) })),
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+    };
+    expect(chatInputSchema.safeParse(atCeilings).success).toBe(true);
+    expect(chatInputSchema.safeParse({ ...valid, messages: [{ role: "user", content: "x".repeat(MAX_MESSAGE_CHARS) }] }).success).toBe(true);
+  });
+
   it("accepts up to 3 fallback models", () => {
     const fallbacks = ["anthropic/claude-3.5-sonnet", "google/gemini-2.5-pro", "x-ai/grok-4"];
     expect(chatInputSchema.safeParse({ ...valid, model: { primary: "openai/gpt-4o", fallbacks } }).success).toBe(true);
@@ -54,6 +72,10 @@ describe("chat input", () => {
     ["no messages", { messages: [] }],
     ["an unknown privacy setting", { privacy: { dataCollection: "maybe" } }],
     ["an unknown field", { temperature: 2 }],
+    ["instructions over the ceiling", { instructions: "x".repeat(MAX_INSTRUCTIONS_CHARS + 1) }],
+    ["a message over the ceiling", { messages: [{ role: "user", content: "x".repeat(MAX_MESSAGE_CHARS + 1) }] }],
+    ["too many messages", { messages: Array.from({ length: MAX_MESSAGES + 1 }, () => ({ role: "user", content: "Hola" })) }],
+    ["an output limit over the ceiling", { maxOutputTokens: MAX_OUTPUT_TOKENS + 1 }],
   ])("rejects %s", (_, change) => {
     expect(chatInputSchema.safeParse({ ...valid, ...change }).success).toBe(false);
   });

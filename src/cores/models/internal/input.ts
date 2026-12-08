@@ -15,6 +15,12 @@ export const modelSlugSchema = z
 // OpenRouter documents at most 3 fallback models; longer lists are rejected with a 400.
 export const MAX_FALLBACKS = 3;
 
+// Hard ceilings as defense in depth; the agent core sets the real, tighter turn limits.
+export const MAX_INSTRUCTIONS_CHARS = 100_000;
+export const MAX_MESSAGES = 500;
+export const MAX_MESSAGE_CHARS = 100_000;
+export const MAX_OUTPUT_TOKENS = 200_000;
+
 export const chatInputSchema = z.strictObject({
   clientId: idSchema,
   botId: idSchema,
@@ -30,9 +36,12 @@ export const chatInputSchema = z.strictObject({
       zdr: z.boolean().optional(),
     })
     .optional(),
-  instructions: z.string(),
-  messages: z.array(z.strictObject({ role: z.enum(["user", "assistant"]), content: z.string() })).min(1),
-  maxOutputTokens: z.int().positive().optional(),
+  instructions: z.string().max(MAX_INSTRUCTIONS_CHARS),
+  messages: z
+    .array(z.strictObject({ role: z.enum(["user", "assistant"]), content: z.string().max(MAX_MESSAGE_CHARS) }))
+    .min(1)
+    .max(MAX_MESSAGES),
+  maxOutputTokens: z.int().positive().max(MAX_OUTPUT_TOKENS).optional(),
   abortSignal: z.instanceof(AbortSignal).optional(),
 });
 

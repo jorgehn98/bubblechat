@@ -9,12 +9,33 @@ import { mdlCalls } from "../schema";
 
 export type CallRow = typeof mdlCalls.$inferInsert;
 
-export const GENERATION_ID = /^gen-[0-9A-Za-z-]+$/;
+// Bounded so it always fits the id pattern of job payloads and events.
+export const GENERATION_ID = /^gen-[0-9A-Za-z-]{1,124}$/;
+
+// Upstream values are untrusted: anything that would not fit its column is dropped
+// (null) instead of failing the write that records the call.
+const INT4_MAX = 2_147_483_647;
+// numeric(18, 12) holds up to 999999.999999999999.
+const MAX_COST = 1_000_000;
+const SHORT_TEXT = /^[^\p{Cc}]{1,200}$/u;
+
+export const boundedCount = (value: unknown): number | null =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= INT4_MAX ? value : null;
+
+// JSON numbers arrive as doubles; their shortest string form is the decimal
+// OpenRouter sent, and Postgres parses it (exponent included) without float math.
+export const boundedCost = (value: unknown): string | null =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 && value < MAX_COST ? String(value) : null;
+
+/** A model or provider name: at most 200 characters and no control characters. */
+export const boundedName = (value: unknown): string | null =>
+  typeof value === "string" && SHORT_TEXT.test(value) ? value : null;
 
 export const settleCallJob = {
   name: "models.settle-call",
-  // The lookup may run before OpenRouter has indexed the generation: retry with
-  // backoff for about two hours (15 s doubling), then the cost stays pending.
+  // The lookup may run before OpenRouter has indexed the generation. pg-boss 12
+  // backs off from 15 s, doubling with jitter: 8 retries span about one to two
+  // hours, then the cost stays pending.
   options: { retryLimit: 8, retryDelay: 15, retryBackoff: true, expireInSeconds: 60 },
 } as const satisfies { name: string; options: JobOptions };
 

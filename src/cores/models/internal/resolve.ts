@@ -6,7 +6,7 @@ import { record, type IdRecord } from "@/platform/events";
 import { parseRecord } from "@/platform/events/codes";
 
 import { mdlCalls } from "../schema";
-import { GENERATION_ID, upsertCalls } from "./calls";
+import { boundedCost, boundedCount, boundedName, GENERATION_ID, upsertCalls } from "./calls";
 import { MissingApiKeyError } from "./errors";
 import { envTransport, type Transport } from "./transport";
 
@@ -21,18 +21,18 @@ const payloadSchema = z.strictObject({
   generationId: z.string().regex(GENERATION_ID),
 });
 
-const count = z.int().nonnegative().nullish();
-
-// GET /generation wraps its fields in `data`; anything else in it is ignored.
+// Only the cost is required; any other field that is missing or malformed is
+// simply not filled. The bounds of the columns are applied afterwards.
+const tolerant = z.unknown().catch(null);
 const generationSchema = z.object({
   data: z.object({
-    model: z.string().min(1).nullish(),
-    provider_name: z.string().min(1).nullish(),
     total_cost: z.number().nonnegative().nullish(),
-    native_tokens_prompt: count,
-    native_tokens_completion: count,
-    tokens_prompt: count,
-    tokens_completion: count,
+    model: tolerant,
+    provider_name: tolerant,
+    native_tokens_prompt: tolerant,
+    native_tokens_completion: tolerant,
+    tokens_prompt: tolerant,
+    tokens_completion: tolerant,
   }),
 });
 
@@ -71,11 +71,17 @@ export async function resolveCallWith(data: IdRecord, { db, transport }: Deps): 
     return;
   }
   const row = rows.find((candidate) => candidate.step === step);
+  if (row?.generationId && row.generationId !== generationId) {
+    console.error(`Model call ${turnId} step ${step} belongs to another generation; ${generationId} not settled`);
+    return;
+  }
   if (row?.costState === "known" && row.modelUsed !== null && row.providerName !== null) return;
   if (!transport.apiKey) throw new MissingApiKeyError();
 
   const response = await fetch(`${transport.baseURL}/generation?id=${encodeURIComponent(generationId)}`, {
     headers: { authorization: `Bearer ${transport.apiKey}` },
+    // The key goes in the header: never let a redirect carry it to another host.
+    redirect: "error",
     signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
   });
   const base = {
@@ -90,14 +96,7 @@ export async function resolveCallWith(data: IdRecord, { db, transport }: Deps): 
     generationId,
     outcome: "started",
   } as const;
-
-  // 404 is what OpenRouter answers until the generation is indexed.
-  if (response.status === 404 || response.status === 408 || response.status === 429 || response.status >= 500) {
-    await response.body?.cancel();
-    throw new GenerationNotReadyError(`http_${response.status}`);
-  }
-  if (!response.ok) {
-    await response.body?.cancel();
+  const markUnavailable = async (errorCode: string) => {
     await upsertCalls(db, [{ ...base, costState: "unavailable" }]);
     await record(
       {
@@ -106,24 +105,40 @@ export async function resolveCallWith(data: IdRecord, { db, transport }: Deps): 
         clientId: first.clientId,
         subjectType: "model_call",
         subjectId: turnId,
-        data: { botId: first.botId, step, errorCode: `http_${response.status}` },
+        data: { botId: first.botId, step, errorCode },
       },
       db,
     );
+  };
+
+  // 404 is what OpenRouter answers until the generation is indexed.
+  if (response.status === 404 || response.status === 408 || response.status === 429 || response.status >= 500) {
+    await response.body?.cancel();
+    throw new GenerationNotReadyError(`http_${response.status}`);
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    await markUnavailable(`http_${response.status}`);
     return;
   }
 
-  const parsed = generationSchema.safeParse(await response.json());
-  const generation = parsed.success ? parsed.data.data : undefined;
-  if (generation?.total_cost == null) throw new GenerationNotReadyError("generation_incomplete");
+  const parsed = generationSchema.safeParse(await response.json().catch(() => undefined));
+  if (!parsed.success) throw new GenerationNotReadyError("generation_invalid");
+  const generation = parsed.data.data;
+  if (generation.total_cost == null) throw new GenerationNotReadyError("generation_incomplete");
+  const costUsd = boundedCost(generation.total_cost);
+  if (costUsd === null) {
+    await markUnavailable("cost_out_of_range");
+    return;
+  }
   await upsertCalls(db, [
     {
       ...base,
-      modelUsed: generation.model ?? null,
-      providerName: generation.provider_name ?? null,
-      inputTokens: generation.native_tokens_prompt ?? generation.tokens_prompt ?? null,
-      outputTokens: generation.native_tokens_completion ?? generation.tokens_completion ?? null,
-      costUsd: String(generation.total_cost),
+      modelUsed: boundedName(generation.model),
+      providerName: boundedName(generation.provider_name),
+      inputTokens: boundedCount(generation.native_tokens_prompt) ?? boundedCount(generation.tokens_prompt),
+      outputTokens: boundedCount(generation.native_tokens_completion) ?? boundedCount(generation.tokens_completion),
+      costUsd,
       costState: "known",
     },
   ]);

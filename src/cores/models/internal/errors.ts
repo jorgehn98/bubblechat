@@ -27,11 +27,12 @@ const SAFE_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** A loggable code for a model or transport error; it also fits the id pattern of events. */
+/** A loggable code for a model or transport error. It always fits the id pattern of events, or is `unknown`. */
 export function modelErrorCode(error: unknown): string {
-  if (APICallError.isInstance(error) && error.statusCode !== undefined) return `http_${error.statusCode}`;
+  let code: string;
+  if (APICallError.isInstance(error) && error.statusCode !== undefined) code = `http_${error.statusCode}`;
   // Errors OpenRouter sends inside an open stream are objects with a numeric code.
-  if (isRecord(error) && typeof error.code === "number" && Number.isInteger(error.code)) return `upstream_${error.code}`;
-  const code = safeErrorCode(error);
+  else if (isRecord(error) && typeof error.code === "number") code = `upstream_${error.code}`;
+  else code = safeErrorCode(error);
   return SAFE_CODE.test(code) ? code : "unknown";
 }

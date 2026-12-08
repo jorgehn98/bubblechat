@@ -28,7 +28,7 @@ interface ChatRequest {
 }
 
 const chatRequests: ChatRequest[] = [];
-const generations = new Map<string, { status: number; body: unknown }>();
+const generations = new Map<string, { status: number; body: unknown; headers?: Record<string, string> }>();
 let generationLookups = 0;
 let answerChat: (res: ServerResponse) => void | Promise<void> = (res) => {
   res.writeHead(500).end();
@@ -44,7 +44,8 @@ const server = createServer(async (req, res) => {
   } else if (req.method === "GET" && path.pathname === "/api/v1/generation") {
     generationLookups += 1;
     const answer = generations.get(path.searchParams.get("id") ?? "") ?? { status: 404, body: { error: { code: 404, message: "Not found" } } };
-    res.writeHead(answer.status, { "content-type": "application/json" }).end(JSON.stringify(answer.body));
+    const payload = typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body);
+    res.writeHead(answer.status, { "content-type": "application/json", ...("headers" in answer ? answer.headers : {}) }).end(payload);
   } else {
     res.writeHead(404).end();
   }
@@ -96,6 +97,19 @@ async function settleJobs(turnId: string) {
     sql`select data, start_after > created_on as delayed from pgboss.job where name = ${settleCallJob.name} and data->>'turnId' = ${turnId}`,
   );
   return [...rows];
+}
+
+/** Captures console.error and console.warn while `run` runs, so a test can check nothing private was logged. */
+async function capturingLogs<T>(run: () => Promise<T>): Promise<{ value: T; logged: string }> {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const value = await run();
+    return { value, logged: JSON.stringify([...error.mock.calls, ...warn.mock.calls]) };
+  } finally {
+    error.mockRestore();
+    warn.mockRestore();
+  }
 }
 
 async function events(clientId: string) {
@@ -240,13 +254,17 @@ describe("streamChat", () => {
         .writeHead(404, { "content-type": "application/json" })
         .end(JSON.stringify({ error: { code: 404, message: "No allowed providers are available for the selected model (prompt: call Ana)" } }));
     };
-    const input = chatInput({ privacy: { zdr: true } });
-    const call = await startChat(input, { db, transport });
-
-    const failure = await readAll(call.textStream).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(ModelCallError);
-    expect(failure).toMatchObject({ code: "http_404", message: "Model call failed: http_404" });
-    expect(await call.done).toEqual({ turnId: call.turnId, outcome: "failed", text: "" });
+    const input = chatInput({ privacy: { zdr: true }, messages: [{ role: "user", content: "Soy Ana, llámame al 600 000 000" }] });
+    const { value: call, logged } = await capturingLogs(async () => {
+      const started = await startChat(input, { db, transport });
+      const failure = await readAll(started.textStream).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(ModelCallError);
+      expect(failure).toMatchObject({ code: "http_404", message: "Model call failed: http_404" });
+      expect(await started.done).toEqual({ turnId: started.turnId, outcome: "failed", text: "" });
+      return started;
+    });
+    expect(logged).toContain(`Model call ${call.turnId} stream error: http_404`);
+    expect(logged).not.toMatch(/Ana|600 000|helpful assistant|allowed providers/);
 
     expect(await callRows(call.turnId)).toMatchObject([
       { outcome: "failed", errorCode: "http_404", costState: "unavailable", generationId: null, costUsd: null },
@@ -256,21 +274,65 @@ describe("streamChat", () => {
     ]);
   });
 
-  it("fails on an error sent inside the stream and still queues the lookup of that generation's cost", async () => {
+  it("delivers every delta received before an error sent inside the stream, then fails and queues the cost lookup", async () => {
     answerChat = (res) => {
       res.writeHead(200, { "content-type": "text/event-stream" });
       writeEvent(res, { id: "gen-midfail-1", model: "openai/gpt-x", choices: [{ index: 0, delta: { content: "Ho" } }] });
-      writeEvent(res, { id: "gen-midfail-1", model: "openai/gpt-x", error: { code: 502, message: "Provider returned error" }, choices: [] });
+      writeEvent(res, { id: "gen-midfail-1", model: "openai/gpt-x", choices: [{ index: 0, delta: { content: "la" } }] });
+      writeEvent(res, { id: "gen-midfail-1", model: "openai/gpt-x", error: { code: 502, message: "Provider returned error: Ana" }, choices: [] });
       res.end("data: [DONE]\n\n");
     };
-    const call = await startChat(chatInput(), { db, transport });
+    const { value: call, logged } = await capturingLogs(async () => {
+      const started = await startChat(chatInput(), { db, transport });
+      // Nothing is read until the call has ended: the deltas must still all arrive before the error.
+      expect(await started.done).toMatchObject({ outcome: "failed", text: "Hola" });
+      return started;
+    });
+    expect(logged).not.toContain("Ana");
 
     const reader = call.textStream.getReader();
     expect(await reader.read()).toEqual({ done: false, value: "Ho" });
-    await expect(reader.read()).rejects.toMatchObject({ code: "upstream_502" });
-    expect(await call.done).toMatchObject({ outcome: "failed", text: "Ho" });
+    expect(await reader.read()).toEqual({ done: false, value: "la" });
+    const failure = await reader.read().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ModelCallError);
+    expect(failure).toMatchObject({ code: "upstream_502" });
     expect(await callRows(call.turnId)).toMatchObject([{ outcome: "failed", errorCode: "upstream_502", generationId: "gen-midfail-1", costState: "pending" }]);
     expect(await settleJobs(call.turnId)).toHaveLength(1);
+  });
+
+  it("fails on a chunk that is not valid OpenRouter output without logging its content", async () => {
+    answerChat = (res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      writeEvent(res, { id: "gen-badchunk-1", model: "openai/gpt-x", choices: [{ index: 0, delta: { content: "Hi" } }] });
+      writeEvent(res, { id: 7, choices: "call Ana back" });
+      res.end("data: [DONE]\n\n");
+    };
+    const { value: result, logged } = await capturingLogs(async () => {
+      const call = await startChat(chatInput(), { db, transport });
+      await readAll(call.textStream).catch(() => {});
+      return call.done;
+    });
+    expect(result).toMatchObject({ outcome: "failed", text: "Hi" });
+    expect(logged).not.toContain("Ana");
+    expect(await callRows(result.turnId)).toMatchObject([{ outcome: "failed", errorCode: expect.stringMatching(/^[A-Za-z0-9_.-]+$/) }]);
+  });
+
+  it("drops upstream values that do not fit their columns instead of failing the record", async () => {
+    answerChat = answerWith({
+      id: `gen-${"a".repeat(200)}`,
+      model: "openai/gpt-x\u0007",
+      provider: "P".repeat(201),
+      text: ["Hola"],
+      usage: { cost: 5_000_000, prompt_tokens: 3_000_000_000 },
+    });
+    const input = chatInput();
+    const call = await startChat(input, { db, transport });
+    expect(await call.done).toMatchObject({ outcome: "completed", text: "Hola" });
+
+    expect(await callRows(call.turnId)).toMatchObject([
+      { generationId: null, modelUsed: null, providerName: null, inputTokens: null, outputTokens: 25, costUsd: null, costState: "unavailable", outcome: "completed" },
+    ]);
+    expect((await events(input.clientId)).map((event) => event.code)).toEqual(["models.cost_unavailable"]);
   });
 
   it("aborts the upstream request when the consumer cancels mid-stream and records the call as aborted", async () => {
@@ -315,6 +377,16 @@ describe("streamChat", () => {
     await closed;
     expect(await call.done).toMatchObject({ outcome: "aborted", text: "Hola" });
     expect(await callRows(call.turnId)).toMatchObject([{ outcome: "aborted", generationId: "gen-signal-1" }]);
+  });
+
+  it("records a cancellation before the first chunk without a cost warning", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const input = chatInput({ abortSignal: controller.signal });
+    const call = await startChat(input, { db, transport });
+    expect(await call.done).toMatchObject({ outcome: "aborted", text: "" });
+    expect(await callRows(call.turnId)).toMatchObject([{ outcome: "aborted", costState: "unavailable", generationId: null }]);
+    expect(await events(input.clientId)).toEqual([]);
   });
 
   describe("when the settlement write fails", () => {
@@ -447,6 +519,46 @@ describe("resolveCall", () => {
       costState: "known",
       outcome: "started",
     });
+  });
+
+  it("ignores a job whose generation id is not the one the step recorded", async () => {
+    const { payload } = await pendingCall("gen-mine-1");
+    const before = await callRows(payload.turnId);
+    const lookups = generationLookups;
+    const { logged } = await capturingLogs(() => resolveCallWith({ ...payload, generationId: "gen-other-1" }, { db, transport }));
+    expect(generationLookups).toBe(lookups);
+    expect(logged).toContain(`Model call ${payload.turnId} step 0 belongs to another generation`);
+    expect(await callRows(payload.turnId)).toEqual(before);
+  });
+
+  it("never follows a redirect with the key", async () => {
+    const { payload } = await pendingCall("gen-redirect-1");
+    generations.set("gen-redirect-1", { status: 302, body: {}, headers: { location: `${transport.baseURL}/generation?id=gen-elsewhere-1` } });
+    generations.set("gen-elsewhere-1", { status: 200, body: { data: { total_cost: 0.5 } } });
+    const lookups = generationLookups;
+    await expect(resolveCallWith(payload, { db, transport })).rejects.toThrow("fetch failed");
+    expect(generationLookups).toBe(lookups + 1);
+    expect(await callRows(payload.turnId)).toMatchObject([{ costState: "pending", costUsd: null }]);
+  });
+
+  it("retries a malformed answer and fills only the valid fields of a usable one", async () => {
+    const { payload } = await pendingCall("gen-shape-1", null);
+    generations.set("gen-shape-1", { status: 200, body: "<html>maintenance</html>" });
+    await expect(resolveCallWith(payload, { db, transport })).rejects.toMatchObject({ code: "generation_invalid" });
+    generations.set("gen-shape-1", { status: 200, body: { data: { total_cost: "0.1" } } });
+    await expect(resolveCallWith(payload, { db, transport })).rejects.toMatchObject({ code: "generation_invalid" });
+
+    generations.set("gen-shape-1", { status: 200, body: { data: { total_cost: 0.0003, provider_name: 42, model: "x".repeat(300) } } });
+    await resolveCallWith(payload, { db, transport });
+    expect(await callRows(payload.turnId)).toMatchObject([{ costState: "known", costUsd: "0.000300000000", providerName: null, modelUsed: "openai/gpt-x" }]);
+  });
+
+  it("marks a cost that does not fit the column as unavailable", async () => {
+    const { input, payload } = await pendingCall("gen-huge-1");
+    generations.set("gen-huge-1", { status: 200, body: { data: { total_cost: 2_000_000 } } });
+    await resolveCallWith(payload, { db, transport });
+    expect(await callRows(payload.turnId)).toMatchObject([{ costState: "unavailable", costUsd: null }]);
+    expect((await events(input.clientId)).map((event) => event.data)).toEqual([{ botId: input.botId, step: 0, errorCode: "cost_out_of_range" }]);
   });
 
   it("rejects a payload that is not a generation id", async () => {
