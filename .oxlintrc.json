@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "react", "jsx-a11y", "nextjs", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "eslint/no-console": ["warn", { "allow": ["warn", "error"] }],
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-imports": "error",
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": ["warn", { "allow": ["**/*.css"] }]
+  },
+  "overrides": [
+    {
+      "files": ["widget/scripts/**", "tests/**/global-setup.ts"],
+      "rules": { "eslint/no-console": "off" }
+    },
+    {
+      "files": ["widget/src/main.ts"],
+      "rules": { "unicorn/no-empty-file": "off" }
+    }
+  ],
+  "ignorePatterns": [".next/**", "node_modules/**", "public/widget.js", "coverage/**", "next-env.d.ts"]
+}

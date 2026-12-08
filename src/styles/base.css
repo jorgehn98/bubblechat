@@ -1,0 +1,36 @@
+/* Document defaults. Values come only from tokens.css. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  background: var(--bc-frame);
+  color: var(--bc-text-1);
+  font-family: var(--bc-font-body);
+  font-size: var(--bc-text-md);
+  line-height: var(--bc-leading-body);
+}
+
+:focus-visible {
+  outline: var(--bc-focus-width) solid var(--bc-focus-color);
+  outline-offset: var(--bc-focus-offset);
+}
+
+.placeholder {
+  padding: var(--bc-space-7);
+}
+
+.placeholder h1 {
+  margin: 0;
+  font-family: var(--bc-font-display);
+  font-size: var(--bc-text-2xl);
+  font-weight: var(--bc-weight-regular);
+  letter-spacing: var(--bc-tracking-title);
+}

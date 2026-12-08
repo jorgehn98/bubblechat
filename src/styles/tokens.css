@@ -1,0 +1,260 @@
+/* =====================================================================
+   BubbleChat · canonical tokens
+   Single source of the exact values for the panel and the widget.
+   DESIGN.md explains the intent and the rules; the numbers live here.
+   Components only read --bc-* and --w-* variables: no component
+   needs a hex.
+   Base: JorgeX brand guide (private) and jorgex.si/DESIGN.md.
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   1. Instance input (white label)
+   An installation changes only --bc-accent. Everything else is derived.
+   Each bot's coat comes in through --bc-widget-accent (section 5).
+   --------------------------------------------------------------------- */
+:root {
+  /* Panel accent. Defaults to the JorgeX cyan for text in light mode.
+     In dark mode it lightens on its own (see derived values). */
+  --bc-accent: #0891b2;
+}
+
+/* ---------------------------------------------------------------------
+   2. Fixed scales (don't change with the theme)
+   --------------------------------------------------------------------- */
+:root {
+  /* Families: Outfit (headings), Inter (body and controls),
+     JetBrains Mono (small figures, code, logotype). */
+  --bc-font-display: 'Outfit Variable', 'Outfit', system-ui, sans-serif;
+  --bc-font-body: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --bc-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Type scale: six UI steps + 16 px for touch fields */
+  --bc-text-xs: 12px;    /* meta, pills, table headers */
+  --bc-text-sm: 13px;    /* secondary row text */
+  --bc-text-md: 14px;    /* body, cells, controls */
+  --bc-text-base: 16px;  /* mobile fields (avoids iOS zoom) and widget body on mobile */
+  --bc-text-lg: 18px;    /* block titles, finding */
+  --bc-text-xl: 24px;    /* secondary KPI, statement total */
+  --bc-text-2xl: 32px;   /* h1 and the figure that answers the screen */
+  --bc-text-micro: 11px; /* only the widget's «Powered by» signature */
+
+  --bc-weight-regular: 400;
+  --bc-weight-medium: 500;
+  --bc-weight-strong: 550;  /* labels, buttons, row identity */
+  --bc-weight-bold: 600;    /* block titles */
+
+  --bc-leading-tight: 1.15;
+  --bc-leading-snug: 1.3;
+  --bc-leading-body: 1.45;
+
+  --bc-tracking-display: -0.02em;
+  --bc-tracking-title: -0.035em;
+  --bc-tracking-logo: -0.01em;   /* same as the jorgex.pro logotype */
+
+  /* Spacing (multiples of 4). A single gutter, horizontal and vertical. */
+  --bc-space-1: 4px;
+  --bc-space-2: 8px;
+  --bc-space-3: 12px;
+  --bc-space-4: 16px;
+  --bc-space-5: 24px;
+  --bc-space-6: 32px;
+  --bc-space-7: 48px;
+  --bc-gutter: var(--bc-space-5);
+  --bc-gutter-phone: var(--bc-space-4);
+
+  /* Component sizes */
+  --bc-sidebar-w: 232px;
+  --bc-side-col: 380px;
+  --bc-row-h: 36px;          /* single-line row and navigation row */
+  --bc-control-h: 38px;      /* form fields and buttons */
+  --bc-control-h-sm: 30px;   /* filters and compact buttons */
+  --bc-touch: 44px;          /* minimum touch target */
+  --bc-topbar-h: 52px;       /* top bar on mobile */
+  --bc-tabbar-h: 60px;       /* bottom bar on mobile */
+  --bc-icon: 18px;
+  --bc-icon-sm: 16px;
+  --bc-swatch: 14px;         /* coat swatch in rows */
+  --bc-swatch-lg: 22px;      /* coat swatch in headers; never larger */
+  --bc-logo-mark: 28px;      /* mark in the sidebar */
+  --bc-launcher: 56px;
+  --bc-widget-w: 376px;
+  --bc-widget-h: 640px;
+
+  /* JorgeX radii: 8 controls, 12 small surfaces, 16 panels, pill */
+  --bc-radius-sm: 8px;
+  --bc-radius-md: 12px;
+  --bc-radius-lg: 16px;
+  --bc-radius-pill: 9999px;
+  /* The bubble: three rounded corners and a square bottom-left one.
+     It's the assistant's voice: mark, coat swatch, launcher and its messages. */
+  --bc-radius-tail: 3px;
+  --bc-radius-bubble: var(--bc-radius-pill) var(--bc-radius-pill) var(--bc-radius-pill) var(--bc-radius-tail);
+  --bc-radius-msg: 14px;
+
+  /* Borders */
+  --bc-border-width: 1px;
+
+  /* Motion: the JorgeX curve. micro for states, ui for panels. */
+  --bc-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --bc-dur-micro: 150ms;
+  --bc-dur-ui: 250ms;
+  --bc-move-ui: 8px;          /* maximum offset when opening the widget or a menu */
+
+  /* Layers */
+  --bc-z-sticky: 10;
+  --bc-z-menu: 30;
+  --bc-z-dialog: 50;
+  --bc-z-toast: 60;
+  --bc-z-widget: 2147483000;  /* the widget lives on top of third-party sites */
+
+  /* Focus: 2 px ring with a 2 px gap, never removed */
+  --bc-focus-width: 2px;
+  --bc-focus-offset: 2px;
+
+  /* Accent derivation constants (OKLCH lightness, 0–1).
+     split: above it, charcoal ink; below it, white ink.
+     Between fill-dark-max and fill-light-min no ink reaches 4.5:1,
+     so the fill is pushed out of that band. */
+  --bc-k-split: 0.6;
+  --bc-k-fill-dark-max: 0.53;
+  --bc-k-fill-light-min: 0.62;
+  --bc-k-ink-dark-l: 0.18;     /* charcoal ink lightness (≈ #101113) */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --bc-dur-micro: 0.01ms;
+    --bc-dur-ui: 0.01ms;
+    --bc-move-ui: 0px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   3. Roles per theme
+   --------------------------------------------------------------------- */
+
+/* Light: graphite and white. What the client sees by default. */
+:root,
+[data-theme="light"] {
+  --bc-frame: #eceef0;          /* frame floor, outside the sheet */
+  --bc-bg: #ffffff;             /* sheet, cards, widget */
+  --bc-surface-2: #f6f7f8;      /* recessed block inside the sheet */
+  --bc-hover: #e3e5e9;
+  --bc-border: #e5e7eb;
+  --bc-border-strong: #cfd2d8;
+  --bc-text-1: #101113;
+  --bc-text-2: #374151;
+  --bc-text-3: #5b6170;         /* 4.5:1 on the frame too */
+  --bc-success: #047857;
+  --bc-warning: #92400e;
+  --bc-danger: #b91c1c;
+  --bc-swatch-ring: rgb(16 17 19 / 0.22);
+  --bc-shadow-float: 0 18px 42px rgb(16 17 19 / 0.16);
+  --bc-skeleton: #e6e8eb;
+
+  /* Light derivation: the accent as text stays at or below L 0.50 */
+  --bc-k-floor: 0;
+  --bc-k-text-min: 0;
+  --bc-k-text-max: 0.5;
+  color-scheme: light;
+}
+
+/* Dark: the JorgeX family charcoal */
+[data-theme="dark"] {
+  --bc-frame: #101113;
+  --bc-bg: #18191d;
+  --bc-surface-2: #1d1f24;
+  --bc-hover: #25272d;
+  --bc-border: #292b31;
+  --bc-border-strong: #3a3c44;
+  --bc-text-1: #f3f4f6;
+  --bc-text-2: #d1d5db;
+  --bc-text-3: #9ca3af;
+  --bc-success: #34d399;
+  --bc-warning: #fbbf24;
+  --bc-danger: #f87171;
+  --bc-swatch-ring: rgb(243 244 246 / 0.34);
+  --bc-shadow-float: 0 18px 42px rgb(0 0 0 / 0.45);
+  --bc-skeleton: #2a2c33;
+
+  /* Dark derivation: the fill rises to at least L 0.70 to read
+     on charcoal; accent text never drops below L 0.78 */
+  --bc-k-floor: 0.7;
+  --bc-k-text-min: 0.78;
+  --bc-k-text-max: 1;
+  color-scheme: dark;
+}
+
+/* ---------------------------------------------------------------------
+   4. Accent and state derivatives
+   Declared in every themed scope so that a nested accent or theme
+   is recalculated right there.
+   --------------------------------------------------------------------- */
+:root,
+[data-theme] {
+  /* Fill: the accent, outside the dead band and with the theme's floor */
+  --bc-accent-fill: oklch(from var(--bc-accent)
+    max(var(--bc-k-floor),
+        calc(clamp(0, (l - var(--bc-k-split)) * 1000, 1) * max(l, var(--bc-k-fill-light-min))
+           + (1 - clamp(0, (l - var(--bc-k-split)) * 1000, 1)) * min(l, var(--bc-k-fill-dark-max))))
+    calc(c * clamp(0, (c - 0.022) * 1000, 1)) h);
+  /* Ink on the fill: white or charcoal depending on the fill's lightness */
+  --bc-accent-ink: oklch(from var(--bc-accent-fill)
+    calc(1 - clamp(0, (l - var(--bc-k-split)) * 1000, 1) * (1 - var(--bc-k-ink-dark-l))) 0 0);
+  /* The opposite of the ink: hover moves away from it and raises contrast */
+  --bc-accent-anti: oklch(from var(--bc-accent-ink) calc(1 - l) 0 0);
+  --bc-accent-hover: color-mix(in oklab, var(--bc-accent-fill) 84%, var(--bc-accent-anti));
+  /* Accent as text on the sheet: 4.5:1 with any accent */
+  --bc-accent-text: oklch(from var(--bc-accent)
+    clamp(var(--bc-k-text-min), l, var(--bc-k-text-max))
+    min(calc(c * clamp(0, (c - 0.022) * 1000, 1)), 0.14) h);
+  /* Tint: pale background for a selection */
+  --bc-accent-tint: color-mix(in oklab, var(--bc-accent-fill) 12%, var(--bc-bg));
+
+  --bc-focus-color: var(--bc-accent-text);
+
+  --bc-success-soft: color-mix(in oklab, var(--bc-success) 12%, var(--bc-bg));
+  --bc-warning-soft: color-mix(in oklab, var(--bc-warning) 13%, var(--bc-bg));
+  --bc-danger-soft: color-mix(in oklab, var(--bc-danger) 11%, var(--bc-bg));
+  --bc-neutral-soft: var(--bc-surface-2);
+
+  --bc-logo-ink: var(--bc-text-1);
+  --bc-logo-accent: var(--bc-accent-text);
+}
+
+/* ---------------------------------------------------------------------
+   5. Widget
+   Per-bot input: --bc-widget-accent (the coat). Neutral by default:
+   the theme's ink. The widget doesn't apply the panel's lightness floor,
+   because the coat is the client's brand and always goes with its own ink.
+   --------------------------------------------------------------------- */
+.bc-widget,
+[data-bc-coat] {
+  --w-accent: var(--bc-widget-accent, var(--bc-text-1));
+  --w-fill: oklch(from var(--w-accent)
+    calc(clamp(0, (l - var(--bc-k-split)) * 1000, 1) * max(l, var(--bc-k-fill-light-min))
+       + (1 - clamp(0, (l - var(--bc-k-split)) * 1000, 1)) * min(l, var(--bc-k-fill-dark-max)))
+    calc(c * clamp(0, (c - 0.022) * 1000, 1)) h);
+  --w-ink: oklch(from var(--w-fill)
+    calc(1 - clamp(0, (l - var(--bc-k-split)) * 1000, 1) * (1 - var(--bc-k-ink-dark-l))) 0 0);
+
+  --w-bg: var(--bc-bg);
+  --w-surface: var(--bc-surface-2);
+  --w-border: var(--bc-border);
+  --w-text-1: var(--bc-text-1);
+  --w-text-2: var(--bc-text-2);
+  --w-text-3: var(--bc-text-3);
+  --w-head-bg: var(--bc-bg);
+  --w-head-ink: var(--bc-text-1);
+  --w-head-ink-2: var(--bc-text-2);
+  --w-head-rule: var(--bc-border);
+}
+
+/* With a coat: the header dresses in the bot's brand */
+[data-bc-coat] .bc-widget,
+.bc-widget[data-bc-coat] {
+  --w-head-bg: var(--w-fill);
+  --w-head-ink: var(--w-ink);
+  --w-head-ink-2: var(--w-ink);
+  --w-head-rule: var(--w-fill);
+}

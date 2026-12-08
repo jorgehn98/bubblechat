@@ -1,0 +1,4 @@
+/* Self-hosted variable fonts (Fontsource). Never load fonts from a third-party CDN. */
+@import "@fontsource-variable/outfit/index.css";
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";

@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-08. Alcance: panel de admin, panel de cliente, login y estilo por defecto del widget.
 
-Este archivo explica la intención y las reglas. **Los valores exactos viven solo en `tokens.css`**: hoy en un archivo privado, y desde la T01 en `src/styles/tokens.css` (la T01 actualiza este enlace); aquí se nombran tokens, nunca se copian. La referencia renderizada es una página de referencia (privada) (admite `#light`, `#dark` y `#accent=%23RRGGBB`), con capturas internas (privadas). Los recursos del logo están en la carpeta de marca (privada).
+Este archivo explica la intención y las reglas. **Los valores exactos viven solo en [`src/styles/tokens.css`](src/styles/tokens.css)**; aquí se nombran tokens, nunca se copian. La referencia renderizada es una página de referencia (privada) (admite `#light`, `#dark` y `#accent=%23RRGGBB`), con capturas internas (privadas). Los recursos del logo están en [`public/brand/`](public/brand/).
 
 Estados: **Aprobado** (lo decidió el dueño), **Propuesto** (sale de este desarrollo y espera su visto bueno), **Observado** (medido en una fuente que se cita). Si una decisión aprobada aún no tiene verificación técnica, se dice aparte.
 
@@ -170,7 +170,7 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 
 ## 14. Logo
 
-Archivos en la carpeta de marca (privada) (Propuesto, a partir de lo aprobado):
+Archivos en `public/brand/` (Propuesto, a partir de lo aprobado):
 
 | Archivo | Qué es |
 | --- | --- |
