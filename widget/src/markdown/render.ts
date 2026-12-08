@@ -93,7 +93,9 @@ function isSafeUrl(escaped: string): boolean {
   const url = escaped.replace(/&(amp|lt|gt|quot|#39);/g, (_, name: string) => UNESCAPES[name]!);
   if (!url.startsWith("https://") || /[\s\p{Cc}"'<>`\\]/u.test(url)) return false;
   try {
-    return new URL(url).protocol === "https:";
+    // Credentials disguise the host: https://bank.example@evil.co goes to evil.co.
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
   } catch {
     return false;
   }

@@ -2,12 +2,17 @@ import { useEffect, useState } from "preact/hooks";
 import type { ThemeMode } from "../api/types";
 
 /** `auto` follows the visitor's system and its changes; otherwise fixed. */
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
 export function useColorScheme(mode: ThemeMode): "light" | "dark" {
-  const [systemDark, setSystemDark] = useState(false);
+  // Read synchronously so an `auto` widget on a dark system never paints light first.
+  const [systemDark, setSystemDark] = useState(
+    () => mode === "auto" && typeof matchMedia === "function" && matchMedia(DARK_QUERY).matches,
+  );
 
   useEffect(() => {
     if (mode !== "auto" || typeof matchMedia !== "function") return undefined;
-    const query = matchMedia("(prefers-color-scheme: dark)");
+    const query = matchMedia(DARK_QUERY);
     const sync = () => setSystemDark(query.matches);
     sync();
     query.addEventListener("change", sync);
@@ -21,12 +26,15 @@ export function useColorScheme(mode: ThemeMode): "light" | "dark" {
 export const coatAccent = (accent: string): string | undefined =>
   /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : undefined;
 
-/** Links shown to the visitor: absolute https only. */
+// `https://bank.example@evil.co` reads as bank.example but goes to evil.co.
+const hasCredentials = (url: URL) => url.username !== "" || url.password !== "";
+
+/** Links shown to the visitor: absolute https only, without credentials. */
 export function httpsUrl(value: string | undefined): string | undefined {
   if (!value) return undefined;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" ? url.href : undefined;
+    return url.protocol === "https:" && !hasCredentials(url) ? url.href : undefined;
   } catch {
     return undefined;
   }
@@ -37,7 +45,7 @@ export function imageUrl(value: string | undefined, apiOrigin: string): string |
   if (!value) return undefined;
   try {
     const url = new URL(value, apiOrigin);
-    return url.protocol === "https:" || url.origin === apiOrigin ? url.href : undefined;
+    return (url.protocol === "https:" || url.origin === apiOrigin) && !hasCredentials(url) ? url.href : undefined;
   } catch {
     return undefined;
   }

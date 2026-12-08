@@ -86,6 +86,8 @@ describe("renderMarkdown injection", () => {
     ["[x](https://a.com/ b)", "<p>[x](https://a.com/ b)</p>"],
     ["[x](https://a.com\n)", "<p>[x](https://a.com<br>)</p>"],
     ["[x](https://a.com\\@evil.com)", "<p>[x](https://a.com\\@evil.com)</p>"],
+    ["[x](https://bank.example@evil.co/)", "<p>[x](https://bank.example@evil.co/)</p>"],
+    ["[x](https://u:p@evil.co)", "<p>[x](https://u:p@evil.co)</p>"],
     ['[x](https://a.com" onclick="alert(1))', "<p>[x](https://a.com&quot; onclick=&quot;alert(1))</p>"],
     ['[x](https://a.com"onclick="alert(1))', "<p>[x](https://a.com&quot;onclick=&quot;alert(1))</p>"],
     ["[x](https://a.com'onclick='alert(1))", "<p>[x](https://a.com&#39;onclick=&#39;alert(1))</p>"],
