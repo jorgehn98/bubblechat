@@ -19,7 +19,12 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 const SESSIONS_PER_IP = { max: 10, windowMs: HOUR };
+// One IPv6 holder usually gets a whole /48: without this tier, rotating /64s
+// inside it would get 10 sessions each and fill the /64 map for everyone.
+const SESSIONS_PER_NET48 = { max: 50, windowMs: HOUR };
+const SESSIONS_PER_BOT = { max: 300, windowMs: HOUR };
 const TURNS_PER_IP = { max: 120, windowMs: HOUR };
+const TURNS_PER_NET48 = { max: 600, windowMs: HOUR };
 const TURNS_PER_SESSION = { max: 20, windowMs: 10 * MINUTE };
 const TURNS_PER_BOT = { max: 1000, windowMs: HOUR };
 
@@ -55,13 +60,17 @@ class Counter {
   private lastFullWarning = -Infinity;
 
   constructor(
-    private readonly name: string,
+    readonly name: string,
     private readonly limit: RateLimit,
     private readonly rule: { max: number; windowMs: number },
     private readonly maxKeys: number,
     now: number,
   ) {
     this.lastSweep = now;
+  }
+
+  get size(): number {
+    return this.windows.size;
   }
 
   private live(key: string, now: number): Window | undefined {
@@ -97,17 +106,24 @@ class Counter {
   }
 }
 
-/** The bucket of an IP: IPv4 as is, IPv6 by /64 (IPv4-mapped as IPv4), anything else `unknown`. */
-export function ipKey(ip: string): string {
+export interface IpBuckets {
+  /** IPv4 as is, IPv6 by /64 (IPv4-mapped as IPv4), anything else `unknown`. */
+  ip: string;
+  /** The /48 of an IPv6 address; IPv4 and `unknown` have no second tier. */
+  net48?: string;
+}
+
+export function ipBuckets(ip: string): IpBuckets {
   const version = isIP(ip);
-  if (version === 4) return ip;
-  if (version !== 6) return "unknown";
+  if (version === 4) return { ip };
+  if (version !== 6) return { ip: "unknown" };
   const groups = ipv6Groups(ip);
   if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
     const [high = 0, low = 0] = groups.slice(6);
-    return [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".");
+    return { ip: [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".") };
   }
-  return `${groups.slice(0, 4).map((group) => group.toString(16)).join(":")}::/64`;
+  const hex = groups.map((group) => group.toString(16));
+  return { ip: `${hex.slice(0, 4).join(":")}::/64`, net48: `${hex.slice(0, 3).join(":")}::/48` };
 }
 
 const parts = (text: string) => (text ? text.split(":") : []);
@@ -132,31 +148,68 @@ const sessionInputSchema = z.strictObject({ ip: z.string(), clientId: idSchema, 
 const turnInputSchema = sessionInputSchema.extend({ conversationId: z.uuid() });
 
 export interface Limiter {
-  /** Before opening a session: sessions per IP. A rejected request consumes nothing. */
+  /** Before opening a session: sessions per IP, per IPv6 /48 and per bot. A rejected request consumes nothing. */
   admitSession(input: { ip: string; clientId: string; botId: string }): Promise<Admission>;
   /**
-   * Before a turn: turns per IP, per session and per bot, and one turn in
-   * flight per session. Call `release()` when the turn ends, in a `finally`.
+   * Before a turn: turns per IP, per IPv6 /48, per session and per bot, and
+   * one turn in flight per session. Call `release()` when the turn ends, in a `finally`.
    */
   admitTurn(input: { ip: string; clientId: string; botId: string; conversationId: string }): Promise<Admission>;
 }
 
+/** Test only: the number of keys each map holds. */
+export interface TestLimiter extends Limiter {
+  sizes(): Record<string, number>;
+}
+
 export interface LimiterOptions {
   now?: () => number;
+  /** Records an event; like platform `record`, a failed write returns false and only invalid input throws. */
   record?: (event: EventInput) => Promise<unknown>;
   maxKeys?: number;
 }
 
 const noop = () => {};
 
-export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = MAX_KEYS }: LimiterOptions = {}): Limiter {
+type Hit = [Counter, string];
+
+const ipHits = (ip: string, perIp: Counter, perNet48: Counter): Hit[] => {
+  const buckets = ipBuckets(ip);
+  return buckets.net48 === undefined ? [[perIp, buckets.ip]] : [[perIp, buckets.ip], [perNet48, buckets.net48]];
+};
+
+/**
+ * Checks every counter first and hits them all only if every one fits. So an
+ * exhausted /48 or bot never adds keys to the narrower maps.
+ */
+function admit(hits: Hit[], extra: Block[], at: number): Block[] {
+  const blocks = [...hits.flatMap(([counter, key]) => counter.check(key, at) ?? []), ...extra];
+  if (blocks.length === 0) for (const [counter, key] of hits) counter.hit(key, at);
+  return blocks;
+}
+
+export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = MAX_KEYS }: LimiterOptions = {}): TestLimiter {
   const start = now();
-  const sessionsPerIp = new Counter("sessions_per_ip", "ip", SESSIONS_PER_IP, maxKeys, start);
-  const turnsPerIp = new Counter("turns_per_ip", "ip", TURNS_PER_IP, maxKeys, start);
-  const turnsPerSession = new Counter("turns_per_session", "session", TURNS_PER_SESSION, maxKeys, start);
-  const turnsPerBot = new Counter("turns_per_bot", "bot", TURNS_PER_BOT, maxKeys, start);
-  // Conversation id -> when its lock stops counting. Bounded by the session counter, which every turn passes.
+  const newCounter = (name: string, limit: RateLimit, rule: { max: number; windowMs: number }) =>
+    new Counter(name, limit, rule, maxKeys, start);
+  const sessionsPerIp = newCounter("sessions_per_ip", "ip", SESSIONS_PER_IP);
+  const sessionsPerNet48 = newCounter("sessions_per_net48", "ip", SESSIONS_PER_NET48);
+  const sessionsPerBot = newCounter("sessions_per_bot", "bot", SESSIONS_PER_BOT);
+  const turnsPerIp = newCounter("turns_per_ip", "ip", TURNS_PER_IP);
+  const turnsPerNet48 = newCounter("turns_per_net48", "ip", TURNS_PER_NET48);
+  const turnsPerSession = newCounter("turns_per_session", "session", TURNS_PER_SESSION);
+  const turnsPerBot = newCounter("turns_per_bot", "bot", TURNS_PER_BOT);
+  const counters = [sessionsPerIp, sessionsPerNet48, sessionsPerBot, turnsPerIp, turnsPerNet48, turnsPerSession, turnsPerBot];
+
+  // Conversation id -> when its lock stops counting. Expired locks are swept
+  // every minute, so it holds about the turns admitted in the last few minutes.
   const inFlight = new Map<string, number>();
+  let lastInFlightSweep = start;
+  const sweepInFlight = (at: number) => {
+    if (at - lastInFlightSweep < SWEEP_INTERVAL_MS) return;
+    for (const [conversationId, until] of inFlight) if (until <= at) inFlight.delete(conversationId);
+    lastInFlightSweep = at;
+  };
 
   async function reject(blocks: Block[], at: number, attribution: { clientId: string; botId: string }): Promise<Admission> {
     const latest = blocks.reduce((a, b) => (b.resetAt > a.resetAt ? b : a));
@@ -175,38 +228,29 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
       try {
         await record(event);
       } catch (error) {
-        console.error(`Could not record event ${event.code} for bot ${attribution.botId}: ${safeErrorCode(error)}`);
+        // record() reports a failed write by returning false; it only throws on invalid input.
+        console.error(`Event ${event.code} for bot ${attribution.botId} was invalid: ${safeErrorCode(error)}`);
       }
     }
     return { ok: false, limit: latest.limit, retryAfterSeconds: Math.max(1, Math.ceil((latest.resetAt - at) / 1000)) };
-  }
-
-  /** Checks every counter first and hits them all only if every one fits. */
-  function admit(hits: [Counter, string][], extra: Block[], at: number): Block[] {
-    const blocks = [...hits.flatMap(([counter, key]) => counter.check(key, at) ?? []), ...extra];
-    if (blocks.length === 0) for (const [counter, key] of hits) counter.hit(key, at);
-    return blocks;
   }
 
   return {
     async admitSession(input) {
       const { ip, clientId, botId } = parseRecord(sessionInputSchema, input, "session admission");
       const at = now();
-      const blocks = admit([[sessionsPerIp, ipKey(ip)]], [], at);
+      const blocks = admit([...ipHits(ip, sessionsPerIp, sessionsPerNet48), [sessionsPerBot, botId]], [], at);
       return blocks.length === 0 ? { ok: true, release: noop } : reject(blocks, at, { clientId, botId });
     },
 
     async admitTurn(input) {
       const { ip, clientId, botId, conversationId } = parseRecord(turnInputSchema, input, "turn admission");
       const at = now();
+      sweepInFlight(at);
       const lockedUntil = inFlight.get(conversationId);
       const running = lockedUntil !== undefined && lockedUntil > at;
       const blocks = admit(
-        [
-          [turnsPerIp, ipKey(ip)],
-          [turnsPerSession, conversationId],
-          [turnsPerBot, botId],
-        ],
+        [...ipHits(ip, turnsPerIp, turnsPerNet48), [turnsPerSession, conversationId], [turnsPerBot, botId]],
         running ? [{ limit: "session", resetAt: at + IN_FLIGHT_RETRY_MS }] : [],
         at,
       );
@@ -225,10 +269,14 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
         },
       };
     },
+
+    sizes() {
+      return { ...Object.fromEntries(counters.map((c) => [c.name, c.size])), in_flight: inFlight.size };
+    },
   };
 }
 
-let shared = createLimiter();
+let shared: Limiter = createLimiter();
 
 export const admitSession: Limiter["admitSession"] = (input) => shared.admitSession(input);
 export const admitTurn: Limiter["admitTurn"] = (input) => shared.admitTurn(input);

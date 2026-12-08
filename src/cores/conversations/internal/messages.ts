@@ -1,10 +1,11 @@
-import { asc, desc, eq, lte, sql } from "drizzle-orm";
+import { asc, desc, eq, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, type Db } from "@/platform/db";
 import { parseRecord } from "@/platform/events/codes";
 
 import { cnvConversations, cnvMessages } from "../schema";
+import { guarded } from "./errors";
 import { assistantText, visitorText } from "./text";
 
 export interface StoredMessage {
@@ -28,23 +29,26 @@ const historySchema = z.strictObject({
 });
 
 /** Inserts the message and moves the conversation's last_message_at forward, in one short transaction. */
-async function append(db: Db, message: typeof cnvMessages.$inferInsert): Promise<StoredMessage> {
-  return db.transaction(async (tx) => {
-    const [row] = await tx.insert(cnvMessages).values(message).returning({ messageId: cnvMessages.id, at: cnvMessages.at });
-    if (!row) throw new Error("Message insert returned no row");
-    // now() is the transaction's start time, so it equals the message's `at`.
-    await tx
-      .update(cnvConversations)
-      .set({ lastMessageAt: sql`greatest(${cnvConversations.lastMessageAt}, now())` })
-      .where(eq(cnvConversations.id, message.conversationId));
-    return row;
-  });
+function append(db: Db, message: typeof cnvMessages.$inferInsert): Promise<StoredMessage> {
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const [row] = await tx.insert(cnvMessages).values(message).returning({ messageId: cnvMessages.id, at: cnvMessages.at });
+      if (!row) throw new Error("Message insert returned no row");
+      // now() is the transaction's start time, so it equals the message's `at`.
+      await tx
+        .update(cnvConversations)
+        .set({ lastMessageAt: sql`greatest(${cnvConversations.lastMessageAt}, now())` })
+        .where(eq(cnvConversations.id, message.conversationId));
+      return row;
+    }),
+  );
 }
 
 /**
  * Stores the visitor's message, trimmed, in its own write. The turn calls it
  * before the model, so a failed turn never loses the message (core.md,
- * problem 6). Throws InvalidMessageError if the text breaks the length rule.
+ * problem 6). Throws InvalidMessageError if the text breaks a rule (length,
+ * NUL, lone surrogates) and ConversationsStoreError if the write fails.
  * Takes the pool, never a transaction that the turn would hold open.
  */
 export async function appendVisitorMessage(input: { conversationId: string; text: string }, db?: Db): Promise<StoredMessage> {
@@ -70,7 +74,13 @@ export async function appendAssistantMessage(
  * The most recent messages of a conversation that fit both bounds, oldest
  * first: at most `maxMessages` (default 40, up to 100) and `maxChars`
  * characters in total (Unicode code points; default 32000, up to 100000).
- * The query stops at the bounds, so it never reads the whole conversation.
+ * The newest message is always included, even if it alone exceeds `maxChars`,
+ * so a conversation with messages never has an empty history.
+ *
+ * It relies on the plan, not on the query's semantics, to read little: Postgres
+ * can scan cnv_messages_conversation_idx backwards, compute both windows (same
+ * order) as rows stream, and stop at the LIMIT, reading at most `maxMessages`
+ * rows. Nothing here forces that plan.
  */
 export async function history(
   input: { conversationId: string; maxMessages?: number; maxChars?: number },
@@ -86,15 +96,18 @@ export async function history(
       at: cnvMessages.at,
       complete: cnvMessages.complete,
       chars: sql<number>`sum(char_length(${cnvMessages.text})) over (order by ${cnvMessages.id} desc)`.as("chars"),
+      rank: sql<number>`row_number() over (order by ${cnvMessages.id} desc)`.as("rank"),
     })
     .from(cnvMessages)
     .where(eq(cnvMessages.conversationId, conversationId))
     .orderBy(desc(cnvMessages.id))
     .limit(maxMessages)
     .as("recent");
-  return handle
-    .select({ role: recent.role, text: recent.text, at: recent.at, complete: recent.complete })
-    .from(recent)
-    .where(lte(recent.chars, maxChars))
-    .orderBy(asc(recent.id));
+  return guarded(() =>
+    handle
+      .select({ role: recent.role, text: recent.text, at: recent.at, complete: recent.complete })
+      .from(recent)
+      .where(or(lte(recent.chars, maxChars), eq(recent.rank, 1)))
+      .orderBy(asc(recent.id)),
+  );
 }

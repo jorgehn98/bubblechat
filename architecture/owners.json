@@ -81,6 +81,7 @@
         "appendAssistantMessage",
         "appendVisitorMessage",
         "authenticate",
+        "ConversationsStoreError",
         "history",
         "InvalidMessageError",
         "MAX_VISITOR_TEXT_LENGTH",

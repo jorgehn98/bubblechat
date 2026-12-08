@@ -1,10 +1,9 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, index, pgTable, smallint, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
-export const ROLES = ["user", "assistant"] as const;
+import { MAX_STORED_TEXT_LENGTH, MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";
 
-/** Hard ceiling of a stored message; longer assistant answers are truncated (CNV-D3). */
-export const MAX_STORED_TEXT_LENGTH = 50_000;
+export const ROLES = ["user", "assistant"] as const;
 
 /** Retention of a bot's conversations when it has no cnv_bot_settings row (CNV-D7). */
 export const DEFAULT_RETENTION_MONTHS = 12;
@@ -29,6 +28,7 @@ export const cnvConversations = pgTable(
   },
   (table) => [
     unique("cnv_conversations_token_hash_key").on(table.tokenHash),
+    check("cnv_conversations_expiry_check", sql`${table.expiresAt} > ${table.createdAt}`),
     check("cnv_conversations_token_hash_check", sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
     check(
       "cnv_conversations_language_check",
@@ -55,6 +55,13 @@ export const cnvMessages = pgTable(
   (table) => [
     check("cnv_messages_role_check", sql`${table.role} in ('user', 'assistant')`),
     check("cnv_messages_text_check", sql`char_length(${table.text}) <= ${sql.raw(String(MAX_STORED_TEXT_LENGTH))}`),
+    check("cnv_messages_text_not_empty_check", sql`char_length(${table.text}) >= 1`),
+    // char_length counts code points and the app counts UTF-16 units, which are
+    // never fewer: a text within the app's limit always passes this check.
+    check(
+      "cnv_messages_user_text_check",
+      sql`${table.role} <> 'user' or char_length(${table.text}) <= ${sql.raw(String(MAX_VISITOR_TEXT_LENGTH))}`,
+    ),
     index("cnv_messages_conversation_idx").on(table.conversationId, table.id),
   ],
 );

@@ -19,6 +19,9 @@ describe("visitorText", () => {
     ["2001 code units", "x".repeat(2001)],
     ["1000 emoji and one letter (2001 code units)", `${"😀".repeat(1000)}a`],
     ["a value that is not a string", 42],
+    ["a NUL character", "Hola\u0000mundo"],
+    ["a lone high surrogate", "Hola \uD83D"],
+    ["a lone low surrogate", "\uDE00 Hola"],
   ])("rejects %s", (_, text) => {
     expect(() => visitorText(text)).toThrow(InvalidMessageError);
   });
@@ -45,6 +48,17 @@ describe("assistantText", () => {
 
   it("returns null for an empty text", () => {
     expect(assistantText("", true)).toBeNull();
+    expect(assistantText("\u0000\u0000", false)).toBeNull();
+  });
+
+  it("removes NUL and replaces lone surrogates, keeping the completeness given", () => {
+    expect(assistantText("Ho\u0000la", true)).toEqual({ text: "Hola", complete: true });
+    expect(assistantText("Hola \uD83D", false)).toEqual({ text: "Hola \uFFFD", complete: false });
+    expect(assistantText("Hola 😀", true)).toEqual({ text: "Hola 😀", complete: true });
+  });
+
+  it("measures the text after removing NUL", () => {
+    expect(assistantText(`${"x".repeat(50_000)}\u0000`, true)).toEqual({ text: "x".repeat(50_000), complete: true });
   });
 
   it("truncates a text over 50000 code units and marks it incomplete", () => {

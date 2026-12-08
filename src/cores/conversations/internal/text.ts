@@ -1,7 +1,4 @@
-import { MAX_STORED_TEXT_LENGTH } from "../schema";
-
-/** Longest visitor message, in UTF-16 code units (JavaScript `.length`) after `trim()`, as the widget contract says. */
-export const MAX_VISITOR_TEXT_LENGTH = 2000;
+import { MAX_STORED_TEXT_LENGTH, MAX_VISITOR_TEXT_LENGTH } from "./rules";
 
 /** The visitor's text breaks a rule. The message names the rule, never the text. */
 export class InvalidMessageError extends Error {
@@ -12,9 +9,15 @@ export class InvalidMessageError extends Error {
   }
 }
 
-/** The visitor's text as stored: trimmed, 1 to MAX_VISITOR_TEXT_LENGTH code units. */
+/**
+ * The visitor's text as stored: trimmed, 1 to MAX_VISITOR_TEXT_LENGTH code
+ * units, without NUL (Postgres text cannot hold it) or lone surrogates (they
+ * would be stored as U+FFFD, so the stored text would differ from the one sent).
+ */
 export function visitorText(text: unknown): string {
   if (typeof text !== "string") throw new InvalidMessageError("text must be a string");
+  if (text.includes("\u0000")) throw new InvalidMessageError("text must not contain NUL characters");
+  if (!text.isWellFormed()) throw new InvalidMessageError("text must not contain lone surrogates");
   const trimmed = text.trim();
   if (trimmed.length === 0) throw new InvalidMessageError("text must not be empty");
   if (trimmed.length > MAX_VISITOR_TEXT_LENGTH) {
@@ -25,15 +28,17 @@ export function visitorText(text: unknown): string {
 
 /**
  * The assistant's answer as stored, or null when there is nothing to store.
- * Over the column's ceiling it is truncated and marked incomplete rather than
- * rejected: the answer was already shown to the visitor and must not be lost.
+ * It was already shown to the visitor, so it is repaired, never rejected: NUL
+ * is removed, lone surrogates become U+FFFD, and over the column's ceiling it
+ * is truncated and marked incomplete.
  */
 export function assistantText(text: string, complete: boolean): { text: string; complete: boolean } | null {
-  if (text.length === 0) return null;
-  if (text.length <= MAX_STORED_TEXT_LENGTH) return { text, complete };
+  const clean = text.replaceAll("\u0000", "").toWellFormed();
+  if (clean.length === 0) return null;
+  if (clean.length <= MAX_STORED_TEXT_LENGTH) return { text: clean, complete };
   let end = MAX_STORED_TEXT_LENGTH;
-  // A lone high surrogate would be stored as U+FFFD.
-  const last = text.charCodeAt(end - 1);
+  // Cutting between the halves of a pair would leave a lone high surrogate.
+  const last = clean.charCodeAt(end - 1);
   if (last >= 0xd800 && last <= 0xdbff) end -= 1;
-  return { text: text.slice(0, end), complete: false };
+  return { text: clean.slice(0, end), complete: false };
 }

@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { InvalidRecordError, type EventInput } from "@/platform/events";
 
-import { admitSession, createLimiter, ipKey, resetLimits, type Limiter } from "./internal/limits";
+import { admitSession, createLimiter, ipBuckets, resetLimits, type TestLimiter } from "./internal/limits";
 
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
 let clock: number;
 let events: EventInput[];
-let limiter: Limiter;
+let limiter: TestLimiter;
 
 const now = () => clock;
 const record = async (event: EventInput) => {
@@ -41,6 +41,11 @@ async function repeat<T>(times: number, run: (i: number) => Promise<T>): Promise
   return results;
 }
 
+/** Distinct IPv4 addresses. */
+const v4 = (i: number) => `10.0.${Math.floor(i / 100)}.${i % 100}`;
+/** One address in each of the /64s of 2001:db8:1::/48. */
+const v6 = (net64: number) => `2001:db8:1:${net64.toString(16)}::1`;
+
 const allOk = (admissions: { ok: boolean }[]) => admissions.every((admission) => admission.ok);
 
 describe("sessions per IP", () => {
@@ -52,6 +57,18 @@ describe("sessions per IP", () => {
     clock += HOUR;
     expect(allOk(await repeat(10, () => session("192.0.2.1")))).toBe(true);
     expect((await session("192.0.2.1")).ok).toBe(false);
+  });
+
+  it("admits 300 sessions per hour and bot", async () => {
+    expect(allOk(await repeat(300, (i) => session(v4(i))))).toBe(true);
+    expect(await session("192.0.2.1")).toEqual({ ok: false, limit: "bot", retryAfterSeconds: 3600 });
+    expect((await session("192.0.2.1", { clientId: "cli_1", botId: "bot_2" })).ok).toBe(true);
+  });
+
+  it("admits 50 sessions per hour and IPv6 /48, however its /64s rotate", async () => {
+    expect(allOk(await repeat(50, (i) => session(v6(i))))).toBe(true);
+    expect(await session(v6(50))).toEqual({ ok: false, limit: "ip", retryAfterSeconds: 3600 });
+    expect((await session("2001:db8:2::1")).ok).toBe(true);
   });
 
   it("answers with the seconds left in the window, rounded up and at least 1", async () => {
@@ -81,7 +98,7 @@ describe("turns", () => {
   });
 
   it("admits 1000 turns per hour and bot", async () => {
-    expect(allOk(await repeat(1000, (i) => finishedTurn(`10.0.${Math.floor(i / 100)}.${i % 100}`, randomUUID())))).toBe(true);
+    expect(allOk(await repeat(1000, (i) => finishedTurn(v4(i), randomUUID())))).toBe(true);
     expect(await turn("192.0.2.1", randomUUID())).toEqual({ ok: false, limit: "bot", retryAfterSeconds: 3600 });
     expect((await finishedTurn("192.0.2.1", randomUUID(), { clientId: "cli_1", botId: "bot_2" })).ok).toBe(true);
   });
@@ -102,6 +119,15 @@ describe("turns", () => {
     // Had the 50 rejections counted against the IP, it would run out before 100 more.
     expect(allOk(await repeat(100, () => finishedTurn("192.0.2.1", randomUUID())))).toBe(true);
     expect((await turn("192.0.2.1", randomUUID())).ok).toBe(false);
+  });
+});
+
+describe("turns per IPv6 /48", () => {
+  it("admits 600 turns per hour and /48", async () => {
+    // 10 turns in each of 60 /64s and 600 sessions: no /64 or session limit is reached.
+    expect(allOk(await repeat(600, (i) => finishedTurn(v6(Math.floor(i / 10)), randomUUID())))).toBe(true);
+    expect(await turn("2001:db8:1:ffff::1", randomUUID())).toEqual({ ok: false, limit: "ip", retryAfterSeconds: 3600 });
+    expect((await finishedTurn("2001:db8:2::1", randomUUID())).ok).toBe(true);
   });
 });
 
@@ -144,6 +170,14 @@ describe("turn in flight", () => {
     expect((await turn("192.0.2.1", conversation)).ok).toBe(true);
   });
 
+  it("sweeps a lock that was never released once its TTL has passed", async () => {
+    await turn("192.0.2.1", randomUUID());
+    expect(limiter.sizes().in_flight).toBe(1);
+    clock += 6 * MINUTE;
+    await finishedTurn("192.0.2.2", randomUUID());
+    expect(limiter.sizes().in_flight).toBe(0);
+  });
+
   it("does not release a later turn when a turn that outlived its lock ends", async () => {
     const conversation = randomUUID();
     const stale = await turn("192.0.2.1", conversation);
@@ -156,21 +190,21 @@ describe("turn in flight", () => {
 
 describe("IP keys", () => {
   it.each([
-    ["192.0.2.1", "192.0.2.1"],
-    ["::ffff:192.0.2.1", "192.0.2.1"],
-    ["::FFFF:c000:201", "192.0.2.1"],
-    ["2001:db8:1:2::1", "2001:db8:1:2::/64"],
-    ["2001:DB8:0001:0002:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"],
-    ["2001:db8::", "2001:db8:0:0::/64"],
-    ["::1", "0:0:0:0::/64"],
-    ["64:ff9b::192.0.2.1", "64:ff9b:0:0::/64"],
-    ["fe80::1%eth0", "fe80:0:0:0::/64"],
-    ["", "unknown"],
-    ["not-an-ip", "unknown"],
-    ["192.0.2.256", "unknown"],
-    ["192.0.2.1:8080", "unknown"],
-  ])("keys %j as %j", (ip, key) => {
-    expect(ipKey(ip)).toBe(key);
+    ["192.0.2.1", { ip: "192.0.2.1" }],
+    ["::ffff:192.0.2.1", { ip: "192.0.2.1" }],
+    ["::FFFF:c000:201", { ip: "192.0.2.1" }],
+    ["2001:db8:1:2::1", { ip: "2001:db8:1:2::/64", net48: "2001:db8:1::/48" }],
+    ["2001:DB8:0001:0002:ffff:ffff:ffff:ffff", { ip: "2001:db8:1:2::/64", net48: "2001:db8:1::/48" }],
+    ["2001:db8::", { ip: "2001:db8:0:0::/64", net48: "2001:db8:0::/48" }],
+    ["::1", { ip: "0:0:0:0::/64", net48: "0:0:0::/48" }],
+    ["64:ff9b::192.0.2.1", { ip: "64:ff9b:0:0::/64", net48: "64:ff9b:0::/48" }],
+    ["fe80::1%eth0", { ip: "fe80:0:0:0::/64", net48: "fe80:0:0::/48" }],
+    ["", { ip: "unknown" }],
+    ["not-an-ip", { ip: "unknown" }],
+    ["192.0.2.256", { ip: "unknown" }],
+    ["192.0.2.1:8080", { ip: "unknown" }],
+  ])("buckets %j as %j", (ip, buckets) => {
+    expect(ipBuckets(ip)).toEqual(buckets);
   });
 
   it("groups IPv6 addresses by /64", async () => {
@@ -204,6 +238,15 @@ describe("memory bound", () => {
     clock += HOUR;
     expect((await session("192.0.2.9")).ok).toBe(true);
   });
+
+  it("never creates /64 keys once their /48 is exhausted", async () => {
+    limiter = createLimiter({ now, record, maxKeys: 100 });
+    const admissions = await repeat(200, (i) => session(v6(i)));
+    expect(admissions.filter((admission) => admission.ok)).toHaveLength(50);
+    expect(limiter.sizes().sessions_per_ip).toBe(50);
+    // The /64 map is not full: another /48 still gets in.
+    expect((await session("2001:db8:2::1")).ok).toBe(true);
+  });
 });
 
 describe("events", () => {
@@ -227,13 +270,11 @@ describe("events", () => {
     expect(events).toEqual([]);
   });
 
-  it("still rejects when the event cannot be recorded", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    limiter = createLimiter({ now, record: () => Promise.reject(new Error("db down")) });
+  it("still rejects when the event write fails", async () => {
+    // Like the real record(): a failed write returns false instead of throwing.
+    limiter = createLimiter({ now, record: async () => false });
     await repeat(10, () => session("192.0.2.1"));
     expect(await session("192.0.2.1")).toMatchObject({ ok: false, limit: "ip" });
-    expect(error).toHaveBeenCalledTimes(1);
-    error.mockRestore();
   });
 });
 

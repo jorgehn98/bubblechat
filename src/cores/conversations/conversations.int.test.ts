@@ -12,6 +12,7 @@ import {
   appendAssistantMessage,
   appendVisitorMessage,
   authenticate,
+  ConversationsStoreError,
   history,
   InvalidMessageError,
   openSession,
@@ -116,7 +117,10 @@ describe("authenticate", () => {
 
   it("returns null for an expired token", async () => {
     const session = await open();
-    await db.update(cnvConversations).set({ expiresAt: sql`now() - interval '1 second'` }).where(eq(cnvConversations.id, session.conversationId));
+    await db
+      .update(cnvConversations)
+      .set({ createdAt: sql`now() - interval '25 hours'`, expiresAt: sql`now() - interval '1 second'` })
+      .where(eq(cnvConversations.id, session.conversationId));
     expect(await authenticate({ token: session.token }, db)).toBeNull();
   });
 
@@ -173,6 +177,40 @@ describe("messages", () => {
     expect((await conversationRow(conversationId))?.lastMessageAt?.getTime()).toBeGreaterThanOrEqual(answer?.at.getTime() ?? Infinity);
   });
 
+  it("never moves last_message_at back", async () => {
+    const { conversationId } = await open();
+    const [{ ahead } = { ahead: new Date(0) }] = await db
+      .update(cnvConversations)
+      .set({ lastMessageAt: sql`now() + interval '1 hour'` })
+      .where(eq(cnvConversations.id, conversationId))
+      .returning({ ahead: cnvConversations.lastMessageAt });
+    await appendVisitorMessage({ conversationId, text: "Hola" }, db);
+    await appendAssistantMessage({ conversationId, text: "Hola", complete: true }, db);
+    expect((await conversationRow(conversationId))?.lastMessageAt).toEqual(ahead);
+  });
+
+  it("stores an answer with NUL characters without them", async () => {
+    const { conversationId } = await open();
+    await appendAssistantMessage({ conversationId, text: "Abrimos\u0000 a las 9", complete: true }, db);
+    expect((await messageRows(conversationId)).map(({ text, complete }) => ({ text, complete }))).toEqual([
+      { text: "Abrimos a las 9", complete: true },
+    ]);
+  });
+
+  it("fails with an error that carries a code and no personal data", async () => {
+    const text = "Soy Ana García, mi teléfono es 600123123";
+    const error: unknown = await appendVisitorMessage({ conversationId: randomUUID(), text }, db).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ConversationsStoreError);
+    // 23503: foreign_key_violation, the conversation does not exist.
+    expect(error).toMatchObject({ code: "23503" });
+    expect(Object.hasOwn(error as object, "cause")).toBe(false);
+    const own = Object.getOwnPropertyNames(error).map((key) => String((error as Record<string, unknown>)[key]));
+    for (const value of own) {
+      expect(value).not.toContain("Ana");
+      expect(value).not.toContain("600123123");
+    }
+  });
+
   it("stores no row for an empty answer", async () => {
     const session = await open();
     expect(await appendAssistantMessage({ conversationId: session.conversationId, text: "", complete: false }, db)).toBeNull();
@@ -218,6 +256,21 @@ describe("history", () => {
     expect(texts(await history({ conversationId, maxMessages: 2, maxChars: 30 }, db))).toEqual(["m04", "a05"]);
   });
 
+  it("counts characters as code points", async () => {
+    const { conversationId } = await open();
+    // Five emoji: 5 code points, 10 UTF-16 code units, 20 UTF-8 bytes.
+    for (const label of ["1", "2", "3"]) await appendVisitorMessage({ conversationId, text: `${label}😀😀😀😀` }, db);
+    expect(texts(await history({ conversationId, maxChars: 10 }, db)).map((text) => text[0])).toEqual(["2", "3"]);
+    expect(await history({ conversationId, maxChars: 15 }, db)).toHaveLength(3);
+  });
+
+  it("always returns the newest message, even over the character bound", async () => {
+    const conversationId = await seeded(4);
+    await appendAssistantMessage({ conversationId, text: "z".repeat(100), complete: true }, db);
+    expect((await history({ conversationId, maxChars: 50 }, db)).map(({ text }) => text)).toEqual(["z".repeat(100)]);
+    expect(await history({ conversationId: (await open()).conversationId }, db)).toEqual([]);
+  });
+
   it("defaults to the 40 most recent messages", async () => {
     const conversationId = await seeded(45);
     const messages = await history({ conversationId }, db);
@@ -248,6 +301,17 @@ describe("tables", () => {
     await appendAssistantMessage({ conversationId, text: "Hola", complete: true }, db);
     await db.delete(cnvConversations).where(eq(cnvConversations.id, conversationId));
     expect(await messageRows(conversationId)).toEqual([]);
+  });
+
+  it("rejects empty messages, visitor messages over 2000 characters and sessions that expire before they start", async () => {
+    const { conversationId } = await open();
+    const message = (role: "user" | "assistant", text: string) => db.insert(cnvMessages).values({ conversationId, role, text });
+    expect(await sqlState(message("assistant", ""))).toBe("23514");
+    expect(await sqlState(message("user", "x".repeat(2001)))).toBe("23514");
+    expect(await sqlState(message("assistant", "x".repeat(2001)))).toBe("ok");
+    expect(
+      await sqlState(db.update(cnvConversations).set({ expiresAt: sql`created_at` }).where(eq(cnvConversations.id, conversationId))),
+    ).toBe("23514");
   });
 
   it("defaults a bot's retention to 12 months and bounds it to 1 to 120", async () => {

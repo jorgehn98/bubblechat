@@ -1,50 +1,60 @@
 # Núcleo `conversations`: registro de decisiones
 
-Nivel 4, prefijo `cnv_`. Solo importa `@/platform/*`. Canales: `openSession` y `admitSession` (API del widget), `authenticate` (API del widget y `agent`), `appendVisitorMessage`, `appendAssistantMessage` y `admitTurn` (`agent`), `history` (`agent` y API del widget), y `InvalidMessageError` y `MAX_VISITOR_TEXT_LENGTH`. Las lecturas del panel (`listConversations`, `transcript`), `deleteConversation`, `setRetention`, la purga y el registro de llamadas a herramientas llegan más adelante.
+Nivel 4, prefijo `cnv_`. Solo importa `@/platform/*`. Canales: `openSession` y `admitSession` (API del widget), `authenticate` (API del widget y `agent`), `appendVisitorMessage`, `appendAssistantMessage` y `admitTurn` (`agent`), `history` (`agent` y API del widget), y los errores `InvalidMessageError` y `ConversationsStoreError` y la constante `MAX_VISITOR_TEXT_LENGTH`. Las lecturas del panel (`listConversations`, `transcript`), `deleteConversation`, `setRetention`, la purga y el registro de llamadas a herramientas llegan más adelante.
 
 ## CNV-D1. Ids de cliente, bot y apariencia sin claves foráneas
 
-`cnv_conversations` guarda `client_id`, `bot_id` y `appearance_id` como texto validado con `idSchema`, sin FK, igual que `cnv_bot_settings`. Los núcleos `clients`, `bots` y `appearances` aún no existen. `clients`, `bots` y `appearances` están por debajo de `conversations`, así que una FK hacia ellos no rompería los niveles: queda pendiente valorarla en T04b y T05b, cuando existan. La única FK es interna: `cnv_messages.conversation_id` apunta a `cnv_conversations` con `on delete cascade`, de modo que borrar una conversación borra sus mensajes.
+`cnv_conversations` guarda `client_id`, `bot_id` y `appearance_id` como texto validado con `idSchema`, sin FK, igual que `cnv_bot_settings`. Los núcleos `clients`, `bots` y `appearances` aún no existen. Están por debajo de `conversations`, así que una FK hacia ellos no rompería los niveles: queda pendiente valorarla en T04b y T05b, cuando existan. La única FK es interna: `cnv_messages.conversation_id` apunta a `cnv_conversations` con `on delete cascade`, de modo que borrar una conversación borra sus mensajes.
 
 ## CNV-D2. Token opaco, solo el hash, 24 horas y atado a apariencia y bot
 
-`openSession` crea la conversación y devuelve un token de 32 bytes aleatorios en base64url (43 caracteres). En la base de datos solo se guarda su sha256 en hexadecimal (`token_hash`, único, comprobado como 64 dígitos hexadecimales). La sesión dura 24 horas fijas desde que se abre, sin renovarse con el uso. Solo se llama cuando el visitante abre el chat; que nada se cree antes lo garantiza la ruta del widget.
+`openSession` crea la conversación y devuelve un token de 32 bytes aleatorios en base64url (43 caracteres). En la base de datos solo se guarda su sha256 en hexadecimal (`token_hash`, único, comprobado como 64 dígitos hexadecimales). La sesión dura 24 horas fijas desde que se abre, sin renovarse con el uso, y la base de datos exige `expires_at > created_at`. Solo se llama cuando el visitante abre el chat; que nada se cree antes lo garantiza la ruta del widget.
 
-`authenticate` devuelve la sesión o `null`. La respuesta es la misma para un token mal formado, desconocido, caducado o de otra apariencia u otro bot que los esperados, así que quien llama no puede distinguir los casos. Un token que no cumple `^[A-Za-z0-9_-]{43}$` se descarta sin consultar la base de datos. Pasar `appearanceId` y `botId` es lo que impone que un token no sirva para otra apariencia ni para otro bot.
+`authenticate` devuelve la sesión o `null`. La respuesta es la misma para un token mal formado, desconocido, caducado o de otra apariencia u otro bot que los esperados, así que quien llama no puede distinguir los casos. Un token que no cumple `^[A-Za-z0-9_-]{43}$` se descarta sin consultar la base de datos.
+
+**Obligación de T05b.** Las rutas del turno y del historial solo reciben el token: no saben de antemano a qué apariencia ni a qué bot pertenece. Por eso deben llamar primero a `authenticate({ token })`, después autorizar el `Origin` contra `session.appearanceId` y exigir que el bot actual de esa apariencia sea `session.botId`. Si algo de eso falla, responden el mismo 401 que a un token inválido. Esa comprobación es la que impide que un token sirva para otra apariencia o para otro bot; los parámetros opcionales `appearanceId` y `botId` solo ayudan cuando quien llama ya los conoce.
 
 ## CNV-D3. Dos escrituras separadas por turno
 
-No hay transacción abierta a lo largo del streaming (core.md, problema 6). `appendVisitorMessage` guarda el mensaje del visitante en su propia escritura, confirmada antes de llamar al modelo, así que un turno fallido nunca lo pierde. `appendAssistantMessage` guarda la respuesta en otra escritura cuando termina el stream. Las dos aceptan el pool (`Db`), nunca una transacción del llamante, y en una transacción corta propia insertan el mensaje y adelantan `last_message_at` con `greatest`.
+No hay transacción abierta a lo largo del streaming (core.md, problema 6). `appendVisitorMessage` guarda el mensaje del visitante en su propia escritura, confirmada antes de llamar al modelo, así que un turno fallido nunca lo pierde. `appendAssistantMessage` guarda la respuesta en otra escritura cuando termina el stream. Las dos aceptan el pool (`Db`), nunca una transacción del llamante, y en una transacción corta propia insertan el mensaje y adelantan `last_message_at` con `greatest`, que nunca lo hace retroceder.
 
-El texto del visitante se recorta con `trim()` y debe tener entre 1 y 2000 unidades UTF-16 (`.length` de JavaScript, el contrato del widget); si no, se lanza `InvalidMessageError`, cuyo mensaje nombra la regla y nunca el texto. Una respuesta vacía no crea fila (`null`). Una respuesta de más de 50 000 unidades se guarda truncada a las primeras 50 000 (sin partir un par sustituto) y marcada `complete = false`: ya se mostró al visitante y no se rechaza ni se pierde. La base de datos impone el mismo techo con `char_length(text) <= 50000`.
+El texto del visitante se recorta con `trim()` y debe tener entre 1 y 2000 unidades UTF-16 (`.length` de JavaScript, el contrato del widget). Además no puede contener U+0000 (Postgres no lo admite en `text`) ni sustitutos sueltos (se guardarían como U+FFFD y el texto guardado no sería el enviado). Si incumple alguna regla, se lanza `InvalidMessageError`, cuyo mensaje nombra la regla y nunca el texto.
+
+La respuesta del asistente ya se mostró al visitante, así que se repara en vez de rechazarse: se quitan los U+0000, los sustitutos sueltos pasan a U+FFFD (`toWellFormed()`) y solo entonces se mide. `complete` se conserva tal como llega. Si queda vacía, no se crea fila (`null`). Si pasa de 50 000 unidades, se guardan las primeras 50 000 (sin partir un par sustituto) y se marca `complete = false`.
+
+La base de datos repite las reglas como defensa en profundidad: `char_length(text)` entre 1 y 50 000, y como mucho 2000 en los mensajes del visitante. `char_length` cuenta puntos de código y la aplicación cuenta unidades UTF-16, que nunca son menos, así que un texto dentro del límite de la aplicación siempre cumple el de la base de datos.
 
 ## CNV-D4. Historial acotado
 
-`history` devuelve, en orden cronológico, los mensajes más recientes que caben a la vez en dos límites: número de mensajes (40 por defecto, 100 como máximo) y caracteres en total (32 000 por defecto, 100 000 como máximo, contados como puntos de código, como `char_length` de Postgres). La consulta recorre los mensajes del más reciente hacia atrás con una suma acumulada y se detiene en el límite de mensajes, así que nunca carga la conversación entera. Sirve tanto para el prompt de `agent` como para `GET /history`.
+`history` devuelve, en orden cronológico, los mensajes más recientes que caben a la vez en dos límites: número de mensajes (40 por defecto, 100 como máximo) y caracteres en total (32 000 por defecto, 100 000 como máximo, contados como puntos de código, como `char_length` de Postgres). El mensaje más reciente se incluye siempre, aunque supere él solo `maxChars`, para que `GET /history` nunca devuelva una lista vacía si hay mensajes. Sirve tanto para el prompt de `agent` como para `GET /history`.
+
+La consulta calcula una suma acumulada y un número de fila del más reciente hacia atrás y aplica `LIMIT maxMessages`. Que lea como mucho `maxMessages` filas depende del plan: Postgres puede recorrer `cnv_messages_conversation_idx` hacia atrás, calcular las dos ventanas (mismo orden) a medida que llegan las filas y parar en el `LIMIT`. La consulta no fuerza ese plan; es una suposición, no una garantía.
 
 ## CNV-D5. Límites en memoria
 
 `admitSession` y `admitTurn` aplican ventanas fijas, que empiezan con la primera petición de cada clave:
 
-- sesiones por IP: 10 por hora;
-- turnos por IP: 120 por hora;
-- turnos por sesión: 20 cada 10 minutos;
-- turnos por bot: 1000 por hora;
-- un solo turno en curso por sesión; un segundo turno simultáneo recibe `limit: "session"` y `retryAfterSeconds: 2`. `release()` libera el turno, es idempotente y solo libera el suyo. Un turno que no se libera deja de contar a los 5 minutos, para que un fallo del llamante no bloquee la sesión para siempre.
+- sesiones: 10 por hora e IP, 50 por hora e IPv6 /48 y 300 por hora y bot (rechazo `limit: "bot"`);
+- turnos: 120 por hora e IP, 600 por hora e IPv6 /48, 20 cada 10 minutos por sesión y 1000 por hora y bot;
+- un solo turno en curso por sesión; un segundo turno simultáneo recibe `limit: "session"` y `retryAfterSeconds: 2`. `release()` libera el turno, es idempotente y solo libera el suyo. Un turno que no se libera deja de contar a los 5 minutos, para que un fallo del llamante no bloquee la sesión para siempre, y los bloqueos caducados se barren cada minuto.
 
 Primero se comprueban todos los límites y solo si todos pasan se consumen, así que una petición rechazada no consume nada. `retryAfterSeconds` son los segundos, redondeados hacia arriba y como mínimo 1, hasta el final de la ventana bloqueante que termina más tarde, y `limit` es el de esa ventana.
 
-La clave de IP es la IPv4 tal cual; la IPv6 se agrupa por /64, y una IPv4 mapeada (`::ffff:a.b.c.d`) cuenta como la IPv4. Una IP vacía o inválida va a un único cubo compartido, `unknown`. Las IPs no se escriben nunca en la base de datos ni en eventos.
+La clave de IP es la IPv4 tal cual; la IPv6 se agrupa por /64, y una IPv4 mapeada (`::ffff:a.b.c.d`) cuenta como la IPv4. Una IP vacía o inválida va a un único cubo compartido, `unknown`. Las IPv6 tienen además un segundo nivel por /48 (rechazo `limit: "ip"`), porque quien tiene una IPv6 suele tener una /48 entera: sin él, rotando /64 conseguiría 10 sesiones por cada una y llenaría el mapa de /64 para todos los clientes. Como el /48 se comprueba junto con el resto, un /48 agotado no crea claves /64 nuevas. IPv4 y `unknown` no tienen ese nivel. Las IPs no se escriben nunca en la base de datos ni en eventos.
 
 La memoria está acotada: las ventanas caducadas se barren de forma perezosa (como mucho una vez por minuto, o una vez por segundo con el mapa lleno) y cada mapa admite como mucho 50 000 claves. Si sigue lleno tras barrer, una clave nueva se rechaza (falla cerrado) con `retryAfterSeconds: 60` y un aviso en el log como mucho una vez por minuto, sin evento.
 
-El primer rechazo de cada clave en cada ventana registra el evento `conversations.rate_limited` (nivel `warn`, `clientId`, sujeto `bot` y `data: { limit }`). Los rechazos siguientes de la misma ventana no registran nada, para que un atacante no pueda inundar `plt_events`; tampoco lo hacen el turno en curso ni el mapa lleno. Si el evento no se puede escribir, el rechazo se devuelve igual.
+Al ser ventanas fijas, en el cambio de ventana se puede llegar al doble del límite en poco tiempo (el final de una y el principio de la siguiente). Se acepta: el techo por hora sigue acotando el abuso y no hace falta la complejidad de una ventana deslizante.
+
+El primer rechazo de cada clave en cada ventana registra el evento `conversations.rate_limited` (nivel `warn`, `clientId`, sujeto `bot` y `data: { limit }`). Los rechazos siguientes de la misma ventana no registran nada, para que un atacante no pueda inundar `plt_events`; tampoco lo hacen el turno en curso ni el mapa lleno. Las ventanas por IP y por /48 se comparten entre clientes, así que su evento queda atribuido al cliente y al bot de la primera petición rechazada, aunque otros clientes también la sufran. Hoy los eventos solo los lee el admin, así que no expone nada a otros clientes. Si el evento no se puede escribir, el rechazo se devuelve igual.
 
 Viven en memoria porque hay una sola réplica (core.md, §8). Si se escala a varias, pasarían a Postgres.
 
-## CNV-D6. Nada de IPs ni texto en logs y eventos
+## CNV-D6. Nada de IPs ni texto en logs, eventos y errores
 
 Eventos, errores y logs llevan solo ids y códigos. Ni el token, ni el texto de los mensajes, ni la IP salen del núcleo por esos caminos; `InvalidMessageError` nombra la regla, no el texto.
+
+Los errores de la base de datos sí los llevarían: el mensaje de `DrizzleQueryError` incluye los parámetros de la consulta (el texto) y el error de Postgres trae `detail: Failing row contains (...)`. Por eso `openSession`, `authenticate`, los dos `append` y `history` capturan cualquier error de la base de datos y lanzan `ConversationsStoreError`, que solo lleva `code` (el SQLSTATE o el código del error, según `safeErrorCode`) y no tiene `cause`.
 
 ## CNV-D7. Retención por bot con valor por defecto
 
@@ -54,5 +64,5 @@ Eventos, errores y logs llevan solo ids y códigos. Ni el token, ni el texto de 
 
 - Los límites se reinician al reiniciar el proceso y no se comparten entre réplicas.
 - La ruta debe obtener la IP del cliente de una cabecera de un proxy de confianza (T05b). Si pasa la IP del proxy o una cabecera que controla el visitante, los límites por IP no sirven.
-- Si el mensaje más reciente supera por sí solo `maxChars`, `history` no devuelve nada. En el turno no ocurre, porque el último es el del visitante (como mucho 2000), pero `GET /history` podría quedarse vacío si la última respuesta es muy larga y `maxChars` es pequeño.
+- Las rutas del turno y del historial deben comprobar apariencia y bot de la sesión como dice CNV-D2 (T05b); el núcleo no puede hacerlo por ellas.
 - La sesión no se puede revocar antes de caducar; llegará con `deleteConversation`.

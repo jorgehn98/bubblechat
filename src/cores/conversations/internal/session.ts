@@ -7,6 +7,7 @@ import { getDb, type Db } from "@/platform/db";
 import { idSchema, parseRecord } from "@/platform/events/codes";
 
 import { cnvConversations } from "../schema";
+import { guarded } from "./errors";
 
 // 32 random bytes in base64url, unpadded.
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -54,10 +55,12 @@ export async function openSession(
 ): Promise<OpenedSession> {
   const session = parseRecord(openSchema, input, "session");
   const token = randomBytes(32).toString("base64url");
-  const [row] = await (db ?? getDb())
-    .insert(cnvConversations)
-    .values({ ...session, tokenHash: hashToken(token), expiresAt: sql`now() + interval '24 hours'` })
-    .returning({ conversationId: cnvConversations.id, expiresAt: cnvConversations.expiresAt });
+  const [row] = await guarded(() =>
+    (db ?? getDb())
+      .insert(cnvConversations)
+      .values({ ...session, tokenHash: hashToken(token), expiresAt: sql`now() + interval '24 hours'` })
+      .returning({ conversationId: cnvConversations.id, expiresAt: cnvConversations.expiresAt }),
+  );
   if (!row) throw new Error("Session insert returned no row");
   return { token, ...row };
 }
@@ -67,6 +70,12 @@ export async function openSession(
  * and tokens of another appearance or bot than the ones given, all get the
  * same null, so a caller cannot tell them apart. A malformed token never
  * reaches the database.
+ *
+ * The turn and history routes only have the token, so they MUST call this
+ * first, then authorize the request's Origin against `session.appearanceId`
+ * and require the appearance's current bot to be `session.botId`, answering
+ * the same 401 as for an invalid token otherwise. That is what keeps a token
+ * from working for another appearance or bot (CNV-D2).
  */
 export async function authenticate(
   input: { token: string; appearanceId?: string; botId?: string },
@@ -75,24 +84,26 @@ export async function authenticate(
   const parsed = authenticateSchema.safeParse(input);
   if (!parsed.success) return null;
   const { token, appearanceId, botId } = parsed.data;
-  const [row] = await (db ?? getDb())
-    .select({
-      conversationId: cnvConversations.id,
-      clientId: cnvConversations.clientId,
-      botId: cnvConversations.botId,
-      appearanceId: cnvConversations.appearanceId,
-      language: cnvConversations.language,
-      expiresAt: cnvConversations.expiresAt,
-    })
-    .from(cnvConversations)
-    .where(
-      and(
-        eq(cnvConversations.tokenHash, hashToken(token)),
-        gt(cnvConversations.expiresAt, sql`now()`),
-        appearanceId === undefined ? undefined : eq(cnvConversations.appearanceId, appearanceId),
-        botId === undefined ? undefined : eq(cnvConversations.botId, botId),
-      ),
-    )
-    .limit(1);
+  const [row] = await guarded(() =>
+    (db ?? getDb())
+      .select({
+        conversationId: cnvConversations.id,
+        clientId: cnvConversations.clientId,
+        botId: cnvConversations.botId,
+        appearanceId: cnvConversations.appearanceId,
+        language: cnvConversations.language,
+        expiresAt: cnvConversations.expiresAt,
+      })
+      .from(cnvConversations)
+      .where(
+        and(
+          eq(cnvConversations.tokenHash, hashToken(token)),
+          gt(cnvConversations.expiresAt, sql`now()`),
+          appearanceId === undefined ? undefined : eq(cnvConversations.appearanceId, appearanceId),
+          botId === undefined ? undefined : eq(cnvConversations.botId, botId),
+        ),
+      )
+      .limit(1),
+  );
   return row ?? null;
 }

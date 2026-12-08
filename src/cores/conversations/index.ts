@@ -7,4 +7,6 @@ export {
   type StoredMessage,
 } from "./internal/messages";
 export { authenticate, openSession, type OpenedSession, type SessionInfo } from "./internal/session";
-export { InvalidMessageError, MAX_VISITOR_TEXT_LENGTH } from "./internal/text";
+export { ConversationsStoreError } from "./internal/errors";
+export { MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";
+export { InvalidMessageError } from "./internal/text";
