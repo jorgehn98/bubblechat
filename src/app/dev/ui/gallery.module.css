@@ -1,0 +1,418 @@
+/* Gallery chrome and the static hover/focus states. Not product UI. */
+.frame {
+  min-height: 100vh;
+  background: var(--bc-frame);
+  color: var(--bc-text-1);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-3) var(--bc-space-5);
+  padding: var(--bc-space-3) var(--bc-space-6);
+  background: var(--bc-bg);
+  border-bottom: var(--bc-border-width) solid var(--bc-border);
+}
+
+.home {
+  text-decoration: none;
+}
+
+.toolbarTitle {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.toolbarTitle b {
+  color: var(--bc-text-1);
+  font-weight: var(--bc-weight-bold);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-3) var(--bc-space-5);
+  margin-left: auto;
+}
+
+.cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-7) var(--bc-space-6) var(--bc-space-4);
+}
+
+.cap h1,
+.cap h2 {
+  font-family: var(--bc-font-display);
+  font-weight: var(--bc-weight-medium);
+  font-size: var(--bc-text-xl);
+  letter-spacing: var(--bc-tracking-display);
+}
+
+.cap p {
+  color: var(--bc-text-3);
+  font-size: var(--bc-text-sm);
+}
+
+.index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2) var(--bc-space-5);
+  padding: 0 var(--bc-space-6);
+  font-size: var(--bc-text-sm);
+}
+
+.index span {
+  color: var(--bc-text-3);
+}
+
+.sheetGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--bc-gutter);
+  padding: 0 var(--bc-space-6) var(--bc-space-7);
+}
+
+.spec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+  min-width: 0;
+  padding: var(--bc-space-4) var(--bc-gutter) var(--bc-gutter);
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-md);
+  background: var(--bc-bg);
+}
+
+.wide {
+  grid-column: span 2;
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+.spec > h2 {
+  font-family: var(--bc-font-display);
+  font-weight: var(--bc-weight-bold);
+  font-size: var(--bc-text-lg);
+  letter-spacing: var(--bc-tracking-display);
+}
+
+.spec > h2 + p {
+  margin-top: calc(-1 * var(--bc-space-2));
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.states {
+  display: grid;
+  grid-template-columns: auto repeat(4, auto);
+  gap: var(--bc-space-3);
+  align-items: center;
+  justify-items: start;
+}
+
+.sl,
+.stCap {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.stCap {
+  margin-bottom: var(--bc-space-1-5);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+.meta {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-3);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--bc-space-4);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-5);
+}
+
+.swatches figure,
+.sizes figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--bc-space-1-5);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.sizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--bc-space-5);
+  color: var(--bc-logo-ink);
+}
+
+.sizes figure {
+  font-family: var(--bc-font-mono);
+}
+
+.listPad {
+  padding: 0 var(--bc-gutter) var(--bc-space-4);
+}
+
+.skRow {
+  display: grid;
+  grid-template-columns: 8ch 1fr;
+  gap: var(--bc-space-4);
+  padding: var(--bc-space-3) var(--bc-gutter);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.skLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2-5);
+}
+
+.who b {
+  display: block;
+  font-weight: var(--bc-weight-strong);
+}
+
+.who small {
+  display: block;
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+/* Room above the person menu, which opens upwards as in the sidebar. */
+.menuDemo {
+  max-width: var(--bc-sidebar-w);
+  margin-top: auto;
+  padding-top: var(--bc-space-7);
+}
+
+/* The coats list in a page header (port of .coats in system.html). */
+.coats {
+  display: flex;
+}
+
+.coats li {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: var(--bc-space-2-5);
+  align-items: center;
+  padding: 0 var(--bc-gutter);
+  border-left: var(--bc-border-width) solid var(--bc-border);
+}
+
+.coats li:last-child {
+  padding-right: 0;
+}
+
+.coats li > :first-child {
+  grid-row: span 3;
+  align-self: start;
+  margin-top: var(--bc-space-0-5);
+}
+
+.coats b {
+  font-weight: var(--bc-weight-bold);
+}
+
+.coats .dom {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.coats .n {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+}
+
+.coats .n strong {
+  font-family: var(--bc-font-mono);
+  font-weight: var(--bc-weight-medium);
+  color: var(--bc-text-1);
+}
+
+.views {
+  display: flex;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-3) var(--bc-space-6);
+  font-size: var(--bc-text-sm);
+}
+
+/* Contrast table (port of .contrast). */
+.contrast {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--bc-text-sm);
+}
+
+.contrast th,
+.contrast td {
+  padding: var(--bc-space-1-5) var(--bc-space-3) var(--bc-space-1-5) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+  text-align: left;
+}
+
+.contrast th {
+  border-top: 0;
+  font-size: var(--bc-text-xs);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-3);
+}
+
+.contrast .end {
+  text-align: right;
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+}
+
+.sample {
+  display: inline-flex;
+  align-items: center;
+  height: var(--bc-pill-h);
+  padding: 0 var(--bc-space-2);
+  border-radius: var(--bc-radius-xs);
+  font-weight: var(--bc-weight-strong);
+}
+
+.pass {
+  color: var(--bc-success);
+}
+
+.fail {
+  color: var(--bc-danger);
+  font-weight: var(--bc-weight-bold);
+}
+
+/* Pinned states. Doubled class to win over the component's own rule. */
+.primaryHover.primaryHover {
+  background: var(--bc-accent-hover);
+}
+
+.secondaryHover.secondaryHover {
+  background: var(--bc-hover);
+  border-color: var(--bc-text-3);
+}
+
+.dangerHover.dangerHover {
+  background: var(--bc-danger-soft);
+}
+
+.focusRing.focusRing {
+  outline: var(--bc-focus-width) solid var(--bc-focus-color);
+  outline-offset: var(--bc-focus-offset);
+}
+
+.focusInk.focusInk {
+  outline: var(--bc-focus-width) solid var(--bc-text-1);
+  outline-offset: var(--bc-focus-offset);
+}
+
+.inkHover.inkHover {
+  color: var(--bc-accent-text);
+  text-decoration: underline;
+}
+
+.inputFocus.inputFocus {
+  outline: var(--bc-focus-width) solid var(--bc-focus-color);
+  outline-offset: 0;
+  border-color: var(--bc-focus-color);
+}
+
+.rowHover.rowHover {
+  background: var(--bc-surface-2);
+}
+
+/* The coats stack into a list once the header no longer fits them side by side. */
+@media (max-width: 1024px) {
+  .coats {
+    flex-direction: column;
+  }
+
+  .coats li {
+    grid-template-columns: auto 1fr auto;
+    padding: var(--bc-space-2-5) 0;
+    border-left: 0;
+    border-top: var(--bc-border-width) solid var(--bc-border);
+  }
+
+  .coats li > :first-child {
+    grid-row: span 2;
+  }
+
+  .coats .n {
+    grid-row: 1 / span 2;
+    grid-column: 3;
+    text-align: right;
+  }
+}
+
+@media (max-width: 1024px) {
+  .sheetGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wide {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .toolbar,
+  .cap,
+  .index,
+  .sheetGrid,
+  .views {
+    padding-inline: var(--bc-gutter-phone);
+  }
+
+  .controls {
+    margin-left: 0;
+  }
+
+  .fields {
+    grid-template-columns: 1fr;
+  }
+
+  .states {
+    grid-template-columns: auto auto;
+  }
+}
