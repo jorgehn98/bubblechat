@@ -25,19 +25,20 @@ On start the server validates its configuration (and exits with the list of inva
 | Variable | Required | Description |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Postgres connection URL (`postgres://` or `postgresql://`). |
-| `BUBBLECHAT_PUBLIC_URL` | yes | Public URL of the instance (`http` or `https`). |
+| `BUBBLECHAT_PUBLIC_URL` | yes | Public URL of the instance; `https` except on `localhost`, `127.0.0.1` or `[::1]`. |
 | `BUBBLECHAT_SECRET_KEY` | yes | 32 random bytes in base64; encrypts secrets stored in the database. `openssl rand -base64 32`. |
 | `BETTER_AUTH_SECRET` | yes | Session signing secret, at least 32 characters. |
-| `BETTER_AUTH_URL` | yes | Base URL of the authentication endpoints, usually the public URL. |
+| `BETTER_AUTH_URL` | yes | Base URL of the authentication endpoints; same origin as `BUBBLECHAT_PUBLIC_URL`. |
 | `ADMIN_EMAIL` | yes | Email of the single admin account, created on first start. |
-| `ADMIN_PASSWORD` | yes | Initial admin password, at least 12 characters. |
+| `ADMIN_PASSWORD` | yes | Initial admin password, 12 to 128 characters. It only works until the first sign-in, which asks for a new one. |
 | `OPENROUTER_API_KEY` | no | A single OpenRouter key for the whole instance. |
 | `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible base URL, such as a proxy: `https` (`http` only for `localhost`, `127.0.0.1` or `::1`), without credentials, query or fragment. Default: OpenRouter's API. |
-| `BUBBLECHAT_CLIENT_IP_HEADER` | no | Header that carries the client IP, used to rate-limit sign-in attempts per address (default `x-forwarded-for`). Name a header your reverse proxy sets and overwrites; a client-supplied value would let anyone pick their own bucket. A header holding several addresses is ignored. |
+| `BUBBLECHAT_TRUSTED_PROXIES` | no | Reverse proxies that append to `X-Forwarded-For`, as IPs or CIDR ranges separated by commas. Empty: the client IP is the TCP peer. See [In production](#in-production-behind-a-tls-reverse-proxy). |
+| `BUBBLECHAT_CLIENT_IP_HEADER` | no | A header the reverse proxy sets and overwrites with the client IP (`cf-connecting-ip`, `x-real-ip`), instead of the TCP peer. |
 | `BUBBLECHAT_WORKER_ENABLED` | no | `false` runs the job queue (pg-boss) in send-only mode: this process queues jobs but runs none, and a separate worker process must run them, including the heartbeat and the daily log purge. Default `true`. A process without the worker answers 503 on `/healthz` unless a worker process keeps the heartbeat fresh. |
 | `POSTGRES_PASSWORD` | compose only | Password of the `bubblechat` role the app connects as (default `bubblechat`). URL-safe characters only, since it is part of `DATABASE_URL`. |
 | `POSTGRES_SUPERUSER_PASSWORD` | compose only | Password of the `postgres` superuser of the compose Postgres (default `postgres`, for local development only). The app never uses it. |
-| `POSTGRES_PORT`, `APP_PORT` | compose only | Host ports for Postgres (default `55432`, loopback only) and the app (default `3000`). |
+| `POSTGRES_PORT`, `APP_PORT` | compose only | Host ports for Postgres (default `55432`) and the app (default `3000`), both on loopback only. |
 
 ## Scripts
 
@@ -96,8 +97,15 @@ cp .env.example .env     # fill in the secrets
 docker compose up --build
 ```
 
-The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged `node` user on port 3000. Change `POSTGRES_PASSWORD` for any deployment reachable by others.
+The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged `node` user on port 3000; the code belongs to `root` and is read-only for that user, which only writes to `.next/cache`. Change `POSTGRES_PASSWORD` for any deployment reachable by others.
 
+### In production: behind a TLS reverse proxy
+
+Compose publishes the app on `127.0.0.1` only. Put a reverse proxy with TLS (nginx, Caddy, Traefik) in front of it, set `BUBBLECHAT_PUBLIC_URL` and `BETTER_AUTH_URL` to the same `https://` origin, and tell the app how to find each visitor's IP for the sign-in rate limit (10 attempts per address every 5 minutes):
+
+- **Proxy that appends to `X-Forwarded-For`** (nginx `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, Traefik, Caddy): set `BUBBLECHAT_TRUSTED_PROXIES` to the addresses the proxy connects from. A proxy on the Docker host reaches the container from the compose network's gateway, so `172.16.0.0/12` (Docker's default bridge ranges) works; narrow it to your network if you prefer. Without it every visitor shares the proxy's address, and ten failed sign-ins from anyone lock everyone out for five minutes.
+- **Proxy that sets its own header** (Cloudflare `CF-Connecting-IP`, `X-Real-IP`): set `BUBBLECHAT_CLIENT_IP_HEADER` to it, only if the app cannot be reached without going through that proxy.
+- **No proxy** (the app port reached directly): leave both empty. The image starts the server with a preload (`cli/client-ip-preload.mjs`) that rewrites `X-Forwarded-For` from the TCP connection, so a forged header changes nothing. Running the standalone server without it in production fails at start unless `BUBBLECHAT_CLIENT_IP_HEADER` is set.
 ### Recovering the admin
 
 If the admin password is lost, set a temporary one from inside the container:

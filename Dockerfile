@@ -20,15 +20,19 @@ FROM base AS runner
 ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0
+# The code belongs to root and is read-only for the node user that runs it; node
+# only writes to .next/cache, where Next.js keeps its runtime caches.
 # The standalone server does not copy public/ or .next/static on its own.
-COPY --from=builder --chown=node:node /app/public ./public
-COPY --from=builder --chown=node:node /app/.next/standalone ./
-COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
 # Migrations run at startup from drizzle/ under the working directory; the
 # standalone output does not trace SQL files, so they are copied here.
-COPY --from=builder --chown=node:node /app/drizzle ./drizzle
-# Self-contained CLI commands (pnpm build:cli): docker compose exec app node cli/reset-admin.mjs
-COPY --from=builder --chown=node:node /app/dist/cli ./cli
+COPY --from=builder /app/drizzle ./drizzle
+# Self-contained commands (pnpm build:cli): docker compose exec app node cli/reset-admin.mjs,
+# and the preload that takes the client IP from the TCP peer (src/platform/http/client-ip.ts).
+COPY --from=builder /app/dist/cli ./cli
+RUN mkdir -p .next/cache && chown node:node .next/cache
 USER node
 EXPOSE 3000
-CMD ["node", "server.js"]
+CMD ["node", "--import", "./cli/client-ip-preload.mjs", "server.js"]

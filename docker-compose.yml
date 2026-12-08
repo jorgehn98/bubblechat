@@ -8,8 +8,9 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgres://bubblechat:${POSTGRES_PASSWORD:-bubblechat}@db:5432/bubblechat
+    # Loopback only: in production a TLS reverse proxy on the host publishes it (see README).
     ports:
-      - "${APP_PORT:-3000}:3000"
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
     depends_on:
       db:
         condition: service_healthy
