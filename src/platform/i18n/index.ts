@@ -5,6 +5,9 @@ export const locales = ["es", "en"] as const;
 export type Locale = (typeof locales)[number];
 export const defaultLocale: Locale = "es";
 
+/** Cookie that holds the panel locale chosen by the user. */
+export const LOCALE_COOKIE = "bubblechat.locale";
+
 export type { Messages };
 
 const dictionaries: Record<Locale, Messages> = { es, en };

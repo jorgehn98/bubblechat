@@ -72,6 +72,12 @@
         "src/instrumentation.ts"
       ]
     },
+    "cli": {
+      "kind": "composition",
+      "paths": [
+        "src/cli/**"
+      ]
+    },
     "ui": {
       "kind": "presentation",
       "paths": [

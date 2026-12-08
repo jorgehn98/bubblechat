@@ -17,4 +17,9 @@ export const es: Messages = {
     invalidInput: "Revisa los campos marcados.",
     tooLong: "Usa como máximo {max} caracteres.",
   },
+  source: {
+    title: "Código fuente",
+    version: "BubbleChat, versión {version}.",
+    description: "Esta instancia ejecuta software libre bajo la GNU AGPL v3. Su código fuente está disponible en",
+  },
 };

@@ -16,6 +16,11 @@ export const en = {
     invalidInput: "Check the highlighted fields.",
     tooLong: "Use at most {max} characters.",
   },
+  source: {
+    title: "Source code",
+    version: "BubbleChat version {version}.",
+    description: "This instance runs free software under the GNU AGPL v3. Its source code is available at",
+  },
 };
 
 type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Shape<T[K]> };

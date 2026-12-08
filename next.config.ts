@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import packageJson from "./package.json" with { type: "json" };
+
 // Baseline headers for every response. The panel's nonce-based CSP is added
 // per request by the proxy in a later stage; it cannot be static.
 const securityHeaders = [
@@ -13,6 +15,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   reactStrictMode: true,
+  // Shown on /source.
+  env: { BUBBLECHAT_VERSION: packageJson.version },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

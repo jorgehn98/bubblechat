@@ -21,6 +21,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "build:cli": "vite build --config vite.cli.config.ts",
     "build:widget": "vite build --config widget/vite.config.ts && node widget/scripts/check-budget.ts",
     "dev:widget": "node widget/dev/server.ts",
     "validate": "pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm build:widget",

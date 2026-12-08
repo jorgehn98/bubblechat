@@ -14,7 +14,7 @@ RUN pnpm install --frozen-lockfile
 
 FROM deps AS builder
 COPY . .
-RUN pnpm build:widget && pnpm build
+RUN pnpm build:widget && pnpm build && pnpm build:cli
 
 FROM base AS runner
 ENV NODE_ENV=production \
@@ -27,6 +27,8 @@ COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 # Migrations run at startup from drizzle/ under the working directory; the
 # standalone output does not trace SQL files, so they are copied here.
 COPY --from=builder --chown=node:node /app/drizzle ./drizzle
+# Self-contained CLI commands (pnpm build:cli): docker compose exec app node cli/reset-admin.mjs
+COPY --from=builder --chown=node:node /app/dist/cli ./cli
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

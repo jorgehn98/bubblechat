@@ -18,7 +18,7 @@ pnpm db:up               # Postgres with pgvector on 127.0.0.1:55432
 pnpm dev                 # http://localhost:3000
 ```
 
-On start the server validates its configuration (and exits with the list of invalid variables, without printing their values), applies pending database migrations and starts the job queue. If any of these steps fails it exits instead of serving.
+On start the server validates its configuration (and exits with the list of invalid variables, without printing their values), applies pending database migrations, starts the job queue and, if there is no admin yet, creates it from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If any of these steps fails it exits instead of serving. Once the admin exists, changing those two variables has no effect: use `reset-admin` (below) to recover access.
 
 ## Configuration
 
@@ -33,6 +33,7 @@ On start the server validates its configuration (and exits with the list of inva
 | `ADMIN_PASSWORD` | yes | Initial admin password, at least 12 characters. |
 | `OPENROUTER_API_KEY` | no | A single OpenRouter key for the whole instance. |
 | `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible base URL, such as a proxy: `https` (`http` only for `localhost`, `127.0.0.1` or `::1`), without credentials, query or fragment. Default: OpenRouter's API. |
+| `BUBBLECHAT_CLIENT_IP_HEADER` | no | Header that carries the client IP, used to rate-limit sign-in attempts per address (default `x-forwarded-for`). Name a header your reverse proxy sets and overwrites; a client-supplied value would let anyone pick their own bucket. A header holding several addresses is ignored. |
 | `BUBBLECHAT_WORKER_ENABLED` | no | `false` runs the job queue (pg-boss) in send-only mode: this process queues jobs but runs none, and a separate worker process must run them, including the heartbeat and the daily log purge. Default `true`. A process without the worker answers 503 on `/healthz` unless a worker process keeps the heartbeat fresh. |
 | `POSTGRES_PASSWORD` | compose only | Password of the `bubblechat` role the app connects as (default `bubblechat`). URL-safe characters only, since it is part of `DATABASE_URL`. |
 | `POSTGRES_SUPERUSER_PASSWORD` | compose only | Password of the `postgres` superuser of the compose Postgres (default `postgres`, for local development only). The app never uses it. |
@@ -48,6 +49,7 @@ On start the server validates its configuration (and exits with the list of inva
 | `pnpm test` | Unit and integration tests. Integration tests need Postgres (`pnpm db:up`). |
 | `pnpm test:unit`, `pnpm test:integration` | One project only. |
 | `pnpm build` | Production build of the app (`.next/standalone`). |
+| `pnpm build:cli` | Bundles the CLI commands (`src/cli/`) into self-contained files under `dist/cli/`. |
 | `pnpm build:widget` | Builds `public/widget.js` and fails if it exceeds 40 KB gzip. |
 | `pnpm validate` | Everything CI runs: typecheck, lint, tests, build and widget build with its budget. |
 | `pnpm db:generate --name <owner>_<description>` | Generates the next migration from the `schema.ts` files (see below). |
@@ -95,6 +97,20 @@ docker compose up --build
 ```
 
 The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged `node` user on port 3000. Change `POSTGRES_PASSWORD` for any deployment reachable by others.
+
+### Recovering the admin
+
+If the admin password is lost, set a temporary one from inside the container:
+
+```sh
+docker compose exec app node cli/reset-admin.mjs
+```
+
+It prints a temporary password once and nowhere else, ends every admin session, and the panel asks for a new password at the next sign-in. Outside Docker, run `pnpm build:cli` and then `node dist/cli/reset-admin.mjs` with the same environment as the server.
+
+## Source code
+
+`/source` shows the running version and links to the source code, as the AGPL requires for a network service. The link defaults to the upstream repository; an instance running modified code sets its own (`https` only) in the instance settings.
 
 ## Project layout
 
