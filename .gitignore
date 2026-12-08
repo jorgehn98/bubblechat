@@ -1,0 +1,16 @@
+# Plan de trabajo local, con datos del cliente de referencia: nunca se versiona
+work/
+
+# Dependencias y builds
+node_modules/
+.next/
+dist/
+coverage/
+
+# Entorno y secretos
+.env
+.env.*
+!.env.example
+
+# Sistema
+.DS_Store
