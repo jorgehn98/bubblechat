@@ -74,6 +74,9 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
           agent: stateHref(ctx, "agent"),
           appearances: stateHref(ctx, role, `${T}/appearance`),
           conversations: stateHref(ctx, role, `${T}/conversations`),
+          // The knowledge gallery opens on its empty state; "ready" matches the tools card.
+          knowledge: stateHref(ctx, client ? "client" : "ready", `${T}/knowledge`),
+          contacts: stateHref(ctx, role, `${T}/contacts`),
           newAppearance: client ? undefined : "#new-appearance",
         }}
         canEditAgent={!client}
@@ -86,6 +89,11 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
                 action: noop,
                 pauseAction: noop,
                 resumeAction: noop,
+                tools: [
+                  { key: "knowledge", state: "active", reason: c.toolReasons.knowledge, href: stateHref(ctx, "ready", `${T}/knowledge`) },
+                  { key: "catalogue", state: "empty", reason: c.toolReasons.catalogue, href: stateHref(ctx, undefined, `${T}/catalogue`) },
+                  { key: "leads", state: "off", reason: c.toolReasons.leads, href: stateHref(ctx, undefined, `${T}/lead-form`) },
+                ],
                 texts: c.agent,
               }
         }

@@ -32,12 +32,17 @@ export function adminNav(ctx: GalleryContext, current: number): Nav {
 }
 
 const CLIENT = ["home", "chat", "contact", "question", "book", "hanger", "receipt"] as const;
+/** Client items with a gallery page (Contactos, Conocimiento), shown in their client state. */
+const CLIENT_PAGES: Partial<Record<number, string>> = {
+  2: "/dev/ui/templates/contacts",
+  4: "/dev/ui/templates/knowledge",
+};
 
 /** `current` is the index of the current item (0 = Inicio). */
 export function clientNav(ctx: GalleryContext, current: number): Nav {
   const s = ctx.t.shell;
   const nav: NavItem[] = s.client.nav.map((label, i) => ({
-    href: `#${CLIENT[i]}`,
+    href: CLIENT_PAGES[i] === undefined ? `#${CLIENT[i]}` : ctx.href({ state: "client" }, CLIENT_PAGES[i]),
     label,
     icon: CLIENT[i]!,
     current: i === current,

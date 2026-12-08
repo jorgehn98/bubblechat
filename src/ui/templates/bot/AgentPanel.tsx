@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { Field } from "../../controls/Field";
 import { Select } from "../../controls/Select";
 import { Switch } from "../../controls/Switch";
@@ -14,6 +16,33 @@ import { SubmitButton } from "../SubmitButton";
 import { FallbackModels } from "./FallbackModels";
 import type { FallbackModelsTexts } from "./FallbackModels";
 import styles from "./bot.module.css";
+
+/** The built-in tools the agent gets from each core (stage-02 §5). */
+export type BuiltinToolKey = "knowledge" | "catalogue" | "leads";
+
+/**
+ * active: offered to the model. off: switched off for this bot. empty:
+ * switched on but with nothing to use yet (no ready document, no row).
+ */
+export type BuiltinToolState = "active" | "off" | "empty";
+
+export type BuiltinTool = {
+  key: BuiltinToolKey;
+  state: BuiltinToolState;
+  /** One preformatted line, e.g. "4 documentos listos" or "Ningún documento listo todavía". */
+  reason: string;
+  /** The screen where it is switched on and filled. */
+  href: string;
+};
+
+export type BuiltinToolsTexts = {
+  title: string;
+  meta?: string;
+  names: Record<BuiltinToolKey, string>;
+  states: Record<BuiltinToolState, string>;
+};
+
+const TOOL_TONE = { active: "ok", off: "neutral", empty: "warn" } as const;
 
 export type AgentPanelTexts = {
   title: string;
@@ -38,6 +67,7 @@ export type AgentPanelTexts = {
     resume: string;
   };
   status: Record<BotStatus, string>;
+  tools: BuiltinToolsTexts;
 };
 
 export type AgentPanelProps = {
@@ -54,6 +84,8 @@ export type AgentPanelProps = {
   formError?: string;
   /** Result of the last save, pause or resume. */
   notice?: { tone: "success" | "danger"; text: string };
+  /** The built-in tools summary, in the side column. */
+  tools?: BuiltinTool[];
   texts: AgentPanelTexts;
 };
 
@@ -73,6 +105,7 @@ export function AgentPanel({
   errors,
   formError,
   notice,
+  tools,
   texts,
 }: AgentPanelProps) {
   const s = texts.state;
@@ -153,6 +186,23 @@ export function AgentPanel({
             )}
           </div>
         </Card>
+        {tools !== undefined && tools.length > 0 && (
+          <Card title={texts.tools.title} aside={texts.tools.meta} flush>
+            <ul className={styles.tools}>
+              {tools.map((tool) => (
+                <li key={tool.key}>
+                  <span className={styles.toolHead}>
+                    <Link href={tool.href} className={styles.link}>
+                      {texts.tools.names[tool.key]}
+                    </Link>
+                    <StatusPill tone={TOOL_TONE[tool.state]}>{texts.tools.states[tool.state]}</StatusPill>
+                  </span>
+                  <span className={styles.reason}>{tool.reason}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
       </Col>
     </Grid>
   );

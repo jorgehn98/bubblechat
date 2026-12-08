@@ -28,7 +28,14 @@ const es = {
     appearancesLabel: "Apariencias del bot",
     in30d: "conversaciones en 30 días",
     tabsLabel: "Secciones del bot",
-    tabs: { summary: "Resumen", agent: "Agente", appearances: "Apariencias", conversations: "Conversaciones" },
+    tabs: {
+      summary: "Resumen",
+      agent: "Agente",
+      appearances: "Apariencias",
+      conversations: "Conversaciones",
+      knowledge: "Conocimiento",
+      contacts: "Contactos",
+    },
     kpis: { title: "Últimos 7 días", meta: "del 2 al 8 de diciembre" },
     recent: {
       title: "Conversaciones recientes",
@@ -76,7 +83,18 @@ const es = {
       resume: "Reactivar el bot",
     },
     status: { active: "Activo", paused: "En pausa" },
+    tools: {
+      title: "Herramientas integradas",
+      meta: "Se activan en su pantalla",
+      names: { knowledge: "Conocimiento", catalogue: "Catálogo", leads: "Contactos" },
+      states: { active: "Activa", off: "Desactivada", empty: "Sin contenido" },
+    },
   } satisfies AgentPanelTexts,
+  toolReasons: {
+    knowledge: "4 documentos listos: Faro los consulta antes de responder.",
+    catalogue: "Activada, pero el catálogo no tiene filas todavía: importa un CSV.",
+    leads: "El formulario de contacto está desactivado: Faro no pide datos.",
+  },
 };
 
 const en: typeof es = {
@@ -103,7 +121,14 @@ const en: typeof es = {
     appearancesLabel: "Bot appearances",
     in30d: "conversations in 30 days",
     tabsLabel: "Bot sections",
-    tabs: { summary: "Summary", agent: "Agent", appearances: "Appearances", conversations: "Conversations" },
+    tabs: {
+      summary: "Summary",
+      agent: "Agent",
+      appearances: "Appearances",
+      conversations: "Conversations",
+      knowledge: "Knowledge",
+      contacts: "Contacts",
+    },
     kpis: { title: "Last 7 days", meta: "2 to 8 December" },
     recent: {
       title: "Recent conversations",
@@ -151,6 +176,17 @@ const en: typeof es = {
       resume: "Resume the bot",
     },
     status: { active: "Active", paused: "Paused" },
+    tools: {
+      title: "Built-in tools",
+      meta: "Switched on in their own screen",
+      names: { knowledge: "Knowledge", catalogue: "Catalogue", leads: "Contacts" },
+      states: { active: "Active", off: "Off", empty: "No content" },
+    },
+  },
+  toolReasons: {
+    knowledge: "4 documents ready: Faro checks them before answering.",
+    catalogue: "Switched on, but the catalogue has no rows yet: import a CSV.",
+    leads: "The contact form is off: Faro does not ask for details.",
   },
 };
 

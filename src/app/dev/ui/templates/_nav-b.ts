@@ -1,6 +1,8 @@
 // Navigation of the writer-B template pages (bots, bot, appearance,
 // conversations, transcript). Copied from shell/page.tsx, plus a
-// "Conversaciones" entry for the admin, which stage 1 needs.
+// "Conversaciones" entry for the admin, which stage 1 needs. Stage 2 adds
+// the client's "Contactos" and "Conocimiento" pages; the admin reaches them
+// from the bot's tabs.
 import type { IconName } from "@/ui/icons/Icon";
 import type { NavItem } from "@/ui/shell/AppShell";
 
@@ -29,9 +31,9 @@ const ADMIN: Array<[AdminKey, IconName, string, string?]> = [
 const CLIENT: Array<[ClientKey, IconName, string, string?]> = [
   ["home", "home", `${T}/bot`, "client"],
   ["conversations", "chat", `${T}/conversations`, "client"],
-  ["contacts", "contact", "#contacts"],
+  ["contacts", "contact", `${T}/contacts`, "client"],
   ["unanswered", "question", "#unanswered"],
-  ["knowledge", "book", "#knowledge"],
+  ["knowledge", "book", `${T}/knowledge`, "client"],
   ["appearances", "hanger", `${T}/appearance`, "client"],
   ["billing", "receipt", "#billing"],
 ];

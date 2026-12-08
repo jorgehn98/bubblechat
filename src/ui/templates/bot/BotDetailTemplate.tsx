@@ -48,7 +48,14 @@ export type BotDetailTexts = {
   /** After the figure, e.g. "conversaciones en 30 días". */
   in30d: string;
   tabsLabel: string;
-  tabs: { summary: string; agent: string; appearances: string; conversations: string };
+  tabs: {
+    summary: string;
+    agent: string;
+    appearances: string;
+    conversations: string;
+    knowledge: string;
+    contacts: string;
+  };
   kpis: { title: string; meta?: string };
   recent: { title: string; meta?: string; all: string; empty: string };
   appearances: { title: string; meta?: string; add: string };
@@ -64,7 +71,16 @@ export type BotDetailTemplateProps = {
   kpis: BotKpi[];
   recent: ConversationRow[];
   tab: BotTab;
-  links: { summary: string; agent: string; appearances: string; conversations: string; newAppearance?: string };
+  links: {
+    summary: string;
+    agent: string;
+    appearances: string;
+    conversations: string;
+    /** Stage-2 content pages of this bot; each tab is shown when its link is given. */
+    knowledge?: string;
+    contacts?: string;
+    newAppearance?: string;
+  };
   /** Client users cannot touch the prompt, the model or the status: the Agente tab is not rendered at all. */
   canEditAgent: boolean;
   /** Needed when `canEditAgent`. */
@@ -93,6 +109,8 @@ export function BotDetailTemplate({
     ...(showAgent ? [{ href: links.agent, label: texts.tabs.agent, current: current === "agent" }] : []),
     { href: links.appearances, label: texts.tabs.appearances },
     { href: links.conversations, label: texts.tabs.conversations },
+    ...(links.knowledge === undefined ? [] : [{ href: links.knowledge, label: texts.tabs.knowledge }]),
+    ...(links.contacts === undefined ? [] : [{ href: links.contacts, label: texts.tabs.contacts }]),
   ];
 
   return (

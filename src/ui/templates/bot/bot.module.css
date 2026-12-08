@@ -185,6 +185,32 @@
   color: var(--bc-text-2);
 }
 
+/* Built-in tools: one row per tool, its name links to the tool's screen. */
+.tools li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+  padding: var(--bc-space-2-5) var(--bc-gutter);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.tools li:hover {
+  background: var(--bc-surface-2);
+}
+
+.toolHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bc-space-3);
+}
+
+.reason {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
 /* The coats stack into a list once the header no longer fits them side by side. */
 @media (max-width: 1024px) {
   .coats {
@@ -210,6 +236,10 @@
 }
 
 @media (max-width: 640px) {
+  .tools li {
+    padding-inline: var(--bc-gutter-phone);
+  }
+
   .appearances li {
     padding-inline: var(--bc-gutter-phone);
     min-height: var(--bc-touch);
