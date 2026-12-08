@@ -1,0 +1,638 @@
+"use client";
+
+import { useId, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+
+import { parseHexColor } from "../../brand/accent";
+import { Button } from "../../controls/Button";
+import { Field } from "../../controls/Field";
+import { IconButton } from "../../controls/IconButton";
+import { Input } from "../../controls/Input";
+import { Select } from "../../controls/Select";
+import { Textarea } from "../../controls/Textarea";
+import seg from "../../controls/segmented.module.css";
+import { cx } from "../../cx";
+import { Card } from "../../data/Card";
+import { Coat } from "../../data/Coat";
+import { InlineAlert } from "../../feedback/InlineAlert";
+import { PageHeader } from "../../layout/PageHeader";
+import { Tabs } from "../../navigation/Tabs";
+import { WidgetPreview } from "../../widget-preview/WidgetPreview";
+import type { FormAction } from "../actions";
+import { SubmitButton } from "../SubmitButton";
+import styles from "./appearance.module.css";
+
+export type WidgetTheme = "light" | "dark" | "visitor";
+export type WelcomeButton = { label: string; kind: "message" | "link"; value: string };
+
+/** What the widget says in one language. */
+export type AppearanceLocaleTexts = {
+  welcome: string;
+  buttons: WelcomeButton[];
+  /** Required: the widget always shows it (AI Act, art. 50). */
+  aiNotice: string;
+  privacy: string;
+  contactNotice: string;
+  statusPaused: string;
+  statusUnavailable: string;
+  statusLimit: string;
+  privacyUrl: string;
+  legalUrl: string;
+};
+
+export type AppearanceValues = {
+  name: string;
+  domains: string[];
+  coat: string;
+  theme: WidgetTheme;
+  position: "left" | "right";
+  /** By locale code, e.g. { es: …, en: … }. */
+  texts: Record<string, AppearanceLocaleTexts>;
+  poweredBy: { mode: "inherit" | "override" | "hide"; name: string; url: string };
+};
+
+export type AppearanceEditorTexts = {
+  back?: string;
+  readOnly: string;
+  identity: {
+    title: string;
+    name: string;
+    nameHelp: string;
+    domains: string;
+    domainsHelp: string;
+    domainsEmpty: string;
+    domainAdd: string;
+    domainAddButton: string;
+    /** Prefix of each remove button's name. */
+    domainRemove: string;
+  };
+  style: {
+    title: string;
+    coat: string;
+    coatHelp: string;
+    coatInvalid: string;
+    theme: string;
+    themes: Record<WidgetTheme, string>;
+    position: string;
+    positions: { left: string; right: string };
+  };
+  copy: {
+    title: string;
+    meta: string;
+    tabs: string;
+    welcome: string;
+    buttons: string;
+    button: string;
+    buttonLabel: string;
+    buttonKind: string;
+    kinds: { message: string; link: string };
+    buttonValue: { message: string; link: string };
+    addButton: string;
+    removeButton: string;
+    aiNotice: string;
+    aiNoticeHelp: string;
+    aiNoticeRequired: string;
+    privacy: string;
+    privacyHelp: string;
+    contactNotice: string;
+    contactNoticeHelp: string;
+    status: string;
+    statusPaused: string;
+    statusUnavailable: string;
+    statusLimit: string;
+    privacyUrl: string;
+    legalUrl: string;
+  };
+  poweredBy: {
+    title: string;
+    mode: string;
+    modes: { inherit: string; override: string; hide: string };
+    inheritHelp: string;
+    name: string;
+    url: string;
+    note: string;
+  };
+  snippet: { title: string; help: string; copy: string; copied: string };
+  preview: {
+    title: string;
+    label: string;
+    language: string;
+    show: string;
+    hide: string;
+    aiTag: string;
+    inputPlaceholder: string;
+    poweredBy: string;
+  };
+  save: string;
+  saving: string;
+};
+
+export type AppearanceEditorTemplateProps = {
+  /** The appearance's name as saved: the h1. */
+  title: string;
+  subtitle?: string;
+  backHref?: string;
+  /** Client users edit only the texts: identity, style and signature are read-only. */
+  canEditStyle: boolean;
+  initial: AppearanceValues;
+  locales: Array<{ code: string; label: string }>;
+  /** Shown in the preview header. */
+  assistantName: string;
+  /** The instance's signature, used when the appearance inherits it. */
+  instanceName: string;
+  /** The embed code, ready to copy. */
+  snippet: string;
+  /**
+   * Saves everything. Fields: name, domains[], coat, theme, position,
+   * texts.<code>.<key>, texts.<code>.buttons.<i>.{label,kind,value}, poweredBy.{mode,name,url}.
+   */
+  action: FormAction;
+  /** Server-side errors by field name (the names above). */
+  errors?: Partial<Record<string, string>>;
+  /** Result of the last save. */
+  notice?: { tone: "success" | "danger"; text: string };
+  texts: AppearanceEditorTexts;
+};
+
+/**
+ * Appearance editor with a live preview. Holds the form state so the preview
+ * follows every keystroke; posts the whole form to `action`.
+ */
+export function AppearanceEditorTemplate({
+  title,
+  subtitle,
+  backHref,
+  canEditStyle,
+  initial,
+  locales,
+  assistantName,
+  instanceName,
+  snippet,
+  action,
+  errors,
+  notice,
+  texts,
+}: AppearanceEditorTemplateProps) {
+  const [values, setValues] = useState(initial);
+  const [previewCode, setPreviewCode] = useState(locales[0]?.code ?? "");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const previewId = useId();
+  const previewTitleId = useId();
+  const set = <K extends keyof AppearanceValues>(key: K, value: AppearanceValues[K]) =>
+    setValues((v) => ({ ...v, [key]: value }));
+  const setCopy = (code: string, patch: Partial<AppearanceLocaleTexts>) =>
+    setValues((v) => ({ ...v, texts: { ...v.texts, [code]: { ...v.texts[code]!, ...patch } } }));
+
+  const shown = values.texts[previewCode];
+  const powered =
+    values.poweredBy.mode === "hide"
+      ? undefined
+      : {
+          label: texts.preview.poweredBy,
+          name: (values.poweredBy.mode === "override" && values.poweredBy.name.trim()) || instanceName,
+        };
+  const coatError = parseHexColor(values.coat) === null ? texts.style.coatInvalid : errors?.coat;
+  const s = texts.style;
+  const p = texts.poweredBy;
+
+  return (
+    <>
+      {backHref !== undefined && texts.back !== undefined && (
+        <div>
+          <Button variant="ink" href={backHref} icon="chevron-left">
+            {texts.back}
+          </Button>
+        </div>
+      )}
+      <PageHeader title={title} subtitle={subtitle} />
+      <div className={styles.layout}>
+        <section className={styles.previewCol} aria-labelledby={previewTitleId}>
+          <div className={styles.previewHead}>
+            <h2 id={previewTitleId} className={styles.h2}>
+              {texts.preview.title}
+            </h2>
+            {locales.length > 1 && (
+              <Choice
+                legend={texts.preview.language}
+                legendHidden
+                name={`${previewId}-lang`}
+                value={previewCode}
+                options={locales.map((l) => ({ value: l.code, label: l.label }))}
+                onChange={setPreviewCode}
+              />
+            )}
+          </div>
+          <Button
+            className={styles.toggle}
+            icon="chat"
+            aria-expanded={previewOpen}
+            aria-controls={previewId}
+            onClick={() => setPreviewOpen(!previewOpen)}
+          >
+            {previewOpen ? texts.preview.hide : texts.preview.show}
+          </Button>
+          <div id={previewId} className={cx(styles.stage, !previewOpen && styles.collapsed)}>
+            <WidgetPreview
+              label={texts.preview.label}
+              coat={values.coat}
+              theme={values.theme === "visitor" ? undefined : values.theme}
+              position={values.position}
+              lang={previewCode}
+              assistantName={assistantName}
+              siteName={values.name}
+              aiTag={texts.preview.aiTag}
+              aiNotice={shown?.aiNotice ?? ""}
+              privacy={shown?.privacy}
+              welcome={shown?.welcome}
+              buttons={shown?.buttons.map((b) => b.label).filter(Boolean)}
+              inputPlaceholder={texts.preview.inputPlaceholder}
+              poweredBy={powered}
+            />
+          </div>
+        </section>
+
+        <form action={action} className={styles.form}>
+          {notice && (
+            <InlineAlert tone={notice.tone} role="alert">
+              {notice.text}
+            </InlineAlert>
+          )}
+          {!canEditStyle && <InlineAlert tone="info">{texts.readOnly}</InlineAlert>}
+
+          <Card title={texts.identity.title}>
+            <fieldset disabled={!canEditStyle} className={styles.plain}>
+              <Field label={texts.identity.name} help={texts.identity.nameHelp} error={errors?.name}>
+                {(f) => <Input {...f} name="name" value={values.name} onChange={(e) => set("name", e.target.value)} />}
+              </Field>
+              <Domains
+                domains={values.domains}
+                onChange={(domains) => set("domains", domains)}
+                error={errors?.domains}
+                texts={texts.identity}
+              />
+            </fieldset>
+          </Card>
+
+          <Card title={s.title}>
+            <fieldset disabled={!canEditStyle} className={styles.plain}>
+              <Field label={s.coat} help={s.coatHelp} error={coatError}>
+                {(f) => (
+                  <span className={styles.coatRow}>
+                    <Coat color={values.coat} size="lg" />
+                    <Input
+                      {...f}
+                      name="coat"
+                      value={values.coat}
+                      onChange={(e) => set("coat", e.target.value.trim())}
+                      className={styles.hex}
+                      spellCheck={false}
+                      autoComplete="off"
+                    />
+                  </span>
+                )}
+              </Field>
+              <Choice
+                legend={s.theme}
+                name="theme"
+                value={values.theme}
+                options={(["light", "dark", "visitor"] as const).map((v) => ({ value: v, label: s.themes[v] }))}
+                onChange={(v) => set("theme", v)}
+              />
+              <Choice
+                legend={s.position}
+                name="position"
+                value={values.position}
+                options={(["left", "right"] as const).map((v) => ({ value: v, label: s.positions[v] }))}
+                onChange={(v) => set("position", v)}
+              />
+            </fieldset>
+          </Card>
+
+          <Card title={texts.copy.title}>
+            <p className={cx(styles.help, styles.lead)}>{texts.copy.meta}</p>
+            <Tabs
+              label={texts.copy.tabs}
+              defaultTab={locales[0]?.code}
+              tabs={locales.map((l) => ({
+                id: l.code,
+                label: l.label,
+                panel: (
+                  <LocaleFields
+                    code={l.code}
+                    value={values.texts[l.code]!}
+                    onChange={(patch) => setCopy(l.code, patch)}
+                    errors={errors}
+                    texts={texts.copy}
+                  />
+                ),
+              }))}
+            />
+          </Card>
+
+          <Card title={p.title}>
+            <fieldset disabled={!canEditStyle} className={styles.plain}>
+              <Choice
+                legend={p.mode}
+                name="poweredBy.mode"
+                value={values.poweredBy.mode}
+                options={(["inherit", "override", "hide"] as const).map((v) => ({ value: v, label: p.modes[v] }))}
+                onChange={(mode) => set("poweredBy", { ...values.poweredBy, mode })}
+              />
+              {values.poweredBy.mode === "inherit" && (
+                <p className={styles.help}>
+                  {p.inheritHelp} <b className={styles.mono}>{instanceName}</b>
+                </p>
+              )}
+              {values.poweredBy.mode === "override" && (
+                <div className={styles.pair}>
+                  <Field label={p.name} error={errors?.["poweredBy.name"]}>
+                    {(f) => (
+                      <Input
+                        {...f}
+                        name="poweredBy.name"
+                        value={values.poweredBy.name}
+                        onChange={(e) => set("poweredBy", { ...values.poweredBy, name: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                  <Field label={p.url} error={errors?.["poweredBy.url"]}>
+                    {(f) => (
+                      <Input
+                        {...f}
+                        type="url"
+                        name="poweredBy.url"
+                        value={values.poweredBy.url}
+                        onChange={(e) => set("poweredBy", { ...values.poweredBy, url: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                </div>
+              )}
+              <InlineAlert tone="info">{p.note}</InlineAlert>
+            </fieldset>
+          </Card>
+
+          <Snippet code={snippet} texts={texts.snippet} />
+
+          <div className={styles.footer}>
+            <SubmitButton pendingLabel={texts.saving}>{texts.save}</SubmitButton>
+          </div>
+        </form>
+      </div>
+    </>
+  );
+}
+
+function Choice<T extends string>({
+  legend,
+  legendHidden = false,
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  legend: ReactNode;
+  legendHidden?: boolean;
+  name: string;
+  value: T;
+  options: Array<{ value: T; label: ReactNode }>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <fieldset className={styles.choice}>
+      <legend className={legendHidden ? "bc-sr-only" : styles.label}>{legend}</legend>
+      <span className={seg.options}>
+        {options.map((o) => (
+          <label key={o.value} className={cx(seg.option, o.value === value && seg.current)}>
+            <input
+              type="radio"
+              className="bc-sr-only"
+              name={name}
+              value={o.value}
+              checked={o.value === value}
+              onChange={() => onChange(o.value)}
+            />
+            {o.label}
+          </label>
+        ))}
+      </span>
+    </fieldset>
+  );
+}
+
+function Domains({
+  domains,
+  onChange,
+  error,
+  texts,
+}: {
+  domains: string[];
+  onChange: (domains: string[]) => void;
+  error?: string;
+  texts: AppearanceEditorTexts["identity"];
+}) {
+  const [draft, setDraft] = useState("");
+  const labelId = useId();
+  const add = () => {
+    const domain = draft.trim().toLowerCase();
+    if (domain && !domains.includes(domain)) onChange([...domains, domain]);
+    setDraft("");
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // Enter adds the domain instead of submitting the whole form.
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    add();
+  };
+  return (
+    <div className={styles.stack}>
+      <div>
+        <p id={labelId} className={styles.label}>
+          {texts.domains}
+        </p>
+        <p className={styles.help}>{texts.domainsHelp}</p>
+      </div>
+      {domains.length === 0 ? (
+        <p className={styles.help}>{texts.domainsEmpty}</p>
+      ) : (
+        <ul className={styles.rows} aria-labelledby={labelId}>
+          {domains.map((domain) => (
+            <li key={domain}>
+              <span className={styles.mono}>{domain}</span>
+              <input type="hidden" name="domains" value={domain} />
+              <IconButton
+                icon="x"
+                iconSize="sm"
+                label={`${texts.domainRemove} ${domain}`}
+                onClick={() => onChange(domains.filter((d) => d !== domain))}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <Field label={texts.domainAdd} error={error}>
+        {(f) => (
+          <span className={styles.addRow}>
+            <Input
+              {...f}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={onKeyDown}
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <Button size="sm" icon="plus" onClick={add}>
+              {texts.domainAddButton}
+            </Button>
+          </span>
+        )}
+      </Field>
+    </div>
+  );
+}
+
+function LocaleFields({
+  code,
+  value,
+  onChange,
+  errors,
+  texts: t,
+}: {
+  code: string;
+  value: AppearanceLocaleTexts;
+  onChange: (patch: Partial<AppearanceLocaleTexts>) => void;
+  errors?: Partial<Record<string, string>>;
+  texts: AppearanceEditorTexts["copy"];
+}) {
+  const name = (key: string) => `texts.${code}.${key}`;
+  const text = (key: Exclude<keyof AppearanceLocaleTexts, "buttons">, label: string, opts: { help?: string; long?: boolean; type?: string } = {}) => (
+    <Field label={label} help={opts.help} error={errors?.[name(key)]}>
+      {(f) =>
+        opts.long ? (
+          <Textarea {...f} name={name(key)} rows={3} value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+        ) : (
+          <Input {...f} type={opts.type} name={name(key)} value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+        )
+      }
+    </Field>
+  );
+  const setButton = (i: number, patch: Partial<WelcomeButton>) =>
+    onChange({ buttons: value.buttons.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
+  const aiEmpty = value.aiNotice.trim() === "";
+
+  return (
+    <div className={styles.stack} lang={code}>
+      {text("welcome", t.welcome, { long: true })}
+
+      <fieldset className={styles.plain}>
+        <legend className={styles.label}>{t.buttons}</legend>
+        {value.buttons.map((b, i) => (
+          <fieldset key={i} className={styles.buttonRow}>
+            <legend className="bc-sr-only">{`${t.button} ${i + 1}`}</legend>
+            <Field label={t.buttonLabel}>
+              {(f) => (
+                <Input {...f} name={name(`buttons.${i}.label`)} value={b.label} onChange={(e) => setButton(i, { label: e.target.value })} />
+              )}
+            </Field>
+            <Field label={t.buttonKind}>
+              {(f) => (
+                <Select
+                  {...f}
+                  name={name(`buttons.${i}.kind`)}
+                  value={b.kind}
+                  onChange={(e) => setButton(i, { kind: e.target.value === "link" ? "link" : "message" })}
+                >
+                  <option value="message">{t.kinds.message}</option>
+                  <option value="link">{t.kinds.link}</option>
+                </Select>
+              )}
+            </Field>
+            <Field label={t.buttonValue[b.kind]} error={errors?.[name(`buttons.${i}.value`)]}>
+              {(f) => (
+                <Input
+                  {...f}
+                  type={b.kind === "link" ? "url" : "text"}
+                  name={name(`buttons.${i}.value`)}
+                  value={b.value}
+                  onChange={(e) => setButton(i, { value: e.target.value })}
+                />
+              )}
+            </Field>
+            <IconButton
+              icon="x"
+              iconSize="sm"
+              label={`${t.removeButton} ${i + 1}`}
+              className={styles.remove}
+              onClick={() => onChange({ buttons: value.buttons.filter((_, j) => j !== i) })}
+            />
+          </fieldset>
+        ))}
+        <div>
+          <Button
+            size="sm"
+            icon="plus"
+            onClick={() => onChange({ buttons: [...value.buttons, { label: "", kind: "message", value: "" }] })}
+          >
+            {t.addButton}
+          </Button>
+        </div>
+      </fieldset>
+
+      <Field label={t.aiNotice} help={t.aiNoticeHelp} error={aiEmpty ? t.aiNoticeRequired : errors?.[name("aiNotice")]}>
+        {(f) => (
+          <Input {...f} name={name("aiNotice")} required value={value.aiNotice} onChange={(e) => onChange({ aiNotice: e.target.value })} />
+        )}
+      </Field>
+      {text("privacy", t.privacy, { help: t.privacyHelp, long: true })}
+      {text("contactNotice", t.contactNotice, { help: t.contactNoticeHelp, long: true })}
+
+      <fieldset className={styles.plain}>
+        <legend className={styles.label}>{t.status}</legend>
+        {text("statusPaused", t.statusPaused)}
+        {text("statusUnavailable", t.statusUnavailable)}
+        {text("statusLimit", t.statusLimit)}
+      </fieldset>
+
+      <div className={styles.pair}>
+        {text("privacyUrl", t.privacyUrl, { type: "url" })}
+        {text("legalUrl", t.legalUrl, { type: "url" })}
+      </div>
+    </div>
+  );
+}
+
+function Snippet({ code, texts }: { code: string; texts: AppearanceEditorTexts["snippet"] }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Card
+      title={texts.title}
+      aside={
+        <Button
+          size="sm"
+          icon={copied ? "check" : "copy"}
+          onClick={() => {
+            navigator.clipboard.writeText(code).then(
+              () => setCopied(true),
+              () => setCopied(false),
+            );
+          }}
+        >
+          {copied ? texts.copied : texts.copy}
+        </Button>
+      }
+    >
+      <div className={styles.stack}>
+        <p className={styles.help}>{texts.help}</p>
+        <pre className={styles.code}>
+          <code>{code}</code>
+        </pre>
+        {/* A plain polite live region; <output> would imply a calculation result. */}
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+        <span role="status" className="bc-sr-only">
+          {copied ? texts.copied : ""}
+        </span>
+      </div>
+    </Card>
+  );
+}

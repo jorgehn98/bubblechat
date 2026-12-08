@@ -1,0 +1,40 @@
+/* Row link in ink: the accent never marks a row link (DESIGN.md §15). */
+.name {
+  color: inherit;
+  text-decoration: none;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.client {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  white-space: nowrap;
+}
+
+.model {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+.coats {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+@media (max-width: 640px) {
+  .name {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--bc-touch);
+  }
+}

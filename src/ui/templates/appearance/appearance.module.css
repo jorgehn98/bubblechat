@@ -1,0 +1,266 @@
+/* Form + sticky preview; one column below 1025px with the preview first,
+   collapsed to its launcher. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--bc-side-col);
+  gap: var(--bc-gutter);
+  align-items: start;
+}
+
+.form {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-gutter);
+  min-width: 0;
+}
+
+.previewCol {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: var(--bc-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+  min-width: 0;
+}
+
+.previewHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bc-space-3);
+}
+
+.h2 {
+  font-family: var(--bc-font-display);
+  font-weight: var(--bc-weight-bold);
+  font-size: var(--bc-text-lg);
+  line-height: var(--bc-leading-snug);
+  letter-spacing: var(--bc-tracking-display);
+}
+
+/* The toggle only exists where the preview is collapsible. */
+.toggle {
+  display: none;
+}
+
+.plain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-5);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-5);
+}
+
+.label {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--bc-space-1-5);
+  padding: 0;
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+/* A floated legend leaves the flow: clear it so the controls start below. */
+.label + * {
+  clear: both;
+}
+
+.help {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.lead {
+  margin-bottom: var(--bc-space-3);
+}
+
+.help b {
+  color: var(--bc-text-1);
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-medium);
+}
+
+.choice {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice:disabled label {
+  color: var(--bc-text-3);
+  cursor: not-allowed;
+}
+
+.choice:disabled label:has(:checked) {
+  color: var(--bc-bg);
+}
+
+.coatRow {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+.hex {
+  max-width: 14ch;
+  font-family: var(--bc-font-mono);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-sm);
+}
+
+.rows li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bc-space-3);
+  min-height: var(--bc-row-h);
+  padding: var(--bc-space-0-5) var(--bc-space-1) var(--bc-space-0-5) var(--bc-space-3);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.rows li:first-child {
+  border-top: 0;
+}
+
+.addRow {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+}
+
+.addRow > button {
+  flex: none;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--bc-space-4);
+}
+
+.buttonRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: var(--bc-space-3);
+  align-items: end;
+  margin: 0 0 var(--bc-space-3);
+  padding: 0 0 var(--bc-space-3);
+  border: 0;
+  border-bottom: var(--bc-border-width) solid var(--bc-border);
+}
+
+.remove {
+  margin-bottom: calc((var(--bc-control-h) - var(--bc-icon-btn)) / 2);
+}
+
+.code {
+  margin: 0;
+  padding: var(--bc-space-3) var(--bc-space-4);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  line-height: var(--bc-leading-body);
+  color: var(--bc-text-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The only action that sticks to the bottom (DESIGN.md §6). */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--bc-z-sticky);
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--bc-space-3) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+  background: var(--bc-bg);
+}
+
+@media (max-width: 1024px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .previewCol,
+  .form {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .previewCol {
+    position: static;
+  }
+
+  .toggle {
+    display: inline-flex;
+    align-self: flex-start;
+  }
+
+  .collapsed [data-bc-window] {
+    display: none;
+  }
+
+  .stage {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 640px) {
+  .footer {
+    bottom: var(--bc-tabbar-h);
+  }
+
+  .footer > * {
+    flex: 1;
+  }
+
+  .pair,
+  .buttonRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .buttonRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .buttonRow > :not(.remove) {
+    grid-column: 1;
+  }
+
+  .remove {
+    grid-column: 2;
+    grid-row: 1;
+    margin-bottom: 0;
+  }
+
+  .toggle {
+    align-self: stretch;
+  }
+}

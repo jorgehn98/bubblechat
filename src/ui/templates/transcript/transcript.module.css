@@ -1,0 +1,225 @@
+.sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1) var(--bc-space-3);
+  font-size: var(--bc-text-sm);
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+}
+
+.num {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+
+/* What the visitor saw before the first message: system lines, not bubbles. */
+.system {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-2);
+  padding: var(--bc-space-2) var(--bc-space-3);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+}
+
+.system > svg {
+  margin-top: var(--bc-space-0-5);
+  color: var(--bc-text-3);
+}
+
+.system b {
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.aiTag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--bc-space-1);
+  height: var(--bc-pill-h);
+  padding: 0 var(--bc-space-2);
+  border: var(--bc-border-width) solid currentColor;
+  border-radius: var(--bc-radius-pill);
+  font-weight: var(--bc-weight-bold);
+  color: var(--bc-text-1);
+}
+
+.system:first-child {
+  align-items: center;
+}
+
+.assistant,
+.visitor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+  max-width: 86%;
+}
+
+.visitor {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.who {
+  display: flex;
+  gap: var(--bc-space-2);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.who b {
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-2);
+}
+
+/* The assistant keeps the square bottom-left corner; the visitor mirrors it.
+   The visitor bubble stays neutral: the panel never paints a client's colour. */
+.msg {
+  padding: var(--bc-space-2) var(--bc-space-3);
+  border-radius: var(--bc-radius-msg);
+  line-height: var(--bc-leading-body);
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+
+.assistant .msg {
+  background: var(--bc-surface-2);
+  border-bottom-left-radius: var(--bc-radius-tail);
+}
+
+.visitor .msg {
+  background: var(--bc-bg);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  border-bottom-right-radius: var(--bc-radius-tail);
+}
+
+.tool summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-2);
+  min-height: var(--bc-row-h);
+  padding: 0 var(--bc-space-3);
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-sm);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  list-style: none;
+  cursor: pointer;
+}
+
+.tool summary::-webkit-details-marker {
+  display: none;
+}
+
+.tool summary:hover {
+  background: var(--bc-surface-2);
+}
+
+.tool summary > svg {
+  color: var(--bc-text-3);
+}
+
+.tool .mono {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-1);
+}
+
+.duration {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--bc-text-3);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1);
+  margin-left: auto;
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+}
+
+.more svg {
+  transition: transform var(--bc-dur-micro) var(--bc-ease);
+}
+
+.tool details[open] .more svg {
+  transform: rotate(180deg);
+}
+
+.details {
+  margin: var(--bc-space-2) 0 0;
+  padding: var(--bc-space-3);
+  overflow-x: auto;
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  line-height: var(--bc-leading-body);
+  color: var(--bc-text-2);
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.meta > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-2) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.meta > div:first-child {
+  border-top: 0;
+}
+
+.meta dt {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.meta dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+}
+
+.cost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+}
+
+@media (max-width: 640px) {
+  .assistant,
+  .visitor {
+    max-width: 100%;
+  }
+
+  .tool summary {
+    min-height: var(--bc-touch);
+  }
+}

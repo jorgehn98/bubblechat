@@ -84,6 +84,7 @@
   --bc-swatch-lg: 22px;      /* coat swatch in headers; never larger */
   --bc-logo-mark: 28px;      /* mark in the sidebar */
   --bc-launcher: 56px;
+  --bc-launcher-icon: 24px;  /* chat / close icon inside the launcher */
   --bc-widget-w: 376px;
   --bc-widget-h: 640px;
   --bc-sidebar-w-rail: 68px; /* sidebar folded to icons on tablets (641–1024 px) */

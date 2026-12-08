@@ -1,0 +1,216 @@
+import { Button } from "../../controls/Button";
+import { Card } from "../../data/Card";
+import { CoatTag } from "../../data/Coat";
+import { ConfirmDialog } from "../../feedback/ConfirmDialog";
+import { StatusPill } from "../../feedback/StatusPill";
+import { Icon } from "../../icons/Icon";
+import { Col, Grid } from "../../layout/Grid";
+import { PageHeader } from "../../layout/PageHeader";
+import type { FormAction } from "../actions";
+import type { ConversationStatus } from "../conversations/ConversationList";
+import styles from "./transcript.module.css";
+
+export type TranscriptItem =
+  | { kind: "message"; id: string; from: "assistant" | "visitor"; text: string; time?: string }
+  | {
+      kind: "tool";
+      id: string;
+      /** Tool name, e.g. "consultar_stock". */
+      name: string;
+      /** Preformatted, e.g. "1,2 s". */
+      duration: string;
+      ok: boolean;
+      /** Input and result as preformatted text (JSON). */
+      details?: string;
+    };
+
+export type TranscriptTexts = {
+  status: Record<ConversationStatus, string>;
+  back?: string;
+  thread: { title: string; meta?: string; visitor: string };
+  system: { aiNotice: string; privacy: string };
+  tool: { ok: string; error: string; details: string };
+  meta: {
+    title: string;
+    bot: string;
+    appearance: string;
+    messages: string;
+    toolCalls: string;
+    model: string;
+    tokens: string;
+    cost: string;
+    estimate: string;
+  };
+  remove: { trigger: string; title: string; description: string; confirm: string; cancel: string };
+};
+
+export type TranscriptTemplateProps = {
+  /** The first question, or a "Conversación del …" title. */
+  title: string;
+  status: ConversationStatus;
+  appearance: { name: string; coat: string; domain: string };
+  /** Preformatted: the conversation's language and start, e.g. "Español", "hoy 09:15". */
+  language: string;
+  started: string;
+  /** The bot's name, used as the assistant's label. */
+  bot: string;
+  /** What the visitor saw before the first message (DESIGN.md §8). */
+  notices: { aiNotice: string; privacy: string };
+  items: TranscriptItem[];
+  counts: { messages: string; toolCalls: string };
+  /** Admin only: never pass `showCost` for a client user. */
+  showCost?: boolean;
+  usage?: { model: string; tokens: string; cost: string };
+  backHref?: string;
+  deleteAction: FormAction;
+  texts: TranscriptTexts;
+};
+
+/** One conversation: the thread, its tool calls and its metadata. */
+export function TranscriptTemplate({
+  title,
+  status,
+  appearance,
+  language,
+  started,
+  bot,
+  notices,
+  items,
+  counts,
+  showCost = false,
+  usage,
+  backHref,
+  deleteAction,
+  texts,
+}: TranscriptTemplateProps) {
+  const admin = showCost && usage !== undefined;
+  return (
+    <>
+      {backHref !== undefined && texts.back !== undefined && (
+        <div>
+          <Button variant="ink" href={backHref} icon="chevron-left">
+            {texts.back}
+          </Button>
+        </div>
+      )}
+      <PageHeader
+        title={title}
+        status={<StatusPill tone={status === "resolved" ? "ok" : "warn"}>{texts.status[status]}</StatusPill>}
+        subtitle={
+          <span className={styles.sub}>
+            <CoatTag color={appearance.coat}>{appearance.name}</CoatTag>
+            <span className={styles.mono}>{appearance.domain}</span>
+            <span>{language}</span>
+            <span>{started}</span>
+          </span>
+        }
+      />
+      <Grid>
+        <Col>
+          <Card title={texts.thread.title} aside={texts.thread.meta}>
+            <ol className={styles.thread}>
+              <li className={styles.system}>
+                <span className={styles.aiTag}>
+                  <Icon name="bot" size="sm" />
+                  {texts.system.aiNotice}
+                </span>
+                <span>{notices.aiNotice}</span>
+              </li>
+              <li className={styles.system}>
+                <Icon name="shield" size="sm" />
+                <span>
+                  <b>{texts.system.privacy}</b> {notices.privacy}
+                </span>
+              </li>
+              {items.map((item) =>
+                item.kind === "message" ? (
+                  <li key={item.id} className={item.from === "assistant" ? styles.assistant : styles.visitor}>
+                    <p className={styles.who}>
+                      <b>{item.from === "assistant" ? bot : texts.thread.visitor}</b>
+                      {item.time !== undefined && <span>{item.time}</span>}
+                    </p>
+                    <p className={styles.msg}>{item.text}</p>
+                  </li>
+                ) : (
+                  <li key={item.id} className={styles.tool}>
+                    <details>
+                      <summary>
+                        <Icon name="plug" size="sm" />
+                        <span className={styles.mono}>{item.name}</span>
+                        <span className={styles.duration}>{item.duration}</span>
+                        <StatusPill tone={item.ok ? "ok" : "danger"}>{item.ok ? texts.tool.ok : texts.tool.error}</StatusPill>
+                        {item.details !== undefined && (
+                          <span className={styles.more}>
+                            {texts.tool.details}
+                            <Icon name="down" size="sm" />
+                          </span>
+                        )}
+                      </summary>
+                      {item.details !== undefined && <pre className={styles.details}>{item.details}</pre>}
+                    </details>
+                  </li>
+                ),
+              )}
+            </ol>
+          </Card>
+        </Col>
+        <Col>
+          <Card
+            title={texts.meta.title}
+            footer={
+              <ConfirmDialog
+                trigger={{ label: texts.remove.trigger, variant: "danger" }}
+                title={texts.remove.title}
+                description={texts.remove.description}
+                confirmLabel={texts.remove.confirm}
+                cancelLabel={texts.remove.cancel}
+                destructive
+                action={deleteAction}
+              />
+            }
+          >
+            <dl className={styles.meta}>
+              <div>
+                <dt>{texts.meta.bot}</dt>
+                <dd>{bot}</dd>
+              </div>
+              <div>
+                <dt>{texts.meta.appearance}</dt>
+                <dd>
+                  <CoatTag color={appearance.coat}>{appearance.name}</CoatTag>
+                </dd>
+              </div>
+              <div>
+                <dt>{texts.meta.messages}</dt>
+                <dd className={styles.num}>{counts.messages}</dd>
+              </div>
+              <div>
+                <dt>{texts.meta.toolCalls}</dt>
+                <dd className={styles.num}>{counts.toolCalls}</dd>
+              </div>
+              {admin && (
+                <>
+                  <div>
+                    <dt>{texts.meta.model}</dt>
+                    <dd className={styles.mono}>{usage.model}</dd>
+                  </div>
+                  <div>
+                    <dt>{texts.meta.tokens}</dt>
+                    <dd className={styles.num}>{usage.tokens}</dd>
+                  </div>
+                  <div>
+                    <dt>{texts.meta.cost}</dt>
+                    <dd className={styles.cost}>
+                      <StatusPill tone="neutral">{texts.meta.estimate}</StatusPill>
+                      <span className={styles.num}>{usage.cost}</span>
+                    </dd>
+                  </div>
+                </>
+              )}
+            </dl>
+          </Card>
+        </Col>
+      </Grid>
+    </>
+  );
+}

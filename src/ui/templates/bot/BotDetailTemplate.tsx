@@ -1,0 +1,206 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+
+import { Button } from "../../controls/Button";
+import { Card } from "../../data/Card";
+import { Coat } from "../../data/Coat";
+import { Kpi, KpiStrip } from "../../data/KpiStrip";
+import { EmptyState } from "../../feedback/EmptyState";
+import { Finding } from "../../feedback/Finding";
+import { StatusPill } from "../../feedback/StatusPill";
+import { BlockHeader } from "../../layout/BlockHeader";
+import { Col, Grid } from "../../layout/Grid";
+import { PageHeader } from "../../layout/PageHeader";
+import { LinkTabs } from "../../navigation/LinkTabs";
+import type { BotStatus } from "../bots/BotsListTemplate";
+import { ConversationList } from "../conversations/ConversationList";
+import type { ConversationListTexts, ConversationRow } from "../conversations/ConversationList";
+import { AgentPanel } from "./AgentPanel";
+import type { AgentPanelProps } from "./AgentPanel";
+import styles from "./bot.module.css";
+
+export type BotAppearance = {
+  id: string;
+  name: string;
+  domain: string;
+  coat: string;
+  conversations30d: number;
+  /** The appearance editor. */
+  href?: string;
+};
+
+export type BotKpi = {
+  label: string;
+  value: ReactNode;
+  unit?: string;
+  delta?: string;
+  deltaTone?: "neutral" | "warn" | "danger";
+};
+
+export type BotTab = "summary" | "agent";
+
+export type BotDetailTexts = {
+  status: Record<BotStatus, string>;
+  appearancesLabel: string;
+  /** After the figure, e.g. "conversaciones en 30 días". */
+  in30d: string;
+  tabsLabel: string;
+  tabs: { summary: string; agent: string; appearances: string; conversations: string };
+  kpis: { title: string; meta?: string };
+  recent: { title: string; meta?: string; all: string; empty: string };
+  appearances: { title: string; meta?: string; add: string };
+  conversation: ConversationListTexts;
+};
+
+export type BotDetailTemplateProps = {
+  bot: { name: string; status: BotStatus; subtitle: string };
+  appearances: BotAppearance[];
+  /** One per screen; its action (the screen's primary) is a slot. Shown on the summary tab. */
+  finding?: { tone: "warn" | "danger" | "calm"; label: string; text: string; action?: ReactNode };
+  /** The first is the figure that answers the screen. */
+  kpis: BotKpi[];
+  recent: ConversationRow[];
+  tab: BotTab;
+  links: { summary: string; agent: string; appearances: string; conversations: string; newAppearance?: string };
+  /** Client users cannot touch the prompt, the model or the status: the Agente tab is not rendered at all. */
+  canEditAgent: boolean;
+  /** Needed when `canEditAgent`. */
+  agent?: Omit<AgentPanelProps, "status">;
+  texts: BotDetailTexts;
+};
+
+/** A bot's page: header with its coats, finding, KPIs and the Resumen / Agente tabs. */
+export function BotDetailTemplate({
+  bot,
+  appearances,
+  finding,
+  kpis,
+  recent,
+  tab,
+  links,
+  canEditAgent,
+  agent,
+  texts,
+}: BotDetailTemplateProps) {
+  const showAgent = canEditAgent && agent !== undefined;
+  const current: BotTab = tab === "agent" && showAgent ? "agent" : "summary";
+  const tabs = [
+    { href: links.summary, label: texts.tabs.summary, current: current === "summary" },
+    ...(showAgent ? [{ href: links.agent, label: texts.tabs.agent, current: current === "agent" }] : []),
+    { href: links.appearances, label: texts.tabs.appearances },
+    { href: links.conversations, label: texts.tabs.conversations },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title={bot.name}
+        status={
+          <StatusPill tone={bot.status === "active" ? "ok" : "neutral"}>{texts.status[bot.status]}</StatusPill>
+        }
+        subtitle={bot.subtitle}
+        aside={
+          appearances.length > 0 ? (
+            <ul className={styles.coats} aria-label={texts.appearancesLabel}>
+              {appearances.map((a) => (
+                <li key={a.id}>
+                  <Coat color={a.coat} size="lg" />
+                  <b>{a.name}</b>
+                  <span className={styles.dom}>{a.domain}</span>
+                  <span className={styles.n}>
+                    <strong>{a.conversations30d}</strong> {texts.in30d}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : undefined
+        }
+      />
+      {current === "summary" && finding && (
+        <Finding tone={finding.tone} label={finding.label} action={finding.action}>
+          {finding.text}
+        </Finding>
+      )}
+      {current === "summary" && kpis.length > 0 && (
+        <section aria-labelledby="bot-kpis">
+          <BlockHeader id="bot-kpis" title={texts.kpis.title} meta={texts.kpis.meta} />
+          <KpiStrip cols={kpis.length}>
+            {kpis.map((k, i) => (
+              <Kpi
+                key={k.label}
+                label={k.label}
+                value={k.value}
+                unit={k.unit}
+                main={i === 0}
+                delta={k.delta}
+                deltaTone={k.deltaTone}
+              />
+            ))}
+          </KpiStrip>
+        </section>
+      )}
+      <LinkTabs label={texts.tabsLabel} tabs={tabs} />
+      {current === "agent" && agent ? (
+        <AgentPanel {...agent} status={bot.status} />
+      ) : (
+        <Grid>
+          <Col>
+            <Card
+              title={texts.recent.title}
+              aside={texts.recent.meta}
+              flush
+              footer={
+                recent.length > 0 ? (
+                  <Button variant="ink" href={links.conversations} iconEnd="arrow">
+                    {texts.recent.all}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {recent.length > 0 ? (
+                <ConversationList rows={recent} texts={texts.conversation} />
+              ) : (
+                <EmptyState>{texts.recent.empty}</EmptyState>
+              )}
+            </Card>
+          </Col>
+          <Col>
+            <Card
+              title={texts.appearances.title}
+              aside={texts.appearances.meta}
+              flush
+              footer={
+                links.newAppearance !== undefined ? (
+                  <Button variant="ink" href={links.newAppearance} icon="plus">
+                    {texts.appearances.add}
+                  </Button>
+                ) : undefined
+              }
+            >
+              <ul className={styles.appearances}>
+                {appearances.map((a) => (
+                  <li key={a.id}>
+                    <Coat color={a.coat} size="lg" />
+                    <span className={styles.appearance}>
+                      {a.href ? (
+                        <Link href={a.href} className={styles.link}>
+                          {a.name}
+                        </Link>
+                      ) : (
+                        <b>{a.name}</b>
+                      )}
+                      <span className={styles.dom}>{a.domain}</span>
+                      <span className={styles.n}>
+                        <strong>{a.conversations30d}</strong> {texts.in30d}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </Col>
+        </Grid>
+      )}
+    </>
+  );
+}
