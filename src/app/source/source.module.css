@@ -1,0 +1,10 @@
+.text {
+  color: var(--bc-text-2);
+}
+
+/* A repository URL has no spaces: let it break anywhere rather than widen the sheet on phones. */
+.url {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,60 @@
+import { notFound } from "next/navigation";
+
+import { getLocale } from "@/app/_chrome/chrome";
+import { listUsers } from "@/cores/access";
+import { getClient } from "@/cores/clients";
+import { dictionary, plural } from "@/platform/i18n";
+import { fill } from "@/ui/templates/fill";
+
+import { requireAdmin } from "../../_auth/access";
+import { first, type SearchParams } from "../../_params";
+import { PanelShell } from "../../_shell/PanelShell";
+import { userStatus } from "../../_users";
+import { clientAction } from "./actions";
+import { ClientDetailScreen } from "./ClientDetailScreen";
+
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const section = first(query.tab) === "bots" ? "bots" : "users";
+  const base = `/clients/${encodeURIComponent(id)}`;
+  const path = section === "bots" ? `${base}?tab=bots` : base;
+  const signed = await requireAdmin(path);
+  // A malformed or unknown id is null, like one the scope cannot see.
+  const client = await getClient(signed.scope, id);
+  if (client === null) notFound();
+  const [users, locale] = await Promise.all([listUsers(signed.scope, { clientId: client.id, limit: 100 }), getLocale()]);
+  const m = dictionary(locale);
+  const c = m.clients;
+  const usersCount = plural(locale, c.users, users.total);
+
+  return (
+    <PanelShell signed={signed} section="clients" path={path}>
+      <ClientDetailScreen
+        texts={c.detail}
+        intros={{ created: c.created, reset: c.reset }}
+        client={{
+          name: client.name,
+          coat: "",
+          status: client.status,
+          subtitle: fill(c.subtitleDetail, {
+            date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(client.createdAt),
+            users: usersCount,
+          }),
+        }}
+        section={section}
+        tabs={{ users: base, bots: `${base}?tab=bots` }}
+        meta={{ users: usersCount, bots: plural(locale, c.bots, 0) }}
+        renameHref={`${base}/rename`}
+        users={users.items.map((user) => ({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          status: userStatus(user),
+          // access does not record sign-ins yet: the cell shows the missing-value dash.
+          lastAccess: null,
+        }))}
+        action={clientAction.bind(null, client.id)}
+      />
+    </PanelShell>
+  );
+}

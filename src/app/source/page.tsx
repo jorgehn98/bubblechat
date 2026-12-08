@@ -1,23 +1,24 @@
-import { cookies, headers } from "next/headers";
-
+import { authChrome, getLocale } from "@/app/_chrome/chrome";
 import { sourceUrl } from "@/cores/instance";
-import { LOCALE_COOKIE, resolveLocale, t } from "@/platform/i18n";
+import { dictionary, t } from "@/platform/i18n";
+import { PageHeader } from "@/ui/layout/PageHeader";
+import { AuthLayout } from "@/ui/templates/auth/AuthLayout";
 
-// AGPL-3.0 §13: users of the service can reach its source. Styled with the panel kit later.
+import styles from "./source.module.css";
+
+// AGPL-3.0 §13: every user of the service, signed in or not, can reach its source.
 export default async function SourcePage() {
-  const [cookieStore, headerStore] = await Promise.all([cookies(), headers()]);
-  const locale = resolveLocale({
-    cookie: cookieStore.get(LOCALE_COOKIE)?.value,
-    acceptLanguage: headerStore.get("accept-language") ?? undefined,
-  });
-  const url = await sourceUrl();
+  const [chrome, locale, url] = await Promise.all([authChrome("/source"), getLocale(), sourceUrl()]);
+  const m = dictionary(locale);
   return (
-    <main lang={locale}>
-      <h1>{t(locale, "source.title")}</h1>
-      <p>{t(locale, "source.version", { version: process.env.BUBBLECHAT_VERSION ?? "?" })}</p>
-      <p>
-        {t(locale, "source.description")} <a href={url}>{url}</a>
+    <AuthLayout {...chrome}>
+      <PageHeader title={m.source.title} subtitle={t(locale, "source.version", { version: process.env.BUBBLECHAT_VERSION ?? "?" })} />
+      <p className={styles.text}>
+        {m.source.description}{" "}
+        <a href={url} className={styles.url}>
+          {url}
+        </a>
       </p>
-    </main>
+    </AuthLayout>
   );
 }

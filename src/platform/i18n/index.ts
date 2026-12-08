@@ -12,6 +12,17 @@ export type { Messages };
 
 const dictionaries: Record<Locale, Messages> = { es, en };
 
+/** The whole dictionary of a locale, for templates that take their texts as one object. */
+export function dictionary(locale: Locale): Messages {
+  return dictionaries[locale];
+}
+
+/** `forms.one` or `forms.other` by the locale's plural rules, with `{count}` formatted for the locale. */
+export function plural(locale: Locale, forms: { one: string; other: string }, count: number): string {
+  const form = new Intl.PluralRules(locale).select(count) === "one" ? forms.one : forms.other;
+  return form.replaceAll("{count}", new Intl.NumberFormat(locale).format(count));
+}
+
 /** Dotted paths to the strings of a dictionary, such as `actions.save`. */
 type Leaves<T, Prefix extends string = ""> = {
   [K in keyof T & string]: T[K] extends string ? `${Prefix}${K}` : Leaves<T[K], `${Prefix}${K}.`>;

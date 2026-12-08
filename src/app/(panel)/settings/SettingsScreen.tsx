@@ -1,0 +1,148 @@
+"use client";
+
+import { useActionState, useState } from "react";
+
+import { Button } from "@/ui/controls/Button";
+import { Field } from "@/ui/controls/Field";
+import { Input } from "@/ui/controls/Input";
+import { Textarea } from "@/ui/controls/Textarea";
+import { Card } from "@/ui/data/Card";
+import { InlineAlert } from "@/ui/feedback/InlineAlert";
+import { Col, Grid } from "@/ui/layout/Grid";
+import { PageHeader } from "@/ui/layout/PageHeader";
+import { CoatInput } from "@/ui/templates/clients/CoatInput";
+import { SubmitButton } from "@/ui/templates/SubmitButton";
+import type { Messages } from "@/platform/i18n";
+
+import type { LogoState, SettingsState, SettingsValues } from "./actions";
+import styles from "./settings.module.css";
+
+/** The core's limit (MAX_LOGO_BYTES): checked here too so a large file never reaches the action body limit. */
+const MAX_LOGO_BYTES = 256 * 1024;
+
+type SettingsScreenProps = {
+  texts: Messages["settings"];
+  /** Text of the too_large error, for the check before upload. */
+  tooLarge: string;
+  values: SettingsValues;
+  logoUrl?: string;
+  /** Set when the saved accent reads like the error red (DESIGN §9). */
+  accentWarning?: string;
+  settingsAction: (previous: SettingsState, formData: FormData) => Promise<SettingsState>;
+  logoAction: (previous: LogoState, formData: FormData) => Promise<LogoState>;
+};
+
+/**
+ * Instance settings. There is no template for it in the kit: it follows ClientFormTemplate
+ * (header, then the form card in the main column and a side card), with the logo in the side column.
+ */
+export function SettingsScreen({ texts, tooLarge, values, logoUrl, accentWarning, settingsAction, logoAction }: SettingsScreenProps) {
+  const [state, formAction] = useActionState(settingsAction, {});
+  const [logoState, logoFormAction] = useActionState(logoAction, {});
+  const [tooBig, setTooBig] = useState(false);
+  const shown = state.values ?? values;
+  const errors = state.errors ?? {};
+  const logoError = tooBig ? tooLarge : logoState.error;
+
+  return (
+    <>
+      <PageHeader title={texts.title} subtitle={texts.subtitle} />
+      {accentWarning !== undefined && <InlineAlert tone="warn">{accentWarning}</InlineAlert>}
+      <Grid>
+        <Col>
+          <form action={formAction} className={styles.formWrap}>
+            <Card title={texts.formTitle} footer={<SubmitButton pendingLabel={texts.submitting}>{texts.submit}</SubmitButton>}>
+              <div className={styles.fields}>
+                {state.notice !== undefined && (
+                  // InlineAlert's role prop, not a DOM element that could be an <output>.
+                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+                  <InlineAlert tone="success" role="status">
+                    {state.notice}
+                  </InlineAlert>
+                )}
+                {state.formError !== undefined && (
+                  <InlineAlert tone="danger" role="alert">
+                    {state.formError}
+                  </InlineAlert>
+                )}
+                <Field label={texts.panelName} help={texts.panelNameHelp} error={errors.panelName}>
+                  {(p) => <Input {...p} name="panelName" maxLength={60} autoComplete="off" defaultValue={shown.panelName} />}
+                </Field>
+                <Field label={texts.accent} help={texts.accentHelp} error={errors.accent}>
+                  {(p) => <CoatInput {...p} name="accent" required={false} defaultValue={shown.accent} placeholder="#RRGGBB" />}
+                </Field>
+                <Field label={texts.sourceUrl} help={texts.sourceUrlHelp} error={errors.sourceUrl}>
+                  {(p) => <Input {...p} name="sourceUrl" type="url" autoComplete="off" spellCheck={false} defaultValue={shown.sourceUrl} />}
+                </Field>
+                <Field label={texts.internalHosts} help={texts.internalHostsHelp} error={errors.internalHosts}>
+                  {(p) => (
+                    <Textarea
+                      {...p}
+                      name="internalHosts"
+                      rows={4}
+                      autoComplete="off"
+                      spellCheck={false}
+                      className={styles.mono}
+                      defaultValue={shown.internalHosts}
+                    />
+                  )}
+                </Field>
+              </div>
+            </Card>
+          </form>
+        </Col>
+        <Col>
+          <Card title={texts.logo.title}>
+            <div className={styles.logo}>
+              <p className={styles.help}>{texts.logo.help}</p>
+              {logoState.notice !== undefined && (
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+                <InlineAlert tone="success" role="status">
+                  {logoState.notice}
+                </InlineAlert>
+              )}
+              {logoUrl === undefined ? (
+                <p className={styles.help}>{texts.logo.none}</p>
+              ) : (
+                <p className={styles.preview}>
+                  {/* An admin-provided file served by /branding/logo, not a build asset. */}
+                  {/* oxlint-disable-next-line nextjs/no-img-element */}
+                  <img src={logoUrl} alt="" width={48} height={48} />
+                  {texts.logo.current}
+                </p>
+              )}
+              <form
+                action={logoFormAction}
+                className={styles.logo}
+                onSubmit={(event) => {
+                  const file = new FormData(event.currentTarget).get("logo");
+                  const large = file instanceof File && file.size > MAX_LOGO_BYTES;
+                  setTooBig(large);
+                  if (large) event.preventDefault();
+                }}
+              >
+                <input type="hidden" name="intent" value="upload" />
+                <Field label={texts.logo.file} error={logoError}>
+                  {(p) => <Input {...p} type="file" name="logo" accept="image/png,image/jpeg,image/webp" required />}
+                </Field>
+                <span className={styles.actions}>
+                  <SubmitButton variant="secondary" icon="plus" pendingLabel={texts.logo.uploading}>
+                    {texts.logo.upload}
+                  </SubmitButton>
+                </span>
+              </form>
+              {logoUrl !== undefined && (
+                <form action={logoFormAction}>
+                  <input type="hidden" name="intent" value="remove" />
+                  <Button type="submit" variant="danger" size="sm">
+                    {texts.logo.remove}
+                  </Button>
+                </form>
+              )}
+            </div>
+          </Card>
+        </Col>
+      </Grid>
+    </>
+  );
+}

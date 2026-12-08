@@ -1,0 +1,33 @@
+import { getBrand, getLocale } from "@/app/_chrome/chrome";
+import { getSettings } from "@/cores/instance";
+import { dictionary } from "@/platform/i18n";
+import { isNearDangerHue } from "@/ui/brand/accent";
+
+import { requireAdmin } from "../_auth/access";
+import { PanelShell } from "../_shell/PanelShell";
+import { logoAction, settingsAction } from "./actions";
+import { SettingsScreen } from "./SettingsScreen";
+
+export default async function SettingsPage() {
+  const signed = await requireAdmin("/settings");
+  const [settings, brand, locale] = await Promise.all([getSettings(signed.scope), getBrand(), getLocale()]);
+  const m = dictionary(locale);
+  return (
+    <PanelShell signed={signed} section="settings" path="/settings">
+      <SettingsScreen
+        texts={m.settings}
+        tooLarge={m.errors.codes.too_large}
+        values={{
+          panelName: settings.panelName ?? "",
+          accent: settings.accent ?? "",
+          sourceUrl: settings.sourceUrl ?? "",
+          internalHosts: settings.internalHosts.join("\n"),
+        }}
+        logoUrl={settings.hasLogo ? brand.logoUrl : undefined}
+        accentWarning={isNearDangerHue(settings.accent) ? m.settings.accentWarning : undefined}
+        settingsAction={settingsAction}
+        logoAction={logoAction}
+      />
+    </PanelShell>
+  );
+}

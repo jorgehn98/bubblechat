@@ -1,29 +1,45 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 
+import { getBrand, getLocale } from "@/app/_chrome/chrome";
 import { getNonce } from "@/app/_security/nonce";
+import { themeFromCookies } from "@/ui/theme/theme";
+import { ThemeController } from "@/ui/theme/ThemeController";
 
 import "@/styles/fonts.css";
 import "@/styles/tokens.css";
 import "@/styles/base.css";
 
-export const metadata: Metadata = {
-  title: "BubbleChat",
-  icons: {
-    icon: [
-      { url: "/brand/favicon-32.svg", type: "image/svg+xml", sizes: "32x32" },
-      { url: "/brand/favicon-16.svg", type: "image/svg+xml", sizes: "16x16" },
-    ],
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // The tab shows the instance name (white label), read per request, never at build time.
+  await connection();
+  return {
+    title: (await getBrand()).name,
+    icons: {
+      icon: [
+        { url: "/brand/favicon-32.svg", type: "image/svg+xml", sizes: "32x32" },
+        { url: "/brand/favicon-16.svg", type: "image/svg+xml", sizes: "16x16" },
+      ],
+    },
+  };
+}
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Reading the nonce renders every page per request, so each response gets the nonce of its
   // own CSP (Next.js stamps it on its scripts). Pass it to any inline <script> or <style>.
   await getNonce();
+  const [locale, store] = await Promise.all([getLocale(), cookies()]);
+  // The server paints the theme the cookies remember; ThemeController keeps it in sync after.
+  const theme = themeFromCookies((name) => store.get(name)?.value);
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang={locale} data-theme={theme.resolved}>
+      <body>
+        <ThemeController preference={theme.preference} resolved={theme.resolved}>
+          {children}
+        </ThemeController>
+      </body>
     </html>
   );
 }

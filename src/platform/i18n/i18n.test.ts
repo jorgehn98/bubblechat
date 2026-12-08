@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { Messages } from "./en";
-import { resolveLocale, t } from "./index";
+import { en, type Messages } from "./en";
+import { plural, resolveLocale, t } from "./index";
 
 describe("t", () => {
   it("returns the message of the locale", () => {
@@ -13,6 +13,15 @@ describe("t", () => {
     expect(t("en", "errors.tooLong", { max: 80 })).toBe("Use at most 80 characters.");
     expect(t("es", "errors.tooLong", { max: "80" })).toBe("Usa como máximo 80 caracteres.");
     expect(t("en", "errors.tooLong", { min: 1 })).toBe("Use at most {max} characters.");
+  });
+});
+
+describe("plural", () => {
+  const forms = { one: "1 client", other: "{count} clients" };
+  it("picks the form by the locale's rules and formats the count for it", () => {
+    expect(plural("en", forms, 1)).toBe("1 client");
+    expect(plural("en", forms, 0)).toBe("0 clients");
+    expect(plural("es", { one: "1 cliente", other: "{count} clientes" }, 12500)).toBe("12.500 clientes");
   });
 });
 
@@ -41,9 +50,7 @@ describe("dictionaries", () => {
     // @ts-expect-error a missing key is a type error
     const missing: Messages = { app: { name: "x" }, actions: { save: "", cancel: "", delete: "", retry: "" } };
     const extra: Messages = {
-      app: { name: "x" },
-      actions: { save: "", cancel: "", delete: "", retry: "" },
-      errors: { generic: "", notFound: "", forbidden: "", invalidInput: "", tooLong: "" },
+      ...en,
       // @ts-expect-error an extra key is a type error
       unknown: { key: "" },
     };
