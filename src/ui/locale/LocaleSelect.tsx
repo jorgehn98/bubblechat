@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import seg from "../controls/segmented.module.css";
 import { cx } from "../cx";
 
@@ -13,13 +11,17 @@ type LocaleSelectProps = {
   options: Array<{ locale: Locale; label: string; href: string }>;
 };
 
-/** es / en switch as links; no client state. */
+/**
+ * es / en switch as links; no client state. Plain anchors, not next/link: a Link would
+ * prefetch the switch (which may set a cookie) just by being on screen, and a full
+ * navigation re-renders the whole document in the new language, `<html lang>` included.
+ */
 export function LocaleSelect({ label, value, options }: LocaleSelectProps) {
   return (
     <nav aria-label={label} className={seg.group}>
       <span className={seg.options}>
         {options.map((option) => (
-          <Link
+          <a
             key={option.locale}
             href={option.href}
             hrefLang={option.locale}
@@ -28,7 +30,7 @@ export function LocaleSelect({ label, value, options }: LocaleSelectProps) {
             className={cx(seg.option, option.locale === value && seg.current)}
           >
             {option.label}
-          </Link>
+          </a>
         ))}
       </span>
     </nav>
