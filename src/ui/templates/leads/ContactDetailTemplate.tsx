@@ -1,0 +1,220 @@
+import { Button } from "../../controls/Button";
+import { Card } from "../../data/Card";
+import { CoatTag } from "../../data/Coat";
+import { ConfirmDialog } from "../../feedback/ConfirmDialog";
+import { Col, Grid } from "../../layout/Grid";
+import { PageHeader } from "../../layout/PageHeader";
+import { fill } from "../fill";
+import type { FormAction } from "../form-action";
+import { deliveryPill, errorCodeText } from "./delivery";
+import type { DeliveryTexts, ErrorCodeTexts, LeadDelivery, LeadScope } from "./delivery";
+import styles from "./leads.module.css";
+
+/** Admin-only delivery details; a client user's view never renders them. */
+export type DeliveryDetails = {
+  /** Preformatted, e.g. "3 de 6". */
+  attempts?: string;
+  /** Last error code of `platform/outbound`, e.g. "http_502". */
+  lastError?: string;
+  /** Preformatted time of the last attempt. */
+  lastAttempt?: string;
+  /** Preformatted, e.g. "2": the visitor corrected the data once. */
+  revision?: string;
+};
+
+export type ContactDetailTexts = {
+  back?: string;
+  /** "Captado {date}". */
+  captured: string;
+  data: { title: string; meta?: string; conversation: string };
+  delivery: {
+    title: string;
+    /** The client user's title: they may not know what a webhook is. */
+    clientTitle: string;
+    /** Client user: "Entregado a vuestro sistema {date}". */
+    deliveredAt: string;
+    /** Client user, not delivered yet. */
+    undelivered: string;
+    attempts: string;
+    lastError: string;
+    lastAttempt: string;
+    revision: string;
+    /** Admin, no webhook: the contact only lives in the panel. */
+    none: string;
+    /** Admin: the form and webhook editor. */
+    configure: string;
+    states: DeliveryTexts;
+    errors: ErrorCodeTexts;
+  };
+  privacy: {
+    title: string;
+    /** "Se borrará automáticamente el {date}…". */
+    retention: string;
+    remove: { trigger: string; title: string; description: string; confirm: string; cancel: string };
+  };
+  missing: string;
+};
+
+export type ContactDetailTemplateProps = {
+  /** The h1. */
+  email: string;
+  /** Preformatted. */
+  captured: string;
+  appearance: { name: string; coat: string };
+  /** The visitor's language, preformatted ("Español"). */
+  language: string;
+  /** The form's fields in order, email excluded; a missing value renders the grey dash. */
+  fields: Array<{ label: string; value?: string }>;
+  /** The conversation's transcript. */
+  conversationHref?: string;
+  scope: LeadScope;
+  delivery: { status: LeadDelivery; deliveredAt?: string } & DeliveryDetails;
+  /** Admin: link to the form and webhook editor (shown when there is no webhook). */
+  formHref?: string;
+  /** Preformatted date of the automatic deletion (`retention_months`). */
+  deleteOn: string;
+  deleteAction: FormAction;
+  backHref?: string;
+  texts: ContactDetailTexts;
+};
+
+/** One contact: its fields, the conversation it came from, its delivery and its deletion. */
+export function ContactDetailTemplate({
+  email,
+  captured,
+  appearance,
+  language,
+  fields,
+  conversationHref,
+  scope,
+  delivery,
+  formHref,
+  deleteOn,
+  deleteAction,
+  backHref,
+  texts,
+}: ContactDetailTemplateProps) {
+  const d = texts.delivery;
+  const admin = scope === "admin";
+  const missing = (
+    <span className={styles.missing}>
+      <span aria-hidden="true">—</span>
+      <span className="bc-sr-only">{texts.missing}</span>
+    </span>
+  );
+  // A client user sees no delivery card when the bot has no webhook: there is nothing to deliver.
+  const showDelivery = admin || delivery.status !== "none";
+
+  return (
+    <>
+      {backHref !== undefined && texts.back !== undefined && (
+        <div>
+          <Button variant="ink" href={backHref} icon="chevron-left">
+            {texts.back}
+          </Button>
+        </div>
+      )}
+      <PageHeader
+        title={<span className={styles.title}>{email}</span>}
+        subtitle={
+          <span className={styles.sub}>
+            <CoatTag color={appearance.coat}>{appearance.name}</CoatTag>
+            <span>{language}</span>
+            <span>{fill(texts.captured, { date: captured })}</span>
+          </span>
+        }
+      />
+      <Grid>
+        <Col>
+          <Card
+            title={texts.data.title}
+            aside={texts.data.meta}
+            footer={
+              conversationHref === undefined ? undefined : (
+                <Button variant="ink" href={conversationHref} iconEnd="arrow">
+                  {texts.data.conversation}
+                </Button>
+              )
+            }
+          >
+            <dl className={styles.fields}>
+              {fields.map((field, i) => (
+                <div key={i}>
+                  <dt>{field.label}</dt>
+                  <dd>{field.value ?? missing}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        </Col>
+        <Col>
+          {showDelivery && (
+            <Card title={admin ? d.title : d.clientTitle} aside={deliveryPill(delivery.status, scope, d.states)}>
+              {admin ? (
+                delivery.status === "none" ? (
+                  <div className={styles.stack}>
+                    <p className={styles.note}>{d.none}</p>
+                    {formHref !== undefined && (
+                      <div>
+                        <Button variant="ink" href={formHref} iconEnd="arrow">
+                          {d.configure}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <dl className={styles.meta}>
+                    <div>
+                      <dt>{d.attempts}</dt>
+                      <dd>{delivery.attempts ?? missing}</dd>
+                    </div>
+                    {delivery.lastError !== undefined && (
+                      <div className={styles.stacked}>
+                        <dt>{d.lastError}</dt>
+                        <dd className={styles.error}>
+                          <code className={styles.code}>{delivery.lastError}</code>
+                          <span>{errorCodeText(delivery.lastError, d.errors)}</span>
+                        </dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt>{d.lastAttempt}</dt>
+                      <dd>{delivery.lastAttempt ?? missing}</dd>
+                    </div>
+                    <div>
+                      <dt>{d.revision}</dt>
+                      <dd className={styles.num}>{delivery.revision ?? missing}</dd>
+                    </div>
+                  </dl>
+                )
+              ) : delivery.status !== "delivered" ? (
+                <p className={styles.note}>{d.undelivered}</p>
+              ) : (
+                // Delivered: the pill says it; the sentence adds when, if known.
+                delivery.deliveredAt !== undefined && (
+                  <p className={styles.note}>{fill(d.deliveredAt, { date: delivery.deliveredAt })}</p>
+                )
+              )}
+            </Card>
+          )}
+          <Card
+            title={texts.privacy.title}
+            footer={
+              <ConfirmDialog
+                trigger={{ label: texts.privacy.remove.trigger, variant: "danger" }}
+                title={texts.privacy.remove.title}
+                description={texts.privacy.remove.description}
+                confirmLabel={texts.privacy.remove.confirm}
+                cancelLabel={texts.privacy.remove.cancel}
+                destructive
+                action={deleteAction}
+              />
+            }
+          >
+            <p className={styles.note}>{fill(texts.privacy.retention, { date: deleteOn })}</p>
+          </Card>
+        </Col>
+      </Grid>
+    </>
+  );
+}

@@ -1,0 +1,418 @@
+/* Contacts list ------------------------------------------------------- */
+
+/* Equal filter fields, the button at its own width (as the conversations list). */
+.filterForm {
+  display: flex;
+  gap: var(--bc-space-4);
+  align-items: flex-end;
+}
+
+.filter {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.tableBox {
+  position: relative;
+}
+
+.date {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+/* The row's link to the detail: the email, in ink. */
+.email {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-1);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.email:hover {
+  text-decoration: underline;
+}
+
+.deliveryCell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  white-space: nowrap;
+}
+
+.code {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+}
+
+.missing {
+  color: var(--bc-text-3);
+}
+
+.num {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Contact detail ------------------------------------------------------ */
+
+.title {
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1) var(--bc-space-3);
+  font-size: var(--bc-text-sm);
+}
+
+/* The defined fields: label → value, one rule between rows. */
+.fields > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--bc-space-4);
+  padding: var(--bc-space-2-5) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.fields > div:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.fields dt {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.fields dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--bc-text-1);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Delivery facts: label left, value right (as the transcript's metadata). */
+.meta > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-2) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.meta > div:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.meta dt {
+  flex: none;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.meta dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+}
+
+.error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-0-5);
+  font-size: var(--bc-text-sm);
+}
+
+.note {
+  color: var(--bc-text-2);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+/* A button with its disabled reason below it. */
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--bc-space-1-5);
+}
+
+/* A stacked fact: the label above, the value below (the last error and its explanation). */
+.meta > .stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--bc-space-1);
+}
+
+.meta > .stacked dd {
+  text-align: left;
+}
+
+/* Form and webhook editor --------------------------------------------- */
+
+/* The form + the delivery test beside it, which stays in view (as the appearance preview). */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--bc-side-col);
+  gap: var(--bc-gutter);
+  align-items: start;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-gutter);
+  min-width: 0;
+}
+
+.side {
+  position: sticky;
+  top: var(--bc-space-6);
+  min-width: 0;
+}
+
+.plain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.help {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+
+.item {
+  padding: var(--bc-space-3) var(--bc-space-4);
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-sm);
+}
+
+/* The fixed email field: what it is, and that it cannot change. */
+.fixed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1) var(--bc-space-3);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.fixed .mono {
+  font-weight: var(--bc-weight-medium);
+  color: var(--bc-text-1);
+}
+
+/*
+ * key | type | required | remove, then the labels on their own line. Cells
+ * align to the top so an error under one field does not shift the others;
+ * the checkbox and the remove button skip the field label's line to sit
+ * beside the controls.
+ */
+.row,
+.headerRow {
+  --label-line: calc(var(--bc-text-sm) * var(--bc-leading-body) + var(--bc-space-1-5));
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  gap: var(--bc-space-3);
+  align-items: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.headerRow {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto;
+}
+
+.labels {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--bc-space-3);
+}
+
+.checkCell {
+  display: flex;
+  align-items: center;
+  min-height: var(--bc-control-h);
+  margin-top: var(--label-line);
+}
+
+.remove {
+  margin-top: calc(var(--label-line) + (var(--bc-control-h) - var(--bc-icon-btn)) / 2);
+}
+
+.months {
+  max-width: 12ch;
+}
+
+/* A saved header shown as text, laid out like a field. */
+.readOnly {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1-5);
+  min-width: 0;
+}
+
+.fakeLabel {
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.readOnlyValue {
+  display: flex;
+  align-items: center;
+  min-height: var(--bc-control-h);
+  font-family: var(--bc-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.secret,
+.valueRow {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  min-height: var(--bc-control-h);
+}
+
+.secret {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.grow {
+  flex: 1;
+}
+
+.savedText {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1-5);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+/* The only action that sticks to the bottom (DESIGN.md §6). */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--bc-z-sticky);
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--bc-space-3) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+  background: var(--bc-bg);
+}
+
+@media (max-width: 1024px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  /* The row's link is its touch target. */
+  .email {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--bc-touch);
+  }
+
+  .filterForm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .apply {
+    grid-column: 1 / -1;
+  }
+
+  .fields > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--bc-space-1);
+  }
+
+  .item {
+    padding-inline: var(--bc-space-3);
+  }
+
+  /* One column; the remove button stays top right. */
+  .row,
+  .headerRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cell {
+    grid-column: 1;
+  }
+
+  .checkCell {
+    min-height: var(--bc-touch);
+    margin-top: 0;
+  }
+
+  /* Beside the first field's control (touch height on phones). */
+  .remove {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: var(--label-line);
+  }
+
+  .labels {
+    grid-auto-flow: row;
+  }
+
+  .footer {
+    bottom: var(--bc-tabbar-h);
+  }
+
+  .footer > * {
+    flex: 1;
+  }
+}

@@ -1,0 +1,57 @@
+import type { ReactNode } from "react";
+
+import { StatusPill } from "../../feedback/StatusPill";
+import { fill } from "../fill";
+
+/** `led_leads` delivery state: no webhook, waiting or retrying, delivered, failed for good. */
+export type LeadDelivery = "none" | "pending" | "delivered" | "failed";
+
+/** Who looks: the admin sees the four states and the error codes; a client user only "delivered or not". */
+export type LeadScope = "admin" | "client";
+
+export type DeliveryTexts = {
+  admin: Record<LeadDelivery, string>;
+  client: { delivered: string; undelivered: string };
+};
+
+/**
+ * Explanations of the stable `platform/outbound` codes. `http` takes
+ * `{status}` (from `http_<n>`), `other` takes `{code}`.
+ */
+export type ErrorCodeTexts = {
+  blocked_address: string;
+  dns_failed: string;
+  timeout: string;
+  redirect_refused: string;
+  http: string;
+  other: string;
+};
+
+const NAMED = ["blocked_address", "dns_failed", "timeout", "redirect_refused"] as const;
+
+/** One sentence for an outbound error code; the code itself is shown beside it. */
+export function errorCodeText(code: string, texts: ErrorCodeTexts): string {
+  const http = /^http_(\d{3})$/.exec(code);
+  if (http) return fill(texts.http, { status: http[1]! });
+  const named = NAMED.find((n) => n === code);
+  return named ? texts[named] : fill(texts.other, { code });
+}
+
+/**
+ * The delivery pill. A client user cannot act on a failing webhook (it is the
+ * admin's configuration), so for them pending and failed are one "not
+ * delivered", and a bot without webhook shows nothing: `undefined`, which a
+ * table cell renders as the grey dash.
+ */
+export function deliveryPill(status: LeadDelivery, scope: LeadScope, texts: DeliveryTexts): ReactNode {
+  if (scope === "client") {
+    if (status === "none") return undefined;
+    return status === "delivered" ? (
+      <StatusPill tone="ok">{texts.client.delivered}</StatusPill>
+    ) : (
+      <StatusPill tone="neutral">{texts.client.undelivered}</StatusPill>
+    );
+  }
+  const tone = status === "delivered" ? "ok" : status === "failed" ? "danger" : "neutral";
+  return <StatusPill tone={tone}>{texts.admin[status]}</StatusPill>;
+}
