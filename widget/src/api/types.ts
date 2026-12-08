@@ -1,0 +1,70 @@
+// Public contract of the widget API (docs/widget-api.md). The server side lives
+// in src/app/api/widget/**; changes go through the project coordinator.
+
+export type ThemeMode = "light" | "dark" | "auto";
+
+export type PublicStatus = {
+  state: "active" | "paused" | "unavailable" | "limit_reached";
+  /** Localized message for the visitor. Never the internal reason. */
+  message?: string;
+};
+
+export type WelcomeButton = {
+  label: string;
+  /** `message` sends `value` as a visitor message; `link` opens `value` (https only). */
+  kind: "message" | "link";
+  value: string;
+};
+
+export type PublicConfig = {
+  appearanceId: string;
+  language: string;
+  languages: string[];
+  theme: ThemeMode;
+  /** Values are bounded to design tokens by the server. */
+  style: {
+    accent: string;
+    radius: "sm" | "md" | "lg";
+    position: "right" | "left";
+    density?: "comfortable" | "compact";
+  };
+  brand: { name: string; logoUrl?: string; avatarUrl?: string };
+  texts: {
+    launcherLabel: string;
+    title: string;
+    subtitle?: string;
+    /** Never empty (EU AI Act art. 50). */
+    aiNotice: string;
+    /** First privacy layer, shown before the first message. */
+    privacyFirstLayer: string;
+    privacyUrl?: string;
+    legalUrl?: string;
+    welcome: string;
+    inputPlaceholder: string;
+    buttons: WelcomeButton[];
+  };
+  poweredBy: { show: boolean; label?: string; url?: string };
+  status: PublicStatus;
+};
+
+export type SessionRequest = { appearanceId: string; language: string };
+export type SessionResponse = { token: string | null; expiresAt: string | null; status: PublicStatus };
+
+export type HistoryMessage = { role: "user" | "assistant"; text: string; at: string };
+export type HistoryResponse = { messages: HistoryMessage[]; status: PublicStatus };
+
+/** `text` is at most 2000 characters after trimming. */
+export type TurnRequest = { text: string; language: string };
+export const MAX_TURN_CHARS = 2000;
+
+export type ApiErrorCode =
+  | "origin_denied"
+  | "not_found"
+  | "unauthorized"
+  | "not_active"
+  | "rate_limited"
+  | "invalid"
+  | "internal";
+
+/** Every error response body. `status` is present on `not_active` (409). */
+export type ApiErrorBody = { error: { code: ApiErrorCode; message?: string }; status?: PublicStatus };
