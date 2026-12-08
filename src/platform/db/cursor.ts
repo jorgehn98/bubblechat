@@ -37,18 +37,26 @@ function isValidAt(at: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 23) === at.slice(0, 23);
 }
 
+// The third element binds the cursor to the reader's scope (for example the
+// client id of a client-scoped read): a cursor issued to one scope is invalid in
+// another, so it gets the same answer as a cursor that never existed.
 const positionSchema = z.tuple([
   z.string().refine(isValidAt),
   z.union([z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), z.string().regex(/^[A-Za-z0-9_.:-]{1,128}$/)]),
+  z.string().max(128),
 ]);
 
 export const pageLimitSchema = z.number().int().min(1).max(100);
 
-export function encodeCursor(position: CursorPosition): string {
-  return Buffer.from(JSON.stringify([position.at, position.id])).toString("base64url");
+/** Scope key of reads that are not client-scoped (admin-only reads). */
+const UNSCOPED = "";
+
+export function encodeCursor(position: CursorPosition, scopeKey: string = UNSCOPED): string {
+  return Buffer.from(JSON.stringify([position.at, position.id, scopeKey])).toString("base64url");
 }
 
-export function decodeCursor(cursor: string): CursorPosition {
+/** Client-scoped reads must pass their scope key (the client id) when encoding and decoding. */
+export function decodeCursor(cursor: string, scopeKey: string = UNSCOPED): CursorPosition {
   let raw: unknown;
   try {
     raw = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
@@ -56,7 +64,7 @@ export function decodeCursor(cursor: string): CursorPosition {
     throw new InvalidCursorError();
   }
   const parsed = positionSchema.safeParse(raw);
-  if (!parsed.success) throw new InvalidCursorError();
+  if (!parsed.success || parsed.data[2] !== scopeKey) throw new InvalidCursorError();
   const [at, id] = parsed.data;
   return { at, id };
 }
@@ -67,9 +75,14 @@ export function cursorAt(at: AnyPgColumn): SQL<string> {
 }
 
 /** Condition for the rows after the cursor in `at desc, id desc` order. */
-export function afterCursor(at: AnyPgColumn, id: AnyPgColumn, cursor: string | undefined): SQL | undefined {
+export function afterCursor(
+  at: AnyPgColumn,
+  id: AnyPgColumn,
+  cursor: string | undefined,
+  scopeKey: string = UNSCOPED,
+): SQL | undefined {
   if (cursor === undefined) return undefined;
-  const position = decodeCursor(cursor);
+  const position = decodeCursor(cursor, scopeKey);
   return sql`(${at}, ${id}) < (${position.at}::timestamptz, ${position.id})`;
 }
 
@@ -82,9 +95,10 @@ export function toPage<R extends { id: string | number; cursorAt: string }, T>(
   limit: number,
   total: number,
   toItem: (row: R) => T,
+  scopeKey: string = UNSCOPED,
 ): Page<T> {
   const pageRows = rows.slice(0, limit);
   const last = pageRows.at(-1);
-  const nextCursor = rows.length > limit && last ? encodeCursor({ at: last.cursorAt, id: last.id }) : null;
+  const nextCursor = rows.length > limit && last ? encodeCursor({ at: last.cursorAt, id: last.id }, scopeKey) : null;
   return { items: pageRows.map(toItem), nextCursor, total };
 }

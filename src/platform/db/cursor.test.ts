@@ -18,14 +18,25 @@ describe("cursor", () => {
     ["not base64 json", "%%%"],
     ["an empty string", ""],
     ["json of the wrong shape", encode({ at: "2026-12-08T10:15:30.123456Z", id: 1 })],
-    ["a negative id", encode(["2026-12-08T10:15:30.123456Z", -1])],
-    ["an id with spaces", encode(["2026-12-08T10:15:30.123456Z", "a b"])],
-    ["a timestamp Postgres cannot parse", encode(["yesterday-ish", 1])],
-    ["a timestamp in another format", encode(["2026-12-08 10:15:30.123456+00", 1])],
-    ["a timestamp without microseconds", encode(["2026-12-08T10:15:30Z", 1])],
-    ["an impossible date", encode(["2026-02-30T10:15:30.123456Z", 1])],
-    ["an impossible hour", encode(["2026-12-08T25:15:30.123456Z", 1])],
+    ["a negative id", encode(["2026-12-08T10:15:30.123456Z", -1, ""])],
+    ["an id with spaces", encode(["2026-12-08T10:15:30.123456Z", "a b", ""])],
+    ["a timestamp Postgres cannot parse", encode(["yesterday-ish", 1, ""])],
+    ["a timestamp in another format", encode(["2026-12-08 10:15:30.123456+00", 1, ""])],
+    ["a timestamp without microseconds", encode(["2026-12-08T10:15:30Z", 1, ""])],
+    ["an impossible date", encode(["2026-02-30T10:15:30.123456Z", 1, ""])],
+    ["an impossible hour", encode(["2026-12-08T25:15:30.123456Z", 1, ""])],
+    ["a position without its scope element", encode(["2026-12-08T10:15:30.123456Z", 1])],
   ])("rejects %s", (_, cursor) => {
     expect(() => decodeCursor(cursor)).toThrow(InvalidCursorError);
+  });
+
+  it("binds a cursor to the scope that issued it", () => {
+    const position = { at: "2026-12-08T10:15:30.123456Z", id: 7 };
+    const clientA = encodeCursor(position, "client-a");
+    expect(decodeCursor(clientA, "client-a")).toEqual(position);
+    // Another scope, or an unscoped read, treats it like a cursor that never existed.
+    expect(() => decodeCursor(clientA, "client-b")).toThrow(InvalidCursorError);
+    expect(() => decodeCursor(clientA)).toThrow(InvalidCursorError);
+    expect(() => decodeCursor(encodeCursor(position), "client-a")).toThrow(InvalidCursorError);
   });
 });

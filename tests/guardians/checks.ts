@@ -185,13 +185,14 @@ const schemaScans = new WeakMap<Project, SchemaScan>();
  * Tables, enums, sequences and views (they share Postgres' namespace) declared in
  * the project. The only supported form is a direct call of a pg-core builder with
  * a literal name in a schema.ts; any other reference to a builder, from any
- * governed script, is reported as unsupported.
+ * governed script, is reported as unsupported. Test files are skipped: they may
+ * declare throwaway tables, and drizzle-kit only generates migrations from schema.ts.
  */
 export function schemaObjects(project: Project): SchemaScan {
   const cached = schemaScans.get(project);
   if (cached) return cached;
   const scan: SchemaScan = { objects: [], unsupported: [] };
-  for (const file of project.files.filter((f) => /\.tsx?$/.test(f))) {
+  for (const file of project.files.filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))) {
     const source = sourceFile(project, file);
     if (!source.text.includes(pgCore)) continue; // any binding needs the specifier in the text
     const inSchema = path.posix.basename(file) === "schema.ts";
