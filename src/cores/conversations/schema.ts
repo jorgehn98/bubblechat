@@ -1,0 +1,72 @@
+import { sql } from "drizzle-orm";
+import { bigint, boolean, check, index, pgTable, smallint, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+
+export const ROLES = ["user", "assistant"] as const;
+
+/** Hard ceiling of a stored message; longer assistant answers are truncated (CNV-D3). */
+export const MAX_STORED_TEXT_LENGTH = 50_000;
+
+/** Retention of a bot's conversations when it has no cnv_bot_settings row (CNV-D7). */
+export const DEFAULT_RETENTION_MONTHS = 12;
+
+/**
+ * One widget session and its conversation. Client, bot and appearance ids are
+ * plain text without foreign keys (CNV-D1). Only the sha256 of the session
+ * token is stored (CNV-D2).
+ */
+export const cnvConversations = pgTable(
+  "cnv_conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clientId: text("client_id").notNull(),
+    botId: text("bot_id").notNull(),
+    appearanceId: text("appearance_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    language: text("language").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("cnv_conversations_token_hash_key").on(table.tokenHash),
+    check("cnv_conversations_token_hash_check", sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      "cnv_conversations_language_check",
+      sql`char_length(${table.language}) <= 35 and ${table.language} ~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$'`,
+    ),
+    index("cnv_conversations_client_last_message_idx").on(table.clientId, table.lastMessageAt, table.id),
+    index("cnv_conversations_bot_created_idx").on(table.botId, table.createdAt),
+  ],
+);
+
+export const cnvMessages = pgTable(
+  "cnv_messages",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => cnvConversations.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ROLES }).notNull(),
+    text: text("text").notNull(),
+    // False when the answer was cut short: the stream failed or it was truncated.
+    complete: boolean("complete").notNull().default(true),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("cnv_messages_role_check", sql`${table.role} in ('user', 'assistant')`),
+    check("cnv_messages_text_check", sql`char_length(${table.text}) <= ${sql.raw(String(MAX_STORED_TEXT_LENGTH))}`),
+    index("cnv_messages_conversation_idx").on(table.conversationId, table.id),
+  ],
+);
+
+/** Per-bot settings of this core. Written by setRetention, which arrives in stage 3 with the purge. */
+export const cnvBotSettings = pgTable(
+  "cnv_bot_settings",
+  {
+    botId: text("bot_id").primaryKey(),
+    clientId: text("client_id").notNull(),
+    retentionMonths: smallint("retention_months").notNull().default(DEFAULT_RETENTION_MONTHS),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check("cnv_bot_settings_retention_check", sql`${table.retentionMonths} between 1 and 120`)],
+);

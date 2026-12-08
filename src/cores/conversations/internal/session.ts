@@ -1,0 +1,98 @@
+import { createHash, randomBytes } from "node:crypto";
+
+import { and, eq, gt, sql } from "drizzle-orm";
+import { z } from "zod";
+
+import { getDb, type Db } from "@/platform/db";
+import { idSchema, parseRecord } from "@/platform/events/codes";
+
+import { cnvConversations } from "../schema";
+
+// 32 random bytes in base64url, unpadded.
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/** A BCP 47-style language tag such as `es` or `en-GB`. */
+export const languageSchema = z
+  .string()
+  .max(35)
+  .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/, "must be a language tag");
+
+const openSchema = z.strictObject({ clientId: idSchema, botId: idSchema, appearanceId: idSchema, language: languageSchema });
+
+const authenticateSchema = z.strictObject({
+  token: z.string().regex(TOKEN),
+  appearanceId: idSchema.optional(),
+  botId: idSchema.optional(),
+});
+
+export interface OpenedSession {
+  /** Opaque; it is never stored, only its hash. Hand it to the widget and forget it. */
+  token: string;
+  expiresAt: Date;
+  conversationId: string;
+}
+
+export interface SessionInfo {
+  conversationId: string;
+  clientId: string;
+  botId: string;
+  appearanceId: string;
+  language: string;
+  expiresAt: Date;
+}
+
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/**
+ * Opens a widget session and its conversation, valid for 24 hours from now
+ * (not sliding). Call it only when the visitor opens the chat: nothing is
+ * created before that (the widget API route enforces it).
+ */
+export async function openSession(
+  input: { clientId: string; botId: string; appearanceId: string; language: string },
+  db?: Db,
+): Promise<OpenedSession> {
+  const session = parseRecord(openSchema, input, "session");
+  const token = randomBytes(32).toString("base64url");
+  const [row] = await (db ?? getDb())
+    .insert(cnvConversations)
+    .values({ ...session, tokenHash: hashToken(token), expiresAt: sql`now() + interval '24 hours'` })
+    .returning({ conversationId: cnvConversations.id, expiresAt: cnvConversations.expiresAt });
+  if (!row) throw new Error("Session insert returned no row");
+  return { token, ...row };
+}
+
+/**
+ * The session a token opens, or null. Malformed, unknown and expired tokens,
+ * and tokens of another appearance or bot than the ones given, all get the
+ * same null, so a caller cannot tell them apart. A malformed token never
+ * reaches the database.
+ */
+export async function authenticate(
+  input: { token: string; appearanceId?: string; botId?: string },
+  db?: Db,
+): Promise<SessionInfo | null> {
+  const parsed = authenticateSchema.safeParse(input);
+  if (!parsed.success) return null;
+  const { token, appearanceId, botId } = parsed.data;
+  const [row] = await (db ?? getDb())
+    .select({
+      conversationId: cnvConversations.id,
+      clientId: cnvConversations.clientId,
+      botId: cnvConversations.botId,
+      appearanceId: cnvConversations.appearanceId,
+      language: cnvConversations.language,
+      expiresAt: cnvConversations.expiresAt,
+    })
+    .from(cnvConversations)
+    .where(
+      and(
+        eq(cnvConversations.tokenHash, hashToken(token)),
+        gt(cnvConversations.expiresAt, sql`now()`),
+        appearanceId === undefined ? undefined : eq(cnvConversations.appearanceId, appearanceId),
+        botId === undefined ? undefined : eq(cnvConversations.botId, botId),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}

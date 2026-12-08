@@ -1,0 +1,100 @@
+import { asc, desc, eq, lte, sql } from "drizzle-orm";
+import { z } from "zod";
+
+import { getDb, type Db } from "@/platform/db";
+import { parseRecord } from "@/platform/events/codes";
+
+import { cnvConversations, cnvMessages } from "../schema";
+import { assistantText, visitorText } from "./text";
+
+export interface StoredMessage {
+  messageId: number;
+  at: Date;
+}
+
+export interface HistoryMessage {
+  role: "user" | "assistant";
+  text: string;
+  at: Date;
+  complete: boolean;
+}
+
+const visitorSchema = z.strictObject({ conversationId: z.uuid(), text: z.unknown() });
+const assistantSchema = z.strictObject({ conversationId: z.uuid(), text: z.string(), complete: z.boolean() });
+const historySchema = z.strictObject({
+  conversationId: z.uuid(),
+  maxMessages: z.int().min(1).max(100).default(40),
+  maxChars: z.int().min(1).max(100_000).default(32_000),
+});
+
+/** Inserts the message and moves the conversation's last_message_at forward, in one short transaction. */
+async function append(db: Db, message: typeof cnvMessages.$inferInsert): Promise<StoredMessage> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.insert(cnvMessages).values(message).returning({ messageId: cnvMessages.id, at: cnvMessages.at });
+    if (!row) throw new Error("Message insert returned no row");
+    // now() is the transaction's start time, so it equals the message's `at`.
+    await tx
+      .update(cnvConversations)
+      .set({ lastMessageAt: sql`greatest(${cnvConversations.lastMessageAt}, now())` })
+      .where(eq(cnvConversations.id, message.conversationId));
+    return row;
+  });
+}
+
+/**
+ * Stores the visitor's message, trimmed, in its own write. The turn calls it
+ * before the model, so a failed turn never loses the message (core.md,
+ * problem 6). Throws InvalidMessageError if the text breaks the length rule.
+ * Takes the pool, never a transaction that the turn would hold open.
+ */
+export async function appendVisitorMessage(input: { conversationId: string; text: string }, db?: Db): Promise<StoredMessage> {
+  const { conversationId, text } = parseRecord(visitorSchema, input, "visitor message");
+  return append(db ?? getDb(), { conversationId, role: "user", text: visitorText(text) });
+}
+
+/**
+ * Stores the assistant's answer in its own write, after the stream ends.
+ * Nothing is stored for an empty answer (null). An answer over 50000 code
+ * units keeps its first 50000 and is stored as incomplete.
+ */
+export async function appendAssistantMessage(
+  input: { conversationId: string; text: string; complete: boolean },
+  db?: Db,
+): Promise<StoredMessage | null> {
+  const { conversationId, text, complete } = parseRecord(assistantSchema, input, "assistant message");
+  const stored = assistantText(text, complete);
+  return stored ? append(db ?? getDb(), { conversationId, role: "assistant", ...stored }) : null;
+}
+
+/**
+ * The most recent messages of a conversation that fit both bounds, oldest
+ * first: at most `maxMessages` (default 40, up to 100) and `maxChars`
+ * characters in total (Unicode code points; default 32000, up to 100000).
+ * The query stops at the bounds, so it never reads the whole conversation.
+ */
+export async function history(
+  input: { conversationId: string; maxMessages?: number; maxChars?: number },
+  db?: Db,
+): Promise<HistoryMessage[]> {
+  const { conversationId, maxMessages, maxChars } = parseRecord(historySchema, input, "history query");
+  const handle = db ?? getDb();
+  const recent = handle
+    .select({
+      id: cnvMessages.id,
+      role: cnvMessages.role,
+      text: cnvMessages.text,
+      at: cnvMessages.at,
+      complete: cnvMessages.complete,
+      chars: sql<number>`sum(char_length(${cnvMessages.text})) over (order by ${cnvMessages.id} desc)`.as("chars"),
+    })
+    .from(cnvMessages)
+    .where(eq(cnvMessages.conversationId, conversationId))
+    .orderBy(desc(cnvMessages.id))
+    .limit(maxMessages)
+    .as("recent");
+  return handle
+    .select({ role: recent.role, text: recent.text, at: recent.at, complete: recent.complete })
+    .from(recent)
+    .where(lte(recent.chars, maxChars))
+    .orderBy(asc(recent.id));
+}

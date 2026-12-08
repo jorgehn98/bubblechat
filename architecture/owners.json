@@ -67,6 +67,26 @@
         "listUsers"
       ]
     },
+    "conversations": {
+      "kind": "core",
+      "level": 4,
+      "paths": [
+        "src/cores/conversations/**"
+      ],
+      "tablePrefix": "cnv_",
+      "publicSurface": "src/cores/conversations/index.ts",
+      "channels": [
+        "admitSession",
+        "admitTurn",
+        "appendAssistantMessage",
+        "appendVisitorMessage",
+        "authenticate",
+        "history",
+        "InvalidMessageError",
+        "MAX_VISITOR_TEXT_LENGTH",
+        "openSession"
+      ]
+    },
     "app": {
       "kind": "composition",
       "paths": [
