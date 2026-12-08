@@ -83,6 +83,25 @@ describe("proxy", () => {
     );
   });
 
+  it("redirects to the public origin, whatever Host the request names", () => {
+    vi.stubEnv("BUBBLECHAT_PUBLIC_URL", "https://chat.example.com");
+    const spoofed = new NextRequest("http://evil.example/clients", { headers: { host: "evil.example" } });
+    expect(proxy(spoofed).headers.get("location")).toBe("https://chat.example.com/login?next=%2Fclients");
+  });
+
+  it("falls back to the request URL when the public URL is not configured", () => {
+    vi.stubEnv("BUBBLECHAT_PUBLIC_URL", "");
+    expect(proxy(request("/clients")).headers.get("location")).toBe("http://localhost:3000/login?next=%2Fclients");
+  });
+
+  it("sends HSTS only when the public URL is https", () => {
+    expect(proxy(request("/login")).headers.get("strict-transport-security")).toBeNull();
+    vi.stubEnv("BUBBLECHAT_PUBLIC_URL", "https://chat.example.com");
+    for (const response of [proxy(request("/login")), proxy(request("/clients"))]) {
+      expect(response.headers.get("strict-transport-security")).toBe("max-age=31536000");
+    }
+  });
+
   it("follows the environment: eval in development, upgrade-insecure-requests behind https", () => {
     const local = proxy(request("/login")).headers.get("content-security-policy");
     expect(local).not.toContain("unsafe-eval");

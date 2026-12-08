@@ -16,11 +16,11 @@ import { isPublicPanelPath, safeNextPath } from "@/app/_security/paths";
  * Next.js fails the build when it is set.
  */
 export function proxy(request: NextRequest): NextResponse {
+  // The Host header is the client's to choose: redirects go to the configured public origin.
+  const publicUrl = URL.parse(process.env.BUBBLECHAT_PUBLIC_URL ?? "") ?? new URL(request.url);
+  const https = publicUrl.protocol === "https:";
   const nonce = randomBytes(16).toString("base64");
-  const csp = buildPanelCsp(nonce, {
-    dev: process.env.NODE_ENV === "development",
-    https: process.env.BUBBLECHAT_PUBLIC_URL?.startsWith("https:") ?? false,
-  });
+  const csp = buildPanelCsp(nonce, { dev: process.env.NODE_ENV === "development", https });
 
   const { pathname, search } = request.nextUrl;
   let response: NextResponse;
@@ -30,13 +30,14 @@ export function proxy(request: NextRequest): NextResponse {
     headers.set("Content-Security-Policy", csp);
     response = NextResponse.next({ request: { headers } });
   } else {
-    const login = new URL("/login", request.url);
+    const login = new URL("/login", publicUrl);
     const next = safeNextPath(pathname + search);
     if (next) login.searchParams.set("next", next);
     response = NextResponse.redirect(login);
   }
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (https) response.headers.set("Strict-Transport-Security", "max-age=31536000");
   return response;
 }
 
