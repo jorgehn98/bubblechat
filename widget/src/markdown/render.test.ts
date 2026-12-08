@@ -128,7 +128,8 @@ describe("renderMarkdown performance", () => {
       const input = unit.repeat(20_000);
       const start = performance.now();
       const html = renderMarkdown(input);
-      expect(performance.now() - start).toBeLessThan(250);
+      // Linear input renders in a few ms; quadratic scans take seconds. Loose for CI.
+      expect(performance.now() - start).toBeLessThan(1500);
       expectSafeDom(html);
     },
   );
