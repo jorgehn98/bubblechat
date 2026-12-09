@@ -9,7 +9,7 @@ import { stopWorker } from "@/platform/jobs";
 
 /**
  * The frame of every operation command run inside the container. Exit codes: 0 all went well, 1 some step
- * failed, 2 the command could not start (arguments, configuration or database). Output is English, counts,
+ * failed, 2 the command could not start (arguments, configuration, database or its `start`). Output is English, counts,
  * ids and codes only: never personal data, secrets, URLs or error messages.
  */
 
@@ -33,14 +33,16 @@ export interface CommandSpec<O extends ParseArgsOptionsConfig, A> {
   /** Checks the values before anything connects; throw InvalidInputError to refuse them. */
   prepare(values: Values<O>): A;
   /**
-   * Does the work and says whether every step went well. Whatever it throws exits with 1. The database is
-   * already reachable; the command may start the job queue (`startSender`), which is stopped afterwards.
+   * What else must be up before the work, once the database is reachable: the job queue in send-only mode
+   * (`startSender`), which is stopped afterwards. Whatever it throws exits with 2.
    */
+  start?(args: A): Promise<void>;
+  /** Does the work and says whether every step went well. Whatever it throws exits with 1. */
   execute(args: A): Promise<boolean>;
 }
 
 /** Turns a command into `run(argv)`, which resolves to its exit code and leaves no connection open. */
-export function defineCommand<const O extends ParseArgsOptionsConfig, A>({ name, usage, options, prepare, execute }: CommandSpec<O, A>) {
+export function defineCommand<const O extends ParseArgsOptionsConfig, A>({ name, usage, options, prepare, start, execute }: CommandSpec<O, A>) {
   return async function run(argv: string[]): Promise<number> {
     let args: A;
     try {
@@ -55,6 +57,7 @@ export function defineCommand<const O extends ParseArgsOptionsConfig, A>({ name,
       try {
         getEnv();
         await getDb().execute(sql`select 1`);
+        await start?.(args);
       } catch (error) {
         console.error(error instanceof InvalidEnvError ? error.message : `${name} could not start: ${safeErrorCode(error)}`);
         return EXIT_NOT_STARTED;

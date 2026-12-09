@@ -247,7 +247,7 @@ To run it for real, with published images, a TLS reverse proxy, backups and upgr
 
 ### Operation commands
 
-`cli/purge-now.mjs` and `cli/reconcile-now.mjs` run the retention purge and the spend reconciliation on demand, inside the container: see [the deploy guide](docs/guides/deploy.md#operation-commands).
+`cli/purge-now.mjs`, `cli/reconcile-now.mjs` and `cli/reindex-knowledge.mjs` run the retention purge, the spend reconciliation and the reindex of the knowledge after a change of embedding model, on demand, inside the container: see [the deploy guide](docs/guides/deploy.md#operation-commands).
 
 ### Recovering the admin
 

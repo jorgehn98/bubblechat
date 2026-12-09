@@ -278,7 +278,7 @@ The token and the usage data are the only things this feature stores. To stop, u
 
 ## Operation commands
 
-The image carries a few commands for what the scheduled jobs do on their own, to run them now. Run them in the app container, which has the configuration:
+The image carries a few commands for operating the instance: running now what the scheduled jobs do on their own, and reindexing the knowledge. Run them in the app container, which has the configuration:
 
 ```sh
 docker compose exec app node cli/purge-now.mjs --dry-run
@@ -288,14 +288,27 @@ docker compose exec app node cli/purge-now.mjs --dry-run
 | --- | --- |
 | `purge-now [--dry-run]` | The daily retention purge (03:15 UTC) now: deletes the conversations and contacts past their bot's retention period, and the abandoned empty chat sessions. It keeps going until nothing is due or five minutes per kind pass; then it prints `complete=false` and you run it again. `--dry-run` only counts what would be deleted now. **A real run cannot be undone**: run the dry run first. |
 | `reconcile-now [--client <uuid>] [--day YYYY-MM-DD]` | In this order: reconciles the spend of each client that has its own OpenRouter key (without `--day`, yesterday and the day before, UTC; `--day` is one of the last 30 complete UTC days), reads the Railway usage and fetches the missing ECB exchange rates. Without `--client`, every such client. A step that fails does not stop the next ones. A `skipped` line is not an error: it says why there was nothing to compare (for example `no_account`). |
+| `reindex-knowledge [--bot <uuid>] [--confirm]` | Embeds again the knowledge documents that were embedded with another model (see below). Without `--confirm` it only counts them and estimates the tokens; with it, it queues them. No job does this on its own. |
 
-<!-- reindex-knowledge is documented here by its own change. -->
+### Reindexing the knowledge
+
+The embedding model is fixed in the code (`EMBEDDING_MODEL`), not a variable. After upgrading to a version that changes it, the documents embedded with the old one stop answering until they are embedded again, from the text already stored: nobody has to upload a file again.
+
+```sh
+docker compose exec app node cli/reindex-knowledge.mjs
+docker compose exec app node cli/reindex-knowledge.mjs --confirm
+```
+
+- **Cost.** The first run prints `documents`, `chunks` and `estimated_tokens`. Multiply the tokens by the model's price on OpenRouter; each client's documents are charged to its key. The estimate is rough and on the low side (about four characters per token, without headings or the overlap between chunks), and a retry pays again.
+- **The server must be running with its job worker** (`BUBBLECHAT_WORKER_ENABLED` not off): `--confirm` only queues, the server processes the documents one after another and they show as Processing in the panel until then.
+- A document with a newer version of the same name processing or failed is skipped: retry or delete that version first. One whose reindex failed is taken again when you repeat the command.
+- `queued` lower than `documents` (exit 1) loses nothing: those stay Processing and the server queues them again within about 90 minutes.
 
 They print counts, ids and error codes, never personal data or secrets, and exit with:
 
 - `0`: everything went well;
 - `1`: some step failed (the line says which, with a code);
-- `2`: the command did not start: unknown or invalid arguments, invalid configuration or the database cannot be reached.
+- `2`: the command did not start: unknown or invalid arguments, invalid configuration, or the database or the job queue cannot be reached.
 
 They are safe to run while the app and its job worker are running. Outside Docker, run `pnpm build:cli` and then `node dist/cli/<command>.mjs` with the same environment as the server.
 
