@@ -1,0 +1,133 @@
+> **PLANTILLA — NO ES ASESORAMIENTO JURÍDICO.** Este documento es un punto de partida. Debe ser revisado y adaptado por un profesional cualificado antes de usarse. Los textos entre corchetes `[ASÍ]` se rellenan o se borran. Base: ADR 0014 del proyecto.
+
+# Contrato de encargo del tratamiento (art. 28 RGPD) y condiciones del servicio de asistente de IA
+
+**En [LUGAR], a [FECHA].**
+
+## Partes
+
+- **EL CLIENTE** (responsable del tratamiento): [NOMBRE DEL CLIENTE], NIF [NIF], domicilio [DOMICILIO], representado por [REPRESENTANTE]. Contacto de privacidad: [EMAIL].
+- **EL OPERADOR** (encargado del tratamiento): [OPERADOR], NIF [NIF], domicilio [DOMICILIO], representado por [REPRESENTANTE]. Contacto: [EMAIL].
+
+## 1. Objeto y duración
+
+1.1. El OPERADOR presta al CLIENTE un servicio de asistente conversacional de inteligencia artificial («el bot») para la web del CLIENTE, con las funciones descritas en el documento de finalidad prevista y usos prohibidos (`finalidad-y-usos-prohibidos.md`), que forma parte de este contrato. El servicio se presta con una instancia de BubbleChat alojada en [PROVEEDOR DE ALOJAMIENTO, p. ej. Railway, región UE Oeste] y accedida desde el widget y el panel.
+
+1.2. Este contrato dura lo que dure el servicio, desde [FECHA] hasta [FECHA / INDEFINIDO], y se aplica a todo tratamiento de datos personales que el OPERADOR haga por cuenta del CLIENTE.
+
+## 2. Descripción del tratamiento (art. 28.3 RGPD)
+
+| Concepto | Contenido |
+|---|---|
+| Naturaleza | Recogida, almacenamiento, consulta, envío a modelos de IA para generar respuestas, exportación y supresión |
+| Finalidad | Atender consultas de los visitantes de la web del CLIENTE, informar sobre su catálogo y, si el CLIENTE lo activa, recoger datos de contacto de personas interesadas |
+| Interesados | Visitantes de la web del CLIENTE que usan el chat |
+| Datos | Mensajes de la conversación (texto libre, que el visitante puede llenar de lo que quiera), datos de contacto que el visitante deje (por ejemplo email, teléfono, nombre), registros técnicos que solo llevan identificadores |
+| Categorías especiales | No se buscan ni se solicitan. El visitante puede escribirlas por su cuenta; el aviso de privacidad le pide que no lo haga |
+| Conservación | La que el CLIENTE configure por bot. Valores por defecto: conversaciones 12 meses, contactos 24 meses |
+
+## 3. Obligaciones del OPERADOR
+
+El OPERADOR:
+
+a) Trata los datos solo siguiendo instrucciones documentadas del CLIENTE, incluidas las de este contrato y las que el CLIENTE configure en el panel. Si cree que una instrucción infringe la normativa, se lo comunica.
+
+b) **No usa los datos para fines propios** (art. 28.10 RGPD): ni para entrenar modelos, ni para estadísticas propias, ni para otro cliente.
+
+c) Garantiza que las personas autorizadas a tratar los datos se han comprometido a la confidencialidad.
+
+d) Aplica las medidas de seguridad de la cláusula 4.
+
+e) Respeta las condiciones de subencargo de la cláusula 5.
+
+f) Asiste al CLIENTE en el ejercicio de los derechos de las personas (cláusula 7) y en sus obligaciones de seguridad, notificación de brechas y, si procede, evaluación de impacto (arts. 32 a 36 RGPD).
+
+g) Mantiene un registro de actividades de tratamiento como encargado (art. 30.2 RGPD).
+
+h) Pone a disposición del CLIENTE la información necesaria para demostrar el cumplimiento y permite auditorías (cláusula 10).
+
+## 4. Medidas de seguridad (art. 32 RGPD)
+
+Son las que el producto aplica hoy. El OPERADOR no promete medidas que no estén en esta lista:
+
+- Cifrado en tránsito con TLS y HSTS.
+- Secretos (claves de modelos, tokens, cabeceras de webhooks y de servidores MCP) cifrados en reposo con AES-GCM; la clave de cifrado se guarda fuera de la base de datos.
+- Aislamiento de los datos de cada cliente: toda consulta lleva el identificador del cliente y hay pruebas de autorización por ruta.
+- Separación de roles entre administrador del OPERADOR y usuario del CLIENTE.
+- Límites de peticiones por IP y por sesión, y tope de gasto por bot opcional.
+- Protección frente a SSRF en las llamadas salientes (webhooks y servidores MCP).
+- Contenido del modelo saneado antes de mostrarse (prevención de XSS) y política de seguridad de contenido (CSP) en el panel.
+- Registro de cambios de configuración (sin texto libre) y de eventos (solo identificadores), conservados 12 meses.
+- Copias de seguridad diarias (se guardan 6 días) y semanales (27 días) en el proveedor de alojamiento; objetivos de recuperación RPO 24 h y RTO 4 h. No hay copia fuera de ese proveedor.
+- Purga automática diaria según los plazos de conservación.
+
+Estas medidas no cubren los sistemas propios del CLIENTE (su web, su n8n, su CRM, sus servidores de herramientas), que son responsabilidad del CLIENTE.
+
+## 5. Subencargados y transferencias internacionales
+
+5.1. El CLIENTE da una **autorización general** para los subencargados de la lista vigente de `subencargados-y-transferencias.md`, que se entrega como anexo.
+
+5.2. El OPERADOR avisará al CLIENTE de cualquier alta o sustitución con [15] días de antelación, por [MEDIO]. El CLIENTE puede oponerse por escrito y de forma motivada; si no hay acuerdo, cualquiera de las partes puede resolver el servicio sin penalización.
+
+5.3. El OPERADOR impone a cada subencargado obligaciones equivalentes a estas y responde ante el CLIENTE de su cumplimiento (art. 28.4 RGPD). Las transferencias fuera del EEE se apoyan en el mecanismo indicado en esa lista.
+
+5.4. Los encargados propios del CLIENTE (por ejemplo, los destinos de sus webhooks, su n8n o sus servidores MCP) no son subencargados del OPERADOR. Cuando el CLIENTE los conecta, él decide el envío de datos y responde de ese destino.
+
+## 6. Modelos de IA: términos de uso y reventa
+
+6.1. Las respuestas del bot las genera un modelo de terceros a través de OpenRouter, con una cuenta de OpenRouter del OPERADOR y, por defecto, un espacio de trabajo y una clave propios del CLIENTE dentro de ella. El CLIENTE **acepta los términos de OpenRouter y los de los proveedores de modelos** que se usen (en su versión vigente) en lo que le sea aplicable como usuario final del servicio, y el OPERADOR le informa de los modelos elegidos.
+
+6.2. Por defecto solo se usan proveedores que declaran no recoger datos (`data_collection: "deny"` en cada petición). El CLIENTE puede pedir retención cero (ZDR) por bot, lo que puede reducir los modelos disponibles. El OPERADOR registra qué proveedor respondió cada vez.
+
+6.3. **Está prohibido revender el acceso a la API de modelos.** El CLIENTE usa el widget y el panel; no recibe claves de modelos ni acceso a los endpoints, y no puede ofrecer el servicio como acceso genérico a un modelo. Algunos proveedores de modelos restringen además la reventa de sus servicios; el OPERADOR elige los modelos sabiéndolo.
+
+6.4. El gasto de IA e infraestructura que el panel muestra al CLIENTE es una **estimación de consumo, no una factura**. Indica si incluye impuestos. El precio del servicio es el pactado en [ANEXO ECONÓMICO / PRESUPUESTO].
+
+## 7. Derechos de las personas
+
+7.1. El CLIENTE responde a las personas; el OPERADOR le asiste. Si una persona se dirige al OPERADOR, este se lo traslada al CLIENTE en [3] días hábiles sin responder por su cuenta.
+
+7.2. El OPERADOR localiza, exporta y borra los datos de una persona según el procedimiento de `procedimiento-derechos-y-brechas.md`, en [5] días hábiles desde la petición del CLIENTE, para que este cumpla el plazo de un mes del art. 12.3 RGPD.
+
+7.3. El OPERADOR informa de lo que **queda fuera de su control**: datos ya enviados a destinos del CLIENTE, datos que recibieron los proveedores de modelos, y copias de seguridad hasta que caduquen (hasta 27 días).
+
+## 8. Violaciones de seguridad
+
+El OPERADOR notifica al CLIENTE **sin dilación indebida** y, como objetivo interno, en [48 HORAS] desde que tenga constancia, con la información disponible (art. 33.2 y 33.3 RGPD) y la completa por fases. El CLIENTE decide si notifica a la AEPD (72 horas desde que él tenga constancia, art. 33) y a los interesados (art. 34). Procedimiento en `procedimiento-derechos-y-brechas.md`.
+
+## 9. Fin del servicio
+
+A elección del CLIENTE, el OPERADOR le devuelve los datos (exportación en JSON) y/o los borra, y borra las copias existentes salvo obligación legal de conservarlas. Las copias de seguridad del proveedor de alojamiento caducan solas en un máximo de 27 días; durante ese tiempo no se usan salvo restauración tras un incidente. El OPERADOR confirma por escrito el borrado en [30] días.
+
+## 10. Auditorías
+
+El OPERADOR atenderá las solicitudes razonables de información y permitirá auditorías del CLIENTE o de un auditor designado, con [30] días de preaviso, en horario laborable y sin acceso a datos de otros clientes. Los costes de la auditoría corren a cargo de [CLIENTE / reparto].
+
+## 11. Reglamento de IA (UE) 2024/1689: reparto de papeles
+
+11.1. **Reparto propuesto.** El OPERADOR actúa como **proveedor** (art. 3.3) del sistema de IA en la forma en que lo pone a disposición del CLIENTE, y el CLIENTE como **responsable del despliegue** (art. 3.4) en su web. [REVISAR: el reparto concreto debe confirmarlo un profesional.]
+
+11.2. **Identificación como IA (art. 50.1).** El widget informa desde el primer turno de que el visitante habla con una IA y mantiene una etiqueta visible. Ninguna configuración puede quitarla. El CLIENTE no la ocultará, no hará que el bot se presente como humano y no ocultará el aviso de IA por otros medios (diseño de la web, CSS propio…).
+
+11.3. **Marca blanca.** Si el CLIENTE oculta o sustituye la marca del OPERADOR, puede pasar a ser considerado proveedor a efectos del Reglamento, con las obligaciones que eso implica. [ELEGIR: el CLIENTE no lo hará / lo hará y asume esas obligaciones por escrito].
+
+11.4. **Uso conforme a la finalidad.** El CLIENTE usa el bot solo para la finalidad prevista y no para los usos prohibidos de `finalidad-y-usos-prohibidos.md`, que incluyen las prácticas del art. 5 y los usos de alto riesgo del anexo III. Si lo hiciera, el OPERADOR puede suspender el servicio y el CLIENTE asume las consecuencias.
+
+11.5. **Alfabetización en IA (art. 4).** Cada parte forma a su personal con `alfabetizacion-ia.md` o equivalente.
+
+11.6. **Marcado legible por máquina del texto (art. 50.2).** La versión actual no lo incluye. [Revisar cuando haya criterio de la Comisión.]
+
+## 12. Responsabilidad y otras condiciones
+
+[RESPONSABILIDAD: límites e indemnizaciones.] [PRECIO.] [CONFIDENCIALIDAD.] [LEY APLICABLE Y JURISDICCIÓN.] El CLIENTE responde de la licitud del contenido que carga en la base de conocimiento del bot y de la información legal de su web (política de privacidad y aviso legal, art. 10 LSSI).
+
+## Firmas
+
+EL CLIENTE: [NOMBRE, CARGO, FECHA]   EL OPERADOR: [NOMBRE, CARGO, FECHA]
+
+## Anexos
+
+- A. Lista de subencargados vigente (`subencargados-y-transferencias.md`).
+- B. Finalidad prevista y usos prohibidos (`finalidad-y-usos-prohibidos.md`).
+- C. Procedimiento de derechos y brechas (`procedimiento-derechos-y-brechas.md`).
+- D. Económico: [CUOTA, IMPUESTOS, FORMA DE PAGO].
