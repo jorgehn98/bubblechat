@@ -1,10 +1,13 @@
+import { toPublicConfig, type PublicSource } from "@/cores/appearances/internal/public-config";
+import { initialTexts } from "@/cores/appearances/internal/texts";
+
 import type { Violation } from "./project";
 
 /**
  * Guardian 7: the public configuration the widget receives must not carry a
  * prompt, a model id, tool URLs, secrets, tokens or keys. Each core that
- * produces public configuration registers a producer here (none today); the
- * scan is a deep walk over keys and string values.
+ * produces public configuration registers a producer here; the scan is a deep
+ * walk over keys and string values.
  */
 export interface PublicConfigProducer {
   name: string;
@@ -12,10 +15,50 @@ export interface PublicConfigProducer {
   produce(): unknown;
 }
 
-export const publicConfigProducers: PublicConfigProducer[] = [];
+/** An appearance with everything filled in: every text, both images, a link button, both links, an override Powered by. */
+function fullAppearance(): PublicSource {
+  const texts = initialTexts();
+  for (const language of ["es", "en"] as const) {
+    texts[language].privacyUrl = "https://client.example/privacy";
+    texts[language].legalUrl = "https://client.example/legal";
+    texts[language].buttons = [
+      { label: "Prices", kind: "message", value: "What are your prices?" },
+      { label: "Docs", kind: "link", value: "https://client.example/docs" },
+    ];
+  }
+  return {
+    id: "0b9f2d6e-6a3c-4a49-8f3b-1c2d3e4f5a6b",
+    name: "Client",
+    accent: "#5b5bd6",
+    theme: "auto",
+    position: "right",
+    radius: "lg",
+    languages: ["es", "en"],
+    texts,
+    poweredBy: { mode: "override", name: "Studio", url: "https://studio.example/" },
+    imageVersions: { logo: 2, avatar: 1 },
+  };
+}
 
-/** URL keys that are public by design. Any other URL, by key or by value, is rejected. */
-export const publicUrlKeys = new Set(["privacyUrl", "logoUrl"]);
+export const publicConfigProducers: PublicConfigProducer[] = [
+  {
+    name: "appearances.publicConfig",
+    produce: () =>
+      toPublicConfig(fullAppearance(), { name: "BubbleChat", url: "https://github.com/jorgehn98/bubblechat" }, "en", "https://chat.example.net"),
+  },
+];
+
+/** URL keys that are public by design wherever they appear. Any other URL, by key or by value, is rejected. */
+export const publicUrlKeys = new Set(["privacyUrl", "legalUrl", "logoUrl", "avatarUrl"]);
+
+/**
+ * URLs under generic key names, public only at these paths (array indexes written `[]`): the
+ * Powered by link and the value of a welcome button, which is a link when its kind is `link`.
+ */
+export const publicUrlPaths = new Set(["poweredBy.url", "texts.buttons[].value"]);
+
+const isPublicUrl = (path: string, key: string | undefined) =>
+  (key !== undefined && publicUrlKeys.has(key)) || publicUrlPaths.has(path.replaceAll(/\[\d+\]/g, "[]"));
 
 const normalize = (key: string) => key.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
 
@@ -62,7 +105,7 @@ export function scanPublicConfig(producer: string, config: unknown): Violation[]
   const visit = (value: unknown, at: string, key: string | undefined) => {
     if (typeof value === "string") {
       for (const [pattern, reason] of forbiddenValues) if (pattern.test(value)) report(at, reason);
-      if (/^https?:\/\//i.test(value) && !(key && publicUrlKeys.has(key))) report(at, "URL outside the public allowlist");
+      if (/^https?:\/\//i.test(value) && !isPublicUrl(at, key)) report(at, "URL outside the public allowlist");
     } else if (Array.isArray(value)) {
       value.forEach((item, index) => visit(item, `${at}[${index}]`, key));
     } else if (value !== null && typeof value === "object") {
@@ -70,7 +113,7 @@ export function scanPublicConfig(producer: string, config: unknown): Violation[]
         const name = normalize(child);
         const childAt = at ? `${at}.${child}` : child;
         if (forbiddenKeys.has(name) || forbiddenKeyParts.some((part) => part.test(name))) report(childAt, "forbidden key");
-        else if (urlKey.test(name) && !publicUrlKeys.has(child)) report(childAt, "URL key outside the public allowlist");
+        else if (urlKey.test(name) && !isPublicUrl(childAt, child)) report(childAt, "URL key outside the public allowlist");
         visit(item, childAt, child);
       }
     }

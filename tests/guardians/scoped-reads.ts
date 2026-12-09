@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "postgres";
 
 import { listUsers } from "@/cores/access";
+import { getAppearance, listAppearances } from "@/cores/appearances";
 import { getBot, listBots } from "@/cores/bots";
 import { getClient } from "@/cores/clients";
 import { listConversations, transcript } from "@/cores/conversations";
@@ -79,9 +80,41 @@ async function seedBot(db: Sql, clientId: string, name: string): Promise<string>
   return (row as { id: string }).id;
 }
 
+/** Inserts an appearance of a bot already seeded; the texts are an empty object (no read of it is guarded here). */
+async function seedAppearance(db: Sql, clientId: string, botId: string, name: string): Promise<string> {
+  const [row] = await db<{ id: string }[]>`
+    insert into app_appearances (bot_id, client_id, name, domains, accent, theme, position, texts)
+    values (${botId}, ${clientId}, ${name}, '{guardian.example}', '#5b5bd6', 'auto', 'right', '{}'::jsonb) returning id`;
+  return (row as { id: string }).id;
+}
+
 const clientScope = (scope: ClientScope) => ({ kind: "client" as const, userId: randomUUID(), clientId: scope.clientId });
 
+/** The bot each client of the appearances case was seeded with: a read of appearances is of one bot. */
+const botOf = new Map<string, string>();
+
 export const scopedReads: ScopedRead[] = [
+  {
+    name: "appearances.listAppearances",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string): Promise<SeededClient> => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        botOf.set(clientId, botId);
+        const markers = [`marker-${randomUUID()}`, `marker-${randomUUID()}`];
+        const ids = [];
+        for (const marker of markers) ids.push(await seedAppearance(db, clientId, botId, marker));
+        return { ids, total: ids.length, markers };
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    async read(_db, scope, { cursor, limit }) {
+      const botId = botOf.get(scope.clientId);
+      if (botId === undefined) throw new Error("appearances.listAppearances: read before seed");
+      const page = await listAppearances(clientScope(scope), { botId, cursor, limit });
+      return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
+    },
+  },
   {
     name: "bots.listBots",
     async seed(db, clientA, clientB) {
@@ -208,6 +241,17 @@ export interface ScopedLookup {
 }
 
 export const scopedLookups: ScopedLookup[] = [
+  {
+    name: "appearances.getAppearance",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        return seedAppearance(db, clientId, await seedBot(db, clientId, "guardian bot"), "guardian appearance");
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    lookup: (_db, scope, id) => getAppearance(clientScope(scope), id),
+  },
   {
     name: "bots.getBot",
     async seed(db, clientA, clientB) {

@@ -55,4 +55,40 @@ describe("guardian 7: public widget config", () => {
     };
     expect(scanPublicConfig("fixture", clean)).toEqual([]);
   });
+
+  it("allows URLs under generic keys only at their own paths", () => {
+    const allowed = {
+      brand: { name: "Client", avatarUrl: "https://chat.example.net/appearance-images/x/avatar?v=1" },
+      texts: {
+        legalUrl: "https://client.example/legal",
+        buttons: [{ label: "Docs", kind: "link", value: "https://client.example/docs" }],
+      },
+      poweredBy: { show: true, label: "Studio", url: "https://studio.example/" },
+    };
+    expect(scanPublicConfig("fixture", allowed)).toEqual([]);
+
+    const misplaced = {
+      brand: { name: "Client", url: "https://client.example" },
+      note: { value: "https://client.example/x" },
+      texts: { buttons: [{ label: "https://client.example/label", kind: "message", value: "hi" }] },
+      poweredBy: { show: true, value: "https://studio.example/" },
+    };
+    expect(scanPublicConfig("fixture", misplaced).map((v) => v.key).toSorted()).toEqual(
+      [
+        "fixture:brand.url [URL key outside the public allowlist]",
+        "fixture:brand.url [URL outside the public allowlist]",
+        "fixture:note.value [URL outside the public allowlist]",
+        "fixture:texts.buttons[0].label [URL outside the public allowlist]",
+        "fixture:poweredBy.value [URL outside the public allowlist]",
+      ].toSorted(),
+    );
+  });
+
+  it("registers the appearances producer, whose populated config carries every public URL it may", () => {
+    const producer = publicConfigProducers.find((p) => p.name === "appearances.publicConfig");
+    const config = JSON.stringify(producer?.produce());
+    for (const url of ["avatarUrl", "logoUrl", "legalUrl", "privacyUrl", "https://studio.example/", "https://client.example/docs"]) {
+      expect(config).toContain(url);
+    }
+  });
 });
