@@ -19,15 +19,34 @@ import { locales } from "./index";
 
 /**
  * The labels of the activity panel must cover every code the code base records. This test searches src/ for the
- * literals, as text: an event is an object with a `level` and a literal dotted `code`; a change is an `action`
- * written next to the import of @/platform/audit; a subject is `{ type: "x", id` of a change or a `subjectType: "x"`
- * of an event. A code built at run time cannot be found: write its literals out where they are chosen.
+ * literals, as text, in two ways that add up:
+ * - by shape: an event is an object with a `level` and a literal dotted `code`; a change is an `action` written next
+ *   to the import of @/platform/audit; a subject is `{ type: "x", id` of a change or a `subjectType: "x"` of an event;
+ * - by name, which also catches a code passed to a wrapper (`note("error", "models.x", …)`) or chosen by a ternary:
+ *   any literal `"<core>.<name>"` of a production file whose first part is a core (a folder of src/cores or
+ *   src/crosscut) and whose name is lowercase with underscores must be an event or a change, or be in NOT_CODES.
+ * A code built at run time cannot be found: write its literals out where they are chosen.
  */
 
 const srcRoot = path.resolve(import.meta.dirname, "../..");
 
 const CODE = "[a-z][a-z0-9_]*\\.[a-z0-9_.-]+";
 const SUBJECT = "[a-z][a-z0-9_.]*";
+/**
+ * Literals of the form "<core>.<name>" that are not events or changes, so they need no label. Each one says what it is;
+ * a new code that looks like this and is not recorded belongs here, with its reason.
+ */
+const NOT_CODES = new Map([
+  ["catalogue.csv", "a file name"],
+  ["conversations.invalid_message", "the code of an error class"],
+  ["models.missing_api_key", "the code of an error class"],
+  ["models.missing_key", "a failure code of the document ingestion, shown by the knowledge screen"],
+  ["knowledge.ingest", "the name of a job"],
+  ["leads.deliver", "the name of a job"],
+]);
+
+const CORE_CODE = /"([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)"/g;
+
 // The actor of an entry is also written `{ type, id }`: its kinds are not subjects.
 const ACTOR_KINDS = new Set(["admin", "system"]);
 
@@ -82,6 +101,11 @@ export function findSubjectTypes(source: string): string[] {
   return found;
 }
 
+/** The dotted literals of a file whose first part is one of `cores`: candidates for an event or a change. */
+export function findCoreCodes(source: string, cores: ReadonlySet<string>): string[] {
+  return [...source.matchAll(CORE_CODE)].filter((match) => cores.has(match[1] as string)).map((match) => `${match[1]}.${match[2]}`);
+}
+
 interface Catalogue {
   events: Readonly<Record<string, Label>>;
   actions: Readonly<Record<string, Label>>;
@@ -92,9 +116,16 @@ const complete = (table: Readonly<Record<string, Label>>, key: string) =>
   Object.hasOwn(table, key) && locales.every((locale) => (table[key]?.[locale] ?? "").trim() !== "");
 
 /** What `sources` (file name -> text) records and the catalogue does not label in every language. */
-export function missingLabels(sources: ReadonlyMap<string, string>, catalogue: Catalogue): string[] {
+export function missingLabels(sources: ReadonlyMap<string, string>, catalogue: Catalogue, cores: ReadonlySet<string> = new Set()): string[] {
   const missing = new Set<string>();
   for (const [file, source] of sources) {
+    // What the shape search found is reported below with its own table; this one adds what it cannot see.
+    const byShape = new Set([...findEventCodes(source), ...findAuditActions(source)]);
+    for (const code of findCoreCodes(source, cores)) {
+      if (byShape.has(code)) continue;
+      const labelled = complete(catalogue.events, code) || complete(catalogue.actions, code) || complete(catalogue.subjects, code) || NOT_CODES.has(code);
+      if (!labelled) missing.add(`code "${code}" (${file}): add it to eventLabels (an event) or auditActionLabels (a change), or to NOT_CODES in this test if it is neither`);
+    }
     const checks: Array<[string, string[], Readonly<Record<string, Label>>, string]> = [
       ["event code", findEventCodes(source), catalogue.events, "eventLabels"],
       ["audit action", findAuditActions(source), catalogue.actions, "auditActionLabels"],
@@ -109,6 +140,11 @@ export function missingLabels(sources: ReadonlyMap<string, string>, catalogue: C
 
 const skipped = (file: string) =>
   /\.test\.tsx?$|\.int\.ts$|test-kit\.ts$|^app\/dev\/|^platform\/i18n\/activity-labels\.ts$/.test(file) || !/\.tsx?$/.test(file);
+
+/** The cores that own code: the folders of src/cores and src/crosscut. */
+const coreNames = new Set(
+  ["cores", "crosscut"].flatMap((folder) => readdirSync(path.join(srcRoot, folder), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)),
+);
 
 function productionSources(): Map<string, string> {
   const files = readdirSync(srcRoot, { recursive: true, encoding: "utf8" })
@@ -128,7 +164,7 @@ describe("the labels of the activity panel", () => {
     expect(all.flatMap(findAuditActions)).toEqual(expect.arrayContaining(["bot.pause", "bot.resume", "privacy.erase"]));
     expect(all.flatMap(findSubjectTypes)).toEqual(expect.arrayContaining(["knowledge_document", "model_call", "instance.settings"]));
 
-    const missing = missingLabels(sources, catalogue);
+    const missing = missingLabels(sources, catalogue, coreNames);
     expect(
       missing,
       `Add a label in every language to src/platform/i18n/activity-labels.ts for:\n${missing.join("\n")}`,
@@ -157,6 +193,28 @@ describe("the labels of the activity panel", () => {
     expect(missingLabels(sources, oneLanguage)).toContain(
       'event code "example.unlabelled_event" (src/cores/example/example.ts): add it to eventLabels',
     );
+  });
+
+  it("find a code passed to a wrapper or chosen by a ternary, and let the listed non-codes pass", () => {
+    const cores = new Set(["models", "leads"]);
+    const sources = new Map([
+      [
+        "src/cores/models/internal/example.ts",
+        [
+          'await note("error", "models.wrapped_failure", clientId, { code });',
+          'const code = level === 100 ? "models.cap_reached" : "models.cap_near";',
+          'const fine = "models.missing_api_key"; const job = "leads.deliver"; const file = "catalogue.csv"; const other = "elsewhere.thing";',
+          'const hyphen = "models.settle-call"; const text = "models.Capital";',
+        ].join("\n"),
+      ],
+    ]);
+    expect(missingLabels(sources, catalogue, cores).map((line) => line.split(" (")[0])).toEqual([
+      'code "models.cap_near"',
+      'code "models.cap_reached"',
+      'code "models.wrapped_failure"',
+    ]);
+    const labelled = { ...catalogue, events: { ...eventLabels, "models.wrapped_failure": { es: "a", en: "b" } } };
+    expect(missingLabels(sources, labelled, cores)).toHaveLength(2);
   });
 
   it("ignore result codes that are not events, and actions of files that do not record changes", () => {
