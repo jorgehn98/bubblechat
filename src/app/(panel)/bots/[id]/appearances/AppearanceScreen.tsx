@@ -23,8 +23,9 @@ type AppearanceScreenProps = Omit<AppearanceEditorTemplateProps, "action" | "err
 export function AppearanceScreen({ action, tooLarge, refused, ...template }: AppearanceScreenProps) {
   const [state, dispatch] = useActionState(action, {});
   const [oversized, setOversized] = useState<Partial<Record<(typeof KINDS)[number], string>>>({});
-  // Counts the attempts that came back refused, for the editor to reopen the language with an error.
-  const [attempt, countAttempt] = useAttempts(state, (result) => Object.keys(result.errors ?? {}).length > 0);
+  // Counts the attempts refused with an error in a text, for the editor to reopen the language that has
+  // it. A refusal about anything else (domains, an image) leaves the person on the tab they were on.
+  const [attempt] = useAttempts(state, (result) => Object.keys(result.errors ?? {}).some((key) => key.startsWith("texts.")));
 
   const submit = (formData: FormData) => {
     const large = Object.fromEntries(
@@ -34,8 +35,7 @@ export function AppearanceScreen({ action, tooLarge, refused, ...template }: App
       }),
     );
     setOversized(large);
-    if (Object.keys(large).length > 0) countAttempt();
-    else dispatch(formData);
+    if (Object.keys(large).length === 0) dispatch(formData);
   };
 
   // The last result ("saved") is no longer true of a form that was just refused.

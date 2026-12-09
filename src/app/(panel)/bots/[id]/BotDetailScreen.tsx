@@ -17,7 +17,9 @@ type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent"> & {
 
 export function BotDetailScreen({ agent, action, ...template }: BotDetailScreenProps) {
   const [state, dispatch] = useActionState(action, {});
-  const [attempt] = useAttempts(state);
+  // Only a save resets the Agente form, and an uncontrolled select then needs a fresh mount to show
+  // the right model. Pausing or resuming leaves what is typed there, unsaved, as it is.
+  const [attempt] = useAttempts(state, (result) => result.intent === "save");
   // The three forms of the Agente tab submit through the one action, tagged with their intent.
   const run =
     (intent: BotAgentIntent): FormAction =>

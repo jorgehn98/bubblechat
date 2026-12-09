@@ -1,6 +1,6 @@
 # Núcleo `appearances`: registro de decisiones
 
-Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `embedSnippet` y `defaultTexts` (textos iniciales, para la pantalla de nueva apariencia).
+Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`) y `clients` (`clientStatus`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `embedSnippet` y `defaultTexts` (textos iniciales, para la pantalla de nueva apariencia).
 
 ## APP-D1. Idiomas fijos: `es` y `en`
 

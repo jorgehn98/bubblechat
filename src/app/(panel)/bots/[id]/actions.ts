@@ -13,6 +13,8 @@ export type AgentFormValues = { systemPrompt: string; model: string; fallbackMod
 export type BotAgentIntent = "save" | "pause" | "resume";
 
 export type BotAgentState = {
+  /** Which command this result is of: only a save resets the Agente form the screen has to show again. */
+  intent?: BotAgentIntent;
   notice?: { tone: "success" | "danger"; text: string };
   /** After a failed save: what was typed, and where to fix it. */
   values?: AgentFormValues;
@@ -30,7 +32,9 @@ export async function botAgentAction(botId: unknown, _previous: BotAgentState, f
   const { scope } = await requireAdmin();
   const m = dictionary(await getLocale());
   const id = String(botId);
-  const intent = formData.get("intent");
+  const requested = formData.get("intent");
+  const intent = requested === "save" || requested === "pause" || requested === "resume" ? requested : null;
+  if (intent === null) return {};
   const values: AgentFormValues = {
     systemPrompt: String(formData.get("systemPrompt") ?? ""),
     model: String(formData.get("model") ?? ""),
@@ -54,15 +58,14 @@ export async function botAgentAction(botId: unknown, _previous: BotAgentState, f
         await setAdminStatus(scope, id, "active");
         notice = m.bots.agent.resumed;
         break;
-      default:
-        return {};
     }
   } catch (error) {
     const described = describeError(m, error, FIELDS);
     if (described === null) throw error;
-    if (intent !== "save") return { notice: { tone: "danger", text: described.form ?? m.errors.generic } };
+    if (intent !== "save") return { intent, notice: { tone: "danger", text: described.form ?? m.errors.generic } };
     const hasFieldErrors = Object.keys(described.fields).length > 0;
     return {
+      intent,
       values,
       errors: described.fields,
       formError: described.form ?? (hasFieldErrors ? m.bots.agent.formError : undefined),
@@ -70,5 +73,5 @@ export async function botAgentAction(botId: unknown, _previous: BotAgentState, f
   }
   // Re-renders the page (status, values) in this same response.
   refresh();
-  return { notice: { tone: "success", text: notice } };
+  return { intent, notice: { tone: "success", text: notice } };
 }
