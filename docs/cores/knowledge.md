@@ -98,7 +98,7 @@ A document could stay `processing` for ever: a restart that loses the job, or a 
 
 ## KNO-D12. Reindex after a change of embedding model
 
-Two channels with no `Scope`, for the operator's command `reindex-knowledge` (`src/cli`), both with an optional `botId` (a malformed one is `NotFoundError`, so that it does not read as "nothing to do"):
+Two channels with no `Scope`, for the operator's command `reindex-knowledge` (`src/cli`, the only owner `owners.json` lets import them), both with an optional `botId` (a malformed one is `NotFoundError`, so that it does not read as "nothing to do"):
 
 - `countOutdatedEmbeddings` writes nothing and returns `{ documents, chunks, estimatedTokens, skipped }`. The estimate is a rough floor: four characters per token over the stored text of each document plus, per chunk, the name and the three line breaks that what is embedded starts with (KNO-D7). The heading path and the overlap between chunks are left out.
 - `requeueOutdatedEmbeddings` returns `{ documents, queued, skipped }`. Bot by bot, in a transaction with the bot's lock (KNO-D5), it sets the documents to `processing` with `ingest_attempts = 0`, `error_code = null`, `chunk_count = 0` and `updated_at = now()`, and sends the jobs after each commit. Two runs at once do not queue twice: the second finds them `processing`. If a send fails, the document stays `processing` and the sweep takes it (KNO-D11). A caller outside the server starts the queue in send-only mode first (`startSender`).
