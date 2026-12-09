@@ -75,17 +75,17 @@ describe("AppearanceScreen language tabs", () => {
   });
 });
 
-describe("AppearanceScreen domains on shared hosting", () => {
-  const addDomain = (value: string) =>
-    act(async () => {
-      const input = host.querySelector<HTMLInputElement>("input[inputmode=url]")!;
-      // React tracks the value it set: the native setter is what makes it see a typed one.
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-  const warnings = () => [...host.querySelectorAll("[role=status]")].map((node) => node.textContent ?? "").filter((text) => text.includes("github.io"));
+const addDomain = (value: string) =>
+  act(async () => {
+    const input = host.querySelector<HTMLInputElement>("input[inputmode=url]")!;
+    // React tracks the value it set: the native setter is what makes it see a typed one.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+const warnings = () => [...host.querySelectorAll("[role=status]")].map((node) => node.textContent ?? "").filter((text) => text.includes("github.io"));
 
+describe("AppearanceScreen domains on shared hosting", () => {
   it("warns while the entry is the suffix itself, keeps it in what is saved, and drops the warning with it", async () => {
     await addDomain("me.github.io");
     expect(warnings()).toEqual([]);
