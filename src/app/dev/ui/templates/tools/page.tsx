@@ -114,7 +114,7 @@ export default async function ToolsGallery({ searchParams }: { searchParams: Sea
           ],
           webhooks: { items: empty ? [] : webhooks, addHref: href("new", "webhook") },
           mcpServers: { items: empty ? [] : mcpServers, addHref: href("new", "mcp-server") },
-          texts: { ...b.agent, webhooks: m.tools.list, mcpServers: c.mcpServers },
+          texts: { ...b.agent, webhooks: m.tools.list, mcpServers: m.tools.mcp.list },
         }}
         texts={b.texts}
       />

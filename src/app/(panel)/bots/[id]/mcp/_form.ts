@@ -1,20 +1,14 @@
-import {
-  TOOL_LIMITS,
-  type McpServerConfig,
-  type McpServerInput,
-  type McpToolEntry,
-  type McpToolOptions,
-  type RefreshMcpResult,
-  type TestMcpToolResult,
-} from "@/cores/tools";
+import type { WebhookHeader } from "@/ui/templates/leads/lead-form";
+import { TOOL_LIMITS, type McpServerConfig, type McpServerInput, type McpToolEntry, type McpToolOptions, type TestMcpToolResult } from "@/cores/tools";
 import { InvalidInputError } from "@/platform/domain";
 import type { Locale, Messages } from "@/platform/i18n";
-import { errorCodeText } from "@/ui/templates/leads/delivery";
 import { fill } from "@/ui/templates/fill";
+import { errorCodeText } from "@/ui/templates/leads/delivery";
+import type { McpConnection, McpServerValues, McpToolRow } from "@/ui/templates/tools/McpServerTemplate";
+import type { ToolTestResult } from "@/ui/templates/tools/ToolTestPanel";
 
-import { describePathErrors, errorText, type ErrorTarget } from "../../../_errors";
+import { describePathErrors, type ErrorTarget } from "../../../_errors";
 import { callCodes, durationText, echoHeaders, headerValues, readHeaders, reentryRows, seconds, timeoutMsOf } from "../tools/_form";
-import type { McpTestView, McpToolView, NameList, RefreshView, ServerEditorValues } from "./_editor";
 
 /** The form's post, as the core takes it and as the form takes it back. */
 export type PostedServer = { input: Omit<McpServerInput, "id">; timeoutSeconds: string };
@@ -23,7 +17,8 @@ const text = (formData: FormData, name: string): string | undefined => {
   const value = formData.get(name);
   return typeof value === "string" ? value : undefined;
 };
-const on = (formData: FormData, name: string): boolean => formData.get(name) === "on";
+/** A checked control: the server form's switch posts `on`, the template's tool forms post `1`. */
+const on = (formData: FormData, name: string): boolean => formData.get(name) === "on" || formData.get(name) === "1";
 
 /** What the configuration form posted, as `upsertMcpServer` takes it (without the id, which the action binds). */
 export function readServerForm(formData: FormData): PostedServer {
@@ -41,7 +36,7 @@ export function readServerForm(formData: FormData): PostedServer {
 }
 
 /** The form from a stored server; its secrets are only `configured`, so they come as saved ones with no value. */
-export function valuesOf(server: McpServerConfig): ServerEditorValues {
+export function valuesOf(server: McpServerConfig): McpServerValues<WebhookHeader> {
   return {
     prefix: server.prefix,
     url: server.url,
@@ -52,7 +47,7 @@ export function valuesOf(server: McpServerConfig): ServerEditorValues {
 }
 
 /** The form from what was posted, after a refusal: everything as typed except the secrets' values, which never come back. */
-export function echoOf(posted: PostedServer, reentry: ReadonlySet<number>): ServerEditorValues {
+export function echoOf(posted: PostedServer, reentry: ReadonlySet<number>): McpServerValues<WebhookHeader> {
   const { input } = posted;
   return {
     prefix: input.prefix,
@@ -64,7 +59,7 @@ export function echoOf(posted: PostedServer, reentry: ReadonlySet<number>): Serv
 }
 
 /** A server that does not exist yet: off, with the default time. */
-export const NEW_SERVER: ServerEditorValues = {
+export const NEW_SERVER: McpServerValues<WebhookHeader> = {
   prefix: "",
   url: "",
   headers: [],
@@ -74,7 +69,11 @@ export const NEW_SERVER: ServerEditorValues = {
 
 /** The limits the form's texts and controls quote, from the constants the core enforces. */
 export function serverLimits() {
-  return { timeoutMin: String(TOOL_LIMITS.timeoutMs.min / 1000), timeoutMax: String(TOOL_LIMITS.timeoutMs.max / 1000) };
+  return {
+    maxActive: String(TOOL_LIMITS.maxActive),
+    timeoutMin: String(TOOL_LIMITS.timeoutMs.min / 1000),
+    timeoutMax: String(TOOL_LIMITS.timeoutMs.max / 1000),
+  };
 }
 
 /** Where a path of the core's refusal shows in the form, and the wording of `errors.fields` that applies. */
@@ -123,49 +122,46 @@ export const mcpCodes = (m: Messages) => ({ ...callCodes(m), ...m.tools.mcp.edit
 /** One sentence for a code (`http_<n>`, `timeout`, `mcp_error`…); the code itself is shown beside it. */
 export const mcpCodeText = (code: string, m: Messages): string => errorCodeText(code, mcpCodes(m));
 
-/** Seconds-and-date line of what the last listing negotiated, and the last error line, for the connection card. */
-export function connectionOf(m: Messages, locale: Locale, server: McpServerConfig): { status: string; lastError?: string } {
-  const t = m.tools.mcp.editor.connect;
+/** What the last listing found and the last error, for the connection card. The switch of a server that is down is the agent's own: the core does not report it, so it is never `down` here. */
+export function connectionOf(m: Messages, locale: Locale, server: McpServerConfig): McpConnection {
   const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
-  const name = server.serverName === null ? null : [server.serverName, server.serverVersion].filter((part) => part !== null).join(" ");
-  return {
-    status:
-      server.refreshedAt === null || server.protocolVersion === null
-        ? t.never
-        : fill(t.status, {
-            date: when.format(server.refreshedAt),
-            protocol: server.protocolVersion,
-            server: name === null ? "" : fill(t.server, { name }),
-          }),
-    lastError:
-      server.lastErrorCode === null
-        ? undefined
-        : fill(t.lastError, { error: mcpCodeText(server.lastErrorCode, m), date: server.lastErrorAt === null ? "" : when.format(server.lastErrorAt) }),
-  };
+  const listed =
+    server.refreshedAt === null || server.protocolVersion === null
+      ? undefined
+      : {
+          protocol: server.protocolVersion,
+          server: server.serverName === null ? new URL(server.url).host : [server.serverName, server.serverVersion].filter((part) => part !== null).join(" "),
+          refreshedAt: when.format(server.refreshedAt),
+          summary: fill(m.tools.mcp.list.toolsActive, { active: String(server.tools.filter((tool) => tool.enabled).length), total: String(server.tools.length) }),
+        };
+  if (server.lastErrorCode !== null) {
+    const error = { code: server.lastErrorCode, text: mcpCodeText(server.lastErrorCode, m), at: server.lastErrorAt === null ? "" : when.format(server.lastErrorAt) };
+    return { status: "failed", listed, error };
+  }
+  return listed === undefined ? { status: "never" } : { status: "connected", listed };
 }
 
-const SHOWN_NAMES = 10;
-const nameList = (names: readonly string[]): NameList => ({ names: names.slice(0, SHOWN_NAMES), more: Math.max(0, names.length - SHOWN_NAMES) });
+/** The most names of removed tools the page carries and shows: they come from a third party. */
+const SHOWN_REMOVED = 10;
+const REMOVED_NAME_MAX = 128;
 
-/** The result of "Connect and list" as the screen shows it. */
-export function refreshViewOf(m: Messages, result: RefreshMcpResult): RefreshView {
-  if (!result.ok) return { ok: false, code: result.code, text: mcpCodeText(result.code, m) };
-  const server = result.serverName === null ? null : [result.serverName, result.serverVersion].filter((part) => part !== null).join(" ");
-  return {
-    ok: true,
-    protocol: result.protocolVersion,
-    server,
-    added: nameList(result.added),
-    changed: nameList(result.changed),
-    removed: nameList(result.removed),
-  };
+/** The names a refresh removed, as the query the screen is shown again with: one `removed` each, so a name may hold any character. */
+export const removedQuery = (names: readonly string[]): string => names.slice(0, SHOWN_REMOVED).map((name) => `removed=${encodeURIComponent(name)}`).join("&");
+
+/** The names in that query: at most the ones the page shows, cut to what a name can be, and as text only. */
+export function removedNames(param: string | string[] | undefined): string[] {
+  const names = param === undefined ? [] : Array.isArray(param) ? param : [param];
+  return names
+    .slice(0, SHOWN_REMOVED)
+    .map((name) => name.slice(0, REMOVED_NAME_MAX))
+    .filter((name) => name !== "");
 }
 
 /** Control and format characters (bidi marks, zero-width, tags) hide or reorder text; line breaks and tabs stay. */
 const INVISIBLE = /(?![\n\t])[\p{Cc}\p{Cf}]/gu;
 
-/** A test's answer as the screen shows it, already worded. */
-export function testViewOf(m: Messages, locale: Locale, result: TestMcpToolResult): McpTestView {
+/** A test's answer as the panel shows it, already worded. */
+export function testViewOf(m: Messages, locale: Locale, result: TestMcpToolResult): ToolTestResult {
   return {
     ok: result.ok,
     isError: "isError" in result && result.isError === true ? true : undefined,
@@ -220,26 +216,35 @@ function emptyValue(property: unknown): unknown {
 
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
 
-/** The cached tools as the screen takes them: the schema itself only travels for a tool that changed. */
-export function toolViews(tools: readonly McpToolEntry[]): McpToolView[] {
-  return tools.map((tool) => {
-    const properties = topLevelProperties(tool.inputSchema);
-    return {
+/**
+ * The cached tools as the template takes them. Every tool carries its whole input schema (what the model reads) and
+ * its fingerprint (what it posts back to switch it on); a changed one also carries what it was.
+ */
+export function toolRows(m: Messages, tools: readonly McpToolEntry[]): McpToolRow[] {
+  return tools.map((tool): McpToolRow => {
+    const base = {
       remoteName: tool.remoteName,
       exposedName: tool.exposedName,
-      title: tool.title,
       description: tool.description,
+      inputSchema: pretty(tool.inputSchema),
       fingerprint: tool.fingerprint,
-      supported: tool.supported,
-      reason: tool.reason,
-      enabled: tool.enabled,
       personalData: tool.personalData,
       recordFields: tool.recordFields,
-      properties: properties.map(([name]) => name),
-      schema: pretty(tool.inputSchema),
-      example: pretty(Object.fromEntries(exampleProperties(tool.inputSchema).map(([name, property]) => [name, emptyValue(property)]))),
-      changed: tool.previous === undefined ? undefined : { before: { description: tool.previous.description, schema: pretty(tool.previous.inputSchema) } },
+      properties: topLevelProperties(tool.inputSchema).map(([name]) => name),
+      exampleInput: pretty(Object.fromEntries(exampleProperties(tool.inputSchema).map(([name, property]) => [name, emptyValue(property)]))),
     };
+    if (!tool.supported && tool.reason !== undefined) return { ...base, state: "unsupported", reason: { code: tool.reason, text: m.tools.mcp.editor.reasons[tool.reason] } };
+    if (tool.previous !== undefined) {
+      return {
+        ...base,
+        state: "changed",
+        change: {
+          before: { description: tool.previous.description, inputSchema: pretty(tool.previous.inputSchema) },
+          after: { description: tool.description, inputSchema: base.inputSchema },
+        },
+      };
+    }
+    return { ...base, state: tool.enabled ? "active" : "off" };
   });
 }
 
@@ -260,18 +265,21 @@ export function readOptionsForm(formData: FormData): { remoteName: string; optio
   };
 }
 
-/** The messages of a refused tool save, without repeats; null when it is not a core refusal (the caller rethrows). */
-export function describeOptionsRefusal(m: Messages, error: unknown): string[] | null {
+/** What the page says after a refused save of a tool: the key of `tools.mcp.editor.problems`. */
+export type ToolProblem = "unsupported" | "stale" | "too_many_active" | "record_invalid" | "record_too_many" | "gone";
+
+/** Whether a query value is one of the problems the page words (it comes from a URL). */
+export const isToolProblem = (m: Messages, value: string | undefined): value is ToolProblem => value !== undefined && Object.hasOwn(m.tools.mcp.editor.problems, value);
+
+/** The refusal of a tool save as a problem, the most important when there are several; null when it is not a core refusal (the caller rethrows). */
+export function problemOf(error: unknown): ToolProblem | null {
   if (!(error instanceof InvalidInputError)) return null;
-  const t = m.tools.mcp.editor.tools.errors;
-  const words: Partial<Record<string, string>> = {
-    "enabled.unsupported": t.unsupported,
-    "enabled.stale": t.stale,
-    "enabled.too_many_active": t.too_many_active,
-    // The row always sends the fingerprint, so a missing one is a page that is not the current one.
-    "fingerprint.required": t.stale,
-    "recordFields.invalid": t.recordInvalid,
-    "recordFields.too_many": t.recordTooMany,
-  };
-  return [...new Set(Object.entries(error.fields).map(([field, code]) => words[`${field}.${code}`] ?? errorText(m, code)))];
+  const codes = new Set(Object.entries(error.fields).map(([field, code]) => `${field}.${code}`));
+  // The row always sends the fingerprint, so a missing one is a page that is not the current one.
+  if (codes.has("enabled.stale") || codes.has("fingerprint.required")) return "stale";
+  if (codes.has("enabled.unsupported")) return "unsupported";
+  if (codes.has("enabled.too_many_active")) return "too_many_active";
+  if (codes.has("recordFields.invalid")) return "record_invalid";
+  if (codes.has("recordFields.too_many")) return "record_too_many";
+  return null;
 }

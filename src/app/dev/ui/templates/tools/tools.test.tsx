@@ -24,7 +24,7 @@ const ENCRYPTED = "v1:aes-gcm:c2VjcmV0";
 const leaky = { name: "Authorization", secret: true, value: SECRET, valueEnc: ENCRYPTED };
 const plain = { name: "X-Source", secret: false, value: "bubblechat" };
 
-const c = copy.es;
+const c = { ...copy.es, texts: dictionary("es").tools.mcp.editor.screen };
 const m = dictionary("es");
 
 /** The props of the first element of `type` in a tree, as the Server Component handed them on (it has no hooks, so it can be called). */
@@ -158,7 +158,7 @@ describe("the tools table", () => {
     const dialog = dialogOf(render("changed"), "lumbre_reserve_item");
     expect(dialog).toContain('name="enabled" value="1"');
     // The version the admin reviewed: the action refuses the approval if the server has changed it again.
-    expect(dialog).toContain(`name="reviewed" value="${reviewedFingerprint}"`);
+    expect(dialog).toContain(`name="fingerprint" value="${reviewedFingerprint}"`);
     expect(dialog).toContain('name="personalData" value="1"');
     expect(dialog).toContain('name="recordFields" value="reference"');
     // Before and after, both as text.

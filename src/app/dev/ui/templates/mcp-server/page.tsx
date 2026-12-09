@@ -32,7 +32,8 @@ export default async function McpServerGallery({ searchParams }: { searchParams:
   const c = copy[ctx.lang];
   const state = pickState(ctx, STATES);
   const isNew = state === "new";
-  const t = { ...c.texts, headers: dictionary(ctx.lang).tools.editor.headers };
+  const m = dictionary(ctx.lang);
+  const t = { ...m.tools.mcp.editor.screen, headers: m.tools.editor.headers };
 
   let initial: McpServerValues = isNew ? newServer : savedServer;
   let initialState: McpServerFormState | undefined;

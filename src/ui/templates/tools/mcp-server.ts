@@ -46,6 +46,10 @@ type McpToolBase = {
   /** What the model sees: `<prefix>_<name>`. */
   exposedName: string;
   description: string;
+  /** The whole input schema as indented JSON: what the model reads, shown in full wherever the admin can switch the tool on. */
+  inputSchema: string;
+  /** What the admin sees of the tool right now: switching it on posts it back as `fingerprint`, so a tool that changed meanwhile is refused. */
+  fingerprint: string;
   personalData: boolean;
   recordFields: string[];
   /** The names of the properties of its input schema: what the log may record the values of. */
@@ -60,8 +64,8 @@ export type McpToolRow = McpToolBase &
     | { state: "active" | "off" }
     // The core's code (`schema_too_large`, `name_conflict`…) and its wording.
     | { state: "unsupported"; reason: { code: string; text: string } }
-    // What was approved and what the server offers now, and the fingerprint of the latter: approving posts it back as `reviewed`.
-    | { state: "changed"; change: { before: McpToolContent; after: McpToolContent; fingerprint: string } }
+    // What was approved and what the server offers now (the row's own `fingerprint` is the latter's).
+    | { state: "changed"; change: { before: McpToolContent; after: McpToolContent } }
   );
 
 /**
@@ -108,6 +112,8 @@ export type McpServerTexts = {
     /** `{max}`. */
     enabledHelp: string;
     reentry: string;
+    /** Under the URL as soon as it differs from the saved one: the tool list is emptied on save. */
+    urlChanged: string;
   };
   headers: HeadersTexts;
   connection: {
@@ -161,6 +167,9 @@ export type McpServerTexts = {
     enabledHelp: string;
     /** The switch of an unsupported tool. */
     unsupported: string;
+    /** The disclosure over the tool's input schema, and a line under it. */
+    schema: string;
+    schemaHelp: string;
     personalData: string;
     personalDataHelp: string;
     record: string;
@@ -194,7 +203,10 @@ export type McpServerTemplateProps = {
   notice?: McpServerNotice;
   /** The result the form opens with (a created server, or the errors of a refused save). Its secrets are made safe here. */
   initialState?: McpServerFormState<WebhookHeaderInput>;
-  /** The URL the saved secrets were written for. Only when it is not `initial.url`. */
+  /**
+   * The URL the saved server is stored with, for a saved server: the form warns as soon as the address differs from it
+   * (the tool list is emptied on save, and the secrets go if the origin changes). Absent for a server that is not saved.
+   */
   savedUrl?: string;
   /** The limits the texts quote, already formatted. */
   limits: { maxActive: string; timeoutMin: string; timeoutMax: string };
@@ -214,8 +226,8 @@ export type McpServerTemplateProps = {
     /**
      * Posts `remoteName` and the options of that tool: `enabled=1` when on, `personalData=1` when it asks for
      * personal data, and one `recordFields` per field whose value is recorded. An absent one is off or empty.
-     * Approving a changed tool also posts `reviewed`, the fingerprint of the version the admin saw: the action
-     * must refuse the approval when it differs from the stored one (the server changed it again meanwhile).
+     * Every form also posts `fingerprint`, the one the admin saw (the row's own): the action passes it to the core,
+     * which refuses to switch the tool on if the server changed it again meanwhile.
      */
     optionsAction: FormAction;
     /** Posts `remoteName` and `input`. */

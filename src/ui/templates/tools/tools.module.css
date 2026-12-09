@@ -169,6 +169,25 @@
   color: var(--bc-text-2);
 }
 
+/* A remote description, whole: third-party text as it came, with its line breaks. */
+.description {
+  max-width: 48ch;
+  margin: 0;
+  color: var(--bc-text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.disclosure summary {
+  cursor: pointer;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.disclosure[open] summary {
+  margin-bottom: var(--bc-space-2);
+}
+
 /* Before and after of a changed tool: side by side, stacked on phones. */
 .pair {
   display: grid;

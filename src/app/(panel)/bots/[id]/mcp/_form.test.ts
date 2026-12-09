@@ -4,7 +4,7 @@ import type { McpToolEntry } from "@/cores/tools";
 import { InvalidInputError } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 
-import { describeOptionsRefusal, describeServerRefusal, echoOf, mcpCodeText, readOptionsForm, readServerForm, refreshViewOf, testViewOf, toolViews } from "./_form";
+import { connectionOf, describeServerRefusal, echoOf, isToolProblem, mcpCodeText, problemOf, readOptionsForm, readServerForm, removedNames, removedQuery, testViewOf, toolRows } from "./_form";
 
 const en = dictionary("en");
 const form = (entries: Array<[string, string]>): FormData => {
@@ -102,16 +102,25 @@ describe("describeServerRefusal", () => {
   });
 });
 
-describe("describeOptionsRefusal", () => {
-  it("words each refusal of a tool row, once even when two codes say the same", () => {
-    expect(describeOptionsRefusal(en, new InvalidInputError({ enabled: "stale", "fingerprint": "required" }))).toStrictEqual([
-      "The tool changed since you loaded this page; review it again.",
-    ]);
-    expect(describeOptionsRefusal(en, new InvalidInputError({ enabled: "too_many_active", recordFields: "invalid" }))).toStrictEqual([
-      "This bot already has 20 active tools, the maximum: turn another off first.",
-      "A checked field is not in the tool's schema: reload the page and try again.",
-    ]);
-    expect(describeOptionsRefusal(en, new Error("boom"))).toBeNull();
+describe("problemOf", () => {
+  it("names the refusal of a tool save by the most important code, and a missing fingerprint is a stale page", () => {
+    expect(problemOf(new InvalidInputError({ enabled: "stale", fingerprint: "required" }))).toBe("stale");
+    expect(problemOf(new InvalidInputError({ fingerprint: "required" }))).toBe("stale");
+    expect(problemOf(new InvalidInputError({ enabled: "too_many_active", recordFields: "invalid" }))).toBe("too_many_active");
+    expect(problemOf(new InvalidInputError({ enabled: "unsupported" }))).toBe("unsupported");
+    expect(problemOf(new InvalidInputError({ recordFields: "invalid" }))).toBe("record_invalid");
+    expect(problemOf(new InvalidInputError({ recordFields: "too_many" }))).toBe("record_too_many");
+  });
+
+  it("is null for an error that is not a refusal the page words, so the action rethrows it", () => {
+    expect(problemOf(new Error("boom"))).toBeNull();
+    expect(problemOf(new InvalidInputError({ something: "else" }))).toBeNull();
+  });
+
+  it("only lets a query value through when the dictionary has words for it", () => {
+    expect(isToolProblem(en, "stale")).toBe(true);
+    expect(isToolProblem(en, "constructor")).toBe(false);
+    expect(isToolProblem(en, undefined)).toBe(false);
   });
 });
 
@@ -120,6 +129,11 @@ describe("readOptionsForm", () => {
     expect(
       readOptionsForm(form([["remoteName", "get-item"], ["fingerprint", "abc"], ["enabled", "on"], ["recordFields", "id"], ["recordFields", "name"]])),
     ).toStrictEqual({ remoteName: "get-item", options: { enabled: true, personalData: false, recordFields: ["id", "name"], fingerprint: "abc" } });
+  });
+
+  it("reads what the template's forms post: a switch and a checkbox are `1`, and absent is off", () => {
+    expect(readOptionsForm(form([["remoteName", "t"], ["enabled", "1"], ["personalData", "1"], ["fingerprint", "f"]])).options).toMatchObject({ enabled: true, personalData: true });
+    expect(readOptionsForm(form([["remoteName", "t"], ["fingerprint", "f"]])).options).toMatchObject({ enabled: false, personalData: false });
   });
 
   it("reads one more field than the core takes, so it can say too_many instead of looping over thousands", () => {
@@ -141,31 +155,42 @@ const entry = (over: Partial<McpToolEntry> = {}): McpToolEntry => ({
   ...over,
 });
 
-const exampleKeys = (schema: Record<string, unknown>) => Object.keys(JSON.parse(toolViews([entry({ inputSchema: schema })])[0]?.example ?? "{}") as object);
+const exampleKeys = (schema: Record<string, unknown>) => Object.keys(JSON.parse(toolRows(en, [entry({ inputSchema: schema })])[0]?.exampleInput ?? "{}") as object);
 
-describe("toolViews", () => {
+describe("toolRows", () => {
   it("builds the test's example from the top-level properties with an empty value of each type, and offers them for the log", () => {
-    const [view] = toolViews([entry()]);
-    expect(view?.properties).toStrictEqual(["id", "tags", "flag", "note", "extra"]);
-    expect(JSON.parse(view?.example ?? "")).toStrictEqual({ id: 0, tags: [], flag: false, note: "", extra: "" });
+    const [row] = toolRows(en, [entry()]);
+    expect(row?.properties).toStrictEqual(["id", "tags", "flag", "note", "extra"]);
+    expect(JSON.parse(row?.exampleInput ?? "")).toStrictEqual({ id: 0, tags: [], flag: false, note: "", extra: "" });
   });
 
   it("offers at most the 20 properties the core lets the log keep, and an empty example for a schema with none", () => {
     const properties = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`p${i}`, { type: "string" }]));
-    expect(toolViews([entry({ inputSchema: { type: "object", properties } })])[0]?.properties).toHaveLength(20);
-    expect(toolViews([entry({ inputSchema: { type: "object" } })])[0]).toMatchObject({ properties: [], example: "{}" });
+    expect(toolRows(en, [entry({ inputSchema: { type: "object", properties } })])[0]?.properties).toHaveLength(20);
+    expect(toolRows(en, [entry({ inputSchema: { type: "object" } })])[0]).toMatchObject({ properties: [], exampleInput: "{}" });
   });
 
-  it("carries the whole schema of every tool as indented JSON, and the text a changed tool had before only for that one", () => {
-    const [plain, changed] = toolViews([
-      entry(),
-      entry({ remoteName: "other", previous: { description: "Old text", inputSchema: { type: "object", properties: { id: { type: "string" } } } } }),
+  it("carries the whole schema and the fingerprint of every tool, and what a changed tool was only for that one", () => {
+    const [plain, changed] = toolRows(en, [
+      entry({ enabled: true }),
+      entry({ remoteName: "other", fingerprint: "f2", previous: { description: "Old text", inputSchema: { type: "object", properties: { id: { type: "string" } } } } }),
     ]);
-    expect(plain?.schema).toBe(JSON.stringify(entry().inputSchema, null, 2));
-    expect(plain?.changed).toBeUndefined();
-    expect(changed?.changed).toStrictEqual({
-      before: { description: "Old text", schema: '{\n  "type": "object",\n  "properties": {\n    "id": {\n      "type": "string"\n    }\n  }\n}' },
+    expect(plain).toMatchObject({ state: "active", fingerprint: "f1", inputSchema: JSON.stringify(entry().inputSchema, null, 2) });
+    expect(plain).not.toHaveProperty("change");
+    expect(changed).toMatchObject({
+      state: "changed",
+      fingerprint: "f2",
+      change: {
+        before: { description: "Old text", inputSchema: '{\n  "type": "object",\n  "properties": {\n    "id": {\n      "type": "string"\n    }\n  }\n}' },
+        after: { description: "Gets an item", inputSchema: JSON.stringify(entry().inputSchema, null, 2) },
+      },
     });
+  });
+
+  it("says why a tool is not supported, in words, and a tool that is off or on by its switch", () => {
+    const [off, clash] = toolRows(en, [entry(), entry({ remoteName: "x", supported: false, reason: "name_conflict" })]);
+    expect(off?.state).toBe("off");
+    expect(clash).toMatchObject({ state: "unsupported", reason: { code: "name_conflict", text: expect.stringContaining("already taken") } });
   });
 
   it("puts every required key in the test's example, even past the 20 the log may keep, and then the other properties up to 20", () => {
@@ -192,11 +217,34 @@ describe("codes", () => {
     expect(mcpCodeText("not_found", en)).toBe("The server no longer exists.");
   });
 
-  it("cuts the names of a listing at ten and says how many more", () => {
-    const names = Array.from({ length: 13 }, (_, i) => `t${i}`);
-    const view = refreshViewOf(en, { ok: true, protocolVersion: "2026-07-28", serverName: "fake", serverVersion: "1.0", added: names, changed: [], removed: ["gone"] });
-    expect(view).toMatchObject({ ok: true, server: "fake 1.0", added: { more: 3, names: names.slice(0, 10) }, removed: { more: 0, names: ["gone"] } });
-    expect(refreshViewOf(en, { ok: false, code: "http_502" })).toStrictEqual({ ok: false, code: "http_502", text: "The server answered with status 502." });
+  it("carries at most ten names a refresh removed in the query, and reads them back as text, cut to a name's size", () => {
+    const names = Array.from({ length: 13 }, (_, i) => `t${i}, odd & name`);
+    const back = removedNames(new URLSearchParams(removedQuery(names)).getAll("removed"));
+    expect(back).toStrictEqual(names.slice(0, 10).map((name) => name));
+    expect(removedNames(undefined)).toStrictEqual([]);
+    expect(removedNames(["a", "", "b"])).toStrictEqual(["a", "b"]);
+    expect(removedNames("x".repeat(500))[0]).toHaveLength(128);
+    expect(removedQuery(["a b", "c&d"])).toBe("removed=a%20b&removed=c%26d");
+  });
+});
+
+describe("connectionOf", () => {
+  const server = {
+    url: "https://mcp.example.com/mcp",
+    protocolVersion: "2026-07-28",
+    serverName: "Inventory",
+    serverVersion: "2.4.1",
+    refreshedAt: new Date("2026-12-01T10:00:00Z"),
+    lastErrorCode: null,
+    lastErrorAt: null,
+    tools: [{ enabled: true }, { enabled: false }, { enabled: false }],
+  } as never;
+
+  it("says never, connected with what the listing found, or failed with the error and the list it kept", () => {
+    expect(connectionOf(en, "en", { ...(server as object), protocolVersion: null, refreshedAt: null, tools: [] } as never)).toStrictEqual({ status: "never" });
+    expect(connectionOf(en, "en", server)).toMatchObject({ status: "connected", listed: { protocol: "2026-07-28", server: "Inventory 2.4.1", summary: "1 of 3 tools active" } });
+    const failed = connectionOf(en, "en", { ...(server as object), lastErrorCode: "timeout", lastErrorAt: new Date("2026-12-02T09:30:00Z") } as never);
+    expect(failed).toMatchObject({ status: "failed", listed: { protocol: "2026-07-28" }, error: { code: "timeout", text: "The server did not answer in time." } });
   });
 });
 

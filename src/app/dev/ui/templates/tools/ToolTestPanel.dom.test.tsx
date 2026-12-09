@@ -8,11 +8,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ToolTestPanel } from "@/ui/templates/tools/ToolTestPanel";
 import type { ToolTestState } from "@/ui/templates/tools/ToolTestPanel";
 
-import { copy } from "../mcp-server/_copy";
+import { dictionary } from "@/platform/i18n";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const t = { ...copy.es.texts.test };
+const t = { ...dictionary("es").tools.mcp.editor.screen.test };
 const selector = {
   label: t.tool,
   tools: [

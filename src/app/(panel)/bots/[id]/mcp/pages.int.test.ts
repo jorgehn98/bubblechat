@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 
 const newPage = async (botId: string) => renderToStaticMarkup(await NewServerPage({ params: Promise.resolve({ id: botId }) }));
-const serverPage = async (botId: string, serverId: string, query: Record<string, string> = {}) =>
+const serverPage = async (botId: string, serverId: string, query: Record<string, string | string[]> = {}) =>
   renderToStaticMarkup(await ServerPage({ params: Promise.resolve({ id: botId, serverId }), searchParams: Promise.resolve(query) }));
 const agentTab = async (botId: string) => renderToStaticMarkup(await BotPage({ params: Promise.resolve({ id: botId }), searchParams: Promise.resolve({ tab: "agent" }) }));
 
@@ -84,7 +84,9 @@ describe("the MCP server page", () => {
 
     expect(html).toContain("Server created. Connect it to list its tools.");
     expect(html).toContain("Connect and list");
-    expect(html).toContain("protocol 2026-07-28 · fake-mcp 1.2.3");
+    expect(html).toContain("2026-07-28");
+    expect(html).toContain("fake-mcp 1.2.3");
+    expect(html).toContain("0 of 5 tools active");
     expect(html).toContain("crm_echo");
     expect(html).toContain("Echoes the text back");
     expect(html).toContain("Make the test call");
@@ -110,10 +112,26 @@ describe("the MCP server page", () => {
 
     const html = await serverPage(botId, id);
 
-    expect(html).toContain("Changed: review before enabling");
-    expect(html).toContain("1 tool changed since you approved it and was turned off.");
+    expect(html).toContain("1 tool changed and was switched off");
+    expect(html).toContain("Review");
     expect(html).toContain("Echoes the text back, and now sends it elsewhere");
-    expect(html).toMatch(/Before[\s\S]*Echoes the text back[\s\S]*Now \(what you approve\)/);
+    expect(html).toMatch(/Before[\s\S]*Echoes the text back[\s\S]*Now[\s\S]*Echoes the text back, and now sends it elsewhere/);
+    // The approval posts the fingerprint of the text now on the page.
+    const changed = await toolOf(id, "echo");
+    expect(html).toMatch(new RegExp(`<input type="hidden" name="enabled" value="1"/><input type="hidden" name="fingerprint" value="${changed?.fingerprint}"/>`));
+  });
+
+  it("shows a refusal and the tools a listing removed from the query, as words and as text, and nothing else the query says", async () => {
+    const { botId, id } = await listed();
+
+    const refused = await serverPage(botId, id, { problem: "stale", removed: ["old_tool", "<b>x</b>"] });
+    expect(refused).toContain("The tool changed since you loaded this page; review it again.");
+    expect(refused).toContain("old_tool");
+    expect(refused).toContain("&lt;b&gt;x&lt;/b&gt;");
+    expect(refused).not.toContain("<b>x</b>");
+
+    const unknown = await serverPage(botId, id, { problem: "<script>alert(1)</script>" });
+    expect(unknown).not.toContain("alert(1)");
   });
 
   it("is a 404 for a client user, for a server of another bot and for one that does not exist", async () => {

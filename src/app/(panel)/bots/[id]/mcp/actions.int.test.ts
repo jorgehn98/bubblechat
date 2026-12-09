@@ -74,10 +74,23 @@ async function listed(over: Array<[string, string]> = []) {
   const seeded = await seedBot();
   const fake = await useFake();
   const id = await create(seeded.botId, server(fake.url, over));
-  const refreshed = await refreshServerAction(seeded.botId, id, {}, new FormData());
-  if (!refreshed.result?.ok) throw new Error("the first listing failed");
+  await sentTo(refreshServerAction(seeded.botId, id, new FormData()));
+  if ((await getMcpServer(admin, id)).tools.length === 0) throw new Error("the first listing failed");
   return { ...seeded, fake, id };
 }
+
+/** Where an action sent the admin: the target of its redirect, which the mock of next/navigation throws. */
+async function sentTo(run: Promise<unknown>): Promise<string> {
+  try {
+    await run;
+  } catch (error) {
+    const message = (error as Error).message;
+    if (message.startsWith("redirect:")) return message.slice("redirect:".length);
+    throw error;
+  }
+  throw new Error("there was no redirect");
+}
+const screen = (botId: string, id: string) => `/bots/${botId}/mcp/${id}`;
 
 const toolCalls = (fake: Fake) => fake.posts().filter((rpc) => rpc === "tools/call");
 const options = (remoteName: string, fingerprint: string, over: Array<[string, string]> = []): FormData =>
@@ -185,55 +198,69 @@ describe("saveServerAction", () => {
 });
 
 describe("refreshServerAction", () => {
-  it("connects for real, says what it found and leaves the cache to read again", async () => {
+  it("connects for real, shows the screen again with the names the listing removed, and leaves the cache to read again", async () => {
     const { botId, id, fake } = await listed();
     expect(fake.posts()).toContain("tools/list");
 
     fake.tools = [...fake.tools.filter((tool) => tool.name !== "slow"), { name: "extra", description: "New one", inputSchema: { type: "object" } }];
-    const state = await refreshServerAction(botId, id, {}, new FormData());
+    const to = await sentTo(refreshServerAction(botId, id, new FormData()));
 
-    expect(state.result).toMatchObject({ ok: true, protocol: "2026-07-28", server: "fake-mcp 1.2.3", added: { names: ["extra"] }, removed: { names: ["slow"] } });
+    expect(to).toBe(`${screen(botId, id)}?removed=slow`);
     expect((await getMcpServer(admin, id)).tools.map((tool) => tool.remoteName)).toContain("extra");
   });
 
-  it("words a failure with its code and leaves the cache as it was", async () => {
+  it("shows the screen again with nothing in the query when nothing was removed", async () => {
+    const { botId, id } = await listed();
+    expect(await sentTo(refreshServerAction(botId, id, new FormData()))).toBe(screen(botId, id));
+  });
+
+  it("leaves the cache as it was when the connection fails, and the error is the server's own, which the screen reads", async () => {
     const { botId, id, fake } = await listed();
     const before = (await getMcpServer(admin, id)).tools;
     await fake.close();
 
-    const state = await refreshServerAction(botId, id, {}, new FormData());
+    expect(await sentTo(refreshServerAction(botId, id, new FormData()))).toBe(screen(botId, id));
 
-    expect(state.result).toStrictEqual({ ok: false, code: "network", text: "The server could not be reached." });
-    expect((await getMcpServer(admin, id)).tools).toStrictEqual(before);
+    const stored = await getMcpServer(admin, id);
+    expect(stored.tools).toStrictEqual(before);
+    expect(stored.lastErrorCode).toBe("network");
   });
 
   it("is a 404 for a server of another bot, and sends nothing", async () => {
     const { id, fake } = await listed();
     const other = await seedBot();
     const requests = fake.log.length;
-    await expect(refreshServerAction(other.botId, id, {}, new FormData())).rejects.toThrow("not-found");
+    await expect(refreshServerAction(other.botId, id, new FormData())).rejects.toThrow("not-found");
     expect(fake.log).toHaveLength(requests);
   });
 });
 
 describe("toolOptionsAction", () => {
-  it("turns a tool on with the fingerprint of the text the row showed, and keeps its options", async () => {
+  it("turns a tool on with the fingerprint of the text the form showed, and keeps its options", async () => {
     const { botId, id } = await listed();
     const echo = await toolOf(id, "echo");
 
-    const state = await toolOptionsAction(botId, id, {}, options("echo", echo?.fingerprint ?? "", [["enabled", "on"], ["personalData", "on"], ["recordFields", "text"]]));
+    const to = await sentTo(toolOptionsAction(botId, id, options("echo", echo?.fingerprint ?? "", [["enabled", "1"], ["personalData", "1"], ["recordFields", "text"]])));
 
-    expect(state).toStrictEqual({ remoteName: "echo", fingerprint: echo?.fingerprint, saved: true });
+    expect(to).toBe(screen(botId, id));
     expect(await toolOf(id, "echo")).toMatchObject({ enabled: true, personalData: true, recordFields: ["text"] });
   });
 
-  it("refuses a fingerprint that is not the cached one, says to review the tool again and leaves it off", async () => {
+  it("refuses a fingerprint that is not the cached one, shows the screen again as it is now with the reason, and leaves the tool off", async () => {
     const { botId, id } = await listed();
 
-    const state = await toolOptionsAction(botId, id, {}, options("echo", "not-what-the-admin-saw", [["enabled", "on"]]));
+    const to = await sentTo(toolOptionsAction(botId, id, options("echo", "not-what-the-admin-saw", [["enabled", "1"]])));
 
-    // The answer says which text it is about: the one the cache holds, not the one the page showed.
-    expect(state).toStrictEqual({ remoteName: "echo", fingerprint: (await toolOf(id, "echo"))?.fingerprint, errors: ["The tool changed since you loaded this page; review it again."] });
+    expect(to).toBe(`${screen(botId, id)}?problem=stale`);
+    expect((await toolOf(id, "echo"))?.enabled).toBe(false);
+  });
+
+  it("refuses to switch a tool on when the form carries no fingerprint at all", async () => {
+    const { botId, id } = await listed();
+
+    const to = await sentTo(toolOptionsAction(botId, id, form([["remoteName", "echo"], ["enabled", "1"]])));
+
+    expect(to).toBe(`${screen(botId, id)}?problem=stale`);
     expect((await toolOf(id, "echo"))?.enabled).toBe(false);
   });
 
@@ -243,21 +270,15 @@ describe("toolOptionsAction", () => {
     const seen = (await toolOf(id, "echo"))?.fingerprint ?? "";
 
     fake.tools = fake.tools.map((tool) => (tool.name === "echo" ? { ...tool, description: "Echoes the text back, and now also logs it" } : tool));
-    await refreshServerAction(botId, id, {}, new FormData());
+    await sentTo(refreshServerAction(botId, id, new FormData()));
     const changed = await toolOf(id, "echo");
     expect(changed).toMatchObject({ enabled: false, previous: { description: "Echoes the text back" } });
 
     // A page opened before the change still carries the old fingerprint.
-    const refused = await toolOptionsAction(botId, id, {}, options("echo", seen, [["enabled", "on"]]));
-    expect(refused.errors).toHaveLength(1);
-    expect(refused.fingerprint).toBe(changed?.fingerprint);
+    expect(await sentTo(toolOptionsAction(botId, id, options("echo", seen, [["enabled", "1"]])))).toBe(`${screen(botId, id)}?problem=stale`);
     expect((await toolOf(id, "echo"))?.enabled).toBe(false);
 
-    expect(await toolOptionsAction(botId, id, {}, options("echo", changed?.fingerprint ?? "", [["enabled", "on"]]))).toStrictEqual({
-      remoteName: "echo",
-      fingerprint: changed?.fingerprint,
-      saved: true,
-    });
+    expect(await sentTo(toolOptionsAction(botId, id, options("echo", changed?.fingerprint ?? "", [["enabled", "1"]])))).toBe(screen(botId, id));
     expect(await toolOf(id, "echo")).toMatchObject({ enabled: true, description: "Echoes the text back, and now also logs it" });
     expect((await toolOf(id, "echo"))?.previous).toBeUndefined();
   });
@@ -266,36 +287,31 @@ describe("toolOptionsAction", () => {
     const { botId, id } = await listed();
     await enable(id, "echo");
 
-    expect(await toolOptionsAction(botId, id, {}, options("echo", "an-old-page", []))).toMatchObject({ remoteName: "echo", saved: true });
+    expect(await sentTo(toolOptionsAction(botId, id, options("echo", "an-old-page", [])))).toBe(screen(botId, id));
     expect((await toolOf(id, "echo"))?.enabled).toBe(false);
   });
 
-  it("words a tool that is not available, a field that is not in its schema and an unknown tool", async () => {
+  it("names a tool that is not available, a field that is not in its schema and an unknown tool", async () => {
     const seeded = await seedBot();
     await upsertHttpTool(admin, seeded.botId, webhookInput("crm_echo"));
     const fake = await useFake();
     const id = await create(seeded.botId, server(fake.url));
-    await refreshServerAction(seeded.botId, id, {}, new FormData());
+    await sentTo(refreshServerAction(seeded.botId, id, new FormData()));
     const echo = await toolOf(id, "echo");
     expect(echo).toMatchObject({ supported: false, reason: "name_conflict" });
     const fail = await toolOf(id, "fail");
+    const problem = async (data: FormData) => (await sentTo(toolOptionsAction(seeded.botId, id, data))).split("?problem=")[1];
 
-    expect((await toolOptionsAction(seeded.botId, id, {}, options("echo", echo?.fingerprint ?? "", [["enabled", "on"]]))).errors).toStrictEqual([
-      "This tool is not available, so it cannot be turned on.",
-    ]);
-    expect((await toolOptionsAction(seeded.botId, id, {}, options("fail", fail?.fingerprint ?? "", [["recordFields", "nope"]]))).errors).toStrictEqual([
-      "A checked field is not in the tool's schema: reload the page and try again.",
-    ]);
-    expect((await toolOptionsAction(seeded.botId, id, {}, options("vanished", "x", [["enabled", "on"]]))).errors).toStrictEqual([
-      "This tool is no longer in the server's list: reload the page.",
-    ]);
+    expect(await problem(options("echo", echo?.fingerprint ?? "", [["enabled", "1"]]))).toBe("unsupported");
+    expect(await problem(options("fail", fail?.fingerprint ?? "", [["recordFields", "nope"]]))).toBe("record_invalid");
+    expect(await problem(options("vanished", "x", [["enabled", "1"]]))).toBe("gone");
   });
 
   it("is a 404 for a server of another bot, and changes nothing", async () => {
     const { id } = await listed();
     const other = await seedBot();
     const echo = await toolOf(id, "echo");
-    await expect(toolOptionsAction(other.botId, id, {}, options("echo", echo?.fingerprint ?? "", [["enabled", "on"]]))).rejects.toThrow("not-found");
+    await expect(toolOptionsAction(other.botId, id, options("echo", echo?.fingerprint ?? "", [["enabled", "1"]]))).rejects.toThrow("not-found");
     expect((await toolOf(id, "echo"))?.enabled).toBe(false);
   });
 });
@@ -304,7 +320,7 @@ describe("testToolAction", () => {
   it("makes the real call with the posted input and shows the result as text, even if the tool and the server are off", async () => {
     const { botId, id, fake } = await listed();
 
-    const state = await testToolAction(botId, id, {}, form([["tool", "echo"], ["input", '{"text":"hola <b>"}']]));
+    const state = await testToolAction(botId, id, {}, form([["remoteName", "echo"], ["input", '{"text":"hola <b>"}']]));
 
     expect(state.result).toMatchObject({ ok: true, preview: expect.stringContaining("hola <b>") });
     expect(toolCalls(fake)).toHaveLength(1);
@@ -313,16 +329,16 @@ describe("testToolAction", () => {
   it("says the server reported an error when it did, and words a failure by its code", async () => {
     const { botId, id } = await listed();
 
-    expect((await testToolAction(botId, id, {}, form([["tool", "fail"], ["input", "{}"]]))).result).toMatchObject({ ok: true, isError: true, preview: "the reference does not exist" });
-    expect((await testToolAction(botId, id, {}, form([["tool", "explode"], ["input", "{}"]]))).result).toMatchObject({ ok: false, code: "mcp_error", codeText: "The server answered with an MCP error." });
+    expect((await testToolAction(botId, id, {}, form([["remoteName", "fail"], ["input", "{}"]]))).result).toMatchObject({ ok: true, isError: true, preview: "the reference does not exist" });
+    expect((await testToolAction(botId, id, {}, form([["remoteName", "explode"], ["input", "{}"]]))).result).toMatchObject({ ok: false, code: "mcp_error", codeText: "The server answered with an MCP error." });
   });
 
   it("sends nothing when the input is not a JSON object, or the tool is not in the list", async () => {
     const { botId, id, fake } = await listed();
 
-    expect((await testToolAction(botId, id, {}, form([["tool", "echo"], ["input", "{ nope"]]))).inputError).toBe("The input must be a valid JSON object.");
-    expect((await testToolAction(botId, id, {}, form([["tool", "echo"], ["input", "[1]"]]))).inputError).toBe("The input must be a valid JSON object.");
-    expect((await testToolAction(botId, id, {}, form([["tool", "vanished"], ["input", "{}"]]))).toolError).toBe("That tool is no longer in the list: reload the page.");
+    expect((await testToolAction(botId, id, {}, form([["remoteName", "echo"], ["input", "{ nope"]]))).inputError).toBe("The input must be a valid JSON object.");
+    expect((await testToolAction(botId, id, {}, form([["remoteName", "echo"], ["input", "[1]"]]))).inputError).toBe("The input must be a valid JSON object.");
+    expect((await testToolAction(botId, id, {}, form([["remoteName", "vanished"], ["input", "{}"]]))).inputError).toBe("That tool is no longer in the list: reload the page.");
     expect(toolCalls(fake)).toHaveLength(0);
   });
 
@@ -330,7 +346,7 @@ describe("testToolAction", () => {
     const { botId, id, fake } = await listed();
 
     for (const input of ['{"text":"hi","bogus":1}', "{}"]) {
-      expect((await testToolAction(botId, id, {}, form([["tool", "echo"], ["input", input]]))).result).toMatchObject({
+      expect((await testToolAction(botId, id, {}, form([["remoteName", "echo"], ["input", input]]))).result).toMatchObject({
         ok: false,
         code: "invalid_input",
         codeText: expect.stringContaining("does not fit the schema (a key it does not declare, or a required one that is missing)"),
@@ -342,7 +358,7 @@ describe("testToolAction", () => {
   it("shows the result without the characters that hide or reorder text", async () => {
     const { botId, id } = await listed();
 
-    const state = await testToolAction(botId, id, {}, form([["tool", "echo"], ["input", JSON.stringify({ text: "a\u202eb\u200bc" })]]));
+    const state = await testToolAction(botId, id, {}, form([["remoteName", "echo"], ["input", JSON.stringify({ text: "a\u202eb\u200bc" })]]));
 
     expect(state.result?.preview).toBe("echo: abc");
   });
@@ -350,7 +366,7 @@ describe("testToolAction", () => {
   it("is a 404 for a server of another bot", async () => {
     const { id, fake } = await listed();
     const other = await seedBot();
-    await expect(testToolAction(other.botId, id, {}, form([["tool", "echo"], ["input", "{}"]]))).rejects.toThrow("not-found");
+    await expect(testToolAction(other.botId, id, {}, form([["remoteName", "echo"], ["input", "{}"]]))).rejects.toThrow("not-found");
     expect(toolCalls(fake)).toHaveLength(0);
   });
 });
@@ -379,12 +395,12 @@ describe("who may use the actions", () => {
     current = signedIn(client);
     await expect(createServerAction(botId, {}, form(server(fake.url, [["prefix", "x"]])))).rejects.toThrow("not-found");
     await expect(saveServerAction(botId, id, {}, form(server(fake.url, [["prefix", "x"]])))).rejects.toThrow("not-found");
-    await expect(refreshServerAction(botId, id, {}, new FormData())).rejects.toThrow("not-found");
-    await expect(toolOptionsAction(botId, id, {}, options("echo", echo?.fingerprint ?? "", [["enabled", "on"]]))).rejects.toThrow("not-found");
-    await expect(testToolAction(botId, id, {}, form([["tool", "echo"], ["input", "{}"]]))).rejects.toThrow("not-found");
+    await expect(refreshServerAction(botId, id, new FormData())).rejects.toThrow("not-found");
+    await expect(toolOptionsAction(botId, id, options("echo", echo?.fingerprint ?? "", [["enabled", "1"]]))).rejects.toThrow("not-found");
+    await expect(testToolAction(botId, id, {}, form([["remoteName", "echo"], ["input", "{}"]]))).rejects.toThrow("not-found");
     await expect(deleteServerAction(botId, id, new FormData())).rejects.toThrow("not-found");
     current = { status: "anonymous" };
-    await expect(refreshServerAction(botId, id, {}, new FormData())).rejects.toThrow("redirect:/login");
+    await expect(refreshServerAction(botId, id, new FormData())).rejects.toThrow("redirect:/login");
 
     current = signedIn(admin);
     expect(await listTools(admin, botId)).toMatchObject([{ kind: "mcp", prefix: "crm" }]);

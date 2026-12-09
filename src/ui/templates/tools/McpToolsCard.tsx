@@ -25,6 +25,22 @@ function WithName({ label, name }: { label: string; name: string }) {
   );
 }
 
+/** A block of text that scrolls: it has to be reachable from the keyboard, and has to have a name. Text only: React escapes it. */
+function CodeBlock({ label, children }: { label: string; children: string }) {
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <section aria-label={label} className={styles.preview} tabIndex={0}>
+      <pre className={styles.code}>{children}</pre>
+    </section>
+  );
+}
+
+/**
+ * The key of a tool's form: what the server holds of it. When any of it changes (a save, a listing, a change of the
+ * server's own) the form is mounted again, so its controls show what is stored and never what an earlier render left.
+ */
+const formKey = (row: McpToolRow) => `${row.fingerprint}:${row.state}:${row.personalData}:${row.recordFields.join(",")}`;
+
 /** What a tool's form posts besides `remoteName`, as it is now: the approval of a changed tool must not reset it. */
 function CurrentOptions({ row }: { row: McpToolRow }) {
   return (
@@ -46,16 +62,24 @@ function OptionsDialog({ row, texts: t, limits, action }: { row: McpToolRow; tex
       {row.state === "unsupported" ? (
         // Nothing to save: an unsupported tool cannot be switched on.
         <div className={styles.stack}>
-          <p className={styles.note}>{row.description}</p>
+          <p className={styles.description}>{row.description}</p>
           <InlineAlert tone="warn">
             <code className={styles.path}>{row.reason.code}</code> {fill(o.unsupported, { reason: row.reason.text })}
           </InlineAlert>
           <Switch label={o.enabled} checked={false} disabled />
         </div>
       ) : (
-        <form action={action} className={styles.stack}>
+        <form key={formKey(row)} action={action} className={styles.stack}>
           <input type="hidden" name="remoteName" value={row.remoteName} />
-          <p className={styles.note}>{row.description}</p>
+          {/* What the admin sees is what they approve: the core refuses to switch the tool on if this is no longer its text. */}
+          <input type="hidden" name="fingerprint" value={row.fingerprint} />
+          <p className={styles.description}>{row.description}</p>
+          {/* Open while the tool is off: that is when it is approved, and the model reads all of this. */}
+          <details className={styles.disclosure} open={row.state === "off"}>
+            <summary>{o.schema}</summary>
+            <p className={styles.help}>{o.schemaHelp}</p>
+            <CodeBlock label={o.schema}>{row.inputSchema}</CodeBlock>
+          </details>
           <Switch name="enabled" value="1" label={o.enabled} description={fill(o.enabledHelp, { max: limits.maxActive })} defaultChecked={row.state === "active"} />
           <Checkbox name="personalData" value="1" label={o.personalData} description={o.personalDataHelp} defaultChecked={row.personalData} />
           <fieldset className={styles.plain}>
@@ -94,22 +118,18 @@ function ReviewDialog({ row, texts: t, action }: { row: Extract<McpToolRow, { st
       {(["before", "after"] as const).map((side) => (
         <div key={side} className={styles.stack}>
           <span className={styles.legend}>{r[side]}</span>
-          {/* Text only: React escapes it. A scrollable region has to be reachable from the keyboard, and has to have a name. */}
-          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-          <section aria-label={`${r[side]} · ${kind === "description" ? r.description : r.schema}`} className={styles.preview} tabIndex={0}>
-            <pre className={styles.code}>{change[side][kind]}</pre>
-          </section>
+          <CodeBlock label={`${r[side]} · ${kind === "description" ? r.description : r.schema}`}>{change[side][kind]}</CodeBlock>
         </div>
       ))}
     </div>
   );
   return (
     <Dialog trigger={trigger} title={fill(r.title, { name: row.exposedName })} description={r.intro} closeLabel={t.closeLabel} wide>
-      <form action={action} className={styles.stack}>
+      <form key={formKey(row)} action={action} className={styles.stack}>
         <input type="hidden" name="remoteName" value={row.remoteName} />
         <input type="hidden" name="enabled" value="1" />
-        {/* The version the admin is looking at: the action refuses the approval if the server changed it again meanwhile. */}
-        <input type="hidden" name="reviewed" value={change.fingerprint} />
+        {/* The version the admin is looking at: the core refuses the approval if the server changed it again meanwhile. */}
+        <input type="hidden" name="fingerprint" value={row.fingerprint} />
         <CurrentOptions row={row} />
         <h3 className={styles.legend}>{r.description}</h3>
         {blocks("description")}
@@ -158,7 +178,13 @@ export function McpToolsCard({ tools, unsaved, limits, texts: t, optionsAction }
         </span>
       ),
     },
-    { key: "description", header: t.table.description, render: (row) => <span className={styles.clamp}>{row.description}</span> },
+    {
+      key: "description",
+      header: t.table.description,
+      // A tool that is on has been read already: two lines, the dialog has the rest. One that is off or changed is
+      // being approved, and nothing of it is folded away.
+      render: (row) => <span className={row.state === "active" ? styles.clamp : styles.description}>{row.description}</span>,
+    },
     {
       key: "actions",
       header: <span className="bc-sr-only">{t.table.actions}</span>,

@@ -15,44 +15,16 @@ import {
 } from "@/cores/tools";
 import { NotFoundError, type AdminScope } from "@/platform/domain";
 import { dictionary, type Messages } from "@/platform/i18n";
+import type { McpServerFormState } from "@/ui/templates/tools/McpServerTemplate";
+import type { ToolTestState } from "@/ui/templates/tools/ToolTestPanel";
 
 import { requireAdmin } from "../../../_auth/access";
-import type { McpTestView, RefreshView, ServerEditorValues } from "./_editor";
-import {
-  describeOptionsRefusal,
-  describeServerRefusal,
-  echoOf,
-  readOptionsForm,
-  readServerForm,
-  refreshViewOf,
-  testViewOf,
-  valuesOf,
-  type PostedServer,
-} from "./_form";
+import { describeServerRefusal, echoOf, problemOf, readOptionsForm, readServerForm, removedQuery, testViewOf, valuesOf, type PostedServer } from "./_form";
 
-export type ServerFormState = {
-  /** By the form's field names (`prefix`, `url`, `headers.0.value`…). */
-  errors?: Partial<Record<string, string>>;
-  notice?: { tone: "success" | "danger"; text: string };
-  /** The whole form as it is rebuilt from after a save or a refusal. Never a secret's value. */
-  values?: ServerEditorValues;
-};
+export type ServerFormState = McpServerFormState;
 
-export type RefreshState = { result?: RefreshView };
-
-/**
- * What a tool row's save answered: which tool it was about, and either "saved" or what refused it. `fingerprint` is the
- * text of the tool as the cache holds it after the attempt: a row shows the answer only while it shows that same text.
- */
-export type ToolOptionsState = { remoteName?: string; fingerprint?: string; saved?: true; errors?: string[] };
-
-export type McpTestState = {
-  result?: McpTestView;
-  /** The input could not be sent: not a JSON object. */
-  inputError?: string;
-  /** The tool is not in the server's list any more. */
-  toolError?: string;
-};
+/** Where a server's screen is, and what its query may carry back: `removed` (names) after a listing, `problem` after a refusal. */
+const screenOf = (botId: string, serverId: string) => `/bots/${encodeURIComponent(botId)}/mcp/${encodeURIComponent(serverId)}`;
 
 /** The state of a refused save; any other error is rethrown. */
 function refused(m: Messages, error: unknown, posted: PostedServer): ServerFormState {
@@ -82,7 +54,7 @@ export async function createServerAction(botId: unknown, _previous: ServerFormSt
   const bot = String(botId);
   const saved = await save(scope, bot, undefined, readServerForm(formData));
   if (!("id" in saved)) return saved;
-  redirect(`/bots/${encodeURIComponent(bot)}/mcp/${saved.id}?created=1`);
+  redirect(`${screenOf(bot, saved.id)}?created=1`);
 }
 
 /** Saves a server. `botId` and `serverId` are bound by the page and are only ids: the core answers a server of another bot as an unknown one. */
@@ -124,54 +96,51 @@ export async function deleteServerAction(botId: unknown, serverId: unknown, _for
 }
 
 /**
- * Connects to the saved server and lists its tools (admin only), and tells what changed. The page is re-read after
- * it, so what the admin approves next is the cache as it is now, never a stale view.
+ * Connects to the saved server and lists its tools (admin only), then shows the screen again: what it found is
+ * stored (the list, the protocol, or the error), and only the names the listing removed travel in the query. The
+ * page is read again, so what the admin approves next is the cache as it is now, never a stale view.
  */
-export async function refreshServerAction(botId: unknown, serverId: unknown, _previous: RefreshState, _formData: FormData): Promise<RefreshState> {
+export async function refreshServerAction(botId: unknown, serverId: unknown, _formData: FormData): Promise<void> {
   const { scope } = await requireAdmin();
-  const m = dictionary(await getLocale());
   const server = await ownServer(scope, String(botId), String(serverId));
+  let removed: string[] = [];
   try {
-    const result = refreshViewOf(m, await refreshMcpServer(scope, server.id));
-    refresh();
-    return { result };
+    const result = await refreshMcpServer(scope, server.id);
+    if (result.ok) removed = result.removed;
   } catch (error) {
     if (error instanceof NotFoundError) notFound();
     throw error;
   }
+  refresh();
+  redirect(removed.length === 0 ? screenOf(server.botId, server.id) : `${screenOf(server.botId, server.id)}?${removedQuery(removed)}`);
 }
 
 /**
- * Saves what the admin allows of one tool (admin only). The row posts the fingerprint of the text it shows: if the
- * cache changed since, the core refuses to turn it on (`stale`) and the page is re-read to show the new text.
+ * Saves what the admin allows of one tool (admin only). The form posts the fingerprint of the text it showed: if the
+ * cache changed since, the core refuses to turn it on, and the screen is shown again, as it is now, with the reason.
  */
-export async function toolOptionsAction(botId: unknown, serverId: unknown, _previous: ToolOptionsState, formData: FormData): Promise<ToolOptionsState> {
+export async function toolOptionsAction(botId: unknown, serverId: unknown, formData: FormData): Promise<void> {
   const { scope } = await requireAdmin();
-  const m = dictionary(await getLocale());
   const server = await ownServer(scope, String(botId), String(serverId));
   const { remoteName, options } = readOptionsForm(formData);
-  const answer = async (rest: Omit<ToolOptionsState, "remoteName" | "fingerprint">): Promise<ToolOptionsState> => {
-    // The cache may be what changed: the page is shown as it is now, whatever the answer, and the answer says which text it is about.
-    refresh();
-    const current = (await getMcpServer(scope, server.id)).tools.find((tool) => tool.remoteName === remoteName);
-    return { remoteName, fingerprint: current?.fingerprint, ...rest };
-  };
-  let errors: string[] | undefined;
+  const screen = screenOf(server.botId, server.id);
   try {
     await setMcpToolOptions(scope, server.id, remoteName, options);
   } catch (error) {
-    if (error instanceof NotFoundError) errors = [m.tools.mcp.editor.tools.errors.gone];
-    else errors = describeOptionsRefusal(m, error) ?? undefined;
-    if (errors === undefined) throw error;
+    const problem = error instanceof NotFoundError ? "gone" : problemOf(error);
+    if (problem === null) throw error;
+    refresh();
+    redirect(`${screen}?problem=${problem}`);
   }
-  return answer(errors === undefined ? { saved: true } : { errors });
+  refresh();
+  redirect(screen);
 }
 
 /**
  * Calls a tool of the saved server for real with the posted input (admin only) and tells what came back. It tests
  * what is cached and saved, and the screen says so.
  */
-export async function testToolAction(botId: unknown, serverId: unknown, _previous: McpTestState, formData: FormData): Promise<McpTestState> {
+export async function testToolAction(botId: unknown, serverId: unknown, _previous: ToolTestState, formData: FormData): Promise<ToolTestState> {
   const { scope } = await requireAdmin();
   const locale = await getLocale();
   const m = dictionary(locale);
@@ -181,14 +150,14 @@ export async function testToolAction(botId: unknown, serverId: unknown, _previou
   try {
     input = JSON.parse(typeof posted === "string" ? posted : "");
   } catch {
-    return { inputError: m.tools.mcp.editor.test.inputInvalid };
+    return { inputError: m.tools.mcp.editor.inputInvalid };
   }
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return { inputError: m.tools.mcp.editor.test.inputInvalid };
-  const tool = formData.get("tool");
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return { inputError: m.tools.mcp.editor.inputInvalid };
+  const tool = formData.get("remoteName");
   try {
     return { result: testViewOf(m, locale, await testMcpTool(scope, server.id, typeof tool === "string" ? tool : "", input)) };
   } catch (error) {
-    if (error instanceof NotFoundError) return { toolError: m.tools.mcp.editor.test.toolGone };
+    if (error instanceof NotFoundError) return { inputError: m.tools.mcp.editor.toolGone };
     throw error;
   }
 }

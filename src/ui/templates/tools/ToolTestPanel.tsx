@@ -14,6 +14,8 @@ import styles from "./tools.module.css";
 /** A test's answer as the panel shows it, already worded. */
 export type ToolTestResult = {
   ok: boolean;
+  /** The server answered, but said the tool failed (MCP's `isError`): shown as a warning, not as success. */
+  isError?: boolean;
   status?: number;
   code?: string;
   codeText?: string;
@@ -38,6 +40,8 @@ export type ToolTestTexts = {
   running: string;
   /** `{status}` and `{duration}`. */
   ok: string;
+  /** `{duration}`. Only where a result can be `isError`. */
+  reportedError?: string;
   /** `{duration}`. */
   failedAfter: string;
   preview: string;
@@ -135,8 +139,8 @@ export function ToolTestPanel({ texts: t, example, action, initial, selector }: 
             (result.ok ? (
               // InlineAlert's role prop, not a DOM element that could be an <output>.
               // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-              <InlineAlert tone="success" role="status">
-                {fill(t.ok, { status: String(result.status ?? ""), duration: result.duration })}
+              <InlineAlert tone={result.isError ? "warn" : "success"} role="status">
+                {fill(result.isError && t.reportedError !== undefined ? t.reportedError : t.ok, { status: String(result.status ?? ""), duration: result.duration })}
               </InlineAlert>
             ) : (
               <InlineAlert tone="danger" role="alert">

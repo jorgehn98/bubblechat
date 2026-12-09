@@ -37,6 +37,15 @@ function originOf(url: string): string | null {
   }
 }
 
+/** Whether two URLs are the same address, as the core stores it: the parsed form when both parse, the text if not. */
+function sameUrl(a: string, b: string): boolean {
+  try {
+    return new URL(a.trim()).href === new URL(b.trim()).href;
+  } catch {
+    return a.trim() === b.trim();
+  }
+}
+
 /** The client part of McpServerTemplate: rendered only through it, which makes the headers safe first. */
 export function McpServerForm({ initial, initialState, notice, savedUrl, limits, texts: t, action }: McpServerFormProps) {
   const [state, save] = useActionState(action, initialState ?? {});
@@ -48,8 +57,8 @@ export function McpServerForm({ initial, initialState, notice, savedUrl, limits,
     <ServerFields
       key={attempt}
       initial={state.values ?? initial}
-      // Once a result has rebuilt the form, its own URL is the one the secrets belong to.
-      savedUrl={state.values === undefined ? savedUrl : undefined}
+      // A save has rebuilt the form from the stored server: its URL is the stored one. A refusal stored nothing.
+      savedUrl={state.values !== undefined && state.errors === undefined ? state.values.url : savedUrl}
       errors={state.errors}
       notice={state.notice ?? notice}
       limits={limits}
@@ -82,6 +91,8 @@ function ServerFields({
   const hasSecrets = initial.headers.some((h) => h.secret && h.pending !== true);
   const origin = originOf(url);
   const moved = hasSecrets && savedOrigin !== null && origin !== null && origin !== savedOrigin;
+  // Any change to the address of a saved server empties its tool list on save.
+  const changed = savedUrl !== undefined && !sameUrl(url, savedUrl);
 
   return (
     // noValidate: the panel words its own refusals (es/en), not the browser's bubbles.
@@ -147,6 +158,13 @@ function ServerFields({
               />
             )}
           </Field>
+          {changed && (
+            // InlineAlert's role prop, not a DOM element that could be an <output>.
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+            <InlineAlert tone="warn" role="status">
+              {t.server.urlChanged}
+            </InlineAlert>
+          )}
           {moved && (
             // InlineAlert's role prop, not a DOM element that could be an <output>.
             // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
