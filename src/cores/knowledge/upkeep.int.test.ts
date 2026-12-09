@@ -24,6 +24,7 @@ import {
   search,
 } from "./index";
 import { INGEST_ATTEMPTS } from "./internal/ingest";
+import { lockBot } from "./internal/store";
 import { startFakeEmbeddings, type FakeEmbeddings } from "./internal/test-kit";
 
 // The operation sweep and the reindex (KNO-D11, KNO-D12), with a real send-only queue: what is asserted is
@@ -107,6 +108,21 @@ async function makeOutdated(id: string): Promise<void> {
 }
 
 const failedEvents = (id: string) => rows(sql`select data from plt_events where code = 'knowledge.ingest_failed' and subject_id = ${id}`);
+
+describe("the bot's lock", () => {
+  it("is the same for a bot id typed in either case", async () => {
+    const botId = randomUUID();
+    await db.transaction(async (first) => {
+      await lockBot(first, botId.toUpperCase());
+      const second = db.transaction(async (tx) => {
+        await tx.execute(sql`set local lock_timeout = '200ms'`);
+        await lockBot(tx, botId);
+      });
+      // lock_not_available: it had to wait for the first.
+      await expect(second).rejects.toMatchObject({ cause: { code: "55P03" } });
+    });
+  });
+});
 
 describe("knowledge.requeue-stuck", () => {
   it("takes only documents that have been processing for over 30 minutes: queued again with attempts left, failed as stuck without", async () => {

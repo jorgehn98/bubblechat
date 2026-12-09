@@ -28,9 +28,9 @@ export async function visibleOwner(scope: Scope, botId: string): Promise<{ clien
   return owner;
 }
 
-/** Serialises every write of one bot's catalogue until the transaction ends. */
+/** Serialises every write of one bot's catalogue until the transaction ends. The key ignores case, as a uuid does. */
 export async function lockBot(tx: Executor, botId: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_NAMESPACE}::int, hashtext(${botId}))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_NAMESPACE}::int, hashtext(lower(${botId})))`);
 }
 
 /** The catalogue record of the bot, created empty (version 0) if there is none yet. Call it holding the lock. */

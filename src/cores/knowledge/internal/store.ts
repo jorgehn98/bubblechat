@@ -30,9 +30,12 @@ export async function visibleBot(scope: Scope, botId: string): Promise<{ clientI
   return owner;
 }
 
-/** Commands on one bot's documents and chunks run one at a time (KNO-D5): the lock is held to the end of the transaction. */
+/**
+ * Commands on one bot's documents and chunks run one at a time (KNO-D5): the lock is held to the end of the
+ * transaction. The key ignores case, as a uuid does.
+ */
 export async function lockBot(tx: Executor, botId: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`knowledge:${botId}`}, 0))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`knowledge:${botId.toLowerCase()}`}, 0))`);
 }
 
 /** Chunks of the bot's ready documents, not counting one that is about to be replaced. */

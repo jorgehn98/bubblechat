@@ -66,7 +66,8 @@ describe("purgeStaleImports", () => {
 
     await other.transaction(async (tx) => {
       // What preview, review and apply hold while they work; they lock the row only at their last write.
-      await lockBot(tx, working.botId);
+      // The id as a caller may type it: the lock is the bot's whatever the case.
+      await lockBot(tx, working.botId.toUpperCase());
       await tx.execute(sql`select 1 from cat_imports where bot_id = ${held.botId} for update`);
       expect(await purgeStaleImports()).toEqual({ deleted: 1 });
     });

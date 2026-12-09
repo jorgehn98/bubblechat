@@ -23,7 +23,7 @@ export async function purgeStaleImports(): Promise<{ deleted: number }> {
     with due as materialized (
       select bot_id from cat_imports where status = 'prepared' and expires_at <= now()),
     idle as materialized (
-      select bot_id from due where pg_try_advisory_xact_lock(${LOCK_NAMESPACE}::int, hashtext(bot_id::text))),
+      select bot_id from due where pg_try_advisory_xact_lock(${LOCK_NAMESPACE}::int, hashtext(lower(bot_id::text)))),
     picked as (
       select i.bot_id from cat_imports i join idle using (bot_id)
       where i.status = 'prepared' and i.expires_at <= now()
