@@ -32,10 +32,11 @@ export async function activeTools(turn: BuiltinTurn): Promise<TurnTools> {
     }),
     inactiveOnFailure(turn, "contact", async () => {
       // Read once per turn: it decides which contact tools are offered and which rule the prompt gets. Both reads
-      // start together; the notice read is discarded when the form is off.
-      const [form, shownBefore] = await Promise.all([formFields(turn.botId), shownBeforeThisTurn(turn)]);
+      // start together; with no form the notice read is discarded whole, failure included.
+      const [form, notice] = await Promise.all([formFields(turn.botId), noticeRead(turn)]);
       if (form === null) return null;
-      return { ...contactTools(turn, form, shownBefore), shownBefore };
+      if (notice.failure !== undefined) await recordToolFailure(turn, "contact", notice.failure, "read as not shown");
+      return { ...contactTools(turn, form, notice.shown), shownBefore: notice.shown };
     }),
   ]);
   const tools: AgentTool[] = [...(knowledge ?? []), ...(catalogue ?? []), ...(contact?.tools ?? [])];
@@ -49,13 +50,13 @@ export async function activeTools(turn: BuiltinTurn): Promise<TurnTools> {
 /**
  * Whether the contact notice was shown in an earlier turn. A read that fails reads as "not shown": the turn still
  * offers `begin_contact`, and `save_contact` saves nothing and shows the notice again, the safe side of AGT-D13.
+ * The failure is returned, not recorded: it only matters if the bot has a contact form.
  */
-async function shownBeforeThisTurn(turn: BuiltinTurn): Promise<boolean> {
+async function noticeRead(turn: BuiltinTurn): Promise<{ shown: boolean; failure?: unknown }> {
   try {
-    return (await contactNoticeShown(turn.conversationId)) !== null;
-  } catch (error) {
-    await recordToolFailure(turn, "contact", error, "read as not shown");
-    return false;
+    return { shown: (await contactNoticeShown(turn.conversationId)) !== null };
+  } catch (failure) {
+    return { shown: false, failure };
   }
 }
 

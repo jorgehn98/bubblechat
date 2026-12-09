@@ -628,25 +628,54 @@ describe("the contact tools once the notice was shown", () => {
   });
 });
 
+/** Runs `run` with the read of the contact notice failing, and restores it. */
+const failing = async <T,>(run: () => Promise<T>): Promise<T> => {
+  noticeRead.fail = true;
+  try {
+    return await run();
+  } finally {
+    noticeRead.fail = false;
+  }
+};
+
 describe("a contact notice whose read fails", () => {
-  it("counts as not shown: the turn answers, begin_contact is offered, nothing is saved and the failure is recorded", async () => {
+  it("counts as not shown: the notice goes out with the answer and is marked, nothing is saved, the failure is recorded, and the next turn saves", async () => {
     const c = await bot({ form: true });
-    // Shown in an earlier turn, so a working read would save: only the failed read keeps the lead from being saved.
-    await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    await updateAppearance(admin, c.appearanceId, { texts: { en: { contactNotice: NOTICE_EN, privacyUrl: PRIVACY } } });
+
+    const { text, requests } = await failing(() => c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Confirm?"])]));
+    expect(toolNames(requests[0]!)).toEqual(["begin_contact", "save_contact"]);
+    expect(toolResults(requests[1]!)[0]!.data).toMatchObject({ saved: false, noticeShown: true });
+    expect(text).toContain(NOTICE_EN);
+    expect(text).toContain("Confirm?");
     expect(await c.noticeAt()).not.toBeNull();
-
-    noticeRead.fail = true;
-    try {
-      const { text, requests } = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Confirm?"])]);
-      expect(text).toContain("Confirm?");
-      expect(toolNames(requests[0]!)).toEqual(["begin_contact", "save_contact"]);
-      expect(toolResults(requests[1]!)[0]!.data).toMatchObject({ saved: false, noticeShown: true });
-    } finally {
-      noticeRead.fail = false;
-    }
-
     expect(await c.leads()).toEqual([]);
     expect(await c.events("agent.tool_status_failed")).toEqual([{ subject_id: c.conversationId, level: "warn", data: { tool: "contact", errorCode: expect.any(String) } }]);
+
+    // The read works again and the mark is there: the visitor has seen the notice, so the save goes through.
+    const later = await c.turn([answerWithToolCalls([save("s2", { email: "ana@example.com" })]), answerWith(["Saved."])]);
+    expect(toolResults(later.requests[1]!)[0]!.data).toEqual({ saved: true });
+  });
+
+  it("shows the notice again when it had been shown before, and saves nothing in that turn", async () => {
+    const c = await bot({ form: true });
+    await updateAppearance(admin, c.appearanceId, { texts: { en: { contactNotice: NOTICE_EN } } });
+    await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    const marked = await c.noticeAt();
+    expect(marked).not.toBeNull();
+
+    const { text } = await failing(() => c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Confirm?"])]));
+    expect(text).toContain(NOTICE_EN);
+    expect(await c.noticeAt()).toBe(marked);
+    expect(await c.leads()).toEqual([]);
+  });
+
+  it("is ignored, with no event, when the bot has no contact form", async () => {
+    const c = await bot({ form: "off" });
+    const { text, requests } = await failing(() => c.turn([answerWith(["Hello!"])]));
+    expect(text).toBe("Hello!");
+    expect(requests[0]!.body).not.toHaveProperty("tools");
+    expect(await c.events("agent.tool_status_failed")).toEqual([]);
   });
 });
 
