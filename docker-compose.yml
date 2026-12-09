@@ -33,7 +33,8 @@ services:
     restart: unless-stopped
 
   db:
-    image: pgvector/pgvector:1.0.0-pg19
+    # Pinned by digest because tags can be rebuilt. Update tag and digest together.
+    image: pgvector/pgvector:1.0.0-pg19@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
     environment:
       # The superuser only runs the init script and administration; the app
       # connects as "bubblechat", which the init script creates without superuser rights.
