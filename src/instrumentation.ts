@@ -23,8 +23,9 @@ export async function register() {
       const { refreshMcpJob, refreshMcpServers } = await import("./cores/tools");
       registerJob(refreshMcpJob.name, async () => void (await refreshMcpServers()), refreshMcpJob.options);
 
-      const { ensureFxRates, fetchFxJob, fetchFxRates } = await import("./cores/billing");
+      const { closeMonthJob, closePreviousMonth, ensureFxRates, fetchFxJob, fetchFxRates } = await import("./cores/billing");
       registerJob(fetchFxJob.name, async () => void (await fetchFxRates()), fetchFxJob.options);
+      registerJob(closeMonthJob.name, async () => void (await closePreviousMonth()), closeMonthJob.options);
       const { syncJob, syncRailway } = await import("./cores/infra");
       registerJob(syncJob.name, async () => void (await syncRailway()), syncJob.options);
       const { purgeStaleImports, purgeStaleImportsJob } = await import("./cores/catalogue");

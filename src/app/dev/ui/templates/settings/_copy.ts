@@ -1,4 +1,5 @@
 // Texts of the Ajustes template page (es/en). Gallery only.
+import { dictionary } from "@/platform/i18n";
 import type { AnalyticsSettingsTexts } from "@/ui/templates/settings/AnalyticsSettingsTemplate";
 import type { BillingSettingsTexts } from "@/ui/templates/settings/BillingSettingsTemplate";
 import type { RailwaySettingsTexts } from "@/ui/templates/settings/RailwaySettingsTemplate";
@@ -37,6 +38,12 @@ type SettingsCopy = {
   };
 };
 
+/** The panel's frame, with the analytics page the gallery already shows. */
+const frame = (lang: Lang) => ({
+  ...dictionary(lang).settingsFrame,
+  subtitle: lang === "es" ? "Facturación, Railway y analítica de la instancia" : "Billing, Railway and analytics of the instance",
+});
+
 const es: SettingsCopy = {
   statesLabel: "Estados de la plantilla",
   states: {
@@ -51,116 +58,15 @@ const es: SettingsCopy = {
     "analytics-off": "Analítica · apagada",
     "analytics-error": "Analítica · error de validación",
   },
-  billing: {
-    frame: {
-      title: "Ajustes",
-      subtitle: "Facturación, Railway y analítica de la instancia",
-      tabsLabel: "Secciones de ajustes",
-      tabs: { billing: "Facturación", railway: "Railway", analytics: "Analítica" },
-    },
-    form: {
-      title: "Precio y moneda",
-      currency: {
-        label: "Moneda",
-        warning:
-          "Cambiar la moneda no convierte las cuotas: una cuota de 80 € pasaría a ser de 80 $. Revisa la cuota por defecto y la de cada cliente después de cambiarla.",
-      },
-      openrouterFee: { label: "Comisión de OpenRouter (%)", help: "Se suma al coste de la IA antes del margen." },
-      defaultFee: { label: "Cuota mensual por defecto ({currency})", help: "La usan los clientes que no tienen cuota propia." },
-      defaultMargin: { label: "Margen por defecto (%)", help: "Lo usan los clientes que no tienen margen propio." },
-      taxes: {
-        label: "Impuestos",
-        excluded: "No incluidos",
-        included: "Incluidos",
-        help: "Es lo que lee el cliente junto a su estimación de consumo.",
-      },
-      submit: "Guardar",
-      submitting: "Guardando…",
-    },
-    fx: {
-      title: "Tipo de cambio",
-      rate: "1 EUR = {rate} USD",
-      date: "Tipo del {date}",
-      source: "Fuente: BCE",
-      disclaimer: "Los tipos se publican solo a título informativo.",
-      empty:
-        "Aún no hay ningún tipo guardado. Se descargan solos cada día hábil; hasta entonces la IA y la infraestructura de cada cliente se muestran «sin tipo de cambio».",
-    },
-  },
+  billing: { frame: frame("es"), form: dictionary("es").billingSettings.form, fx: dictionary("es").billingSettings.fx },
   railway: {
-    frame: {
-      title: "Ajustes",
-      subtitle: "Facturación, Railway y analítica de la instancia",
-      tabsLabel: "Secciones de ajustes",
-      tabs: { billing: "Facturación", railway: "Railway", analytics: "Analítica" },
-    },
-    connection: {
-      title: "Conexión con Railway",
-      status: { connected: "Conectado", failed: "Fallo", disconnected: "Desconectado" },
-      labels: { workspace: "Workspace", lastSync: "Última sincronización", error: "Último error" },
-      never: "Nunca",
-      explain: {
-        connected: "El uso de los proyectos se lee cada hora. El token no se vuelve a mostrar.",
-        failed: "La última lectura falló. Se conservan los datos anteriores y se reintenta cada hora; si el token ya no vale, pega uno nuevo.",
-        disconnected: "Sin conexión, cada cliente puede tener un importe manual de infraestructura o ninguno.",
-      },
-      warning: {
-        title: "Un token de workspace puede modificar todos los proyectos del workspace, incluido el de BubbleChat.",
-        text: "Railway no ofrece tokens de solo lectura. BubbleChat solo lo usa para leer el uso, pero el token vale para más.",
-        advice: "Lo más seguro es crear un workspace solo para los proyectos de los clientes y pegar su token aquí.",
-      },
-      sync: { label: "Sincronizar ahora", pending: "Sincronizando…" },
-      disconnect: {
-        trigger: "Desconectar",
-        title: "¿Desconectar Railway?",
-        description:
-          "Se borra el token. Los clientes vinculados a proyectos conservan el uso ya leído, pero no se leerá más hasta que vuelvas a conectar.",
-        confirm: "Desconectar",
-      },
-      cancel: "Cancelar",
-      connect: {
-        title: "Conectar con un token de workspace",
-        token: "Token de workspace",
-        tokenHelp: "Se guarda cifrado y no se vuelve a mostrar.",
-        workspace: "Id del workspace",
-        workspaceHelp: "Lo encuentras en la URL del workspace en Railway.",
-        submit: "Conectar",
-        submitting: "Conectando…",
-      },
-    },
-    projects: {
-      title: "Proyectos y servicios",
-      refreshed: "Actualizado {when}",
-      refresh: { label: "Actualizar", pending: "Actualizando…" },
-      columns: { project: "Proyecto", services: "Servicios", clients: "Vinculado a" },
-      noServices: "Sin servicios",
-      unlinked: "Sin cliente",
-      deleted: "Eliminado",
-      empty: "Aún no hay proyectos en la lista. Pulsa «Actualizar» para leerlos de Railway.",
-      emptyDisconnected: "Conecta Railway para ver sus proyectos y servicios.",
-    },
-    prices: {
-      title: "Precios por medida",
-      aside: "USD por unidad",
-      columns: { measurement: "Medida", unit: "Unidad", price: "Precio", from: "Vigente desde" },
-      form: {
-        title: "Precio nuevo",
-        measurement: "Medida",
-        price: "Precio (USD por unidad)",
-        priceHelp: "Un decimal con punto, por ejemplo 0.000500.",
-        effective: "Se aplica desde el {date}, el primer día del mes en curso. Los meses cerrados no cambian.",
-        submit: "Guardar precio",
-        submitting: "Guardando…",
-      },
-    },
+    frame: frame("es"),
+    connection: dictionary("es").railwaySettings.connection,
+    projects: dictionary("es").railwaySettings.projects,
+    prices: dictionary("es").railwaySettings.prices,
   },
   analytics: {
-    frame: {
-      title: "Ajustes",
-      subtitle: "Facturación, Railway y analítica de la instancia",
-      tabsLabel: "Secciones de ajustes",
-      tabs: { billing: "Facturación", railway: "Railway", analytics: "Analítica" },
-    },
+    frame: frame("es"),
     title: "Analítica con IA",
     status: { on: "Encendida", off: "Apagada" },
     explain: {
@@ -212,116 +118,15 @@ const en: SettingsCopy = {
     "analytics-off": "Analytics · off",
     "analytics-error": "Analytics · validation error",
   },
-  billing: {
-    frame: {
-      title: "Settings",
-      subtitle: "Billing, Railway and analytics of the instance",
-      tabsLabel: "Settings sections",
-      tabs: { billing: "Billing", railway: "Railway", analytics: "Analytics" },
-    },
-    form: {
-      title: "Price and currency",
-      currency: {
-        label: "Currency",
-        warning:
-          "Changing the currency does not convert the fees: a fee of €80 would become $80. Review the default fee and each client's after changing it.",
-      },
-      openrouterFee: { label: "OpenRouter fee (%)", help: "Added to the AI cost before the margin." },
-      defaultFee: { label: "Default monthly fee ({currency})", help: "Used by clients with no fee of their own." },
-      defaultMargin: { label: "Default margin (%)", help: "Used by clients with no margin of their own." },
-      taxes: {
-        label: "Taxes",
-        excluded: "Not included",
-        included: "Included",
-        help: "It is what the client reads next to their usage estimate.",
-      },
-      submit: "Save",
-      submitting: "Saving…",
-    },
-    fx: {
-      title: "Exchange rate",
-      rate: "1 EUR = {rate} USD",
-      date: "Rate of {date}",
-      source: "Source: ECB",
-      disclaimer: "Rates are published for information purposes only.",
-      empty:
-        "No rate has been saved yet. They are downloaded on their own every business day; until then each client's AI and infrastructure show “no exchange rate”.",
-    },
-  },
+  billing: { frame: frame("en"), form: dictionary("en").billingSettings.form, fx: dictionary("en").billingSettings.fx },
   railway: {
-    frame: {
-      title: "Settings",
-      subtitle: "Billing, Railway and analytics of the instance",
-      tabsLabel: "Settings sections",
-      tabs: { billing: "Billing", railway: "Railway", analytics: "Analytics" },
-    },
-    connection: {
-      title: "Railway connection",
-      status: { connected: "Connected", failed: "Failed", disconnected: "Disconnected" },
-      labels: { workspace: "Workspace", lastSync: "Last sync", error: "Last error" },
-      never: "Never",
-      explain: {
-        connected: "Project usage is read every hour. The token is never shown again.",
-        failed: "The last read failed. Earlier data is kept and it retries every hour; if the token no longer works, paste a new one.",
-        disconnected: "Without a connection each client can have a manual infrastructure amount or none.",
-      },
-      warning: {
-        title: "A workspace token can modify every project of the workspace, including BubbleChat's.",
-        text: "Railway has no read-only tokens. BubbleChat only uses it to read usage, but the token can do more.",
-        advice: "The safest setup is a workspace just for client projects, with its token pasted here.",
-      },
-      sync: { label: "Sync now", pending: "Syncing…" },
-      disconnect: {
-        trigger: "Disconnect",
-        title: "Disconnect Railway?",
-        description:
-          "The token is deleted. Clients linked to projects keep the usage already read, but nothing new is read until you connect again.",
-        confirm: "Disconnect",
-      },
-      cancel: "Cancel",
-      connect: {
-        title: "Connect with a workspace token",
-        token: "Workspace token",
-        tokenHelp: "It is stored encrypted and never shown again.",
-        workspace: "Workspace id",
-        workspaceHelp: "You find it in the workspace URL in Railway.",
-        submit: "Connect",
-        submitting: "Connecting…",
-      },
-    },
-    projects: {
-      title: "Projects and services",
-      refreshed: "Refreshed {when}",
-      refresh: { label: "Refresh", pending: "Refreshing…" },
-      columns: { project: "Project", services: "Services", clients: "Linked to" },
-      noServices: "No services",
-      unlinked: "No client",
-      deleted: "Deleted",
-      empty: "No projects in the list yet. Press “Refresh” to read them from Railway.",
-      emptyDisconnected: "Connect Railway to see its projects and services.",
-    },
-    prices: {
-      title: "Prices per measure",
-      aside: "USD per unit",
-      columns: { measurement: "Measure", unit: "Unit", price: "Price", from: "Effective from" },
-      form: {
-        title: "New price",
-        measurement: "Measure",
-        price: "Price (USD per unit)",
-        priceHelp: "A decimal with a dot, for example 0.000500.",
-        effective: "It applies from {date}, the first day of the current month. Closed months do not change.",
-        submit: "Save price",
-        submitting: "Saving…",
-      },
-    },
+    frame: frame("en"),
+    connection: dictionary("en").railwaySettings.connection,
+    projects: dictionary("en").railwaySettings.projects,
+    prices: dictionary("en").railwaySettings.prices,
   },
   analytics: {
-    frame: {
-      title: "Settings",
-      subtitle: "Billing, Railway and analytics of the instance",
-      tabsLabel: "Settings sections",
-      tabs: { billing: "Billing", railway: "Railway", analytics: "Analytics" },
-    },
+    frame: frame("en"),
     title: "AI analytics",
     status: { on: "On", off: "Off" },
     explain: {

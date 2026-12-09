@@ -6,7 +6,7 @@ import { StatusPill } from "../../feedback/StatusPill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import { SettingsFrame } from "./SettingsFrame";
-import type { SettingsFrameTexts, SettingsSection } from "./SettingsFrame";
+import type { SettingsFrameTexts, SettingsHrefs } from "./SettingsFrame";
 import styles from "./settings.module.css";
 
 export type AnalyticsSettingsTexts = {
@@ -31,7 +31,7 @@ export type AnalyticsSettingsTexts = {
 
 export type AnalyticsSettingsTemplateProps = {
   texts: AnalyticsSettingsTexts;
-  hrefs: Record<SettingsSection, string>;
+  hrefs: SettingsHrefs;
   /** Empty model: analytics is off. */
   values: { model: string; idleMinutes: string };
   errors?: { model?: string; idleMinutes?: string };

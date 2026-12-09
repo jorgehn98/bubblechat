@@ -6,6 +6,7 @@ import { isNearDangerHue } from "@/ui/brand/accent";
 
 import { requireAdmin } from "../_auth/access";
 import { PanelShell } from "../_shell/PanelShell";
+import { SETTINGS_HREFS } from "./_hrefs";
 import { brandingAction, logoAction, settingsAction } from "./actions";
 import { SettingsScreen } from "./SettingsScreen";
 
@@ -22,6 +23,8 @@ export default async function SettingsPage() {
     <PanelShell signed={signed} section="settings" path="/settings">
       <SettingsScreen
         texts={m.settings}
+        frame={m.settingsFrame}
+        hrefs={SETTINGS_HREFS}
         tooLarge={m.errors.codes.too_large}
         fileTexts={m.common.file}
         values={{

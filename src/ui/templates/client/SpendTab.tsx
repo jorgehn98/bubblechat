@@ -1,9 +1,10 @@
 import type { FormAction } from "../form-action";
 import { MonthPicker } from "../MonthPicker";
+import { SubmitButton } from "../SubmitButton";
 import styles from "./spend.module.css";
 import { SpendBreakdown } from "./SpendBreakdown";
 import type { SpendBreakdownTexts, SpendMonthView } from "./SpendBreakdown";
-import { SpendMonths } from "./SpendMonths";
+import { CloseNowDialog, SpendMonths } from "./SpendMonths";
 import type { ClosedMonth, SpendMonthsTexts } from "./SpendMonths";
 import { SpendPricing } from "./SpendPricing";
 import type { SpendPricingField, SpendPricingTexts } from "./SpendPricing";
@@ -13,8 +14,8 @@ import { SpendSplitCard } from "./SpendSplits";
 import type { SpendSplit, SpendSplitTexts } from "./SpendSplits";
 
 export type SpendTexts = {
-  /** The tab's label. */
-  tab: string;
+  /** "Actualizar ahora", only used with `actions.refresh`. */
+  refresh: { label: string; pending: string };
   month: { label: string; submit: string };
   breakdown: SpendBreakdownTexts;
   splits: { byBot: SpendSplitTexts; byModel: SpendSplitTexts; byPurpose: SpendSplitTexts };
@@ -47,6 +48,8 @@ export type SpendTabProps = {
     reclose: (month: string) => FormAction;
     savePricing: FormAction;
     saveSource: FormAction;
+    /** Without it there is no "Actualizar ahora". */
+    refresh?: FormAction;
   };
 };
 
@@ -59,12 +62,27 @@ export function SpendTab({ texts, month, block, pricing, source, actions }: Spen
   const state = block.status === "ready" ? ("ready" as const) : block.status;
   const split = (pick: keyof SpendTexts["splits"]) =>
     block.status === "ready" ? { split: block.splits[pick] } : block.status;
+  const stuck = block.status === "ready" ? block.view.closeNow : null;
 
   return (
     <>
       <MonthPicker value={month.value} options={month.options} action={month.action} hidden={month.hidden} texts={{ month: texts.month.label, apply: texts.month.submit }} />
 
-      <SpendBreakdown texts={texts.breakdown} monthLabel={month.label} block={block.status === "ready" ? { status: "ready", view: block.view } : block} />
+      <SpendBreakdown
+        texts={texts.breakdown}
+        monthLabel={month.label}
+        block={block.status === "ready" ? { status: "ready", view: block.view } : block}
+        close={stuck ? <CloseNowDialog texts={texts.months} label={month.label} action={actions.reclose(stuck)} /> : undefined}
+        refresh={
+          actions.refresh && (
+            <form action={actions.refresh}>
+              <SubmitButton variant="secondary" size="sm" icon="refresh" pendingLabel={texts.refresh.pending}>
+                {texts.refresh.label}
+              </SubmitButton>
+            </form>
+          )
+        }
+      />
 
       <div className={styles.splits}>
         <SpendSplitCard texts={texts.splits.byBot} state={split("byBot")} />

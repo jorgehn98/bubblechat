@@ -48,8 +48,8 @@ export type ClientHomeTemplateProps = {
   subtitle: string;
   /** Optional Finding (one per screen), with its primary action. */
   finding?: ReactNode;
-  /** The month's figures. The strip is the same one the admin's clients list uses. */
-  kpis: MonthKpisProps;
+  /** The month's figures, when there are any. The strip is the same one the admin's clients list uses. */
+  kpis?: MonthKpisProps;
   bots: {
     rows: ClientHomeBot[];
     loading?: boolean;
@@ -114,7 +114,7 @@ export function ClientHomeTemplate({ texts, name, coat, subtitle, finding, kpis,
         subtitle={subtitle}
       />
       {finding}
-      <MonthKpis {...kpis} />
+      {kpis && <MonthKpis {...kpis} />}
       <Grid>
         <Col>
           <Card title={t.title} aside={loading ? undefined : t.meta} flush busy={loading}>

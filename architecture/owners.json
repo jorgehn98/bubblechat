@@ -97,6 +97,7 @@
         "setClientSource",
         "setPrice",
         "sources",
+        { "name": "syncedThrough", "consumers": ["billing"] },
         "syncJob",
         "syncNow",
         "syncRailway"
@@ -476,13 +477,20 @@
       "tablePrefix": "bil_",
       "publicSurface": "src/cores/billing/index.ts",
       "channels": [
+        "breakdown",
+        "clientBreakdown",
         "clientPricing",
+        "clientTotal",
+        "closeMonthJob",
+        "closePreviousMonth",
         "ensureFxRates",
         "fetchFxJob",
         "fetchFxRates",
         "instanceBilling",
+        "recloseMonth",
         "setClientPricing",
-        "setInstanceBilling"
+        "setInstanceBilling",
+        "toInstanceCurrency"
       ]
     }
   }

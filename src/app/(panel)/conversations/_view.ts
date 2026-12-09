@@ -3,6 +3,7 @@ import type { Appearance, Language } from "@/cores/appearances";
 import type { TranscriptToolCall } from "@/cores/conversations";
 import type { ConversationUsage } from "@/cores/models";
 import type { Locale } from "@/platform/i18n";
+import { formatMoney, type Currency } from "@/platform/money";
 import { fill } from "@/ui/templates/fill";
 import type { TranscriptItem } from "@/ui/templates/transcript/TranscriptTemplate";
 
@@ -39,23 +40,46 @@ export function dayParam(value: string | undefined): string | undefined {
   return year >= 1970 && year <= 2999 ? text : undefined;
 }
 
+type CostPatterns = { atLeast: string; below: string };
+
 /**
- * The estimated cost of a conversation as money text, or undefined when it has none
- * (no usage recorded, or no cost known yet). The decimal text goes to Intl as it is,
- * so no float rounding touches it; a partial total reads "≥ …" through `atLeast`.
+ * A conversation's cost as money text, with up to six decimals so a small one does not read as free; a partial
+ * total reads "≥ …" through `atLeast`. The decimal text goes to Intl as it is, so no float rounding touches it.
  */
-export function costText(
-  locale: Locale,
-  usage: ConversationUsage | undefined,
-  patterns: { atLeast: string; below: string },
-): string | undefined {
-  if (usage?.costUsd == null) return undefined;
-  const money = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 6 });
-  const text = money.format(usage.costUsd as `${number}`);
-  if (!usage.costComplete) return fill(patterns.atLeast, { cost: text });
+export function smallMoneyText(locale: Locale, amount: string, currency: Currency, complete: boolean, patterns: CostPatterns): string {
+  const money = (value: string) => formatMoney(value, currency, locale, { maxDecimals: 6 });
+  const text = money(amount);
+  if (!complete) return fill(patterns.atLeast, { cost: text });
   // A positive cost under half a millionth would read as free: say it is below the smallest amount shown.
-  const rounded = !/[1-9]/.test(text) && /[1-9]/.test(usage.costUsd);
-  return rounded ? fill(patterns.below, { min: money.format("0.000001") }) : text;
+  const rounded = !/[1-9]/.test(text) && /[1-9]/.test(amount);
+  return rounded ? fill(patterns.below, { min: money("0.000001") }) : text;
+}
+
+/** The estimated USD cost of a conversation, or undefined when it has none (no usage recorded, or no cost known yet). */
+export function costText(locale: Locale, usage: ConversationUsage | undefined, patterns: CostPatterns): string | undefined {
+  if (usage?.costUsd == null) return undefined;
+  return smallMoneyText(locale, usage.costUsd, "USD", usage.costComplete, patterns);
+}
+
+/** What `billing.toInstanceCurrency` answers. */
+export type Converted = { kind: "ok"; amount: string; currency: Currency } | { kind: "no_rate"; currency: Currency };
+
+/**
+ * The admin's cost lines of a conversation: the cost in the instance currency with the USD credits under it. In a
+ * USD instance, or when it could not be converted, the USD figure alone.
+ */
+export function usageCost(
+  locale: Locale,
+  usage: ConversationUsage,
+  converted: Converted | undefined,
+  texts: CostPatterns & { detail: { credits: string; noRate: string } },
+): { cost: string; credits?: string } {
+  const usd = costText(locale, usage, texts);
+  if (usd === undefined) return { cost: "—" };
+  if (converted === undefined || converted.currency === "USD") return { cost: usd };
+  const credits = fill(texts.detail.credits, { amount: usd });
+  if (converted.kind === "no_rate") return { cost: texts.detail.noRate, credits };
+  return { cost: smallMoneyText(locale, converted.amount, converted.currency, usage.costComplete, texts), credits };
 }
 
 /** The language's name in the panel's language; the code itself when it is not one Intl knows. */
