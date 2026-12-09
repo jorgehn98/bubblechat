@@ -99,6 +99,7 @@ The server validates this file at start and exits listing the invalid variable n
 | `OPENROUTER_MANAGEMENT_KEY` | no | An OpenRouter management key. With it, the app creates a workspace and an API key for each new client; without it, every client uses the instance key. |
 | `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible endpoint: `https`, no credentials, query or fragment. |
 | `ECB_API_URL` | no | Another source of the ECB's daily USD/EUR reference rates, with the same rules. Default: the ECB's data API. |
+| `RAILWAY_API_URL` | no | Another Railway GraphQL endpoint, for a test server: `https`, no credentials, query or fragment. Leave it unset to use Railway's public API. |
 | `BUBBLECHAT_TRUSTED_PROXIES`, `BUBBLECHAT_CLIENT_IP_HEADER` | see below | How the app learns each visitor's IP behind your proxy. |
 | `BUBBLECHAT_WORKER_ENABLED` | no | Leave unset. `false` makes this process only queue jobs, and a separate worker process must then run them and keep `/healthz` green. |
 | `APP_PORT`, `POSTGRES_PORT` | no | Host ports, published on `127.0.0.1` only (defaults 3000 and 55432). The production override above stops publishing the Postgres one. |
@@ -262,6 +263,18 @@ Set the previous version and the digest you recorded in `BUBBLECHAT_IMAGE` and r
 ## Health and monitoring
 
 `GET /healthz` answers `200` when the database responds and the worker has beaten in the last 3 minutes, and `503` otherwise. Nothing restarts the container because of it. Point an external probe (UptimeRobot or similar) at `https://chat.example.com/healthz` and send the alert to an address you read.
+
+## Infrastructure cost
+
+BubbleChat can read each client's Railway usage and price it per client. It is optional: without it, each client can have a fixed monthly amount that you type in, or none.
+
+**Connect it** in the panel (Settings → Railway) with a **workspace token** and the workspace id. Create the token in Railway under the workspace's settings → Tokens, for the workspace that holds the clients' projects. The app checks it by listing the projects and reading one day of usage, stores it encrypted, and from then on reads the usage of the whole workspace every hour, from the first day of the previous month. The usage is stored per project and service, so linking or unlinking a project later also changes how past days are attributed. Prices are editable with an effective date; a change never touches a closed month.
+
+**Treat the token as powerful.** Railway has no read-only API token: a workspace token **can modify every project of the workspace**, including deleting services and variables, and BubbleChat's own project if it lives in that workspace. The app only reads usage and never stores the token anywhere but its encrypted column, but whoever gets the database and `BUBBLECHAT_SECRET_KEY` gets that power. If you want to isolate it, keep the clients' projects in a **separate workspace** from the one that runs BubbleChat and create the token there.
+
+**What the figure is.** It is the gross usage of the projects linked to the client, valued with the published Railway prices. The usage credit included in the Pro plan, and any project shared by several clients, are not split between clients: the monthly fee covers them. If you prefer not to connect Railway, set a **manual amount** for the client instead (EUR or USD, per month).
+
+The token and the usage data are the only things this feature stores. To stop, use Disconnect in the panel: it deletes the token and keeps the usage and the prices already stored.
 
 ## Recovering the admin
 

@@ -48,6 +48,15 @@ describe("parseEnv", () => {
     }
   });
 
+  it("accepts RAILWAY_API_URL under the same rules as the OpenRouter base URL", () => {
+    expect(parseEnv(valid).RAILWAY_API_URL).toBeUndefined();
+    expect(parseEnv({ ...valid, RAILWAY_API_URL: "" }).RAILWAY_API_URL).toBeUndefined();
+    expect(parseEnv({ ...valid, RAILWAY_API_URL: "http://127.0.0.1:4010/graphql/" }).RAILWAY_API_URL).toBe("http://127.0.0.1:4010/graphql");
+    for (const url of ["http://gateway.example.com/graphql", "https://user:pass@gateway.example.com/graphql", "https://gateway.example.com/graphql?a=1", "https://gateway.example.com/graphql#a"]) {
+      expect(() => parseEnv({ ...valid, RAILWAY_API_URL: url })).toThrow(/^Invalid configuration:\n {2}- RAILWAY_API_URL: /);
+    }
+  });
+
   it("enables the worker unless BUBBLECHAT_WORKER_ENABLED turns it off", () => {
     expect(parseEnv(valid).BUBBLECHAT_WORKER_ENABLED).toBe(true);
     expect(parseEnv({ ...valid, BUBBLECHAT_WORKER_ENABLED: "" }).BUBBLECHAT_WORKER_ENABLED).toBe(true);

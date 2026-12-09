@@ -45,6 +45,7 @@ const NOT_CODES = new Map([
   ["conversations.invalid_message", "the code of an error class"],
   ["models.missing_api_key", "the code of an error class"],
   ["models.missing_key", "a failure code of the document ingestion, shown by the knowledge screen"],
+  ["infra.sync", "the name of a job"],
   ["knowledge.ingest", "the name of a job"],
   ["leads.deliver", "the name of a job"],
 ]);
@@ -257,6 +258,7 @@ describe("the labels of the activity panel", () => {
       "Catalogue",
       "Contacts",
       "Conversations",
+      "Infrastructure",
       "Knowledge",
       "Models",
       "Privacy",

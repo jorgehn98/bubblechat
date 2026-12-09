@@ -60,6 +60,33 @@
         { "name": "clientIdsForBilling", "consumers": ["billing"] }
       ]
     },
+    "infra": {
+      "kind": "core",
+      "level": 1,
+      "paths": [
+        "src/cores/infra/**"
+      ],
+      "tablePrefix": "inf_",
+      "publicSurface": "src/cores/infra/index.ts",
+      "channels": [
+        "connectRailway",
+        "connection",
+        { "name": "dailyCost", "consumers": ["billing"] },
+        "disconnectRailway",
+        "lastSync",
+        "linkClient",
+        "MEASUREMENTS",
+        "priceTable",
+        "projects",
+        "refreshProjects",
+        "setClientSource",
+        "setPrice",
+        "sources",
+        "syncJob",
+        "syncNow",
+        "syncRailway"
+      ]
+    },
     "access": {
       "kind": "core",
       "level": 1,

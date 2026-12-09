@@ -20,6 +20,8 @@ export async function register() {
 
       const { ensureFxRates, fetchFxJob, fetchFxRates } = await import("./cores/billing");
       registerJob(fetchFxJob.name, async () => void (await fetchFxRates()), fetchFxJob.options);
+      const { syncJob, syncRailway } = await import("./cores/infra");
+      registerJob(syncJob.name, async () => void (await syncRailway()), syncJob.options);
 
       const { purgeDue, purgeDueJob } = await import("./crosscut/privacy");
       registerJob(purgeDueJob.name, () => purgeDue(), purgeDueJob.options);

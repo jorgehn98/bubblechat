@@ -205,6 +205,18 @@ Do this before you rely on the backups, and again after changing the setup.
 
 After any restore, data you erased or purged after the backup date is back: follow the section "Después de restaurar una copia" of the [rights and breaches procedure](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) (in Spanish): run the purge again, repeat the erasures made after the backup date, and tell the client. Two daily jobs purge on their own: conversations and leads past each bot's retention period at 03:15 UTC, and events and audit entries older than 12 months at 03:17 UTC. A person is erased from the panel's Privacy page (`/privacy`, admin only).
 
+## Infrastructure cost
+
+BubbleChat can read each client's Railway usage and price it per client. It is optional: without it, each client can have a fixed monthly amount that you type in, or none.
+
+**Connect it** in the panel (Settings → Railway) with a **workspace token** and the workspace id. Create the token in Railway under the workspace's settings → Tokens, for the workspace that holds the clients' projects. The app checks it by listing the projects and reading one day of usage, stores it encrypted, and from then on reads the usage of the whole workspace every hour, from the first day of the previous month. The usage is stored per project and service, so linking or unlinking a project later also changes how past days are attributed. Prices are editable with an effective date; a change never touches a closed month.
+
+**Treat the token as powerful.** Railway has no read-only API token: a workspace token **can modify every project of the workspace**, including deleting services and variables, and BubbleChat's own project if it lives in that workspace. The app only reads usage and never stores the token anywhere but its encrypted column, but whoever gets the database and `BUBBLECHAT_SECRET_KEY` gets that power. If you want to isolate it, keep the clients' projects in a **separate workspace** from the one that runs BubbleChat and create the token there.
+
+**What the figure is.** It is the gross usage of the projects linked to the client, valued with the published Railway prices. The usage credit included in the Pro plan, and any project shared by several clients, are not split between clients: the monthly fee covers them. If you prefer not to connect Railway, set a **manual amount** for the client instead (EUR or USD, per month).
+
+On Railway, set the token's workspace to the one that holds the client projects, not the one that holds the BubbleChat app and its database, unless you accept the risk above. The optional `RAILWAY_API_URL` variable only exists to point the app at a test server; leave it unset.
+
 ## Upgrading and rolling back
 
 1. Take a manual backup (Pro) or a `pg_dump`.
