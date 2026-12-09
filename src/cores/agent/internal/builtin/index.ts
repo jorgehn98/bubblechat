@@ -26,7 +26,7 @@ export async function activeTools(turn: BuiltinTurn): Promise<TurnTools> {
     inactiveOnFailure(turn, "knowledge", async () => ((await knowledgeStatus(turn.botId)).inUse ? knowledgeTools(turn) : null)),
     inactiveOnFailure(turn, "catalogue", async () => {
       const status = await agentStatus(turn.botId);
-      return status !== null && status.enabled && status.rowCount > 0 ? catalogueTools(turn, status.columns) : null;
+      return status !== null && status.enabled && status.rowCount > 0 ? catalogueTools(turn, status.columns, status.language) : null;
     }),
     inactiveOnFailure(turn, "contact", async () => {
       const form = await formFields(turn.botId);
