@@ -1,0 +1,33 @@
+"use client";
+
+import { useActionState } from "react";
+
+import { PrivacyTemplate, type PrivacyTemplateProps } from "@/ui/templates/privacy/PrivacyTemplate";
+
+import { useAttempts } from "../_attempts";
+import type { PrivacyState } from "./actions";
+
+type PrivacyScreenProps = Omit<PrivacyTemplateProps, "action" | "values" | "errors" | "formError" | "results" | "resultsKey" | "formKey" | "report"> & {
+  action: (previous: PrivacyState, formData: FormData) => Promise<PrivacyState>;
+};
+
+/** The privacy template with the state of its action: the search, its candidates and the erasure report. */
+export function PrivacyScreen({ action, ...template }: PrivacyScreenProps) {
+  const [state, dispatch] = useActionState(action, {});
+  const [formKey] = useAttempts(state);
+  // A refused erasure answers with the same candidates: the selection is kept; only new candidates empty it.
+  const [resultsKey] = useAttempts(state.results, (results) => results !== undefined);
+  return (
+    <PrivacyTemplate
+      {...template}
+      action={dispatch}
+      values={state.values ?? { kind: "email", value: "" }}
+      errors={state.errors}
+      formError={state.formError}
+      results={state.results}
+      resultsKey={resultsKey}
+      formKey={formKey}
+      report={state.report}
+    />
+  );
+}
