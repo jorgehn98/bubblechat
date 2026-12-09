@@ -7,8 +7,8 @@ import styles from "./settings.module.css";
 
 export type SettingsSection = "general" | "billing" | "railway" | "analytics";
 
-/** Route of each tab; the analytics one only once its page exists. */
-export type SettingsHrefs = Record<Exclude<SettingsSection, "analytics">, string> & { analytics?: string };
+/** Route of each tab. */
+export type SettingsHrefs = Record<SettingsSection, string>;
 
 export type SettingsFrameTexts = {
   title: string;
@@ -40,10 +40,11 @@ export function SettingsFrame({ texts, current, hrefs, notice, children }: Setti
       )}
       <LinkTabs
         label={texts.tabsLabel}
-        tabs={(["general", "billing", "railway", "analytics"] as const).flatMap((section) => {
-          const href = hrefs[section];
-          return href === undefined ? [] : [{ href, label: texts.tabs[section], current: section === current }];
-        })}
+        tabs={(["general", "billing", "railway", "analytics"] as const).map((section) => ({
+          href: hrefs[section],
+          label: texts.tabs[section],
+          current: section === current,
+        }))}
       />
       <div className={styles.stack}>{children}</div>
     </>

@@ -129,6 +129,15 @@ export const en = {
       subjectEmail: { invalid: "Enter a whole email, like name@example.com.", too_long: "Use at most 254 characters." },
       subjectPhone: { invalid: "Enter at least 7 digits of the phone, with the country prefix if it has one.", too_long: "Use at most 40 characters." },
       subjectConversation: { invalid: "Enter the conversation id, a uuid like 2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11.", too_long: "Use at most 64 characters." },
+      analyticsModel: {
+        invalid: "Use an OpenRouter model id in the form provider/model.",
+        variant_not_allowed: "The “:online” variant sends part of the conversation to a web search: remove it from the id.",
+      },
+      idleMinutes: {
+        invalid: "Enter a whole number of minutes between 10 and 240.",
+        too_small: "At least 10 minutes.",
+        too_large: "At most 240 minutes (4 hours).",
+      },
       months: { invalid: "Enter a whole number of months.", too_small: "At least 1 month.", too_large: "At most 120 months (10 years)." },
       internalHosts: {
         invalid: "One host per line, without scheme, port or path: n8n, tools.internal or 10.0.0.5.",
@@ -976,9 +985,33 @@ export const en = {
   },
   settingsFrame: {
     title: "Settings",
-    subtitle: "Billing and Railway of the instance",
+    subtitle: "Billing, Railway and analytics of the instance",
     tabsLabel: "Settings sections",
     tabs: { general: "General", billing: "Billing", railway: "Railway", analytics: "Analytics" },
+  },
+  analyticsSettings: {
+    saved: "Analytics settings saved.",
+    form: {
+      title: "AI analytics",
+      status: { on: "On", off: "Off" },
+      explain: {
+        on: "Once a conversation has been idle for a while, the model summarises it and notes its intent, sentiment and unanswered questions.",
+        off: "Off: no conversation is analysed and nothing is spent. Paste a model to switch it on.",
+      },
+      model: {
+        label: "Analytics model",
+        help: "The id of the OpenRouter model in the form provider/model (for example qwen/qwen4-35b-a3b). Empty switches analytics off. A cheap model is enough.",
+        link: "Browse the models on OpenRouter",
+        newTab: "(opens in a new tab)",
+      },
+      idle: {
+        label: "Idle minutes",
+        help: "A conversation is analysed once it has had no messages for this long. From 10 to 240; 30 by default.",
+      },
+      cost: "Analytics spend is counted apart, as “analytics”, in each client's breakdown, and adds to its bot's spend cap.",
+      submit: "Save",
+      submitting: "Saving…",
+    },
   },
   billingSettings: {
     saved: "Billing settings saved.",

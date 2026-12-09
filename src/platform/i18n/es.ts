@@ -127,6 +127,15 @@ export const es: Messages = {
       subjectEmail: { invalid: "Escribe un email completo, como nombre@ejemplo.com.", too_long: "Usa como máximo 254 caracteres." },
       subjectPhone: { invalid: "Escribe al menos 7 dígitos del teléfono, con el prefijo del país si lo tiene.", too_long: "Usa como máximo 40 caracteres." },
       subjectConversation: { invalid: "Escribe el id de la conversación, un uuid como 2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11.", too_long: "Usa como máximo 64 caracteres." },
+      analyticsModel: {
+        invalid: "Usa el id de un modelo de OpenRouter con la forma proveedor/modelo.",
+        variant_not_allowed: "La variante «:online» envía parte de la conversación a un buscador web: quítala del id.",
+      },
+      idleMinutes: {
+        invalid: "Escribe un número entero de minutos entre 10 y 240.",
+        too_small: "Como mínimo, 10 minutos.",
+        too_large: "Como máximo, 240 minutos (4 horas).",
+      },
       months: { invalid: "Escribe un número entero de meses.", too_small: "Como mínimo, 1 mes.", too_large: "Como máximo, 120 meses (10 años)." },
       internalHosts: {
         invalid: "Un host por línea, sin esquema, puerto ni ruta: n8n, tools.internal o 10.0.0.5.",
@@ -977,9 +986,33 @@ export const es: Messages = {
   },
   settingsFrame: {
     title: "Ajustes",
-    subtitle: "Facturación y Railway de la instancia",
+    subtitle: "Facturación, Railway y analítica de la instancia",
     tabsLabel: "Secciones de ajustes",
     tabs: { general: "General", billing: "Facturación", railway: "Railway", analytics: "Analítica" },
+  },
+  analyticsSettings: {
+    saved: "Ajustes de analítica guardados.",
+    form: {
+      title: "Analítica con IA",
+      status: { on: "Encendida", off: "Apagada" },
+      explain: {
+        on: "Cuando una conversación lleva un rato inactiva, el modelo la resume y anota su intención, su sentimiento y las preguntas sin respuesta.",
+        off: "Apagada: no se analiza ninguna conversación y no se gasta nada. Pega un modelo para encenderla.",
+      },
+      model: {
+        label: "Modelo de analítica",
+        help: "Id del modelo de OpenRouter con la forma proveedor/modelo (por ejemplo qwen/qwen4-35b-a3b). Vacío apaga la analítica. Un modelo barato basta.",
+        link: "Ver los modelos en OpenRouter",
+        newTab: "(se abre en una pestaña nueva)",
+      },
+      idle: {
+        label: "Minutos de inactividad",
+        help: "Una conversación se analiza cuando lleva este tiempo sin mensajes. De 10 a 240; 30 por defecto.",
+      },
+      cost: "El gasto de la analítica se cuenta aparte, como «analítica», en el desglose de cada cliente, y suma al tope de gasto de su bot.",
+      submit: "Guardar",
+      submitting: "Guardando…",
+    },
   },
   billingSettings: {
     saved: "Ajustes de facturación guardados.",
