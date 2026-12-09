@@ -10,6 +10,7 @@ import { InvalidInputError, type Scope } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
 import type { ConversationRow } from "@/ui/templates/conversations/ConversationList";
 import { ConversationsListTemplate } from "@/ui/templates/conversations/ConversationsListTemplate";
+import { markdownText } from "@/markdown/text";
 import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../_auth/access";
@@ -105,7 +106,8 @@ export default async function ConversationsPage({ searchParams }: { searchParams
       appearance: { name: appearance?.name ?? c.unknownAppearance, coat: appearance?.accent ?? "" },
       bot: names.bots.get(item.botId)?.name ?? c.unknownBot,
       question: item.question ?? c.noQuestion,
-      answer: item.answer ?? undefined,
+      // The answer is the assistant's Markdown: the excerpt shows its text without the markers.
+      answer: item.answer === null ? undefined : markdownText(item.answer),
       messages: plural(locale, c.messages, item.messageCount),
       // A client user's rows never carry a cost.
       cost: admin ? costText(locale, usage.get(item.id), c) : undefined,
