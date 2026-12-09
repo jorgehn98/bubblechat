@@ -107,6 +107,8 @@ async function makeOutdated(id: string): Promise<void> {
   await db.execute(sql`update kno_documents set embedding_model = ${OLD_MODEL} where id = ${id}`);
 }
 
+const reindexEvents = async () => (await rows(sql`select data from plt_events where code = 'knowledge.reindex_queued' order by id`)).map((row) => row.data);
+
 const failedEvents = (id: string) => rows(sql`select data from plt_events where code = 'knowledge.ingest_failed' and subject_id = ${id}`);
 
 describe("the bot's lock", () => {
@@ -257,9 +259,9 @@ describe("reindex of documents of another embedding model", () => {
     const before = await rows(sql`select id, status, updated_at from kno_documents order by id`);
 
     // Each has one chunk and a 6-character name: (4000 + 6 + 3) characters / 4 per document, rounded up once.
-    expect(await countOutdatedEmbeddings({ botId })).toEqual({ documents: 3, chunks: 3, estimatedTokens: 3007 });
-    expect(await countOutdatedEmbeddings()).toEqual({ documents: 4, chunks: 4, estimatedTokens: 4009 });
-    expect(await countOutdatedEmbeddings({ botId: randomUUID() })).toEqual({ documents: 0, chunks: 0, estimatedTokens: 0 });
+    expect(await countOutdatedEmbeddings({ botId })).toEqual({ documents: 3, chunks: 3, estimatedTokens: 3007, skipped: 1 });
+    expect(await countOutdatedEmbeddings()).toEqual({ documents: 4, chunks: 4, estimatedTokens: 4009, skipped: 1 });
+    expect(await countOutdatedEmbeddings({ botId: randomUUID() })).toEqual({ documents: 0, chunks: 0, estimatedTokens: 0, skipped: 0 });
     expect(await rows(sql`select id, status, updated_at from kno_documents order by id`)).toEqual(before);
     expect(await stateOf(waiting)).toMatchObject({ status: "processing" });
   });
@@ -277,7 +279,9 @@ describe("reindex of documents of another embedding model", () => {
     await addText(admin, { botId, name: "replaced", text: FAQ });
     await clearJobs();
 
-    expect(await requeueOutdatedEmbeddings({ botId })).toEqual({ documents: 2, queued: 2 });
+    const before = (await reindexEvents()).length;
+
+    expect(await requeueOutdatedEmbeddings({ botId })).toEqual({ documents: 2, queued: 2, skipped: 1 });
 
     expect(await queued()).toEqual(sorted([old, broken]));
     expect(await stateOf(old)).toEqual({ status: "processing", error_code: null, ingest_attempts: 0, fresh: true });
@@ -287,8 +291,14 @@ describe("reindex of documents of another embedding model", () => {
     expect(await stateOf(elsewhere)).toMatchObject({ status: "ready" });
 
     await clearJobs();
-    expect(await requeueOutdatedEmbeddings()).toEqual({ documents: 1, queued: 1 });
+    expect(await requeueOutdatedEmbeddings()).toEqual({ documents: 1, queued: 1, skipped: 1 });
     expect(await queued()).toEqual([elsewhere]);
+    // Each run that queued something leaves its counts; one with nothing left to take leaves nothing.
+    expect(await requeueOutdatedEmbeddings()).toEqual({ documents: 0, queued: 0, skipped: 1 });
+    expect((await reindexEvents()).slice(before)).toEqual([
+      { documents: 2, queued: 2, skipped: 1 },
+      { documents: 1, queued: 1, skipped: 1 },
+    ]);
   });
 
   it("queues a document once when two reindexes run at the same time", async () => {
@@ -326,7 +336,7 @@ describe("reindex of documents of another embedding model", () => {
     expect(await getDocument(admin, id)).toMatchObject({ status: "ready", chunks: original.length, embeddingModel: "qwen/qwen3-embedding-8b", embeddingDimensions: 1536 });
     expect(await chunksOf()).toEqual(original);
     expect((await search(botId, "warranty appliance")).length).toBeGreaterThan(0);
-    expect(await countOutdatedEmbeddings()).toEqual({ documents: 0, chunks: 0, estimatedTokens: 0 });
+    expect(await countOutdatedEmbeddings()).toEqual({ documents: 0, chunks: 0, estimatedTokens: 0, skipped: 0 });
   });
 
   it("leaves a document it could not queue processing, for the sweep to take", async () => {
@@ -337,7 +347,7 @@ describe("reindex of documents of another embedding model", () => {
 
     await stopWorker({ timeoutMs: 5_000 });
     try {
-      expect(await requeueOutdatedEmbeddings()).toEqual({ documents: 1, queued: 0 });
+      expect(await requeueOutdatedEmbeddings()).toEqual({ documents: 1, queued: 0, skipped: 0 });
     } finally {
       await startQueue();
     }

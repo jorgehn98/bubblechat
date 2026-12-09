@@ -26,13 +26,13 @@ export const run = defineCommand({
   },
   async execute({ botId, confirm }) {
     if (!confirm) {
-      const { documents, chunks, estimatedTokens } = await countOutdatedEmbeddings({ botId });
-      print(`reindex-knowledge: documents=${documents} chunks=${chunks} estimated_tokens=${estimatedTokens}`);
+      const { documents, chunks, estimatedTokens, skipped } = await countOutdatedEmbeddings({ botId });
+      print(`reindex-knowledge: documents=${documents} chunks=${chunks} estimated_tokens=${estimatedTokens} skipped=${skipped}`);
       print("reindex-knowledge: nothing was queued; run it again with --confirm to queue these documents");
       return true;
     }
-    const { documents, queued } = await requeueOutdatedEmbeddings({ botId });
-    print(`reindex-knowledge: documents=${documents} queued=${queued}`);
+    const { documents, queued, skipped } = await requeueOutdatedEmbeddings({ botId });
+    print(`reindex-knowledge: documents=${documents} queued=${queued} skipped=${skipped}`);
     if (queued === documents) return true;
     console.error(`reindex-knowledge: ${documents - queued} not queued; they stay processing and the server's hourly sweep queues them again`);
     return false;

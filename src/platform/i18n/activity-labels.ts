@@ -38,6 +38,7 @@ export const eventLabels: Readonly<Record<string, Label>> = {
   "infra.unknown_measurement": { es: "Medida de uso de Railway desconocida", en: "Unknown Railway usage measurement" },
   "knowledge.extraction_failed": { es: "No se pudo extraer el texto de un documento", en: "Document text could not be extracted" },
   "knowledge.ingest_failed": { es: "Fallo al procesar un documento", en: "Document processing failed" },
+  "knowledge.reindex_queued": { es: "Reindexado del conocimiento encolado", en: "Knowledge reindex queued" },
   "knowledge.search_degraded": { es: "Búsqueda de conocimiento degradada", en: "Knowledge search degraded" },
   "leads.delivery_failed": { es: "Entrega de un contacto al webhook fallida", en: "Contact delivery to the webhook failed" },
   "leads.delivery_slow": { es: "Entrega de un contacto lenta", en: "Slow contact delivery" },

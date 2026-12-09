@@ -1,7 +1,8 @@
-import { sql } from "drizzle-orm";
+import { count, sql } from "drizzle-orm";
 
 import { getDb, type Db } from "@/platform/db";
 import { isUuid, NotFoundError } from "@/platform/domain";
+import { record } from "@/platform/events";
 
 import { knoDocuments } from "../schema";
 import { sendIngest } from "./ingest";
@@ -10,10 +11,12 @@ import { lockBot } from "./store";
 
 // The reindex (KNO-D6, KNO-D12). No Scope: it is the operator's, run from the command line.
 
+/** A new version of the document is waiting, processing or failed (any row that replaces it): the reindex skips it. */
+const hasNewVersion = sql`exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id)`;
+
 /**
- * The documents whose stored vectors are not of the current embedding model, and that a reindex may take:
- * not one already processing, nor one with a new version waiting (any row that replaces it). Written out
- * for the reason `replacingSql` is.
+ * The documents whose stored vectors are not of the current embedding model, but not those already
+ * processing. Written out for the reason `replacingSql` is.
  */
 function outdated(botId: string | undefined) {
   // A malformed id would otherwise read as "nothing to do".
@@ -24,29 +27,30 @@ function outdated(botId: string | undefined) {
       (kno_documents.status = 'ready' and (kno_documents.embedding_model <> ${EMBEDDING_MODEL} or kno_documents.embedding_dimensions <> ${EMBEDDING_DIMENSIONS}))
       or exists (select 1 from kno_chunks c where c.bot_id = kno_documents.bot_id and c.document_id = kno_documents.id and c.embedding_model <> ${EMBEDDING_MODEL})
     )
-    and not exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id)
     ${botId === undefined ? sql`` : sql`and kno_documents.bot_id = ${botId}`}`;
 }
 
 /**
- * What `requeueOutdatedEmbeddings` would take, without writing. The token estimate is a rough floor: four
+ * What `requeueOutdatedEmbeddings` would take, and how many outdated documents it would skip, without writing. The token estimate is a rough floor: four
  * characters per token over each document's stored text plus, per chunk, the name and the three line
  * breaks its embedding input starts with (the heading path and the overlap between chunks are left out).
  */
 export async function countOutdatedEmbeddings(
   { botId }: { botId?: string } = {},
   db: Db = getDb(),
-): Promise<{ documents: number; chunks: number; estimatedTokens: number }> {
-  const [row] = await db.execute<{ documents: number; chunks: number; tokens: number }>(sql`
-    select count(*)::int as documents,
-      coalesce(sum(stored.chunks), 0)::int as chunks,
-      coalesce(ceil(sum(kno_documents.characters + stored.chunks * (char_length(kno_documents.name) + 3)) / 4), 0)::float8 as tokens
+): Promise<{ documents: number; chunks: number; estimatedTokens: number; skipped: number }> {
+  const taken = sql`filter (where not ${hasNewVersion})`;
+  const [row] = await db.execute<{ documents: number; chunks: number; tokens: number; skipped: number }>(sql`
+    select count(*) ${taken}::int as documents,
+      coalesce(sum(stored.chunks) ${taken}, 0)::int as chunks,
+      coalesce(ceil(sum(kno_documents.characters + stored.chunks * (char_length(kno_documents.name) + 3)) ${taken} / 4), 0)::float8 as tokens,
+      count(*) filter (where ${hasNewVersion})::int as skipped
     from kno_documents
     cross join lateral (
       select count(*) as chunks from kno_chunks c where c.bot_id = kno_documents.bot_id and c.document_id = kno_documents.id
     ) stored
     where ${outdated(botId)}`);
-  return { documents: row?.documents ?? 0, chunks: row?.chunks ?? 0, estimatedTokens: row?.tokens ?? 0 };
+  return { documents: row?.documents ?? 0, chunks: row?.chunks ?? 0, estimatedTokens: row?.tokens ?? 0, skipped: row?.skipped ?? 0 };
 }
 
 /**
@@ -58,22 +62,30 @@ export async function countOutdatedEmbeddings(
 export async function requeueOutdatedEmbeddings(
   { botId }: { botId?: string } = {},
   db: Db = getDb(),
-): Promise<{ documents: number; queued: number }> {
-  const bots = await db.selectDistinct({ botId: knoDocuments.botId }).from(knoDocuments).where(outdated(botId));
+): Promise<{ documents: number; queued: number; skipped: number }> {
+  const takeable = (id: string | undefined) => sql`${outdated(id)} and not ${hasNewVersion}`;
+  const [left] = await db.select({ skipped: count() }).from(knoDocuments).where(sql`${outdated(botId)} and ${hasNewVersion}`);
+  const skipped = left?.skipped ?? 0;
+  const bots = await db.selectDistinct({ botId: knoDocuments.botId }).from(knoDocuments).where(takeable(botId));
   let documents = 0;
   let queued = 0;
-  for (const bot of bots) {
-    const marked = await db.transaction(async (tx) => {
-      await lockBot(tx, bot.botId);
-      return tx
-        .update(knoDocuments)
-        // chunk_count counts what answers: nothing, while processing.
-        .set({ status: "processing", errorCode: null, ingestAttempts: 0, chunkCount: 0, updatedAt: sql`now()` })
-        .where(outdated(bot.botId))
-        .returning({ id: knoDocuments.id });
-    });
-    documents += marked.length;
-    for (const { id } of marked) if (await sendIngest(id)) queued += 1;
+  try {
+    for (const bot of bots) {
+      const marked = await db.transaction(async (tx) => {
+        await lockBot(tx, bot.botId);
+        return tx
+          .update(knoDocuments)
+          // chunk_count counts what answers: nothing, while processing.
+          .set({ status: "processing", errorCode: null, ingestAttempts: 0, chunkCount: 0, updatedAt: sql`now()` })
+          .where(takeable(bot.botId))
+          .returning({ id: knoDocuments.id });
+      });
+      documents += marked.length;
+      for (const { id } of marked) if (await sendIngest(id)) queued += 1;
+    }
+  } finally {
+    // The trace of an operator's command, also of one that stopped half-way. Counts only.
+    if (documents > 0) await record({ level: "info", code: "knowledge.reindex_queued", data: { documents, queued, skipped } }, db);
   }
-  return { documents, queued };
+  return { documents, queued, skipped };
 }

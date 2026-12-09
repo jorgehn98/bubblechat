@@ -71,6 +71,12 @@ async function document({ clientId, botId }: { clientId: string; botId: string }
   return id;
 }
 
+/** A new version of the document, uploaded and not ready: the reindex leaves the original alone. */
+const newVersionOf = (id: string) =>
+  db().execute(sql`
+    insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, replaces_id)
+    select bot_id, client_id, name, name_key, type, characters, text, id from kno_documents where id = ${id}`);
+
 const statuses = async () =>
   Object.fromEntries((await db().execute<{ id: string; status: string }>(sql`select id, status from kno_documents`)).map((row) => [row.id, row.status]));
 
@@ -84,17 +90,18 @@ describe("reindex-knowledge", () => {
     const other = await seedBot();
     const ids = [await document(bot, "name-1"), await document(bot, "name-2"), await document(other, "name-3")];
     await document(bot, "name-4", "qwen/qwen3-embedding-8b");
+    await newVersionOf(await document(bot, "name-5"));
     const before = await statuses();
 
     expect(await run([])).toBe(0);
     // Per document (4000 + 6 of the name + 3) characters, four per token.
     expect(out).toBe(
-      "reindex-knowledge: documents=3 chunks=3 estimated_tokens=3007\n" +
+      "reindex-knowledge: documents=3 chunks=3 estimated_tokens=3007 skipped=1\n" +
         "reindex-knowledge: nothing was queued; run it again with --confirm to queue these documents\n",
     );
     out = "";
     expect(await run(["--bot", bot.botId.toUpperCase()])).toBe(0);
-    expect(out).toContain("documents=2 chunks=2 estimated_tokens=2005\n");
+    expect(out).toContain("documents=2 chunks=2 estimated_tokens=2005 skipped=1\n");
 
     expect(await statuses()).toEqual(before);
     expect(before[ids[0] as string]).toBe("ready");
@@ -111,7 +118,7 @@ describe("reindex-knowledge", () => {
 
     expect(await run(["--bot", bot.botId, "--confirm"])).toBe(0);
 
-    expect(out).toBe("reindex-knowledge: documents=2 queued=2\n");
+    expect(out).toBe("reindex-knowledge: documents=2 queued=2 skipped=0\n");
     expect(err).toBe("");
     expect(await queued()).toEqual(ids.toSorted());
     expect(await statuses()).toEqual({ [ids[0] as string]: "processing", [ids[1] as string]: "processing", [elsewhere]: "ready" });
@@ -142,7 +149,7 @@ describe("reindex-knowledge", () => {
 
     expect(await run(["--confirm"])).toBe(1);
 
-    expect(out).toBe("reindex-knowledge: documents=1 queued=0\n");
+    expect(out).toBe("reindex-knowledge: documents=1 queued=0 skipped=0\n");
     expect(err).toContain("1 not queued");
     expect(err).toContain("sweep");
     expect(out + err).not.toContain("secret");
@@ -171,7 +178,7 @@ describe("two reindex-knowledge processes at once", () => {
     // execFile rejects on any exit code but 0, and on the timeout.
     const reports = await Promise.all([command(), command()]);
 
-    const totals = reports.map(({ stdout }) => /^reindex-knowledge: documents=(\d+) queued=\1\n$/.exec(stdout)?.[1]);
+    const totals = reports.map(({ stdout }) => /^reindex-knowledge: documents=(\d+) queued=\1 skipped=0\n$/.exec(stdout)?.[1]);
     expect(totals.reduce((sum, total) => sum + Number(total), 0)).toBe(ids.length);
     expect(await queued()).toEqual(ids.toSorted());
   });
