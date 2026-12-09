@@ -1,10 +1,22 @@
 # Núcleo `conversations`: registro de decisiones
 
-Nivel 4, prefijo `cnv_`. Solo importa `@/platform/*`. Canales: `openSession` y `admitSession` (API del widget), `authenticate` (API del widget y `agent`), `appendVisitorMessage`, `appendAssistantMessage` y `admitTurn` (`agent`), `history` (`agent` y API del widget), y los errores `InvalidMessageError` y `ConversationsStoreError` y la constante `MAX_VISITOR_TEXT_LENGTH`. Las lecturas del panel (`listConversations`, `transcript`), `deleteConversation`, `setRetention`, la purga y el registro de llamadas a herramientas llegan más adelante.
+Nivel 4, prefijo `cnv_`. Solo importa `@/platform/*`. Canales y quién los usa:
 
-## CNV-D1. Ids de cliente, bot y apariencia sin claves foráneas
+- `openSession`, `admitSession`: API del widget.
+- `authenticate`: API del widget y `agent`.
+- `appendVisitorMessage`, `appendAssistantMessage`, `admitTurn`: `agent`.
+- `history`: `agent` y API del widget.
+- `listConversations`, `transcript`: admin, cliente y MCP del admin (A, C, M).
+- `deleteConversation`: admin y cliente (A, C).
+- `InvalidMessageError`, `ConversationsStoreError` y `MAX_VISITOR_TEXT_LENGTH`.
 
-`cnv_conversations` guarda `client_id`, `bot_id` y `appearance_id` como texto validado con `idSchema`, sin FK, igual que `cnv_bot_settings`. Los núcleos `clients`, `bots` y `appearances` aún no existen. Están por debajo de `conversations`, así que una FK hacia ellos no rompería los niveles: queda pendiente valorarla en T04b y T05b, cuando existan. La única FK es interna: `cnv_messages.conversation_id` apunta a `cnv_conversations` con `on delete cascade`, de modo que borrar una conversación borra sus mensajes.
+La purga, `setRetention`, el registro de llamadas a herramientas y las lecturas de analítica llegan más adelante.
+
+## CNV-D1. El cliente tiene clave foránea; bot y apariencia, no
+
+`cnv_conversations.client_id` y `cnv_bot_settings.client_id` son `uuid` con una FK a `cli_clients(id)` `ON DELETE RESTRICT`: no se puede borrar un cliente que tenga conversaciones ni ajustes, y no se puede abrir una sesión de un cliente que no existe. Como `access`, la FK está escrita a mano en la migración y `schema.ts` solo lo comenta, porque este núcleo no puede importar el esquema de `clients`. `openSession`, `admitSession` y `admitTurn` validan `clientId` como uuid.
+
+`bot_id` y `appearance_id` siguen siendo texto validado con `idSchema`, sin FK, porque `bots` y `appearances` aún no existen. Están por debajo de `conversations`, así que una FK hacia ellos no rompería los niveles: queda pendiente valorarla en T04b y T05b, cuando existan. La otra FK es interna: `cnv_messages.conversation_id` apunta a `cnv_conversations` con `on delete cascade`, de modo que borrar una conversación borra sus mensajes.
 
 ## CNV-D2. Token opaco, solo el hash, 24 horas y atado a apariencia y bot
 
@@ -60,9 +72,30 @@ Los errores de la base de datos sí los llevarían: el mensaje de `DrizzleQueryE
 
 `cnv_bot_settings` guarda `retention_months` por bot (de 1 a 120, 12 por defecto). Un bot sin fila usa `DEFAULT_RETENTION_MONTHS = 12`. Todavía no hay quien escriba ni quien purgue: `setRetention` y la purga llegan en la etapa 3.
 
+## CNV-D8. Lecturas del panel con ámbito y la misma respuesta para lo que no se ve
+
+`listConversations(scope, input)` y `transcript(scope, id)` siguen el patrón de `access.listUsers`:
+
+- **Ámbito.** El usuario de cliente siempre obtiene las conversaciones de su cliente, pase lo que pase en `clientId`. El admin ve las de todos los clientes, o las de uno si lo nombra. El cursor va ligado al id del cliente (o a "todos" para el admin), así que el cursor de un ámbito no sirve en otro.
+- **Qué se lista.** Solo conversaciones con al menos un mensaje (`last_message_at` no nulo): una sesión abierta que nunca escribió no aparece. Orden por `last_message_at` descendente y `id` descendente; el total usa el mismo filtro sin el cursor. Como la clave del cursor puede cambiar mientras se pagina (llega un mensaje nuevo), una conversación activa puede saltarse o repetirse entre páginas; es el mismo compromiso de cualquier paginación por clave mutable.
+- **Filtros.** `botId`, `appearanceId`, `clientId` (solo el admin), `from` y `to`. Las fechas filtran por el último mensaje y admiten ISO 8601: una fecha (`2026-12-09`, día UTC) o una fecha y hora con desfase (`2026-12-09T10:30:00Z`; sin desfase se rechaza, porque la zona sería ambigua). `from` es inclusivo. `to` con fecha abarca todo ese día UTC, que es lo que manda un `<input type="date">`; con fecha y hora es un final exclusivo. Solo se admiten años de 1970 a 2999. Una fecha mal formada lanza `InvalidInputError` con `invalid`; un id mal formado en un filtro (`clientId`, `botId`, `appearanceId`) devuelve una página vacía, como `listUsers` con un `clientId` que no existe.
+- **Resumen.** Cada elemento lleva `id`, `clientId`, `botId`, `appearanceId`, `language`, `startedAt`, `lastMessageAt`, `messageCount`, `question` (el primer mensaje del visitante) y `answer` (el primer mensaje del asistente posterior a la pregunta, o `null`). Ambos extractos se cortan a 200 unidades UTF-16 sin partir un par sustituto; la base de datos ya los acorta con `left(text, 200)`, así que una respuesta de 50 000 caracteres nunca se carga. Recuento y extractos son subconsultas por fila apoyadas en `cnv_messages_conversation_idx`, no una carga de mensajes. Se escriben con el nombre completo de la tabla porque Drizzle, en un `select` de una sola tabla, imprime las columnas de un fragmento `sql` sin tabla y se enlazarían con la de la subconsulta.
+- **Transcripción.** `transcript` devuelve `{ conversation, messages, truncated }` con los mensajes en orden cronológico, como mucho los 1000 más recientes; `truncated` indica si hay más antiguos. Es `null` para un id mal formado (se comprueba con `isUuid` antes de tocar la base de datos), desconocido, de otro cliente o de una conversación sin mensajes: la misma respuesta en todos los casos. El admin ve todas.
+- **Guardián 5.** `conversations.listConversations` está registrada en `scopedReads` y `conversations.transcript` en `scopedLookups`, con marcadores en el texto de pregunta y respuesta para detectar fugas sin ids.
+
+Se añade el índice `(last_message_at, id)` para el listado del admin sin filtrar por cliente.
+
+## CNV-D9. Borrar una conversación
+
+`deleteConversation(scope, id)` borra la conversación y sus mensajes (cascada) y registra en la misma transacción `conversation.delete` en la auditoría (`actorOf(scope)`, sujeto `conversation` con el cliente, solo ids). Puede borrarla el admin y el usuario del cliente dueño; un id mal formado, desconocido o de otro cliente lanza `NotFoundError`, la misma respuesta en los tres casos, y no borra nada. Al desaparecer la fila también desaparece el hash del token: la sesión deja de valer, que es la única revocación que hay antes de caducar.
+
+Un turno que sigue haciendo streaming cuando se borra su conversación falla al guardar la respuesta con `ConversationsStoreError` (`code: "23503"`, violación de la FK). T05b debe tratarlo como esperado y no como un error del servidor. `mdl_calls.conversation_id` conserva el id huérfano hasta el trabajo de privacidad de la etapa 3: `models` todavía no tiene un canal para borrarlo.
+
+`ConversationsStoreError` envuelve también los errores de base de datos de estas tres funciones, sin texto ni causa. `NotFoundError` e `InvalidInputError` pasan tal cual, y un cursor inválido sigue siendo `InvalidCursorError`.
+
 ## Limitaciones conocidas
 
 - Los límites se reinician al reiniciar el proceso y no se comparten entre réplicas.
 - La ruta debe obtener la IP del cliente de una cabecera de un proxy de confianza (T05b). Si pasa la IP del proxy o una cabecera que controla el visitante, los límites por IP no sirven.
 - Las rutas del turno y del historial deben comprobar apariencia y bot de la sesión como dice CNV-D2 (T05b); el núcleo no puede hacerlo por ellas.
-- La sesión no se puede revocar antes de caducar; llegará con `deleteConversation`.
+- Hasta que haya un cierre de sesión del visitante, la sesión solo se revoca borrando la conversación (CNV-D9).

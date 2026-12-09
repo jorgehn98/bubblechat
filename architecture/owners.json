@@ -82,10 +82,13 @@
         "appendVisitorMessage",
         "authenticate",
         "ConversationsStoreError",
+        "deleteConversation",
         "history",
         "InvalidMessageError",
+        "listConversations",
         "MAX_VISITOR_TEXT_LENGTH",
-        "openSession"
+        "openSession",
+        "transcript"
       ]
     },
     "app": {

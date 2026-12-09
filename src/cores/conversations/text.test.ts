@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assistantText, InvalidMessageError, visitorText } from "./internal/text";
+import { assistantText, excerpt, InvalidMessageError, visitorText } from "./internal/text";
 
 describe("visitorText", () => {
   it("trims the text", () => {
@@ -69,5 +69,22 @@ describe("assistantText", () => {
     // The emoji spans code units 49999 and 50000: it is dropped whole.
     const result = assistantText(`${"x".repeat(49_999)}😀tail`, true);
     expect(result).toEqual({ text: "x".repeat(49_999), complete: false });
+  });
+});
+describe("excerpt", () => {
+  it("keeps a short text and passes null through", () => {
+    expect(excerpt("Hola")).toBe("Hola");
+    expect(excerpt(null)).toBeNull();
+    expect(excerpt("x".repeat(200))).toBe("x".repeat(200));
+  });
+
+  it("cuts to 200 UTF-16 code units", () => {
+    expect(excerpt("x".repeat(201))).toBe("x".repeat(200));
+  });
+
+  it("never splits a surrogate pair", () => {
+    // The emoji spans code units 199 and 200: it is dropped whole.
+    expect(excerpt(`${"x".repeat(199)}😀tail`)).toBe("x".repeat(199));
+    expect(excerpt(`${"x".repeat(198)}😀tail`)).toBe(`${"x".repeat(198)}😀`);
   });
 });

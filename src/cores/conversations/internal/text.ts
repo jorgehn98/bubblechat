@@ -26,6 +26,18 @@ export function visitorText(text: unknown): string {
   return trimmed;
 }
 
+/** Longest excerpt of a message in a conversation summary, in UTF-16 code units. */
+export const EXCERPT_LENGTH = 200;
+
+/** The start of a message for a list: at most EXCERPT_LENGTH code units, never ending inside a surrogate pair. */
+export function excerpt(text: string | null): string | null {
+  if (text === null || text.length <= EXCERPT_LENGTH) return text;
+  let end = EXCERPT_LENGTH;
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return text.slice(0, end);
+}
+
 /**
  * The assistant's answer as stored, or null when there is nothing to store.
  * It was already shown to the visitor, so it is repaired, never rejected: NUL

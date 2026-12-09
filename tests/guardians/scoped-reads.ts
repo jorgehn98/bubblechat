@@ -4,6 +4,7 @@ import type { Sql } from "postgres";
 
 import { listUsers } from "@/cores/access";
 import { getClient } from "@/cores/clients";
+import { listConversations, transcript } from "@/cores/conversations";
 
 import type { Violation } from "./project";
 
@@ -52,6 +53,24 @@ async function seedClient(db: Sql, id: string, name: string): Promise<void> {
   await db`insert into cli_clients (id, name) values (${id}, ${name})`;
 }
 
+/**
+ * A conversation of the client with one question and one answer, each holding a
+ * unique marker. `minutesAgo` orders the client's conversations.
+ */
+async function seedConversation(db: Sql, clientId: string, minutesAgo: number): Promise<{ id: string; markers: string[] }> {
+  const markers = [`marker-${randomUUID()}`, `marker-${randomUUID()}`];
+  const [conversation] = await db<{ id: string }[]>`
+    insert into cnv_conversations (client_id, bot_id, appearance_id, token_hash, language, expires_at, last_message_at)
+    values (${clientId}, ${`bot_${randomUUID()}`}, 'app_guardian', encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 'es',
+      now() + interval '1 day', now() - make_interval(mins => ${minutesAgo}))
+    returning id`;
+  const id = (conversation as { id: string }).id;
+  await db`
+    insert into cnv_messages (conversation_id, role, text)
+    values (${id}, 'user', ${markers[0] as string}), (${id}, 'assistant', ${markers[1] as string})`;
+  return { id, markers };
+}
+
 const clientScope = (scope: ClientScope) => ({ kind: "client" as const, userId: randomUUID(), clientId: scope.clientId });
 
 export const scopedReads: ScopedRead[] = [
@@ -74,6 +93,21 @@ export const scopedReads: ScopedRead[] = [
     },
     async read(_db, scope, { cursor, limit }) {
       const page = await listUsers(clientScope(scope), { cursor, limit });
+      return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
+    },
+  },
+  {
+    name: "conversations.listConversations",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string): Promise<SeededClient> => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const seeded = [await seedConversation(db, clientId, 1), await seedConversation(db, clientId, 2)];
+        return { ids: seeded.map(({ id }) => id), total: seeded.length, markers: seeded.flatMap(({ markers }) => markers) };
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    async read(_db, scope, { cursor, limit }) {
+      const page = await listConversations(clientScope(scope), { cursor, limit });
       return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
     },
   },
@@ -157,6 +191,15 @@ export const scopedLookups: ScopedLookup[] = [
       return { a: clientA, b: clientB };
     },
     lookup: (_db, scope, id) => getClient(clientScope(scope), id),
+  },
+  {
+    name: "conversations.transcript",
+    async seed(db, clientA, clientB) {
+      await seedClient(db, clientA, `guardian-${clientA}`);
+      await seedClient(db, clientB, `guardian-${clientB}`);
+      return { a: (await seedConversation(db, clientA, 1)).id, b: (await seedConversation(db, clientB, 1)).id };
+    },
+    lookup: (_db, scope, id) => transcript(clientScope(scope), id),
   },
 ];
 
