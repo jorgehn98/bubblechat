@@ -22,7 +22,8 @@
         "ModelCallError",
         "resolveCall",
         "settleCallJob",
-        "streamChat"
+        "streamChat",
+        "usageByConversation"
       ]
     },
     "clients": {

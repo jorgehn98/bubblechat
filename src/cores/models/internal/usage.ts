@@ -1,0 +1,73 @@
+import { inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+
+import { getDb } from "@/platform/db";
+import { assertAdmin, parseInput, type Scope } from "@/platform/domain";
+import { idSchema } from "@/platform/events/codes";
+
+import { mdlCalls } from "../schema";
+
+/** What the admin sees of one conversation's model usage, over every purpose. */
+export interface ConversationUsage {
+  /** Model requests recorded for the conversation, whatever their cost state. */
+  calls: number;
+  /**
+   * The sum of the known costs, in USD credits, as exact decimal text (OpenRouter's
+   * estimate, MDL-D4); null when no request has a known cost.
+   */
+  costUsd: string | null;
+  /** False when some request is still pending or unavailable: `costUsd` is then a lower bound. */
+  costComplete: boolean;
+  inputTokens: number;
+  outputTokens: number;
+  /** The distinct models that answered (the one requested when none is recorded), sorted. */
+  models: string[];
+}
+
+export const MAX_USAGE_IDS = 100;
+
+// A malformed id cannot match a conversation: it is dropped, not an error.
+const idsSchema = z.array(z.unknown(), "invalid").max(MAX_USAGE_IDS, "too_long");
+
+const usageRow = z.object({
+  conversationId: z.string(),
+  calls: z.number(),
+  costUsd: z.string().nullable(),
+  costComplete: z.boolean(),
+  inputTokens: z.coerce.number(),
+  outputTokens: z.coerce.number(),
+  models: z.array(z.string()),
+});
+
+/**
+ * The model usage and cost of up to 100 conversations, for the admin only: a
+ * client scope is ForbiddenError and the cost is never read for it (MDL-D8).
+ * Conversations without recorded calls are absent from the map.
+ */
+export async function usageByConversation(scope: Scope, conversationIds: readonly string[]): Promise<Map<string, ConversationUsage>> {
+  assertAdmin(scope);
+  const ids = parseInput(idsSchema, conversationIds).filter((id) => idSchema.safeParse(id).success) as string[];
+  const usage = new Map<string, ConversationUsage>();
+  if (ids.length === 0) return usage;
+
+  // The sums run in Postgres as numeric and come back as text: no float arithmetic on money.
+  const rows = await getDb()
+    .select({
+      conversationId: mdlCalls.conversationId,
+      calls: sql<number>`count(*)::int`,
+      costUsd: sql<string | null>`(sum(${mdlCalls.costUsd}) filter (where ${mdlCalls.costState} = 'known'))::text`,
+      costComplete: sql<boolean>`bool_and(${mdlCalls.costState} = 'known')`,
+      inputTokens: sql<string>`coalesce(sum(${mdlCalls.inputTokens}), 0)::text`,
+      outputTokens: sql<string>`coalesce(sum(${mdlCalls.outputTokens}), 0)::text`,
+      models: sql<string[]>`array_agg(distinct coalesce(${mdlCalls.modelUsed}, ${mdlCalls.modelRequested}))`,
+    })
+    .from(mdlCalls)
+    .where(inArray(mdlCalls.conversationId, ids))
+    .groupBy(mdlCalls.conversationId);
+
+  for (const row of rows) {
+    const { conversationId, models, ...rest } = usageRow.parse(row);
+    usage.set(conversationId, { ...rest, models: models.toSorted() });
+  }
+  return usage;
+}

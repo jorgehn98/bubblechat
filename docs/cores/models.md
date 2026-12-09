@@ -1,6 +1,6 @@
 # Núcleo `models`: registro de decisiones
 
-Nivel 1, prefijo `mdl_`. Es el único que importa `ai` y `@openrouter/ai-sdk-provider` (guardián 6). Canales: `streamChat` (`agent`), `checkBudget` (`publication`, `agent`), `resolveCall` y `settleCallJob` (el trabajo, registrado desde `src/instrumentation.ts`), y los errores `MissingApiKeyError` y `ModelCallError`.
+Nivel 1, prefijo `mdl_`. Es el único que importa `ai` y `@openrouter/ai-sdk-provider` (guardián 6). Canales: `streamChat` (`agent`), `checkBudget` (`publication`, `agent`), `resolveCall` y `settleCallJob` (el trabajo, registrado desde `src/instrumentation.ts`), `usageByConversation` (`panel`, solo admin) y los errores `MissingApiKeyError` y `ModelCallError`.
 
 ## MDL-D1. Ids de cliente, bot y conversación sin claves foráneas
 
@@ -33,6 +33,10 @@ Eventos, trabajos y logs llevan ids, números y códigos (estado HTTP o código 
 ## MDL-D7. Topes de entrada como defensa en profundidad
 
 `streamChat` rechaza instrucciones de más de 100 000 caracteres, más de 500 mensajes, mensajes de más de 100 000 caracteres y `maxOutputTokens` por encima de 200 000. Son techos generosos; los límites reales del turno los pone `agent` (T05). `streamChat` solo acepta el pool (`Db`), nunca una transacción: una abierta durante el streaming retendría la fila previa de MDL-D2.
+
+## MDL-D8. Coste por conversación: solo admin, estimación en créditos USD
+
+`usageByConversation(scope, ids)` devuelve, para hasta 100 conversaciones, las llamadas, los tokens, los modelos y el coste. Solo el admin puede leerlo: un ámbito de cliente es `ForbiddenError` y el coste no se carga nunca para un usuario de cliente. Suma todas las finalidades (`chat`, `analytics`, `embedding`) y solo los costes conocidos (`cost_state = 'known'`), con aritmética `numeric` en SQL y devuelta como texto. Es una estimación en créditos USD (MDL-D4), sin convertir de moneda: la conversión llega con `billing` en la E4. `costComplete` es falso si alguna fila está `pending` o `unavailable`, y entonces `costUsd` es una cota inferior (el panel lo rotula `≥`); `costUsd` es nulo si ninguna fila tiene coste conocido. Los ids que no encajan con el patrón de ids se descartan sin error, porque no pueden coincidir, y las conversaciones sin filas no aparecen en el resultado.
 
 ## Limitaciones conocidas
 

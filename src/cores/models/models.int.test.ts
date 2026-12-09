@@ -10,7 +10,9 @@ import { runMigrations } from "@/platform/db/migrate";
 import { listEvents } from "@/platform/events";
 import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
-import { MissingApiKeyError, ModelCallError, settleCallJob } from "./index";
+import { InvalidInputError } from "@/platform/domain";
+
+import { MissingApiKeyError, ModelCallError, settleCallJob, usageByConversation } from "./index";
 import { startChat } from "./internal/chat";
 import type { ChatInput } from "./internal/input";
 import { resolveCallWith } from "./internal/resolve";
@@ -566,5 +568,96 @@ describe("resolveCall", () => {
     const lookups = generationLookups;
     await expect(resolveCallWith({ ...payload, generationId: "../keys" }, { db, transport })).rejects.toThrow("generationId");
     expect(generationLookups).toBe(lookups);
+  });
+});
+// ---------------------------------------------------------------- usageByConversation
+
+describe("usageByConversation", () => {
+  const admin = { kind: "admin", userId: "11111111-1111-4111-8111-111111111111" } as const;
+  const client = { kind: "client", userId: "22222222-2222-4222-8222-222222222222", clientId: "33333333-3333-4333-8333-333333333333" } as const;
+  let seeded = 0;
+
+  async function seed(conversationId: string | null, rows: Partial<typeof mdlCalls.$inferInsert>[]): Promise<void> {
+    seeded += 1;
+    await db.insert(mdlCalls).values(
+      rows.map((row, step) => ({
+        turnId: crypto.randomUUID(),
+        step,
+        clientId: `cli_usage_${seeded}`,
+        botId: `bot_usage_${seeded}`,
+        conversationId,
+        purpose: "chat" as const,
+        keyMode: "instance" as const,
+        modelRequested: "openai/gpt-x",
+        outcome: "completed" as const,
+        costState: "known" as const,
+        ...row,
+      })),
+    );
+  }
+
+  it("sums cost as exact text, and tokens, over every purpose", async () => {
+    await seed("cnv_usage_sum", [
+      { costUsd: "0.000000000001", inputTokens: 10, outputTokens: 5, modelUsed: "openai/gpt-x" },
+      { costUsd: "0.1", inputTokens: 20, outputTokens: null, modelUsed: "openai/gpt-x", purpose: "analytics" },
+    ]);
+    const usage = (await usageByConversation(admin, ["cnv_usage_sum"])).get("cnv_usage_sum");
+    expect(usage).toEqual({
+      calls: 2,
+      costUsd: "0.100000000001",
+      costComplete: true,
+      inputTokens: 30,
+      outputTokens: 5,
+      models: ["openai/gpt-x"],
+    });
+  });
+
+  it("ignores a pending cost, marks the total incomplete and lists each model once, sorted", async () => {
+    await seed("cnv_usage_partial", [
+      { costUsd: "0.25", modelUsed: "openai/gpt-x" },
+      { costUsd: "9", costState: "pending", modelUsed: "anthropic/claude-x" },
+      { costUsd: null, costState: "unavailable", modelUsed: null, modelRequested: "google/gemini-x" },
+      { costUsd: "0.5", modelUsed: "openai/gpt-x" },
+    ]);
+    const usage = (await usageByConversation(admin, ["cnv_usage_partial"])).get("cnv_usage_partial");
+    expect(usage).toMatchObject({ calls: 4, costUsd: "0.750000000000", costComplete: false });
+    expect(usage?.models).toEqual(["anthropic/claude-x", "google/gemini-x", "openai/gpt-x"]);
+  });
+
+  it("has no cost when no row is known, and zero tokens when none were reported", async () => {
+    await seed("cnv_usage_none", [{ costUsd: null, costState: "pending", inputTokens: null, outputTokens: null }]);
+    expect((await usageByConversation(admin, ["cnv_usage_none"])).get("cnv_usage_none")).toMatchObject({
+      calls: 1,
+      costUsd: null,
+      costComplete: false,
+      inputTokens: 0,
+      outputTokens: 0,
+    });
+  });
+
+  it("keeps conversations apart and leaves out unknown ones, malformed ids and erased conversations", async () => {
+    await seed("cnv_usage_a", [{ costUsd: "1" }]);
+    await seed("cnv_usage_b", [{ costUsd: "2" }]);
+    await seed(null, [{ costUsd: "5" }]);
+    const usage = await usageByConversation(admin, ["cnv_usage_a", "cnv_usage_b", "cnv_usage_missing", "has spaces", "", "x".repeat(200), "' or 1=1 --"]);
+    expect([...usage.keys()].toSorted()).toEqual(["cnv_usage_a", "cnv_usage_b"]);
+    expect(usage.get("cnv_usage_a")?.costUsd).toBe("1.000000000000");
+    expect(usage.get("cnv_usage_b")?.costUsd).toBe("2.000000000000");
+  });
+
+  it("answers an empty list with an empty map", async () => {
+    expect((await usageByConversation(admin, [])).size).toBe(0);
+    expect((await usageByConversation(admin, ["not an id"])).size).toBe(0);
+  });
+
+  it("refuses a client scope before reading anything", async () => {
+    await seed("cnv_usage_secret", [{ costUsd: "3" }]);
+    await expect(usageByConversation(client, ["cnv_usage_secret"])).rejects.toMatchObject({ code: "forbidden" });
+  });
+
+  it("accepts 100 ids and rejects more", async () => {
+    const ids = Array.from({ length: 101 }, (_, i) => `cnv_usage_many_${i}`);
+    expect((await usageByConversation(admin, ids.slice(0, 100))).size).toBe(0);
+    await expect(usageByConversation(admin, ids)).rejects.toBeInstanceOf(InvalidInputError);
   });
 });

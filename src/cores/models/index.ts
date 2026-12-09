@@ -4,3 +4,4 @@ export { streamChat, type CallOutcome, type CallResult, type ChatStream } from "
 export { MissingApiKeyError, ModelCallError } from "./internal/errors";
 export type { ChatInput } from "./internal/input";
 export { resolveCall } from "./internal/resolve";
+export { usageByConversation, type ConversationUsage } from "./internal/usage";
