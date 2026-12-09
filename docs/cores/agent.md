@@ -1,6 +1,6 @@
 # Núcleo `agent`: registro de decisiones
 
-Nivel 6, sin tablas. Importa `publication`, `conversations`, `appearances`, `bots`, `models`, `catalogue` y `leads`, todos por debajo. Canales: `bindSession` (API del widget: `/history` y `/turn`) y `runTurn` (`/turn`). Es el único sitio que ejecuta un turno. El bucle genérico de herramientas es AGT-D8; las herramientas integradas que ofrece (catálogo y contacto; conocimiento llega con su núcleo) son AGT-D9 a AGT-D14. Un bot sin ninguna activa tiene un turno de una sola llamada al modelo.
+Nivel 6, sin tablas. Importa `publication`, `conversations`, `appearances`, `bots`, `models`, `knowledge`, `catalogue` y `leads`, todos por debajo. Canales: `bindSession` (API del widget: `/history` y `/turn`) y `runTurn` (`/turn`). Es el único sitio que ejecuta un turno. El bucle genérico de herramientas es AGT-D8; las herramientas integradas que ofrece (conocimiento, catálogo y contacto) son AGT-D9 a AGT-D14. Un bot sin ninguna activa tiene un turno de una sola llamada al modelo.
 
 ## AGT-D1. `bindSession` ata el token al origen, a la apariencia, al bot y al cliente
 
@@ -77,10 +77,11 @@ Tests: `src/cores/agent/internal/tools.test.ts` (recorte) y `tests/integration/a
 
 Una herramienta está activa solo si el núcleo que la posee lo dice, con las lecturas en paralelo:
 
+- **Conocimiento** (`search_knowledge`): `knowledge.agentStatus(botId).inUse`: activado por el admin (por defecto sí) y con al menos un documento listo (AGT-D15).
 - **Catálogo** (`search_catalogue`, `get_catalogue_item`): `catalogue.agentStatus(botId)` activado y con `rowCount > 0`.
 - **Contacto** (`begin_contact`, `save_contact`): `leads.formFields(botId)` no es `null` (formulario activado).
 
-Una herramienta inactiva no llega al modelo ni deja nada en el prompt. Sin ninguna activa, el turno es exactamente el de antes: sin `tools`, sin `maxSteps` y sin párrafo añadido. **Hueco de conocimiento:** `search_knowledge` se enchufa en `activeTools` con `knowledge.agentStatus` (activado y con un documento listo) y `knowledge.search`, y su regla en `prompt.ts`; no existe aún.
+Una herramienta inactiva no llega al modelo ni deja nada en el prompt. Sin ninguna activa, el turno es exactamente el de antes: sin `tools`, sin `maxSteps` y sin párrafo añadido.
 
 ## AGT-D10. Descripciones en inglés, escritas aquí, y el texto del cliente como dato
 
@@ -123,10 +124,21 @@ Las descripciones y los esquemas de las herramientas son de `agent`, en inglés,
 
 - catálogo: comprobar con `search_catalogue` o `get_catalogue_item` antes de afirmar que una referencia existe, está disponible o cuánto cuesta, y no inventar referencias, precios ni datos que las herramientas no devolvieron;
 - contacto: llamar a `begin_contact` antes de pedir cualquier dato de contacto y no pedirlos de otro modo, pedir solo los campos que devuelve, no inventar ni adivinar datos del visitante, guardar solo lo que escribió, pedir el teléfono con prefijo internacional y no repetir el aviso;
-- con cualquier herramienta: si lo que devuelven no responde a la pregunta, decirlo. La regla propia de conocimiento se añade con su herramienta.
+- conocimiento: responder las preguntas sobre el negocio (políticas, condiciones, guías, cómo funciona) con los resultados de `search_knowledge`, buscando antes de responderlas, y no afirmar lo que los documentos no dicen;
+- con cualquier herramienta (una sola vez, `SEARCH_RULE`): si lo que devuelven no responde a la pregunta, decirlo en vez de adivinar.
 
 Tests: `src/cores/agent/internal/builtin/*.test.ts` (esquema de `save_contact`, el aviso contra el renderizador, saneado de etiquetas) y `tests/integration/agent-builtin.int.test.ts` (`runTurn` contra Postgres y el OpenRouter simulado: activación por el estado de cada núcleo, encadenado, aviso una vez por conversación, respaldo y puerta del mismo turno, límites, redacción del registro, fila con instrucciones inyectadas).
 
+## AGT-D15. `search_knowledge`
+
+- `search_knowledge({ query })` (1 a 300 caracteres) llama a `knowledge.search(botId, query, { conversationId })` con los ids del cierre del turno (AGT-D9): el modelo no nombra bot ni conversación, y `conversationId` atribuye al turno el coste del embedding de la consulta. La descripción, en inglés, dice que es para los documentos del negocio (políticas, guías, condiciones, preguntas frecuentes, manuales) y remite a `search_catalogue` y `get_catalogue_item` para referencias, precios y disponibilidad.
+- La salida son los pasajes (como mucho 6, los que da el núcleo) como `{ document, section?, page?, content }`: `section` es la ruta de títulos unida con « › » y se omite si está vacía, `page` solo si no es nula, y no sale ningún id ni puntuación. Sin pasajes: `{ results: [], note: "No passage of the documents matches." }`. `resultCount` es el número de pasajes.
+- El nombre del documento y la sección los escribe el cliente igual que el contenido, así que todo va dentro del envoltorio `untrusted: true` (AGT-D8); no hay otra vía. Los límites de salida por llamada y por turno (8 000 y 16 000 caracteres) se aplican tal cual.
+- `recordInput` guarda la consulta (lo que preguntó el visitante, que el cliente ya lee en la conversación).
+- El interruptor del admin es de `knowledge`: `agentStatus` lo refleja en el turno siguiente, y `search` además devuelve vacío si se apaga a mitad de turno. Si no se puede generar el embedding de la consulta, `knowledge` responde solo con texto completo y registra `knowledge.search_degraded`.
+- Panel: la tarjeta de herramientas de la pestaña Agente muestra «Conocimiento» la primera, con `knowledge.getOverview(scope, botId)` (activa, desactivada o sin documento listo, con el recuento de documentos y trozos y, si los hay, los que fallaron) y enlace a `/knowledge?bot=<id>`.
+- Tests: `tests/integration/agent-builtin.int.test.ts` (activación y regla, interruptor, encadenado con el catálogo, contenido inyectado, sin resultados). Las embeddings van por el sustituto léxico de los tests de `knowledge` sobre `models.embed` (el OpenRouter simulado solo habla de chat); el chunking, el almacenamiento y la búsqueda híbrida son los reales.
+
 ## Fuera de alcance ahora
 
-`search_knowledge` y su regla de prompt: llegan con `knowledge` (stage-02 §5). Si `agent` crece, se divide en "prompt" y "ejecución" sin cambiar sus canales (core.md).
+Si `agent` crece, se divide en "prompt" y "ejecución" sin cambiar sus canales (core.md).

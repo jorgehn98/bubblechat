@@ -1,5 +1,8 @@
 /** Paragraphs the prompt gets for the built-in tools a turn offers, and only for those: an inactive tool leaves no trace. */
 
+const KNOWLEDGE_RULE =
+  "Answer questions about the business (its policies, conditions, guides, how it works) from the results of search_knowledge, and search before you answer them. Never state what the documents do not say.";
+
 const CATALOGUE_RULE =
   "Before you say that a catalogue reference exists, is available, or what its price or details are, check it with search_catalogue or get_catalogue_item. Never invent references, prices, availability or any data that the tools did not return.";
 
@@ -8,8 +11,8 @@ const CONTACT_RULE =
 
 const SEARCH_RULE = "If what a tool returns does not answer the visitor's question, say so plainly instead of guessing.";
 
-/** The rules of the active tools, in order; nothing when none is active. The knowledge tool adds its own paragraph here. */
-export function toolRules(active: { catalogue: boolean; contact: boolean }): string[] {
-  const rules = [...(active.catalogue ? [CATALOGUE_RULE] : []), ...(active.contact ? [CONTACT_RULE] : [])];
+/** The rules of the active tools, in order; nothing when none is active. SEARCH_RULE covers every tool, so no tool repeats it. */
+export function toolRules(active: { knowledge: boolean; catalogue: boolean; contact: boolean }): string[] {
+  const rules = [...(active.knowledge ? [KNOWLEDGE_RULE] : []), ...(active.catalogue ? [CATALOGUE_RULE] : []), ...(active.contact ? [CONTACT_RULE] : [])];
   return rules.length > 0 ? [...rules, SEARCH_RULE] : [];
 }
