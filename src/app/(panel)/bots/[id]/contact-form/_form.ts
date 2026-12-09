@@ -1,12 +1,8 @@
-import type { DefineFormInput, FieldType, HeaderInput, SetWebhookInput, TestWebhookResult } from "@/cores/leads";
+import { LEAD_FORM_LIMITS, type DefineFormInput, type FieldType, type HeaderInput, type SetWebhookInput, type TestWebhookResult } from "@/cores/leads";
 import type { Locale } from "@/platform/i18n";
 import type { LeadFormTemplateProps, WebhookTestResult } from "@/ui/templates/leads/LeadFormTemplate";
 
 import type { ErrorTarget } from "../../../_errors";
-
-// TODO(t25): LEAD_FORM_LIMITS. The editor's limits, as the core holds them (LED-D3, LED-D5): the editor and what is read
-// from a request must agree with them, and the core is the one that refuses the rest.
-export const LIMITS = { fields: 12, headers: 10 };
 
 const FIELD_TYPES = ["text", "email", "phone", "textarea"] as const satisfies readonly FieldType[];
 
@@ -24,7 +20,7 @@ const on = (formData: FormData, name: string): boolean => formData.get(name) ===
  */
 function readFields(formData: FormData): DefineFormInput["fields"] {
   const fields: DefineFormInput["fields"] = [];
-  for (let i = 0; i <= LIMITS.fields && formData.has(`fields.${i}.key`); i++) {
+  for (let i = 0; i <= LEAD_FORM_LIMITS.maxFields && formData.has(`fields.${i}.key`); i++) {
     const at = `fields.${i}`;
     const type = text(formData, `${at}.type`);
     fields.push({
@@ -44,7 +40,7 @@ function readFields(formData: FormData): DefineFormInput["fields"] {
  */
 function readHeaders(formData: FormData): HeaderInput[] {
   const headers: HeaderInput[] = [];
-  for (let i = 0; i <= LIMITS.headers && formData.has(`webhook.headers.${i}.name`); i++) {
+  for (let i = 0; i <= LEAD_FORM_LIMITS.maxHeaders && formData.has(`webhook.headers.${i}.name`); i++) {
     const at = `webhook.headers.${i}`;
     const secret = on(formData, `${at}.secret`);
     const name = text(formData, `${at}.name`) ?? "";

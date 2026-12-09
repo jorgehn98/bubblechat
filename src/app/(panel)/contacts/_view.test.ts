@@ -36,14 +36,30 @@ describe("detailFields", () => {
 });
 
 describe("deliveryDetails", () => {
-  const failed = { delivery: "failed", attempts: 7, lastErrorCode: "http_502", revision: 2 } as Lead;
+  const failed = {
+    delivery: "failed",
+    attempts: 7,
+    lastErrorCode: "http_502",
+    revision: 2,
+    deliveredAt: null,
+    lastAttemptAt: new Date("2026-12-09T10:30:00Z"),
+  } as Lead;
+  const delivered = { delivery: "delivered", revision: 1, deliveredAt: new Date("2026-12-09T10:30:00Z") } as Lead;
 
-  it("gives the admin the attempts, the error code and the revision", () => {
-    expect(deliveryDetails("admin", failed)).toStrictEqual({ status: "failed", attempts: "7", lastError: "http_502", revision: "2" });
+  it("gives the admin the attempts, the error code, the time of the last attempt and the revision", () => {
+    expect(deliveryDetails("admin", failed, "en")).toStrictEqual({
+      status: "failed",
+      deliveredAt: undefined,
+      attempts: "7",
+      lastError: "http_502",
+      lastAttempt: expect.stringMatching(/2026/),
+      revision: "2",
+    });
   });
 
-  it("gives a client user the state only, even from a lead that carries the rest", () => {
-    expect(deliveryDetails("client", failed)).toStrictEqual({ status: "failed" });
+  it("gives a client user the state and the delivery time only, even from a lead that carries the rest", () => {
+    expect(deliveryDetails("client", failed, "en")).toStrictEqual({ status: "failed", deliveredAt: undefined });
+    expect(deliveryDetails("client", delivered, "es")).toStrictEqual({ status: "delivered", deliveredAt: expect.stringMatching(/2026/) });
   });
 });
 

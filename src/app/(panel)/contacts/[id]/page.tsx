@@ -34,7 +34,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
         fields={detailFields(forms.get(lead.botId) ?? [], lead.data, locale)}
         conversationHref={`/conversations/${lead.conversationId}`}
         scope={scope.kind}
-        delivery={deliveryDetails(scope.kind, lead)}
+        delivery={deliveryDetails(scope.kind, lead, locale)}
         formHref={admin ? `/bots/${lead.botId}/contact-form` : undefined}
         deleteAction={deleteContactAction.bind(null, lead.id)}
         backHref={admin ? `/bots/${lead.botId}/contacts` : "/contacts"}

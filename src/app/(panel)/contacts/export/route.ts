@@ -15,13 +15,16 @@ export async function GET(request: NextRequest): Promise<Response> {
   const { scope } = await requireScope();
   const locale = await getLocale();
   const query = readQuery(Object.fromEntries(request.nextUrl.searchParams), scope.kind);
-  const { csv } = await exportCsv(scope, filtersOf(query), { locale });
+  const { csv, truncated } = await exportCsv(scope, filtersOf(query), { locale });
+  // A cut export says so where a download shows it, in its name, and where a script reads it, in a header.
+  const name = `contacts-${new Date().toISOString().slice(0, 10)}${truncated ? "-truncated" : ""}`;
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="contacts-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "Content-Disposition": `attachment; filename="${name}.csv"`,
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
+      ...(truncated ? { "X-Export-Truncated": "1" } : {}),
     },
   });
 }

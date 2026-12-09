@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { durationText, echoOf, leadFormTarget, LIMITS, readLeadForm, testResultOf } from "./_form";
+import { LEAD_FORM_LIMITS } from "@/cores/leads";
+
+import { durationText, echoOf, leadFormTarget, readLeadForm, testResultOf } from "./_form";
 
 const form = (entries: Array<[string, string]>): FormData => {
   const data = new FormData();
@@ -87,8 +89,8 @@ describe("readLeadForm", () => {
     const fields = Array.from({ length: 40 }, (_, i): Array<[string, string]> => [[`fields.${i}.key`, `k${i}`]]).flat();
     const headers = Array.from({ length: 40 }, (_, i): Array<[string, string]> => [[`webhook.headers.${i}.name`, `H${i}`]]).flat();
     const { form: read, webhook } = readLeadForm(form([...fields, ...headers]));
-    expect(read.fields).toHaveLength(LIMITS.fields + 1);
-    expect(webhook.headers).toHaveLength(LIMITS.headers + 1);
+    expect(read.fields).toHaveLength(LEAD_FORM_LIMITS.maxFields + 1);
+    expect(webhook.headers).toHaveLength(LEAD_FORM_LIMITS.maxHeaders + 1);
   });
 });
 

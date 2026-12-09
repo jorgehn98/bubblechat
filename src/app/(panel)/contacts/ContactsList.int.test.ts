@@ -52,6 +52,18 @@ describe("ContactsList", () => {
     expect(html).not.toContain('name="bot"');
   });
 
+  it("names the columns of a client user's list with the form's labels even when the form is off", async () => {
+    const seeded = await seedClient("ana@example.test");
+    await getDb().execute(sql`update led_forms set enabled = false where bot_id = ${seeded.botId}`);
+
+    const html = renderToStaticMarkup(await ContactsList({ scope: seeded.client, query: readQuery({}, "client") }));
+
+    expect(html).toContain(">Nombre<");
+    expect(html).toContain(">Teléfono<");
+    expect(html).not.toContain(">name<");
+    expect(html).not.toContain(">phone<");
+  });
+
   it("gives a client user with several bots a bot select, and never lists another client's contacts", async () => {
     const mine = await seedClient("ana@example.test");
     const theirs = await seedClient("luis@example.test");

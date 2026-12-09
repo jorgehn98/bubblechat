@@ -2,14 +2,13 @@ import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot } from "@/cores/bots";
-import { getForm } from "@/cores/leads";
+import { getForm, LEAD_FORM_LIMITS } from "@/cores/leads";
 import { dictionary, locales } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 import { safeWebhookHeaders } from "@/ui/templates/leads/LeadFormTemplate";
 
 import { requireAdmin } from "../../../_auth/access";
 import { PanelShell } from "../../../_shell/PanelShell";
-import { LIMITS } from "./_form";
 import { saveLeadFormAction, testWebhookAction } from "./actions";
 import { LeadFormScreen } from "./LeadFormScreen";
 
@@ -38,7 +37,7 @@ export default async function ContactFormPage({ params }: { params: Promise<{ id
           webhook: { url: form.webhook.url, enabled: form.webhook.enabled, headers: safeWebhookHeaders(form.webhook.headers) },
         }}
         locales={locales.map((code) => ({ code, label: code.toUpperCase() }))}
-        maxFields={LIMITS.fields}
+        maxFields={LEAD_FORM_LIMITS.maxFields}
         canTest={form.webhook.url !== ""}
         texts={{ ...t.texts, back: bot.name, test: { ...t.texts.test, errors: m.leads.errors } }}
         action={saveLeadFormAction.bind(null, bot.id)}

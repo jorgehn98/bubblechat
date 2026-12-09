@@ -1,6 +1,6 @@
 import { listAppearances } from "@/cores/appearances";
 import type { Bot } from "@/cores/bots";
-import { formFields, getForm, type FormField, type Lead } from "@/cores/leads";
+import { formLabels, getForm, type FormField, type Lead } from "@/cores/leads";
 import type { Scope } from "@/platform/domain";
 import type { Locale } from "@/platform/i18n";
 
@@ -18,23 +18,29 @@ export async function namesOf(scope: Scope, bot?: Bot): Promise<Names> {
   return { bots: new Map([[bot.id, bot]]), appearances: new Map(page.items.map((appearance) => [appearance.id, appearance])) };
 }
 
+/** What the screens need of a form field: its key and labels, and its type when the caller may read the form. */
+type LabeledField = Pick<FormField, "key" | "labels"> & { type?: FormField["type"] };
+
 /**
- * The current form fields of each bot, for their labels. The admin reads the form itself; a client user
- * has no access to it and gets the fields the agent asks for, which exist only while the form is on:
- * without them the labels are the keys.
+ * The current form fields of each bot, for their labels. The admin reads the form itself (with the
+ * types); a client user gets keys and labels from `formLabels`, which answers whether the form is on or
+ * not. A bot it cannot see has no fields, and its labels are the keys.
  */
-export async function fieldsOf(scope: Scope, botIds: readonly string[]): Promise<Map<string, FormField[]>> {
+export async function fieldsOf(scope: Scope, botIds: readonly string[]): Promise<Map<string, LabeledField[]>> {
   const entries = await Promise.all(
-    botIds.map(async (botId) => [botId, scope.kind === "admin" ? (await getForm(scope, botId)).fields : ((await formFields(botId)) ?? [])] as const),
+    botIds.map(async (botId): Promise<readonly [string, LabeledField[]]> => [
+      botId,
+      scope.kind === "admin" ? (await getForm(scope, botId)).fields : ((await formLabels(scope, botId)) ?? []),
+    ]),
   );
   return new Map(entries);
 }
 
 /** A field's label in the panel's language, or its key when the form no longer has it. */
-const labelOf = (field: FormField, locale: Locale): string => field.labels[locale] || field.key;
+const labelOf = (field: LabeledField, locale: Locale): string => field.labels[locale] || field.key;
 
 /** The first fields after the email that fit a cell (no long text), over the forms of the leads shown. */
-export function mainColumns(forms: readonly (readonly FormField[])[], locale: Locale): Array<{ key: string; label: string }> {
+export function mainColumns(forms: readonly (readonly LabeledField[])[], locale: Locale): Array<{ key: string; label: string }> {
   const columns = new Map<string, string>();
   for (const form of forms) {
     for (const field of form) {
@@ -51,17 +57,30 @@ export function clip(value: string | undefined): string | undefined {
   return chars.length > CELL_CHARS ? `${chars.slice(0, CELL_CHARS - 1).join("")}…` : value;
 }
 
-/** The delivery card's data: attempts, error and revision are the admin's; a client user's page gets the state and nothing else, whatever the lead carries. */
-export function deliveryDetails(kind: Scope["kind"], lead: Lead) {
-  if (kind === "client") return { status: lead.delivery };
-  return { status: lead.delivery, attempts: lead.attempts?.toString(), lastError: lead.lastErrorCode ?? undefined, revision: String(lead.revision) };
+const whenText = (locale: Locale, date: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(date);
+
+/**
+ * The delivery card's data: when it was delivered is for both; attempts, error, the last attempt and
+ * the revision are the admin's. A client user's page gets the state and that time, whatever the lead carries.
+ */
+export function deliveryDetails(kind: Scope["kind"], lead: Lead, locale: Locale) {
+  const deliveredAt = lead.deliveredAt ? whenText(locale, lead.deliveredAt) : undefined;
+  if (kind === "client") return { status: lead.delivery, deliveredAt };
+  return {
+    status: lead.delivery,
+    deliveredAt,
+    attempts: lead.attempts?.toString(),
+    lastError: lead.lastErrorCode ?? undefined,
+    lastAttempt: lead.lastAttemptAt ? whenText(locale, lead.lastAttemptAt) : undefined,
+    revision: String(lead.revision),
+  };
 }
 
 /**
  * What the lead gave, email apart (it is the title): the form's fields in order, then any stored
  * value whose field the form no longer has, under its key (removing a field does not erase data).
  */
-export function detailFields(form: readonly FormField[], data: Record<string, string>, locale: Locale): Array<{ label: string; value?: string }> {
+export function detailFields(form: readonly LabeledField[], data: Record<string, string>, locale: Locale): Array<{ label: string; value?: string }> {
   const known = form.filter((field) => field.key !== "email").map((field) => ({ key: field.key, label: labelOf(field, locale) }));
   const removed = Object.keys(data)
     .filter((key) => key !== "email" && !known.some((field) => field.key === key))

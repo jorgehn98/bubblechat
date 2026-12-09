@@ -47,6 +47,7 @@ describe("GET /contacts/export", () => {
     expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="contacts-\d{4}-\d{2}-\d{2}\.csv"$/);
     expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.has("x-export-truncated")).toBe(false);
     const bytes = new Uint8Array(await response.arrayBuffer());
     // The BOM spreadsheets need, in the bytes (a text decoder would drop it).
     expect(Array.from(bytes.slice(0, 3))).toStrictEqual([0xef, 0xbb, 0xbf]);
@@ -55,6 +56,19 @@ describe("GET /contacts/export", () => {
     expect(text).toContain("Correo electrónico;Nombre;Teléfono;Fecha;Bot;Conversación;Envío");
     expect(text).toContain("ana@example.test;Ana;+34600111222;");
   });
+
+  it("says in a header and in the file name that the export was cut at the core's limit", async () => {
+    const seeded = await seedClient("ana@example.test");
+    await getDb().execute(sql`
+      insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm, created_at)
+      select ${seeded.botId}, ${seeded.clientId}, gen_random_uuid(), ${seeded.appearanceId}, 'es',
+        jsonb_build_object('email', 'p' || n || '@example.test'), 'p' || n || '@example.test', now() - make_interval(secs => n)
+      from generate_series(1, 50000) as n`);
+    const response = await get(`?bot=${seeded.botId}`);
+    expect(response.headers.get("x-export-truncated")).toBe("1");
+    expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="contacts-\d{4}-\d{2}-\d{2}-truncated\.csv"$/);
+    expect((await body(response)).split(/\r\n/)).toHaveLength(50_000 + 2);
+  }, 30_000);
 
   it("follows the panel's locale: English labels and a comma", async () => {
     const seeded = await seedClient("ana@example.test");
