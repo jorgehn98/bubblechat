@@ -20,6 +20,13 @@ describe("markdownText", () => {
     expect(markdownText("- solo uno")).toBe("solo uno");
   });
 
+  it("reads a table as its cells separated by dots, with no delimiter row, and its rows like list items", () => {
+    expect(markdownText("| Ref | Price |\n|---|--:|\n| A1 | **10** € |\n| B2 | 20 € |")).toBe("Ref · Price; A1 · 10 €; B2 · 20 €");
+    expect(markdownText("Prices:\n\n| Ref | Price |\n|---|---|\n| A1 | 10 |\n\nAsk us.")).toBe("Prices: Ref · Price; A1 · 10; Ask us.");
+    expect(markdownText("| Ref | Price |\n|---|---|")).toBe("Ref · Price");
+    expect(markdownText("| Ref | Price |\n|---|---|\n| A1 |")).toBe("Ref · Price; A1 ·");
+  });
+
   it("keeps the markers of a text that the input itself wrote as an item separator", () => {
     expect(markdownText("Escribo <item-end> a mano")).toBe("Escribo <item-end> a mano");
   });

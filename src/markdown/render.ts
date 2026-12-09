@@ -22,6 +22,12 @@ const FENCE = /^ {0,3}```/;
 const FENCE_END = /^ {0,3}```\s*$/;
 const LIST_ITEM = /^\s*(?:([-*+])|\d{1,9}\.)\s+/;
 const SPACE = /\s/;
+// A table delimiter row (|---|:-:|) holds nothing else; each of its cells is checked once split.
+const DELIMITER_ROW = /^[\s|:-]*$/;
+const DELIMITER_CELL = /^:?-+:?$/;
+// Most columns of a table; one with more stays text, as does a delimiter row that is not
+// well-formed.
+const MAX_COLUMNS = 20;
 const WORD = /[\p{L}\p{N}]/u;
 const EMPHASIS = ["", "<em>", "<strong>", "<em><strong>"];
 const EMPHASIS_END = ["", "</em>", "</strong>", "</strong></em>"];
@@ -59,6 +65,8 @@ export function renderMarkdown(text: string): string {
       continue;
     }
     const item = LIST_ITEM.exec(line);
+    // A table can follow any block but cannot start inside a list item's indented continuation.
+    const table = item || (open && open !== "p" && SPACE.test(line[0]!)) ? null : readTable(lines, i - 1);
     if (item) {
       const kind = item[1] ? "ul" : "ol";
       if (open === kind) out += "</li>";
@@ -68,6 +76,10 @@ export function renderMarkdown(text: string): string {
         open = kind;
       }
       out += `<li>${renderInline(line.slice(item[0].length))}`;
+    } else if (table) {
+      close();
+      out += table.html;
+      i = table.end;
     } else if (open === "p" || (open && SPACE.test(line[0]!))) {
       // Paragraph line, or indented continuation of the current list item.
       out += `<br>${renderInline(open === "p" ? line : line.trim())}`;
@@ -79,6 +91,65 @@ export function renderMarkdown(text: string): string {
   }
   close();
   return out;
+}
+
+/**
+ * GFM table at `lines[at]`: a header row, a delimiter row with the same number of cells, then
+ * body rows while each line has a pipe (a blank line, a fence or a list item ends it). `end` is the
+ * first line after it. Null when the lines are not a table, so a header whose delimiter has not
+ * streamed in yet shows as a paragraph until it does. Body rows are padded or cut to the header's
+ * width, a row that is only a pipe is skipped, and a column's alignment is `data-align`
+ * (center or right; left is the default), never an inline style.
+ */
+function readTable(lines: string[], at: number): { html: string; end: number } | null {
+  const header = lines[at]!;
+  const delimiter = lines[at + 1];
+  if (delimiter === undefined || !header.includes("|") || !delimiter.includes("|") || !delimiter.includes("-")) return null;
+  if (!DELIMITER_ROW.test(delimiter)) return null;
+  const heads = splitRow(header);
+  const marks = splitRow(delimiter);
+  const width = heads.length;
+  if (!width || width > MAX_COLUMNS || marks.length !== width || !marks.every((mark) => DELIMITER_CELL.test(mark))) return null;
+  const align = marks.map((mark) => {
+    const right = mark.endsWith(":");
+    return right ? (mark.startsWith(":") ? ' data-align="center"' : ' data-align="right"') : "";
+  });
+  const row = (cells: string[], tag: "th" | "td"): string =>
+    "<tr>" + align.map((a, column) => `<${tag}${a}>${renderInline(cells[column] ?? "")}</${tag}>`).join("") + "</tr>";
+
+  let end = at + 2;
+  let body = "";
+  while (end < lines.length) {
+    const line = lines[end]!;
+    if (!line.includes("|") || FENCE.test(line) || LIST_ITEM.test(line)) break;
+    const cells = splitRow(line);
+    if (cells.length) body += row(cells, "td");
+    end++;
+  }
+  const html = `<div class="md-table"><table><thead>${row(heads, "th")}</thead>${body && `<tbody>${body}</tbody>`}</table></div>`;
+  return { html, end };
+}
+
+// Cells of one table row, trimmed: the outer pipes are optional and "\|" is a literal pipe. As in
+// GFM, a pipe inside a code span still splits the cell unless it is escaped.
+function splitRow(line: string): string[] {
+  const row = line.trim();
+  const cells: string[] = [];
+  let cell = "";
+  let start = row[0] === "|" ? 1 : 0;
+  for (let i = start; i < row.length; i++) {
+    if (row[i] === "\\" && row[i + 1] === "|") {
+      cell += row.slice(start, i) + "|";
+      start = ++i + 1;
+    } else if (row[i] === "|") {
+      cells.push((cell + row.slice(start, i)).trim());
+      cell = "";
+      start = i + 1;
+    }
+  }
+  // A closing pipe leaves nothing after it: that is not one more cell.
+  if (cell || start < row.length) cells.push((cell + row.slice(start)).trim());
+  return cells;
 }
 
 function listKind(line: string): string {
