@@ -1,17 +1,41 @@
 // Texts of the client detail template page (es/en). Gallery only.
 import { dictionary } from "@/platform/i18n";
 import type { ClientDetailTexts } from "@/ui/templates/client/ClientDetailTemplate";
+import type { SpendTexts } from "@/ui/templates/client/SpendTab";
 
 import type { Lang } from "../../_copy";
 
 /** The OpenRouter tab's states: the account as the core reads it. */
 export const OPENROUTER_STATES = ["or-pending", "or-ready", "or-failed", "or-enable-failed", "or-disabled", "or-manual", "or-instance"] as const;
-export type ClientState = "default" | "bots" | "archived" | "created" | "empty-users" | (typeof OPENROUTER_STATES)[number];
+/** The Gasto tab's states (admin only). */
+export const SPEND_STATES = [
+  "spend",
+  "spend-loading",
+  "spend-error",
+  "spend-closed",
+  "spend-provisional",
+  "spend-no-source",
+  "spend-railway",
+  "spend-manual",
+  "spend-railway-off",
+  "spend-no-fx",
+  "spend-empty",
+] as const;
+export type SpendState = (typeof SPEND_STATES)[number];
+export type ClientState =
+  | "default"
+  | "bots"
+  | "archived"
+  | "created"
+  | "empty-users"
+  | (typeof OPENROUTER_STATES)[number]
+  | SpendState;
 
 type ClientCopy = {
   statesLabel: string;
   states: Record<ClientState, string>;
   texts: ClientDetailTexts;
+  spend: SpendTexts;
   subtitle: string;
   emptySubtitle: string;
   meta: { users: (n: number) => string; bots: (n: number) => string };
@@ -32,6 +56,17 @@ const es: ClientCopy = {
     "or-disabled": "OpenRouter · desactivada",
     "or-manual": "OpenRouter · clave manual",
     "or-instance": "OpenRouter · clave de instancia",
+    spend: "Gasto",
+    "spend-loading": "Gasto · cargando",
+    "spend-error": "Gasto · error en el bloque",
+    "spend-closed": "Gasto · mes cerrado",
+    "spend-provisional": "Gasto · mes provisional",
+    "spend-no-source": "Gasto · sin fuente",
+    "spend-railway": "Gasto · Railway, servicios sueltos",
+    "spend-manual": "Gasto · importe manual",
+    "spend-railway-off": "Gasto · Railway desconectado",
+    "spend-no-fx": "Gasto · sin tipo de cambio",
+    "spend-empty": "Gasto · cliente nuevo",
   },
   texts: {
     status: { active: "Activo", archived: "Archivado" },
@@ -92,6 +127,125 @@ const es: ClientCopy = {
     },
     openrouter: dictionary("es").clients.detail.openrouter,
   },
+  spend: {
+    tab: "Gasto",
+    month: { label: "Mes", submit: "Ver" },
+    breakdown: {
+      title: "Gasto de {month}",
+      columns: { concept: "Concepto", amount: "Importe" },
+      lines: { fee: "Cuota", infra: "Infraestructura", ai: "IA a coste", commission: "Comisión de OpenRouter", margin: "Margen" },
+      totalToDate: "Total hasta hoy",
+      totalMonth: "Total del mes",
+      forecast: "Previsión a fin de mes",
+      forecastNote: "Estimación de consumo, no es una factura.",
+      status: { open: "En curso", provisional: "Provisional", closed: "Cerrado" },
+      closedOn: "Cerrado el {date} · revisión {revision}",
+      provisionalNote: "Provisional: se calcula en vivo hasta que el cierre del día 3 guarde el mes.",
+      missing: "Sin dato",
+      notes: {
+        defaultFee: "Valor por defecto de la instancia",
+        commission: "{rate} sobre la IA",
+        margin: "{rate} sobre infraestructura, IA y comisión",
+        estimatedDays: { one: "Incluye {count} día sin cuadrar (estimación)", other: "Incluye {count} días sin cuadrar (estimación)" },
+        instanceKey: "Clave de instancia: siempre estimación",
+        noInfraSource: "Sin fuente de infraestructura: no es un 0",
+        noFx: "Sin tipo de cambio",
+        totalIncomplete: "Incompleto: faltan la IA y la infraestructura",
+      },
+      freshness: {
+        openrouter: { read: "OpenRouter cuadrado hasta el {when}", none: "OpenRouter: sin cuadrar todavía" },
+        railway: { read: "Railway leído {when}", none: "Railway: sin lectura" },
+        fx: { read: "BCE: tipo del {when}", none: "BCE: sin tipo guardado" },
+      },
+      error: { text: "No se pudo calcular el gasto de {month}.", retry: "Reintentar" },
+    },
+    splits: {
+      byBot: {
+        title: "IA a coste por bot",
+        name: "Bot",
+        amount: "Importe",
+        total: "Total IA",
+        unattributed: "Sin atribuir",
+        empty: "Aparecerá con la primera conversación de sus bots este mes.",
+        unavailable: "Se mostrará cuando el desglose del mes se calcule.",
+      },
+      byModel: {
+        title: "IA a coste por modelo",
+        name: "Modelo",
+        amount: "Importe",
+        total: "Total IA",
+        unattributed: "Sin atribuir",
+        empty: "Aparecerá con la primera conversación de sus bots este mes.",
+        unavailable: "Se mostrará cuando el desglose del mes se calcule.",
+      },
+      byPurpose: {
+        title: "IA a coste por finalidad",
+        name: "Finalidad",
+        amount: "Importe",
+        total: "Total IA",
+        unattributed: "Sin atribuir",
+        empty: "Aparecerá con la primera conversación de sus bots este mes.",
+        unavailable: "Se mostrará cuando el desglose del mes se calcule.",
+      },
+    },
+    months: {
+      title: "Meses cerrados",
+      rule: "Un mes se cierra el día 3 del siguiente",
+      columns: { month: "Mes", total: "Total", closedAt: "Cerrado el", revision: "Revisión", actions: "Acciones" },
+      provisional: "Provisional",
+      empty: "Aún no hay meses cerrados. El primero se guarda el día 3 del mes siguiente.",
+      reclose: {
+        trigger: "Recalcular",
+        title: "¿Recalcular {month}?",
+        description:
+          "Añade una revisión nueva con los datos de hoy, por ejemplo tras un cuadre tardío o un precio corregido. Las revisiones anteriores se conservan. Hazlo antes de que el día más antiguo del mes salga de los 30 días que guarda OpenRouter.",
+        confirm: "Recalcular",
+      },
+      cancel: "Cancelar",
+      missing: "Sin dato",
+    },
+    unavailable: "No disponible mientras falle el desglose del mes.",
+    pricing: {
+      title: "Precio del cliente",
+      fee: "Cuota mensual ({currency})",
+      margin: "Margen (%)",
+      usesDefault: "Vacío: usa el valor por defecto de la instancia ({value}).",
+      ownValue: "Vacíalo para usar el valor por defecto de la instancia ({value}).",
+      note: "Un cambio de cuota o de margen se aplica al mes entero hasta su cierre.",
+      submit: "Guardar precio",
+      submitting: "Guardando…",
+    },
+    source: {
+      title: "Fuente de infraestructura",
+      kind: {
+        label: "Fuente",
+        none: "Ninguna",
+        railway: "Railway",
+        manual: "Importe manual",
+        help: "Solo cuenta la fuente elegida. Sin fuente, la infraestructura se marca «sin fuente» en lugar de contar 0.",
+      },
+      railway: {
+        title: "Railway",
+        help: "Elige todo el proyecto o servicios sueltos. Un servicio solo puede cobrarse a un cliente.",
+        refreshed: "Lista actualizada {when}",
+        wholeProject: "Todo el proyecto",
+        heldBy: "Ya vinculado a {clients}",
+        heldByService: "No se puede vincular entero: un servicio es de {clients}",
+        noProjects: "No hay proyectos en la lista. Actualízala en Ajustes · Railway.",
+        disconnected: "Railway no está conectado. Conéctalo en Ajustes para elegir proyectos; mientras tanto puedes usar un importe manual.",
+        openSettings: "Ajustes · Railway",
+        failed: "La última sincronización con Railway falló: se usa la última lista guardada.",
+      },
+      manual: {
+        title: "Importe manual",
+        help: "Un importe fijo al mes que cuenta entero, como la cuota. Se convierte con el tipo del último día del mes si su moneda no es la de la instancia.",
+        amount: "Importe mensual",
+        currency: "Moneda",
+      },
+      submit: "Guardar fuente",
+      submitting: "Guardando…",
+    },
+  },
   subtitle: "Alta el 12 de marzo de 2026 · 3 usuarios · 1 bot",
   emptySubtitle: "Alta hoy · sin usuarios · sin bots",
   meta: {
@@ -115,6 +269,17 @@ const en: ClientCopy = {
     "or-disabled": "OpenRouter · disabled",
     "or-manual": "OpenRouter · pasted key",
     "or-instance": "OpenRouter · instance key",
+    spend: "Spend",
+    "spend-loading": "Spend · loading",
+    "spend-error": "Spend · block error",
+    "spend-closed": "Spend · closed month",
+    "spend-provisional": "Spend · provisional month",
+    "spend-no-source": "Spend · no source",
+    "spend-railway": "Spend · Railway, single services",
+    "spend-manual": "Spend · manual amount",
+    "spend-railway-off": "Spend · Railway disconnected",
+    "spend-no-fx": "Spend · no exchange rate",
+    "spend-empty": "Spend · new client",
   },
   texts: {
     status: { active: "Active", archived: "Archived" },
@@ -173,6 +338,125 @@ const en: ClientCopy = {
       empty: "This client has no bots yet. They are created from Bots and assigned to a client.",
     },
     openrouter: dictionary("en").clients.detail.openrouter,
+  },
+  spend: {
+    tab: "Spend",
+    month: { label: "Month", submit: "Show" },
+    breakdown: {
+      title: "Spend for {month}",
+      columns: { concept: "Item", amount: "Amount" },
+      lines: { fee: "Fee", infra: "Infrastructure", ai: "AI at cost", commission: "OpenRouter fee", margin: "Margin" },
+      totalToDate: "Total to date",
+      totalMonth: "Month total",
+      forecast: "End-of-month forecast",
+      forecastNote: "Usage estimate, not an invoice.",
+      status: { open: "In progress", provisional: "Provisional", closed: "Closed" },
+      closedOn: "Closed on {date} · revision {revision}",
+      provisionalNote: "Provisional: computed live until the close on day 3 saves the month.",
+      missing: "No data",
+      notes: {
+        defaultFee: "Instance default",
+        commission: "{rate} on AI",
+        margin: "{rate} on infrastructure, AI and fee",
+        estimatedDays: { one: "Includes {count} unreconciled day (estimate)", other: "Includes {count} unreconciled days (estimate)" },
+        instanceKey: "Instance key: always an estimate",
+        noInfraSource: "No infrastructure source: this is not a 0",
+        noFx: "No exchange rate",
+        totalIncomplete: "Incomplete: AI and infrastructure are missing",
+      },
+      freshness: {
+        openrouter: { read: "OpenRouter reconciled up to {when}", none: "OpenRouter: not reconciled yet" },
+        railway: { read: "Railway read {when}", none: "Railway: never read" },
+        fx: { read: "ECB: rate of {when}", none: "ECB: no rate saved" },
+      },
+      error: { text: "Could not compute the spend for {month}.", retry: "Retry" },
+    },
+    splits: {
+      byBot: {
+        title: "AI at cost by bot",
+        name: "Bot",
+        amount: "Amount",
+        total: "AI total",
+        unattributed: "Unattributed",
+        empty: "It fills up with the first conversation of its bots this month.",
+        unavailable: "It shows once the month's breakdown is computed.",
+      },
+      byModel: {
+        title: "AI at cost by model",
+        name: "Model",
+        amount: "Amount",
+        total: "AI total",
+        unattributed: "Unattributed",
+        empty: "It fills up with the first conversation of its bots this month.",
+        unavailable: "It shows once the month's breakdown is computed.",
+      },
+      byPurpose: {
+        title: "AI at cost by purpose",
+        name: "Purpose",
+        amount: "Amount",
+        total: "AI total",
+        unattributed: "Unattributed",
+        empty: "It fills up with the first conversation of its bots this month.",
+        unavailable: "It shows once the month's breakdown is computed.",
+      },
+    },
+    months: {
+      title: "Closed months",
+      rule: "A month closes on day 3 of the next one",
+      columns: { month: "Month", total: "Total", closedAt: "Closed on", revision: "Revision", actions: "Actions" },
+      provisional: "Provisional",
+      empty: "No closed months yet. The first one is saved on day 3 of the next month.",
+      reclose: {
+        trigger: "Recompute",
+        title: "Recompute {month}?",
+        description:
+          "Adds a new revision with today's data, for example after a late reconciliation or a corrected price. Earlier revisions are kept. Do it before the oldest day of the month falls out of the 30 days OpenRouter keeps.",
+        confirm: "Recompute",
+      },
+      cancel: "Cancel",
+      missing: "No data",
+    },
+    unavailable: "Not available while the month's breakdown fails.",
+    pricing: {
+      title: "Client price",
+      fee: "Monthly fee ({currency})",
+      margin: "Margin (%)",
+      usesDefault: "Empty: uses the instance default ({value}).",
+      ownValue: "Clear it to use the instance default ({value}).",
+      note: "A change of fee or margin applies to the whole month until it closes.",
+      submit: "Save price",
+      submitting: "Saving…",
+    },
+    source: {
+      title: "Infrastructure source",
+      kind: {
+        label: "Source",
+        none: "None",
+        railway: "Railway",
+        manual: "Manual amount",
+        help: "Only the chosen source counts. With no source, infrastructure is marked “no source” instead of counting 0.",
+      },
+      railway: {
+        title: "Railway",
+        help: "Choose the whole project or single services. A service can be billed to one client only.",
+        refreshed: "List refreshed {when}",
+        wholeProject: "Whole project",
+        heldBy: "Already linked to {clients}",
+        heldByService: "Cannot be linked whole: a service belongs to {clients}",
+        noProjects: "There are no projects in the list. Refresh it in Settings · Railway.",
+        disconnected: "Railway is not connected. Connect it in Settings to choose projects; meanwhile you can use a manual amount.",
+        openSettings: "Settings · Railway",
+        failed: "The last sync with Railway failed: the last saved list is used.",
+      },
+      manual: {
+        title: "Manual amount",
+        help: "A fixed monthly amount that counts whole, like the fee. It is converted with the rate of the month's last day if its currency is not the instance's.",
+        amount: "Monthly amount",
+        currency: "Currency",
+      },
+      submit: "Save source",
+      submitting: "Saving…",
+    },
   },
   subtitle: "Created on 12 March 2026 · 3 users · 1 bot",
   emptySubtitle: "Created today · no users · no bots",
