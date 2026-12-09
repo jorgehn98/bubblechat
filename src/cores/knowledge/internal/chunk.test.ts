@@ -5,6 +5,21 @@ import { CHUNK_MAX, CHUNK_OVERLAP, CHUNK_TARGET, chunkDocument, embeddingInput }
 const words = (count: number, prefix = "w") => Array.from({ length: count }, (_unused, index) => `${prefix}${index}`).join(" ");
 const md = { pageStarts: null, markdown: true } as const;
 
+describe("chunkDocument on hostile runs of spaces", () => {
+  it.each([200_000, 2_000_000])("takes linear time for a heading line followed by %i spaces, and does not read it as a heading", (spaces) => {
+    const started = performance.now();
+    const chunks = chunkDocument(`# x${" ".repeat(spaces)}y\n\nbody text`, md);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(chunks.every((chunk) => chunk.headingPath.length === 0)).toBe(true);
+  });
+
+  it("reads an ordinary heading with trailing spaces and closing hashes, and refuses one over 1,000 characters", () => {
+    expect(chunkDocument("# Title  ##  \n\nbody", md).map((c) => c.headingPath)).toEqual([["Title"]]);
+    expect(chunkDocument(`# ${"t".repeat(998)}\n\nbody`, md)[0]?.headingPath[0]).toHaveLength(200);
+    expect(chunkDocument(`# ${"t".repeat(1_000)}\n\nbody`, md).every((c) => c.headingPath.length === 0)).toBe(true);
+  });
+});
+
 describe("chunkDocument", () => {
   it("splits at headings and keeps the heading path of each chunk", () => {
     const text = ["Intro line.", "", "# Guide", "", "About the guide.", "", "## Sizes", "", "Boots run small.", "", "## Care", "", "Wipe them.", "", "# FAQ", "", "Ask us."].join("\n");

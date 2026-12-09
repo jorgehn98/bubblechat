@@ -23,6 +23,22 @@ describe("normalizeText", () => {
   });
 });
 
+describe("normalizeText on hostile runs of spaces", () => {
+  // The text of a document reaches this in the main process: a regex that backtracks over a long run of
+  // spaces would block the event loop of the whole app. Each case must finish in about a millisecond; a second is the bar.
+  it.each([200_000, 2_000_000])("takes linear time with %i spaces between two letters, and with a long run before a line end", (spaces) => {
+    const started = performance.now();
+    expect(normalizeText(`a${" ".repeat(spaces)}b`)).toBe(`a${" ".repeat(spaces)}b`);
+    expect(normalizeText(`a${" ".repeat(spaces)}\nb\t\t\nc`)).toBe("a\nb\nc");
+    expect(normalizeSearchText(`a${" ".repeat(spaces)}b`)).toBe("a b");
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it("drops the spaces and tabs at the end of each line, and only there", () => {
+    expect(normalizeText("a \t \n b \n\t\nc\t")).toBe("a\n b\n\nc");
+  });
+});
+
 describe("normalizeSearchText", () => {
   it("lowercases, strips diacritics and collapses spaces, the same for text and queries", () => {
     expect(normalizeSearchText("  Garantía  DEL   Envío\n¿Cuánto?")).toBe("garantia del envio ¿cuanto?");

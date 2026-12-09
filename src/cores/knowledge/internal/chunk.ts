@@ -31,9 +31,23 @@ interface Section extends Span {
   headingPath: string[];
 }
 
-const HEADING_LINE = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$/;
+// Linear: nothing after the hashes backtracks. The closing run of spaces and hashes is cut by a loop.
+const HEADING_LINE = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const MAX_HEADING = 200;
+/** A line longer than this is text, not a heading: it also bounds the work done on a line made of spaces. */
+const MAX_HEADING_LINE = 1_000;
+
+/** The heading a line is, if any: its level and its title without the closing spaces and hashes. */
+function headingOf(line: string): { level: number; title: string } | null {
+  if (line.length > MAX_HEADING_LINE) return null;
+  const match = HEADING_LINE.exec(line);
+  if (!match) return null;
+  let end = (match[2] as string).length;
+  const title = match[2] as string;
+  while (end > 0 && (title[end - 1] === " " || title[end - 1] === "\t" || title[end - 1] === "#")) end--;
+  return { level: (match[1] as string).length, title: title.slice(0, end) };
+}
 
 /** Splits the text at Markdown headings (a "#" line inside a code fence is not one). */
 function sectionsOf(text: string, markdown: boolean): Section[] {
@@ -50,13 +64,13 @@ function sectionsOf(text: string, markdown: boolean): Section[] {
       const fenced = FENCE.exec(line)?.[1];
       if (fenced && fence === null) fence = fenced;
       else if (fenced && fence !== null && fenced[0] === fence[0] && fenced.length >= fence.length) fence = null;
-      const heading = fence === null && !fenced ? HEADING_LINE.exec(line) : null;
+      const heading = fence === null && !fenced ? headingOf(line) : null;
       if (heading) {
         current.end = offset;
         sections.push(current);
-        const level = (heading[1] as string).length;
+        const { level } = heading;
         while (stack.length > 0 && (stack.at(-1) as { level: number }).level >= level) stack.pop();
-        const title = (heading[2] as string).slice(0, MAX_HEADING).trim();
+        const title = heading.title.slice(0, MAX_HEADING).trim();
         if (title) stack.push({ level, title });
         current = { start: Math.min(lineEnd + 1, text.length), end: text.length, headingPath: stack.map((entry) => entry.title) };
       }

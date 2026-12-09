@@ -22,9 +22,21 @@ export function normalizeText(text: string): string {
     // Controls except tab and newline (carriage returns are already gone).
     .replace(CONTROL, (char) => (char === "\n" || char === "\t" ? char : ""))
     .replace(INVISIBLE, "")
-    .replace(/[ \t]+\n/g, "\n")
+    .split("\n")
+    .map(trimBlankEnd)
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/**
+ * A line without the spaces and tabs at its end. A loop and not `/[ \t]+$/`: that regex tries every
+ * start of a long run of spaces and is quadratic, and this text reaches the main process.
+ */
+function trimBlankEnd(line: string): string {
+  let end = line.length;
+  while (end > 0 && (line.charCodeAt(end - 1) === 0x20 || line.charCodeAt(end - 1) === 0x09)) end--;
+  return end === line.length ? line : line.slice(0, end);
 }
 
 /** Characters that are not whitespace: what decides whether a file has text worth indexing. */
