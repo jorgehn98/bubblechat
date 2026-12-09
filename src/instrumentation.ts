@@ -16,8 +16,9 @@ export async function register() {
       registerJob(detectAnomaliesJob.name, () => detectAnomalies(), detectAnomaliesJob.options);
       const { deliverLead, deliverLeadJob } = await import("./cores/leads");
       registerJob(deliverLeadJob.name, deliverLead, deliverLeadJob.options);
-      const { ingest, ingestJob } = await import("./cores/knowledge");
+      const { ingest, ingestJob, requeueStuck, requeueStuckJob } = await import("./cores/knowledge");
       registerJob(ingestJob.name, (data) => ingest(data), ingestJob.options);
+      registerJob(requeueStuckJob.name, async () => void (await requeueStuck()), requeueStuckJob.options);
 
       const { refreshMcpJob, refreshMcpServers } = await import("./cores/tools");
       registerJob(refreshMcpJob.name, async () => void (await refreshMcpServers()), refreshMcpJob.options);

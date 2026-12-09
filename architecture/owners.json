@@ -147,6 +147,8 @@
         "search",
         "ingest",
         "ingestJob",
+        "requeueStuck",
+        "requeueStuckJob",
         "AddDocumentError",
         "KNOWLEDGE_LIMITS"
       ]

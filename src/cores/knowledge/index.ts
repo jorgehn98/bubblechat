@@ -17,3 +17,4 @@ export {
 export { ingest, ingestJob } from "./internal/ingest";
 export { agentStatus, getDocument, getOverview, listDocuments } from "./internal/read";
 export { search } from "./internal/search";
+export { requeueStuck, requeueStuckJob } from "./internal/sweep";

@@ -2,17 +2,16 @@ import { and, count, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { record as audit } from "@/platform/audit";
-import { getDb, safeErrorCode } from "@/platform/db";
+import { getDb } from "@/platform/db";
 import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
 import { record as logEvent } from "@/platform/events";
-import { sendJob } from "@/platform/jobs";
 
 import { knoDocuments, knoSettings } from "../schema";
 import { chunkDocument } from "./chunk";
 import { AddDocumentError, KNOWLEDGE_LIMITS, type AddedDocument } from "./contract";
 import { extractFile, prepareText, type ExtractedDocument } from "./extract/extract";
 import { ExtractionError } from "./extract/run";
-import { ingestJob, markFailed } from "./ingest";
+import { markFailed, sendIngest } from "./ingest";
 import { guarded, lockBot, readyChunks, staleBefore, visibleBot } from "./store";
 import { nameKeyOf, sanitizeName } from "./text";
 
@@ -140,19 +139,9 @@ async function create(
   return { id: created.id };
 }
 
-/**
- * Sends the ingest job; if it cannot be queued the document fails at once, with its text kept, so it can be
- * retried. A queue that answers with no job (it dropped the send, or a job with the same key is still
- * there) is the same case: nobody would ingest the document.
- */
+/** Sends the ingest job; if it cannot be queued the document fails at once, with its text kept, so it can be retried. */
 async function queue(documentId: string): Promise<void> {
-  try {
-    if ((await sendJob(ingestJob.name, { documentId }, { singletonKey: documentId })) !== null) return;
-    console.error(`Knowledge ingest of ${documentId} was not queued: no job`);
-  } catch (error) {
-    console.error(`Knowledge ingest of ${documentId} could not be queued: ${safeErrorCode(error)}`);
-  }
-  await markFailed(getDb(), documentId, "ingest_not_queued");
+  if (!(await sendIngest(documentId))) await markFailed(getDb(), documentId, "ingest_not_queued");
 }
 
 /** The document, if the scope sees it; the same NotFoundError as for a missing one. */
