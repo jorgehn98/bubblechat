@@ -133,6 +133,7 @@ type Call = Parameters<typeof toolSummary>[0];
 const call = (over: Partial<Call>): Call => ({ name: "search_catalogue", status: "ok", input: null, resultCount: null, ...over });
 const es = dictionary("es").conversations.detail.tools;
 const en = dictionary("en").conversations.detail.tools;
+const quotedEn = (query: string) => toolSummary(call({ input: { query } }), en);
 
 describe("toolSummary", () => {
   it("reads each built-in tool in the panel's language, with the recorded value quoted", () => {
@@ -168,6 +169,13 @@ describe("toolSummary", () => {
     expect(toolSummary(call({ name: "save_contact", status: "error", resultCount: 1 }), es)).toBe("No pudo registrar el contacto");
     expect(toolSummary(call({ name: "anything", status: "error" }), es)).toBe("No pudo usar una herramienta externa");
     expect(toolSummary(call({ status: "error", input: { query: "x" } }), en)).toBe("Could not search the catalogue: “x”");
+  });
+
+  it("strips control and format characters from the quote, so a bidi override cannot reorder the line", () => {
+    expect(quotedEn("black \u202Edownlight\u202C bolt")).toBe("Searched the catalogue: “black downlight bolt”");
+    expect(quotedEn("a\u2066b\u2069c\u200Bd\u0007e\nf")).toBe("Searched the catalogue: “abcde f”");
+    // Nothing left to quote once they are gone.
+    expect(quotedEn("\u202E\u200B")).toBe("Searched the catalogue");
   });
 
   it("leaves the quote out when the recorded value is not usable text", () => {

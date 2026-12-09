@@ -124,7 +124,8 @@ function quoted(input: unknown, key: string): string | undefined {
   if (typeof input !== "object" || input === null) return undefined;
   const value = (input as Record<string, unknown>)[key];
   if (typeof value !== "string") return undefined;
-  const text = value.replace(/\s+/g, " ").trim();
+  // Line breaks become spaces first; then control and format characters go (the bidi overrides U+202A–U+202E and U+2066–U+2069 would reorder the line of the transcript).
+  const text = value.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/ +/g, " ").trim();
   if (text === "") return undefined;
   // By code point, so a character made of two UTF-16 units is never cut in half.
   const chars = Array.from(text);
