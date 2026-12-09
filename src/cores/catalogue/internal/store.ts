@@ -1,0 +1,125 @@
+import { and, count, eq, inArray, sql } from "drizzle-orm";
+
+import { ownerOf } from "@/cores/bots";
+import type { Executor } from "@/platform/db";
+import { isUuid, type Scope } from "@/platform/domain";
+
+import type { CurrentRow, RowWrite } from "./diff";
+import { WRITE_BATCH } from "./limits";
+import type { Catalogue, CatalogueRow } from "./types";
+import { catCatalogues, catRows } from "../schema";
+
+/** First key of the advisory lock every write of a bot's catalogue takes ("catalogue"). */
+const LOCK_NAMESPACE = 24_001;
+
+export type CatalogueRecord = typeof catCatalogues.$inferSelect;
+
+/**
+ * The bot's client when the scope can see the bot, else null: unknown, malformed and another
+ * client's bot are the same answer. `bots.ownerOf` reads another core's table, so it runs outside
+ * the caller's transaction; a bot never changes client nor goes away.
+ */
+export async function visibleOwner(scope: Scope, botId: string): Promise<{ clientId: string } | null> {
+  if (!isUuid(botId)) return null;
+  const owner = await ownerOf(botId);
+  if (owner === null || (scope.kind === "client" && owner.clientId !== scope.clientId)) return null;
+  return owner;
+}
+
+/** Serialises every write of one bot's catalogue until the transaction ends. */
+export async function lockBot(tx: Executor, botId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_NAMESPACE}::int, hashtext(${botId}))`);
+}
+
+/** The catalogue record of the bot, created empty (version 0) if there is none yet. Call it holding the lock. */
+export async function ensureCatalogue(tx: Executor, botId: string, clientId: string): Promise<CatalogueRecord> {
+  await tx.insert(catCatalogues).values({ botId, clientId }).onConflictDoNothing();
+  const [record] = await tx.select().from(catCatalogues).where(eq(catCatalogues.botId, botId));
+  if (!record) throw new Error("catalogue record missing after insert");
+  return record;
+}
+
+export async function readCatalogueRecord(db: Executor, botId: string): Promise<CatalogueRecord | null> {
+  const [record] = await db.select().from(catCatalogues).where(eq(catCatalogues.botId, botId));
+  return record ?? null;
+}
+
+export async function countRows(db: Executor, botId: string): Promise<number> {
+  const [row] = await db.select({ total: count() }).from(catRows).where(eq(catRows.botId, botId));
+  return row?.total ?? 0;
+}
+
+/** What a bot without catalogue record looks like to readers. */
+export function toCatalogue(botId: string, clientId: string, record: CatalogueRecord | null, rowCount: number): Catalogue {
+  return {
+    botId,
+    clientId,
+    columns: record?.columns ?? [],
+    refKey: record?.refKey ?? null,
+    rowCount,
+    version: record?.version ?? 0,
+    agentEnabled: record?.agentEnabled ?? true,
+    lastImportAt: record?.lastImportAt ?? null,
+  };
+}
+
+/** Raises the version and applies `patch`: the last step of every write. */
+export async function touchCatalogue(
+  tx: Executor,
+  botId: string,
+  patch: Partial<Pick<CatalogueRecord, "columns" | "refKey" | "agentEnabled" | "lastImportAt">> = {},
+): Promise<void> {
+  await tx
+    .update(catCatalogues)
+    .set({ ...patch, version: sql`${catCatalogues.version} + 1`, updatedAt: sql`now()` })
+    .where(eq(catCatalogues.botId, botId));
+}
+
+export function toRow(row: Pick<typeof catRows.$inferSelect, "id" | "botId" | "ref" | "data" | "updatedAt">): CatalogueRow {
+  return { id: row.id, botId: row.botId, ref: row.ref, values: row.data, updatedAt: row.updatedAt };
+}
+
+/** Every row of the bot as the diff reads it; `withData` only when the file lacks some column. */
+export async function loadCurrent(tx: Executor, botId: string, withData: boolean): Promise<CurrentRow[]> {
+  const rows = await tx
+    .select({ id: catRows.id, refNorm: catRows.refNorm, contentHash: catRows.contentHash, data: withData ? catRows.data : sql<null>`null` })
+    .from(catRows)
+    .where(eq(catRows.botId, botId));
+  return rows;
+}
+
+function chunks<T>(items: readonly T[]): T[][] {
+  const result: T[][] = [];
+  for (let at = 0; at < items.length; at += WRITE_BATCH) result.push(items.slice(at, at + WRITE_BATCH));
+  return result;
+}
+
+const values = (botId: string, row: RowWrite & { id?: string }) => ({ botId, ...row });
+
+export async function insertRows(tx: Executor, botId: string, rows: readonly RowWrite[]): Promise<void> {
+  for (const batch of chunks(rows)) await tx.insert(catRows).values(batch.map((row) => values(botId, row)));
+}
+
+/** Rewrites rows by id. A row keeps its normalised reference, so no unique key can move. */
+export async function updateRows(tx: Executor, botId: string, rows: ReadonlyArray<RowWrite & { id: string }>): Promise<void> {
+  for (const batch of chunks(rows)) {
+    await tx
+      .insert(catRows)
+      .values(batch.map((row) => values(botId, row)))
+      .onConflictDoUpdate({
+        target: catRows.id,
+        set: {
+          ref: sql`excluded.ref`,
+          refCompact: sql`excluded.ref_compact`,
+          data: sql`excluded.data`,
+          contentHash: sql`excluded.content_hash`,
+          searchText: sql`excluded.search_text`,
+          updatedAt: sql`now()`,
+        },
+      });
+  }
+}
+
+export async function deleteRows(tx: Executor, botId: string, ids: readonly string[]): Promise<void> {
+  for (const batch of chunks(ids)) await tx.delete(catRows).where(and(eq(catRows.botId, botId), inArray(catRows.id, batch)));
+}

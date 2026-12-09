@@ -1,0 +1,720 @@
+import { randomUUID } from "node:crypto";
+
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+
+import { createBot } from "@/cores/bots";
+import { createClient } from "@/cores/clients";
+import { auditFor } from "@/platform/audit";
+import { toCsv } from "@/platform/csv";
+import { closeDb, getDb, InvalidCursorError, runMigrations } from "@/platform/db";
+import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
+import { listEvents } from "@/platform/events";
+
+import {
+  agentStatus,
+  applyImport,
+  deleteRow,
+  exportCsv,
+  getByRef,
+  getCatalogue,
+  getImport,
+  ImportFileError,
+  listRows,
+  previewImport,
+  reviewImport,
+  search,
+  setAgentEnabled,
+  updateColumns,
+  upsertRow,
+  getRow,
+  type ImportOptions,
+} from ".";
+import { lockBot } from "./internal/store";
+import { catImports } from "./schema";
+
+const admin: Scope = { kind: "admin", userId: randomUUID() };
+const asClient = (clientId: string): Scope => ({ kind: "client", userId: randomUUID(), clientId });
+
+beforeAll(() => runMigrations(inject("testDatabaseUrl")));
+afterAll(() => closeDb());
+
+const tag = () => randomUUID().slice(0, 8);
+const agent = { systemPrompt: "You help visitors.", model: "openai/gpt-5.5", fallbackModels: [], zdr: false };
+
+async function newBot() {
+  const clientId = (await createClient(admin, { name: `Client ${tag()}` })).id;
+  const botId = (await createBot(admin, { clientId, name: `Bot ${tag()}`, ...agent })).id;
+  return { clientId, botId, client: asClient(clientId) };
+}
+
+const utf8 = (text: string) => new TextEncoder().encode(text);
+const file = (text: string, name = "catalogue.csv") => ({ name, bytes: utf8(text) });
+const csvFile = (headers: string[], rows: string[][], delimiter: "," | ";" = ",") =>
+  file(toCsv(headers, rows, { delimiter }));
+
+/** Previews and applies a file in one go; returns both. */
+async function importFile(scope: Scope, botId: string, upload: { name: string; bytes: Uint8Array }, change: Partial<ImportOptions> = {}, confirmLargeDelete = false) {
+  const preview = await previewImport(scope, { botId, file: upload, options: change });
+  const result = await applyImport(scope, { botId, importId: preview.importId, options: preview.options, confirmLargeDelete });
+  return { preview, result };
+}
+
+const keys = (prefix: string) => Array.from({ length: 40 }, (_, i) => `${prefix}${i}`);
+
+async function allRefs(scope: Scope, botId: string, term?: string) {
+  const refs: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await listRows(scope, { botId, search: term, cursor, limit: 3 });
+    refs.push(...page.items.map((row) => row.ref));
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  return refs;
+}
+
+const errorOf = async (promise: Promise<unknown>) => ((await promise.then(() => undefined, (e: unknown) => e)) as Error | undefined);
+const fieldsOf = async (promise: Promise<unknown>) => ((await errorOf(promise)) as InvalidInputError).fields;
+const auditActions = async (botId: string) => (await auditFor({ type: "catalogue", id: botId }, { limit: 50 })).items.toReversed().map((entry) => entry.change);
+
+const products = [
+  ["ABC-1001", "Tornillo hexagonal M8", "0.35"],
+  ["ABC-1002", "Tuerca hexagonal M8", "0.20"],
+  ["XYZ 2001", "Arandela plana M8", "0.05"],
+  ["Q-77", "Llave inglesa", "12"],
+  ["ÁRBOL-9", "Árbol de levas", "99"],
+];
+const productsFile = () => csvFile(["sku", "name", "price"], products);
+
+describe("catalogue: import", () => {
+  it("imports a first file, chooses the reference column, and records counts as an event and fields as audit", async () => {
+    const { botId, clientId } = await newBot();
+    expect(await getCatalogue(admin, botId)).toMatchObject({ botId, clientId, columns: [], refKey: null, rowCount: 0, version: 0, agentEnabled: true });
+
+    const preview = await previewImport(admin, { botId, file: productsFile() });
+    expect(preview).toMatchObject({
+      status: "prepared",
+      stale: null,
+      file: { name: "catalogue.csv", encoding: "utf-8", delimiter: ",", lines: 5, columns: 3 },
+      fileColumns: ["sku", "name", "price"],
+      options: { refColumn: "sku", deleteMissingRows: false, removeMissingColumns: false },
+      refColumnLocked: false,
+      counts: { inserted: 5, updated: 0, unchanged: 0, deleted: 0, ignored: 0 },
+      newColumns: ["sku", "name", "price"],
+      missingColumns: [],
+      currentRows: 0,
+      largeDelete: null,
+      errors: [],
+      errorCount: 0,
+      result: null,
+    });
+    expect(preview.sample.rows).toHaveLength(5);
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(0);
+
+    const result = await applyImport(admin, { botId, importId: preview.importId, options: preview.options, confirmLargeDelete: false });
+    expect(result.counts).toEqual({ inserted: 5, updated: 0, unchanged: 0, deleted: 0, ignored: 0 });
+    const catalogue = await getCatalogue(admin, botId);
+    expect(catalogue).toMatchObject({ refKey: "sku", rowCount: 5, version: 1 });
+    expect(catalogue?.lastImportAt).toBeInstanceOf(Date);
+    expect(catalogue?.columns).toEqual(["sku", "name", "price"].map((key) => ({ key, label: key, agentVisible: true, searchable: true })));
+    expect((await allRefs(admin, botId)).toSorted()).toEqual(products.map(([sku]) => sku).toSorted());
+
+    expect(await auditActions(botId)).toEqual([{ action: "catalogue.import_apply", fields: ["rows", "columns"] }]);
+    const events = await listEvents({ code: "catalogue.import_applied", clientId, limit: 5 });
+    expect(events.items).toHaveLength(1);
+    expect(events.items[0]).toMatchObject({ level: "info", subjectType: "bot", subjectId: botId, data: { inserted: 5, updated: 0, unchanged: 0, deleted: 0, ignored: 0 } });
+    const applied = await getImport(admin, { botId, importId: preview.importId });
+    expect(applied).toMatchObject({ status: "applied", stale: null, result: { counts: result.counts } });
+  });
+
+  it("is idempotent: the same file twice gives everything unchanged and applying twice changes nothing", async () => {
+    const { botId } = await newBot();
+    const first = await importFile(admin, botId, productsFile());
+    const version = (await getCatalogue(admin, botId))?.version;
+    const second = await importFile(admin, botId, productsFile());
+    expect(second.preview).toMatchObject({ refColumnLocked: true, counts: { inserted: 0, updated: 0, unchanged: 5, deleted: 0 } });
+    expect(second.result.counts).toMatchObject({ inserted: 0, updated: 0, unchanged: 5 });
+    expect((await getCatalogue(admin, botId))?.version).toBe((version ?? 0) + 1);
+
+    // Applying an applied import returns its result and writes nothing.
+    const again = await applyImport(admin, { botId, importId: second.preview.importId, options: second.preview.options, confirmLargeDelete: false });
+    expect(again).toEqual(second.result);
+    expect((await getCatalogue(admin, botId))?.version).toBe((version ?? 0) + 1);
+    expect(first.result.counts.inserted).toBe(5);
+  });
+
+  it("round-trips an export: formulas, negative numbers, delimiters, newlines and accents come back unchanged", async () => {
+    const { botId } = await newBot();
+    const tricky = [
+      ["R-1", '=HYPERLINK("http://example.test","click")', "-5"],
+      ["R-2", "a;b,c\td", "line one\nline two\r\nline three"],
+      ["R-3", "'=already quoted", "+3.5"],
+      ["R-4", "  padded  ", '"quoted" and é ñ ü'],
+      ["R-5", "@mention", ""],
+    ];
+    await importFile(admin, botId, csvFile(["ref", "text", "other"], tricky));
+    for (const delimiter of [",", ";", "\t"] as const) {
+      const exported = await exportCsv(admin, botId, { delimiter });
+      expect(exported?.filename).toMatch(/^catalogue-bot-[a-z0-9]+\.csv$/);
+      expect(exported?.csv).toContain("'=HYPERLINK");
+      expect(exported?.csv.startsWith("\uFEFFref")).toBe(true);
+      const { preview } = await importFile(admin, botId, file(exported?.csv ?? ""));
+      expect(preview.file.delimiter).toBe(delimiter);
+      expect(preview.counts).toEqual({ inserted: 0, updated: 0, unchanged: 5, deleted: 0, ignored: 0 });
+    }
+    const [row] = (await listRows(admin, { botId, search: "hyperlink", limit: 5 })).items;
+    expect(row?.values).toEqual({ ref: "R-1", text: '=HYPERLINK("http://example.test","click")', other: "-5" });
+  });
+
+  it("reads a Windows-1252 file with semicolons and reports what it detected", async () => {
+    const { botId } = await newBot();
+    const text = "Referencia;Descripción;Precio\r\nA-1;Camión rojo;3,50\r\nA-2;Niño;4\r\n";
+    const preview = await previewImport(admin, { botId, file: { name: "ventas.csv", bytes: Buffer.from(text, "latin1") } });
+    expect(preview.file).toMatchObject({ encoding: "windows-1252", delimiter: ";", lines: 2, columns: 3, name: "ventas.csv" });
+    expect(preview.options.refColumn).toBe("Referencia");
+    await applyImport(admin, { botId, importId: preview.importId, options: preview.options, confirmLargeDelete: false });
+    expect((await listRows(admin, { botId, search: "camion", limit: 5 })).items[0]?.values).toEqual({ Referencia: "A-1", Descripción: "Camión rojo", Precio: "3,50" });
+  });
+
+  it("keeps the values of a column the file lacks, and drops it from the catalogue and every row when asked", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, productsFile());
+    const lacking = csvFile(["sku", "name"], [["ABC-1001", "Tornillo M8 cabeza plana"], ["Q-77", "Llave inglesa"]]);
+
+    const kept = await importFile(admin, botId, lacking);
+    expect(kept.preview).toMatchObject({ missingColumns: ["price"], newColumns: [], counts: { updated: 1, unchanged: 1, inserted: 0 } });
+    expect((await getCatalogue(admin, botId))?.columns.map((c) => c.key)).toEqual(["sku", "name", "price"]);
+    const [row] = (await listRows(admin, { botId, search: "plana", limit: 5 })).items;
+    expect(row?.values).toEqual({ sku: "ABC-1001", name: "Tornillo M8 cabeza plana", price: "0.35" });
+
+    const dropped = await importFile(admin, botId, lacking, { removeMissingColumns: true });
+    expect(dropped.preview.counts).toMatchObject({ updated: 0, unchanged: 2 });
+    expect((await getCatalogue(admin, botId))?.columns.map((c) => c.key)).toEqual(["sku", "name"]);
+    expect((await listRows(admin, { botId, search: "ABC-1001", limit: 5 })).items[0]?.values).toEqual({ sku: "ABC-1001", name: "Tornillo M8 cabeza plana" });
+    expect((await listRows(admin, { botId, search: "0.35", limit: 5 })).total).toBe(0);
+  });
+
+  it("adds new columns to the end as visible and searchable, and matches a header that differs only in case", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, productsFile());
+    const { preview } = await importFile(admin, botId, csvFile(["SKU", "Brand"], [["Q-77", "Acme"]]));
+    expect(preview).toMatchObject({ newColumns: ["Brand"], counts: { updated: 1, unchanged: 0 } });
+    const catalogue = await getCatalogue(admin, botId);
+    expect(catalogue?.columns.at(-1)).toEqual({ key: "Brand", label: "Brand", agentVisible: true, searchable: true });
+    expect(catalogue?.columns.filter((c) => c.key.toLowerCase() === "sku")).toHaveLength(1);
+  });
+
+  it("deletes absent rows only when asked, and asks for confirmation above 30 %", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, productsFile());
+    const keep = csvFile(["sku", "name", "price"], products.slice(0, 4));
+    // 1 of 5 = 20 %: no confirmation.
+    const small = await importFile(admin, botId, keep, { deleteMissingRows: true });
+    expect(small.preview).toMatchObject({ largeDelete: null, counts: { deleted: 1, unchanged: 4 } });
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(4);
+
+    // 3 of 4 = 75 %.
+    const big = await previewImport(admin, { botId, file: csvFile(["sku", "name", "price"], [products[0]!]), options: { deleteMissingRows: true } });
+    expect(big.largeDelete).toEqual({ count: 3, percent: 75 });
+    const apply = (confirmLargeDelete: boolean) => applyImport(admin, { botId, importId: big.importId, options: big.options, confirmLargeDelete });
+    expect(await fieldsOf(apply(false))).toEqual({ confirmLargeDelete: "required" });
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(4);
+    expect((await apply(true)).counts.deleted).toBe(3);
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(1);
+
+    // A header-only file is valid and, deleting, empties the catalogue after confirmation.
+    const empty = await previewImport(admin, { botId, file: file("sku,name,price\n"), options: { deleteMissingRows: true } });
+    expect(empty).toMatchObject({ counts: { inserted: 0, deleted: 1 }, largeDelete: { count: 1, percent: 100 } });
+  });
+
+  it("refuses to apply a file with blocking lines, and lists them", async () => {
+    const { botId } = await newBot();
+    const rows = [
+      ["A-1", "one"],
+      ["", "no reference"],
+      ["a-1 ", "repeated after normalising"],
+      ["B-2", "fine"],
+      ["C-3", "more cells", "than the header"],
+      ["x".repeat(201), "too long"],
+    ];
+    const text = ["ref,name", ...rows.map((cells) => cells.map((c) => `"${c}"`).join(","))].join("\n");
+    const preview = await previewImport(admin, { botId, file: file(text) });
+    expect(preview.counts).toMatchObject({ inserted: 1, ignored: 1 });
+    expect(preview.ignoredLines).toEqual([3]);
+    expect(preview.errorCount).toBe(3);
+    expect(preview.errors).toEqual([
+      { line: 2, code: "duplicate_ref", ref: "A-1", lines: [2, 4] },
+      { line: 6, code: "column_count" },
+      { line: 7, code: "ref_too_long", ref: `${"x".repeat(60)}…` },
+    ]);
+    const error = await errorOf(applyImport(admin, { botId, importId: preview.importId, options: preview.options, confirmLargeDelete: false }));
+    expect(error).toEqual(new ConflictError("import_blocked"));
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(0);
+  });
+
+  it("pads a short row and counts a row with a different reference case as updated", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, file("ref,a,b\nR-1,x,y\nR-2,z,w\n"));
+    const { preview } = await importFile(admin, botId, file("ref,a,b\nr-1,x\nR-2\n"));
+    // r-1 differs in case (and b is now empty); R-2 lost both values.
+    expect(preview.counts).toMatchObject({ updated: 2, unchanged: 0 });
+    const rows = (await listRows(admin, { botId, limit: 5 })).items;
+    expect(rows.map((r) => [r.ref, r.values])).toEqual([
+      ["r-1", { ref: "r-1", a: "x" }],
+      ["R-2", { ref: "R-2" }],
+    ]);
+  });
+
+  it("locks the reference column once there are rows, but lets an empty catalogue change it", async () => {
+    const { botId } = await newBot();
+    const upload = csvFile(["name", "code"], [["Mug", "A1"], ["Cup", "B2"]]);
+    const first = await previewImport(admin, { botId, file: upload, options: { refColumn: "code" } });
+    expect(first.options.refColumn).toBe("code");
+    expect(await fieldsOf(previewImport(admin, { botId, file: upload, options: { refColumn: "nope" } }))).toEqual({ refColumn: "invalid" });
+    await applyImport(admin, { botId, importId: first.importId, options: first.options, confirmLargeDelete: false });
+    expect((await getCatalogue(admin, botId))?.refKey).toBe("code");
+
+    expect(await fieldsOf(previewImport(admin, { botId, file: upload, options: { refColumn: "name" } }))).toEqual({ refColumn: "locked" });
+    const missing = await errorOf(previewImport(admin, { botId, file: csvFile(["name"], [["Mug"]]) }));
+    expect(missing).toEqual(new ImportFileError("missing_ref_column", 0));
+    expect(await errorOf(reviewImport(admin, { botId, importId: (await previewImport(admin, { botId, file: upload })).importId, options: { refColumn: "name", deleteMissingRows: false, removeMissingColumns: false } }))).toBeInstanceOf(InvalidInputError);
+
+    // Empty the catalogue; now the other column may be the reference.
+    const rows = (await listRows(admin, { botId, limit: 5 })).items;
+    for (const row of rows) await deleteRow(admin, { botId, rowId: row.id });
+    const changed = await previewImport(admin, { botId, file: upload, options: { refColumn: "name" } });
+    expect(changed).toMatchObject({ refColumnLocked: false, options: { refColumn: "name" } });
+    await applyImport(admin, { botId, importId: changed.importId, options: changed.options, confirmLargeDelete: false });
+    expect((await getCatalogue(admin, botId))?.refKey).toBe("name");
+  });
+
+  it("throws ImportFileError for unreadable files and stores nothing", async () => {
+    const { botId } = await newBot();
+    const code = async (upload: { name: string; bytes: Uint8Array }) => {
+      const error = await errorOf(previewImport(admin, { botId, file: upload }));
+      expect(error).toBeInstanceOf(ImportFileError);
+      return [(error as ImportFileError).code, (error as ImportFileError).line];
+    };
+    expect(await code(file(""))).toEqual(["empty_file", 0]);
+    expect(await code(file("a,,c\n1,2,3\n"))).toEqual(["bad_header", 1]);
+    expect(await code(file("a,A\n1,2\n"))).toEqual(["bad_header", 1]);
+    expect(await code(file(`${"x".repeat(121)},b\n`))).toEqual(["bad_header", 1]);
+    expect(await code({ name: "x.csv", bytes: new Uint8Array([0xff, 0xfe, 0x61, 0x00]) })).toEqual(["bad_encoding", 0]);
+    expect(await code(file('a,b\n1,"open\n'))).toEqual(["unterminated_quote", 2]);
+    expect(await code(file(`${Array.from({ length: 61 }, (_, i) => `c${i}`).join(",")}\n`))).toEqual(["too_many_columns", 1]);
+    expect(await code(file(`a\n${"y".repeat(5001)}\n`))).toEqual(["cell_too_long", 2]);
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(0);
+    await expect(previewImport(admin, { botId, file: { name: "x", bytes: "text" as unknown as Uint8Array } })).rejects.toBeInstanceOf(InvalidInputError);
+  });
+
+  it("treats headers named like Object properties as ordinary columns, and refuses __proto__", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, file("constructor,toString\nA-1,x\nA-2,\n"));
+    const second = await importFile(admin, botId, file("constructor,toString\nA-1,x\nA-2,\n"));
+    expect(second.preview.counts).toMatchObject({ unchanged: 2, updated: 0 });
+    expect((await listRows(admin, { botId, limit: 5 })).items.map((row) => Object.entries(row.values).toSorted())).toEqual([
+      [["constructor", "A-1"], ["toString", "x"]],
+      [["constructor", "A-2"]],
+    ]);
+    expect(await errorOf(previewImport(admin, { botId, file: file("__proto__,b\n1,2\n") }))).toEqual(new ImportFileError("bad_header", 1));
+    expect(await fieldsOf(upsertRow(admin, { botId, values: { toString: "only" } }))).toEqual({ constructor: "required" });
+  });
+
+  it("refuses a file that would take the catalogue past 60 columns, though the file itself has fewer", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(keys("a"), [keys("v")]));
+    const error = await errorOf(previewImport(admin, { botId, file: csvFile(["a0", ...keys("b")], [["v0", ...keys("w")]]) }));
+    expect(error).toEqual(new ImportFileError("too_many_columns", 0));
+    // Dropping the columns the file lacks makes room.
+    const { preview } = await importFile(admin, botId, csvFile(["a0", ...keys("b")], [["v0", ...keys("w")]]), { removeMissingColumns: true });
+    expect(preview.newColumns).toHaveLength(40);
+    expect((await getCatalogue(admin, botId))?.columns).toHaveLength(41);
+  });
+
+  it("strips characters Postgres cannot store instead of failing", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, file("ref,note\nA-1,\"bad\u0000text\"\n"));
+    expect((await listRows(admin, { botId, limit: 5 })).items[0]?.values).toEqual({ ref: "A-1", note: "badtext" });
+  });
+});
+
+describe("catalogue: prepared imports, versions and the lock", () => {
+  it("refuses a stale import and recomputes it on review", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, productsFile());
+    const prepared = await previewImport(admin, { botId, file: csvFile(["sku", "name", "price"], [...products, ["NEW-1", "New", "1"]]) });
+    expect(prepared.counts).toMatchObject({ inserted: 1, unchanged: 5 });
+
+    await upsertRow(admin, { botId, values: { sku: "NEW-1", name: "Added by hand", price: "2" } });
+    expect((await getImport(admin, { botId, importId: prepared.importId }))?.stale).toBe("changed");
+    const apply = () => applyImport(admin, { botId, importId: prepared.importId, options: prepared.options, confirmLargeDelete: false });
+    expect(await errorOf(apply())).toEqual(new ConflictError("stale_import"));
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(6);
+
+    const reviewed = await reviewImport(admin, { botId, importId: prepared.importId, options: prepared.options });
+    expect(reviewed).toMatchObject({ stale: null, counts: { inserted: 0, updated: 1, unchanged: 5 } });
+    expect((await apply()).counts).toMatchObject({ updated: 1 });
+    expect((await listRows(admin, { botId, search: "NEW-1", limit: 5 })).items[0]?.values.name).toBe("New");
+  });
+
+  it("recomputes with other options on review and refuses an apply whose options differ", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, productsFile());
+    const prepared = await previewImport(admin, { botId, file: csvFile(["sku", "name", "price"], [products[0]!]) });
+    expect(prepared.counts.deleted).toBe(0);
+    const deleting = { ...prepared.options, deleteMissingRows: true };
+    expect(await errorOf(applyImport(admin, { botId, importId: prepared.importId, options: deleting, confirmLargeDelete: true }))).toEqual(new ConflictError("options_changed"));
+    const reviewed = await reviewImport(admin, { botId, importId: prepared.importId, options: deleting });
+    expect(reviewed).toMatchObject({ options: deleting, counts: { deleted: 4 }, largeDelete: { count: 4, percent: 80 } });
+    expect((await applyImport(admin, { botId, importId: prepared.importId, options: deleting, confirmLargeDelete: true })).counts.deleted).toBe(4);
+    expect(await errorOf(reviewImport(admin, { botId, importId: prepared.importId, options: deleting }))).toEqual(new ConflictError("import_applied"));
+  });
+
+  it("refuses an expired import, a replaced one and an unknown id", async () => {
+    const { botId } = await newBot();
+    const first = await previewImport(admin, { botId, file: productsFile() });
+    const second = await previewImport(admin, { botId, file: productsFile() });
+    expect(second.importId).not.toBe(first.importId);
+    expect(await getImport(admin, { botId, importId: first.importId })).toBeNull();
+    const apply = (importId: string) => applyImport(admin, { botId, importId, options: second.options, confirmLargeDelete: false });
+    expect(await errorOf(apply(first.importId))).toEqual(new ConflictError("import_expired"));
+    expect(await errorOf(apply("not-a-uuid"))).toEqual(new ConflictError("import_expired"));
+    expect(await errorOf(apply(randomUUID()))).toEqual(new ConflictError("import_expired"));
+    expect(await errorOf(reviewImport(admin, { botId, importId: first.importId, options: second.options }))).toEqual(new ConflictError("import_expired"));
+
+    await getDb().update(catImports).set({ expiresAt: sql`now() - interval '1 second'` }).where(eq(catImports.botId, botId));
+    expect((await getImport(admin, { botId, importId: second.importId }))?.stale).toBe("expired");
+    expect(await errorOf(apply(second.importId))).toEqual(new ConflictError("import_expired"));
+    expect(await errorOf(reviewImport(admin, { botId, importId: second.importId, options: second.options }))).toEqual(new ConflictError("import_expired"));
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(0);
+  });
+
+  it("serialises a row edit behind the bot's lock, and an import prepared before it is then stale", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, productsFile());
+    const prepared = await previewImport(admin, { botId, file: csvFile(["sku", "name", "price"], [...products, ["LOCK-1", "x", "1"]]) });
+    let edit: Promise<{ id: string }> | undefined;
+    let settled = false;
+    await getDb().transaction(async (tx) => {
+      await lockBot(tx, botId);
+      edit = upsertRow(admin, { botId, values: { sku: "LOCK-2", name: "y", price: "2" } });
+      edit.then(() => (settled = true), () => (settled = true));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(settled).toBe(false);
+    });
+    await edit;
+    expect(settled).toBe(true);
+    expect(await errorOf(applyImport(admin, { botId, importId: prepared.importId, options: prepared.options, confirmLargeDelete: false }))).toEqual(new ConflictError("stale_import"));
+  });
+
+  it("lets exactly one of two concurrent applies of the same import write", async () => {
+    const { botId } = await newBot();
+    const prepared = await previewImport(admin, { botId, file: productsFile() });
+    const apply = () => applyImport(admin, { botId, importId: prepared.importId, options: prepared.options, confirmLargeDelete: false });
+    const [a, b] = await Promise.all([apply(), apply()]);
+    expect(a).toEqual(b);
+    expect((await getCatalogue(admin, botId))).toMatchObject({ rowCount: 5, version: 1 });
+    expect((await listEvents({ code: "catalogue.import_applied", limit: 100 })).items.filter((e) => e.subjectId === botId)).toHaveLength(1);
+  });
+});
+
+describe("catalogue: rows and columns", () => {
+  it("creates, replaces and deletes rows, with field errors by column key", async () => {
+    const { botId } = await newBot();
+    expect(await errorOf(upsertRow(admin, { botId, values: { sku: "A" } }))).toEqual(new ConflictError("no_columns"));
+    await importFile(admin, botId, productsFile());
+
+    const { id } = await upsertRow(admin, { botId, values: { sku: "  New-1 ", name: "Gadget" } });
+    expect((await getRow(admin, id))).toMatchObject({ botId, ref: "  New-1 ", values: { sku: "  New-1 ", name: "Gadget" } });
+    await upsertRow(admin, { botId, rowId: id, values: { sku: "NEW-1", price: "5" } });
+    expect((await getRow(admin, id))?.values).toEqual({ sku: "NEW-1", price: "5" });
+
+    expect(await fieldsOf(upsertRow(admin, { botId, values: { sku: "  ", name: "x" } }))).toEqual({ sku: "required" });
+    expect(await fieldsOf(upsertRow(admin, { botId, values: { sku: "x".repeat(201), name: "y".repeat(5001) } }))).toEqual({ sku: "too_long", name: "too_long" });
+    expect(await fieldsOf(upsertRow(admin, { botId, values: { sku: "abc-1001" } }))).toEqual({ sku: "duplicate_ref" });
+    expect(await fieldsOf(upsertRow(admin, { botId, values: { sku: "Z", bogus: "1" } }))).toEqual({ bogus: "unknown_column" });
+    expect(await errorOf(upsertRow(admin, { botId, rowId: randomUUID(), values: { sku: "Z" } }))).toBeInstanceOf(NotFoundError);
+    expect(await errorOf(upsertRow(admin, { botId, rowId: "nope", values: { sku: "Z" } }))).toBeInstanceOf(NotFoundError);
+    // Renaming a row to its own reference in another case is fine; to another row's is not.
+    await upsertRow(admin, { botId, rowId: id, values: { sku: "new-1" } });
+    expect(await fieldsOf(upsertRow(admin, { botId, rowId: id, values: { sku: "Q-77" } }))).toEqual({ sku: "duplicate_ref" });
+
+    const version = (await getCatalogue(admin, botId))?.version;
+    await upsertRow(admin, { botId, rowId: id, values: { sku: "new-1" } });
+    expect((await getCatalogue(admin, botId))?.version).toBe(version);
+
+    await deleteRow(admin, { botId, rowId: id });
+    expect(await getRow(admin, id)).toBeNull();
+    expect(await errorOf(deleteRow(admin, { botId, rowId: id }))).toBeInstanceOf(NotFoundError);
+    const other = await newBot();
+    await importFile(admin, other.botId, productsFile());
+    const [foreign] = (await listRows(admin, { botId: other.botId, limit: 1 })).items;
+    expect(await errorOf(deleteRow(admin, { botId, rowId: foreign!.id }))).toBeInstanceOf(NotFoundError);
+    expect(await auditActions(botId)).toEqual([
+      { action: "catalogue.import_apply", fields: ["rows", "columns"] },
+      { action: "catalogue.row_create", fields: ["row"] },
+      { action: "catalogue.row_update", fields: ["row"] },
+      { action: "catalogue.row_update", fields: ["row"] },
+      { action: "catalogue.row_delete", fields: ["row"] },
+    ]);
+  });
+
+  it("refuses a row past the 50,000-row limit", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, productsFile());
+    await getDb().execute(sql`
+      insert into cat_rows (bot_id, ref, ref_norm, ref_compact, data, content_hash, search_text)
+      select ${botId}::uuid, 'F' || n, 'f' || n, 'f' || n, '{}'::jsonb, 'h', 'f' || n from generate_series(1, 49995) as n`);
+    expect(await errorOf(upsertRow(admin, { botId, values: { sku: "ONE-MORE" } }))).toEqual(new ConflictError("too_many_rows"));
+    const preview = await previewImport(admin, { botId, file: csvFile(["sku"], [["ONE-MORE"]]) });
+    expect(preview.exceedsRowLimit).toBe(true);
+    expect(await errorOf(applyImport(admin, { botId, importId: preview.importId, options: preview.options, confirmLargeDelete: false }))).toEqual(new ConflictError("too_many_rows"));
+  });
+
+  it("updates labels and flags, protects the reference column, and rebuilds the searched text and the rows when asked", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, productsFile());
+    const current = (await getCatalogue(admin, botId))!.columns;
+    const columns = (change: (c: (typeof current)[number]) => object) => current.map((c) => ({ ...c, ...change(c) }));
+    const update = (input: { columns?: typeof current; remove?: string[]; confirmRemove?: boolean }) =>
+      updateColumns(admin, { botId, columns: input.columns ?? current, remove: input.remove ?? [], confirmRemove: input.confirmRemove ?? false });
+
+    expect(await fieldsOf(update({ columns: columns((c) => (c.key === "name" ? { label: " " } : {})) }))).toEqual({ "label.name": "required" });
+    expect(await fieldsOf(update({ columns: columns((c) => (c.key === "name" ? { label: "x".repeat(121) } : {})) }))).toEqual({ "label.name": "too_long" });
+    expect(await fieldsOf(update({ remove: ["sku"], confirmRemove: true }))).toEqual({ remove: "ref_column" });
+    expect(await fieldsOf(update({ remove: ["price"] }))).toEqual({ remove: "confirm_required" });
+    expect(await errorOf(update({ columns: current.slice(1) }))).toEqual(new ConflictError("columns_changed"));
+    expect(await errorOf(update({ columns: [...current, { key: "extra", label: "x", agentVisible: true, searchable: true }] }))).toEqual(new ConflictError("columns_changed"));
+
+    const noop = (await getCatalogue(admin, botId))!.version;
+    await update({});
+    expect((await getCatalogue(admin, botId))?.version).toBe(noop);
+
+    // Hide price from the agent, rename name, make price unsearchable, try to hide the reference.
+    await update({
+      columns: columns((c) =>
+        c.key === "name" ? { label: "Nombre" } : c.key === "price" ? { agentVisible: false, searchable: false } : c.key === "sku" ? { agentVisible: false, searchable: false } : {},
+      ),
+    });
+    const after = (await getCatalogue(admin, botId))!;
+    expect(after.columns).toEqual([
+      { key: "sku", label: "sku", agentVisible: true, searchable: true },
+      { key: "name", label: "Nombre", agentVisible: true, searchable: true },
+      { key: "price", label: "price", agentVisible: false, searchable: false },
+    ]);
+    expect((await listRows(admin, { botId, search: "0.35", limit: 5 })).total).toBe(0);
+    expect((await listRows(admin, { botId, search: "hexagonal", limit: 5 })).total).toBe(2);
+    expect(await agentStatus(botId)).toEqual({ enabled: true, rowCount: 5, columns: [{ key: "sku", label: "sku" }, { key: "name", label: "Nombre" }] });
+
+    await update({ columns: after.columns, remove: ["price"], confirmRemove: true });
+    expect((await getCatalogue(admin, botId))?.columns.map((c) => c.key)).toEqual(["sku", "name"]);
+    expect((await listRows(admin, { botId, search: "ABC-1001", limit: 1 })).items[0]?.values).toEqual({ sku: "ABC-1001", name: "Tornillo hexagonal M8" });
+    expect((await auditActions(botId)).slice(-2)).toEqual([
+      { action: "catalogue.columns_update", fields: ["columns"] },
+      { action: "catalogue.columns_update", fields: ["columns", "removedColumns"] },
+    ]);
+  });
+
+  it("lists by normalised reference with a stable cursor and a normalised search", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, productsFile());
+    // The order is the database's collation of the normalised reference: not asserted for accented ones.
+    const all = await allRefs(admin, botId);
+    expect(all.filter((ref) => /^[\x20-\x7e]+$/.test(ref))).toEqual(["ABC-1001", "ABC-1002", "Q-77", "XYZ 2001"]);
+    expect(all).toHaveLength(5);
+    expect((await listRows(admin, { botId, limit: 100 })).items.map((row) => row.ref)).toEqual(all);
+    const page = await listRows(admin, { botId, limit: 2 });
+    expect(page).toMatchObject({ total: 5, items: [{ ref: all[0] }, { ref: all[1] }] });
+    expect(page.nextCursor).not.toBeNull();
+    expect(await allRefs(admin, botId, "  ABC  ")).toEqual(["ABC-1001", "ABC-1002"]);
+    expect(await allRefs(admin, botId, "arbol")).toEqual(["ÁRBOL-9"]);
+    expect(await allRefs(admin, botId, "100%")).toEqual([]);
+    expect(await allRefs(admin, botId, "_")).toEqual([]);
+    expect(await fieldsOf(listRows(admin, { botId, search: "x".repeat(201), limit: 5 }))).toEqual({ search: "too_long" });
+    for (const cursor of ["invalid-cursor", Buffer.from('["a","not-a-uuid",""]').toString("base64url")]) {
+      expect(await errorOf(listRows(admin, { botId, cursor, limit: 5 }))).toBeInstanceOf(InvalidCursorError);
+    }
+  });
+
+  it("only the admin switches the agent, and nothing is recorded when it does not change", async () => {
+    const { botId, client } = await newBot();
+    expect(await errorOf(setAgentEnabled(client, botId, false))).toBeInstanceOf(ForbiddenError);
+    await setAgentEnabled(admin, botId, false);
+    await setAgentEnabled(admin, botId, false);
+    expect((await getCatalogue(admin, botId))).toMatchObject({ agentEnabled: false, version: 1 });
+    expect(await agentStatus(botId)).toEqual({ enabled: false, rowCount: 0, columns: [] });
+    await setAgentEnabled(admin, botId, true);
+    expect(await auditActions(botId)).toEqual([
+      { action: "catalogue.agent_disable", fields: ["agentEnabled"] },
+      { action: "catalogue.agent_enable", fields: ["agentEnabled"] },
+    ]);
+    expect(await errorOf(setAgentEnabled(admin, randomUUID(), true))).toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("catalogue: scope", () => {
+  it("answers a client user of another client exactly as it answers a missing bot", async () => {
+    const mine = await newBot();
+    const theirs = await newBot();
+    await importFile(admin, theirs.botId, productsFile());
+    const [row] = (await listRows(admin, { botId: theirs.botId, limit: 1 })).items;
+    const prepared = await previewImport(admin, { botId: theirs.botId, file: productsFile() });
+    const missing = randomUUID();
+    const columns = (await getCatalogue(admin, theirs.botId))!.columns;
+
+    const asMine = async (botId: string) => ({
+      catalogue: await getCatalogue(mine.client, botId),
+      page: await listRows(mine.client, { botId, limit: 5 }),
+      search: await listRows(mine.client, { botId, search: "abc", limit: 5 }),
+      exported: await exportCsv(mine.client, botId, { delimiter: "," }),
+      imported: await getImport(mine.client, { botId, importId: prepared.importId }),
+      errors: await Promise.all(
+        [
+          upsertRow(mine.client, { botId, values: { sku: "H" } }),
+          upsertRow(mine.client, { botId, rowId: row!.id, values: { sku: "H" } }),
+          deleteRow(mine.client, { botId, rowId: row!.id }),
+          updateColumns(mine.client, { botId, columns, remove: [], confirmRemove: false }),
+          previewImport(mine.client, { botId, file: productsFile() }),
+          reviewImport(mine.client, { botId, importId: prepared.importId, options: prepared.options }),
+          applyImport(mine.client, { botId, importId: prepared.importId, options: prepared.options, confirmLargeDelete: false }),
+        ].map(async (promise) => (await errorOf(promise))?.constructor.name),
+      ),
+    });
+    const foreign = await asMine(theirs.botId);
+    expect(foreign).toEqual(await asMine(missing));
+    expect(foreign).toMatchObject({ catalogue: null, page: { items: [], total: 0, nextCursor: null }, exported: null, imported: null });
+    expect(foreign.errors).toEqual(Array(7).fill("NotFoundError"));
+    expect(await getRow(mine.client, row!.id)).toBeNull();
+    expect(await getRow(admin, row!.id)).not.toBeNull();
+    expect((await getCatalogue(admin, theirs.botId))?.rowCount).toBe(5);
+    expect(await auditActions(theirs.botId)).toHaveLength(1);
+  });
+
+  it("lets a client user work on its own catalogue, and binds cursors to the client and the bot", async () => {
+    const mine = await newBot();
+    const other = await newBot();
+    await importFile(mine.client, mine.botId, productsFile());
+    await importFile(other.client, other.botId, productsFile());
+    const first = await listRows(mine.client, { botId: mine.botId, limit: 1 });
+    expect(first.total).toBe(5);
+    const cursor = first.nextCursor!;
+    expect((await listRows(mine.client, { botId: mine.botId, cursor, limit: 1 })).items).toHaveLength(1);
+    for (const replay of [
+      () => listRows(other.client, { botId: other.botId, cursor, limit: 1 }),
+      () => listRows(admin, { botId: mine.botId, cursor, limit: 1 }),
+      () => listRows(mine.client, { botId: other.botId, cursor, limit: 1 }),
+    ]) {
+      expect(await errorOf(replay())).toBeInstanceOf(InvalidCursorError);
+    }
+    const entries = (await auditFor({ type: "catalogue", id: mine.botId }, { limit: 5 })).items;
+    expect(entries[0]).toMatchObject({ actor: { type: "user", id: mine.client.userId }, subject: { clientId: mine.clientId } });
+  });
+});
+
+/** A catalogue for the agent reads: a hidden column, a renamed one and a value over 500 characters. */
+async function seeded() {
+  const { botId } = await newBot();
+  const long = "d".repeat(600);
+  await importFile(
+    admin,
+    botId,
+    csvFile(["sku", "name", "description", "internal"], [
+      ...products.map(([sku, name]) => [sku!, name!, "", "cost 1"]),
+      ["LONG-1", "Largo", long, "cost 2"],
+    ]),
+  );
+  const columns = (await getCatalogue(admin, botId))!.columns;
+  await updateColumns(admin, {
+    botId,
+    columns: columns.map((c) => (c.key === "internal" ? { ...c, agentVisible: false, searchable: false } : c.key === "name" ? { ...c, label: "Nombre" } : c)),
+    remove: [],
+    confirmRemove: false,
+  });
+  return botId;
+}
+
+const refsOf = async (botId: string, query: string, limit?: number) => (await search(botId, query, { limit })).rows.map((row) => row.ref);
+
+describe("catalogue: agent reads", () => {
+
+  it("reports its status, and null for a bot that does not exist", async () => {
+    const botId = await seeded();
+    expect(await agentStatus(botId)).toEqual({
+      enabled: true,
+      rowCount: 6,
+      columns: [{ key: "sku", label: "sku" }, { key: "name", label: "Nombre" }, { key: "description", label: "description" }],
+    });
+    expect(await agentStatus(randomUUID())).toBeNull();
+    expect(await agentStatus("nope")).toBeNull();
+    expect(await agentStatus((await newBot()).botId)).toEqual({ enabled: true, rowCount: 0, columns: [] });
+  });
+
+  it("finds by tier: exact, letters and digits, prefix, contains", async () => {
+    const botId = await seeded();
+    expect((await refsOf(botId, "abc-1001"))[0]).toBe("ABC-1001");
+    expect((await refsOf(botId, "  ABC-1001  "))[0]).toBe("ABC-1001");
+    expect((await refsOf(botId, "xyz2001"))[0]).toBe("XYZ 2001");
+    expect((await refsOf(botId, "XYZ-2001"))[0]).toBe("XYZ 2001");
+    expect((await refsOf(botId, "arbol 9"))[0]).toBe("ÁRBOL-9");
+    expect((await refsOf(botId, "ABC-10")).slice(0, 2)).toEqual(["ABC-1001", "ABC-1002"]);
+    expect((await refsOf(botId, "1002"))[0]).toBe("ABC-1002");
+    expect((await refsOf(botId, "a-100"))[0]).toBe("ABC-1001");
+  });
+
+  it("forgives a typo of one or two characters in the words", async () => {
+    const botId = await seeded();
+    expect((await refsOf(botId, "tornilo hexagonal")).slice(0, 3)).toContain("ABC-1001");
+    expect((await refsOf(botId, "tornillo hexagnal")).slice(0, 3)).toContain("ABC-1001");
+    expect((await refsOf(botId, "tornilllo")).slice(0, 3)).toContain("ABC-1001");
+    expect((await refsOf(botId, "arandla plana")).slice(0, 3)).toContain("XYZ 2001");
+    expect((await refsOf(botId, "llave ingles"))[0]).toBe("Q-77");
+    expect((await refsOf(botId, "plana arandela")).slice(0, 3)).toContain("XYZ 2001");
+    expect((await refsOf(botId, "ARBOL de LEVAS"))[0]).toBe("ÁRBOL-9");
+  });
+
+  it("only matches a reference that equals or starts with a query under 3 characters", async () => {
+    const botId = await seeded();
+    expect(await refsOf(botId, "q")).toEqual(["Q-77"]);
+    expect(await refsOf(botId, "ab")).toEqual(["ABC-1001", "ABC-1002"]);
+    // M8 is in three names, but a 2-character query does not search them.
+    expect(await search(botId, "m8")).toEqual({ total: 0, rows: [] });
+    expect((await refsOf(botId, "m8 ")).length).toBe(0);
+    expect((await refsOf(botId, "hexagonal m8")).toSorted()).toEqual(["ABC-1001", "ABC-1002"]);
+  });
+
+  it("returns nothing for no match, an empty query or an unknown bot, and caps the result", async () => {
+    const botId = await seeded();
+    expect(await search(botId, "zzzzzzzz")).toEqual({ total: 0, rows: [] });
+    expect(await search(botId, "   ")).toEqual({ total: 0, rows: [] });
+    expect(await search(randomUUID(), "abc")).toEqual({ total: 0, rows: [] });
+    expect(await search("nope", "abc")).toEqual({ total: 0, rows: [] });
+    const many = await search(botId, "a", { limit: 99 });
+    expect(many.rows.length).toBeLessThanOrEqual(8);
+    expect((await search(botId, "m8 hexagonal", { limit: 1 })).rows).toHaveLength(1);
+    expect((await search(botId, "hexagonal m8", { limit: 1 })).total).toBe(2);
+  });
+
+  it("gives the model only the visible columns by label, with values cut to 500 characters", async () => {
+    const botId = await seeded();
+    const { rows } = await search(botId, "LONG-1");
+    expect(rows[0]).toEqual({ ref: "LONG-1", values: { sku: "LONG-1", Nombre: "Largo", description: "d".repeat(500) } });
+    expect(JSON.stringify(rows)).not.toContain("cost");
+    // Hidden columns are not searched either.
+    expect(await search(botId, "cost 1")).toEqual({ total: 0, rows: [] });
+  });
+
+  it("gets a row by exact reference, else suggests up to 3 similar ones", async () => {
+    const botId = await seeded();
+    expect(await getByRef(botId, " abc-1001 ")).toEqual({ found: true, row: { ref: "ABC-1001", values: { sku: "ABC-1001", Nombre: "Tornillo hexagonal M8" } } });
+    const near = await getByRef(botId, "ABC 1001");
+    expect(near).toMatchObject({ found: false });
+    expect((near as { suggestions: string[] }).suggestions[0]).toBe("ABC-1001");
+    const typo = (await getByRef(botId, "ABC-1011")) as { suggestions: string[] };
+    expect(typo.suggestions.length).toBeGreaterThan(0);
+    expect(typo.suggestions.length).toBeLessThanOrEqual(3);
+    expect(typo.suggestions).toContain("ABC-1001");
+    expect(await getByRef(botId, "completely different")).toEqual({ found: false, suggestions: [] });
+    expect(await getByRef(botId, "")).toEqual({ found: false, suggestions: [] });
+    expect(await getByRef(randomUUID(), "ABC-1001")).toEqual({ found: false, suggestions: [] });
+  });
+});

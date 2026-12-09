@@ -231,6 +231,34 @@
         "embedSnippet",
         "defaultTexts"
       ]
+    },
+    "catalogue": {
+      "kind": "core",
+      "level": 3,
+      "paths": [
+        "src/cores/catalogue/**"
+      ],
+      "tablePrefix": "cat_",
+      "publicSurface": "src/cores/catalogue/index.ts",
+      "channels": [
+        "CATALOGUE_LIMITS",
+        "ImportFileError",
+        "agentStatus",
+        "applyImport",
+        "deleteRow",
+        "exportCsv",
+        "getByRef",
+        "getCatalogue",
+        "getImport",
+        "getRow",
+        "listRows",
+        "previewImport",
+        "reviewImport",
+        "search",
+        "setAgentEnabled",
+        "updateColumns",
+        "upsertRow"
+      ]
     }
   }
 }

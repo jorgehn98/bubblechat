@@ -1,0 +1,76 @@
+import { CATALOGUE_LIMITS } from "./limits";
+import { cleanText, compactData, normalizeRef, valueOf } from "./normalize";
+import type { CatalogueColumn } from "./types";
+
+/** Field errors by field name, in the order found. */
+export type FieldErrors = Map<string, string>;
+
+/**
+ * The values of a row against the catalogue's columns: unknown keys (`unknown_column`), a cell over
+ * 5,000 characters or a reference over 200 (`too_long`) and an empty reference (`required`), each
+ * on the column key. The data returned is cleaned and holds only non-empty values.
+ */
+export function checkRowValues(
+  columns: readonly CatalogueColumn[],
+  refKey: string,
+  values: Readonly<Record<string, string>>,
+): { data: Record<string, string>; errors: FieldErrors } {
+  const known = new Set(columns.map((column) => column.key));
+  const errors: FieldErrors = new Map();
+  const data: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(values)) {
+    if (!known.has(key)) {
+      errors.set(key, "unknown_column");
+      continue;
+    }
+    const value = cleanText(raw);
+    if (value.length > CATALOGUE_LIMITS.maxCellChars) errors.set(key, "too_long");
+    data[key] = value;
+  }
+  const ref = valueOf(data, refKey);
+  if (ref.trim() === "") errors.set(refKey, "required");
+  else if (ref.length > CATALOGUE_LIMITS.maxRefChars || normalizeRef(ref).length > CATALOGUE_LIMITS.maxRefChars) {
+    errors.set(refKey, "too_long");
+  }
+  return { data: compactData(data), errors };
+}
+
+export interface ColumnsUpdate {
+  columns: ReadonlyArray<{ key: string; label: string; agentVisible: boolean; searchable: boolean }>;
+  remove: readonly string[];
+  confirmRemove: boolean;
+}
+
+/**
+ * The columns after an update, or its field errors: `label.<key>` (`required`, `too_long`) and
+ * `remove` (`ref_column`, `confirm_required`). The reference column stays visible and searchable
+ * whatever the input says. Keys the catalogue does not have are `remove: invalid`.
+ */
+export function applyColumnsUpdate(
+  current: readonly CatalogueColumn[],
+  refKey: string,
+  update: ColumnsUpdate,
+): { columns: CatalogueColumn[]; removed: string[]; errors: FieldErrors } {
+  const errors: FieldErrors = new Map();
+  const known = new Set(current.map((column) => column.key));
+  const removed = [...new Set(update.remove)];
+  if (removed.some((key) => !known.has(key))) errors.set("remove", "invalid");
+  else if (removed.includes(refKey)) errors.set("remove", "ref_column");
+  else if (removed.length > 0 && !update.confirmRemove) errors.set("remove", "confirm_required");
+
+  const columns: CatalogueColumn[] = [];
+  for (const column of update.columns) {
+    const label = cleanText(column.label).trim();
+    if (label === "") errors.set(`label.${column.key}`, "required");
+    else if (label.length > CATALOGUE_LIMITS.maxLabelChars) errors.set(`label.${column.key}`, "too_long");
+    if (removed.includes(column.key)) continue;
+    const isRef = column.key === refKey;
+    columns.push({ key: column.key, label, agentVisible: isRef || column.agentVisible, searchable: isRef || column.searchable });
+  }
+  return { columns, removed, errors };
+}
+
+/** The same keys, whatever the order. */
+export function sameKeys(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && new Set(a).size === a.length && b.every((key) => a.includes(key));
+}
