@@ -53,7 +53,13 @@ services:
   app:
     image: ${BUBBLECHAT_IMAGE:?set BUBBLECHAT_IMAGE to ghcr.io/<owner>/bubblechat:<version>}
     build: !reset null
+    environment:
+      # No development default in production: compose stops if the password is missing.
+      DATABASE_URL: postgres://bubblechat:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/bubblechat
   db:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD}
+      BUBBLECHAT_DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     # Not even on loopback: the app reaches Postgres as db:5432 over the compose network.
     ports: !reset []
 ```
@@ -86,8 +92,8 @@ The server validates this file at start and exits listing the invalid variable n
 | `BUBBLECHAT_SECRET_KEY` | yes | `openssl rand -base64 32`. It encrypts secrets stored in the database. Keep it as described under [backups](#backups). |
 | `BETTER_AUTH_SECRET` | yes | `openssl rand -base64 32` (at least 32 characters). Changing it signs everyone out. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes, at every start | The single admin, created on the first start only; the password is 12 to 128 characters and the panel asks for a new one at the first sign-in. The server validates both variables on every start, so they cannot be removed. Once the admin exists they are not used for anything: a changed email or password has no effect (recovery is [`reset-admin`](#recovering-the-admin)). After the first sign-in you can replace `ADMIN_PASSWORD` with any other random string of 12 or more characters so the original does not stay in `.env`. If the database is ever empty again, the app creates the admin anew from these values. |
-| `POSTGRES_PASSWORD` | yes, for any deployment reachable by others | Password of the `bubblechat` role the app connects as. `openssl rand -hex 32`: URL-safe characters only, because it becomes part of `DATABASE_URL`. Compose falls back to the development default `bubblechat` when the variable is missing, so set it before the first `up`. |
-| `POSTGRES_SUPERUSER_PASSWORD` | yes, for any deployment reachable by others | Password of the `postgres` superuser. `openssl rand -hex 32`. The app never uses it; it initialises the volume and you use it for backups. The fallback is the development default `postgres`. |
+| `POSTGRES_PASSWORD` | yes, for any deployment reachable by others | Password of the `bubblechat` role the app connects as. `openssl rand -hex 32`: URL-safe characters only, because it becomes part of `DATABASE_URL`. The base file falls back to the development default `bubblechat` when it is missing; the production override below refuses to start instead. Set it before the first `up`. |
+| `POSTGRES_SUPERUSER_PASSWORD` | yes, for any deployment reachable by others | Password of the `postgres` superuser. `openssl rand -hex 32`. The app never uses it; it initialises the volume and you use it for backups. The base file falls back to the development default `postgres`; the production override refuses to start without it. |
 | `DATABASE_URL` | yes | Compose overrides it for the app container (`postgres://bubblechat:${POSTGRES_PASSWORD}@db:5432/bubblechat`), so the value in `.env` only matters outside compose. |
 | `OPENROUTER_API_KEY` | no | One OpenRouter key for the instance. |
 | `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible endpoint: `https`, no credentials, query or fragment. |
@@ -190,12 +196,18 @@ The database is the only state: panel users, bots, conversations, leads, knowled
 
 ```sh
 install -d -m 700 /var/backups/bubblechat
-(umask 077; docker compose exec -T db pg_dump -U postgres -Fc bubblechat |
-  gpg --batch --trust-model always --encrypt --recipient backups@example.com \
-      -o /var/backups/bubblechat/bubblechat-$(date +%F).dump.gpg)
+#!/usr/bin/env bash
+# Without pipefail a failed pg_dump still leaves an "encrypted" empty file and exit code 0,
+# and the rotation below would then delete the last good copies.
+set -euo pipefail
+umask 077
+out=/var/backups/bubblechat/bubblechat-$(date +%F).dump.gpg
+docker compose exec -T db pg_dump -U postgres -Fc bubblechat |
+  gpg --batch --yes --trust-model always --encrypt --recipient backups@example.com -o "$out.tmp"
+mv "$out.tmp" "$out"
 ```
 
-`-Fc` is the custom format that `pg_restore` reads. The superuser connects over the container's local socket, so no password is needed. A dump taken from a running server is consistent. The plain dump never touches the disk because it goes straight into `gpg`. Run the command from the compose directory, from cron, copy the encrypted file off the host if you want an off-site copy, and **rotate every copy within 27 days**: the privacy texts in [`docs/legal`](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) tell clients that deleted data can stay in backups up to 27 days, and a dump you keep longer breaks that promise. For example, daily from cron:
+`-Fc` is the custom format that `pg_restore` reads. The superuser connects over the container's local socket, so no password is needed. A dump taken from a running server is consistent. The plain dump never touches the disk because it goes straight into `gpg`. Save it as a script, run it with `bash` from the compose directory (for example from cron), copy the encrypted file off the host if you want an off-site copy, and **rotate every copy within 27 days**: the privacy texts in [`docs/legal`](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) tell clients that deleted data can stay in backups up to 27 days, and a dump you keep longer breaks that promise. Rotate at the end of the same script, so the old copies go only after a new dump has been written:
 
 ```sh
 find /var/backups/bubblechat -name 'bubblechat-*.dump.gpg' -mtime +26 -delete
@@ -222,7 +234,7 @@ docker compose up -d
 
 The volume name is `<project>_db-data`; the compose project is `bubblechat`, but check with `docker volume ls`. The dump restores table ownership to the `bubblechat` role, which the init script creates with the password from your `.env`. `pg_dump` does not carry roles or their passwords: the role gets the `POSTGRES_PASSWORD` that your `.env` has when the init script runs, and the restored database works with it. Start the app only after the restore, with the same `BUBBLECHAT_SECRET_KEY` it had.
 
-**Test the restore before you need it**, on a machine or project name that is not production (`docker compose -p bubblechat-restore ...`, with another `POSTGRES_PORT` in `.env` if the base file's port is published). Then prove the secrets survive: in the panel, open the contact form page of a bot whose webhook has a secret header and use its test send; if the destination receives the sample lead with that header, the key and the data match. Do this once at set-up and after any change in how you take backups.
+**Test the restore before you need it**, on a machine or project name that is not production (`docker compose -p bubblechat-restore ...`, with another `POSTGRES_PORT` in `.env` if the base file's port is published). Then prove the secrets survive: in the panel, open the contact form page of a bot whose webhook has a secret header and use its test send; if the destination receives the sample lead with that header, the key and the data match. Do this once at set-up and after any change in how you take backups. The test copy holds real personal data: destroy it (`docker compose -p bubblechat-restore down -v`) as soon as the test is done, and in any case within 27 days.
 
 **Data you removed after the backup date comes back.** A restore returns the database to the dump's moment: conversations or leads purged since, and any person you erased on request after that date, reappear. Before reopening the instance to users, follow the section "Después de restaurar una copia" of the [rights and breaches procedure](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) (in Spanish): run the purge again, repeat the erasures made after the backup date, and tell the client. In this version the only purge job is the daily one for events and audit entries older than 12 months (03:17); the retention purge of conversations and leads and the erasure of a person are still to come, and the procedure covers them once they exist.
 

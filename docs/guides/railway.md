@@ -178,9 +178,15 @@ Volume backups protect against data mistakes; they do not protect against deleti
 Any extra `pg_dump` you keep must follow the same 27 days: rotate it within that time, write it readable only by you (`umask 077`) and encrypt it before it leaves the host. From your machine, the dump arrives over SSH and can be encrypted as it arrives, so the plain file never exists. This example encrypts to a GPG public key whose private half stays in your password manager; `age` works the same way:
 
 ```sh
-(umask 077; railway ssh --service db -- pg_dump -U postgres -Fc bubblechat |
-  gpg --batch --trust-model always --encrypt --recipient backups@example.com -o bubblechat-$(date +%F).dump.gpg)
-find . -name 'bubblechat-*.dump.gpg' -mtime +26 -delete     # at least 27 days old
+#!/usr/bin/env bash
+# pipefail: a failed pg_dump or SSH session must not leave an empty "backup" and still rotate.
+set -euo pipefail
+umask 077
+out=bubblechat-$(date +%F).dump.gpg
+railway ssh --service db -- pg_dump -U postgres -Fc bubblechat |
+  gpg --batch --yes --trust-model always --encrypt --recipient backups@example.com -o "$out.tmp"
+mv "$out.tmp" "$out"
+find . -name 'bubblechat-*.dump.gpg' -mtime +26 -delete     # only after a good dump; at least 27 days old
 ```
 
 Railway runs piped commands without a terminal, so the dump arrives clean. If it does not, write the dump to a file inside the container and copy it out with `scp` ([Railway's SSH page](https://docs.railway.com/cli/ssh) describes it), deleting the file in the container afterwards. Do not keep manual Railway backups longer than 27 days either.

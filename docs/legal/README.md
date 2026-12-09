@@ -52,4 +52,4 @@ The templates assume one model, from the deployment decisions: Railway scheduled
 
 ## Keeping them true
 
-The templates describe what the product does today (retention defaults, backups, security measures, the Privacy page). Sentences that depend on a feature that may be missing are marked in the text (see "Features these templates assume"); remove a marker only after you confirm the feature in the running version. When the product changes, update the affected template and the matching decision record.
+The templates describe the product as designed for stage 3 (retention defaults, backups, security measures, the Privacy page). Sentences that depend on a feature that may be missing are marked in the text (see "Features these templates assume"); remove a marker only after you confirm the feature in the running version. When the product changes, update the affected template and the matching decision record.
