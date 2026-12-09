@@ -1,0 +1,105 @@
+# Núcleo `catalogue`: registro de decisiones
+
+Nivel 3, prefijo `cat_`. Importa solo `bots` (`ownerOf` y `getBot`) y la plataforma (`csv`, `db`, `domain`, `audit`, `events`). Canales: `getCatalogue`, `listRows`, `getRow`, `exportCsv` (admin y cliente; los tres primeros en el guardián 5), `upsertRow`, `deleteRow`, `updateColumns`, `previewImport`, `reviewImport`, `getImport`, `applyImport` (admin y cliente), `setAgentEnabled` (solo admin), `agentStatus`, `search` y `getByRef` (`agent`), más `CATALOGUE_LIMITS` e `ImportFileError`.
+
+Cada bot tiene como mucho un catálogo: columnas libres que salen de las cabeceras de un CSV, filas con una referencia única y una búsqueda tolerante a erratas y a referencias parciales.
+
+## CAT-D1. Una sola normalización, al escribir y al consultar
+
+`internal/normalize.ts` es el único sitio que decide cómo se normaliza, y lo usan tanto las escrituras como las consultas:
+
+- `ref_norm`: NFKC, minúsculas, espacios colapsados y recortados. Conserva acentos y puntuación. Es único por bot.
+- `ref_compact`: la referencia con solo letras y dígitos, en minúsculas y sin acentos (NFKD sin marcas combinantes). Sirve para coincidencias parciales y para el parecido por trigramas.
+- `search_text`: los valores de las columnas buscables, plegados igual (minúsculas, sin acentos, espacios colapsados) y unidos con un espacio.
+
+Se calculan en la aplicación y no en columnas generadas (`jsonb_each_text` no vale en una columna generada, y así no hace falta `unaccent`). Si cambia la normalización, hay que recalcular `ref_norm`, `ref_compact` y `search_text` de todas las filas: es una migración de datos, no solo de código.
+
+Todo texto que entra (celdas, cabeceras, valores del editor) pasa antes por `cleanText`: sin NUL (Postgres no lo admite en `text`) y sin sustitutos sueltos (`jsonb` los rechaza), que se cambian por U+FFFD.
+
+## CAT-D2. Qué se guarda de una fila
+
+`data` (jsonb) guarda solo los valores no vacíos, por clave de columna, **incluida la referencia** bajo la clave de referencia; `ref` repite esa referencia tal como se escribió (sin normalizar ni recortar: la ida y vuelta del CSV tiene que devolver exactamente lo mismo). Una referencia solo de espacios es una fila sin referencia. `content_hash` es el SHA-256 del JSON canónico de `data` (claves ordenadas, sin vacíos).
+
+Las claves de columna son el texto de la cabecera recortado. Una cabecera vacía, de más de 120 caracteres, repetida sin distinguir mayúsculas o igual a `__proto__` es `bad_header` (línea 1). Las demás, incluso `constructor` o `toString`, son columnas normales: toda lectura de `data` va por `Object.hasOwn`.
+
+## CAT-D3. La diferencia es una función pura
+
+`internal/diff.ts` compara las filas del fichero con las del catálogo por `ref_norm`, sin base de datos ni reloj, y devuelve los recuentos, las líneas con error y lo que hay que escribir. Reglas:
+
+- **Iguales:** todas las columnas del fichero (y la referencia tal como está escrita) valen lo mismo que lo guardado. Una referencia que solo cambia en mayúsculas cuenta como **actualizada** y se queda con la grafía nueva.
+- **Sin referencia:** se ignoran y se cuentan con su línea. **Más celdas que la cabecera** (`column_count`), **referencia de más de 200 caracteres** (`ref_too_long`, también tras normalizar) y **referencia repetida tras normalizar** (`duplicate_ref`, con todas sus líneas) bloquean la aplicación. Una fila con error, o repetida, no entra en ningún recuento, pero tampoco se considera ausente: no se borra la fila del catálogo con esa referencia. Con **menos celdas** se rellena con vacío.
+- **Columnas:** una cabecera que solo difiere en mayúsculas de una columna existente escribe en esa columna (no nace otra). Las nuevas se añaden al final con etiqueta igual a la clave, visibles para el agente y buscables. Una columna que el fichero no trae **conserva sus valores**; `removeMissingColumns` la quita del catálogo y de todas las filas (una fila igual que tenía valores en una columna quitada se reescribe aunque cuente como «igual»). El catálogo no puede pasar de 60 columnas tras aplicar.
+- **Ausentes:** `deleteMissingRows` borra las filas que el fichero no trae; si son más del 30 % de las actuales (estrictamente más), `applyImport` exige `confirmLargeDelete`. Un fichero con solo la cabecera es válido (0 filas) y, con borrar ausentes, vacía el catálogo previa confirmación.
+- **Referencia:** con filas en el catálogo la columna de referencia queda fijada a `ref_key` (un fichero sin ella es `missing_ref_column`); con 0 filas se puede elegir, y cambiar. Por defecto, la cabecera que parece una referencia (`ref`, `referencia`, `reference`, `sku`, `code`, `código`, `cod`, `id`) o la primera. La columna de referencia es siempre visible para el agente y buscable.
+- **Atajo por hash:** si el fichero trae todas las columnas del catálogo, «igual» se decide solo con `content_hash` y no se cargan los `data` de las filas actuales; si falta alguna, se comparan las columnas del fichero valor a valor. Los dos caminos tienen que dar lo mismo y hay un test unitario que lo comprueba.
+
+## CAT-D4. Importación preparada, caducidad y obsolescencia
+
+`previewImport` lee el fichero con `platform/csv` (`unescapeFormulas`), calcula la diferencia y guarda **una** importación preparada por bot (`cat_imports.bot_id` es la clave primaria; la siguiente vista previa la sustituye, aplicada o no, y el `id` propio cambia). Guarda las filas ya parseadas, las opciones, la vista previa (que es lo que devuelve `getImport`), la versión base y `expires_at` (una hora, con el reloj de la base de datos). No hay trabajo de purga.
+
+- `stale` se calcula al leer: `expired` si pasó la hora, `changed` si `version` del catálogo ya no es la base, `null` si está aplicada.
+- `reviewImport` recalcula con otras opciones contra el catálogo de ahora y mueve la base a la versión actual (es también el «reintentar» tras `changed`). No alarga la hora.
+- `applyImport` comprueba, en este orden: `import_expired`, `stale_import`, `options_changed`, `import_blocked`, `too_many_rows` y la confirmación del borrado grande (`InvalidInputError({ confirmLargeDelete: "required" })`). Las tres últimas salen de la vista previa guardada; después vuelve a derivar la diferencia de las filas guardadas (la versión no se movió, así que es la misma) y, por si acaso, si los recuentos no coinciden falla con `stale_import` sin escribir nada.
+- Aplicada, la fila de `cat_imports` se queda con `status = applied` y el `result`, y vacía `rows`: aplicarla otra vez devuelve el resultado y no cambia nada (aunque lleguen dos aplicaciones a la vez: la segunda espera al bloqueo y encuentra el resultado). Una importación sin aplicar y caducada sigue ocupando su tamaño hasta que la sustituya otra: es el precio de no tener purga.
+- Además del contrato: `ImportPreview.exceedsRowLimit` avisa en la vista previa de que el catálogo pasaría de 50.000 filas, y `reviewImport` de una importación ya aplicada es `ConflictError("import_applied")`.
+
+## CAT-D5. Bloqueo por bot y versión
+
+Toda escritura (`upsertRow`, `deleteRow`, `updateColumns`, `setAgentEnabled`, `applyImport`) abre una transacción y toma `pg_advisory_xact_lock(24001, hashtext(botId))` antes de leer nada, y termina subiendo `cat_catalogues.version`. La vista previa y su revisión toman el mismo bloqueo mientras leen las filas y guardan la versión base, para que ambas coincidan. Por eso una edición y una importación nunca se mezclan: la que llega segunda ve la versión nueva (y la importación falla con `stale_import`, no pisa nada). Una orden que no cambia nada (mismo valor, columnas iguales) no escribe, no sube la versión y no audita.
+
+El registro `cat_catalogues` nace vacío (versión 0) con la primera escritura o la primera vista previa; antes de eso las lecturas devuelven un catálogo vacío por defecto (`agentEnabled: true`).
+
+## CAT-D6. Lecturas del agente sin ámbito
+
+`agentStatus`, `search` y `getByRef` reciben el id del bot y no un `Scope`, como `bots.agentConfig` (BOT-D8): el widget no tiene sesión de panel y llega con un bot que el servidor ya autorizó. **Son solo para `agent`**; ninguna pantalla del panel debe usarlas (las suyas son `getCatalogue`, `listRows` y `getRow`, con ámbito). Por no estar acotadas no van en el guardián 5. Un id mal formado o desconocido da `null` (`agentStatus`) o resultados vacíos. No miran `agentEnabled`: decide `agent` con `agentStatus` si ofrece la herramienta. Solo ven las columnas visibles para el agente, por su etiqueta (si dos etiquetas coinciden, la segunda lleva su clave entre paréntesis), con valores de hasta 500 caracteres y sin los vacíos.
+
+## CAT-D7. Límites
+
+`CATALOGUE_LIMITS`: 20 MB, 50.000 filas, 60 columnas, celdas de 5.000 caracteres, referencias de 200 y etiquetas de 120. Los cuatro primeros los aplica `parseCsv` (el que llama debe además acotar el cuerpo antes de leerlo entero) y salen como `ImportFileError` (`too_large`, `too_many_rows`, `too_many_columns`, `cell_too_long`); `CsvError` `empty` es `empty_file` y `unsupported_encoding`, `bad_encoding`. `upsertRow` y `applyImport` rechazan pasar de 50.000 (`too_many_rows`); la base repite el tamaño de la referencia con un `CHECK`. La vista previa de una cabecera nueva que llevaría el catálogo por encima de 60 columnas es `too_many_columns`.
+
+## CAT-D8. Exportar y volver a importar da todo «igual»
+
+`exportCsv` escribe con `toCsv` (BOM, CRLF, comillas y neutralización de fórmulas con un `'`; los números como `-5` no se tocan) las claves de columna como cabecera, la referencia primero, y las filas por `ref_norm`. La importación deshace ese único `'`. Un test hace la ida y vuelta con `=HYPERLINK(…)`, `-5`, `'=…`, `;`, `,`, tabuladores, saltos de línea y acentos en los tres separadores. Antes de la primera importación no hay columnas y `exportCsv` lanza `ConflictError("no_columns")` (para un bot que el ámbito no ve devuelve `null`). El nombre es `catalogue-<bot>.csv` en ASCII.
+
+## CAT-D9. Búsqueda del agente por niveles
+
+`search` es una sola consulta con seis niveles, de mejor a peor; una fila cuenta una vez, en su mejor nivel, y cada nivel trae como mucho 100 candidatos:
+
+1. `ref_norm` igual a la consulta normalizada.
+2. `ref_compact` igual a las letras y dígitos de la consulta.
+3. `ref_compact` que empieza por ellas (ordenado por longitud).
+4. `ref_compact` que las contiene (índice trigramas, con 3 o más caracteres).
+5. `word_similarity` de la consulta contra `search_text` ≥ 0,4 (`set_config('pg_trgm.word_similarity_threshold', '0.4', true)` dentro de la transacción), que perdona una o dos erratas.
+6. `search_text` contiene todas las palabras (hasta 8).
+
+Un nivel solo se ejecuta mientras los anteriores sumen menos de 8 filas distintas (un filtro de una vez en la propia consulta: no se escanea, no solo se vacía), de modo que una referencia exacta no paga la búsqueda difusa. Una consulta que normaliza a menos de 3 caracteres solo usa los niveles 1 a 3. `total` son los candidatos de los niveles que se ejecutaron: es un mínimo cuando un nivel llega a 100. `getByRef` busca por `ref_norm` exacto y, si no, sugiere hasta 3 referencias por `similarity` de `ref_compact` (umbral 0,3, con 3 o más caracteres).
+
+## CAT-D10. Ámbito, cursores y totales
+
+Cada orden y lectura del panel comprueba el bot con `bots.ownerOf(botId)` contra el `Scope` fuera de la transacción (es tabla de otro dueño; un bot no cambia de cliente ni desaparece): un bot desconocido, mal formado o de otro cliente es `NotFoundError` en las órdenes y `null`, página vacía con total 0 o `null` en las lecturas, idéntico en los tres casos. `getRow` saca el cliente del `cat_catalogues` de la fila en la misma consulta. El cursor de `listRows` es `[ref_norm, id, "<cliente>:<bot>"]` en base64url: ligado al cliente del usuario (vacío para el admin) y al bot, con el id comprobado como uuid antes de llegar a Postgres; uno ajeno o mal formado es `InvalidCursorError` (el de la plataforma), con el bot visible o no. La búsqueda de `listRows` es una subcadena normalizada de `ref_norm` o de `search_text`, escapada con `containsPattern`; el orden es el de la intercalación de la base de datos sobre `ref_norm`, no el binario. Guardián 5: `catalogue.listRows` en `scopedReads`; `catalogue.getRow` y `catalogue.getCatalogue` en `scopedLookups`.
+
+## CAT-D11. Auditoría y eventos
+
+Cada orden que cambia algo llama a `audit.record` en su transacción, con sujeto `{ type: "catalogue", id: botId, clientId }` y solo nombres de campo fijos: `catalogue.row_create`, `row_update`, `row_delete` (`row`), `catalogue.columns_update` (`columns`, `removedColumns`), `catalogue.agent_enable` y `agent_disable` (`agentEnabled`) y `catalogue.import_apply` (`rows`, y `columns` si hubo columnas nuevas o quitadas). Nunca valores ni claves de columna (son texto libre). Los recuentos de la importación van como datos de un evento `info` `catalogue.import_applied` (`platform/events`, en la misma transacción), con `inserted`, `updated`, `unchanged`, `deleted`, `ignored` y `durationMs`, sin valores. `previewImport` y `reviewImport` no auditan: solo preparan, no cambian el catálogo.
+
+## CAT-D12. Claves foráneas y datos del cliente
+
+`cat_catalogues.bot_id` y `client_id` apuntan a `bot_bots` y `cli_clients` con `ON DELETE restrict`, escritas a mano en la migración (un núcleo no importa el esquema de otro); `client_id` se copia de `bots.ownerOf` al crear. `cat_rows` y `cat_imports` cuelgan de `cat_catalogues` con borrado en cascada (misma tabla de dueño, así que van en el esquema). El catálogo no es dato personal, pero un cliente puede haber metido cualquier cosa en las celdas: ningún log, evento ni auditoría lleva valores.
+
+## Códigos que debe tratar quien llama
+
+- `ImportFileError(code, line)`: `too_large`, `too_many_rows`, `too_many_columns`, `cell_too_long`, `bad_encoding`, `empty_file`, `bad_header`, `unterminated_quote`, `missing_ref_column`.
+- `ConflictError`: `no_columns`, `columns_changed`, `import_expired`, `import_applied`, `stale_import`, `options_changed`, `import_blocked`, `too_many_rows`.
+- `InvalidInputError.fields`: por clave de columna (`required`, `too_long`, `duplicate_ref`, `unknown_column`), `label.<clave>` (`required`, `too_long`), `remove` (`confirm_required`, `ref_column`, `invalid`), `refColumn` (`invalid`, `locked`), `confirmLargeDelete` (`required`), `search` (`too_long`).
+
+## Medidas (local, Postgres 127.0.0.1:55432, datos sintéticos de 8 columnas)
+
+Con 7.000 filas (CSV con `;`, saltos de línea y acentos): vista previa de 150 a 210 ms y aplicación de 500 a 820 ms la primera vez; la segunda importación del mismo fichero da 0 insertadas y 0 actualizadas (vista previa unos 90 ms y aplicación unos 50 ms); exportar, 20 a 45 ms. Con 50.000 filas: vista previa de 0,8 a 1,7 s y aplicación de 4,3 a 4,6 s. El test de integración `import-timing.int.test.ts` repite lo de 7.000 y exige menos de 30 s entre vista previa y aplicación.
+
+## Limitaciones conocidas
+
+- La exportación y la comparación cargan el catálogo entero en memoria (hasta 50.000 filas): cabe, pero no es en flujo.
+- La búsqueda difusa (niveles 5 y 6) calcula la similitud de todos los candidatos del nivel. Con 50.000 filas casi idénticas (todas con las mismas palabras) tardó de 1 a 2 s; con 7.000, unos 150 a 400 ms. Una referencia exacta o parcial tarda unos 5 ms. La herramienta del agente tiene 10 s.
+- `total` de `search` es un mínimo cuando un nivel llega a 100 candidatos.
+- Una importación preparada y caducada conserva sus filas hasta que otra vista previa la sustituya.
+- Cambiar la columna de referencia exige vaciar antes el catálogo (la referencia es la identidad de las filas).
