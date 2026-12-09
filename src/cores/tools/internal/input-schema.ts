@@ -127,6 +127,20 @@ function normalize(text: string): NormalizedSchema {
  * boolean properties. Anything else is `InvalidInputError` with `inputSchema: "invalid_schema"` and, in
  * `"inputSchema.path"`, the JSON Pointer of the problem (a JSON Pointer, not a code).
  */
+// jsonb stores keys by length, then bytes: rebuild the order a person writes a schema in before showing it.
+const PROPERTY_ORDER = ["type", "description", "enum", "format", "minimum", "maximum", "maxLength"] as const;
+
+/** The stored schema as indented JSON in a readable key order (the property names keep jsonb's order). */
+export function readableSchema(schema: NormalizedSchema): string {
+  const properties = Object.fromEntries(
+    Object.entries(schema.properties).map(([name, property]) => {
+      const fields = property as Record<string, unknown>;
+      return [name, Object.fromEntries(PROPERTY_ORDER.filter((key) => fields[key] !== undefined).map((key) => [key, fields[key]]))];
+    }),
+  );
+  return JSON.stringify({ type: schema.type, properties, required: schema.required, additionalProperties: schema.additionalProperties }, null, 2);
+}
+
 export function normalizeInputSchema(text: string): NormalizedSchema {
   try {
     return normalize(text);

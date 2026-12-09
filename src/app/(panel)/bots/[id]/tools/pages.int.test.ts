@@ -133,7 +133,7 @@ describe("the Agente tab", () => {
     expect(html).toMatch(/Active<\/span>/);
     expect(html).toMatch(/Inactive<\/span>/);
     expect(html).toMatch(/With error<\/span>/);
-    expect(html).toContain("Last error: The server did not answer in time.");
+    expect(html).toMatch(/Last error \([^)]+\): The server did not answer in time\./);
     expect(html.indexOf("Built-in tools")).toBeLessThan(html.indexOf("Webhooks"));
   });
 

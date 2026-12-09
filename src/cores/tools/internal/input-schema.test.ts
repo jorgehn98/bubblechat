@@ -4,7 +4,7 @@ import { z } from "zod";
 import { InvalidInputError } from "@/platform/domain";
 
 import type { NormalizedSchema } from "./contract";
-import { inputToZod, normalizeInputSchema } from "./input-schema";
+import { inputToZod, normalizeInputSchema, readableSchema } from "./input-schema";
 
 const normalize = (schema: unknown) => normalizeInputSchema(typeof schema === "string" ? schema : JSON.stringify(schema));
 const problemOf = (schema: unknown): Record<string, string> => {
@@ -197,5 +197,22 @@ describe("webhook input schema: the Zod it becomes", () => {
   it("is built from the stored form alone, so a stored row needs no text", () => {
     const stored: NormalizedSchema = JSON.parse(JSON.stringify(normalize(stockLookup)));
     expect(inputToZod(stored).safeParse({ stock_ref: "AB-1" }).success).toBe(true);
+  });
+});
+
+describe("readableSchema", () => {
+  it("shows the stored schema with each keyword in the order a person writes it, whatever order jsonb kept", () => {
+    // Keys as jsonb returns them: shortest first.
+    const stored = {
+      type: "object",
+      required: ["qty"],
+      properties: { qty: { type: "integer", maximum: 9, minimum: 1, description: "Units" } },
+      additionalProperties: false,
+    } as NormalizedSchema;
+    const shown = JSON.parse(readableSchema(stored)) as Record<string, unknown>;
+
+    expect(Object.keys(shown)).toEqual(["type", "properties", "required", "additionalProperties"]);
+    expect(Object.keys((shown.properties as Record<string, object>).qty ?? {})).toEqual(["type", "description", "minimum", "maximum"]);
+    expect(normalizeInputSchema(readableSchema(stored))).toEqual(stored);
   });
 });

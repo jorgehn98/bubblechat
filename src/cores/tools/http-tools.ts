@@ -12,7 +12,7 @@ import { headersInputSchema, OutboundError, toStoredHeaders, validateTargetUrl, 
 
 import { headerAad, previewOf, sendWebhook, wasSent } from "./internal/call";
 import { CONTEXT_SOURCES, type HttpToolConfig, type TestToolResult, type ToolSummary } from "./internal/contract";
-import { inputToZod, isPropertyName, normalizeInputSchema } from "./internal/input-schema";
+import { inputToZod, isPropertyName, normalizeInputSchema, readableSchema } from "./internal/input-schema";
 import { NAME_PATTERN, RESERVED_NAMES, TOOL_LIMITS } from "./internal/limits";
 import { contextValues, lockBot, visibleBot } from "./internal/store";
 import { tolHttpTools } from "./schema";
@@ -218,7 +218,7 @@ export async function getHttpTool(scope: Scope, id: string): Promise<HttpToolCon
     url: row.url,
     method: row.method,
     headers: viewHeaders(row.headers),
-    inputSchema: JSON.stringify(row.inputSchema, null, 2),
+    inputSchema: readableSchema(row.inputSchema),
     contextFields: row.contextFields,
     timeoutMs: row.timeoutMs,
     personalData: row.personalData,

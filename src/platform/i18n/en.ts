@@ -1075,7 +1075,7 @@ export const en = {
       add: "Add webhook",
       empty: "This bot has no webhooks. A webhook lets the agent query or trigger a system of yours (an n8n, an API) during the conversation.",
       states: { active: "Active", off: "Inactive", error: "With error" },
-      lastError: "Last error: {error} · {date}",
+      lastError: "Last error ({date}): {error}",
     },
     editor: {
       newTitle: "New webhook",
