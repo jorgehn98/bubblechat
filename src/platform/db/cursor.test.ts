@@ -26,6 +26,7 @@ describe("cursor", () => {
     ["a timestamp without microseconds", encode(["2026-12-08T10:15:30Z", 1, ""])],
     ["an impossible date", encode(["2026-02-30T10:15:30.123456Z", 1, ""])],
     ["an impossible hour", encode(["2026-12-08T25:15:30.123456Z", 1, ""])],
+    ["a year Postgres has no timestamp for", encode(["0000-01-01T00:00:00.000000Z", 1, ""])],
     ["a position without its scope element", encode(["2026-12-08T10:15:30.123456Z", 1])],
   ])("rejects %s", (_, cursor) => {
     expect(() => decodeCursor(cursor)).toThrow(InvalidCursorError);

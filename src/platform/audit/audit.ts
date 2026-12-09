@@ -27,6 +27,7 @@ const listSchema = pageSchema.extend({
   /** Up to this instant, excluded. */
   to: z.date().optional(),
 });
+
 export type AuditPageInput = z.input<typeof pageSchema>;
 export type ListAuditInput = z.input<typeof listSchema>;
 
@@ -93,6 +94,7 @@ export async function listAudit(input: ListAuditInput, db: Executor = getDb()): 
   );
   return listWhere(filter, cursor, limit, db);
 }
+
 async function listWhere(
   filter: SQL | undefined,
   cursor: string | undefined,

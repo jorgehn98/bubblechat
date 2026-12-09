@@ -33,6 +33,8 @@ const AT_FORMAT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{6})Z$/;
 // dates such as 02-30, which Postgres would refuse with an error (a 500).
 function isValidAt(at: string): boolean {
   if (!AT_FORMAT.test(at)) return false;
+  // Postgres has no year 0000 ("date/time field value out of range"), though Date accepts it.
+  if (Number(at.slice(0, 4)) < 1) return false;
   const date = new Date(`${at.slice(0, 23)}Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 23) === at.slice(0, 23);
 }

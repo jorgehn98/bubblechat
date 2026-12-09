@@ -96,6 +96,7 @@ describe("audit", () => {
     }
     expect((await listAudit({ limit: 10, cursor: encodeCursor({ at: position, id: 5 }) }, db)).items).toEqual([]);
   });
+
   it("leaves no entry when the command's transaction rolls back", async () => {
     await expect(
       db.transaction(async (tx) => {

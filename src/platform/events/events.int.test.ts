@@ -114,6 +114,7 @@ describe("events", () => {
     }
     expect((await listEvents({ limit: 10, cursor: encodeCursor({ at: position, id: 5 }) }, db)).items).toEqual([]);
   });
+
   it("returns false instead of throwing when the write fails", async () => {
     const broken = createDb(url.replace(/\/[^/]+$/, "/bubblechat_missing_database"), { max: 1 });
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
