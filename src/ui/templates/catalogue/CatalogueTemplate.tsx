@@ -4,6 +4,7 @@ import { Button } from "../../controls/Button";
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Switch } from "../../controls/Switch";
+import { cx } from "../../cx";
 import { Card } from "../../data/Card";
 import { Pagination } from "../../data/Pagination";
 import { Table } from "../../data/Table";
@@ -125,7 +126,7 @@ export function CatalogueTemplate({
             {value}
           </Link>
         ) : (
-          <span className={styles.cell}>{value}</span>
+          <span className={cx(styles.cell, styles.clamped)}>{value}</span>
         );
       },
     };

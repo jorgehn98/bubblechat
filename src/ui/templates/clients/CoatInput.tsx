@@ -13,6 +13,8 @@ type CoatInputProps = FieldControlProps & {
   placeholder?: string;
   /** False where an empty value means "the default colour" (the instance accent). */
   required?: boolean;
+  /** Told every change, trimmed as the field holds it. */
+  onValueChange?: (value: string) => void;
 };
 
 /**
@@ -20,7 +22,7 @@ type CoatInputProps = FieldControlProps & {
  * once it is a strict #RRGGBB (Coat validates it); the server validates the
  * submitted value on its own.
  */
-export function CoatInput({ name, defaultValue = "", placeholder, required = true, ...control }: CoatInputProps) {
+export function CoatInput({ name, defaultValue = "", placeholder, required = true, onValueChange, ...control }: CoatInputProps) {
   const [value, setValue] = useState(defaultValue);
   return (
     <span className={styles.coatInput}>
@@ -28,7 +30,11 @@ export function CoatInput({ name, defaultValue = "", placeholder, required = tru
         {...control}
         name={name}
         value={value}
-        onChange={(event) => setValue(event.target.value.trim())}
+        onChange={(event) => {
+          const next = event.target.value.trim();
+          setValue(next);
+          onValueChange?.(next);
+        }}
         required={required}
         maxLength={7}
         pattern="#[0-9a-fA-F]{6}"

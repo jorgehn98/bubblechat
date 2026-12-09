@@ -52,3 +52,11 @@
     justify-content: flex-start;
   }
 }
+
+/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. The question may break anywhere,
+   so a table that scrolls squeezed its pinned column to a few letters per line. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  :global([data-bc-tablet]) .question {
+    min-width: var(--bc-measure-name);
+  }
+}

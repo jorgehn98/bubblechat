@@ -15,16 +15,26 @@ export function ThemeScope({
   accent,
   lang,
   className,
+  tablet,
   children,
 }: {
   accent: string;
   lang: string;
   className?: string;
+  /** The tablet proposal (T61): its rules only apply under `data-bc-tablet`, which the panel never sets. */
+  tablet: boolean;
   children: ReactNode;
 }) {
   const { resolved } = useTheme();
   return (
-    <div className={className} lang={lang} data-theme={resolved} data-bc-accent="" style={accentStyle(accent)}>
+    <div
+      className={className}
+      lang={lang}
+      data-theme={resolved}
+      data-bc-accent=""
+      data-bc-tablet={tablet ? "" : undefined}
+      style={accentStyle(accent)}
+    >
       {children}
     </div>
   );

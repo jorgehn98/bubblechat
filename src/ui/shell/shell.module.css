@@ -222,6 +222,72 @@
   }
 }
 
+/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  /* Above the sheet's positioned content, so the tooltips and the user menu paint over it. */
+  :global([data-bc-tablet]) .side {
+    z-index: var(--bc-z-menu);
+  }
+
+  :global([data-bc-tablet]) .scope {
+    position: relative;
+  }
+
+  /* The tooltip of a rail destination (and of the scope) is its own name, the one the rail hides: it stays
+     the accessible name, so it is hidden with opacity and never with display or visibility. Hidden so, it still
+     counts for scrolling: a long client name wraps, or it would push the page sideways with no hover. */
+  :global([data-bc-tablet]) .side :is(.navText, .scope > b) {
+    top: 50%;
+    left: calc(100% + var(--bc-space-2));
+    width: max-content;
+    max-width: var(--bc-measure-cell);
+    height: auto;
+    padding: var(--bc-space-1-5) var(--bc-space-2-5);
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    clip-path: none;
+    translate: 0 -50%;
+    border: var(--bc-border-width) solid var(--bc-border-strong);
+    border-radius: var(--bc-radius-sm);
+    background: var(--bc-bg);
+    color: var(--bc-text-1);
+    font-size: var(--bc-text-sm);
+    font-weight: var(--bc-weight-medium);
+    line-height: var(--bc-leading-snug);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--bc-dur-micro) var(--bc-ease);
+  }
+
+  /* Covers the gap to the icon, so the pointer can travel onto the tooltip (WCAG 1.4.13). */
+  :global([data-bc-tablet]) .side :is(.navText, .scope > b)::before {
+    content: "";
+    position: absolute;
+    inset: 0 100% 0 calc(-1 * (var(--bc-space-2) + var(--bc-border-width)));
+  }
+
+  :global([data-bc-tablet]) .navLink:focus-visible:not([data-tip-off]) .navText {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Not on touch screens, where a tap would leave the tooltip stuck over the page. */
+  @media (hover: hover) {
+    :global([data-bc-tablet]) .side :is(.navLink, .scope):hover:not([data-tip-off]) :is(.navText, b) {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
+  /* The count is a badge on the icon's top-right corner, inside the touch target. */
+  :global([data-bc-tablet]) .side .navCount {
+    top: var(--bc-space-0-5);
+    right: var(--bc-space-0-5);
+    min-width: var(--bc-count-h-sm);
+    text-align: center;
+  }
+}
 /* Phone: top bar, sheet edge to edge, bottom tab bar. */
 @media (max-width: 640px) {
   .app {

@@ -171,7 +171,11 @@ export function ContactsListTemplate({
         </Link>
       ),
     },
-    ...columns.map((c): Column<ContactRow> => ({ key: `f-${c.key}`, header: c.label, render: (r) => r.fields[c.key] })),
+    ...columns.map((c): Column<ContactRow> => ({
+      key: `f-${c.key}`,
+      header: c.label,
+      render: (r) => r.fields[c.key] && <span className={styles.fieldValue}>{r.fields[c.key]}</span>,
+    })),
     {
       key: "delivery",
       header: texts.columns.delivery,
@@ -290,6 +294,7 @@ export function ContactsListTemplate({
         aside={texts.listMeta}
         flush
         busy={loading || undefined}
+        className={styles.contacts}
         footer={
           pagination && !loading && rows.length > 0 ? (
             <Pagination

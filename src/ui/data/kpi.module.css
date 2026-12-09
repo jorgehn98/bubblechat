@@ -57,6 +57,28 @@
   color: var(--bc-danger);
 }
 
+/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. Four or more figures keep one
+   row only while the strip is 800px wide (200px each for four, 160px for five), which is a 944px window with
+   the rail; below that, two columns, never three. */
+@media (min-width: 641px) and (max-width: 943px) {
+  :global([data-bc-tablet]) .kpis:has(> :nth-child(4)) {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  :global([data-bc-tablet]) .kpis:has(> :nth-child(4)) > .kpi:nth-child(odd) {
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  :global([data-bc-tablet]) .kpis:has(> :nth-child(4)) > .kpi:nth-child(n + 3) {
+    border-top: var(--bc-border-width) solid var(--bc-border);
+  }
+
+  /* A fifth figure takes the whole last line instead of leaving half of it empty. */
+  :global([data-bc-tablet]) .kpis:has(> :nth-child(4)) > .kpi:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
 @media (max-width: 640px) {
   .kpis {
     grid-template-columns: 1fr 1fr;

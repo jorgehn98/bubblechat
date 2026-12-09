@@ -36,7 +36,7 @@ const CLIENT: Array<[ClientKey, IconName, string, string?]> = [
   ["unanswered", "question", `${T}/unanswered`, "client"],
   ["knowledge", "book", `${T}/knowledge`, "client"],
   ["appearances", "hanger", `${T}/appearance`, "client"],
-  ["billing", "receipt", `${T}/home`],
+  ["billing", "receipt", "#billing"],
 ];
 
 export function navFor(
