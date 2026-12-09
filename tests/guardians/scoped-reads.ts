@@ -8,6 +8,7 @@ import { getBot, listBots } from "@/cores/bots";
 import { getCatalogue, getRow, listRows, similarRows } from "@/cores/catalogue";
 import { getClient } from "@/cores/clients";
 import { listConversations, transcript } from "@/cores/conversations";
+import { getLead, listLeads } from "@/cores/leads";
 
 import type { Violation } from "./project";
 
@@ -116,6 +117,17 @@ async function seedCatalogue(db: Sql, clientId: string, botId: string, markers: 
   return ids;
 }
 
+/** A lead of a bot already seeded, with the marker in its email (which the read model projects). */
+async function seedLead(db: Sql, clientId: string, botId: string, marker: string, minutesAgo: number): Promise<string> {
+  const email = `${marker}@example.test`;
+  const [row] = await db<{ id: string }[]>`
+    insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm, created_at)
+    values (${botId}, ${clientId}, gen_random_uuid(), gen_random_uuid(), 'es', jsonb_build_object('email', ${email}::text), ${email},
+      now() - make_interval(mins => ${minutesAgo}))
+    returning id`;
+  return (row as { id: string }).id;
+}
+
 const clientScope = (scope: ClientScope) => ({ kind: "client" as const, userId: randomUUID(), clientId: scope.clientId });
 
 /** The bot each client of the appearances case was seeded with: a read of appearances is of one bot. */
@@ -179,6 +191,24 @@ export const scopedReads: ScopedRead[] = [
     },
     async read(_db, scope, { cursor, limit }) {
       const page = await listBots(clientScope(scope), { cursor, limit });
+      return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
+    },
+  },
+  {
+    name: "leads.listLeads",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string): Promise<SeededClient> => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        const markers = [`marker-${randomUUID()}`, `marker-${randomUUID()}`];
+        const ids = [];
+        for (const [index, marker] of markers.entries()) ids.push(await seedLead(db, clientId, botId, marker, index + 1));
+        return { ids, total: ids.length, markers };
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    async read(_db, scope, { cursor, limit }) {
+      const page = await listLeads(clientScope(scope), { cursor, limit });
       return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
     },
   },
@@ -357,6 +387,17 @@ export const scopedLookups: ScopedLookup[] = [
       return { a: await seedBot(db, clientA, "guardian bot"), b: await seedBot(db, clientB, "guardian bot") };
     },
     lookup: (_db, scope, id) => getBot(clientScope(scope), id),
+  },
+  {
+    name: "leads.getLead",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        return seedLead(db, clientId, await seedBot(db, clientId, "guardian bot"), `marker-${randomUUID()}`, 1);
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    lookup: (_db, scope, id) => getLead(clientScope(scope), id),
   },
   {
     name: "clients.getClient",
