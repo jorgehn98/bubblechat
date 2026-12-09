@@ -57,6 +57,17 @@ export function costText(
   return rounded ? fill(patterns.below, { min: money.format("0.000001") }) : text;
 }
 
+/** The language's name in the panel's language; the code itself when it is not one Intl knows. */
+export function languageName(locale: Locale, code: string): string {
+  try {
+    const name = new Intl.DisplayNames(locale, { type: "language" }).of(code) ?? code;
+    // Spanish names come lowercase ("español"); the value stands alone in the header.
+    return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
+  } catch {
+    return code;
+  }
+}
+
 /**
  * The AI notice and privacy layer of the appearance, in the conversation's language when the
  * appearance has it (`en-GB` counts as `en`), else in its first one. These are the

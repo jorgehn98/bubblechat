@@ -6,29 +6,17 @@ import { getBot } from "@/cores/bots";
 import { ConversationsStoreError, transcript, type ConversationTranscript } from "@/cores/conversations";
 import { usageByConversation } from "@/cores/models";
 import { safeErrorCode } from "@/platform/db";
-import { dictionary, plural, type Locale } from "@/platform/i18n";
+import { dictionary, plural } from "@/platform/i18n";
 import type { TranscriptItem } from "@/ui/templates/transcript/TranscriptTemplate";
 import { TranscriptTemplate } from "@/ui/templates/transcript/TranscriptTemplate";
 import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../../_auth/access";
 import { PanelShell } from "../../_shell/PanelShell";
-import { costText, durationText, mergeByTime, noticesOf, toolDetails } from "../_view";
+import { costText, durationText, languageName, mergeByTime, noticesOf, toolDetails } from "../_view";
 import { deleteConversationAction } from "./actions";
 
 type Timed = { at: Date; item: TranscriptItem };
-
-/** The language's name in the panel's language; the code itself when it is not one Intl knows. */
-function languageName(locale: Locale, code: string): string {
-  try {
-    const name = new Intl.DisplayNames(locale, { type: "language" }).of(code) ?? code;
-    // Spanish names come lowercase ("español"); the value stands alone in the header.
-    return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
-  } catch {
-    return code;
-  }
-}
-
 /** Names only decorate the transcript: a failed lookup reads as unknown, it does not fail the page. */
 async function named<T>(lookup: Promise<T | null>): Promise<T | null> {
   try {

@@ -6,6 +6,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { buildPanelCsp, NONCE_HEADER } from "@/app/_security/csp";
 import { isPublicPanelPath, PATH_HEADER, safeNextPath } from "@/app/_security/paths";
 
+/** The pages and exports that show what a visitor said or left: conversations and contacts (also a bot's own list). */
+const isPersonalDataPath = (pathname: string): boolean =>
+  /^\/(conversations|contacts)(\/|$)/.test(pathname) || /^\/bots\/[^/]+\/contacts(\/|$)/.test(pathname);
+
 /**
  * Panel gate. It only checks that a Better Auth session cookie exists, without opening the
  * database: each page authorizes for real through access.getScope. It also sets a CSP with
@@ -41,8 +45,8 @@ export function proxy(request: NextRequest): NextResponse {
   }
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("X-Robots-Tag", "noindex, nofollow");
-  if (pathname === "/conversations" || pathname.startsWith("/conversations/")) {
-    // Conversation text is personal data: no cache keeps it, and no link out of these pages learns the URL.
+  if (isPersonalDataPath(pathname)) {
+    // Conversation text and contacts are personal data: no cache keeps it, and no link out of these pages learns the URL.
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("Referrer-Policy", "no-referrer");
   }

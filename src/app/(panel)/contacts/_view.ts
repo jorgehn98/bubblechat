@@ -1,0 +1,70 @@
+import { listAppearances } from "@/cores/appearances";
+import type { Bot } from "@/cores/bots";
+import { formFields, getForm, type FormField, type Lead } from "@/cores/leads";
+import type { Scope } from "@/platform/domain";
+import type { Locale } from "@/platform/i18n";
+
+import { loadNames, type Names } from "../conversations/_labels";
+
+/** The most columns of form fields the list adds after the email: more would not fit a row. */
+const MAIN_COLUMNS = 2;
+/** The most characters of a field's value in a list cell; the detail shows it whole. */
+const CELL_CHARS = 60;
+
+/** The names the list shows: a bot's own appearances for the admin's per-bot list, else everything the caller sees. */
+export async function namesOf(scope: Scope, bot?: Bot): Promise<Names> {
+  if (bot === undefined) return loadNames(scope);
+  const page = await listAppearances(scope, { botId: bot.id, limit: 100 });
+  return { bots: new Map([[bot.id, bot]]), appearances: new Map(page.items.map((appearance) => [appearance.id, appearance])) };
+}
+
+/**
+ * The current form fields of each bot, for their labels. The admin reads the form itself; a client user
+ * has no access to it and gets the fields the agent asks for, which exist only while the form is on:
+ * without them the labels are the keys.
+ */
+export async function fieldsOf(scope: Scope, botIds: readonly string[]): Promise<Map<string, FormField[]>> {
+  const entries = await Promise.all(
+    botIds.map(async (botId) => [botId, scope.kind === "admin" ? (await getForm(scope, botId)).fields : ((await formFields(botId)) ?? [])] as const),
+  );
+  return new Map(entries);
+}
+
+/** A field's label in the panel's language, or its key when the form no longer has it. */
+const labelOf = (field: FormField, locale: Locale): string => field.labels[locale] || field.key;
+
+/** The first fields after the email that fit a cell (no long text), over the forms of the leads shown. */
+export function mainColumns(forms: readonly (readonly FormField[])[], locale: Locale): Array<{ key: string; label: string }> {
+  const columns = new Map<string, string>();
+  for (const form of forms) {
+    for (const field of form) {
+      if (field.key !== "email" && field.type !== "textarea" && !columns.has(field.key)) columns.set(field.key, labelOf(field, locale));
+    }
+  }
+  return [...columns].slice(0, MAIN_COLUMNS).map(([key, label]) => ({ key, label }));
+}
+
+/** A value for a cell: blank is no data, a long one is cut. */
+export function clip(value: string | undefined): string | undefined {
+  if (value === undefined || value === "") return undefined;
+  const chars = [...value];
+  return chars.length > CELL_CHARS ? `${chars.slice(0, CELL_CHARS - 1).join("")}…` : value;
+}
+
+/** The delivery card's data: attempts, error and revision are the admin's; a client user's page gets the state and nothing else, whatever the lead carries. */
+export function deliveryDetails(kind: Scope["kind"], lead: Lead) {
+  if (kind === "client") return { status: lead.delivery };
+  return { status: lead.delivery, attempts: lead.attempts?.toString(), lastError: lead.lastErrorCode ?? undefined, revision: String(lead.revision) };
+}
+
+/**
+ * What the lead gave, email apart (it is the title): the form's fields in order, then any stored
+ * value whose field the form no longer has, under its key (removing a field does not erase data).
+ */
+export function detailFields(form: readonly FormField[], data: Record<string, string>, locale: Locale): Array<{ label: string; value?: string }> {
+  const known = form.filter((field) => field.key !== "email").map((field) => ({ key: field.key, label: labelOf(field, locale) }));
+  const removed = Object.keys(data)
+    .filter((key) => key !== "email" && !known.some((field) => field.key === key))
+    .map((key) => ({ key, label: key }));
+  return [...known, ...removed].map(({ key, label }) => ({ label, value: data[key] || undefined }));
+}

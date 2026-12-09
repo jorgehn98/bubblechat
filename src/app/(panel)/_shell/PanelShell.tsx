@@ -11,7 +11,7 @@ import { ThemeSelect } from "@/ui/theme/ThemeSelect";
 import type { Signed } from "../_auth/access";
 import { signOutAction } from "../_auth/actions";
 
-export type Section = "clients" | "bots" | "conversations" | "knowledge" | "settings" | "home";
+export type Section = "clients" | "bots" | "conversations" | "knowledge" | "contacts" | "settings" | "home";
 
 /**
  * The AppShell of a panel page. Each page renders it with its own `section` and `path`
@@ -62,6 +62,7 @@ export async function PanelShell({
       item("/bots", s.client.nav.bots, "bot", "bots"),
       item("/conversations", s.client.nav.conversations, "chat", "conversations"),
       item("/knowledge/catalogue", s.client.nav.knowledge, "book", "knowledge"),
+      item("/contacts", s.client.nav.contacts, "contact", "contacts"),
     ];
     navLabel = s.client.navLabel;
     role = s.client.role;
