@@ -47,6 +47,11 @@ describe("createBotAction", () => {
     expect(await getAgentSettings(admin, id)).toEqual({ systemPrompt: "You are Faro.", model: "openai/gpt-5.5", fallbackModels: ["qwen/qwen4-35b-a3b"], zdr: true });
   });
 
+  it("takes a pasted id as it is once trimmed, and the fallback inputs left empty as no model", async () => {
+    const id = await created(await newClient(), [["fallbackModels", ""], ["fallbackModels", "  qwen/qwen4-35b-a3b "], ["fallbackModels", "  "]]);
+    expect(await getAgentSettings(admin, id)).toMatchObject({ model: "openai/gpt-5.5", fallbackModels: ["qwen/qwen4-35b-a3b"] });
+  });
+
   it("keeps what was typed and says which field to fix", async () => {
     const state = await createBotAction({}, bot(await newClient(), [["fallbackModels", "openai/gpt-5.5"]]));
     expect(state.errors).toEqual({ fallbackModels: "A fallback cannot be the main model: remove it from the list." });
@@ -67,6 +72,13 @@ describe("botAgentAction", () => {
     const state = await botAgentAction(id, {}, form([["intent", "save"], ["systemPrompt", "New prompt."], ["model", "qwen/qwen4-35b-a3b"]]));
     expect(state.notice).toEqual({ tone: "success", text: "Agent saved." });
     expect(await getAgentSettings(admin, id)).toEqual({ systemPrompt: "New prompt.", model: "qwen/qwen4-35b-a3b", fallbackModels: [], zdr: false });
+  });
+
+  it("saves a model pasted with spaces around it and drops the fallback inputs left empty", async () => {
+    const id = await created(await newClient(), [["fallbackModels", "qwen/qwen4-35b-a3b"]]);
+    const state = await botAgentAction(id, {}, form([["intent", "save"], ["systemPrompt", "Prompt"], ["model", " meta/muse-ember-1.1:free\n"], ["fallbackModels", ""], ["fallbackModels", ""]]));
+    expect(state.notice?.tone).toBe("success");
+    expect(await getAgentSettings(admin, id)).toMatchObject({ model: "meta/muse-ember-1.1:free", fallbackModels: [] });
   });
 
   it("answers a refused save with the typed values and the field to fix", async () => {

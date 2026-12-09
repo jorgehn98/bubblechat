@@ -83,7 +83,7 @@ export const es: Messages = {
         required: "El prompt de sistema no puede quedar vacío: describe qué hace el asistente y cómo responde.",
         too_long: "Usa como máximo 20000 caracteres.",
       },
-      model: { required: "Elige un modelo.", invalid: "Usa el id de un modelo de OpenRouter con la forma proveedor/modelo." },
+      model: { required: "Escribe el id de un modelo.", invalid: "Usa el id de un modelo de OpenRouter con la forma proveedor/modelo." },
       clientId: { required: "Elige un cliente.", invalid: "Elige un cliente de la lista." },
       domains: {
         required: "Añade al menos un dominio: sin él, el widget no cargará en ninguna web.",
@@ -720,14 +720,16 @@ export const es: Messages = {
         label: "Prompt de sistema",
         help: "Puedes usar {{brand_name}} (la marca de la apariencia) y {{language}} (el idioma del visitante). Siempre se añade la regla de no decir que es humano.",
       },
-      model: { label: "Modelo", help: "Modelo de OpenRouter que responde primero." },
+      model: {
+        label: "Modelo",
+        help: "Id del modelo de OpenRouter que responde primero, con la forma proveedor/modelo (por ejemplo deepseek/deepseek-v4.1-flash-1017). Pégalo aquí: el cambio se aplica desde el siguiente mensaje del widget.",
+        link: "Ver los modelos en OpenRouter",
+        newTab: "(se abre en una pestaña nueva)",
+      },
       fallback: {
         label: "Modelos de respaldo",
-        help: "Se prueban en este orden si el principal falla o no responde.",
-        pick: "Modelo de respaldo que añadir",
-        add: "Añadir",
-        remove: "Quitar",
-        empty: "Sin modelos de respaldo: si el principal falla, el widget muestra el mensaje de no disponible.",
+        help: "Ids de OpenRouter, hasta tres. Se prueban en este orden si el principal falla o no responde; deja vacíos los que no uses.",
+        slot: "Respaldo",
       },
       zdr: {
         label: "Retención cero (ZDR)",

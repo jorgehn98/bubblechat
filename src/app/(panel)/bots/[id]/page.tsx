@@ -8,7 +8,7 @@ import { getClient } from "@/cores/clients";
 import { ConversationsStoreError, listConversations, retentionFor, type ConversationSummary } from "@/cores/conversations";
 import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
-import { botSpendCap } from "@/cores/models";
+import { botSpendCap, MODELS_CATALOGUE_URL } from "@/cores/models";
 import { listTools } from "@/cores/tools";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
@@ -22,7 +22,6 @@ import type { Names } from "../../conversations/_labels";
 import { conversationRows } from "../../conversations/_rows";
 import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
-import { modelOptions } from "../_models";
 import { webhookRows } from "./tools/_list";
 import { botAgentAction } from "./actions";
 import { spendView } from "./_spend";
@@ -170,7 +169,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
             ? undefined
             : {
                 values: settings,
-                models: modelOptions([settings.model, ...settings.fallbackModels]),
+                modelsUrl: MODELS_CATALOGUE_URL,
                 texts: { ...b.fields, ...b.agent, webhooks: m.tools.list },
                 tools: builtinTools,
                 webhooks: webhooks === null ? undefined : { items: webhookRows(m, locale, bot.id, webhooks), addHref: `${base}/tools/new` },

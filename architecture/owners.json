@@ -37,7 +37,7 @@
         "streamChat",
         "usageByConversation",
         "isModelSlug",
-        "suggestedModels"
+        "MODELS_CATALOGUE_URL"
       ]
     },
     "clients": {

@@ -33,7 +33,8 @@ export type BotFormTemplateProps = {
   backHref: string;
   /** The clients a bot can be created for (the active ones). */
   clients: Array<{ id: string; label: string }>;
-  models: Array<{ id: string; label: string }>;
+  /** The list of models the admin looks an id up in; opens in a new tab. */
+  modelsUrl: string;
   /** Values to keep after a failed attempt. */
   values?: Partial<AgentValues> & { name?: string; clientId?: string };
   /** Per field, each saying how to fix it. */
@@ -44,7 +45,7 @@ export type BotFormTemplateProps = {
 };
 
 /** New bot (admin only): its name, its client and its agent. */
-export function BotFormTemplate({ action, backHref, clients, models, values = {}, errors = {}, formError, texts }: BotFormTemplateProps) {
+export function BotFormTemplate({ action, backHref, clients, modelsUrl, values = {}, errors = {}, formError, texts }: BotFormTemplateProps) {
   return (
     <>
       <div>
@@ -88,7 +89,7 @@ export function BotFormTemplate({ action, backHref, clients, models, values = {}
                     </Select>
                   )}
                 </Field>
-                <AgentFields values={values} models={models} errors={errors} texts={texts} />
+                <AgentFields values={values} modelsUrl={modelsUrl} errors={errors} texts={texts} />
               </div>
             </Card>
           </form>

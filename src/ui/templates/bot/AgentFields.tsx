@@ -1,5 +1,5 @@
 import { Field } from "../../controls/Field";
-import { Select } from "../../controls/Select";
+import { Input } from "../../controls/Input";
 import { Switch } from "../../controls/Switch";
 import { Textarea } from "../../controls/Textarea";
 import { InlineAlert } from "../../feedback/InlineAlert";
@@ -9,7 +9,14 @@ import styles from "./bot.module.css";
 
 export type AgentFieldsTexts = {
   prompt: { label: string; help: string };
-  model: { label: string; help?: string };
+  model: {
+    label: string;
+    help: string;
+    /** The link to OpenRouter's list of models. */
+    link: string;
+    /** Said to screen readers after the link: it opens a new tab. */
+    newTab: string;
+  };
   fallback: FallbackModelsTexts;
   zdr: { label: string; description: string };
   /** The provider data policy, always shown. */
@@ -19,9 +26,10 @@ export type AgentFieldsTexts = {
 export type AgentValues = { systemPrompt: string; model: string; fallbackModels: string[]; zdr: boolean };
 
 type AgentFieldsProps = {
-  /** Initial values; a new bot has none (the first model is selected). */
+  /** Initial values; a new bot has none. */
   values?: Partial<AgentValues>;
-  models: Array<{ id: string; label: string }>;
+  /** Where an admin looks up a model id; the panel keeps no list of them, they change every week. */
+  modelsUrl: string;
   errors?: { systemPrompt?: string; model?: string; fallbackModels?: string };
   texts: AgentFieldsTexts;
 };
@@ -33,10 +41,10 @@ function withVariables(text: string) {
 
 /**
  * The agent's own fields, shared by the bot's Agente tab and the new-bot form:
- * systemPrompt, model, fallbackModels[] and zdr. Renders into the caller's
+ * systemPrompt, model (a text field for an OpenRouter id), fallbackModels[] and zdr. Renders into the caller's
  * `.fields` stack, so it adds no wrapper.
  */
-export function AgentFields({ values = {}, models, errors, texts }: AgentFieldsProps) {
+export function AgentFields({ values = {}, modelsUrl, errors, texts }: AgentFieldsProps) {
   return (
     <>
       <Field
@@ -46,20 +54,24 @@ export function AgentFields({ values = {}, models, errors, texts }: AgentFieldsP
       >
         {(p) => <Textarea {...p} name="systemPrompt" rows={10} defaultValue={values.systemPrompt} className={styles.prompt} />}
       </Field>
-      <Field label={texts.model.label} help={texts.model.help} error={errors?.model}>
-        {(p) => (
-          <Select {...p} name="model" defaultValue={values.model}>
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </Select>
-        )}
+      <Field
+        label={texts.model.label}
+        help={
+          <>
+            {texts.model.help}{" "}
+            {/* A new tab on purpose: the admin copies an id from there and comes back to the form. */}
+            <a href={modelsUrl} target="_blank" rel="noopener noreferrer" className={styles.helpLink}>
+              {texts.model.link}
+              <span className="bc-sr-only"> {texts.model.newTab}</span>
+            </a>
+          </>
+        }
+        error={errors?.model}
+      >
+        {(p) => <Input {...p} name="model" defaultValue={values.model} className={styles.modelInput} autoComplete="off" spellCheck={false} />}
       </Field>
       <FallbackModels
         name="fallbackModels"
-        options={models}
         defaultValue={values.fallbackModels ?? []}
         error={errors?.fallbackModels}
         texts={texts.fallback}

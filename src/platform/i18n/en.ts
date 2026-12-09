@@ -85,7 +85,7 @@ export const en = {
         required: "The system prompt cannot be empty: describe what the assistant does and how it answers.",
         too_long: "Use at most 20000 characters.",
       },
-      model: { required: "Choose a model.", invalid: "Use an OpenRouter model id in the form provider/model." },
+      model: { required: "Enter a model id.", invalid: "Use an OpenRouter model id in the form provider/model." },
       clientId: { required: "Choose a client.", invalid: "Choose a client from the list." },
       domains: {
         required: "Add at least one domain: without one, the widget will not load on any site.",
@@ -719,14 +719,16 @@ export const en = {
         label: "System prompt",
         help: "You can use {{brand_name}} (the appearance's brand) and {{language}} (the visitor's language). The rule of never claiming to be human is always added.",
       },
-      model: { label: "Model", help: "The OpenRouter model that answers first." },
+      model: {
+        label: "Model",
+        help: "The id of the OpenRouter model that answers first, in the form provider/model (for example deepseek/deepseek-v4.1-flash-1017). Paste it here: the change applies from the widget's next message.",
+        link: "Browse the models on OpenRouter",
+        newTab: "(opens in a new tab)",
+      },
       fallback: {
         label: "Fallback models",
-        help: "Tried in this order if the main model fails or does not answer.",
-        pick: "Fallback model to add",
-        add: "Add",
-        remove: "Remove",
-        empty: "No fallback models: if the main one fails, the widget shows the unavailable message.",
+        help: "OpenRouter ids, up to three. Tried in this order if the main model fails or does not answer; leave the ones you do not use empty.",
+        slot: "Fallback",
       },
       zdr: {
         label: "Zero data retention (ZDR)",

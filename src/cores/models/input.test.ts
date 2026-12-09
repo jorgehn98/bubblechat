@@ -15,7 +15,6 @@ import {
   modelSlugSchema,
   type ToolSpec,
 } from "./internal/input";
-import { suggestedModels } from "./internal/suggested";
 
 describe("model ids", () => {
   it.each([
@@ -50,13 +49,8 @@ describe("model ids", () => {
   });
 });
 
-describe("suggested models", () => {
-  it("are all valid ids, without repeats", () => {
-    expect(suggestedModels.every(isModelSlug)).toBe(true);
-    expect(new Set(suggestedModels).size).toBe(suggestedModels.length);
-  });
-
-  it("isModelSlug rejects non-strings", () => {
+describe("isModelSlug", () => {
+  it("rejects non-strings", () => {
     expect(isModelSlug(undefined)).toBe(false);
     expect(isModelSlug(42)).toBe(false);
   });
