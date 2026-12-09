@@ -75,7 +75,7 @@ export default async function TranscriptGallery({ searchParams }: { searchParams
         }
         analysis={{
           view,
-          settingsHref: admin ? stateHref(ctx, "analytics", `${T}/settings`) : undefined,
+          settingsHref: admin ? stateHref(ctx, "analytics-off", `${T}/settings`) : undefined,
           texts: c.analysis,
         }}
         backHref={stateHref(ctx, role, `${T}/conversations`)}

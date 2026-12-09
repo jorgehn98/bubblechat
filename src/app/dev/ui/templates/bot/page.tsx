@@ -44,7 +44,7 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
     unresolved: stateHref(ctx, client ? "client-unresolved" : "unresolved", `${T}/conversations`),
     unanswered: stateHref(ctx, role, `${T}/unanswered`),
   };
-  const settingsHref = stateHref(ctx, "analytics", `${T}/settings`);
+  const settingsHref = stateHref(ctx, "analytics-off", `${T}/settings`);
   const insightsView: BotInsightsView =
     state === "insights-loading"
       ? { state: "loading" }

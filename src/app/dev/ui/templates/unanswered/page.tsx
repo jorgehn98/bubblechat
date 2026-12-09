@@ -32,7 +32,7 @@ export default async function UnansweredGallery({ searchParams }: { searchParams
       : state === "error"
         ? { state: "error", retryHref: stateHref(ctx, state) }
         : state === "analytics-off" || state === "admin-analytics-off"
-          ? { state: "off", settingsHref: admin ? stateHref(ctx, "analytics", `${T}/settings`) : undefined }
+          ? { state: "off", settingsHref: admin ? stateHref(ctx, "analytics-off", `${T}/settings`) : undefined }
           : {
               state: "ready",
               rows:
