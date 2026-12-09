@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { checkSurfaces } from "./checks";
-import { fixture, loadProject, repoRoot, unratcheted } from "./project";
+import { fixture, loadProject, programTimeoutMs, repoRoot, unratcheted } from "./project";
 
-describe("guardian 4: surfaces", () => {
+describe("guardian 4: surfaces", { timeout: programTimeoutMs }, () => {
   it("finds no unratcheted violation in the repository", () => {
     const repo = loadProject(repoRoot);
     expect(unratcheted(repo, checkSurfaces(repo))).toEqual([]);

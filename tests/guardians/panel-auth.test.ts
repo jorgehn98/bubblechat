@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { checkPanelAuth } from "./checks";
-import { fixture, loadProject, repoRoot } from "./project";
+import { fixture, loadProject, programTimeoutMs, repoRoot } from "./project";
 
-describe("guardian 10: panel authorization", () => {
+describe("guardian 10: panel authorization", { timeout: programTimeoutMs }, () => {
   it("finds every panel entry point opening with its check in the repository", () => {
     // Not ratchetable: a missing authorization check is never accepted debt.
     expect(checkPanelAuth(loadProject(repoRoot))).toEqual([]);

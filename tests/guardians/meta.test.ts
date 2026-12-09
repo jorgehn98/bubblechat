@@ -5,10 +5,10 @@ import { describe, expect, it } from "vitest";
 import { checkImports, checkMeta } from "./checks";
 import { fixture, loadOwners, loadProject, programTimeoutMs, repoRoot, unratcheted } from "./project";
 
-describe("metatest: owner map, ratchet and tree agree", () => {
+describe("metatest: owner map, ratchet and tree agree", { timeout: programTimeoutMs }, () => {
   it("holds for the repository", () => {
     expect(checkMeta(loadProject(repoRoot))).toEqual([]);
-  }, programTimeoutMs);
+  });
 
   it("reports dead paths and channels, ungoverned script extensions, stale ratchet entries, and files or schema objects without exactly one owner", () => {
     expect(checkMeta(fixture("meta")).map((v) => v.key).toSorted()).toEqual(
@@ -27,7 +27,7 @@ describe("metatest: owner map, ratchet and tree agree", () => {
         "ratchet imports:src/x.ts -> src/y.ts [sibling] [stale]",
       ].toSorted(),
     );
-  }, programTimeoutMs);
+  });
 
   it("rejects an owner map where two owners share a table prefix", () => {
     expect(() => loadOwners(path.join(import.meta.dirname, "fixtures/duplicate-prefix"))).toThrow(

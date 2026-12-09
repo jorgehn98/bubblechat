@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { checkImports } from "./checks";
-import { fixture, loadProject, repoRoot, unratcheted } from "./project";
+import { fixture, loadProject, programTimeoutMs, repoRoot, unratcheted } from "./project";
 
 const keys = (violations: { key: string }[]) => violations.map((violation) => violation.key).toSorted();
 
-describe("guardian 1: imports", () => {
+describe("guardian 1: imports", { timeout: programTimeoutMs }, () => {
   it("finds no unratcheted violation in the repository", () => {
     const repo = loadProject(repoRoot);
     expect(unratcheted(repo, checkImports(repo))).toEqual([]);

@@ -4,11 +4,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { checkMigrations, readProjectFile, touchedBySql } from "./checks";
-import { fixture, loadProject, repoRoot, unratcheted } from "./project";
+import { fixture, loadProject, programTimeoutMs, repoRoot, unratcheted } from "./project";
 
 const migrations = fixture("migrations");
 
-describe("guardian 3: migrations", () => {
+describe("guardian 3: migrations", { timeout: programTimeoutMs }, () => {
   it("finds no unratcheted violation in the repository", () => {
     const repo = loadProject(repoRoot);
     expect(unratcheted(repo, checkMigrations(repo, readProjectFile(repo)))).toEqual([]);
