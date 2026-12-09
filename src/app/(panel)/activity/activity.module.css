@@ -6,16 +6,15 @@
   gap: var(--bc-space-3);
 }
 
-/* Equal fields that wrap, the button at its own width. */
+/* As the conversations list: one row of equal fields with the button at its own width. */
 .filterForm {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--bc-space-4);
   align-items: flex-end;
 }
 
 .filterForm > * {
-  flex: 1 1 var(--bc-side-col);
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -87,6 +86,15 @@
 }
 
 @media (max-width: 640px) {
+  .filterForm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .filterForm > button {
+    grid-column: 1 / -1;
+  }
+
   .pad {
     padding-inline: var(--bc-gutter-phone);
   }

@@ -52,6 +52,11 @@ describe("eventRows", () => {
     });
   });
 
+  it("does not link a client that did not resolve to a name: its page would be a 404", () => {
+    const [row] = eventRows([event({ clientId: BOT })], ctx("en"));
+    expect(row?.client).toEqual({ text: BOT, isId: true, href: undefined });
+  });
+
   it("falls back to the raw code, the id of an unknown client and plain text for a subject with no page", () => {
     const [row] = eventRows([event({ code: "nobody.knows", clientId: "client-x", subjectType: "mystery", subjectId: "m1" })], ctx("es"));
     expect(row).toMatchObject({
@@ -99,6 +104,21 @@ describe("changeRows", () => {
     const [row] = changeRows([change({})], ctx("es"), null, href);
     expect(row?.actor).toMatchObject({ text: USER });
     expect(row?.actor.id).toBeUndefined();
+  });
+
+  it("does not link the subject of a change that deletes it, and links the others", () => {
+    const rows = changeRows(
+      [
+        change({ id: 1, change: { action: "conversation.delete", fields: [] }, subject: { type: "conversation", id: BOT, clientId: CLIENT } }),
+        change({ id: 2, change: { action: "knowledge.delete_document", fields: ["document"] }, subject: { type: "knowledge_document", id: BOT, clientId: CLIENT } }),
+        change({ id: 3, change: { action: "catalogue.row_delete", fields: ["row"] }, subject: { type: "catalogue", id: BOT, clientId: CLIENT } }),
+        change({ id: 4, change: { action: "bot.pause", fields: [] } }),
+      ],
+      ctx("en"),
+      new Map(),
+      href,
+    );
+    expect(rows.map((row) => row.subject.href)).toEqual([undefined, undefined, `/knowledge/catalogue?bot=${BOT}`, `/bots/${BOT}`]);
   });
 
   it("gives the raw action for one with no label and no client for a change that has none", () => {

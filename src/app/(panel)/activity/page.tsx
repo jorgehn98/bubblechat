@@ -2,6 +2,7 @@ import { getLocale } from "@/app/_chrome/chrome";
 import { userNames } from "@/cores/access";
 import { getClients, listClients, type Client } from "@/cores/clients";
 import { listAudit } from "@/platform/audit";
+import { isUuid } from "@/platform/domain";
 import { InvalidCursorError, safeErrorCode, type Page } from "@/platform/db";
 import { listEvents } from "@/platform/events";
 import { dictionary, eventCores, plural, subjectTypes } from "@/platform/i18n";
@@ -19,8 +20,8 @@ const PAGE_SIZE = 25;
 const CLIENT_OPTIONS = 100;
 
 /**
- * One page of a read. A cursor that does not decode (edited, or garbage) starts again from the first page,
- * and is not echoed back. Null when the read failed, which the page shows as its error state; only the
+ * One page of a read. A cursor that does not decode (edited, or garbage) or that leaves no rows starts again from
+ * the first page, and is not echoed back. Null when the read failed, which the page shows as its error state; only the
  * error's code is logged.
  */
 async function pageOf<T>(
@@ -29,7 +30,10 @@ async function pageOf<T>(
 ): Promise<{ page: Page<T>; cursor: string | undefined } | null> {
   try {
     try {
-      return { page: await read(cursor), cursor };
+      const page = await read(cursor);
+      // A cursor past the last row (rows purged since, or an old link) shows nothing and no way out: start again.
+      if (page.items.length === 0 && cursor !== undefined) return { page: await read(undefined), cursor: undefined };
+      return { page, cursor };
     } catch (error) {
       if (!(error instanceof InvalidCursorError)) throw error;
       return { page: await read(undefined), cursor: undefined };
@@ -48,12 +52,12 @@ const select = (name: string, label: string, value: string | undefined, all: str
   options: [{ value: "", label: all }, ...options],
 });
 
-/** A read that only adds names: when it fails the page shows ids instead of failing, and logs the code. */
-async function cosmetic<T>(read: () => Promise<T>, fallback: T): Promise<T> {
+/** A read that only adds names: when it fails the page shows ids instead of failing, and logs which read and its code. */
+async function cosmetic<T>(what: string, read: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await read();
   } catch (error) {
-    console.error(`Reading names for the activity failed: ${safeErrorCode(error)}`);
+    console.error(`Reading ${what} for the activity failed: ${safeErrorCode(error)}`);
     return fallback;
   }
 }
@@ -104,14 +108,15 @@ export default async function ActivityPage({ searchParams }: { searchParams: Sea
       ...(changes?.page.items ?? []).filter((entry) => entry.actor.type !== "system").map((entry) => entry.actor.id),
       ...(query.actor === undefined ? [] : [query.actor]),
     ]),
-  ];
+    // userNames refuses an id longer than a uuid; only uuids name a user anyway (a system actor's id is a word).
+  ].filter(isUuid);
   const [clientNames, clientList, users] = await Promise.all([
-    cosmetic<Record<string, Client>>(() => getClients(scope, { ids: clientIds }), {}),
-    cosmetic<Page<Client> | null>(() => listClients(scope, { status: "all", limit: CLIENT_OPTIONS }), null),
+    cosmetic<Record<string, Client>>("client names", () => getClients(scope, { ids: clientIds }), {}),
+    cosmetic<Page<Client> | null>("the client list", () => listClients(scope, { status: "all", limit: CLIENT_OPTIONS }), null),
     // A failed read is null: the rows then show ids and do not call anyone deleted.
     actorIds.length === 0
       ? new Map<string, string>()
-      : cosmetic<Map<string, string> | null>(async () => new Map((await userNames(scope, actorIds)).map((user) => [user.id, user.name])), null),
+      : cosmetic<Map<string, string> | null>("user names", async () => new Map((await userNames(scope, actorIds)).map((user) => [user.id, user.name])), null),
   ]);
 
   const ctx: RowContext = {

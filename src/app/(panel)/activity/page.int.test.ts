@@ -95,6 +95,43 @@ describe("/activity", () => {
     expect(await activity({ cursor: "nonsense" })).toContain("Model call failed");
   });
 
+  it("counts a day to its last minute, in UTC: an event at 23:30 is in \"to\" that day and not in the day before", async () => {
+    current = signedIn(admin.scope);
+    await getDb().execute(sql`insert into plt_events (at, level, code) values ('2026-11-05T23:30:00Z', 'warn', 'tools.call_slow')`);
+    expect(await activity({ to: "2026-11-05" })).toContain("Slow tool call");
+    expect(await activity({ from: "2026-11-05", to: "2026-11-05" })).toContain("Slow tool call");
+    expect(await activity({ to: "2026-11-04" })).not.toContain("Slow tool call");
+    expect(await activity({ from: "2026-11-06" })).not.toContain("Slow tool call");
+  });
+
+  it("pages through 26 events by cursor, and starts again when a cursor leaves no rows", async () => {
+    current = signedIn(admin.scope);
+    // row_00 is the oldest, so it is the one that falls to the second page.
+    await getDb().execute(
+      sql`insert into plt_events (at, level, code, data)
+          select now() - make_interval(mins => 30 - n), 'info', 'tools.call_slow', jsonb_build_object('row', 'row_' || lpad(n::text, 2, '0'))
+          from generate_series(0, 25) n`,
+    );
+    const first = await activity();
+    expect(first).toContain("row=row_25");
+    expect(first).toContain("row=row_01");
+    expect(first).not.toContain("row=row_00");
+    expect(first).toContain("25 on this page · 26 in total");
+    const cursor = /href="\/activity\?cursor=([^"&]+)"/.exec(first)?.[1];
+    expect(cursor).toBeDefined();
+
+    const second = await activity({ cursor: cursor as string });
+    expect(second).toContain("row=row_00");
+    expect(second).not.toContain("row=row_01");
+    expect(second).toContain("1 on this page · 26 in total");
+
+    // A cursor older than every row: the page starts again instead of showing nothing and no way out.
+    const past = Buffer.from(JSON.stringify(["2001-01-01T00:00:00.000000Z", 1, ""])).toString("base64url");
+    const restarted = await activity({ cursor: past });
+    expect(restarted).toContain("row=row_25");
+    expect(restarted).not.toContain("No event matches");
+  });
+
   it("lists changes with the actor's name, «System» and a deleted user, and filters by actor", async () => {
     const { id } = admin;
     current = signedIn(admin.scope);

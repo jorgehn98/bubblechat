@@ -25,7 +25,11 @@ import { locales } from "./index";
  * - by name, which also catches a code passed to a wrapper (`note("error", "models.x", …)`) or chosen by a ternary:
  *   any literal `"<core>.<name>"` of a production file whose first part is a core (a folder of src/cores or
  *   src/crosscut) and whose name is lowercase with underscores must be an event or a change, or be in NOT_CODES.
- * A code built at run time cannot be found: write its literals out where they are chosen.
+ *
+ * What it cannot see: a code or a type built at run time (write its literals out where they are chosen); an event code
+ * that is labelled only in the table of change actions (or the reverse), which passes the search by name; an actor
+ * kind other than `admin` and `system` written as `{ type, id }`, which would read as a subject type; and an event
+ * code with no core in front of it and no `level` next to it.
  */
 
 const srcRoot = path.resolve(import.meta.dirname, "../..");
@@ -90,13 +94,12 @@ export function findAuditActions(source: string): string[] {
   return found;
 }
 
-/** Types of subject: of the change log's entries (files that import it) and of the events. */
+/** Types of subject: of the change log's entries (any file: `{ type: "x", id`) and of the events. */
 export function findSubjectTypes(source: string): string[] {
   const found = [...source.matchAll(new RegExp(`\\bsubjectType:\\s*"(${SUBJECT})"`, "g"))].map((match) => match[1] as string);
-  if (recordsAudit(source)) {
-    for (const match of source.matchAll(new RegExp(`\\{\\s*type:\\s*"(${SUBJECT})",\\s*id\\b`, "g"))) {
-      if (!ACTOR_KINDS.has(match[1] as string)) found.push(match[1] as string);
-    }
+  // Not only the files that import the change log: a wrapper (privacy's auditSubjects) is called with `{ type, id }` from files that do not.
+  for (const match of source.matchAll(new RegExp(`\\{\\s*type:\\s*"(${SUBJECT})",\\s*id\\b`, "g"))) {
+    if (!ACTOR_KINDS.has(match[1] as string)) found.push(match[1] as string);
   }
   return found;
 }
@@ -222,6 +225,8 @@ describe("the labels of the activity panel", () => {
     expect(findEventCodes('record({ level: "info", code: "a.b", data: { step, code: "c.d" } });')).toEqual(["a.b"]);
     expect(findAuditActions('const form = { action: "bot.pause" };')).toEqual([]);
     expect(findSubjectTypes('{ type: "system", id: "access" }')).toEqual([]);
+    // A subject written for a wrapper, in a file that does not import the change log.
+    expect(findSubjectTypes('await auditSubjects(scope, "privacy.erase", [{ type: "conversation", id, clientId }]);')).toEqual(["conversation"]);
   });
 
   it("has a name for every core that records events, and both languages for every entry", () => {

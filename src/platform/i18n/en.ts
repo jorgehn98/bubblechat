@@ -206,7 +206,7 @@ export const en = {
       scopeMeta: "Administration",
       navLabel: "Administration",
       role: "Administrator",
-      nav: { clients: "Clients", bots: "Bots", conversations: "Conversations", activity: "Activity", privacy: "Privacy", settings: "Settings" },
+      nav: { clients: "Clients", bots: "Bots", conversations: "Conversations", privacy: "Privacy", activity: "Activity", settings: "Settings" },
     },
     client: {
       scopeMeta: "Client",
@@ -1208,7 +1208,7 @@ export const en = {
       empty: "There are no changes yet. Who changed what, and when, will appear here.",
       noResults: "No change matches the filters.",
     },
-    pages: { label: "Activity pages", status: "{count} of {total}", previous: "First page", next: "Next" },
+    pages: { label: "Activity pages", status: "{count} on this page · {total} in total", previous: "First page", next: "Next" },
     error: "The activity could not be read. Try again in a moment.",
     retry: "Retry",
     finding: {

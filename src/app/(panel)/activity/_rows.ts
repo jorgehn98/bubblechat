@@ -59,12 +59,16 @@ export const timeFormat = (locale: Locale) =>
 function clientView(ctx: RowContext, clientId: string | null): ClientView | null {
   if (clientId === null) return null;
   const name = Object.hasOwn(ctx.clients, clientId) ? ctx.clients[clientId] : undefined;
-  return { text: name ?? clientId, isId: name === undefined, href: isUuid(clientId) ? `/clients/${clientId}` : undefined };
+  // No link without a name: a client that did not resolve does not exist (or could not be read), and its page would be a 404.
+  return { text: name ?? clientId, isId: name === undefined, href: name !== undefined && isUuid(clientId) ? `/clients/${clientId}` : undefined };
 }
 
-function subjectView(ctx: RowContext, type: string, id: string, data?: IdRecord): SubjectView {
-  return { typeLabel: subjectTypeLabel(ctx.locale, type) ?? type, id, href: subjectHref(type, id, data) ?? undefined };
+function subjectView(ctx: RowContext, type: string, id: string, data?: IdRecord, linked = true): SubjectView {
+  return { typeLabel: subjectTypeLabel(ctx.locale, type) ?? type, id, href: linked ? (subjectHref(type, id, data) ?? undefined) : undefined };
 }
+
+/** A change that deletes its subject (`conversation.delete`, `knowledge.delete_document`): the subject's page is gone, so it is not linked. */
+export const isDeletion = (action: string): boolean => /\.delete/.test(action);
 
 export const dataPairs = (data: IdRecord): string[] => Object.entries(data).map(([key, value]) => `${key}=${String(value)}`);
 
@@ -113,7 +117,7 @@ export function changeRows(
       label: auditActionLabel(ctx.locale, entry.change.action),
       code: entry.change.action,
       client: clientView(ctx, entry.subject.clientId),
-      subject: subjectView(ctx, entry.subject.type, entry.subject.id),
+      subject: subjectView(ctx, entry.subject.type, entry.subject.id, undefined, !isDeletion(entry.change.action)),
       fields: entry.change.fields,
     };
   });

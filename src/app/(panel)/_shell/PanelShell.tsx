@@ -50,8 +50,8 @@ export async function PanelShell({
       item("/clients", s.admin.nav.clients, "users", "clients"),
       item("/bots", s.admin.nav.bots, "bot", "bots"),
       item("/conversations", s.admin.nav.conversations, "chat", "conversations"),
-      item("/activity", s.admin.nav.activity, "lines", "activity"),
       item("/privacy", s.admin.nav.privacy, "shield", "privacy"),
+      item("/activity", s.admin.nav.activity, "receipt", "activity"),
       item("/settings", s.admin.nav.settings, "gear", "settings"),
     ];
     navLabel = s.admin.navLabel;

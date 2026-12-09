@@ -204,7 +204,7 @@ export const es: Messages = {
       scopeMeta: "Administración",
       navLabel: "Administración",
       role: "Administrador",
-      nav: { clients: "Clientes", bots: "Bots", conversations: "Conversaciones", activity: "Actividad", privacy: "Privacidad", settings: "Ajustes" },
+      nav: { clients: "Clientes", bots: "Bots", conversations: "Conversaciones", privacy: "Privacidad", activity: "Actividad", settings: "Ajustes" },
     },
     client: {
       scopeMeta: "Cliente",
@@ -1210,7 +1210,7 @@ export const es: Messages = {
       empty: "Todavía no hay cambios. Aparecerán aquí quién cambió qué y cuándo.",
       noResults: "Ningún cambio coincide con los filtros.",
     },
-    pages: { label: "Páginas de la actividad", status: "{count} de {total}", previous: "Primera página", next: "Siguiente" },
+    pages: { label: "Páginas de la actividad", status: "{count} en esta página · {total} en total", previous: "Primera página", next: "Siguiente" },
     error: "No se pudo leer la actividad. Inténtalo de nuevo en un momento.",
     retry: "Reintentar",
     finding: {

@@ -56,7 +56,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
     // The total is the figure; the page only has to hold the few names the cell shows.
     botsOfClients(scope, { clientIds, perClient: BOT_NAMES }),
     conversationsLast30Days(scope, { by: "client", ids: clientIds }),
-    recentErrors(),
+    recentErrors(scope),
     getLocale(),
   ]);
   const m = dictionary(locale);
