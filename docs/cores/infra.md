@@ -81,7 +81,7 @@ El cliente debe tener la fuente `railway` (`source: not_railway`): vincular sin 
 
 Un vínculo de proyecto entero cuenta todas las filas del proyecto (las de `service_id = ''` incluidas); uno de servicio, solo las de ese servicio. El rango es de 1 a 366 días UTC, ambos incluidos. El dinero nunca pasa por `Number`.
 
-**Pendiente de la T52:** el mecanismo `consumers` de `owners.json` lo añade la T52, aún sin integrar. Hasta entonces `dailyCost` está declarado como un canal normal y nadie fuera de `infra` lo importa; al rebasar sobre la T52 hay que declararlo `consumers: ["billing"]`.
+**Solo `billing` lo importa:** `owners.json` lo declara `{ "name": "dailyCost", "consumers": ["billing"] }`, y el guardián de importaciones (T52) falla si otro dueño, la composición o un transversal lo importa.
 
 ## INF-D9. Ámbito, auditoría y eventos
 

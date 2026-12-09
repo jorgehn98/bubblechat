@@ -22,7 +22,7 @@
         "checkBudget",
         "clientAccount",
         "embed",
-        "forgetConversations",
+        { "name": "forgetConversations", "consumers": ["privacy"] },
         "MissingApiKeyError",
         "ModelCallError",
         "ModelsStoreError",
@@ -56,7 +56,8 @@
         "listClients",
         "getClient",
         "getClients",
-        "clientStatus"
+        "clientStatus",
+        { "name": "clientIdsForBilling", "consumers": ["billing"] }
       ]
     },
     "infra": {
@@ -70,7 +71,7 @@
       "channels": [
         "connectRailway",
         "connection",
-        "dailyCost",
+        { "name": "dailyCost", "consumers": ["billing"] },
         "disconnectRailway",
         "lastSync",
         "linkClient",
@@ -412,6 +413,24 @@
         "similarRows",
         "updateColumns",
         "upsertRow"
+      ]
+    },
+    "billing": {
+      "kind": "core",
+      "level": 6,
+      "paths": [
+        "src/cores/billing/**"
+      ],
+      "tablePrefix": "bil_",
+      "publicSurface": "src/cores/billing/index.ts",
+      "channels": [
+        "clientPricing",
+        "ensureFxRates",
+        "fetchFxJob",
+        "fetchFxRates",
+        "instanceBilling",
+        "setClientPricing",
+        "setInstanceBilling"
       ]
     }
   }

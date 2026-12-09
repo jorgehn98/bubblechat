@@ -18,6 +18,8 @@ export async function register() {
       const { refreshMcpJob, refreshMcpServers } = await import("./cores/tools");
       registerJob(refreshMcpJob.name, async () => void (await refreshMcpServers()), refreshMcpJob.options);
 
+      const { ensureFxRates, fetchFxJob, fetchFxRates } = await import("./cores/billing");
+      registerJob(fetchFxJob.name, async () => void (await fetchFxRates()), fetchFxJob.options);
       const { syncJob, syncRailway } = await import("./cores/infra");
       registerJob(syncJob.name, async () => void (await syncRailway()), syncJob.options);
 
@@ -26,6 +28,9 @@ export async function register() {
 
       const { startNodeServer } = await import("./platform/config/startup");
       await startNodeServer();
+
+      // After the queue starts, so it can queue a fetch. It never throws: a missing rate must not stop the server.
+      await ensureFxRates();
 
       stage = "admin bootstrap";
       const [{ bootstrapAdmin }, { getEnv }] = await Promise.all([import("./cores/access"), import("./platform/config/env")]);

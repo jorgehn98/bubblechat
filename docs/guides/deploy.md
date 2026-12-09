@@ -98,6 +98,7 @@ The server validates this file at start and exits listing the invalid variable n
 | `OPENROUTER_API_KEY` | no | One OpenRouter key for the instance. |
 | `OPENROUTER_MANAGEMENT_KEY` | no | An OpenRouter management key. With it, the app creates a workspace and an API key for each new client; without it, every client uses the instance key. |
 | `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible endpoint: `https`, no credentials, query or fragment. |
+| `ECB_API_URL` | no | Another source of the ECB's daily USD/EUR reference rates, with the same rules. Default: the ECB's data API. |
 | `RAILWAY_API_URL` | no | Another Railway GraphQL endpoint, for a test server: `https`, no credentials, query or fragment. Leave it unset to use Railway's public API. |
 | `BUBBLECHAT_TRUSTED_PROXIES`, `BUBBLECHAT_CLIENT_IP_HEADER` | see below | How the app learns each visitor's IP behind your proxy. |
 | `BUBBLECHAT_WORKER_ENABLED` | no | Leave unset. `false` makes this process only queue jobs, and a separate worker process must then run them and keep `/healthz` green. |

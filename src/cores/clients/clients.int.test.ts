@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
 
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { auditFor } from "@/platform/audit";
-import { closeDb, InvalidCursorError, runMigrations } from "@/platform/db";
+import { closeDb, getDb, InvalidCursorError, runMigrations } from "@/platform/db";
 import { encodeCursor } from "@/platform/db/cursor";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 
 import {
   archiveClient,
+  clientIdsForBilling,
   clientStatus,
   createClient,
   getClient,
@@ -125,6 +127,51 @@ describe("clients", () => {
     expect(await getClient(client, other.id)).toBeNull();
   });
 });
+/** A client whose clock is set by hand: the command's own timestamps are "now". */
+async function clientAt(name: string, createdAt: string, archivedAt?: string): Promise<string> {
+  const { id } = await createClient(admin, { name: `${name} ${tag()}` });
+  const db = getDb();
+  await db.execute(sql`update cli_clients set created_at = ${createdAt}::timestamptz where id = ${id}`);
+  if (archivedAt) await db.execute(sql`update cli_clients set status = 'archived', archived_at = ${archivedAt}::timestamptz where id = ${id}`);
+  return id;
+}
+
+describe("clientIdsForBilling", () => {
+  it("lists, sorted, the clients created before the end of the UTC month and active or archived on or after its start", async () => {
+    // March 2020: from 2020-03-01T00:00:00Z (included) to 2020-04-01T00:00:00Z (excluded).
+    const active = await clientAt("Active", "2020-01-15T10:00:00Z");
+    const archivedBefore = await clientAt("Archived before", "2020-01-10T10:00:00Z", "2020-02-29T23:59:59Z");
+    const archivedAtStart = await clientAt("Archived at start", "2020-01-10T10:00:00Z", "2020-03-01T00:00:00Z");
+    const archivedDuring = await clientAt("Archived during", "2020-01-10T10:00:00Z", "2020-03-15T12:00:00Z");
+    const archivedAfter = await clientAt("Archived after", "2020-01-10T10:00:00Z", "2020-05-01T00:00:00Z");
+    const createdLastInstant = await clientAt("Created last instant", "2020-03-31T23:59:59.999Z");
+    const createdAfter = await clientAt("Created after", "2020-04-01T00:00:00Z");
+    const createdAfterArchived = await clientAt("Created after, archived", "2020-04-02T00:00:00Z", "2020-04-03T00:00:00Z");
+
+    const ids = await clientIdsForBilling({ month: "2020-03-01" });
+    expect(ids).toEqual([active, archivedAtStart, archivedDuring, archivedAfter, createdLastInstant].toSorted());
+    for (const out of [archivedBefore, createdAfter, createdAfterArchived]) expect(ids).not.toContain(out);
+    // The same clients, a month earlier: the one created on the 31st is not there yet, and the one archived
+    // on 2020-02-29 still is.
+    const february = await clientIdsForBilling({ month: "2020-02-01" });
+    expect(february).toEqual([active, archivedBefore, archivedAtStart, archivedDuring, archivedAfter].toSorted());
+  });
+
+  it("answers the same for a restored client as for an active one", async () => {
+    const id = await clientAt("Restored", "2020-01-15T10:00:00Z", "2020-02-01T00:00:00Z");
+    await restoreClient(admin, id);
+    expect(await clientIdsForBilling({ month: "2020-01-01" })).toContain(id);
+    expect(await clientIdsForBilling({ month: "2020-03-01" })).toContain(id);
+  });
+
+  it("refuses anything that is not the first day of a real month", async () => {
+    for (const month of ["2020-03-02", "2020-13-01", "2020-3-01", "", "2020-03-01T00:00:00Z"]) {
+      await expect(clientIdsForBilling({ month })).rejects.toThrow(InvalidInputError);
+    }
+    await expect(clientIdsForBilling({ month: 5 as unknown as string })).rejects.toThrow(InvalidInputError);
+  });
+});
+
 describe("getClients", () => {
   it("gives the clients named, the same as getClient, leaving out unknown and malformed ids", async () => {
     const a = (await createClient(admin, { name: `A ${tag()}` })).id;

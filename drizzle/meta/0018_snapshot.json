@@ -1,5 +1,5 @@
 {
-  "id": "0240a23c-b32f-4e3f-97bb-a7518f1befd8",
+  "id": "49b834da-766d-44d8-b329-a369f802af64",
   "prevId": "0ee40f8c-4738-466e-b3e4-1066c6a1424b",
   "version": "7",
   "dialect": "postgresql",
@@ -824,6 +824,373 @@
         "app_images_bytes_check": {
           "name": "app_images_bytes_check",
           "value": "(\"app_images\".\"bytes\" is null) = (\"app_images\".\"type\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.bil_client_pricing": {
+      "name": "bil_client_pricing",
+      "schema": "",
+      "columns": {
+        "client_id": {
+          "name": "client_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "monthly_fee": {
+          "name": "monthly_fee",
+          "type": "numeric(12, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "margin_pct": {
+          "name": "margin_pct",
+          "type": "numeric(6, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "bil_client_pricing_monthly_fee_check": {
+          "name": "bil_client_pricing_monthly_fee_check",
+          "value": "\"bil_client_pricing\".\"monthly_fee\" between 0 and 1000000"
+        },
+        "bil_client_pricing_margin_pct_check": {
+          "name": "bil_client_pricing_margin_pct_check",
+          "value": "\"bil_client_pricing\".\"margin_pct\" between -100 and 1000"
+        },
+        "bil_client_pricing_not_empty_check": {
+          "name": "bil_client_pricing_not_empty_check",
+          "value": "\"bil_client_pricing\".\"monthly_fee\" is not null or \"bil_client_pricing\".\"margin_pct\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.bil_fx_rates": {
+      "name": "bil_fx_rates",
+      "schema": "",
+      "columns": {
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "usd_per_eur": {
+          "name": "usd_per_eur",
+          "type": "numeric(10, 4)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fetched_at": {
+          "name": "fetched_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "bil_fx_rates_positive_check": {
+          "name": "bil_fx_rates_positive_check",
+          "value": "\"bil_fx_rates\".\"usd_per_eur\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.bil_month_closes": {
+      "name": "bil_month_closes",
+      "schema": "",
+      "columns": {
+        "client_id": {
+          "name": "client_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fee": {
+          "name": "fee",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "infra": {
+          "name": "infra",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ai": {
+          "name": "ai",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commission": {
+          "name": "commission",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "margin": {
+          "name": "margin",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total": {
+          "name": "total",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fee_pct": {
+          "name": "fee_pct",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "margin_pct": {
+          "name": "margin_pct",
+          "type": "numeric(6, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reconciled_days": {
+          "name": "reconciled_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "days_in_month": {
+          "name": "days_in_month",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fx_last_day": {
+          "name": "fx_last_day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "breakdown": {
+          "name": "breakdown",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "closed_by": {
+          "name": "closed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closed_by_user": {
+          "name": "closed_by_user",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "bil_month_closes_pkey": {
+          "name": "bil_month_closes_pkey",
+          "columns": [
+            "client_id",
+            "month",
+            "revision"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "bil_month_closes_month_check": {
+          "name": "bil_month_closes_month_check",
+          "value": "extract(day from \"bil_month_closes\".\"month\") = 1"
+        },
+        "bil_month_closes_revision_check": {
+          "name": "bil_month_closes_revision_check",
+          "value": "\"bil_month_closes\".\"revision\" >= 1"
+        },
+        "bil_month_closes_currency_check": {
+          "name": "bil_month_closes_currency_check",
+          "value": "\"bil_month_closes\".\"currency\" in ('EUR', 'USD')"
+        },
+        "bil_month_closes_closed_by_check": {
+          "name": "bil_month_closes_closed_by_check",
+          "value": "\"bil_month_closes\".\"closed_by\" in ('job', 'admin')"
+        },
+        "bil_month_closes_closed_by_user_check": {
+          "name": "bil_month_closes_closed_by_user_check",
+          "value": "(\"bil_month_closes\".\"closed_by\" = 'admin') = (\"bil_month_closes\".\"closed_by_user\" is not null)"
+        },
+        "bil_month_closes_days_check": {
+          "name": "bil_month_closes_days_check",
+          "value": "\"bil_month_closes\".\"days_in_month\" between 28 and 31 and \"bil_month_closes\".\"reconciled_days\" between 0 and \"bil_month_closes\".\"days_in_month\""
+        },
+        "bil_month_closes_total_check": {
+          "name": "bil_month_closes_total_check",
+          "value": "\"bil_month_closes\".\"total\" = \"bil_month_closes\".\"fee\" + \"bil_month_closes\".\"infra\" + \"bil_month_closes\".\"ai\" + \"bil_month_closes\".\"commission\" + \"bil_month_closes\".\"margin\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.bil_settings": {
+      "name": "bil_settings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'EUR'"
+        },
+        "openrouter_fee_pct": {
+          "name": "openrouter_fee_pct",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'5.50'"
+        },
+        "default_monthly_fee": {
+          "name": "default_monthly_fee",
+          "type": "numeric(12, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "default_margin_pct": {
+          "name": "default_margin_pct",
+          "type": "numeric(6, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "taxes": {
+          "name": "taxes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'excluded'"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "bil_settings_single_row": {
+          "name": "bil_settings_single_row",
+          "value": "\"bil_settings\".\"id\" = 1"
+        },
+        "bil_settings_currency_check": {
+          "name": "bil_settings_currency_check",
+          "value": "\"bil_settings\".\"currency\" in ('EUR', 'USD')"
+        },
+        "bil_settings_taxes_check": {
+          "name": "bil_settings_taxes_check",
+          "value": "\"bil_settings\".\"taxes\" in ('excluded', 'included')"
+        },
+        "bil_settings_fee_pct_check": {
+          "name": "bil_settings_fee_pct_check",
+          "value": "\"bil_settings\".\"openrouter_fee_pct\" between 0 and 100"
+        },
+        "bil_settings_monthly_fee_check": {
+          "name": "bil_settings_monthly_fee_check",
+          "value": "\"bil_settings\".\"default_monthly_fee\" between 0 and 1000000"
+        },
+        "bil_settings_margin_pct_check": {
+          "name": "bil_settings_margin_pct_check",
+          "value": "\"bil_settings\".\"default_margin_pct\" between -100 and 1000"
         }
       },
       "isRLSEnabled": false
@@ -1887,376 +2254,6 @@
         "cnv_tool_calls_result_count_check": {
           "name": "cnv_tool_calls_result_count_check",
           "value": "\"cnv_tool_calls\".\"result_count\" is null or \"cnv_tool_calls\".\"result_count\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.inf_client_links": {
-      "name": "inf_client_links",
-      "schema": "",
-      "columns": {
-        "client_id": {
-          "name": "client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "service_id": {
-          "name": "service_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        }
-      },
-      "indexes": {
-        "inf_client_links_client_idx": {
-          "name": "inf_client_links_client_idx",
-          "columns": [
-            {
-              "expression": "client_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "inf_client_links_project_id_service_id_pk": {
-          "name": "inf_client_links_project_id_service_id_pk",
-          "columns": [
-            "project_id",
-            "service_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.inf_client_sources": {
-      "name": "inf_client_sources",
-      "schema": "",
-      "columns": {
-        "client_id": {
-          "name": "client_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "manual_amount": {
-          "name": "manual_amount",
-          "type": "numeric(12, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "manual_currency": {
-          "name": "manual_currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "inf_client_sources_kind_check": {
-          "name": "inf_client_sources_kind_check",
-          "value": "\"inf_client_sources\".\"kind\" in ('railway', 'manual')"
-        },
-        "inf_client_sources_manual_check": {
-          "name": "inf_client_sources_manual_check",
-          "value": "(\"inf_client_sources\".\"kind\" = 'manual' and \"inf_client_sources\".\"manual_amount\" >= 0 and \"inf_client_sources\".\"manual_currency\" in ('EUR', 'USD'))\n        or (\"inf_client_sources\".\"kind\" = 'railway' and \"inf_client_sources\".\"manual_amount\" is null and \"inf_client_sources\".\"manual_currency\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.inf_connection": {
-      "name": "inf_connection",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "smallint",
-          "primaryKey": true,
-          "notNull": true,
-          "default": 1
-        },
-        "token_enc": {
-          "name": "token_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'ready'"
-        },
-        "synced_through": {
-          "name": "synced_through",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_sync_at": {
-          "name": "last_sync_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_error_code": {
-          "name": "last_error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reported_measurements": {
-          "name": "reported_measurements",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "inf_connection_id_check": {
-          "name": "inf_connection_id_check",
-          "value": "\"inf_connection\".\"id\" = 1"
-        },
-        "inf_connection_status_check": {
-          "name": "inf_connection_status_check",
-          "value": "\"inf_connection\".\"status\" in ('ready', 'failed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.inf_prices": {
-      "name": "inf_prices",
-      "schema": "",
-      "columns": {
-        "measurement": {
-          "name": "measurement",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "usd_per_unit": {
-          "name": "usd_per_unit",
-          "type": "numeric(16, 12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "effective_from": {
-          "name": "effective_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "inf_prices_measurement_effective_from_pk": {
-          "name": "inf_prices_measurement_effective_from_pk",
-          "columns": [
-            "measurement",
-            "effective_from"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "inf_prices_usd_check": {
-          "name": "inf_prices_usd_check",
-          "value": "\"inf_prices\".\"usd_per_unit\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.inf_projects": {
-      "name": "inf_projects",
-      "schema": "",
-      "columns": {
-        "project_id": {
-          "name": "project_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "services": {
-          "name": "services",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "deleted": {
-          "name": "deleted",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "refreshed_at": {
-          "name": "refreshed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.inf_usage_daily": {
-      "name": "inf_usage_daily",
-      "schema": "",
-      "columns": {
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "service_id": {
-          "name": "service_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "measurement": {
-          "name": "measurement",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "numeric(20, 8)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "synced_at": {
-          "name": "synced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "inf_usage_daily_day_project_id_service_id_measurement_pk": {
-          "name": "inf_usage_daily_day_project_id_service_id_measurement_pk",
-          "columns": [
-            "day",
-            "project_id",
-            "service_id",
-            "measurement"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "inf_usage_daily_quantity_check": {
-          "name": "inf_usage_daily_quantity_check",
-          "value": "\"inf_usage_daily\".\"quantity\" >= 0"
         }
       },
       "isRLSEnabled": false

@@ -1,5 +1,6 @@
 export {
   archiveClient,
+  clientIdsForBilling,
   clientStatus,
   createClient,
   getClient,
