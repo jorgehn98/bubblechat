@@ -119,13 +119,13 @@ type TurnRequest = { text: string; language: string }; // text: 1 to 2000 after 
 
 Errors are reported before the stream starts, with the codes above; `not_active` includes `status`.
 
-On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store` and `X-Accel-Buffering: no` (so reverse proxies do not buffer it). The body is the assistant's answer in limited Markdown, sent in chunks as it is generated; the widget renders it progressively.
+On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. `no-transform` and `X-Accel-Buffering` keep reverse proxies and compression middleware from buffering the stream, which would turn it into one late block. The body is the assistant's answer in limited Markdown, sent in chunks as it is generated; the widget renders it progressively.
 
 If generation fails midway, the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. The widget keeps the text received so far, marks it incomplete and offers a retry. It treats the same way a `200` whose stream ends without any text, and a reply that sends nothing for 30 seconds. The server always stores the visitor's message before answering, so a failed turn never loses it.
 
 ## Server limits
 
-The server limits are fixed and kept in memory, per IP address (an IPv6 address counts by its /64, with a second limit per /48): sessions, turns and cheap reads (`config`, `history`) each have their own hourly limit, a session accepts one turn at a time and a limited number per ten minutes, and a bot has an hourly ceiling of sessions and turns. Going over any of them is a `429` with `Retry-After`. The client IP is the TCP peer, or what `BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER` make of the proxy's headers; if it cannot be told, the request fails with `500` instead of sharing one limit. Request bodies are limited to 16 KB.
+The server limits are fixed and kept in memory, per IP address (an IPv6 address counts by its /64, with a second limit per /48): sessions, turns and cheap reads each have their own hourly limit (every request to the four routes also spends one read, before its body is read), a session accepts one turn at a time and a limited number per ten minutes, and a bot has an hourly ceiling of sessions and turns. Going over any of them is a `429` with `Retry-After`. The client IP is the TCP peer, or what `BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER` make of the proxy's headers; if it cannot be told, the request fails with `500` instead of sharing one limit. With `BUBBLECHAT_CLIENT_IP_HEADER` the app must not be reachable except through that proxy: otherwise every request chooses its own IP and the limits mean nothing. Request bodies are limited to 16 KB.
 
 ## Widget rules
 

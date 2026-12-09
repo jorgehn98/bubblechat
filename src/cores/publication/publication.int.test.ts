@@ -84,14 +84,16 @@ describe("publicStatus", () => {
     expect(checkBudget).not.toHaveBeenCalled();
   });
 
-  it("gives the same answer for an archived client as for an unknown appearance, never a reason", async () => {
+  it("says only that the assistant is unavailable, never why, for an archived client or an unknown appearance", async () => {
     const { appearanceId, clientId } = await seed();
-    await updateAppearance(admin, appearanceId, { texts: { en: { statusUnavailable: "" } } });
     await archiveClient(admin, clientId);
     const archived = await publicStatus({ appearanceId, language: "en" });
     const unknown = await publicStatus({ appearanceId: randomUUID(), language: "en" });
-    expect(archived).toEqual(unknown);
-    expect(Object.keys(archived).toSorted()).toEqual(["message", "state"]);
+    for (const status of [archived, unknown]) {
+      expect(status.state).toBe("unavailable");
+      expect(Object.keys(status).toSorted()).toEqual(["message", "state"]);
+      expect(status.message).not.toMatch(/archiv|client|exist|unknown|paus/i);
+    }
   });
 
   describe("precedence", () => {

@@ -48,7 +48,7 @@ La consulta calcula una suma acumulada y un número de fila del más reciente ha
 
 - sesiones: 10 por hora e IP, 50 por hora e IPv6 /48 y 300 por hora y bot (rechazo `limit: "bot"`);
 - turnos: 120 por hora e IP, 600 por hora e IPv6 /48, 20 cada 10 minutos por sesión y 1000 por hora y bot;
-- lecturas baratas (`GET /config` y `GET /history`, canal `admitRead`): 600 por hora e IP y 3000 por hora e IPv6 /48, con los mismos cubos de IP que arriba. No tienen atribución a un cliente ni a un bot, así que un rechazo no registra evento y no hay nada que liberar;
+- lecturas baratas (`GET /config`, `GET /history` y, antes de leer el cuerpo o tocar la base de datos, también `POST /session` y `POST /turn`, canal `admitRead`): 600 por hora e IP y 3000 por hora e IPv6 /48, con los mismos cubos de IP que arriba. No tienen atribución a un cliente ni a un bot, así que un rechazo no registra evento y no hay nada que liberar;
 - un solo turno en curso por sesión; un segundo turno simultáneo recibe `limit: "session"` y `retryAfterSeconds: 2`. `release()` libera el turno, es idempotente y solo libera el suyo. Un turno que no se libera deja de contar a los 5 minutos, para que un fallo del llamante no bloquee la sesión para siempre, y los bloqueos caducados se barren cada minuto.
 
 `admitRead` y `admitSession`/`admitTurn` usan contadores separados: agotar las lecturas no consume sesiones ni turnos.

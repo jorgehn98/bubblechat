@@ -17,11 +17,13 @@ Nivel 6, sin tablas. Importa `publication`, `conversations`, `appearances`, `bot
 5. `conversations.admitTurn` con los ids de la sesión: rechazado es `rate_limited`.
 6. Con el turno admitido, todo va en un `try/finally` que libera el candado una sola vez (AGT-D3): configuración del bot (`bots.agentConfig`), mensaje del visitante, historial, prompt y `models.streamChat`.
 
-Un texto con NUL o sustitutos sueltos pasa el paso 1 y lo rechaza `appendVisitorMessage` (`InvalidMessageError`): también es `invalid`, pero ya con el turno admitido, que se libera.
+El paso 1 también rechaza un texto con NUL (U+0000) o con sustitutos sueltos (`!isWellFormed()`): son las reglas que aplicaría `appendVisitorMessage`, y así un texto así no cuesta ni un acceso a la base de datos. `appendVisitorMessage` las sigue comprobando y su `InvalidMessageError` seguiría siendo `invalid` (defensa en profundidad). Antes de guardar nada, `agentConfig.clientId` debe ser el cliente de la sesión; si no, el turno es `failed` sin llamar al modelo (un bot no cambia de cliente hoy, así que no hay test que lo siembre).
 
 ## AGT-D3. El mensaje del visitante se guarda antes del modelo y el candado se libera al final del turno
 
-`appendVisitorMessage` se ejecuta antes de llamar al modelo (core.md, problema 6): un turno que falla no pierde lo que escribió el visitante. Cualquier excepción antes de tener el stream (bot desconocido, error de base de datos, `MissingApiKeyError`, `ModelCallError`, fallo del primer registro de `models`) es `failed`, con el mensaje ya guardado si llegó a guardarse. En el log solo va un código (`safeErrorCode`) y el id de la conversación, nunca el texto ni `console.error(error)`.
+`appendVisitorMessage` se ejecuta antes de llamar al modelo (core.md, problema 6): un turno que falla no pierde lo que escribió el visitante. Cualquier excepción antes de tener el stream (bot desconocido o de otro cliente, error de base de datos, `MissingApiKeyError`, `ModelCallError`, fallo del primer registro de `models`) es `failed`, con el mensaje ya guardado si llegó a guardarse.
+
+Antes de devolver el stream, `runTurn` lee el primer trozo del modelo. `streamChat` devuelve el stream sin esperar al proveedor, así que un rechazo HTTP (402, 500…) solo aparece en esa primera lectura. Si falla, o si la llamada termina sin ningún texto y sin completarse (un tiempo agotado, una cancelación), no se produjo nada: el turno es `failed` (en HTTP, un `500 internal` en JSON con CORS), el mensaje del visitante queda guardado, no se guarda respuesta y el candado se libera. Si llega un trozo, el stream devuelto lo emite el primero. Una llamada que termina bien sin texto sí abre un stream vacío (el widget ya lo trata como incompleto). En el log solo va un código (`safeErrorCode`) y el id de la conversación, nunca el texto ni `console.error(error)`.
 
 `release()` se llama exactamente una vez, al final: en el `finally` si el turno termina sin stream, y si hay stream, cuando se ha guardado la respuesta (o ha fallado el guardado). Nunca antes, porque un segundo turno de la misma sesión no debe empezar mientras el primero sigue escribiendo.
 
@@ -29,7 +31,7 @@ Un texto con NUL o sustitutos sueltos pasa el paso 1 y lo rechaza `appendVisitor
 
 - Historial para el modelo: los últimos 20 mensajes y como mucho 12 000 caracteres (`conversations.history`, que siempre incluye el mensaje recién guardado). Los mensajes incompletos del asistente entran tal cual.
 - `maxOutputTokens`: 2048.
-- Tiempo total del turno: 120 s (`AbortSignal.timeout`), combinado con la señal de la petición (`AbortSignal.any`): si el visitante se va o pasa el tiempo, la llamada al modelo se aborta.
+- Tiempo total del turno: 120 s (`AbortSignal.timeout`), combinado con la señal de la petición (`AbortSignal.any`): si el visitante se va o pasa el tiempo, la llamada al modelo se aborta. A eso se suma un plazo de entrega de 150 s (AGT-D5). Los dos tiempos se acortan en los tests con `runTurnWith` (`internal/turn.ts`), que `runTurn` llama con los valores reales y que no sale por `index.ts`; su test está en `tests/integration/agent-timing.int.test.ts` porque importa un interno del núcleo.
 - Sin herramientas. Los respaldos del bot (`fallbackModels`) solo se envían si hay.
 - El prompt es `bots.renderSystemPrompt(systemPrompt, { brandName, language })` con el idioma ya ajustado por `brandFor` (BOT-D5), no el que pidió el visitante.
 
@@ -39,6 +41,8 @@ Un texto con NUL o sustitutos sueltos pasa el paso 1 y lo rechaza `appendVisitor
 
 - Pasa los textos tal cual. Cuando el del modelo termina bien, primero `finish()` y después `close()`: la respuesta ya está guardada y el candado liberado cuando el widget ve el final, así que el siguiente turno encuentra la respuesta en el historial y no recibe un 429 espurio.
 - Si el del modelo falla, primero `finish()` y después `controller.error(new Error("model_failed"))`: la capa HTTP aborta la conexión y nunca la cierra limpia.
+- Lo mismo si la llamada termina sin completarse aunque el stream de texto se cierre con normalidad (los 120 s agotados, o la señal de la petición abortada mientras el visitante aún lee): `finish()` devuelve el resultado (`completed`, `aborted` o `failed`) y solo `completed` cierra limpio; el resto da `controller.error(new Error("answer_incomplete"))`. Un cierre limpio de una respuesta cortada parecería una respuesta entera.
+- Plazo de entrega: si el stream sigue abierto 150 s después de empezar el turno (el visitante no lee), un único temporizador (que `finish()` borra) cancela la lectura del modelo, espera a `finish()` y da error al stream (`delivery_deadline`). Así un cliente que no lee no retiene la llamada al proveedor ni el candado más allá de ese plazo.
 - Si el visitante se va (`cancel`), se cancela la lectura del modelo, que aborta la llamada, y después `finish()`.
 - `finish()` corre una sola vez (la promesa se memoriza): espera `chat.done`, que no rechaza, y guarda la respuesta con `complete = (outcome === "completed")`. Una respuesta vacía no crea fila. `ConversationsStoreError` con código `23503` (la conversación se borró durante el turno, CNV-D9) es esperado y se ignora. Cualquier otro fallo escribe un log con el código y el id, y el evento `agent.answer_not_stored` (nivel `error`, cliente, sujeto `conversation`); en todos los casos termina con `release()`.
 - Además `finish()` se dispara cuando `chat.done` se resuelve, aunque nadie lea ni cancele el stream, para que una respuesta abandonada no deje el candado hasta los 5 minutos de su caducidad.
@@ -46,6 +50,11 @@ Un texto con NUL o sustitutos sueltos pasa el paso 1 y lo rechaza `appendVisitor
 ## AGT-D6. Fallos del registro de uso
 
 `models` registra la llamada antes de hacerla (MDL-D2). Si ese primer registro falla, `streamChat` lanza y el turno es `failed`: no hay llamada al modelo y el mensaje del visitante queda guardado. Si lo que falla es el registro final, `models` encola su trabajo de resolución y guarda el evento `models.record_failed`; el stream y la respuesta no se ven afectados. Ambos casos tienen test de integración.
+
+## AGT-D7. Riesgos aceptados de la etapa 1
+
+- **Sin tope de gasto hasta la etapa 3.** `models.checkBudget` siempre permite, así que el único freno al coste de un bot es el techo por bot y hora de `conversations` (1000 turnos, cada uno con 2048 tokens de salida como máximo). Un bot expuesto puede gastar hasta ese techo cada hora.
+- **Disponibilidad de un bot.** Ese mismo techo se agota con las peticiones de una sola persona que tenga unas 9 IPv4 (120 turnos por hora e IP): mientras dure la ventana, los visitantes reales de ese bot reciben 429. Los límites por IP y /48 solo acotan a cada origen, no impiden esta denegación; se revisa cuando haya topes de gasto por bot.
 
 ## Fuera de alcance ahora
 

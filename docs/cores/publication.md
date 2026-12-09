@@ -20,7 +20,7 @@ Un cliente archivado gana a un bot en pausa y este gana al tope, y las consultas
 
 ## PUB-D3. Nunca el motivo interno
 
-El visitante recibe el estado y un texto en su idioma, nunca la causa. Un cliente archivado, un cliente inexistente, un bot inexistente y una apariencia desconocida dan exactamente la misma respuesta (`unavailable` y el mismo texto), así que desde fuera no se distingue por qué no está disponible ni si un id existe. Los textos son los de la apariencia (`statusPaused`, `statusUnavailable`, `statusLimit`), con el texto por defecto de ese idioma cuando el guardado queda vacío tras `trim()` (APP-D13): el mensaje nunca está vacío en un estado no activo.
+El visitante recibe el estado y un texto en su idioma, nunca la causa. Un cliente archivado, un cliente inexistente y un bot inexistente dan la misma respuesta (`unavailable` con el `statusUnavailable` de la apariencia), y una apariencia desconocida da `unavailable` con el texto por defecto del idioma: nunca una causa. Los dos textos pueden diferir si el cliente personalizó el suyo, así que quien conozca un id podría distinguir "apariencia existente" de "desconocida" por el texto; no abre un camino para enumerar ids, porque `/config` y `/session` autorizan la apariencia por `Origin` antes y responden igual (403) a un id desconocido. Los textos son los de la apariencia (`statusPaused`, `statusUnavailable`, `statusLimit`), con el texto por defecto de ese idioma cuando el guardado queda vacío tras `trim()` (APP-D13): el mensaje nunca está vacío en un estado no activo.
 
 ## PUB-D4. Tipo duplicado con un test que lo ata
 
