@@ -201,6 +201,7 @@ export const en = {
       navLabel: "Your client",
       role: "Client user",
       nav: { home: "Home", bots: "Bots", conversations: "Conversations", knowledge: "Knowledge", contacts: "Contacts" },
+      tabConversations: "Chats",
     },
     menu: { password: "Change password", source: "Source code (AGPL-3.0)" },
     signOut: "Sign out",
