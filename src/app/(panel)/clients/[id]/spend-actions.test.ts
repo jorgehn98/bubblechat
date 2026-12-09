@@ -84,7 +84,7 @@ describe("the other Gasto commands", () => {
 
     infra.connection.mockResolvedValue({ connected: false });
     models.reconcileNow.mockResolvedValue({ queued: false });
-    expect((await run({ intent: "refresh" })).notice?.text).toContain("No se ha pedido ninguna actualización");
+    expect((await run({ intent: "refresh" })).notice?.text).toContain("No se ha añadido ninguna actualización");
     expect(infra.syncNow).toHaveBeenCalledTimes(1);
 
     models.reconcileNow.mockRejectedValue(new InvalidInputError({ clientId: "invalid" }));

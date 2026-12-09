@@ -843,7 +843,7 @@ export const en = {
       priceSaved: "Price saved.",
       sourceSaved: "Infrastructure source saved.",
       refreshQueued: "Update requested: the figures change in a few minutes.",
-      refreshNothing: "No update was requested: there is nothing to read right now.",
+      refreshNothing: "No update was added: one may already be queued, or the queue may not be answering right now. Try again in a few minutes.",
     },
     breakdown: {
       title: "Spend for {month}",

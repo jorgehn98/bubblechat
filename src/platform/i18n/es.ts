@@ -844,7 +844,7 @@ export const es: Messages = {
       priceSaved: "Precio guardado.",
       sourceSaved: "Fuente de infraestructura guardada.",
       refreshQueued: "Actualización pedida: las cifras cambian en unos minutos.",
-      refreshNothing: "No se ha pedido ninguna actualización: ahora no hay nada que leer.",
+      refreshNothing: "No se ha añadido ninguna actualización: puede que ya haya una en cola, o que la cola no responda ahora. Vuelve a intentarlo en unos minutos.",
     },
     breakdown: {
       title: "Gasto de {month}",
