@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { createAppearance } from "@/cores/appearances";
 import { createBot } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
+import { openSession } from "@/cores/conversations";
 import { updateSettings } from "@/cores/instance";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { ForbiddenError, InvalidInputError, type Scope } from "@/platform/domain";
@@ -66,7 +67,7 @@ type Seeded = Awaited<ReturnType<typeof seedBot>>;
 
 /** Captures a lead through the core and returns its id and conversation. */
 async function capture(bot: Seeded, fields: Record<string, string>): Promise<{ id: string; conversationId: string }> {
-  const conversationId = randomUUID();
+  const { conversationId } = await openSession({ clientId: bot.clientId, botId: bot.botId, appearanceId: bot.appearanceId, language: "es" });
   await captureLead({ botId: bot.botId, conversationId, appearanceId: bot.appearanceId, language: "es", fields });
   const [row] = await getDb().select({ id: ledLeads.id }).from(ledLeads).where(sql`${ledLeads.conversationId} = ${conversationId}`);
   return { id: (row as { id: string }).id, conversationId };

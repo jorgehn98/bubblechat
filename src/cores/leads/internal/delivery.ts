@@ -73,14 +73,16 @@ async function markFailed(lead: LeadRef, code: string, attempts: number): Promis
  * Queues the delivery of a revision. Outside the lead's transaction, so a queue failure cannot
  * undo the lead: it ends `failed` with `enqueue_failed` instead of staying `pending` forever.
  * A null answer means a job for this lead is already queued or waiting to retry, and it will send
- * the current revision, so nothing else is needed.
+ * the current revision, so nothing else is needed. False only when the queue failed.
  */
-export async function queueDelivery(lead: LeadRef): Promise<void> {
+export async function queueDelivery(lead: LeadRef): Promise<boolean> {
   try {
     await sendJob(deliverLeadJob.name, { leadId: lead.id }, { singletonKey: lead.id, startAfterSeconds: DELIVERY_DELAY_SECONDS });
+    return true;
   } catch (error) {
     console.error(`Lead ${lead.id} could not be queued for delivery: ${safeErrorCode(error)}`);
     await markFailed(lead, "enqueue_failed", 0);
+    return false;
   }
 }
 

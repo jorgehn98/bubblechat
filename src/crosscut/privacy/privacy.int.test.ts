@@ -94,6 +94,14 @@ async function lead(bot: Bot, conversationId: string, fields: Record<string, str
   return id;
 }
 
+/** A lead that outlived its conversation (LED-D2): captured while it existed, which then went. */
+async function leadWithoutConversation(bot: Bot, fields: Record<string, string>): Promise<string> {
+  const gone = await conversation(bot, []);
+  const id = await lead(bot, gone, fields);
+  await db().execute(sql`delete from cnv_conversations where id = ${gone}`);
+  return id;
+}
+
 const count = async (table: "cnv_conversations" | "led_leads", ids: string[]) =>
   ((await db().execute<{ total: number }>(sql`select count(*)::int as total from ${sql.identifier(table)} where id = any(${sql.raw(`array['${ids.join("','")}']::uuid[]`)})`))[0] as { total: number }).total;
 const pointerOf = async (callId: string) => ((await db().execute<{ conversation_id: string | null }>(sql`select conversation_id from mdl_calls where id = ${callId}`))[0] as { conversation_id: string | null }).conversation_id;
@@ -175,7 +183,7 @@ describe("findSubject", () => {
   it("lists a lead whose conversation is gone, and nothing for what does not exist", async () => {
     const bot = await seedBot();
     const email = `gone.${tag()}@example.com`;
-    const leadId = await lead(bot, randomUUID(), { email });
+    const leadId = await leadWithoutConversation(bot, { email });
     const found = await findSubject(admin, { email });
     expect(found.leads.map((l) => l.id)).toEqual([leadId]);
     expect(found.conversations).toEqual([]);
@@ -467,7 +475,7 @@ describe("eraseSubject", () => {
   it("reports as possibly delivered only the erased leads whose delivery job worked them within its expiry window and that are not already delivered", async () => {
     const bot = await seedBot();
     const make = async (set: string) => {
-      const id = await lead(bot, randomUUID(), { email: `inflight.${tag()}@example.com` });
+      const id = await leadWithoutConversation(bot, { email: `inflight.${tag()}@example.com` });
       await db().execute(sql.raw(`update led_leads set ${set} where id = '${id}'`));
       return id;
     };
@@ -639,7 +647,7 @@ describe("an event that cannot be written", () => {
     const bot = await seedBot();
     const id = await conversation(bot, [["user", "viejo"]]);
     await db().execute(sql`update cnv_conversations set created_at = now() - interval '30 months', last_message_at = now() - interval '30 months' where id = ${id}`);
-    const leadId = await lead(bot, randomUUID(), { email: `quiet.${tag()}@example.com` });
+    const leadId = await leadWithoutConversation(bot, { email: `quiet.${tag()}@example.com` });
     await db().execute(sql`update led_leads set created_at = now() - interval '30 months' where id = ${leadId}`);
     await db().execute(sql.raw(`create function privacy_test_block_purge() returns trigger language plpgsql as $$ begin raise exception 'cut'; end $$`));
     await db().execute(sql.raw("create trigger privacy_test_block before delete on cnv_conversations for each row execute function privacy_test_block_purge()"));
@@ -669,7 +677,7 @@ describe("purgeDue", () => {
     const aged = async (bot: Bot, months: number) => {
       const id = await conversation(bot, [["user", `texto ${marker}`]]);
       await db().execute(sql`update cnv_conversations set created_at = now() - make_interval(months => ${months}) - interval '2 days', last_message_at = now() - make_interval(months => ${months}) where id = ${id}`);
-      const leadId = await lead(bot, randomUUID(), { email: `purge.${tag()}@example.com` });
+      const leadId = await leadWithoutConversation(bot, { email: `purge.${tag()}@example.com` });
       await db().execute(sql`update led_leads set created_at = now() - make_interval(months => ${months}) where id = ${leadId}`);
       return { id, leadId };
     };
@@ -747,7 +755,7 @@ describe("purgeDue", () => {
 
   it("records privacy.purge_failed with the step and the code, fails the job, and still purges the other step", async () => {
     const bot = await seedBot();
-    const leadId = await lead(bot, randomUUID(), { email: `late.${tag()}@example.com` });
+    const leadId = await leadWithoutConversation(bot, { email: `late.${tag()}@example.com` });
     await db().execute(sql`update led_leads set created_at = now() - interval '30 months' where id = ${leadId}`);
     const id = await conversation(bot, [["user", "viejo"]]);
     await db().execute(sql`update cnv_conversations set created_at = now() - interval '30 months', last_message_at = now() - interval '30 months' where id = ${id}`);

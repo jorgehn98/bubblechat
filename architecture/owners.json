@@ -208,6 +208,7 @@
         "exportPerson",
         "findPerson",
         "history",
+        { "name": "holdConversation", "consumers": ["leads"] },
         { "name": "idleForAnalysis", "consumers": ["analytics"] },
         "InvalidMessageError",
         "listConversations",
@@ -232,6 +233,7 @@
       "publicSurface": "src/cores/leads/index.ts",
       "channels": [
         "captureLead",
+        "contactRetention",
         "defineForm",
         "deleteLead",
         "deliverLead",
@@ -249,6 +251,7 @@
         "LeadsStoreError",
         "listLeads",
         "purgeExpired",
+        "resendLead",
         "retentionImpact",
         "setRetention",
         "setWebhook",
