@@ -195,6 +195,18 @@ export const es: Messages = {
     version: "BubbleChat, versión {version}.",
     description: "Esta instancia ejecuta software libre bajo la GNU AGPL v3. Su código fuente está disponible en",
   },
+  uploadRefused: {
+    title: "No se ha subido el fichero",
+    reasons: {
+      badRequest: "La petición no traía un fichero en el formato esperado. Vuelve al formulario y súbelo de nuevo.",
+      forbidden:
+        "El panel ha rechazado la subida porque no viene de su dirección pública. La URL pública configurada en el panel tiene que coincidir con la dirección que ves en el navegador (protocolo, dominio y puerto). Si no coincide, avisa a quien administra la instalación.",
+      notFound: "Ese bot no existe o no tienes acceso a él. Vuelve al panel y elige un bot.",
+      lengthRequired:
+        "La petición no indicaba el tamaño del fichero, así que no se ha leído. Vuelve a subirlo desde el formulario; si se repite, avisa a quien administra la instalación.",
+    },
+    back: { catalogue: "Volver al catálogo", knowledge: "Volver a Conocimiento" },
+  },
   notFound: {
     title: "Página no encontrada",
     text: "Esta dirección no existe o no tienes acceso a ella.",

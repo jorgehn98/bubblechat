@@ -1,8 +1,10 @@
+import { getLocale } from "@/app/_chrome/chrome";
 import { CATALOGUE_LIMITS, ImportFileError, previewImport } from "@/cores/catalogue";
 import { InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
 
 import { requireScope } from "../../../_auth/access";
 import { importHref } from "../../../knowledge/catalogue/_query";
+import { refusalPage } from "../../_refusal";
 import { uploadSlots } from "../../_slots";
 import { BODY_DEADLINE_MS, publicOrigin, readFormData, UploadTimeout, uploadVerdict } from "../../_upload";
 
@@ -13,7 +15,7 @@ const ENVELOPE_BYTES = 64 * 1024;
 const MAX_NAME_CHARS = 200;
 
 const headers = { "Cache-Control": "no-store" };
-const refuse = (status: number) => new Response(null, { status, headers });
+const refuse = async (status: 400 | 403 | 404 | 411) => refusalPage(status, "catalogue", await getLocale());
 // A relative Location: the Host header is the client's to choose, the path is ours.
 const see = (location: string) => new Response(null, { status: 303, headers: { ...headers, Location: location } });
 

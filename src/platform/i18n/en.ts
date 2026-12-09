@@ -197,6 +197,18 @@ export const en = {
     version: "BubbleChat version {version}.",
     description: "This instance runs free software under the GNU AGPL v3. Its source code is available at",
   },
+  uploadRefused: {
+    title: "The file was not uploaded",
+    reasons: {
+      badRequest: "The request did not carry a file in the expected format. Go back to the form and upload it again.",
+      forbidden:
+        "The panel refused the upload because it does not come from its public address. The public URL configured for the panel must match the address in your browser (protocol, domain and port). If it does not, tell whoever runs this installation.",
+      notFound: "That bot does not exist or you do not have access to it. Go back to the panel and choose a bot.",
+      lengthRequired:
+        "The request did not say how big the file is, so it was not read. Upload it again from the form; if it keeps happening, tell whoever runs this installation.",
+    },
+    back: { catalogue: "Back to the catalogue", knowledge: "Back to Knowledge" },
+  },
   notFound: {
     title: "Page not found",
     text: "This address does not exist, or you do not have access to it.",
