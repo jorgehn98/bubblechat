@@ -107,6 +107,24 @@ td.numeric {
   border-top: 0;
 }
 
+/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. The scroll shade of the phone
+   block below, for every table: in this band a table with `phone` columns is still a table. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  :global([data-bc-tablet]) .scroll {
+    background:
+      linear-gradient(to left, var(--bc-bg) 30%, transparent) right center / var(--bc-space-5) 100% no-repeat local,
+      linear-gradient(to left, var(--bc-scroll-shade), transparent) right center / var(--bc-space-3) 100% no-repeat scroll;
+  }
+
+  :global([data-bc-tablet]) .table tr:not(:hover, [aria-current="true"]) {
+    background: transparent;
+  }
+
+  :global([data-bc-tablet]) .table tr:not(:hover, [aria-current="true"]) > :first-child {
+    background: var(--bc-bg);
+  }
+}
+
 @media (max-width: 640px) {
   .table th:first-child,
   .table td:first-child {

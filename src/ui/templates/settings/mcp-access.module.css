@@ -1,0 +1,147 @@
+/* Layout glue of Ajustes · Acceso MCP; everything else comes from the kit. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+  min-width: 0;
+}
+
+/* A label, a value or control, and what goes with it. */
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1-5);
+  min-width: 0;
+}
+
+.blockHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+}
+
+.label {
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  white-space: nowrap;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.secondary {
+  color: var(--bc-text-2);
+}
+
+/* A name of up to 60 characters with no spaces must not widen the table without end. */
+.name {
+  display: inline-block;
+  max-width: var(--bc-measure-cell);
+  overflow-wrap: anywhere;
+}
+
+/* Selected as one word, so it can still be copied where there is no clipboard. */
+.secret {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.code {
+  margin: 0;
+  padding: var(--bc-space-3) var(--bc-space-4);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  line-height: var(--bc-leading-body);
+  color: var(--bc-text-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The form is the column's only child: its card shares the row's bottom edge. */
+.formWrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.formWrap > *,
+.fieldset > * {
+  flex: 1;
+}
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.submit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+/* Why the button is off, as Button's own reason. */
+.reason {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  font-size: var(--bc-text-sm);
+}
+
+.facts dt {
+  color: var(--bc-text-3);
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--bc-text-2);
+}
+
+@media (max-width: 640px) {
+  /* The pinned column leaves room for the ones that scroll under it. */
+  .name {
+    max-width: var(--bc-measure-name);
+  }
+}
+
+/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  /* The name may break anywhere, so a table that scrolls squeezed its pinned column to a few letters per line:
+     it keeps a name's width. */
+  :global([data-bc-tablet]) .name {
+    min-width: var(--bc-measure-name);
+  }
+
+  /* Eight columns: tighter cells let the whole table fit at 1024px with the name at its width. The first and
+     last cells keep the card's gutter. */
+  :global([data-bc-tablet]) .tokens :is(th, td):not(:first-child) {
+    padding-left: var(--bc-space-2);
+  }
+
+  :global([data-bc-tablet]) .tokens :is(th, td):not(:last-child) {
+    padding-right: var(--bc-space-2);
+  }
+}

@@ -6,8 +6,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 
-import { countConversations, openSession } from "./index";
-import { cnvConversations } from "./schema";
+import { countConversations, countMessages, openSession } from "./index";
+import { cnvConversations, cnvMessages } from "./schema";
 
 const url = inject("testDatabaseUrl");
 const db = createDb(url, { max: 2 });
@@ -92,5 +92,91 @@ describe("countConversations", () => {
     await expect(countConversations(admin, { by: "bot", since, ids: Array.from({ length: 201 }, (_, i) => `id_${i}`) })).rejects.toBeInstanceOf(
       InvalidInputError,
     );
+  });
+});
+
+const id = () => `id_${randomUUID().replaceAll("-", "")}`;
+
+/** A conversation created at `createdAt` (a past instant) with one message of each given role at the given instants. */
+async function created(clientId: string, botId: string, appearanceId: string, createdAt: string, messages: Array<["user" | "assistant", string]>): Promise<string> {
+  const { conversationId } = await openSession({ clientId, botId, appearanceId, language: "es" }, db);
+  const last = messages.map(([, at]) => at).toSorted().at(-1);
+  await db
+    .update(cnvConversations)
+    .set({ createdAt: new Date(createdAt), ...(last === undefined ? {} : { lastMessageAt: new Date(last) }) })
+    .where(eq(cnvConversations.id, conversationId));
+  for (const [role, at] of messages) await db.insert(cnvMessages).values({ conversationId, role, text: "hola", at: new Date(at) });
+  return conversationId;
+}
+
+const march = { since: new Date("2026-03-01T00:00:00.000Z"), until: new Date("2026-04-01T00:00:00.000Z") };
+
+describe("countConversations by creation", () => {
+  it("counts those created from `since` up to `until`, excluded, that have a visitor message", async () => {
+    const client = await newClient();
+    const [bot, app] = [id(), id()];
+    await created(client, bot, app, "2026-03-01T00:00:00.000Z", [["user", "2026-03-01T00:00:01Z"]]);
+    // Created in the last instant of March, with its messages in April: still March's.
+    await created(client, bot, app, "2026-03-31T23:59:59.999Z", [["user", "2026-04-02T00:00:00Z"]]);
+    await created(client, bot, app, "2026-04-01T00:00:00.000Z", [["user", "2026-04-01T00:00:00Z"]]);
+    await created(client, bot, app, "2026-02-28T23:59:59.999Z", [["user", "2026-03-05T00:00:00Z"]]);
+    // No visitor message: an assistant's alone, or none at all.
+    await created(client, bot, app, "2026-03-10T00:00:00Z", [["assistant", "2026-03-10T00:00:00Z"]]);
+    await created(client, bot, app, "2026-03-10T00:00:00Z", []);
+    // Two visitor messages count once.
+    await created(client, bot, app, "2026-03-11T00:00:00Z", [["user", "2026-03-11T00:00:00Z"], ["user", "2026-03-11T00:01:00Z"]]);
+
+    expect(await countConversations(admin, { by: "bot", ...march, date: "created", ids: [bot] })).toEqual({ [bot]: 3 });
+    expect(await countConversations(admin, { by: "client", ...march, date: "created", clientId: client })).toEqual({ [client]: 3 });
+    // By the last message (the default) the April writer of March is April's, and the assistant-only one counts.
+    expect(await countConversations(admin, { by: "bot", ...march, ids: [bot] })).toEqual({ [bot]: 4 });
+  });
+
+  it("keeps only the named client's conversations, and a client scope never leaves its own", async () => {
+    const [a, b] = [await newClient(), await newClient()];
+    const [botA, botB] = [id(), id()];
+    await created(a, botA, id(), "2026-03-02T00:00:00Z", [["user", "2026-03-02T00:00:00Z"]]);
+    await created(b, botB, id(), "2026-03-02T00:00:00Z", [["user", "2026-03-02T00:00:00Z"]]);
+    const input = { by: "bot" as const, ...march, date: "created" as const };
+
+    expect(await countConversations(admin, { ...input, clientId: a })).toEqual({ [botA]: 1 });
+    expect(await countConversations(asClient(a), { ...input, clientId: a })).toEqual({ [botA]: 1 });
+    expect(await countConversations(asClient(a), { ...input, clientId: b })).toEqual({});
+    expect(await countConversations(admin, { ...input, clientId: "not-a-uuid" })).toEqual({});
+  });
+});
+
+describe("countMessages", () => {
+  it("counts visitor and assistant messages by their own date, grouped through their conversation", async () => {
+    const client = await newClient();
+    const [bot, app1, app2] = [id(), id(), id()];
+    await created(client, bot, app1, "2026-03-31T23:00:00Z", [
+      ["user", "2026-03-31T23:00:00Z"],
+      ["assistant", "2026-03-31T23:59:59.999Z"],
+      // The conversation is March's, these messages are April's.
+      ["user", "2026-04-01T00:00:00.000Z"],
+    ]);
+    await created(client, bot, app2, "2026-02-01T00:00:00Z", [["user", "2026-02-28T23:59:59.999Z"], ["assistant", "2026-03-01T00:00:00.000Z"]]);
+
+    expect(await countMessages(admin, { by: "appearance", ...march, botId: bot })).toEqual({ [app1]: 2, [app2]: 1 });
+    expect(await countMessages(admin, { by: "bot", ...march, ids: [bot] })).toEqual({ [bot]: 3 });
+    expect(await countMessages(admin, { by: "client", since: march.since, clientId: client })).toEqual({ [client]: 4 });
+  });
+
+  it("gives a client user only its own client's, and answers foreign, unknown and malformed ids the same", async () => {
+    const [a, b] = [await newClient(), await newClient()];
+    const [bot, app] = [id(), id()];
+    await created(a, bot, app, "2026-03-02T00:00:00Z", [["user", "2026-03-02T00:00:00Z"]]);
+    await created(b, bot, app, "2026-03-02T00:00:00Z", [["user", "2026-03-02T00:00:00Z"], ["assistant", "2026-03-02T00:00:01Z"]]);
+    const asA = asClient(a);
+
+    expect(await countMessages(asA, { by: "client", ...march, ids: [a, b] })).toEqual({ [a]: 1 });
+    expect(await countMessages(asA, { by: "bot", ...march })).toEqual({ [bot]: 1 });
+    expect(await countMessages(asClient(b), { by: "appearance", ...march, botId: bot })).toEqual({ [app]: 2 });
+    for (const clientId of [b, randomUUID(), "nope"]) expect(await countMessages(asA, { by: "client", ...march, ids: [clientId] })).toEqual({});
+    expect(await countMessages(admin, { by: "bot", ...march, botId: "not a valid id!" })).toEqual({});
+    expect(await countMessages(admin, { by: "bot", ...march, ids: [] })).toEqual({});
+    expect(await countMessages({ kind: "client", userId: randomUUID(), clientId: "nope" }, { by: "client", ...march })).toEqual({});
+    await expect(countMessages(admin, { by: "bot", since: "2026-12-01" as unknown as Date })).rejects.toBeInstanceOf(InvalidInputError);
   });
 });

@@ -7,7 +7,7 @@ Nivel 4, prefijo `cnv_`. Importa `bots` (`ownerOf`, para comprobar que el bot ex
 - `appendVisitorMessage`, `appendAssistantMessage`, `admitTurn`, `recordToolCall`, `markContactNotice`, `contactNoticeShown`, `countToolCalls`: `agent`.
 - `history`: `agent` y API del widget.
 - `listConversations`, `transcript`: admin, cliente y MCP del admin (A, C, M).
-- `countConversations`: admin y cliente (A, C), para las cifras «30 días» de las listas del panel.
+- `countConversations`: admin y cliente (A, C), para las cifras «30 días» de las listas del panel y, por fecha de creación, para `metrics` (CNV-D17). `countMessages`: `metrics` (A, C).
 - `deleteConversation`: admin y cliente (A, C), a través de `privacy.deleteConversation` (CNV-D9). `conversationClient`: la comprobación de ámbito de `privacy` antes de borrar (CNV-D14).
 - `setRetention`, `retentionFor` y `retentionImpact`: admin (CNV-D13). `purgeExpired`: el trabajo diario de `privacy` (CNV-D13).
 - `findPerson`, `exportPerson` y `erasePerson`: admin, dirigidos por `privacy` (CNV-D14).
@@ -122,7 +122,7 @@ Un turno que sigue haciendo streaming cuando se borra su conversación falla al 
 
 ## CNV-D11. Recuentos agrupados para las listas
 
-`countConversations(scope, { by, since, ids?, botId? })` devuelve cuántas conversaciones tuvieron un mensaje en `since` o después, por cliente, bot o apariencia (`by`), en una sola lectura agrupada de `cnv_conversations` (`select <columna>, count(*) … where last_message_at >= $since [and client_id = ámbito] group by <columna>`). No toca `cnv_messages`. Existe para que una página de lista (hasta 100 filas) pida todas sus cifras de una vez, en lugar de una `listConversations` con `limit: 1` por fila: dos consultas con subconsultas de mensajes que se tiraban.
+`countConversations(scope, { by, since, ids?, botId? })` devuelve cuántas conversaciones tuvieron un mensaje en `since` o después, por cliente, bot o apariencia (`by`), en una sola lectura agrupada de `cnv_conversations` (`select <columna>, count(*) … where last_message_at >= $since [and client_id = ámbito] group by <columna>`). Así, sin `date`, no toca `cnv_messages`; `until`, `clientId` y el recuento por fecha de creación, que sí los mira, son de CNV-D17. Existe para que una página de lista (hasta 100 filas) pida todas sus cifras de una vez, en lugar de una `listConversations` con `limit: 1` por fila: dos consultas con subconsultas de mensajes que se tiraban.
 
 - **Ámbito.** Como en CNV-D8: el usuario de cliente solo cuenta lo de su cliente, aunque nombre ids de otro; el admin cuenta todo. Un ámbito de cliente sin `clientId` uuid válido no ve nada (`{}`).
 - **Filtros.** `ids` deja solo esos grupos (hasta 200) y `botId` solo las conversaciones de ese bot, para las apariencias de la página de un bot. `since` es un `Date`: el instante exacto, inclusivo. Una conversación sin mensajes (`last_message_at` nulo) nunca cuenta.
@@ -182,3 +182,12 @@ Tres canales sin ámbito y sin cliente, para el único consumidor que los usa, e
 ## CNV-D16. `holdConversation`: escribir sobre una conversación sin carrera con su borrado
 
 `holdConversation(tx, id)` → `true` si la conversación existe, y la mantiene existiendo hasta que termine `tx`: `SELECT … FOR KEY SHARE` sobre su fila. Todo borrado (`deleteConversation`, `erasePerson` y la purga, que usa `SKIP LOCKED`) necesita `FOR UPDATE` y por tanto espera; los mensajes nuevos y las actualizaciones de un turno vivo no se bloquean. Si otra transacción la está borrando, espera y responde `false`, como a un id desconocido o mal formado. Es para un núcleo superior que guarda una fila sobre una conversación sin clave foránea (`leads`, LED-D19); no lleva ámbito, así que el id tiene que salir de la sesión autenticada. `existingIds` no sirve para esto: lee fuera de la transacción del que escribe.
+
+## CNV-D17. Recuentos del mes para `metrics` y filtro por ids
+
+- **`countConversations`** gana `until` (excluido), `date` y `clientId`. `date: "last_message"` es el valor por defecto y no cambia (las cifras «30 días»). Con `date: "created"` filtra `created_at` en `[since, until)` y solo cuenta las que tienen al menos un mensaje del visitante, con una semiunión (`exists`) sobre `cnv_messages`: así cada conversación cuenta en un solo mes, el de su creación, aunque se siga escribiendo en el siguiente.
+- **`countMessages(scope, { by, since, until?, ids?, botId?, clientId? })`** cuenta los mensajes del visitante y del asistente (los únicos que se guardan) por su propio `at`, agrupados por el cliente, bot o apariencia de su conversación. Un mensaje de abril de una conversación de marzo es de abril.
+- **`clientId`** deja las filas de un cliente: `metrics` agrupa por bot y por apariencia las de uno solo sin fabricar un `Scope`. Nunca amplía el ámbito de un cliente (se suma a él) y uno mal formado no cuenta nada.
+- **`listConversations({ ids })`** (hasta 100, para las pestañas de análisis): los mal formados se descartan, los ajenos faltan como los inexistentes y una lista vacía es una página vacía, no «sin filtro». El orden sigue siendo el del último mensaje, así que quien venga de `analytics.listAnalyses` reordena según los análisis. `limit` sigue siendo obligatorio.
+- **Rendimiento (T57).** Con 100.000 conversaciones, 600.000 mensajes y 50.000 análisis (Postgres 19 local, máquina cargada), una ventana de un mes: `countConversations` por creación 15–125 ms y `countMessages` 75–125 ms (recorre `cnv_messages` entera); sobre todo el histórico, menos de 220 ms. La pestaña «Sin resolver» o «Marcadas» (`listAnalyses` más `listConversations({ ids })` de 25) tarda 45–75 ms de mediana, muy por debajo de los 500 ms. No se añade índice; si `countMessages` pasara de 200 ms con más volumen, el candidato es `cnv_messages (at)`.
+- **Guardián 5:** `conversations.countMessages` y `listConversations` por ids en `scopedLookups`; el caso de `countConversations` cubre además `date: "created"` y `clientId`. Tests: `counts.int.test.ts` y `panel.int.test.ts`.

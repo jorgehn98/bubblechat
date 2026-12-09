@@ -40,6 +40,7 @@ describe("ContactDetailTemplate delivery details", () => {
   it("shows a client user only that it was not delivered, even with the admin's data", () => {
     const html = renderToStaticMarkup(<ContactDetailTemplate {...props("client")} />);
     expect(html).toContain(c.texts.delivery.undelivered);
+    expect(html).toContain(contact.deleteOn.es);
     expect(html).not.toContain("http_502");
     expect(html).not.toContain(c.texts.delivery.attempts);
     expect(html).not.toContain(c.delivery.failed.attempts);

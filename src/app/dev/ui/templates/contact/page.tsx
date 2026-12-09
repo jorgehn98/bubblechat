@@ -1,3 +1,4 @@
+import { dictionary } from "@/platform/i18n";
 import { ContactDetailTemplate } from "@/ui/templates/leads/ContactDetailTemplate";
 
 import type { SearchParams } from "../../_context";
@@ -9,9 +10,12 @@ import { T } from "../_sample-b";
 import { contact, formFields } from "../contacts/_sample";
 import { copy } from "./_copy";
 
-const STATES = ["delivered", "failed", "no-webhook", "client"] as const;
+const STATES = ["delivered", "failed", "no-webhook", "client", "resent"] as const;
 
-/** ContactDetailTemplate: ?state=delivered | failed | no-webhook (admin) | client (the failed one, as a client user sees it). */
+/**
+ * ContactDetailTemplate: ?state=delivered | failed | no-webhook (admin) | client (the failed one, as a client user
+ * sees it) | resent (admin, queued again).
+ */
 export default async function ContactGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, `${T}/contact`);
   const c = copy[ctx.lang];
@@ -22,7 +26,7 @@ export default async function ContactGallery({ searchParams }: { searchParams: S
       ? { status: "delivered" as const, ...c.delivery.delivered }
       : state === "no-webhook"
         ? { status: "none" as const }
-        : { status: "failed" as const, lastError: "http_502", ...c.delivery.failed };
+        : { status: state === "resent" ? ("pending" as const) : ("failed" as const), lastError: "http_502", ...c.delivery.failed };
 
   return (
     <ShellB
@@ -43,9 +47,11 @@ export default async function ContactGallery({ searchParams }: { searchParams: S
         scope={scope}
         delivery={delivery}
         formHref={stateHref(ctx, undefined, `${T}/lead-form`)}
-        // Only the admin's page has the bot's period: the sentence shows in one state only.
-        deleteOn={state === "delivered" ? contact.deleteOn[ctx.lang] : undefined}
+        // no-webhook keeps the card without a date: the delete button alone.
+        deleteOn={state === "no-webhook" ? undefined : contact.deleteOn[ctx.lang]}
         deleteAction={noop}
+        resendAction={state === "failed" || state === "client" ? noop : undefined}
+        resendNotice={state === "resent" ? { tone: "success", text: dictionary(ctx.lang).leads.resend.queued } : undefined}
         backHref={stateHref(ctx, scope, `${T}/contacts`)}
         texts={c.texts}
       />

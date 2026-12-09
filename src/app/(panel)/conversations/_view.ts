@@ -7,13 +7,18 @@ import { formatMoney, type Currency } from "@/platform/money";
 import { fill } from "@/ui/templates/fill";
 import type { TranscriptItem } from "@/ui/templates/transcript/TranscriptTemplate";
 
-/** The filters a conversations URL carries: ids and dates, never text of a conversation. */
-export type ListQuery = { bot?: string; appearance?: string; from?: string; to?: string; cursor?: string };
+/** The tabs that list by what the analysis said; without one the list has every conversation. */
+export type AnalysisTab = "unresolved" | "flagged";
+
+export const tabParam = (value: string | undefined): AnalysisTab | undefined => (value === "unresolved" || value === "flagged" ? value : undefined);
+
+/** The tab and filters a conversations URL carries: ids and dates, never text of a conversation. */
+export type ListQuery = { tab?: AnalysisTab; bot?: string; appearance?: string; from?: string; to?: string; cursor?: string };
 
 /** `/conversations` with the given query; empty values are left out of the URL. */
 export function conversationsHref(query: ListQuery): string {
   const params = new URLSearchParams();
-  for (const key of ["bot", "appearance", "from", "to", "cursor"] as const) {
+  for (const key of ["tab", "bot", "appearance", "from", "to", "cursor"] as const) {
     const value = query[key];
     if (value) params.set(key, value);
   }
@@ -116,9 +121,9 @@ export function durationText(locale: Locale, ms: number): string {
   return ms < 100 ? `< ${seconds(0.1)} s` : `${seconds(ms / 1000)} s`;
 }
 
-/** Control and format characters (bidi overrides, zero-width marks...), except ZWNJ and ZWJ, which words of some scripts need; `keepWhitespace` also keeps the line breaks and tabs. */
-function withoutInvisible(text: string, keepWhitespace = false): string {
-  return text.replace(/[\p{Cc}\p{Cf}]/gu, (char) => (char === "\u200C" || char === "\u200D" || (keepWhitespace && /\s/u.test(char)) ? char : ""));
+/** Control and format characters (bidi overrides, zero-width marks...), except ZWNJ and ZWJ, which words of some scripts need; `keepWhitespace` also keeps the line breaks and tabs, never the byte order mark, which \s counts as one. */
+export function withoutInvisible(text: string, keepWhitespace = false): string {
+  return text.replace(/[\p{Cc}\p{Cf}]/gu, (char) => (char === "\u200C" || char === "\u200D" || (keepWhitespace && char !== "\uFEFF" && /\s/u.test(char)) ? char : ""));
 }
 
 /**

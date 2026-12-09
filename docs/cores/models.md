@@ -177,7 +177,7 @@ Días UTC `YYYY-MM-DD`, `from` y `to` incluidos, con 400 días de diferencia com
 
 ## MDL-D22. `tokenUsage`: tokens sí, coste nunca
 
-`tokenUsage(scope, { by: "client" | "bot" | "appearance", since, until?, ids?, botId? })` suma los tokens de entrada y salida de **todas** las finalidades, desde `since` incluido hasta `until` excluido, con la forma de `conversations.countConversations`: devuelve un registro por grupo, un grupo sin llamadas no aparece y un id mal formado no cuenta nada. Un cliente solo cuenta sus llamadas, nombre lo que nombre. Por apariencia y sin `ids`, las llamadas sin apariencia van en la clave vacía (`""`), que ningún id puede ser. Guardián 5.
+`tokenUsage(scope, { by: "client" | "bot" | "appearance", since, until?, ids?, botId?, clientId? })` suma los tokens de entrada y salida de **todas** las finalidades, desde `since` incluido hasta `until` excluido, con la forma de `conversations.countConversations`: devuelve un registro por grupo, un grupo sin llamadas no aparece y un id mal formado no cuenta nada. Un cliente solo cuenta sus llamadas, nombre lo que nombre. Por apariencia y sin `ids`, las llamadas sin apariencia van en la clave vacía (`""`), que ningún id puede ser. `clientId` (T57, MET-D2) deja las llamadas de un cliente, para que `metrics` agrupe por bot y por apariencia las de un solo cliente; nunca amplía el ámbito de un cliente. Guardián 5.
 
 ## MDL-D23. Gasto anómalo por bot
 

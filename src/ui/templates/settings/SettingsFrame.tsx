@@ -5,16 +5,17 @@ import { PageHeader } from "../../layout/PageHeader";
 import { LinkTabs } from "../../navigation/LinkTabs";
 import styles from "./settings.module.css";
 
-export type SettingsSection = "general" | "billing" | "railway" | "analytics";
+export type SettingsSection = "general" | "billing" | "railway" | "analytics" | "mcp";
 
-/** Route of each tab; the analytics one only once its page exists. */
-export type SettingsHrefs = Record<Exclude<SettingsSection, "analytics">, string> & { analytics?: string };
+/** Route of each tab; the MCP one only once its page exists. */
+export type SettingsHrefs = Record<Exclude<SettingsSection, "mcp">, string> & { mcp?: string };
 
 export type SettingsFrameTexts = {
   title: string;
   subtitle: string;
   tabsLabel: string;
-  tabs: Record<SettingsSection, string>;
+  /** A tab is shown only with its route and its name. */
+  tabs: Record<Exclude<SettingsSection, "mcp">, string> & { mcp?: string };
 };
 
 type SettingsFrameProps = {
@@ -40,9 +41,10 @@ export function SettingsFrame({ texts, current, hrefs, notice, children }: Setti
       )}
       <LinkTabs
         label={texts.tabsLabel}
-        tabs={(["general", "billing", "railway", "analytics"] as const).flatMap((section) => {
+        tabs={(["general", "billing", "railway", "analytics", "mcp"] as const).flatMap((section) => {
           const href = hrefs[section];
-          return href === undefined ? [] : [{ href, label: texts.tabs[section], current: section === current }];
+          const label = texts.tabs[section];
+          return href === undefined || label === undefined ? [] : [{ href, label, current: section === current }];
         })}
       />
       <div className={styles.stack}>{children}</div>

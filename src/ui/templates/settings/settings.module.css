@@ -115,6 +115,11 @@
   gap: var(--bc-space-3);
 }
 
+/* A warning under its field; empty, it takes no room. */
+.fieldWarning:not(:empty) {
+  margin-top: var(--bc-space-2);
+}
+
 @media (max-width: 1024px) {
   .fields,
   .facts {

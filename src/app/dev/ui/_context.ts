@@ -12,7 +12,7 @@ export type SearchParams = Promise<Record<string, string | string[] | undefined>
 
 /** The instance default accent (tokens.css section 1). */
 export const DEFAULT_ACCENT = "#0891b2";
-const KEPT = ["lang", "theme", "accent", "view", "state"] as const;
+const KEPT = ["lang", "theme", "accent", "view", "state", "tablet"] as const;
 
 export type GalleryContext = {
   lang: Lang;
@@ -27,7 +27,8 @@ export type GalleryContext = {
 /**
  * Gallery state from the URL and the theme cookies. `?theme=light|dark`
  * overrides the cookie (handy for headless screenshots), `?lang=es|en`,
- * `?accent=%23RRGGBB` (validated; anything else falls back to the default).
+ * `?accent=%23RRGGBB` (validated; anything else falls back to the default),
+ * `?tablet=off` (today's tablet band, to compare with the proposal).
  */
 export async function galleryContext(searchParams: SearchParams, path: string): Promise<GalleryContext> {
   // Defence in depth: the layout's notFound() does not stop page code from running.

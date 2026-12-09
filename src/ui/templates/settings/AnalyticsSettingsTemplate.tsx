@@ -34,6 +34,8 @@ export type AnalyticsSettingsTemplateProps = {
   hrefs: SettingsHrefs;
   /** Empty model: analytics is off. */
   values: { model: string; idleMinutes: string };
+  /** Whether the saved settings have analytics on; without it, whether `values` has a model. Needed when `values` is a refused entry. */
+  on?: boolean;
   errors?: { model?: string; idleMinutes?: string };
   /** Where the admin looks up a model id; the panel keeps no list of them. */
   modelsUrl: string;
@@ -43,8 +45,7 @@ export type AnalyticsSettingsTemplateProps = {
 };
 
 /** Ajustes · Analítica: the model that analyses idle conversations (empty = off) and how long a conversation is idle. */
-export function AnalyticsSettingsTemplate({ texts, hrefs, values, errors = {}, modelsUrl, action, notice }: AnalyticsSettingsTemplateProps) {
-  const on = values.model.trim() !== "";
+export function AnalyticsSettingsTemplate({ texts, hrefs, values, on = values.model.trim() !== "", errors = {}, modelsUrl, action, notice }: AnalyticsSettingsTemplateProps) {
   return (
     <SettingsFrame texts={texts.frame} current="analytics" hrefs={hrefs} notice={notice}>
       <form action={action}>

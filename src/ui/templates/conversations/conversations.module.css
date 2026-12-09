@@ -20,6 +20,12 @@
   flex: none;
 }
 
+.note {
+  margin: 0;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
 .pad {
   padding: 0 var(--bc-gutter) var(--bc-space-4);
 }
@@ -55,5 +61,23 @@
 
   .skRow {
     padding-inline: var(--bc-gutter-phone);
+  }
+}
+
+/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. Five fields in one row cut the
+   selects' text: the selects take the first line, the dates and the button the second. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  :global([data-bc-tablet]) .filterForm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  /* The appearance select after the bot one (admin), or alone (client user). */
+  :global([data-bc-tablet]) .filterForm > :nth-child(2):has(select) {
+    grid-column: 2 / -1;
+  }
+
+  :global([data-bc-tablet]) .filterForm > :first-child:not(:has(+ * select)) {
+    grid-column: 1 / -1;
   }
 }

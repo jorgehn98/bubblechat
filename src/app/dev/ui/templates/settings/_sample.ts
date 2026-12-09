@@ -1,5 +1,6 @@
 // Sample data of the Ajustes template page. Fictional names only ("(muestra)"); every figure and date
 // arrives preformatted per language, as the platform i18n will deliver it.
+import type { McpTokenRow } from "@/ui/templates/settings/McpAccessTemplate";
 import type { RailwayPriceRow, RailwayProjectRow } from "@/ui/templates/settings/RailwaySettingsTemplate";
 
 import type { Lang } from "../../_copy";
@@ -49,3 +50,74 @@ export const SYNCED: Record<Lang, { recent: string; failed: string; list: string
   es: { recent: "hace 12 min", failed: "ayer, 21:20", list: "hace 3 min" },
   en: { recent: "12 min ago", failed: "yesterday, 21:20", list: "3 min ago" },
 };
+
+export const MCP_ENDPOINT = "https://panel.example.com/api/mcp";
+
+/** Visibly fake and of low entropy, so that no secret scanner takes it for a credential. */
+export const MCP_SAMPLE = `bcmcp_${"demo".repeat(11)}`;
+
+// Not verified against a real client: their documentation could not be checked when this was written.
+// T62 checks both against a real one before they reach the panel.
+export const MCP_EXAMPLES = [
+  {
+    label: "Claude Code",
+    code: `claude mcp add --transport http bubblechat ${MCP_ENDPOINT} --header "Authorization: Bearer <token>"`,
+  },
+  {
+    label: "OpenCode (opencode.json)",
+    code: `{"mcp":{"bubblechat":{"type":"remote","url":"${MCP_ENDPOINT}","headers":{"Authorization":"Bearer <token>"}}}}`,
+  },
+];
+
+export function mcpTokens(lang: Lang): McpTokenRow[] {
+  const es = lang === "es";
+  const day = (esDay: string, enDay: string) => (es ? esDay : enDay);
+  return [
+    {
+      id: "t-laptop",
+      name: day("Claude Code del portátil", "Claude Code on the laptop"),
+      prefix: "bcmcp_7f",
+      personalData: false,
+      created: day("2 dic 2026", "2 Dec 2026"),
+      lastUsed: day("hace 12 min", "12 min ago"),
+      expires: day("2 mar 2027", "2 Mar 2027"),
+      status: "active",
+    },
+    {
+      id: "t-report",
+      name: day("Informe semanal (muestra)", "Weekly report (sample)"),
+      prefix: "bcmcp_Qa",
+      personalData: true,
+      created: day("8 dic 2026", "8 Dec 2026"),
+      lastUsed: null,
+      expires: null,
+      status: "active",
+    },
+    {
+      id: "t-old",
+      name: day("Portátil antiguo", "Old laptop"),
+      prefix: "bcmcp_x2",
+      personalData: true,
+      created: day("14 sept 2026", "14 Sept 2026"),
+      lastUsed: day("3 nov 2026", "3 Nov 2026"),
+      expires: null,
+      status: "revoked",
+    },
+    {
+      id: "t-trial",
+      name: day("Prueba de un mes", "One-month trial"),
+      prefix: "bcmcp_m9",
+      personalData: false,
+      created: day("1 oct 2026", "1 Oct 2026"),
+      lastUsed: day("28 oct 2026", "28 Oct 2026"),
+      expires: day("31 oct 2026", "31 Oct 2026"),
+      status: "expired",
+    },
+  ];
+}
+
+/** As many active tokens as the instance allows. */
+export function mcpTokensAtLimit(lang: Lang): McpTokenRow[] {
+  const [first] = mcpTokens(lang);
+  return Array.from({ length: 10 }, (_, i) => ({ ...first!, id: `t-${i}`, name: `${first!.name} ${i + 1}` }));
+}
