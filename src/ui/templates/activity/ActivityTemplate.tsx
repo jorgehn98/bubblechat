@@ -180,7 +180,14 @@ export function ActivityTemplate(props: ActivityTemplateProps) {
           { href: hrefs.changes, label: texts.tabs.changes, current: tab === "changes" },
         ]}
       />
-      <form action={props.filterAction} method="get" className={styles.filterForm} aria-label={f.label}>
+      <form
+        // The inputs are uncontrolled: a new filter state (a "clear filters" link keeps the same form on a client navigation) remounts them so their defaults apply again.
+        key={filterKey(props)}
+        action={props.filterAction}
+        method="get"
+        className={styles.filterForm}
+        aria-label={f.label}
+      >
         {tab === "events" ? <EventFields filters={props.filters} texts={texts} /> : <ChangeFields filters={props.filters} texts={texts} />}
         <Hidden values={props.hidden} />
         <Button type="submit" className={styles.apply}>
@@ -190,6 +197,16 @@ export function ActivityTemplate(props: ActivityTemplateProps) {
       {body}
     </>
   );
+}
+
+/** What the filter form shows: the tab and the value of each control, so a different one gives a fresh form. */
+function filterKey(props: ActivityTemplateProps): string {
+  const { filters } = props;
+  const values =
+    props.tab === "events"
+      ? [props.filters.level, props.filters.client.value, props.filters.core.value]
+      : [props.filters.client.value, props.filters.actor.value, props.filters.subjectType.value];
+  return [props.tab, ...values, filters.from ?? "", filters.to ?? ""].join("|");
 }
 
 function SelectField({ label, name, filter }: { label: string; name: string; filter: { options: Option[]; value: string } }) {
