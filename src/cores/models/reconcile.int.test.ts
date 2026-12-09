@@ -507,6 +507,35 @@ const queued = async (clientId: string) =>
 const keySetAt = async (clientId: string) =>
   (await db.select().from(mdlClientAccounts).where(eq(mdlClientAccounts.clientId, clientId)))[0]?.keySetAt;
 
+describe("a key replaced while its marker is being read", () => {
+  it("leaves a marker that reconciles nothing for the new key", async () => {
+    const { clientId, key } = await manual("2026-01-01T10:00:00Z");
+    // Far ahead of the database's clock, which dates the replacement, so that the marker's day comes after it.
+    const day = addDays(utcDay(new Date()), 200);
+    const before = addDays(day, -1);
+    const replacement = "sk-or-v1-replacement-secret-0123456789abcdef";
+    fake.setKeyUsage(key, { usage: 100, usageDaily: 0 });
+    fake.setKeyUsage(replacement, { usage: 500, usageDaily: 0 });
+    let replaced = false;
+    fake.before("GET /key", async () => {
+      // The replacement asks about the new key with the same request.
+      if (replaced) return;
+      replaced = true;
+      await setManualKey(admin, { clientId, key: replacement });
+    });
+
+    // Takes the marker of `day` with the old key, in flight while the new one is stored.
+    await reconcileClient({ clientId, day: before }, { now: new Date(`${day}T12:00:00Z`) });
+
+    expect(await dayOf(clientId, day)).toMatchObject({ cumulativeStartUsd: "100.000000000000" });
+    expect((await dayOf(clientId, day))?.cumulativeAt?.getTime()).toBeLessThan(((await keySetAt(clientId)) as Date).getTime());
+    // With a good marker for the day before, the old key's total still does not close it.
+    await marker(clientId, before, "40");
+    fake.answer("GET /key", { status: 503 });
+    expect(await reconcileClientDay(clientId, before, { now: new Date(`${day}T12:00:00Z`) })).toEqual({ status: "failed", code: "http_503" });
+  });
+});
+
 describe("when a key was stored", () => {
 
   it("is written with a provisioned key and with a pasted one", async () => {
