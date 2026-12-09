@@ -92,6 +92,11 @@ export function durationText(locale: Locale, ms: number): string {
   return ms < 100 ? `< ${seconds(0.1)} s` : `${seconds(ms / 1000)} s`;
 }
 
+/** Control and format characters (bidi overrides, zero-width marks...), except ZWNJ and ZWJ, which words of some scripts need; `keepWhitespace` also keeps the line breaks and tabs. */
+function withoutInvisible(text: string, keepWhitespace = false): string {
+  return text.replace(/[\p{Cc}\p{Cf}]/gu, (char) => (char === "\u200C" || char === "\u200D" || (keepWhitespace && /\s/u.test(char)) ? char : ""));
+}
+
 /**
  * What the transcript shows when a tool call is opened: its input, how many results it had and the
  * error code, as indented JSON and only the ones it has. Plain text for a `<pre>`, which React escapes.
@@ -102,7 +107,8 @@ export function toolDetails(call: Pick<TranscriptToolCall, "input" | "resultCoun
     ...(call.resultCount !== null && { results: call.resultCount }),
     ...(call.code !== null && { error: call.code }),
   };
-  return Object.keys(details).length === 0 ? undefined : JSON.stringify(details, null, 2);
+  // JSON escapes the control characters below U+0020 but not the format ones: the bidi overrides would reorder what the admin reads.
+  return Object.keys(details).length === 0 ? undefined : withoutInvisible(JSON.stringify(details, null, 2), true);
 }
 
 /** The panel's own words for a tool call, from `conversations.detail.tools`. */
@@ -125,7 +131,7 @@ function quoted(input: unknown, key: string): string | undefined {
   const value = (input as Record<string, unknown>)[key];
   if (typeof value !== "string") return undefined;
   // Line breaks become spaces first; then control and format characters go (the bidi overrides U+202A–U+202E and U+2066–U+2069 would reorder the line of the transcript).
-  const text = value.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/ +/g, " ").trim();
+  const text = withoutInvisible(value.replace(/\s+/g, " ")).replace(/ +/g, " ").trim();
   if (text === "") return undefined;
   // By code point, so a character made of two UTF-16 units is never cut in half.
   const chars = Array.from(text);

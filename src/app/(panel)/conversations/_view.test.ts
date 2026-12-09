@@ -112,6 +112,14 @@ describe("toolDetails", () => {
     expect(toolDetails({ input: null, resultCount: null, code: null })).toBeUndefined();
   });
 
+  it("strips control and format characters from what was recorded, keys and values, and keeps the line breaks and ZWJ", () => {
+    const details = toolDetails({ input: { "k\u202Ey": "a\u202Eb\u2066c\u0085d\ne", family: "👩\u200D👩" }, resultCount: null, code: null })!;
+    expect(details).not.toMatch(/[\u202A-\u202E\u2066-\u2069\u0085]/u);
+    expect(details).toContain('"ky"');
+    expect(details).toContain('"abcd\\ne"');
+    expect(details).toContain("👩\u200D👩");
+  });
+
   it("keeps a falsy input that was recorded", () => {
     expect(toolDetails({ input: 0, resultCount: null, code: null })).toBe('{\n  "input": 0\n}');
   });
@@ -174,6 +182,8 @@ describe("toolSummary", () => {
   it("strips control and format characters from the quote, so a bidi override cannot reorder the line", () => {
     expect(quotedEn("black \u202Edownlight\u202C bolt")).toBe("Searched the catalogue: “black downlight bolt”");
     expect(quotedEn("a\u2066b\u2069c\u200Bd\u0007e\nf")).toBe("Searched the catalogue: “abcde f”");
+    // The joiners of some scripts and emoji stay.
+    expect(quotedEn("👩\u200D👩 \u200Cx")).toBe("Searched the catalogue: “👩\u200D👩 \u200Cx”");
     // Nothing left to quote once they are gone.
     expect(quotedEn("\u202E\u200B")).toBe("Searched the catalogue");
   });
