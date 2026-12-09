@@ -558,6 +558,25 @@ describe("reconciliation of a pasted key", () => {
     expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ status: "ok", actualUsd: "1.000000000000" });
   });
 
+  it("says once a day that a key can no longer be read, even with no day to fail", async () => {
+    const revoked = await manual("2026-06-01T01:00:00Z");
+    const garbled = await manual("2026-06-01T01:00:00Z");
+    await db.update(mdlClientAccounts).set({ keyEnc: "v1:garbled" }).where(eq(mdlClientAccounts.clientId, garbled.clientId));
+    fake.answer("GET /key", { status: 401 });
+
+    // Twice the same day, once the next, and again when the first ones are 20 days old.
+    for (const day of [TODAY, TODAY, "2026-06-21", "2026-07-11"]) {
+      await reconcileClient({ clientId: revoked.clientId }, { now: at(day) });
+      await reconcileClient({ clientId: garbled.clientId }, { now: at(day) });
+    }
+
+    for (const [{ clientId }, code] of [[revoked, "http_401"], [garbled, "key_unreadable"]] as const) {
+      expect(await eventsOf(clientId)).toEqual(
+        [TODAY, "2026-06-21", "2026-07-11"].map((day) => ({ level: "warn", code: "models.reconcile_failed", subjectType: "client", subjectId: clientId, data: { day, code } })),
+      );
+    }
+  });
+
   it("retries when today's total could not be read", async () => {
     const { clientId } = await manual();
     await marker(clientId, YESTERDAY, "1");
@@ -565,6 +584,8 @@ describe("reconciliation of a pasted key", () => {
 
     await expect(reconcileClient({ clientId, day: YESTERDAY }, { now: NOW })).rejects.toMatchObject({ message: "http_503" });
     expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ status: "failed", errorCode: "http_503" });
+    // A passing failure is not a broken key: only the day says it.
+    expect((await eventsOf(clientId)).map((event) => event.data.day)).toEqual([YESTERDAY]);
   });
 });
 

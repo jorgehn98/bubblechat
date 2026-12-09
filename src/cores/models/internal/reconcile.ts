@@ -1,4 +1,4 @@
-import { and, eq, gte, lt, lte, ne, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, type Db, type Executor } from "@/platform/db";
@@ -109,11 +109,27 @@ function failureCode(error: unknown): string {
 
 const dayRow = (clientId: string, day: string) => and(eq(mdlReconciledDays.clientId, clientId), eq(mdlReconciledDays.day, day));
 
+const clientSubject = (clientId: string) => ({ clientId, subjectType: "client", subjectId: clientId }) as const;
+
+/**
+ * A pasted key that cannot be read may leave no day to fail (before its first marker they are all skipped), so the
+ * read itself says it: `models.reconcile_failed` for today, once, decided by today's `alerted_at`.
+ */
+async function alertUnreadableKey({ db, now, today }: Context, clientId: string, code: string): Promise<void> {
+  const rows = await db
+    .insert(mdlReconciledDays)
+    .values({ clientId, day: today, source: "key_usage", status: "open", alertedAt: now })
+    .onConflictDoUpdate({ target: [mdlReconciledDays.clientId, mdlReconciledDays.day], set: { alertedAt: now }, setWhere: isNull(mdlReconciledDays.alertedAt) })
+    .returning({ day: mdlReconciledDays.day });
+  if (rows.length > 0) await safeRecord({ level: "warn", code: "models.reconcile_failed", ...clientSubject(clientId), data: { day: today, code } }, db);
+}
+
 /**
  * Stores today's marker of a pasted key: `usage - usage_daily` is what it had spent in total at 00:00 UTC.
  * Returns why it was not taken (the code of a failed read, or `near_midnight`), or null.
  */
-async function takeMarker({ db, now, today }: Context, account: Account): Promise<string | null> {
+async function takeMarker(ctx: Context, account: Account): Promise<string | null> {
+  const { db, now, today } = ctx;
   const { clientId, readAt, keySince } = account;
   // The key day's marker would serve no day: neither that one nor the one before is ever reconciled with this key.
   if (today === keySince) return null;
@@ -126,6 +142,8 @@ async function takeMarker({ db, now, today }: Context, account: Account): Promis
   } catch (error) {
     const code = failureCode(error);
     console.error(`The usage of the key of client ${clientId} could not be read: ${code}`);
+    // One that may pass by waiting is retried instead.
+    if (!isRetryable(code)) await alertUnreadableKey(ctx, clientId, code);
     return code;
   }
   const { cumulativeStartUsd, cumulativeAt } = mdlReconciledDays;
@@ -229,8 +247,6 @@ async function lockDay(tx: Executor, clientId: string, day: string, source: Fail
     .for("update");
   return row as NonNullable<typeof row>;
 }
-
-const clientSubject = (clientId: string) => ({ clientId, subjectType: "client", subjectId: clientId }) as const;
 
 /** Replaces the day's real figures, closes the calls they stand for and records a first, large deviation. */
 async function writeReading(tx: Executor, { includesEmbeddings }: Context, { clientId }: Account, day: string, reading: Reading, startedAt: string): Promise<void> {
@@ -359,6 +375,8 @@ async function alertStale({ db, now, today }: Context, { clientId, keyHash, keyS
         // The key day of a pasted key may keep the previous key's marker row: it is not this key's to reconcile.
         keyHash === null ? ne(mdlReconciledDays.day, keySince) : undefined,
         offSince === null ? undefined : lt(mdlReconciledDays.day, offSince),
+        // A row left only by the alert of an unreadable key: no marker and never attempted, so not a day to close.
+        sql`not (status = 'open' and cumulative_at is null)`,
         // An earlier alert is the one of the first failure; one from this age on is this one.
         sql`(alerted_at is null or alerted_at < (day + ${sql.raw(String(STALE_DAYS))})::timestamp at time zone 'utc')`,
       ),
