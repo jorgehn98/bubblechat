@@ -15,19 +15,13 @@ import { fill } from "@/ui/templates/fill";
 import { requireScope } from "../_auth/access";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
-import { appearanceLabel, botLabel } from "./_labels";
+import { appearanceOptions, botOptions, loadNames } from "./_labels";
 import { conversationsHref, costText, dayParam, idParam, type ListQuery } from "./_view";
 
 const PAGE_SIZE = 25;
 
 /** The cursor, cut to the length the core accepts; the core decodes it. */
 const clamp = (value: string | undefined, max: number): string | undefined => value?.trim().slice(0, max) || undefined;
-
-/** A select's options: "all", then the ids on this page and the selected one, until `bots` and `appearances` list their own. */
-const options = (all: string, ids: string[], selected: string | undefined, label: (id: string) => string) => [
-  { value: "", label: all },
-  ...[...new Set([...ids, ...(selected ? [selected] : [])])].toSorted().map((value) => ({ value, label: label(value) })),
-];
 
 type Loaded = { page: Page<ConversationSummary>; query: ListQuery };
 
@@ -89,7 +83,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
     cursor: clamp(first(params.cursor), 512),
   };
 
-  const [loaded, locale] = await Promise.all([load(scope, requested), getLocale()]);
+  const [loaded, names, locale] = await Promise.all([load(scope, requested), loadNames(scope), getLocale()]);
   const m = dictionary(locale);
   const c = m.conversations;
   const query = loaded?.query ?? requested;
@@ -101,23 +95,22 @@ export default async function ConversationsPage({ searchParams }: { searchParams
 
   const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   const number = new Intl.NumberFormat(locale);
-  const rows: ConversationRow[] = items.map((item) => ({
-    id: item.id,
-    href: `/conversations/${item.id}`,
-    time: when.format(item.lastMessageAt),
-    dateTime: item.lastMessageAt.toISOString(),
-    // Appearances have no coat of their own yet: the swatch stays neutral.
-    appearance: { name: appearanceLabel(item.appearanceId), coat: "" },
-    bot: botLabel(item.botId),
-    question: item.question ?? c.noQuestion,
-    answer: item.answer ?? undefined,
-    messages: plural(locale, c.messages, item.messageCount),
-    // A client user's rows never carry a cost.
-    cost: admin ? costText(locale, usage.get(item.id), c) : undefined,
-  }));
-
-  const botOptions = options(c.allBots, items.map((item) => item.botId), query.bot, botLabel);
-  const appearanceOptions = options(c.allAppearances, items.map((item) => item.appearanceId), query.appearance, appearanceLabel);
+  const rows: ConversationRow[] = items.map((item) => {
+    const appearance = names.appearances.get(item.appearanceId);
+    return {
+      id: item.id,
+      href: `/conversations/${item.id}`,
+      time: when.format(item.lastMessageAt),
+      dateTime: item.lastMessageAt.toISOString(),
+      appearance: { name: appearance?.name ?? c.unknownAppearance, coat: appearance?.accent ?? "" },
+      bot: names.bots.get(item.botId)?.name ?? c.unknownBot,
+      question: item.question ?? c.noQuestion,
+      answer: item.answer ?? undefined,
+      messages: plural(locale, c.messages, item.messageCount),
+      // A client user's rows never carry a cost.
+      cost: admin ? costText(locale, usage.get(item.id), c) : undefined,
+    };
+  });
 
   const page = loaded?.page;
   const total = page?.total ?? 0;
@@ -131,8 +124,8 @@ export default async function ConversationsPage({ searchParams }: { searchParams
         error={loaded === null ? { retryHref: path } : undefined}
         filterAction="/conversations"
         filters={{
-          bot: admin ? { options: botOptions, value: query.bot ?? "" } : undefined,
-          appearance: { options: appearanceOptions, value: query.appearance ?? "" },
+          bot: admin ? { options: botOptions(names, c.allBots), value: query.bot ?? "" } : undefined,
+          appearance: { options: appearanceOptions(names, c.allAppearances, query.bot), value: query.appearance ?? "" },
           from: query.from,
           to: query.to,
         }}

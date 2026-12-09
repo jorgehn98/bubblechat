@@ -315,6 +315,8 @@ export const en = {
     noResults: "No conversations match these filters.",
     allBots: "All bots",
     allAppearances: "All appearances",
+    unknownBot: "Unknown bot",
+    unknownAppearance: "Unknown appearance",
     clearFilters: "Clear the filters",
     count: { one: "1 conversation", other: "{count} conversations" },
     messages: { one: "1 message", other: "{count} messages" },

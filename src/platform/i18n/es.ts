@@ -314,6 +314,8 @@ export const es: Messages = {
     noResults: "Ninguna conversación coincide con estos filtros.",
     allBots: "Todos los bots",
     allAppearances: "Todas las apariencias",
+    unknownBot: "Bot desconocido",
+    unknownAppearance: "Apariencia desconocida",
     clearFilters: "Quitar los filtros",
     count: { one: "1 conversación", other: "{count} conversaciones" },
     messages: { one: "1 mensaje", other: "{count} mensajes" },

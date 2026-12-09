@@ -1,8 +1,47 @@
-/**
- * How a bot or an appearance is named in the conversations screens. Until the `bots`
- * and `appearances` cores land (T04b), the id is all the panel knows: after T04b these
- * read the names from them, and this file is the only one that changes.
- */
-export const botLabel = (botId: string): string => botId;
+import { listAppearances, type AppearanceSummary } from "@/cores/appearances";
+import { listBots, type Bot } from "@/cores/bots";
+import type { Scope } from "@/platform/domain";
 
-export const appearanceLabel = (appearanceId: string): string => appearanceId;
+// The cores' page size limit. A caller with more bots (or a bot with more appearances)
+// sees the rest named as unknown in the list; the transcript reads its own by id.
+const LIMIT = 100;
+
+/** The bots and appearances the caller can see, by id: how the conversations list names them. */
+export type Names = { bots: Map<string, Bot>; appearances: Map<string, AppearanceSummary> };
+
+/** One listing of the caller's bots and, in parallel, of each bot's appearances. */
+export async function loadNames(scope: Scope): Promise<Names> {
+  const bots = (await listBots(scope, { status: "all", limit: LIMIT })).items;
+  const pages = await Promise.all(bots.map((bot) => listAppearances(scope, { botId: bot.id, limit: LIMIT })));
+  return {
+    bots: new Map(bots.map((bot) => [bot.id, bot])),
+    appearances: new Map(pages.flatMap((page) => page.items).map((appearance) => [appearance.id, appearance])),
+  };
+}
+
+type Option = { value: string; label: string };
+
+const byLabel = (a: Option, b: Option) => a.label.localeCompare(b.label);
+
+/** "All bots", then every visible bot by name. */
+export function botOptions(names: Names, all: string): Option[] {
+  return [{ value: "", label: all }, ...[...names.bots.values()].map((bot) => ({ value: bot.id, label: bot.name })).toSorted(byLabel)];
+}
+
+/**
+ * "All appearances", then the selected bot's appearances, or every visible one when no bot
+ * is selected. Two appearances with the same name under different bots read "Name · Bot".
+ */
+export function appearanceOptions(names: Names, all: string, botId: string | undefined): Option[] {
+  const shown = [...names.appearances.values()].filter((appearance) => botId === undefined || appearance.botId === botId);
+  const counts = new Map<string, number>();
+  for (const { name } of shown) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const options = shown.map((appearance) => ({
+    value: appearance.id,
+    label:
+      (counts.get(appearance.name) ?? 0) > 1 && names.bots.has(appearance.botId)
+        ? `${appearance.name} · ${names.bots.get(appearance.botId)!.name}`
+        : appearance.name,
+  }));
+  return [{ value: "", label: all }, ...options.toSorted(byLabel)];
+}

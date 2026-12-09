@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
+import { getAppearance, type Appearance, type Language } from "@/cores/appearances";
+import { getBot } from "@/cores/bots";
 import { ConversationsStoreError, transcript, type ConversationTranscript } from "@/cores/conversations";
 import { usageByConversation } from "@/cores/models";
 import { safeErrorCode } from "@/platform/db";
@@ -11,7 +13,6 @@ import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../../_auth/access";
 import { PanelShell } from "../../_shell/PanelShell";
-import { appearanceLabel, botLabel } from "../_labels";
 import { costText } from "../_view";
 import { deleteConversationAction } from "./actions";
 
@@ -24,6 +25,17 @@ function languageName(locale: Locale, code: string): string {
   } catch {
     return code;
   }
+}
+
+/**
+ * The AI notice and privacy layer of the appearance, in the conversation's language when the
+ * appearance has it, else in its first one. These are the appearance's current texts: if they
+ * were edited after the conversation, the visitor saw an earlier version.
+ */
+function noticesOf(appearance: Appearance, language: string): { aiNotice: string; privacy: string } | undefined {
+  const lang = (appearance.languages.find((l) => l === language) ?? appearance.languages[0]) as Language | undefined;
+  const texts = lang === undefined ? undefined : appearance.texts[lang];
+  return texts && { aiNotice: texts.aiNotice, privacy: texts.privacy };
 }
 
 export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
@@ -42,7 +54,11 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   }
   if (found === null) notFound();
   const { conversation, messages, truncated } = found;
-  const locale = await getLocale();
+  const [bot, appearance, locale] = await Promise.all([
+    getBot(scope, conversation.botId),
+    getAppearance(scope, conversation.appearanceId),
+    getLocale(),
+  ]);
   const m = dictionary(locale);
   const c = m.conversations;
   const number = new Intl.NumberFormat(locale);
@@ -74,10 +90,15 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     <PanelShell signed={signed} section="conversations" path={`/conversations/${conversation.id}`}>
       <TranscriptTemplate
         title={conversation.question ?? fill(c.detail.untitled, { date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(conversation.startedAt) })}
-        appearance={{ name: appearanceLabel(conversation.appearanceId), coat: "", domain: "" }}
+        appearance={
+          appearance
+            ? { name: appearance.name, coat: appearance.accent, domain: appearance.domains[0] ?? "" }
+            : { name: c.unknownAppearance, coat: "", domain: "" }
+        }
+        notices={appearance ? noticesOf(appearance, conversation.language) : undefined}
         language={languageName(locale, conversation.language)}
         started={fill(c.detail.started, { date: started })}
-        bot={botLabel(conversation.botId)}
+        bot={bot?.name ?? c.unknownBot}
         items={items}
         counts={{ messages: number.format(conversation.messageCount), toolCalls: "0" }}
         // Without usage rows the template hides the model, tokens and cost rows.
