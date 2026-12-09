@@ -1,35 +1,80 @@
 "use client";
 
-import { useActionState, useId, useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import type { Messages } from "@/platform/i18n";
-import { Button } from "@/ui/controls/Button";
-import { Checkbox } from "@/ui/controls/Checkbox";
-import { Field } from "@/ui/controls/Field";
-import { IconButton } from "@/ui/controls/IconButton";
-import { Input } from "@/ui/controls/Input";
-import { Select } from "@/ui/controls/Select";
-import { Switch } from "@/ui/controls/Switch";
-import { Textarea } from "@/ui/controls/Textarea";
-import { Card } from "@/ui/data/Card";
-import { ConfirmDialog } from "@/ui/feedback/ConfirmDialog";
-import { InlineAlert } from "@/ui/feedback/InlineAlert";
-import { PageHeader } from "@/ui/layout/PageHeader";
-import type { FormAction } from "@/ui/templates/form-action";
-import { fill } from "@/ui/templates/fill";
-import { Headers } from "@/ui/templates/leads/LeadFormEditor";
-import { SubmitButton } from "@/ui/templates/SubmitButton";
-
-import { useAttempts } from "../../../_attempts";
-import { CONTEXT_SOURCES, EXAMPLE_SCHEMA, propertyNames, type ContextRow, type ToolEditorValues } from "./_editor";
-import type { ToolFormState, ToolTestState } from "./actions";
+import { Button } from "../../controls/Button";
+import { Checkbox } from "../../controls/Checkbox";
+import { Field } from "../../controls/Field";
+import { IconButton } from "../../controls/IconButton";
+import { Input } from "../../controls/Input";
+import { Select } from "../../controls/Select";
+import { Switch } from "../../controls/Switch";
+import { Textarea } from "../../controls/Textarea";
+import { Card } from "../../data/Card";
+import { ConfirmDialog } from "../../feedback/ConfirmDialog";
+import { InlineAlert } from "../../feedback/InlineAlert";
+import { PageHeader } from "../../layout/PageHeader";
+import { useAttempts } from "../attempts";
+import type { FormAction } from "../form-action";
+import { fill } from "../fill";
+import { Headers, type HeadersTexts } from "../leads/LeadFormEditor";
+import { SubmitButton } from "../SubmitButton";
+import { ToolTestPanel, type ToolTestAction, type ToolTestState, type ToolTestTexts } from "./ToolTestPanel";
 import styles from "./tools.module.css";
+import { CONTEXT_SOURCES, EXAMPLE_SCHEMA, propertyNames, type ContextRow, type ContextSource, type ToolEditorValues } from "./webhook-editor";
 
-type Texts = Messages["tools"]["editor"];
 type Notice = { tone: "success" | "danger"; text: string };
 
-export type WebhookToolScreenProps = {
+/** The result of a save: what the editor is rebuilt from. */
+export type WebhookFormState = {
+  /** By the editor's field names (`name`, `headers.0.value`, `context.1.key`…). */
+  errors?: Partial<Record<string, string>>;
+  /** The JSON Pointer of the schema's refusal, shown beside its text. */
+  schemaPath?: string;
+  notice?: Notice;
+  /** The whole editor as it is rebuilt from after a save or a refusal. Never a secret's value. */
+  values?: ToolEditorValues;
+};
+
+export type WebhookFormAction = (previous: WebhookFormState, formData: FormData) => Promise<WebhookFormState>;
+
+/** The editor's texts: what `Messages["tools"]["editor"]` has, and a bit more that the editor does not read. */
+export type WebhookEditorTexts = {
+  save: string;
+  saving: string;
+  tool: { title: string; meta: string; name: string; nameHelp: string; description: string; descriptionHelp: string; enabled: string; enabledHelp: string };
+  request: {
+    title: string;
+    meta: string;
+    method: string;
+    methods: { POST: string; GET: string };
+    url: string;
+    urlHelp: string;
+    timeout: string;
+    timeoutHelp: string;
+    reentry: string;
+  };
+  headers: HeadersTexts;
+  schema: { title: string; meta: string; label: string; help: string; atPath: string; example: string; useExample: string };
+  context: {
+    title: string;
+    help: string;
+    empty: string;
+    key: string;
+    source: string;
+    sources: Record<ContextSource, string>;
+    add: string;
+    max: string;
+    remove: string;
+  };
+  privacy: { title: string; personalData: string; personalDataHelp: string; record: string; recordHelp: string; recordEmpty: string };
+  test: ToolTestTexts;
+  remove: { title: string; help: string; trigger: string; dialogTitle: string; dialogDescription: string; confirm: string; cancel: string };
+};
+type Texts = WebhookEditorTexts;
+
+export type WebhookEditorProps = {
   title: string;
   subtitle: string;
   backHref: string;
@@ -40,19 +85,38 @@ export type WebhookToolScreenProps = {
   /** The limits the texts quote, already formatted. */
   limits: { reserved: string; maxActive: string; maxProperties: string; maxContext: string; timeoutMin: string; timeoutMax: string };
   texts: Texts;
-  action: (previous: ToolFormState, formData: FormData) => Promise<ToolFormState>;
+  action: WebhookFormAction;
+  /** The result the editor opens with: errors, a schema path or a notice (the gallery shows its states with it). */
+  initialState?: WebhookFormState;
+  /** The URL the saved secrets were written for. Only when it is not `initial.url`; the gallery shows the host-change warning with it. */
+  savedUrl?: string;
   /** Only for a saved tool: the test, the delete and the tool's own name. */
   saved?: {
     name: string;
     exampleInput: string;
-    testAction: (previous: ToolTestState, formData: FormData) => Promise<ToolTestState>;
+    testAction: ToolTestAction;
     deleteAction: FormAction;
+    /** A test result the panel opens with. */
+    initialTest?: ToolTestState;
   };
 };
 
 /** The webhook editor of a bot's tool, with its test and delete when the tool is saved. Admin only. */
-export function WebhookToolScreen({ title, subtitle, backHref, backLabel, initial, notice, limits, texts, action, saved }: WebhookToolScreenProps) {
-  const [state, save] = useActionState(action, {});
+export function WebhookEditorTemplate({
+  title,
+  subtitle,
+  backHref,
+  backLabel,
+  initial,
+  notice,
+  limits,
+  texts,
+  action,
+  initialState,
+  savedUrl,
+  saved,
+}: WebhookEditorProps) {
+  const [state, save] = useActionState(action, initialState ?? {});
   // Every save result remounts the editor from the state the action sends back: React resets a form once its
   // action ends, and a fresh mount renders what the state says (as the contact form's editor does).
   const [attempt] = useAttempts(state);
@@ -69,6 +133,8 @@ export function WebhookToolScreen({ title, subtitle, backHref, backLabel, initia
         <ToolForm
           key={attempt}
           initial={state.values ?? initial}
+          // Once a result has rebuilt the editor, its own URL is the one the secrets belong to.
+          savedUrl={state.values === undefined ? savedUrl : undefined}
           errors={state.errors}
           schemaPath={state.schemaPath}
           notice={state.notice ?? notice}
@@ -79,7 +145,7 @@ export function WebhookToolScreen({ title, subtitle, backHref, backLabel, initia
         {saved !== undefined && (
           <div className={styles.side}>
             {/* A new saved schema starts the test over: its example, and no result of the old one. */}
-            <TestPanel key={saved.exampleInput} texts={texts} example={saved.exampleInput} action={saved.testAction} />
+            <ToolTestPanel key={saved.exampleInput} texts={texts.test} example={saved.exampleInput} action={saved.testAction} initial={saved.initialTest} />
             <Card title={texts.remove.title}>
               <div className={styles.stack}>
                 <p className={styles.note}>{texts.remove.help}</p>
@@ -123,6 +189,7 @@ function Refusal({ children }: { children: string | undefined }) {
 
 function ToolForm({
   initial,
+  savedUrl,
   errors,
   schemaPath,
   notice,
@@ -131,10 +198,11 @@ function ToolForm({
   action,
 }: {
   initial: ToolEditorValues;
+  savedUrl?: string;
   errors?: Partial<Record<string, string>>;
   schemaPath?: string;
   notice?: Notice;
-  limits: WebhookToolScreenProps["limits"];
+  limits: WebhookEditorProps["limits"];
   texts: Texts;
   action: (formData: FormData) => void;
 }) {
@@ -142,7 +210,7 @@ function ToolForm({
   const [method, setMethod] = useState(initial.method);
   const [schema, setSchema] = useState(initial.inputSchema);
   // The origin the secrets were saved for: a different one drops them on save, and the admin is told before.
-  const [savedOrigin] = useState(() => originOf(initial.url));
+  const [savedOrigin] = useState(() => originOf(savedUrl ?? initial.url));
   const hasSecrets = initial.headers.some((h) => h.secret && h.pending !== true);
   const origin = originOf(url);
   const moved = hasSecrets && savedOrigin !== null && origin !== null && origin !== savedOrigin;
@@ -411,81 +479,5 @@ function ContextFields({
         </Button>
       </div>
     </fieldset>
-  );
-}
-
-function TestPanel({ texts: t, example, action }: { texts: Texts; example: string; action: (previous: ToolTestState, formData: FormData) => Promise<ToolTestState> }) {
-  const [state, run] = useActionState(action, {});
-  const [input, setInput] = useState(example);
-  const captionId = useId();
-  const { result } = state;
-
-  return (
-    <Card title={t.test.title}>
-      <form action={run} className={styles.stack}>
-        <InlineAlert tone="warn">{t.test.help}</InlineAlert>
-        <Field label={t.test.input} error={state.inputError}>
-          {(p) => (
-            <Textarea
-              {...p}
-              name="input"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              rows={6}
-              className={styles.schema}
-            />
-          )}
-        </Field>
-        {/* Each message carries its own role: a live region around them would announce them twice. */}
-        <div className={styles.stack}>
-          {result?.issues !== undefined && (
-            // InlineAlert's role prop, not a DOM element that could be an <output>.
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-            <InlineAlert tone="warn" role="status">
-              <span>{t.test.issues}</span>
-              <ul className={styles.issues}>
-                {result.issues.map((issue) => (
-                  <li key={issue.field}>
-                    <code className={styles.path}>{issue.field}</code> · {issue.text}
-                  </li>
-                ))}
-              </ul>
-            </InlineAlert>
-          )}
-          {result !== undefined && result.issues === undefined &&
-            (result.ok ? (
-              // InlineAlert's role prop, not a DOM element that could be an <output>.
-              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-              <InlineAlert tone="success" role="status">
-                {fill(t.test.ok, { status: String(result.status ?? ""), duration: result.duration })}
-              </InlineAlert>
-            ) : (
-              <InlineAlert tone="danger" role="alert">
-                <code className={styles.path}>{result.code}</code> {result.codeText} {fill(t.test.failedAfter, { duration: result.duration })}
-              </InlineAlert>
-            ))}
-          {result?.preview !== undefined && result.issues === undefined && (
-            <div className={styles.stack}>
-              <span id={captionId} className={styles.legend}>
-                {t.test.preview}
-              </span>
-              {/* Text only: React escapes it, and nothing here ever renders a response as HTML. */}
-              {/* A scrollable region has to be reachable from the keyboard, and has to have a name. */}
-              {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-              <section aria-labelledby={captionId} className={styles.preview} tabIndex={0}>
-                <pre className={styles.code}>{result.preview === "" ? t.test.previewEmpty : result.preview}</pre>
-              </section>
-            </div>
-          )}
-        </div>
-        <div>
-          <SubmitButton variant="secondary" icon="send" pendingLabel={t.test.running}>
-            {t.test.run}
-          </SubmitButton>
-        </div>
-      </form>
-    </Card>
   );
 }

@@ -12,7 +12,7 @@ import { first, type SearchParams } from "../../../../_params";
 import { PanelShell } from "../../../../_shell/PanelShell";
 import { editorLimits, exampleInput, valuesOf } from "../_form";
 import { deleteToolAction, saveToolAction, testToolAction } from "../actions";
-import { WebhookToolScreen } from "../WebhookToolScreen";
+import { WebhookEditorTemplate } from "@/ui/templates/tools/WebhookEditorTemplate";
 
 /** The editor of a bot's webhook, with its test. Admin only: a client user, and a tool of another bot, get a 404. */
 export default async function ToolPage({ params, searchParams }: { params: Promise<{ id: string; toolId: string }>; searchParams: SearchParams }) {
@@ -30,7 +30,7 @@ export default async function ToolPage({ params, searchParams }: { params: Promi
 
   return (
     <PanelShell signed={signed} section="bots" path={`/bots/${bot.id}/tools/${tool.id}`}>
-      <WebhookToolScreen
+      <WebhookEditorTemplate
         title={tool.name}
         subtitle={fill(t.subtitle, { bot: bot.name })}
         backHref={`/bots/${bot.id}?tab=agent`}

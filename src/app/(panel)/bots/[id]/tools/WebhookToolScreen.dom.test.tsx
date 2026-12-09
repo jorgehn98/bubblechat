@@ -9,7 +9,7 @@ import { dictionary } from "@/platform/i18n";
 import type { ToolEditorValues } from "./_editor";
 import { editorLimits, NEW_TOOL } from "./_form";
 import type { ToolFormState, ToolTestState } from "./actions";
-import { WebhookToolScreen } from "./WebhookToolScreen";
+import { WebhookEditorTemplate as WebhookToolScreen } from "@/ui/templates/tools/WebhookEditorTemplate";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

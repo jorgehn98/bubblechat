@@ -8,25 +8,15 @@ import { deleteHttpTool, getHttpTool, testHttpTool, upsertHttpTool, type HttpToo
 import { NotFoundError, type AdminScope } from "@/platform/domain";
 import { dictionary, type Messages } from "@/platform/i18n";
 
+import type { WebhookFormState } from "@/ui/templates/tools/WebhookEditorTemplate";
+import type { ToolTestState as ToolTestPanelState } from "@/ui/templates/tools/ToolTestPanel";
+
 import { requireAdmin } from "../../../_auth/access";
-import type { ToolEditorValues } from "./_editor";
-import { describeToolRefusal, echoOf, readToolForm, testViewOf, valuesOf, type PostedTool, type ToolTestView } from "./_form";
+import { describeToolRefusal, echoOf, readToolForm, testViewOf, valuesOf, type PostedTool } from "./_form";
 
-export type ToolFormState = {
-  /** By the editor's field names (`name`, `headers.0.value`, `context.1.key`…). */
-  errors?: Partial<Record<string, string>>;
-  /** The JSON Pointer of the schema's refusal, shown beside its text. */
-  schemaPath?: string;
-  notice?: { tone: "success" | "danger"; text: string };
-  /** The whole editor as it is rebuilt from after a save or a refusal. Never a secret's value. */
-  values?: ToolEditorValues;
-};
+export type ToolFormState = WebhookFormState;
 
-export type ToolTestState = {
-  result?: ToolTestView;
-  /** The input could not be sent: not a JSON object. */
-  inputError?: string;
-};
+export type ToolTestState = ToolTestPanelState;
 
 /** The state of a refused save; any other error is rethrown. */
 function refused(m: Messages, error: unknown, posted: PostedTool): ToolFormState {
