@@ -5,6 +5,7 @@ import type { Sql } from "postgres";
 import { listUsers } from "@/cores/access";
 import { getAppearance, listAppearances } from "@/cores/appearances";
 import { getBot, listBots } from "@/cores/bots";
+import { getCatalogue, getRow, listRows } from "@/cores/catalogue";
 import { getClient } from "@/cores/clients";
 import { listConversations, transcript } from "@/cores/conversations";
 
@@ -97,10 +98,30 @@ async function seedAppearance(db: Sql, clientId: string, botId: string, name: st
   return (row as { id: string }).id;
 }
 
+/**
+ * A catalogue of a bot already seeded, with one row per marker (the reference and the searchable text are
+ * the marker itself, so a leak shows in the values). Returns the ids of the rows.
+ */
+async function seedCatalogue(db: Sql, clientId: string, botId: string, markers: readonly string[]): Promise<string[]> {
+  const columns = db.json([{ key: "sku", label: "sku", agentVisible: true, searchable: true }]);
+  await db`insert into cat_catalogues (bot_id, client_id, columns, ref_key) values (${botId}, ${clientId}, ${columns}, 'sku')`;
+  const ids: string[] = [];
+  for (const marker of markers) {
+    const [row] = await db<{ id: string }[]>`
+      insert into cat_rows (bot_id, ref, ref_norm, ref_compact, data, content_hash, search_text)
+      values (${botId}, ${marker}, ${marker}, ${marker.replaceAll("-", "")}, ${db.json({ sku: marker })}, 'guardian', ${marker})
+      returning id`;
+    ids.push((row as { id: string }).id);
+  }
+  return ids;
+}
+
 const clientScope = (scope: ClientScope) => ({ kind: "client" as const, userId: randomUUID(), clientId: scope.clientId });
 
 /** The bot each client of the appearances case was seeded with: a read of appearances is of one bot. */
 const botOf = new Map<string, string>();
+/** The same for the catalogue case. */
+const catalogueBotOf = new Map<string, string>();
 
 export const scopedReads: ScopedRead[] = [
   {
@@ -121,6 +142,26 @@ export const scopedReads: ScopedRead[] = [
       const botId = botOf.get(scope.clientId);
       if (botId === undefined) throw new Error("appearances.listAppearances: read before seed");
       const page = await listAppearances(clientScope(scope), { botId, cursor, limit });
+      return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
+    },
+  },
+  {
+    name: "catalogue.listRows",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string): Promise<SeededClient> => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        catalogueBotOf.set(clientId, botId);
+        const markers = [`marker-${randomUUID()}`, `marker-${randomUUID()}`];
+        const ids = await seedCatalogue(db, clientId, botId, markers);
+        return { ids, total: ids.length, markers };
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    async read(_db, scope, { cursor, limit }) {
+      const botId = catalogueBotOf.get(scope.clientId);
+      if (botId === undefined) throw new Error("catalogue.listRows: read before seed");
+      const page = await listRows(clientScope(scope), { botId, cursor, limit });
       return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
     },
   },
@@ -267,6 +308,31 @@ export const scopedLookups: ScopedLookup[] = [
       return { a: await of(clientA), b: await of(clientB) };
     },
     lookup: (_db, scope, id) => getAppearance(clientScope(scope), id),
+  },
+  {
+    name: "catalogue.getCatalogue",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        await seedCatalogue(db, clientId, botId, [`marker-${randomUUID()}`]);
+        return botId;
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    lookup: (_db, scope, id) => getCatalogue(clientScope(scope), id),
+  },
+  {
+    name: "catalogue.getRow",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        return (await seedCatalogue(db, clientId, botId, [`marker-${randomUUID()}`]))[0] as string;
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    lookup: (_db, scope, id) => getRow(clientScope(scope), id),
   },
   {
     name: "bots.getBot",
