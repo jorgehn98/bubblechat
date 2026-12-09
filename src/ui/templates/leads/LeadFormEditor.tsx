@@ -347,10 +347,11 @@ function Headers({
   texts: LeadFormTexts["webhook"];
 }) {
   // A saved secret starts with an empty value: its stored value never reaches the browser.
+  // A pending secret (typed, then refused) is not stored: it starts empty, to be typed again, still a secret.
   const [rows, setRows] = useState<HeaderRow[]>(() =>
     initial.map((h, id) =>
       h.secret
-        ? { id, name: h.name, value: "", secret: true, saved: true, wasSaved: true }
+        ? { id, name: h.name, value: "", secret: true, saved: !h.pending, wasSaved: !h.pending }
         : { id, name: h.name, value: h.value, secret: false, saved: false, wasSaved: false },
     ),
   );

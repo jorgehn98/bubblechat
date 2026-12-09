@@ -1,6 +1,14 @@
-import { LEAD_FORM_LIMITS, type DefineFormInput, type FieldType, type HeaderInput, type SetWebhookInput, type TestWebhookResult } from "@/cores/leads";
+import {
+  LEAD_FORM_LIMITS,
+  type DefineFormInput,
+  type FieldType,
+  type FormConfig,
+  type HeaderInput,
+  type SetWebhookInput,
+  type TestWebhookResult,
+} from "@/cores/leads";
 import type { Locale } from "@/platform/i18n";
-import type { LeadFormTemplateProps, WebhookTestResult } from "@/ui/templates/leads/LeadFormTemplate";
+import type { LeadFormTemplateProps, WebhookHeaderInput, WebhookTestResult } from "@/ui/templates/leads/LeadFormTemplate";
 
 import type { ErrorTarget } from "../../../_errors";
 
@@ -60,15 +68,40 @@ export function readLeadForm(formData: FormData): { form: DefineFormInput; webho
   };
 }
 
+/** What each of the two commands of a save did: true when the core accepted it. */
+export type Accepted = { form: boolean; webhook: boolean };
+
+/** A posted header as the editor takes it back: never a secret's value, and a secret that was not stored is `pending`. */
+function echoHeader(header: HeaderInput): WebhookHeaderInput {
+  if (!header.secret) return { name: header.name, secret: false, value: header.value ?? "" };
+  // A saved secret left as it is posts no value and is still stored; one with a typed value was not stored.
+  return header.value === undefined ? { name: header.name, secret: true } : { name: header.name, secret: true, pending: true };
+}
+
 /**
- * What a refused save hands back to the editor: only the parts that reset to their defaults when the
- * form's action ends. The field and header rows keep what was typed on their own, and the headers
- * never travel back: a secret's value was only ever typed.
+ * What the editor shows after a save, whatever its outcome: the whole form, so the editor can be
+ * rebuilt from it (React resets a form once its action ends, and a rebuilt editor is the only one
+ * that shows what was typed, selects and checkboxes included). Each part comes from where it is true:
+ * a part the core accepted, from what it now holds (`current`, which has its secrets as only saved);
+ * a part it refused, from what was posted, minus every secret's value (the admin types it again).
  */
-export function echoOf({ form, webhook }: ReturnType<typeof readLeadForm>): Pick<LeadFormTemplateProps["initial"], "enabled"> & {
-  webhook: { url: string; enabled: boolean };
-} {
-  return { enabled: form.enabled, webhook: { url: webhook.url, enabled: webhook.enabled } };
+export function editorStateOf(
+  posted: ReturnType<typeof readLeadForm>,
+  current: FormConfig,
+  accepted: Accepted,
+): LeadFormTemplateProps["initial"] {
+  return {
+    enabled: accepted.form ? current.enabled : posted.form.enabled,
+    fields: accepted.form ? current.fields : posted.form.fields,
+    retentionMonths: current.retentionMonths,
+    webhook: accepted.webhook
+      ? {
+          url: current.webhook.url,
+          enabled: current.webhook.enabled,
+          headers: current.webhook.headers.map((h): WebhookHeaderInput => (h.secret ? { name: h.name, secret: true } : { name: h.name, secret: false, value: h.value })),
+        }
+      : { url: posted.webhook.url, enabled: posted.webhook.enabled, headers: posted.webhook.headers.map(echoHeader) },
+  };
 }
 
 /**

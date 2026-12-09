@@ -2,6 +2,8 @@ import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { sql } from "drizzle-orm";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import type * as access from "@/cores/access";
@@ -9,6 +11,10 @@ import type { ScopeResult } from "@/cores/access";
 import { updateSettings } from "@/cores/instance";
 import { getForm, setWebhook } from "@/cores/leads";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
+
+import { noop } from "@/app/dev/ui/_actions";
+import { copy } from "@/app/dev/ui/templates/lead-form/_copy";
+import { LeadFormTemplate } from "@/ui/templates/leads/LeadFormTemplate";
 
 import { admin, seedBot, signedIn } from "../../../contacts/_test-kit";
 import { saveLeadFormAction, testWebhookAction } from "./actions";
@@ -57,6 +63,47 @@ beforeEach(() => {
   received.length = 0;
 });
 
+/** The editor as the page renders it from the state a save sent back. */
+const editorHtml = (initial: NonNullable<Awaited<ReturnType<typeof saveLeadFormAction>>["values"]>) =>
+  renderToStaticMarkup(
+    createElement(LeadFormTemplate, {
+      title: "t",
+      initial,
+      locales: [{ code: "es", label: "ES" }, { code: "en", label: "EN" }],
+      maxFields: 12,
+      action: noop,
+      testAction: noop,
+      canTest: true,
+      texts: copy.es.texts,
+    }),
+  );
+
+/** A whole editor post whose third field has the given key: a name, a type and a flag on each row, and a secret and a plain header. */
+const typed = (key: string): Array<[string, string]> => [
+      ["enabled", "on"],
+      ["fields.0.key", "email"],
+      ["fields.0.type", "email"],
+      ["fields.0.required", "on"],
+      ["fields.0.labels.es", "Correo"],
+      ["fields.0.labels.en", "Email"],
+      ["fields.1.key", "company"],
+      ["fields.1.type", "text"],
+      ["fields.1.labels.es", "Empresa"],
+      ["fields.1.labels.en", "Company"],
+      ["fields.2.key", key],
+      ["fields.2.type", "phone"],
+      ["fields.2.required", "on"],
+      ["fields.2.labels.es", "Teléfono"],
+      ["fields.2.labels.en", "Phone"],
+      ["webhook.url", "https://hooks.example.com/lead"],
+      ["webhook.enabled", "on"],
+      ["webhook.headers.0.name", "Authorization"],
+      ["webhook.headers.0.secret", "on"],
+      ["webhook.headers.0.value", "Bearer typed-secret"],
+      ["webhook.headers.1.name", "X-Source"],
+      ["webhook.headers.1.value", "bubblechat"],
+    ];
+
 const form = (entries: Array<[string, string]>): FormData => {
   const data = new FormData();
   for (const [name, value] of entries) data.append(name, value);
@@ -97,7 +144,8 @@ describe("saveLeadFormAction", () => {
       ]),
     );
 
-    expect(state).toStrictEqual({ notice: { tone: "success", text: "Contact form saved." } });
+    expect(state.notice).toStrictEqual({ tone: "success", text: "Contact form saved." });
+    expect(state.errors).toBeUndefined();
     const saved = await getForm(admin, botId);
     expect(saved.enabled).toBe(true);
     expect(saved.fields.map((f) => f.key)).toStrictEqual(["email", "company"]);
@@ -159,12 +207,105 @@ describe("saveLeadFormAction", () => {
     expect(state.errors?.["fields.2.labels.en"]).toBe("The label is missing: the bot uses it with visitors who write in this language.");
     expect(state.errors?.["webhook.headers.0.name"]).toBe("The delivery sets this header itself or it is not allowed: use another name.");
     expect(state.notice).toStrictEqual({ tone: "danger", text: "Not saved: fix the fields marked in red." });
-    // What goes back: the plain inputs only.
-    expect(state.values).toStrictEqual({ enabled: true, webhook: { url: "http://insecure.example.com/lead", enabled: true } });
+    // What goes back: the whole form as typed, with a secret header still a secret and its value not among it.
+    expect(state.values).toStrictEqual({
+      enabled: true,
+      fields: expect.arrayContaining([expect.objectContaining({ key: "Empresa ", type: "text" })]),
+      retentionMonths: 24,
+      webhook: { url: "http://insecure.example.com/lead", enabled: true, headers: [{ name: "Host", secret: true, pending: true }] },
+    });
     expect(JSON.stringify(state)).not.toContain("typed-secret");
     const unchanged = await getForm(admin, botId);
     expect(unchanged).toMatchObject({ enabled: false, webhook: { url: "", enabled: false, headers: [] } });
     expect(unchanged.fields.map((f) => f.key)).toStrictEqual(["email"]);
+  });
+
+  it("keeps the types, flags and secret marks of a partly refused save, and never turns a secret into a plain header", async () => {
+    const { botId } = await seedBot();
+
+    // The webhook part is saved and the form part refused (a key with a capital): what comes back is the form as typed
+    // (types and required flags included) and the webhook as saved, where the secret is stored and no longer pending.
+    const first = await saveLeadFormAction(botId, {}, form(typed("Telefono")));
+    expect(first.errors).toStrictEqual({ "fields.2.key": expect.any(String) });
+    expect(first.values?.fields.map((f) => [f.key, f.type, f.required])).toStrictEqual([
+      ["email", "email", true],
+      ["company", "text", false],
+      ["Telefono", "phone", true],
+    ]);
+    expect(first.values?.webhook).toStrictEqual({
+      url: "https://hooks.example.com/lead",
+      enabled: true,
+      headers: [
+        { name: "Authorization", secret: true },
+        { name: "X-Source", secret: false, value: "bubblechat" },
+      ],
+    });
+    expect(JSON.stringify(first)).not.toContain("typed-secret");
+
+    // The editor rebuilt from that state renders the secret as saved and posts keep, never a value or a plain header.
+    const html = editorHtml(first.values!);
+    expect(html).toContain('name="webhook.headers.0.keep"');
+    expect(html).toContain('name="webhook.headers.0.secret" value="on"');
+    expect(html).not.toContain("typed-secret");
+    expect(html).toMatch(/<option value="phone" selected/);
+    expect(html).toMatch(/name="fields\.2\.required"[^>]*checked/);
+
+    // Fixing the key and saving again, as the editor would post it (the saved secret kept), leaves it a secret.
+    const second = await saveLeadFormAction(
+      botId,
+      first,
+      form([...typed("telefono").filter(([name]) => !name.startsWith("webhook.headers.0.")), ["webhook.headers.0.name", "Authorization"], ["webhook.headers.0.secret", "on"], ["webhook.headers.0.keep", "1"]]),
+    );
+    expect(second.notice?.tone).toBe("success");
+    expect((await getForm(admin, botId)).webhook.headers).toStrictEqual([
+      { name: "Authorization", secret: true, configured: true },
+      { name: "X-Source", secret: false, value: "bubblechat" },
+    ]);
+    expect(JSON.stringify(await storedHeaders(botId))).not.toContain("typed-secret");
+  });
+
+  it("brings back a secret that was typed in a refused webhook as pending, still a secret, to be typed again", async () => {
+    const { botId } = await seedBot();
+    const state = await saveLeadFormAction(
+      botId,
+      {},
+      form([
+        ...fields(),
+        ["webhook.url", "http://insecure.example.com/lead"],
+        ["webhook.headers.0.name", "Authorization"],
+        ["webhook.headers.0.secret", "on"],
+        ["webhook.headers.0.value", "Bearer typed-secret"],
+      ]),
+    );
+    expect(state.values?.webhook.headers).toStrictEqual([{ name: "Authorization", secret: true, pending: true }]);
+    const html = editorHtml(state.values!);
+    // A password input to type it again, with the secret box on: posted as it is, it is a secret again, never a plain header.
+    expect(html).toMatch(/type="password"[^>]*name="webhook\.headers\.0\.value"|name="webhook\.headers\.0\.value"[^>]*type="password"/);
+    expect(html).toMatch(/name="webhook\.headers\.0\.secret"[^>]*checked/);
+    expect(html).not.toContain("typed-secret");
+    expect(html).not.toContain('name="webhook.headers.0.keep"');
+  });
+
+  it("says that only part was saved even when the refusal has no field to mark", async () => {
+    const { botId } = await seedBot();
+    // The form part is refused as a whole (too many fields: a count, not a row), the webhook is saved.
+    const many = Array.from({ length: 13 }, (_, i): Array<[string, string]> => [
+      [`fields.${i}.key`, i === 0 ? "email" : `k${i}`],
+      [`fields.${i}.type`, i === 0 ? "email" : "text"],
+      ...(i === 0 ? ([[`fields.0.required`, "on"]] as Array<[string, string]>) : []),
+      [`fields.${i}.labels.es`, "x"],
+      [`fields.${i}.labels.en`, "x"],
+    ]).flat();
+    const state = await saveLeadFormAction(botId, {}, form([...many, ["webhook.url", "https://hooks.example.com/lead"]]));
+    expect(state.errors).toStrictEqual({});
+    expect(state.notice?.tone).toBe("danger");
+    expect(state.notice?.text.startsWith("Only part was saved. ")).toBe(true);
+    expect((await getForm(admin, botId)).webhook.url).toBe("https://hooks.example.com/lead");
+  });
+
+  it("answers an unknown bot with a 404, like the test action does, and saves nothing", async () => {
+    await expect(saveLeadFormAction("2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11", {}, form(fields()))).rejects.toThrow("not-found");
+    await expect(saveLeadFormAction("not-a-uuid", {}, form(fields()))).rejects.toThrow("not-found");
   });
 
   it("puts a refused URL under the URL's own field", async () => {

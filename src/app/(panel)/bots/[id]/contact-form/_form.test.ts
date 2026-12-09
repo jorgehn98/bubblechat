@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { LEAD_FORM_LIMITS } from "@/cores/leads";
+import { LEAD_FORM_LIMITS, type FormConfig } from "@/cores/leads";
 
-import { durationText, echoOf, leadFormTarget, readLeadForm, testResultOf } from "./_form";
+import { durationText, editorStateOf, leadFormTarget, readLeadForm, testResultOf } from "./_form";
 
 const form = (entries: Array<[string, string]>): FormData => {
   const data = new FormData();
@@ -94,14 +94,67 @@ describe("readLeadForm", () => {
   });
 });
 
-describe("echoOf", () => {
-  it("hands back the plain inputs and never a header, so a typed secret does not travel back", () => {
-    const posted = readLeadForm(
-      form([["enabled", "on"], ["webhook.url", "https://hooks.example.com/x"], ["webhook.headers.0.name", "Authorization"], ["webhook.headers.0.secret", "on"], ["webhook.headers.0.value", "Bearer typed-secret"]]),
-    );
-    const echo = echoOf(posted);
-    expect(echo).toStrictEqual({ enabled: true, webhook: { url: "https://hooks.example.com/x", enabled: false } });
-    expect(JSON.stringify(echo)).not.toContain("typed-secret");
+describe("editorStateOf", () => {
+  const saved: FormConfig = {
+    botId: "b",
+    enabled: false,
+    fields: [{ key: "email", labels: { es: "Correo", en: "Email" }, type: "email", required: true }],
+    retentionMonths: 24,
+    webhook: { url: "https://saved.example.com/x", enabled: false, headers: [{ name: "Authorization", secret: true, configured: true }, { name: "X-Env", secret: false, value: "prod" }] },
+  };
+  const posted = readLeadForm(
+    form([
+      ["enabled", "on"],
+      ["fields.0.key", "email"],
+      ["fields.0.type", "email"],
+      ["fields.0.required", "on"],
+      ["fields.0.labels.es", "Correo"],
+      ["fields.0.labels.en", "Email"],
+      ["fields.1.key", "Empresa"],
+      ["fields.1.type", "phone"],
+      ["fields.1.required", "on"],
+      ["fields.1.labels.es", "Empresa"],
+      ["fields.1.labels.en", "Company"],
+      ["webhook.url", "https://typed.example.com/x"],
+      ["webhook.enabled", "on"],
+      ["webhook.headers.0.name", "Authorization"],
+      ["webhook.headers.0.secret", "on"],
+      ["webhook.headers.0.keep", "1"],
+      ["webhook.headers.1.name", "X-Token"],
+      ["webhook.headers.1.secret", "on"],
+      ["webhook.headers.1.value", "typed-secret"],
+      ["webhook.headers.2.name", "X-Env"],
+      ["webhook.headers.2.value", "staging"],
+    ]),
+  );
+
+  it("keeps what was posted for a refused part: types, flags and header names and secret flags, but no secret's value", () => {
+    const state = editorStateOf(posted, saved, { form: false, webhook: false });
+    expect(state.enabled).toBe(true);
+    expect(state.fields[1]).toStrictEqual({ key: "Empresa", type: "phone", required: true, labels: { es: "Empresa", en: "Company" } });
+    expect(state.webhook).toStrictEqual({
+      url: "https://typed.example.com/x",
+      enabled: true,
+      headers: [
+        // A stored secret left as it is stays stored.
+        { name: "Authorization", secret: true },
+        // A typed one was not stored: it is asked for again, and stays a secret.
+        { name: "X-Token", secret: true, pending: true },
+        { name: "X-Env", secret: false, value: "staging" },
+      ],
+    });
+    expect(JSON.stringify(state)).not.toContain("typed-secret");
+  });
+
+  it("takes an accepted part from what the core holds, so a secret that was just stored comes back as saved", () => {
+    const state = editorStateOf(posted, saved, { form: false, webhook: true });
+    expect(state.fields[1]?.key).toBe("Empresa");
+    expect(state.webhook).toStrictEqual({
+      url: "https://saved.example.com/x",
+      enabled: false,
+      headers: [{ name: "Authorization", secret: true }, { name: "X-Env", secret: false, value: "prod" }],
+    });
+    expect(editorStateOf(posted, saved, { form: true, webhook: false })).toMatchObject({ enabled: false, fields: saved.fields, webhook: { url: "https://typed.example.com/x" } });
   });
 });
 

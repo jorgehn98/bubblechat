@@ -1,0 +1,82 @@
+// @vitest-environment happy-dom
+// What a browser does to the editor when a save is refused: React resets the form once its action ends, and the
+// selects and checkboxes the admin had set must still show what was typed (LED-D15). happy-dom stands in for the browser.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { copy } from "@/app/dev/ui/templates/lead-form/_copy";
+import type { LeadFormTemplateProps } from "@/ui/templates/leads/LeadFormTemplate";
+
+import type { LeadFormState } from "./actions";
+import { LeadFormScreen } from "./LeadFormScreen";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const email = { key: "email", labels: { es: "Correo", en: "Email" }, type: "email", required: true } as const;
+const company = { key: "Empresa", labels: { es: "Empresa", en: "Company" }, type: "text", required: false } as const;
+const initial: LeadFormTemplateProps["initial"] = {
+  enabled: false,
+  fields: [email, company],
+  retentionMonths: 24,
+  webhook: { url: "", enabled: false, headers: [] },
+};
+
+let root: Root | undefined;
+let host: HTMLElement | undefined;
+afterEach(() => {
+  act(() => root?.unmount());
+  host?.remove();
+});
+
+const q = <T extends Element>(selector: string) => {
+  const found = host?.querySelector<T>(selector);
+  if (!found) throw new Error(`no ${selector}`);
+  return found;
+};
+
+/** Sets a control the way a user does, through the events React listens to. */
+function change(element: HTMLInputElement | HTMLSelectElement, value: string) {
+  const proto = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(element, value);
+  element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+}
+
+describe("LeadFormScreen after a refused save", () => {
+  it("shows the types, the flags and the secret mark that were typed, as the state the action sent back says", async () => {
+    // What the action answers when the form part is refused (the key) and the webhook was typed with a secret.
+    const refused: LeadFormState = {
+      errors: { "fields.1.key": "The key is not valid." },
+      notice: { tone: "danger", text: "Not saved." },
+      values: {
+        enabled: true,
+        fields: [email, { ...company, type: "phone", required: true }],
+        retentionMonths: 24,
+        webhook: { url: "https://hooks.example.com/x", enabled: true, headers: [{ name: "Authorization", secret: true, pending: true }] },
+      },
+    };
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(
+        <LeadFormScreen
+          {...{ title: "t", locales: [{ code: "es", label: "ES" }, { code: "en", label: "EN" }], maxFields: 12, canTest: false, texts: copy.es.texts }}
+          initial={initial}
+          action={async () => refused}
+          testAction={async () => ({})}
+        />,
+      );
+    });
+    // The admin sets the type and the flag, and saves.
+    act(() => change(q<HTMLSelectElement>('select[name="fields.1.type"]'), "phone"));
+    await act(async () => q<HTMLFormElement>("form").requestSubmit(q<HTMLButtonElement>('form button[type="submit"]')));
+
+    expect(q<HTMLSelectElement>('select[name="fields.1.type"]').value).toBe("phone");
+    expect(q<HTMLInputElement>('input[name="fields.1.required"]').checked).toBe(true);
+    expect(q<HTMLInputElement>('input[name="enabled"]').checked).toBe(true);
+    // The secret stays a secret, with its value to be typed again: a password input and the box checked.
+    expect(q<HTMLInputElement>('input[name="webhook.headers.0.value"]').type).toBe("password");
+    expect(q<HTMLInputElement>('input[name="webhook.headers.0.secret"]').checked).toBe(true);
+  });
+});

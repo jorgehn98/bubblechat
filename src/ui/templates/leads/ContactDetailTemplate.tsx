@@ -7,7 +7,7 @@ import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { deliveryPill, errorCodeText } from "./delivery";
-import type { DeliveryTexts, ErrorCodeTexts, LeadDelivery, LeadScope } from "./delivery";
+import type { ClientDelivery, DeliveryTexts, ErrorCodeTexts, LeadDelivery, LeadScope } from "./delivery";
 import styles from "./leads.module.css";
 
 /** Admin-only delivery details; a client user's view never renders them. */
@@ -68,7 +68,7 @@ export type ContactDetailTemplateProps = {
   /** The conversation's transcript. */
   conversationHref?: string;
   scope: LeadScope;
-  delivery: { status: LeadDelivery; deliveredAt?: string } & DeliveryDetails;
+  delivery: { status: LeadDelivery | ClientDelivery; deliveredAt?: string } & DeliveryDetails;
   /** Admin: link to the form and webhook editor (shown when there is no webhook). */
   formHref?: string;
   /**

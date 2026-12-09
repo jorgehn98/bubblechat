@@ -16,7 +16,9 @@ export type {
  * value, plain or encrypted, whatever the caller passed.
  */
 export function safeWebhookHeaders(headers: readonly WebhookHeaderInput[]): WebhookHeader[] {
-  return headers.map((h) => (h.secret ? { name: h.name, secret: true } : { name: h.name, secret: false, value: h.value ?? "" }));
+  return headers.map((h) =>
+    h.secret ? (h.pending ? { name: h.name, secret: true, pending: true } : { name: h.name, secret: true }) : { name: h.name, secret: false, value: h.value ?? "" },
+  );
 }
 
 /**

@@ -4,29 +4,31 @@ import { refresh } from "next/cache";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
-import { defineForm, setWebhook, testWebhook } from "@/cores/leads";
+import { defineForm, getForm, setWebhook, testWebhook } from "@/cores/leads";
 import { NotFoundError } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 import type { WebhookTestResult } from "@/ui/templates/leads/LeadFormTemplate";
 
 import { requireAdmin } from "../../../_auth/access";
 import { describePathErrors } from "../../../_errors";
-import { echoOf, leadFormTarget, readLeadForm, testResultOf } from "./_form";
+import { editorStateOf, leadFormTarget, readLeadForm, testResultOf, type Accepted } from "./_form";
 
 export type LeadFormState = {
   /** By the editor's field names (`fields.2.key`, `webhook.url`, `webhook.headers.0.value`…). */
   errors?: Partial<Record<string, string>>;
   notice?: { tone: "success" | "danger"; text: string };
-  /** After a refusal: the form's parts that reset when its action ends. Never a header, never a secret. */
-  values?: ReturnType<typeof echoOf>;
+  /** The whole form as the editor is rebuilt from it after any save (see `editorStateOf`). Never a secret's value. */
+  values?: ReturnType<typeof editorStateOf>;
 };
 
 export type WebhookTestState = { test?: WebhookTestResult };
 
 /**
  * Saves the form, then the webhook. Admin only: `botId` is bound by the page and is only an id, which
- * the core answers with NotFoundError when it is unknown, malformed or not visible. Both are tried, so
- * the refusals of both come back together; what was accepted stays saved and the notice says so.
+ * the core answers with NotFoundError when it is unknown, malformed or not visible, and which is then a
+ * 404 like the page's. Both are tried, so the refusals of both come back together; what was accepted
+ * stays saved and the notice says so. Whatever happens, the state carries the whole form back (the
+ * accepted parts as saved, the refused ones as typed), and the editor is rebuilt from it.
  */
 export async function saveLeadFormAction(botId: unknown, _previous: LeadFormState, formData: FormData): Promise<LeadFormState> {
   const { scope } = await requireAdmin();
@@ -36,16 +38,23 @@ export async function saveLeadFormAction(botId: unknown, _previous: LeadFormStat
   const posted = readLeadForm(formData);
 
   const refusals: unknown[] = [];
-  for (const save of [() => defineForm(scope, id, posted.form), () => setWebhook(scope, id, posted.webhook)]) {
+  const accepted: Accepted = { form: false, webhook: false };
+  for (const [part, save] of [
+    ["form", () => defineForm(scope, id, posted.form)],
+    ["webhook", () => setWebhook(scope, id, posted.webhook)],
+  ] as const) {
     try {
       await save();
+      accepted[part] = true;
     } catch (error) {
+      if (error instanceof NotFoundError) notFound();
       refusals.push(error);
     }
   }
   // What was saved shows even when the other part was refused.
   refresh();
-  if (refusals.length === 0) return { notice: { tone: "success", text: t.saved } };
+  const values = editorStateOf(posted, await getForm(scope, id), accepted);
+  if (refusals.length === 0) return { notice: { tone: "success", text: t.saved }, values };
 
   const errors: Partial<Record<string, string>> = {};
   let form: string | undefined;
@@ -55,9 +64,17 @@ export async function saveLeadFormAction(botId: unknown, _previous: LeadFormStat
     Object.assign(errors, described.fields);
     form ??= described.form;
   }
+  // Only one of the two was refused: the other is saved, whether or not the refusal has a field to mark.
   const partly = refusals.length < 2;
-  const text = Object.keys(errors).length > 0 ? (partly ? t.savedPartly : t.saveError) : (form ?? m.errors.generic);
-  return { errors, notice: { tone: "danger", text }, values: echoOf(posted) };
+  const text =
+    Object.keys(errors).length > 0
+      ? partly
+        ? t.savedPartly
+        : t.saveError
+      : partly
+        ? `${t.savedPartlyOnly} ${form ?? m.errors.generic}`
+        : (form ?? m.errors.generic);
+  return { errors, notice: { tone: "danger", text }, values };
 }
 
 /**

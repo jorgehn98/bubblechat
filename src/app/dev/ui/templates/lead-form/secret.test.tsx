@@ -29,6 +29,12 @@ describe("LeadFormTemplate saved secrets", () => {
     ]);
   });
 
+  it("passes a pending secret (typed, then refused) on as a secret to type again, still with no value", () => {
+    expect(safeWebhookHeaders([{ name: "Authorization", secret: true, pending: true, value: SECRET }])).toEqual([
+      { name: "Authorization", secret: true, pending: true },
+    ]);
+  });
+
   it("renders a saved secret as saved, with no value, even if a value is passed", () => {
     const html = renderToStaticMarkup(
       <LeadFormTemplate

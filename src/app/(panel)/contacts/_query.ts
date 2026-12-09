@@ -16,7 +16,7 @@ export type ContactsQuery = {
 
 type Params = Partial<Record<string, string | string[]>>;
 
-// A client user cannot act on a failing webhook, so it cannot tell pending from failed: it filters by "delivered or not".
+// A client user cannot act on a failing webhook, so it cannot filter by pending or failed: it filters by "delivered or not".
 const DELIVERY: Record<Scope["kind"], readonly NonNullable<ContactsQuery["delivery"]>[]> = {
   admin: ["none", "pending", "delivered", "failed"],
   client: ["delivered", "undelivered"],

@@ -975,6 +975,7 @@ export const es: Messages = {
       saved: "Formulario de contacto guardado.",
       saveError: "No se ha guardado: revisa los campos marcados en rojo.",
       savedPartly: "Solo se ha guardado una parte: corrige los campos marcados en rojo para guardar el resto.",
+      savedPartlyOnly: "Solo se ha guardado una parte.",
       texts: {
         form: {
           title: "Formulario",

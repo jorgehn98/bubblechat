@@ -17,13 +17,22 @@ export type LeadField = {
  * A webhook header as the caller holds it, e.g. a `led_forms` row
  * (`{ name, value | valueEnc, secret }`). Only `safeWebhookHeaders` reads it.
  */
-export type WebhookHeaderInput = { name: string; secret: boolean; value?: string };
+export type WebhookHeaderInput = {
+  name: string;
+  secret: boolean;
+  value?: string;
+  /**
+   * A secret whose value was typed in a save that was refused, so it is not stored: the editor
+   * asks for its value again (the value itself never comes back) and keeps it a secret.
+   */
+  pending?: boolean;
+};
 
 /**
  * A webhook header as the editor gets it. A secret has no value field on
  * purpose: only this shape crosses to the browser.
  */
-export type WebhookHeader = { name: string; secret: false; value: string } | { name: string; secret: true };
+export type WebhookHeader = { name: string; secret: false; value: string } | { name: string; secret: true; pending?: true };
 
 /** Result of the last "Probar envío": a status and duration, or an outbound error code. Never the response body. */
 export type WebhookTestResult = { ok: true; status: string; duration: string } | { ok: false; code: string; duration?: string };

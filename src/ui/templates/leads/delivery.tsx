@@ -6,6 +6,9 @@ import { fill } from "../fill";
 /** `led_leads` delivery state: no webhook, waiting or retrying, delivered, failed for good. */
 export type LeadDelivery = "none" | "pending" | "delivered" | "failed";
 
+/** What a client user's lead carries: the core folds pending, failed and no webhook into one "undelivered". */
+export type ClientDelivery = "delivered" | "undelivered";
+
 /** Who looks: the admin sees the four states and the error codes; a client user only "delivered or not". */
 export type LeadScope = "admin" | "client";
 
@@ -43,8 +46,8 @@ export function errorCodeText(code: string, texts: ErrorCodeTexts): string {
  * delivered", and a bot without webhook shows nothing: `undefined`, which a
  * table cell renders as the grey dash.
  */
-export function deliveryPill(status: LeadDelivery, scope: LeadScope, texts: DeliveryTexts): ReactNode {
-  if (scope === "client") {
+export function deliveryPill(status: LeadDelivery | ClientDelivery, scope: LeadScope, texts: DeliveryTexts): ReactNode {
+  if (scope === "client" || status === "undelivered") {
     if (status === "none") return undefined;
     return status === "delivered" ? (
       <StatusPill tone="ok">{texts.client.delivered}</StatusPill>

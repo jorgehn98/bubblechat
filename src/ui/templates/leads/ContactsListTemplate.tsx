@@ -14,7 +14,7 @@ import { EmptyState } from "../../feedback/EmptyState";
 import { ContentHeader } from "../content/ContentHeader";
 import { Hidden } from "../Hidden";
 import { deliveryPill } from "./delivery";
-import type { DeliveryTexts, LeadDelivery, LeadScope } from "./delivery";
+import type { ClientDelivery, DeliveryTexts, LeadDelivery, LeadScope } from "./delivery";
 import styles from "./leads.module.css";
 
 type Option = { value: string; label: string };
@@ -33,7 +33,8 @@ export type ContactRow = {
   email: string;
   /** The main form fields by column key, preformatted; missing ones render the grey dash. */
   fields: Record<string, string | undefined>;
-  delivery: LeadDelivery;
+  /** A client user's row carries `delivered` or `undelivered` and nothing finer. */
+  delivery: LeadDelivery | ClientDelivery;
   /** Last error code (e.g. "http_502"). Rendered for the admin only. */
   deliveryError?: string;
 };

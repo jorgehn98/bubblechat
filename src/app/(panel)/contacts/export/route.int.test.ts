@@ -35,7 +35,7 @@ beforeEach(() => {
   locale = "es";
 });
 
-const get = (query = "") => GET(new NextRequest(`http://localhost/contacts/export${query}`));
+const get = (query = "", headers: Record<string, string> = {}) => GET(new NextRequest(`http://localhost/contacts/export${query}`, { headers }));
 const body = async (response: Response) => (await response.text()).replace(/^\uFEFF/, "");
 
 describe("GET /contacts/export", () => {
@@ -69,6 +69,32 @@ describe("GET /contacts/export", () => {
     expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="contacts-\d{4}-\d{2}-\d{2}-truncated\.csv"$/);
     expect((await body(response)).split(/\r\n/)).toHaveLength(50_000 + 2);
   }, 30_000);
+
+  it("refuses a request the browser says comes from another site, and exports for the panel's own page, a typed address and a client without the header", async () => {
+    const seeded = await seedClient("ana@example.test");
+    const before = (await getDb().execute(sql`select count(*)::int as n from plt_audit_log where action = 'leads.export'`))[0] as { n: number };
+    for (const site of ["cross-site", "same-site"]) {
+      const response = await get(`?bot=${seeded.botId}`, { "sec-fetch-site": site });
+      expect(response.status).toBe(403);
+      expect(await response.text()).toBe("");
+    }
+    // Refused before anything is read or audited.
+    const after = (await getDb().execute(sql`select count(*)::int as n from plt_audit_log where action = 'leads.export'`))[0] as { n: number };
+    expect(after.n).toBe(before.n);
+    for (const site of ["same-origin", "none"]) expect((await get(`?bot=${seeded.botId}`, { "sec-fetch-site": site })).status).toBe(200);
+    expect((await get(`?bot=${seeded.botId}`)).status).toBe(200);
+  });
+
+  it("gives a client user delivered or not delivered, and nothing finer, in the file", async () => {
+    const mine = await seedClient("ana@example.test");
+    await getDb().execute(sql`update led_leads set delivery = 'failed', last_error_code = 'http_502' where id = ${mine.leadId}`);
+    current = signedIn(mine.client);
+    const csv = await body(await get());
+    expect(csv).toContain(";Sin enviar\r\n");
+    expect(csv).not.toMatch(/Fallido|Pendiente|Sin webhook|http_502/);
+    current = signedIn(admin);
+    expect(await body(await get(`?bot=${mine.botId}`))).toContain(";Fallido\r\n");
+  });
 
   it("follows the panel's locale: English labels and a comma", async () => {
     const seeded = await seedClient("ana@example.test");

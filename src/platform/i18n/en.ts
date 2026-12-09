@@ -974,6 +974,7 @@ export const en = {
       saved: "Contact form saved.",
       saveError: "Not saved: fix the fields marked in red.",
       savedPartly: "Only part was saved: fix the fields marked in red to save the rest.",
+      savedPartlyOnly: "Only part was saved.",
       texts: {
         form: {
           title: "Form",
