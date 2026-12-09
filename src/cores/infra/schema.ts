@@ -21,6 +21,8 @@ export const infConnection = pgTable(
     syncedThrough: date("synced_through", { mode: "string" }),
     lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
     lastErrorCode: text("last_error_code"),
+    /** The unknown measurements already reported with an event, at most 50: each is told once, for as long as the connection lasts (INF-D3). */
+    reportedMeasurements: text("reported_measurements").array().notNull().default(sql`'{}'::text[]`),
     // The admin's user id, with no foreign key (as tol_mcp_servers.created_by).
     createdBy: uuid("created_by"),
     updatedBy: uuid("updated_by"),

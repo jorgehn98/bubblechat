@@ -6,7 +6,7 @@ import type { JobOptions } from "@/platform/jobs";
 
 import { CONNECTION_ID, connectionSubject, openConnection } from "./internal/common";
 import { addDays, dayOf, firstOfPreviousMonth } from "./internal/days";
-import { isMeasurement } from "./internal/measurements";
+import { MAX_QUANTITY, OTHER_MEASUREMENT } from "./internal/measurements";
 import { railwayApi, RailwayError, type Sleep, type UsageRow } from "./internal/railway";
 import { infConnection, infUsageDaily } from "./schema";
 
@@ -20,7 +20,9 @@ export const syncJob = {
 /** The most days a pass asks for: the previous month and this one are at most 62, and Railway keeps 90. */
 const MAX_DAYS = 62;
 
-const MEASUREMENT_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
+/** The most `infra.unknown_measurement` events one pass records, and the most measurements the connection remembers having told. */
+const MAX_UNKNOWN_EVENTS = 10;
+const MAX_REPORTED = 50;
 
 export interface SyncOptions {
   /** Waits out a `Retry-After`; the tests pass one that does not sleep. */
@@ -35,21 +37,44 @@ export interface SyncResult {
   failed?: string;
 }
 
-/** The rows of a day, summed by project, service and measurement, and the names of the measurements nobody priced. */
-function rowsOfDay(day: string, usage: readonly UsageRow[], unknown: Set<string>) {
+/** The rows of a day, summed by project, service and measurement. A sum out of range is a corrupt answer, not a day to store. */
+function rowsOfDay(day: string, usage: readonly UsageRow[]) {
   const sums = new Map<string, { projectId: string; serviceId: string; measurement: string; quantity: number }>();
   for (const row of usage) {
-    if (!isMeasurement(row.measurement)) {
-      unknown.add(row.measurement);
-      continue;
-    }
     const key = JSON.stringify([row.projectId, row.serviceId, row.measurement]);
     const sum = sums.get(key);
     if (sum) sum.quantity += row.value;
     else sums.set(key, { projectId: row.projectId, serviceId: row.serviceId, measurement: row.measurement, quantity: row.value });
   }
+  for (const sum of sums.values()) if (!(sum.quantity <= MAX_QUANTITY)) throw new RailwayError("invalid_response");
   // `String` of a float is exact for the column (`1e-7` is a valid numeric); Postgres rounds to its 8 decimals.
   return [...sums.values()].map((sum) => ({ day, ...sum, quantity: String(sum.quantity) }));
+}
+
+/**
+ * Tells of an unknown measurement with `infra.unknown_measurement`, once for as long as the connection lasts: the claim is
+ * one update that adds it to the connection's list (up to 50) only if it is not there, so two passes at once tell it once.
+ * Every measurement of odd shape shares one key and one event (INF-D3). True if the event was recorded.
+ */
+async function reportUnknown(workspaceId: string, key: string): Promise<boolean> {
+  const claimed = await getDb()
+    .update(infConnection)
+    .set({ reportedMeasurements: sql`array_append(${infConnection.reportedMeasurements}, ${key})` })
+    .where(
+      sql`${infConnection.id} = ${CONNECTION_ID} and ${infConnection.workspaceId} = ${workspaceId}
+        and not (${key} = any(${infConnection.reportedMeasurements})) and cardinality(${infConnection.reportedMeasurements}) < ${MAX_REPORTED}`,
+    )
+    .returning({ id: infConnection.id });
+  if (claimed.length === 0) return false;
+  // Only a name of the shape of one is recorded: it is the third party's text.
+  await recordEvent({
+    level: "warn",
+    code: "infra.unknown_measurement",
+    subjectType: connectionSubject.type,
+    subjectId: connectionSubject.id,
+    data: key === OTHER_MEASUREMENT ? {} : { measurement: key },
+  });
+  return true;
 }
 
 /** Rewrites one day. False if the connection is gone or points to another workspace than the one read: then nothing is written. */
@@ -86,16 +111,23 @@ async function markFailed(workspaceId: string, code: string): Promise<void> {
 
 /**
  * The job `infra.sync`, and what the CLI of stage 5 calls (it starts no queue): asks Railway for the usage of each UTC
- * day from the last day synced (included) to today, or from the first day of the previous month if none, at most
- * 62 requests, and rewrites each day in its own transaction. Without a connection it does nothing.
+ * day from the day before the last one synced to today, or from the first day of the previous month if none, at most
+ * 62 requests, and rewrites each day in its own transaction. The day before is asked again because Railway may complete a
+ * day after it ended (INF-D6). Without a connection it does nothing.
  *
  * A failure keeps what was stored, leaves the connection `failed` with its code and records `infra.sync_failed` once until
- * a pass succeeds; the next pass starts again from the last good day. A measurement Railway returns that was not asked
- * for is ignored with `infra.unknown_measurement`, once per measurement and pass. Never throws for what Railway or the
- * database does: the result says it.
+ * a pass succeeds; the next pass starts again from the last good day. A measurement that was not asked for is ignored
+ * and told once with `infra.unknown_measurement` (INF-D3). Never throws for what Railway or the database does: the result
+ * says it (`failed`), and if even the connection cannot be read that is `internal`.
  */
 export async function syncRailway(options: SyncOptions = {}): Promise<SyncResult> {
-  const connection = await openConnection();
+  let connection;
+  try {
+    connection = await openConnection();
+  } catch (error) {
+    console.error(`The Railway sync could not read its connection: ${safeErrorCode(error)}`);
+    return { days: 0, failed: "internal" };
+  }
   if (connection === undefined) return { days: 0 };
   const { workspaceId } = connection;
   if (connection.token === null) {
@@ -105,37 +137,30 @@ export async function syncRailway(options: SyncOptions = {}): Promise<SyncResult
 
   const today = dayOf((options.now ?? (() => new Date()))());
   const earliest = addDays(today, -(MAX_DAYS - 1));
-  const first = connection.syncedThrough ?? firstOfPreviousMonth(today);
+  const first = connection.syncedThrough === null ? firstOfPreviousMonth(today) : addDays(connection.syncedThrough, -1);
   const api = railwayApi(connection.token, workspaceId, options.sleep ? { sleep: options.sleep } : {});
-  const unknown = new Set<string>();
-  const reported = new Set<string>();
+  const seen = new Set<string>();
+  let events = 0;
   let days = 0;
   try {
     for (let day = first < earliest ? earliest : first; day <= today; day = addDays(day, 1)) {
-      const rows = rowsOfDay(day, await api.usage(day), unknown);
-      for (const measurement of unknown) {
-        if (reported.has(measurement)) continue;
-        reported.add(measurement);
-        // Only a name of this shape is recorded: it is the third party's text.
-        await recordEvent({
-          level: "warn",
-          code: "infra.unknown_measurement",
-          subjectType: connectionSubject.type,
-          subjectId: connectionSubject.id,
-          data: MEASUREMENT_NAME.test(measurement) ? { measurement } : {},
-        });
+      const usage = await api.usage(day);
+      const rows = rowsOfDay(day, usage.rows);
+      for (const key of usage.unknown) {
+        if (seen.has(key) || events >= MAX_UNKNOWN_EVENTS) continue;
+        seen.add(key);
+        if (await reportUnknown(workspaceId, key)) events++;
       }
-      unknown.clear();
       // The connection changed or went while the day was read: the pass has no connection to report on.
       if (!(await storeDay(workspaceId, day, rows))) return { days };
       days++;
     }
+    await getDb().update(infConnection).set({ status: "ready", lastErrorCode: null, updatedAt: new Date() }).where(eq(infConnection.workspaceId, workspaceId));
   } catch (error) {
     const code = error instanceof RailwayError ? error.code : "internal";
     if (!(error instanceof RailwayError)) console.error(`The Railway sync failed: ${safeErrorCode(error)}`);
     await markFailed(workspaceId, code);
     return { days, failed: code };
   }
-  await getDb().update(infConnection).set({ status: "ready", lastErrorCode: null, updatedAt: new Date() }).where(eq(infConnection.workspaceId, workspaceId));
   return { days };
 }

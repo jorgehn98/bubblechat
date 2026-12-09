@@ -1,5 +1,5 @@
 {
-  "id": "87e222a8-f7d6-4189-82f1-787725399fef",
+  "id": "0240a23c-b32f-4e3f-97bb-a7518f1befd8",
   "prevId": "0ee40f8c-4738-466e-b3e4-1066c6a1424b",
   "version": "7",
   "dialect": "postgresql",
@@ -2053,6 +2053,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "reported_measurements": {
+          "name": "reported_measurements",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "created_by": {
           "name": "created_by",

@@ -10,7 +10,7 @@ import { sendJob } from "@/platform/jobs";
 import { CONNECTION_ID, connectionSubject, openConnection, TOKEN_AAD } from "./internal/common";
 import { addDays, dayOf } from "./internal/days";
 import { railwayApi, RailwayError, type RailwayProject } from "./internal/railway";
-import { infConnection, infProjects } from "./schema";
+import { infClientLinks, infConnection, infProjects } from "./schema";
 import { syncJob } from "./sync";
 
 export interface ConnectRailwayInput {
@@ -37,7 +37,7 @@ async function replaceProjects(tx: Executor, projects: readonly RailwayProject[]
  * code of the failure (`graphql_unauthorized`, `http_401`, `timeout`...) and nothing is stored. If it works, the token
  * is stored encrypted, the cache of projects is filled and `infra.sync` is queued, which backfills the usage from the
  * first day of the previous month. Connecting again with the same workspace keeps the point the sync had reached; with
- * another, the sync starts over (INF-D2). The token is never read back. Admin only.
+ * another, the sync starts over, unless a client is still linked to a project (`workspaceId: workspace_has_links`, INF-D2). The token is never read back. Admin only.
  */
 export async function connectRailway(scope: Scope, input: ConnectRailwayInput): Promise<void> {
   assertAdmin(scope);
@@ -54,6 +54,11 @@ export async function connectRailway(scope: Scope, input: ConnectRailwayInput): 
   const tokenEnc = encrypt(wanted.token, TOKEN_AAD);
   await getDb().transaction(async (tx) => {
     const [previous] = await tx.select({ workspaceId: infConnection.workspaceId }).from(infConnection).where(eq(infConnection.id, CONNECTION_ID)).for("update");
+    // Another workspace is another history, and the links are to the projects of the old one: they would price nothing.
+    // The admin unlinks first; the usage already stored stays, linked to no one (INF-D2).
+    if (previous && previous.workspaceId !== wanted.workspaceId && (await tx.select({ clientId: infClientLinks.clientId }).from(infClientLinks).limit(1)).length > 0) {
+      throw new InvalidInputError({ workspaceId: "workspace_has_links" });
+    }
     await tx
       .insert(infConnection)
       .values({ id: CONNECTION_ID, tokenEnc, workspaceId: wanted.workspaceId, createdBy: scope.userId, updatedBy: scope.userId })

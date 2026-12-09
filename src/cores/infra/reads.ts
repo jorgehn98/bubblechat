@@ -120,7 +120,7 @@ export interface DailyCostInput {
 }
 
 export type ClientInfraCost =
-  /** No source: the infrastructure of the client is not known, and it is not 0. */
+  /** No source, or the source is Railway with nothing linked yet: the infrastructure of the client is not known, and it is not 0. */
   | { clientId: string; source: "none" }
   /** An amount a month, to count whole in the month, in its own currency. */
   | { clientId: string; source: "manual"; amount: string; currency: "EUR" | "USD" }
@@ -147,8 +147,9 @@ export async function dailyCost(input: DailyCostInput): Promise<ClientInfraCost[
   if (clientIds.length === 0) return [];
   const db = getDb();
   const ids = sql.join(clientIds.map((clientId) => sql`${clientId}::uuid`), sql`, `);
-  const [sourceRows, costRows] = await Promise.all([
+  const [sourceRows, linkedRows, costRows] = await Promise.all([
     db.select().from(infClientSources).where(inArray(infClientSources.clientId, clientIds)),
+    db.selectDistinct({ clientId: infClientLinks.clientId }).from(infClientLinks).where(inArray(infClientLinks.clientId, clientIds)),
     db.execute<{ client_id: string; day: string; usd: string | null }>(sql`
       select l.client_id, u.day::text as day,
         case when bool_or(p.usd_per_unit is null) then null else sum(u.quantity * p.usd_per_unit)::text end as usd
@@ -165,10 +166,12 @@ export async function dailyCost(input: DailyCostInput): Promise<ClientInfraCost[
       order by l.client_id, u.day`),
   ]);
   const byClient = Map.groupBy(costRows, (row) => row.client_id);
+  const linked = new Set(linkedRows.map((row) => row.clientId));
   const kindOf = new Map(sourceRows.map((row) => [row.clientId, row]));
   return clientIds.map((clientId): ClientInfraCost => {
     const source = kindOf.get(clientId);
-    if (!source) return { clientId, source: "none" };
+    // A client half set up has no cost yet, which is not a cost of 0.
+    if (!source || (source.kind === "railway" && !linked.has(clientId))) return { clientId, source: "none" };
     if (source.kind === "manual" && source.manualAmount !== null && source.manualCurrency !== null) {
       return { clientId, source: "manual", amount: source.manualAmount, currency: source.manualCurrency };
     }

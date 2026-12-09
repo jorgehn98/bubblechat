@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getEnv } from "@/platform/config/env";
 
 import { addDays } from "./days";
-import { MEASUREMENTS } from "./measurements";
+import { isMeasurement, MAX_QUANTITY, MEASUREMENTS, unknownKey } from "./measurements";
 
 /**
  * The client of Railway's GraphQL API: one POST per query, with the token as a bearer. Every failure is a
@@ -49,7 +49,8 @@ const USAGE_QUERY = `query Usage($workspaceId: String, $startDate: DateTime, $en
 // Ids end up in columns and in the admin's screen: only a conservative alphabet is accepted.
 const safeId = z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/);
 // A name is the third party's text: bounded, and shown as text only.
-const name = z.string().transform((value) => value.slice(0, 200));
+// No control characters (Postgres refuses a NUL in text) and no lone surrogate, and cut by characters, not by UTF-16 units.
+const name = z.string().transform((value) => Array.from(value.toWellFormed().replace(/\p{Cc}/gu, "")).slice(0, 200).join(""));
 
 const projectsSchema = z.object({
   projects: z.object({
@@ -67,15 +68,14 @@ const projectsSchema = z.object({
   }),
 });
 
-// `measurement` is any short text, not Railway's enum: a measurement added tomorrow must not break the sync (INF-D3).
-const usageSchema = z.object({
-  usage: z.array(
-    z.object({
-      measurement: z.string().max(128),
-      value: z.number().nonnegative(),
-      tags: z.object({ projectId: safeId.nullish(), serviceId: safeId.nullish() }),
-    }),
-  ),
+// A row is read in two steps (INF-D3): the measurement first, and only a row of a measurement we ask for is held to the rest.
+// Any other is ignored whatever its value or tags look like, so a measurement Railway adds tomorrow cannot break the sync.
+const usageSchema = z.object({ usage: z.array(z.looseObject({ measurement: z.unknown() })) });
+
+const knownRowSchema = z.object({
+  measurement: z.string(),
+  value: z.number().min(0).max(MAX_QUANTITY),
+  tags: z.object({ projectId: safeId.nullish(), serviceId: safeId.nullish() }),
 });
 
 const envelopeSchema = z.looseObject({
@@ -90,6 +90,13 @@ export interface RailwayProject {
   name: string;
   deleted: boolean;
   services: Array<{ id: string; name: string; deleted: boolean }>;
+}
+
+export interface DayUsage {
+  /** The rows of the measurements we ask for. */
+  rows: UsageRow[];
+  /** The keys of the other measurements the answer held (`unknownKey`), each once. */
+  unknown: string[];
 }
 
 export interface UsageRow {
@@ -115,7 +122,7 @@ export interface RailwayApi {
   /** Every project of the workspace, deleted ones included, page after page. */
   projects(): Promise<RailwayProject[]>;
   /** The usage of one UTC day of the whole workspace, by project, service and measurement. */
-  usage(day: string): Promise<UsageRow[]>;
+  usage(day: string): Promise<DayUsage>;
 }
 
 export function railwayApi(token: string, workspaceId: string, options: { sleep?: Sleep } = {}): RailwayApi {
@@ -195,10 +202,20 @@ export function railwayApi(token: string, workspaceId: string, options: { sleep?
         { workspaceId, startDate: `${day}T00:00:00.000Z`, endDate: `${addDays(day, 1)}T00:00:00.000Z`, measurements: [...MEASUREMENTS] },
         usageSchema,
       );
-      // A row of no project is not any client's (INF-D3).
-      return usage.flatMap((row) =>
-        row.tags.projectId ? [{ measurement: row.measurement, value: row.value, projectId: row.tags.projectId, serviceId: row.tags.serviceId ?? "" }] : [],
-      );
+      const rows: UsageRow[] = [];
+      const unknown = new Set<string>();
+      for (const raw of usage) {
+        if (typeof raw.measurement !== "string" || !isMeasurement(raw.measurement)) {
+          unknown.add(unknownKey(raw.measurement));
+          continue;
+        }
+        const row = knownRowSchema.safeParse(raw);
+        if (!row.success) throw new RailwayError("invalid_response");
+        // A row of no project is not any client's (INF-D3).
+        const { projectId, serviceId } = row.data.tags;
+        if (projectId) rows.push({ measurement: row.data.measurement, value: row.data.value, projectId, serviceId: serviceId ?? "" });
+      }
+      return { rows, unknown: [...unknown] };
     },
   };
 }

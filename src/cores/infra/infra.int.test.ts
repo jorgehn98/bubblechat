@@ -110,6 +110,9 @@ const fieldsOf = async (promise: Promise<unknown>) => {
   return (error as InvalidInputError).fields;
 };
 
+/** JSON with the name and message of an Error shown (it serializes as {}), so that a token copied into one is found. */
+const text = (value: unknown) => JSON.stringify(value, (_key, item: unknown) => (item instanceof Error ? { ...item, name: item.name, message: item.message } : item));
+
 /** A decimal text without the zeros the numeric type pads it with. */
 const plain = (value: string | null) => value?.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") ?? null;
 
@@ -144,6 +147,21 @@ describe("infra: connecting Railway", () => {
     expect(await projects(admin)).toHaveLength(250);
   });
 
+  it("keeps the names of Railway storable: no NUL or control characters, no lone surrogate, cut by characters", async () => {
+    const long = `${"x".repeat(199)}😀tail`;
+    fake.projects.push(
+      { id: "p1", name: "A\u0000B\u0007C\n" },
+      { id: "p2", name: "lone \ud800 half" },
+      { id: "p3", name: long, services: [{ id: "s", name: "d\u0000e" }] },
+    );
+
+    await connect();
+
+    const names = Object.fromEntries((await projects(admin)).map((project) => [project.projectId, project.name]));
+    expect(names).toEqual({ p1: "ABC", p2: "lone \ufffd half", p3: `${"x".repeat(199)}😀` });
+    expect((await projects(admin)).find((project) => project.projectId === "p3")?.services).toEqual([{ id: "s", name: "de", deleted: false }]);
+  });
+
   it("refuses a denied token, with the code of the failure, and stores nothing", async () => {
     const bad = await fieldsOf(connectRailway(admin, { token: "not-the-right-token", workspaceId: WORKSPACE }));
     expect(bad).toEqual({ token: "graphql_unauthorized" });
@@ -165,7 +183,7 @@ describe("infra: connecting Railway", () => {
     expect(await fieldsOf(connectRailway(admin, { token: "", workspaceId: "ws/../x" }))).toEqual({ token: "required", workspaceId: "invalid" });
   });
 
-  it("keeps the point of the sync when it reconnects to the same workspace and starts over for another", async () => {
+  it("keeps the point of the sync when it reconnects to the same workspace", async () => {
     await connect();
     await resumeAt("2026-12-08");
 
@@ -175,11 +193,28 @@ describe("infra: connecting Railway", () => {
       ["infra.connect_railway", ["token", "workspaceId"]],
       ["infra.connect_railway", ["token"]],
     ]);
+  });
 
+  it("refuses another workspace while a client is linked to the old one's projects, and starts over once none is", async () => {
+    await connect();
+    const client = await newClient();
+    await setClientSource(admin, { clientId: client, kind: "railway" });
+    await linkClient(admin, { clientId: client, links: [{ projectId: "proj-a" }] });
+    use(TODAY, ["proj-a", "svc-a-web", "CPU_USAGE", 6]);
+    await resumeAt("2026-12-09");
+    await pass();
     fake.projects.splice(0, fake.projects.length, shop("proj-z", "Other workspace", []));
+
+    expect(await fieldsOf(connectRailway(admin, { token: fake.token, workspaceId: "ws-other" }))).toEqual({ workspaceId: "workspace_has_links" });
+    expect(await connection(admin)).toMatchObject({ workspaceId: WORKSPACE, through: TODAY });
+    expect((await projects(admin)).map((project) => project.projectId)).toContain("proj-a");
+
+    await linkClient(admin, { clientId: client, links: [] });
     await connect("ws-other");
-    expect(await lastSync(admin)).toMatchObject({ through: null, status: "ready" });
+    expect(await connection(admin)).toMatchObject({ workspaceId: "ws-other", through: null, status: "ready" });
     expect((await projects(admin)).map((project) => project.projectId)).toEqual(["proj-z"]);
+    // What the old workspace left stays, linked to no one.
+    expect(await usageRows(TODAY)).toEqual([["proj-a", "svc-a-web", "CPU_USAGE", "6.00000000"]]);
   });
 
   it("disconnects by deleting the token, and keeps the usage and the prices", async () => {
@@ -275,9 +310,10 @@ describe("infra: the usage sync", { timeout: 30_000 }, () => {
     // The day was partial when it was stored; four days later the sync starts from it.
     use(TODAY, ["proj-a", "svc-a-web", "CPU_USAGE", 99]);
     use("2026-12-12", ["proj-a", "svc-a-db", "DISK_USAGE_GB", 7]);
-    expect(await pass({ now: () => new Date("2026-12-13T01:00:00Z") })).toEqual({ days: 4 });
+    expect(await pass({ now: () => new Date("2026-12-13T01:00:00Z") })).toEqual({ days: 5 });
 
-    expect(fake.usageDays()).toEqual(["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
+    // From the day before the last one synced: Railway may complete a day after it ended.
+    expect(fake.usageDays()).toEqual(["2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
     expect(await usageRows(TODAY)).toEqual([["proj-a", "svc-a-web", "CPU_USAGE", "99.00000000"]]);
     expect(await usageRows("2026-12-12")).toEqual([["proj-a", "svc-a-db", "DISK_USAGE_GB", "7.00000000"]]);
     expect(await lastSync(admin)).toMatchObject({ through: "2026-12-13" });
@@ -309,8 +345,8 @@ describe("infra: the usage sync", { timeout: 30_000 }, () => {
     expect(await eventsOf()).toHaveLength(1);
 
     fake.reset();
-    expect(await pass()).toEqual({ days: 38 });
-    expect(fake.usageDays()[0]).toBe("2026-11-03");
+    expect(await pass()).toEqual({ days: 39 });
+    expect(fake.usageDays()[0]).toBe("2026-11-02");
     expect(await lastSync(admin)).toMatchObject({ through: TODAY, status: "ready", errorCode: null });
 
     // A later failure is a new one.
@@ -326,9 +362,9 @@ describe("infra: the usage sync", { timeout: 30_000 }, () => {
     use(TODAY, ["proj-a", "svc-a-web", "CPU_USAGE", 4]);
 
     fake.answer({ status: 429, headers: { "retry-after": "7" }, body: {} }, 1);
-    expect(await pass()).toEqual({ days: 1 });
+    expect(await pass()).toEqual({ days: 2 });
     expect(waits).toEqual([7000]);
-    expect(fake.usageDays()).toEqual([TODAY, TODAY]);
+    expect(fake.usageDays()).toEqual(["2026-12-09", "2026-12-09", TODAY]);
     expect(await usageRows(TODAY)).toHaveLength(1);
 
     for (const headers of [{ "retry-after": "31" } as Record<string, string>, { "retry-after": "Wed, 21 Oct 2026 07:28:00 GMT" }, {}]) {
@@ -348,13 +384,18 @@ describe("infra: the usage sync", { timeout: 30_000 }, () => {
     expect(await usageRows(TODAY)).toHaveLength(1);
   });
 
-  it("ignores an unknown measurement, with an event once per measurement and pass, and a row of no project", async () => {
+  it("ignores an unknown measurement whatever its row looks like, and tells of each once for as long as the connection lasts", async () => {
     await connect();
-    await resumeAt("2026-12-08");
+    await resumeAt("2026-12-09");
     for (const day of ["2026-12-08", "2026-12-09", TODAY]) {
       use(day, ["proj-a", "svc-a-web", "CPU_USAGE_2", 5], ["proj-a", "svc-a-web", "CPU_USAGE", 1], ["proj-a", "svc-a-web", "not a name!", 1], ["proj-b", null, "NETWORK_TX_GB", 1]);
     }
-    fake.usage.get(TODAY)?.push({ projectId: null, serviceId: "svc-x", measurement: "CPU_USAGE", value: 50 });
+    // The row of a new measurement may be anything: a negative value, a tag outside the alphabet, no project.
+    fake.usage.get(TODAY)?.push(
+      { projectId: null, serviceId: "svc-x", measurement: "CPU_USAGE", value: 50 },
+      { projectId: "bad id!", serviceId: "bad/id", measurement: "NETWORK_RX_GB", value: -3 },
+      { projectId: "proj-a", serviceId: null, measurement: "x".repeat(300), value: 1e30 },
+    );
 
     expect(await pass()).toEqual({ days: 3 });
 
@@ -362,12 +403,60 @@ describe("infra: the usage sync", { timeout: 30_000 }, () => {
       ["proj-a", "svc-a-web", "CPU_USAGE", "1.00000000"],
       ["proj-b", "", "NETWORK_TX_GB", "1.00000000"],
     ]);
-    const events = await eventsOf();
-    expect(events.map((event) => [event.code, event.data])).toEqual([
-      ["infra.unknown_measurement", { measurement: "CPU_USAGE_2" }],
-      ["infra.unknown_measurement", {}],
-    ]);
+    // Every measurement of odd shape shares one event with no name.
+    const told = (await eventsOf()).map((event) => [event.code, event.data]);
+    expect(told).toHaveLength(3);
+    expect(told).toEqual(expect.arrayContaining([["infra.unknown_measurement", { measurement: "CPU_USAGE_2" }], ["infra.unknown_measurement", { measurement: "NETWORK_RX_GB" }], ["infra.unknown_measurement", {}]]));
     expect(await lastSync(admin)).toMatchObject({ status: "ready" });
+
+    // The next pass tells nothing again.
+    expect(await pass()).toEqual({ days: 2 });
+    expect(await eventsOf()).toHaveLength(3);
+  });
+
+  it("tells of at most 10 unknown measurements a pass, and of the rest on the next", async () => {
+    await connect();
+    await resumeAt("2026-12-09");
+    const names = Array.from({ length: 15 }, (_, index) => `NEW_MEASURE_${String(index).padStart(2, "0")}`);
+    use(TODAY, ...names.map((name): [string, string, string, number] => ["proj-a", "svc-a-web", name, 1]));
+
+    await pass();
+    expect(await eventsOf()).toHaveLength(10);
+    await pass();
+    expect((await eventsOf()).map((event) => event.data.measurement).toSorted()).toEqual(names);
+    await pass();
+    expect(await eventsOf()).toHaveLength(15);
+  });
+
+  it("stops at a quantity out of range, in a row or in the sum of its rows, and stores nothing of that day", async () => {
+    await connect();
+    await resumeAt("2026-12-09");
+    for (const rows of [
+      [["proj-a", "svc-a-web", "CPU_USAGE", 1e12]],
+      [["proj-a", "svc-a-web", "CPU_USAGE", 6e10], ["proj-a", "svc-a-web", "CPU_USAGE", 6e10]],
+      [["proj-a", "svc-a-web", "CPU_USAGE", -1]],
+    ] as Array<Array<[string, string, string, number]>>) {
+      use(TODAY, ...rows);
+      expect(await pass()).toEqual({ days: 2, failed: "invalid_response" });
+      expect(await usageRows(TODAY)).toEqual([]);
+      expect(await lastSync(admin)).toMatchObject({ through: "2026-12-09", status: "failed", errorCode: "invalid_response" });
+    }
+    expect(await eventsOf()).toHaveLength(1);
+
+    use(TODAY, ["proj-a", "svc-a-web", "CPU_USAGE", 1e11]);
+    expect(await pass()).toEqual({ days: 3 });
+    expect(await usageRows(TODAY)).toEqual([["proj-a", "svc-a-web", "CPU_USAGE", "100000000000.00000000"]]);
+    expect(await lastSync(admin)).toMatchObject({ status: "ready", errorCode: null });
+  });
+
+  it("fails a token it cannot decrypt with its own code, once", async () => {
+    await connect();
+    await getDb().execute(sql`update inf_connection set token_enc = 'v1:garbage'`);
+    expect(await pass()).toEqual({ days: 0, failed: "token_unreadable" });
+    expect(await pass()).toEqual({ days: 0, failed: "token_unreadable" });
+    expect(await lastSync(admin)).toMatchObject({ status: "failed", errorCode: "token_unreadable" });
+    expect(await eventsOf()).toHaveLength(1);
+    expect(fake.requests.filter((request) => request.operation === "usage")).toHaveLength(1);
   });
 
   it("sums the rows of a day that share project, service and measurement", async () => {
@@ -386,7 +475,7 @@ describe("infra: the usage sync", { timeout: 30_000 }, () => {
     await resumeAt("2026-12-08");
     use(TODAY, ["proj-a", "svc-a-web", "CPU_USAGE", 8]);
     const both = await Promise.all([pass(), pass()]);
-    expect(both).toEqual([{ days: 3 }, { days: 3 }]);
+    expect(both).toEqual([{ days: 4 }, { days: 4 }]);
     expect(await usageRows(TODAY)).toEqual([["proj-a", "svc-a-web", "CPU_USAGE", "8.00000000"]]);
   });
 
@@ -433,6 +522,24 @@ describe("infra: where a client's cost comes from", () => {
     ]);
     // A digit pair can turn up in an id or a date; a decimal amount cannot.
     expect(JSON.stringify(await auditFor({ type: "infra_client", id: a }, { limit: 10 }))).not.toMatch(/49\.9|50\.00|EUR/);
+  });
+
+  it("drops the links of a client that goes to a manual amount, so they no longer hold their projects", async () => {
+    await connect();
+    const [a, b] = [await newClient(), await newClient()];
+    for (const client of [a, b]) await setClientSource(admin, { clientId: client, kind: "railway" });
+    await linkClient(admin, { clientId: a, links: [{ projectId: "proj-a" }] });
+
+    await setClientSource(admin, { clientId: a, kind: "manual", manualAmount: "10", manualCurrency: "USD" });
+
+    expect((await sources(admin)).find((source) => source.clientId === a)).toMatchObject({ kind: "manual", links: [] });
+    expect(await auditOf({ type: "infra_client", id: a })).toEqual([
+      ["infra.set_client_source", ["kind", "manualAmount", "manualCurrency"]],
+      ["infra.link_client", ["links"]],
+      ["infra.set_client_source", ["kind", "manualAmount", "manualCurrency", "links"]],
+    ]);
+    // The project is free for another client.
+    await linkClient(admin, { clientId: b, links: [{ projectId: "proj-a" }] });
   });
 
   it("validates the source: the fields of each kind, the amount as a decimal text, and an existing client", async () => {
@@ -527,6 +634,16 @@ describe("infra: where a client's cost comes from", () => {
     expect(new Set(links).size).toBe(links.length);
   });
 
+  it("does not trip over a refresh of the cache made at the same time: no deadlock, no unknown project", async () => {
+    await connect();
+    const client = await newClient();
+    await setClientSource(admin, { clientId: client, kind: "railway" });
+    for (let round = 0; round < 6; round++) {
+      const outcomes = await Promise.allSettled([refreshProjects(admin), linkClient(admin, { clientId: client, links: [{ projectId: round % 2 ? "proj-a" : "proj-b" }] }), refreshProjects(admin)]);
+      expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "fulfilled", "fulfilled"]);
+    }
+  });
+
   it("links only what the cache knows, and only for a client whose source is Railway", async () => {
     await connect();
     const client = await newClient();
@@ -610,6 +727,18 @@ describe("infra.dailyCost: what billing reads", () => {
     expect(await dailyCost({ from: "2026-11-01", to: "2026-11-30", clientIds: [] })).toEqual([]);
   });
 
+  it("answers none for a client whose source is Railway and who has nothing linked yet, never a cost of 0", async () => {
+    await connect();
+    const [empty, linked] = [await newClient(), await newClient()];
+    for (const client of [empty, linked]) await setClientSource(admin, { clientId: client, kind: "railway" });
+    await linkClient(admin, { clientId: linked, links: [{ projectId: "proj-a" }] });
+
+    expect(await dailyCost({ from: "2026-11-01", to: "2026-11-30", clientIds: [empty, linked] })).toEqual([
+      { clientId: empty, source: "none" },
+      { clientId: linked, source: "railway", days: [] },
+    ]);
+  });
+
   it("marks a day without a price in force for a measurement it used as unpriced, never as 0, and follows a price from a date on", async () => {
     await connect();
     const client = await newClient();
@@ -628,6 +757,19 @@ describe("infra.dailyCost: what billing reads", () => {
     };
 
     expect(await daysOf("1969-12-31", "1969-12-31")).toEqual([["1969-12-31", null]]);
+
+    // A day with one measurement priced and another not is unpriced, not the cost of the one that has a price.
+    const mixed = addDays(before, -1);
+    await getDb().execute(sql`insert into inf_usage_daily (day, project_id, service_id, measurement, quantity) values
+      (${mixed}::date, 'proj-a', 'svc-a-web', 'CPU_USAGE', 1000), (${mixed}::date, 'proj-a', 'svc-a-web', 'NETWORK_TX_GB', 1)`);
+    try {
+      await getDb().execute(sql`delete from inf_prices where measurement = 'NETWORK_TX_GB'`);
+      expect(await daysOf(mixed, mixed)).toEqual([[mixed, null]]);
+    } finally {
+      await getDb().execute(sql`insert into inf_prices values ('NETWORK_TX_GB', '0.05', '1970-01-01')`);
+    }
+    // 1000 × 0.000462962963 + 1 × 0.05
+    expect(await daysOf(mixed, mixed)).toEqual([[mixed, "0.512962963"]]);
     // 1000 × the 1970 price before the month, 1000 × 0.001 from its first day.
     expect(await daysOf(before, month)).toEqual([
       [before, "0.462962963"],
@@ -654,8 +796,7 @@ describe("infra: the token goes nowhere but its encrypted column", () => {
     const leaks: string[] = [];
     const wrongToken = "rw-this-token-is-wrong-0123456789";
     const seen = (label: string, value: unknown) => {
-      if (JSON.stringify(value, (_key, item: unknown) => (item instanceof Error ? { ...item, name: item.name, message: item.message } : item)).includes(wrongToken)) leaks.push(label);
-      if (JSON.stringify(value).includes(fake.token)) leaks.push(label);
+      if (text(value).includes(wrongToken) || text(value).includes(fake.token)) leaks.push(label);
     };
 
     try {

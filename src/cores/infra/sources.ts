@@ -5,8 +5,8 @@ import { record as recordAudit } from "@/platform/audit";
 import { getDb } from "@/platform/db";
 import { actorOf, assertAdmin, InvalidInputError, parseInput, type Scope } from "@/platform/domain";
 
-import { requireClient } from "./internal/common";
-import { infClientLinks, infClientSources, infProjects } from "./schema";
+import { CONNECTION_ID, requireClient } from "./internal/common";
+import { infClientLinks, infClientSources, infConnection, infProjects } from "./schema";
 
 const clientSubject = (clientId: string) => ({ type: "infra_client", id: clientId, clientId });
 
@@ -35,8 +35,8 @@ function twoDecimals(amount: string): string {
 /**
  * Sets where a client's infrastructure cost comes from: `railway` (the projects linked with `linkClient`) or `manual`
  * (an amount a month in EUR or USD). A client without a source costs nothing. `manual` needs both its fields and
- * `railway` takes neither (`required` / `unexpected`). Switching to `manual` keeps the links, which then count for
- * nothing. The audit names the fields, never the amount. Saving without a change writes nothing. Admin only.
+ * `railway` takes neither (`required` / `unexpected`). Switching to `manual` deletes the client's links, which would
+ * count for nothing and still hold their projects (INF-D5). The audit names the fields, never the amount. Saving without a change writes nothing. Admin only.
  */
 export async function setClientSource(scope: Scope, input: ClientSourceInput): Promise<void> {
   assertAdmin(scope);
@@ -60,7 +60,9 @@ export async function setClientSource(scope: Scope, input: ClientSourceInput): P
       .insert(infClientSources)
       .values({ clientId: wanted.clientId, ...next, updatedBy: scope.userId })
       .onConflictDoUpdate({ target: infClientSources.clientId, set: { ...next, updatedBy: scope.userId, updatedAt: new Date() } });
-    await recordAudit(actorOf(scope), clientSubject(wanted.clientId), { action: "infra.set_client_source", fields: current ? changed : ["kind", "manualAmount", "manualCurrency"] }, tx);
+    const dropped = next.kind === "manual" ? await tx.delete(infClientLinks).where(eq(infClientLinks.clientId, wanted.clientId)).returning({ projectId: infClientLinks.projectId }) : [];
+    const fields: string[] = current ? changed : ["kind", "manualAmount", "manualCurrency"];
+    await recordAudit(actorOf(scope), clientSubject(wanted.clientId), { action: "infra.set_client_source", fields: dropped.length > 0 ? [...fields, "links"] : fields }, tx);
   });
 }
 
@@ -102,7 +104,11 @@ export async function linkClient(scope: Scope, input: ClientLinksInput): Promise
   if (Object.keys(errors).length > 0) throw new InvalidInputError(errors);
 
   await getDb().transaction(async (tx) => {
-    const [source] = await tx.select({ kind: infClientSources.kind }).from(infClientSources).where(eq(infClientSources.clientId, wanted.clientId));
+    // The connection row first, as `connectRailway` and `refreshProjects` take it before they replace the cache of projects:
+    // the same order for all, so none waits for another in a circle and none reads a cache half replaced.
+    await tx.select({ id: infConnection.id }).from(infConnection).where(eq(infConnection.id, CONNECTION_ID)).for("update");
+    // Shared, so that `setClientSource` to `manual` waits for this command and then drops what it linked.
+    const [source] = await tx.select({ kind: infClientSources.kind }).from(infClientSources).where(eq(infClientSources.clientId, wanted.clientId)).for("share");
     if (source?.kind !== "railway") throw new InvalidInputError({ source: "not_railway" });
     const projectIds = [...new Set(links.map((link) => link.projectId))].toSorted();
     if (projectIds.length > 0) {
