@@ -34,6 +34,7 @@ const subject = (id: string, clientId: string) => ({ type: "knowledge_document",
 async function addTextCommand(scope: Scope, input: { botId: string; name: string; text: string }): Promise<DocumentSummary> {
   const { botId, name, text } = parseInput(textInputSchema, input);
   const owner = await visibleBot(scope, botId);
+  await assertRoom(botId, name);
   return create(scope, botId, owner.clientId, { name, bytes: null, extracted: prepareText(text) });
 }
 
@@ -42,6 +43,8 @@ async function addFileCommand(scope: Scope, input: { botId: string; file: { name
   // Only the last segment: browsers differ on whether the name carries a path.
   const name = parseInput(nameSchema, file.name.split(/[\\/]/).pop() ?? "");
   const owner = await visibleBot(scope, botId);
+  // Before the extraction, which is the expensive part: a bot at its limit gets its answer at once.
+  await assertRoom(botId, name);
   let extracted: ExtractedDocument;
   try {
     extracted = await extractFile(name, file.bytes);
@@ -60,6 +63,19 @@ async function addFileCommand(scope: Scope, input: { botId: string; file: { name
     throw error;
   }
   return create(scope, botId, owner.clientId, { name, bytes: file.bytes.length, extracted });
+}
+
+/**
+ * Refuses a new document when the bot is at its limit and the name would not replace one. A first look,
+ * without the lock, so that no extraction is spent on a refusal; `create` checks again inside the transaction.
+ */
+async function assertRoom(botId: string, name: string): Promise<void> {
+  const nameKey = nameKeyOf(name);
+  const [row] = await getDb()
+    .select({ total: count(), same: sql<number>`count(*) filter (where ${knoDocuments.nameKey} = ${nameKey})::int` })
+    .from(knoDocuments)
+    .where(and(eq(knoDocuments.botId, botId), isNull(knoDocuments.replacesId)));
+  if ((row?.total ?? 0) >= KNOWLEDGE_LIMITS.documentsPerBot && (row?.same ?? 0) === 0) throw new AddDocumentError("too_many_documents");
 }
 
 async function create(
