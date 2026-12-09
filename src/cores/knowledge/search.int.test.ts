@@ -30,6 +30,11 @@ beforeAll(async () => {
   process.env.OPENROUTER_BASE_URL = fake.baseUrl;
   process.env.OPENROUTER_API_KEY = "test-key";
   await runMigrations(url);
+  // The files of a run share the database, and some delete every document (upkeep.int.test.ts). An HNSW graph
+  // keeps the entries of deleted rows until a vacuum, and with many of them the approximate scan misses
+  // neighbours, so the comparisons with an exact scan below would depend on which files ran first. Production
+  // relies on autovacuum for the same (KNO-D1).
+  await db.execute(sql`vacuum kno_chunks`);
   await seedShops();
 });
 
