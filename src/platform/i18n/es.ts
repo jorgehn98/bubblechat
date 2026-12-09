@@ -413,6 +413,13 @@ export const es: Messages = {
       chunks: { one: "1 trozo", other: "{count} trozos" },
     },
     agentSaved: "Ajuste del agente guardado.",
+    tool: {
+      off: "Desactivado: el agente no consulta los documentos. Se activa con «Usar en el agente».",
+      empty: "El agente no los consulta hasta que haya un documento listo.",
+      documents: { one: "1 documento", other: "{count} documentos" },
+      active: "{documents} · {chunks}",
+      failed: "{count} con error",
+    },
     texts: {
       document: {
         status: { processing: "Procesando", ready: "Listo", failed: "Con error", replacing: "Reemplazando" },

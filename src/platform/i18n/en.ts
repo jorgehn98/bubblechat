@@ -414,6 +414,13 @@ export const en = {
       chunks: { one: "1 chunk", other: "{count} chunks" },
     },
     agentSaved: "Agent setting saved.",
+    tool: {
+      off: "Off: the agent does not look the documents up. Switch it on with \"Use in the agent\".",
+      empty: "The agent does not look them up until a document is ready.",
+      documents: { one: "1 document", other: "{count} documents" },
+      active: "{documents} · {chunks}",
+      failed: "{count} failed",
+    },
     texts: {
       document: {
         status: { processing: "Processing", ready: "Ready", failed: "Failed", replacing: "Replacing" },

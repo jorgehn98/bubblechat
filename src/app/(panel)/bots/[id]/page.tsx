@@ -6,6 +6,7 @@ import { getAgentSettings, getBot } from "@/cores/bots";
 import { getCatalogue } from "@/cores/catalogue";
 import { getClient } from "@/cores/clients";
 import { ConversationsStoreError, listConversations, type ConversationSummary } from "@/cores/conversations";
+import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
@@ -53,7 +54,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   // The summary also reads its latest conversations and each appearance's last-30-days count (one grouped
   // read); the Agente tab needs neither.
   const summary = tab === "summary";
-  const [client, appearances, settings, leadForm, catalogue, latest, recent, locale] = await Promise.all([
+  const [client, appearances, settings, leadForm, catalogue, knowledge, latest, recent, locale] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
@@ -61,6 +62,8 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     tab === "agent" ? getForm(scope, bot.id) : null,
     // Scoped, like the screen it links to: `agentStatus` is for the agent's turns only (CAT-D6).
     tab === "agent" ? getCatalogue(scope, bot.id) : null,
+    // Scoped as well: the knowledge core's `agentStatus` is for the agent's turns only.
+    tab === "agent" ? getOverview(scope, bot.id) : null,
     summary ? latestConversations(scope, bot.id) : [],
     summary ? conversationsLast30Days(scope, { by: "appearance", botId: bot.id }) : null,
     getLocale(),
@@ -76,6 +79,22 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   const names: Names = { bots: new Map([[bot.id, bot]]), appearances: new Map(appearances.items.map((a) => [a.id, a])) };
   const c = m.catalogue;
   const builtinTools: BuiltinTool[] = [];
+  if (knowledge !== null) {
+    const t = m.knowledge.tool;
+    builtinTools.push({
+      key: "knowledge",
+      state: !knowledge.agentEnabled ? "off" : knowledge.inUse ? "active" : "empty",
+      reason: !knowledge.agentEnabled
+        ? t.off
+        : !knowledge.inUse
+          ? t.empty
+          : [
+              fill(t.active, { documents: plural(locale, t.documents, knowledge.documents), chunks: plural(locale, m.knowledge.counts.chunks, knowledge.chunks) }),
+              ...(knowledge.failed > 0 ? [fill(t.failed, { count: String(knowledge.failed) })] : []),
+            ].join(" · "),
+      href: `/knowledge?bot=${bot.id}`,
+    });
+  }
   if (catalogue !== null) {
     const visible = catalogue.columns.filter((column) => column.agentVisible).length;
     builtinTools.push({
