@@ -13,8 +13,10 @@ import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../../_auth/access";
 import { PanelShell } from "../../_shell/PanelShell";
-import { costText, noticesOf } from "../_view";
+import { costText, durationText, mergeByTime, noticesOf, toolDetails } from "../_view";
 import { deleteConversationAction } from "./actions";
+
+type Timed = { at: Date; item: TranscriptItem };
 
 /** The language's name in the panel's language; the code itself when it is not one Intl knows. */
 function languageName(locale: Locale, code: string): string {
@@ -52,7 +54,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     throw new Error("The conversation could not be loaded", { cause: error });
   }
   if (found === null) notFound();
-  const { conversation, messages, truncated } = found;
+  const { conversation, messages, truncated, toolCalls, toolCallCount } = found;
   const [bot, appearance, locale] = await Promise.all([
     named(getBot(scope, conversation.botId)),
     named(getAppearance(scope, conversation.appearanceId)),
@@ -75,13 +77,30 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   const at = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
   // Message text is untrusted: the visitor's is rendered as plain text, the assistant's only
   // through renderMarkdown (in the template), the transcript's single HTML gate.
-  const items: TranscriptItem[] = messages.map((message) => ({
-    kind: "message",
-    id: String(message.id),
-    from: message.role === "user" ? "visitor" : "assistant",
-    text: message.text,
-    time: message.complete ? at.format(message.at) : `${at.format(message.at)} · ${c.detail.incomplete}`,
+  const spoken: Timed[] = messages.map((message) => ({
+    at: message.at,
+    item: {
+      kind: "message",
+      id: String(message.id),
+      from: message.role === "user" ? "visitor" : "assistant",
+      text: message.text,
+      time: message.complete ? at.format(message.at) : `${at.format(message.at)} · ${c.detail.incomplete}`,
+    },
   }));
+  // A tool call's input was redacted by the agent when it was recorded, and the details go into a
+  // <pre> as plain text; admin and client see the same, since the calls are not a cost.
+  const called: Timed[] = toolCalls.map((call) => ({
+    at: call.at,
+    item: {
+      kind: "tool",
+      id: call.id,
+      name: call.name,
+      duration: durationText(locale, call.durationMs),
+      ok: call.status === "ok",
+      details: toolDetails(call),
+    },
+  }));
+  const items = mergeByTime(spoken, called).map((entry) => entry.item);
   const count = plural(locale, c.messages, conversation.messageCount);
   const started = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(conversation.startedAt);
   const texts = c.detail.texts;
@@ -100,7 +119,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
         started={fill(c.detail.started, { date: started })}
         bot={bot?.name ?? c.unknownBot}
         items={items}
-        counts={{ messages: number.format(conversation.messageCount), toolCalls: "0" }}
+        counts={{ messages: number.format(conversation.messageCount), toolCalls: number.format(toolCallCount) }}
         // Without usage rows the template hides the model, tokens and cost rows.
         showCost={usage !== undefined}
         usage={

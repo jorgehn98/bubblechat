@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ConversationUsage } from "@/cores/models";
 
-import { conversationsHref, costText, dayParam, idParam, noticesOf } from "./_view";
+import { conversationsHref, costText, dayParam, durationText, idParam, mergeByTime, noticesOf, toolDetails } from "./_view";
 
 const patterns = { atLeast: "≥ {cost}", below: "< {min}" };
 
@@ -85,5 +85,40 @@ describe("noticesOf", () => {
 
   it("has none without languages", () => {
     expect(noticesOf({ languages: [], texts }, "es")).toBeUndefined();
+  });
+});
+
+describe("durationText", () => {
+  it("shows seconds with one decimal in the language's format", () => {
+    expect(durationText("es", 1234)).toBe("1,2 s");
+    expect(durationText("en", 1234)).toBe("1.2 s");
+    expect(durationText("en", 0)).toBe("0.0 s");
+    expect(durationText("en", 12_345)).toBe("12.3 s");
+  });
+});
+
+describe("toolDetails", () => {
+  it("shows only the parts the call has, as indented JSON", () => {
+    expect(toolDetails({ input: { query: "horario" }, resultCount: 2, code: null })).toBe(
+      '{\n  "input": {\n    "query": "horario"\n  },\n  "results": 2\n}',
+    );
+    expect(toolDetails({ input: null, resultCount: 0, code: "tool.timeout" })).toBe('{\n  "results": 0,\n  "error": "tool.timeout"\n}');
+    expect(toolDetails({ input: null, resultCount: null, code: null })).toBeUndefined();
+  });
+
+  it("keeps a falsy input that was recorded", () => {
+    expect(toolDetails({ input: 0, resultCount: null, code: null })).toBe('{\n  "input": 0\n}');
+  });
+});
+
+const at = (second: number, label: string) => ({ at: new Date(second * 1000), label });
+
+describe("mergeByTime", () => {
+  it("interleaves two ordered lists and puts the first list's entry first on a tie", () => {
+    const messages = [at(1, "m1"), at(5, "m2"), at(5, "m3")];
+    const calls = [at(2, "c1"), at(5, "c2"), at(9, "c3")];
+    expect(mergeByTime(messages, calls).map((entry) => entry.label)).toEqual(["m1", "c1", "m2", "m3", "c2", "c3"]);
+    expect(mergeByTime(messages, [])).toEqual(messages);
+    expect(mergeByTime([], calls)).toEqual(calls);
   });
 });
