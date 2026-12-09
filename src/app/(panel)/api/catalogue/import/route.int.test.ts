@@ -197,6 +197,7 @@ describe("POST /api/catalogue/import: the page of a refusal", () => {
       expect(response.status).toBe(status);
       expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
       expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("content-security-policy")).toBe("default-src 'none'; frame-ancestors 'none'");
       const html = await response.text();
       expect(html).toContain(reason);
       expect(html).toContain('<a href="/knowledge/catalogue">Volver al catálogo</a>');
