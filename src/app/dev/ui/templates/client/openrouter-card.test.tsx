@@ -21,6 +21,7 @@ const base: OpenRouterCardProps = {
   keyLabel: "sk-or-v1-3f2...a9c",
   error: null,
   managementAvailable: true,
+  clientActive: true,
   actions: { create: noop, enable: noop, useWorkspace: noop, pasteKey: noop },
   texts: openrouter,
 };
@@ -71,7 +72,8 @@ describe("OpenRouterCard actions", () => {
     ["pending", { status: "pending", keyLabel: null }, { workspace: true, create: false, enable: false }],
     ["failed", { status: "failed", keyLabel: null, error: { text: "x", code: "workspace_forbidden" } }, { workspace: true, create: false, enable: false }],
     ["ready (a workspace cannot replace a key)", {}, { workspace: false, create: false, enable: false }],
-    ["disabled with the archived client", { status: "disabled" }, { workspace: false, create: false, enable: false }],
+    ["disabled with the archived client (restoring it switches the key on)", { status: "disabled", clientActive: false }, { workspace: false, create: false, enable: false }],
+    ["disabled on an active client", { status: "disabled" }, { workspace: false, create: false, enable: true }],
     ["disabled and could not be switched on", { status: "disabled", error: { text: "x", code: "enable_failed" } }, { workspace: false, create: false, enable: true }],
   ])("%s", async (_name, props, expected) => {
     const el = await mount(props);

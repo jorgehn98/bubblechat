@@ -50,8 +50,8 @@ async function spendAction(scope: Scope, m: Messages, botId: string, intent: "ca
 
 /**
  * Every command of the Agente and Ajustes tabs: save (the agent's own fields), pause, resume and the
- * spend cap's two. `botId` is
- * bound by the page and only an id: the core answers an unknown or malformed one with NotFoundError.
+ * spend cap's two. `botId` is bound by the page and only an id: the core answers an unknown or
+ * malformed one with NotFoundError.
  */
 export async function botAgentAction(botId: unknown, _previous: BotAgentState, formData: FormData): Promise<BotAgentState> {
   const { scope } = await requireAdmin();

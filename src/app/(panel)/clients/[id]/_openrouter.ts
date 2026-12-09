@@ -9,7 +9,7 @@ export function accountErrorText(m: Messages, code: string): string {
 }
 
 /** What the OpenRouter card shows of a client's account. Nothing here can carry the key: the core never returns it. */
-export function accountView(m: Messages, account: ClientAccount): Omit<OpenRouterCardProps, "actions" | "texts" | "errors" | "workspaceId"> {
+export function accountView(m: Messages, account: ClientAccount): Omit<OpenRouterCardProps, "actions" | "texts" | "errors" | "workspaceId" | "clientActive"> {
   const workspace = [account.workspaceSlug, account.workspaceId].filter((part) => part !== null).join(" · ");
   return {
     source: account.source,

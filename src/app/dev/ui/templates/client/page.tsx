@@ -36,7 +36,7 @@ export default async function ClientGallery({ searchParams }: { searchParams: Se
           texts={c.texts}
           client={{
             ...client,
-            status: state === "archived" || state === "or-disabled" || state === "or-enable-failed" ? "archived" : "active",
+            status: state === "archived" || state === "or-disabled" ? "archived" : "active",
             subtitle: emptyUsers ? c.emptySubtitle : c.subtitle,
           }}
           section={account !== undefined ? "openrouter" : state === "bots" ? "bots" : "users"}

@@ -73,3 +73,13 @@
   font-size: var(--bc-text-sm);
   color: var(--bc-text-2);
 }
+
+/* The card footer: Remove on the left, Save on the right, though Save is first in the markup. */
+.actions {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  flex: 1;
+  gap: var(--bc-space-3);
+}

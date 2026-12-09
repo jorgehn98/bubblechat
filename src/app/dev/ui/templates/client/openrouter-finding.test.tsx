@@ -1,7 +1,10 @@
+// @vitest-environment happy-dom
 // While a client's OpenRouter account is pending or failed its bots are seen as unavailable: the page says
 // so with a finding, and gives the action that can fix it. It is the admin's page only.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+
+import button from "@/ui/controls/button.module.css";
 
 import { accountView } from "@/app/(panel)/clients/[id]/_openrouter";
 import { dictionary } from "@/platform/i18n";
@@ -32,6 +35,12 @@ function page(key: keyof typeof accounts, over: Partial<ClientDetailTemplateProp
 }
 const finding = m.clients.detail.openrouter.finding;
 
+const primaryOf = (html: string, label: string) => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const found = [...doc.querySelectorAll("button, a")].find((el) => el.textContent?.includes(label));
+  return found?.className.includes(button.primary ?? "primary") ?? null;
+};
+
 describe("ClientDetailTemplate OpenRouter finding", () => {
   it("says a pending account leaves the bots unavailable, with a retry", () => {
     const html = page("or-pending");
@@ -58,5 +67,14 @@ describe("ClientDetailTemplate OpenRouter finding", () => {
 
   it("shows none for an archived client, whose bots are unavailable anyway", () => {
     expect(page("or-failed", { client: { ...client, status: "archived", subtitle: "" } })).not.toContain(finding.label);
+  });
+
+  // DESIGN §15: one primary per screen. The Users tab has its own (Crear usuario).
+  it("makes the finding's action primary only on the OpenRouter tab", () => {
+    expect(primaryOf(page("or-failed"), finding.retry)).toBe(false);
+    expect(primaryOf(page("or-failed", { section: "bots" }), finding.retry)).toBe(false);
+    expect(primaryOf(page("or-failed", { section: "openrouter" }), finding.retry)).toBe(true);
+    expect(primaryOf(page("or-failed", { managementAvailable: false }), finding.paste)).toBe(false);
+    expect(primaryOf(page("or-failed", { managementAvailable: false, section: "openrouter" }), finding.paste)).toBe(true);
   });
 });

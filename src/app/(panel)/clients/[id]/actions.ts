@@ -80,19 +80,18 @@ export async function clientAction(clientId: unknown, _previous: ClientState, fo
     switch (intent) {
       case "archive":
         await archiveClient(scope, id);
+        // The key goes first: if ending the sessions fails, the client is archived and its key must be off anyway.
+        const keyOff = await keyEnabled(scope, id, false);
         // Decision 0006: getScope already denies its users; this also ends their sessions now.
         await revokeClientSessions(scope, id);
-        state = success(
-          (await keyEnabled(scope, id, false)) ? m.clients.notices.archived : `${m.clients.notices.archived} ${m.clients.notices.keyNotSwitchedOff}`,
-        );
+        state = success(keyOff ? m.clients.notices.archived : `${m.clients.notices.archived} ${m.clients.notices.keyNotSwitchedOff}`);
         break;
       case "restore":
         await restoreClient(scope, id);
+        const keyOn = await keyEnabled(scope, id, true);
         // Sessions opened while it was archived must not come back to life.
         await revokeClientSessions(scope, id);
-        state = success(
-          (await keyEnabled(scope, id, true)) ? m.clients.notices.restored : `${m.clients.notices.restored} ${m.clients.notices.keyNotSwitchedOn}`,
-        );
+        state = success(keyOn ? m.clients.notices.restored : `${m.clients.notices.restored} ${m.clients.notices.keyNotSwitchedOn}`);
         break;
       case "deactivate":
         await disableUser(scope, user);
@@ -129,10 +128,18 @@ export async function clientAction(clientId: unknown, _previous: ClientState, fo
         break;
       }
       case "or-key":
+        if ((await getClient(scope, id)) === null) {
+          state = { notice: { tone: "danger", text: m.errors.notFound } };
+          break;
+        }
         await setManualKey(scope, { clientId: id, key: String(formData.get("key") ?? "") });
         state = success(m.clients.openrouter.notices.keySaved);
         break;
       case "or-enable":
+        if ((await getClient(scope, id)) === null) {
+          state = { notice: { tone: "danger", text: m.errors.notFound } };
+          break;
+        }
         state = (await keyEnabled(scope, id, true))
           ? success(m.clients.openrouter.notices.enabled)
           : { notice: { tone: "danger", text: m.clients.openrouter.notices.enableFailed } };

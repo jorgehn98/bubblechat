@@ -28,7 +28,10 @@ export type OpenRouterCardTexts = {
     readyManaged: string;
     readyManual: string;
     failed: string;
+    /** The client is archived: restoring it switches the key back on. */
     disabled: string;
+    /** The client is active and its key is off. */
+    disabledActive: string;
     /** A disabled key that could not be switched back on. */
     enableFailed: string;
   };
@@ -53,10 +56,12 @@ export type OpenRouterCardProps = {
   error: { text: string; code: string } | null;
   /** Whether the app has a management key, that is, can create workspaces and keys. */
   managementAvailable: boolean;
+  /** The client is not archived: a disabled key can be switched back on. */
+  clientActive: boolean;
   actions: {
     /** Creates the account of a client that has none (the retry of a failed one lives in the finding). */
     create: FormAction;
-    /** Switches a disabled key back on. */
+    /** Switches a disabled key back on (the client is active). */
     enable: FormAction;
     /** Field workspaceId. */
     useWorkspace: FormAction;
@@ -82,16 +87,17 @@ function explanation(props: OpenRouterCardProps): string {
     case "failed":
       return explain.failed;
     case "disabled":
-      return props.error?.code === "enable_failed" ? explain.enableFailed : explain.disabled;
+      if (props.error?.code === "enable_failed") return explain.enableFailed;
+      return props.clientActive ? explain.disabledActive : explain.disabled;
   }
 }
 
 /** The OpenRouter card of a client's page: where its bots' calls are billed, its state and how to fix it. */
 export function OpenRouterCard(props: OpenRouterCardProps) {
-  const { source, status, workspace, keyLabel, error, managementAvailable, actions, errors = {}, workspaceId, texts } = props;
+  const { source, status, workspace, keyLabel, error, managementAvailable, actions, errors = {}, workspaceId, clientActive, texts } = props;
   const canUseWorkspace = managementAvailable && (status === null || status === "pending" || status === "failed");
   const canCreate = managementAvailable && status === null;
-  const canEnable = status === "disabled" && error?.code === "enable_failed";
+  const canEnable = status === "disabled" && clientActive;
   const managedAndReady = source === "managed" && status === "ready";
 
   return (

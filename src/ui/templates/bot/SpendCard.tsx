@@ -61,16 +61,16 @@ export function SpendCard({ state, value, figures, percent, pendingNote, save, r
         title={texts.title}
         aside={<StatusPill tone={TONE[state]}>{texts.states[state]}</StatusPill>}
         footer={
-          <>
-            {capped ? (
+          // Save comes first in the markup: pressing Enter in the field submits with the first submit button,
+          // and that must never be the removal. The row is reversed to keep Remove on the left.
+          <div className={styles.actions}>
+            <SubmitButton pendingLabel={texts.saving}>{texts.save}</SubmitButton>
+            {capped && (
               <Button type="submit" formAction={remove}>
                 {texts.remove}
               </Button>
-            ) : (
-              <span />
             )}
-            <SubmitButton pendingLabel={texts.saving}>{texts.save}</SubmitButton>
-          </>
+          </div>
         }
       >
         <div className={styles.body}>

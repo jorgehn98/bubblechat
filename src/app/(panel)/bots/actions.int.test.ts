@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { getAgentSettings, getBot } from "@/cores/bots";
 import { archiveClient, createClient } from "@/cores/clients";
 import { botSpendCap } from "@/cores/models";
-import { closeDb, runMigrations } from "@/platform/db";
+import { closeDb, getDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
 import { botAgentAction } from "./[id]/actions";
@@ -108,6 +109,16 @@ describe("botAgentAction · spend cap", () => {
       expect(state.spend?.notice).toBeUndefined();
     }
     expect(await monthly(id)).toBe("10.0000");
+  });
+
+  it("takes the client of the cap from the bot and ignores a clientId in the form", async () => {
+    const clientId = await newClient();
+    const id = await created(clientId);
+    const other = await newClient();
+    await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", "10"], ["clientId", other]]));
+    const rows = [...(await getDb().execute<{ client_id: string }>(sql`select client_id from mdl_bot_caps where bot_id = ${id}`))];
+    expect(rows).toEqual([{ client_id: (await getBot(admin, id))?.clientId }]);
+    expect(rows[0]?.client_id).toBe(clientId);
   });
 
   it("removes the cap without reading the field, and does not mind a bot that has none", async () => {

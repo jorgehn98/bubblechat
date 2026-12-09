@@ -5,12 +5,14 @@ import type { AddressInfo } from "node:net";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
+import type * as AccessModule from "@/cores/access";
+import { revokeClientSessions } from "@/cores/access";
 import { createClient } from "@/cores/clients";
-import { clientAccount, provisionClientAccount } from "@/cores/models";
+import { clientAccount, provisionClientAccount, setManualKey } from "@/cores/models";
 import type * as ModelsModule from "@/cores/models";
 import { encrypt } from "@/platform/crypto";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
-import type { Scope } from "@/platform/domain";
+import { DomainError, type Scope } from "@/platform/domain";
 
 import { clientAction } from "./[id]/actions";
 import { createClientAction } from "./actions";
@@ -28,7 +30,15 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/cores/models", async (importOriginal) => {
   const actual = await importOriginal<typeof ModelsModule>();
-  return { ...actual, provisionClientAccount: vi.fn<typeof actual.provisionClientAccount>(actual.provisionClientAccount) };
+  return {
+    ...actual,
+    provisionClientAccount: vi.fn<typeof actual.provisionClientAccount>(actual.provisionClientAccount),
+    setManualKey: vi.fn<typeof actual.setManualKey>(actual.setManualKey),
+  };
+});
+vi.mock("@/cores/access", async (importOriginal) => {
+  const actual = await importOriginal<typeof AccessModule>();
+  return { ...actual, revokeClientSessions: vi.fn<typeof actual.revokeClientSessions>(actual.revokeClientSessions) };
 });
 
 const PASTED_KEY = "sk-or-v1-pasted-secret-0123456789abcdef";
@@ -122,6 +132,23 @@ describe("clientAction · pasted key", () => {
   });
 });
 
+describe("clientAction · pasted key, refused by the store", () => {
+  it("says the key could not be saved instead of failing the page, and nothing of the key comes back", async () => {
+    vi.mocked(setManualKey).mockRejectedValueOnce(new DomainError("key_store_failed"));
+    const state = await act(await newClient(), "or-key", [["key", PASTED_KEY]]);
+    expect(state.notice).toEqual({ tone: "danger", text: "The key was accepted by OpenRouter but could not be saved. Try again in a moment." });
+    expect(JSON.stringify(state)).not.toContain("pasted-secret");
+  });
+});
+
+describe("clientAction · unknown client", () => {
+  it.each(["or-key", "or-enable"])("%s answers not found without touching anything", async (intent) => {
+    const state = await act(randomUUID(), intent, [["key", PASTED_KEY]]);
+    expect(state.notice).toEqual({ tone: "danger", text: "Not found." });
+    expect(asked).toEqual([]);
+  });
+});
+
 describe("clientAction · workspace", () => {
   it("refuses an id that is not one, keeping what was typed", async () => {
     const state = await act(await newClient(), "or-workspace", [["workspaceId", "not an id!"]]);
@@ -143,6 +170,19 @@ describe("clientAction · archive and restore", () => {
     expect((await act(id, "archive")).notice).toEqual({ tone: "success", text: "Client archived: its users' sessions have ended." });
     expect((await clientAccount(admin, id)).status).toBe("disabled");
     expect((await act(id, "restore")).notice).toEqual({ tone: "success", text: "Client restored: its users have to sign in again." });
+    expect((await clientAccount(admin, id)).status).toBe("ready");
+  });
+
+  it("switch the key even when ending the sessions fails, and the failure still shows", async () => {
+    const id = await newClient();
+    accepts = true;
+    await act(id, "or-key", [["key", PASTED_KEY]]);
+    vi.mocked(revokeClientSessions).mockRejectedValueOnce(new Error("sessions store down"));
+    await expect(act(id, "archive")).rejects.toThrow("sessions store down");
+    expect((await clientAccount(admin, id)).status).toBe("disabled");
+
+    vi.mocked(revokeClientSessions).mockRejectedValueOnce(new Error("sessions store down"));
+    await expect(act(id, "restore")).rejects.toThrow("sessions store down");
     expect((await clientAccount(admin, id)).status).toBe("ready");
   });
 

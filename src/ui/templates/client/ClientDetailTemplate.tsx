@@ -135,7 +135,7 @@ export type ClientDetailTemplateProps = {
     formError?: string;
   };
   /** The client's OpenRouter account: its tab, and the finding while it is pending or failed. Admin only, like the page. */
-  openrouter?: Omit<OpenRouterCardProps, "texts" | "actions"> & {
+  openrouter?: Omit<OpenRouterCardProps, "texts" | "actions" | "clientActive"> & {
     actions: OpenRouterCardProps["actions"] & {
       /** Queues the account again, or with the workspace of the form. */
       retry: FormAction;
@@ -257,7 +257,7 @@ export function ClientDetailTemplate({
   let body: ReactNode;
   if (section === "openrouter" && openrouter !== undefined && tabs.openrouter !== undefined) {
     const { actions: orActions, ...card } = openrouter;
-    body = <OpenRouterCard {...card} actions={orActions} texts={texts.openrouter} />;
+    body = <OpenRouterCard {...card} clientActive={!archived} actions={orActions} texts={texts.openrouter} />;
   } else if (section === "bots") {
     body = (
       <Card title={texts.bots.title} aside={meta.bots} flush>
@@ -310,6 +310,8 @@ export function ClientDetailTemplate({
 
   // While the account is pending or failed the client's bots are seen as unavailable: it is the page's finding.
   const f = texts.openrouter.finding;
+  // One primary per screen: the finding's action is the primary only where nothing else on the screen is.
+  const findingVariant = section === "openrouter" ? "primary" : "secondary";
   const finding =
     openrouter !== undefined && !archived && (openrouter.status === "pending" || openrouter.status === "failed") ? (
     <Finding
@@ -318,10 +320,12 @@ export function ClientDetailTemplate({
       action={
         openrouter.managementAvailable ? (
           <form action={openrouter.actions.retry}>
-            <SubmitButton pendingLabel={f.retrying}>{f.retry}</SubmitButton>
+            <SubmitButton variant={findingVariant} pendingLabel={f.retrying}>
+              {f.retry}
+            </SubmitButton>
           </form>
         ) : (
-          <Button variant="primary" href={`${tabs.openrouter ?? ""}#${OPENROUTER_KEY_FIELD}`}>
+          <Button variant={findingVariant} href={`${tabs.openrouter ?? ""}#${OPENROUTER_KEY_FIELD}`}>
             {f.paste}
           </Button>
         )
