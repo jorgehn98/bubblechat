@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { listUsers } from "@/cores/access";
+import { listAppearances } from "@/cores/appearances";
+import { listBots } from "@/cores/bots";
 import { getClient } from "@/cores/clients";
 import { dictionary, plural } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
@@ -22,7 +24,16 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   // A malformed or unknown id is null, like one the scope cannot see.
   const client = await getClient(signed.scope, id);
   if (client === null) notFound();
-  const [users, locale] = await Promise.all([listUsers(signed.scope, { clientId: client.id, limit: 100 }), getLocale()]);
+  const [users, bots, locale] = await Promise.all([
+    listUsers(signed.scope, { clientId: client.id, limit: 100 }),
+    listBots(signed.scope, { clientId: client.id, limit: 100 }),
+    getLocale(),
+  ]);
+  const coats = await Promise.all(
+    bots.items.map((bot) =>
+      listAppearances(signed.scope, { botId: bot.id, limit: 100 }).then((page) => page.items.map((a) => ({ name: a.name, coat: a.accent }))),
+    ),
+  );
   const m = dictionary(locale);
   const c = m.clients;
   const usersCount = plural(locale, c.users, users.total);
@@ -43,7 +54,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         }}
         section={section}
         tabs={{ users: base, bots: `${base}?tab=bots` }}
-        meta={{ users: shownOf(locale, c, users.items.length, users.total), bots: plural(locale, c.bots, 0) }}
+        meta={{ users: shownOf(locale, c, users.items.length, users.total), bots: plural(locale, c.bots, bots.total) }}
         renameHref={`${base}/rename`}
         users={users.items.map((user) => ({
           id: user.id,
@@ -52,6 +63,13 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           status: userStatus(user),
           // access does not record sign-ins yet: the cell shows the missing-value dash.
           lastAccess: null,
+        }))}
+        bots={bots.items.map((bot, i) => ({
+          id: bot.id,
+          name: bot.name,
+          href: `/bots/${bot.id}`,
+          status: bot.status,
+          appearances: coats[i] ?? [],
         }))}
         action={clientAction.bind(null, client.id)}
       />

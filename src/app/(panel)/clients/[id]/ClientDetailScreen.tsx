@@ -9,7 +9,7 @@ import type { ClientIntent, ClientState } from "./actions";
 
 type ClientDetailScreenProps = Omit<
   ClientDetailTemplateProps,
-  "actions" | "bots" | "newUser" | "notice" | "oneTimePassword"
+  "actions" | "newUser" | "notice" | "oneTimePassword"
 > & {
   /** The one-time password intro, by what produced it; each takes `{email}`. */
   intros: { created: string; reset: string };
@@ -33,7 +33,6 @@ export function ClientDetailScreen({ action, intros, renameHref, texts, ...templ
     <ClientDetailTemplate
       {...template}
       texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
-      bots={[]}
       actions={{
         renameHref,
         archive: run("archive"),
