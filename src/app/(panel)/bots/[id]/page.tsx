@@ -81,17 +81,13 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   const builtinTools: BuiltinTool[] = [];
   if (knowledge !== null) {
     const t = m.knowledge.tool;
+    // Documents that failed are said in both states: an admin whose only document failed has to see it here.
+    const failed = knowledge.failed > 0 ? [fill(t.failed, { count: String(knowledge.failed) })] : [];
+    const counts = fill(t.active, { documents: plural(locale, t.documents, knowledge.documents), chunks: plural(locale, m.knowledge.counts.chunks, knowledge.chunks) });
     builtinTools.push({
       key: "knowledge",
       state: !knowledge.agentEnabled ? "off" : knowledge.inUse ? "active" : "empty",
-      reason: !knowledge.agentEnabled
-        ? t.off
-        : !knowledge.inUse
-          ? t.empty
-          : [
-              fill(t.active, { documents: plural(locale, t.documents, knowledge.documents), chunks: plural(locale, m.knowledge.counts.chunks, knowledge.chunks) }),
-              ...(knowledge.failed > 0 ? [fill(t.failed, { count: String(knowledge.failed) })] : []),
-            ].join(" · "),
+      reason: !knowledge.agentEnabled ? t.off : [knowledge.inUse ? counts : t.empty, ...failed].join(" · "),
       href: `/knowledge?bot=${bot.id}`,
     });
   }
