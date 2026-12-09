@@ -196,8 +196,9 @@ async function deleteDocumentCommand(scope: Scope, documentId: string): Promise<
       .delete(knoChunks)
       .where(and(eq(knoChunks.botId, known.botId), inArray(knoChunks.documentId, tx.select({ id: knoDocuments.id }).from(knoDocuments).where(mine))));
     const deleted = await tx.delete(knoDocuments).where(mine).returning({ id: knoDocuments.id });
-    if (!deleted.some((row) => row.id === documentId.toLowerCase())) throw new NotFoundError();
-    await audit(actorOf(scope), subject(documentId, known.clientId), { action: "knowledge.delete_document", fields: ["document"] }, tx);
+    if (!deleted.some((row) => row.id === known.id)) throw new NotFoundError();
+    // The stored id, not the one received: an upper-case id must not leave an audit entry that matches no other.
+    await audit(actorOf(scope), subject(known.id, known.clientId), { action: "knowledge.delete_document", fields: ["document"] }, tx);
     return chunks.count > 0;
   });
   if (deletedChunks) await queueVacuum();

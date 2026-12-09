@@ -132,7 +132,7 @@ describe("knowledge.vacuum-chunks", () => {
 
   it("makes the index answer like an exact scan again after a mass deletion", { timeout: 60_000 }, async () => {
     const { botId, questions } = await churn();
-    // The problem: measured at 8 or 9 questions of 10 with this data.
+    // The problem: measured at 8 to 10 questions of 10 with this data.
     expect(await mismatches(botId, questions)).toBeGreaterThan(0);
 
     expect(await vacuumChunks()).toEqual({ vacuumed: true });
@@ -167,6 +167,8 @@ describe("who queues the vacuum", () => {
     // The id as a caller may type it.
     await deleteDocument(admin, second.toUpperCase());
     expect(await jobs()).toEqual(one);
+    // Audited under the stored id, so it matches the document's other entries.
+    expect(await rows(sql`select subject_id from plt_audit_log where action = 'knowledge.delete_document' and lower(subject_id) = ${second}`)).toEqual([{ subject_id: second }]);
     expect(await rows(sql`select 1 from kno_documents where bot_id = ${botId}`)).toEqual([]);
   });
 

@@ -34,7 +34,7 @@ beforeAll(async () => {
   // keeps the entries of deleted rows until a vacuum, and with many of them the approximate scan misses
   // neighbours, so the comparisons with an exact scan below would depend on which files ran first. Production
   // queues `knowledge.vacuum-chunks` for the same (KNO-D1).
-  await db.execute(sql`vacuum kno_chunks`);
+  await db.execute(sql`vacuum (index_cleanup on) kno_chunks`);
   await seedShops();
 });
 
