@@ -8,6 +8,7 @@ export type {
   BillingFreshness,
   Breakdown,
   ClientBreakdown,
+  ClientMissingReason,
   ClientMonth,
   ClientMonthFlags,
   ClientMonthTotal,

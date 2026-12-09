@@ -12,6 +12,7 @@ const data: ClientBreakdown = {
   clientId: "c",
   month: "2026-11-01",
   status: "closed",
+  billable: true,
   currency: "EUR",
   amounts: { fee: "100.00", infra: "6.20", ai: "3.98", commission: "0.22", margin: "2.08", total: "112.48" },
   forecast: null,

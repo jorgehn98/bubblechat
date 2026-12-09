@@ -1,7 +1,9 @@
 import { and, gte, inArray, lte, sql } from "drizzle-orm";
 
+import { getClients } from "@/cores/clients";
 import { dailyCost, type ClientInfraCost } from "@/cores/infra";
 import { getDb } from "@/platform/db";
+import type { Scope } from "@/platform/domain";
 
 import { bilClientPricing, bilFxRates } from "../schema";
 import type { StoredSettings } from "../settings";
@@ -14,11 +16,24 @@ import type { ClientCosts, PricingTerms } from "./month";
 
 /** The most clients one call to `models` or `infra` takes. */
 const BATCH = 500;
+/** The most ids one call to `clients.getClients` takes. */
+const CLIENTS_BATCH = 200;
 
-export function batches<T>(items: readonly T[]): T[][] {
+export function batches<T>(items: readonly T[], size: number = BATCH): T[][] {
   const result: T[][] = [];
-  for (let start = 0; start < items.length; start += BATCH) result.push(items.slice(start, start + BATCH));
+  for (let start = 0; start < items.length; start += size) result.push(items.slice(start, start + size));
   return result;
+}
+
+export const utcDay = (instant: Date): string => instant.toISOString().slice(0, 10);
+
+/** The UTC day each client was created; an id the scope cannot see is absent. */
+export async function loadCreationDays(scope: Scope, clientIds: readonly string[]): Promise<Map<string, string>> {
+  const days = new Map<string, string>();
+  for (const ids of batches(clientIds, CLIENTS_BATCH)) {
+    for (const client of Object.values(await getClients(scope, { ids }))) days.set(client.id, utcDay(client.createdAt));
+  }
+  return days;
 }
 
 export interface Range {

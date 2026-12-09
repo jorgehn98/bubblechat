@@ -1,15 +1,15 @@
 import { clientIdsForBilling } from "@/cores/clients";
+import { syncedThrough } from "@/cores/infra";
 import { safeErrorCode } from "@/platform/db";
 import { record as recordEvent } from "@/platform/events";
 import type { JobOptions } from "@/platform/jobs";
 
 import { aiCostBreakdown } from "./internal/ai-costs";
 import { closedClients, closeMonth } from "./internal/closes";
-import { batches, loadCosts, loadPricing } from "./internal/load";
-import { isBillable, periodCosts } from "./internal/month";
+import { batches, loadCosts } from "./internal/load";
+import { freezeBlocker, periodCosts } from "./internal/month";
 import { lastDayOfMonth, previousMonth } from "./internal/periods";
 import { storedBreakdown } from "./internal/splits";
-import { loadSettings } from "./settings";
 
 export const closeMonthJob = {
   name: "billing.close-month",
@@ -22,9 +22,10 @@ export const closeMonthJob = {
 const FIRST_CLOSING_DAY = "03";
 
 /**
- * Closes the previous month of every client billed in it that has some cost or fee and no close yet. A client that
- * fails does not stop the others; the failures are recorded as one `billing.close_failed` event per code, with how
- * many clients had it and nothing else. Handler of `closeMonthJob`, and what the CLI calls.
+ * Closes the previous month of every client billed in it that has no close yet, those with nothing to charge too: a
+ * month left open would take whatever price is set later. A client that cannot be closed does not stop the others
+ * and is tried again the next day; each is a `billing.close_failed` event with its code and nothing else, and a run
+ * that cannot read what it needs is one `billing.close_run_failed`. Handler of `closeMonthJob`, and what the CLI calls.
  */
 export async function closePreviousMonth(): Promise<{ closed: number; failed: number }> {
   const today = new Date().toISOString().slice(0, 10);
@@ -32,25 +33,33 @@ export async function closePreviousMonth(): Promise<{ closed: number; failed: nu
   const month = previousMonth(today);
   const to = lastDayOfMonth(month);
 
-  const failures = new Map<string, number>();
-  const fail = (code: string, count = 1) => failures.set(code, (failures.get(code) ?? 0) + count);
   let closed = 0;
+  let failed = 0;
+  // Only codes leave these functions: the message of a database error carries the query's parameters.
+  const failClient = async (clientId: string, code: string) => {
+    failed += 1;
+    await recordEvent({ level: "warn", code: "billing.close_failed", clientId, subjectType: "client", subjectId: clientId, data: { code } });
+  };
+  const failRun = async (error: unknown, clients: number) => {
+    failed += clients;
+    await recordEvent({ level: "warn", code: "billing.close_run_failed", data: { code: safeErrorCode(error) } });
+  };
 
-  // Only codes leave these catches: the message of a database error carries the query's parameters.
   try {
     const ids = await clientIdsForBilling({ month });
     const done = await closedClients(ids, month);
     for (const batch of batches(ids.filter((id) => !done.has(id)))) {
       try {
-        const settings = await loadSettings();
-        const [pricing, costs] = await Promise.all([loadPricing(batch, settings), loadCosts(batch, { from: month, to })]);
+        // Before the costs: read after them, a sync ending in between would vouch for what it did not hold.
+        const through = await syncedThrough();
+        const costs = await loadCosts(batch, { from: month, to });
         for (const clientId of batch) {
           try {
-            const period = periodCosts(costs.get(clientId)!, month, to);
-            if (!isBillable(period, pricing(clientId).fee)) continue;
-            // A day without a price would be frozen as costing nothing.
-            if (period.unpriced) {
-              fail("infra_unpriced");
+            const client = costs.get(clientId)!;
+            const period = periodCosts(client, month, to);
+            const blocker = freezeBlocker(client, period, through, to);
+            if (blocker) {
+              await failClient(clientId, blocker);
               continue;
             }
             const usd = await aiCostBreakdown({ clientId, from: month, to });
@@ -62,19 +71,17 @@ export async function closePreviousMonth(): Promise<{ closed: number; failed: nu
               by: "job",
             });
             if (outcome.status === "closed") closed += 1;
-            if (outcome.status === "no_rate") fail("no_rate");
+            if (outcome.status === "no_rate") await failClient(clientId, "no_rate");
           } catch (error) {
-            fail(safeErrorCode(error));
+            await failClient(clientId, safeErrorCode(error));
           }
         }
       } catch (error) {
-        fail(safeErrorCode(error), batch.length);
+        await failRun(error, batch.length);
       }
     }
   } catch (error) {
-    fail(safeErrorCode(error));
+    await failRun(error, 1);
   }
-
-  for (const [code, count] of failures) await recordEvent({ level: "warn", code: "billing.close_failed", data: { code, count } });
-  return { closed, failed: [...failures.values()].reduce((total, count) => total + count, 0) };
+  return { closed, failed };
 }

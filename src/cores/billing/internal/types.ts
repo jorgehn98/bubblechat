@@ -18,6 +18,7 @@ export interface MonthAmounts {
   total: string | null;
 }
 
+/** Of a month computed live. A closed one has them all off, except `noInfraSource` when it froze no infrastructure and has no source. */
 export interface ClientMonthFlags {
   /** Days of the month whose AI cost is still our estimate (not reconciled, or with calls still pending). */
   estimatedDays: number;

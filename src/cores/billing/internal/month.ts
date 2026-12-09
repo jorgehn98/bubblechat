@@ -62,14 +62,13 @@ export function periodCosts({ ai, infra }: ClientCosts, from: string, to: string
   };
 }
 
-/** Whether the month is worth closing or listing: some cost, or a fee to charge. */
-export function isBillable(period: PeriodCosts, fee: string): boolean {
-  return (
-    positive(fee) ||
-    period.unpriced ||
-    period.days.some((day) => positive(day.aiUsd) || positive(day.infraUsd)) ||
-    (period.manual !== null && positive(period.manual.amount))
-  );
+/**
+ * Why the month ending on `lastDay` cannot be frozen yet: its Railway usage has not been read again since it ended
+ * (`syncedThrough` is the last day a sync stored), or some of it has no price. Either would be frozen short.
+ */
+export function freezeBlocker(costs: ClientCosts, period: PeriodCosts, syncedThrough: string | null, lastDay: string): "infra_stale" | "infra_unpriced" | null {
+  if (costs.infra.source === "railway" && (syncedThrough === null || syncedThrough <= lastDay)) return "infra_stale";
+  return period.unpriced ? "infra_unpriced" : null;
 }
 
 export function flagsOf(period: PeriodCosts, pricing: PricingTerms): ClientMonthFlags {
@@ -99,18 +98,21 @@ export function amountsOf(terms: Terms, period: PeriodCosts, periodEnd: string):
 export const variableOf = ({ total, fee }: MonthAmounts): string | null => (total === null ? null : round(sub(total, fee), 2));
 
 /**
- * The end-of-month estimate on `today`: `toDate` is the month so far, and the history is the 14 days before today
- * from the first one with any cost (the days without cost after it count as 0).
+ * The end-of-month estimate on `today`: `toDate` is the month so far, and the history is the 14 complete days before
+ * today, those without cost included, from the day the client was created.
  */
-export function forecastOf(terms: Terms, costs: ClientCosts, toDate: PeriodCosts, today: string): { forecast: string | null; missing: MissingReason | null } {
-  const window = forecastWindow(today);
-  const past = periodCosts(costs, window[0] as string, window.at(-1) as string);
-  if (toDate.unpriced || past.unpriced) return { forecast: null, missing: "infra_unpriced" };
+export function forecastOf(
+  terms: Terms,
+  costs: ClientCosts,
+  toDate: PeriodCosts,
+  today: string,
+  createdDay: string,
+): { forecast: string | null; missing: MissingReason | null } {
+  const window = forecastWindow(today).filter((day) => day >= createdDay);
+  const past = periodCosts(costs, window[0] ?? today, window.at(-1) ?? createdDay);
+  if (toDate.unpriced || (window.length > 0 && past.unpriced)) return { forecast: null, missing: "infra_unpriced" };
   const costOf = new Map(past.days.map((day) => [day.day, day]));
-  const first = past.days.find((day) => positive(day.aiUsd) || positive(day.infraUsd))?.day;
-  const history = first
-    ? window.filter((day) => day >= first).map((day) => ({ day, aiUsd: costOf.get(day)?.aiUsd ?? "0", infraUsd: costOf.get(day)?.infraUsd ?? "0" }))
-    : [];
+  const history = window.map((day) => ({ day, aiUsd: costOf.get(day)?.aiUsd ?? "0", infraUsd: costOf.get(day)?.infraUsd ?? "0" }));
   const result = forecastMonth({ ...formulaTerms(terms), today, toDate: toDate.days, history, manual: toDate.manual });
   return result.kind === "no_rate" ? { forecast: null, missing: "no_rate" } : { forecast: result.total, missing: null };
 }

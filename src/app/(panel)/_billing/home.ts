@@ -41,7 +41,7 @@ export function clientHomeView({
     provisional: u.provisional,
     note: total === null ? u.note : `${u.note} ${u.taxes[total.taxes]}`,
     // The reason is worded for the client: it never says which part of the cost is missing.
-    noRate: total?.missing === "infra_unpriced" ? u.incomplete : u.noRate,
+    noRate: total?.missing === "unavailable" ? u.incomplete : u.noRate,
     missing: u.missing,
     retry: u.retry,
   };

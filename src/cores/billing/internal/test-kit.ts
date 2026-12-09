@@ -122,12 +122,15 @@ export const fakeAi = {
   breakdowns: new Map<string, AiCostBreakdown>(),
   /** The clients whose breakdown read fails. */
   failing: new Set<string>(),
+  /** The daily read fails for everyone. */
+  down: false,
   dailyCalls: [] as AiDailyCostsInput[],
   reset() {
     fakeAi.days.length = 0;
     fakeAi.dailyCalls.length = 0;
     fakeAi.breakdowns.clear();
     fakeAi.failing.clear();
+    fakeAi.down = false;
   },
   /** One day of one client: reconciled and made with the client's own key unless said otherwise. */
   day(clientId: string, day: string, costUsd: string, over: Partial<AiDayCost> = {}) {
@@ -140,6 +143,7 @@ export const aiCostsDouble = {
     const { from, to, clientIds } = input;
     if (clientIds.length > 500 || to < from || (Date.parse(to) - Date.parse(from)) / 86_400_000 >= 400) throw new Error("outside the contract");
     fakeAi.dailyCalls.push(input);
+    if (fakeAi.down) throw new TypeError("the double was told to fail");
     return fakeAi.days.filter((entry) => clientIds.includes(entry.clientId) && entry.day >= from && entry.day <= to);
   },
   async aiCostBreakdown({ clientId }: { clientId: string; from: string; to: string }): Promise<AiCostBreakdown> {

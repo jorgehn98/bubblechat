@@ -15,6 +15,7 @@ const eur = (amount: string) => `${amount} €`;
 const month = (clientId: string, over: Partial<ClientMonth> = {}): ClientMonth => ({
   clientId,
   status: "open",
+  billable: true,
   currency: "EUR",
   amounts: { fee: "100.00", infra: "1.40", ai: "2.11", commission: "0.12", margin: "0.73", total: "104.36" },
   forecast: "108.41",
@@ -34,6 +35,7 @@ const breakdown = (clients: ClientMonth[], over: Partial<Breakdown> = {}): Break
   // Deliberately not the sum of the rows: the page shows what `billing` says and adds up nothing.
   totals: { fee: "900.00", infra: "9.00", ai: "8.00", commission: "7.00", margin: "6.00", total: "930.00", forecast: "950.00", variable: "30.00", cost: "17.00" },
   excluded: 0,
+  notBilled: 0,
   freshness: { reconciledThrough: "2026-12-07", railway: null, fx: { day: "2026-12-07", usdPerEur: "1.0832" } },
   ...over,
 });

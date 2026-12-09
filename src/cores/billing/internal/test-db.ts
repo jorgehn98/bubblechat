@@ -19,7 +19,14 @@ export function setNow(instant: string): void {
   vi.setSystemTime(new Date(instant));
 }
 
-/** Leaves no billing, infrastructure or close-event data behind: the files of a run share its database. */
+/** The clients these tests created, to take them out of every month afterwards. Never another test's. */
+const created: string[] = [];
+
+/**
+ * Leaves no billing, infrastructure or close-event data behind, and takes the clients created here out of every month:
+ * the files of a run share its database. The tests live in 2001, before any other test's client exists, so theirs are
+ * never billed here and are left alone.
+ */
 export async function clearMoneyData(): Promise<void> {
   const db = getDb();
   // TRUNCATE does not fire the row trigger that keeps the closes append-only; DELETE would.
@@ -28,23 +35,31 @@ export async function clearMoneyData(): Promise<void> {
     await db.execute(sql`delete from ${sql.identifier(table)}`);
   }
   await db.execute(sql`delete from inf_prices where measurement like 'T56_%'`);
-  await db.execute(sql`delete from plt_events where code = 'billing.close_failed'`);
+  await db.execute(sql`delete from plt_events where code in ('billing.close_failed', 'billing.close_run_failed')`);
+  for (const id of created.splice(0)) await db.execute(sql`update cli_clients set created_at = '2100-01-01' where id = ${id}::uuid`);
   fakeAi.reset();
 }
 
-/** A clean start: no data, and every client of earlier tests out of every month, so a test only sees its own. */
+/** A clean start, with the prices of the tests' own measurements. */
 export async function resetMoneyData(): Promise<void> {
   await clearMoneyData();
-  const db = getDb();
   // 1 USD a unit, so the quantity of a day reads as its cost; the second has the 12 decimals of a real price.
-  await db.execute(sql`insert into inf_prices (measurement, usd_per_unit, effective_from) values ('T56_UNIT', 1, '1970-01-01'), ('T56_FINE', 0.000462962963, '1970-01-01')`);
-  await db.execute(sql`update cli_clients set created_at = '2100-01-01', archived_at = null, status = 'active'`);
+  await getDb().execute(sql`insert into inf_prices (measurement, usd_per_unit, effective_from) values ('T56_UNIT', 1, '1970-01-01'), ('T56_FINE', 0.000462962963, '1970-01-01')`);
 }
 
-export async function newClient(createdAt = "2025-01-01T00:00:00Z"): Promise<string> {
+export async function newClient(createdAt = "2000-01-01T00:00:00Z"): Promise<string> {
   const { id } = await createClient(admin, { name: `T56 ${randomUUID().slice(0, 12)}` });
   await getDb().execute(sql`update cli_clients set created_at = ${createdAt}::timestamptz where id = ${id}::uuid`);
+  created.push(id);
   return id;
+}
+
+/** Railway connected, with its usage stored up to `through`. */
+export async function synced(through: string): Promise<void> {
+  await getDb().execute(
+    sql`insert into inf_connection (token_enc, workspace_id, synced_through) values ('x', 'ws', ${through}::date)
+      on conflict (id) do update set synced_through = excluded.synced_through`,
+  );
 }
 
 export async function rate(day: string, usdPerEur = "1.25"): Promise<void> {
