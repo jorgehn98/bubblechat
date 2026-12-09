@@ -55,7 +55,7 @@ describe("fetchEcbRates", () => {
   });
 
   it("finds the columns by name, whatever their order or the other columns", async () => {
-    ecb.reply(() => ({ body: ecbCsv([["2026-12-09", "1.0846"], ["2026-12-08", "1.09"]], ["OBS_VALUE", "UNIT", "TIME_PERIOD", "TITLE_COMPL", "KEY"]) }));
+    ecb.reply(() => ({ body: ecbCsv([["2026-12-09", "1.0846"], ["2026-12-08", "1.09"]], ["OBS_VALUE", "UNIT", "CURRENCY_DENOM", "TIME_PERIOD", "TITLE_COMPL", "CURRENCY", "KEY"]) }));
     expect(await get()).toEqual([
       { day: "2026-12-08", usdPerEur: "1.09" },
       { day: "2026-12-09", usdPerEur: "1.0846" },
@@ -83,11 +83,29 @@ describe("fetchEcbRates", () => {
       ecbCsv([["2026-02-30", "1.08"]]),
       ecbCsv([["2026-12-09", "1.08"]]).replace(",USD,EUR,", ",GBP,EUR,"), // not USD per EUR
       `${ecbCsv([["2026-12-09", "1.08"]])}short,row\n`,
+      ecbCsv([["2026-12-05", "1.08"]]), // a Saturday: the ECB does not publish
+      ecbCsv([["2026-12-06", "1.08"]]), // a Sunday
+      // The pair columns are required, not only checked when present.
+      ecbCsv([["2026-12-09", "1.08"]], ["KEY", "TIME_PERIOD", "OBS_VALUE", "CURRENCY_DENOM"]),
+      ecbCsv([["2026-12-09", "1.08"]], ["KEY", "TIME_PERIOD", "OBS_VALUE", "CURRENCY"]),
+      ecbCsv([["2026-12-09", "1.08"]]).replace(",USD,EUR,", ",USD,GBP,"),
     ];
     for (const body of bodies) {
       ecb.reply(() => ({ body }));
       expect(await failsWith(get())).toBe("unexpected_format");
     }
+  });
+
+  it("refuses a rate outside 0.2 to 5 as implausible, and takes the bounds themselves", async () => {
+    for (const value of ["0.1999", "5.0001", "0.01", "100", "1080"]) {
+      ecb.reply(() => ({ body: ecbCsv([["2026-12-09", value]]) }));
+      expect(await failsWith(get())).toBe("implausible_rate");
+    }
+    ecb.reply(() => ({ body: ecbCsv([["2026-12-08", "0.2"], ["2026-12-09", "5"]]) }));
+    expect(await get()).toEqual([
+      { day: "2026-12-08", usdPerEur: "0.2" },
+      { day: "2026-12-09", usdPerEur: "5" },
+    ]);
   });
 
   it("keeps the first of two rows for one day and ignores days outside the period", () => {
@@ -96,6 +114,20 @@ describe("fetchEcbRates", () => {
   });
 
   it("stops reading a body past 64 KB, declared or streamed", async () => {
+    // Declared: the answer says how long it is and never finishes, so only the header can refuse it.
+    ecb.reply(() => ({
+      stream: (response) => {
+        response.writeHead(200, { "Content-Type": "text/csv", "Content-Length": String(ECB_MAX_BYTES + 1) });
+        response.write("x");
+      },
+    }));
+    const started = performance.now();
+    expect(await failsWith(get({ timeoutMs: 5_000 }))).toBe("too_large");
+    expect(performance.now() - started).toBeLessThan(2_000);
+    // Exactly the cap is not too large: it is read, and refused for what it is.
+    ecb.reply(() => ({ body: "x".repeat(ECB_MAX_BYTES) }));
+    expect(await failsWith(get())).toBe("unexpected_format");
+
     ecb.reply(() => ({ body: "x".repeat(ECB_MAX_BYTES + 1) }));
     expect(await failsWith(get())).toBe("too_large");
 

@@ -33,6 +33,14 @@ export function addDays(day: string, count: number): string {
   return textOf(date);
 }
 
+/** How many days from `from` to `to`, both calendar days; negative when `to` is earlier. */
+export function daysBetween(from: string, to: string): number {
+  assertDay(from);
+  assertDay(to);
+  // Both are UTC midnights, so the difference is a whole number of days.
+  return (at(to).getTime() - at(from).getTime()) / 86_400_000;
+}
+
 /** The first day of the month before the one `day` belongs to. */
 export function previousMonth(day: string): string {
   const date = at(monthOf(day));
@@ -68,10 +76,16 @@ export const FORECAST_WINDOW_DAYS = 14;
 
 export const forecastWindow = (today: string): string[] => daysBefore(today, FORECAST_WINDOW_DAYS);
 
+/** Whether `day` is a Saturday or a Sunday, when the ECB does not publish. */
+export const isWeekend = (day: string): boolean => {
+  assertDay(day);
+  return [0, 6].includes(at(day).getUTCDay());
+};
+
 /** The latest Monday-to-Friday day strictly before `day`: the day the ECB should have published by now. */
 export function previousWeekday(day: string): string {
   let candidate = addDays(day, -1);
-  while ([0, 6].includes(at(candidate).getUTCDay())) candidate = addDays(candidate, -1);
+  while (isWeekend(candidate)) candidate = addDays(candidate, -1);
   return candidate;
 }
 

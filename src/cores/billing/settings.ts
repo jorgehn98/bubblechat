@@ -75,9 +75,12 @@ export async function instanceBilling(scope: Scope): Promise<InstanceBilling> {
 export async function setInstanceBilling(scope: Scope, patch: InstanceBillingPatch): Promise<void> {
   assertAdmin(scope);
   const values = parseInput(instanceBillingPatchSchema, patch);
+  const differs = (current: StoredSettings) =>
+    (Object.keys(values) as (keyof typeof values)[]).filter((field) => values[field] !== undefined && values[field] !== current[field]);
+  // A patch that changes nothing, against the stored values or the defaults, creates no row.
+  if (differs(await loadSettings()).length === 0) return;
   await getDb().transaction(async (tx) => {
-    const current = await lockRow(tx);
-    const changed = (Object.keys(values) as (keyof typeof values)[]).filter((field) => values[field] !== undefined && values[field] !== current[field]);
+    const changed = differs(await lockRow(tx));
     if (changed.length === 0) return;
     await tx
       .update(bilSettings)
@@ -106,17 +109,21 @@ export async function existingClient(clientId: string): Promise<string> {
   return clientId;
 }
 
-/** The pricing of a client: what is stored and what applies. Reads the instance defaults itself. */
-export async function loadClientPricing(clientId: string, db: Executor = getDb()): Promise<ClientPricing> {
-  const [[row], settings] = await Promise.all([
+/**
+ * The pricing of a client: what is stored and what applies. The instance defaults are read here unless the caller
+ * already has them: a caller that also needs the currency passes the settings it read, so the currency and the
+ * default fee and margin come from one read.
+ */
+export async function loadClientPricing(clientId: string, db: Executor = getDb(), settings?: StoredSettings): Promise<ClientPricing> {
+  const [[row], instance] = await Promise.all([
     db.select(pricingColumns).from(bilClientPricing).where(eq(bilClientPricing.clientId, clientId)),
-    loadSettings(db),
+    settings ?? loadSettings(db),
   ]);
   return {
     monthlyFee: row?.monthlyFee ?? null,
     marginPct: row?.marginPct ?? null,
-    effectiveMonthlyFee: row?.monthlyFee ?? settings.defaultMonthlyFee,
-    effectiveMarginPct: row?.marginPct ?? settings.defaultMarginPct,
+    effectiveMonthlyFee: row?.monthlyFee ?? instance.defaultMonthlyFee,
+    effectiveMarginPct: row?.marginPct ?? instance.defaultMarginPct,
     updatedAt: row?.updatedAt ?? null,
   };
 }

@@ -53,6 +53,8 @@ describe("guardian 1: imports", { timeout: programTimeoutMs }, () => {
         "src/cores/high/vault-reexport-namespace.ts -> src/cores/vault/index.ts [opaque-re-export]",
         "src/cores/high/vault-reexport-local.ts -> vault.payout [re-export]",
         "src/cores/high/vault-reexport-local-namespace.ts -> src/cores/vault/index.ts [opaque-re-export]",
+        "src/cores/high/vault-reexport-default.ts -> vault.payout [re-export]",
+        "src/cores/high/vault-reexport-default-namespace.ts -> src/cores/vault/index.ts [opaque-re-export]",
       ].toSorted(),
     );
   });

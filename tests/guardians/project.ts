@@ -364,6 +364,7 @@ function findImports(source: ts.SourceFile): FoundImport[] {
   // What each local name of an import is, so `export { a }` of an imported name counts as re-exporting it.
   const imported = new Map<string, { specifier: ts.Expression; name: string | "opaque" }>();
   const localExports: ts.ExportDeclaration[] = [];
+  const defaultExports: ts.ExportAssignment[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node)) {
       const clause = node.importClause;
@@ -380,6 +381,9 @@ function findImports(source: ts.SourceFile): FoundImport[] {
       add(node, node.moduleSpecifier, { typeOnly: node.isTypeOnly, names, reExport: true });
     } else if (ts.isExportDeclaration(node) && node.exportClause && ts.isNamedExports(node.exportClause) && !node.isTypeOnly) {
       localExports.push(node);
+    } else if (ts.isExportAssignment(node) && ts.isIdentifier(node.expression)) {
+      // `export default payout` and `export = payout`
+      defaultExports.push(node);
     } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
       add(node, node.moduleReference.expression, { typeOnly: node.isTypeOnly });
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
@@ -397,6 +401,10 @@ function findImports(source: ts.SourceFile): FoundImport[] {
       const from = element.isTypeOnly ? undefined : imported.get((element.propertyName ?? element.name).text);
       if (from) add(declaration, from.specifier, { names: from.name === "opaque" ? "opaque" : [from.name], reExport: true });
     }
+  }
+  for (const assignment of defaultExports) {
+    const from = imported.get((assignment.expression as ts.Identifier).text);
+    if (from) add(assignment, from.specifier, { names: from.name === "opaque" ? "opaque" : [from.name], reExport: true });
   }
   return found;
 }

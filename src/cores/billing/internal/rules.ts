@@ -21,6 +21,11 @@ export const DEFAULT_SETTINGS = {
   taxes: "excluded",
 } as const;
 
+/** Whether `value` is decimal text with at most 2 decimals inside `limits`: what the commands accept, and so what the formula accepts. */
+export function withinLimits(value: unknown, { min, max }: { min: string; max: string }): boolean {
+  return isDecimal(value, { maxDecimals: 2 }) && compare(value as string, min) >= 0 && compare(value as string, max) <= 0;
+}
+
 /** `invalid`: not decimal text or more than 2 decimals. `out_of_range`: outside the limits. */
 const amount = ({ min, max }: { min: string; max: string }) =>
   z.string("invalid").transform((value, context) => {

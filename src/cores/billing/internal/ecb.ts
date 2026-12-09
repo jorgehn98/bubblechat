@@ -1,12 +1,12 @@
 import { CsvError, parseCsv } from "@/platform/csv";
 import { getEnv } from "@/platform/config/env";
-import { isDecimal } from "@/platform/money";
+import { compare, isDecimal } from "@/platform/money";
 
 import type { FxRate } from "./conversion";
-import { isDay } from "./periods";
+import { isDay, isWeekend } from "./periods";
 
 /** Why the ECB could not give rates: a code only, never the body or the message of the error (BIL-D9). */
-export type EcbErrorCode = "timeout" | "network" | "redirect" | "too_large" | "unexpected_format" | `http_${number}`;
+export type EcbErrorCode = "timeout" | "network" | "redirect" | "too_large" | "unexpected_format" | "implausible_rate" | `http_${number}`;
 
 export class EcbError extends Error {
   constructor(readonly code: EcbErrorCode) {
@@ -57,10 +57,15 @@ async function readCapped(response: Response, signal: AbortSignal): Promise<Uint
 
 const isTimeout = (error: unknown) => error instanceof Error && error.name === "TimeoutError";
 
+/** The ECB's USD per EUR has stayed far inside this since the euro began: outside it, the answer is not a rate. */
+export const RATE_BOUNDS = { min: "0.2", max: "5" } as const;
+
 /**
  * Reads the rates in the CSV the ECB sends. The columns are found by name (their order is not part of the
- * contract); a quoted field may hold commas. An empty value is a day without a rate and is skipped; anything else
- * that is not a positive rate with up to 4 decimals makes the whole answer unusable.
+ * contract), and the four it needs must be there: `TIME_PERIOD`, `OBS_VALUE`, `CURRENCY` (USD) and
+ * `CURRENCY_DENOM` (EUR). A quoted field may hold commas. An empty value is a day without a rate and is skipped;
+ * a value that is not a positive rate with up to 4 decimals, or a Saturday or Sunday (the ECB does not publish
+ * then), makes the whole answer `unexpected_format`; a rate outside `RATE_BOUNDS` makes it `implausible_rate`.
  */
 export function parseEcbCsv(body: Uint8Array, range: { from: string; to: string }): FxRate[] {
   let csv;
@@ -72,17 +77,18 @@ export function parseEcbCsv(body: Uint8Array, range: { from: string; to: string 
   }
   const column = (name: string) => csv.headers.indexOf(name);
   const [dayAt, valueAt, currencyAt, denominatorAt] = [column("TIME_PERIOD"), column("OBS_VALUE"), column("CURRENCY"), column("CURRENCY_DENOM")];
-  if (dayAt < 0 || valueAt < 0 || csv.issues.length > 0) throw new EcbError("unexpected_format");
+  if (dayAt < 0 || valueAt < 0 || currencyAt < 0 || denominatorAt < 0 || csv.issues.length > 0) throw new EcbError("unexpected_format");
 
   const byDay = new Map<string, string>();
   for (const { cells } of csv.rows) {
     const day = cells[dayAt] ?? "";
     const value = (cells[valueAt] ?? "").trim();
-    // When the answer says which pair it is, it must be USD per EUR.
-    if ((currencyAt >= 0 && cells[currencyAt] !== "USD") || (denominatorAt >= 0 && cells[denominatorAt] !== "EUR")) throw new EcbError("unexpected_format");
-    if (!isDay(day)) throw new EcbError("unexpected_format");
+    // The pair must be USD per EUR.
+    if (cells[currencyAt] !== "USD" || cells[denominatorAt] !== "EUR") throw new EcbError("unexpected_format");
+    if (!isDay(day) || isWeekend(day)) throw new EcbError("unexpected_format");
     if (value === "") continue;
     if (!isDecimal(value, { maxDecimals: 4 }) || value.startsWith("-") || !/[1-9]/.test(value)) throw new EcbError("unexpected_format");
+    if (compare(value, RATE_BOUNDS.min) < 0 || compare(value, RATE_BOUNDS.max) > 0) throw new EcbError("implausible_rate");
     if (day < range.from || day > range.to || byDay.has(day)) continue;
     byDay.set(day, value);
   }
