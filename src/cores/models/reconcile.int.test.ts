@@ -318,8 +318,7 @@ describe("reconciliation of a managed account", () => {
     // The row exists, so only its lock orders the two writes; both are reading OpenRouter before either does.
     await db.insert(mdlReconciledDays).values({ clientId, day: YESTERDAY, source: "activity", status: "open" });
     let waiting = 0;
-    let release = () => {};
-    const both = new Promise<void>((resolve) => (release = resolve));
+    const { promise: both, resolve: release } = Promise.withResolvers<void>();
     fake.before("GET /activity", () => {
       if (++waiting === 2) release();
       return both;
