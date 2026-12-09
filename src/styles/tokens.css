@@ -105,6 +105,19 @@
   --bc-switch-w: 36px;       /* switch track */
   --bc-switch-h: 20px;
 
+  /* Measures: widths in characters (or ems) of the element's own font, for text columns and fields */
+  --bc-measure-narrow: 12ch;      /* a free table cell's minimum; the line number of an import error */
+  --bc-measure-cell: 36ch;        /* a free table cell wraps beyond this */
+  --bc-measure-label: 24ch;       /* the label field of a column in the columns dialog, at least */
+  --bc-measure-search: 32ch;      /* a search field's starting width */
+  --bc-measure-search-max: 48ch;  /* and the widest it grows */
+  --bc-measure-prose: 52ch;       /* a sentence in an empty state */
+  --bc-measure-time: 8ch;         /* a date or time column (the loading bars of a conversation row) */
+  --bc-measure-hex: 14ch;         /* a #RRGGBB field */
+  --bc-measure-name: 9em;         /* a pinned name column, so it stays readable when its table scrolls */
+  --bc-measure-title: 20rem;      /* the room a page title keeps for its subtitle before the aside wraps */
+  --bc-skeleton-h: 0.9em;         /* a loading bar: a little under the line it stands for */
+
   /* JorgeX radii: 8 controls, 12 small surfaces, 16 panels, pill */
   --bc-radius-xs: 4px;   /* skeleton bars */
   --bc-radius-sm: 8px;

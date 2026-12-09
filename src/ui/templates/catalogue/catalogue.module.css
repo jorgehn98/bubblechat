@@ -17,8 +17,8 @@
 /* Free cells: long text wraps at a limit instead of widening the table. */
 .cell {
   display: block;
-  min-width: 12ch;
-  max-width: 36ch;
+  min-width: var(--bc-measure-narrow);
+  max-width: var(--bc-measure-cell);
   overflow-wrap: anywhere;
 }
 
@@ -46,8 +46,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: var(--bc-space-2);
-  flex: 1 1 32ch;
-  max-width: 48ch;
+  flex: 1 1 var(--bc-measure-search);
+  max-width: var(--bc-measure-search-max);
 }
 
 .actions {
@@ -107,7 +107,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--bc-space-1);
-  min-width: 24ch;
+  min-width: var(--bc-measure-label);
 }
 
 .inlineError {
@@ -265,7 +265,7 @@
 
 .lineErrors li {
   display: grid;
-  grid-template-columns: 12ch minmax(0, 1fr);
+  grid-template-columns: var(--bc-measure-narrow) minmax(0, 1fr);
   gap: var(--bc-space-3);
   padding: var(--bc-space-2-5) var(--bc-gutter);
   border-top: var(--bc-border-width) solid var(--bc-border);

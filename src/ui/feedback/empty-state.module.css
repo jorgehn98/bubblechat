@@ -8,7 +8,7 @@
 }
 
 .empty p {
-  max-width: 52ch;
+  max-width: var(--bc-measure-prose);
   color: var(--bc-text-2);
 }
 

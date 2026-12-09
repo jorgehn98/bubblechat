@@ -9,7 +9,7 @@
 
 /* Keeps the pinned column readable when the table scrolls on phones. */
 .whoText {
-  min-width: 9em;
+  min-width: var(--bc-measure-name);
 }
 
 .who small {
