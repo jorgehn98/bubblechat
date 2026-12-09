@@ -1,4 +1,6 @@
 // Texts of the client home template page (es/en). Gallery only.
+import { dictionary } from "@/platform/i18n";
+import { fill } from "@/ui/templates/fill";
 import type { ClientHomeTexts } from "@/ui/templates/home/ClientHomeTemplate";
 import type { MonthUsageTexts } from "@/ui/templates/home/MonthUsageCard";
 
@@ -27,6 +29,17 @@ type HomeCopy = {
   botsError: string;
 };
 
+// The panel's own texts, filled with the sample's month.
+function texts(lang: Lang, month: string): ClientHomeTexts {
+  const { bots } = dictionary(lang).home;
+  return { bots: { ...bots, meta: fill(bots.meta, { month }) } };
+}
+
+function usageTexts(lang: Lang, month: string): MonthUsageTexts {
+  const { usage } = dictionary(lang).home;
+  return { ...usage, title: fill(usage.title, { month }), note: `${usage.note} ${usage.taxes.excluded}` };
+}
+
 const es: HomeCopy = {
   states: {
     label: "Estados de la plantilla",
@@ -38,28 +51,8 @@ const es: HomeCopy = {
     "no-rate": "Sin tipo de cambio",
     provisional: "Mes anterior provisional",
   },
-  texts: {
-    bots: {
-      title: "Tus bots",
-      meta: "Conversaciones de diciembre",
-      columns: { bot: "Bot", appearances: "Apariencias", conversations: "Conversaciones" },
-      empty: "Todavía no tienes ningún bot. Cuando tu administrador cree el primero aparecerá aquí, con las conversaciones del mes.",
-      missing: "Sin dato",
-      retry: "Reintentar",
-    },
-  },
-  usage: {
-    title: "Consumo de diciembre",
-    estimate: "Estimación",
-    total: "Total hasta hoy",
-    forecast: "Previsión a fin de mes",
-    previous: "Meses anteriores",
-    provisional: "Provisional",
-    note: "Estimación de consumo, no es una factura. Impuestos no incluidos.",
-    noRate: "Sin tipo de cambio: el total aparecerá en cuanto haya uno. Los meses cerrados no cambian.",
-    missing: "Sin dato",
-    retry: "Reintentar",
-  },
+  texts: texts("es", "diciembre"),
+  usage: usageTexts("es", "diciembre"),
   subtitle: "1 bot · diciembre de 2026, día 8 de 31",
   emptySubtitle: "Sin bots todavía · diciembre de 2026, día 8 de 31",
   kpis: {
@@ -93,28 +86,8 @@ const en: HomeCopy = {
     "no-rate": "No exchange rate",
     provisional: "Previous month provisional",
   },
-  texts: {
-    bots: {
-      title: "Your bots",
-      meta: "December conversations",
-      columns: { bot: "Bot", appearances: "Appearances", conversations: "Conversations" },
-      empty: "You have no bot yet. When your administrator creates the first one it will show up here, with the month's conversations.",
-      missing: "No data",
-      retry: "Retry",
-    },
-  },
-  usage: {
-    title: "December usage",
-    estimate: "Estimate",
-    total: "Total so far",
-    forecast: "End-of-month forecast",
-    previous: "Previous months",
-    provisional: "Provisional",
-    note: "Usage estimate, not an invoice. Taxes not included.",
-    noRate: "No exchange rate: the total will appear as soon as there is one. Closed months do not change.",
-    missing: "No data",
-    retry: "Retry",
-  },
+  texts: texts("en", "December"),
+  usage: usageTexts("en", "December"),
   subtitle: "1 bot · December 2026, day 8 of 31",
   emptySubtitle: "No bots yet · December 2026, day 8 of 31",
   kpis: {

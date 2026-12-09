@@ -48,18 +48,6 @@ describe("ContactDetailTemplate delivery details", () => {
     expect(html).not.toContain(c.texts.delivery.states.admin.failed);
   });
 
-  it.each([
-    ["admin", "failed", true],
-    ["client", "undelivered", true],
-    ["admin", "pending", false],
-    ["admin", "delivered", false],
-    ["client", "delivered", false],
-    ["admin", "none", false],
-  ] as const)("offers the %s to resend a %s delivery: %s", (scope, status, offered) => {
-    const html = renderToStaticMarkup(<ContactDetailTemplate {...props(scope)} delivery={{ status }} resendAction={noop} />);
-    expect(html.includes(c.texts.delivery.resend.label)).toBe(offered);
-  });
-
   it("offers the admin the form editor when there is no webhook", () => {
     const html = renderToStaticMarkup(<ContactDetailTemplate {...props("admin")} delivery={{ status: "none" }} formHref="/lead-form" />);
     expect(html).toContain(c.texts.delivery.configure);

@@ -45,10 +45,10 @@ export type ContactDetailTexts = {
     none: string;
     /** Admin: the form and webhook editor. */
     configure: string;
+    resend: string;
+    resending: string;
     states: DeliveryTexts;
     errors: ErrorCodeTexts;
-    /** The button of `resendAction`; without it there is none. */
-    resend?: { label: string; pending: string };
   };
   privacy: {
     title: string;
@@ -75,19 +75,16 @@ export type ContactDetailTemplateProps = {
   delivery: { status: LeadDelivery | ClientDelivery; deliveredAt?: string } & DeliveryDetails;
   /** Admin: link to the form and webhook editor (shown when there is no webhook). */
   formHref?: string;
+  /** Queues a failed delivery again; given only when it failed. */
+  resendAction?: FormAction;
+  /** What came of the last resend. */
+  resendNotice?: { tone: "success" | "danger"; text: string };
   /**
-   * Preformatted date from which the daily purge deletes it (its creation plus the bot's retention), for the
-   * admin and the client user alike. Without it, no retention sentence.
+   * Preformatted date from which the daily purge deletes it (its creation plus the bot's retention).
+   * Without it, no retention sentence.
    */
   deleteOn?: string;
   deleteAction: FormAction;
-  /**
-   * Sends a failed delivery again. Offered only when the status is "failed" or the client's "undelivered";
-   * the latter also covers a pending one, so the caller passes it only for a delivery that failed.
-   */
-  resendAction?: FormAction;
-  /** What the last resend left, e.g. "Reenvío en cola". */
-  resendNotice?: string;
   backHref?: string;
   texts: ContactDetailTexts;
 };
@@ -103,10 +100,10 @@ export function ContactDetailTemplate({
   scope,
   delivery,
   formHref,
-  deleteOn,
-  deleteAction,
   resendAction,
   resendNotice,
+  deleteOn,
+  deleteAction,
   backHref,
   texts,
 }: ContactDetailTemplateProps) {
@@ -120,14 +117,6 @@ export function ContactDetailTemplate({
   );
   // A client user sees no delivery card when the bot has no webhook: there is nothing to deliver.
   const showDelivery = admin || delivery.status !== "none";
-  const resend =
-    resendAction !== undefined && d.resend !== undefined && (delivery.status === "failed" || delivery.status === "undelivered") ? (
-      <form action={resendAction}>
-        <SubmitButton variant="secondary" icon="refresh" pendingLabel={d.resend.pending}>
-          {d.resend.label}
-        </SubmitButton>
-      </form>
-    ) : undefined;
   const remove = (
     <ConfirmDialog
       trigger={{ label: texts.privacy.remove.trigger, variant: "danger" }}
@@ -184,59 +173,71 @@ export function ContactDetailTemplate({
         </div>
         <Col>
           {showDelivery && (
-            <Card title={admin ? d.title : d.clientTitle} aside={deliveryPill(delivery.status, scope, d.states)} footer={resend}>
-              {resendNotice !== undefined && (
-                // InlineAlert's role prop, not a DOM element that could be an <output>.
-                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-                <InlineAlert tone="success" role="status" className={styles.notice}>
-                  {resendNotice}
-                </InlineAlert>
-              )}
-              {admin ? (
-                delivery.status === "none" ? (
-                  <div className={styles.stack}>
-                    <p className={styles.note}>{d.none}</p>
-                    {formHref !== undefined && (
+            <Card
+              title={admin ? d.title : d.clientTitle}
+              aside={deliveryPill(delivery.status, scope, d.states)}
+              footer={
+                resendAction === undefined ? undefined : (
+                  <form action={resendAction}>
+                    <SubmitButton variant="secondary" pendingLabel={d.resending}>
+                      {d.resend}
+                    </SubmitButton>
+                  </form>
+                )
+              }
+            >
+              <div className={styles.stack}>
+                {resendNotice !== undefined && (
+                  <InlineAlert tone={resendNotice.tone} role={resendNotice.tone === "danger" ? "alert" : "status"}>
+                    {resendNotice.text}
+                  </InlineAlert>
+                )}
+                {admin ? (
+                  delivery.status === "none" ? (
+                    <div className={styles.stack}>
+                      <p className={styles.note}>{d.none}</p>
+                      {formHref !== undefined && (
+                        <div>
+                          <Button variant="ink" href={formHref} iconEnd="arrow">
+                            {d.configure}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <dl className={styles.meta}>
                       <div>
-                        <Button variant="ink" href={formHref} iconEnd="arrow">
-                          {d.configure}
-                        </Button>
+                        <dt>{d.attempts}</dt>
+                        <dd>{delivery.attempts ?? missing}</dd>
                       </div>
-                    )}
-                  </div>
+                      {delivery.lastError !== undefined && (
+                        <div className={styles.wraps}>
+                          <dt>{d.lastError}</dt>
+                          <dd>
+                            <code className={styles.code}>{delivery.lastError}</code>
+                          </dd>
+                          <dd>{errorCodeText(delivery.lastError, d.errors)}</dd>
+                        </div>
+                      )}
+                      <div>
+                        <dt>{d.lastAttempt}</dt>
+                        <dd>{delivery.lastAttempt ?? missing}</dd>
+                      </div>
+                      <div>
+                        <dt>{d.revision}</dt>
+                        <dd className={styles.num}>{delivery.revision ?? missing}</dd>
+                      </div>
+                    </dl>
+                  )
+                ) : delivery.status !== "delivered" ? (
+                  <p className={styles.note}>{d.undelivered}</p>
                 ) : (
-                  <dl className={styles.meta}>
-                    <div>
-                      <dt>{d.attempts}</dt>
-                      <dd>{delivery.attempts ?? missing}</dd>
-                    </div>
-                    {delivery.lastError !== undefined && (
-                      <div className={styles.wraps}>
-                        <dt>{d.lastError}</dt>
-                        <dd>
-                          <code className={styles.code}>{delivery.lastError}</code>
-                        </dd>
-                        <dd>{errorCodeText(delivery.lastError, d.errors)}</dd>
-                      </div>
-                    )}
-                    <div>
-                      <dt>{d.lastAttempt}</dt>
-                      <dd>{delivery.lastAttempt ?? missing}</dd>
-                    </div>
-                    <div>
-                      <dt>{d.revision}</dt>
-                      <dd className={styles.num}>{delivery.revision ?? missing}</dd>
-                    </div>
-                  </dl>
-                )
-              ) : delivery.status !== "delivered" ? (
-                <p className={styles.note}>{d.undelivered}</p>
-              ) : (
-                // Delivered: the pill says it; the sentence adds when, if known.
-                delivery.deliveredAt !== undefined && (
-                  <p className={styles.note}>{fill(d.deliveredAt, { date: delivery.deliveredAt })}</p>
-                )
-              )}
+                  // Delivered: the pill says it; the sentence adds when, if known.
+                  delivery.deliveredAt !== undefined && (
+                    <p className={styles.note}>{fill(d.deliveredAt, { date: delivery.deliveredAt })}</p>
+                  )
+                )}
+              </div>
             </Card>
           )}
           {/* Without the retention sentence, the delete button is the card's only content. */}

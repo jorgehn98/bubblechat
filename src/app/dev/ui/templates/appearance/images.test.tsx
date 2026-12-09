@@ -18,6 +18,7 @@ function props(extra: Partial<AppearanceEditorTemplateProps>): AppearanceEditorT
     title: appearance.name,
     canEditStyle: true,
     initial: appearance,
+    sharedSuffixes: [],
     locales: c.locales,
     assistantName: "Faro",
     instanceName: "BubbleChat",

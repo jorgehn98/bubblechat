@@ -1,4 +1,5 @@
 // Texts of the money view of the clients template page (es/en). Gallery only.
+import { dictionary } from "@/platform/i18n";
 import type { BillingTexts } from "@/ui/templates/clients/ClientsBilling";
 
 import type { Lang } from "../../_copy";
@@ -38,27 +39,7 @@ type BillingCopy = {
 };
 
 const es: BillingCopy = {
-  texts: {
-    columns: {
-      bots: "Bots",
-      conversations: "Conversaciones",
-      fee: "Cuota",
-      infra: "Infra",
-      ai: "IA a coste",
-      margin: "Margen",
-      today: "Hasta hoy",
-      forecast: "Previsto",
-      errors: "Errores",
-    },
-    total: "Total",
-    marks: {
-      "no-source": "Sin fuente de infraestructura",
-      unreconciled: "Incluye días sin cuadrar (estimación)",
-      "instance-key": "Usa la clave de la instancia",
-      "no-rate": "Sin tipo de cambio",
-    },
-    formula: "Total = cuota + (infra + IA × {commission}) × (1 + margen). La IA se muestra a coste de OpenRouter, sin su comisión.",
-  },
+  texts: dictionary("es").clients.billing.texts,
   subtitle: "4 clientes y 7 bots · diciembre de 2026, día 8 de 31",
   meta: "Importes del 1 al 8 de diciembre, en euros",
   kpis: {
@@ -107,27 +88,7 @@ const es: BillingCopy = {
 };
 
 const en: BillingCopy = {
-  texts: {
-    columns: {
-      bots: "Bots",
-      conversations: "Conversations",
-      fee: "Fee",
-      infra: "Infra",
-      ai: "AI at cost",
-      margin: "Margin",
-      today: "So far",
-      forecast: "Forecast",
-      errors: "Errors",
-    },
-    total: "Total",
-    marks: {
-      "no-source": "No infrastructure source",
-      unreconciled: "Includes unreconciled days (estimate)",
-      "instance-key": "Uses the instance key",
-      "no-rate": "No exchange rate",
-    },
-    formula: "Total = fee + (infra + AI × {commission}) × (1 + margin). AI is shown at OpenRouter's cost, without its commission.",
-  },
+  texts: dictionary("en").clients.billing.texts,
   subtitle: "4 clients and 7 bots · December 2026, day 8 of 31",
   meta: "Amounts from 1 to 8 December, in euros",
   kpis: {

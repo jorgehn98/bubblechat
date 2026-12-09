@@ -23,6 +23,7 @@ import {
   visibleOwner,
   type CatalogueRecord,
 } from "./internal/store";
+import { exceedsDataLimit } from "./internal/rules";
 import { ImportFileError, type ImportCounts, type ImportOptions, type ImportPreview } from "./internal/types";
 import { catImports, type StoredFile } from "./schema";
 
@@ -31,7 +32,7 @@ const subject = (botId: string, clientId: string) => ({ type: "catalogue", id: b
 /** What the preview holds besides what the import row keeps in columns. */
 type StoredPreview = Pick<
   ImportPreview,
-  "refColumnLocked" | "counts" | "ignoredLines" | "newColumns" | "missingColumns" | "currentRows" | "largeDelete" | "errors" | "errorCount" | "sample" | "exceedsRowLimit"
+  "refColumnLocked" | "counts" | "ignoredLines" | "newColumns" | "missingColumns" | "currentRows" | "largeDelete" | "errors" | "errorCount" | "sample" | "exceedsRowLimit" | "exceedsSizeLimit"
 >;
 
 type ImportRow = typeof catImports.$inferSelect & { expired: boolean };
@@ -103,6 +104,7 @@ function previewOf(diff: Diff, file: { headers: string[]; rows: ParsedFile["rows
         .map((row) => Array.from({ length: width }, (_, index) => (row.cells[index] ?? "").slice(0, SAMPLE_CELL_CHARS).toWellFormed())),
     },
     exceedsRowLimit: diff.rowsAfter > CATALOGUE_LIMITS.maxRows,
+    exceedsSizeLimit: exceedsDataLimit(diff.bytesBefore, diff.bytesAfter),
   };
 }
 
@@ -224,7 +226,8 @@ const sameOptions = (a: ImportOptions, b: ImportOptions) =>
  * 1,000, and raises the version. Applying an already applied import returns its result again and changes
  * nothing. Refuses with ConflictError `import_expired` (gone, replaced or older than 1 h), `stale_import` (the
  * catalogue changed since the preview), `options_changed`, `import_blocked` (the preview has line errors),
- * `too_many_rows` (the catalogue would pass 50,000 rows) and InvalidInputError({ confirmLargeDelete: "required" }).
+ * `too_many_rows` (the catalogue would pass 50,000 rows), `catalogue_too_large` (the data would grow past
+ * `maxDataBytes`) and InvalidInputError({ confirmLargeDelete: "required" }).
  */
 export async function applyImport(
   scope: Scope,
@@ -245,12 +248,16 @@ export async function applyImport(
     const stored = row.preview as unknown as StoredPreview;
     if (stored.errorCount > 0) throw new ConflictError("import_blocked");
     if (stored.exceedsRowLimit) throw new ConflictError("too_many_rows");
+    if (stored.exceedsSizeLimit) throw new ConflictError("catalogue_too_large");
     if (stored.largeDelete && !confirmLargeDelete) throw new InvalidInputError({ confirmLargeDelete: "required" });
 
     // The version did not move, so this is the diff that was previewed.
     const { diff } = await diffAgainstCatalogue(tx, catalogue, { headers: row.headers, rows: row.rows }, row.options);
     // jsonb does not keep key order, so the counts are compared by name.
     if ((Object.keys(diff.counts) as Array<keyof ImportCounts>).some((key) => diff.counts[key] !== stored.counts[key])) throw new ConflictError("stale_import");
+
+    // Again on this diff: a preview stored before the limit existed does not say.
+    if (exceedsDataLimit(diff.bytesBefore, diff.bytesAfter)) throw new ConflictError("catalogue_too_large");
 
     await deleteRows(tx, botId, diff.deleteIds);
     await updateRows(tx, botId, diff.updates);

@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 
-import { deleteLead, getLead } from "@/cores/leads";
-import { NotFoundError } from "@/platform/domain";
+import { deleteLead, getLead, resendLead } from "@/cores/leads";
+import { ConflictError, NotFoundError } from "@/platform/domain";
 
 import { requireScope } from "../_auth/access";
 
@@ -27,4 +27,24 @@ export async function deleteContactAction(leadId: unknown, _formData: FormData):
   const list = scope.kind === "admin" ? `/bots/${lead.botId}/contacts` : "/contacts";
   revalidatePath(list);
   redirect(list);
+}
+
+/**
+ * Queues a failed contact's delivery again and goes back to it with what came of it (`?resend=`). The
+ * bound id is still only a request value: `resendLead` checks it against the session's scope, so a
+ * malformed, unknown or another client's id is the same 404.
+ */
+export async function resendContactAction(leadId: unknown, _formData: FormData): Promise<void> {
+  const { scope } = await requireScope();
+  const id = String(leadId);
+  let outcome = "queued";
+  try {
+    await resendLead(scope, id);
+  } catch (error) {
+    if (error instanceof NotFoundError) notFound();
+    if (!(error instanceof ConflictError)) throw error;
+    outcome = error.code;
+  }
+  revalidatePath(`/contacts/${id}`);
+  redirect(`/contacts/${id}?resend=${outcome}`);
 }

@@ -7,6 +7,7 @@ export type LinkOwner = {
 
 export type RailwayProjectOption = {
   id: string;
+  /** Already says so when the project is deleted in Railway; the same for a service's name. */
   name: string;
   /** The whole project is linked to this client. */
   link: LinkOwner | null;

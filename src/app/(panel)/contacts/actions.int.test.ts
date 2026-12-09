@@ -1,11 +1,13 @@
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import type * as access from "@/cores/access";
 import type { ScopeResult } from "@/cores/access";
-import { getLead } from "@/cores/leads";
-import { closeDb, runMigrations } from "@/platform/db";
+import { deliverLead, deliverLeadJob, getLead, setWebhook } from "@/cores/leads";
+import { closeDb, getDb, runMigrations } from "@/platform/db";
+import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
-import { deleteContactAction } from "./actions";
+import { deleteContactAction, resendContactAction } from "./actions";
 import { admin, seedClient, signedIn } from "./_test-kit";
 
 let current: ScopeResult;
@@ -25,8 +27,17 @@ vi.mock("next/cache", () => ({ refresh: () => {}, revalidatePath: () => {} }));
 
 vi.mock("@/app/_chrome/chrome", () => ({ getLocale: async () => "es" }));
 
-beforeAll(() => runMigrations(inject("testDatabaseUrl")));
-afterAll(() => closeDb());
+beforeAll(async () => {
+  const url = inject("testDatabaseUrl");
+  await runMigrations(url);
+  // A resend queues the delivery; no worker runs, so nothing is sent.
+  registerJob(deliverLeadJob.name, deliverLead, deliverLeadJob.options);
+  await startSender({ url });
+});
+afterAll(async () => {
+  await stopWorker({ timeoutMs: 5_000 });
+  await closeDb();
+});
 beforeEach(() => {
   current = signedIn(admin);
 });
@@ -62,5 +73,39 @@ describe("deleteContactAction", () => {
     current = { status: "anonymous" };
     await expect(deleteContactAction(seeded.leadId, noForm)).rejects.toThrow("redirect:/login");
     expect(await getLead(admin, seeded.leadId)).not.toBeNull();
+  });
+});
+
+const fail = (leadId: string) => getDb().execute(sql`update led_leads set delivery = 'failed' where id = ${leadId}`);
+
+describe("resendContactAction", () => {
+  it("says why nothing was resent, and goes back to the contact", async () => {
+    const mine = await seedClient("ana@example.test");
+    current = signedIn(mine.client);
+    await expect(resendContactAction(mine.leadId, noForm)).rejects.toThrow(`redirect:/contacts/${mine.leadId}?resend=not_failed`);
+    // The seeded bot has no webhook: a failed delivery cannot be queued.
+    await fail(mine.leadId);
+    await expect(resendContactAction(mine.leadId, noForm)).rejects.toThrow(`redirect:/contacts/${mine.leadId}?resend=webhook_disabled`);
+  });
+
+  it("queues a client user's own failed contact and says so", async () => {
+    const mine = await seedClient("ana@example.test");
+    // A public address, never called: the job is only queued.
+    await setWebhook(admin, mine.botId, { url: "https://hooks.example.com/in", headers: [], enabled: true });
+    await fail(mine.leadId);
+    current = signedIn(mine.client);
+    await expect(resendContactAction(mine.leadId, noForm)).rejects.toThrow(`redirect:/contacts/${mine.leadId}?resend=queued`);
+    expect((await getLead(admin, mine.leadId))?.delivery).toBe("pending");
+  });
+
+  it("answers another client's contact, an unknown id and a malformed one with the same 404, and changes nothing", async () => {
+    const mine = await seedClient("ana@example.test");
+    const theirs = await seedClient("luis@example.test");
+    await fail(theirs.leadId);
+    current = signedIn(mine.client);
+    for (const id of [theirs.leadId, "2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11", "not-an-id", undefined]) {
+      await expect(resendContactAction(id, noForm)).rejects.toThrow("not-found");
+    }
+    expect((await getLead(admin, theirs.leadId))?.delivery).toBe("failed");
   });
 });

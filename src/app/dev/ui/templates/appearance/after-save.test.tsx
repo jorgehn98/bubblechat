@@ -58,6 +58,7 @@ describe("AppearanceEditorTemplate after its action ends", () => {
         <AppearanceEditorTemplate
           title="Faro"
           canEditStyle
+          sharedSuffixes={[]}
           initial={{ ...appearance, theme: "light", radius: "md" }}
           locales={c.locales}
           assistantName="Faro"
@@ -102,6 +103,7 @@ describe("AppearanceEditorTemplate after its action ends", () => {
         <AppearanceEditorTemplate
           title="Faro"
           canEditStyle
+          sharedSuffixes={[]}
           initial={appearance}
           locales={c.locales}
           assistantName="Faro"

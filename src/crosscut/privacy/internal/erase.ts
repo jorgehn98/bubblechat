@@ -63,8 +63,8 @@ function inFlight(erased: readonly ErasedLead[], now: number): PossiblyDelivered
  * external tool calls live in the conversations, so a retry after the conversations went reports none of them (PRV-D5).
  *
  * A turn that was in flight when the request came can still write after the first read (PRV-D5): a
- * `save_contact` can capture a lead for a conversation that is already gone, and a model step can set the
- * cost pointer again. So after the conversations are deleted the leads of those conversations are looked up
+ * `save_contact` can capture a lead before the conversation goes (never after: `captureLead` holds the
+ * conversation it writes about, LED-D19), and a model step can set the cost pointer again. So after the conversations are deleted the leads of those conversations are looked up
  * again and the ones that were not there before (nor ticked) are erased too (audited, and counted in the report); a lead of
  * these conversations that the admin did not tick stays. The pointers are released once more at the very end.
  * The audit is written before the deletions, so a cut cannot lose it; a retry writes it again (PRV-D4).

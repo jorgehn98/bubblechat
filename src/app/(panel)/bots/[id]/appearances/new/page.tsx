@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { getBrand, getLocale } from "@/app/_chrome/chrome";
-import { defaultTexts } from "@/cores/appearances";
+import { defaultTexts, SHARED_HOSTING_SUFFIXES } from "@/cores/appearances";
 import { getBot } from "@/cores/bots";
 import { dictionary } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
@@ -41,6 +41,7 @@ export default async function NewAppearancePage({ params }: { params: Promise<{ 
           texts,
           poweredBy: { mode: "inherit", name: "", url: "" },
         }}
+        sharedSuffixes={SHARED_HOSTING_SUFFIXES}
         locales={editorLocales(Object.keys(texts), m.common.languages)}
         assistantName={bot.name}
         instanceName={brand.name}

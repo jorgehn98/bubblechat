@@ -54,7 +54,7 @@ export type ClientDetailTexts = {
   archived: string;
   restore: string;
   sectionsLabel: string;
-  tabs: { users: string; bots: string; openrouter: string };
+  tabs: { users: string; bots: string; openrouter: string; spend: string };
   users: {
     title: string;
     columns: { name: string; email: string; status: string; lastAccess: string; actions: string };
@@ -143,8 +143,12 @@ export type ClientDetailTemplateProps = {
       retry: FormAction;
     };
   };
-  /** The Gasto tab: the month's spend, price and infrastructure source of the client. Admin only, like the page. */
-  spend?: SpendTabProps;
+  /**
+   * The Gasto tab: the month's spend, price and infrastructure source of the client, given while it is the section.
+   * Admin only, like the page. `attempt` mounts the tab again, and only it, when it changes: its forms are
+   * uncontrolled and a result may carry other values.
+   */
+  spend?: SpendTabProps & { attempt?: number };
   /** Result of the last row or status action (archive, restore, reset, deactivate). */
   notice?: { tone: "success" | "danger"; text: string };
   /** Right after creating a user or assigning a temporary password: shown this once. */
@@ -264,7 +268,8 @@ export function ClientDetailTemplate({
     const { actions: orActions, ...card } = openrouter;
     body = <OpenRouterCard {...card} clientActive={!archived} actions={orActions} texts={texts.openrouter} />;
   } else if (section === "spend" && spend !== undefined && tabs.spend !== undefined) {
-    body = <SpendTab {...spend} />;
+    const { attempt, ...tab } = spend;
+    body = <SpendTab key={attempt} {...tab} />;
   } else if (section === "bots") {
     body = (
       <Card title={texts.bots.title} aside={meta.bots} flush>
@@ -418,9 +423,7 @@ export function ClientDetailTemplate({
           ...(openrouter !== undefined && tabs.openrouter !== undefined
             ? [{ href: tabs.openrouter, label: texts.tabs.openrouter, current: section === "openrouter" }]
             : []),
-          ...(spend !== undefined && tabs.spend !== undefined
-            ? [{ href: tabs.spend, label: spend.texts.tab, current: section === "spend" }]
-            : []),
+          ...(tabs.spend !== undefined ? [{ href: tabs.spend, label: texts.tabs.spend, current: section === "spend" }] : []),
         ]}
       />
       {body}

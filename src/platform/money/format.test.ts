@@ -20,6 +20,12 @@ describe("formatMoney", () => {
     expect(formatMoney("1234.5", "USD", "es-ES")).toBe(`1234,50${nbsp}US$`);
   });
 
+  it("keeps more decimals of a small amount when asked, never fewer than 2", () => {
+    expect(formatMoney("0.0000125", "EUR", "en-GB", { maxDecimals: 6 })).toBe("€0.000013");
+    expect(formatMoney("0.0368", "EUR", "en-GB", { maxDecimals: 6 })).toBe("€0.0368");
+    expect(formatMoney("12.300000", "EUR", "en-GB", { maxDecimals: 6 })).toBe("€12.30");
+  });
+
   it("never shows a negative zero", () => {
     expect(formatMoney("-0.004", "EUR", "en-GB")).toBe("€0.00");
     expect(formatMoney("-0", "EUR", "es-ES")).toBe(`0,00${nbsp}€`);

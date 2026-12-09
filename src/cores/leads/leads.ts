@@ -4,6 +4,7 @@ import { and, count, desc, eq, gte, inArray, like, lt, ne, sql, type SQL } from 
 import { z } from "zod";
 
 import { getBot, ownerOf } from "@/cores/bots";
+import { holdConversation } from "@/cores/conversations";
 import { record } from "@/platform/audit";
 import { CSV_BOM, toCsvRecords } from "@/platform/csv";
 import { containsPattern, getDb } from "@/platform/db";
@@ -72,6 +73,7 @@ export type CaptureLeadInput = z.input<typeof captureSchema>;
  * raises its revision, and the same data does nothing. Only the form's fields are kept. Errors are
  * codes by field key, never values; a bot whose form is off answers `_form: "disabled"`.
  * A change queues one delivery when the webhook is on; otherwise delivery stays `none`.
+ * A conversation that no longer exists is NotFoundError and nothing is written (LED-D19).
  */
 export async function captureLead(input: CaptureLeadInput): Promise<CaptureResult> {
   const { botId, conversationId, appearanceId, language, fields } = parseInput(captureSchema, input);
@@ -83,6 +85,9 @@ export async function captureLead(input: CaptureLeadInput): Promise<CaptureResul
     if (!form?.enabled) return { saved: false, errors: { [FORM_ERROR_KEY]: "disabled" } } as const;
     const checked = validateLeadData(form.fields, fields);
     if (!checked.ok) return { saved: false, errors: checked.errors } as const;
+    // Before any write, and held to the commit: a turn still running may outlive its conversation, and a
+    // lead written after the deletion would escape an erasure. A delete that comes now waits, and finds the lead.
+    if (!(await holdConversation(tx, conversationId))) throw new NotFoundError();
 
     const webhookOn = form.webhookEnabled && form.webhookUrl !== null;
     const system = { type: "system", id: "leads" } as const;
@@ -240,14 +245,47 @@ export async function listLeads(scope: Scope, input: ListLeadsInput): Promise<Pa
   return toPage(rows, limit, totalRow?.total ?? 0, ({ cursorAt: _cursor, ...row }) => toLead(scope, row), scopeKey);
 }
 
+/** The lead with that id, if the scope may see it. */
+const visibleLead = (scope: Scope, id: string) => and(eq(ledLeads.id, id), scope.kind === "client" ? eq(ledLeads.clientId, scope.clientId) : undefined);
+
+export type LeadDetail = Lead & {
+  /** The delivery failed for good, so `resendLead` applies. The one thing of the state a client user learns beyond LED-D10. */
+  deliveryFailed: boolean;
+};
+
 /** One lead: the admin sees any, a client user only its own; anything else is null, like a missing id. */
-export async function getLead(scope: Scope, id: string): Promise<Lead | null> {
+export async function getLead(scope: Scope, id: string): Promise<LeadDetail | null> {
   if (!isUuid(id)) return null;
-  const [row] = await getDb()
-    .select(columnsFor(scope))
-    .from(ledLeads)
-    .where(and(eq(ledLeads.id, id), scope.kind === "client" ? eq(ledLeads.clientId, scope.clientId) : undefined));
-  return row ? toLead(scope, row) : null;
+  const [row] = await getDb().select(columnsFor(scope)).from(ledLeads).where(visibleLead(scope, id));
+  return row ? { ...toLead(scope, row), deliveryFailed: row.delivery === "failed" } : null;
+}
+
+/**
+ * Queues a failed delivery again (LED-D20): the same job and outbound path as a new one, with the
+ * attempts and the error cleared. The revision is not raised, so the receiver gets the same
+ * `Idempotency-Key` and can drop it if it did receive an earlier attempt. The admin may resend any
+ * lead, a client user its own; anything else is NotFoundError. `ConflictError` `not_failed` for a
+ * lead in any other state, `webhook_disabled` for a failed one whose bot has no webhook on, and
+ * `enqueue_failed` when the queue refused it (the lead is `failed` again).
+ */
+export async function resendLead(scope: Scope, id: string): Promise<void> {
+  if (!isUuid(id)) throw new NotFoundError();
+  const lead = await getDb().transaction(async (tx) => {
+    // Locked, so of two resends at once only the first finds it failed.
+    const [row] = await tx
+      .select({ botId: ledLeads.botId, clientId: ledLeads.clientId, revision: ledLeads.revision, delivery: ledLeads.delivery })
+      .from(ledLeads)
+      .where(visibleLead(scope, id))
+      .for("update");
+    if (!row) throw new NotFoundError();
+    if (row.delivery !== "failed") throw new ConflictError("not_failed");
+    const [form] = await tx.select({ url: ledForms.webhookUrl, enabled: ledForms.webhookEnabled }).from(ledForms).where(eq(ledForms.botId, row.botId));
+    if (!form?.enabled || !form.url) throw new ConflictError("webhook_disabled");
+    await tx.update(ledLeads).set({ delivery: "pending", attempts: 0, lastErrorCode: null }).where(eq(ledLeads.id, id));
+    await record(actorOf(scope), { type: "lead", id, clientId: row.clientId }, { action: "leads.resend", fields: ["delivery"] }, tx);
+    return { id, botId: row.botId, clientId: row.clientId, revision: row.revision };
+  });
+  if (!(await queueDelivery(lead))) throw new ConflictError("enqueue_failed");
 }
 
 /** Deletes a lead the scope can see. Anything else, a malformed id included, is NotFoundError. */

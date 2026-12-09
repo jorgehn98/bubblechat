@@ -66,3 +66,11 @@ describe("periods", () => {
     expect(() => monthOf("2026-02-30")).toThrow(RangeError);
   });
 });
+
+describe("the year 0", () => {
+  it("is neither a day nor a month: Postgres has no such year", () => {
+    expect(isDay("0000-01-01")).toBe(false);
+    expect(isMonth("0000-01-01")).toBe(false);
+    expect(isDay("0001-01-01")).toBe(true);
+  });
+});

@@ -16,7 +16,7 @@ const c = copy.es.mcp;
 const noop = () => {};
 const base: McpAccessTemplateProps = {
   texts: c,
-  hrefs: { billing: "#b", railway: "#r", analytics: "#a", mcp: "#m" },
+  hrefs: { general: "#g", billing: "#b", railway: "#r", analytics: "#a", mcp: "#m" },
   tokens: mcpTokens("es"),
   endpoint: MCP_ENDPOINT,
   examples: MCP_EXAMPLES,

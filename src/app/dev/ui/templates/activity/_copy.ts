@@ -54,6 +54,8 @@ const es: ActivityCopy = {
     changes: {
       title: "Cambios",
       columns: { time: "Hora", actor: "Quién", action: "Acción", subject: "Sujeto", fields: "Campos cambiados" },
+      hostsAdded: "Hosts añadidos",
+      hostsRemoved: "Hosts quitados",
       empty: "Todavía no hay cambios registrados. Aparecen aquí cuando alguien edita un bot, un cliente o una herramienta.",
       noResults: "Ningún cambio coincide con estos filtros.",
     },
@@ -104,6 +106,8 @@ const en: ActivityCopy = {
     changes: {
       title: "Changes",
       columns: { time: "Time", actor: "Who", action: "Action", subject: "Subject", fields: "Fields changed" },
+      hostsAdded: "Hosts added",
+      hostsRemoved: "Hosts removed",
       empty: "No changes recorded yet. They show up here when someone edits a bot, a client or a tool.",
       noResults: "No change matches these filters.",
     },

@@ -16,7 +16,7 @@ const c = copy.es;
 const noop = () => {};
 const base: RailwaySettingsTemplateProps = {
   texts: c.railway,
-  hrefs: { billing: "#b", railway: "#r", analytics: "#a" },
+  hrefs: { general: "#g", billing: "#b", railway: "#r", analytics: "#a" },
   connection: { status: "connected", workspaceId: WORKSPACE_ID, lastSync: "hace 12 min", error: null },
   projects: { rows: projects("es"), refreshed: "hace 3 min" },
   prices: { rows: prices("es", c.sample.fromStart), measurements: c.sample.measurements, effectiveFrom: EFFECTIVE_FROM.es },
@@ -68,5 +68,13 @@ describe("Railway token field", () => {
       act(() => root?.unmount());
       el.remove();
     }
+  });
+});
+
+describe("Railway price form", () => {
+  it("comes back from a refusal on the measurement and price it was sent with", async () => {
+    const el = await mount({ priceValues: { measurement: "NETWORK_TX_GB", usdPerUnit: "0,0x" }, priceErrors: { price: "no" } });
+    expect(el.querySelector<HTMLSelectElement>("select[name=measurement]")?.value).toBe("NETWORK_TX_GB");
+    expect(el.querySelector<HTMLInputElement>("input[name=usdPerUnit]")?.value).toBe("0,0x");
   });
 });

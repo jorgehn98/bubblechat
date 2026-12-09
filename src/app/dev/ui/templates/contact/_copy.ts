@@ -12,7 +12,6 @@ const es = {
     client: "Cliente",
     resent: "Admin · reenviado",
   },
-  resentNotice: "Reenvío en cola",
   language: "Español",
   fields: { name: "Nombre", phone: "Teléfono", company: "Empresa", postcode: "Código postal", message: "Mensaje" },
   delivery: {
@@ -34,9 +33,10 @@ const es = {
       revision: "Revisión",
       none: "Este bot no tiene webhook activado: el contacto solo se guarda en el panel.",
       configure: "Configurar el webhook",
+      resend: "Reenviar",
+      resending: "Reenviando…",
       states: deliveryTexts.es,
       errors: errorTexts.es,
-      resend: { label: "Reenviar", pending: "Reenviando…" },
     },
     privacy: {
       title: "Datos personales",
@@ -63,7 +63,6 @@ const en: typeof es = {
     client: "Client",
     resent: "Admin · resent",
   },
-  resentNotice: "Resend queued",
   language: "Spanish",
   fields: { name: "Name", phone: "Phone", company: "Company", postcode: "Postcode", message: "Message" },
   delivery: {
@@ -85,9 +84,10 @@ const en: typeof es = {
       revision: "Revision",
       none: "This bot has no webhook switched on: the contact is only kept in the panel.",
       configure: "Set up the webhook",
+      resend: "Resend",
+      resending: "Resending…",
       states: deliveryTexts.en,
       errors: errorTexts.en,
-      resend: { label: "Resend", pending: "Resending…" },
     },
     privacy: {
       title: "Personal data",

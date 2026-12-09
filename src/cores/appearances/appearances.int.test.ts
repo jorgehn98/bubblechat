@@ -59,6 +59,17 @@ const get = async (id: string) => {
 const png = (...tail: number[]) => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...tail]);
 const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
+describe("appearances: shared hosting suffixes", () => {
+  it("warns only: such a domain is saved on create and on update, and keeps authorising its subdomains", async () => {
+    const { id } = await seedAppearance({ domains: ["github.io"] });
+    expect((await get(id)).domains).toEqual(["github.io"]);
+    expect(await authorizeOrigin(id, "https://someone.github.io")).not.toBeNull();
+
+    await updateAppearance(admin, id, { domains: ["github.io", "Vercel.App"] });
+    expect((await get(id)).domains).toEqual(["github.io", "vercel.app"]);
+  });
+});
+
 describe("appearances: create", () => {
   it("creates an appearance with default texts, both languages and no images, and records it", async () => {
     const { id, botId, clientId } = await seedAppearance({ domains: ["Acme.example", "shop.acme.example"] });

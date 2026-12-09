@@ -199,7 +199,8 @@ describe("closeMonth", () => {
   });
 });
 
-const reclose = (cost: CloseCosts = costs, now: Date = NOW) => recloseMonthWith(admin, { clientId, month: MONTH }, cost, breakdown, now);
+const measure = (cost: CloseCosts = costs) => async () => ({ costs: cost, breakdown });
+const reclose = (cost: CloseCosts = costs, now: Date = NOW) => recloseMonthWith(admin, { clientId, month: MONTH }, measure(cost), now);
 
 describe("recloseMonthWith", () => {
   it("appends revision 2 with the pricing in force, keeps revision 1, and audits the field name only", async () => {
@@ -243,9 +244,9 @@ describe("recloseMonthWith", () => {
 
   it("is for the admin, for a client that exists, for a month that ended and for a month with a rate", async () => {
     const scope: Scope = { kind: "client", userId: randomUUID(), clientId };
-    await expect(recloseMonthWith(scope, { clientId, month: MONTH }, costs, breakdown, NOW)).rejects.toThrow(ForbiddenError);
-    await expect(recloseMonthWith(admin, { clientId: randomUUID(), month: MONTH }, costs, breakdown, NOW)).rejects.toThrow(NotFoundError);
-    await expect(recloseMonthWith(admin, { clientId, month: "2026-11-15" }, costs, breakdown, NOW)).rejects.toThrow(InvalidInputError);
+    await expect(recloseMonthWith(scope, { clientId, month: MONTH }, measure(), NOW)).rejects.toThrow(ForbiddenError);
+    await expect(recloseMonthWith(admin, { clientId: randomUUID(), month: MONTH }, measure(), NOW)).rejects.toThrow(NotFoundError);
+    await expect(recloseMonthWith(admin, { clientId, month: "2026-11-15" }, measure(), NOW)).rejects.toThrow(InvalidInputError);
     expect(await refusedOn(reclose(costs, new Date("2026-11-20T00:00:00Z")))).toEqual({ month: "not_ended" });
     await getDb().execute(sql`delete from bil_fx_rates`);
     expect(await reclose()).toEqual({ status: "no_rate" });
@@ -265,7 +266,7 @@ describe("latestClose", () => {
     expect(await latestClose(clientId, MONTH)).toBeNull();
     await closeMonth(request);
     await setClientPricing(admin, { clientId, monthlyFee: "30", marginPct: "10" });
-    await recloseMonthWith(admin, { clientId, month: MONTH }, costs, breakdown, NOW);
+    await recloseMonthWith(admin, { clientId, month: MONTH }, measure(), NOW);
     expect((await latestClose(clientId, MONTH))?.revision).toBe(2);
     expect(await latestClose(clientId, "2026-10-01")).toBeNull();
   });

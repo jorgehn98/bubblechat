@@ -2,7 +2,7 @@
 
 Nivel 1, prefijo `inf_`. Guarda el uso diario de Railway por proyecto, servicio y medida, la tabla de precios y la fuente del coste de infraestructura de cada cliente (Railway o un importe manual). Todo es del admin: ninguna orden ni lectura con `Scope` acepta un ámbito de cliente (`ForbiddenError`). Depende solo de `clients` (nivel 0) para comprobar que un cliente existe.
 
-Canales: las órdenes `connectRailway`, `disconnectRailway`, `refreshProjects`, `syncNow`, `setClientSource`, `linkClient` y `setPrice`; las lecturas `connection`, `lastSync`, `projects`, `sources` y `priceTable` (solo admin, registradas en `adminOnlyReads` del guardián 5); el canal sin `Scope` `dailyCost` (INF-D8); y el trabajo `syncJob` con su manejador `syncRailway` (registrado desde `src/instrumentation.ts`, y el que llamará la CLI de la etapa 5, que no arranca la cola). `MEASUREMENTS` lista las cinco medidas.
+Canales: las órdenes `connectRailway`, `disconnectRailway`, `refreshProjects`, `syncNow`, `setClientSource`, `linkClient` y `setPrice`; las lecturas `connection`, `lastSync`, `projects`, `sources` y `priceTable` (solo admin, registradas en `adminOnlyReads` del guardián 5); los canales sin `Scope` `dailyCost` y `syncedThrough` (INF-D8); y el trabajo `syncJob` con su manejador `syncRailway` (registrado desde `src/instrumentation.ts`, y el que llamará la CLI de la etapa 5, que no arranca la cola). `MEASUREMENTS` lista las cinco medidas.
 
 ## INF-D1. Cliente GraphQL propio: códigos seguros y el token en ningún sitio
 
@@ -81,7 +81,11 @@ El cliente debe tener la fuente `railway` (`source: not_railway`): vincular sin 
 
 Un vínculo de proyecto entero cuenta todas las filas del proyecto (las de `service_id = ''` incluidas); uno de servicio, solo las de ese servicio. El rango es de 1 a 366 días UTC, ambos incluidos. El dinero nunca pasa por `Number`.
 
-**Solo `billing` lo importa:** `owners.json` lo declara `{ "name": "dailyCost", "consumers": ["billing"] }`, y el guardián de importaciones (T52) falla si otro dueño, la composición o un transversal lo importa.
+El coste de cada día sale redondeado a 12 decimales (`cantidad numeric(20,8) × precio numeric(16,12)` da 20, y `platform/money` no admite más de 12).
+
+`syncedThrough()` es el otro canal sin `Scope`: devuelve `inf_connection.synced_through`, o nulo sin conexión o sin ninguna pasada. `billing` no cierra el mes de un cliente con Railway mientras no sea posterior a su último día: como cada pasada vuelve a pedir el día anterior (INF-D6), solo entonces ese último día se ha leído después de acabar. No dice nada de los días anteriores a la primera sincronización.
+
+**Solo `billing` los importa:** `owners.json` los declara con `"consumers": ["billing"]`, y el guardián de importaciones (T52) falla si otro dueño, la composición o un transversal lo importa.
 
 ## INF-D9. Ámbito, auditoría y eventos
 

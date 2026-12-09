@@ -9,7 +9,7 @@ import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 
-import { getForm, LeadsStoreError, purgeExpired, retentionImpact, setRetention } from ".";
+import { contactRetention, getForm, LeadsStoreError, purgeExpired, retentionImpact, setRetention } from ".";
 import { ledLeads } from "./schema";
 
 const url = inject("testDatabaseUrl");
@@ -83,6 +83,21 @@ describe("setRetention", () => {
       expect(await call().catch((error: unknown) => error)).toBeInstanceOf(NotFoundError);
     }
     expect((await getForm(admin, botId)).retentionMonths).toBe(24);
+  });
+});
+
+describe("contactRetention", () => {
+  it("gives the bot's period to the admin and to its client user, and null for another client's bot or an unknown one", async () => {
+    const mine = await newBot();
+    const other = await newBot();
+    const client = asClient(mine.clientId);
+    // No form yet: the default.
+    expect(await contactRetention(client, mine.botId)).toBe(24);
+    await setRetention(admin, mine.botId, 6);
+    expect(await contactRetention(admin, mine.botId)).toBe(6);
+    expect(await contactRetention(client, mine.botId)).toBe(6);
+    expect(await contactRetention(asClient(other.clientId), mine.botId)).toBeNull();
+    for (const botId of [randomUUID(), "not-an-id"]) expect(await contactRetention(admin, botId)).toBeNull();
   });
 });
 

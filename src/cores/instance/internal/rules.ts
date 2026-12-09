@@ -9,7 +9,8 @@ export const DEFAULT_SOURCE_URL = "https://github.com/jorgehn98/bubblechat";
 
 export const MAX_INTERNAL_HOSTS = 32;
 
-const label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+// An underscore inside a label is a Compose service name such as `n8n_app`; URL parsers keep it.
+const label = "[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?";
 const hostname = new RegExp(`^(?=.{1,253}$)${label}(?:\\.${label})*$`);
 // A last label of digits or hex reads as IPv4 to URL parsers: 2130706433, 0x7f000001, 10.1.
 const numericLastLabel = /(?:^|\.)(?:\d+|0x[0-9a-f]*)$/;
@@ -20,7 +21,7 @@ const numericLastLabel = /(?:^|\.)(?:\d+|0x[0-9a-f]*)$/;
  * dotted-quad IPv4): forms that a URL parser rewrites, such as 2130706433 or
  * 0x7f000001 for 127.0.0.1, would let a host slip past a comparison against
  * this list. IPv6 is stored compressed and without brackets (fd00:0::1 becomes fd00::1).
- * Single-label names (a compose service such as `n8n`) count.
+ * Single-label names (a compose service such as `n8n` or `n8n_app`) count.
  */
 export function canonicalHost(value: string): string | null {
   if (isIP(value) === 6) return URL.parse(`http://[${value}]`)?.hostname.slice(1, -1) ?? null;

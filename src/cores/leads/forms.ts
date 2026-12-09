@@ -174,6 +174,18 @@ export async function formLabels(scope: Scope, botId: string): Promise<Array<Pic
   return (form?.fields ?? defaultFields).map(({ key, labels }) => ({ key, labels }));
 }
 
+/**
+ * The months a bot's contacts are kept, so a screen can say when one is deleted: for the admin and for a
+ * client user of the bot's client, and nothing else of the form. A bot the scope cannot see, an unknown
+ * one and a malformed id are all null; a bot with no form yet has the default.
+ */
+export async function contactRetention(scope: Scope, botId: string): Promise<number | null> {
+  const owner = await ownerOf(botId);
+  if (!owner || (scope.kind === "client" && scope.clientId !== owner.clientId)) return null;
+  const [form] = await getDb().select({ months: ledForms.retentionMonths }).from(ledForms).where(eq(ledForms.botId, botId));
+  return form?.months ?? DEFAULT_RETENTION_MONTHS;
+}
+
 /** The fields `agent` must ask for: null when the bot has no form or it is off. Read by bot id, with no scope. */
 export async function formFields(botId: string): Promise<FormField[] | null> {
   if (!isUuid(botId)) return null;

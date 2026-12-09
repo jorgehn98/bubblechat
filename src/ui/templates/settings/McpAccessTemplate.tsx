@@ -19,7 +19,7 @@ import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import styles from "./mcp-access.module.css";
 import { SettingsFrame } from "./SettingsFrame";
-import type { SettingsFrameTexts, SettingsTabs } from "./SettingsFrame";
+import type { SettingsFrameTexts, SettingsHrefs } from "./SettingsFrame";
 
 export type McpTokenStatus = "active" | "revoked" | "expired";
 const TONE = { active: "ok", revoked: "neutral", expired: "neutral" } as const;
@@ -98,7 +98,7 @@ export type McpAccessTexts = {
 
 export type McpAccessTemplateProps = {
   texts: McpAccessTexts;
-  hrefs: SettingsTabs & { mcp: string };
+  hrefs: SettingsHrefs & { mcp: string };
   tokens: McpTokenRow[];
   /** Full URL of the instance's `/api/mcp`. */
   endpoint: string;

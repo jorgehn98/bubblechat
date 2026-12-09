@@ -54,8 +54,13 @@ it("previews and applies a 7,000-row file well within 30 s, and the second impor
   const [applied, againApplyMs] = await measure(() => applyImport(admin, { botId, importId: second.importId, options: second.options, confirmLargeDelete: false }));
   expect(applied.counts).toMatchObject({ inserted: 0, updated: 0, unchanged: ROWS });
 
-  const [exported, exportMs] = await measure(() => exportCsv(admin, botId, { delimiter: ";" }));
-  const [third] = await measure(() => previewImport(admin, { botId, file: { name: "export.csv", bytes: new TextEncoder().encode(exported?.csv ?? "") } }));
+  const [exported, exportMs] = await measure(async () => {
+    const file = await exportCsv(admin, botId, { delimiter: ";" });
+    let csv = "";
+    if (file) for await (const piece of file.chunks) csv += piece;
+    return csv;
+  });
+  const [third] = await measure(() => previewImport(admin, { botId, file: { name: "export.csv", bytes: new TextEncoder().encode(exported) } }));
   expect(third.counts).toMatchObject({ inserted: 0, updated: 0, unchanged: ROWS });
 
   const [found, searchMs] = await measure(() => search(botId, "taladr modelo 1234"));

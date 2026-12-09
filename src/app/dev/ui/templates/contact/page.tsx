@@ -1,3 +1,4 @@
+import { dictionary } from "@/platform/i18n";
 import { ContactDetailTemplate } from "@/ui/templates/leads/ContactDetailTemplate";
 
 import type { SearchParams } from "../../_context";
@@ -50,7 +51,7 @@ export default async function ContactGallery({ searchParams }: { searchParams: S
         deleteOn={state === "no-webhook" ? undefined : contact.deleteOn[ctx.lang]}
         deleteAction={noop}
         resendAction={state === "failed" || state === "client" ? noop : undefined}
-        resendNotice={state === "resent" ? c.resentNotice : undefined}
+        resendNotice={state === "resent" ? { tone: "success", text: dictionary(ctx.lang).leads.resend.queued } : undefined}
         backHref={stateHref(ctx, scope, `${T}/contacts`)}
         texts={c.texts}
       />
