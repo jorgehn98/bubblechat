@@ -117,7 +117,7 @@ describe("a client user's money", () => {
   });
 
   it("says a total it cannot compute with a dash and a reason that names no part of the cost", async () => {
-    billing.clientTotal.mockResolvedValue({ ...total, toDate: null, forecast: null, missing: "infra_unpriced" });
+    billing.clientTotal.mockResolvedValue({ ...total, toDate: null, forecast: null, missing: "unavailable" });
     const html = await render(Home());
     expect(html).toContain("Todavía faltan datos para calcular el total");
     expect(html).not.toMatch(/infraestructura|Railway|0,00/i);
