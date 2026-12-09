@@ -127,31 +127,29 @@ export function LeadFormEditor({
             <SubmitButton pendingLabel={texts.saving}>{texts.save}</SubmitButton>
           </div>
         </form>
-        <div className={styles.side}>
-          <Card title={t.title}>
-            <form action={testAction} className={styles.stack}>
-              <p className={styles.note}>{t.help}</p>
-              {test !== undefined &&
-                (test.ok ? (
-                  // InlineAlert's role prop, not a DOM element that could be an <output>.
-                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-                  <InlineAlert tone="success" role="status">
-                    {fill(t.ok, { status: test.status, duration: test.duration })}
-                  </InlineAlert>
-                ) : (
-                  <InlineAlert tone="danger" role="alert">
-                    <code className={styles.code}>{test.code}</code> {errorCodeText(test.code, t.errors)}
-                    {test.duration !== undefined && ` ${fill(t.failedAfter, { duration: test.duration })}`}
-                  </InlineAlert>
-                ))}
-              <div className={styles.action}>
-                <TestButton disabled={!canTest} reason={t.disabled} pendingLabel={t.running}>
-                  {t.run}
-                </TestButton>
-              </div>
-            </form>
-          </Card>
-        </div>
+        <Card title={t.title}>
+          <form action={testAction} className={styles.stack}>
+            <p className={styles.note}>{t.help}</p>
+            {test !== undefined &&
+              (test.ok ? (
+                // InlineAlert's role prop, not a DOM element that could be an <output>.
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+                <InlineAlert tone="success" role="status">
+                  {fill(t.ok, { status: test.status, duration: test.duration })}
+                </InlineAlert>
+              ) : (
+                <InlineAlert tone="danger" role="alert">
+                  <code className={styles.code}>{test.code}</code> {errorCodeText(test.code, t.errors)}
+                  {test.duration !== undefined && ` ${fill(t.failedAfter, { duration: test.duration })}`}
+                </InlineAlert>
+              ))}
+            <div className={styles.action}>
+              <TestButton disabled={!canTest} reason={t.disabled} pendingLabel={t.running}>
+                {t.run}
+              </TestButton>
+            </div>
+          </form>
+        </Card>
       </div>
     </>
   );

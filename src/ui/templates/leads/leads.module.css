@@ -166,24 +166,18 @@
 
 /* Form and webhook editor --------------------------------------------- */
 
-/* The form + the delivery test beside it, which stays in view (as the appearance preview). */
+/* The form, then the delivery test of the webhook it ends with (a form of its own, so it cannot sit inside the first). */
 .layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--bc-side-col);
-  gap: var(--bc-gutter);
-  align-items: start;
-}
-
-.form {
   display: flex;
   flex-direction: column;
   gap: var(--bc-gutter);
   min-width: 0;
 }
 
-.side {
-  position: sticky;
-  top: var(--bc-space-6);
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-gutter);
   min-width: 0;
 }
 
@@ -350,16 +344,6 @@
   padding: var(--bc-space-3) 0;
   border-top: var(--bc-border-width) solid var(--bc-border);
   background: var(--bc-bg);
-}
-
-@media (max-width: 1024px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .side {
-    position: static;
-  }
 }
 
 @media (max-width: 640px) {
