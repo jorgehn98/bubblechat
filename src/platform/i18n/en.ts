@@ -401,7 +401,7 @@ export const en = {
           title: "Paste a key",
           help: "A regular key of the client's own OpenRouter account. It is checked with OpenRouter before it is saved and it is never shown again.",
           helpManaged:
-            "It replaces the key the app created. That one stays alive in OpenRouter until you delete it there. The pasted key is checked before it is saved and never shown again.",
+            "It replaces the key the app created, and the app disables the old one in OpenRouter (if that fails, an event is recorded). The pasted key is checked before it is saved and never shown again.",
           label: "OpenRouter key",
           submit: "Save the key",
           submitting: "Checking…",
@@ -755,14 +755,14 @@ export const en = {
         title: "Spend",
         states: { none: "No cap", ok: "Within the cap", near: "Near the cap", reached: "Limit reached" },
         alerts: {
-          near: "This month's spend is at 80 % of the cap or more. At the cap the widget shows the limit-reached notice and the bot stops calling the model.",
+          near: "This month's spend is at 80% of the cap or more. At the cap the widget shows the limit-reached notice and the bot stops calling the model.",
           reached:
             "Limit reached: the widget shows the limit-reached notice and the bot does not call the model. It answers again at the start of the next month (UTC) or if you raise the cap; if it is the hourly ceiling, when the last hour's spend drops below it.",
         },
         none: "There is no cap: that is the default, and the bot has no spend limit.",
         field: {
           label: "Monthly cap (USD credits)",
-          help: "Up to four decimals; a comma works too. The hourly ceiling is derived from it and is not edited: 10 % of the cap, at least 0.50 USD.",
+          help: "Up to four decimals; a comma works too. The hourly ceiling is derived from it and is not edited: 10% of the cap, at least 0.50 USD.",
           placeholder: "For example 25 or 12.50",
         },
         figures: { month: "Spent this month", hour: "Spent in the last hour", cap: "Monthly cap", ceiling: "Hourly ceiling" },

@@ -47,6 +47,22 @@ describe("BotDetailTemplate admin controls", () => {
     expect(html).toContain('href="/lf"');
   });
 
+  it("links the Agente and Ajustes tabs from the summary, where their data is not read", () => {
+    const html = renderToStaticMarkup(<BotDetailTemplate {...props(true)} tab="summary" agent={undefined} settings={undefined} />);
+    expect(html).toContain('href="/a"');
+    expect(html).toContain('href="/st"');
+    expect(html).not.toContain('name="systemPrompt"');
+    expect(html).not.toContain('name="monthlyUsd"');
+  });
+
+  it("links neither tab to a client user, on any tab", () => {
+    for (const tab of ["summary", "agent", "settings"] as const) {
+      const html = renderToStaticMarkup(<BotDetailTemplate {...props(false)} tab={tab} />);
+      expect(html).not.toContain('href="/a"');
+      expect(html).not.toContain('href="/st"');
+    }
+  });
+
   it("renders the spend card and its tab for the admin", () => {
     const html = renderToStaticMarkup(<BotDetailTemplate {...props(true)} />);
     expect(html).toContain('name="monthlyUsd"');

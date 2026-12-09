@@ -17,6 +17,7 @@
 }
 
 .figures dd {
+  margin: 0;
   font-size: var(--bc-text-lg);
   font-variant-numeric: tabular-nums;
 }

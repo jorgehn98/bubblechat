@@ -400,7 +400,7 @@ export const es: Messages = {
           title: "Pegar clave",
           help: "Una clave normal de la cuenta de OpenRouter del propio cliente. Se comprueba con OpenRouter antes de guardarla y no se vuelve a mostrar.",
           helpManaged:
-            "Sustituye a la clave que creó la app. Esa sigue viva en OpenRouter hasta que la borres allí. La clave pegada se comprueba antes de guardarla y no se vuelve a mostrar.",
+            "Sustituye a la clave que creó la app, y la app desactiva la antigua en OpenRouter (si falla, se registra un evento). La clave pegada se comprueba antes de guardarla y no se vuelve a mostrar.",
           label: "Clave de OpenRouter",
           submit: "Guardar la clave",
           submitting: "Comprobando…",
