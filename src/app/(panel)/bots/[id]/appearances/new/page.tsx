@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { getBrand, getLocale } from "@/app/_chrome/chrome";
+import { defaultTexts } from "@/cores/appearances";
 import { getBot } from "@/cores/bots";
 import { dictionary } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
@@ -10,7 +11,6 @@ import { PanelShell } from "../../../../_shell/PanelShell";
 import { editorLocales } from "../_editor";
 import { createAppearanceAction } from "../actions";
 import { AppearanceScreen } from "../AppearanceScreen";
-import { defaultTexts } from "./_defaults";
 
 /** The panel accent's default (--bc-accent in tokens.css): the coat of an appearance until the admin picks one. */
 const DEFAULT_COAT = "#0891b2";
@@ -22,6 +22,7 @@ export default async function NewAppearancePage({ params }: { params: Promise<{ 
   if (bot === null) notFound();
   const m = dictionary(locale);
   const a = m.appearances;
+  const texts = defaultTexts();
 
   return (
     <PanelShell signed={signed} section="bots" path={`/bots/${bot.id}/appearances/new`}>
@@ -37,10 +38,10 @@ export default async function NewAppearancePage({ params }: { params: Promise<{ 
           theme: "visitor",
           position: "right",
           radius: "lg",
-          texts: defaultTexts,
+          texts,
           poweredBy: { mode: "inherit", name: "", url: "" },
         }}
-        locales={editorLocales(Object.keys(defaultTexts), m.common.languages)}
+        locales={editorLocales(Object.keys(texts), m.common.languages)}
         assistantName={bot.name}
         instanceName={brand.name}
         texts={{ ...a.editor, back: bot.name, save: a.create.save, saving: a.create.saving }}

@@ -591,7 +591,7 @@ export const en = {
     saved: "Settings saved.",
     defaultBranding: {
       title: "Default signature",
-      help: "The «Powered by» at the foot of every widget whose appearance uses the instance's signature. Empty a field to restore BubbleChat's own.",
+      help: "The «Powered by» at the foot of every widget whose appearance uses the instance's signature. Fill in the name and the link, or empty both to restore BubbleChat's own.",
       name: "Name",
       nameHelp: "Up to 60 characters.",
       url: "Link",

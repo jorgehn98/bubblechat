@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
-import { createAppearance, getAppearance } from "@/cores/appearances";
+import { createAppearance, getAppearance, listAppearances } from "@/cores/appearances";
 import { createBot } from "@/cores/bots";
-import { createClient } from "@/cores/clients";
+import { archiveClient, createClient } from "@/cores/clients";
 import { closeDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
@@ -115,6 +115,14 @@ describe("createAppearanceAction", () => {
     expect((error as Error).message).toMatch(new RegExp(`^redirect:/bots/${botId}/appearances/[0-9a-f-]{36}$`));
     const id = (error as Error).message.split("/").pop() ?? "";
     expect(await getAppearance(admin, id)).toMatchObject({ botId, name: "New", texts: { es: { aiNotice: "Created text." } } });
+  });
+
+  it("says the client is archived and creates nothing", async () => {
+    const { botId, clientId } = await seed();
+    await archiveClient(admin, clientId);
+    const state = await createAppearanceAction(botId, {}, form(style({ name: "Late" })));
+    expect(state).toEqual({ errors: {}, notice: { tone: "danger", text: "The client is archived: restore it first." } });
+    expect((await listAppearances(admin, { botId, limit: 10 })).items.map((item) => item.name)).not.toContain("Late");
   });
 
   it("asks for a domain, under the domains field, and creates nothing", async () => {

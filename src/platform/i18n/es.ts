@@ -592,7 +592,7 @@ export const es: Messages = {
     saved: "Ajustes guardados.",
     defaultBranding: {
       title: "Firma por defecto",
-      help: "El «Funciona con» al pie de todos los widgets cuya apariencia usa la firma de la instancia. Vacía un campo para volver a la de BubbleChat.",
+      help: "El «Funciona con» al pie de todos los widgets cuya apariencia usa la firma de la instancia. Rellena el nombre y el enlace, o vacía los dos para volver a la de BubbleChat.",
       name: "Nombre",
       nameHelp: "Hasta 60 caracteres.",
       url: "Enlace",

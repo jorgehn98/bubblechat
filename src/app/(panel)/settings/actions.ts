@@ -71,7 +71,7 @@ export async function logoAction(_previous: LogoState, formData: FormData): Prom
 export type BrandingValues = { name: string; url: string };
 export type BrandingState = { notice?: string; values?: BrandingValues; errors?: Partial<Record<keyof BrandingValues, string>>; formError?: string };
 
-/** Saves the default Powered by of the widgets. An empty field restores BubbleChat's own (null in the core). */
+/** Saves the default Powered by of the widgets: a name and a link together, or both empty to restore BubbleChat's own (null in the core). */
 export async function brandingAction(_previous: BrandingState, formData: FormData): Promise<BrandingState> {
   const { scope } = await requireAdmin();
   const m = dictionary(await getLocale());
