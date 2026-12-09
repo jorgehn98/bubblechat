@@ -1,0 +1,151 @@
+/* Layout glue of the Gasto tab; everything else comes from the kit. */
+.picker {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--bc-space-3);
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--bc-text-3);
+}
+
+.concept {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-0-5);
+}
+
+.label {
+  color: var(--bc-text-1);
+}
+
+/* The marks of a figure (an estimate, a missing source), under its label. */
+.note {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+  font-weight: var(--bc-weight-regular);
+}
+
+.pillAside {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--bc-space-2);
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1-5);
+  width: 100%;
+}
+
+.forecast {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--bc-space-1) var(--bc-space-3);
+}
+
+.forecastValue {
+  font-family: var(--bc-font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--bc-text-1);
+}
+
+.small {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.freshness {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-1) var(--bc-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+}
+
+.splits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--bc-gutter);
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.twoCols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--bc-space-4);
+  align-items: start;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+/* A second group of a card's form: its own title and a rule above. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  padding-top: var(--bc-space-4);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.subtitle {
+  font-size: var(--bc-text-base);
+  font-weight: var(--bc-weight-strong);
+}
+
+.help {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.project {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+  margin: 0;
+  padding: var(--bc-space-3);
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-sm);
+  min-width: 0;
+}
+
+.project legend {
+  padding: 0 var(--bc-space-1);
+  font-weight: var(--bc-weight-strong);
+}
+
+.services {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+  padding-left: var(--bc-space-5);
+}
+
+@media (max-width: 1024px) {
+  .splits,
+  .twoCols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
