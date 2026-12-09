@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Button } from "../../controls/Button";
 import { Card } from "../../data/Card";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
+import { EmptyState } from "../../feedback/EmptyState";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
 import { Col, Grid } from "../../layout/Grid";
@@ -40,6 +41,31 @@ export type BuiltinToolsTexts = {
 
 const TOOL_TONE = { active: "ok", off: "neutral", empty: "warn" } as const;
 
+/** active: offered to the model. off: switched off. error: the last real call failed. */
+export type WebhookToolState = "active" | "off" | "error";
+
+export type WebhookToolRow = {
+  id: string;
+  name: string;
+  /** Preformatted, e.g. "POST · hooks.example.com". */
+  summary: string;
+  state: WebhookToolState;
+  /** Preformatted: what failed last and when. Only when the tool has a last error. */
+  error?: string;
+  /** The webhook's editor. */
+  href: string;
+};
+
+export type WebhooksTexts = {
+  title: string;
+  meta?: string;
+  add: string;
+  empty: string;
+  states: Record<WebhookToolState, string>;
+};
+
+const WEBHOOK_TONE = { active: "ok", off: "neutral", error: "warn" } as const;
+
 export type AgentPanelTexts = AgentFieldsTexts & {
   title: string;
   meta?: string;
@@ -58,6 +84,8 @@ export type AgentPanelTexts = AgentFieldsTexts & {
   };
   status: Record<BotStatus, string>;
   tools: BuiltinToolsTexts;
+  /** Needed with `webhooks`. */
+  webhooks?: WebhooksTexts;
 };
 
 export type AgentPanelProps = {
@@ -76,6 +104,8 @@ export type AgentPanelProps = {
   notice?: { tone: "success" | "danger"; text: string };
   /** The built-in tools summary, in the side column. */
   tools?: BuiltinTool[];
+  /** The bot's webhook tools, below the built-in ones (admin only; T32). */
+  webhooks?: { items: WebhookToolRow[]; addHref: string };
   texts: AgentPanelTexts;
 };
 
@@ -91,6 +121,7 @@ export function AgentPanel({
   formError,
   notice,
   tools,
+  webhooks,
   texts,
 }: AgentPanelProps) {
   const s = texts.state;
@@ -164,6 +195,37 @@ export function AgentPanel({
                 </li>
               ))}
             </ul>
+          </Card>
+        )}
+        {webhooks !== undefined && texts.webhooks !== undefined && (
+          <Card
+            title={texts.webhooks.title}
+            aside={texts.webhooks.meta}
+            flush
+            footer={
+              <Button variant="ink" href={webhooks.addHref} icon="plus">
+                {texts.webhooks.add}
+              </Button>
+            }
+          >
+            {webhooks.items.length === 0 ? (
+              <EmptyState>{texts.webhooks.empty}</EmptyState>
+            ) : (
+              <ul className={styles.tools}>
+                {webhooks.items.map((tool) => (
+                  <li key={tool.id}>
+                    <span className={styles.toolHead}>
+                      <Link href={tool.href} className={styles.link}>
+                        {tool.name}
+                      </Link>
+                      <StatusPill tone={WEBHOOK_TONE[tool.state]}>{texts.webhooks?.states[tool.state]}</StatusPill>
+                    </span>
+                    <span className={styles.reason}>{tool.summary}</span>
+                    {tool.error !== undefined && <span className={styles.reason}>{tool.error}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
         )}
       </Col>

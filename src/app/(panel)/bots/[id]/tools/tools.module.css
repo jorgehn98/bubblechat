@@ -1,0 +1,208 @@
+/* Layout glue for the webhook editor; its cards, fields and header rows come from the kit. */
+
+/* The form + the test beside it, which stays in view (as the contact form's). */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--bc-side-col);
+  gap: var(--bc-gutter);
+  align-items: start;
+}
+
+.alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.form,
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-gutter);
+  min-width: 0;
+}
+
+.side {
+  position: sticky;
+  top: var(--bc-space-6);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+.plain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.help {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.note {
+  color: var(--bc-text-2);
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+}
+
+.seconds {
+  max-width: 12ch;
+}
+
+/* The schema is code: monospace, tall enough to read a few properties, and never wrapped. */
+.schema {
+  min-height: calc(var(--bc-control-h) * 7);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow: auto;
+}
+
+.path {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+.example summary {
+  cursor: pointer;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+/* A block of code or of a response: a lowered surface, read as text. */
+.code {
+  margin: 0;
+  padding: var(--bc-space-3);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+  color: var(--bc-text-1);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  line-height: var(--bc-leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.preview {
+  max-height: calc(var(--bc-control-h) * 8);
+  overflow: auto;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+
+.item {
+  padding: var(--bc-space-3) var(--bc-space-4);
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-sm);
+}
+
+/* key | value | remove; cells align to the top so an error under one does not shift the others. */
+.contextRow {
+  --label-line: calc(var(--bc-text-sm) * var(--bc-leading-body) + var(--bc-space-1-5));
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--bc-space-3);
+  align-items: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The key and value fields of a context row. */
+.cell {
+  min-width: 0;
+}
+
+.remove {
+  margin-top: calc(var(--label-line) + (var(--bc-control-h) - var(--bc-icon-btn)) / 2);
+}
+
+.issues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--bc-text-sm);
+}
+
+/* The only action that sticks to the bottom (DESIGN.md §6). */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--bc-z-sticky);
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--bc-space-3) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+  background: var(--bc-bg);
+}
+
+@media (max-width: 1024px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .item {
+    padding-inline: var(--bc-space-3);
+  }
+
+  .contextRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cell {
+    grid-column: 1;
+  }
+
+  .remove {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: var(--label-line);
+  }
+
+  .footer {
+    bottom: var(--bc-tabbar-h);
+  }
+
+  .footer > * {
+    flex: 1;
+  }
+}

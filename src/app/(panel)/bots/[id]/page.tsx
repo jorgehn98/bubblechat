@@ -8,6 +8,7 @@ import { getClient } from "@/cores/clients";
 import { ConversationsStoreError, listConversations, type ConversationSummary } from "@/cores/conversations";
 import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
+import { listTools } from "@/cores/tools";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
@@ -21,6 +22,7 @@ import { conversationRows } from "../../conversations/_rows";
 import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
 import { modelOptions } from "../_models";
+import { webhookRows } from "./tools/_list";
 import { botAgentAction } from "./actions";
 import { BotDetailScreen } from "./BotDetailScreen";
 
@@ -54,7 +56,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   // The summary also reads its latest conversations and each appearance's last-30-days count (one grouped
   // read); the Agente tab needs neither.
   const summary = tab === "summary";
-  const [client, appearances, settings, leadForm, catalogue, knowledge, latest, recent, locale] = await Promise.all([
+  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, latest, recent, locale] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
@@ -64,6 +66,8 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     tab === "agent" ? getCatalogue(scope, bot.id) : null,
     // Scoped as well: the knowledge core's `agentStatus` is for the agent's turns only.
     tab === "agent" ? getOverview(scope, bot.id) : null,
+    // The bot's webhooks: the admin's Agente tab alone, and `listTools` refuses any other scope.
+    tab === "agent" ? listTools(scope, bot.id) : null,
     summary ? latestConversations(scope, bot.id) : [],
     summary ? conversationsLast30Days(scope, { by: "appearance", botId: bot.id }) : null,
     getLocale(),
@@ -158,8 +162,9 @@ export default async function BotPage({ params, searchParams }: { params: Promis
             : {
                 values: settings,
                 models: modelOptions([settings.model, ...settings.fallbackModels]),
-                texts: { ...b.fields, ...b.agent },
+                texts: { ...b.fields, ...b.agent, webhooks: m.tools.list },
                 tools: builtinTools,
+                webhooks: webhooks === null ? undefined : { items: webhookRows(m, locale, bot.id, webhooks), addHref: `${base}/tools/new` },
               }
         }
         texts={{
