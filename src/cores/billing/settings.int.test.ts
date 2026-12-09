@@ -74,6 +74,18 @@ describe("instance billing settings", () => {
     expect(JSON.stringify(audit)).not.toMatch(/7\.25|49\.9|12\.5/);
   });
 
+  it("creates no row when nothing changes: an empty patch, or the defaults again", async () => {
+    await setInstanceBilling(admin, {});
+    await setInstanceBilling(admin, { currency: "EUR", openrouterFeePct: "5.5", defaultMonthlyFee: "0", defaultMarginPct: "0.00", taxes: "excluded" });
+    expect(await getDb().execute(sql`select 1 from bil_settings`)).toHaveLength(0);
+    expect((await instanceBilling(admin)).updatedAt).toBeNull();
+    expect(await settingsAudit()).toEqual([]);
+    // The first real change creates it, and names only what changed.
+    await setInstanceBilling(admin, { currency: "EUR", taxes: "included" });
+    expect(await getDb().execute(sql`select 1 from bil_settings`)).toHaveLength(1);
+    expect(await settingsAudit()).toEqual([{ action: "billing.settings_update", fields: ["taxes"] }]);
+  });
+
   it("changes the currency without converting any amount", async () => {
     await setInstanceBilling(admin, { defaultMonthlyFee: "100" });
     await setInstanceBilling(admin, { currency: "USD" });

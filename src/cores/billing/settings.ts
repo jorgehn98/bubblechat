@@ -75,9 +75,12 @@ export async function instanceBilling(scope: Scope): Promise<InstanceBilling> {
 export async function setInstanceBilling(scope: Scope, patch: InstanceBillingPatch): Promise<void> {
   assertAdmin(scope);
   const values = parseInput(instanceBillingPatchSchema, patch);
+  const differs = (current: StoredSettings) =>
+    (Object.keys(values) as (keyof typeof values)[]).filter((field) => values[field] !== undefined && values[field] !== current[field]);
+  // A patch that changes nothing, against the stored values or the defaults, creates no row.
+  if (differs(await loadSettings()).length === 0) return;
   await getDb().transaction(async (tx) => {
-    const current = await lockRow(tx);
-    const changed = (Object.keys(values) as (keyof typeof values)[]).filter((field) => values[field] !== undefined && values[field] !== current[field]);
+    const changed = differs(await lockRow(tx));
     if (changed.length === 0) return;
     await tx
       .update(bilSettings)
