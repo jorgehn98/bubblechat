@@ -5,6 +5,7 @@ import { isUuid } from "@/platform/domain";
 import { ownerOf } from "@/cores/bots";
 
 import { MIN_FUZZY_CHARS, SEARCH_STATEMENT_TIMEOUT_MS, SIMILARITY, WORD_SIMILARITY } from "./internal/limits";
+import { guessLanguage, type CatalogueLanguage } from "./internal/language";
 import { cleanText, compactRef, foldText, normalizeRef, queryTerms } from "./internal/normalize";
 import { countRows, readCatalogueRecord } from "./internal/store";
 import type { CatalogueColumn } from "./internal/types";
@@ -22,6 +23,8 @@ const CANDIDATES = 100;
 const MAX_QUERY_CHARS = 200;
 const MAX_WORDS = 8;
 const SUGGESTIONS = 3;
+/** Rows whose text the language of the catalogue is guessed from. */
+const LANGUAGE_SAMPLE_ROWS = 50;
 
 /** One row as the model sees it: only agent-visible columns, keyed by label, values cut to 500 characters. */
 export interface AgentCatalogueRow {
@@ -52,15 +55,30 @@ function toAgentRow(row: { ref: string; data: unknown }, visible: ReadonlyArray<
   return { ref: row.ref, values };
 }
 
-/** Null for a malformed or unknown bot; a bot that never had an import is enabled with no rows. */
-export async function agentStatus(
-  botId: string,
-): Promise<{ enabled: boolean; rowCount: number; columns: Array<{ key: string; label: string }> } | null> {
+/**
+ * Null for a malformed or unknown bot; a bot that never had an import is enabled with no rows. `language` is a guess
+ * (CAT-D6): the catalogue has no language setting, so it comes from the agent-visible labels and the first 50 rows by
+ * reference (an index scan), null when unclear or when the agent does not use the catalogue.
+ */
+export async function agentStatus(botId: string): Promise<{
+  enabled: boolean;
+  rowCount: number;
+  columns: Array<{ key: string; label: string }>;
+  language: CatalogueLanguage | null;
+} | null> {
   if (!isUuid(botId)) return null;
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
-  if (!stored) return (await ownerOf(botId)) === null ? null : { enabled: true, rowCount: 0, columns: [] };
-  return { enabled: stored.agentEnabled, rowCount: await countRows(db, botId), columns: visibleColumns(stored.columns) };
+  if (!stored) return (await ownerOf(botId)) === null ? null : { enabled: true, rowCount: 0, columns: [], language: null };
+  const columns = visibleColumns(stored.columns);
+  const [rowCount, sample] = await Promise.all([
+    countRows(db, botId),
+    stored.agentEnabled
+      ? db.select({ ref: catRows.ref, data: catRows.data }).from(catRows).where(eq(catRows.botId, botId)).orderBy(catRows.refNorm).limit(LANGUAGE_SAMPLE_ROWS)
+      : [],
+  ]);
+  const texts = [...columns.map(({ label }) => label), ...sample.flatMap((row) => Object.values(toAgentRow(row, columns).values))];
+  return { enabled: stored.agentEnabled, rowCount, columns, language: guessLanguage(texts) };
 }
 
 interface Tier {

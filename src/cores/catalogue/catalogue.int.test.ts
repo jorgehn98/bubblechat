@@ -541,7 +541,7 @@ describe("catalogue: rows and columns", () => {
     ]);
     expect((await listRows(admin, { botId, search: "0.35", limit: 5 })).total).toBe(0);
     expect((await listRows(admin, { botId, search: "hexagonal", limit: 5 })).total).toBe(2);
-    expect(await agentStatus(botId)).toEqual({ enabled: true, rowCount: 5, columns: [{ key: "sku", label: "sku" }, { key: "name", label: "Nombre" }] });
+    expect(await agentStatus(botId)).toEqual({ enabled: true, rowCount: 5, columns: [{ key: "sku", label: "sku" }, { key: "name", label: "Nombre" }], language: "es" });
 
     await update({ columns: after.columns, remove: ["price"], confirmRemove: true });
     expect((await getCatalogue(admin, botId))?.columns.map((c) => c.key)).toEqual(["sku", "name"]);
@@ -580,7 +580,7 @@ describe("catalogue: rows and columns", () => {
     await setAgentEnabled(admin, botId, false);
     // Not a write of rows or columns: the version stays.
     expect((await getCatalogue(admin, botId))).toMatchObject({ agentEnabled: false, version: 0 });
-    expect(await agentStatus(botId)).toEqual({ enabled: false, rowCount: 0, columns: [] });
+    expect(await agentStatus(botId)).toEqual({ enabled: false, rowCount: 0, columns: [], language: null });
     await setAgentEnabled(admin, botId, true);
     expect(await auditActions(botId)).toEqual([
       { action: "catalogue.agent_disable", fields: ["agentEnabled"] },
@@ -681,10 +681,26 @@ describe("catalogue: agent reads", () => {
       enabled: true,
       rowCount: 6,
       columns: [{ key: "sku", label: "sku" }, { key: "name", label: "Nombre" }, { key: "description", label: "description" }],
+      language: "es",
     });
     expect(await agentStatus(randomUUID())).toBeNull();
     expect(await agentStatus("nope")).toBeNull();
-    expect(await agentStatus((await newBot()).botId)).toEqual({ enabled: true, rowCount: 0, columns: [] });
+    expect(await agentStatus((await newBot()).botId)).toEqual({ enabled: true, rowCount: 0, columns: [], language: null });
+  });
+
+  it("guesses the language of the catalogue from what the agent sees, and only while the agent uses it", async () => {
+    const { botId } = await newBot();
+    await importFile(
+      admin,
+      botId,
+      csvFile(["sku", "name"], [
+        ["A-1", "Black bolt with the washer"],
+        ["A-2", "Steel nut for the frame"],
+      ]),
+    );
+    expect((await agentStatus(botId))?.language).toBe("en");
+    await setAgentEnabled(admin, botId, false);
+    expect((await agentStatus(botId))?.language).toBeNull();
   });
 
   it("finds by tier: exact, letters and digits, prefix, contains", async () => {

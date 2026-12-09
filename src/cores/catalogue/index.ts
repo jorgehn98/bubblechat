@@ -12,6 +12,7 @@ export {
   type ListRowsInput,
 } from "./catalogue";
 export { applyImport, getImport, previewImport, reviewImport } from "./importing";
+export type { CatalogueLanguage } from "./internal/language";
 export { CATALOGUE_LIMITS } from "./internal/limits";
 export {
   ImportFileError,
