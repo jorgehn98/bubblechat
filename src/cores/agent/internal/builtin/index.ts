@@ -66,7 +66,9 @@ export function activeToolsWith(external: ExternalTools): (turn: BuiltinTurn) =>
         : await inactiveOnFailure(turn, "contact", async () => contactTools(turn, form, gate));
     const builtin: AgentTool[] = [...(knowledge ?? []), ...(catalogue ?? []), ...(contact ?? [])];
 
-    const { tools: externals, dropped } = externalTools(definitions ?? [], external.callTool, BUILTIN_NAMES);
+    // The fixed set, plus whatever built-in this turn has: a new built-in left out of BUILTIN_NAMES still wins its name.
+    const reserved = new Set([...BUILTIN_NAMES, ...builtin.map((tool) => tool.name)]);
+    const { tools: externals, dropped } = externalTools(definitions ?? [], external.callTool, reserved);
     for (const { key, reason } of dropped) if (firstThisHour(turn.botId, key, reason)) await recordDropped(turn, key, reason);
 
     return {
@@ -130,7 +132,8 @@ const reported = new Map<string, number>();
  * in every turn, and would fill the events and the logs with the same line. The oldest report is forgotten past 1000.
  */
 function firstThisHour(botId: string, key: string, reason: DropReason, now = Date.now()): boolean {
-  const id = `${botId}|${key}|${reason}`;
+  // The key of an MCP tool carries the server's own name for it: bounded, like the event id.
+  const id = `${botId}|${key.slice(0, 128)}|${reason}`;
   const last = reported.get(id);
   if (last !== undefined && now - last < REPORT_WINDOW_MS) return false;
   reported.delete(id);
