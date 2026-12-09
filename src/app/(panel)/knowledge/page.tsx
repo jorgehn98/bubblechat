@@ -2,12 +2,7 @@ import { redirect, notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot, listBots, type Bot } from "@/cores/bots";
-import {
-  getOverview,
-  KNOWLEDGE_LIMITS,
-  listDocuments,
-  type DocumentSummary,
-} from "@/cores/knowledge";
+import { getOverview, KNOWLEDGE_LIMITS } from "@/cores/knowledge";
 import { isUuid, type Scope } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 import { Card } from "@/ui/data/Card";
@@ -23,30 +18,12 @@ import { PanelShell } from "../_shell/PanelShell";
 import { questionText } from "../unanswered/_view";
 import { agentAction, addAnswerAction, addTextAction, deleteDocumentAction, retryDocumentAction } from "./actions";
 import { AutoRefresh } from "./AutoRefresh";
+import { readDocuments } from "./_documents";
 import { KnowledgeScreen } from "./KnowledgeScreen";
 import { addErrorFromQuery, documentsHref, failedFinding, isWorking, rowView, uploadUrl, usageText } from "./_view";
 
-/** A page of the core's list. */
-const PAGE = 100;
-
-/**
- * Every document of the bot, page by page until there is no next cursor. A bot holds at most
- * KNOWLEDGE_LIMITS.documentsPerBot (200), so this is two pages; the cap only keeps a core that never
- * ends its pages from looping.
- */
-const MAX_PAGES = Math.ceil(KNOWLEDGE_LIMITS.documentsPerBot / PAGE) + 2;
-
-async function readDocuments(scope: Scope, botId: string): Promise<DocumentSummary[]> {
-  const documents: DocumentSummary[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const read = await listDocuments(scope, { botId, limit: PAGE, cursor });
-    documents.push(...read.items);
-    if (read.nextCursor === null) break;
-    cursor = read.nextCursor;
-  }
-  return documents;
-}
+/** The most bots a client's picker lists. */
+const BOTS = 100;
 
 /**
  * The question that "Añadir al conocimiento" points at by conversation and position, to start the text form with.
@@ -70,7 +47,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
   const k = m.knowledge;
 
   // The admin arrives from a bot's tabs, so it always names the bot; a client user picks among its own.
-  const bots = admin ? [] : (await listBots(scope, { limit: PAGE })).items;
+  const bots = admin ? [] : (await listBots(scope, { limit: BOTS })).items;
   let bot: Bot | null;
   if (requested === undefined) {
     if (admin) redirect("/bots");
@@ -132,7 +109,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
           // The person writes the answer under the question; nothing is stored until they save.
           ...(question !== undefined && { initialMode: "text" as const, values: { name: question, text: `${question}\n\n` } }),
         }}
-        textAction={(question === undefined ? addTextAction : addAnswerAction).bind(null, bot.id)}
+        textAction={question === undefined ? addTextAction.bind(null, bot.id) : addAnswerAction.bind(null, bot.id, question)}
         canEditAgent={admin}
         agent={admin ? { enabled: overview.agentEnabled, inUse: overview.inUse, action: agentAction.bind(null, bot.id) } : undefined}
         texts={k.texts}

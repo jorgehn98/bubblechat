@@ -777,6 +777,7 @@ export const en = {
       chunks: { one: "1 chunk", other: "{count} chunks" },
     },
     agentSaved: "Agent setting saved.",
+    answer: { missing: "Write the answer below the question.", nameTaken: "There is already a document with this name. Change it so you do not replace it." },
     tool: {
       off: "Off: the agent does not look the documents up. Switch it on with \"Use in the agent\".",
       empty: "The agent does not look them up until a document is ready.",

@@ -777,6 +777,7 @@ export const es: Messages = {
       chunks: { one: "1 trozo", other: "{count} trozos" },
     },
     agentSaved: "Ajuste del agente guardado.",
+    answer: { missing: "Escribe la respuesta debajo de la pregunta.", nameTaken: "Ya hay un documento con este nombre. Cámbialo para no reemplazarlo." },
     tool: {
       off: "Desactivado: el agente no consulta los documentos. Se activa con «Usar en el agente».",
       empty: "El agente no los consulta hasta que haya un documento listo.",

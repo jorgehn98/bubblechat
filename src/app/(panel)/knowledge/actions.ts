@@ -5,12 +5,13 @@ import { notFound, redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { addText, AddDocumentError, deleteDocument, retryDocument, setAgentEnabled } from "@/cores/knowledge";
-import { ConflictError, InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
+import { ConflictError, InvalidInputError, isUuid, NotFoundError, type Scope } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 import type { AddDocumentError as AddFailure } from "@/ui/templates/knowledge/AddDocumentDialog";
 
 import { requireAdmin, requireScope } from "../_auth/access";
 import { describePathErrors, errorText } from "../_errors";
+import { readDocuments } from "./_documents";
 import { documentsHref } from "./_view";
 
 export type AddTextState = {
@@ -29,30 +30,71 @@ export type AgentState = { notice?: { tone: "success" | "danger"; text: string }
  * checks only the name as a field (`name`: required, too_long); a bad text is an AddDocumentError.
  */
 export async function addTextAction(botId: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState> {
-  const refused = await addPastedText(botId, previous, formData);
+  const { scope } = await requireScope();
+  const refused = await addPastedText(scope, botId, previous, formData);
   if (refused !== null) return refused;
   refresh();
   return {};
 }
 
 /**
- * The add that started from an unanswered question. Saved, it leaves that question's URL: the dialog would open by
- * itself again as soon as the list re-mounts it. `replace`, so going back returns to the questions. It only redirects:
- * a `refresh()` before the redirect sometimes left the page and its list as they were.
+ * The add that started from an unanswered question, which the page binds with the bot. Unlike a plain add, it refuses
+ * a text with no answer under the question and a name already taken, which would replace that document.
+ *
+ * Saved, it leaves that question's URL: the dialog would open by itself again as soon as the list re-mounts it.
+ * `replace`, so going back returns to the questions. It only redirects: a `refresh()` before the redirect sometimes
+ * left the page and its list as they were.
  */
-export async function addAnswerAction(botId: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState> {
-  const refused = await addPastedText(botId, previous, formData);
+export async function addAnswerAction(botId: unknown, question: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState> {
+  const { scope } = await requireScope();
+  const refused =
+    (await refusedAnswer(scope, botId, String(question), previous, formData)) ?? (await addPastedText(scope, botId, previous, formData));
   if (refused !== null) return refused;
   redirect(documentsHref(String(botId)), "replace");
 }
 
-/** The add itself: null once saved, or the state that reopens the dialog with what was typed. */
-async function addPastedText(botId: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState | null> {
-  const { scope } = await requireScope();
+const typed = (formData: FormData) => ({ name: String(formData.get("name") ?? ""), text: String(formData.get("text") ?? "") });
+
+const refusal = (previous: AddTextState, formData: FormData, error: AddFailure): AddTextState => ({
+  error,
+  values: typed(formData),
+  openKey: (previous.openKey ?? 0) + 1,
+});
+
+const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+/** How the core compares two names of a bot: without control or invisible characters, NFC, trimmed, any case. */
+const nameKey = (name: string): string =>
+  name
+    .replace(/[\p{Cc}؜​‎‏‪-‮⁠-⁤⁦-⁩﻿]/gu, "")
+    .normalize("NFC")
+    .trim()
+    .toLowerCase();
+
+/** What only an answer is refused for; null when the plain add can take it. */
+async function refusedAnswer(scope: Scope, botId: unknown, question: string, previous: AddTextState, formData: FormData): Promise<AddTextState | null> {
   const id = String(botId);
   if (!isUuid(id)) notFound();
-  const values = { name: String(formData.get("name") ?? ""), text: String(formData.get("text") ?? "") };
-  const refused = (error: AddFailure): AddTextState => ({ error, values, openKey: (previous.openKey ?? 0) + 1 });
+  const { name, text } = typed(formData);
+  const written = oneLine(text);
+  // An empty box keeps the plain add's "fill in this field".
+  const unanswered = written !== "" && (written === oneLine(name) || written === oneLine(question));
+  const key = nameKey(name);
+  const taken = key !== "" && (await readDocuments(scope, id)).some((document) => nameKey(document.name) === key);
+  if (!unanswered && !taken) return null;
+  const words = dictionary(await getLocale()).knowledge.answer;
+  return refusal(previous, formData, {
+    mode: "text",
+    fields: { ...(taken && { name: words.nameTaken }), ...(unanswered && { text: words.missing }) },
+  });
+}
+
+/** The add itself: null once saved, or the state that reopens the dialog with what was typed. */
+async function addPastedText(scope: Scope, botId: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState | null> {
+  const id = String(botId);
+  if (!isUuid(id)) notFound();
+  const values = typed(formData);
+  const refused = (error: AddFailure) => refusal(previous, formData, error);
 
   try {
     await addText(scope, { botId: id, ...values });

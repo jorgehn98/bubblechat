@@ -77,16 +77,53 @@ const failedDocument = async (botId: string, name = "Stuck") => {
   return added;
 };
 
-describe("addAnswerAction", () => {
-  it("leaves the question's URL once the answer is saved, and stays with what was typed when it is refused", async () => {
-    const { botId } = await seedBot(admin);
-    const refused = await addAnswerAction(botId, {}, form([["name", "Do you ship?"], ["text", ""]]));
-    expect(refused.values).toEqual({ name: "Do you ship?", text: "" });
-    expect(refused.openKey).toBe(1);
-    expect(await documentsOf(admin, botId)).toEqual([]);
+const answer = (name: string, text: string) => form([["name", name], ["text", text]]);
 
-    expect(await redirectOf(addAnswerAction(botId, refused, form([["name", "Do you ship?"], ["text", "Do you ship?\n\nYes."]])))).toBe(`/knowledge?bot=${botId}`);
-    expect(await documentsOf(admin, botId)).toMatchObject([{ name: "Do you ship?", type: "text" }]);
+describe("addAnswerAction", () => {
+  const QUESTION = "Do you ship to the islands?";
+  const MISSING = "Write the answer below the question.";
+
+  it("refuses a text with no answer under the question, or under the name given to it, and keeps what was typed", async () => {
+    const { botId } = await seedBot(admin);
+    // As the form sends it: the question and the empty lines left for the answer.
+    const untouched = await addAnswerAction(botId, QUESTION, {}, answer("Shipping", `${QUESTION}\r\n\r\n`));
+    expect(untouched.error).toEqual({ mode: "text", fields: { text: MISSING } });
+    expect(untouched.values).toEqual({ name: "Shipping", text: `${QUESTION}\r\n\r\n` });
+    expect(untouched.openKey).toBe(1);
+
+    const renamed = await addAnswerAction(botId, QUESTION, untouched, answer("Shipping", " Shipping\n"));
+    expect(renamed.error).toEqual({ mode: "text", fields: { text: MISSING } });
+    expect(renamed.openKey).toBe(2);
+    expect(await documentsOf(admin, botId)).toEqual([]);
+  });
+
+  it("refuses the name of a document the bot already has, which saving would replace", async () => {
+    const { botId } = await seedBot(admin);
+    await addDocument(admin, botId, "Shipping", POLICY);
+    const text = `${QUESTION}\n\nYes.`;
+
+    const refused = await addAnswerAction(botId, QUESTION, {}, answer("  SHIPPING​ ", text));
+    expect(refused.error).toEqual({
+      mode: "text",
+      fields: { name: "There is already a document with this name. Change it so you do not replace it." },
+    });
+    expect(refused.values).toEqual({ name: "  SHIPPING​ ", text });
+    expect(await documentsOf(admin, botId)).toMatchObject([{ name: "Shipping" }]);
+  });
+
+  it("saves the answer and leaves the question's URL", async () => {
+    const { botId } = await seedBot(admin);
+    await addDocument(admin, botId, "Shipping", POLICY);
+    expect(await redirectOf(addAnswerAction(botId, QUESTION, {}, answer(QUESTION, `${QUESTION}\n\nYes.`)))).toBe(`/knowledge?bot=${botId}`);
+    expect((await documentsOf(admin, botId)).map((d) => d.name).toSorted()).toEqual([QUESTION, "Shipping"]);
+  });
+
+  it("answers the bot of another client like a page that does not exist", async () => {
+    const mine = await seedBot(admin);
+    const theirs = await seedBot(admin);
+    current = clientUser(mine.clientId);
+    await expect(addAnswerAction(theirs.botId, QUESTION, {}, answer(QUESTION, "Yes."))).rejects.toThrow("not-found");
+    expect(await documentsOf(admin, theirs.botId)).toEqual([]);
   });
 });
 
