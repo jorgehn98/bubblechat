@@ -290,9 +290,14 @@ describe("search", () => {
     fake.mode = "hang";
     const caller = new AbortController();
     setTimeout(() => caller.abort(), 100);
+    const conversationId = `cnv_${randomUUID()}`;
     const started = performance.now();
-    expect(await search(state.botId, "ZX-4410 hinge", { abortSignal: caller.signal })).toEqual([]);
+    expect(await search(state.botId, "ZX-4410 hinge", { abortSignal: caller.signal, conversationId })).toEqual([]);
     expect(performance.now() - started).toBeLessThan(2_000);
+    // Wait for the abandoned call to settle, so its request cannot land in the next test's fake.
+    await vi.waitFor(async () =>
+      expect(await rows(sql`select outcome from mdl_calls where conversation_id = ${conversationId} and purpose = 'embedding'`)).toEqual([{ outcome: "aborted" }]),
+    );
   });
 
   it("trims and caps the query, answers nothing for an empty one, and attributes the embedding to the conversation", async () => {
