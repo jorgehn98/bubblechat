@@ -11,6 +11,8 @@ import { assistantText, visitorText } from "./text";
 export interface StoredMessage {
   messageId: number;
   at: Date;
+  /** The text as stored, after the store's own cleanup and cut (which may differ from the text given). */
+  text: string;
 }
 
 export interface HistoryMessage {
@@ -32,7 +34,7 @@ const historySchema = z.strictObject({
 function append(db: Db, message: typeof cnvMessages.$inferInsert): Promise<StoredMessage> {
   return guarded(() =>
     db.transaction(async (tx) => {
-      const [row] = await tx.insert(cnvMessages).values(message).returning({ messageId: cnvMessages.id, at: cnvMessages.at });
+      const [row] = await tx.insert(cnvMessages).values(message).returning({ messageId: cnvMessages.id, at: cnvMessages.at, text: cnvMessages.text });
       if (!row) throw new Error("Message insert returned no row");
       // now() is the transaction's start time, so it equals the message's `at`.
       await tx

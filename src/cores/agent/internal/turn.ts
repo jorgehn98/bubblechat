@@ -190,9 +190,10 @@ async function openAnswer(
         const result = await chat.done;
         try {
           const stored = await appendAssistantMessage({ conversationId, text: result.text, complete: result.outcome === "completed" });
-          // The contact notice counts as shown only once the answer that carries it is stored (AGT-D13).
+          // The contact notice counts as shown only once the answer that carries it is stored (AGT-D13):
+          // checked on the stored text, which the store may have cut.
           const notice = turn.noticeAppended?.();
-          if (stored !== null && notice !== undefined && result.text.includes(notice)) await markNotice(conversationId, clientId);
+          if (stored !== null && notice !== undefined && stored.text.includes(notice)) await markNotice(conversationId, clientId);
         } catch (error) {
           // The conversation was deleted while the answer streamed (CNV-D9): expected.
           if (!(error instanceof ConversationsStoreError && error.code === FOREIGN_KEY_VIOLATION)) {

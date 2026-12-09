@@ -440,6 +440,17 @@ describe("when the notice does not reach the visitor, the conversation is not ma
     expect(toolResults(later.requests[1]!)[0]!.data).toEqual({ saved: true });
   });
 
+  it("streamed but cut from the stored answer by the store's length limit: the mark stays unset", async () => {
+    const c = await bot({ form: true });
+    await updateAppearance(admin, c.appearanceId, { texts: { en: { contactNotice: NOTICE_EN } } });
+    // The step's own text fills the stored answer's 50 000 units, so the notice appended after it is cut.
+    const long = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})], "x".repeat(50_000)), answerWith(["Email?"])]);
+    expect(long.text).toContain(NOTICE_EN);
+    const [[, stored]] = (await c.messages()).filter(([role]) => role === "assistant") as [[string, string]];
+    expect(stored).not.toContain(NOTICE_EN);
+    expect(await c.noticeAt()).toBeNull();
+  });
+
   it("whose notice cannot be read (the appearance's text is broken) fails the call and leaves the mark unset", async () => {
     const c = await bot({ form: true });
     await db.execute(sql`update app_appearances set texts = jsonb_set(texts, '{en}', (texts->'en') - 'privacyUrl') where id = ${c.appearanceId}`);
