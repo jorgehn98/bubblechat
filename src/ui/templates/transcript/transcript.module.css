@@ -95,6 +95,8 @@
   line-height: var(--bc-leading-body);
   text-wrap: pretty;
   white-space: pre-line;
+  /* A long URL breaks inside the bubble instead of widening it past a narrow column. */
+  overflow-wrap: anywhere;
 }
 
 .assistant .msg {
@@ -105,7 +107,6 @@
 /* The assistant's Markdown (renderMarkdown output): breaks come as <br>, not newlines. */
 .md {
   white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* base.css does not reset <pre>: every rendered block starts at 0, then the rhythm below. */

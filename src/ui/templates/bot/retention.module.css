@@ -12,11 +12,6 @@
   border-top: var(--bc-border-width) solid var(--bc-border);
 }
 
-.block:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
 /* The field and its save button on one line, the button level with the control (not with the help). */
 .row {
   display: flex;
@@ -42,7 +37,9 @@
   max-width: 12ch;
 }
 
+/* As far from the first block's rule as the fields below it are. */
 .note {
+  padding-bottom: var(--bc-space-4);
   color: var(--bc-text-2);
 }
 
