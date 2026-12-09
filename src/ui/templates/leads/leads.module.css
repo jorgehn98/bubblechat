@@ -434,3 +434,36 @@
     flex: 1;
   }
 }
+
+/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. The list scrolls, so a form
+   field keeps a name's width instead of breaking a phone number into four lines. Five or six filters in one row
+   cut their text: three per line, and with the bot select the appearance takes the rest of the first one, so the
+   dates stay together. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  :global([data-bc-tablet]) .fieldValue {
+    display: inline-block;
+    min-width: var(--bc-measure-name);
+  }
+
+  :global([data-bc-tablet]) .filterForm {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  :global([data-bc-tablet]) .filter:not(.filterDate, :first-child):has(+ .filterDate) {
+    grid-column: span 2;
+  }
+
+  :global([data-bc-tablet]) .apply {
+    justify-self: start;
+  }
+
+  /* Tighter cells, so the list still fits at 1024px; the first and last keep the card's gutter. */
+  :global([data-bc-tablet]) .contacts :is(th, td):not(:first-child) {
+    padding-left: var(--bc-space-2);
+  }
+
+  :global([data-bc-tablet]) .contacts :is(th, td):not(:last-child) {
+    padding-right: var(--bc-space-2);
+  }
+}
