@@ -100,6 +100,8 @@ El trabajo se encola después de confirmar el lead, para que lo encuentre. Si la
 - Debe limitar las capturas por conversación, por IP y por bot (el núcleo no cuenta llamadas): sin ese tope, un visitante puede hacer que el modelo llame a `captureLead` sin fin y cada cambio de datos sube la revisión, escribe auditoría y encola un envío.
 - El aviso previo al contacto (LED-D4) es de `agent`, no del núcleo.
 
+Cómo lo cumple `agent` (T26): ids de la sesión en cada llamada, aviso mostrado en un turno anterior a todo guardado, y como mucho 2 capturas por turno y 10 por conversación, con las tasas por IP y por bot acotadas por los límites de turnos (AGT-D13 y AGT-D14).
+
 ## Fuera de alcance ahora
 
 La purga por retención, `findPerson`, `exportPerson` y `erasePerson` (etapa 3), el reenvío manual de un lead fallido, la edición de un lead desde el panel y la pantalla de `retention_months`.
