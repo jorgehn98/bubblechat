@@ -1,9 +1,5 @@
 import Link from "next/link";
 
-import { Field } from "../../controls/Field";
-import { Select } from "../../controls/Select";
-import { Switch } from "../../controls/Switch";
-import { Textarea } from "../../controls/Textarea";
 import { Button } from "../../controls/Button";
 import { Card } from "../../data/Card";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
@@ -13,8 +9,8 @@ import { Col, Grid } from "../../layout/Grid";
 import type { FormAction } from "../form-action";
 import type { BotStatus } from "../bots/BotsListTemplate";
 import { SubmitButton } from "../SubmitButton";
-import { FallbackModels } from "./FallbackModels";
-import type { FallbackModelsTexts } from "./FallbackModels";
+import { AgentFields } from "./AgentFields";
+import type { AgentFieldsTexts, AgentValues } from "./AgentFields";
 import styles from "./bot.module.css";
 
 /** The built-in tools the agent gets from each core (stage-02 §5). */
@@ -44,15 +40,9 @@ export type BuiltinToolsTexts = {
 
 const TOOL_TONE = { active: "ok", off: "neutral", empty: "warn" } as const;
 
-export type AgentPanelTexts = {
+export type AgentPanelTexts = AgentFieldsTexts & {
   title: string;
   meta?: string;
-  prompt: { label: string; help: string };
-  model: { label: string; help?: string };
-  fallback: FallbackModelsTexts;
-  zdr: { label: string; description: string };
-  /** The provider data policy, always shown. */
-  policy: string;
   save: string;
   saving: string;
   state: {
@@ -71,7 +61,7 @@ export type AgentPanelTexts = {
 };
 
 export type AgentPanelProps = {
-  values: { systemPrompt: string; model: string; fallbackModels: string[]; zdr: boolean };
+  values: AgentValues;
   models: Array<{ id: string; label: string }>;
   status: BotStatus;
   /** Saves prompt, model, fallbacks and ZDR (fields systemPrompt, model, fallbackModels[], zdr). */
@@ -88,11 +78,6 @@ export type AgentPanelProps = {
   tools?: BuiltinTool[];
   texts: AgentPanelTexts;
 };
-
-/** Wraps the prompt variables in code, e.g. "Usa {{brand_name}}…". */
-function withVariables(text: string) {
-  return text.split(/(\{\{\w+\}\})/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
-}
 
 /** The Agente tab: prompt, models and data policy; the status lives beside it. */
 export function AgentPanel({
@@ -136,29 +121,7 @@ export function AgentPanel({
                   {formError}
                 </InlineAlert>
               )}
-              <Field
-                label={texts.prompt.label}
-                help={<span className={styles.help}>{withVariables(texts.prompt.help)}</span>}
-                error={errors?.systemPrompt}
-              >
-                {(p) => (
-                  <Textarea {...p} name="systemPrompt" rows={10} defaultValue={values.systemPrompt} className={styles.prompt} />
-                )}
-              </Field>
-              <Field label={texts.model.label} help={texts.model.help} error={errors?.model}>
-                {(p) => (
-                  <Select {...p} name="model" defaultValue={values.model}>
-                    {models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-              <FallbackModels name="fallbackModels" options={models} defaultValue={values.fallbackModels} texts={texts.fallback} />
-              <Switch name="zdr" label={texts.zdr.label} description={texts.zdr.description} defaultChecked={values.zdr} />
-              <InlineAlert tone="info">{texts.policy}</InlineAlert>
+              <AgentFields values={values} models={models} errors={errors} texts={texts} />
             </div>
           </Card>
         </form>

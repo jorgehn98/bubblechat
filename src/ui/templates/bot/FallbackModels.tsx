@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { Button } from "../../controls/Button";
 import { IconButton } from "../../controls/IconButton";
 import { Select } from "../../controls/Select";
+import { Icon } from "../../icons/Icon";
 import styles from "./bot.module.css";
 
 export type FallbackModelsTexts = {
@@ -24,11 +25,13 @@ type FallbackModelsProps = {
   name: string;
   options: Array<{ id: string; label: string }>;
   defaultValue: string[];
+  /** Server-side error for the whole list; say how to fix it. */
+  error?: string;
   texts: FallbackModelsTexts;
 };
 
 /** Ordered list of fallback models with add and remove. */
-export function FallbackModels({ name, options, defaultValue, texts }: FallbackModelsProps) {
+export function FallbackModels({ name, options, defaultValue, error, texts }: FallbackModelsProps) {
   const [list, setList] = useState(defaultValue);
   const available = options.filter((o) => !list.includes(o.id));
   const [pick, setPick] = useState("");
@@ -36,6 +39,7 @@ export function FallbackModels({ name, options, defaultValue, texts }: FallbackM
   const labelId = useId();
   const helpId = useId();
   const pickId = useId();
+  const errorId = useId();
   const removeButtons = useRef(new Map<string, HTMLButtonElement>());
   const pickRef = useRef<HTMLSelectElement>(null);
 
@@ -58,7 +62,11 @@ export function FallbackModels({ name, options, defaultValue, texts }: FallbackM
       {list.length === 0 ? (
         <p className={styles.helpText}>{texts.empty}</p>
       ) : (
-        <ol className={styles.models} aria-labelledby={labelId} aria-describedby={helpId}>
+        <ol
+          className={styles.models}
+          aria-labelledby={labelId}
+          aria-describedby={error === undefined ? helpId : `${helpId} ${errorId}`}
+        >
           {list.map((id, i) => (
             <li key={id}>
               <span className={styles.order} aria-hidden="true">
@@ -96,6 +104,12 @@ export function FallbackModels({ name, options, defaultValue, texts }: FallbackM
             {texts.add}
           </Button>
         </div>
+      )}
+      {error !== undefined && (
+        <p id={errorId} role="alert" className={styles.error}>
+          <Icon name="alert" size="sm" />
+          <span>{error}</span>
+        </p>
       )}
     </div>
   );

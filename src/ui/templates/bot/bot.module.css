@@ -130,6 +130,14 @@
   color: var(--bc-text-3);
 }
 
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-1-5);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-danger);
+}
+
 .models {
   display: flex;
   flex-direction: column;
