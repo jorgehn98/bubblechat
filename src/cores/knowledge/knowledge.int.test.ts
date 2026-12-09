@@ -37,6 +37,8 @@ const hoisted = vi.hoisted(() => ({
   /** The queue answers with no job, as pg-boss does when it drops a send. */
   sendNull: false,
   embedFailure: null as Error | null,
+  /** Runs once, inside the next embed call: what happens to the document while its embeddings are being made. */
+  beforeEmbed: null as (() => Promise<void>) | null,
 }));
 
 // The queue is not running in tests: the job is run by calling ingest, as the worker would.
@@ -55,8 +57,11 @@ vi.mock("@/cores/models", async (original) => {
   const real = await original<typeof Models>();
   return {
     ...real,
-    embed: (...args: Parameters<typeof real.embed>) => {
+    embed: async (...args: Parameters<typeof real.embed>) => {
       if (hoisted.embedFailure) throw hoisted.embedFailure;
+      const hook = hoisted.beforeEmbed;
+      hoisted.beforeEmbed = null;
+      await hook?.();
       return real.embed(...args);
     },
   };
@@ -86,6 +91,7 @@ beforeEach(() => {
   hoisted.sendFails = false;
   hoisted.sendNull = false;
   hoisted.embedFailure = null;
+  hoisted.beforeEmbed = null;
 });
 
 const admin: AdminScope = { kind: "admin", userId: randomUUID() };
@@ -533,6 +539,61 @@ describe("scope", () => {
     await run(doc.id);
     expect((await agentStatus(seeded.botId)).inUse).toBe(true);
     expect(await agentStatus("nope")).toEqual({ enabled: false, inUse: false });
+  });
+});
+
+describe("races while a document is being ingested", () => {
+  const chunksOf = async (documentId: string) => (await rows<{ n: number }>(sql`select count(*)::int as n from kno_chunks where document_id = ${documentId}`))[0]?.n;
+
+  it("stores nothing for a document that is deleted while its embeddings are made, and the original keeps answering", async () => {
+    const seeded = await seed();
+    const original = await readyDocument(seeded, "Policy.txt", FAQ);
+    const replacement = await addText(admin, { botId: seeded.botId, name: "Policy.txt", text: FAQ_NEW });
+    hoisted.beforeEmbed = () => deleteDocument(admin, replacement.id);
+    await run(replacement.id);
+    expect(await chunksOf(replacement.id)).toBe(0);
+    expect(await rows(sql`select 1 from kno_documents where id = ${replacement.id}`)).toHaveLength(0);
+    expect((await listDocuments(admin, { botId: seeded.botId, limit: 10 })).items.map((d) => [d.id, d.status])).toEqual([[original.id, "ready"]]);
+    expect(texts(await search(seeded.botId, "returns accepted days", {}))).toContain("thirty days");
+  });
+
+  it("drops the version a newer upload of the same name replaced mid-ingest, and the original answers until the newest is ready", async () => {
+    const seeded = await seed();
+    const original = await readyDocument(seeded, "Policy.txt", FAQ);
+    const older = await addText(admin, { botId: seeded.botId, name: "Policy.txt", text: FAQ_NEW });
+    let newest: DocumentSummary | undefined;
+    hoisted.beforeEmbed = async () => {
+      newest = await addText(admin, { botId: seeded.botId, name: "Policy.txt", text: `${FAQ_NEW} Gift cards are never refunded.` });
+    };
+    await run(older.id);
+    expect(await chunksOf(older.id)).toBe(0);
+    expect(newest).toBeDefined();
+    // The original still has its chunks and answers; the newest waits.
+    expect(await chunksOf(original.id)).toBe(1);
+    expect(texts(await search(seeded.botId, "returns accepted days", {}))).toContain("thirty days");
+    expect(await getDocument(admin, original.id)).toMatchObject({ status: "replacing" });
+
+    await run((newest as DocumentSummary).id);
+    expect((await listDocuments(admin, { botId: seeded.botId, limit: 10 })).items.map((d) => [d.id, d.status])).toEqual([[(newest as DocumentSummary).id, "ready"]]);
+    expect(await rows(sql`select 1 from kno_chunks where bot_id = ${seeded.botId}`)).toHaveLength(1);
+    expect(texts(await search(seeded.botId, "gift cards refunded", {}))).toContain("Gift cards");
+  });
+
+  it("fails with too_many_chunks at the swap when another document took the room while its embeddings were made", async () => {
+    const seeded = await seed();
+    // 19,999 chunks of a ready document: room for exactly one more chunk.
+    await db.execute(sql`
+      insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions, chunk_count)
+      values (${seeded.botId}, ${seeded.clientId}, 'huge', 'huge', 'text', 4, 'huge', 'ready', 'qwen/qwen3-embedding-8b', 1536, 19999)`);
+    const first = await addText(admin, { botId: seeded.botId, name: "first", text: FAQ });
+    const second = await addText(admin, { botId: seeded.botId, name: "second", text: FAQ_NEW });
+    // Both pass the early check; while the second's embeddings are made, the first becomes ready and takes the last chunk.
+    hoisted.beforeEmbed = () => run(first.id);
+    await run(second.id);
+    expect(await getDocument(admin, first.id)).toMatchObject({ status: "ready", chunks: 1 });
+    expect(await getDocument(admin, second.id)).toMatchObject({ status: "failed", errorCode: "too_many_chunks" });
+    expect(await chunksOf(second.id)).toBe(0);
+    expect((await getOverview(admin, seeded.botId))?.chunks).toBe(20_000);
   });
 });
 
