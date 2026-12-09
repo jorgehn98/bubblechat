@@ -34,7 +34,7 @@ export type DocumentRow = {
   status: DocumentStatus;
   /** Preformatted, e.g. "hoy 10:42". */
   updated: string;
-  /** Rendered for failed documents only. */
+  /** Rendered when given: for a failed document, or one whose processing job was lost (stuck for hours). */
   retryAction?: FormAction;
   deleteAction: FormAction;
 };
@@ -149,7 +149,7 @@ export function KnowledgeDocumentsTemplate({
       skeleton: "8ch",
       render: (d) => (
         <span className={styles.rowActions}>
-          {d.status === "failed" && d.retryAction !== undefined && (
+          {d.retryAction !== undefined && (
             <form action={d.retryAction}>
               <Button type="submit" size="sm" icon="refresh">
                 {t.retry}

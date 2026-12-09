@@ -9,6 +9,7 @@ const es = {
     ready: "Listo",
     warnings: "Con avisos",
     failed: "Con error",
+    stuck: "Atascado",
     replacing: "Reemplazando",
     client: "Cliente",
   },
@@ -24,6 +25,10 @@ const es = {
     },
     replacing:
       "Hay una versión nueva con este nombre procesándose. Hasta que esté lista, el asistente sigue usando esta; si la nueva falla, esta se queda.",
+    stuck: {
+      label: "Atascado",
+      text: "Lleva horas procesándose y su tarea se ha perdido (también si es la nueva versión de este documento). Reintentar lo vuelve a poner en cola.",
+    },
     failed: {
       label: "No se ha podido procesar",
       codes: {
@@ -58,6 +63,7 @@ const en: typeof es = {
     ready: "Ready",
     warnings: "With warnings",
     failed: "Failed",
+    stuck: "Stuck",
     replacing: "Replacing",
     client: "Client",
   },
@@ -73,6 +79,10 @@ const en: typeof es = {
     },
     replacing:
       "A new version with this name is processing. Until it is ready the assistant keeps using this one; if the new one fails, this one stays.",
+    stuck: {
+      label: "Stuck",
+      text: "It has been processing for hours and its job was lost (this includes the new version of this document). Retrying puts it back in the queue.",
+    },
     failed: {
       label: "Could not be processed",
       codes: {

@@ -496,6 +496,10 @@ export const es: Messages = {
         },
         replacing:
           "Hay una versión nueva con este nombre procesándose. Hasta que esté lista, el asistente sigue usando esta; si la nueva falla, esta se queda.",
+        stuck: {
+          label: "Atascado",
+          text: "Lleva horas procesándose y su tarea se ha perdido (también si es la nueva versión de este documento). Reintentar lo vuelve a poner en cola.",
+        },
         failed: {
           label: "No se ha podido procesar",
           codes: {

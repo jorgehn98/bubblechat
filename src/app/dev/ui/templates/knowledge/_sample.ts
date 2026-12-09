@@ -65,6 +65,7 @@ export const documents: SampleDocument[] = [
 /** Which sample document is in which status, per gallery state. */
 export function statusOf(state: string, id: string): DocumentStatus {
   if (id === "d-ficha" && (state === "processing" || state === "failed")) return state;
+  if (id === "d-ficha" && state === "stuck") return "processing";
   if (id === "d-manual" && state === "replacing") return "replacing";
   return "ready";
 }

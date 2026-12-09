@@ -496,6 +496,10 @@ export const en = {
         },
         replacing:
           "A new version with this name is processing. Until it is ready the assistant keeps using this one; if the new one fails, this one stays.",
+        stuck: {
+          label: "Stuck",
+          text: "It has been processing for hours and its job was lost (this includes the new version of this document). Retrying puts it back in the queue.",
+        },
         failed: {
           label: "Could not be processed",
           codes: {

@@ -46,28 +46,28 @@ async function exitOf(options: RunOptions): Promise<unknown> {
   return "no error";
 }
 
-describe("the permissions of the child", () => {
-  /** A child that tries what a parser exploit would and reports, in the markdown of its answer, how each attempt ended. */
-  async function attempts(secret: string, written: string, url: string): Promise<Record<string, string>> {
-    const body = `
-      import { readFileSync, writeFileSync } from "node:fs";
-      import { spawnSync } from "node:child_process";
-      import { Worker } from "node:worker_threads";
-      const codes = {};
-      const attempt = async (name, run) => {
-        try { await run(); codes[name] = "allowed"; } catch (error) { codes[name] = error.code ?? error.cause?.code ?? error.name; }
-      };
-      await attempt("read", () => readFileSync(${JSON.stringify(secret)}));
-      await attempt("write", () => writeFileSync(${JSON.stringify(written)}, "x"));
-      await attempt("spawn", () => spawnSync("true"));
-      await attempt("worker", () => new Worker("0", { eval: true }));
-      await attempt("network", () => fetch(${JSON.stringify(url)}));
-      process.stdout.write(JSON.stringify({ ok: true, kind: "docx", markdown: JSON.stringify(codes), warnings: [] }));
-    `;
-    const result = await runChild("docx", Buffer.from("x"), { script: script("hostile.mjs", body) });
-    return JSON.parse((result as { markdown: string }).markdown) as Record<string, string>;
-  }
+/** A child that tries what a parser exploit would and reports, in the markdown of its answer, how each attempt ended. */
+async function attempts(secret: string, written: string, url: string): Promise<Record<string, string>> {
+  const body = `
+    import { readFileSync, writeFileSync } from "node:fs";
+    import { spawnSync } from "node:child_process";
+    import { Worker } from "node:worker_threads";
+    const codes = {};
+    const attempt = async (name, run) => {
+      try { await run(); codes[name] = "allowed"; } catch (error) { codes[name] = error.code ?? error.cause?.code ?? error.name; }
+    };
+    await attempt("read", () => readFileSync(${JSON.stringify(secret)}));
+    await attempt("write", () => writeFileSync(${JSON.stringify(written)}, "x"));
+    await attempt("spawn", () => spawnSync("true"));
+    await attempt("worker", () => new Worker("0", { eval: true }));
+    await attempt("network", () => fetch(${JSON.stringify(url)}));
+    process.stdout.write(JSON.stringify({ ok: true, kind: "docx", markdown: JSON.stringify(codes), warnings: [] }));
+  `;
+  const result = await runChild("docx", Buffer.from("x"), { script: script("hostile.mjs", body) });
+  return JSON.parse((result as { markdown: string }).markdown) as Record<string, string>;
+}
 
+describe("the permissions of the child", () => {
   it("cannot read outside its files, write, start a process or a worker, or reach the network", async () => {
     const elsewhere = mkdtempSync(path.join(tmpdir(), "knowledge-elsewhere-"));
     const secret = path.join(elsewhere, "secret.txt");

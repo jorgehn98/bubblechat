@@ -11,10 +11,10 @@ import { T } from "../_sample-b";
 import { copy } from "./_copy";
 import { characters, chunks, doc, previewText } from "./_sample";
 
-const STATES = ["ready", "warnings", "failed", "replacing", "client"] as const;
+const STATES = ["ready", "warnings", "failed", "stuck", "replacing", "client"] as const;
 const WARNINGS: DocumentWarning[] = ["tables_lost", "images_lost", "truncated"];
 
-/** DocumentDetailTemplate: ?state=ready | warnings | failed | replacing | client (no embedding model). */
+/** DocumentDetailTemplate: ?state=ready | warnings | failed | stuck | replacing | client (no embedding model). */
 export default async function DocumentGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, `${T}/document`);
   const c = copy[ctx.lang];
@@ -22,6 +22,7 @@ export default async function DocumentGallery({ searchParams }: { searchParams: 
   const client = state === "client";
   const role = client ? "client" : "admin";
   const failed = state === "failed";
+  const stuck = state === "stuck";
 
   return (
     <ShellB
@@ -33,22 +34,23 @@ export default async function DocumentGallery({ searchParams }: { searchParams: 
       <DocumentDetailTemplate
         document={{
           name: doc.name,
-          status: failed ? "failed" : state === "replacing" ? "replacing" : "ready",
+          status: failed ? "failed" : stuck ? "processing" : state === "replacing" ? "replacing" : "ready",
           type: "pdf",
           size: doc.size[ctx.lang],
           characters: characters(ctx.lang, doc.characters),
-          chunks: failed ? undefined : chunks(ctx.lang, doc.chunks),
+          chunks: failed || stuck ? undefined : chunks(ctx.lang, doc.chunks),
           uploadedBy: doc.uploadedBy,
           uploaded: doc.uploaded[ctx.lang],
           // Passed in every state: the template decides by scope.
           embedding: doc.embedding,
           warnings: state === "warnings" ? WARNINGS : [],
           errorCode: failed ? "models.call_failed" : undefined,
+          stale: stuck,
           preview: { text: previewText, shown: count(ctx.lang, previewText.length), total: count(ctx.lang, doc.characters) },
         }}
         scope={role}
         backHref={stateHref(ctx, client ? "client" : "ready", `${T}/knowledge`)}
-        retryAction={failed ? noop : undefined}
+        retryAction={failed || stuck ? noop : undefined}
         deleteAction={noop}
         texts={c.texts}
       />

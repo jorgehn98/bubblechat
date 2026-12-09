@@ -7,6 +7,13 @@ import { zipLooksSafe, ZIP_LIMITS } from "./zip";
 
 const small = (name: string) => ({ name, data: Buffer.from(`<xml>${name}</xml>`) });
 
+/** The central directory of an archive, the records without its end record. */
+const directoryOf = (zip: Uint8Array) => {
+  const end = zip.length - 22;
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  return { offset: view.getUint32(end + 16, true), size: view.getUint32(end + 12, true), end };
+};
+
 describe("zipLooksSafe", () => {
   it("accepts an ordinary archive", () => {
     expect(zipLooksSafe(buildZip([small("[Content_Types].xml"), small("word/document.xml")]))).toBe(true);
@@ -49,13 +56,6 @@ describe("zipLooksSafe", () => {
     lying.writeUInt32LE(good.length, lying.length - 22 + 16);
     expect(zipLooksSafe(lying)).toBe(false);
   });
-
-  /** The central directory of an archive, the records without its end record. */
-  const directoryOf = (zip: Uint8Array) => {
-    const end = zip.length - 22;
-    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
-    return { offset: view.getUint32(end + 16, true), size: view.getUint32(end + 12, true), end };
-  };
 
   it("rejects a decoy: a harmless directory where the end record points, the real one in the gap before it", () => {
     const benign = buildZip([small("[Content_Types].xml")]);

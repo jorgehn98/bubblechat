@@ -11,10 +11,10 @@ import { T } from "../_sample-b";
 import { copy } from "./_copy";
 import { botOptions, documents, statusOf } from "./_sample";
 
-const STATES = ["ready", "empty", "processing", "failed", "replacing", "add", "add-error", "client", "loading"] as const;
+const STATES = ["ready", "empty", "processing", "stuck", "failed", "replacing", "add", "add-error", "client", "loading"] as const;
 
 /**
- * KnowledgeDocumentsTemplate: ?state=ready | empty | processing | failed |
+ * KnowledgeDocumentsTemplate: ?state=ready | empty | processing | stuck (retry offered) | failed |
  * replacing | add (dialog open) | add-error | client (no agent switch, bot switcher) | loading.
  */
 export default async function KnowledgeGallery({ searchParams }: { searchParams: SearchParams }) {
@@ -42,7 +42,7 @@ export default async function KnowledgeGallery({ searchParams }: { searchParams:
             chunks: status === "processing" || status === "failed" ? undefined : count(ctx.lang, d.chunks),
             status,
             updated: d.updated[ctx.lang],
-            retryAction: status === "failed" ? noop : undefined,
+            retryAction: status === "failed" || (state === "stuck" && status === "processing") ? noop : undefined,
             deleteAction: noop,
           };
         });

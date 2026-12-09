@@ -32,7 +32,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         document={detailView(locale, doc, admin, k)}
         scope={admin ? "admin" : "client"}
         backHref={documentsHref(doc.botId)}
-        retryAction={doc.status === "failed" ? retryDocumentAction.bind(null, doc.id) : undefined}
+        retryAction={doc.status === "failed" || doc.stale ? retryDocumentAction.bind(null, doc.id) : undefined}
         deleteAction={deleteAndReturnAction.bind(null, doc.id, doc.botId)}
         texts={{ ...k.detail.texts, document: k.texts.document }}
       />

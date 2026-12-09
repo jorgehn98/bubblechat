@@ -34,6 +34,7 @@ function summary(overrides: Partial<DocumentSummary> = {}): DocumentSummary {
     chunks: 52,
     errorCode: null,
     replacesId: null,
+    stale: false,
     createdAt: new Date("2026-12-01T09:00:00"),
     updatedAt: new Date("2026-12-09T10:42:00"),
     ...overrides,
@@ -197,6 +198,11 @@ describe("detailView", () => {
     expect(view.chunks).toBeUndefined();
     expect(view.uploadedBy).toBe("a deleted account");
     expect(view.size).toBe("No data");
+  });
+
+  it("passes on whether the job was lost, so the page can offer a retry", () => {
+    expect(detailView("es", detail({ status: "processing", stale: true }), false, es).stale).toBe(true);
+    expect(detailView("es", detail(), false, es).stale).toBe(false);
   });
 
   it("keeps the error code for the template to explain", () => {

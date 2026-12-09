@@ -131,6 +131,7 @@ export function detailView(locale: Locale, doc: DocumentDetail, admin: boolean, 
       admin && doc.embeddingModel !== null && doc.embeddingDimensions !== null ? `${doc.embeddingModel} · ${doc.embeddingDimensions}` : undefined,
     warnings: doc.warnings,
     errorCode: doc.errorCode ?? undefined,
+    stale: doc.stale,
     preview: { text: doc.preview, shown: number.format(shown), total: number.format(doc.characters) },
   };
 }

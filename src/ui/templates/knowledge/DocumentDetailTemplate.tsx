@@ -31,6 +31,8 @@ export type DocumentDetailTexts = {
     retry: string;
     retrying: string;
   };
+  /** A document, or its new version, that has been processing for hours: its job was lost. */
+  stuck: { label: string; text: string };
   preview: {
     title: string;
     /** `{shown}` and `{total}` are preformatted character counts. */
@@ -58,6 +60,8 @@ export type DocumentDetail = {
   warnings: DocumentWarning[];
   /** The code of a failed ingest. Its sentence is for everyone; the raw code, for the admin only. */
   errorCode?: string;
+  /** Processing for hours: the job is lost and a retry queues it again. */
+  stale?: boolean;
   /** The first characters of the extracted text. */
   preview: { text: string; shown: string; total: string };
 };
@@ -67,7 +71,7 @@ export type DocumentDetailTemplateProps = {
   /** The embedding model and the raw error code are admin meta: never shown with "client". */
   scope: "admin" | "client";
   backHref: string;
-  /** Rendered when the document failed. */
+  /** Rendered when the document failed or is stuck. */
   retryAction?: FormAction;
   deleteAction: FormAction;
   texts: DocumentDetailTexts;
@@ -139,6 +143,23 @@ export function DocumentDetailTemplate({
           }
         >
           {codeText}
+        </Finding>
+      )}
+      {d.stale === true && !failed && (
+        <Finding
+          tone="warn"
+          label={t.stuck.label}
+          action={
+            retryAction === undefined ? undefined : (
+              <form action={retryAction} className={styles.findingForm}>
+                <SubmitButton pendingLabel={t.failed.retrying} icon="refresh">
+                  {t.failed.retry}
+                </SubmitButton>
+              </form>
+            )
+          }
+        >
+          {t.stuck.text}
         </Finding>
       )}
       {(d.status === "replacing" || d.warnings.length > 0) && (

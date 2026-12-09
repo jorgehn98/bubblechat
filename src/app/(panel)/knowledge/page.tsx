@@ -84,7 +84,8 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
         sections={{ documents: path, catalogue: `/knowledge/catalogue?bot=${bot.id}` }}
         documents={documents.map((d) => ({
           ...rowView(locale, d, k),
-          retryAction: d.status === "failed" ? retryDocumentAction.bind(null, d.id) : undefined,
+          // A failed document, or one whose job was lost (stuck for hours), can be tried again.
+          retryAction: d.status === "failed" || d.stale ? retryDocumentAction.bind(null, d.id) : undefined,
           deleteAction: deleteDocumentAction.bind(null, d.id),
         }))}
         usage={usageText(locale, overview, { documents: KNOWLEDGE_LIMITS.documentsPerBot, chunks: KNOWLEDGE_LIMITS.chunksPerBot }, k)}
