@@ -1,5 +1,5 @@
 import { authorizeOrigin, brandFor } from "@/cores/appearances";
-import { admitSession, openSession } from "@/cores/conversations";
+import { admitRead, admitSession, openSession } from "@/cores/conversations";
 import { publicStatus } from "@/cores/publication";
 import { clientIp } from "@/platform/http";
 
@@ -12,6 +12,13 @@ export function POST(request: Request): Promise<Response> {
   return route(async (context) => {
     const origin = originOf(request);
     if (origin === null) return apiError("origin_denied");
+    const ip = clientIp(request.headers);
+    if (ip === null) return missingClientIp(null);
+    // Before the body or any database access: whoever floods this route pays from the read budget first.
+    // A limit by IP says nothing about any appearance, so its answer may be read from the asking origin.
+    const read = await admitRead({ ip });
+    if (!read.ok) return apiError("rate_limited", { cors: origin, retryAfterSeconds: read.retryAfterSeconds });
+
     // The origin is not authorized yet, so these two answers carry no CORS headers.
     const body = await readJsonObject(request);
     if (body === null) return apiError("invalid");
@@ -27,8 +34,6 @@ export function POST(request: Request): Promise<Response> {
     const status = await publicStatus({ appearanceId: granted.appearanceId, language: brand.language });
     if (status.state !== "active") return json({ token: null, expiresAt: null, status }, { cors: origin });
 
-    const ip = clientIp(request.headers);
-    if (ip === null) return missingClientIp(origin);
     // The client and the bot come from the appearance, never from the body.
     const { clientId, botId } = granted;
     const admission = await admitSession({ ip, clientId, botId });

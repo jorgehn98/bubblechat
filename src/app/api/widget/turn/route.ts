@@ -1,4 +1,5 @@
 import { runTurn } from "@/cores/agent";
+import { admitRead } from "@/cores/conversations";
 import { clientIp } from "@/platform/http";
 
 import { apiError, missingClientIp, originOf, preflight, route, textStream } from "../_lib/http";
@@ -14,10 +15,13 @@ export function POST(request: Request): Promise<Response> {
     context.cors = origin;
     const token = bearerToken(request);
     if (token === null) return apiError("unauthorized", { cors: origin });
-    const body = await readJsonObject(request);
-    if (body === null) return apiError("invalid", { cors: origin });
     const ip = clientIp(request.headers);
     if (ip === null) return missingClientIp(origin);
+    // Before the body or any database access, like the other routes.
+    const read = await admitRead({ ip });
+    if (!read.ok) return apiError("rate_limited", { cors: origin, retryAfterSeconds: read.retryAfterSeconds });
+    const body = await readJsonObject(request);
+    if (body === null) return apiError("invalid", { cors: origin });
 
     const result = await runTurn({ token, origin, ip, text: body.text, language: body.language, signal: request.signal });
     switch (result.kind) {

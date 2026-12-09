@@ -1,7 +1,7 @@
 import type { PublicStatus } from "@/cores/publication";
 import { safeErrorCode } from "@/platform/db";
 
-// Mirrors ApiErrorCode of widget/src/api/types.ts (tests/unit/widget-api-contract.test.ts compares them).
+// Mirrors ApiErrorCode of widget/src/api/types.ts (tests/unit/public-config-contract.test.ts compares them).
 export type ErrorCode = "origin_denied" | "not_found" | "unauthorized" | "not_active" | "rate_limited" | "invalid" | "internal";
 
 const STATUS: Record<ErrorCode, number> = {
@@ -103,8 +103,18 @@ export async function route(handler: (context: RouteContext) => Promise<Response
   }
 }
 
-/** The client IP could not be told: the limits cannot work, so the request fails closed. */
+const MISSING_IP_LOG_INTERVAL_MS = 60_000;
+let lastMissingIpLog = -Infinity;
+
+/**
+ * The client IP could not be told: the limits cannot work, so the request fails closed. A broken proxy
+ * setup makes every request land here, so the log line is written once a minute per process.
+ */
 export function missingClientIp(cors: Cors): Response {
-  console.error("widget.client_ip_missing");
+  const now = Date.now();
+  if (now - lastMissingIpLog >= MISSING_IP_LOG_INTERVAL_MS) {
+    lastMissingIpLog = now;
+    console.error("widget.client_ip_missing");
+  }
   return apiError("internal", { cors });
 }

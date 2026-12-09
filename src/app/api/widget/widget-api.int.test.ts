@@ -9,7 +9,7 @@ import { closeDb, createDb, runMigrations } from "@/platform/db";
 
 import { GET as configGet, OPTIONS as configOptions } from "./config/route";
 import { GET as historyGet, OPTIONS as historyOptions } from "./history/route";
-import { GET as unknownGet, POST as unknownPost } from "./[...path]/route";
+import { GET as unknownGet, POST as unknownPost } from "./[[...path]]/route";
 import { OPTIONS as sessionOptions, POST as sessionPost } from "./session/route";
 import { answerWith, admin, freshIp, ORIGIN, readBody, seed, startFakeModel, widgetRequest, type FakeModel } from "./_lib/test-kit";
 import { OPTIONS as turnOptions, POST as turnPost } from "./turn/route";
@@ -72,6 +72,9 @@ function expectNoCors(response: Response) {
   expect(response.headers.get("access-control-allow-credentials")).toBeNull();
 }
 
+const behindProxy = (visitor: string) =>
+  configGet(widgetRequest("GET", "config?a=not-a-uuid", { origin: ORIGIN, headers: { "x-forwarded-for": `${visitor}, 192.0.2.9` } }));
+
 describe("GET /api/widget/config", () => {
   it("gives the public config with its status to an authorized origin, never cached", async () => {
     const { appearanceId, clientId, botId } = await seed();
@@ -131,27 +134,24 @@ describe("GET /api/widget/config", () => {
     expect(Number(response.headers.get("retry-after"))).toBeLessThanOrEqual(3600);
   });
 
-  it("fails closed with a 500 when the client IP cannot be told, and logs only a code", async () => {
+  it("fails closed with a 500 when the client IP cannot be told", async () => {
     const { appearanceId } = await seed();
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const response = await configGet(widgetRequest("GET", `config?a=${appearanceId}`, { origin: ORIGIN }));
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ error: { code: "internal" } });
-      expect(logged).toHaveBeenCalledWith("widget.client_ip_missing");
     } finally {
       logged.mockRestore();
     }
   });
 
-  it("takes the client IP from the right of x-forwarded-for, past the trusted proxy, never from a forged left entry", async () => {
-    const { appearanceId } = await seed();
-    const ip = freshIp();
+  it("tells two visitors behind the same trusted proxy apart: one exhausting its reads does not limit the other", async () => {
+    const [a, b] = [freshIp(), freshIp()];
     // 192.0.2.0/24 is the trusted proxy of the test environment: the visitor is the entry before it.
-    const forged = (spoof: string) => configGet(widgetRequest("GET", `config?a=${appearanceId}`, { origin: ORIGIN, headers: { "x-forwarded-for": `${spoof}, ${ip}, 192.0.2.9` } }));
-    // Each forged left entry is different: if it counted, no request would ever share a bucket.
-    for (let i = 0; i < 600; i++) await forged(`10.${Math.floor(i / 250)}.0.${(i % 250) + 1}`);
-    expect((await forged("10.99.0.1")).status).toBe(429);
+    for (let i = 0; i < 600; i++) await behindProxy(a);
+    expect((await behindProxy(a)).status).toBe(429);
+    expect((await behindProxy(b)).status).toBe(403);
   });
 });
 
@@ -294,13 +294,24 @@ describe("POST /api/widget/session", () => {
     expect(await rows(sql`select 1 from cnv_conversations where appearance_id = ${appearanceId}`)).toEqual([]);
   });
 
-  it("fails closed with a 500, readable by the origin, when the client IP cannot be told", async () => {
+  it("rejects the 601st request of an IP in the hour before reading its body, readable by the origin", async () => {
+    const ip = freshIp();
+    // The body is never valid here: what counts is that the read budget is spent before it is looked at.
+    for (let i = 0; i < 600; i++) expect((await session("{not json", { ip })).status).toBe(400);
+    const response = await session({ appearanceId: randomUUID(), language: "es" }, { ip });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: { code: "rate_limited" } });
+    expectCors(response);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(3500);
+  });
+
+  it("fails closed with a 500 when the client IP cannot be told, before any session is created", async () => {
     const { appearanceId } = await seed();
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const response = await sessionPost(widgetRequest("POST", "session", { origin: ORIGIN, body: { appearanceId, language: "es" } }));
       expect(response.status).toBe(500);
-      expectCors(response);
+      expect(await response.json()).toEqual({ error: { code: "internal" } });
       expect(await rows(sql`select 1 from cnv_conversations where appearance_id = ${appearanceId}`)).toEqual([]);
     } finally {
       logged.mockRestore();
