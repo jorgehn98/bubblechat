@@ -52,10 +52,10 @@ const lead = (side: Side, conversationId: string, createdAt: string) =>
     insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm, created_at)
     values (${side.botId}, ${side.clientId}, ${conversationId}, ${side.appearanceId}, 'es', '{"email":"ana@example.test"}'::jsonb, 'ana@example.test', ${createdAt})`);
 
-const call = (side: Side, at: string, input: number, appearanceId: string | null = side.appearanceId, purpose = "chat") =>
+const call = (side: Side, at: string, input: number | null, appearanceId: string | null = side.appearanceId, purpose = "chat") =>
   getDb().execute(sql`
     insert into mdl_calls (turn_id, step, at, client_id, bot_id, appearance_id, purpose, key_mode, model_requested, input_tokens, output_tokens, outcome, cost_state)
-    values (${randomUUID()}, 0, ${at}, ${side.clientId}, ${side.botId}, ${appearanceId}, ${purpose}, 'client', 'openai/gpt-5.5', ${input}, ${input * 2}, 'completed', 'unavailable')`);
+    values (${randomUUID()}, 0, ${at}, ${side.clientId}, ${side.botId}, ${appearanceId}, ${purpose}, 'client', 'openai/gpt-5.5', ${input}, ${input === null ? null : input * 2}, 'completed', 'unavailable')`);
 
 const analysis = (side: Side, analyzedAt: string, resolution: "resolved" | "unresolved" | "unclear") =>
   getDb().execute(sql`
@@ -173,12 +173,42 @@ describe("metrics", () => {
     expect((await clientMetrics(asClient(b), { clientId: b, month })).totals).toEqual(figures(1, 1, 1, 7));
   });
 
+  it("answers an own id written in uppercase like the lowercase one, in every figure", async () => {
+    const { a, first } = await seed();
+    const asA = asClient(a);
+    expect(await clientMetrics(asA, { clientId: a.toUpperCase(), month })).toEqual(await clientMetrics(asA, { clientId: a, month }));
+    expect(await botMetrics(asA, { botId: first.botId.toUpperCase(), month })).toEqual(await botMetrics(asA, { botId: first.botId, month }));
+  });
+
+  it("leaves out a group with nothing to show, such as the one of a call that used no tokens", async () => {
+    const clientId = await newClient();
+    const side: Side = { clientId, botId: await newBot(clientId), appearanceId: randomUUID() };
+    // A failed embedding: recorded, with no appearance and no tokens.
+    await call(side, "2026-03-10T00:00:00Z", null, null, "embedding");
+    const result = await clientMetrics(admin, { clientId, month });
+    expect(result.byAppearance).toEqual({});
+    expect(result.byBot).toEqual({});
+    expect(result.totals).toEqual(figures(0, 0, 0, 0));
+  });
+
+  it("puts the last second of December and the first of January in their own years", async () => {
+    const clientId = await newClient();
+    const side: Side = { clientId, botId: await newBot(clientId), appearanceId: randomUUID() };
+    const december = await conversation(side, "2026-12-31T23:59:59Z", [["user", "2026-12-31T23:59:59Z"]]);
+    const january = await conversation(side, "2027-01-01T00:00:00Z", [["user", "2027-01-01T00:00:00Z"], ["assistant", "2027-01-01T00:00:01Z"]]);
+    await lead(side, december, "2026-12-31T23:59:59Z");
+    await lead(side, january, "2027-01-01T00:00:00Z");
+    await call(side, "2026-12-31T23:59:59Z", 3);
+    await call(side, "2027-01-01T00:00:00Z", 40);
+
+    expect((await botMetrics(admin, { botId: side.botId, month: "2026-12-01" })).totals).toEqual(figures(1, 1, 1, 3));
+    expect((await botMetrics(admin, { botId: side.botId, month: "2027-01-01" })).totals).toEqual(figures(1, 2, 1, 40));
+  });
+
   it("refuses a month that is not the first day of one", async () => {
     for (const wrong of ["2026-03-02", "2026-13-01", "2026-03", ""]) {
       await expect(clientMetrics(admin, { clientId: randomUUID(), month: wrong })).rejects.toBeInstanceOf(InvalidInputError);
       await expect(botMetrics(admin, { botId: randomUUID(), month: wrong })).rejects.toBeInstanceOf(InvalidInputError);
     }
-    // December rolls over into the next year.
-    expect((await botMetrics(admin, { botId: randomUUID(), month: "2026-12-01" })).totals).toEqual(figures(0, 0, 0, 0));
   });
 });

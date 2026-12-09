@@ -529,7 +529,8 @@ export const scopedLookups: ScopedLookup[] = [
       for (const [clientId, analyses] of [[clientA, 2], [clientB, 3]] as const) {
         for (let minutesAgo = 1; minutesAgo <= analyses; minutesAgo++) await seedAnalysisRow(db, clientId, `bot_${randomUUID()}`, `marker-${randomUUID()}`, minutesAgo);
       }
-      return { a: clientA, b: clientB };
+      // The summary holds no id or text of the rows: how many each client has is what tells them apart.
+      return { a: clientA, b: clientB, markers: { a: ['"analyzed":2'], b: ['"analyzed":3'] } };
     },
     lookup: (_db, scope, id) => clientInsights(clientScope(scope), { clientId: id, ...anyTime }),
   },

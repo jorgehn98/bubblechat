@@ -81,7 +81,8 @@ export async function countConversations(scope: Scope, input: CountConversations
       .from(cnvConversations)
       .where(
         and(
-          // A null last_message_at (a session that never wrote) is never at or after `since`.
+          // A session that never wrote: by last message its null date is never at or after `since`; by creation
+          // the semi-join below leaves it out.
           gte(at, since),
           until === undefined ? undefined : lt(at, until),
           filter.where,

@@ -4,7 +4,7 @@ import { botInsights, clientInsights, type BotInsights } from "@/cores/analytics
 import { countConversations, countMessages } from "@/cores/conversations";
 import { countLeads } from "@/cores/leads";
 import { tokenUsage } from "@/cores/models";
-import { parseInput, type Scope } from "@/platform/domain";
+import { isUuid, parseInput, type Scope } from "@/platform/domain";
 
 /** What happened in a month: of a client, a bot or an appearance. Never money. */
 export interface Figures {
@@ -35,7 +35,11 @@ export interface ClientMetrics extends BotMetrics {
 
 /** The first day of a UTC month, `YYYY-MM-01`. */
 const monthSchema = z.string("invalid").regex(/^(19[7-9]\d|2\d{3})-(0[1-9]|1[0-2])-01$/, "invalid");
-const id = z.string().max(128);
+// A uuid is the same id in any case for the uuid columns and not for the text ones: one spelling for all the reads.
+const id = z
+  .string()
+  .max(128)
+  .transform((value) => (isUuid(value) ? value.toLowerCase() : value));
 const clientSchema = z.strictObject({ clientId: id, month: monthSchema });
 const botSchema = z.strictObject({ botId: id, month: monthSchema });
 
@@ -47,7 +51,7 @@ function windowOf(month: string): { since: Date; until: Date } {
 
 const nothing = (): Figures => ({ conversations: 0, messages: 0, contacts: 0, inputTokens: 0, outputTokens: 0 });
 
-/** The four grouped reads of the cores, one row per group that has something. The scope is theirs to apply. */
+/** The four grouped reads of the cores, one row per group with some figure above zero. The scope is theirs to apply. */
 async function figuresBy(
   scope: Scope,
   by: "bot" | "appearance",
@@ -62,12 +66,12 @@ async function figuresBy(
     tokenUsage(scope, input),
   ]);
   const keys = new Set([conversations, messages, contacts, tokens].flatMap((read) => Object.keys(read)));
-  return Object.fromEntries(
-    [...keys].map((key) => [
-      key,
-      { ...nothing(), conversations: conversations[key] ?? 0, messages: messages[key] ?? 0, contacts: contacts[key] ?? 0, ...tokens[key] },
-    ]),
-  );
+  const groups = [...keys].map((key): [string, Figures] => [
+    key,
+    { ...nothing(), conversations: conversations[key] ?? 0, messages: messages[key] ?? 0, contacts: contacts[key] ?? 0, ...tokens[key] },
+  ]);
+  // `tokenUsage` has a row for a call that used no tokens (a failed one): that is not a group with something.
+  return Object.fromEntries(groups.filter(([, figures]) => Object.values(figures).some((value) => value !== 0)));
 }
 
 /** Every row belongs to exactly one appearance group (`""` included), so their sum is the whole. */
