@@ -578,8 +578,13 @@ export interface CoreExports {
   types: string[];
   /** Value exports whose declaration lives in a schema.ts: tables must not leave their owner. */
   schemaValues: string[];
-  /** Function exports with a parameter that accepts a `Scope` (platform/domain): reads and writes made on behalf of someone. */
-  scoped: string[];
+  /**
+   * Function exports with a parameter that accepts a `Scope` (platform/domain), or whose parameter has a property
+   * that does: reads and writes made on behalf of someone. Null when the project declares no `Scope` to look for.
+   */
+  scoped: string[] | null;
+  /** The `scoped` exports whose return value, once awaited, is not nothing or ids only (see `carriesData`). */
+  returnsData: string[];
 }
 
 const exportsCache = new WeakMap<Project, Map<string, CoreExports>>();
@@ -601,13 +606,17 @@ export function coreExports(project: Project): Map<string, CoreExports> {
     const scopeAlias = program.getSourceFile(scopeFile)?.statements.find((s) => ts.isTypeAliasDeclaration(s) && s.name.text === "Scope");
     const scopeSymbol = scopeAlias && checker.getSymbolAtLocation((scopeAlias as ts.TypeAliasDeclaration).name);
     const scopeType = scopeSymbol && checker.getDeclaredTypeOfSymbol(scopeSymbol);
-    const acceptsScope = (type: ts.Type) =>
+    const holdsScope = (type: ts.Type) =>
       scopeType !== undefined &&
-      (type.isUnion() ? type.types : [type]).some((t) => !(t.flags & (ts.TypeFlags.Any | ts.TypeFlags.Never)) && checker.isTypeAssignableTo(t, scopeType));
+      constituents(type).some((t) => !(t.flags & (ts.TypeFlags.Any | ts.TypeFlags.Never)) && checker.isTypeAssignableTo(t, scopeType));
+    // A parameter is a Scope, or an object with a Scope as a direct property (one level, not deeper).
+    const acceptsScope = (type: ts.Type) =>
+      holdsScope(type) ||
+      constituents(type).some((t) => checker.getPropertiesOfType(t).some((property) => holdsScope(checker.getTypeOfSymbol(property))));
     for (const [name, file] of surfaces) {
       const source = program.getSourceFile(file);
       const symbol = source && checker.getSymbolAtLocation(source);
-      const exports: CoreExports = { values: [], types: [], schemaValues: [], scoped: [] };
+      const exports: CoreExports = { values: [], types: [], schemaValues: [], scoped: scopeType ? [] : null, returnsData: [] };
       for (const exported of symbol ? checker.getExportsOfModule(symbol) : []) {
         if (!isValueExport(checker, exported)) {
           exports.types.push(exported.name);
@@ -617,17 +626,40 @@ export function coreExports(project: Project): Map<string, CoreExports> {
         const target = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
         const fromSchema = target.declarations?.some((d) => path.basename(d.getSourceFile().fileName) === "schema.ts");
         if (fromSchema) exports.schemaValues.push(exported.name);
-        const type = checker.getTypeOfSymbol(target);
-        const takesScope = type
-          .getCallSignatures()
-          .some((signature) => signature.parameters.some((p) => acceptsScope(checker.getTypeOfSymbol(p))));
-        if (takesScope) exports.scoped.push(exported.name);
+        const signatures = checker.getTypeOfSymbol(target).getCallSignatures();
+        const takesScope = signatures.filter((signature) => signature.parameters.some((p) => acceptsScope(checker.getTypeOfSymbol(p))));
+        if (takesScope.length === 0) continue;
+        exports.scoped?.push(exported.name);
+        const returned = (signature: ts.Signature) => {
+          const type = checker.getReturnTypeOfSignature(signature);
+          return checker.getAwaitedType(type) ?? type;
+        };
+        if (takesScope.some((signature) => carriesData(checker, returned(signature)))) exports.returnsData.push(exported.name);
       }
       result.set(name, exports);
     }
   }
   exportsCache.set(project, result);
   return result;
+}
+
+const constituents = (type: ts.Type) => (type.isUnion() ? type.types : [type]);
+
+/**
+ * Whether a returned type is more than nothing: `void`, `undefined`, `null` and `never`, or an object
+ * whose every property is called `id` or ends in `Id` and holds a string, number or bigint, carry no
+ * data. Anything else does (a string, a boolean, a list, a page, an object with any other property).
+ */
+function carriesData(checker: ts.TypeChecker, type: ts.Type): boolean {
+  const nothing = ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Null | ts.TypeFlags.Never;
+  const identifier = ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BigIntLike;
+  return constituents(type).some((t) => {
+    if (t.flags & nothing) return false;
+    if (!(t.flags & ts.TypeFlags.Object) || checker.isArrayType(t) || t.getCallSignatures().length > 0) return true;
+    return checker
+      .getPropertiesOfType(t)
+      .some((property) => !/^(id|.*Id)$/.test(property.name) || !(checker.getTypeOfSymbol(property).flags & identifier));
+  });
 }
 
 function isValueExport(checker: ts.TypeChecker, exported: ts.Symbol): boolean {
@@ -678,11 +710,15 @@ export function checkChannels(project: Project): Violation[] {
 /**
  * Guardian 5 only exercises the reads registered in scoped-reads.ts; this half makes
  * registering them mandatory. Every channel of a core that takes a `Scope` is either
- * registered (`core.channel`, the name of its scopedReads or scopedLookups case) or
- * exempt with its reason (a write, a command, authentication…). Entries for
- * channels that no longer take a Scope are reported as stale. A channel takes a Scope
- * when one of its parameters accepts one (`Scope`, `AdminScope`, `Scope | undefined`);
- * a Scope nested inside an object parameter is not followed: the convention is scope first.
+ * registered (`core.channel`: a scopedReads, scopedLookups or adminOnlyReads case) or exempt
+ * with its own reason. An exemption is for a write or command that returns nothing but ids:
+ * the type checker reads its return type, and one that returns anything else is
+ * `[exempt-returns-data]`; if it is admin-only, it registers in adminOnlyReads instead. Entries for
+ * channels that no longer take a Scope are reported as stale.
+ *
+ * A channel takes a Scope when one of its parameters accepts one (`Scope`, `AdminScope`,
+ * `Scope | undefined`) or has a direct property that does (`{ scope: Scope }`); a Scope nested
+ * deeper is not followed. Throws when the project has no `Scope` type to look for.
  */
 export function checkScopedRegistration(project: Project, registered: readonly string[], exempt: Record<string, string>): Violation[] {
   const violations: Violation[] = [];
@@ -690,10 +726,14 @@ export function checkScopedRegistration(project: Project, registered: readonly s
   const scoped = new Set<string>();
   for (const owner of project.owners) {
     if (owner.kind !== "core") continue;
-    for (const channel of coreExports(project).get(owner.name)?.scoped ?? []) {
+    const exports = coreExports(project).get(owner.name);
+    if (exports?.scoped === null) throw new Error(`${scopeDeclaration} does not declare the type Scope: the scoped-reads guardian cannot tell which channels take one`);
+    for (const channel of exports?.scoped ?? []) {
       const name = `${owner.name}.${channel}`;
       scoped.add(name);
-      if (!registered.includes(name) && !Object.hasOwn(exempt, name)) {
+      if (Object.hasOwn(exempt, name) && exports?.returnsData.includes(channel)) {
+        report(`${name} [exempt-returns-data]`, `${name} is exempt but returns more than ids: register it (admin-only commands in adminOnlyReads)`);
+      } else if (!registered.includes(name) && !Object.hasOwn(exempt, name)) {
         report(`${name} [unregistered]`, `${owner.publicSurface} exports ${channel}, which takes a Scope: register it in scoped-reads.ts or list it as exempt with its reason`);
       }
     }

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Sql } from "postgres";
 
-import { listUsers } from "@/cores/access";
+import { createClientUser, listUsers, setTemporaryPassword } from "@/cores/access";
 import { getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
 import { getAgentSettings, getBot, listBots } from "@/cores/bots";
 import { getCatalogue, getRow, listRows, similarRows } from "@/cores/catalogue";
@@ -11,6 +11,7 @@ import { listConversations, transcript } from "@/cores/conversations";
 import { getSettings } from "@/cores/instance";
 import { formLabels, getLead, listLeads } from "@/cores/leads";
 import { usageByConversation } from "@/cores/models";
+import type { Scope } from "@/platform/domain";
 
 import type { Violation } from "./project";
 
@@ -480,28 +481,38 @@ export async function checkScopedLookups(db: Sql, lookups: readonly ScopedLookup
   return violations;
 }
 /**
- * Guardian 5 for reads that only the admin may make: a client scope gets
- * ForbiddenError, never data. The arguments are placeholders: the scope is
- * checked before anything is read.
+ * Guardian 5 for the calls that only the admin may make and that return data: reads, and commands
+ * that hand something back (a temporary password). A client scope gets ForbiddenError, never data;
+ * an admin scope does not get ForbiddenError, so a function that always throws cannot pass. The
+ * arguments are placeholders that reach no data: the scope is checked first, and with an admin scope
+ * the call ends in a not-found or an empty result, writing nothing.
  */
 export interface AdminOnlyRead {
   name: string;
-  /** Runs the read as the client in `scope`. */
-  call(scope: ClientScope): Promise<unknown>;
+  /** Runs the call as `scope`. */
+  call(scope: Scope): Promise<unknown>;
 }
 
+const placeholderUser = () => ({ clientId: randomUUID(), userId: randomUUID() });
+
 export const adminOnlyReads: AdminOnlyRead[] = [
-  { name: "appearances.getDefaultBranding", call: (scope) => getDefaultBranding(clientScope(scope)) },
-  { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(clientScope(scope), randomUUID()) },
-  { name: "clients.listClients", call: (scope) => listClients(clientScope(scope), { limit: 10 }) },
-  { name: "instance.getSettings", call: (scope) => getSettings(clientScope(scope)) },
-  { name: "models.usageByConversation", call: (scope) => usageByConversation(clientScope(scope), [`cnv_${randomUUID()}`]) },
+  {
+    name: "access.createClientUser",
+    call: (scope) => createClientUser(scope, { clientId: randomUUID(), email: "guardian@example.test", name: "Guardian" }),
+  },
+  { name: "access.setTemporaryPassword", call: (scope) => setTemporaryPassword(scope, placeholderUser()) },
+  { name: "appearances.getDefaultBranding", call: (scope) => getDefaultBranding(scope) },
+  { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
+  { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },
+  { name: "instance.getSettings", call: (scope) => getSettings(scope) },
+  { name: "models.usageByConversation", call: (scope) => usageByConversation(scope, [`cnv_${randomUUID()}`]) },
 ];
 
+/** A client scope must get ForbiddenError from each call. Needs no database. */
 export async function checkAdminOnlyReads(reads: readonly AdminOnlyRead[]): Promise<Violation[]> {
   const violations: Violation[] = [];
   for (const read of reads) {
-    const result = await outcome(() => read.call({ kind: "client", clientId: randomUUID() }));
+    const result = await outcome(() => read.call({ kind: "client", userId: randomUUID(), clientId: randomUUID() }));
     if (result !== "error ForbiddenError") {
       violations.push({
         guardian: "scoped-reads",
@@ -513,37 +524,63 @@ export async function checkAdminOnlyReads(reads: readonly AdminOnlyRead[]): Prom
   return violations;
 }
 
-/** Every scoped channel is checked above or listed here: the static half of guardian 5 (checkScopedRegistration). */
+/** An admin scope must not get ForbiddenError from any call. Needs the database. */
+export async function checkAdminOnlyReadsAsAdmin(reads: readonly AdminOnlyRead[]): Promise<Violation[]> {
+  const violations: Violation[] = [];
+  for (const read of reads) {
+    const result = await outcome(() => read.call({ kind: "admin", userId: randomUUID() }));
+    if (result === "error ForbiddenError") {
+      violations.push({
+        guardian: "scoped-reads",
+        key: `${read.name} [admin-forbidden]`,
+        message: `${read.name}: an admin scope gets ForbiddenError`,
+      });
+    }
+  }
+  return violations;
+}
+
+/** Every scoped channel is checked above or listed below: the static half of guardian 5 (checkScopedRegistration). */
 export const registeredReads = [...scopedReads, ...scopedLookups, ...adminOnlyReads].map((read) => read.name);
 
+/** A test that proves a foreign id is refused: the file and the exact name of the `it`. The unit test checks it exists. */
+const foreignAppearance = {
+  file: "src/cores/appearances/appearances.int.test.ts",
+  test: "cannot see, edit or change images of another client's appearance",
+};
+const foreignConversation = {
+  file: "src/cores/conversations/panel.int.test.ts",
+  test: "answers NotFoundError and deletes nothing for a malformed, unknown or another client's id",
+};
+export const citedTests = [foreignAppearance, foreignConversation];
+const provedBy = ({ file, test }: { file: string; test: string }) => `proved by ${file} › "${test}"`;
+
 /**
- * Channels that take a Scope without being a read of client data, with the reason.
- * These write or command: they return no client data, and their core's tests cover them.
+ * Channels that take a Scope without returning client data, each with its own reason. An exemption
+ * returns nothing or only ids (the guardian reads the return type), so a command that hands back
+ * data registers in adminOnlyReads instead. The three a client user may call, with an id, cite the
+ * test that proves another client's id is NotFoundError and changes nothing.
  */
-export const scopedExempt: Record<string, string> = Object.fromEntries(
-  [
-    "access.createClientUser",
-    "access.disableUser",
-    "access.enableUser",
-    "access.revokeClientSessions",
-    "access.setTemporaryPassword",
-    "appearances.createAppearance",
-    "appearances.setAppearanceImage",
-    "appearances.setDefaultBranding",
-    "appearances.updateAppearance",
-    "bots.createBot",
-    "bots.setAdminStatus",
-    "bots.updateAgentConfig",
-    "clients.archiveClient",
-    "clients.createClient",
-    "clients.renameClient",
-    "clients.restoreClient",
-    "conversations.deleteConversation",
-    "instance.removePanelLogo",
-    "instance.setPanelLogo",
-    "instance.updateSettings",
-  ].map((name) => [name, "write or command: returns no client data"]),
-);
+export const scopedExempt: Record<string, string> = {
+  "access.disableUser": "admin-only (assertAdmin): blocks one client user and ends their sessions; returns nothing",
+  "access.enableUser": "admin-only (assertAdmin): unblocks one client user; returns nothing",
+  "access.revokeClientSessions": "admin-only (assertAdmin): ends every session of one client; returns nothing",
+  "appearances.createAppearance": "admin-only (assertAdmin): creates an appearance for a bot; returns only its id",
+  "appearances.setAppearanceImage": `a client user may change the images of its own appearance; another client's id is NotFoundError, ${provedBy(foreignAppearance)}; returns nothing`,
+  "appearances.setDefaultBranding": "admin-only (assertAdmin): sets the instance's default Powered by; returns nothing",
+  "appearances.updateAppearance": `a client user may edit the texts of its own appearance; another client's id is NotFoundError, ${provedBy(foreignAppearance)}; returns nothing`,
+  "bots.createBot": "admin-only (assertAdmin): creates a bot for a client; returns only its id",
+  "bots.setAdminStatus": "admin-only (assertAdmin): pauses or reactivates a bot; returns nothing",
+  "bots.updateAgentConfig": "admin-only (assertAdmin): changes a bot's prompt and models; returns nothing",
+  "clients.archiveClient": "admin-only (assertAdmin): archives a client; returns nothing",
+  "clients.createClient": "admin-only (assertAdmin): creates a client; returns only its id",
+  "clients.renameClient": "admin-only (assertAdmin): renames a client; returns nothing",
+  "clients.restoreClient": "admin-only (assertAdmin): restores an archived client; returns nothing",
+  "conversations.deleteConversation": `a client user may delete its own conversations; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignConversation)}; returns nothing`,
+  "instance.removePanelLogo": "admin-only (assertAdmin): removes the panel logo; returns nothing",
+  "instance.setPanelLogo": "admin-only (assertAdmin): sets the panel logo; returns nothing",
+  "instance.updateSettings": "admin-only (assertAdmin): changes the instance settings; returns nothing",
+};
 
 /** Result or error kind of a read, comparable as a string. */
 async function outcome(run: () => Promise<unknown>): Promise<string> {

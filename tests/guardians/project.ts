@@ -10,6 +10,9 @@ import { z } from "zod";
 
 export const repoRoot = path.resolve(import.meta.dirname, "../..");
 
+/** Tests that build a TypeScript program take 1 to 2 s alone and longer under load: not a check to relax, the cost of the program. */
+export const programTimeoutMs = 30_000;
+
 /** A mini project under tests/guardians/fixtures/<name>, with its own owner map, ratchet and tsconfig. */
 export const fixture = (name: string) => loadProject(path.join(import.meta.dirname, "fixtures", name));
 

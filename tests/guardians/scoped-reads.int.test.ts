@@ -4,6 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "v
 import { closeDb, runMigrations } from "@/platform/db";
 
 import {
+  adminOnlyReads,
+  checkAdminOnlyReadsAsAdmin,
   checkScopedLookups,
   checkScopedReads,
   scopedLookups,
@@ -226,5 +228,11 @@ describe("guardian 5: scoped lookups by id", () => {
 
   it("reports a lookup whose record comes without the seeded children", async () => {
     expect(await lookupKeys(fixtureLookup("dropped", { dropsChildren: true }))).toEqual(["dropped [own-incomplete]"]);
+  });
+});
+
+describe("guardian 5: admin-only calls, as the admin", () => {
+  it("never forbids the admin in the registered calls", async () => {
+    expect(await checkAdminOnlyReadsAsAdmin(adminOnlyReads)).toEqual([]);
   });
 });

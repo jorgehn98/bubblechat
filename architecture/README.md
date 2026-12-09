@@ -66,9 +66,14 @@ A read of one record by id (such as `clients.getClient`) registers in `scopedLoo
 
 For each client the harness reads its own id, which must return something, and then the other client's id, a random uuid that exists nowhere and a malformed id. All three must get exactly the same answer, result or error kind: an id the scope cannot see is answered like a missing one (`[foreign-differs]` otherwise), and a malformed id never reaches the database as an error of its own (`[malformed-differs]`).
 
-A read only the admin may make (`getSettings`, `listClients`…) registers in `adminOnlyReads`: a client scope must get `ForbiddenError`, never data (`[not-forbidden]`).
+A call only the admin may make that returns data (`getSettings`, `listClients`, and commands that hand something back, such as `setTemporaryPassword`) registers in `adminOnlyReads`. A client scope must get `ForbiddenError`, never data (`[not-forbidden]`), and an admin scope must not get it (`[admin-forbidden]`), so a function that always throws does not pass. The placeholder arguments reach no data and write nothing.
 
-Registering is not optional. A static check (`checkScopedRegistration`, run by `tests/guardians/scoped-reads.test.ts`) finds every channel of a core's public surface with a parameter that accepts a `Scope` (the type checker resolves re-exports and renames). Each one must be in `scopedReads`, `scopedLookups` or `adminOnlyReads`, or in `scopedExempt` with its reason (a write or command: it returns no client data). A new channel that takes a `Scope` fails as `[unregistered]`, and an entry for a channel that no longer exists or no longer takes one fails as `[stale-registration]` or `[stale-exemption]`. A `Scope` nested inside an object parameter is not followed: take the scope as a parameter of its own. This half is not ratchetable.
+Registering is not optional. A static check (`checkScopedRegistration`, run by `tests/guardians/scoped-reads.test.ts`) finds every channel of a core's public surface with a parameter that accepts a `Scope`, or with a direct property that does (`{ scope: Scope }`); the type checker resolves re-exports and renames. A `Scope` nested two levels down is not followed. Each channel must be in `scopedReads`, `scopedLookups` or `adminOnlyReads`, or in `scopedExempt` with a reason of its own:
+
+- An exemption is for a write or command that returns nothing or only ids. The checker reads its return type (awaited): `void`, `undefined`, `null`, or an object whose every property is `id` or ends in `Id` and holds a string, number or bigint. Anything else, a string, a boolean, a list or any other property, is `[exempt-returns-data]`: move it to `adminOnlyReads` if only the admin may call it.
+- A write that a client scope may call with an id (`deleteConversation`, `updateAppearance`, `setAppearanceImage`) cites in its reason the test that proves another client's id is refused, by file and test name; a unit test checks the cited test exists.
+
+A new channel that takes a `Scope` fails as `[unregistered]`; an entry for a channel that no longer exists or no longer takes one fails as `[stale-registration]` or `[stale-exemption]`. The check throws if the project has no `Scope` type to look for. None of this is ratchetable.
 
 ## ratchet.json
 

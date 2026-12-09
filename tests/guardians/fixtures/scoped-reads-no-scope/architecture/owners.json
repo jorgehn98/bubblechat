@@ -1,0 +1,11 @@
+{
+  "owners": {
+    "alpha": {
+      "kind": "core",
+      "level": 0,
+      "paths": ["src/cores/alpha/**"],
+      "publicSurface": "src/cores/alpha/index.ts",
+      "channels": ["read"]
+    }
+  }
+}
