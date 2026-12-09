@@ -154,10 +154,10 @@
   }
 }
 
-/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. A pair may break anywhere, so a
+/* Tablet band (641–1024 px, DESIGN.md §13). A pair may break anywhere, so a
    table that scrolls squeezed this column to a few letters per line and made every row tall. */
 @media (min-width: 641px) and (max-width: 1024px) {
-  :global([data-bc-tablet]) .pairs {
+  .pairs {
     min-width: var(--bc-measure-label);
   }
 }

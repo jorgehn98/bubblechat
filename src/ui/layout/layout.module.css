@@ -79,17 +79,17 @@
   }
 }
 
-/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. An aside that does not fit
+/* Tablet band (641–1024 px, DESIGN.md §13). An aside that does not fit
    beside the title goes below it: two grid columns could only push the page sideways. */
 @media (min-width: 641px) and (max-width: 1024px) {
-  :global([data-bc-tablet]) .head {
+  .head {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     row-gap: var(--bc-space-4);
   }
 
-  :global([data-bc-tablet]) .head > :first-child {
+  .head > :first-child {
     flex: 1 1 var(--bc-measure-title);
     min-width: 0;
   }

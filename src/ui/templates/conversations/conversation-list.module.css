@@ -191,32 +191,32 @@
   }
 }
 
-/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. A narrow list squeezes the
+/* Tablet band (641–1024 px, DESIGN.md §13). A narrow list squeezes the
    message between the three other columns: below 720px of list it takes the phone's two lines, keeping the
    topic, which has room here. */
 @media (min-width: 641px) and (max-width: 1024px) {
-  :global([data-bc-tablet]) .list {
+  .list {
     container-type: inline-size;
   }
 
   @container (max-width: 720px) {
-    :global([data-bc-tablet]) .conv {
+    .conv {
       grid-template-columns: minmax(0, 1fr) auto;
       gap: var(--bc-space-1) var(--bc-space-3);
     }
 
-    :global([data-bc-tablet]) .when {
+    .when {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--bc-space-1) var(--bc-space-3);
     }
 
-    :global([data-bc-tablet]) .when > :last-child {
+    .when > :last-child {
       margin-top: 0;
     }
 
-    :global([data-bc-tablet]) .side {
+    .side {
       grid-row: 1;
       grid-column: 2;
       flex-direction: row;
@@ -224,11 +224,11 @@
       gap: var(--bc-space-3);
     }
 
-    :global([data-bc-tablet]) .body {
+    .body {
       grid-column: 1 / -1;
     }
 
-    :global([data-bc-tablet]) .cost {
+    .cost {
       grid-column: 1 / -1;
       flex-direction: row;
       align-items: baseline;
