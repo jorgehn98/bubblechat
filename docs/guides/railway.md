@@ -8,7 +8,7 @@ This guide runs BubbleChat as two services in one Railway project: the app, from
 - A domain you control, for the public URL.
 - A password manager. You will store the database passwords and `BUBBLECHAT_SECRET_KEY` there.
 - The Railway CLI with an SSH key registered (`railway ssh` asks you to register one the first time). You need it once, to create the database role.
-- The image version you want to run, for example `0.3.0`. Release tags (`v*`) publish `ghcr.io/<owner>/bubblechat:<version>` (the `package.json` version without the `v`) and `:sha-<7 chars>`. There is no `latest`. If the package is private (GHCR creates it private on first publish), either make it public (GitHub → Packages → bubblechat → Package settings → Change visibility) or give Railway a GitHub token with `read:packages`; private registry credentials need Railway's **Pro** plan. [Private registries](https://docs.railway.com/builds/private-registries)
+- The image version you want to run, for example `0.3.0`. Release tags (`v*`) publish `ghcr.io/<owner>/bubblechat:<version>` (the `package.json` version without the `v`) and `:sha-<7 chars>`, for linux/amd64, only when CI passed for the commit, and never overwriting an existing version tag. There is no `latest`. Write down the image digest that the release's job summary prints next to the version you deploy: Railway's documentation does not describe image references by digest, so the version tag is what you enter, and the recorded digest lets you check what was pulled. If the package is private (GHCR creates it private on first publish), either make it public (GitHub → Packages → bubblechat → Package settings → Change visibility), which is the simplest option, or give Railway a dedicated token that has only `read:packages`, created for this purpose, stored in Railway as a secret and rotated now and then; it is not needed once the package is public. Private registry credentials need Railway's **Pro** plan. [Private registries](https://docs.railway.com/builds/private-registries)
 
 Image auto-updates are opt-in on Railway (Settings → Source → Configure Auto Updates). Leave them off on both services: you decide when the version changes. [Image auto-updates](https://docs.railway.com/deployments/image-auto-updates)
 
@@ -20,7 +20,7 @@ Image auto-updates are opt-in on Railway (Settings → Source → Configure Auto
    pgvector/pgvector:1.0.0-pg19@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
    ```
 
-   This is the same reference as in `docker-compose.yml` and CI. Railway's documentation does not describe referencing an image by digest; the form works for this image in the deployment this guide comes from, and if Railway rejects it, use the tag `pgvector/pgvector:1.0.0-pg19` and accept that a tag can be rebuilt.
+   This is the same reference as in `docker-compose.yml` and CI. Railway's documentation does not describe referencing an image by digest. If the service rejects the reference, use the tag `pgvector/pgvector:1.0.0-pg19` instead and accept that a tag can be rebuilt.
 2. Set its region to EU West Metal (Settings → Scale → Regions) if you have not set the project default.
 3. Add a volume to the service and mount it at **`/var/lib/postgresql`**. Railway's own Postgres template mounts `/var/lib/postgresql/data`, but Postgres 18 and newer images keep `PGDATA` in a versioned subdirectory of `/var/lib/postgresql` (the comment in `docker-compose.yml` says the same), so the volume must sit one level up.
 4. Variables of the database service (the image reads them only when it initialises an empty volume):
@@ -38,13 +38,15 @@ The pgvector image does not run the repository's init script on Railway, so you 
 
 ## 2. Create the role, the database and the extensions
 
-The compose setup runs `docker/postgres/init/10-bubblechat.sh` once. This is the same SQL, by hand. Generate a password for the application role (URL-safe, because it goes into `DATABASE_URL`) and keep it in the password manager:
+The compose setup runs `docker/postgres/init/10-bubblechat.sh` once. This is the same SQL, by hand, with one difference: the password of the application role is never written in the SQL. `psql` prompts for it (`\password`), hashes it on your side with SCRAM before sending it, and it never reaches the server logs.
+
+Generate the password first (URL-safe, because it goes into `DATABASE_URL`) and keep it in your password manager:
 
 ```sh
 openssl rand -hex 32
 ```
 
-Open a shell in the database service and start `psql` as the superuser:
+Open a shell in the database service and start `psql` as the superuser. An interactive `railway ssh` gives you the terminal that the password prompt needs:
 
 ```sh
 railway link          # the project and environment, once
@@ -52,18 +54,29 @@ railway ssh --service db
 psql -U postgres -d postgres
 ```
 
-(`--service`, `--project` and `--environment` select the target; `railway ssh -- <command>` runs one command instead of a shell. See the [CLI reference](https://docs.railway.com/cli/ssh).) The container's local socket accepts the superuser without a password. Paste, replacing `PASTE_THE_PASSWORD`:
+(`--service`, `--project` and `--environment` select the target; `railway ssh -- <command>` runs one command instead of a shell. See the [CLI reference](https://docs.railway.com/cli/ssh).) The container's local socket accepts the superuser without a password. In `psql`, paste this first block:
 
 ```sql
+\set HISTFILE /dev/null
 \set ON_ERROR_STOP on
-\set app_password 'PASTE_THE_PASSWORD'
 
 \c template1
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 \c postgres
-CREATE ROLE bubblechat LOGIN NOSUPERUSER PASSWORD :'app_password';
+CREATE ROLE bubblechat LOGIN NOSUPERUSER;
+```
+
+Then, on its own, set the password. `psql` asks for it twice without echoing it; paste the generated value:
+
+```sql
+\password bubblechat
+```
+
+Then paste the rest:
+
+```sql
 CREATE DATABASE bubblechat OWNER bubblechat;
 
 \c bubblechat
@@ -75,16 +88,17 @@ SELECT extname, extversion FROM pg_extension WHERE extname IN ('vector','pg_trgm
 
 The check must list both extensions (at the time of writing `vector` 1.0.0 and `pg_trgm` 1.6). Then `\q` and exit the shell. Why each piece:
 
+- `\set HISTFILE /dev/null` comes first so that `psql` does not save this session's lines in a history file inside the container.
 - The app connects as `bubblechat`, a role without superuser rights that owns the `bubblechat` database. It must not be the superuser.
 - `vector` is not a trusted extension, so a role without superuser rights cannot create it; the first migration only creates the extensions if they are missing, so it succeeds once they exist.
 - The init script also creates them in `template1`, so databases created later start with them. The app only needs `bubblechat`, so that step is optional here; it keeps both setups the same.
 - The init script gives the role `CREATEDB` for the integration tests. A production database does not run them, so it is left out.
 
-The password typed into `psql` stays in that session's terminal history; close the session and, if you share the machine, clear the history.
+To change the password later, start `psql` the same way and run `\password bubblechat` again, then update `DATABASE_URL` on the app service and redeploy it.
 
 ## 3. The app service
 
-1. Add a service from the image `ghcr.io/<owner>/bubblechat:<version>`. Always a version tag; never `latest`. Set its region to EU West Metal. Add registry credentials only if the package is private.
+1. Add a service from the image `ghcr.io/<owner>/bubblechat:<version>`. Always a version tag; never `latest`. Set its region to EU West Metal. Add registry credentials (the dedicated `read:packages` token) only if the package is private.
 2. Variables of the app service. The last column marks what belongs in your password manager.
 
    | Variable | Value | Secret |
@@ -95,7 +109,7 @@ The password typed into `psql` stays in that session's terminal history; close t
    | `BUBBLECHAT_SECRET_KEY` | `openssl rand -base64 32` | yes |
    | `BETTER_AUTH_SECRET` | `openssl rand -base64 32` | yes |
    | `ADMIN_EMAIL` | The admin's email | no |
-   | `ADMIN_PASSWORD` | 12 to 128 characters; used for the first start only | yes |
+   | `ADMIN_PASSWORD` | 12 to 128 characters. Creates the admin on the first start; after that it is validated at every start but never used, so it cannot be removed, and you can replace it with any other random 12+ character value once you have signed in and changed the password | yes |
    | `OPENROUTER_API_KEY` | Optional | yes |
    | `BUBBLECHAT_CLIENT_IP_HEADER` | Set after the check in [Client IP](#client-ip-and-its-verification) | no |
 
@@ -111,6 +125,8 @@ The password typed into `psql` stays in that session's terminal history; close t
 ## Custom domain
 
 In the app service: Settings → Networking → Custom Domain, enter `chat.example.com`. Railway shows a `CNAME` record and a `TXT` record; create **both** at your DNS provider. Without the `TXT` record the domain answers 404. Railway then issues a Let's Encrypt certificate automatically. If the domain sits behind Cloudflare's proxy, set Cloudflare's SSL mode to **Full**; Railway says Full (Strict) does not work as intended there. [Working with domains](https://docs.railway.com/networking/domains/working-with-domains)
+
+Do not generate Railway's own `*.up.railway.app` domain for the app, and delete it if it exists: it answers without passing through Cloudflare (or whatever sits in front of your custom domain), so it is a way round any protection or rate limiting you put there.
 
 Railway always sends `X-Forwarded-Proto: https`. The app decides about HTTPS from `BUBBLECHAT_PUBLIC_URL`, not from that header: with an `https` public URL it sends `Strict-Transport-Security: max-age=31536000` (one year, no `preload`) on panel pages, uses `__Secure-` session cookies and marks the theme cookies `Secure`. API routes, static assets and `/healthz` do not carry HSTS from the app.
 
@@ -142,6 +158,8 @@ Railway documents `X-Real-IP` as carrying the client address. It does not docume
    A 403 means the address was resolved (the request fails later because no appearance is named). A 500, together with `widget.client_ip_missing` in the service logs, means the address did not arrive as a valid IP; the 429 of step 2 then only showed every visitor sharing one counter, so the header is not usable.
 4. The failed sign-ins count against your own address for 5 minutes (the counter is stored in the database), so you cannot sign in from it meanwhile, and a repeat of the test has to wait.
 
+**Behind Cloudflare's proxy** the picture changes. Railway's `X-Real-IP` is then Cloudflare's address, not the visitor's, so every visitor shares the limit; the test above would pass (and the limit works) but it limits all visitors together. Cloudflare's own `CF-Connecting-IP` is not an answer on Railway: it is only safe when the origin accepts connections from Cloudflare's ranges alone, and Railway offers no way to enforce that (anyone who reaches Railway's edge directly, for example through the `*.up.railway.app` domain, can send the header with any value). If you need per-visitor limits, serve the custom domain DNS-only (not proxied) and verify `X-Real-IP` as above; if you keep Cloudflare's proxy, accept the shared limit and leave `BUBBLECHAT_CLIENT_IP_HEADER` unset.
+
 If the test fails, remove `BUBBLECHAT_CLIENT_IP_HEADER`. The options left, from what the app supports:
 
 - `BUBBLECHAT_TRUSTED_PROXIES` only helps if the edge appends the client address to `X-Forwarded-For` **and** you know the address the edge connects from, so you can list it. Railway documents neither. Verify it the same way (forge an `X-Forwarded-For` value per request and expect the 11th to answer 429), and list the real peer address only; never a range that includes clients.
@@ -153,15 +171,19 @@ Railway's healthcheck only gates a deploy. Add an external probe (UptimeRobot or
 
 ## Backups
 
-Volume backups protect against data mistakes; they do not protect against deleting the volume or the service, and Railway recommends a logical dump (`pg_dump`) as an extra layer. Daily backups are kept 6 days, weekly 27 days and monthly 89 days; manual backups and schedules need the **Pro** plan. A restore creates a new volume (named by the backup date), mounts it at the same path and leaves the previous one unmounted; it works only within the same project and environment. [Volume backups](https://docs.railway.com/volumes/backups), [Postgres backups and restores](https://docs.railway.com/guides/postgres-backups-restores)
+Volume backups protect against data mistakes; they do not protect against deleting the volume or the service, and Railway recommends a logical dump (`pg_dump`) as an extra layer. A restore creates a new volume (named by the backup date), mounts it at the same path and leaves the previous one unmounted; it works only within the same project and environment. Scheduled and manual backups need the **Pro** plan. [Volume backups](https://docs.railway.com/volumes/backups), [Postgres backups and restores](https://docs.railway.com/guides/postgres-backups-restores)
 
-Take a dump too, from your machine:
+**Enable only the daily and the weekly schedule, and leave the monthly one off.** Railway keeps daily backups 6 days, weekly 27 days and monthly 89 days. The privacy texts in [`docs/legal`](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) tell clients that deleted data can stay in backups up to 27 days, and a monthly backup would keep it for 89. If you choose a longer retention on purpose, update the legal texts to match first.
+
+Any extra `pg_dump` you keep must follow the same 27 days: rotate it within that time, write it readable only by you (`umask 077`) and encrypt it before it leaves the host. From your machine, the dump arrives over SSH and can be encrypted as it arrives, so the plain file never exists. This example encrypts to a GPG public key whose private half stays in your password manager; `age` works the same way:
 
 ```sh
-railway ssh --service db -- pg_dump -U postgres -Fc bubblechat > bubblechat-$(date +%F).dump
+(umask 077; railway ssh --service db -- pg_dump -U postgres -Fc bubblechat |
+  gpg --batch --trust-model always --encrypt --recipient backups@example.com -o bubblechat-$(date +%F).dump.gpg)
+find . -name 'bubblechat-*.dump.gpg' -mtime +26 -delete     # at least 27 days old
 ```
 
-Railway runs piped commands without a terminal, so the dump arrives clean. If it does not, write the dump to a file inside the container and copy it out with `scp` ([Railway's SSH page](https://docs.railway.com/cli/ssh) describes it).
+Railway runs piped commands without a terminal, so the dump arrives clean. If it does not, write the dump to a file inside the container and copy it out with `scp` ([Railway's SSH page](https://docs.railway.com/cli/ssh) describes it), deleting the file in the container afterwards. Do not keep manual Railway backups longer than 27 days either.
 
 **Keep `BUBBLECHAT_SECRET_KEY` in a password manager, apart from any backup.** The secret headers of lead webhooks are encrypted with it; a restored volume without the same key cannot decrypt them, and there is no key rotation in v1.
 
@@ -172,9 +194,9 @@ Do this before you rely on the backups, and again after changing the setup.
 1. Railway restores only within the same project and environment, so the test runs on the real database service: do it before launch, or in a quiet moment. From the service's Backups tab restore the latest backup. The restore mounts a new volume at the same path and leaves the previous one unmounted, so you can mount it back if something goes wrong.
 2. Redeploy the app so it reconnects, with the same `BUBBLECHAT_SECRET_KEY` it always had. It must become healthy.
 3. Prove a stored secret still decrypts: in the panel, open the contact form page of a bot whose webhook has a secret header, and use the test send. The destination must receive the sample lead with that header. A failure with `secret_unreadable` means the key does not match the data.
-4. Write down how long the restore took, and delete the unmounted volume you no longer need.
+4. Write down how long the restore took, and delete the unmounted volume you no longer need, within the 27 days.
 
-After any restore, data you erased or purged after the backup date is back: repeat those erasures and let the scheduled purges run again, following [../legal/README.md](../legal/README.md). The only purge job in this version is the daily one for events and audit entries older than 12 months; the conversation and lead retention purge and the erasure of a person are still to come.
+After any restore, data you erased or purged after the backup date is back: follow the section "Después de restaurar una copia" of the [rights and breaches procedure](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) (in Spanish): run the purge again, repeat the erasures made after the backup date, and tell the client. The only purge job in this version is the daily one for events and audit entries older than 12 months; the conversation and lead retention purge and the erasure of a person are still to come, and the procedure covers them once they exist.
 
 ## Upgrading and rolling back
 

@@ -4,7 +4,7 @@ This guide covers running BubbleChat on one machine with Docker Compose, behind 
 
 ## What you need
 
-- A Linux host with Docker and Compose 2.24 or newer (the override file below uses `!reset`).
+- A Linux host on **amd64** with Docker and a recent Docker Compose v2 (the override file below uses `!reset`; Docker's documentation does not state the minimum version, and this guide was tested with Compose 5.8, so check the result with `docker compose config`). The published app image is linux/amd64 only: on an arm64 host build from source instead (see [below](#using-the-published-image-instead-of-building)).
 - A domain name pointing at the host, and a reverse proxy that terminates TLS (nginx, Caddy or Traefik).
 - An OpenRouter key if you want the chat to answer (`OPENROUTER_API_KEY` is optional at start).
 - A password manager. You will keep two things in it that must never live only on the server: `BUBBLECHAT_SECRET_KEY` and the Postgres passwords.
@@ -18,7 +18,23 @@ ghcr.io/<owner>/bubblechat:<version>      # package.json version, without the "v
 ghcr.io/<owner>/bubblechat:sha-<7 chars>  # the same build, by commit
 ```
 
-There is no `latest` tag, on purpose: always name a version. Each image carries a provenance attestation. `/source` in the panel shows the same version as the tag. GHCR creates the package private on its first publish; if you publish your own build and want others to pull it without credentials, make it public under GitHub → Packages → bubblechat → Package settings → Change visibility. Otherwise `docker login ghcr.io` with a token that has `read:packages` first.
+There is no `latest` tag, on purpose: always name a version. The release workflow publishes only when CI passed for the commit and refuses to overwrite a version tag that already exists. `/source` in the panel shows the same version as the tag.
+
+Provenance: every image carries BuildKit provenance, which is **unsigned** (it describes how the image was built). Once the repository is public, releases also get a signed GitHub build attestation, which you can check before running an image:
+
+```sh
+gh attestation verify oci://ghcr.io/<owner>/bubblechat:0.3.0 --owner <owner>
+```
+
+A registry tag is technically mutable even though the workflow never overwrites one, so pin the app by **digest** and keep the digest of the version you leave. The release's job summary prints the digest of each image; you can also read it with:
+
+```sh
+docker buildx imagetools inspect ghcr.io/<owner>/bubblechat:0.3.0     # the "Digest:" line
+```
+
+and then write the reference as `ghcr.io/<owner>/bubblechat:0.3.0@sha256:<digest>` (the tag stays readable; the digest is what Docker pulls). Record each digest you deploy: it is what you set again to roll back.
+
+GHCR creates the package private on its first publish. If you publish your own build and want others to pull it without credentials, make it public under GitHub → Packages → bubblechat → Package settings → Change visibility. Otherwise `docker login ghcr.io` with a token that has only `read:packages`, created for this host and stored in your password manager; it is not needed once the package is public.
 
 The Postgres image is pinned by digest, the same value in `docker-compose.yml` and in CI:
 
@@ -26,23 +42,28 @@ The Postgres image is pinned by digest, the same value in `docker-compose.yml` a
 pgvector/pgvector:1.0.0-pg19@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
 ```
 
-The digest is the multi-arch index, so it works on amd64 and arm64.
+The Postgres digest is a multi-arch index, so that image runs on amd64 and arm64. The **app image is linux/amd64 only**.
 
 ### Using the published image instead of building
 
-`docker-compose.yml` builds the app from the checkout (`build: .`). To run the published image, leave that file untouched and add an override that drops the build. Create `docker-compose.prod.yml` next to it:
+`docker-compose.yml` builds the app from the checkout (`build: .`). To run the published image, leave that file untouched and add an override that drops the build and stops publishing Postgres. Create `docker-compose.prod.yml` next to it:
 
 ```yaml
 services:
   app:
     image: ${BUBBLECHAT_IMAGE:?set BUBBLECHAT_IMAGE to ghcr.io/<owner>/bubblechat:<version>}
     build: !reset null
+  db:
+    # Not even on loopback: the app reaches Postgres as db:5432 over the compose network.
+    ports: !reset []
 ```
+
+The base file publishes Postgres on `127.0.0.1:55432` for local development and the integration tests, which need that port; a production host does not, and the app does not use it. On an arm64 host, remove the two `app` lines from the override (keep the `db` part), check out the release tag and run `docker compose up -d --build`, which builds the image from the checkout.
 
 Then pass both files on every command, with the version in the environment (or in `.env`):
 
 ```sh
-export BUBBLECHAT_IMAGE=ghcr.io/<owner>/bubblechat:0.3.0
+export BUBBLECHAT_IMAGE=ghcr.io/<owner>/bubblechat:0.3.0@sha256:<digest>
 docker compose -f docker-compose.yml -f docker-compose.prod.yml pull app
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
 ```
@@ -64,17 +85,30 @@ The server validates this file at start and exits listing the invalid variable n
 | `BETTER_AUTH_URL` | yes | Exactly the same origin as `BUBBLECHAT_PUBLIC_URL`; start refuses a different one. |
 | `BUBBLECHAT_SECRET_KEY` | yes | `openssl rand -base64 32`. It encrypts secrets stored in the database. Keep it as described under [backups](#backups). |
 | `BETTER_AUTH_SECRET` | yes | `openssl rand -base64 32` (at least 32 characters). Changing it signs everyone out. |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes | The single admin, created on the first start only; the password is 12 to 128 characters and the panel asks for a new one at the first sign-in. After that these two variables do nothing. |
-| `POSTGRES_PASSWORD` | recommended | Password of the `bubblechat` role the app connects as. `openssl rand -hex 32`: URL-safe characters only, because it becomes part of `DATABASE_URL`. The default `bubblechat` is for local development. |
-| `POSTGRES_SUPERUSER_PASSWORD` | recommended | Password of the `postgres` superuser. `openssl rand -hex 32`. The app never uses it; it initialises the volume and you use it for backups. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes, at every start | The single admin, created on the first start only; the password is 12 to 128 characters and the panel asks for a new one at the first sign-in. The server validates both variables on every start, so they cannot be removed. Once the admin exists they are not used for anything: a changed email or password has no effect (recovery is [`reset-admin`](#recovering-the-admin)). After the first sign-in you can replace `ADMIN_PASSWORD` with any other random string of 12 or more characters so the original does not stay in `.env`. If the database is ever empty again, the app creates the admin anew from these values. |
+| `POSTGRES_PASSWORD` | yes, for any deployment reachable by others | Password of the `bubblechat` role the app connects as. `openssl rand -hex 32`: URL-safe characters only, because it becomes part of `DATABASE_URL`. Compose falls back to the development default `bubblechat` when the variable is missing, so set it before the first `up`. |
+| `POSTGRES_SUPERUSER_PASSWORD` | yes, for any deployment reachable by others | Password of the `postgres` superuser. `openssl rand -hex 32`. The app never uses it; it initialises the volume and you use it for backups. The fallback is the development default `postgres`. |
 | `DATABASE_URL` | yes | Compose overrides it for the app container (`postgres://bubblechat:${POSTGRES_PASSWORD}@db:5432/bubblechat`), so the value in `.env` only matters outside compose. |
 | `OPENROUTER_API_KEY` | no | One OpenRouter key for the instance. |
 | `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible endpoint: `https`, no credentials, query or fragment. |
 | `BUBBLECHAT_TRUSTED_PROXIES`, `BUBBLECHAT_CLIENT_IP_HEADER` | see below | How the app learns each visitor's IP behind your proxy. |
 | `BUBBLECHAT_WORKER_ENABLED` | no | Leave unset. `false` makes this process only queue jobs, and a separate worker process must then run them and keep `/healthz` green. |
-| `APP_PORT`, `POSTGRES_PORT` | no | Host ports, published on `127.0.0.1` only (defaults 3000 and 55432). |
+| `APP_PORT`, `POSTGRES_PORT` | no | Host ports, published on `127.0.0.1` only (defaults 3000 and 55432). The production override above stops publishing the Postgres one. |
 
 Do not set `PORT` or `HOSTNAME`: the image already sets `PORT=3000` and `HOSTNAME=0.0.0.0`.
+
+**The two Postgres passwords only take effect on an empty volume.** The init script runs once, when the volume is created; changing `POSTGRES_PASSWORD` or `POSTGRES_SUPERUSER_PASSWORD` in `.env` afterwards does not change the password stored in the database, and the app then fails to connect. To change one later, set it in the database with `psql`, which prompts for it, sends it hashed and keeps it out of the server logs, and then put the same value in `.env`:
+
+```sh
+docker compose exec db psql -U postgres -d postgres
+\set HISTFILE /dev/null
+\password bubblechat
+\q
+# now set POSTGRES_PASSWORD in .env to the same value, then recreate the containers:
+docker compose up -d
+```
+
+Use `\password postgres` for the superuser (then update `POSTGRES_SUPERUSER_PASSWORD` too). Recreating the database container is harmless: it only reads these variables on an empty volume. The `bubblechat` password must stay URL-safe (`openssl rand -hex 32`).
 
 > **`BUBBLECHAT_PUBLIC_URL` must equal the origin people really use.** Panel uploads (knowledge documents, the catalogue CSV, images) are checked against it through the `Origin` header; with a different scheme, host or port every upload is refused with 403, and redirects (the sign-in redirect included) go to the wrong host. Outside `localhost`, `127.0.0.1` and `[::1]` it must be `https`.
 
@@ -88,9 +122,11 @@ Compose publishes the app on `127.0.0.1:3000` only, so nothing reaches it except
 
 The sign-in limit (10 attempts per address every 5 minutes) and the widget's limits need the real visitor address. There are two ways to give it to the app; pick the one that matches your proxy, never both.
 
-**The proxy appends to `X-Forwarded-For`** (nginx with `$proxy_add_x_forwarded_for`, Traefik, Caddy). Set `BUBBLECHAT_TRUSTED_PROXIES` to the addresses the proxy connects from, as IPs or CIDR ranges separated by commas. A proxy on the Docker host reaches the container from the compose network's gateway, so `172.16.0.0/12` (Docker's default bridge ranges) works; narrow it if you can. The app reads the chain from the right, skips trusted proxies and takes the first address that is not one. It never trusts the leftmost entry, which the client writes.
+**The proxy appends to `X-Forwarded-For`** (nginx with `$proxy_add_x_forwarded_for`, Traefik, Caddy). Set `BUBBLECHAT_TRUSTED_PROXIES` to the addresses the proxy connects from, as IPs or CIDR ranges separated by commas. A proxy on the Docker host reaches the container from the compose network's gateway, so `172.16.0.0/12` (Docker's default bridge ranges) is the simple default. To narrow it to your network, read the subnet with `docker network inspect bubblechat_default --format '{{ range .IPAM.Config }}{{ .Subnet }}{{ end }}'` (the network is named `<project>_default`) and list that subnet instead. Compose recreates the network after `docker compose down`, and its subnet can then change, so re-check it (or keep the wider range) if you take the stack down. The app reads the chain from the right, skips trusted proxies and takes the first address that is not one. It never trusts the leftmost entry, which the client writes.
 
 **The proxy sets its own header** (`CF-Connecting-IP` from Cloudflare, `X-Real-IP`). Set `BUBBLECHAT_CLIENT_IP_HEADER` to that header name. Only do it when the proxy overwrites any value the client sent and the app cannot be reached except through the proxy. If a client can send that header itself, it can pick its own address and the limits stop meaning anything.
+
+> **Cloudflare.** `CF-Connecting-IP` is only safe if your origin accepts connections **only from Cloudflare's address ranges** ([cloudflare.com/ips](https://www.cloudflare.com/ips/)). If anyone can reach the origin directly, they can send that header with any value. Enforce it in the host firewall, or in nginx: with the `real_ip` module, `set_real_ip_from <each Cloudflare range>; real_ip_header CF-Connecting-IP;` makes nginx trust the header only from those peers, and `proxy_set_header X-Real-IP $remote_addr;` then overwrites whatever the client sent, so the app can use `BUBBLECHAT_CLIENT_IP_HEADER=x-real-ip`. Run the forged-header test below to confirm.
 
 **No proxy, or neither variable set.** The image starts the server with a preload (`cli/client-ip-preload.mjs`) that rewrites `X-Forwarded-For` from the TCP connection, which a client cannot forge. Behind a proxy that means every visitor shares the proxy's address.
 
@@ -108,6 +144,12 @@ Test it once after setting it up: send 11 wrong passwords to `POST /api/auth/sig
 `POST /api/widget/turn` streams the model's answer as it is written. Its content type is `text/plain; charset=utf-8` (plain text chunks, not `text/event-stream`) and it already sends `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. nginx honours that header by itself; the explicit directives below also cover proxies that ignore it. Do not enable response compression or caching for `/api/widget`, since a proxy that waits to compress `text/plain` delays the first words.
 
 ```nginx
+server {
+    listen 80;
+    server_name chat.example.com;
+    return 301 https://$host$request_uri;
+}
+
 server {
     listen 443 ssl;
     server_name chat.example.com;
@@ -144,38 +186,50 @@ When `BUBBLECHAT_PUBLIC_URL` is `https`, the app itself sends `Strict-Transport-
 
 ## Backups
 
-The database is the only state: panel users, bots, conversations, leads, knowledge, catalogue, images and the encrypted secrets. A logical dump with `pg_dump` is portable across hosts and Postgres patch versions.
+The database is the only state: panel users, bots, conversations, leads, knowledge, catalogue, images and the encrypted secrets. A logical dump with `pg_dump` is portable across hosts and Postgres patch versions. It holds personal data and the encrypted secrets, so it is written readable only by you and encrypted before it leaves the host. This example encrypts to a GPG public key (the private key stays off this machine, in your password manager); `age` works the same way, with its own recipient option:
 
 ```sh
-docker compose exec -T db pg_dump -U postgres -Fc bubblechat > bubblechat-$(date +%F).dump
+install -d -m 700 /var/backups/bubblechat
+(umask 077; docker compose exec -T db pg_dump -U postgres -Fc bubblechat |
+  gpg --batch --trust-model always --encrypt --recipient backups@example.com \
+      -o /var/backups/bubblechat/bubblechat-$(date +%F).dump.gpg)
 ```
 
-`-Fc` is the custom format that `pg_restore` reads. The superuser connects over the container's local socket, so no password is needed. Run it from cron, copy the file off the host, and keep several generations. A dump taken from a running server is consistent.
+`-Fc` is the custom format that `pg_restore` reads. The superuser connects over the container's local socket, so no password is needed. A dump taken from a running server is consistent. The plain dump never touches the disk because it goes straight into `gpg`. Run the command from the compose directory, from cron, copy the encrypted file off the host if you want an off-site copy, and **rotate every copy within 27 days**: the privacy texts in [`docs/legal`](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) tell clients that deleted data can stay in backups up to 27 days, and a dump you keep longer breaks that promise. For example, daily from cron:
 
-**Keep `BUBBLECHAT_SECRET_KEY` in a password manager, apart from the dumps.** The secret headers of a bot's lead webhook are stored encrypted with it, and so is anything else the app encrypts later. A restored backup without the same key cannot decrypt them (the webhook's test send then fails with `secret_unreadable`), and there is no key rotation in v1. A backup that sits next to the key it needs protects nothing if the disk is stolen, and a backup without the key is incomplete. The same goes for `BETTER_AUTH_SECRET`, though losing it only signs people out.
+```sh
+find /var/backups/bubblechat -name 'bubblechat-*.dump.gpg' -mtime +26 -delete
+```
+
+(`-mtime +26` removes files at least 27 days old.) Do the same on every other place the dumps are copied to. If you decide to keep dumps longer, change the retention wording in the legal templates to match before you do.
+
+**Keep `BUBBLECHAT_SECRET_KEY` in a password manager, apart from the dumps.** The secret headers of a bot's lead webhook are stored encrypted with it, and so is anything else the app encrypts later. A restored backup without the same key cannot decrypt them (the webhook's test send then fails with `secret_unreadable`), and there is no key rotation in v1. A backup that sits next to the key it needs protects nothing if the disk is stolen, and a backup without the key is incomplete. The same goes for `BETTER_AUTH_SECRET`, though losing it only signs people out. Keep the GPG private key apart from both.
 
 ### Restoring
 
-Restore into a fresh volume so the init script creates the role, the database and the extensions first:
+Restore into a fresh volume so the init script creates the role, the database and the extensions first. `--wait` matters: during initialisation Postgres runs a temporary server that accepts connections before the role and database exist, and `--wait` returns only when the real server is healthy.
 
 ```sh
 docker compose down
 docker volume rm bubblechat_db-data      # destroys the current database: only if you mean to
-docker compose up -d db                  # the init script runs on the empty volume
-docker compose exec -T db pg_restore -U postgres -d bubblechat --exit-on-error < bubblechat-2026-12-09.dump
+docker compose up -d --wait db           # the init script runs on the empty volume
+gpg --decrypt bubblechat-2026-12-09.dump.gpg |
+  docker compose exec -T db pg_restore -U postgres -d bubblechat --exit-on-error
 docker compose up -d
 ```
 
-The volume name is `<project>_db-data`; the compose project is `bubblechat`, but check with `docker volume ls`. The dump restores table ownership to the `bubblechat` role, which the init script creates with the password from your `.env`, so use the same `POSTGRES_PASSWORD`. Start the app only after the restore, with the same `BUBBLECHAT_SECRET_KEY` it had.
+(For an unencrypted dump, use `< bubblechat-2026-12-09.dump` instead of the `gpg` pipe.) No `--clean` is needed: the init script already created the extensions and an empty `bubblechat` database, and `pg_restore` skips the extensions it finds, so a clean run finishes with exit code 0 and `--exit-on-error` stops at anything unexpected.
 
-**Test the restore before you need it**, on a machine or project name that is not production (`docker compose -p bubblechat-restore ...`, with other ports in `.env`). Then prove the secrets survive: in the panel, open the contact form page of a bot whose webhook has a secret header and use its test send; if the destination receives the sample lead with that header, the key and the data match. Do this once at set-up and after any change in how you take backups.
+The volume name is `<project>_db-data`; the compose project is `bubblechat`, but check with `docker volume ls`. The dump restores table ownership to the `bubblechat` role, which the init script creates with the password from your `.env`. `pg_dump` does not carry roles or their passwords: the role gets the `POSTGRES_PASSWORD` that your `.env` has when the init script runs, and the restored database works with it. Start the app only after the restore, with the same `BUBBLECHAT_SECRET_KEY` it had.
 
-**Data you removed after the backup date comes back.** A restore returns the database to the dump's moment: conversations or leads purged since, and any person you erased on request after that date, reappear. Before reopening the instance to users, follow the procedure in [../legal/README.md](../legal/README.md) for repeating erasures, and let the scheduled purges run again. In this version the only purge job is the daily one for events and audit entries older than 12 months (03:17); the retention purge of conversations and leads and the erasure of a person are still to come, and the procedure covers them once they exist. Keep a record of every erasure with its date so you can repeat it after a restore.
+**Test the restore before you need it**, on a machine or project name that is not production (`docker compose -p bubblechat-restore ...`, with another `POSTGRES_PORT` in `.env` if the base file's port is published). Then prove the secrets survive: in the panel, open the contact form page of a bot whose webhook has a secret header and use its test send; if the destination receives the sample lead with that header, the key and the data match. Do this once at set-up and after any change in how you take backups.
+
+**Data you removed after the backup date comes back.** A restore returns the database to the dump's moment: conversations or leads purged since, and any person you erased on request after that date, reappear. Before reopening the instance to users, follow the section "Después de restaurar una copia" of the [rights and breaches procedure](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) (in Spanish): run the purge again, repeat the erasures made after the backup date, and tell the client. In this version the only purge job is the daily one for events and audit entries older than 12 months (03:17); the retention purge of conversations and leads and the erasure of a person are still to come, and the procedure covers them once they exist.
 
 ## Upgrading
 
 1. Read the release notes for the version you move to, and take a backup (above).
-2. Change the version in `BUBBLECHAT_IMAGE` (or the tag you built), then:
+2. Note the digest you are running now (you need it to roll back), then change the version and digest in `BUBBLECHAT_IMAGE` (or check out the new tag if you build from source), then:
 
    ```sh
    docker compose pull app
@@ -189,7 +243,7 @@ Always name a version. Do not use `latest`: none is published.
 
 ## Rolling back
 
-Set the previous version in `BUBBLECHAT_IMAGE` and run the same `pull` and `up -d --no-build`. Schema changes follow expand and contract: a release only adds what the previous one can ignore, and removals ship a release later, so the previous version starts against the newer schema. You do not restore the database for a normal rollback. A restore is for data loss, not for returning to an older version.
+Set the previous version and the digest you recorded in `BUBBLECHAT_IMAGE` and run the same `pull` and `up -d --no-build`. Schema changes follow expand and contract: a release only adds what the previous one can ignore, and removals ship a release later, so the previous version starts against the newer schema. You do not restore the database for a normal rollback. A restore is for data loss, not for returning to an older version.
 
 ## Health and monitoring
 
