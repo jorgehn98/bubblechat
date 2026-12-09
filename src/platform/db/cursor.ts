@@ -58,6 +58,9 @@ export function encodeCursor(position: CursorPosition, scopeKey: string = UNSCOP
 /** Checks the id of a decoded cursor against the key column's type, such as isUuid for a uuid key. */
 export type CursorIdCheck = (id: string | number) => boolean;
 
+/** For a numeric identity key (bigint): a text id would reach Postgres and fail there (a 500). */
+export const isNumericId: CursorIdCheck = (id) => typeof id === "number";
+
 /**
  * Client-scoped reads must pass their scope key (the client id) when encoding
  * and decoding. Reads keyed by a uuid pass `isValidId`: a well-formed cursor

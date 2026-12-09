@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 
 import { createDb } from "@/platform/db/client";
+import { encodeCursor, InvalidCursorError } from "@/platform/db/cursor";
 import { runMigrations } from "@/platform/db/migrate";
 
 import { InvalidRecordError } from "@/platform/events/codes";
@@ -84,6 +85,17 @@ describe("audit", () => {
     }
   });
 
+  it("answers a cursor that does not decode, or whose id is not a number, as an invalid cursor and not as a database error", async () => {
+    const position = "2026-11-01T00:00:00.000000Z";
+    for (const cursor of [
+      "nonsense",
+      encodeCursor({ at: position, id: "not-a-number" }),
+      encodeCursor({ at: position, id: 5 }, "another-scope"),
+    ]) {
+      await expect(listAudit({ limit: 10, cursor }, db)).rejects.toThrow(InvalidCursorError);
+    }
+    expect((await listAudit({ limit: 10, cursor: encodeCursor({ at: position, id: 5 }) }, db)).items).toEqual([]);
+  });
   it("leaves no entry when the command's transaction rolls back", async () => {
     await expect(
       db.transaction(async (tx) => {

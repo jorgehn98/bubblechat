@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, type Executor } from "@/platform/db/client";
-import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import { afterCursor, cursorAt, isNumericId, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
 import { safeErrorCode } from "@/platform/db/errors";
 
 import { codeSchema, idRecordSchema, idSchema, parseRecord, type IdRecord } from "./codes";
@@ -102,7 +102,7 @@ export async function listEvents(input: ListEventsInput, db: Executor = getDb())
         cursorAt: cursorAt(pltEvents.at),
       })
       .from(pltEvents)
-      .where(and(filter, afterCursor(pltEvents.at, pltEvents.id, cursor)))
+      .where(and(filter, afterCursor(pltEvents.at, pltEvents.id, cursor, undefined, isNumericId)))
       .orderBy(desc(pltEvents.at), desc(pltEvents.id))
       .limit(limit + 1),
     db.select({ total: count() }).from(pltEvents).where(filter),

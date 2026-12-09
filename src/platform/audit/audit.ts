@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, type Executor } from "@/platform/db/client";
-import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import { afterCursor, cursorAt, isNumericId, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
 import { codeSchema, fieldNameSchema, idSchema, parseRecord } from "@/platform/events/codes";
 
 import { pltAuditLog } from "./schema";
@@ -114,7 +114,7 @@ async function listWhere(
         cursorAt: cursorAt(pltAuditLog.at),
       })
       .from(pltAuditLog)
-      .where(and(filter, afterCursor(pltAuditLog.at, pltAuditLog.id, cursor)))
+      .where(and(filter, afterCursor(pltAuditLog.at, pltAuditLog.id, cursor, undefined, isNumericId)))
       .orderBy(desc(pltAuditLog.at), desc(pltAuditLog.id))
       .limit(limit + 1),
     db.select({ total: count() }).from(pltAuditLog).where(filter),
