@@ -31,8 +31,10 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   ]);
   const m = dictionary(locale);
   const l = m.leads;
-  // A "queued" left in the address of a delivery that has failed again would contradict the card.
-  const outcome = RESEND_OUTCOMES.find((code) => code === query.resend && !(code === "queued" && lead.deliveryFailed));
+  // A "queued" stays in the address after the delivery has moved on, where it would contradict the card.
+  // A client user's lead has no "pending": for them it is neither delivered nor failed.
+  const queued = admin ? lead.delivery === "pending" : lead.delivery !== "delivered" && !lead.deliveryFailed;
+  const outcome = RESEND_OUTCOMES.find((code) => code === query.resend && (code !== "queued" || queued));
 
   return (
     <PanelShell signed={signed} section={admin ? "bots" : "contacts"} path={`/contacts/${lead.id}`}>
