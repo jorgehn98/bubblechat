@@ -20,6 +20,18 @@ export { contactNoticeShown, markContactNotice } from "./internal/contact-notice
 export { countConversations, type CountConversationsInput } from "./internal/counts";
 export { countToolCalls, recordToolCall } from "./internal/tool-calls";
 export { authenticate, openSession, type OpenedSession, type SessionInfo } from "./internal/session";
+export {
+  erasePerson,
+  exportPerson,
+  findPerson,
+  type FindPersonInput,
+  type FindPersonOptions,
+  type PersonConversation,
+  type PersonConversationExport,
+  type PersonMatchReason,
+  type PersonSearch,
+} from "./internal/person";
+export { purgeExpired, retentionFor, retentionImpact, setRetention } from "./internal/retention";
 export { ConversationsStoreError } from "./internal/errors";
 export { MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";
 export { InvalidMessageError } from "./internal/text";
