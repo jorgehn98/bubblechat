@@ -214,12 +214,16 @@ async function readDay(ctx: Context, account: Account, day: string, markerError:
 
 /**
  * Creates the day's row if it is missing and locks it, so reconciliations of the same day write one after the
- * other. Returns what the row said before.
+ * other. Returns what the row said before, and whether its figure was read after `startedAt`.
  */
-async function lockDay(tx: Executor, clientId: string, day: string, source: Failure["source"]) {
+async function lockDay(tx: Executor, clientId: string, day: string, source: Failure["source"], startedAt: string) {
   await tx.insert(mdlReconciledDays).values({ clientId, day, source, status: "open" }).onConflictDoNothing();
   const [row] = await tx
-    .select({ status: mdlReconciledDays.status, alertedAt: mdlReconciledDays.alertedAt })
+    .select({
+      status: mdlReconciledDays.status,
+      alertedAt: mdlReconciledDays.alertedAt,
+      newer: sql<boolean | null>`fetched_at > ${startedAt}::timestamptz`,
+    })
     .from(mdlReconciledDays)
     .where(dayRow(clientId, day))
     .for("update");
@@ -229,8 +233,10 @@ async function lockDay(tx: Executor, clientId: string, day: string, source: Fail
 const clientSubject = (clientId: string) => ({ clientId, subjectType: "client", subjectId: clientId }) as const;
 
 /** Replaces the day's real figures, closes the calls they stand for and records a first, large deviation. */
-async function writeReading(tx: Executor, { includesEmbeddings }: Context, { clientId }: Account, day: string, reading: Reading): Promise<void> {
-  const before = await lockDay(tx, clientId, day, reading.source);
+async function writeReading(tx: Executor, { includesEmbeddings }: Context, { clientId }: Account, day: string, reading: Reading, startedAt: string): Promise<void> {
+  const before = await lockDay(tx, clientId, day, reading.source, startedAt);
+  // The lock orders the writes, not the readings: one that started later has already written a fresher figure.
+  if (before.status === "ok" && before.newer) return;
   await tx.delete(mdlDailyActuals).where(and(eq(mdlDailyActuals.clientId, clientId), eq(mdlDailyActuals.day, day)));
   if (reading.source === "key_usage") {
     await tx.insert(mdlDailyActuals).values({ clientId, day, model: "*", usageUsd: reading.actualUsd });
@@ -253,7 +259,7 @@ async function writeReading(tx: Executor, { includesEmbeddings }: Context, { cli
       estimateUsd: sql`(select coalesce(sum(cost_usd), 0) from mdl_calls where ${covered} and cost_state = 'known')`,
       actualUsd: sql`(select coalesce(sum(usage_usd), 0) from mdl_daily_actuals where client_id = ${clientId} and day = ${day}::date)`,
       errorCode: null,
-      fetchedAt: sql`now()`,
+      fetchedAt: sql`${startedAt}::timestamptz`,
       alertedAt: null,
     })
     .where(dayRow(clientId, day))
@@ -275,8 +281,8 @@ async function writeReading(tx: Executor, { includesEmbeddings }: Context, { cli
 }
 
 /** A real figure is never lost because reading it again failed. */
-async function writeFailure(tx: Executor, { now, today }: Context, { clientId }: Account, day: string, { source, code }: Failure): Promise<void> {
-  const before = await lockDay(tx, clientId, day, source);
+async function writeFailure(tx: Executor, { now, today }: Context, { clientId }: Account, day: string, { source, code }: Failure, startedAt: string): Promise<void> {
+  const before = await lockDay(tx, clientId, day, source, startedAt);
   if (before.status === "ok") {
     console.error(`Day ${day} of client ${clientId} could not be reconciled again: ${code}`);
     return;
@@ -298,9 +304,14 @@ async function writeFailure(tx: Executor, { now, today }: Context, { clientId }:
 
 /** Reads OpenRouter outside any transaction, then writes the day in a short one. */
 async function reconcileDay(ctx: Context, account: Account, day: string, markerError: string | null): Promise<ReconcileResult> {
+  // The database's clock, the one every process shares.
+  const [clock] = await ctx.db.execute<{ started: string }>(sql`select clock_timestamp()::text as started`);
+  const startedAt = clock?.started as string;
   const reading = await readDay(ctx, account, day, markerError);
   if ("skipped" in reading) return { status: "skipped", code: reading.skipped };
-  await ctx.db.transaction((tx) => ("code" in reading ? writeFailure(tx, ctx, account, day, reading) : writeReading(tx, ctx, account, day, reading)));
+  await ctx.db.transaction((tx) =>
+    "code" in reading ? writeFailure(tx, ctx, account, day, reading, startedAt) : writeReading(tx, ctx, account, day, reading, startedAt),
+  );
   return "code" in reading ? { status: "failed", code: reading.code } : { status: "ok" };
 }
 

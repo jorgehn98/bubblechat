@@ -366,6 +366,30 @@ describe("reconciliation of a managed account", () => {
     expect(await codesOf(clientId)).toEqual(["models.reconcile_drift"]);
   });
 
+  it("never lets a reading that started earlier overwrite a newer one", async () => {
+    const { clientId } = await account();
+    const arrived = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    let requests = 0;
+    // The first request is held until the second one has been answered and written.
+    fake.before("GET /activity", () => {
+      if (++requests > 1) return;
+      arrived.resolve();
+      return gate.promise;
+    });
+    let answers = 0;
+    fake.answer("GET /activity", () => ({ status: 200, body: { data: [activity(YESTERDAY, "openai/gpt-x", ++answers === 1 ? 2 : 1)] } }));
+
+    const older = reconcileClientDay(clientId, YESTERDAY, { now: NOW });
+    await arrived.promise;
+    await reconcileClientDay(clientId, YESTERDAY, { now: NOW });
+    gate.resolve();
+
+    expect(await older).toEqual({ status: "ok" });
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ actualUsd: "2.000000000000" });
+    expect((await actualsOf(clientId, YESTERDAY)).map((row) => row.usageUsd)).toEqual(["2.000000000000"]);
+  });
+
   it("raises an error once for a day still unreconciled after 20 days", async () => {
     const { clientId } = await account();
     const day = "2026-06-01";
