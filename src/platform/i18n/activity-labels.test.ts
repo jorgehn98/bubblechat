@@ -1,0 +1,204 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import {
+  auditActionLabel,
+  auditActionLabels,
+  coreLabels,
+  eventCores,
+  eventLabel,
+  eventLabels,
+  subjectTypeLabel,
+  subjectTypeLabels,
+  subjectTypes,
+  type Label,
+} from "./activity-labels";
+import { locales } from "./index";
+
+/**
+ * The labels of the activity panel must cover every code the code base records. This test searches src/ for the
+ * literals, as text: an event is an object with a `level` and a literal dotted `code`; a change is an `action`
+ * written next to the import of @/platform/audit; a subject is `{ type: "x", id` of a change or a `subjectType: "x"`
+ * of an event. A code built at run time cannot be found: write its literals out where they are chosen.
+ */
+
+const srcRoot = path.resolve(import.meta.dirname, "../..");
+
+const CODE = "[a-z][a-z0-9_]*\\.[a-z0-9_.-]+";
+const SUBJECT = "[a-z][a-z0-9_.]*";
+// The actor of an entry is also written `{ type, id }`: its kinds are not subjects.
+const ACTOR_KINDS = new Set(["admin", "system"]);
+
+/** The object literal around `index`: from its `{` to the matching `}`. */
+function enclosingObject(source: string, index: number): string {
+  let depth = 0;
+  let start = index;
+  while (start > 0) {
+    start--;
+    if (source[start] === "}") depth++;
+    else if (source[start] === "{" && depth-- === 0) break;
+  }
+  let end = index;
+  depth = 0;
+  while (end < source.length) {
+    if (source[end] === "{") depth++;
+    else if (source[end] === "}" && depth-- === 0) break;
+    end++;
+  }
+  return source.slice(start, end + 1);
+}
+
+/** Codes of events: a literal `code` in an object that also has a literal `level`. */
+export function findEventCodes(source: string): string[] {
+  const found: string[] = [];
+  for (const match of source.matchAll(new RegExp(`\\bcode:\\s*"(${CODE})"`, "g"))) {
+    if (/\blevel:\s*"(info|warn|error)"/.test(enclosingObject(source, match.index))) found.push(match[1] as string);
+  }
+  return found;
+}
+
+const recordsAudit = (source: string) => source.includes('"@/platform/audit"');
+
+/** Actions of the change log, in the files that import it: every dotted literal of an `action:` expression. */
+export function findAuditActions(source: string): string[] {
+  if (!recordsAudit(source)) return [];
+  const found: string[] = [];
+  for (const expression of source.matchAll(/\baction:\s*([^,}\n]+)/g)) {
+    for (const literal of (expression[1] as string).matchAll(new RegExp(`"(${CODE})"`, "g"))) found.push(literal[1] as string);
+  }
+  return found;
+}
+
+/** Types of subject: of the change log's entries (files that import it) and of the events. */
+export function findSubjectTypes(source: string): string[] {
+  const found = [...source.matchAll(new RegExp(`\\bsubjectType:\\s*"(${SUBJECT})"`, "g"))].map((match) => match[1] as string);
+  if (recordsAudit(source)) {
+    for (const match of source.matchAll(new RegExp(`\\{\\s*type:\\s*"(${SUBJECT})",\\s*id\\b`, "g"))) {
+      if (!ACTOR_KINDS.has(match[1] as string)) found.push(match[1] as string);
+    }
+  }
+  return found;
+}
+
+interface Catalogue {
+  events: Readonly<Record<string, Label>>;
+  actions: Readonly<Record<string, Label>>;
+  subjects: Readonly<Record<string, Label>>;
+}
+
+const complete = (table: Readonly<Record<string, Label>>, key: string) =>
+  Object.hasOwn(table, key) && locales.every((locale) => (table[key]?.[locale] ?? "").trim() !== "");
+
+/** What `sources` (file name -> text) records and the catalogue does not label in every language. */
+export function missingLabels(sources: ReadonlyMap<string, string>, catalogue: Catalogue): string[] {
+  const missing = new Set<string>();
+  for (const [file, source] of sources) {
+    const checks: Array<[string, string[], Readonly<Record<string, Label>>, string]> = [
+      ["event code", findEventCodes(source), catalogue.events, "eventLabels"],
+      ["audit action", findAuditActions(source), catalogue.actions, "auditActionLabels"],
+      ["subject type", findSubjectTypes(source), catalogue.subjects, "subjectTypeLabels"],
+    ];
+    for (const [kind, codes, table, name] of checks) {
+      for (const code of codes) if (!complete(table, code)) missing.add(`${kind} "${code}" (${file}): add it to ${name}`);
+    }
+  }
+  return [...missing].toSorted();
+}
+
+const skipped = (file: string) =>
+  /\.test\.tsx?$|\.int\.ts$|test-kit\.ts$|^app\/dev\/|^platform\/i18n\/activity-labels\.ts$/.test(file) || !/\.tsx?$/.test(file);
+
+function productionSources(): Map<string, string> {
+  const files = readdirSync(srcRoot, { recursive: true, encoding: "utf8" })
+    .map((file) => file.split(path.sep).join("/"))
+    .filter((file) => !skipped(file));
+  return new Map(files.map((file) => [`src/${file}`, readFileSync(path.join(srcRoot, file), "utf8")]));
+}
+
+const catalogue: Catalogue = { events: eventLabels, actions: auditActionLabels, subjects: subjectTypeLabels };
+
+describe("the labels of the activity panel", () => {
+  it("cover every event code, change action and type of subject the code base records", () => {
+    const sources = productionSources();
+    // The search must reach the real call sites, or an empty result would pass for "nothing missing".
+    const all = [...sources.values()];
+    expect(all.flatMap(findEventCodes)).toContain("models.call_failed");
+    expect(all.flatMap(findAuditActions)).toEqual(expect.arrayContaining(["bot.pause", "bot.resume", "privacy.erase"]));
+    expect(all.flatMap(findSubjectTypes)).toEqual(expect.arrayContaining(["knowledge_document", "model_call", "instance.settings"]));
+
+    const missing = missingLabels(sources, catalogue);
+    expect(
+      missing,
+      `Add a label in every language to src/platform/i18n/activity-labels.ts for:\n${missing.join("\n")}`,
+    ).toEqual([]);
+  });
+
+  it("fail by name for a code, an action or a subject that has no label, or lacks one language", () => {
+    const sources = new Map([
+      [
+        "src/cores/example/example.ts",
+        [
+          'import { record } from "@/platform/audit";',
+          'await record({ level: "warn", code: "example.unlabelled_event", data: { code: "example.not_an_event" } });',
+          'await record(actor, { type: "example_thing", id }, { action: ok ? "example.unlabelled_one" : "example.unlabelled_two" });',
+        ].join("\n"),
+      ],
+    ]);
+    expect(missingLabels(sources, catalogue)).toEqual([
+      'audit action "example.unlabelled_one" (src/cores/example/example.ts): add it to auditActionLabels',
+      'audit action "example.unlabelled_two" (src/cores/example/example.ts): add it to auditActionLabels',
+      'event code "example.unlabelled_event" (src/cores/example/example.ts): add it to eventLabels',
+      'subject type "example_thing" (src/cores/example/example.ts): add it to subjectTypeLabels',
+    ]);
+
+    const oneLanguage = { ...catalogue, events: { "example.unlabelled_event": { es: "Sí", en: " " } } };
+    expect(missingLabels(sources, oneLanguage)).toContain(
+      'event code "example.unlabelled_event" (src/cores/example/example.ts): add it to eventLabels',
+    );
+  });
+
+  it("ignore result codes that are not events, and actions of files that do not record changes", () => {
+    expect(findEventCodes('return { ok: false, code: "models.missing_key", permanent: true };')).toEqual([]);
+    expect(findEventCodes('record({ level: "info", code: "a.b", data: { step, code: "c.d" } });')).toEqual(["a.b"]);
+    expect(findAuditActions('const form = { action: "bot.pause" };')).toEqual([]);
+    expect(findSubjectTypes('{ type: "system", id: "access" }')).toEqual([]);
+  });
+
+  it("has a name for every core that records events, and both languages for every entry", () => {
+    const unnamedCores = Object.keys(eventLabels).filter((code) => !Object.hasOwn(coreLabels, code.slice(0, code.indexOf("."))));
+    expect(unnamedCores).toEqual([]);
+    const incomplete = [eventLabels, auditActionLabels, subjectTypeLabels, coreLabels].flatMap((table) =>
+      Object.keys(table).filter((key) => !complete(table, key)),
+    );
+    expect(incomplete).toEqual([]);
+  });
+
+  it("look labels up by locale, and give null for what has none", () => {
+    expect(eventLabel("es", "tools.call_failed")).toBe("Llamada a herramienta fallida");
+    expect(eventLabel("en", "tools.call_failed")).toBe("Tool call failed");
+    expect(auditActionLabel("en", "bot.pause")).toBe("Bot paused");
+    expect(subjectTypeLabel("es", "knowledge_document")).toBe("Documento");
+    expect(eventLabel("en", "nobody.knows")).toBeNull();
+    // A code taken from a URL or a row must not reach the prototype.
+    expect(eventLabel("en", "constructor")).toBeNull();
+    expect(auditActionLabel("es", "__proto__")).toBeNull();
+  });
+
+  it("offer the cores and the subject types as options, by their labels and in the locale's order", () => {
+    expect(eventCores("en").map((core) => core.label)).toEqual([
+      "Agent",
+      "Catalogue",
+      "Contacts",
+      "Conversations",
+      "Knowledge",
+      "Models",
+      "Privacy",
+      "Tools",
+    ]);
+    expect(eventCores("es")).toContainEqual({ value: "knowledge", label: "Conocimiento" });
+    expect(subjectTypes("en")).toContainEqual({ value: "bot", label: "Bot" });
+    expect(subjectTypes("es").map((subject) => subject.value)).toHaveLength(Object.keys(subjectTypeLabels).length);
+  });
+});
