@@ -34,6 +34,10 @@ Cada orden llama a `audit.record` en su transacción, con sujeto `{ type: "bot",
 
 `agentConfig(botId)` devuelve `{ clientId, status, systemPrompt, model, fallbackModels, zdr }` y `botStatus(botId)` devuelve `{ clientId, status }`; las dos dan `null` para un id mal formado o desconocido. No reciben `Scope` porque su consumidor no tiene sesión de panel: el widget llega con un bot ya autorizado por el servidor (la apariencia y la sesión). **`agentConfig` es solo para `agent`** y `botStatus` solo para `publication`; ninguna pantalla del panel debe usarlas, porque esas leen el agente con `getAgentSettings`, que hace `assertAdmin`, y el prompt y el modelo nunca llegan a un usuario de cliente. Como no están acotadas por cliente, no se registran en el guardián 5 (no devuelven datos de un cliente a otro: quien llama ya tiene el id y es un núcleo de nivel superior). El estado que devuelven es el administrativo (activo o en pausa); el público lo decide `publication`.
 
+## BOT-D9. `botName`: el nombre de un bot para los trabajos de los núcleos superiores
+
+`botName(botId)` devuelve el nombre del bot o `null` para un id mal formado o desconocido, sin `Scope`. Existe porque `leads` pone el nombre del bot en el cuerpo de su webhook desde un trabajo, que no tiene sesión, y la única otra lectura del nombre es `getBot`, que exige un ámbito (y un ámbito solo sale de `access`: fabricar uno fuera rompe la regla de `platform/domain/scope.ts`). Como BOT-D8: es solo para núcleos de nivel superior que ya tienen el id, nunca para pantallas del panel, que usan `getBot` con su ámbito; no se registra en el guardián 5 porque no devuelve datos de un cliente a otro. No devuelve nada más que el nombre, que `Bot` ya muestra a quien lo ve.
+
 ## Fuera de alcance ahora
 
 Renombrar, reasignar a otro cliente y borrar un bot. Un bot no cambia de cliente nunca (`appearances` copia `client_id` al crearse).

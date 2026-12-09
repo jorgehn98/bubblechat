@@ -7,7 +7,7 @@ import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, InvalidCursorError, runMigrations, safeErrorCode } from "@/platform/db";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 
-import { agentConfig, botStatus, createBot, getAgentSettings, getBot, listBots, ownerOf, setAdminStatus, updateAgentConfig, type ListBotsInput } from ".";
+import { agentConfig, botName, botStatus, createBot, getAgentSettings, getBot, listBots, ownerOf, setAdminStatus, updateAgentConfig, type ListBotsInput } from ".";
 import { botBots } from "./schema";
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
@@ -47,6 +47,7 @@ describe("bots: commands", () => {
     expect(await getBot(admin, id)).toMatchObject({ id, clientId, name: "Support", status: "active" });
     expect(await getAgentSettings(admin, id)).toEqual(agent);
     expect(await ownerOf(id)).toEqual({ clientId });
+    expect(await botName(id)).toBe("Support");
     const [entry] = await auditOf(id);
     expect(entry).toMatchObject({
       actor: { type: "admin", id: admin.userId },
@@ -131,6 +132,7 @@ describe("bots: commands", () => {
       expect(await getBot(admin, id)).toBeNull();
       expect(await getAgentSettings(admin, id)).toBeNull();
       expect(await ownerOf(id)).toBeNull();
+      expect(await botName(id)).toBeNull();
     }
   });
 

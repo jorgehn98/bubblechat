@@ -210,6 +210,16 @@ export async function botStatus(botId: string): Promise<{ clientId: string; stat
   return bot ?? null;
 }
 
+/**
+ * The name of a bot, for higher cores that put it in what they send out (`leads` in its webhook),
+ * read by id with no scope: their jobs have no session (BOT-D9). Null for a malformed or unknown id.
+ */
+export async function botName(botId: string): Promise<string | null> {
+  if (!isUuid(botId)) return null;
+  const [bot] = await getDb().select({ name: botBots.name }).from(botBots).where(eq(botBots.id, botId));
+  return bot?.name ?? null;
+}
+
 /** The client a bot belongs to, for higher cores that must copy it; null if the bot does not exist. */
 export async function ownerOf(botId: string): Promise<{ clientId: string } | null> {
   if (!isUuid(botId)) return null;
