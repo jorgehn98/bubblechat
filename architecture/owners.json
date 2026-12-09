@@ -121,7 +121,8 @@
         "removePanelLogo",
         "panelBranding",
         "panelLogo",
-        "sourceUrl"
+        "sourceUrl",
+        "internalHosts"
       ]
     }
   }

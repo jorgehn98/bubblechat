@@ -5,7 +5,16 @@ import { listAudit } from "@/platform/audit";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { ForbiddenError, InvalidInputError, type Scope } from "@/platform/domain";
 
-import { getSettings, panelBranding, panelLogo, removePanelLogo, setPanelLogo, sourceUrl, updateSettings } from ".";
+import {
+  getSettings,
+  internalHosts,
+  panelBranding,
+  panelLogo,
+  removePanelLogo,
+  setPanelLogo,
+  sourceUrl,
+  updateSettings,
+} from ".";
 
 const url = inject("testDatabaseUrl");
 
@@ -31,6 +40,7 @@ describe("instance settings", () => {
   it("reads the defaults while no settings were saved", async () => {
     expect(await panelBranding()).toEqual({ name: "BubbleChat", accent: null, logoVersion: null });
     expect(await sourceUrl()).toBe("https://github.com/jorgehn98/bubblechat");
+    expect(await internalHosts()).toEqual([]);
     expect(await panelLogo()).toBeNull();
     expect(await getSettings(admin)).toEqual({ panelName: null, accent: null, sourceUrl: null, internalHosts: [], hasLogo: false });
   });
@@ -50,6 +60,7 @@ describe("instance settings", () => {
       hasLogo: false,
     });
     expect(await panelBranding()).toEqual({ name: "Acme Chat", accent: "#aabbcc", logoVersion: null });
+    expect(await internalHosts()).toEqual(["n8n", "10.0.0.5", "api.internal.example"]);
 
     // Unchanged values are not recorded; an empty change records nothing.
     await updateSettings(admin, { panelName: "Acme Chat", accent: null });
@@ -57,6 +68,7 @@ describe("instance settings", () => {
     await updateSettings(admin, { sourceUrl: null, internalHosts: null });
     expect(await sourceUrl()).toBe("https://github.com/jorgehn98/bubblechat");
     expect((await getSettings(admin)).internalHosts).toEqual([]);
+    expect(await internalHosts()).toEqual([]);
 
     expect(await instanceAudit()).toEqual([
       { actor: admin.userId, action: "instance.settings_update", fields: ["panelName", "accent", "sourceUrl", "internalHosts"] },
@@ -74,6 +86,7 @@ describe("instance settings", () => {
   it("stores IPv6 hosts in canonical form", async () => {
     await updateSettings(admin, { internalHosts: ["FD00:0:0::1", "fd00::1"] });
     expect((await getSettings(admin)).internalHosts).toEqual(["fd00::1"]);
+    expect(await internalHosts()).toEqual(["fd00::1"]);
   });
 
   it.each([

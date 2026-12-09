@@ -130,3 +130,14 @@ export async function sourceUrl(): Promise<string> {
   const [row] = await getDb().select({ url: insSettings.sourceUrl }).from(insSettings).where(ROW);
   return row?.url ?? DEFAULT_SOURCE_URL;
 }
+
+/**
+ * The hosts the admin allows outbound calls to reach despite the SSRF policy, for
+ * the cores that call out (leads, tools), which pass them to `platform/outbound`.
+ * No scope: like `sourceUrl`, it is read by server code, never sent to a browser.
+ */
+export async function internalHosts(): Promise<string[]> {
+  const [row] = await getDb().select({ hosts: insSettings.internalHosts }).from(insSettings).where(ROW);
+  // Already canonical when saved; lowercased again so a row written any other way still matches.
+  return (row?.hosts ?? []).map((host) => host.toLowerCase());
+}
