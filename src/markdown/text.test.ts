@@ -27,6 +27,16 @@ describe("markdownText", () => {
     expect(markdownText("| Ref | Price |\n|---|---|\n| A1 |")).toBe("Ref · Price; A1 ·");
   });
 
+  it("reads a table under a list item without gluing it to the item or doubling the separator", () => {
+    expect(markdownText("1. Option\n   | a | b |\n   |---|---|\n   | 1 | 2 |\n2. Next")).toBe("Option a · b; 1 · 2; Next");
+  });
+
+  it("reads a long run of spaces in linear time", () => {
+    const start = performance.now();
+    expect(markdownText("- a" + " ".repeat(200_000) + "b\n- c" + " ".repeat(200_000))).toBe("a b; c");
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
+
   it("keeps the markers of a text that the input itself wrote as an item separator", () => {
     expect(markdownText("Escribo <item-end> a mano")).toBe("Escribo <item-end> a mano");
   });

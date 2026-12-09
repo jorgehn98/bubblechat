@@ -28,6 +28,9 @@ const DELIMITER_CELL = /^:?-+:?$/;
 // Most columns of a table; one with more stays text, as does a delimiter row that is not
 // well-formed.
 const MAX_COLUMNS = 20;
+// Most body rows of a table. The rest of its lines go on as ordinary text after it, so one
+// answer cannot make the transcript or the widget build thousands of rows.
+const MAX_ROWS = 200;
 const WORD = /[\p{L}\p{N}]/u;
 const EMPHASIS = ["", "<em>", "<strong>", "<em><strong>"];
 const EMPHASIS_END = ["", "</em>", "</strong>", "</strong></em>"];
@@ -65,8 +68,10 @@ export function renderMarkdown(text: string): string {
       continue;
     }
     const item = LIST_ITEM.exec(line);
-    // A table can follow any block but cannot start inside a list item's indented continuation.
-    const table = item || (open && open !== "p" && SPACE.test(line[0]!)) ? null : readTable(lines, i - 1);
+    // An indented line under a list item belongs to that item: a table there stays inside it, so the
+    // list (and its numbering) goes on after it. It still needs a valid delimiter row.
+    const nested = open !== "" && open !== "p" && SPACE.test(line[0]!);
+    const table = item ? null : readTable(lines, i - 1);
     if (item) {
       const kind = item[1] ? "ul" : "ol";
       if (open === kind) out += "</li>";
@@ -77,7 +82,7 @@ export function renderMarkdown(text: string): string {
       }
       out += `<li>${renderInline(line.slice(item[0].length))}`;
     } else if (table) {
-      close();
+      if (!nested) close();
       out += table.html;
       i = table.end;
     } else if (open === "p" || (open && SPACE.test(line[0]!))) {
@@ -95,7 +100,7 @@ export function renderMarkdown(text: string): string {
 
 /**
  * GFM table at `lines[at]`: a header row, a delimiter row with the same number of cells, then
- * body rows while each line has a pipe (a blank line, a fence or a list item ends it). `end` is the
+ * body rows while each line has a pipe (a blank line, a fence or a list item ends it), up to MAX_ROWS. `end` is the
  * first line after it. Null when the lines are not a table, so a header whose delimiter has not
  * streamed in yet shows as a paragraph until it does. Body rows are padded or cut to the header's
  * width, a row that is only a pipe is skipped, and a column's alignment is `data-align`
@@ -119,7 +124,7 @@ function readTable(lines: string[], at: number): { html: string; end: number } |
 
   let end = at + 2;
   let body = "";
-  while (end < lines.length) {
+  while (end < lines.length && end - at - 2 < MAX_ROWS) {
     const line = lines[end]!;
     if (!line.includes("|") || FENCE.test(line) || LIST_ITEM.test(line)) break;
     const cells = splitRow(line);

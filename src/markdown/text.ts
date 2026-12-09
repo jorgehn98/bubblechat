@@ -13,13 +13,19 @@ const ITEM_END = "<item-end>";
  * text, never as HTML.
  */
 export function markdownText(text: string): string {
+  // Whitespace collapses first: the patterns below look through runs of it, which would be
+  // quadratic on a long one (this runs on stored model output).
   const stripped = renderMarkdown(text)
-    .replace(/<li>\s*<\/li>/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/<li> ?<\/li>/g, "")
     .replace(/<\/(?:li|tr)>/g, ITEM_END)
     .replace(/<\/t[hd]>(?=<t[hd][ >])/g, " · ")
+    .replace(/<div class="md-table">/g, " ")
     .replace(/<\/(?:p|pre)>|<br>/g, " ")
     .replace(/<(?!item-end>)[^>]*>/g, "")
-    .replace(/([.;:!?…])?\s*<item-end>\s*(?=\S)/g, (_, mark: string | undefined) => (mark ? `${mark} ` : "; "))
+    .replace(/ {2,}/g, " ")
+    .replace(/(?:<item-end> ?){2,}/g, ITEM_END)
+    .replace(/([.;:!?…])? ?<item-end> ?(?=\S)/g, (_, mark: string | undefined) => (mark ? `${mark} ` : "; "))
     .replaceAll(ITEM_END, "");
-  return unescapeHtml(stripped).replace(/\s+/g, " ").trim();
+  return unescapeHtml(stripped).trim();
 }

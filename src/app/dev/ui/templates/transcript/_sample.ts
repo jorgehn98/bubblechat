@@ -50,7 +50,7 @@ function full(summaries: { t1: string; t2: string }): TranscriptItem[] {
       kind: "message",
       id: "m3",
       from: "assistant",
-      text: "No encuentro paneles de catálogo para un hueco de 620 x 300 mm. ¿Quieres que te pase con el equipo para un corte a medida?",
+      text: "No encuentro paneles de catálogo para un hueco de 620 x 300 mm. Los más cercanos son estos:\n\n| Referencia | Medida (mm) | Acabado | Stock | Precio |\n|---|:---:|---|--:|--:|\n| `PN-600-B` | 600 x 300 | blanco | 12 | 24,90 € |\n| `PN-625-N` | 625 x 312 | **negro** | 0 | 27,50 € |\n\n¿Quieres que te pase con el equipo para un corte a medida?",
       time: "09:16",
     },
     { kind: "message", id: "m4", from: "visitor", text: "Sí, por favor. Es para una obra la semana que viene.", time: "09:17" },

@@ -150,11 +150,20 @@
   background: var(--bc-bg);
 }
 
-/* A table (the only <div> renderMarkdown writes) scrolls sideways inside the bubble, so it is
-   what overflows at 390 px and not the page. CSS Modules would rename the renderer's plain class
-   names, hence element and attribute selectors. */
-.md > div {
+/* A table scrolls sideways inside the bubble, so it is what overflows at 390 px and not the page.
+   The renderer's class is plain text, so it needs :global. While there is more to see on the right a
+   shade shows at that edge (the scrolling shadows of ui/data/table.module.css): the bubble-coloured
+   cover moves with the content and hides the fixed shade once the end is reached. */
+.md > :global(.md-table) {
   overflow-x: auto;
+  background:
+    linear-gradient(to left, var(--bc-surface-2) 30%, transparent) right center / var(--bc-space-5) 100% no-repeat local,
+    linear-gradient(to left, var(--bc-scroll-shade), transparent) right center / var(--bc-space-3) 100% no-repeat scroll;
+}
+
+/* A table under a list item sits inside it, below the item's text. */
+.md li > :global(.md-table) {
+  margin-top: var(--bc-space-2);
 }
 
 .md table {
@@ -175,12 +184,20 @@
   font-weight: var(--bc-weight-strong);
 }
 
+/* References (code) and numbers (right-aligned columns) never break: the table scrolls instead.
+   Free-text cells keep wrapping. */
+.md td code,
+.md th code {
+  white-space: nowrap;
+}
+
 .md [data-align="center"] {
   text-align: center;
 }
 
 .md [data-align="right"] {
-  text-align: right;
+  text-align: end;
+  white-space: nowrap;
 }
 
 /* Colour and focus ring come from base.css; links in text stay underlined. */

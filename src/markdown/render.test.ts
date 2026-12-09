@@ -52,6 +52,7 @@ describe("renderMarkdown formatting", () => {
 const row = (n: number) => "|" + Array.from({ length: n }, (_, i) => ` c${i} |`).join("");
 const delimiter = (n: number) => "|" + "---|".repeat(n);
 const opens = (html: string, tag: string) => html.match(new RegExp(`<${tag}[ >]`, "g"))?.length ?? 0;
+const body = (n: number) => Array.from({ length: n }, (_, i) => `| r${i} |`).join("\n");
 const TABLE = (rows: string) => `<div class="md-table"><table>${rows}</table></div>`;
 
 describe("renderMarkdown tables", () => {
@@ -118,6 +119,24 @@ describe("renderMarkdown tables", () => {
     expect(renderMarkdown(input)).toBe(expected);
   });
 
+  it("keeps a table under the item of a list inside that item, so the numbering goes on", () => {
+    const rows = "<thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody>";
+    const html = renderMarkdown("1. Option\n   | a | b |\n   |---|---|\n   | 1 | 2 |\n2. Next\n   more");
+    expect(html).toBe(`<ol><li>Option${TABLE(rows)}</li><li>Next<br>more</li></ol>`);
+    expectSafeDom(html);
+    // A table that starts at the margin still ends the list; an indented line that is no header stays text.
+    expect(renderMarkdown("- a\n| a |\n|---|")).toBe("<ul><li>a</li></ul>" + TABLE("<thead><tr><th>a</th></tr></thead>"));
+    expect(renderMarkdown("- a\n  | x | y |\n  | 1 | 2 |")).toBe("<ul><li>a<br>| x | y |<br>| 1 | 2 |</li></ul>");
+  });
+
+  it("stops a table at 200 body rows and goes on with the rest as text", () => {
+    const html = renderMarkdown(`| a |\n|---|\n${body(250)}`);
+    expect(html.match(/<tr>/g)).toHaveLength(201); // header + 200
+    expect(html).toContain("<td>r199</td></tr></tbody></table></div><p>| r200 |<br>");
+    expect(html.endsWith("| r249 |</p>")).toBe(true);
+    expect(renderMarkdown(`| a |\n|---|\n${body(200)}`).match(/<tr>/g)).toHaveLength(201);
+  });
+
   it("leaves a table over 20 columns as text and accepts one of exactly 20", () => {
     expect(renderMarkdown(`${row(21)}\n${delimiter(21)}\n${row(21)}`)).not.toContain("<table>");
     expect(renderMarkdown(`${row(20)}\n${delimiter(20)}\n${row(20)}`).match(/<th>/g)).toHaveLength(20);
@@ -144,10 +163,11 @@ describe("renderMarkdown tables", () => {
 
   it("yields balanced, safe HTML for every prefix of a streamed table", () => {
     const input = "Prices:\n\n| Ref | **Price** |\n|:---|---:|\n| A1 | `10` € |\n| B2 | [x](https://a.com) |\n\nDone.";
-    for (let end = 0; end <= input.length; end++) expectSafeDom(renderMarkdown(input.slice(0, end)));
-    for (let end = 0; end <= input.length; end++) {
-      const html = renderMarkdown(input.slice(0, end));
-      for (const tag of ["table", "thead", "tbody", "tr", "th", "td", "div"]) {
+    const nested = "1. Option\n   | Ref | **Price** |\n   |:---|---:|\n   | A1 | `10` € |\n2. Next";
+    for (const text of [input, nested]) for (let end = 0; end <= text.length; end++) expectSafeDom(renderMarkdown(text.slice(0, end)));
+    for (const text of [input, nested]) for (let end = 0; end <= text.length; end++) {
+      const html = renderMarkdown(text.slice(0, end));
+      for (const tag of ["table", "thead", "tbody", "tr", "th", "td", "div", "li", "ol"]) {
         expect(html.split(`</${tag}>`).length - 1).toBe(opens(html, tag));
       }
     }
