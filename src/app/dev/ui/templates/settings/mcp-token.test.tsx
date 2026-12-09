@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // An MCP token is shown once: only the render that has `created` carries it, and only inside its dialog.
-// An inactive token cannot be revoked again.
+// An inactive token cannot be revoked again, and at the limit nothing of the creation form can be used.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -48,6 +48,15 @@ describe("McpAccessTemplate", () => {
     expect(dialog?.open).toBe(true);
     dialog?.remove();
     expect(el.innerHTML).not.toContain(MCP_SAMPLE);
+  });
+
+  it.each([false, true])("disables the whole creation form and says why at the limit: %s", async (limitReached) => {
+    const el = await mount({ limitReached });
+    const form = el.querySelector("input[name=name]")!.closest("form")!;
+    const controls = [...form.querySelectorAll("input, select, button")];
+    expect(controls).toHaveLength(4);
+    expect(controls.map((control) => control.closest("fieldset[disabled]") !== null)).toEqual(controls.map(() => limitReached));
+    expect(el.textContent.includes(c.create.limit)).toBe(limitReached);
   });
 
   it("offers to revoke the active tokens and not the revoked or expired ones", async () => {

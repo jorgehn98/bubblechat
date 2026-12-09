@@ -147,9 +147,8 @@ export function McpAccessTemplate({
     {
       key: "personalData",
       header: t.columns.personalData,
-      render: (row) => (
-        <StatusPill tone={row.personalData ? "warn" : "neutral"}>{row.personalData ? t.personalData.yes : t.personalData.no}</StatusPill>
-      ),
+      // Plain text: the row's one pill is its status (DESIGN §7).
+      render: (row) => <span className={styles.secondary}>{row.personalData ? t.personalData.yes : t.personalData.no}</span>,
     },
     { key: "created", header: t.columns.created, render: (row) => <span className={styles.nowrap}>{row.created}</span> },
     { key: "lastUsed", header: t.columns.lastUsed, render: (row) => row.lastUsed && <span className={styles.nowrap}>{row.lastUsed}</span> },
@@ -249,50 +248,53 @@ export function McpAccessTemplate({
       <Grid>
         <Col>
           <form action={actions.create} className={styles.formWrap}>
-            <Card
-              title={c.title}
-              footer={
-                <div className={styles.submit}>
-                  <SubmitButton pendingLabel={c.submitting} disabled={limitReached} disabledReason={limitReached ? c.limit : undefined}>
-                    {c.submit}
-                  </SubmitButton>
-                </div>
-              }
-            >
-              <div className={styles.stack}>
-                {errors.form !== undefined && (
-                  <InlineAlert tone="danger" role="alert">
-                    {errors.form}
-                  </InlineAlert>
-                )}
-                <Field label={c.name.label} help={c.name.help} error={errors.name}>
-                  {(p) => <Input {...p} name="name" required maxLength={60} autoComplete="off" defaultValue={values.name} />}
-                </Field>
-                <Field label={c.expiry.label} error={errors.expiresInDays}>
-                  {(p) => (
-                    <Select {...p} name="expiresInDays" defaultValue={values.expiresInDays ?? ""}>
-                      <option value="">{c.expiry.none}</option>
-                      {EXPIRY_DAYS.map((days) => (
-                        <option key={days} value={days}>
-                          {fill(c.expiry.days, { days })}
-                        </option>
-                      ))}
-                    </Select>
+            {/* At the limit nothing can be typed or pressed, so Enter cannot send it either. */}
+            <fieldset className={styles.fieldset} disabled={limitReached}>
+              <Card
+                title={c.title}
+                footer={
+                  <div className={styles.submit}>
+                    <SubmitButton pendingLabel={c.submitting} disabled={limitReached} disabledReason={limitReached ? c.limit : undefined}>
+                      {c.submit}
+                    </SubmitButton>
+                  </div>
+                }
+              >
+                <div className={styles.stack}>
+                  {errors.form !== undefined && (
+                    <InlineAlert tone="danger" role="alert">
+                      {errors.form}
+                    </InlineAlert>
                   )}
-                </Field>
-                <div className={styles.block}>
-                  <Checkbox
-                    name="personalData"
-                    label={c.personalData.label}
-                    defaultChecked={values.personalData ?? false}
-                    aria-describedby={warningId}
-                  />
-                  <InlineAlert tone="warn" id={warningId}>
-                    {c.personalData.warning}
-                  </InlineAlert>
+                  <Field label={c.name.label} help={c.name.help} error={errors.name}>
+                    {(p) => <Input {...p} name="name" required maxLength={60} autoComplete="off" defaultValue={values.name} />}
+                  </Field>
+                  <Field label={c.expiry.label} error={errors.expiresInDays}>
+                    {(p) => (
+                      <Select {...p} name="expiresInDays" defaultValue={values.expiresInDays ?? ""}>
+                        <option value="">{c.expiry.none}</option>
+                        {EXPIRY_DAYS.map((days) => (
+                          <option key={days} value={days}>
+                            {fill(c.expiry.days, { days })}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </Field>
+                  <div className={styles.block}>
+                    <Checkbox
+                      name="personalData"
+                      label={c.personalData.label}
+                      defaultChecked={values.personalData ?? false}
+                      aria-describedby={warningId}
+                    />
+                    <InlineAlert tone="warn" id={warningId}>
+                      {c.personalData.warning}
+                    </InlineAlert>
+                  </div>
                 </div>
-              </div>
-            </Card>
+              </Card>
+            </fieldset>
           </form>
         </Col>
         <Col>

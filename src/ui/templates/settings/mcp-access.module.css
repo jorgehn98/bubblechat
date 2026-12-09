@@ -38,6 +38,10 @@
   white-space: nowrap;
 }
 
+.secondary {
+  color: var(--bc-text-2);
+}
+
 /* A name of up to 60 characters with no spaces must not widen the table without end. */
 .name {
   display: inline-block;
@@ -73,8 +77,18 @@
   flex-direction: column;
 }
 
-.formWrap > * {
+.formWrap > *,
+.fieldset > * {
   flex: 1;
+}
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .submit {
