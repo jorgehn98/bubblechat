@@ -1,4 +1,5 @@
 import { listUsers } from "@/cores/access";
+import { listBots } from "@/cores/bots";
 import { listClients, type Client, type ClientStatus } from "@/cores/clients";
 import { getLocale } from "@/app/_chrome/chrome";
 import { InvalidCursorError } from "@/platform/db";
@@ -7,6 +8,7 @@ import type { ClientRow } from "@/ui/templates/clients/ClientsListTemplate";
 import { ClientsListTemplate } from "@/ui/templates/clients/ClientsListTemplate";
 import { fill } from "@/ui/templates/fill";
 
+import { conversationsLast30Days } from "../_activity";
 import { requireAdmin } from "../_auth/access";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
@@ -42,16 +44,21 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
     throw error;
   });
   const total = (s: ClientStatus) => listClients(scope, { status: s, limit: 1 }).then((p) => p.total);
-  const [active, archived, userCounts, locale] = await Promise.all([
+  const [active, archived, userCounts, bots, recent, locale] = await Promise.all([
     total("active"),
     total("archived"),
     Promise.all(page.items.map((c) => listUsers(scope, { clientId: c.id, limit: 1 }).then((p) => p.total))),
+    // The client's bots by name: the core's first page, of at most 100.
+    Promise.all(page.items.map((c) => listBots(scope, { clientId: c.id, limit: 100 }))),
+    Promise.all(page.items.map((c) => conversationsLast30Days(scope, { clientId: c.id }))),
     getLocale(),
   ]);
   const m = dictionary(locale);
   const c = m.clients;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
   const number = new Intl.NumberFormat(locale);
+  /** A figure, or null (the cell shows the dash) when its count could not be read. */
+  const count = (value: number | null | undefined) => (typeof value === "number" ? number.format(value) : null);
 
   const rows: ClientRow[] = page.items.map((client: Client, i) => ({
     id: client.id,
@@ -60,10 +67,9 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
     coat: "",
     href: `/clients/${client.id}`,
     status: client.status,
-    // Bots and conversations arrive with their cores (T04, T06): shown as missing data.
-    bots: null,
+    bots: bots[i]?.items.map((bot) => bot.name) ?? [],
     users: number.format(userCounts[i] ?? 0),
-    conversations30d: null,
+    conversations30d: count(recent[i]),
     created: date.format(client.createdAt),
   }));
   const tabLabel = c.tabs[status];

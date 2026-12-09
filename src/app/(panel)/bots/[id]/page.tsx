@@ -4,16 +4,23 @@ import { getLocale } from "@/app/_chrome/chrome";
 import { listAppearances } from "@/cores/appearances";
 import { getAgentSettings, getBot } from "@/cores/bots";
 import { getClient } from "@/cores/clients";
+import { listConversations } from "@/cores/conversations";
 import { getForm } from "@/cores/leads";
 import { dictionary, plural } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 
+import { conversationsLast30Days } from "../../_activity";
 import { requireScope } from "../../_auth/access";
+import type { Names } from "../../conversations/_labels";
+import { conversationRows } from "../../conversations/_rows";
 import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
 import { modelOptions } from "../_models";
 import { botAgentAction } from "./actions";
 import { BotDetailScreen } from "./BotDetailScreen";
+
+/** How many conversations the summary lists; the rest are one click away. */
+const RECENT = 5;
 
 export default async function BotPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   const signed = await requireScope();
@@ -37,6 +44,16 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   const m = dictionary(locale);
   const b = m.bots;
   const d = b.detail;
+  const number = new Intl.NumberFormat(locale);
+  // The summary's latest conversations and each appearance's last-30-days count; the Agente tab needs neither.
+  const [latest, recent] =
+    tab === "summary"
+      ? await Promise.all([
+          listConversations(scope, { botId: bot.id, limit: RECENT }),
+          Promise.all(appearances.items.map((a) => conversationsLast30Days(scope, { appearanceId: a.id }))),
+        ])
+      : [null, []];
+  const names: Names = { bots: new Map([[bot.id, bot]]), appearances: new Map(appearances.items.map((a) => [a.id, a])) };
 
   return (
     <PanelShell signed={signed} section="bots" path={tab === "agent" ? `${base}?tab=agent` : base}>
@@ -46,18 +63,17 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           status: bot.status,
           subtitle: fill(d.subtitle, { client: client?.name ?? "", appearances: plural(locale, d.appearancesCount, appearances.total) }),
         }}
-        appearances={appearances.items.map((a) => ({
+        appearances={appearances.items.map((a, i) => ({
           id: a.id,
           name: a.name,
           domain: a.domains.length > 1 ? `${a.domains[0]} +${a.domains.length - 1}` : (a.domains[0] ?? ""),
           coat: a.accent,
-          // Conversations arrive with their core (T06): the figure is left out.
-          conversations30d: null,
+          conversations30d: typeof recent[i] === "number" ? number.format(recent[i]) : null,
           href: `${base}/appearances/${a.id}`,
         }))}
-        // Findings and KPIs come with the conversations (T06).
+        // Findings and KPIs wait for the analytics of a later stage.
         kpis={[]}
-        recent={[]}
+        recent={latest === null ? [] : conversationRows(latest.items, names, locale, m.conversations)}
         tab={tab}
         links={{
           summary: base,

@@ -6,6 +6,7 @@ import { dictionary, plural } from "@/platform/i18n";
 import { BotsListTemplate, type AdminBotRow, type BotRow } from "@/ui/templates/bots/BotsListTemplate";
 import { fill } from "@/ui/templates/fill";
 
+import { conversationsLast30Days } from "../_activity";
 import { requireScope } from "../_auth/access";
 import { PanelShell } from "../_shell/PanelShell";
 
@@ -26,14 +27,14 @@ export default async function BotsPage() {
   const appearances = await Promise.all(
     page.items.map((bot) => listAppearances(scope, { botId: bot.id, limit: LIST_LIMIT }).then((p) => p.items.map((a) => ({ id: a.id, name: a.name, coat: a.accent })))),
   );
+  const recent = await Promise.all(page.items.map((bot) => conversationsLast30Days(scope, { botId: bot.id })));
   const row = (bot: Bot, i: number): BotRow => ({
     id: bot.id,
     name: bot.name,
     href: `/bots/${bot.id}`,
     status: bot.status,
     appearances: appearances[i] ?? [],
-    // Conversations arrive with their core (T06): shown as missing data.
-    conversations30d: null,
+    conversations30d: typeof recent[i] === "number" ? number.format(recent[i]) : null,
   });
   const meta =
     page.items.length >= page.total

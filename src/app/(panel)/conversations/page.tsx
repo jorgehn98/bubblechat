@@ -8,15 +8,14 @@ import { usageByConversation, type ConversationUsage } from "@/cores/models";
 import { InvalidCursorError, safeErrorCode, type Page } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
-import type { ConversationRow } from "@/ui/templates/conversations/ConversationList";
 import { ConversationsListTemplate } from "@/ui/templates/conversations/ConversationsListTemplate";
-import { markdownText } from "@/markdown/text";
 import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../_auth/access";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
 import { appearanceOptions, botOptions, loadNames } from "./_labels";
+import { conversationRows } from "./_rows";
 import { conversationsHref, costText, dayParam, idParam, type ListQuery } from "./_view";
 
 const PAGE_SIZE = 25;
@@ -94,26 +93,9 @@ export default async function ConversationsPage({ searchParams }: { searchParams
   const items = loaded?.page.items ?? [];
   const usage = admin && items.length > 0 ? await usageOf(scope, items.map((item) => item.id)) : new Map<string, ConversationUsage>();
 
-  const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   const number = new Intl.NumberFormat(locale);
-  const rows: ConversationRow[] = items.map((item) => {
-    const appearance = names.appearances.get(item.appearanceId);
-    return {
-      id: item.id,
-      href: `/conversations/${item.id}`,
-      time: when.format(item.lastMessageAt),
-      dateTime: item.lastMessageAt.toISOString(),
-      appearance: { name: appearance?.name ?? c.unknownAppearance, coat: appearance?.accent ?? "" },
-      bot: names.bots.get(item.botId)?.name ?? c.unknownBot,
-      question: item.question ?? c.noQuestion,
-      // The answer is the assistant's Markdown: the excerpt shows its text without the markers.
-      // An answer with nothing to read once rendered (an empty code block) has no excerpt.
-      answer: (item.answer === null ? "" : markdownText(item.answer)) || undefined,
-      messages: plural(locale, c.messages, item.messageCount),
-      // A client user's rows never carry a cost.
-      cost: admin ? costText(locale, usage.get(item.id), c) : undefined,
-    };
-  });
+  // A client user's rows never carry a cost.
+  const rows = conversationRows(items, names, locale, c, (id) => (admin ? costText(locale, usage.get(id), c) : undefined));
 
   const page = loaded?.page;
   const total = page?.total ?? 0;
