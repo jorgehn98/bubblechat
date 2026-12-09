@@ -12,7 +12,7 @@ import { InlineAlert } from "../../feedback/InlineAlert";
 import { Skeleton } from "../../feedback/Skeleton";
 import { StatusPill } from "../../feedback/StatusPill";
 import { ContentHeader } from "../content/ContentHeader";
-import type { BotSwitcher } from "../content/ContentHeader";
+import type { BotSwitcher, ContentHeaderProps } from "../content/ContentHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { AddDocumentDialog } from "./AddDocumentDialog";
@@ -75,6 +75,8 @@ export type KnowledgeAgentSetting = {
 };
 
 export type KnowledgeDocumentsTemplateProps = {
+  /** The bot's page, for the admin who came from its tabs. */
+  back?: ContentHeaderProps["back"];
   /** The bot's name, or "Conocimiento". */
   title: string;
   subtitle?: string;
@@ -98,6 +100,7 @@ export type KnowledgeDocumentsTemplateProps = {
 
 /** A bot's knowledge: documents with their status, the add dialog and, for the admin, the agent switch. */
 export function KnowledgeDocumentsTemplate({
+  back,
   title,
   subtitle,
   bots,
@@ -206,6 +209,7 @@ export function KnowledgeDocumentsTemplate({
   return (
     <>
       <ContentHeader
+        back={back}
         title={title}
         subtitle={subtitle}
         bots={bots}

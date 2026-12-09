@@ -17,6 +17,7 @@ import { PanelShell } from "../../_shell/PanelShell";
 import { CatalogueScreen } from "./CatalogueScreen";
 import { deleteRowAction, saveColumnsAction, saveRowAction, setAgentAction } from "./actions";
 import { loadRows } from "./_rows";
+import { sectionTabs } from "../_view";
 import { CATALOGUE_PATH, IMPORT_PATH, catalogueHref, cursorParam, problemParam, rowParam, searchParam } from "./_query";
 
 /** The bots a client user can switch between; the core's page limit. */
@@ -89,6 +90,8 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
       <CatalogueScreen
         key={[catalogue.version, bot.id, query.q, cursor, editorOpen ? query.row : "", doneKey, problem].join("|")}
         header={{
+          back: admin ? { href: `/bots/${bot.id}`, label: bot.name } : undefined,
+          sections: sectionTabs(bot.id, m.knowledge.texts, "catalogue"),
           title: bot.name,
           subtitle: catalogue.columns.length === 0 && catalogue.rowCount === 0 ? c.emptySubtitle : fill(c.subtitle, { rows, columns: columnCount }),
           // A client user with several bots picks one; the admin arrives from the bot's page.

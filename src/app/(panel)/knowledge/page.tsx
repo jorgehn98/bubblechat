@@ -90,6 +90,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
   return (
     <PanelShell signed={signed} section="knowledge" path={path}>
       <KnowledgeScreen
+        back={admin ? { href: `/bots/${bot.id}`, label: bot.name } : undefined}
         title={admin ? bot.name : k.title}
         subtitle={admin ? fill(k.subtitle.admin, { bot: bot.name }) : k.subtitle.client}
         bots={admin ? undefined : { label: k.bots.label, name: "bot", options, value: bot.id, action: "/knowledge", submitLabel: k.bots.submit }}

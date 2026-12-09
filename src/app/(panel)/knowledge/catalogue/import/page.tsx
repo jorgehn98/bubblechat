@@ -12,6 +12,7 @@ import { requireScope } from "../../../_auth/access";
 import { errorText } from "../../../_errors";
 import { first, type SearchParams } from "../../../_params";
 import { PanelShell } from "../../../_shell/PanelShell";
+import { sectionTabs } from "../../_view";
 import { CATALOGUE_PATH, catalogueHref, fileErrorParam, importHref, lineParam, problemParam } from "../_query";
 import { applyImportAction, retryImportAction, reviewImportAction } from "./actions";
 import { importState, importTexts } from "./_view";
@@ -61,6 +62,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Searc
         title={c.import.title}
         subtitle={fill(c.import.subtitle, { bot: bot.name, rows: plural(locale, c.rows, catalogue.rowCount) })}
         catalogueHref={catalogueHref({ bot: bot.id })}
+        sections={sectionTabs(bot.id, m.knowledge.texts, "catalogue")}
         fileHref={importHref({ bot: bot.id })}
         state={state}
         notice={problem === undefined ? undefined : { tone: "danger", text: errorText(m, problem) }}
