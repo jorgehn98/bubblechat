@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { addText, AddDocumentError, deleteDocument, retryDocument, setAgentEnabled } from "@/cores/knowledge";
@@ -11,6 +11,7 @@ import type { AddDocumentError as AddFailure } from "@/ui/templates/knowledge/Ad
 
 import { requireAdmin, requireScope } from "../_auth/access";
 import { describePathErrors, errorText } from "../_errors";
+import { documentsHref } from "./_view";
 
 export type AddTextState = {
   /** After a failed add: what to show, what was typed (React resets the form) and a new key that reopens the dialog. */
@@ -56,6 +57,17 @@ export async function addTextAction(botId: unknown, previous: AddTextState, form
   }
   refresh();
   return {};
+}
+
+/**
+ * The add that started from an unanswered question. Saved, it leaves that question's URL: the dialog would open by
+ * itself again as soon as the list re-mounts it. `replace`, so going back returns to the questions.
+ */
+export async function addAnswerAction(botId: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState> {
+  await requireScope();
+  const state = await addTextAction(botId, previous, formData);
+  if (state.error === undefined) redirect(documentsHref(String(botId)), "replace");
+  return state;
 }
 
 /** Retries the failed document the row bound. One that is gone, or no longer failed, leaves the list as the page shows it. */

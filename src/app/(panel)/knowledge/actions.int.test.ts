@@ -8,7 +8,7 @@ import type { Scope } from "@/platform/domain";
 import type * as Jobs from "@/platform/jobs";
 
 import { deleteAndReturnAction } from "./documents/[id]/actions";
-import { addTextAction, agentAction, deleteDocumentAction, retryDocumentAction } from "./actions";
+import { addAnswerAction, addTextAction, agentAction, deleteDocumentAction, retryDocumentAction } from "./actions";
 import { addDocument, clientUser, documentsOf, seedBot } from "./_seed.int";
 
 const hoisted = vi.hoisted(() => ({ sent: [] as unknown[], queueDown: false, refreshed: 0 }));
@@ -76,6 +76,19 @@ const failedDocument = async (botId: string, name = "Stuck") => {
   hoisted.queueDown = false;
   return added;
 };
+
+describe("addAnswerAction", () => {
+  it("leaves the question's URL once the answer is saved, and stays with what was typed when it is refused", async () => {
+    const { botId } = await seedBot(admin);
+    const refused = await addAnswerAction(botId, {}, form([["name", "Do you ship?"], ["text", ""]]));
+    expect(refused.values).toEqual({ name: "Do you ship?", text: "" });
+    expect(refused.openKey).toBe(1);
+    expect(await documentsOf(admin, botId)).toEqual([]);
+
+    expect(await redirectOf(addAnswerAction(botId, refused, form([["name", "Do you ship?"], ["text", "Do you ship?\n\nYes."]])))).toBe(`/knowledge?bot=${botId}`);
+    expect(await documentsOf(admin, botId)).toMatchObject([{ name: "Do you ship?", type: "text" }]);
+  });
+});
 
 describe("addTextAction", () => {
   it("adds the text as a document waiting to be ingested and refreshes the page", async () => {

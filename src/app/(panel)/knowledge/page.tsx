@@ -16,10 +16,12 @@ import { PageHeader } from "@/ui/layout/PageHeader";
 import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../_auth/access";
+import { readAnalyses } from "../conversations/_analysis";
 import { errorText } from "../_errors";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
-import { agentAction, addTextAction, deleteDocumentAction, retryDocumentAction } from "./actions";
+import { questionText } from "../unanswered/_view";
+import { agentAction, addAnswerAction, addTextAction, deleteDocumentAction, retryDocumentAction } from "./actions";
 import { AutoRefresh } from "./AutoRefresh";
 import { KnowledgeScreen } from "./KnowledgeScreen";
 import { addErrorFromQuery, documentsHref, failedFinding, isWorking, rowView, uploadUrl, usageText } from "./_view";
@@ -44,6 +46,17 @@ async function readDocuments(scope: Scope, botId: string): Promise<DocumentSumma
     cursor = read.nextCursor;
   }
   return documents;
+}
+
+/**
+ * The question that "Añadir al conocimiento" points at by conversation and position, to start the text form with.
+ * Undefined unless it is one of this bot that the scope can read: the page then looks as usual.
+ */
+async function askedQuestion(scope: Scope, botId: string, conversationId: string | undefined, n: string | undefined): Promise<string | undefined> {
+  if (conversationId === undefined || !isUuid(conversationId) || n === undefined || !/^\d{1,2}$/.test(n)) return undefined;
+  const analysis = (await readAnalyses(scope, [conversationId]))?.get(conversationId.toLowerCase());
+  if (analysis?.botId !== botId) return undefined;
+  return questionText(analysis.unanswered[Number(n)] ?? "") || undefined;
 }
 
 export default async function KnowledgePage({ searchParams }: { searchParams: SearchParams }) {
@@ -79,7 +92,11 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
     );
   }
 
-  const [documents, overview] = await Promise.all([readDocuments(scope, bot.id), getOverview(scope, bot.id)]);
+  const [documents, overview, question] = await Promise.all([
+    readDocuments(scope, bot.id),
+    getOverview(scope, bot.id),
+    askedQuestion(scope, bot.id, first(params.question), first(params.n)),
+  ]);
   if (overview === null) notFound();
 
   const path = documentsHref(bot.id);
@@ -111,9 +128,11 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
           uploadUrl: uploadUrl(bot.id),
           limits: { text: KNOWLEDGE_LIMITS.textChars },
           error: fileError,
-          openKey: fileError === undefined ? undefined : "file-error",
+          openKey: fileError !== undefined ? "file-error" : question !== undefined ? "question" : undefined,
+          // The person writes the answer under the question; nothing is stored until they save.
+          ...(question !== undefined && { initialMode: "text" as const, values: { name: question, text: `${question}\n\n` } }),
         }}
-        textAction={addTextAction.bind(null, bot.id)}
+        textAction={(question === undefined ? addTextAction : addAnswerAction).bind(null, bot.id)}
         canEditAgent={admin}
         agent={admin ? { enabled: overview.agentEnabled, inUse: overview.inUse, action: agentAction.bind(null, bot.id) } : undefined}
         texts={k.texts}

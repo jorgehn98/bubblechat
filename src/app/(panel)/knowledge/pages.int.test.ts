@@ -13,7 +13,8 @@ import type * as Jobs from "@/platform/jobs";
 
 import DocumentPage from "./documents/[id]/page";
 import KnowledgePage from "./page";
-import { addDocument, clientUser, seedBot, seedSecondBot } from "./_seed.int";
+import { seedUnanswered } from "../unanswered/_seed.int";
+import { addDocument, clientUser, documentsOf, seedBot, seedSecondBot } from "./_seed.int";
 
 const hoisted = vi.hoisted(() => ({ queueDown: false, modelRefuses: false }));
 
@@ -158,6 +159,47 @@ describe("the documents page", () => {
     const client = await createClient(admin, { name: `Client ${randomUUID().slice(0, 8)}` });
     current = clientUser(client.id);
     expect(await knowledge()).toContain("You have no bots yet");
+  });
+});
+
+describe("the documents page opened from an unanswered question", () => {
+  const QUESTION = "Do you ship to the islands?";
+  /** The text form's name field filled with the question, and its box with the question and room for the answer. */
+  const filled = (html: string) =>
+    html.includes(`value="${QUESTION}"`) && new RegExp(`<textarea[^>]*>${QUESTION.replace("?", "\\?")}\n\n</textarea>`).test(html);
+
+  it("starts the text form with the client's own question, and stores nothing by itself", async () => {
+    const { botId, clientId } = await seedBot(admin);
+    const conversationId = await seedUnanswered({ clientId, botId }, ["Another one?", QUESTION]);
+    current = clientUser(clientId);
+
+    const html = await knowledge({ bot: botId, question: conversationId, n: "1" });
+    expect(filled(html)).toBe(true);
+    expect(await documentsOf(admin, botId)).toEqual([]);
+  });
+
+  it("looks as usual for a question of another client, of another bot, or at a position it does not have", async () => {
+    const mine = await seedBot(admin);
+    const theirs = await seedBot(admin);
+    const secondId = await seedSecondBot(admin, mine.clientId, "Chispa");
+    const foreign = await seedUnanswered(theirs, [QUESTION]);
+    const sibling = await seedUnanswered({ clientId: mine.clientId, botId: secondId }, [QUESTION]);
+    const own = await seedUnanswered(mine, [QUESTION]);
+    current = clientUser(mine.clientId);
+
+    const queries: Record<string, string>[] = [
+      { question: foreign, n: "0" },
+      { question: sibling, n: "0" },
+      { question: own, n: "1" },
+      { question: own, n: "-1" },
+      { question: own },
+      { question: "nope", n: "0" },
+    ];
+    for (const query of queries) {
+      const html = await knowledge({ bot: mine.botId, ...query });
+      expect(html).not.toContain(QUESTION);
+      expect(html).not.toContain('role="alert"');
+    }
   });
 });
 
