@@ -1,11 +1,10 @@
 // The extraction child (KNO-D2). Reads one PDF or DOCX from stdin and writes one JSON ChildResult to
-// stdout; the parent starts it with an empty environment, a 256 MB heap and a 30 s deadline.
+// stdout; the parent starts it with an empty environment, a 256 MB heap, a 30 s deadline and Node's
+// permission model (it can read only its own files). The parent raises its oom score from outside.
 //
 // Two ways to run it: bundled by vite.cli.config.ts as cli/knowledge-extract.mjs (the image), or as this
 // source file with Node's type stripping (development, tests). For the second, everything it imports is
 // relative with an explicit .ts extension, uses erasable syntax only, and imports nothing from "@/".
-import { writeFileSync } from "node:fs";
-
 import mammoth from "mammoth";
 import { extractText, getDocumentProxy } from "unpdf";
 
@@ -70,13 +69,6 @@ async function extractDocx(input: Buffer): Promise<ChildResult> {
 }
 
 async function main(): Promise<ChildResult> {
-  // Best effort: ask the kernel to kill this process before the app if memory runs out. Raising the
-  // own score needs no privilege; a system without /proc just skips it.
-  try {
-    writeFileSync("/proc/self/oom_score_adj", "1000");
-  } catch {
-    // not Linux, or not writable
-  }
   // The PDF library logs warnings with console.log; stdout carries the result and nothing else.
   Object.assign(console, { log: silent, info: silent, warn: silent, debug: silent });
 

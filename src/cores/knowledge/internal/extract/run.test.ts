@@ -1,4 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -6,7 +9,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { AddDocumentError } from "../contract";
 import { blankPdf } from "../test-kit";
-import { childScript, ExtractionError, runChild, type RunOptions } from "./run";
+import { childScript, ExtractionError, raiseOomScore, readRoots, runChild, type RunOptions } from "./run";
 
 // Hostile children: scripts that stand in for an extraction that goes wrong, run with the same
 // arguments, empty environment and limits as the real one.
@@ -42,6 +45,81 @@ async function exitOf(options: RunOptions): Promise<unknown> {
   }
   return "no error";
 }
+
+describe("the permissions of the child", () => {
+  /** A child that tries what a parser exploit would and reports, in the markdown of its answer, how each attempt ended. */
+  async function attempts(secret: string, written: string, url: string): Promise<Record<string, string>> {
+    const body = `
+      import { readFileSync, writeFileSync } from "node:fs";
+      import { spawnSync } from "node:child_process";
+      import { Worker } from "node:worker_threads";
+      const codes = {};
+      const attempt = async (name, run) => {
+        try { await run(); codes[name] = "allowed"; } catch (error) { codes[name] = error.code ?? error.cause?.code ?? error.name; }
+      };
+      await attempt("read", () => readFileSync(${JSON.stringify(secret)}));
+      await attempt("write", () => writeFileSync(${JSON.stringify(written)}, "x"));
+      await attempt("spawn", () => spawnSync("true"));
+      await attempt("worker", () => new Worker("0", { eval: true }));
+      await attempt("network", () => fetch(${JSON.stringify(url)}));
+      process.stdout.write(JSON.stringify({ ok: true, kind: "docx", markdown: JSON.stringify(codes), warnings: [] }));
+    `;
+    const result = await runChild("docx", Buffer.from("x"), { script: script("hostile.mjs", body) });
+    return JSON.parse((result as { markdown: string }).markdown) as Record<string, string>;
+  }
+
+  it("cannot read outside its files, write, start a process or a worker, or reach the network", async () => {
+    const elsewhere = mkdtempSync(path.join(tmpdir(), "knowledge-elsewhere-"));
+    const secret = path.join(elsewhere, "secret.txt");
+    writeFileSync(secret, "do not read");
+    let requests = 0;
+    const server = createServer((_request, response) => {
+      requests++;
+      response.end("hello");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const written = path.join(elsewhere, "written.txt");
+      const codes = await attempts(secret, written, `http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+      expect(codes).toEqual({
+        read: "ERR_ACCESS_DENIED",
+        write: "ERR_ACCESS_DENIED",
+        spawn: "ERR_ACCESS_DENIED",
+        worker: "ERR_ACCESS_DENIED",
+        network: "ERR_ACCESS_DENIED",
+      });
+      expect(requests).toBe(0);
+      expect(readFileSync(secret, "utf8")).toBe("do not read");
+    } finally {
+      server.closeAllConnections();
+      server.close();
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  it("reads only the directory of the bundle, or the source and the packages", () => {
+    expect(readRoots("/app/cli/knowledge-extract.mjs", "/app")).toEqual(["/app/cli"]);
+    const roots = readRoots(path.join(process.cwd(), "src/cores/knowledge/internal/extract/child.ts"));
+    expect(roots[0]).toBe(path.join(process.cwd(), "src/cores/knowledge/internal"));
+    expect(roots[1]).toMatch(/node_modules$/);
+    expect(roots).toHaveLength(2);
+  });
+
+  it("is made the likeliest victim of the kernel's out-of-memory killer, from the parent", async () => {
+    if (process.platform !== "linux") return;
+    const sleeper = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    try {
+      expect(await raiseOomScore(sleeper.pid as number)).toBe(true);
+      expect(readFileSync(`/proc/${sleeper.pid}/oom_score_adj`, "utf8").trim()).toBe("1000");
+    } finally {
+      const ended = new Promise((resolve) => sleeper.once("close", resolve));
+      sleeper.kill("SIGKILL");
+      await ended;
+    }
+    // A process that is gone is not an error.
+    expect(await raiseOomScore(sleeper.pid as number)).toBe(false);
+  });
+});
 
 describe("runChild", () => {
   it("says how a failed child ended: its exit code, or the signal that killed it", async () => {

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { z } from "zod";
@@ -83,6 +84,33 @@ export class ExtractionError extends AddDocumentError {
   }
 }
 
+/**
+ * What the child may read, under Node's permission model (`--permission`): nothing else on the disk, no
+ * write at all, no network, no child process and no worker. The bundle of the image reads its own
+ * directory (the entry and the PDF engine chunk in ./assets); the source reads the extract directory's
+ * parent (the limits it imports) and the packages; a test script reads its own directory.
+ */
+export function readRoots(script: string, cwd: string = process.cwd()): string[] {
+  const dir = path.dirname(script);
+  if (path.basename(script) !== "child.ts") return [dir];
+  const modules = path.join(cwd, "node_modules");
+  return [path.resolve(dir, ".."), ...(existsSync(modules) ? [realpathSync(modules)] : [])];
+}
+
+/**
+ * Asks the kernel to kill the child before the app when memory runs out: raising a process's score needs
+ * no privilege, and the parent can do it from /proc, which keeps any write permission out of the child.
+ * Best effort: a system without /proc, or a child that already ended, just skips it.
+ */
+export async function raiseOomScore(pid: number): Promise<boolean> {
+  try {
+    await writeFile(`/proc/${pid}/oom_score_adj`, "1000");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export interface RunOptions {
   /** Tests point it at a hostile script. */
   script?: string;
@@ -92,8 +120,9 @@ export interface RunOptions {
 
 /**
  * Runs the extraction child on one PDF or DOCX. The child starts with an empty environment (it never sees
- * the database URL or a key), a 256 MB heap and a deadline, and anything it does wrong (crash, memory,
- * time, output) becomes an AddDocumentError, never a failure of this process.
+ * the database URL or a key), a 256 MB heap, a deadline and Node's permission model (it reads only its own
+ * files; no write, network, process or worker), and anything it does wrong (crash, memory, time, output)
+ * becomes an AddDocumentError, never a failure of this process.
  */
 export async function runChild(kind: ExtractedKind, bytes: Uint8Array, options: RunOptions = {}): Promise<Extract<ChildResult, { ok: true }>> {
   const release = await acquire();
@@ -111,10 +140,12 @@ export async function runChild(kind: ExtractedKind, bytes: Uint8Array, options: 
 function spawnAndRead(kind: ExtractedKind, bytes: Uint8Array, options: RunOptions): Promise<{ raw: unknown; exit: ChildExit }> {
   const { script = childScript(), timeoutMs = EXTRACTION_TIMEOUT_MS, maxStdoutBytes = EXTRACTION_MAX_STDOUT_BYTES } = options;
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [`--max-old-space-size=${HEAP_MB}`, script, kind], {
-      env: {} as NodeJS.ProcessEnv,
-      stdio: ["pipe", "pipe", "ignore"],
-    });
+    const child = spawn(
+      process.execPath,
+      [`--max-old-space-size=${HEAP_MB}`, "--permission", ...readRoots(script).map((root) => `--allow-fs-read=${root}`), script, kind],
+      { env: {} as NodeJS.ProcessEnv, stdio: ["pipe", "pipe", "ignore"] },
+    );
+    if (child.pid !== undefined) void raiseOomScore(child.pid);
     const chunks: Buffer[] = [];
     let size = 0;
     let failure: "extraction_failed" | "extraction_timeout" | null = null;
