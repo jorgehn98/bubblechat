@@ -3,4 +3,20 @@
 // and read neither `models` nor `infra`.
 export { clientPricing, instanceBilling, setClientPricing, setInstanceBilling, type ClientPricing, type InstanceBilling, type StoredSettings } from "./settings";
 export { ensureFxRates, fetchFxJob, fetchFxRates } from "./fx";
+export { breakdown, clientBreakdown, clientTotal, recloseMonth, toInstanceCurrency } from "./composed";
+export type {
+  BillingFreshness,
+  Breakdown,
+  ClientBreakdown,
+  ClientMonth,
+  ClientMonthFlags,
+  ClientMonthTotal,
+  ClientTotal,
+  ClosedInfo,
+  MissingReason,
+  MonthAmounts,
+  MonthListEntry,
+  SplitPart,
+  Splits,
+} from "./composed";
 export type { InstanceBillingPatch, ClientPricingInput } from "./internal/rules";
