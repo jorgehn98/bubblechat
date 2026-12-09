@@ -1,6 +1,6 @@
 # Núcleo `models`: registro de decisiones
 
-Nivel 1, prefijo `mdl_`. Es el único que importa `ai` y `@openrouter/ai-sdk-provider` (guardián 6). Canales: `streamChat` (`agent`) y `embed` (`knowledge`), con los tipos `ToolSpec`, `ToolContext` y `ToolOutcome` que `agent` usa para pasar herramientas; `checkBudget` (`publication`, `agent`), `resolveCall` y `settleCallJob` (el trabajo, registrado desde `src/instrumentation.ts`), `usageByConversation` (`panel`, solo admin) y los errores `MissingApiKeyError` y `ModelCallError`.
+Nivel 1, prefijo `mdl_`. Es el único que importa `ai` y `@openrouter/ai-sdk-provider` (guardián 6). Canales: `streamChat` (`agent`) y `embed` (`knowledge`), con los tipos `ToolSpec`, `ToolContext` y `ToolOutcome` que `agent` usa para pasar herramientas; `checkBudget` (`publication`, `agent`), `resolveCall` y `settleCallJob` (el trabajo, registrado desde `src/instrumentation.ts`), `usageByConversation` (`panel`, solo admin), `forgetConversations` (`privacy`, sin ámbito) y los errores `MissingApiKeyError` y `ModelCallError`.
 
 ## MDL-D1. Ids de cliente, bot y conversación sin claves foráneas
 
@@ -61,6 +61,10 @@ Usa `embedMany` con `openrouter.textEmbeddingModel`, `maxRetries: 0`, un tiempo 
 El orden de los vectores sale de `data[].index` de la respuesta cruda (`responses[0].body`), no de su posición: el API puede listarlos en otro orden. Si falta algún índice, se repite o no cae en el rango, la fila queda `failed` con `order_mismatch` (conserva coste y tokens) y `embed` lanza `ModelCallError("order_mismatch")`.
 
 Cada vector debe tener exactamente `dimensions` números finitos. Si no, la fila queda `failed` con `error_code = 'dimensions_mismatch'`, conserva el coste y los tokens (ya se pagaron), se registra `models.call_failed` y `embed` lanza `ModelCallError("dimensions_mismatch")`. Un error HTTP o de red deja la fila `failed` con el código seguro (`http_503`), el evento `models.call_failed` y `ModelCallError` con ese código; un abort deja `aborted`, sin evento, con `ModelCallError("aborted")`. Que el SDK rechace una respuesta con menos vectores que valores también es un fallo normal, con su propio código y sin coste, porque no devuelve la respuesta. Si la escritura de cierre falla, se registra `models.record_failed` y se devuelven los vectores igualmente: ese coste se pierde, porque sin id de generación nada puede recuperarlo después.
+
+## MDL-D11. `forgetConversations`: soltar el puntero y conservar el coste
+
+`forgetConversations(conversationIds)` pone `mdl_calls.conversation_id` a nulo para esas conversaciones (hasta 200 uuid; `InvalidInputError` con un id mal formado o demasiados) y devuelve cuántas llamadas soltó. No toca nada más: el cliente, el bot, el modelo, los tokens y el coste siguen, y por eso el gasto por cliente y por bot no cambia (MDL-D1: `conversation_id` admite nulo para esto). Es idempotente: un id sin llamadas o ya soltado cuenta 0. No recibe `Scope`: solo lo llama `privacy`, que ya comprobó el ámbito (borrar a una persona, solo admin, o borrar una conversación del panel, admin o cliente con su ámbito comprobado). Va por `mdl_calls_conversation_idx`. La purga por retención no lo llama: el id de una conversación que ya no existe no identifica a nadie. `mdl_calls` no guarda datos de personas (MDL-D6), así que no hay nada más que borrar. Test: `forget.int.test.ts`.
 
 ## Limitaciones conocidas
 

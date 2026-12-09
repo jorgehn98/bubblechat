@@ -1,0 +1,92 @@
+# `privacy` (transversal): registro de decisiones
+
+Dueño de tipo `crosscut` (`src/crosscut/privacy`), sin tablas ni prefijo. Dirige a los núcleos `conversations`, `leads` y `models` a través de sus superficies públicas: la regla de importación ya impide que un núcleo lo importe, y la composición (`src/app`, `src/instrumentation.ts`) sí puede. No guarda nada: pasa ids a canales idempotentes. Superficie (`src/crosscut/privacy/index.ts`), todo solo admin (`ForbiddenError` para un ámbito de cliente, antes de leer o escribir nada) salvo `deleteConversation`:
+
+- `findSubject(scope, { email } | { phone } | { conversationId })`.
+- `exportSubject(scope, { leadIds, conversationIds })`.
+- `eraseSubject(scope, { leadIds, conversationIds })`.
+- `deleteConversation(scope, id)`: admin y usuario del cliente (CNV-D9).
+- `purgeDue()` y `purgeDueJob` (`privacy.purge-due`, registrado en `src/instrumentation.ts`).
+
+## PRV-D1. Un director sin tablas que solo pasa ids
+
+`privacy` no tiene estado: cada orden lee de los núcleos, decide el orden y llama a sus canales de borrado, que son idempotentes. Los ids de un lead o de una conversación llegan ya confirmados por el admin (`findSubject` solo propone candidatos). Cada núcleo comprueba el formato (uuid) y el tope (200 por lista); un id mal formado es `InvalidInputError`. Las rutas y las pantallas de `/privacy` se escriben aparte contra esta superficie.
+
+`findSubject` devuelve `{ leads, conversations, truncated }`:
+
+- **Leads** por `leads.findPerson` (email completo o teléfono normalizado, LED-D18) y los capturados en las conversaciones que coincidieron (`leads.findByConversations`).
+- **Conversaciones** por `conversations.findPerson` (texto del visitante, teléfono por dígitos o id, CNV-D14) y las de los leads encontrados que todavía existen (un lead sobrevive a su conversación, LED-D2).
+- Sin duplicados: cada candidato sale una vez con todos sus motivos (`email`, `phone`, `id`, `conversation` si un lead se capturó en una conversación que coincidió, `lead` si una conversación es la de un lead encontrado), con `botId` y `clientId`. Los leads, los más recientes primero; las conversaciones, por su último mensaje. `truncated` suma el de las búsquedas (tope de 200 o 10 s agotados).
+- Las conversaciones de los leads se buscan por id, una a una: como mucho 200, y en la práctica un puñado, porque un email exacto identifica a pocos leads.
+
+## PRV-D2. La purga diaria
+
+`purgeDue()` es el trabajo `privacy.purge-due`: cron `15 3 * * *` (UTC), `retryLimit: 0` (el día siguiente retoma, y reintentar solo repetiría el lote que falla) y `expireInSeconds: 1800`. Llama a `conversations.purgeExpired({ limit: 500 })` hasta que un lote devuelve menos de 500 o pasan 5 minutos, y después hace lo mismo con `leads.purgeExpired`. Cada lote es una sentencia en su propia transacción corta (CNV-D13, LED-D17), sin ámbito: solo recuentos.
+
+- **Éxito:** evento `privacy.purged` (`info`) con `data: { conversations, leads, complete }`. `complete` es `false` si se acabó el tiempo con filas por borrar: el día siguiente sigue.
+- **Fallo:** cada paso se intenta aunque el anterior falle. Un fallo registra `privacy.purge_failed` (`error`) con `{ step, code, conversations, leads, complete }` (el SQLSTATE o el código del error, nunca un mensaje) y al final el trabajo falla con `purge_failed`, para que se vea como fallido en la cola. No se registra `privacy.purged` si algún paso falló.
+- No suelta los punteros de `mdl_calls` ni audita: un id de una conversación que ya no existe no identifica a nadie, y la retención es una regla, no una petición de una persona.
+- `purgeDue({ budgetMs })` admite el tiempo por paso para los tests; el trabajo lo llama sin argumentos.
+- **Medida (T36).** 100 000 conversaciones sintéticas (180 000 mensajes y un 20 % con una llamada a herramienta; 12 bots de 6 clientes, cuatro con plazo propio de 3, 6, 12 y 24 meses y ocho con los 12 por defecto; un 10 % de sesiones sin mensajes), en una base de datos de usar y tirar del mismo Postgres 19 local, con la máquina cargada por otros trabajos. El bucle de `purgeDue` (lotes de 500 de `conversations.purgeExpired`) borró 64 214 y 64 572 conversaciones vencidas, con sus mensajes y llamadas, en dos ejecuciones: 129 y 130 lotes, **2,9 s y 2,4 s en total (de 22 000 a 27 000 filas por segundo)**. Cada lote tardó de media 22 y 18 ms (p99 46 y 33 ms, máximo 63 y 42 ms); los últimos son más lentos que los primeros (30 ms frente a 16 ms de media en los 50 últimos y los 50 primeros de la primera ejecución) porque la consulta recorre la tabla hasta llenar el lote o agotarla: el lote vacío final lee las 36 000 conversaciones que quedan en unos 16 ms. **Bloqueos:** un lote solo retiene los bloqueos de fila de sus 500 conversaciones lo que dura su sentencia (63 ms como máximo) y no espera por filas que otra transacción tiene (`SKIP LOCKED`). Un escritor en paralelo (un mensaje y la subida de `last_message_at` de una conversación reciente al azar) hizo 272 y 333 transacciones durante la purga, ninguna con error, con p99 de 27 y 15 ms (19 y 17 ms sin purga) y máximo de 49 y 21 ms (24 y 39 ms sin purga): no se ven esperas largas. El plan del lote es un recorrido de `cnv_conversations` que se detiene al llenar el lote, y el borrado entra por la clave primaria (los `DELETE … WHERE id IN (subconsulta)` iniciales añadían un segundo recorrido completo de la tabla por lote; la forma con CTE y `USING` lo evita). Con 1 millón de filas y nada vencido, la consulta vacía diaria leería toda la tabla (unas 10 veces los 16 ms): sigue siendo aceptable una vez al día. Ni índice ni migración nuevos. Script y base de datos fuera del repositorio; la base se borró al terminar.
+
+## PRV-D3. Borrar una conversación desde el panel
+
+`deleteConversation(scope, id)` sustituye a la llamada directa del panel a `conversations.deleteConversation`. Pasos:
+
+1. `conversations.conversationClient(scope, id)`: un id mal formado, desconocido o de otro cliente es `NotFoundError` y no se toca nada. Se usa esta lectura y no `transcript`, que devuelve `null` para una conversación sin mensajes que `deleteConversation` sí puede borrar (CNV-D9): así se conserva exactamente la semántica de CNV-D9 (mismo ámbito, también sesiones vacías) y no se suelta el puntero de una conversación que el ámbito no puede borrar.
+2. `models.forgetConversations([id])`. Si falla, **no se borra**: se registra `privacy.forget_failed` (`error`, cliente, sujeto `conversation`, `data: { code }`) y se relanza el error, para que el usuario pueda repetir.
+3. `conversations.deleteConversation(scope, id)`, que audita `conversation.delete` como hasta ahora.
+
+Un corte entre 2 y 3 deja el puntero suelto y la conversación en pie: repetir lo completa. El orden contrario dejaría un puntero a una conversación que ya no existe, que no identifica a nadie pero incumple lo acordado.
+
+## PRV-D4. Auditoría y registros: ids y claves, nunca valores
+
+La auditoría de la plataforma solo admite acción y nombres de campo. Lo que se registra:
+
+- `privacy.search`: **una** entrada por búsqueda, sujeto `{ type: "privacy_request", id: <uuid aleatorio> }` y `fields` con la clave usada (`["email"]`, `["phone"]` o `["conversationId"]`). Nunca el valor buscado. Se escribe antes de buscar: si no se puede auditar, no se busca.
+- `privacy.export` y `privacy.erase`: **una entrada por lead y por conversación** (tipo `lead` o `conversation`, su id y su `clientId`), sin campos. Solo de lo que existía al empezar. Se escriben en **una transacción con una sola conexión**, que el driver encadena sin esperar (`Promise.all` sobre `record(…, tx)`): una petición de 200 conversaciones es una ronda de escrituras, no 200. No se cambia `platform/audit`, que no admite números ni valores.
+- **Antes de actuar:** el borrado audita antes de borrar, así que un corte no pierde el rastro; un reintento tras un corte lo escribe otra vez (es el registro de las peticiones, no de sus efectos). La exportación audita antes de devolver el objeto: si no se puede auditar, no sale nada.
+- Eventos: `privacy.purged`, `privacy.purge_failed` y `privacy.forget_failed`, solo ids, recuentos y códigos. Los trabajos llevan solo ids por construcción (`platform/jobs`). Los tests buscan en `plt_events` y `plt_audit_log` enteros el texto, el email y el teléfono sembrados y no deben aparecer.
+- Las etiquetas `es`/`en` de estos códigos se añaden al catálogo de eventos cuando llegue (T37); hoy no existe en la base.
+
+## PRV-D5. Exportar y borrar a una persona
+
+**`exportSubject`** devuelve un objeto listo para `JSON.stringify`: `{ format: 1, exportedAt, leads, conversations, external }`.
+
+- `leads`: los campos, el estado de envío y `deliveredAt` (LED-D18). `conversations`: cada una con todos sus mensajes y llamadas a herramientas (CNV-D14), sin salidas, que nunca se guardan.
+- `external`: `deliveredLeads` (`{ leadId, deliveredAt }` de los leads que el webhook aceptó) y `externalToolCalls` (`{ conversationId, name, at }`, sin la entrada). Una herramienta es **externa** si su nombre no es una de las integradas: `search_knowledge`, `search_catalogue`, `get_catalogue_item`, `begin_contact` y `save_contact`. `agent` no exporta esos nombres y `privacy` solo puede importar su superficie, así que la lista es una constante (`BUILTIN_TOOLS` en `internal/external.ts`) y un test lee el código de `agent/internal/builtin` y falla si la lista y las herramientas definidas dejan de coincidir.
+- El objeto se construye para quien llama y no se guarda. La ruta que lo descarga (comprobación de `Origin`, `Cache-Control: no-store`) es de la pantalla.
+
+**`eraseSubject`** hace en cada intento, en este orden:
+
+1. Lee los leads y las conversaciones que van a desaparecer y calcula el informe (leads entregados y llamadas externas).
+2. Audita `privacy.erase` por sujeto (PRV-D4).
+3. `models.forgetConversations`: suelta los punteros y conserva el coste (MDL-D11).
+4. `conversations.erasePerson`.
+5. `leads.erasePerson`, **al final**.
+
+Cada paso es idempotente. Si el proceso se corta entre 3 y 5, se repite la orden: los leads siguen, y el informe de las entregas a webhooks sigue saliendo completo (test con un fallo simulado en el borrado de conversaciones y otro en el de leads). Una entrega aceptada entre la lectura y el borrado se suma al informe con lo que devuelve `leads.erasePerson`. Límite conocido: las llamadas a herramientas externas viven en las conversaciones, así que un reintento tras el borrado de estas ya no las puede listar. Cuando exista `analytics` (E4) se añade su canal y se tolera su ausencia.
+
+Devuelve:
+
+```ts
+{
+  erased: { leads, conversations },
+  outside: {
+    deliveredLeads: [{ leadId, deliveredAt }], // lo que ya recibió el webhook
+    externalToolCalls: [{ conversationId, name, at }], // lo que recibieron las herramientas externas
+    providers: true, // los proveedores de modelos recibieron el texto (data_collection: "deny" por defecto, zdr opcional)
+    backups: true, backupDays: 27, // las copias de seguridad de Railway conservan lo borrado hasta 27 días
+    idRecords: true, // plt_events, plt_audit_log y mdl_calls solo llevan ids
+    browserSession: true, // el sessionStorage del navegador del visitante
+  },
+}
+```
+
+Conocimiento y catálogo no son datos de visitantes y no entran.
+
+## PRV-D6. Qué prueba qué
+
+`privacy.int.test.ts` (Postgres): candidatos por email, teléfono e id sin duplicados; la auditoría sin la consulta; forma del JSON y ausencia de salidas; el borrado en cascada con el coste intacto; idempotencia; reintento tras un corte entre pasos (disparadores de prueba que fallan el borrado de conversaciones o de leads) con el informe de entregas completo; ámbito de cliente rechazado en las tres órdenes sin tocar nada; `deleteConversation` para admin y cliente propio, `NotFoundError` sin cambios para una conversación ajena y conversación intacta con `privacy.forget_failed` si soltar el puntero falla; la purga con plazos distintos, con el tiempo agotado y con un paso que falla. `internal/external.test.ts`: la lista de herramientas integradas contra `agent`.
+
+Guardián 5: `privacy` es un dueño `crosscut` y el guardián solo recorre las superficies de los núcleos, así que sus órdenes no se registran en `scoped-reads.ts` (daría `stale-registration`): el rechazo del ámbito de cliente y de una conversación ajena lo prueba `privacy.int.test.ts`. Los canales de los núcleos que `privacy` usa sí están registrados (CNV-D14, LED-D18).
