@@ -13,14 +13,14 @@ El primero que se cumple gana:
 1. La apariencia no existe (id desconocido o mal formado) → `unavailable`, con el texto `statusUnavailable` por defecto del idioma más cercano (`es` o `en`).
 2. El cliente no está activo (archivado, o no existe) → `unavailable` con el texto `statusUnavailable` de la apariencia.
 3. El bot no existe → `unavailable`; el bot está en pausa → `paused` con `statusPaused`.
-4. `models.checkBudget` no permite llamar → `limit_reached` con `statusLimit`.
+4. `models.checkBudget` no permite llamar: con `reason: "cap"` (el bot llegó a su tope de gasto o a su techo por hora) → `limit_reached` con `statusLimit`; con `reason: "account"` (el cliente tiene una cuenta de OpenRouter que aún no está lista, MDL-D12) → `unavailable` con `statusUnavailable`: no es un límite y el bot sencillamente no está. Sin motivo, como `cap`.
 5. Si no, `{ state: "active" }`, sin mensaje.
 
-Un cliente archivado gana a un bot en pausa y este gana al tope, y las consultas posteriores no se hacen cuando una anterior ya decide. En la etapa 1 `checkBudget` siempre permite (los topes llegan en la etapa 3), así que `limit_reached` solo se ve en el test, donde esa única respuesta se simula.
+Un cliente archivado gana a un bot en pausa y este gana al presupuesto, y las consultas posteriores no se hacen cuando una anterior ya decide. `publication.int.test.ts` simula la respuesta de `checkBudget`; `budget.int.test.ts` usa el presupuesto real de punta a punta (gasto sembrado sobre el tope, y una cuenta pendiente).
 
 ## PUB-D3. Nunca el motivo interno
 
-El visitante recibe el estado y un texto en su idioma, nunca la causa. Un cliente archivado, un cliente inexistente y un bot inexistente dan la misma respuesta (`unavailable` con el `statusUnavailable` de la apariencia), y una apariencia desconocida da `unavailable` con el texto por defecto del idioma: nunca una causa. Los dos textos pueden diferir si el cliente personalizó el suyo, así que quien conozca un id podría distinguir "apariencia existente" de "desconocida" por el texto; no abre un camino para enumerar ids, porque `/config` y `/session` autorizan la apariencia por `Origin` antes y responden igual (403) a un id desconocido. Los textos son los de la apariencia (`statusPaused`, `statusUnavailable`, `statusLimit`), con el texto por defecto de ese idioma cuando el guardado queda vacío tras `trim()` (APP-D13): el mensaje nunca está vacío en un estado no activo.
+El visitante recibe el estado y un texto en su idioma, nunca la causa (tampoco el `reason` de `checkBudget`: una cuenta no lista y un cliente archivado dan el mismo `unavailable`). Un cliente archivado, un cliente inexistente y un bot inexistente dan la misma respuesta (`unavailable` con el `statusUnavailable` de la apariencia), y una apariencia desconocida da `unavailable` con el texto por defecto del idioma: nunca una causa. Los dos textos pueden diferir si el cliente personalizó el suyo, así que quien conozca un id podría distinguir "apariencia existente" de "desconocida" por el texto; no abre un camino para enumerar ids, porque `/config` y `/session` autorizan la apariencia por `Origin` antes y responden igual (403) a un id desconocido. Los textos son los de la apariencia (`statusPaused`, `statusUnavailable`, `statusLimit`), con el texto por defecto de ese idioma cuando el guardado queda vacío tras `trim()` (APP-D13): el mensaje nunca está vacío en un estado no activo.
 
 ## PUB-D4. Tipo duplicado con un test que lo ata
 
