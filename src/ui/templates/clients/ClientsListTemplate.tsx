@@ -158,7 +158,8 @@ export function ClientsListTemplate({
   ) : (
     <EmptyState
       action={
-        <Button variant="primary" href={newClientHref} icon="plus">
+        // The finding carries the screen's primary (DESIGN §15): with one, the first action is a secondary.
+        <Button variant={finding === undefined ? "primary" : "secondary"} href={newClientHref} icon="plus">
           {texts.emptyAction}
         </Button>
       }
