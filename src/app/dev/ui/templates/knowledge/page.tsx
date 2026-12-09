@@ -9,21 +9,38 @@ import { ShellB } from "../_shell-b";
 import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
+import { questions } from "../unanswered/_sample";
 import { botOptions, documents, statusOf } from "./_sample";
 
-const STATES = ["ready", "empty", "processing", "stuck", "failed", "replacing", "add", "add-error", "client", "loading"] as const;
+const STATES = [
+  "ready",
+  "empty",
+  "processing",
+  "stuck",
+  "failed",
+  "replacing",
+  "add",
+  "add-error",
+  "add-question",
+  "client",
+  "client-add-question",
+  "loading",
+] as const;
 
 /**
  * KnowledgeDocumentsTemplate: ?state=ready | empty | processing | stuck (retry offered) | failed |
- * replacing | add (dialog open) | add-error | client (no agent switch, bot switcher) | loading.
+ * replacing | add (dialog open) | add-error | add-question (the dialog open on the text form, with an unanswered
+ * question already written) | client (no agent switch, bot switcher) | client-add-question | loading.
  */
 export default async function KnowledgeGallery({ searchParams }: { searchParams: SearchParams }) {
   const path = `${T}/knowledge`;
   const ctx = await galleryContext(searchParams, path);
   const c = copy[ctx.lang];
   const state = pickState(ctx, STATES);
-  const client = state === "client";
+  const client = state.startsWith("client");
+  const fromQuestion = state.endsWith("add-question");
   const role = client ? "client" : "admin";
+  const question = questions[0]!.question;
   const detail = (docState: string) => stateHref(ctx, client ? "client" : docState, `${T}/document`);
 
   const rows: DocumentRow[] =
@@ -80,8 +97,12 @@ export default async function KnowledgeGallery({ searchParams }: { searchParams:
           fileAction: noop,
           textAction: noop,
           // The real page sends a new key with each failed result.
-          openKey: state === "add" || state === "add-error" ? state : undefined,
+          openKey: state === "add" || state === "add-error" || fromQuestion ? state : undefined,
           error: state === "add-error" ? { mode: "file", code: "no_text" } : undefined,
+          // "Añadir al conocimiento" of an unanswered question: the question is the name and the text's first line,
+          // and the answer is left for a person to write.
+          initialMode: fromQuestion ? "text" : undefined,
+          values: fromQuestion ? { name: question, text: `${question}\n\n` } : undefined,
           limits: { text: 200_000 },
         }}
         canEditAgent={!client}

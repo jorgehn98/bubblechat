@@ -1,14 +1,44 @@
+import type { TranscriptAnalysisTexts } from "@/ui/templates/transcript/AnalysisCard";
 import type { TranscriptTexts } from "@/ui/templates/transcript/TranscriptTemplate";
 
 import type { Lang } from "../../_copy";
 
 const es = {
-  states: { label: "Estados de la plantilla", admin: "Admin", client: "Cliente" },
+  states: {
+    label: "Estados de la plantilla",
+    admin: "Admin",
+    client: "Cliente",
+    pending: "Análisis pendiente",
+    failed: "Análisis fallido",
+    "off-admin": "Analítica apagada · admin",
+    "off-client": "Analítica apagada · cliente",
+  },
+  analysis: {
+    title: "Análisis",
+    labels: {
+      intent: "Intención",
+      topics: "Temas",
+      sentiment: "Sentimiento",
+      resolution: "Resolución",
+      flag: "Marca",
+      unanswered: "Preguntas sin respuesta",
+      analyzedAt: "Analizada",
+      model: "Modelo del análisis",
+    },
+    noUnanswered: "Ninguna",
+    pending: "Todavía no está analizada: se analiza cuando lleva {minutes} minutos sin mensajes.",
+    failed: "No se pudo analizar: {reason}.",
+    failedNote: "Se vuelve a intentar sola, hasta tres veces.",
+    off: "El análisis de las conversaciones está apagado.",
+    offSettings: "Activarlo en Ajustes · Analítica",
+  } satisfies TranscriptAnalysisTexts,
+  failedReason: "el modelo no devolvió una respuesta válida",
   language: "Español",
   started: "Empezó hoy a las 09:15",
   counts: { messages: "8", toolCalls: "2" },
   texts: {
     status: { resolved: "Resuelta", unresolved: "Sin resolver" },
+    unclear: "No está claro",
     back: "Conversaciones",
     thread: { title: "Conversación", meta: "8 mensajes · 2 herramientas", visitor: "Visitante" },
     system: { aiNotice: "IA", privacy: "Privacidad:" },
@@ -36,12 +66,41 @@ const es = {
 };
 
 const en: typeof es = {
-  states: { label: "Template states", admin: "Admin", client: "Client" },
+  states: {
+    label: "Template states",
+    admin: "Admin",
+    client: "Client",
+    pending: "Analysis pending",
+    failed: "Analysis failed",
+    "off-admin": "Analytics off · admin",
+    "off-client": "Analytics off · client",
+  },
+  analysis: {
+    title: "Analysis",
+    labels: {
+      intent: "Intent",
+      topics: "Topics",
+      sentiment: "Sentiment",
+      resolution: "Resolution",
+      flag: "Flag",
+      unanswered: "Unanswered questions",
+      analyzedAt: "Analysed",
+      model: "Analysis model",
+    },
+    noUnanswered: "None",
+    pending: "Not analysed yet: it is analysed once it has had no messages for {minutes} minutes.",
+    failed: "It could not be analysed: {reason}.",
+    failedNote: "It retries on its own, up to three times.",
+    off: "Conversation analysis is switched off.",
+    offSettings: "Switch it on in Settings · Analytics",
+  },
+  failedReason: "the model did not return a valid answer",
   language: "Spanish",
   started: "Started today at 09:15",
   counts: { messages: "8", toolCalls: "2" },
   texts: {
     status: { resolved: "Resolved", unresolved: "Unresolved" },
+    unclear: "Unclear",
     back: "Conversations",
     thread: { title: "Conversation", meta: "8 messages · 2 tools", visitor: "Visitor" },
     system: { aiNotice: "AI", privacy: "Privacy:" },
