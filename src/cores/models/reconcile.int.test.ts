@@ -272,10 +272,19 @@ describe("reconciliation of a managed account", () => {
     expect(await eventsOf(clientId)).toEqual([]);
   });
 
+  it("accepts the day written with a time", async () => {
+    const { clientId, hash } = await account();
+    const row = activity(YESTERDAY, "openai/gpt-x", 0.1);
+    fake.setActivity(hash, YESTERDAY, [{ ...row, date: `${YESTERDAY} 00:00:00` }, { ...row, date: `${YESTERDAY}T00:00:00.000Z` }]);
+
+    expect(await reconcileClientDay(clientId, YESTERDAY, { now: NOW })).toEqual({ status: "ok" });
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ actualUsd: "0.200000000000" });
+  });
+
   it("refuses an answer about another day or with an impossible amount, and does not retry a refused key", async () => {
     const { clientId, hash } = await account();
     const good = activity(YESTERDAY, "openai/gpt-x", 1);
-    for (const row of [{ ...good, date: BEFORE_YESTERDAY }, { ...good, usage: -1 }, { ...good, usage: 1_000_000 }, { ...good, usage: undefined }]) {
+    for (const row of [{ ...good, date: BEFORE_YESTERDAY }, { ...good, date: `${BEFORE_YESTERDAY}T00:00:00Z` }, { ...good, date: `${YESTERDAY}junk` }, { ...good, usage: -1 }, { ...good, usage: 1_000_000 }, { ...good, usage: undefined }]) {
       fake.setActivity(hash, YESTERDAY, [good, row]);
       expect(await reconcileClientDay(clientId, YESTERDAY, { now: NOW })).toEqual({ status: "failed", code: "invalid_response" });
     }

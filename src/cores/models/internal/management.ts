@@ -170,7 +170,8 @@ const bounded = <T>(parse: (value: unknown) => T | null) =>
 const activitySchema = z.object({
   data: z.array(
     z.object({
-      date: z.string(),
+      // Documented as `YYYY-MM-DD`; the same day with a time after it is accepted too.
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/),
       model: bounded(boundedName),
       usage: bounded(boundedCost),
       requests: bounded(boundedCount),
@@ -196,7 +197,7 @@ export interface ActivityRow {
 export async function fetchActivity(keyHash: string, day: string): Promise<ActivityRow[]> {
   const query = new URLSearchParams({ date: day, api_key_hash: keyHash });
   const { data } = await call({ method: "GET", path: `/activity?${query}`, bearer: managementKey() }, activitySchema);
-  if (data.some((row) => row.date !== day)) throw new ManagementError("invalid_response");
+  if (data.some((row) => row.date.slice(0, 10) !== day)) throw new ManagementError("invalid_response");
   return data.map((row) => ({ model: row.model, usageUsd: row.usage, requests: row.requests, promptTokens: row.prompt_tokens, completionTokens: row.completion_tokens }));
 }
 
