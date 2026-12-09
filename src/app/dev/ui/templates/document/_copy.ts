@@ -17,6 +17,7 @@ const es = {
     document: documentTextsEs,
     back: "Documentos",
     uploaded: "Subido por {name}, {date}",
+    uploadedOn: "Subido el {date}",
     embedding: "Embedding {model}",
     warnings: {
       tables_lost: "Tenía tablas: su contenido se ha extraído como texto suelto y puede haber perdido el orden de filas y columnas.",
@@ -71,6 +72,7 @@ const en: typeof es = {
     document: documentTextsEn,
     back: "Documents",
     uploaded: "Uploaded by {name}, {date}",
+    uploadedOn: "Uploaded on {date}",
     embedding: "Embedding {model}",
     warnings: {
       tables_lost: "It had tables: their content was extracted as loose text and may have lost the order of rows and columns.",

@@ -193,10 +193,11 @@ describe("detailView", () => {
     expect(view.warnings).toEqual(["tables_lost"]);
   });
 
-  it("has no chunks while processing, and names a deleted author", () => {
+  it("has no chunks while processing, and no uploader when the name is not known", () => {
     const view = detailView("en", detail({ status: "processing", chunks: 0, createdBy: null, bytes: null, pages: null }), false, en);
     expect(view.chunks).toBeUndefined();
-    expect(view.uploadedBy).toBe("a deleted account");
+    expect(view.uploadedBy).toBeUndefined();
+    expect(detailView("en", detail({ createdBy: "Ana" }), false, en).uploadedBy).toBe("Ana");
     expect(view.size).toBe("No data");
   });
 

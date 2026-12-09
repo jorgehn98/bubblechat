@@ -85,7 +85,7 @@ export interface DocumentDetail extends DocumentSummary {
   embeddingDimensions: number | null;
   /**
    * Name of the panel user who added it. Always null for now: the access core has no lookup of a name by
-   * id yet (KNO-D9); the id is stored in `created_by`. The panel shows "a deleted account" for null.
+   * id yet (KNO-D9); the id is stored in `created_by`. The panel then says only when it was added.
    */
   createdBy: string | null;
   /** The first KNOWLEDGE_LIMITS.previewChars characters of the text. */

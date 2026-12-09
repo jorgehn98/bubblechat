@@ -485,10 +485,10 @@ export const en = {
       },
     },
     detail: {
-      uploadedByUnknown: "a deleted account",
       texts: {
         back: "Documents",
         uploaded: "Uploaded by {name}, {date}",
+        uploadedOn: "Uploaded on {date}",
         embedding: "Embedding {model}",
         warnings: {
           tables_lost: "It had tables: their content was extracted as loose text and may have lost the order of rows and columns.",

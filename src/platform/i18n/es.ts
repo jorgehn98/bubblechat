@@ -485,10 +485,10 @@ export const es: Messages = {
       },
     },
     detail: {
-      uploadedByUnknown: "una cuenta eliminada",
       texts: {
         back: "Documentos",
         uploaded: "Subido por {name}, {date}",
+        uploadedOn: "Subido el {date}",
         embedding: "Embedding {model}",
         warnings: {
           tables_lost: "Tenía tablas: su contenido se ha extraído como texto suelto y puede haber perdido el orden de filas y columnas.",

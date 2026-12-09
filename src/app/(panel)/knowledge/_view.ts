@@ -125,7 +125,8 @@ export function detailView(locale: Locale, doc: DocumentDetail, admin: boolean, 
     size: sizes.length === 0 ? k.texts.missing : sizes.join(" · "),
     characters: plural(locale, k.counts.characters, doc.characters),
     chunks: doc.status === "processing" || doc.chunks === 0 ? undefined : plural(locale, k.counts.chunks, doc.chunks),
-    uploadedBy: doc.createdBy ?? k.detail.uploadedByUnknown,
+    // Null while access has no lookup of a name: the page then says only when it was added.
+    uploadedBy: doc.createdBy ?? undefined,
     uploaded: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(doc.createdAt),
     embedding:
       admin && doc.embeddingModel !== null && doc.embeddingDimensions !== null ? `${doc.embeddingModel} · ${doc.embeddingDimensions}` : undefined,

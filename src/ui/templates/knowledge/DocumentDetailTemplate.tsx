@@ -19,6 +19,8 @@ export type DocumentDetailTexts = {
   back: string;
   /** Subtitle pieces; `{name}` and `{date}` are preformatted. */
   uploaded: string;
+  /** The same when the uploader's name is not known; `{date}` is preformatted. */
+  uploadedOn: string;
   /** Admin only, e.g. "Embedding: {model}". */
   embedding: string;
   warnings: Record<DocumentWarning, string>;
@@ -53,7 +55,8 @@ export type DocumentDetail = {
   characters: string;
   /** Preformatted, e.g. "52 trozos"; omitted while processing. */
   chunks?: string;
-  uploadedBy: string;
+  /** Who added it; left out when the name is not known, and the subtitle says only when. */
+  uploadedBy?: string;
   uploaded: string;
   /** Embedding model and dimensions; shown to the admin only. */
   embedding?: string;
@@ -105,7 +108,7 @@ export function DocumentDetailTemplate({
             <span className={styles.figure}>{d.size}</span>
             <span className={styles.figure}>{d.characters}</span>
             {d.chunks !== undefined && <span className={styles.figure}>{d.chunks}</span>}
-            <span>{fill(t.uploaded, { name: d.uploadedBy, date: d.uploaded })}</span>
+            <span>{d.uploadedBy === undefined ? fill(t.uploadedOn, { date: d.uploaded }) : fill(t.uploaded, { name: d.uploadedBy, date: d.uploaded })}</span>
             {scope === "admin" && d.embedding !== undefined && (
               <span className={styles.mono}>{fill(t.embedding, { model: d.embedding })}</span>
             )}

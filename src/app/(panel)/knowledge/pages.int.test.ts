@@ -169,6 +169,9 @@ describe("the document page", () => {
 
     const html = await detail(ready.id);
     expect(html).toContain("Embedding qwen/qwen3-embedding-8b · 1536");
+    // The uploader's name is not known yet: the page says only when, and never claims an account was deleted.
+    expect(html).toMatch(/Uploaded on [A-Z][a-z]+ \d{1,2}, \d{4}/);
+    expect(html).not.toContain("deleted account");
     expect(html).toContain(POLICY);
     const broken = await detail(failed.id);
     expect(broken).toContain("models.call_failed");
