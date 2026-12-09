@@ -74,9 +74,10 @@ export function noticesOf(
 }
 
 
-/** A tool call's time in seconds with one decimal, in the panel's language ("1,2 s", "1.2 s"). */
+/** A tool call's time in seconds with one decimal, in the panel's language ("1,2 s", "1.2 s"); under 100 ms it is "< 0,1 s". */
 export function durationText(locale: Locale, ms: number): string {
-  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(ms / 1000)} s`;
+  const seconds = (value: number) => new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+  return ms < 100 ? `< ${seconds(0.1)} s` : `${seconds(ms / 1000)} s`;
 }
 
 /**

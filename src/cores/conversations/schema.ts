@@ -100,7 +100,7 @@ export const cnvToolCalls = pgTable(
     // An error always says why; a call that worked has no code.
     check("cnv_tool_calls_error_code_check", sql`(${table.status} = 'error') = (${table.code} is not null)`),
     check("cnv_tool_calls_duration_check", sql`${table.durationMs} >= 0`),
-    // The app caps the JSON at 4000 characters; four bytes each is the most UTF-8 can take.
+    // The app caps the JSON at 4000 UTF-16 units; UTF-8 takes at most 3 bytes per unit (a surrogate pair is 4 bytes for 2 units).
     check("cnv_tool_calls_input_check", sql`${table.input} is null or octet_length(${table.input}::text) <= ${sql.raw(String(MAX_TOOL_INPUT_BYTES))}`),
     check("cnv_tool_calls_result_count_check", sql`${table.resultCount} is null or ${table.resultCount} >= 0`),
     index("cnv_tool_calls_conversation_idx").on(table.conversationId, table.at, table.id),

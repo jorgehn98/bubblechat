@@ -92,8 +92,13 @@ describe("durationText", () => {
   it("shows seconds with one decimal in the language's format", () => {
     expect(durationText("es", 1234)).toBe("1,2 s");
     expect(durationText("en", 1234)).toBe("1.2 s");
-    expect(durationText("en", 0)).toBe("0.0 s");
+    expect(durationText("en", 100)).toBe("0.1 s");
     expect(durationText("en", 12_345)).toBe("12.3 s");
+  });
+
+  it("says under a tenth of a second instead of 0.0", () => {
+    expect(durationText("en", 0)).toBe("< 0.1 s");
+    expect(durationText("es", 99)).toBe("< 0,1 s");
   });
 });
 
