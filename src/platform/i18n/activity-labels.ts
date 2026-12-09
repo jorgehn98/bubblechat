@@ -24,12 +24,12 @@ export const eventLabels: Readonly<Record<string, Label>> = {
   "agent.tool_name_conflict": { es: "Herramienta externa descartada por repetir un nombre", en: "External tool dropped for repeating a name" },
   "agent.tool_call_not_recorded": { es: "Llamada a herramienta sin registrar", en: "Tool call not recorded" },
   "agent.tool_status_failed": { es: "Herramienta fuera del turno por un fallo", en: "Tool left out of the turn after a failure" },
-  "billing.fx_failed": { es: "No se pudieron obtener los tipos de cambio del BCE", en: "ECB exchange rates could not be fetched" },
   "analytics.analysis_error": { es: "Error al analizar una conversación", en: "Error while analysing a conversation" },
   "analytics.analysis_failed": { es: "Análisis de una conversación fallido", en: "Conversation analysis failed" },
   "analytics.hints_truncated": { es: "Demasiadas conversaciones analizadas para recordarlas todas", en: "Too many analysed conversations to remember them all" },
   "analytics.orphans_purged": { es: "Análisis de conversaciones borradas eliminados", en: "Analyses of deleted conversations removed" },
   "analytics.purge_failed": { es: "Fallo al limpiar análisis de conversaciones borradas", en: "Cleaning analyses of deleted conversations failed" },
+  "billing.fx_failed": { es: "No se pudieron obtener los tipos de cambio del BCE", en: "ECB exchange rates could not be fetched" },
   "catalogue.import_applied": { es: "Importación de catálogo aplicada", en: "Catalogue import applied" },
   "conversations.rate_limited": { es: "Límite de uso alcanzado", en: "Usage limit reached" },
   "conversations.tool_rate_limited": { es: "Límite de llamadas a herramientas alcanzado", en: "Tool call limit reached" },
@@ -171,8 +171,8 @@ export const subjectTypeLabels: Readonly<Record<string, Label>> = {
  */
 export const coreLabels: Readonly<Record<string, Label>> = {
   agent: { es: "Agente", en: "Agent" },
-  billing: { es: "Facturación", en: "Billing" },
   analytics: { es: "Analítica", en: "Analytics" },
+  billing: { es: "Facturación", en: "Billing" },
   catalogue: { es: "Catálogo", en: "Catalogue" },
   conversations: { es: "Conversaciones", en: "Conversations" },
   infra: { es: "Infraestructura", en: "Infrastructure" },
