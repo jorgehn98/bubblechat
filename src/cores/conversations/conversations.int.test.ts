@@ -34,9 +34,17 @@ afterAll(async () => {
 });
 
 let seq = 0;
-async function open(overrides: { appearanceId?: string; botId?: string } = {}) {
+
+/** Inserts a client row: conversations reference cli_clients. */
+async function newClient(): Promise<string> {
+  const id = randomUUID();
+  await db.execute(sql`insert into cli_clients (id, name) values (${id}, ${`conversations-${id}`})`);
+  return id;
+}
+
+async function open(overrides: { appearanceId?: string; botId?: string; clientId?: string } = {}) {
   seq += 1;
-  const ids = { clientId: `cli_${seq}`, botId: overrides.botId ?? `bot_${seq}`, appearanceId: overrides.appearanceId ?? `app_${seq}` };
+  const ids = { clientId: overrides.clientId ?? (await newClient()), botId: overrides.botId ?? `bot_${seq}`, appearanceId: overrides.appearanceId ?? `app_${seq}` };
   const session = await openSession({ ...ids, language: "es" }, db);
   return { ...ids, ...session };
 }
@@ -89,8 +97,9 @@ describe("openSession", () => {
   it.each([
     ["a language that is not a tag", { language: "Español" }],
     ["a free-text client id", { clientId: "Ana García" }],
+    ["an identifier that is not a client id", { clientId: "cli_x" }],
   ])("rejects %s", async (_, change) => {
-    await expect(openSession({ clientId: "cli_x", botId: "bot_x", appearanceId: "app_x", language: "es", ...change }, db)).rejects.toThrow(
+    await expect(openSession({ clientId: randomUUID(), botId: "bot_x", appearanceId: "app_x", language: "es", ...change }, db)).rejects.toThrow(
       InvalidRecordError,
     );
   });
@@ -314,10 +323,20 @@ describe("tables", () => {
     ).toBe("23514");
   });
 
+  it("refuses a conversation or bot settings of a client that does not exist, and deleting a client that has conversations", async () => {
+    // 23503: foreign_key_violation.
+    expect(await sqlState(openSession({ clientId: randomUUID(), botId: "bot_x", appearanceId: "app_x", language: "es" }, db))).toBe("23503");
+    expect(await sqlState(db.insert(cnvBotSettings).values({ botId: "bot_orphan", clientId: randomUUID() }))).toBe("23503");
+    const { clientId } = await open();
+    // 23001: restrict_violation, the key is ON DELETE RESTRICT.
+    expect(await sqlState(db.execute(sql`delete from cli_clients where id = ${clientId}`))).toBe("23001");
+  });
+
   it("defaults a bot's retention to 12 months and bounds it to 1 to 120", async () => {
-    const [row] = await db.insert(cnvBotSettings).values({ botId: `bot_r${seq}`, clientId: "cli_r" }).returning();
+    const clientId = await newClient();
+    const [row] = await db.insert(cnvBotSettings).values({ botId: `bot_r${seq}`, clientId }).returning();
     expect(row?.retentionMonths).toBe(12);
-    expect(await sqlState(db.insert(cnvBotSettings).values({ botId: `bot_r${seq}_0`, clientId: "cli_r", retentionMonths: 0 }))).toBe("23514");
-    expect(await sqlState(db.insert(cnvBotSettings).values({ botId: `bot_r${seq}_121`, clientId: "cli_r", retentionMonths: 121 }))).toBe("23514");
+    expect(await sqlState(db.insert(cnvBotSettings).values({ botId: `bot_r${seq}_0`, clientId, retentionMonths: 0 }))).toBe("23514");
+    expect(await sqlState(db.insert(cnvBotSettings).values({ botId: `bot_r${seq}_121`, clientId, retentionMonths: 121 }))).toBe("23514");
   });
 });

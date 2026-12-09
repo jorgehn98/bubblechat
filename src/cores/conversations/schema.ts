@@ -9,15 +9,17 @@ export const ROLES = ["user", "assistant"] as const;
 export const DEFAULT_RETENTION_MONTHS = 12;
 
 /**
- * One widget session and its conversation. Client, bot and appearance ids are
- * plain text without foreign keys (CNV-D1). Only the sha256 of the session
- * token is stored (CNV-D2).
+ * One widget session and its conversation. Only the sha256 of the session
+ * token is stored (CNV-D2). The client id references cli_clients(id) with a key
+ * declared in the migration (CNV-D1); bot and appearance ids are plain text.
  */
 export const cnvConversations = pgTable(
   "cnv_conversations",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    clientId: text("client_id").notNull(),
+    // References cli_clients(id) ON DELETE RESTRICT: the foreign key is declared in
+    // the migration, because this core may not import the clients schema.
+    clientId: uuid("client_id").notNull(),
     botId: text("bot_id").notNull(),
     appearanceId: text("appearance_id").notNull(),
     tokenHash: text("token_hash").notNull(),
@@ -36,6 +38,8 @@ export const cnvConversations = pgTable(
     ),
     index("cnv_conversations_client_last_message_idx").on(table.clientId, table.lastMessageAt, table.id),
     index("cnv_conversations_bot_created_idx").on(table.botId, table.createdAt),
+    // The admin lists every client's conversations by last message.
+    index("cnv_conversations_last_message_idx").on(table.lastMessageAt, table.id),
   ],
 );
 
@@ -71,7 +75,8 @@ export const cnvBotSettings = pgTable(
   "cnv_bot_settings",
   {
     botId: text("bot_id").primaryKey(),
-    clientId: text("client_id").notNull(),
+    // References cli_clients(id) ON DELETE RESTRICT, declared in the migration like the one above.
+    clientId: uuid("client_id").notNull(),
     retentionMonths: smallint("retention_months").notNull().default(DEFAULT_RETENTION_MONTHS),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

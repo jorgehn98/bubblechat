@@ -6,6 +6,8 @@ import { safeErrorCode } from "@/platform/db";
 import { record as recordEvent, type EventInput } from "@/platform/events";
 import { idSchema, parseRecord } from "@/platform/events/codes";
 
+import { clientIdSchema } from "./rules";
+
 // In-memory limits: BubbleChat runs a single replica (CNV-D5). Counters reset
 // when the process restarts; moving them to Postgres is the path if it scales.
 
@@ -144,7 +146,7 @@ function ipv6Groups(ip: string): number[] {
   return groups.map((group) => Number.parseInt(group, 16));
 }
 
-const sessionInputSchema = z.strictObject({ ip: z.string(), clientId: idSchema, botId: idSchema });
+const sessionInputSchema = z.strictObject({ ip: z.string(), clientId: clientIdSchema, botId: idSchema });
 const turnInputSchema = sessionInputSchema.extend({ conversationId: z.uuid() });
 
 export interface Limiter {

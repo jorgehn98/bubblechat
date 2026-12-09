@@ -1,6 +1,6 @@
 CREATE TABLE "cnv_bot_settings" (
 	"bot_id" text PRIMARY KEY NOT NULL,
-	"client_id" text NOT NULL,
+	"client_id" uuid NOT NULL,
 	"retention_months" smallint DEFAULT 12 NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "cnv_bot_settings_retention_check" CHECK ("cnv_bot_settings"."retention_months" between 1 and 120)
@@ -8,7 +8,7 @@ CREATE TABLE "cnv_bot_settings" (
 --> statement-breakpoint
 CREATE TABLE "cnv_conversations" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"client_id" text NOT NULL,
+	"client_id" uuid NOT NULL,
 	"bot_id" text NOT NULL,
 	"appearance_id" text NOT NULL,
 	"token_hash" text NOT NULL,
@@ -36,6 +36,10 @@ CREATE TABLE "cnv_messages" (
 );
 --> statement-breakpoint
 ALTER TABLE "cnv_messages" ADD CONSTRAINT "cnv_messages_conversation_id_cnv_conversations_id_fk" FOREIGN KEY ("conversation_id") REFERENCES "public"."cnv_conversations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+-- Written by hand: conversations may not import the clients schema, so Drizzle does not know these keys.
+ALTER TABLE "cnv_conversations" ADD CONSTRAINT "cnv_conversations_client_id_cli_clients_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."cli_clients"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "cnv_bot_settings" ADD CONSTRAINT "cnv_bot_settings_client_id_cli_clients_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."cli_clients"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "cnv_conversations_client_last_message_idx" ON "cnv_conversations" USING btree ("client_id","last_message_at","id");--> statement-breakpoint
 CREATE INDEX "cnv_conversations_bot_created_idx" ON "cnv_conversations" USING btree ("bot_id","created_at");--> statement-breakpoint
+CREATE INDEX "cnv_conversations_last_message_idx" ON "cnv_conversations" USING btree ("last_message_at","id");--> statement-breakpoint
 CREATE INDEX "cnv_messages_conversation_idx" ON "cnv_messages" USING btree ("conversation_id","id");

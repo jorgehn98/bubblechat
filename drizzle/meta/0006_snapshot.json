@@ -1,5 +1,5 @@
 {
-  "id": "f9742d88-55be-4608-bb76-fc841d330a8e",
+  "id": "fe848e13-81a3-4c1c-8ce4-f10cb9cd8bda",
   "prevId": "d7d677b8-1b2b-49fd-a27c-c97e0c303b09",
   "version": "7",
   "dialect": "postgresql",
@@ -633,7 +633,7 @@
         },
         "client_id": {
           "name": "client_id",
-          "type": "text",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
@@ -678,7 +678,7 @@
         },
         "client_id": {
           "name": "client_id",
-          "type": "text",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
@@ -765,6 +765,27 @@
             },
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cnv_conversations_last_message_idx": {
+          "name": "cnv_conversations_last_message_idx",
+          "columns": [
+            {
+              "expression": "last_message_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

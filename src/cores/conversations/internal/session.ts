@@ -7,6 +7,7 @@ import { getDb, type Db } from "@/platform/db";
 import { idSchema, parseRecord } from "@/platform/events/codes";
 
 import { cnvConversations } from "../schema";
+import { clientIdSchema } from "./rules";
 import { guarded } from "./errors";
 
 // 32 random bytes in base64url, unpadded.
@@ -18,7 +19,7 @@ export const languageSchema = z
   .max(35)
   .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/, "must be a language tag");
 
-const openSchema = z.strictObject({ clientId: idSchema, botId: idSchema, appearanceId: idSchema, language: languageSchema });
+const openSchema = z.strictObject({ clientId: clientIdSchema, botId: idSchema, appearanceId: idSchema, language: languageSchema });
 
 const authenticateSchema = z.strictObject({
   token: z.string().regex(TOKEN),

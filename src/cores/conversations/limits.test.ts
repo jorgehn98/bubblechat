@@ -24,7 +24,8 @@ beforeEach(() => {
   limiter = createLimiter({ now, record });
 });
 
-const bot = { clientId: "cli_1", botId: "bot_1" };
+const client = "6f1c2b1e-0d3a-4c58-9b7e-3a1f5d2c8e90";
+const bot = { clientId: client, botId: "bot_1" };
 const session = (ip: string, ids = bot) => limiter.admitSession({ ip, ...ids });
 const turn = (ip: string, conversationId: string, ids = bot) => limiter.admitTurn({ ip, conversationId, ...ids });
 
@@ -62,7 +63,7 @@ describe("sessions per IP", () => {
   it("admits 300 sessions per hour and bot", async () => {
     expect(allOk(await repeat(300, (i) => session(v4(i))))).toBe(true);
     expect(await session("192.0.2.1")).toEqual({ ok: false, limit: "bot", retryAfterSeconds: 3600 });
-    expect((await session("192.0.2.1", { clientId: "cli_1", botId: "bot_2" })).ok).toBe(true);
+    expect((await session("192.0.2.1", { clientId: client, botId: "bot_2" })).ok).toBe(true);
   });
 
   it("admits 50 sessions per hour and IPv6 /48, however its /64s rotate", async () => {
@@ -100,7 +101,7 @@ describe("turns", () => {
   it("admits 1000 turns per hour and bot", async () => {
     expect(allOk(await repeat(1000, (i) => finishedTurn(v4(i), randomUUID())))).toBe(true);
     expect(await turn("192.0.2.1", randomUUID())).toEqual({ ok: false, limit: "bot", retryAfterSeconds: 3600 });
-    expect((await finishedTurn("192.0.2.1", randomUUID(), { clientId: "cli_1", botId: "bot_2" })).ok).toBe(true);
+    expect((await finishedTurn("192.0.2.1", randomUUID(), { clientId: client, botId: "bot_2" })).ok).toBe(true);
   });
 
   it("reports the blocking window that ends last", async () => {
@@ -254,7 +255,7 @@ describe("events", () => {
     await repeat(10, () => session("192.0.2.1"));
     await repeat(3, () => session("192.0.2.1"));
     expect(events).toEqual([
-      { level: "warn", code: "conversations.rate_limited", clientId: "cli_1", subjectType: "bot", subjectId: "bot_1", data: { limit: "ip" } },
+      { level: "warn", code: "conversations.rate_limited", clientId: client, subjectType: "bot", subjectId: "bot_1", data: { limit: "ip" } },
     ]);
     expect(JSON.stringify(events)).not.toContain("192.0.2");
 
@@ -281,7 +282,9 @@ describe("events", () => {
 describe("input", () => {
   it("rejects ids that are not identifiers", async () => {
     await expect(limiter.admitSession({ ip: "192.0.2.1", clientId: "Ana García", botId: "bot_1" })).rejects.toThrow(InvalidRecordError);
-    await expect(limiter.admitTurn({ ip: "192.0.2.1", clientId: "cli_1", botId: "bot_1", conversationId: "nope" })).rejects.toThrow(InvalidRecordError);
+    // A well-formed identifier is still not a client id.
+    await expect(limiter.admitSession({ ip: "192.0.2.1", clientId: "cli_1", botId: "bot_1" })).rejects.toThrow(InvalidRecordError);
+    await expect(limiter.admitTurn({ ip: "192.0.2.1", clientId: client, botId: "bot_1", conversationId: "nope" })).rejects.toThrow(InvalidRecordError);
   });
 });
 
