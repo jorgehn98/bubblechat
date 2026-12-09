@@ -170,6 +170,28 @@
         "ownerOf",
         "renderSystemPrompt"
       ]
+    },
+    "appearances": {
+      "kind": "core",
+      "level": 3,
+      "paths": [
+        "src/cores/appearances/**"
+      ],
+      "tablePrefix": "app_",
+      "publicSurface": "src/cores/appearances/index.ts",
+      "channels": [
+        "createAppearance",
+        "updateAppearance",
+        "setAppearanceImage",
+        "listAppearances",
+        "getAppearance",
+        "getDefaultBranding",
+        "setDefaultBranding",
+        "appearanceImage",
+        "authorizeOrigin",
+        "publicConfig",
+        "embedSnippet"
+      ]
     }
   }
 }

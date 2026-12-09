@@ -1,0 +1,77 @@
+import { z } from "zod";
+
+import { isPublicHttpsUrl, parseHexColor } from "@/platform/validation";
+
+import { domainsSchema } from "./domains";
+import { textsPatchSchema } from "./texts";
+
+export const DEFAULT_POWERED_BY_NAME = "BubbleChat";
+export const DEFAULT_POWERED_BY_URL = "https://github.com/jorgehn98/bubblechat";
+
+const nameSchema = z.string().trim().min(1, "required").max(80, "too_long");
+const accentSchema = z
+  .string()
+  .refine((value) => parseHexColor(value) !== null, "invalid")
+  .transform((value) => parseHexColor(value) ?? value);
+const urlSchema = z
+  .string()
+  .trim()
+  .max(2048, "too_long")
+  .refine(isPublicHttpsUrl, "invalid")
+  .transform((value) => new URL(value).href);
+const brandNameSchema = z.string().trim().min(1, "required").max(60, "too_long");
+
+/** `override` needs a name and a link; the other modes keep neither. */
+const poweredBySchema = z
+  .strictObject({
+    mode: z.enum(["inherit", "override", "hide"]),
+    name: brandNameSchema.nullish(),
+    url: urlSchema.nullish(),
+  })
+  .transform((value, context) => {
+    if (value.mode !== "override") return { mode: value.mode, name: null, url: null };
+    if (!value.name) context.addIssue({ code: "custom", message: "required", path: ["name"] });
+    if (!value.url) context.addIssue({ code: "custom", message: "required", path: ["url"] });
+    return { mode: value.mode, name: value.name ?? null, url: value.url ?? null };
+  });
+
+const theme = z.enum(["light", "dark", "auto"]);
+const position = z.enum(["left", "right"]);
+const radius = z.enum(["sm", "md", "lg"]);
+
+export const createAppearanceSchema = z.strictObject({
+  name: nameSchema,
+  domains: domainsSchema,
+  accent: accentSchema,
+  theme,
+  position,
+  // lg is the widget's own default radius (--w-radius).
+  radius: radius.default("lg"),
+  poweredBy: poweredBySchema.default({ mode: "inherit", name: null, url: null }),
+});
+
+/** The fields only the admin may change. */
+export const styleKeys = ["name", "domains", "accent", "theme", "position", "radius", "poweredBy"] as const;
+
+/** Absent keys keep the stored value; a client user may send `texts` and nothing else. */
+export const appearancePatchSchema = z.strictObject({
+  name: nameSchema.optional(),
+  domains: domainsSchema.optional(),
+  accent: accentSchema.optional(),
+  theme: theme.optional(),
+  position: position.optional(),
+  radius: radius.optional(),
+  poweredBy: poweredBySchema.optional(),
+  texts: textsPatchSchema.optional(),
+});
+
+export type CreateAppearanceInput = z.input<typeof createAppearanceSchema>;
+export type AppearancePatch = z.input<typeof appearancePatchSchema>;
+
+/** Absent keys keep the stored value; null restores the default. */
+export const defaultBrandingSchema = z.strictObject({
+  name: brandNameSchema.nullable().optional(),
+  url: urlSchema.nullable().optional(),
+});
+
+export type DefaultBrandingPatch = z.input<typeof defaultBrandingSchema>;
