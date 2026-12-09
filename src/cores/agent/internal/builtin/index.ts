@@ -1,5 +1,6 @@
 import { agentStatus } from "@/cores/catalogue";
 import { agentStatus as knowledgeStatus } from "@/cores/knowledge";
+import { contactNoticeShown } from "@/cores/conversations";
 import { formFields } from "@/cores/leads";
 import { safeErrorCode } from "@/platform/db";
 import { record } from "@/platform/events";
@@ -16,7 +17,8 @@ export type { BuiltinTurn, TurnTools } from "./types";
 /**
  * The built-in tools this turn offers, each only if the core that owns it says the bot uses it: the
  * knowledge when it is on for the agent and has a ready document, the catalogue when it is on for the agent and
- * has rows, the contact tools when the form is on. The reads run
+ * has rows, the contact tools when the form is on (without `begin_contact` once its notice was shown in an earlier
+ * turn). The reads run
  * together; a tool that is not active never reaches the model, and with none the turn is a plain one. A read
  * (or a stored form or catalogue that cannot be turned into a tool) that fails leaves that tool out of the turn
  * with an event, so a plain chat still answers.
@@ -30,13 +32,16 @@ export async function activeTools(turn: BuiltinTurn): Promise<TurnTools> {
     }),
     inactiveOnFailure(turn, "contact", async () => {
       const form = await formFields(turn.botId);
-      return form === null ? null : contactTools(turn, form);
+      if (form === null) return null;
+      // Read once per turn: it decides which contact tools are offered and which rule the prompt gets.
+      const shownBefore = (await contactNoticeShown(turn.conversationId)) !== null;
+      return { ...contactTools(turn, form, shownBefore), shownBefore };
     }),
   ]);
   const tools: AgentTool[] = [...(knowledge ?? []), ...(catalogue ?? []), ...(contact?.tools ?? [])];
   return {
     tools,
-    rules: toolRules({ knowledge: knowledge !== null, catalogue: catalogue !== null, contact: contact !== null }),
+    rules: toolRules({ knowledge: knowledge !== null, catalogue: catalogue !== null, contact: contact !== null, contactNoticeShown: contact?.shownBefore === true }),
     ...(contact === null ? {} : { appendedNotice: contact.appendedNotice }),
   };
 }

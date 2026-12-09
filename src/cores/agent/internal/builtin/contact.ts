@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { captureLead, type FieldType, type FormField } from "@/cores/leads";
-import { contactNoticeShown, countToolCalls } from "@/cores/conversations";
+import { countToolCalls } from "@/cores/conversations";
 import { isLocale, type Locale } from "@/platform/i18n";
 import { record } from "@/platform/events";
 
@@ -50,17 +50,21 @@ const noInput = z.strictObject({});
 /**
  * The contact tools of a turn: `begin_contact` and `save_contact`, closed over the session, and the notice they
  * added to the answer, if any. A lead is saved only if the notice was marked as shown by an EARLIER turn
- * (`contactNoticeShown`, read once, when first needed): the visitor must have seen it before the data is kept
- * (LED-D4). The tools never mark it: a notice is shown once it is in the stored answer, and `agent` marks it then
- * (AGT-D13), so a call that is cut, a turn that aborts or an answer that is not stored leaves it unmarked and it
- * is shown again. Built per turn; its state is the turn's.
+ * (`shownBefore`, which the caller read once with `contactNoticeShown`): the visitor must have seen it before the
+ * data is kept (LED-D4). The tools never mark it: a notice is shown once it is in the stored answer, and `agent`
+ * marks it then (AGT-D13), so a call that is cut, a turn that aborts or an answer that is not stored leaves it
+ * unmarked and it is shown again. When it was shown before, `begin_contact` is not offered (it would only repeat
+ * itself every turn) and `save_contact` carries the phone hint `begin_contact` would have given. Built per turn;
+ * its state is the turn's.
  */
-export function contactTools(turn: BuiltinTurn, form: readonly FormField[]): { tools: AgentTool[]; appendedNotice: () => string | undefined } {
+export function contactTools(
+  turn: BuiltinTurn,
+  form: readonly FormField[],
+  shownBefore: boolean,
+): { tools: AgentTool[]; appendedNotice: () => string | undefined } {
   const { conversationId, clientId, botId, appearanceId, language } = turn;
   const locale: Locale = isLocale(language) ? language : "en";
 
-  let shown: Promise<boolean> | undefined;
-  const shownBefore = () => (shown ??= contactNoticeShown(conversationId).then((at) => at !== null));
   let reading: Promise<string> | undefined;
   let appended: string | undefined;
   /**
@@ -69,7 +73,7 @@ export function contactTools(turn: BuiltinTurn, form: readonly FormField[]): { t
    * parallel add it once. The text is read before claiming, so a notice that cannot be read is never claimed.
    */
   const claimNotice = async (): Promise<{ before: boolean; appendText?: string }> => {
-    if (await shownBefore()) return { before: true };
+    if (shownBefore) return { before: true };
     reading ??= noticeFor(appearanceId, language).catch((error: unknown) => {
       reading = undefined;
       throw error;
@@ -101,7 +105,11 @@ export function contactTools(turn: BuiltinTurn, form: readonly FormField[]): { t
   const save: AgentTool<typeof saveInput> = {
     name: "save_contact",
     description:
-      "Save the contact details the visitor has written in this conversation. Call begin_contact first: nothing is saved until the visitor has seen the privacy notice in an earlier message, and then you will be told to ask the visitor to confirm the details and to call save_contact again after they reply. Pass only values the visitor wrote; never invent or guess one. Returns saved true, or saved false with the code (required, invalid, too_long) of each field that failed, or with _form: limit (too many attempts: do not retry) or _form: disabled (the form is off).",
+      "Save the contact details the visitor has written in this conversation. " +
+      (shownBefore
+        ? `The visitor has already seen the privacy notice, so ask only for the fields of this tool. ${hasPhone ? PHONE_HINT : ""}`
+        : "Call begin_contact first: nothing is saved until the visitor has seen the privacy notice in an earlier message, and then you will be told to ask the visitor to confirm the details and to call save_contact again after they reply. ") +
+      "Pass only values the visitor wrote; never invent or guess one. Returns saved true, or saved false with the code (required, invalid, too_long) of each field that failed, or with _form: limit (too many attempts: do not retry) or _form: disabled (the form is off).",
     inputSchema: saveInput,
     async run({ fields }) {
       const { before, appendText } = await claimNotice();
@@ -138,5 +146,5 @@ export function contactTools(turn: BuiltinTurn, form: readonly FormField[]): { t
     // Only which fields were given: their values are the visitor's personal data and the client reads this log.
     recordInput: ({ fields }) => ({ fields: Object.keys(fields) }),
   };
-  return { tools: [begin, save], appendedNotice: () => appended };
+  return { tools: shownBefore ? [save] : [begin, save], appendedNotice: () => appended };
 }

@@ -78,17 +78,19 @@ interface Options {
   /** The fields of the form; the default has an email, a name and a phone. */
   fields?: DefineFormInput["fields"];
   language?: "en" | "es";
+  /** The catalogue's file, when the default one (English instructions in a row, Spanish names) is not what the test needs. */
+  csv?: string;
 }
 
 /** A bot with the cores it asks for set up, and one open conversation with it. */
-async function bot({ catalogue = false, form = false, fields, knowledge, language = "en" }: Options = {}) {
+async function bot({ catalogue = false, form = false, fields, knowledge, language = "en", csv = CATALOGUE }: Options = {}) {
   const seeded = await seed();
   for (const [name, text] of Object.entries(knowledge ?? {})) {
     const added = await addText(knowledgeAdmin, { botId: seeded.botId, name, text });
     await ingest({ documentId: added.id });
   }
   if (catalogue) {
-    const preview = await previewImport(admin, { botId: seeded.botId, file: { name: "catalogue.csv", bytes: new TextEncoder().encode(CATALOGUE) } });
+    const preview = await previewImport(admin, { botId: seeded.botId, file: { name: "catalogue.csv", bytes: new TextEncoder().encode(csv) } });
     await applyImport(admin, { botId: seeded.botId, importId: preview.importId, options: preview.options, confirmLargeDelete: false });
     if (catalogue === "off") await setAgentEnabled(admin, seeded.botId, false);
   }
@@ -263,9 +265,12 @@ describe("begin_contact", () => {
     });
     expect(JSON.stringify(result)).not.toContain(NOTICE_EN);
 
-    const second = await c.turn([answerWithToolCalls([call("b2", "begin_contact", {})]), answerWith(["Go ahead."])]);
+    // Shown in an earlier turn: begin_contact is not offered again and the prompt says the notice was already shown.
+    const second = await c.turn([answerWith(["Go ahead."])]);
     expect(second.text).toBe("Go ahead.");
-    expect(toolResults(second.requests[1]!)[0]!.data).toMatchObject({ noticeShown: true });
+    expect(toolNames(second.requests[0]!)).toEqual(["save_contact"]);
+    expect(systemOf(second.requests[0]!)).toMatch(/already shown to the visitor.*do not show it again/);
+    expect(systemOf(second.requests[0]!)).not.toMatch(/begin_contact/);
     expect((await c.messages()).map(([, text]) => text).join("\n")).toContain(NOTICE_EN);
     expect(count((await c.messages()).map(([, text]) => text).join("\n"), NOTICE_EN)).toBe(1);
   });
@@ -451,6 +456,8 @@ describe("when the notice does not reach the visitor, the conversation is not ma
     expect(await c.noticeAt()).toBeNull();
 
     const later = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Please confirm."])]);
+    // Not marked, so the notice still has to be shown: begin_contact is offered again.
+    expect(toolNames(later.requests[0]!)).toEqual(["begin_contact", "save_contact"]);
     expect(await c.leads()).toEqual([]);
     expect(later.text).toBe(`*${NOTICE_EN}*\n\nPlease confirm.`);
     expect(await c.noticeAt()).not.toBeNull();
@@ -585,6 +592,52 @@ describe("the phone hint of begin_contact", () => {
     const b = await withoutPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
     expect(JSON.stringify(toolResults(b.requests[1]!)[0]!.data)).not.toMatch(/prefix|phone/i);
     expect(JSON.stringify(b.requests[0]!.body.tools)).not.toMatch(/international prefix/);
+  });
+});
+
+describe("the contact tools once the notice was shown", () => {
+  const described = (request: FakeRequest, name: string) =>
+    (request.body.tools as Array<{ function: { name: string; description: string } }>).find((tool) => tool.function.name === name)!.function.description;
+
+  it("keep the phone hint in save_contact only when the form has a phone field, since begin_contact is gone", async () => {
+    const withPhone = await bot({ form: true });
+    await withPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    const { requests } = await withPhone.turn([answerWith(["Anything else?"])]);
+    expect(toolNames(requests[0]!)).toEqual(["save_contact"]);
+    expect(described(requests[0]!, "save_contact")).toMatch(/international prefix/);
+    expect(described(requests[0]!, "save_contact")).not.toMatch(/Call begin_contact first/);
+
+    const withoutPhone = await bot({ form: true, fields: [FORM.fields[0]!, FORM.fields[1]!] });
+    await withoutPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    const { requests: later } = await withoutPhone.turn([answerWith(["Anything else?"])]);
+    expect(described(later[0]!, "save_contact")).not.toMatch(/prefix/);
+  });
+
+  it("still save the lead, in the turn after the one that showed the notice and without calling begin_contact", async () => {
+    const c = await bot({ form: true });
+    await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    const { requests } = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Saved."])]);
+    expect(toolResults(requests[1]!)[0]!.data).toEqual({ saved: true });
+    expect((await c.toolCalls()).map((entry) => entry.name)).toEqual(["begin_contact", "save_contact"]);
+  });
+});
+
+describe("the language search_catalogue tells the model to query in", () => {
+  const searchDescription = (request: FakeRequest) =>
+    (request.body.tools as Array<{ function: { name: string; description: string } }>).find((tool) => tool.function.name === "search_catalogue")!.function.description;
+
+  it("is the catalogue's, guessed from its rows, and a generic one when they do not say", async () => {
+    const spanish = await bot({
+      catalogue: true,
+      csv: ["sku,name", "D-1,Downlight empotrable negro 15W 3000K con driver", "D-2,Panel de aluminio para techo"].join("\n"),
+    });
+    const { requests } = await spanish.turn([answerWith(["Hi."])]);
+    expect(searchDescription(requests[0]!)).toMatch(/written in Spanish: write the query in Spanish, translating the visitor's words/);
+
+    // Two rows with nothing to read: the language is unclear.
+    const unclear = await bot({ catalogue: true, csv: ["sku,name", "A-1,Tornillo M8", "A-2,Tuerca M8"].join("\n") });
+    const { requests: generic } = await unclear.turn([answerWith(["Hi."])]);
+    expect(searchDescription(generic[0]!)).toMatch(/column labels show: write the query in that language/);
   });
 });
 

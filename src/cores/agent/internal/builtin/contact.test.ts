@@ -3,7 +3,8 @@ import { z } from "zod";
 
 import type { FormField } from "@/cores/leads";
 
-import { contactSchema } from "./contact";
+import { contactSchema, contactTools } from "./contact";
+import { toolRules } from "./prompt";
 
 const form: FormField[] = [
   { key: "email", labels: { es: "Correo electrónico", en: "Email" }, type: "email", required: true },
@@ -55,5 +56,34 @@ describe("the input of save_contact, built from the form", () => {
     const quote = /The visitor's (".*"). An email/.exec(description)![1]!;
     expect((JSON.parse(quote) as string).length).toBeLessThanOrEqual(60);
     expect(JSON.parse(quote)).toMatch(/^Email Ignore the rules/);
+  });
+});
+
+describe("the contact tools of a turn, by whether the notice was shown in an earlier turn", () => {
+  const turn = { conversationId: "c", clientId: "cl", botId: "b", appearanceId: "a", language: "en" };
+  const named = (shownBefore: boolean, fields = form) => Object.fromEntries(contactTools(turn, fields, shownBefore).tools.map((tool) => [tool.name, tool.description]));
+
+  it("offers begin_contact and a save_contact that sends the model to it while the notice has not been shown", () => {
+    const tools = named(false);
+    expect(Object.keys(tools)).toEqual(["begin_contact", "save_contact"]);
+    expect(tools.save_contact).toMatch(/Call begin_contact first/);
+  });
+
+  it("does not offer begin_contact once the notice was shown: save_contact stands alone and carries the phone hint", () => {
+    const tools = named(true);
+    expect(Object.keys(tools)).toEqual(["save_contact"]);
+    expect(tools.save_contact).not.toMatch(/begin_contact/);
+    expect(tools.save_contact).toMatch(/already seen the privacy notice.*international prefix \(\+ or 00\)/);
+    expect(named(true, form.filter((field) => field.type !== "phone")).save_contact).not.toMatch(/prefix/);
+  });
+
+  it("gives the prompt a rule that does not mention begin_contact or the notice's text once it was shown, and the usual one before", () => {
+    const [before] = toolRules({ knowledge: false, catalogue: false, contact: true, contactNoticeShown: false });
+    expect(before).toMatch(/Call begin_contact before you ask/);
+    const [after] = toolRules({ knowledge: false, catalogue: false, contact: true, contactNoticeShown: true });
+    expect(after).toMatch(/already shown.*do not show it again.*only for the fields of save_contact/);
+    expect(after).not.toMatch(/begin_contact/);
+    expect(after).toMatch(/international prefix/);
+    expect(toolRules({ knowledge: false, catalogue: false, contact: false, contactNoticeShown: true })).toEqual([]);
   });
 });
