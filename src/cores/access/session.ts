@@ -27,11 +27,8 @@ export type ScopeResult =
  */
 export async function handleAuthRequest(request: Request): Promise<Response> {
   if (!isRoutedToBetterAuth(request.method, request.url)) return new Response(null, { status: 404 });
-  const auth = getAuth();
-  const response = await auth.handler(request);
-  if (response.status === 429 && new URL(request.url).pathname === "/api/auth/sign-in/email") {
-    noteSignInBlocked(request, auth.options, Number(response.headers.get("x-retry-after")));
-  }
+  const response = await getAuth().handler(request);
+  if (response.status === 429 && new URL(request.url).pathname === "/api/auth/sign-in/email") noteSignInBlocked();
   return response;
 }
 

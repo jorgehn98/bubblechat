@@ -91,26 +91,29 @@ const recorded = (count: number) => vi.waitFor(async () => expect(await blocked(
 
 describe("the sign-in limit's security event", () => {
   // Over thirty real sign-ins, each hashing a password.
-  it("records one warning per window and address, with nothing that identifies who", { timeout: 30_000 }, async () => {
-    const before = (await blocked()).length;
+  it("records one warning per window of the limit, whoever is blocked, with how many were refused and nothing about them", { timeout: 30_000 }, async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
+      // Past the window an earlier test of this file may have opened.
+      vi.setSystemTime(Date.now() + 301_000);
+      const before = (await blocked()).length;
       await exhaust("2001:db8:30:1::1");
       await recorded(before + 1);
-      // The same limiter bucket (an IPv6 /64), still blocked: nothing new.
-      expect(await attempt("2001:db8:30:1::2")).toEqual({ status: "rate_limited" });
+      // The same address again and another one, inside the window: nothing new.
+      expect(await attempt("2001:db8:30:1::1")).toEqual({ status: "rate_limited" });
       await exhaust("10.31.0.1");
-      await recorded(before + 2);
+      expect(await blocked()).toHaveLength(before + 1);
 
-      // The window ends, the address uses it up again: that is another one.
       vi.setSystemTime(Date.now() + 301_000);
-      await exhaust("2001:db8:30:1::1");
-      await recorded(before + 3);
+      await exhaust("10.31.0.2");
+      await recorded(before + 2);
     } finally {
       vi.useRealTimers();
     }
+    // Newest first: the two silenced above and the one that opened this window.
     const [event] = await blocked();
-    expect(event).toMatchObject({ level: "warn", clientId: null, subjectType: null, subjectId: null, data: {} });
+    expect(event).toMatchObject({ level: "warn", clientId: null, subjectType: null, subjectId: null });
+    expect(event?.data).toEqual({ refusedSincePrevious: 3 });
   });
 });
 
