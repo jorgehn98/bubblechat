@@ -65,7 +65,8 @@ function clean(text: string, max: number): string {
     .toWellFormed()
     .replace(HIDDEN_IN_TEXT_ALL, "")
     .replace(/\r\n?/g, "\n")
-    .replace(/(?:[ \t]*\n){3,}/g, "\n\n");
+    // Any whitespace but a line end counts as blank: a wall of no-break or ideographic spaces would hide text too.
+    .replace(/(?:[^\S\n]*\n){3,}/g, "\n\n");
   return (whole.length > max ? whole.slice(0, max).replace(/[\uD800-\uDBFF]$/, "") : whole).trim();
 }
 

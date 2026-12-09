@@ -128,6 +128,10 @@ describe("readTool: text a reader cannot see", () => {
     const padded = readTool({ name: "n", description: `look${"\n".repeat(5000)}up`, inputSchema: objectSchema });
     expect(padded.description).toBe("look\n\nup");
     expect(padded.fingerprint).toBe(readTool({ name: "n", description: "look\n\nup", inputSchema: objectSchema }).fingerprint);
+    // Lines that only hold Unicode spaces are blank as well.
+    for (const space of ["\u00a0", "\u2003", "\u3000"]) {
+      expect(readTool({ name: "n", description: `look${`${space}\n`.repeat(900)}up`, inputSchema: objectSchema }).description).toBe("look\n\nup");
+    }
   });
 
   it("accepts visible text that only looks like an escape, and newlines and tabs in a schema", () => {
