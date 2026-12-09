@@ -28,6 +28,9 @@ type LeadFormEditorProps = Omit<LeadFormTemplateProps, "initial"> & {
   };
 };
 
+/** The texts of the header rows: the webhook texts without the ones about its URL and switch. */
+export type HeadersTexts = Omit<LeadFormTexts["webhook"], "title" | "meta" | "url" | "urlHelp" | "enabled" | "enabledHelp">;
+
 type FieldRow = LeadField & { id: number };
 type HeaderRow = { id: number; name: string; value: string; secret: boolean; saved: boolean; wasSaved: boolean };
 
@@ -337,14 +340,20 @@ function Fields({
   );
 }
 
-function Headers({
+/**
+ * The header rows of a webhook editor. Also the tools' editor (T32) uses it, with its own `prefix` for
+ * the posted names (`<prefix>.<i>.{name,value,secret,keep}`) and for the keys of `errors`.
+ */
+export function Headers({
   initial,
   errors,
   texts: t,
+  prefix = "webhook.headers",
 }: {
   initial: WebhookHeader[];
   errors?: Partial<Record<string, string>>;
-  texts: LeadFormTexts["webhook"];
+  texts: HeadersTexts;
+  prefix?: string;
 }) {
   // A saved secret starts with an empty value: its stored value never reaches the browser.
   // A pending secret (typed, then refused) is not stored: it starts empty, to be typed again, still a secret.
@@ -387,7 +396,7 @@ function Headers({
       ) : (
         <ol className={styles.items}>
           {rows.map((row, i) => {
-            const base = `webhook.headers.${i}`;
+            const base = `${prefix}.${i}`;
             return (
               <li key={row.id} className={styles.item}>
                 <fieldset className={styles.headerRow}>
