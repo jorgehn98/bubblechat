@@ -29,6 +29,7 @@ export const eventLabels: Readonly<Record<string, Label>> = {
   "analytics.hints_truncated": { es: "Demasiadas conversaciones analizadas para recordarlas todas", en: "Too many analysed conversations to remember them all" },
   "analytics.orphans_purged": { es: "Análisis de conversaciones borradas eliminados", en: "Analyses of deleted conversations removed" },
   "analytics.purge_failed": { es: "Fallo al limpiar análisis de conversaciones borradas", en: "Cleaning analyses of deleted conversations failed" },
+  "billing.close_failed": { es: "No se pudo cerrar el mes de algún cliente", en: "A client's month could not be closed" },
   "billing.fx_failed": { es: "No se pudieron obtener los tipos de cambio del BCE", en: "ECB exchange rates could not be fetched" },
   "catalogue.import_applied": { es: "Importación de catálogo aplicada", en: "Catalogue import applied" },
   "conversations.rate_limited": { es: "Límite de uso alcanzado", en: "Usage limit reached" },

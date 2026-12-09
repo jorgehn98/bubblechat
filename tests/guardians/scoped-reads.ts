@@ -5,7 +5,15 @@ import type { Sql } from "postgres";
 import { analyticsSettings, botInsights, conversationAnalyses, listAnalyses } from "@/cores/analytics";
 import { countUsers, createClientUser, listUsers, setTemporaryPassword, userNames } from "@/cores/access";
 import { appearancesOfBots, getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
-import { clientPricing, instanceBilling } from "@/cores/billing";
+import {
+  breakdown,
+  clientBreakdown,
+  clientPricing,
+  clientTotal,
+  instanceBilling,
+  recloseMonth,
+  toInstanceCurrency,
+} from "@/cores/billing";
 import { agentModels, botsOfClients, getAgentSettings, getBot, listBots } from "@/cores/bots";
 import {
   applyImport,
@@ -454,7 +462,28 @@ export interface ScopedLookup {
   lookup(db: Sql, scope: ClientScope, id: string): Promise<unknown>;
 }
 
+/** The first day of the current UTC month, or of the one before: the money reads only take recent months. */
+const monthStart = (monthsAgo = 0) => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsAgo, 1)).toISOString().slice(0, 10);
+};
+
 export const scopedLookups: ScopedLookup[] = [
+  {
+    // The month's total of a client, by its own id. Each has a fee of its own (nothing else to convert or add), which
+    // is its total: another client's id must answer as a client that does not exist.
+    name: "billing.clientTotal",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string, fee: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        await db`insert into bil_client_pricing (client_id, monthly_fee, updated_by) values (${clientId}, ${fee}, 'guardian')`;
+        return { id: clientId, markers: [fee] };
+      };
+      const [a, b] = [await of(clientA, "731931.17"), await of(clientB, "842042.28")];
+      return { a: a.id, b: b.id, markers: { a: a.markers, b: b.markers } };
+    },
+    lookup: (_db, scope, id) => clientTotal(clientScope(scope), { clientId: id }),
+  },
   {
     // The summary of a bot: another client's bot, an unknown one and a malformed id all answer the same empty summary.
     name: "analytics.botInsights",
@@ -867,6 +896,11 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "billing.instanceBilling", call: (scope) => instanceBilling(scope) },
   // The placeholder client does not exist, so the call ends in NotFoundError after the scope check.
   { name: "billing.clientPricing", call: (scope) => clientPricing(scope, { clientId: randomUUID() }) },
+  { name: "billing.breakdown", call: (scope) => breakdown(scope, { month: monthStart(), clientIds: [] }) },
+  { name: "billing.clientBreakdown", call: (scope) => clientBreakdown(scope, { clientId: randomUUID(), month: monthStart() }) },
+  { name: "billing.toInstanceCurrency", call: (scope) => toInstanceCurrency(scope, { amountUsd: "1", day: monthStart() }) },
+  // A command that hands back data; the placeholder client does not exist, so nothing is closed.
+  { name: "billing.recloseMonth", call: (scope) => recloseMonth(scope, { clientId: randomUUID(), month: monthStart(1) }) },
   { name: "bots.agentModels", call: (scope) => agentModels(scope, { botIds: [randomUUID()] }) },
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
   { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },

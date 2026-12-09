@@ -48,6 +48,13 @@ export function previousMonth(day: string): string {
   return textOf(date);
 }
 
+/** The `count` months before the one `day` belongs to, newest first. */
+export function monthsBefore(day: string, count: number): string[] {
+  const months: string[] = [];
+  for (let month = monthOf(day); months.length < count; ) months.push((month = previousMonth(month)));
+  return months;
+}
+
 /** How many days the month of `day` has: 28 to 31. */
 export function daysInMonth(day: string): number {
   const date = at(monthOf(day));

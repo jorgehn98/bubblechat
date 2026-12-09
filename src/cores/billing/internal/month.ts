@@ -1,0 +1,116 @@
+import type { ClientInfraCost } from "@/cores/infra";
+import { compare, round, sub, type Currency } from "@/platform/money";
+
+import type { AiDayCost } from "./ai-costs";
+import type { FxRate } from "./conversion";
+import { forecastMonth } from "./forecast";
+import { computeMonth, type DayCost } from "./formula";
+import { forecastWindow } from "./periods";
+import type { ClientMonthFlags, MissingReason, MonthAmounts } from "./types";
+
+// Turns what `models` and `infra` measured into the inputs of the formula and the forecast. Pure; no amount is
+// computed here: the formula does (BIL-D2).
+
+export interface ClientCosts {
+  ai: readonly AiDayCost[];
+  infra: ClientInfraCost;
+}
+
+export interface PricingTerms {
+  fee: string;
+  marginPct: string;
+  defaultFee: boolean;
+  defaultMargin: boolean;
+}
+
+export interface Terms extends PricingTerms {
+  currency: Currency;
+  /** OpenRouter's commission, percent. */
+  feePct: string;
+  rates: readonly FxRate[];
+}
+
+/** The costs of the days from `from` to `to`, in the shape of the formula. */
+export interface PeriodCosts {
+  days: DayCost[];
+  manual: { amount: string; currency: Currency } | null;
+  /** Some Railway day has no price: its cost is unknown, and `days` carries 0 for it. */
+  unpriced: boolean;
+  noInfraSource: boolean;
+  ai: AiDayCost[];
+}
+
+const positive = (amount: string) => compare(amount, "0") > 0;
+
+export function periodCosts({ ai, infra }: ClientCosts, from: string, to: string): PeriodCosts {
+  const inside = ({ day }: { day: string }) => day >= from && day <= to;
+  const aiDays = ai.filter(inside);
+  const infraDays = infra.source === "railway" ? infra.days.filter(inside) : [];
+  const aiOf = new Map(aiDays.map((entry) => [entry.day, entry]));
+  const infraOf = new Map(infraDays.map((entry) => [entry.day, entry.usd]));
+  return {
+    days: [...new Set([...aiOf.keys(), ...infraOf.keys()])].toSorted().map((day) => ({
+      day,
+      aiUsd: aiOf.get(day)?.costUsd ?? "0",
+      aiReconciled: aiOf.get(day)?.reconciled ?? false,
+      infraUsd: infraOf.get(day) ?? "0",
+    })),
+    manual: infra.source === "manual" ? { amount: infra.amount, currency: infra.currency } : null,
+    unpriced: infraDays.some((entry) => entry.usd === null),
+    noInfraSource: infra.source === "none",
+    ai: aiDays,
+  };
+}
+
+/** Whether the month is worth closing or listing: some cost, or a fee to charge. */
+export function isBillable(period: PeriodCosts, fee: string): boolean {
+  return (
+    positive(fee) ||
+    period.unpriced ||
+    period.days.some((day) => positive(day.aiUsd) || positive(day.infraUsd)) ||
+    (period.manual !== null && positive(period.manual.amount))
+  );
+}
+
+export function flagsOf(period: PeriodCosts, pricing: PricingTerms): ClientMonthFlags {
+  return {
+    estimatedDays: period.ai.filter((day) => day.pendingCalls > 0 || (!day.reconciled && positive(day.costUsd))).length,
+    instanceKey: period.ai.some((day) => day.keyMode !== "client"),
+    noInfraSource: period.noInfraSource,
+    defaultFee: pricing.defaultFee,
+    defaultMargin: pricing.defaultMargin,
+  };
+}
+
+const formulaTerms = ({ currency, fee, marginPct, feePct, rates }: Terms) => ({ currency, fee, marginPct, feePct, rates });
+
+/** The amounts of the period up to `periodEnd`: what cannot be known is null, never 0. */
+export function amountsOf(terms: Terms, period: PeriodCosts, periodEnd: string): { amounts: MonthAmounts; missing: MissingReason | null } {
+  const result = computeMonth({ ...formulaTerms(terms), periodEnd, days: period.days, manual: period.manual });
+  if (result.kind === "no_rate") {
+    return { amounts: { fee: result.fee, infra: null, ai: null, commission: null, margin: null, total: null }, missing: "no_rate" };
+  }
+  const { fee, infra, ai, commission, margin, total } = result;
+  if (period.unpriced) return { amounts: { fee, infra: null, ai, commission, margin: null, total: null }, missing: "infra_unpriced" };
+  // Without a source the infrastructure counts 0 in the total and shows as unknown.
+  return { amounts: { fee, infra: period.noInfraSource ? null : infra, ai, commission, margin, total }, missing: null };
+}
+
+export const variableOf = ({ total, fee }: MonthAmounts): string | null => (total === null ? null : round(sub(total, fee), 2));
+
+/**
+ * The end-of-month estimate on `today`: `toDate` is the month so far, and the history is the 14 days before today
+ * from the first one with any cost (the days without cost after it count as 0).
+ */
+export function forecastOf(terms: Terms, costs: ClientCosts, toDate: PeriodCosts, today: string): { forecast: string | null; missing: MissingReason | null } {
+  const window = forecastWindow(today);
+  const past = periodCosts(costs, window[0] as string, window.at(-1) as string);
+  if (toDate.unpriced || past.unpriced) return { forecast: null, missing: "infra_unpriced" };
+  const costOf = new Map(past.days.map((day) => [day.day, day]));
+  const first = past.days.find((day) => positive(day.aiUsd) || positive(day.infraUsd))?.day;
+  const history = first
+    ? window.filter((day) => day >= first).map((day) => ({ day, aiUsd: costOf.get(day)?.aiUsd ?? "0", infraUsd: costOf.get(day)?.infraUsd ?? "0" }))
+    : [];
+  const result = forecastMonth({ ...formulaTerms(terms), today, toDate: toDate.days, history, manual: toDate.manual });
+  return result.kind === "no_rate" ? { forecast: null, missing: "no_rate" } : { forecast: result.total, missing: null };
+}

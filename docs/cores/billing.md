@@ -1,8 +1,8 @@
 # Núcleo `billing`: registro de decisiones
 
-Nivel 6, prefijo `bil_`. Calcula lo que cuesta cada cliente cada mes ([0013](../decisions/0013-gasto-por-cliente-v2.md)): ajustes de la instancia, cuota y margen por cliente, tipos de cambio del BCE, la fórmula única, la previsión y el cierre de mes. Esta primera parte (T52) son **funciones puras sobre entradas inyectadas** más su almacenamiento idempotente: todavía no lee `models` ni `infra` (la tarea T56 conecta `models.dailyCostByClient` e `infra.dailyCost` a esas entradas sin cambiar la fórmula) y no tiene pantallas.
+Nivel 6, prefijo `bil_`. Calcula lo que cuesta cada cliente cada mes ([0013](../decisions/0013-gasto-por-cliente-v2.md)): ajustes de la instancia, cuota y margen por cliente, tipos de cambio del BCE, la fórmula única, la previsión, el cierre de mes y las lecturas que componen todo ello con los costes de `models` e `infra`. La T52 dejó la fórmula, la previsión y el cierre como funciones sobre entradas inyectadas; la T56 los conecta a los costes reales sin cambiar la fórmula (BIL-D13 en adelante).
 
-Canales públicos (todos solo admin): `instanceBilling`, `setInstanceBilling`, `clientPricing`, `setClientPricing`, el trabajo `fetchFxJob` con su manejador `fetchFxRates` (registrado desde `src/instrumentation.ts`) y `ensureFxRates`, que el arranque llama para encolar una descarga si faltan tipos. Importa un canal de `clients` (`clientStatus`) y otro solo para `billing`, `clientIdsForBilling` (BIL-D11).
+Canales públicos. Solo admin: `instanceBilling`, `setInstanceBilling`, `clientPricing`, `setClientPricing`, `breakdown`, `clientBreakdown`, `toInstanceCurrency` y `recloseMonth`. Para el usuario de un cliente y el admin: `clientTotal` (BIL-D18). Sin `Scope`, registrados desde `src/instrumentation.ts`: los trabajos `fetchFxJob` (manejador `fetchFxRates`) y `closeMonthJob` (manejador `closePreviousMonth`), y `ensureFxRates`, que el arranque llama para encolar una descarga si faltan tipos. De `clients` importa `clientStatus` y `clientIdsForBilling` (BIL-D11); de `infra`, `dailyCost` y `connection`.
 
 ## BIL-D1. Los importes son texto decimal; solo se redondea al presentar y al cerrar
 
@@ -27,7 +27,7 @@ El admin elige EUR o USD. Cambiarla **no convierte nada**: la cuota y el margen 
 
 ## BIL-D4. Conversión diaria sin inventar tipos
 
-`internal/conversion.ts` (`convert`, la misma función que usará `toInstanceCurrency`): un importe en USD de un día pasa a EUR dividiendo por el tipo publicado ese día o, si el BCE no publicó (fin de semana, festivo), el último anterior. EUR→USD multiplica. La división es a 12 decimales. Sin tipo en ese día o antes → `no_rate`; **nunca** se usa un tipo posterior ni uno inventado. Un importe cero no necesita tipo, y un importe ya en la moneda de destino pasa tal cual. Un tipo debe ser mayor que cero y tener hasta 4 decimales.
+`internal/conversion.ts` (`convert`, la misma función que usa `toInstanceCurrency`): un importe en USD de un día pasa a EUR dividiendo por el tipo publicado ese día o, si el BCE no publicó (fin de semana, festivo), el último anterior. EUR→USD multiplica. La división es a 12 decimales. Sin tipo en ese día o antes → `no_rate`; **nunca** se usa un tipo posterior ni uno inventado. Un importe cero no necesita tipo, y un importe ya en la moneda de destino pasa tal cual. Un tipo debe ser mayor que cero y tener hasta 4 decimales.
 
 `bil_fx_rates` guarda solo los días que publica el BCE; una vez guardado, un tipo no cambia (la descarga inserta con `on conflict do nothing`).
 
@@ -57,7 +57,7 @@ La cuota fija y el importe manual de infraestructura cuentan **enteros** desde e
 - `recloseMonthWith(scope, { clientId, month }, costs, breakdown)` (solo admin; recalcula con la tarificación y los tipos vigentes ahora) añade `revision = max + 1` y conserva las anteriores. Un mes nunca cerrado recibe su revisión 1 de manos del admin. Concurrencia: ambas funciones toman un `pg_advisory_xact_lock` por cliente y mes dentro de su transacción, así cada corrección simultánea obtiene su propia revisión y una corrección no pierde contra la revisión 1 del trabajo (la clave primaria queda como última barrera). Se audita (`billing.month_reclose`, campo `revision`, sin importes).
 - `latestClose(clientId, month)` lee la última revisión.
 
-El mes debe empezar el día 1 (restricción de la base y validación). Quien llama decide cuándo cerrar (el trabajo `billing.close-month` de T56). **Estas funciones son internas** (`internal/closes.ts`, no salen de `index.ts`) hasta que T56 añada sus consumidores y los canales `recloseMonth`, `clientTotal`, `breakdown`, `clientBreakdown` y `toInstanceCurrency`; hasta entonces las usa solo el test. Lo mismo vale para la fórmula, la previsión y las conversiones.
+El mes debe empezar el día 1 (restricción de la base y validación). Quien llama decide cuándo cerrar (el trabajo `billing.close-month`, BIL-D17, y `recloseMonth`). Estas funciones son internas (`internal/closes.ts`, BIL-D10).
 
 ## BIL-D9. Descarga de los tipos del BCE
 
@@ -73,9 +73,9 @@ El mes debe empezar el día 1 (restricción de la base y validación). Quien lla
 - **Arranque**: `ensureFxRates()` (tras arrancar la cola) encola una descarga si no hay tipos o el último guardado es anterior al último día laborable (lunes a viernes) previo a hoy. No lanza nunca (un fallo aquí no debe impedir arrancar): solo registra un código.
 - **Fuente y términos** para la pantalla de ajustes de T56: debe citar «Fuente: Banco Central Europeo» y decir que los tipos de referencia son solo informativos (el BCE los publica así y no garantiza su uso para transacciones).
 
-## BIL-D10. Qué es interno hasta T56
+## BIL-D10. Qué sigue siendo interno
 
-Sale de `index.ts` solo lo que ya tiene consumidor: las lecturas y órdenes de ajustes y precios, el trabajo de tipos de cambio y `ensureFxRates`. Quedan internos, sin consumidores todavía, la fórmula, la previsión, `convert`, el cierre y su almacenamiento. T56 añadirá `clientTotal`, `breakdown`, `clientBreakdown`, `toInstanceCurrency`, el `recloseMonth` público y el trabajo `billing.close-month`, alimentando la fórmula con `models.dailyCostByClient` e `infra.dailyCost` sin tocarla.
+Sale de `index.ts` solo lo que tiene consumidor. La fórmula, la previsión, `convert`, `buildClose` y el almacenamiento de los cierres (`closeMonth`, `recloseMonthWith`, `latestCloses`) siguen internos: fuera del núcleo se usan a través de `clientTotal`, `breakdown`, `clientBreakdown`, `toInstanceCurrency`, `recloseMonth` y el trabajo `billing.close-month`, que leen los costes ellos mismos. Quien llama nunca pasa importes de coste, precios ni la fecha.
 
 ## BIL-D11. `clients.clientIdsForBilling({ month })` no recibe ámbito
 
@@ -87,10 +87,57 @@ El trabajo de cierre no tiene ámbito y no debe fabricar uno. `clientIdsForBilli
 
 `bil_client_pricing.client_id` y `bil_month_closes.client_id` son `text` sin FK, como en MDL-D1: `clients` es otro propietario y un cliente nunca se borra (solo se archiva), así que el cierre de un mes sigue teniendo sentido. La existencia se comprueba al escribir los precios (`clientStatus`).
 
+## BIL-D13. De dónde sale cada coste
+
+- **IA:** `internal/ai-costs.ts` es el único módulo que nombra la fuente, con el contrato de `models.dailyCostByClient` y `models.costBreakdown`. **Mientras la T53 no esté integrada devuelve vacío**: ninguna cifra de IA es real y el trabajo de cierre congelaría los meses sin IA, así que no se puede desplegar así. `aiUsd` es `costUsd` y `aiReconciled` es `reconciled`.
+- **Infraestructura:** `infra.dailyCost`. `none` cuenta 0 en la fórmula pero `amounts.infra` es nulo (un guion, no un cero) y marca `noInfraSource`; `manual` es el importe manual de la fórmula, entero en el mes; `railway` da el `infraUsd` de cada día. `infra.dailyCost` redondea la suma de cada día a 12 decimales, lo máximo que admite `platform/money`.
+- `infra` no guarda historial de fuentes ni de vínculos: un mes sin cerrar se calcula con la fuente de hoy.
+- Una lectura por fuente para todos los clientes pedidos (por lotes de 500, el máximo de los canales): ajustes, precios, tipos, cierres, `models` e `infra`. Los tipos que se cargan son los del periodo y el último anterior, no toda la tabla.
+
+**Marcas.** `estimatedDays`: días del periodo con coste de IA sin cuadrar, o con llamadas pendientes. `instanceKey`: algún día con `keyMode` `instance` o `mixed`. `defaultFee` y `defaultMargin`: el cliente no tiene valor propio. `freshness.reconciledThrough`: el último día cuadrado entre los leídos. `freshness.railway` (solo admin) es nulo sin conexión. En un mes cerrado las marcas salen de las lecturas de ahora; los importes, de la foto.
+
+**Lo que no se puede calcular** es nulo con su motivo en `missing`, nunca 0:
+
+- `no_rate`: queda solo la cuota (BIL-D2); infraestructura, IA, comisión, margen, total y previsión son nulos.
+- `infra_unpriced` (un día de Railway sin precio): infraestructura, margen, total y previsión son nulos; cuota, IA y comisión se calculan. Si el día sin precio cae solo en la ventana de la previsión (BIL-D15), el mes hasta hoy se calcula y solo la previsión es nula, con el mismo motivo.
+
+## BIL-D14. Mes abierto, provisional y cerrado
+
+Se leen el mes UTC en curso y los 12 anteriores; fuera de eso es `month: out_of_window`, y algo que no es un mes, `invalid`.
+
+- **`open`:** el mes en curso, con `periodEnd = hoy` y previsión.
+- **`provisional`:** un mes terminado sin cierre, calculado en vivo con `periodEnd` en su último día.
+- **`closed`:** la última revisión, con su moneda, su comisión y su margen.
+
+`variable` es total − cuota. **Totales de `breakdown`:** suma de los componentes ya redondeados de los clientes en la moneda de la instancia; un cierre en otra moneda queda fuera y se cuenta en `excluded`. Un cliente sin fuente suma 0 de infraestructura; si a algún cliente incluido le falta un componente por `missing`, ese total es nulo. `cost` es infraestructura + IA.
+
+**Meses listados** (`previous` del cliente y `months` del admin): hacia atrás hasta 12, los cerrados y, mientras no lo esté, el mes anterior si el cliente se factura en él (`clientIdsForBilling`) y tiene coste o cuota (la misma regla que el cierre). Un mes más antiguo sin cerrar no aparece en la lista.
+
+Sin `clientIds`, `breakdown` toma `clientIdsForBilling` del mes. Con ellos calcula los que se le piden, existieran o no ese mes: un cliente creado después saldría como provisional con su cuota. Lo mismo vale para `clientBreakdown` y `recloseMonth` de un mes anterior al alta.
+
+## BIL-D15. Entradas de la previsión
+
+Del mes abierto se lee una vez desde el menor entre el día 1 y hoy − 14. El historial son los 14 días anteriores a hoy **desde el primero con algún coste** (IA o Railway); los días sin gasto posteriores cuentan 0, y sin ningún coste en la ventana no hay historial (BIL-D6).
+
+## BIL-D16. Reparto por bot, modelo y finalidad
+
+El reparto es de la IA a coste: cada parte es `amounts.ai` × su USD ÷ la suma en USD, a 2 decimales. El céntimo que sobra o falta va a la parte mayor, así las partes suman exactamente `amounts.ai`; si restarlo la dejara por debajo de 0 (muchas partes diminutas redondeadas hacia arriba), lo que no puede dar sale de la siguiente. Un coste sin nada a lo que repartirlo es una parte `null` («sin atribuir»); sin `amounts.ai`, cada parte es nula. El reparto se hace con la proporción global del mes, no día a día: con tipos que cambian dentro del mes es una aproximación.
+
+Un cierre guarda su reparto en `breakdown`, construido dentro de la transacción a partir de la `ai` de la propia foto, con claves anulables (es `jsonb`: no hace falta migración). Un mes cerrado muestra ese reparto, sin volver a leer `models`.
+
+## BIL-D17. Trabajo `billing.close-month`
+
+`cron: "0 6 * * *"` UTC, **todos los días** y no solo el 3 como decía el diseño: un `no_rate` o un fallo se reintenta al día siguiente. Los días 1 y 2 no hace nada (el cuadre todavía no ha visto dos veces el último día). Desde el 3 cierra el mes anterior de los clientes de `clientIdsForBilling` que no lo tengan cerrado y tengan coste de IA, de Railway, importe manual o cuota efectiva mayor que 0. Un cliente que falla no detiene a los demás. Por cada código y ejecución se registra un `billing.close_failed` (aviso, `{ code, count }`): `no_rate`, `infra_unpriced` o un código seguro, nunca un mensaje ni un importe. Sin reintentos dentro del día.
+
+Nunca se cierra un mes con un día sin precio, porque quedaría congelado como si costara 0; `recloseMonth` lo rechaza con `ConflictError("infra_unpriced")`. `infra.setPrice` no admite fechas anteriores al mes en curso, así que un día sin precio de un mes pasado solo se arregla en la base de datos (hoy no puede ocurrir: las cinco medidas tienen precio desde 1970).
+
+## BIL-D18. Ámbito
+
+`clientTotal` es la única lectura de dinero de un usuario de cliente: solo su cliente (otro id, uno desconocido o uno mal formado son el mismo `NotFoundError`) y solo el total hasta hoy, la previsión y los totales de meses anteriores, construido campo a campo. Nunca cuota, infraestructura, IA, comisión ni margen. El ámbito se comprueba antes de llamar a los canales sin `Scope` de `models` e `infra`. El resto es solo de admin (guardián 5). `toInstanceCurrency` devuelve el importe sin redondear: lo formatea la pantalla.
 ## Limitaciones conocidas
 
-- La fórmula, la previsión y el cierre no leen costes reales hasta T56; sus pruebas usan entradas fabricadas.
-- `fx_last_day` es el día del último *tipo* usado, no el último día con datos.
+- Los costes de IA son un hueco hasta que se integre la T53 (BIL-D13).
+- El trabajo de cierre solo mira el mes anterior: si la instancia no corre ningún día entre el 3 y el fin de mes, ese mes no se cierra solo y deja de listarse al pasar al siguiente; el admin lo cierra con `recloseMonth`.- `fx_last_day` es el día del último *tipo* usado, no el último día con datos.
 - El disparador de solo inserciones de `bil_month_closes` bloquea también cualquier relleno o borrado futuro con `UPDATE`/`DELETE` (una migración de relleno, o el borrado de los datos de un cliente): un cambio así necesita una migración que trate el disparador de forma explícita (desactivarlo, cambiar y volver a crearlo).
 - El parámetro `now` de `closeMonth` y `recloseMonthWith` existe solo para los tests: los llamadores de producción no deben pasarlo.
 - Una instancia sin ningún tipo guardado (primer arranque sin red) no puede cerrar meses con gasto en USD si su moneda es EUR: el cierre devuelve `no_rate` hasta que la descarga tenga éxito.

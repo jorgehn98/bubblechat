@@ -1,0 +1,416 @@
+import { randomUUID } from "node:crypto";
+
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
+
+import { archiveClient } from "@/cores/clients";
+import { auditFor } from "@/platform/audit";
+import { closeDb, getDb, runMigrations } from "@/platform/db";
+import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
+
+import {
+  breakdown,
+  clientBreakdown,
+  clientTotal,
+  recloseMonth,
+  setClientPricing,
+  setInstanceBilling,
+  toInstanceCurrency,
+} from ".";
+import { closeMonth } from "./internal/closes";
+import { admin, clearMoneyData, manualInfra, newClient, railwayInfra, rate, resetMoneyData, setNow, usage } from "./internal/test-db";
+import { fakeAi } from "./internal/test-kit";
+
+vi.mock("./internal/ai-costs", async () => (await import("./internal/test-kit")).aiCostsDouble);
+
+// Today is 2026-12-09: December is open, November is provisional until it is closed.
+const DEC = "2026-12-01";
+const NOV = "2026-11-01";
+const OCT = "2026-10-01";
+
+beforeAll(() => runMigrations(inject("testDatabaseUrl")));
+afterAll(async () => {
+  vi.useRealTimers();
+  await clearMoneyData();
+  await closeDb();
+});
+
+/** Client A: fee 20 and margin 10 %, Railway. B: manual 25 EUR and the instance key. C: no infrastructure source. */
+let a = "";
+let b = "";
+let c = "";
+
+beforeEach(async () => {
+  await resetMoneyData();
+  setNow("2026-12-09T10:00:00Z");
+  // A EUR instance with a 10 % commission and 1.25 USD per EUR from before every day read.
+  await setInstanceBilling(admin, { openrouterFeePct: "10" });
+  await rate("2026-10-30");
+  [a, b, c] = [await newClient(), await newClient(), await newClient()];
+
+  await setClientPricing(admin, { clientId: a, monthlyFee: "20", marginPct: "10" });
+  await railwayInfra(a);
+  fakeAi.day(a, "2026-11-10", "25");
+  await usage(a, "2026-11-10", "12.5");
+  fakeAi.day(a, "2026-12-05", "10");
+  fakeAi.day(a, "2026-12-07", "5", { reconciled: false, actualUsd: null, pendingCalls: 1 });
+  await usage(a, "2026-12-07", "5");
+
+  await manualInfra(b, "25");
+  fakeAi.day(b, "2026-12-01", "2.50", { reconciled: false, actualUsd: null, keyMode: "instance" });
+
+  fakeAi.day(c, "2026-12-05", "5");
+});
+
+const asClient = (clientId: string): Scope => ({ kind: "client", userId: randomUUID(), clientId });
+const fieldsOf = (promise: Promise<unknown>) =>
+  promise.then(
+    () => null,
+    (error: unknown) => (error instanceof InvalidInputError ? error.fields : error),
+  );
+const rowsOf = async (month: string, ids: string[] = [a, b, c]) => {
+  const result = await breakdown(admin, { month, clientIds: ids });
+  return { ...result, of: (id: string) => result.clients.find((client) => client.clientId === id)! };
+};
+
+describe("clientTotal", () => {
+  it("gives the client the month so far, its forecast and the previous month, and nothing of the breakdown", async () => {
+    // So far: ai 15 USD = 12.00, infra 5 USD = 4.00, commission 1.20, margin 1.72, fee 20: 38.92.
+    // Forecast: from the 5th, the first day with cost, 4 days average 3.75 of AI and 1.25 of infra, for 22 days more.
+    // November: ai 20.00, infra 10.00, commission 2.00, margin 3.20, fee 20: 55.20.
+    expect(await clientTotal(asClient(a), { clientId: a })).toEqual({
+      currency: "EUR",
+      taxes: "excluded",
+      month: DEC,
+      today: "2026-12-09",
+      daysElapsed: 9,
+      daysInMonth: 31,
+      toDate: "38.92",
+      forecast: "142.98",
+      missing: null,
+      previous: [{ month: NOV, currency: "EUR", total: "55.20", provisional: true, missing: null }],
+      freshness: { reconciledThrough: "2026-12-05" },
+    });
+    // The admin sees what the client sees.
+    expect(await clientTotal(admin, { clientId: a })).toEqual(await clientTotal(asClient(a), { clientId: a }));
+  });
+
+  it("answers another client's id, an unknown one and a malformed one the same way", async () => {
+    for (const clientId of [b, randomUUID(), "nope", a.toUpperCase()]) {
+      await expect(clientTotal(asClient(a), { clientId })).rejects.toThrow(NotFoundError);
+    }
+    await expect(clientTotal(admin, { clientId: randomUUID() })).rejects.toThrow(NotFoundError);
+    await expect(clientTotal(admin, { clientId: "nope" })).rejects.toThrow(NotFoundError);
+  });
+
+  it("lists the closed months with their own currency and the month before while it is billed and open to change", async () => {
+    // October closed twice: only the latest revision shows. September never closed is not listed.
+    await closeMonth({ clientId: a, month: OCT, costs: { days: [], manual: null }, breakdown: { byBot: [], byModel: [], byPurpose: [] }, by: "job" });
+    await setClientPricing(admin, { clientId: a, monthlyFee: "30", marginPct: "10" });
+    await recloseMonth(admin, { clientId: a, month: OCT });
+    fakeAi.day(a, "2026-09-10", "100");
+    await setInstanceBilling(admin, { currency: "USD" });
+
+    // November live in the new currency: ai 25, infra 12.5, commission 2.5, margin 4, fee 30.
+    expect((await clientTotal(asClient(a), { clientId: a })).previous).toEqual([
+      { month: NOV, currency: "USD", total: "74.00", provisional: true, missing: null },
+      { month: OCT, currency: "EUR", total: "30.00", provisional: false, missing: null },
+    ]);
+  });
+
+  it("lists no previous month for a client with nothing in it or created after it", async () => {
+    const idle = await newClient();
+    const young = await newClient("2026-12-02T00:00:00Z");
+    await setClientPricing(admin, { clientId: young, monthlyFee: "50", marginPct: null });
+    expect(await clientTotal(admin, { clientId: idle })).toMatchObject({ toDate: "0.00", forecast: "0.00", previous: [] });
+    expect(await clientTotal(admin, { clientId: young })).toMatchObject({ toDate: "50.00", forecast: "50.00", previous: [] });
+  });
+
+  it("says why instead of showing a figure when a USD cost has no rate", async () => {
+    await getDb().execute(sql`delete from bil_fx_rates`);
+    expect(await clientTotal(asClient(a), { clientId: a })).toMatchObject({
+      toDate: null,
+      forecast: null,
+      missing: "no_rate",
+      previous: [{ month: NOV, total: null, provisional: true, missing: "no_rate" }],
+    });
+  });
+});
+
+describe("breakdown", () => {
+  it("gives each client's open month with its flags, and the sums of their rounded components", async () => {
+    const result = await rowsOf(DEC);
+    expect(result.of(a)).toEqual({
+      clientId: a,
+      status: "open",
+      currency: "EUR",
+      amounts: { fee: "20.00", infra: "4.00", ai: "12.00", commission: "1.20", margin: "1.72", total: "38.92" },
+      forecast: "142.98",
+      variable: "18.92",
+      missing: null,
+      feePct: "10.00",
+      marginPct: "10.00",
+      flags: { estimatedDays: 1, instanceKey: false, noInfraSource: false, defaultFee: false, defaultMargin: false },
+      close: null,
+    });
+    expect(result.of(b)).toMatchObject({
+      amounts: { fee: "0.00", infra: "25.00", ai: "2.00", commission: "0.20", margin: "0.00", total: "27.20" },
+      forecast: "33.25",
+      flags: { estimatedDays: 1, instanceKey: true, noInfraSource: false, defaultFee: true, defaultMargin: true },
+    });
+    // No source: the infrastructure is unknown, not 0, and the total is computed without it.
+    expect(result.of(c)).toMatchObject({
+      amounts: { infra: null, ai: "4.00", commission: "0.40", total: "4.40" },
+      forecast: "28.60",
+      missing: null,
+      flags: { estimatedDays: 0, noInfraSource: true },
+    });
+    expect(result.totals).toEqual({
+      fee: "20.00",
+      infra: "29.00",
+      ai: "18.00",
+      commission: "1.80",
+      margin: "1.72",
+      total: "70.52",
+      forecast: "204.83",
+      variable: "50.52",
+      cost: "47.00",
+    });
+    expect(result).toMatchObject({ month: DEC, currency: "EUR", excluded: 0 });
+    expect(result.freshness).toEqual({ reconciledThrough: "2026-12-05", railway: null, fx: { day: "2026-10-30", usdPerEur: "1.2500" } });
+  });
+
+  it("reads every source once for all the clients, and without ids takes every client billed that month", async () => {
+    fakeAi.dailyCalls.length = 0;
+    const young = await newClient("2026-12-02T00:00:00Z");
+    const gone = await newClient();
+    await archiveClient(admin, gone);
+    await getDb().execute(sql`update cli_clients set archived_at = '2026-11-15' where id = ${gone}::uuid`);
+
+    const december = await breakdown(admin, { month: DEC });
+    expect(december.clients.map((client) => client.clientId).toSorted()).toEqual([a, b, c, young].toSorted());
+    expect(fakeAi.dailyCalls).toHaveLength(1);
+    const november = await breakdown(admin, { month: NOV });
+    expect(november.clients.map((client) => client.clientId).toSorted()).toEqual([a, b, c, gone].toSorted());
+  });
+
+  it("shows no figure that needs a rate it does not have, in the rows or in the totals", async () => {
+    await getDb().execute(sql`delete from bil_fx_rates`);
+    const result = await rowsOf(DEC);
+    expect(result.of(a)).toMatchObject({
+      amounts: { fee: "20.00", infra: null, ai: null, commission: null, margin: null, total: null },
+      forecast: null,
+      variable: null,
+      missing: "no_rate",
+    });
+    expect(result.totals).toEqual({ fee: "20.00", infra: null, ai: null, commission: null, margin: null, total: null, forecast: null, variable: null, cost: null });
+  });
+
+  it("keeps the AI of a month with an unpriced Railway day and leaves out what depends on it", async () => {
+    // A product of a real price has more decimals than the money module takes unless the read rounds it.
+    await usage(a, "2026-12-06", "1000", "T56_FINE");
+    expect((await rowsOf(DEC)).of(a)).toMatchObject({ amounts: { infra: "4.37", total: expect.any(String) }, missing: null });
+
+    await usage(a, "2026-12-06", "3", "T56_UNPRICED");
+    const result = await rowsOf(DEC);
+    expect(result.of(a)).toMatchObject({
+      amounts: { fee: "20.00", infra: null, ai: "12.00", commission: "1.20", margin: null, total: null },
+      forecast: null,
+      missing: "infra_unpriced",
+    });
+    expect(result.totals).toMatchObject({ ai: "18.00", commission: "1.80", infra: null, total: null, cost: null });
+  });
+
+  it("gives the month so far but no forecast when only the forecast window has an unpriced day", async () => {
+    await usage(a, "2026-11-28", "3", "T56_UNPRICED");
+    expect((await rowsOf(DEC)).of(a)).toMatchObject({ amounts: { total: "38.92" }, forecast: null, missing: "infra_unpriced" });
+  });
+
+  it("averages the 14 days before today across months, from the first one with cost", async () => {
+    // The window starts on the 25th of November: 14 days, 28 USD more of AI, 43 USD in all, 22 days to go.
+    fakeAi.day(a, "2026-11-25", "28");
+    // ai: (15 + 43 / 14 * 22) / 1.25 = 66.06, infra: (5 + 5 / 14 * 22) / 1.25 = 10.29, commission 6.61,
+    // margin 10 % of 82.95... = 8.30, fee 20.
+    expect((await rowsOf(DEC)).of(a).forecast).toBe("111.25");
+  });
+
+  it("computes an ended month not closed yet live and whole, and a closed one from its photo", async () => {
+    const live = (await rowsOf(NOV)).of(a);
+    expect(live).toMatchObject({ status: "provisional", amounts: { total: "55.20" }, forecast: null, variable: "35.20", close: null });
+
+    await closeMonth({
+      clientId: a,
+      month: NOV,
+      costs: { days: [{ day: "2026-11-10", aiUsd: "25", aiReconciled: true, infraUsd: "12.5" }], manual: null },
+      breakdown: { byBot: [], byModel: [], byPurpose: [] },
+      by: "job",
+    });
+    // What changes afterwards does not touch the photo; the flags are those of today.
+    await setClientPricing(admin, { clientId: a, monthlyFee: null, marginPct: "50" });
+    fakeAi.day(a, "2026-11-20", "100", { reconciled: false });
+    const closed = await rowsOf(NOV);
+    expect(closed.of(a)).toMatchObject({
+      status: "closed",
+      currency: "EUR",
+      amounts: { fee: "20.00", infra: "10.00", ai: "20.00", commission: "2.00", margin: "3.20", total: "55.20" },
+      variable: "35.20",
+      feePct: "10.00",
+      marginPct: "10.00",
+      flags: { estimatedDays: 1, defaultFee: true },
+      close: { revision: 1, closedBy: "job", closedAt: expect.any(Date) },
+    });
+    // With B's manual 25 of November, still provisional.
+    expect(closed.totals).toMatchObject({ total: "80.20", forecast: null });
+
+    // After the instance changes currency, the closed month keeps its own and stays out of the sums.
+    await setInstanceBilling(admin, { currency: "USD" });
+    const changed = await rowsOf(NOV, [a, b]);
+    // Only B's provisional month: 25 EUR of manual infrastructure in the new currency.
+    expect(changed).toMatchObject({ currency: "USD", excluded: 1, totals: { total: "31.25" } });
+    expect(changed.of(a)).toMatchObject({ currency: "EUR", amounts: { total: "55.20" } });
+  });
+
+  it("converts nothing in a USD instance and names the Railway sync when connected", async () => {
+    await setInstanceBilling(admin, { currency: "USD" });
+    await getDb().execute(sql`delete from bil_fx_rates`);
+    await getDb().execute(
+      sql`insert into inf_connection (token_enc, workspace_id, status, last_sync_at, last_error_code) values ('x', 'ws', 'failed', '2026-12-09T06:20:00Z', 'http_500')`,
+    );
+    const result = await rowsOf(DEC, [a]);
+    expect(result.of(a).amounts).toEqual({ fee: "20.00", infra: "5.00", ai: "15.00", commission: "1.50", margin: "2.15", total: "43.65" });
+    expect(result.freshness).toMatchObject({ railway: { at: new Date("2026-12-09T06:20:00Z"), status: "failed", errorCode: "http_500" }, fx: null });
+  });
+
+  it("reads the current month and the 12 before it, and no other", async () => {
+    expect((await breakdown(admin, { month: "2025-12-01", clientIds: [a] })).month).toBe("2025-12-01");
+    expect(await fieldsOf(breakdown(admin, { month: "2025-11-01" }))).toEqual({ month: "out_of_window" });
+    expect(await fieldsOf(breakdown(admin, { month: "2027-01-01" }))).toEqual({ month: "out_of_window" });
+    expect(await fieldsOf(breakdown(admin, { month: "2026-12-02" }))).toEqual({ month: "invalid" });
+    expect(await fieldsOf(clientBreakdown(admin, { clientId: a, month: "2025-11-01" }))).toEqual({ month: "out_of_window" });
+    expect(await fieldsOf(recloseMonth(admin, { clientId: a, month: "2025-11-01" }))).toEqual({ month: "out_of_window" });
+    expect(await fieldsOf(breakdown(admin, { month: DEC, clientIds: ["nope"] }))).toEqual({ "clientIds.0": "invalid" });
+  });
+
+  it("is only for the admin, like every read of the breakdown", async () => {
+    const scope = asClient(a);
+    await expect(breakdown(scope, { month: DEC, clientIds: [a] })).rejects.toThrow(ForbiddenError);
+    await expect(clientBreakdown(scope, { clientId: a, month: DEC })).rejects.toThrow(ForbiddenError);
+    await expect(toInstanceCurrency(scope, { amountUsd: "1", day: "2026-12-01" })).rejects.toThrow(ForbiddenError);
+    await expect(recloseMonth(scope, { clientId: a, month: NOV })).rejects.toThrow(ForbiddenError);
+  });
+});
+
+describe("clientBreakdown", () => {
+  const usd = {
+    byBot: [
+      { key: "bot_1", usd: "1.01" },
+      { key: "bot_2", usd: "1" },
+      { key: null, usd: "1" },
+    ],
+    byModel: [{ key: "vendor/model:free", usd: "15" }],
+    byPurpose: [
+      { key: "chat", usd: "10" },
+      { key: "embedding", usd: "3" },
+      { key: "analytics", usd: "2" },
+    ],
+  };
+
+  it("splits the AI of the month by proportion, in its currency, so the parts add up to it", async () => {
+    fakeAi.breakdowns.set(a, usd);
+    const result = await clientBreakdown(admin, { clientId: a, month: DEC });
+    expect(result).toMatchObject({ clientId: a, month: DEC, status: "open", amounts: { ai: "12.00" }, forecast: "142.98" });
+    // 12.00 by 1.01 / 1 / 1 rounds to 4.03 + 3.99 + 3.99 = 12.01: the largest gives the cent back.
+    expect(result.splits).toEqual({
+      byBot: [
+        { key: "bot_1", amount: "4.02" },
+        { key: "bot_2", amount: "3.99" },
+        { key: null, amount: "3.99" },
+      ],
+      byModel: [{ key: "vendor/model:free", amount: "12.00" }],
+      byPurpose: [
+        { key: "chat", amount: "8.00" },
+        { key: "embedding", amount: "2.40" },
+        { key: "analytics", amount: "1.60" },
+      ],
+    });
+    expect(result.months).toEqual([{ month: NOV, currency: "EUR", total: "55.20", status: "provisional", close: null }]);
+    expect(result.freshness.reconciledThrough).toBe("2026-12-05");
+
+    await getDb().execute(sql`delete from bil_fx_rates`);
+    const unknown = await clientBreakdown(admin, { clientId: a, month: DEC });
+    expect(unknown.splits.byModel).toEqual([{ key: "vendor/model:free", amount: null }]);
+  });
+
+  it("takes the splits of a closed month from its photo and still lists the month before as provisional", async () => {
+    await rate("2026-10-01");
+    fakeAi.day(a, "2026-10-12", "12.5");
+    fakeAi.breakdowns.set(a, usd);
+    await recloseMonth(admin, { clientId: a, month: OCT });
+    fakeAi.breakdowns.set(a, { byBot: [], byModel: [], byPurpose: [] });
+
+    const result = await clientBreakdown(admin, { clientId: a, month: OCT });
+    expect(result).toMatchObject({ status: "closed", amounts: { ai: "10.00" }, close: { revision: 1, closedBy: "admin" } });
+    expect(result.splits.byBot).toEqual([
+      { key: "bot_1", amount: "3.36" },
+      { key: "bot_2", amount: "3.32" },
+      { key: null, amount: "3.32" },
+    ]);
+    expect(result.months.map(({ month, status, total }) => [month, status, total])).toEqual([
+      [NOV, "provisional", "55.20"],
+      [OCT, "closed", result.amounts.total],
+    ]);
+  });
+
+  it("reads an ended month and the month before it apart, and keeps a cost nothing can be attributed to", async () => {
+    fakeAi.day(a, "2026-03-12", "12.5");
+    await rate("2026-03-02");
+    const result = await clientBreakdown(admin, { clientId: a, month: "2026-03-01" });
+    expect(result).toMatchObject({ status: "provisional", amounts: { ai: "10.00" } });
+    expect(result.splits.byBot).toEqual([{ key: null, amount: "10.00" }]);
+    expect(result.months).toEqual([{ month: NOV, currency: "EUR", total: "55.20", status: "provisional", close: null }]);
+  });
+});
+
+describe("toInstanceCurrency", () => {
+  it("converts with the day's rate or the last before it, without rounding", async () => {
+    await rate("2026-12-02", "1.3");
+    expect(await toInstanceCurrency(admin, { amountUsd: "10", day: "2026-12-01" })).toEqual({ kind: "ok", amount: "8", currency: "EUR" });
+    expect(await toInstanceCurrency(admin, { amountUsd: "1", day: "2026-12-05" })).toEqual({ kind: "ok", amount: "0.769230769231", currency: "EUR" });
+    expect(await toInstanceCurrency(admin, { amountUsd: "1", day: "2026-10-29" })).toEqual({ kind: "no_rate", currency: "EUR" });
+    await setInstanceBilling(admin, { currency: "USD" });
+    expect(await toInstanceCurrency(admin, { amountUsd: "0.000123", day: "2026-10-29" })).toEqual({ kind: "ok", amount: "0.000123", currency: "USD" });
+  });
+
+  it("refuses a negative or malformed amount and a day that does not exist", async () => {
+    for (const amountUsd of ["-1", "1e3", "", 5 as unknown as string]) {
+      expect(await fieldsOf(toInstanceCurrency(admin, { amountUsd, day: "2026-12-01" }))).toEqual({ amountUsd: "invalid" });
+    }
+    expect(await fieldsOf(toInstanceCurrency(admin, { amountUsd: "1", day: "2026-02-30" }))).toEqual({ day: "invalid" });
+  });
+});
+
+describe("recloseMonth", () => {
+  it("adds a revision with the costs read now and audits it", async () => {
+    expect(await recloseMonth(admin, { clientId: a, month: NOV })).toEqual({ status: "closed", revision: 1 });
+    // A late reconciliation: 12.5 USD more of AI.
+    fakeAi.day(a, "2026-11-11", "12.5");
+    expect(await recloseMonth(admin, { clientId: a, month: NOV })).toEqual({ status: "closed", revision: 2 });
+    expect((await rowsOf(NOV)).of(a)).toMatchObject({ status: "closed", amounts: { ai: "30.00" }, close: { revision: 2, closedBy: "admin" } });
+    const audit = (await auditFor({ type: "billing.month_close", id: NOV }, { limit: 50 })).items.filter((entry) => entry.subject.clientId === a);
+    expect(audit.map((entry) => entry.change)).toEqual([
+      { action: "billing.month_reclose", fields: ["revision"] },
+      { action: "billing.month_reclose", fields: ["revision"] },
+    ]);
+  });
+
+  it("writes nothing for the open month, without a rate or with an unpriced day", async () => {
+    expect(await fieldsOf(recloseMonth(admin, { clientId: a, month: DEC }))).toEqual({ month: "not_ended" });
+    await usage(a, "2026-11-12", "1", "T56_UNPRICED");
+    await expect(recloseMonth(admin, { clientId: a, month: NOV })).rejects.toThrow(new ConflictError("infra_unpriced"));
+    await getDb().execute(sql`delete from bil_fx_rates`);
+    fakeAi.day(b, "2026-11-12", "1");
+    expect(await recloseMonth(admin, { clientId: b, month: NOV })).toEqual({ status: "no_rate" });
+    expect((await rowsOf(NOV, [a, b])).clients.map((client) => client.status)).toEqual(["provisional", "provisional"]);
+    expect((await auditFor({ type: "billing.month_close", id: NOV }, { limit: 50 })).items.filter((entry) => [a, b].includes(entry.subject.clientId!))).toEqual([]);
+  });
+});

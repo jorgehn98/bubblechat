@@ -460,6 +460,8 @@
         "clientBreakdown",
         "clientPricing",
         "clientTotal",
+        "closeMonthJob",
+        "closePreviousMonth",
         "ensureFxRates",
         "fetchFxJob",
         "fetchFxRates",

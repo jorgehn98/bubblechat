@@ -1,18 +1,25 @@
-import type { Scope } from "@/platform/domain";
-import type { Currency } from "@/platform/money";
+import { z } from "zod";
+
+import { clientIdsForBilling } from "@/cores/clients";
+import { connection } from "@/cores/infra";
+import { assertAdmin, ConflictError, InvalidInputError, NotFoundError, parseInput, uuidListSchema, type Scope } from "@/platform/domain";
+import { add, isDecimal, round, sum, type Currency } from "@/platform/money";
+
+import { aiCostBreakdown } from "./internal/ai-costs";
+import { latestCloses, recloseMonthWith, type MonthClose } from "./internal/closes";
+import { convert, type FxRate } from "./internal/conversion";
+import { loadCosts, loadPricing, loadRates } from "./internal/load";
+import { amountsOf, flagsOf, forecastOf, isBillable, periodCosts, variableOf, type ClientCosts, type PricingTerms, type Terms } from "./internal/month";
+import { daysBetween, daysInMonth, forecastWindow, isDay, isMonth, lastDayOfMonth, monthOf, monthsBefore, previousMonth } from "./internal/periods";
+import { splitsFromStored, splitsOf, storedBreakdown } from "./internal/splits";
+import type { ClientMonthFlags, MissingReason, MonthAmounts, SplitPart, Splits } from "./internal/types";
+import { existingClient, instanceBilling, loadSettings } from "./settings";
 
 // The composed reads of `billing` (T56, stage-04 §3.4): the formula of BIL-D2 fed with the costs of `models`
 // (`dailyCostByClient`, `costBreakdown`) and `infra` (`dailyCost`), read inside the core. Every amount is decimal
 // text with 2 decimals, in the currency the read names; a page formats it and never adds or converts anything.
-//
-// CONTRACT FIRST: the bodies below are placeholders until the core implementation lands in this same branch.
 
-/** Why an amount could not be computed: never shown as 0, always as a dash with its reason. */
-export type MissingReason =
-  /** A USD cost has no ECB rate on or before its day (EUR instance before the first fetch). */
-  | "no_rate"
-  /** A Railway day used a measurement with no price in force. */
-  | "infra_unpriced";
+export type { ClientMonthFlags, MissingReason, MonthAmounts, SplitPart, Splits };
 
 // ---------------------------------------------------------------- client
 
@@ -51,36 +58,7 @@ export interface ClientTotal {
   freshness: { reconciledThrough: string | null };
 }
 
-/** The client's month: a client user reads only its own client; the admin may read any, to see what the client sees. */
-export async function clientTotal(_scope: Scope, _input: { clientId: string }): Promise<ClientTotal> {
-  throw new Error("billing.clientTotal: not implemented yet");
-}
-
 // ---------------------------------------------------------------- admin
-
-export interface MonthAmounts {
-  fee: string;
-  /** Null when `missing` is set and the component depends on it. */
-  infra: string | null;
-  /** The AI at OpenRouter's cost, without the commission. */
-  ai: string | null;
-  commission: string | null;
-  margin: string | null;
-  total: string | null;
-}
-
-export interface ClientMonthFlags {
-  /** Days of the month whose AI cost is still our estimate (not reconciled, or with calls still pending). */
-  estimatedDays: number;
-  /** Some call of the month used the instance key: never reconciled. */
-  instanceKey: boolean;
-  /** No infrastructure source (or Railway with nothing linked): the infra is unknown, not 0. */
-  noInfraSource: boolean;
-  /** The fee is the instance default, not the client's own. */
-  defaultFee: boolean;
-  /** The margin is the instance default. */
-  defaultMargin: boolean;
-}
 
 export interface ClosedInfo {
   revision: number;
@@ -124,33 +102,13 @@ export interface Breakdown {
   clients: ClientMonth[];
   /**
    * The sums of the clients' rounded components (each client in the instance currency; a closed month in another
-   * currency is left out and counted in `excluded`). A component is null when any client's is.
+   * currency is left out and counted in `excluded`). A component is null when any client's is for a `missing` reason;
+   * an infrastructure without a source adds 0.
    */
   totals: MonthAmounts & { forecast: string | null; variable: string | null; cost: string | null };
   /** Clients left out of the totals because their closed month is in another currency. */
   excluded: number;
   freshness: BillingFreshness;
-}
-
-/**
- * The month of the given clients or, without `clientIds`, of every client billed that month
- * (`clients.clientIdsForBilling`). Admin only. One read per source for the whole page, never one per client.
- */
-export async function breakdown(_scope: Scope, _input: { month: string; clientIds?: string[] }): Promise<Breakdown> {
-  throw new Error("billing.breakdown: not implemented yet");
-}
-
-/** One row of a split; `key` null is what could not be attributed. Amount in the month's currency, 2 decimals. */
-export interface SplitPart {
-  key: string | null;
-  amount: string | null;
-}
-
-export interface Splits {
-  byBot: SplitPart[];
-  byModel: SplitPart[];
-  /** `chat`, `analytics`, `embedding`. */
-  byPurpose: SplitPart[];
 }
 
 /** A month in the admin's list of the client's months. */
@@ -171,26 +129,310 @@ export interface ClientBreakdown extends ClientMonth {
   freshness: BillingFreshness;
 }
 
-/** One client's month with its splits and its months. Admin only. */
-export async function clientBreakdown(_scope: Scope, _input: { clientId: string; month: string }): Promise<ClientBreakdown> {
-  throw new Error("billing.clientBreakdown: not implemented yet");
+// ---------------------------------------------------------------- composition
+
+/** How many months before the current one can be read and are listed. */
+const MONTHS_BACK = 12;
+
+const utcToday = () => new Date().toISOString().slice(0, 10);
+
+const monthSchema = z.string("invalid").refine(isMonth, "invalid");
+
+function assertInWindow(month: string, current: string): void {
+  if (month > current || month < (monthsBefore(current, MONTHS_BACK).at(-1) as string)) throw new InvalidInputError({ month: "out_of_window" });
 }
+
+/** The first day the open month needs: its own days and the 14 before today that the forecast averages. */
+const openFrom = (today: string) => [monthOf(today), forecastWindow(today)[0] as string].toSorted()[0] as string;
+
+const reconciledThrough = (costs: Iterable<ClientCosts>): string | null =>
+  [...costs].flatMap((client) => client.ai.filter((day) => day.reconciled).map((day) => day.day)).toSorted().at(-1) ?? null;
+
+const closedInfo = ({ revision, closedAt, closedBy }: MonthClose): ClosedInfo => ({ revision, closedAt, closedBy });
+
+interface MonthContext {
+  month: string;
+  today: string;
+  currency: Currency;
+  feePct: string;
+  rates: readonly FxRate[];
+}
+
+/** One client's month: the latest photo of a closed one, the formula on what was just read otherwise. */
+function clientMonth(context: MonthContext, clientId: string, costs: ClientCosts, pricing: PricingTerms, close: MonthClose | undefined): ClientMonth {
+  const { month, today, currency, feePct, rates } = context;
+  const open = month === monthOf(today);
+  const periodEnd = open ? today : lastDayOfMonth(month);
+  const period = periodCosts(costs, month, periodEnd);
+  const flags = flagsOf(period, pricing);
+  if (close) {
+    const { fee, infra, ai, commission, margin, total } = close;
+    const amounts = { fee, infra, ai, commission, margin, total };
+    return {
+      clientId,
+      status: "closed",
+      currency: close.currency,
+      amounts,
+      forecast: null,
+      variable: variableOf(amounts),
+      missing: null,
+      feePct: close.feePct,
+      marginPct: close.marginPct,
+      flags,
+      close: closedInfo(close),
+    };
+  }
+  const terms: Terms = { ...pricing, currency, feePct, rates };
+  const { amounts, missing } = amountsOf(terms, period, periodEnd);
+  const estimate = open ? forecastOf(terms, costs, period, today) : { forecast: null, missing: null };
+  return {
+    clientId,
+    status: open ? "open" : "provisional",
+    currency,
+    amounts,
+    forecast: estimate.forecast,
+    variable: variableOf(amounts),
+    missing: missing ?? estimate.missing,
+    feePct: round(feePct, 2),
+    marginPct: round(pricing.marginPct, 2),
+    flags,
+    close: null,
+  };
+}
+
+/**
+ * Whether the month before is still to be listed as provisional: not closed, and the client was billed in it. Whether
+ * it also has some cost or fee is known only once its costs are read.
+ */
+async function isPending(clientId: string, month: string, closes: ReadonlyMap<string, MonthClose>): Promise<boolean> {
+  return !closes.has(month) && (await clientIdsForBilling({ month })).includes(clientId);
+}
+
+type ListedMonth = MonthListEntry & { missing: MissingReason | null };
+
+/** The ended months of a client, newest first: every closed one and, while `pending`, the month before. */
+function listedMonths(
+  context: Omit<MonthContext, "month">,
+  clientId: string,
+  closes: ReadonlyMap<string, MonthClose>,
+  pending: boolean,
+  costs: ClientCosts,
+  pricing: PricingTerms,
+): ListedMonth[] {
+  const window = monthsBefore(monthOf(context.today), MONTHS_BACK);
+  return window.flatMap((month, index): ListedMonth[] => {
+    const close = closes.get(month);
+    if (close) return [{ month, currency: close.currency, total: close.total, status: "closed", close: closedInfo(close), missing: null }];
+    if (index > 0 || !pending || !isBillable(periodCosts(costs, month, lastDayOfMonth(month)), pricing.fee)) return [];
+    const live = clientMonth({ ...context, month }, clientId, costs, pricing, undefined);
+    return [{ month, currency: live.currency, total: live.amounts.total, status: "provisional", close: null, missing: live.missing }];
+  });
+}
+
+const closesByMonth = async (clientId: string, months: readonly string[]) =>
+  new Map((await latestCloses([clientId], months)).map((close) => [close.month, close]));
+
+/** The client's month: a client user reads only its own client; the admin may read any, to see what the client sees. */
+export async function clientTotal(scope: Scope, input: { clientId: string }): Promise<ClientTotal> {
+  // Another client's id gets the answer of an id that does not exist.
+  if (scope.kind === "client" && input.clientId !== scope.clientId) throw new NotFoundError();
+  const clientId = (await existingClient(input.clientId)).toLowerCase();
+  const today = utcToday();
+  const month = monthOf(today);
+  const before = previousMonth(today);
+
+  const closes = await closesByMonth(clientId, monthsBefore(month, MONTHS_BACK));
+  const pending = await isPending(clientId, before, closes);
+  const range = { from: pending ? before : openFrom(today), to: today };
+  const settings = await loadSettings();
+  const [pricingOf, allCosts, rates] = await Promise.all([
+    loadPricing([clientId], settings),
+    loadCosts([clientId], range),
+    loadRates({ from: range.from, to: lastDayOfMonth(month) }),
+  ]);
+  const costs = allCosts.get(clientId)!;
+  const pricing = pricingOf(clientId);
+  const context = { today, currency: settings.currency, feePct: settings.openrouterFeePct, rates };
+  const open = clientMonth({ ...context, month }, clientId, costs, pricing, undefined);
+
+  // Built field by field: nothing of the breakdown may reach a client user.
+  return {
+    currency: settings.currency,
+    taxes: settings.taxes,
+    month,
+    today,
+    daysElapsed: daysBetween(month, today) + 1,
+    daysInMonth: daysInMonth(month),
+    toDate: open.amounts.total,
+    forecast: open.forecast,
+    missing: open.missing,
+    previous: listedMonths(context, clientId, closes, pending, costs, pricing).map((entry) => ({
+      month: entry.month,
+      currency: entry.currency,
+      total: entry.total,
+      provisional: entry.status === "provisional",
+      missing: entry.missing,
+    })),
+    freshness: { reconciledThrough: reconciledThrough([costs]) },
+  };
+}
+
+async function billingFreshness(scope: Scope, costs: Iterable<ClientCosts>, fx: BillingFreshness["fx"]): Promise<BillingFreshness> {
+  const railway = await connection(scope);
+  return {
+    reconciledThrough: reconciledThrough(costs),
+    railway: railway.connected ? { at: railway.at, status: railway.status, errorCode: railway.errorCode } : null,
+    fx,
+  };
+}
+
+/** The sums of the clients in the instance currency; a component one of them cannot know is unknown for all. */
+function totalsOf(clients: readonly ClientMonth[], currency: Currency, open: boolean): Pick<Breakdown, "totals" | "excluded"> {
+  const included = clients.filter((client) => client.currency === currency);
+  const total = (of: (client: ClientMonth) => string | null): string | null => {
+    const values = included.map(of);
+    return values.every((value) => value !== null) ? round(sum(values), 2) : null;
+  };
+  // An infrastructure without a source is not known, and counts 0 as it does in the client's total.
+  const infra = total((client) => client.amounts.infra ?? (client.flags.noInfraSource ? "0" : null));
+  const ai = total((client) => client.amounts.ai);
+  return {
+    totals: {
+      // Every client's fee is known, whatever else is missing.
+      fee: total((client) => client.amounts.fee) as string,
+      infra,
+      ai,
+      commission: total((client) => client.amounts.commission),
+      margin: total((client) => client.amounts.margin),
+      total: total((client) => client.amounts.total),
+      forecast: open ? total((client) => client.forecast) : null,
+      variable: total((client) => client.variable),
+      cost: infra === null || ai === null ? null : round(add(infra, ai), 2),
+    },
+    excluded: clients.length - included.length,
+  };
+}
+
+const breakdownInput = z.strictObject({ month: monthSchema, clientIds: uuidListSchema(500).optional() });
+
+/**
+ * The month of the given clients or, without `clientIds`, of every client billed that month
+ * (`clients.clientIdsForBilling`). Admin only. One read per source for the whole page, never one per client.
+ */
+export async function breakdown(scope: Scope, input: { month: string; clientIds?: string[] }): Promise<Breakdown> {
+  assertAdmin(scope);
+  const { month, clientIds } = parseInput(breakdownInput, input);
+  const today = utcToday();
+  const current = monthOf(today);
+  assertInWindow(month, current);
+  const open = month === current;
+  const ids = clientIds ?? (await clientIdsForBilling({ month }));
+  const range = { from: open ? openFrom(today) : month, to: open ? today : lastDayOfMonth(month) };
+
+  const { lastFx, ...settings } = await instanceBilling(scope);
+  const [pricingOf, costs, rates, closes] = await Promise.all([
+    loadPricing(ids, settings),
+    loadCosts(ids, range),
+    loadRates({ from: range.from, to: lastDayOfMonth(month) }),
+    open ? [] : latestCloses(ids, [month]),
+  ]);
+  const closeOf = new Map(closes.map((close) => [close.clientId, close]));
+  const context = { month, today, currency: settings.currency, feePct: settings.openrouterFeePct, rates };
+  const clients = ids.map((clientId) => clientMonth(context, clientId, costs.get(clientId)!, pricingOf(clientId), closeOf.get(clientId)));
+  return {
+    month,
+    currency: settings.currency,
+    clients,
+    ...totalsOf(clients, settings.currency, open),
+    freshness: await billingFreshness(scope, costs.values(), lastFx),
+  };
+}
+
+const clientMonthInput = z.strictObject({ clientId: z.string("invalid"), month: monthSchema });
+
+/** One client's month with its splits and its months. Admin only. */
+export async function clientBreakdown(scope: Scope, input: { clientId: string; month: string }): Promise<ClientBreakdown> {
+  assertAdmin(scope);
+  const parsed = parseInput(clientMonthInput, input);
+  const clientId = (await existingClient(parsed.clientId)).toLowerCase();
+  const { month } = parsed;
+  const today = utcToday();
+  const current = monthOf(today);
+  assertInWindow(month, current);
+  const open = month === current;
+  const periodEnd = open ? today : lastDayOfMonth(month);
+  const before = previousMonth(today);
+
+  const window = monthsBefore(current, MONTHS_BACK);
+  const closes = await closesByMonth(clientId, window);
+  const pending = await isPending(clientId, before, closes);
+  // The month asked for and, when it is still provisional, the month before for the list: one range when they touch.
+  const ranges = open
+    ? [{ from: pending ? before : openFrom(today), to: today }]
+    : [{ from: month, to: periodEnd }, ...(pending && month !== before ? [{ from: before, to: lastDayOfMonth(before) }] : [])];
+
+  const { lastFx, ...settings } = await instanceBilling(scope);
+  const [pricingOf, allCosts, rates] = await Promise.all([
+    loadPricing([clientId], settings),
+    loadCosts([clientId], ...ranges),
+    loadRates({ from: ranges[0]!.from, to: open ? lastDayOfMonth(month) : ranges.at(-1)!.to }),
+  ]);
+  const costs = allCosts.get(clientId)!;
+  const pricing = pricingOf(clientId);
+  const context = { today, currency: settings.currency, feePct: settings.openrouterFeePct, rates };
+  const close = closes.get(month);
+  const figures = clientMonth({ ...context, month }, clientId, costs, pricing, close);
+
+  return {
+    ...figures,
+    month,
+    splits: close
+      ? splitsFromStored(close.breakdown)
+      : splitsOf(figures.amounts.ai, await aiCostBreakdown({ clientId, from: month, to: periodEnd })),
+    months: listedMonths(context, clientId, closes, pending, costs, pricing).map(({ missing: _missing, ...entry }) => entry),
+    freshness: await billingFreshness(scope, [costs], lastFx),
+  };
+}
+
+const conversionInput = z.strictObject({
+  amountUsd: z.string("invalid").refine((value) => isDecimal(value) && !value.startsWith("-"), "invalid"),
+  day: z.string("invalid").refine(isDay, "invalid"),
+});
 
 /** A USD amount of a day in the instance currency, with the day's rate (the last before it on a day without one). Admin only. */
 export async function toInstanceCurrency(
-  _scope: Scope,
-  _input: { amountUsd: string; day: string },
+  scope: Scope,
+  input: { amountUsd: string; day: string },
 ): Promise<{ kind: "ok"; amount: string; currency: Currency } | { kind: "no_rate"; currency: Currency }> {
-  throw new Error("billing.toInstanceCurrency: not implemented yet");
+  assertAdmin(scope);
+  const { amountUsd, day } = parseInput(conversionInput, input);
+  const [{ currency }, rates] = await Promise.all([loadSettings(), loadRates({ from: day, to: day })]);
+  const converted = convert(amountUsd, "USD", currency, rates, day);
+  return converted.kind === "ok" ? { kind: "ok", amount: converted.amount, currency } : { kind: "no_rate", currency };
 }
 
 /**
  * Closes again an ended month with the costs read now and the pricing and rates in force now: a new revision,
- * the earlier ones kept. Admin only, audited.
+ * the earlier ones kept. Admin only, audited. A month with a Railway day without a price is a ConflictError
+ * (`infra_unpriced`): it would be frozen as costing nothing.
  */
 export async function recloseMonth(
-  _scope: Scope,
-  _input: { clientId: string; month: string },
+  scope: Scope,
+  input: { clientId: string; month: string },
 ): Promise<{ status: "closed"; revision: number } | { status: "no_rate" }> {
-  throw new Error("billing.recloseMonth: not implemented yet");
+  assertAdmin(scope);
+  const parsed = parseInput(clientMonthInput, input);
+  const clientId = (await existingClient(parsed.clientId)).toLowerCase();
+  const { month } = parsed;
+  const current = monthOf(utcToday());
+  assertInWindow(month, current);
+  if (month === current) throw new InvalidInputError({ month: "not_ended" });
+  const to = lastDayOfMonth(month);
+
+  const costs = (await loadCosts([clientId], { from: month, to })).get(clientId)!;
+  const period = periodCosts(costs, month, to);
+  if (period.unpriced) throw new ConflictError("infra_unpriced");
+  const usd = await aiCostBreakdown({ clientId, from: month, to });
+  const outcome = await recloseMonthWith(scope, { clientId, month }, { days: period.days, manual: period.manual }, (ai) => storedBreakdown(ai, usd));
+  return outcome.status === "closed" ? outcome : { status: "no_rate" };
 }
