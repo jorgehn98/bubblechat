@@ -221,11 +221,8 @@ function keepControlledFields(event: FormEvent<HTMLFormElement>) {
   event.preventDefault();
   for (const field of event.currentTarget.elements) {
     if (!(field instanceof HTMLInputElement)) continue;
-    if (field.type === "file") {
-      field.value = "";
-      // Programmatic clears fire no event: the file field's chosen name listens for this one.
-      field.dispatchEvent(new Event("change", { bubbles: true }));
-    } else if (field.type === "checkbox") field.checked = false;
+    if (field.type === "file") field.value = "";
+    else if (field.type === "checkbox") field.checked = false;
   }
 }
 
