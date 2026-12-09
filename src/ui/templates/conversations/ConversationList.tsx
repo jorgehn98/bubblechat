@@ -19,7 +19,8 @@ export type ConversationRow = {
   bot: string;
   question: string;
   answer?: string;
-  status: ConversationStatus;
+  /** Without it there is no pill: conversations have no status until `analytics` classifies them. */
+  status?: ConversationStatus;
   topic?: string;
   /** Preformatted with its unit by the platform i18n, e.g. "8 mensajes". */
   messages: string;
@@ -28,7 +29,8 @@ export type ConversationRow = {
 };
 
 export type ConversationListTexts = {
-  status: Record<ConversationStatus, string>;
+  /** Needed by rows that have a `status`. */
+  status?: Record<ConversationStatus, string>;
   /** Under the cost, e.g. "Estimación". */
   costLabel: string;
   /** Read for a missing cost, e.g. "Sin dato". */
@@ -73,7 +75,9 @@ export function ConversationList({ rows, texts, showCost = false }: Conversation
             )}
           </div>
           <div className={styles.side}>
-            <StatusPill tone={row.status === "resolved" ? "ok" : "warn"}>{texts.status[row.status]}</StatusPill>
+            {row.status !== undefined && texts.status && (
+              <StatusPill tone={row.status === "resolved" ? "ok" : "warn"}>{texts.status[row.status]}</StatusPill>
+            )}
             <span className={styles.topic}>{[row.topic, row.messages].filter(Boolean).join(" · ")}</span>
           </div>
           {showCost && (

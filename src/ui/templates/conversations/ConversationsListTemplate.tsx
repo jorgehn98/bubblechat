@@ -25,8 +25,8 @@ export type ConversationFilters = {
   /** `YYYY-MM-DD`, the date inputs' own format. */
   from?: string;
   to?: string;
-  /** Status tabs as links: Todas / Sin resolver / Resueltas. */
-  status: Array<{ key: string; label: string; href: string; current?: boolean }>;
+  /** Status tabs as links: Todas / Sin resolver / Resueltas. Omit them while conversations have no status. */
+  status?: Array<{ key: string; label: string; href: string; current?: boolean }>;
 };
 
 export type ConversationsListTexts = {
@@ -34,7 +34,7 @@ export type ConversationsListTexts = {
   subtitle?: string;
   listTitle: string;
   listMeta?: string;
-  filters: { label: string; bot: string; appearance: string; from: string; to: string; apply: string; status: string };
+  filters: { label: string; bot: string; appearance: string; from: string; to: string; apply: string; status?: string };
   list: ConversationListTexts;
   /** When there are none: when they will appear (or that the filters leave none). */
   empty: string;
@@ -121,7 +121,7 @@ export function ConversationsListTemplate({
     <>
       <PageHeader title={texts.title} subtitle={texts.subtitle} />
       <div className={styles.filters}>
-        <LinkTabs label={texts.filters.status} tabs={filters.status} />
+        {filters.status && texts.filters.status && <LinkTabs label={texts.filters.status} tabs={filters.status} />}
         <form action={filterAction} method="get" className={styles.filterForm} aria-label={texts.filters.label}>
           {filters.bot && (
             <Field label={texts.filters.bot}>

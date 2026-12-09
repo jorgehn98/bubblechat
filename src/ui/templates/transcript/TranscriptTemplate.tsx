@@ -25,10 +25,12 @@ export type TranscriptItem =
     };
 
 export type TranscriptTexts = {
-  status: Record<ConversationStatus, string>;
+  /** Needed when the conversation has a `status`. */
+  status?: Record<ConversationStatus, string>;
   back?: string;
   thread: { title: string; meta?: string; visitor: string };
-  system: { aiNotice: string; privacy: string };
+  /** Needed when `notices` are given. */
+  system?: { aiNotice: string; privacy: string };
   tool: { ok: string; error: string; details: string };
   meta: {
     title: string;
@@ -47,15 +49,16 @@ export type TranscriptTexts = {
 export type TranscriptTemplateProps = {
   /** The first question, or a "Conversación del …" title. */
   title: string;
-  status: ConversationStatus;
+  /** Without it there is no pill: conversations have no status until `analytics` classifies them. */
+  status?: ConversationStatus;
   appearance: { name: string; coat: string; domain: string };
   /** Preformatted: the conversation's language and start, e.g. "Español", "hoy 09:15". */
   language: string;
   started: string;
   /** The bot's name, used as the assistant's label. */
   bot: string;
-  /** What the visitor saw before the first message (DESIGN.md §8). */
-  notices: { aiNotice: string; privacy: string };
+  /** What the visitor saw before the first message (DESIGN.md §8). Without it the two system lines are not shown. */
+  notices?: { aiNotice: string; privacy: string };
   items: TranscriptItem[];
   counts: { messages: string; toolCalls: string };
   /** Admin only: never pass `showCost` for a client user. */
@@ -96,11 +99,15 @@ export function TranscriptTemplate({
       )}
       <PageHeader
         title={title}
-        status={<StatusPill tone={status === "resolved" ? "ok" : "warn"}>{texts.status[status]}</StatusPill>}
+        status={
+          status !== undefined && texts.status ? (
+            <StatusPill tone={status === "resolved" ? "ok" : "warn"}>{texts.status[status]}</StatusPill>
+          ) : undefined
+        }
         subtitle={
           <span className={styles.sub}>
             <CoatTag color={appearance.coat}>{appearance.name}</CoatTag>
-            <span className={styles.mono}>{appearance.domain}</span>
+            {appearance.domain !== "" && <span className={styles.mono}>{appearance.domain}</span>}
             <span>{language}</span>
             <span>{started}</span>
           </span>
@@ -110,19 +117,23 @@ export function TranscriptTemplate({
         <Col>
           <Card title={texts.thread.title} aside={texts.thread.meta}>
             <ol className={styles.thread}>
-              <li className={styles.system}>
-                <span className={styles.aiTag}>
-                  <Icon name="bot" size="sm" />
-                  {texts.system.aiNotice}
-                </span>
-                <span>{notices.aiNotice}</span>
-              </li>
-              <li className={styles.system}>
-                <Icon name="shield" size="sm" />
-                <span>
-                  <b>{texts.system.privacy}</b> {notices.privacy}
-                </span>
-              </li>
+              {notices && texts.system && (
+                <>
+                  <li className={styles.system}>
+                    <span className={styles.aiTag}>
+                      <Icon name="bot" size="sm" />
+                      {texts.system.aiNotice}
+                    </span>
+                    <span>{notices.aiNotice}</span>
+                  </li>
+                  <li className={styles.system}>
+                    <Icon name="shield" size="sm" />
+                    <span>
+                      <b>{texts.system.privacy}</b> {notices.privacy}
+                    </span>
+                  </li>
+                </>
+              )}
               {items.map((item) =>
                 item.kind === "message" ? (
                   <li key={item.id} className={item.from === "assistant" ? styles.assistant : styles.visitor}>
