@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 
 import { Checkbox } from "../../controls/Checkbox";
 import { Input } from "../../controls/Input";
+import { cx } from "../../cx";
 import { Table } from "../../data/Table";
 import { Dialog } from "../../feedback/Dialog";
 import { InlineAlert } from "../../feedback/InlineAlert";
@@ -70,7 +71,7 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
   const [removing, setRemoving] = useState(false);
   const h = texts.headers;
   const a = texts.a11y;
-  const check = (name: "agentVisible" | "searchable" | "remove", label: string) => (column: CatalogueColumn) => {
+  const check = (name: "agentVisible" | "searchable" | "remove", label: string, short: string) => (column: CatalogueColumn) => {
     const isRef = column.key === refKey;
     if (isRef && name === "remove") return undefined;
     return (
@@ -80,7 +81,15 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
         // The reference is always visible and searchable: shown checked, not editable.
         defaultChecked={isRef || (name !== "remove" && column[name])}
         disabled={isRef}
-        label={<span className="bc-sr-only">{fill(label, { column: column.label })}</span>}
+        label={
+          <>
+            <span className="bc-sr-only">{fill(label, { column: column.label })}</span>
+            {/* On phones the table is a block per column and the header is gone: the option says its own name. */}
+            <span aria-hidden="true" className={styles.optionName}>
+              {short}
+            </span>
+          </>
+        }
       />
     );
   };
@@ -110,6 +119,7 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
                 // The name field, with the column's key (from the CSV header) under it.
                 key: "label",
                 header: h.label,
+                phone: "title",
                 render: (column) => {
                   const error = form.errors?.[column.key];
                   // By position: a key comes from a CSV header and is not a safe id.
@@ -138,9 +148,9 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
                   );
                 },
               },
-              { key: "agentVisible", header: h.agentVisible, render: check("agentVisible", a.agentVisible) },
-              { key: "searchable", header: h.searchable, render: check("searchable", a.searchable) },
-              { key: "remove", header: h.remove, render: check("remove", a.remove) },
+              { key: "agentVisible", header: h.agentVisible, render: check("agentVisible", a.agentVisible, h.agentVisible) },
+              { key: "searchable", header: h.searchable, render: check("searchable", a.searchable, h.searchable) },
+              { key: "remove", header: h.remove, render: check("remove", a.remove, h.remove) },
             ]}
           />
         </div>
@@ -155,7 +165,7 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
             <Checkbox name="confirmRemove" required label={texts.confirmRemove} />
           </div>
         )}
-        <div className={styles.formActions}>
+        <div className={cx(styles.formActions, styles.stickyActions)}>
           <SubmitButton pendingLabel={texts.saving}>{texts.save}</SubmitButton>
         </div>
       </form>

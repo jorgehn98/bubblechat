@@ -183,7 +183,11 @@ td.numeric {
     flex: 1 1 0;
     min-width: 0;
     margin-top: 0;
-    /* A long email or name is cut, not allowed to push the side column out. */
+  }
+
+  /* A long email or name is cut, not allowed to push the side column out. The cell stays unclipped: a field in it keeps its focus ring. */
+  .list .table td.phoneTitle > a {
+    display: block;
     overflow: hidden;
     text-overflow: ellipsis;
   }
