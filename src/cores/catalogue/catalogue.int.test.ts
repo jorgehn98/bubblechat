@@ -703,6 +703,24 @@ describe("catalogue: agent reads", () => {
     expect((await agentStatus(botId))?.language).toBeNull();
   });
 
+  it("does not read a French catalogue as Spanish, and still reads a Spanish one with accents", async () => {
+    const { botId } = await newBot();
+    await importFile(
+      admin,
+      botId,
+      csvFile(["sku", "name"], [
+        ["F-1", "Écrou hexagonal inoxydable"],
+        ["F-2", "Vis à tête cylindrique"],
+        ["F-3", "Rondelle électrolytique"],
+      ]),
+    );
+    expect((await agentStatus(botId))?.language).toBeNull();
+
+    const spanish = (await newBot()).botId;
+    await importFile(admin, spanish, csvFile(["sku", "name"], [["S-1", "Lámpara colgante para el salón"], ["S-2", "Tuerca de acero"]]));
+    expect((await agentStatus(spanish))?.language).toBe("es");
+  });
+
   it("finds by tier: exact, letters and digits, prefix, contains", async () => {
     const botId = await seeded();
     expect((await refsOf(botId, "abc-1001"))[0]).toBe("ABC-1001");

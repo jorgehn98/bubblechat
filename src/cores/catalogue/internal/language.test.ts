@@ -13,8 +13,16 @@ describe("guessing the language of a catalogue", () => {
     expect(guessLanguage(["Name", "Hex bolt for the frame", "Steel nut and washer"])).toBe("en");
   });
 
-  it("counts an accented letter or an ñ as Spanish, even in a word the lists do not know", () => {
-    expect(guessLanguage(["Descripción", "Lámpara colgante", "Diseño"])).toBe("es");
+  it("counts an ñ, ¿ or ¡ as Spanish on its own, and an accented vowel once a Spanish word was found", () => {
+    expect(guessLanguage(["Diseño", "Cañería"])).toBe("es");
+    expect(guessLanguage(["¿Lo quieres?", "¡Oferta!"])).toBe("es");
+    expect(guessLanguage(["Descripción", "Lámpara colgante para el salón", "Diseño"])).toBe("es");
+  });
+
+  it("does not take French, Portuguese or Catalan accents for Spanish", () => {
+    expect(guessLanguage(["Écrou hexagonal inoxydable", "Vis à tête cylindrique", "Rondelle électrolytique"])).toBeNull();
+    expect(guessLanguage(["Parafuso sextavado", "Porca em aço inoxidável", "Anilha ação"])).toBeNull();
+    expect(guessLanguage(["Cargol hexagonal", "Femella d'acer inoxidable", "Volandera plàstica"])).toBeNull();
   });
 
   it("is unclear, so null, with too few words or with no letters at all", () => {

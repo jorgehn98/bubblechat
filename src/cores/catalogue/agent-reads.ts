@@ -24,7 +24,7 @@ const MAX_QUERY_CHARS = 200;
 const MAX_WORDS = 8;
 const SUGGESTIONS = 3;
 /** Rows whose text the language of the catalogue is guessed from. */
-const LANGUAGE_SAMPLE_ROWS = 50;
+const LANGUAGE_SAMPLE_ROWS = 20;
 
 /** One row as the model sees it: only agent-visible columns, keyed by label, values cut to 500 characters. */
 export interface AgentCatalogueRow {
@@ -57,8 +57,9 @@ function toAgentRow(row: { ref: string; data: unknown }, visible: ReadonlyArray<
 
 /**
  * Null for a malformed or unknown bot; a bot that never had an import is enabled with no rows. `language` is a guess
- * (CAT-D6): the catalogue has no language setting, so it comes from the agent-visible labels and the first 50 rows by
- * reference (an index scan), null when unclear or when the agent does not use the catalogue.
+ * (CAT-D6): the catalogue has no language setting, so it comes from the agent-visible labels and the first 20 rows by
+ * reference (an index scan with the search's statement timeout), null when unclear, when the agent does not use the
+ * catalogue or when that read fails: the language only words a hint, so it never fails the turn.
  */
 export async function agentStatus(botId: string): Promise<{
   enabled: boolean;
@@ -73,12 +74,23 @@ export async function agentStatus(botId: string): Promise<{
   const columns = visibleColumns(stored.columns);
   const [rowCount, sample] = await Promise.all([
     countRows(db, botId),
-    stored.agentEnabled
-      ? db.select({ ref: catRows.ref, data: catRows.data }).from(catRows).where(eq(catRows.botId, botId)).orderBy(catRows.refNorm).limit(LANGUAGE_SAMPLE_ROWS)
-      : [],
+    stored.agentEnabled ? languageSample(botId) : null,
   ]);
-  const texts = [...columns.map(({ label }) => label), ...sample.flatMap((row) => Object.values(toAgentRow(row, columns).values))];
-  return { enabled: stored.agentEnabled, rowCount, columns, language: guessLanguage(texts) };
+  const texts = sample && [...columns.map(({ label }) => label), ...sample.flatMap((row) => Object.values(toAgentRow(row, columns).values))];
+  return { enabled: stored.agentEnabled, rowCount, columns, language: texts && guessLanguage(texts) };
+}
+
+/** The first rows by reference, or null when the read fails or runs over the search's timeout (only the code is logged). */
+async function languageSample(botId: string): Promise<Array<{ ref: string; data: unknown }> | null> {
+  try {
+    return await getDb().transaction(async (tx) => {
+      await tx.execute(sql`select set_config('statement_timeout', ${String(SEARCH_STATEMENT_TIMEOUT_MS)}, true)`);
+      return tx.select({ ref: catRows.ref, data: catRows.data }).from(catRows).where(eq(catRows.botId, botId)).orderBy(catRows.refNorm).limit(LANGUAGE_SAMPLE_ROWS);
+    });
+  } catch (error) {
+    console.error(`Catalogue language sample of bot ${botId} failed: ${safeErrorCode(error)}`);
+    return null;
+  }
 }
 
 interface Tier {
