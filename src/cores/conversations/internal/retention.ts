@@ -88,13 +88,14 @@ export async function purgeExpired({ limit }: { limit: number }): Promise<{ dele
   const batch = parseInput(purgeSchema, { limit }).limit;
   const result = await guarded(() =>
     getDb().execute(sql`
-      delete from cnv_conversations where id in (
+      with picked as (
         select c.id from cnv_conversations c
         left join cnv_bot_settings s on s.bot_id = c.bot_id
         where coalesce(c.last_message_at, c.created_at) < now() - make_interval(months => coalesce(s.retention_months, ${DEFAULT_RETENTION_MONTHS}::int))
           or (c.last_message_at is null and c.expires_at < now() - interval '1 day')
         limit ${batch}
-        for update of c skip locked)`),
+        for update of c skip locked)
+      delete from cnv_conversations d using picked p where d.id = p.id`),
   );
   return { deleted: result.count };
 }

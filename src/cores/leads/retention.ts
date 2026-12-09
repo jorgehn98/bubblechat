@@ -38,11 +38,12 @@ export async function retentionImpact(scope: Scope, botId: string, months: numbe
 export async function purgeExpired({ limit }: { limit: number }): Promise<{ deleted: number }> {
   const batch = parseInput(purgeSchema, { limit }).limit;
   const result = await getDb().execute(sql`
-    delete from led_leads where id in (
+    with picked as (
       select l.id from led_leads l
       left join led_forms f on f.bot_id = l.bot_id
       where l.created_at < now() - make_interval(months => coalesce(f.retention_months, ${DEFAULT_RETENTION_MONTHS}::int))
       limit ${batch}
-      for update of l skip locked)`);
+      for update of l skip locked)
+    delete from led_leads d using picked p where d.id = p.id`);
   return { deleted: result.count };
 }
