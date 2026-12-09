@@ -58,6 +58,8 @@ export const textsPatchSchema = z.strictObject({
 });
 
 export type TextsPatch = z.input<typeof textsPatchSchema>;
+/** A parsed patch: per language, the fields to change. */
+export type TextsPatchValues = z.output<typeof textsPatchSchema>;
 
 /** What a new appearance starts with in each language, plus the two texts the widget needs but the editor does not store. */
 export interface DefaultTexts {

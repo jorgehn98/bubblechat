@@ -60,10 +60,13 @@ describe("patches", () => {
     expect(appearancePatchSchema.safeParse({ languages: ["fr"] }).success).toBe(false);
   });
 
-  it("the default branding takes a name and an https link, or null to restore", () => {
+  it("the default branding is a name and an https link together, or both null to restore", () => {
     expect(defaultBrandingSchema.parse({ name: " Studio ", url: "https://studio.example" })).toEqual({ name: "Studio", url: "https://studio.example/" });
-    expect(defaultBrandingSchema.parse({ name: null })).toEqual({ name: null });
-    expect(issues(defaultBrandingSchema, { url: "http://studio.example" })).toEqual([["url", "invalid"]]);
-    expect(issues(defaultBrandingSchema, { name: "" })).toEqual([["name", "required"]]);
+    expect(defaultBrandingSchema.parse({ name: null, url: null })).toEqual({ name: null, url: null });
+    expect(issues(defaultBrandingSchema, { name: "Studio", url: null })).toEqual([["url", "required"]]);
+    expect(issues(defaultBrandingSchema, { name: null, url: "https://studio.example" })).toEqual([["name", "required"]]);
+    expect(issues(defaultBrandingSchema, { name: "Studio", url: "http://studio.example" })).toEqual([["url", "invalid"]]);
+    expect(issues(defaultBrandingSchema, { name: "", url: "https://studio.example" })).toEqual([["name", "required"]]);
+    expect(issues(defaultBrandingSchema, { name: "Studio" })).not.toEqual([]);
   });
 });

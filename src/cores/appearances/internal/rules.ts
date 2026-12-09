@@ -68,10 +68,16 @@ export const appearancePatchSchema = z.strictObject({
 export type CreateAppearanceInput = z.input<typeof createAppearanceSchema>;
 export type AppearancePatch = z.input<typeof appearancePatchSchema>;
 
-/** Absent keys keep the stored value; null restores the default. */
-export const defaultBrandingSchema = z.strictObject({
-  name: brandNameSchema.nullable().optional(),
-  url: urlSchema.nullable().optional(),
-});
+/**
+ * The default Powered by is a pair: a name and its link, or both null to restore BubbleChat's own.
+ * One without the other would show a name that links somewhere unrelated, so it is refused.
+ */
+export const defaultBrandingSchema = z
+  .strictObject({ name: brandNameSchema.nullable(), url: urlSchema.nullable() })
+  .transform((value, context) => {
+    if (value.name === null && value.url !== null) context.addIssue({ code: "custom", message: "required", path: ["name"] });
+    if (value.url === null && value.name !== null) context.addIssue({ code: "custom", message: "required", path: ["url"] });
+    return value;
+  });
 
-export type DefaultBrandingPatch = z.input<typeof defaultBrandingSchema>;
+export type DefaultBrandingInput = z.input<typeof defaultBrandingSchema>;

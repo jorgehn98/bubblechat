@@ -4,11 +4,12 @@ import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { ownerOf } from "@/cores/bots";
+import { clientStatus } from "@/cores/clients";
 import { record } from "@/platform/audit";
 import { getEnv } from "@/platform/config/env";
 import { getDb, type Executor } from "@/platform/db";
 import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
-import { actorOf, assertAdmin, ForbiddenError, InvalidInputError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
+import { actorOf, assertAdmin, ConflictError, ForbiddenError, InvalidInputError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
 import { validateImage, type ImageType } from "@/platform/validation";
 
 import { originMatches } from "./internal/domains";
@@ -21,9 +22,9 @@ import {
   defaultBrandingSchema,
   type AppearancePatch,
   type CreateAppearanceInput,
-  type DefaultBrandingPatch,
+  type DefaultBrandingInput,
 } from "./internal/rules";
-import { initialTexts, LANGUAGES, type AppearanceTexts } from "./internal/texts";
+import { initialTexts, LANGUAGES, type AppearanceTexts, type TextsPatchValues } from "./internal/texts";
 import { appAppearances, appDefaults, appImages } from "./schema";
 
 export interface PoweredBy {
@@ -108,16 +109,23 @@ async function readDefaults(db: Executor = getDb()): Promise<{ name: string; url
   return { name: row?.name ?? DEFAULT_POWERED_BY_NAME, url: row?.url ?? DEFAULT_POWERED_BY_URL };
 }
 
-const definedOnly = <T extends object>(value: T): Partial<T> =>
-  Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as Partial<T>;
+/** A copy of `target` with the fields `patch` names; one explicitly set to undefined counts as absent. */
+function assignDefined<T extends object>(target: T, patch: Partial<T>): T {
+  const copy = { ...target };
+  for (const key of Object.keys(patch) as (keyof T)[]) {
+    const value = patch[key];
+    if (value !== undefined) copy[key] = value;
+  }
+  return copy;
+}
 
 /** The stored texts with a patch laid over them: per language, the fields it names. */
-function mergeTexts(current: AppearanceTexts, patch: Partial<Record<(typeof LANGUAGES)[number], object>> | undefined): AppearanceTexts {
+function mergeTexts(current: AppearanceTexts, patch: TextsPatchValues | undefined): AppearanceTexts {
   if (patch === undefined) return current;
   const merged = { ...current };
   for (const language of LANGUAGES) {
     const fields = patch[language];
-    if (fields !== undefined) merged[language] = { ...current[language], ...definedOnly(fields) };
+    if (fields !== undefined) merged[language] = assignDefined(current[language], fields);
   }
   return merged;
 }
@@ -128,6 +136,9 @@ export async function createAppearance(scope: Scope, botId: string, input: Creat
   const values = parseInput(createAppearanceSchema, input);
   const owner = await ownerOf(botId);
   if (owner === null) throw new NotFoundError();
+  // Like createBot: a client that is archived gets no new appearances. Checked outside the insert's
+  // transaction (another core's table), so an archive in between lets one through; publication still hides it.
+  if ((await clientStatus(owner.clientId)) === "archived") throw new ConflictError("client_archived");
   return getDb().transaction(async (tx) => {
     const { poweredBy, ...style } = values;
     const [created] = await tx
@@ -307,10 +318,10 @@ export async function getDefaultBranding(scope: Scope): Promise<{ name: string; 
   return readDefaults();
 }
 
-/** Changes the default Powered by; absent fields keep their value and null restores the built-in one. */
-export async function setDefaultBranding(scope: Scope, patch: DefaultBrandingPatch): Promise<void> {
+/** Sets the default Powered by, always as a pair: a name and an https link, or `{ name: null, url: null }` to restore the built-in one. */
+export async function setDefaultBranding(scope: Scope, input: DefaultBrandingInput): Promise<void> {
   assertAdmin(scope);
-  const values = parseInput(defaultBrandingSchema, patch);
+  const next = parseInput(defaultBrandingSchema, input);
   await getDb().transaction(async (tx) => {
     await tx.insert(appDefaults).values({ id: 1 }).onConflictDoNothing();
     const [current] = await tx
@@ -319,7 +330,6 @@ export async function setDefaultBranding(scope: Scope, patch: DefaultBrandingPat
       .where(eq(appDefaults.id, 1))
       .for("update");
     if (!current) throw new Error("app_defaults row missing after insert");
-    const next = { name: values.name === undefined ? current.name : values.name, url: values.url === undefined ? current.url : values.url };
     const changed = (["name", "url"] as const).filter((field) => next[field] !== current[field]);
     if (changed.length === 0) return;
     await tx
@@ -350,11 +360,12 @@ export async function authorizeOrigin(
 ): Promise<{ appearanceId: string; botId: string; clientId: string } | null> {
   if (!isUuid(appearanceId)) return null;
   const [row] = await getDb()
-    .select({ botId: appAppearances.botId, clientId: appAppearances.clientId, domains: appAppearances.domains })
+    .select({ id: appAppearances.id, botId: appAppearances.botId, clientId: appAppearances.clientId, domains: appAppearances.domains })
     .from(appAppearances)
     .where(eq(appAppearances.id, appearanceId));
   if (!row || !originMatches(row.domains, origin, { development: process.env.NODE_ENV !== "production" })) return null;
-  return { appearanceId, botId: row.botId, clientId: row.clientId };
+  // The stored id, not the one received: a uuid in capitals must not give a second key for the same appearance.
+  return { appearanceId: row.id, botId: row.botId, clientId: row.clientId };
 }
 
 /**

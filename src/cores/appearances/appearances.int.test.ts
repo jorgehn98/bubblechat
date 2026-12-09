@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createBot } from "@/cores/bots";
-import { createClient } from "@/cores/clients";
+import { archiveClient, createClient, restoreClient } from "@/cores/clients";
 import { auditFor } from "@/platform/audit";
 import { closeDb, InvalidCursorError, runMigrations } from "@/platform/db";
-import { ForbiddenError, NotFoundError, type InvalidInputError, type Scope } from "@/platform/domain";
+import { ConflictError, ForbiddenError, NotFoundError, type InvalidInputError, type Scope } from "@/platform/domain";
 
 import {
   appearanceImage,
@@ -98,6 +98,17 @@ describe("appearances: create", () => {
     expect(await fieldsOf(create({ domains: ["acme.example", "https://x.example"] }))).toEqual({ "domains.1": "invalid" });
     expect(await fieldsOf(create({ poweredBy: { mode: "override", name: "S" } }))).toEqual({ "poweredBy.url": "required" });
     expect((await listAppearances(admin, { botId, limit: 10 })).total).toBe(0);
+  });
+});
+
+describe("appearances: client archived", () => {
+  it("refuses a new appearance for a bot whose client is archived, like createBot, and restores with the client", async () => {
+    const { clientId, botId } = await seed();
+    await archiveClient(admin, clientId);
+    await expect(createAppearance(admin, botId, style)).rejects.toThrow(new ConflictError("client_archived"));
+    expect((await listAppearances(admin, { botId, limit: 10 })).total).toBe(0);
+    await restoreClient(admin, clientId);
+    await expect(createAppearance(admin, botId, style)).resolves.toHaveProperty("id");
   });
 });
 
@@ -204,7 +215,7 @@ describe("appearances: a client user", () => {
     const { botId, client } = await seed();
     await expect(createAppearance(client, botId, style)).rejects.toThrow(ForbiddenError);
     await expect(getDefaultBranding(client)).rejects.toThrow(ForbiddenError);
-    await expect(setDefaultBranding(client, { name: "x" })).rejects.toThrow(ForbiddenError);
+    await expect(setDefaultBranding(client, { name: "x", url: "https://x.example" })).rejects.toThrow(ForbiddenError);
   });
 });
 
@@ -263,17 +274,21 @@ describe("appearances: images", () => {
 });
 
 describe("appearances: default Powered by", () => {
-  it("starts as BubbleChat's own, changes by field, restores with null and records the field names", async () => {
+  it("starts as BubbleChat's own, is set as a pair, restores with nulls and records the field names", async () => {
     const initial = { name: "BubbleChat", url: "https://github.com/jorgehn98/bubblechat" };
     try {
       expect(await getDefaultBranding(admin)).toEqual(initial);
       await setDefaultBranding(admin, { name: " Studio ", url: "https://studio.example" });
-      await setDefaultBranding(admin, { name: "Studio" });
+      await setDefaultBranding(admin, { name: "Studio", url: "https://studio.example" });
       expect(await getDefaultBranding(admin)).toEqual({ name: "Studio", url: "https://studio.example/" });
-      await setDefaultBranding(admin, { url: null });
-      expect(await getDefaultBranding(admin)).toEqual({ name: "Studio", url: initial.url });
-      expect(await fieldsOf(setDefaultBranding(admin, { url: "http://studio.example" }))).toEqual({ url: "invalid" });
-      expect(await fieldsOf(setDefaultBranding(admin, { name: "" }))).toEqual({ name: "required" });
+      await setDefaultBranding(admin, { name: "Studio 2", url: "https://studio.example" });
+      expect(await getDefaultBranding(admin)).toEqual({ name: "Studio 2", url: "https://studio.example/" });
+      // One half alone is refused, and nothing changes.
+      expect(await fieldsOf(setDefaultBranding(admin, { name: "Only a name", url: null }))).toEqual({ url: "required" });
+      expect(await fieldsOf(setDefaultBranding(admin, { name: null, url: "https://only-a-link.example" }))).toEqual({ name: "required" });
+      expect(await fieldsOf(setDefaultBranding(admin, { name: "Studio", url: "http://studio.example" }))).toEqual({ url: "invalid" });
+      expect(await fieldsOf(setDefaultBranding(admin, { name: "", url: "https://studio.example" }))).toEqual({ name: "required" });
+      expect(await getDefaultBranding(admin)).toEqual({ name: "Studio 2", url: "https://studio.example/" });
     } finally {
       await setDefaultBranding(admin, { name: null, url: null });
     }
@@ -281,8 +296,8 @@ describe("appearances: default Powered by", () => {
     const entries = (await auditFor({ type: "appearances.defaults", id: "1" }, { limit: 50 })).items.toReversed();
     expect(entries.slice(-3).map((entry) => [entry.change.action, entry.change.fields])).toEqual([
       ["appearances.default_branding", ["name", "url"]],
-      ["appearances.default_branding", ["url"]],
       ["appearances.default_branding", ["name"]],
+      ["appearances.default_branding", ["name", "url"]],
     ]);
   });
 });
@@ -292,6 +307,8 @@ describe("appearances: origin and public config", () => {
     const { id, botId, clientId } = await seedAppearance({ domains: ["acme.example"] });
     const granted = { appearanceId: id, botId, clientId };
     expect(await authorizeOrigin(id, "https://acme.example")).toEqual(granted);
+    // The id comes back as stored: a uuid in capitals cannot make a second key for the same appearance.
+    expect(await authorizeOrigin(id.toUpperCase(), "https://acme.example")).toEqual(granted);
     expect(await authorizeOrigin(id, "https://shop.acme.example:8443")).toEqual(granted);
     expect(await authorizeOrigin(id, "https://badacme.example")).toBeNull();
     expect(await authorizeOrigin(id, "https://acme.example.evil.net")).toBeNull();

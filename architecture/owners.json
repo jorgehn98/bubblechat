@@ -190,7 +190,8 @@
         "appearanceImage",
         "authorizeOrigin",
         "publicConfig",
-        "embedSnippet"
+        "embedSnippet",
+        "defaultTexts"
       ]
     }
   }

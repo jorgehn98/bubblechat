@@ -16,5 +16,6 @@ export {
   type PoweredBy,
 } from "./appearances";
 export type { AppearancePublicConfig, ImageKind, PoweredByMode } from "./internal/public-config";
-export type { AppearancePatch, CreateAppearanceInput, DefaultBrandingPatch } from "./internal/rules";
+export type { AppearancePatch, CreateAppearanceInput, DefaultBrandingInput } from "./internal/rules";
+export { initialTexts as defaultTexts } from "./internal/texts";
 export type { AppearanceTexts, Language, LangTexts, TextsPatch } from "./internal/texts";
