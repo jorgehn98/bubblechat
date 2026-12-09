@@ -17,7 +17,11 @@ export type ErrorsFindingProps = {
   href: string;
 };
 
-/** The admin home's finding for the last day's errors; nothing when there are none. One per screen: the caller picks it over another finding. */
+/**
+ * The admin home's finding for the last day's errors; nothing when there are none. One per screen: the caller
+ * picks it over another finding. Pass it only when `count > 0`: `ClientsListTemplate` demotes its empty-state
+ * button as soon as `finding` is set, so an element that renders nothing would leave the screen without a primary.
+ */
 export function ErrorsFinding({ count, text, label, action, href }: ErrorsFindingProps) {
   if (count <= 0) return null;
   return (

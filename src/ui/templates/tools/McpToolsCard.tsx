@@ -90,18 +90,18 @@ function ReviewDialog({ row, texts: t, action }: { row: Extract<McpToolRow, { st
   const { change } = row;
   const trigger = { label: <WithName label={t.table.review} name={row.exposedName} />, size: "sm" as const };
   const blocks = (kind: "description" | "inputSchema") => (
-      <div className={styles.pair}>
-        {(["before", "after"] as const).map((side) => (
-          <div key={side} className={styles.stack}>
-            <span className={styles.legend}>{r[side]}</span>
-            {/* Text only: React escapes it. A scrollable region has to be reachable from the keyboard, and has to have a name. */}
-            {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-            <section aria-label={`${r[side]} · ${kind === "description" ? r.description : r.schema}`} className={styles.preview} tabIndex={0}>
-              <pre className={styles.code}>{change[side][kind]}</pre>
-            </section>
-          </div>
-        ))}
-      </div>
+    <div className={styles.pair}>
+      {(["before", "after"] as const).map((side) => (
+        <div key={side} className={styles.stack}>
+          <span className={styles.legend}>{r[side]}</span>
+          {/* Text only: React escapes it. A scrollable region has to be reachable from the keyboard, and has to have a name. */}
+          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+          <section aria-label={`${r[side]} · ${kind === "description" ? r.description : r.schema}`} className={styles.preview} tabIndex={0}>
+            <pre className={styles.code}>{change[side][kind]}</pre>
+          </section>
+        </div>
+      ))}
+    </div>
   );
   return (
     <Dialog trigger={trigger} title={fill(r.title, { name: row.exposedName })} description={r.intro} closeLabel={t.closeLabel} wide>
