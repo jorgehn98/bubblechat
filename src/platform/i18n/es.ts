@@ -827,7 +827,7 @@ export const es: Messages = {
       appearancesCount: { one: "1 apariencia", other: "{count} apariencias" },
       status: { active: "Activo", paused: "En pausa" },
       appearancesLabel: "Apariencias del bot",
-      in30d: "conversaciones en 30 días",
+      in30d: { one: "1 conversación en 30 días", other: "{count} conversaciones en 30 días" },
       tabsLabel: "Secciones del bot",
       tabs: {
         summary: "Resumen",
@@ -1292,7 +1292,7 @@ export const es: Messages = {
       title: "Webhooks",
       meta: "Solo los cambia el admin",
       add: "Añadir webhook",
-      empty: "Este bot no tiene webhooks. Un webhook deja que el agente consulte o dispare un sistema vuestro (un n8n, una API) durante la conversación.",
+      empty: "Este bot no tiene webhooks. Un webhook deja que el agente consulte o dispare un sistema tuyo (un n8n, una API) durante la conversación.",
       states: { active: "Activo", off: "Inactivo", error: "Con error" },
       lastError: "Último error ({date}): {error}",
     },
@@ -1446,9 +1446,12 @@ export const es: Messages = {
         done: {
           saved: "Herramienta guardada.",
           listed: {
-            one: "Listada 1 herramienta: {added} nuevas, {changed} cambiadas, {removed} retiradas.",
-            other: "Listadas {count} herramientas: {added} nuevas, {changed} cambiadas, {removed} retiradas.",
+            one: "Listada 1 herramienta: {added}, {changed}, {removed}.",
+            other: "Listadas {count} herramientas: {added}, {changed}, {removed}.",
           },
+          added: { one: "1 nueva", other: "{count} nuevas" },
+          changed: { one: "1 cambiada", other: "{count} cambiadas" },
+          removed: { one: "1 retirada", other: "{count} retiradas" },
         },
         problems: {
           unsupported: "Esta herramienta no está disponible, así que no se puede activar.",
@@ -1522,7 +1525,7 @@ export const es: Messages = {
             title: "Opciones de {name}",
             enabled: "Activa",
             enabledHelp: "El agente solo ofrece las herramientas activas, hasta {max} por bot. Al activarla apruebas la descripción y el esquema que ves aquí.",
-            unsupported: "No se puede activar: {reason}",
+            unsupported: "No se puede activar. {reason}",
             schema: "Esquema de entrada",
             schemaHelp: "Lo que lee el modelo, tal como lo escribió el servidor.",
             personalData: "Pide datos personales",

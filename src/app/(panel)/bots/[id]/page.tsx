@@ -82,10 +82,9 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   const m = dictionary(locale);
   const b = m.bots;
   const d = b.detail;
-  const number = new Intl.NumberFormat(locale);
   const figure = (appearanceId: string) => {
     const found = activityOf(recent, appearanceId);
-    return found === null ? null : number.format(found);
+    return found === null ? null : plural(locale, d.in30d, found);
   };
   const names: Names = { bots: new Map([[bot.id, bot]]), appearances: new Map(appearances.items.map((a) => [a.id, a])) };
   const c = m.catalogue;
@@ -199,7 +198,6 @@ export default async function BotPage({ params, searchParams }: { params: Promis
         texts={{
           status: d.status,
           appearancesLabel: d.appearancesLabel,
-          in30d: d.in30d,
           tabsLabel: d.tabsLabel,
           tabs: d.tabs,
           kpis: { title: d.kpisTitle },

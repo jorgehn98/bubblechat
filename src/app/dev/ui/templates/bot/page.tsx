@@ -1,4 +1,4 @@
-import { dictionary } from "@/platform/i18n";
+import { dictionary, plural } from "@/platform/i18n";
 import { Button } from "@/ui/controls/Button";
 import { BotDetailTemplate } from "@/ui/templates/bot/BotDetailTemplate";
 import type { BotInsightsView } from "@/ui/templates/bot/BotInsights";
@@ -10,7 +10,7 @@ import { noop } from "../../_actions";
 import { spendView } from "@/app/(panel)/bots/[id]/_spend";
 
 import { galleryContext } from "../../_context";
-import { count, sample } from "../../_sample";
+import { sample } from "../../_sample";
 import { ShellB } from "../_shell-b";
 import { keptParams, pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
@@ -93,7 +93,7 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
         bot={{ name: sample.bot, status, subtitle: c.subtitle }}
         appearances={(state === "many" ? manyAppearances : appearances).map((a) => ({
           ...a,
-          conversations30d: count(ctx.lang, a.conversations30d),
+          conversations30d: plural(ctx.lang, dictionary(ctx.lang).bots.detail.in30d, a.conversations30d),
           href: stateHref(ctx, role, `${T}/appearance`),
         }))}
         finding={finding}

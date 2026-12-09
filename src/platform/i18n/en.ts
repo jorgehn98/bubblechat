@@ -826,7 +826,7 @@ export const en = {
       appearancesCount: { one: "1 appearance", other: "{count} appearances" },
       status: { active: "Active", paused: "Paused" },
       appearancesLabel: "Bot appearances",
-      in30d: "conversations in 30 days",
+      in30d: { one: "1 conversation in 30 days", other: "{count} conversations in 30 days" },
       tabsLabel: "Bot sections",
       tabs: {
         summary: "Summary",
@@ -1443,9 +1443,12 @@ export const en = {
         done: {
           saved: "Tool saved.",
           listed: {
-            one: "Listed 1 tool: {added} new, {changed} changed, {removed} removed.",
-            other: "Listed {count} tools: {added} new, {changed} changed, {removed} removed.",
+            one: "Listed 1 tool: {added}, {changed}, {removed}.",
+            other: "Listed {count} tools: {added}, {changed}, {removed}.",
           },
+          added: { one: "1 new", other: "{count} new" },
+          changed: { one: "1 changed", other: "{count} changed" },
+          removed: { one: "1 removed", other: "{count} removed" },
         },
         problems: {
           unsupported: "This tool is unavailable, so it cannot be turned on.",
@@ -1519,7 +1522,7 @@ export const en = {
             title: "Options of {name}",
             enabled: "On",
             enabledHelp: "The agent only offers the tools that are on, up to {max} per bot. Turning it on approves the description and the schema shown here.",
-            unsupported: "It cannot be turned on: {reason}",
+            unsupported: "It cannot be turned on. {reason}",
             schema: "Input schema",
             schemaHelp: "What the model reads, as the server wrote it.",
             personalData: "Asks for personal data",

@@ -41,7 +41,11 @@ export default async function McpServerPage({ params, searchParams }: { params: 
     : counts !== null
       ? ({
           tone: "success",
-          text: fill(plural(locale, t.done.listed, counts.total), { added: String(counts.added), changed: String(counts.changed), removed: String(counts.removed) }),
+          text: fill(plural(locale, t.done.listed, counts.total), {
+            added: plural(locale, t.done.added, counts.added),
+            changed: plural(locale, t.done.changed, counts.changed),
+            removed: plural(locale, t.done.removed, counts.removed),
+          }),
         } as const)
       : undefined;
   const toolsNotice = isToolProblem(m, problem)

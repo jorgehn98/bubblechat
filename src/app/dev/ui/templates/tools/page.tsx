@@ -1,4 +1,4 @@
-import { dictionary } from "@/platform/i18n";
+import { dictionary, plural } from "@/platform/i18n";
 import { BotDetailTemplate } from "@/ui/templates/bot/BotDetailTemplate";
 import type { McpServerRow, WebhookToolRow } from "@/ui/templates/bot/AgentPanel";
 import { fill } from "@/ui/templates/fill";
@@ -82,7 +82,7 @@ export default async function ToolsGallery({ searchParams }: { searchParams: Sea
         bot={{ name: sample.bot, status: "active", subtitle: b.subtitle }}
         appearances={appearances.map((a) => ({
           ...a,
-          conversations30d: count(ctx.lang, a.conversations30d),
+          conversations30d: plural(ctx.lang, dictionary(ctx.lang).bots.detail.in30d, a.conversations30d),
           href: stateHref(ctx, ROLE, `${T}/appearance`),
         }))}
         kpis={b.kpis.map((k, i) => {
