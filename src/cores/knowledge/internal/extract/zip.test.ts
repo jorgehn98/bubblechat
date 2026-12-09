@@ -50,6 +50,54 @@ describe("zipLooksSafe", () => {
     expect(zipLooksSafe(lying)).toBe(false);
   });
 
+  /** The central directory of an archive, the records without its end record. */
+  const directoryOf = (zip: Uint8Array) => {
+    const end = zip.length - 22;
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    return { offset: view.getUint32(end + 16, true), size: view.getUint32(end + 12, true), end };
+  };
+
+  it("rejects a decoy: a harmless directory where the end record points, the real one in the gap before it", () => {
+    const benign = buildZip([small("[Content_Types].xml")]);
+    const bomb = buildZip([{ name: "word/document.xml", data: Buffer.from("x"), declared: { compressed: 1000, uncompressed: 40 * 1024 * 1024 } }]);
+    const decoy = directoryOf(benign);
+    const real = directoryOf(bomb);
+    // [locals][decoy directory][real directory][end record pointing at the decoy]: JSZip skips the gap and reads the real one.
+    const end = Buffer.from(benign.subarray(decoy.end));
+    const forged = Buffer.concat([benign.subarray(0, decoy.end), bomb.subarray(real.offset, real.end), end]);
+    expect(forged.readUInt32LE(forged.length - 22 + 16)).toBe(decoy.offset);
+    expect(zipLooksSafe(forged)).toBe(false);
+  });
+
+  it("rejects extra records after the entries the end record counts", () => {
+    const two = buildZip([small("a.xml"), small("b.xml")]);
+    const counted = Buffer.from(two);
+    counted.writeUInt16LE(1, counted.length - 22 + 8);
+    counted.writeUInt16LE(1, counted.length - 22 + 10);
+    expect(zipLooksSafe(two)).toBe(true);
+    expect(zipLooksSafe(counted)).toBe(false);
+  });
+
+  it("rejects a gap between the directory and the end record, and prefix bytes that shift the offsets", () => {
+    const good = buildZip([small("a.xml")]);
+    const { end } = directoryOf(good);
+    expect(zipLooksSafe(Buffer.concat([good.subarray(0, end), Buffer.alloc(8), good.subarray(end)]))).toBe(false);
+    expect(zipLooksSafe(Buffer.concat([Buffer.alloc(8), good]))).toBe(false);
+  });
+
+  it("rejects the zip64 disk markers and a zip64 end locator", () => {
+    const disk = Buffer.from(buildZip([small("a.xml")]));
+    disk.writeUInt16LE(0xffff, disk.length - 22 + 4);
+    expect(zipLooksSafe(disk)).toBe(false);
+
+    const good = buildZip([small("a.xml")]);
+    const { end } = directoryOf(good);
+    const locator = Buffer.alloc(20);
+    locator.writeUInt32LE(0x07064b50, 0);
+    // The locator sits right before the end record, so the directory no longer ends at it either; both are refused.
+    expect(zipLooksSafe(Buffer.concat([good.subarray(0, end), locator, good.subarray(end)]))).toBe(false);
+  });
+
   it("rejects zip64 markers", () => {
     const good = Buffer.from(buildZip([small("a.xml")]));
     good.writeUInt16LE(0xffff, good.length - 22 + 10);

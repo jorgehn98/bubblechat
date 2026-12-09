@@ -53,6 +53,20 @@ describe("extractFile: PDF", () => {
   });
 });
 
+describe("extractFile: a DOCX whose directory lies", () => {
+  it("ends as an extraction failure, not a crash of this process, when the sizes it declares are small and the data is huge", async () => {
+    // The directory passes the check (4 KB declared, far from any limit) but the deflate stream holds 160 MB:
+    // the parent cannot know, so the child's limits are what stops it.
+    const huge = buildZip([
+      { name: "[Content_Types].xml", data: Buffer.from("<Types/>") },
+      { name: "word/document.xml", data: Buffer.alloc(160 * 1024 * 1024, 0x20), declared: { uncompressed: 4_000 } },
+    ]);
+    expect(huge.length).toBeLessThan(1024 * 1024);
+    const outcome = await codeOf(extractFile("lying.docx", huge));
+    expect(["extraction_failed", "extraction_timeout"]).toContain(outcome);
+  }, 90_000);
+});
+
 describe("extractFile: DOCX", () => {
   it("converts headings, lists and tables to Markdown and warns about tables and images", async () => {
     const doc = await extractFile("guide.docx", fixture("guide.docx"));
