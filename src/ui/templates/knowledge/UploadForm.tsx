@@ -53,9 +53,8 @@ export function UploadForm({ url, hidden, submitLabel, pendingLabel, children }:
           {submitLabel}
         </Button>
       </div>
-      <span role="status" className="bc-sr-only">
-        {pending ? pendingLabel : ""}
-      </span>
+      {/* <output> is a live region: the wait is announced. */}
+      <output className="bc-sr-only">{pending ? pendingLabel : ""}</output>
     </form>
   );
 }

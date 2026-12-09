@@ -30,11 +30,11 @@ async function mount(onOuterSubmit: () => void) {
   return host;
 }
 
-const wait = (host: HTMLElement) => host.querySelector('[role="status"]')?.textContent;
+const wait = (host: HTMLElement) => host.querySelector("output")?.textContent;
 
 describe("UploadForm", () => {
   it("shows the wait and keeps the dialog open when sent, without cancelling the native post", async () => {
-    const dialogSubmit = vi.fn();
+    const dialogSubmit = vi.fn<() => void>();
     const host = await mount(dialogSubmit);
     expect(wait(host)).toBe("");
     expect(host.querySelector("button")?.getAttribute("aria-busy")).toBeNull();
