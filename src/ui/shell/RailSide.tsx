@@ -7,7 +7,7 @@ import styles from "./shell.module.css";
 
 /**
  * The sidebar. Client only so that Escape dismisses a rail tooltip without moving focus or pointer
- * (WCAG 1.4.13): the `[data-tip]` under either keeps `data-tip-off` until that one leaves it.
+ * (WCAG 1.4.13): the `[data-tip]` under either keeps `data-tip-off` until neither is on it.
  */
 export function RailSide({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -22,7 +22,9 @@ export function RailSide({ children }: { children: ReactNode }) {
     };
     const onLeave = (event: PointerEvent | FocusEvent) => {
       const tip = (event.target as Element).closest("[data-tip-off]");
-      if (tip && !tip.contains(event.relatedTarget as Node | null)) tip.removeAttribute("data-tip-off");
+      if (!tip || tip.contains(event.relatedTarget as Node | null)) return;
+      // One of the two leaves; while the other stays, the dismissed tooltip must not come back.
+      if (!tip.matches(event.type === "pointerout" ? ":focus-visible" : ":hover")) tip.removeAttribute("data-tip-off");
     };
     document.addEventListener("keydown", onKeyDown);
     side.addEventListener("pointerout", onLeave);

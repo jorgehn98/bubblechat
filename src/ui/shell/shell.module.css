@@ -234,14 +234,18 @@
   }
 
   /* The tooltip of a rail destination (and of the scope) is its own name, the one the rail hides: it stays
-     the accessible name, so it is hidden with opacity and never with display or visibility. */
+     the accessible name, so it is hidden with opacity and never with display or visibility. Hidden so, it still
+     counts for scrolling: a long client name wraps, or it would push the page sideways with no hover. */
   :global([data-bc-tablet]) .side :is(.navText, .scope > b) {
     top: 50%;
     left: calc(100% + var(--bc-space-2));
-    width: auto;
+    width: max-content;
+    max-width: var(--bc-measure-cell);
     height: auto;
     padding: var(--bc-space-1-5) var(--bc-space-2-5);
     overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
     clip-path: none;
     translate: 0 -50%;
     border: var(--bc-border-width) solid var(--bc-border-strong);
