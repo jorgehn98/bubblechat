@@ -62,6 +62,10 @@ El color `#rrggbb`, la URL https pública y la validación de imágenes viven en
 
 Las dos dan `null` para un id mal formado o desconocido y no reciben `Scope`: el widget no tiene sesión de panel y lee por id. Por eso no se registran en el guardián 5 (no están acotadas por cliente y no devuelven nada que `publicConfig` no publique ya, salvo `botId` y `clientId` de `statusMessages`, que solo usa `publication` y que nunca salen en una respuesta HTTP).
 
+## APP-D14. `contactNotice` para `agent`
+
+`contactNotice(appearanceId, language)` devuelve `{ language, text, privacyUrl? }`: el texto `contactNotice` y la URL `privacyUrl` del idioma ajustado con la misma `fitLanguage` que `brandFor` y `statusMessages`. Un texto guardado vacío tras `trim()` cae al texto por defecto de ese idioma, así que nunca es vacío; `privacyUrl` solo está si hay una guardada (la validación https de APP-D5 ya la dejó normalizada). `null` para un id mal formado o desconocido. Como `brandFor`, se lee por id y sin `Scope`, y no entra en el guardián 5: lo que devuelve es lo que `publicConfig` ya publica. Consumidor: `agent` (AGT-D12), que formatea el aviso para el renderizador del widget; este núcleo no sabe de Markdown.
+
 ## Fuera de alcance ahora
 
 Borrar una apariencia, idiomas por apariencia, tipografía e icono del lanzador (no están en el contrato del widget).

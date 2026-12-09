@@ -1,3 +1,4 @@
+import { and, count, eq, gte } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, type Db } from "@/platform/db";
@@ -78,4 +79,42 @@ export async function recordToolCall(
       resultCount: call.resultCount ?? null,
     }),
   );
+}
+
+/**
+ * How many calls of one tool a conversation has recorded, optionally only the ones that ended with
+ * `status` and only those that reported at least one result (`withResults`: a call that did its job
+ * says so with `resultCount`). For `agent`'s per-conversation limits; the count is as of the recorded
+ * rows, so a call still running is not in it.
+ */
+export async function countToolCalls(input: {
+  conversationId: string;
+  name: string;
+  status?: "ok" | "error";
+  withResults?: boolean;
+}, db?: Db): Promise<number> {
+  const query = parseRecord(
+    z.strictObject({
+      conversationId: z.uuid(),
+      name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, "must be a tool name"),
+      status: z.enum(TOOL_STATUSES).optional(),
+      withResults: z.boolean().optional(),
+    }),
+    input,
+    "tool call count",
+  );
+  const [row] = await guarded(() =>
+    (db ?? getDb())
+      .select({ total: count() })
+      .from(cnvToolCalls)
+      .where(
+        and(
+          eq(cnvToolCalls.conversationId, query.conversationId),
+          eq(cnvToolCalls.name, query.name),
+          query.status === undefined ? undefined : eq(cnvToolCalls.status, query.status),
+          query.withResults ? gte(cnvToolCalls.resultCount, 1) : undefined,
+        ),
+      ),
+  );
+  return row?.total ?? 0;
 }

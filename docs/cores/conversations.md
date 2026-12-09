@@ -4,7 +4,7 @@ Nivel 4, prefijo `cnv_`. Solo importa `@/platform/*`. Canales y quién los usa:
 
 - `openSession`, `admitSession`, `admitRead`: API del widget.
 - `authenticate`: API del widget y `agent`.
-- `appendVisitorMessage`, `appendAssistantMessage`, `admitTurn`, `recordToolCall`: `agent`.
+- `appendVisitorMessage`, `appendAssistantMessage`, `admitTurn`, `recordToolCall`, `markContactNotice`, `contactNoticeShown`, `countToolCalls`: `agent`.
 - `history`: `agent` y API del widget.
 - `listConversations`, `transcript`: admin, cliente y MCP del admin (A, C, M).
 - `countConversations`: admin y cliente (A, C), para las cifras «30 días» de las listas del panel.
@@ -119,6 +119,16 @@ Un turno que sigue haciendo streaming cuando se borra su conversación falla al 
 - **Sin `ids` ni `botId`.** La lectura cuenta todos los grupos del ámbito: la del usuario de cliente, los suyos; la del admin, **los de toda la instancia, sin cota** (una fila por cliente, bot o apariencia que tenga conversaciones en la ventana). Hoy ningún llamador lo hace: las páginas de lista pasan `ids` y la del bot pasa `botId`. Quien lo haga con el admin debe acotarlo antes.
 - **Resultado.** Un objeto de id a cifra. Un grupo sin conversaciones no aparece: quien llama lo lee como 0. Un id mal formado cuenta cero, igual que uno que no existe y que uno que el ámbito no ve: la respuesta es la misma, `{}`. Una entrada que no es válida (`since` que no es una fecha, más de 200 ids) lanza `InvalidInputError`; un fallo de la base de datos, `ConversationsStoreError`.
 - **Guardián 5.** `conversations.countConversations` está registrada en `scopedLookups`: el arnés pide el recuento de un id propio, de uno ajeno, de uno inexistente y de uno mal formado, en los tres `by`, y exige que los tres últimos den lo mismo. Pide además las lecturas sin `ids` en los tres `by` y la de apariencias con `botId`, y exige que el resultado propio no contenga el id del otro cliente: el ámbito no puede depender de que haya `ids`.
+
+## CNV-D12. El aviso de contacto y el recuento de llamadas, para `agent`
+
+`cnv_conversations.contact_notice_at` (`timestamptz`, nula) guarda cuándo se mostró por primera vez el aviso de contacto del visitante en esa conversación (T26; la columna nace con la migración 0012 y las conversaciones anteriores quedan en `null`).
+
+- `markContactNotice(conversationId)` → `{ firstTime }`: `UPDATE … SET contact_notice_at = now() WHERE id = $1 AND contact_notice_at IS NULL RETURNING`, atómico. De varias llamadas concurrentes exactamente una recibe `firstTime: true`, la que debe mostrar el aviso; las demás reciben `false` y no mueven la fecha. Una conversación inexistente (o borrada durante el turno, CNV-D9) es `NotFoundError` y no `false`, para que no se lea como «ya mostrado»; un id mal formado es el error de validación del núcleo.
+- `contactNoticeShown(conversationId)` → `Date | null`: la fecha, o `null` si no se mostró o la conversación no existe.
+- `countToolCalls({ conversationId, name, status?, withResults? })` → número de llamadas registradas de esa herramienta en la conversación, opcionalmente solo las de un estado y solo las que dejaron `result_count >= 1` (`withResults`). Cuenta las filas ya escritas: una llamada en curso no está.
+
+Los tres toman ids y no un `Scope`, como `recordToolCall`: su consumidor es `agent`, que sabe a qué conversación pertenece la sesión. Qué significa «mostrado» y quién puede guardar un lead (AGT-D13) es de `agent`; este núcleo solo guarda la marca. Tests: `contact-notice.int.test.ts`.
 
 ## Limitaciones conocidas
 

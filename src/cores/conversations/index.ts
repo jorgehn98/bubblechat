@@ -16,8 +16,9 @@ export {
   type TranscriptMessage,
   type TranscriptToolCall,
 } from "./internal/panel";
+export { contactNoticeShown, markContactNotice } from "./internal/contact-notice";
 export { countConversations, type CountConversationsInput } from "./internal/counts";
-export { recordToolCall } from "./internal/tool-calls";
+export { countToolCalls, recordToolCall } from "./internal/tool-calls";
 export { authenticate, openSession, type OpenedSession, type SessionInfo } from "./internal/session";
 export { ConversationsStoreError } from "./internal/errors";
 export { MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";

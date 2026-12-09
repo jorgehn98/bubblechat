@@ -12,6 +12,7 @@ import {
   appearanceImage,
   authorizeOrigin,
   brandFor,
+  contactNotice,
   createAppearance,
   embedSnippet,
   getAppearance,
@@ -479,5 +480,30 @@ describe("appearances: listing", () => {
     const first = await listAppearances(a.client, { botId: a.botId, limit: 1 });
     expect(first.nextCursor).not.toBeNull();
     await expect(listAppearances(b.client, { botId: b.botId, limit: 1, cursor: first.nextCursor ?? undefined })).rejects.toThrow(InvalidCursorError);
+  });
+
+  it("contactNotice gives the stored notice of the fitted language, with the privacy link of that language when there is one", async () => {
+    const { id } = await seedAppearance();
+    await updateAppearance(admin, id, {
+      texts: {
+        en: { contactNotice: "We only use it to reply.", privacyUrl: "https://acme.example/privacy" },
+        es: { contactNotice: "Solo lo usamos para responderte." },
+      },
+    });
+    expect(await contactNotice(id, "en-GB")).toEqual({ language: "en", text: "We only use it to reply.", privacyUrl: "https://acme.example/privacy" });
+    expect(await contactNotice(id, "es")).toEqual({ language: "es", text: "Solo lo usamos para responderte." });
+    expect(await contactNotice(id, "fr")).toMatchObject({ language: "es" });
+  });
+
+  it("contactNotice falls back to the default text of that language when the stored one is empty, never to an empty text", async () => {
+    const { id } = await seedAppearance();
+    await updateAppearance(admin, id, { texts: { en: { contactNotice: "   " }, es: { contactNotice: "" } } });
+    expect(await contactNotice(id, "en")).toEqual({ language: "en", text: defaultTexts.en.stored.contactNotice });
+    expect(await contactNotice(id, "es")).toEqual({ language: "es", text: defaultTexts.es.stored.contactNotice });
+  });
+
+  it("contactNotice answers null for an unknown or malformed id", async () => {
+    expect(await contactNotice(randomUUID(), "es")).toBeNull();
+    expect(await contactNotice("not-a-uuid", "es")).toBeNull();
   });
 });

@@ -449,6 +449,34 @@ export async function statusMessages(appearanceId: string, language: unknown): P
   };
 }
 
+export interface ContactNotice {
+  /** The fitted language the text is in. */
+  language: string;
+  /** Never empty. */
+  text: string;
+  /** The https privacy link of that language, when the appearance has one. */
+  privacyUrl?: string;
+}
+
+/**
+ * The notice `agent` shows before the visitor leaves contact data, in the appearance's language closest to
+ * the requested one. A stored text that is empty after `trim()` falls back to the default of that language,
+ * so it is never empty. Null for a malformed or unknown id. Read by id, with no scope: the widget has none.
+ */
+export async function contactNotice(appearanceId: string, language: unknown): Promise<ContactNotice | null> {
+  if (!isUuid(appearanceId)) return null;
+  const [row] = await getDb()
+    .select({ languages: appAppearances.languages, texts: appAppearances.texts })
+    .from(appAppearances)
+    .where(eq(appAppearances.id, appearanceId));
+  if (!row) return null;
+  const fitted = fitLanguage(language, row.languages);
+  const fallback = isLanguage(fitted) ? defaultTexts[fitted].stored : defaultTexts[LANGUAGES[0]].stored;
+  const stored = isLanguage(fitted) ? row.texts[fitted] : undefined;
+  const privacyUrl = stored?.privacyUrl.trim();
+  return { language: fitted, text: stored?.contactNotice.trim() || fallback.contactNotice, ...(privacyUrl ? { privacyUrl } : {}) };
+}
+
 /** The `<script>` tag a client pastes into its site. The id must be a uuid, so nothing else lands in the markup. */
 export function embedSnippet(appearanceId: string): string {
   if (!isUuid(appearanceId)) throw new NotFoundError();
