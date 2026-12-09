@@ -12,6 +12,7 @@ import type { FormAction } from "../templates/form-action";
 import type { IconName } from "../icons/Icon";
 import { Person } from "../navigation/Person";
 import { UserMenu } from "../navigation/UserMenu";
+import { RailSide } from "./RailSide";
 import { ShellMobile } from "./ShellMobile";
 import styles from "./shell.module.css";
 
@@ -58,7 +59,12 @@ export function AppShell({ brand, scope, navLabel, nav, mobileTabs, user, labels
       <ul className={styles.nav}>
         {nav.map((item) => (
           <li key={item.href}>
-            <Link href={item.href} aria-current={item.current ? "page" : undefined} className={styles.navLink}>
+            <Link
+              href={item.href}
+              aria-current={item.current ? "page" : undefined}
+              className={styles.navLink}
+              data-tip=""
+            >
               <Icon name={item.icon} />
               <span className={styles.navText}>{item.label}</span>
               {item.count && (
@@ -77,7 +83,7 @@ export function AppShell({ brand, scope, navLabel, nav, mobileTabs, user, labels
   );
 
   const scopeBlock = (
-    <div className={styles.scope}>
+    <div className={styles.scope} data-tip="">
       {scope.kind === "client" ? (
         <Coat color={scope.coat} size="lg" />
       ) : (
@@ -122,7 +128,7 @@ export function AppShell({ brand, scope, navLabel, nav, mobileTabs, user, labels
       <a href="#main" className={styles.skip}>
         {labels.skipToContent}
       </a>
-      <div className={styles.side}>
+      <RailSide>
         <Lockup name={brand.name} logoUrl={brand.logoUrl} markSize={28} className={styles.lockup} />
         {scopeBlock}
         <div>
@@ -130,7 +136,7 @@ export function AppShell({ brand, scope, navLabel, nav, mobileTabs, user, labels
           {navigation}
         </div>
         {viewer}
-      </div>
+      </RailSide>
       <ShellMobile
         top={
           <>
