@@ -9,6 +9,7 @@ import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 
 import { clientPricing, instanceBilling, setClientPricing, setInstanceBilling } from ".";
+import { loadClientPricing } from "./settings";
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
 const clientScope = (clientId: string): Scope => ({ kind: "client", userId: randomUUID(), clientId });
@@ -152,6 +153,15 @@ describe("client pricing", () => {
     });
     await setInstanceBilling(admin, { defaultMonthlyFee: "30", defaultMarginPct: "20" });
     expect(await clientPricing(admin, { clientId })).toMatchObject({ monthlyFee: null, effectiveMonthlyFee: "30.00", effectiveMarginPct: "20.00" });
+  });
+
+  it("derives the effective pricing from the settings it is given, not from a second read", async () => {
+    await setInstanceBilling(admin, { defaultMonthlyFee: "30", defaultMarginPct: "20" });
+    const given = { currency: "USD" as const, openrouterFeePct: "5.50", defaultMonthlyFee: "77.00", defaultMarginPct: "-3.00", taxes: "excluded" as const };
+    expect(await loadClientPricing(clientId, getDb(), given)).toMatchObject({ monthlyFee: null, effectiveMonthlyFee: "77.00", effectiveMarginPct: "-3.00" });
+    await setClientPricing(admin, { clientId, monthlyFee: "5", marginPct: null });
+    expect(await loadClientPricing(clientId, getDb(), given)).toMatchObject({ effectiveMonthlyFee: "5.00", effectiveMarginPct: "-3.00" });
+    expect(await loadClientPricing(clientId)).toMatchObject({ effectiveMonthlyFee: "5.00", effectiveMarginPct: "20.00" });
   });
 
   it("stores the client's own fee and margin, normalised, and a null field keeps following the default", async () => {

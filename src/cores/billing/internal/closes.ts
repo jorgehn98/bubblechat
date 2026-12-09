@@ -47,7 +47,7 @@ export interface CloseRequest {
   month: string;
   costs: CloseCosts;
   breakdown: Breakdown;
-  /** The clock, for tests: the month must be before the one this instant is in. */
+  /** The clock, for tests only: production callers must not pass it. The month must be before the one this instant is in. */
   now?: Date;
 }
 
@@ -115,7 +115,8 @@ const FITS_COLUMN = /^-?\d{1,12}\.\d{2}$/;
  */
 async function snapshotIn(tx: Executor, request: { clientId: string; month: string; costs: CloseCosts }): Promise<BuiltClose> {
   const settings = await loadSettings(tx);
-  const pricing = await loadClientPricing(request.clientId, tx);
+  // One read of the settings: the currency and the default fee and margin cannot come from two different states.
+  const pricing = await loadClientPricing(request.clientId, tx, settings);
   const rates = await tx
     .select({ day: bilFxRates.day, usdPerEur: bilFxRates.usdPerEur })
     .from(bilFxRates)
