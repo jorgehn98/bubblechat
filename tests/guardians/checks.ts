@@ -537,12 +537,21 @@ export function checkSurfaces(project: Project): Violation[] {
 const modelSdk =
   /^(ai|openai|@ai-sdk\/[^/]+|@openrouter\/[^/]+|@anthropic-ai\/[^/]+|@google\/genai|@google\/generative-ai|@mistralai\/[^/]+)(\/|$)/;
 
-/** Only the owner named `models` may import a model SDK or talk to OpenRouter. */
+// The MCP client is a protocol client, not a model SDK: the `tools` core may use it.
+const mcpClient = /^@ai-sdk\/mcp(\/|$)/;
+
+/**
+ * Only the owner named `models` may import a model SDK or talk to OpenRouter. The one
+ * exception is `@ai-sdk/mcp` (and its subpaths), which the owner named `tools` may also
+ * import; every other `@ai-sdk/*`, `ai` and OpenRouter stay models-only there too.
+ */
 export function checkModelSdk(project: Project): Violation[] {
   const violations: Violation[] = [];
   const isModels = (file: string) => ownerOf(project, file)?.name === "models";
+  const isTools = (file: string) => ownerOf(project, file)?.name === "tools";
   for (const edge of importGraph(project).edges) {
     if (edge.to !== undefined || !modelSdk.test(edge.specifier) || isModels(edge.from)) continue;
+    if (mcpClient.test(edge.specifier) && isTools(edge.from)) continue;
     violations.push({
       guardian: "model-sdk",
       key: `${edge.from} -> ${edge.specifier} [model-sdk]`,

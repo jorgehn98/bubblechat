@@ -9,11 +9,15 @@ describe("guardian 6: model SDK", { timeout: programTimeoutMs }, () => {
     expect(unratcheted(repo, checkModelSdk(repo))).toEqual([]);
   });
 
-  it("reports model SDK imports and literals naming openrouter.ai outside the models core", () => {
+  it("reports model SDK imports and literals naming openrouter.ai outside the models core, and @ai-sdk/mcp outside the tools core", () => {
     expect(checkModelSdk(fixture("model-sdk")).map((v) => v.key).toSorted()).toEqual(
       [
         "src/app/chat.ts -> @openrouter/ai-sdk-provider [model-sdk]",
         "src/cores/bots/index.ts -> @ai-sdk/openai [model-sdk]",
+        "src/cores/bots/mcp.ts -> @ai-sdk/mcp [model-sdk]",
+        "src/cores/bots/mcp.ts -> @ai-sdk/mcp/mcp-stdio [model-sdk]",
+        "src/cores/tools/internal/model.ts -> @ai-sdk/openai [model-sdk]",
+        "src/cores/tools/internal/model.ts -> ai [model-sdk]",
         "src/cores/bots/index.ts -> ai [model-sdk]",
         "src/app/direct.ts -> @anthropic-ai/sdk [model-sdk]",
         "src/app/direct.ts -> @google/genai [model-sdk]",
