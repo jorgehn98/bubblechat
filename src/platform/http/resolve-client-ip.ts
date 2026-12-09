@@ -37,7 +37,7 @@ export function resolveClientIp(headers: Headers, { header, trustedProxies }: Cl
   }
   const trusted = trustList(trustedProxies);
   const chain = (headers.get("x-forwarded-for") ?? "").split(",");
-  for (const raw of chain.reverse()) {
+  for (const raw of chain.toReversed()) {
     const entry = raw.trim();
     const family = isIP(entry);
     if (family === 0) return null;

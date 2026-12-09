@@ -6,13 +6,14 @@ import { createAppearance, updateAppearance } from "@/cores/appearances";
 import { createBot, setAdminStatus } from "@/cores/bots";
 import { archiveClient, createClient, restoreClient } from "@/cores/clients";
 import { checkBudget } from "@/cores/models";
+import type * as Models from "@/cores/models";
 import { closeDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
 import { publicStatus } from ".";
 
 // Stage 1 has no spend caps, so the budget answer is the only thing simulated: everything else is real.
-vi.mock("@/cores/models", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/cores/models")>()), checkBudget: vi.fn() }));
+vi.mock("@/cores/models", async (importOriginal) => ({ ...(await importOriginal<typeof Models>()), checkBudget: vi.fn<typeof Models.checkBudget>() }));
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
 

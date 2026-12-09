@@ -27,6 +27,7 @@ beforeEach(() => {
 const client = "6f1c2b1e-0d3a-4c58-9b7e-3a1f5d2c8e90";
 const bot = { clientId: client, botId: "bot_1" };
 const session = (ip: string, ids = bot) => limiter.admitSession({ ip, ...ids });
+const read = (ip: string) => limiter.admitRead({ ip });
 const turn = (ip: string, conversationId: string, ids = bot) => limiter.admitTurn({ ip, conversationId, ...ids });
 
 /** Admits a turn and releases it at once, as a finished turn does. */
@@ -124,8 +125,6 @@ describe("turns", () => {
 });
 
 describe("reads", () => {
-  const read = (ip: string) => limiter.admitRead({ ip });
-
   it("admits 600 reads per hour and IP, then rejects until the window ends", async () => {
     expect(allOk(await repeat(600, () => read("192.0.2.1")))).toBe(true);
     expect(await read("192.0.2.1")).toEqual({ ok: false, limit: "ip", retryAfterSeconds: 3600 });
