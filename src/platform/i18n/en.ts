@@ -68,6 +68,7 @@ export const en = {
         invalid: "A key has no spaces or line breaks: copy only the key.",
         invalid_key: "OpenRouter does not accept this key. Check that you copied it whole and that it is not disabled.",
         management_key_rejected: "This is a management key: it creates keys but does not make calls. Paste a regular key of the client.",
+        key_in_use: "That key is already in use on this instance. Each client needs its own: create a new key in OpenRouter.",
         check_failed: "OpenRouter could not be asked right now, so the key was not checked or saved. Try again in a moment.",
       },
       documentName: { too_long: "Use at most 200 characters." },

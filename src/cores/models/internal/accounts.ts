@@ -1,9 +1,11 @@
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { timingSafeEqual } from "node:crypto";
+
+import { and, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { record as audit } from "@/platform/audit";
 import { getEnv } from "@/platform/config/env";
-import { encrypt } from "@/platform/crypto";
+import { decrypt, DecryptError, encrypt } from "@/platform/crypto";
 import { getDb, isUniqueViolation, safeErrorCode, type Db, type Executor } from "@/platform/db";
 import { actorOf, assertAdmin, ConflictError, DomainError, InvalidInputError, parseInput, type Scope } from "@/platform/domain";
 import { record as recordEvent, type IdRecord } from "@/platform/events";
@@ -284,15 +286,43 @@ const manualKeySchema = z.strictObject({
     .regex(/^[^\s\p{Cc}]+$/u, "invalid"),
 });
 
+const sameKey = (one: string, other: string): boolean => {
+  const [a, b] = [Buffer.from(one), Buffer.from(other)];
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+/**
+ * Whether the key is the instance's or another client's. Reconciliation takes a pasted key's whole spend as the
+ * client's (MDL-D19), so a shared one would bill each with the others'. There are few accounts: each stored key is
+ * decrypted and compared; one that does not decrypt takes no part.
+ */
+async function keyInUse(db: Db, clientId: string, key: string): Promise<boolean> {
+  const rows = await db
+    .select({ clientId: mdlClientAccounts.clientId, keyEnc: mdlClientAccounts.keyEnc })
+    .from(mdlClientAccounts)
+    .where(and(ne(mdlClientAccounts.clientId, clientId), isNotNull(mdlClientAccounts.keyEnc)));
+  const stored = rows.flatMap((row) => {
+    try {
+      return [decrypt(row.keyEnc as string, keyAad(row.clientId))];
+    } catch (error) {
+      if (!(error instanceof DecryptError)) throw error;
+      return [];
+    }
+  });
+  const instance = getEnv().OPENROUTER_API_KEY?.trim();
+  return [...stored, ...(instance ? [instance] : [])].some((other) => sameKey(other, key));
+}
+
 /**
  * Stores a key the admin pasted for a client. It is checked with `GET /key` (no credit is spent) before
  * anything is written; a management key is refused. Errors name the problem (`invalid_key`,
- * `management_key_rejected`, `check_failed`) and never carry the key. It replaces any earlier account of
+ * `management_key_rejected`, `check_failed`, `key_in_use`) and never carry the key. It replaces any earlier account of
  * the client; a key OpenRouter made for a managed account stays there until someone deletes it.
  */
 export async function setManualKey(scope: Scope, input: { clientId: string; key: string }): Promise<void> {
   assertAdmin(scope);
   const { clientId, key } = parseInput(manualKeySchema, input);
+  if (await keyInUse(getDb(), clientId, key)) throw new InvalidInputError({ key: "key_in_use" });
   let info;
   try {
     info = await inspectKey(key);

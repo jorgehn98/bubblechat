@@ -66,6 +66,7 @@ export const es: Messages = {
         invalid: "Una clave no lleva espacios ni saltos de línea: copia solo la clave.",
         invalid_key: "OpenRouter no acepta esta clave. Comprueba que la copiaste entera y que no está desactivada.",
         management_key_rejected: "Es una clave de gestión: crea claves pero no hace llamadas. Pega una clave normal del cliente.",
+        key_in_use: "Esa clave ya se usa en esta instancia. Cada cliente necesita la suya: crea una clave nueva en OpenRouter.",
         check_failed: "Ahora no se ha podido preguntar a OpenRouter, así que la clave no se ha comprobado ni guardado. Inténtalo en un momento.",
       },
       documentName: { too_long: "Usa como máximo 200 caracteres." },
