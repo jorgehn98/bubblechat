@@ -7,6 +7,7 @@ Nivel 4, prefijo `cnv_`. Solo importa `@/platform/*`. Canales y quién los usa:
 - `appendVisitorMessage`, `appendAssistantMessage`, `admitTurn`, `recordToolCall`: `agent`.
 - `history`: `agent` y API del widget.
 - `listConversations`, `transcript`: admin, cliente y MCP del admin (A, C, M).
+- `countConversations`: admin y cliente (A, C), para las cifras «30 días» de las listas del panel.
 - `deleteConversation`: admin y cliente (A, C).
 - `InvalidMessageError`, `ConversationsStoreError` y `MAX_VISITOR_TEXT_LENGTH`.
 
@@ -108,6 +109,15 @@ Un turno que sigue haciendo streaming cuando se borra su conversación falla al 
 - **Transcripción.** `transcript` devuelve además `toolCalls` y `toolCallCount`, en la misma transacción `repeatable read`. Las llamadas son las de la misma ventana que los mensajes: si la transcripción está truncada, solo las que tienen `at` igual o posterior al del mensaje más antiguo devuelto; en cualquier caso, las 1000 más recientes como mucho, ordenadas por `at` y por `id`. `toolCallCount` es el total de la conversación, devuelto o no. El ámbito es el de la conversación (CNV-D8): una conversación que no se ve no devuelve ni llamadas. Admin y cliente ven lo mismo, porque las llamadas no son coste.
 - **Cascada.** `conversation_id` tiene FK a `cnv_conversations(id)` con `ON DELETE CASCADE`: borrar una conversación (CNV-D9) borra sus llamadas. El borrado por retención de la etapa 3 hará lo mismo sin trabajo extra.
 - **Guardián 5.** El caso `conversations.transcript` siembra una llamada con un marcador en cada conversación y el arnés comprueba que la lectura de cada cliente trae sus marcadores y ninguno del otro.
+
+## CNV-D11. Recuentos agrupados para las listas
+
+`countConversations(scope, { by, since, ids?, botId? })` devuelve cuántas conversaciones tuvieron un mensaje en `since` o después, por cliente, bot o apariencia (`by`), en una sola lectura agrupada de `cnv_conversations` (`select <columna>, count(*) … where last_message_at >= $since [and client_id = ámbito] group by <columna>`). No toca `cnv_messages`. Existe para que una página de lista (hasta 100 filas) pida todas sus cifras de una vez, en lugar de una `listConversations` con `limit: 1` por fila: dos consultas con subconsultas de mensajes que se tiraban.
+
+- **Ámbito.** Como en CNV-D8: el usuario de cliente solo cuenta lo de su cliente, aunque nombre ids de otro; el admin cuenta todo. Un ámbito de cliente sin `clientId` uuid válido no ve nada (`{}`).
+- **Filtros.** `ids` deja solo esos grupos (hasta 200) y `botId` solo las conversaciones de ese bot, para las apariencias de la página de un bot. `since` es un `Date`: el instante exacto, inclusivo. Una conversación sin mensajes (`last_message_at` nulo) nunca cuenta.
+- **Resultado.** Un objeto de id a cifra. Un grupo sin conversaciones no aparece: quien llama lo lee como 0. Un id mal formado cuenta cero, igual que uno que no existe y que uno que el ámbito no ve: la respuesta es la misma, `{}`. Una entrada que no es válida (`since` que no es una fecha, más de 200 ids) lanza `InvalidInputError`; un fallo de la base de datos, `ConversationsStoreError`.
+- **Guardián 5.** `conversations.countConversations` está registrada en `scopedLookups`: el arnés pide el recuento de un id propio, de uno ajeno, de uno inexistente y de uno mal formado, en los tres `by`, y exige que los tres últimos den lo mismo.
 
 ## Limitaciones conocidas
 

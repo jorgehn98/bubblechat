@@ -87,6 +87,7 @@
         "appendVisitorMessage",
         "authenticate",
         "ConversationsStoreError",
+        "countConversations",
         "deleteConversation",
         "history",
         "InvalidMessageError",

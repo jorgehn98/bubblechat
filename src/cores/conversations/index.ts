@@ -16,6 +16,7 @@ export {
   type TranscriptMessage,
   type TranscriptToolCall,
 } from "./internal/panel";
+export { countConversations, type CountConversationsInput } from "./internal/counts";
 export { recordToolCall } from "./internal/tool-calls";
 export { authenticate, openSession, type OpenedSession, type SessionInfo } from "./internal/session";
 export { ConversationsStoreError } from "./internal/errors";

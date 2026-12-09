@@ -7,7 +7,7 @@ import { getAppearance, getDefaultBranding, listAppearances } from "@/cores/appe
 import { getAgentSettings, getBot, listBots } from "@/cores/bots";
 import { getCatalogue, getRow, listRows, similarRows } from "@/cores/catalogue";
 import { getClient, listClients } from "@/cores/clients";
-import { listConversations, transcript } from "@/cores/conversations";
+import { countConversations, listConversations, transcript } from "@/cores/conversations";
 import { getSettings } from "@/cores/instance";
 import { formLabels, getLead, listLeads } from "@/cores/leads";
 import { usageByConversation } from "@/cores/models";
@@ -426,6 +426,26 @@ export const scopedLookups: ScopedLookup[] = [
       return { a: clientA, b: clientB };
     },
     lookup: (_db, scope, id) => getClient(clientScope(scope), id),
+  },
+  {
+    // The conversation's bot and appearance ids are the client's id, so one id names the same
+    // client's group in the three counts and a foreign id must come back empty in all of them.
+    name: "conversations.countConversations",
+    async seed(db, clientA, clientB) {
+      for (const clientId of [clientA, clientB]) {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        await db`
+          insert into cnv_conversations (client_id, bot_id, appearance_id, token_hash, language, expires_at, last_message_at)
+          values (${clientId}, ${clientId}, ${clientId}, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 'es',
+            now() + interval '1 day', now())`;
+      }
+      return { a: clientA, b: clientB, markers: { a: [clientA], b: [clientB] } };
+    },
+    async lookup(_db, scope, id) {
+      const since = new Date(Date.now() - 86_400_000);
+      const of = (by: "client" | "bot" | "appearance") => countConversations(clientScope(scope), { by, since, ids: [id] });
+      return { client: await of("client"), bot: await of("bot"), appearance: await of("appearance") };
+    },
   },
   {
     name: "conversations.transcript",
