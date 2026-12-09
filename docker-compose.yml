@@ -14,6 +14,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      # The image has no curl. /healthz answers 503 until the worker's first heartbeat,
+      # which follows the migrations, so start_period covers a cold start.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     restart: unless-stopped
 
   db:
