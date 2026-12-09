@@ -65,36 +65,36 @@ describe("saved secrets of the tool screens", () => {
   });
 });
 
-describe("the tools table", () => {
-  const render = (state: "listed" | "changed") =>
-    renderToStaticMarkup(
-      <McpServerTemplate
-        title="t"
-        subtitle="s"
-        backHref="/b"
-        backLabel="Faro"
-        initial={savedServer}
-        limits={limits}
-        texts={{ ...c.texts, headers: m.tools.editor.headers }}
-        action={keepState}
-        saved={{
-          name: "lumbre",
-          connection: { status: "never" },
-          tools: tools("es", state),
-          removed: [],
-          refreshAction: noop,
-          optionsAction: noop,
-          testAction: keepState,
-          deleteAction: noop,
-        }}
-      />,
-    );
-  /** The dialog that opens for a tool (its options, or its review): what is between its own `<dialog` and the next one. */
-  const dialogOf = (html: string, name: string) => {
-    const titles = [c.texts.options.title, c.texts.review.title].map((title) => `>${title.replace("{name}", name)}<`);
-    return html.split("<dialog").find((chunk) => titles.some((title) => chunk.includes(title))) ?? "";
-  };
+const render = (state: "listed" | "changed") =>
+  renderToStaticMarkup(
+    <McpServerTemplate
+      title="t"
+      subtitle="s"
+      backHref="/b"
+      backLabel="Faro"
+      initial={savedServer}
+      limits={limits}
+      texts={{ ...c.texts, headers: m.tools.editor.headers }}
+      action={keepState}
+      saved={{
+        name: "lumbre",
+        connection: { status: "never" },
+        tools: tools("es", state),
+        removed: [],
+        refreshAction: noop,
+        optionsAction: noop,
+        testAction: keepState,
+        deleteAction: noop,
+      }}
+    />,
+  );
+/** The dialog that opens for a tool (its options, or its review): what is between its own `<dialog` and the next one. */
+const dialogOf = (html: string, name: string) => {
+  const titles = [c.texts.options.title, c.texts.review.title].map((title) => `>${title.replace("{name}", name)}<`);
+  return html.split("<dialog").find((chunk) => titles.some((title) => chunk.includes(title))) ?? "";
+};
 
+describe("the tools table", () => {
   it("cannot switch on an unsupported tool: its switch is disabled and nothing is posted", () => {
     const dialog = dialogOf(render("listed"), "lumbre_export_catalogue");
     expect(dialog).not.toBe("");
