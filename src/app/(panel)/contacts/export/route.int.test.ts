@@ -128,12 +128,12 @@ describe("GET /contacts/export", () => {
     expect(own).toContain("ana@example.test");
     expect(own).not.toContain("luis@example.test");
 
-    // Naming the other client's bot gives an empty export: the header and no rows, not an error that confirms the bot exists.
+    // Naming the other client's bot is a 404, the same as a bot that does not exist: it confirms nothing.
     const foreign = await get(`?bot=${theirs.botId}`);
-    expect(foreign.status).toBe(200);
-    const text = await body(foreign);
-    expect(text).not.toContain("luis@example.test");
-    expect(text.trim().split(/\r?\n/)).toHaveLength(1);
+    expect(foreign.status).toBe(404);
+    expect(await foreign.text()).toBe("");
+    expect((await get("?bot=2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11")).status).toBe(404);
+    expect((await get(`?bot=${mine.botId}`)).status).toBe(200);
   });
 
   it("does not let a client user filter by the delivery states it cannot see", async () => {
