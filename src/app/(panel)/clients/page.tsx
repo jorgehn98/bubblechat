@@ -9,6 +9,8 @@ import { ClientsListTemplate } from "@/ui/templates/clients/ClientsListTemplate"
 import { fill } from "@/ui/templates/fill";
 
 import { activityOf, conversationsLast30Days } from "../_activity";
+import { recentErrors } from "../activity/_recent-errors";
+import { RecentErrorsFinding } from "../activity/RecentErrorsFinding";
 import { requireAdmin } from "../_auth/access";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
@@ -47,13 +49,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
   });
   const total = (s: ClientStatus) => listClients(scope, { status: s, limit: 1 }).then((p) => p.total);
   const clientIds = page.items.map((c) => c.id);
-  const [active, archived, userCounts, bots, recent, locale] = await Promise.all([
+  const [active, archived, userCounts, bots, recent, errors, locale] = await Promise.all([
     total("active"),
     total("archived"),
     countUsers(scope, { clientIds }),
     // The total is the figure; the page only has to hold the few names the cell shows.
     botsOfClients(scope, { clientIds, perClient: BOT_NAMES }),
     conversationsLast30Days(scope, { by: "client", ids: clientIds }),
+    recentErrors(),
     getLocale(),
   ]);
   const m = dictionary(locale);
@@ -92,6 +95,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
             : c.emptySubtitle
         }
         newClientHref="/clients/new"
+        finding={errors !== null && errors.count > 0 ? <RecentErrorsFinding errors={errors} locale={locale} texts={m.activity.finding} /> : undefined}
         rows={rows}
         hasClients={hasClients}
         meta={plural(locale, c.count, page.total)}
