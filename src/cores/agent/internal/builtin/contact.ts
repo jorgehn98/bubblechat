@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { captureLead, type FieldType, type FormField } from "@/cores/leads";
-import { countToolCalls, markContactNotice } from "@/cores/conversations";
+import { contactNoticeShown, countToolCalls } from "@/cores/conversations";
 import { isLocale, type Locale } from "@/platform/i18n";
 import { record } from "@/platform/events";
 
@@ -25,7 +25,7 @@ const TYPE_HINT: Record<FieldType, string> = {
   textarea: "Free text; it may span several lines.",
 };
 
-const PHONE_HINT = "Phone numbers need the international prefix (+ or 00), for example +34 600 111 222.";
+const PHONE_HINT = "Phone numbers need the international prefix (+ or 00), for example +34 600 111 222. ";
 
 /**
  * The input of `save_contact`, built from the form: every field is optional here so that a missing required
@@ -48,35 +48,42 @@ export function contactSchema(fields: readonly FormField[], locale: Locale) {
 const noInput = z.strictObject({});
 
 /**
- * The contact tools of a turn: `begin_contact` and `save_contact`, closed over the session. The notice is shown
- * once per conversation, atomically, and `save_contact` saves nothing in the turn that shows it: the visitor
- * must have seen the notice before the data is kept, so a save needs a notice from an EARLIER turn (LED-D4).
- * Built per turn; its state is the turn's.
+ * The contact tools of a turn: `begin_contact` and `save_contact`, closed over the session, and the notice they
+ * added to the answer, if any. A lead is saved only if the notice was marked as shown by an EARLIER turn
+ * (`contactNoticeShown`, read once, when first needed): the visitor must have seen it before the data is kept
+ * (LED-D4). The tools never mark it: a notice is shown once it is in the stored answer, and `agent` marks it then
+ * (AGT-D13), so a call that is cut, a turn that aborts or an answer that is not stored leaves it unmarked and it
+ * is shown again. Built per turn; its state is the turn's.
  */
-export function contactTools(turn: BuiltinTurn, form: readonly FormField[]): AgentTool[] {
+export function contactTools(turn: BuiltinTurn, form: readonly FormField[]): { tools: AgentTool[]; appendedNotice: () => string | undefined } {
   const { conversationId, clientId, botId, appearanceId, language } = turn;
   const locale: Locale = isLocale(language) ? language : "en";
 
-  // One mark per turn decides it all: the text if this turn showed the notice, null if an earlier turn did.
-  // The text is read before the mark, so a notice that cannot be read is never marked as shown.
-  let marking: Promise<string | null> | undefined;
-  let appended = false;
-  const noticeOfTurn = async (): Promise<{ shownThisTurn: boolean; appendText?: string }> => {
-    marking ??= (async () => {
-      const text = await noticeFor(appearanceId, language);
-      return (await markContactNotice(conversationId)).firstTime ? text : null;
-    })();
-    const text = await marking;
-    if (text === null) return { shownThisTurn: false };
-    // Whoever asks first adds it to the answer; the others of the turn only know it was shown.
-    if (appended) return { shownThisTurn: true };
-    appended = true;
-    return { shownThisTurn: true, appendText: text };
+  let shown: Promise<boolean> | undefined;
+  const shownBefore = () => (shown ??= contactNoticeShown(conversationId).then((at) => at !== null));
+  let reading: Promise<string> | undefined;
+  let appended: string | undefined;
+  /**
+   * Whether the notice was shown before this turn and, if not, the text to add: only to the first caller of the
+   * turn, which decides after the text is read and with no await between the check and the claim, so calls in
+   * parallel add it once. The text is read before claiming, so a notice that cannot be read is never claimed.
+   */
+  const claimNotice = async (): Promise<{ before: boolean; appendText?: string }> => {
+    if (await shownBefore()) return { before: true };
+    reading ??= noticeFor(appearanceId, language).catch((error: unknown) => {
+      reading = undefined;
+      throw error;
+    });
+    const text = await reading;
+    if (appended !== undefined) return { before: false };
+    appended = text;
+    return { before: false, appendText: text };
   };
 
-  let before: Promise<number> | undefined;
+  let earlier: Promise<number> | undefined;
   let reached = 0;
 
+  const hasPhone = form.some((field) => field.type === "phone");
   const saveInput = contactSchema(form, locale);
   const begin: AgentTool<typeof noInput> = {
     name: "begin_contact",
@@ -84,9 +91,9 @@ export function contactTools(turn: BuiltinTurn, form: readonly FormField[]): Age
       "Call this before asking the visitor for any contact detail. It shows the visitor the privacy notice (once per conversation; the tool does it, so do not repeat it) and returns the fields to ask for, with their label, type and whether each is required. When the visitor has answered, call save_contact.",
     inputSchema: noInput,
     async run() {
-      const { appendText } = await noticeOfTurn();
+      const { appendText } = await claimNotice();
       const fields = form.map((field) => ({ key: field.key, label: field.labels[locale], required: field.required, type: field.type }));
-      const data = { fields, noticeShown: true, hint: `${PHONE_HINT} Ask only for these fields.` };
+      const data = { fields, noticeShown: true, hint: `${hasPhone ? PHONE_HINT : ""}Ask only for these fields.` };
       return appendText === undefined ? { data } : { data, appendText };
     },
     recordInput: () => null,
@@ -94,12 +101,12 @@ export function contactTools(turn: BuiltinTurn, form: readonly FormField[]): Age
   const save: AgentTool<typeof saveInput> = {
     name: "save_contact",
     description:
-      "Save the contact details the visitor has written in this conversation. Call begin_contact first: nothing is saved until the visitor has seen the privacy notice in an earlier message, and then you will be told to ask the visitor to confirm the details and to call save_contact again after they reply. Pass only values the visitor wrote; never invent or guess one. Returns saved true, or the code (required, invalid, too_long) of each field that failed.",
+      "Save the contact details the visitor has written in this conversation. Call begin_contact first: nothing is saved until the visitor has seen the privacy notice in an earlier message, and then you will be told to ask the visitor to confirm the details and to call save_contact again after they reply. Pass only values the visitor wrote; never invent or guess one. Returns saved true, or saved false with the code (required, invalid, too_long) of each field that failed, or with _form: limit (too many attempts: do not retry) or _form: disabled (the form is off).",
     inputSchema: saveInput,
     async run({ fields }) {
-      const { shownThisTurn, appendText } = await noticeOfTurn();
-      if (shownThisTurn) {
-        // The model skipped begin_contact: the notice goes out now and the details wait for the visitor's reply.
+      const { before, appendText } = await claimNotice();
+      if (!before) {
+        // The notice is not from an earlier turn: it goes out now (if no call of this turn added it yet) and the details wait for the visitor's reply.
         if (appendText !== undefined) {
           await record({ level: "info", code: "agent.contact_notice_fallback", clientId, subjectType: "conversation", subjectId: conversationId });
         }
@@ -111,18 +118,25 @@ export function contactTools(turn: BuiltinTurn, form: readonly FormField[]): Age
         return appendText === undefined ? { data } : { data, appendText };
       }
 
-      // Calls that did their work in earlier steps and turns, counted once; this turn's own are counted as they start.
-      before ??= countToolCalls({ conversationId, name: "save_contact", status: "ok", withResults: true });
-      const earlier = await before;
-      if (reached >= MAX_CAPTURES_PER_TURN || earlier + reached >= MAX_CAPTURES_PER_CONVERSATION) {
-        return { data: { saved: false, errors: { _form: "limit" } } };
+      // Saves of earlier turns, counted once; this turn's own are counted as they start.
+      earlier ??= countToolCalls({ conversationId, name: "save_contact", status: "ok", withResults: true });
+      const saved = await earlier;
+      if (reached >= MAX_CAPTURES_PER_TURN || saved + reached >= MAX_CAPTURES_PER_CONVERSATION) {
+        return {
+          data: {
+            saved: false,
+            errors: { _form: "limit" },
+            instruction: "Too many attempts to save in this conversation. Do not call save_contact again; tell the visitor that their details could not be saved here.",
+          },
+        };
       }
       reached += 1;
       const result = await captureLead({ botId, conversationId, appearanceId, language, fields });
-      return { data: result, resultCount: 1 };
+      // Only a save counts towards the conversation's limit: a refused one is already bounded by the turn's.
+      return { data: result, resultCount: result.saved ? 1 : 0 };
     },
     // Only which fields were given: their values are the visitor's personal data and the client reads this log.
     recordInput: ({ fields }) => ({ fields: Object.keys(fields) }),
   };
-  return [begin, save];
+  return { tools: [begin, save], appendedNotice: () => appended };
 }

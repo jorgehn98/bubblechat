@@ -7,6 +7,7 @@ import {
   ConversationsStoreError,
   history,
   InvalidMessageError,
+  markContactNotice,
   MAX_VISITOR_TEXT_LENGTH,
 } from "@/cores/conversations";
 import { streamChat, type CallOutcome } from "@/cores/models";
@@ -107,15 +108,17 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     }
 
     let chat: Awaited<ReturnType<typeof streamChat>>;
+    let noticeAppended: TurnTools["appendedNotice"];
     try {
       const messages = (await history({ conversationId, maxMessages: HISTORY_MAX_MESSAGES, maxChars: HISTORY_MAX_CHARS })).map(
         ({ role, text: content }) => ({ role, content }),
       );
       // Every id of the tools is the session's, and the language the one fitted to the appearance (LED-D16).
-      const { tools, rules } =
+      const { tools, rules, appendedNotice }: TurnTools =
         typeof source === "function"
           ? await source({ conversationId, clientId, botId, appearanceId, language: brand.language })
           : { tools: source, rules: [] };
+      noticeAppended = appendedNotice;
       chat = await streamChat({
         clientId,
         botId,
@@ -137,9 +140,20 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     }
 
     handedOver = true;
-    return await openAnswer(chat, { conversationId, clientId, release: admission.release }, timing.deliveryDeadlineMs);
+    return await openAnswer(chat, { conversationId, clientId, release: admission.release, noticeAppended }, timing.deliveryDeadlineMs);
   } finally {
     if (!handedOver) admission.release();
+  }
+}
+
+/** Marks the contact notice as shown. A failure leaves it unmarked, so it is shown again: only a log and an event, ids and codes. */
+async function markNotice(conversationId: string, clientId: string): Promise<void> {
+  try {
+    await markContactNotice(conversationId);
+  } catch (error) {
+    const errorCode = safeErrorCode(error);
+    console.error(`Contact notice of conversation ${conversationId} was not marked: ${errorCode}`);
+    await record({ level: "warn", code: "agent.contact_notice_not_marked", clientId, subjectType: "conversation", subjectId: conversationId, data: { errorCode } }).catch(() => {});
   }
 }
 
@@ -161,7 +175,7 @@ function fail(conversationId: string, code: string): TurnResult {
  */
 async function openAnswer(
   chat: Awaited<ReturnType<typeof streamChat>>,
-  turn: { conversationId: string; clientId: string; release: () => void },
+  turn: { conversationId: string; clientId: string; release: () => void; noticeAppended: TurnTools["appendedNotice"] },
   deliveryDeadlineMs: number,
 ): Promise<TurnResult> {
   const { conversationId, clientId } = turn;
@@ -175,7 +189,10 @@ async function openAnswer(
       try {
         const result = await chat.done;
         try {
-          await appendAssistantMessage({ conversationId, text: result.text, complete: result.outcome === "completed" });
+          const stored = await appendAssistantMessage({ conversationId, text: result.text, complete: result.outcome === "completed" });
+          // The contact notice counts as shown only once the answer that carries it is stored (AGT-D13).
+          const notice = turn.noticeAppended?.();
+          if (stored !== null && notice !== undefined && result.text.includes(notice)) await markNotice(conversationId, clientId);
         } catch (error) {
           // The conversation was deleted while the answer streamed (CNV-D9): expected.
           if (!(error instanceof ConversationsStoreError && error.code === FOREIGN_KEY_VIOLATION)) {

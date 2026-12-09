@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { answerWith, answerWithToolCalls, freshIp, inOrder, ORIGIN, seed, startFakeModel, admin, type Answer, type FakeModel, type FakeRequest, type FakeToolCall } from "@/app/api/widget/_lib/test-kit";
 import { runTurn, type TurnResult } from "@/cores/agent";
+import { activeTools } from "@/cores/agent/internal/builtin";
+import { runTurnWith, type Timing, type ToolSource } from "@/cores/agent/internal/turn";
 import { updateAppearance } from "@/cores/appearances";
 import { applyImport, previewImport, setAgentEnabled } from "@/cores/catalogue";
 import { openSession, recordToolCall } from "@/cores/conversations";
@@ -52,25 +54,28 @@ const CATALOGUE = [
 interface Options {
   catalogue?: boolean | "off";
   form?: boolean | "off";
+  /** The fields of the form; the default has an email, a name and a phone. */
+  fields?: DefineFormInput["fields"];
   language?: "en" | "es";
 }
 
 /** A bot with the cores it asks for set up, and one open conversation with it. */
-async function bot({ catalogue = false, form = false, language = "en" }: Options = {}) {
+async function bot({ catalogue = false, form = false, fields, language = "en" }: Options = {}) {
   const seeded = await seed();
   if (catalogue) {
     const preview = await previewImport(admin, { botId: seeded.botId, file: { name: "catalogue.csv", bytes: new TextEncoder().encode(CATALOGUE) } });
     await applyImport(admin, { botId: seeded.botId, importId: preview.importId, options: preview.options, confirmLargeDelete: false });
     if (catalogue === "off") await setAgentEnabled(admin, seeded.botId, false);
   }
-  if (form) await defineForm(admin, seeded.botId, { ...FORM, enabled: form === true });
+  if (form) await defineForm(admin, seeded.botId, { ...FORM, ...(fields ? { fields } : {}), enabled: form === true });
   const { token, conversationId } = await openSession({ ...seeded, language });
 
   /** One turn; the model answers with `answers` in order. Returns the stream's whole text and the requests of the turn. */
-  const turn = async (answers: Answer[], text = "Hello"): Promise<{ text: string; requests: FakeRequest[] }> => {
+  const turn = async (answers: Answer[], text = "Hello", source?: { source: ToolSource; timing: Timing }): Promise<{ text: string; requests: FakeRequest[] }> => {
     const before = fake.requests.length;
     fake.answer = inOrder(answers);
-    const result: TurnResult = await runTurn({ token, origin: ORIGIN, ip: freshIp(), text, language });
+    const input = { token, origin: ORIGIN, ip: freshIp(), text, language };
+    const result: TurnResult = source ? await runTurnWith(input, source.timing, source.source) : await runTurn(input);
     if (result.kind !== "stream") throw new Error(`expected a stream, got ${result.kind}`);
     let streamed = "";
     for await (const part of result.stream) streamed += part;
@@ -366,7 +371,7 @@ describe("save_contact", () => {
 
       const results = toolResults(requests[1]!).map((result) => result.data);
       expect(results.filter((data) => (data as { saved: boolean }).saved)).toHaveLength(2);
-      expect(results).toContainEqual({ saved: false, errors: { _form: "limit" } });
+      expect(results).toContainEqual(expect.objectContaining({ saved: false, errors: { _form: "limit" }, instruction: expect.stringMatching(/Do not call save_contact again.*could not be saved/) }));
       expect(await c.leads()).toHaveLength(1);
       expect(await c.toolCalls()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "save_contact", result_count: 1 })]));
     });
@@ -384,8 +389,201 @@ describe("save_contact", () => {
       // Nine more that did reach it make ten with the one above: the next one is refused.
       for (let index = 0; index < 9; index++) await recorded(1);
       const refused = await c.turn([answerWithToolCalls([save("s2", { email: "b@example.com" })]), answerWith(["Sorry."])]);
-      expect(toolResults(refused.requests[1]!)[0]!.data).toEqual({ saved: false, errors: { _form: "limit" } });
+      expect(toolResults(refused.requests[1]!)[0]!.data).toMatchObject({ saved: false, errors: { _form: "limit" } });
       expect((await c.leads())[0]!.data.email).toBe("a@example.com");
     });
+  });
+});
+
+const timing: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 300 };
+/** begin_contact does its work, so the notice is claimed, and then hangs past the tool's time limit. */
+const hangsAfterNotice: ToolSource = async (turn) => {
+  const built = await activeTools(turn);
+  return {
+    ...built,
+    tools: built.tools.map((tool) =>
+      tool.name === "begin_contact"
+        ? {
+            ...tool,
+            async run(input, context) {
+              await tool.run(input, context);
+              return new Promise<never>(() => {});
+            },
+          }
+        : tool,
+    ),
+  };
+};
+
+describe("when the notice does not reach the visitor, the conversation is not marked as having shown it", () => {
+  it("cut by the tool's time limit after producing the notice: the answer has no notice, the mark stays unset and a later save saves nothing", async () => {
+    const c = await bot({ form: true });
+    await updateAppearance(admin, c.appearanceId, { texts: { en: { contactNotice: NOTICE_EN } } });
+    const cut = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Sorry, what was it?"])], "Hello", { source: hangsAfterNotice, timing });
+
+    expect(cut.text).toBe("Sorry, what was it?");
+    expect(await c.toolCalls()).toMatchObject([{ name: "begin_contact", status: "error", code: "timeout" }]);
+    expect(await c.noticeAt()).toBeNull();
+
+    const later = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Please confirm."])]);
+    expect(await c.leads()).toEqual([]);
+    expect(later.text).toBe(`*${NOTICE_EN}*\n\nPlease confirm.`);
+    expect(await c.noticeAt()).not.toBeNull();
+    expect(await c.events("agent.contact_notice_fallback")).toHaveLength(1);
+  });
+
+  it("with the notice in the stored answer marks the conversation, and a later turn saves", async () => {
+    const c = await bot({ form: true });
+    await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    expect(await c.noticeAt()).not.toBeNull();
+    const later = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Saved."])]);
+    expect(toolResults(later.requests[1]!)[0]!.data).toEqual({ saved: true });
+  });
+
+  it("whose notice cannot be read (the appearance's text is broken) fails the call and leaves the mark unset", async () => {
+    const c = await bot({ form: true });
+    await db.execute(sql`update app_appearances set texts = jsonb_set(texts, '{en}', (texts->'en') - 'privacyUrl') where id = ${c.appearanceId}`);
+    const { text } = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["I could not do that."])]);
+
+    expect(text).toBe("I could not do that.");
+    expect(await c.toolCalls()).toMatchObject([{ name: "begin_contact", status: "error", code: "tool_failed" }]);
+    expect(await c.noticeAt()).toBeNull();
+  });
+
+  describe("when the answer is not stored", () => {
+    beforeAll(async () => {
+      await db.execute(sql`create function agt_test_refuse_answer() returns trigger language plpgsql as $$
+        begin raise exception 'answer refused'; end $$`);
+      await db.execute(sql`create trigger agt_test_refuse_answer before insert on cnv_messages for each row
+        when (new.role = 'assistant' and new.text like '%STOREFAIL-NOTICE%') execute function agt_test_refuse_answer()`);
+    });
+    afterAll(async () => {
+      await db.execute(sql`drop trigger agt_test_refuse_answer on cnv_messages`);
+      await db.execute(sql`drop function agt_test_refuse_answer()`);
+    });
+
+    it("leaves the mark unset, so the notice is shown again", async () => {
+      const c = await bot({ form: true });
+      await updateAppearance(admin, c.appearanceId, { texts: { en: { contactNotice: "STOREFAIL-NOTICE" } } });
+      const first = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+
+      expect(first.text).toContain("STOREFAIL-NOTICE");
+      expect(await c.events("agent.answer_not_stored")).toHaveLength(1);
+      expect(await c.noticeAt()).toBeNull();
+      expect(await c.events("agent.contact_notice_not_marked")).toEqual([]);
+    });
+  });
+
+  describe("when the mark cannot be written", () => {
+    beforeAll(async () => {
+      await db.execute(sql`create function agt_test_refuse_mark() returns trigger language plpgsql as $$
+        begin raise exception 'mark refused'; end $$`);
+    });
+    afterAll(async () => {
+      await db.execute(sql`drop function agt_test_refuse_mark()`);
+    });
+
+    it("keeps the stored answer, leaves the conversation unmarked and records an event with the code only", async () => {
+      const c = await bot({ form: true });
+      await db.execute(
+        sql.raw(`create trigger agt_test_refuse_mark before update on cnv_conversations for each row
+          when (new.contact_notice_at is not null and new.id = '${c.conversationId}') execute function agt_test_refuse_mark()`),
+      );
+      try {
+        const first = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+        expect((await c.messages())[1]![1]).toBe(first.text);
+        expect(first.text).toContain("If you leave us your contact details");
+      } finally {
+        await db.execute(sql`drop trigger agt_test_refuse_mark on cnv_conversations`);
+      }
+
+      expect(await c.noticeAt()).toBeNull();
+      expect(await c.events("agent.contact_notice_not_marked")).toEqual([{ subject_id: c.conversationId, level: "warn", data: { errorCode: "P0001" } }]);
+      // Not marked: a save still waits for the notice to be shown again.
+      await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Confirm?"])]);
+      expect(await c.leads()).toEqual([]);
+    });
+  });
+});
+
+describe("save_contact without a notice, called twice in one step", () => {
+  it("adds the notice once and records one fallback event", async () => {
+    const c = await bot({ form: true });
+    const { text, requests } = await c.turn([
+      answerWithToolCalls([save("s1", { email: "ana@example.com" }), save("s2", { email: "ana@example.com", name: "Ana" })]),
+      answerWith(["Please confirm."]),
+    ]);
+
+    expect(count(text, "If you leave us your contact details")).toBe(1);
+    expect(await c.leads()).toEqual([]);
+    expect(await c.events("agent.contact_notice_fallback")).toHaveLength(1);
+    expect(toolResults(requests[1]!).map((result) => (result.data as { saved: boolean }).saved)).toEqual([false, false]);
+  });
+});
+
+describe("the capture budget of a conversation", () => {
+  it("is spent by saved contacts only: refused ones, however many, leave it whole", async () => {
+    const c = await bot({ form: true });
+    await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    // Twelve refused attempts, two to a turn: more than the ten a conversation may save.
+    for (let turn = 0; turn < 6; turn++) {
+      const { requests } = await c.turn([answerWithToolCalls([save(`a${turn}`, { name: "Ana" }), save(`b${turn}`, { email: "nope" })]), answerWith(["Fix it."])]);
+      expect(toolResults(requests[1]!).map((result) => result.data)).toEqual([
+        { saved: false, errors: { email: "required" } },
+        { saved: false, errors: { email: "invalid" } },
+      ]);
+    }
+    const ok = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Saved."])]);
+    expect(toolResults(ok.requests[1]!)[0]!.data).toEqual({ saved: true });
+    expect((await c.toolCalls()).filter((entry) => entry.result_count === 1)).toHaveLength(1);
+  });
+});
+
+describe("the phone hint of begin_contact", () => {
+  it("is given only when the form has a phone field", async () => {
+    const withPhone = await bot({ form: true });
+    const a = await withPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    expect(JSON.stringify(toolResults(a.requests[1]!)[0]!.data)).toContain("international prefix");
+
+    const withoutPhone = await bot({ form: true, fields: [FORM.fields[0]!, FORM.fields[1]!] });
+    const b = await withoutPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    expect(JSON.stringify(toolResults(b.requests[1]!)[0]!.data)).not.toMatch(/prefix|phone/i);
+    expect(JSON.stringify(b.requests[0]!.body.tools)).not.toMatch(/international prefix/);
+  });
+});
+
+describe("the description of save_contact", () => {
+  it("names the refusals that are not about a field", async () => {
+    const c = await bot({ form: true });
+    const { requests } = await c.turn([answerWith(["Hi."])]);
+    const description = (requests[0]!.body.tools as Array<{ function: { name: string; description: string } }>).find((tool) => tool.function.name === "save_contact")!.function.description;
+    expect(description).toMatch(/_form: limit.*do not retry/);
+    expect(description).toMatch(/_form: disabled/);
+  });
+});
+
+describe("a tool whose status cannot be read", () => {
+  it("is left out of the turn with an event and the rest of the turn goes on", async () => {
+    const both = await bot({ catalogue: true, form: true });
+    // A stored catalogue that cannot be read as columns; the form is fine.
+    await db.execute(sql`update cat_catalogues set columns = '[null]'::jsonb where bot_id = ${both.botId}`);
+    const first = await both.turn([answerWith(["Hello!"])]);
+
+    expect(first.text).toBe("Hello!");
+    expect(toolNames(first.requests[0]!)).toEqual(["begin_contact", "save_contact"]);
+    expect(systemOf(first.requests[0]!)).not.toMatch(/search_catalogue/);
+    expect(await both.events("agent.tool_status_failed")).toEqual([{ subject_id: both.conversationId, level: "warn", data: { tool: "catalogue", errorCode: expect.any(String) } }]);
+  });
+
+  it("leaves a plain chat when both fail", async () => {
+    const both = await bot({ catalogue: true, form: true });
+    await db.execute(sql`update cat_catalogues set columns = '[null]'::jsonb where bot_id = ${both.botId}`);
+    await db.execute(sql`update led_forms set fields = '[null]'::jsonb where bot_id = ${both.botId}`);
+    const { text, requests } = await both.turn([answerWith(["Still here."])]);
+
+    expect(text).toBe("Still here.");
+    expect(requests[0]!.body).not.toHaveProperty("tools");
+    expect(systemOf(requests[0]!)).not.toMatch(/untrusted/);
+    expect((await both.events("agent.tool_status_failed")).map((event) => (event.data as { tool: string }).tool).toSorted()).toEqual(["catalogue", "contact"]);
   });
 });

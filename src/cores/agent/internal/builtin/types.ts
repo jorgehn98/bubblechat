@@ -18,4 +18,9 @@ export interface BuiltinTurn {
 export interface TurnTools {
   tools: readonly AgentTool[];
   rules: readonly string[];
+  /**
+   * The exact contact notice a tool of this turn added to the answer, if one did. `agent` marks the conversation
+   * as having shown it only once the stored answer holds that text (AGT-D13).
+   */
+  appendedNotice?: () => string | undefined;
 }
