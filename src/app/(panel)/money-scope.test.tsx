@@ -17,9 +17,12 @@ const billing = vi.hoisted(() => ({
 }));
 const models = vi.hoisted(() => ({ usageByConversation: vi.fn<Double>(), botSpendCap: vi.fn<Double>() }));
 const infra = vi.hoisted(() => ({ connection: vi.fn<Double>(), projects: vi.fn<Double>(), sources: vi.fn<Double>(), priceTable: vi.fn<Double>() }));
+const analytics = vi.hoisted(() => ({ conversationAnalyses: vi.fn<Double>(), analyticsSettings: vi.fn<Double>() }));
+const conversations = vi.hoisted(() => ({ listConversations: vi.fn<Double>() }));
 const auth = vi.hoisted(() => ({ scope: {} as { kind: "admin" | "client"; userId: string; clientId?: string } }));
 
 vi.mock("@/cores/billing", () => billing);
+vi.mock("@/cores/analytics", () => analytics);
 vi.mock("@/cores/infra", () => infra);
 vi.mock("./_auth/access", () => ({ requireScope: async () => ({ scope: auth.scope, account: { name: "Marta" } }) }));
 vi.mock("./_shell/PanelShell", () => ({ PanelShell: ({ children }: { children: ReactNode }) => children }));
@@ -46,7 +49,7 @@ vi.mock("@/cores/appearances", () => ({
 vi.mock("@/cores/conversations", () => ({
   ConversationsStoreError: class extends Error {},
   countConversations: async () => ({ b1: 16 }),
-  listConversations: async () => ({ items: [] }),
+  ...conversations,
   retentionFor: vi.fn<Double>(),
   deleteConversation: vi.fn<Double>(),
   transcript: async () => ({
@@ -73,6 +76,7 @@ vi.mock("./bots/[id]/BotDetailScreen", () => ({ BotDetailScreen: botScreen }));
 
 import BotPage from "./bots/[id]/page";
 import ConversationPage from "./conversations/[id]/page";
+import ConversationsPage from "./conversations/page";
 import Home from "./page";
 
 const ADMIN_ONLY = [
@@ -83,9 +87,36 @@ const ADMIN_ONLY = [
   billing.clientPricing,
   ...Object.values(models),
   ...Object.values(infra),
+  analytics.analyticsSettings,
 ];
 const usage = { calls: 1, models: ["vendor/secret-model"], inputTokens: 1200, outputTokens: 300, costUsd: "0.036800000000", costComplete: true };
 const transcriptPage = () => render(ConversationPage({ params: Promise.resolve({ id: "v1" }) }));
+const listPage = () => render(ConversationsPage({ searchParams: Promise.resolve({}) }));
+
+const summary = (id: string) => ({
+  id,
+  botId: "b1",
+  appearanceId: "a1",
+  question: "Hola",
+  answer: null,
+  messageCount: 2,
+  lastMessageAt: new Date("2026-12-08T09:00:00Z"),
+});
+/** An analysis that also carries the model and its cost, as a core bug would. */
+const analysis = {
+  conversationId: "v1",
+  analyzedAt: new Date("2026-12-08T10:00:00Z"),
+  summaryEs: "Preguntó por un envío.",
+  summaryEn: "Asked about a shipment.",
+  intent: "order_status",
+  topics: ["envíos"],
+  sentiment: "neutral",
+  resolution: "unresolved",
+  unanswered: ["¿Cuándo llega?"],
+  flag: "human_requested",
+  model: "vendor/secret-analysis-model",
+  costUsd: "0.036800000000",
+};
 
 /** A `clientTotal` that also carries a breakdown, as a core bug would: only the client's figures may be painted. */
 const total = {
@@ -117,6 +148,9 @@ beforeEach(() => {
   billing.toInstanceCurrency.mockResolvedValue({ kind: "ok", amount: "0.033973", currency: "EUR" });
   // A cost there is to leak: a page that read it would paint it.
   models.usageByConversation.mockResolvedValue(new Map([["v1", usage]]));
+  conversations.listConversations.mockResolvedValue({ items: [summary("v1"), summary("v2")], total: 2, nextCursor: null });
+  analytics.conversationAnalyses.mockResolvedValue([analysis]);
+  analytics.analyticsSettings.mockResolvedValue({ model: "vendor/secret-analysis-model", idleMinutes: 30 });
 });
 
 describe("a client user's money", () => {
@@ -153,6 +187,24 @@ describe("a client user's money", () => {
     const html = await transcriptPage();
     expect(html).not.toMatch(/secret-model|0,036|0,033|US\$|en créditos/);
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("is not in the conversations list or a transcript with analyses", async () => {
+    const list = await listPage();
+    for (const text of ["Sin resolver", "Estado de un pedido", "Pidió hablar con una persona"]) expect(list).toContain(text);
+    // One read for the whole page, with the client's scope.
+    expect(analytics.conversationAnalyses.mock.calls).toEqual([[auth.scope, ["v1", "v2"]]]);
+
+    const detail = await transcriptPage();
+    for (const text of ["Preguntó por un envío.", "¿Cuándo llega?", "Neutro"]) expect(detail).toContain(text);
+
+    for (const html of [list, detail]) expect(html).not.toMatch(/secret|0,0\d|€|US\$|coste|estimaci/i);
+    for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("is there for the admin in the list", async () => {
+    auth.scope = { kind: "admin", userId: "u0" };
+    expect(await listPage()).toContain("0,0368\u00a0US$");
   });
 
   it("is there for the admin on the same transcript", async () => {

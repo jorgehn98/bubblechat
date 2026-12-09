@@ -14,6 +14,7 @@ import { fill } from "@/ui/templates/fill";
 import { requireScope } from "../_auth/access";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
+import { readAnalyses, resolutionTexts } from "./_analysis";
 import { appearanceOptions, botOptions, loadNames } from "./_labels";
 import { conversationRows } from "./_rows";
 import { conversationsHref, costText, dayParam, idParam, type ListQuery } from "./_view";
@@ -91,11 +92,23 @@ export default async function ConversationsPage({ searchParams }: { searchParams
   const filtered = Object.values(filters).some(Boolean);
   const path = conversationsHref(query);
   const items = loaded?.page.items ?? [];
-  const usage = admin && items.length > 0 ? await usageOf(scope, items.map((item) => item.id)) : new Map<string, ConversationUsage>();
+  const ids = items.map((item) => item.id);
+  const [usage, analyses] = await Promise.all([
+    admin && ids.length > 0 ? usageOf(scope, ids) : new Map<string, ConversationUsage>(),
+    // One read for the whole page, never one per row.
+    readAnalyses(scope, ids),
+  ]);
 
   const number = new Intl.NumberFormat(locale);
   // A client user's rows never carry a cost.
-  const rows = conversationRows(items, names, locale, c, (id) => (admin ? costText(locale, usage.get(id), c) : undefined));
+  const rows = conversationRows(
+    items,
+    names,
+    locale,
+    c,
+    (id) => (admin ? costText(locale, usage.get(id), c) : undefined),
+    analyses ?? undefined,
+  );
 
   const page = loaded?.page;
   const total = page?.total ?? 0;
@@ -128,7 +141,12 @@ export default async function ConversationsPage({ searchParams }: { searchParams
             : undefined
         }
         emptyAction={filtered ? { href: "/conversations", label: c.clearFilters } : undefined}
-        texts={{ ...c.list, listMeta: page ? plural(locale, c.count, total) : undefined, empty: filtered ? c.noResults : c.list.empty }}
+        texts={{
+          ...c.list,
+          list: { ...c.list.list, ...resolutionTexts(c.analysis), flagged: c.analysis.flagged },
+          listMeta: page ? plural(locale, c.count, total) : undefined,
+          empty: filtered ? c.noResults : c.list.empty,
+        }}
       />
     </PanelShell>
   );
