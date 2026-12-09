@@ -10,9 +10,9 @@ const postgresUrl = z.url({ protocol: /^postgres(ql)?$/ });
 
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-// It receives the instance's OpenRouter key: plain http only to this machine,
-// and no credentials, query or fragment that could end up in logs or confuse paths.
-const openRouterBaseUrl = httpUrl.refine((value) => {
+// An API base URL that receives a secret (the instance's OpenRouter key, the Railway token): plain http only to this
+// machine, and no credentials, query or fragment that could end up in logs or confuse paths.
+const secretBearerUrl = httpUrl.refine((value) => {
   const url = new URL(value);
   const secure = url.protocol === "https:" || loopbackHosts.has(url.hostname);
   return secure && !url.username && !url.password && !url.search && !url.hash;
@@ -52,7 +52,9 @@ export const envSchema = z
     // Creates a workspace and a key per client (models core). Unset, every client uses the instance key.
     OPENROUTER_MANAGEMENT_KEY: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
     // Another OpenRouter-compatible endpoint (a proxy, a test server). The models core owns the default.
-    OPENROUTER_BASE_URL: z.preprocess(emptyAsUndefined, openRouterBaseUrl.optional()),
+    OPENROUTER_BASE_URL: z.preprocess(emptyAsUndefined, secretBearerUrl.optional()),
+    // Another Railway GraphQL endpoint (a test server). The infra core owns the default.
+    RAILWAY_API_URL: z.preprocess(emptyAsUndefined, secretBearerUrl.optional()),
     // Turns off the in-process job worker (decision 0005); the web server keeps running.
     BUBBLECHAT_WORKER_ENABLED: z.preprocess(emptyAsUndefined, z.stringbool().default(true)),
     // A header with the client IP that the reverse proxy sets and overwrites (cf-connecting-ip...).
