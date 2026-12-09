@@ -106,6 +106,18 @@
         "publicStatus"
       ]
     },
+    "agent": {
+      "kind": "core",
+      "level": 6,
+      "paths": [
+        "src/cores/agent/**"
+      ],
+      "publicSurface": "src/cores/agent/index.ts",
+      "channels": [
+        "bindSession",
+        "runTurn"
+      ]
+    },
     "app": {
       "kind": "composition",
       "paths": [
