@@ -98,21 +98,24 @@ export function vectorOf(text: string, dimensions: number = EMBEDDING_DIMENSIONS
 export interface FakeEmbeddings {
   /** The embedding requests received, oldest first. */
   requests: { input: string[]; dimensions: unknown; provider: unknown }[];
-  /** What the next requests get: vectors, an HTTP error status. */
-  mode: "ok" | 500 | 400;
+  /** What the next requests get: vectors, an HTTP error status, or no answer at all ("hang"). */
+  mode: "ok" | 500 | 400 | "hang";
+  /** Requests the client gave up on (closed the connection) before they were answered. */
+  abandoned: number;
   baseUrl: string;
   close(): Promise<void>;
 }
 
 /** A local OpenRouter that answers POST /embeddings with vectorOf. Point OPENROUTER_BASE_URL at `baseUrl` before the first getEnv(). */
 export async function startFakeEmbeddings(): Promise<FakeEmbeddings> {
-  const fake: FakeEmbeddings = { requests: [], mode: "ok", baseUrl: "", close: async () => {} };
+  const fake: FakeEmbeddings = { requests: [], mode: "ok", abandoned: 0, baseUrl: "", close: async () => {} };
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
     if (req.method !== "POST" || req.url !== "/api/v1/embeddings") return void res.writeHead(404).end();
     const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { input: string[]; dimensions: number; provider: unknown };
     fake.requests.push({ input: body.input, dimensions: body.dimensions, provider: body.provider });
+    if (fake.mode === "hang") return void res.on("close", () => (fake.abandoned += 1));
     if (fake.mode !== "ok") return void res.writeHead(fake.mode, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: fake.mode, message: "no" } }));
     res.writeHead(200, { "content-type": "application/json" }).end(
       JSON.stringify({

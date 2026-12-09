@@ -77,8 +77,8 @@ export function knowledgeTools(turn: BuiltinTurn): AgentTool[] {
       description:
         "Search the documents this business has given you (policies, guides, conditions, FAQs, manuals) for the passages that answer a question. Returns at most a few passages, each with its document, section and, for a PDF, page. Use it for what the business says or does; for references, prices or availability of items use search_catalogue and get_catalogue_item instead.",
       inputSchema: input,
-      async run({ query }) {
-        const hits = await search(turn.botId, queryOf(query), { conversationId: turn.conversationId });
+      async run({ query }, { signal }) {
+        const hits = await search(turn.botId, queryOf(query), { conversationId: turn.conversationId, abortSignal: signal });
         if (hits.length === 0) return { data: { results: [], note: "No passage of the documents matches." }, resultCount: 0 };
         const { data, returned } = fitPassages(hits);
         return { data, resultCount: returned };

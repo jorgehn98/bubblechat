@@ -257,6 +257,33 @@ describe("search", () => {
     expect(events[0]).toEqual({ data: { errorCode: "http_500" }, subject_id: state.botId, level: "warn" });
   });
 
+  it("does not wait for a query embedding that is too slow: full-text answers, the call is abandoned and recorded as aborted", async () => {
+    fake.mode = "hang";
+    fake.abandoned = 0;
+    const conversationId = `cnv_${randomUUID()}`;
+    const started = performance.now();
+    const hits = await search(state.botId, "ZX-4410 hinge", { conversationId, embedDeadlineMs: 150 });
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(hits[0]?.content).toContain("ZX-4410");
+    expect(
+      await rows(sql`select data from plt_events where code = 'knowledge.search_degraded' and subject_id = ${state.botId} and data = '{"errorCode":"timeout"}'::jsonb`),
+    ).not.toHaveLength(0);
+    await vi.waitFor(() => expect(fake.abandoned).toBe(1));
+    // The abandoned call closes its row on its own after search has answered.
+    await vi.waitFor(async () =>
+      expect(await rows(sql`select outcome, error_code from mdl_calls where conversation_id = ${conversationId} and purpose = 'embedding'`)).toEqual([
+        { outcome: "aborted", error_code: null },
+      ]),
+    );
+  });
+
+  it("degrades at once when the caller has already given up, without calling the model", async () => {
+    fake.mode = "ok";
+    const hits = await search(state.botId, "ZX-4410 hinge", { abortSignal: AbortSignal.abort() });
+    expect(hits[0]?.content).toContain("ZX-4410");
+    expect(fake.requests).toHaveLength(0);
+  });
+
   it("trims and caps the query, answers nothing for an empty one, and attributes the embedding to the conversation", async () => {
     expect(await search(state.botId, "   \n ", {})).toEqual([]);
     expect(await search(state.botId, "!!!", {})).toBeDefined();

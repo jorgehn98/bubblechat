@@ -17,6 +17,11 @@ export const BRANCH_LIMIT = 30;
 export const RESULT_LIMIT = 6;
 /** Reciprocal rank fusion constant (KNO-D1). */
 export const RRF_K = 60;
+/**
+ * Longest the query embedding may take before full-text search answers alone (KNO-D10). It has to stay well
+ * under the agent's 10 s limit per tool call (AGT-D8), or a slow provider turns into a tool timeout.
+ */
+export const EMBED_DEADLINE_MS = 4_000;
 
 interface HybridInput {
   botId: string;
@@ -98,12 +103,21 @@ export async function hybridSearch(tx: Executor, input: HybridInput): Promise<Kn
 const errorCodeOf = (error: unknown): string =>
   error instanceof MissingApiKeyError || error instanceof ModelCallError ? error.code : safeErrorCode(error);
 
+interface SearchOptions {
+  conversationId?: string;
+  /** The caller's own limit (the agent's tool call): when it fires, the embedding is abandoned like one past its deadline. */
+  abortSignal?: AbortSignal;
+  /** Replaces `EMBED_DEADLINE_MS`; tests shorten it. */
+  embedDeadlineMs?: number;
+}
+
 /**
  * The chunks of a bot that answer a question: hybrid search, at most 6. The query embedding is attributed
- * to the conversation. If it cannot be made, full-text search answers alone and `knowledge.search_degraded`
- * is recorded with the error code only.
+ * to the conversation. If it cannot be made, or is not back within `EMBED_DEADLINE_MS` (or the caller gives
+ * up first), full-text search answers alone and `knowledge.search_degraded` is recorded with the error code
+ * only; the embedding request is aborted and its `mdl_calls` row closes as `aborted`.
  */
-export async function search(botId: string, query: string, { conversationId }: { conversationId?: string } = {}): Promise<KnowledgeHit[]> {
+export async function search(botId: string, query: string, { conversationId, abortSignal, embedDeadlineMs = EMBED_DEADLINE_MS }: SearchOptions = {}): Promise<KnowledgeHit[]> {
   const trimmed = query.trim().slice(0, MAX_QUERY_CHARS).trim();
   const text = normalizeSearchText(trimmed);
   if (text === "" || !isUuid(botId)) return [];
@@ -116,15 +130,29 @@ export async function search(botId: string, query: string, { conversationId }: {
 
   let vector: number[] | null = null;
   try {
-    const { embeddings } = await embed({
-      clientId: config.clientId,
-      botId,
-      ...(conversationId ? { conversationId } : {}),
-      model: EMBEDDING_MODEL,
-      dimensions: EMBEDDING_DIMENSIONS,
-      values: [trimmed],
-      privacy: { zdr: config.zdr },
+    const deadline = AbortSignal.timeout(embedDeadlineMs);
+    const signal = abortSignal ? AbortSignal.any([abortSignal, deadline]) : deadline;
+    // Raced as well as passed on, so the deadline holds even if the call is slow to notice it was aborted.
+    const abandoned = new Promise<never>((_resolve, reject) => {
+      const giveUp = () => reject(new ModelCallError(deadline.aborted ? "timeout" : "aborted"));
+      if (signal.aborted) giveUp();
+      else signal.addEventListener("abort", giveUp, { once: true });
     });
+    const { embeddings } = await Promise.race([
+      signal.aborted
+        ? abandoned
+        : embed({
+            clientId: config.clientId,
+            botId,
+            ...(conversationId ? { conversationId } : {}),
+            model: EMBEDDING_MODEL,
+            dimensions: EMBEDDING_DIMENSIONS,
+            values: [trimmed],
+            privacy: { zdr: config.zdr },
+            abortSignal: signal,
+          }),
+      abandoned,
+    ]);
     vector = embeddings[0] ?? null;
   } catch (error) {
     await record({
