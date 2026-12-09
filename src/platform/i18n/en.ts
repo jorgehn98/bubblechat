@@ -495,6 +495,19 @@ export const en = {
       started: "Started {date}",
       truncated: "only the latest",
       incomplete: "incomplete answer",
+      // What a client user reads of a tool call: no internal name, no JSON (the admin gets both).
+      tools: {
+        withValue: "{action}: “{value}”",
+        searchKnowledge: { done: "Looked up the knowledge", failed: "Could not look up the knowledge" },
+        searchCatalogue: { done: "Searched the catalogue", failed: "Could not search the catalogue" },
+        getCatalogueItem: { done: "Looked up a catalogue reference", failed: "Could not look up the catalogue reference" },
+        beginContact: {
+          done: "Showed the privacy notice and asked for contact details",
+          failed: "Could not show the privacy notice or ask for contact details",
+        },
+        saveContact: { done: "Saved a contact", notSaved: "The contact was not saved", failed: "Could not save the contact" },
+        external: { done: "Used an external tool", failed: "Could not use an external tool" },
+      },
       texts: {
         back: "Conversations",
         thread: { title: "Conversation", visitor: "Visitor" },

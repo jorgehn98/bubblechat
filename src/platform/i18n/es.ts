@@ -495,6 +495,19 @@ export const es: Messages = {
       started: "Empezó el {date}",
       truncated: "solo las últimas",
       incomplete: "respuesta incompleta",
+      // What a client user reads of a tool call: no internal name, no JSON (the admin gets both).
+      tools: {
+        withValue: "{action}: “{value}”",
+        searchKnowledge: { done: "Consultó el conocimiento", failed: "No pudo consultar el conocimiento" },
+        searchCatalogue: { done: "Buscó en el catálogo", failed: "No pudo buscar en el catálogo" },
+        getCatalogueItem: { done: "Consultó una referencia del catálogo", failed: "No pudo consultar la referencia del catálogo" },
+        beginContact: {
+          done: "Mostró el aviso de privacidad y pidió los datos de contacto",
+          failed: "No pudo mostrar el aviso de privacidad ni pedir los datos de contacto",
+        },
+        saveContact: { done: "Registró un contacto", notSaved: "No se guardó el contacto", failed: "No pudo registrar el contacto" },
+        external: { done: "Usó una herramienta externa", failed: "No pudo usar una herramienta externa" },
+      },
       texts: {
         back: "Conversaciones",
         thread: { title: "Conversación", visitor: "Visitante" },

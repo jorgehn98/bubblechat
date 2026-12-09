@@ -1,5 +1,6 @@
 // The model, tokens and cost rows are the admin's: without `showCost` they are not
-// rendered, even when `usage` is passed by mistake.
+// rendered, even when `usage` is passed by mistake. The same goes for a tool call's internal
+// name and JSON details: a client user's item has neither, so its row has nothing to open.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -7,7 +8,7 @@ import { TranscriptTemplate } from "@/ui/templates/transcript/TranscriptTemplate
 import type { TranscriptTemplateProps } from "@/ui/templates/transcript/TranscriptTemplate";
 
 import { copy } from "./_copy";
-import { conversation, items } from "./_sample";
+import { conversation, itemsFor, toolSummaries } from "./_sample";
 
 const c = copy.es;
 const usage = { model: "vendor/secret-model", tokens: "1.234 / 567", cost: "7,65432 US$" };
@@ -19,7 +20,7 @@ function props(overrides: Partial<TranscriptTemplateProps>): TranscriptTemplateP
     language: c.language,
     started: c.started,
     bot: "Faro",
-    items,
+    items: itemsFor("es", true),
     counts: c.counts,
     texts: c.texts,
     ...overrides,
@@ -43,5 +44,38 @@ describe("TranscriptTemplate usage", () => {
     const html = renderToStaticMarkup(<TranscriptTemplate {...props({ showCost: true })} />);
     expect(html).not.toContain(c.texts.meta.model);
     expect(html).not.toContain(c.texts.meta.cost);
+  });
+});
+
+describe("TranscriptTemplate tool calls", () => {
+  const summaries = toolSummaries.es;
+
+  it("shows the admin the summary, the internal name and the opening details", () => {
+    const html = renderToStaticMarkup(<TranscriptTemplate {...props({ items: itemsFor("es", true) })} />);
+    for (const value of [summaries.t1, summaries.t2, "search_catalogue", "registrar_contacto", "&quot;results&quot;: 0", c.texts.tool.details]) {
+      expect(html).toContain(value);
+    }
+    expect(html).toContain("<details");
+  });
+
+  it("shows a client user the summary alone, with nothing to open and no JSON", () => {
+    const html = renderToStaticMarkup(<TranscriptTemplate {...props({ items: itemsFor("es", false) })} />);
+    expect(html).toContain(summaries.t1);
+    expect(html).toContain(summaries.t2);
+    for (const hidden of ["search_catalogue", "registrar_contacto", "&quot;results&quot;", "Tiempo máximo", "<details", "<pre", c.texts.tool.details]) {
+      expect(html).not.toContain(hidden);
+    }
+    // The outcome stays visible.
+    expect(html).toContain(c.texts.tool.ok);
+    expect(html).toContain(c.texts.tool.error);
+  });
+
+  it("renders the summary as text", () => {
+    const summary = "Buscó <img src=x onerror=alert(1)>";
+    const html = renderToStaticMarkup(
+      <TranscriptTemplate {...props({ items: [{ kind: "tool", id: "t", summary, duration: "1,0 s", ok: true }] })} />,
+    );
+    expect(html).toContain("Buscó &lt;img src=x onerror=alert(1)&gt;");
+    expect(html).not.toContain("<img");
   });
 });
