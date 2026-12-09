@@ -6,6 +6,7 @@ import { BotDetailTemplate, type BotDetailTemplateProps } from "@/ui/templates/b
 import type { AgentPanelProps, AgentPanelTexts } from "@/ui/templates/bot/AgentPanel";
 import type { FormAction } from "@/ui/templates/form-action";
 
+import { useAttempts } from "../../_attempts";
 import type { BotAgentIntent, BotAgentState } from "./actions";
 
 type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent"> & {
@@ -16,6 +17,7 @@ type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent"> & {
 
 export function BotDetailScreen({ agent, action, ...template }: BotDetailScreenProps) {
   const [state, dispatch] = useActionState(action, {});
+  const [attempt] = useAttempts(state);
   // The three forms of the Agente tab submit through the one action, tagged with their intent.
   const run =
     (intent: BotAgentIntent): FormAction =>
@@ -26,6 +28,7 @@ export function BotDetailScreen({ agent, action, ...template }: BotDetailScreenP
 
   return (
     <BotDetailTemplate
+      key={attempt}
       {...template}
       agent={
         agent && {

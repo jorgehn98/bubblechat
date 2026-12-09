@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { BotFormTemplate, type BotFormTemplateProps } from "@/ui/templates/bot/BotFormTemplate";
 
+import { useAttempts } from "../_attempts";
 import type { BotFormState } from "./actions";
 
 type BotFormScreenProps = Omit<BotFormTemplateProps, "action" | "errors" | "formError"> & {
@@ -13,5 +14,6 @@ type BotFormScreenProps = Omit<BotFormTemplateProps, "action" | "errors" | "form
 /** The new-bot form: after a failed attempt it keeps what was typed and says which field to fix. */
 export function BotFormScreen({ action, values, ...template }: BotFormScreenProps) {
   const [state, formAction] = useActionState(action, {});
-  return <BotFormTemplate {...template} action={formAction} values={state.values ?? values} errors={state.errors} formError={state.formError} />;
+  const [attempt] = useAttempts(state);
+  return <BotFormTemplate key={attempt} {...template} action={formAction} values={state.values ?? values} errors={state.errors} formError={state.formError} />;
 }

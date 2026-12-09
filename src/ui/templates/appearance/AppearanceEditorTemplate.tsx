@@ -195,6 +195,11 @@ export type AppearanceEditorTemplateProps = {
   action: FormAction;
   /** Server-side errors by field name (the names above, e.g. `logo`, `avatar`, `radius`). */
   errors?: Partial<Record<string, string>>;
+  /**
+   * Raise it with every refused attempt: the languages tabs reopen on the first language that has
+   * an error, even when the person had moved to another tab and the errors are the same as last time.
+   */
+  attempt?: number;
   /** Result of the last save. */
   notice?: { tone: "success" | "danger"; text: string };
   texts: AppearanceEditorTexts;
@@ -217,6 +222,7 @@ export function AppearanceEditorTemplate({
   images,
   action,
   errors,
+  attempt = 0,
   notice,
   texts,
 }: AppearanceEditorTemplateProps) {
@@ -245,15 +251,7 @@ export function AppearanceEditorTemplate({
   const hasTextError = (code: string) => errorKeys.some((key) => key.startsWith(`texts.${code}.`));
   // Open the first language with an error, so the person sees what to fix.
   const firstWithError = locales.find((l) => hasTextError(l.code) || initial.texts[l.code]?.aiNotice.trim() === "");
-  // Tabs only reads its default tab when it mounts: new text errors (a save that came back
-  // refused) remount it on the first language with one, instead of leaving the person on another.
-  const textErrors = JSON.stringify(errorKeys.filter((key) => key.startsWith("texts.")));
-  const [seenTextErrors, setSeenTextErrors] = useState(textErrors);
-  const [tabsRevision, setTabsRevision] = useState(0);
-  if (seenTextErrors !== textErrors) {
-    setSeenTextErrors(textErrors);
-    if (errorKeys.some((key) => key.startsWith("texts."))) setTabsRevision((revision) => revision + 1);
-  }
+
 
   return (
     <>
@@ -385,7 +383,7 @@ export function AppearanceEditorTemplate({
           <Card title={texts.copy.title}>
             <p className={cx(styles.help, styles.lead)}>{texts.copy.meta}</p>
             <Tabs
-              key={tabsRevision}
+              key={attempt}
               label={texts.copy.tabs}
               defaultTab={firstWithError?.code ?? locales[0]?.code}
               tabs={locales.map((l) => ({

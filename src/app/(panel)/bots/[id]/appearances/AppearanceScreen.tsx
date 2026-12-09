@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 
 import { AppearanceEditorTemplate, type AppearanceEditorTemplateProps } from "@/ui/templates/appearance/AppearanceEditorTemplate";
 
+import { useAttempts } from "../../../_attempts";
 import type { AppearanceFormState } from "./actions";
 
 /** The core's limit for one image (256 KB): checked here too, so a big file never reaches the action's body limit. */
@@ -22,6 +23,8 @@ type AppearanceScreenProps = Omit<AppearanceEditorTemplateProps, "action" | "err
 export function AppearanceScreen({ action, tooLarge, refused, ...template }: AppearanceScreenProps) {
   const [state, dispatch] = useActionState(action, {});
   const [oversized, setOversized] = useState<Partial<Record<(typeof KINDS)[number], string>>>({});
+  // Counts the attempts that came back refused, for the editor to reopen the language with an error.
+  const [attempt, countAttempt] = useAttempts(state, (result) => Object.keys(result.errors ?? {}).length > 0);
 
   const submit = (formData: FormData) => {
     const large = Object.fromEntries(
@@ -31,10 +34,11 @@ export function AppearanceScreen({ action, tooLarge, refused, ...template }: App
       }),
     );
     setOversized(large);
-    if (Object.keys(large).length === 0) dispatch(formData);
+    if (Object.keys(large).length > 0) countAttempt();
+    else dispatch(formData);
   };
 
   // The last result ("saved") is no longer true of a form that was just refused.
   const notice = Object.keys(oversized).length > 0 ? ({ tone: "danger", text: refused } as const) : state.notice;
-  return <AppearanceEditorTemplate {...template} action={submit} errors={{ ...state.errors, ...oversized }} notice={notice} />;
+  return <AppearanceEditorTemplate {...template} action={submit} errors={{ ...state.errors, ...oversized }} attempt={attempt} notice={notice} />;
 }
