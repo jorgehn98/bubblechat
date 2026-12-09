@@ -547,9 +547,9 @@ describe("scope", () => {
   });
 });
 
-describe("races while a document is being ingested", () => {
-  const chunksOf = async (documentId: string) => (await rows<{ n: number }>(sql`select count(*)::int as n from kno_chunks where document_id = ${documentId}`))[0]?.n;
+const chunksOf = async (documentId: string) => (await rows<{ n: number }>(sql`select count(*)::int as n from kno_chunks where document_id = ${documentId}`))[0]?.n;
 
+describe("races while a document is being ingested", () => {
   it("stores nothing for a document that is deleted while its embeddings are made, and the original keeps answering", async () => {
     const seeded = await seed();
     const original = await readyDocument(seeded, "Policy.txt", FAQ);
