@@ -46,6 +46,8 @@ const setWebhookSchema = z.strictObject({
   enabled: z.boolean(),
 });
 
+const retentionSchema = z.number("invalid").int("invalid").min(1, "too_small").max(120, "too_large");
+
 const subject = (botId: string, clientId: string) => ({ type: "bot", id: botId, clientId });
 
 /** The owner of a bot the scope can see; anything else, a malformed id included, is NotFoundError. */
@@ -83,6 +85,21 @@ export async function defineForm(scope: Scope, botId: string, input: DefineFormI
     if (changed.length === 0) return;
     await tx.update(ledForms).set({ enabled: wanted.enabled, fields: wanted.fields, updatedAt: new Date() }).where(eq(ledForms.botId, botId));
     await record(actorOf(scope), subject(botId, form.clientId), { action: "leads.define_form", fields: changed }, tx);
+  });
+}
+
+/**
+ * Sets how many months a bot's contacts are kept, from 1 to 120 (LED-D17). Creates the bot's form,
+ * switched off, if it has none yet, as the other commands do. Admin only. A change is audited with
+ * the field name; setting the period the form already has writes nothing.
+ */
+export async function setRetention(scope: Scope, botId: string, months: number): Promise<void> {
+  assertAdmin(scope);
+  const wanted = parseInput(retentionSchema, months);
+  await withForm(scope, botId, async (tx, form) => {
+    if (form.retentionMonths === wanted) return;
+    await tx.update(ledForms).set({ retentionMonths: wanted, updatedAt: new Date() }).where(eq(ledForms.botId, botId));
+    await record(actorOf(scope), subject(botId, form.clientId), { action: "leads.set_retention", fields: ["retentionMonths"] }, tx);
   });
 }
 

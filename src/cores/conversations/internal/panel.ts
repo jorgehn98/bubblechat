@@ -286,6 +286,19 @@ export async function transcript(scope: Scope, conversationId: string): Promise<
 }
 
 /**
+ * The client a conversation belongs to, for the scope that can see it: the admin sees every one, a client
+ * user its own client's. Null for a malformed id, an unknown one or another client's, all the same
+ * answer. Unlike `transcript` it also sees a conversation without messages, which `deleteConversation`
+ * can delete (CNV-D9): `privacy` asks it before releasing the cost pointer of a conversation it is about
+ * to delete, so it never touches one the scope cannot delete.
+ */
+export async function conversationClient(scope: Scope, conversationId: string): Promise<string | null> {
+  if (unusable(scope) || !isUuid(conversationId)) return null;
+  const [row] = await guarded(() => getDb().select({ clientId: cnvConversations.clientId }).from(cnvConversations).where(ownedBy(scope, conversationId)));
+  return row?.clientId ?? null;
+}
+
+/**
  * Deletes a conversation and its messages, and records who did it. A client
  * user can delete its own client's conversations; a malformed, unknown or
  * another client's id is NotFoundError. A turn still streaming into it fails

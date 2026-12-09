@@ -7,6 +7,7 @@ export {
   type StoredMessage,
 } from "./internal/messages";
 export {
+  conversationClient,
   deleteConversation,
   listConversations,
   transcript,

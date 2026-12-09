@@ -1,5 +1,6 @@
 export { checkBudget, type BudgetDecision } from "./internal/budget";
 export { settleCallJob } from "./internal/calls";
+export { forgetConversations } from "./internal/forget";
 export { embed, type EmbedResult } from "./internal/embed";
 export { streamChat, type CallOutcome, type CallResult, type ChatStream } from "./internal/chat";
 export { MissingApiKeyError, ModelCallError } from "./internal/errors";
