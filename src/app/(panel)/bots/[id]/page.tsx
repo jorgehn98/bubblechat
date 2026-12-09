@@ -21,7 +21,7 @@ import { fill } from "@/ui/templates/fill";
 import { activityOf, conversationsLast30Days } from "../../_activity";
 import { requireScope } from "../../_auth/access";
 import { pickMonth, utcDay } from "../../_billing/format";
-import { readStatus } from "../../conversations/_analysis";
+import { readAnalyses, readStatus, resolutionTexts } from "../../conversations/_analysis";
 import type { Names } from "../../conversations/_labels";
 import { conversationRows } from "../../conversations/_rows";
 import { first, type SearchParams } from "../../_params";
@@ -92,7 +92,8 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   const locale = await getLocale();
   // Only the picker's months: anything else in `?month=` is the current one.
   const { month } = pickMonth(locale, requestedMonth, today);
-  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, recent, conversationRetention, monthCost, metrics, status] = await Promise.all([
+  const latestRead = summary ? latestConversations(scope, bot.id) : Promise.resolve([]);
+  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, analyses, recent, conversationRetention, monthCost, metrics, status] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
@@ -105,7 +106,9 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     // The bot's webhooks and MCP servers: the admin's Agente tab alone, and `listTools` refuses any other scope.
     tab === "agent" ? listTools(scope, bot.id) : null,
     tab === "settings" ? botSpendCap(scope, bot.id) : null,
-    summary ? latestConversations(scope, bot.id) : [],
+    latestRead,
+    // One read for the listed conversations' pills, as soon as they are known.
+    latestRead.then((items) => readAnalyses(scope, (items ?? []).map((item) => item.id))),
     summary ? conversationsLast30Days(scope, { by: "appearance", botId: bot.id }) : null,
     tab === "settings" ? retentionFor(scope, bot.id) : null,
     // The AI cost is the admin's alone: a client user's page never reads it.
@@ -199,7 +202,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
         // The month block's figures stand in for the strip of KPIs.
         kpis={[]}
         insights={insights}
-        recent={latest === null ? [] : conversationRows(latest, names, locale, m.conversations)}
+        recent={latest === null ? [] : conversationRows(latest, names, locale, m.conversations, undefined, analyses ?? undefined)}
         recentError={latest === null ? { retryHref: base } : undefined}
         tab={tab}
         links={{
@@ -256,7 +259,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           kpis: { title: d.kpisTitle },
           recent: { ...d.recent, error: m.conversations.list.error, retry: m.conversations.list.retry },
           appearances: d.appearances,
-          conversation: d.conversation,
+          conversation: { ...d.conversation, ...resolutionTexts(m.conversations.analysis), flagged: m.conversations.analysis.flagged },
         }}
         action={botAgentAction.bind(null, bot.id)}
       />

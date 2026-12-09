@@ -96,6 +96,7 @@ const botScreen = vi.hoisted(() => vi.fn<(props: { kpis: unknown[]; insights?: u
 vi.mock("./bots/[id]/BotDetailScreen", () => ({ BotDetailScreen: botScreen }));
 
 import { BotInsights, type BotInsightsProps } from "@/ui/templates/bot/BotInsights";
+import { ConversationList, type ConversationListTexts, type ConversationRow } from "@/ui/templates/conversations/ConversationList";
 
 import BotPage from "./bots/[id]/page";
 import ConversationPage from "./conversations/[id]/page";
@@ -186,6 +187,13 @@ const botSummary = async () => {
   await render(BotPage({ params: Promise.resolve({ id: "b1" }), searchParams: Promise.resolve({}) }));
   const props = botScreen.mock.calls.at(-1)?.[0];
   return { payload: JSON.stringify(props), html: renderToStaticMarkup(<BotInsights {...(props?.insights as BotInsightsProps)} />) };
+};
+
+/** The bot's recent conversations as its card paints them. */
+const botRecent = async () => {
+  await render(BotPage({ params: Promise.resolve({ id: "b1" }), searchParams: Promise.resolve({}) }));
+  const props = botScreen.mock.calls.at(-1)?.[0] as unknown as { recent: ConversationRow[]; texts: { conversation: ConversationListTexts } };
+  return renderToStaticMarkup(<ConversationList rows={props.recent} texts={props.texts.conversation} />);
 };
 
 const render = async (page: Promise<unknown>) => renderToStaticMarkup((await page) as ReactElement);
@@ -287,6 +295,19 @@ describe("a client user's money", () => {
     expect(html).toContain("Intenciones principales");
     for (const text of [payload, html]) expect(text).not.toMatch(/2,11|2\.11|€|IA a coste|Coste del mes|OpenRouter/);
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("keeps the analysis pills of the bot's recent conversations, from one read whose failure only loses them", async () => {
+    const html = await botRecent();
+    for (const text of ["Sin resolver", "Estado de un pedido", "Marcada", "Pidió hablar con una persona"]) expect(html).toContain(text);
+    expect(analytics.conversationAnalyses.mock.calls).toEqual([[auth.scope, ["v1", "v2"]]]);
+
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    analytics.conversationAnalyses.mockRejectedValue(new Error("boom"));
+    const without = await botRecent();
+    expect(without).toContain('href="/conversations/v1"');
+    expect(without).not.toMatch(/Sin resolver|Estado de un pedido|Marcada/);
+    log.mockRestore();
   });
 
   it("is there for the admin on the same bot", async () => {
