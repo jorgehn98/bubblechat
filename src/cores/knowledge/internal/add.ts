@@ -89,16 +89,18 @@ async function create(
   const created = await getDb().transaction(async (tx) => {
     await lockBot(tx, botId);
     const same = await tx
-      .select({ id: knoDocuments.id, status: knoDocuments.status, chunks: knoDocuments.chunkCount })
+      .select({ id: knoDocuments.id, embeddingModel: knoDocuments.embeddingModel })
       .from(knoDocuments)
       .where(and(eq(knoDocuments.botId, botId), eq(knoDocuments.nameKey, nameKey)));
-    const ready = same.find((row) => row.status === "ready") ?? null;
-    // A pending or failed replacement, or a failed or processing first version, is dropped for the new upload.
-    const stale = same.filter((row) => row.status !== "ready").map((row) => row.id);
+    // The version that has been ready, if any: the one answering, or one a reindex sent back through the
+    // ingest, which still holds its text and chunks (KNO-D5). Only it ever has an embedding model.
+    const current = same.find((row) => row.embeddingModel !== null) ?? null;
+    // The rest never was: a pending or failed replacement or first version, dropped for the new upload.
+    const stale = same.filter((row) => row.id !== current?.id).map((row) => row.id);
     if (stale.length > 0) await tx.delete(knoDocuments).where(inArray(knoDocuments.id, stale));
 
-    if ((await readyChunks(tx, botId, ready?.id ?? null)) + chunks > KNOWLEDGE_LIMITS.chunksPerBot) throw new AddDocumentError("too_many_chunks");
-    if (ready === null) {
+    if ((await readyChunks(tx, botId, current?.id ?? null)) + chunks > KNOWLEDGE_LIMITS.chunksPerBot) throw new AddDocumentError("too_many_chunks");
+    if (current === null) {
       const [live] = await tx
         .select({ total: count() })
         .from(knoDocuments)
@@ -120,7 +122,7 @@ async function create(
         text: extracted.text,
         pageStarts: extracted.pageStarts,
         warnings: extracted.warnings,
-        replacesId: ready?.id ?? null,
+        replacesId: current?.id ?? null,
         createdBy: scope.userId,
       })
       .returning({ id: knoDocuments.id });
@@ -128,7 +130,7 @@ async function create(
     await audit(
       actorOf(scope),
       subject(row.id, clientId),
-      { action: ready ? "knowledge.replace_document" : "knowledge.add_document", fields: ["name", "type", "text"] },
+      { action: current ? "knowledge.replace_document" : "knowledge.add_document", fields: ["name", "type", "text"] },
       tx,
     );
     return row;
@@ -160,17 +162,23 @@ async function retryDocumentCommand(scope: Scope, documentId: string): Promise<v
   const retried = await getDb().transaction(async (tx) => {
     await lockBot(tx, known.botId);
     // The document itself, or the new version that is replacing it: failed, or processing for so long that its job is lost.
-    const [row] = await tx
-      .update(knoDocuments)
-      .set({ status: "processing", errorCode: null, ingestAttempts: 0, updatedAt: sql`now()` })
+    const candidates = await tx
+      .select({ id: knoDocuments.id })
+      .from(knoDocuments)
       .where(
         and(
           or(eq(knoDocuments.id, documentId), eq(knoDocuments.replacesId, documentId)),
           or(eq(knoDocuments.status, "failed"), and(eq(knoDocuments.status, "processing"), lt(knoDocuments.updatedAt, staleBefore))),
         ),
       )
-      .returning({ id: knoDocuments.id });
+      .for("update");
+    // Both can be, after a failed reindex: the new version goes first, since it is what will stay.
+    const row = candidates.find((candidate) => candidate.id !== documentId) ?? candidates[0];
     if (!row) throw new ConflictError("not_failed");
+    await tx
+      .update(knoDocuments)
+      .set({ status: "processing", errorCode: null, ingestAttempts: 0, updatedAt: sql`now()` })
+      .where(eq(knoDocuments.id, row.id));
     await audit(actorOf(scope), subject(row.id, known.clientId), { action: "knowledge.retry_document", fields: ["status"] }, tx);
     return row.id;
   });

@@ -47,8 +47,8 @@ Text that reaches the main process is normalized and chunked without a regex tha
 
 The name is compared through `name_key` (NFC, trimmed, lowercase). Every command and the swap of an ingest run under a per-bot advisory lock (`pg_advisory_xact_lock`). Adding a document whose name already exists in the bot:
 
-- deletes any document of that name that is not ready (a pending or failed replacement, or a failed or processing first version);
-- if a ready one exists, inserts the new row as `processing` with `replaces_id` pointing at it; the old one keeps answering and is listed as `replacing`;
+- deletes every document of that name that has never been ready (a pending or failed replacement, or a failed or processing first version);
+- if one has been ready (it has an embedding model), inserts the new row as `processing` with `replaces_id` pointing at it and keeps it. Usually it is `ready`: it keeps answering and is listed as `replacing`. It can also be one that a reindex sent back through the ingest (KNO-D12), `processing` or `failed`: it no longer answers but holds the only copy of its text, so it stays until the new version is ready, and is listed as `processing` while that version processes. `retryDocument` on it retries the new version first if both can be retried;
 - the new row itself is not listed while it processes. A *failed* replacement is listed, so it can be retried or deleted.
 
 The ingest job embeds everything first and then, in one transaction under the same lock, inserts the chunks, deletes the old document (its chunks cascade, and the foreign key `ON DELETE SET NULL` clears `replaces_id`) and marks the new one ready. If anything fails before that, nothing changed for the visitor. Uniqueness is enforced by the database: `(bot_id, name_key) WHERE replaces_id IS NULL` and `replaces_id` unique. Deleting a document also deletes its waiting replacement. A job whose document was deleted or replaced meanwhile finds it missing or no longer processing and ends.

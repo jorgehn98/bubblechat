@@ -44,7 +44,7 @@ export async function readyChunks(tx: Executor, botId: string, except: string | 
   return row?.total ?? 0;
 }
 
-/** True for a ready document whose new version is processing: the derived status `replacing`. */
+/** True for a document whose new version is processing. */
 // Written out: Drizzle drops the table name from a column in a single-table query, and the subquery would read r.id.
 export const replacingSql = sql<boolean>`exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id and r.status = 'processing')`;
 
@@ -89,18 +89,21 @@ type SummaryRow = {
   updatedAt: Date;
 };
 
-/** What a row does not say by itself: the derived status `replacing`, and whether a job was lost. */
+/** What a row does not say by itself: whether a new version of it is processing, and whether a job was lost. */
 export interface Derived {
   replacing: boolean;
   stale: boolean;
 }
 
 export function toSummary({ stored, errorCode, ...row }: SummaryRow, { replacing, stale }: Derived): DocumentSummary {
+  // With a new version on its way, a ready document is `replacing`; one that no longer answers (a reindex
+  // that is still running or failed) is just `processing`.
+  const status = replacing ? (stored === "ready" ? "replacing" : "processing") : stored;
   return {
     ...row,
     stale,
-    status: stored === "ready" && replacing ? "replacing" : stored,
-    errorCode: errorCode as IngestErrorCode | null,
+    status,
+    errorCode: status === "failed" ? (errorCode as IngestErrorCode | null) : null,
   };
 }
 

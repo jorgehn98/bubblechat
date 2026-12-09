@@ -12,12 +12,15 @@ import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 import {
   addText,
   countOutdatedEmbeddings,
+  deleteDocument,
   getDocument,
   getOverview,
   ingest,
   ingestJob,
+  listDocuments,
   requeueOutdatedEmbeddings,
   requeueStuck,
+  retryDocument,
   search,
 } from "./index";
 import { INGEST_ATTEMPTS } from "./internal/ingest";
@@ -326,5 +329,108 @@ describe("reindex of documents of another embedding model", () => {
   it("refuses a bot id that is not one, instead of reporting nothing to do", async () => {
     await expect(countOutdatedEmbeddings({ botId: "my-bot" })).rejects.toBeInstanceOf(NotFoundError);
     await expect(requeueOutdatedEmbeddings({ botId: "my-bot" })).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+const NEWER = "Returns are now accepted within sixty days, and the postage label is prepaid by the shop for every faulty product.";
+
+/** A document that was ready, then sent back through the ingest by a reindex. */
+async function reindexing(botId: string): Promise<string> {
+  const id = await ready(botId, "Policy.txt");
+  await makeOutdated(id);
+  await requeueOutdatedEmbeddings({ botId });
+  return id;
+}
+
+/** The ingest of `id` fails for good, as with a model that refuses the request. */
+async function failIngest(id: string): Promise<void> {
+  fake.mode = 400;
+  await ingest({ documentId: id });
+  fake.mode = "ok";
+}
+
+const upload = async (botId: string) => (await addText(admin, { botId, name: "policy.TXT", text: NEWER })).id;
+
+const listed = async (botId: string) => (await listDocuments(admin, { botId, limit: 10 })).items.map((d) => [d.id, d.status]);
+
+const chunkOwners = (botId: string) =>
+  rows<{ document_id: string; embedding_model: string }>(sql`select distinct document_id, embedding_model from kno_chunks where bot_id = ${botId}`);
+
+describe("an upload with the name of a document that is being reindexed", () => {
+  it("waits behind it instead of deleting it, so its text survives a new version that fails", async () => {
+    const botId = await seedBot();
+    const old = await reindexing(botId);
+
+    const added = await upload(botId);
+    expect(await getDocument(admin, added)).toMatchObject({ status: "processing", replacesId: old });
+    expect(await listed(botId)).toEqual([[old, "processing"]]);
+
+    await failIngest(added);
+    expect(await getDocument(admin, old)).toMatchObject({ status: "processing", preview: FAQ });
+    expect((await listed(botId)).toSorted()).toEqual(
+      [
+        [old, "processing"],
+        [added, "failed"],
+      ].toSorted(),
+    );
+  });
+
+  it("shows a failed reindex as processing while the new version is on its way, then leaves only the new one", async () => {
+    const botId = await seedBot();
+    const old = await reindexing(botId);
+    await failIngest(old);
+
+    const added = await upload(botId);
+
+    expect(await getDocument(admin, old)).toMatchObject({ status: "processing", errorCode: null, preview: FAQ });
+    expect(await listed(botId)).toEqual([[old, "processing"]]);
+    expect(await getOverview(admin, botId)).toMatchObject({ documents: 1, failed: 0 });
+
+    await ingest({ documentId: added });
+    expect(await listed(botId)).toEqual([[added, "ready"]]);
+    expect(await chunkOwners(botId)).toEqual([{ document_id: added, embedding_model: "qwen/qwen3-embedding-8b" }]);
+  });
+
+  it("ends with the new version alone whichever of the two ingests finishes first", async () => {
+    const newFirst = await seedBot();
+    const old = await reindexing(newFirst);
+    const added = await upload(newFirst);
+    await ingest({ documentId: added });
+    await ingest({ documentId: old }); // its job arrives to find the document gone
+
+    const oldFirst = await seedBot();
+    const other = await reindexing(oldFirst);
+    const waiting = await upload(oldFirst);
+    await ingest({ documentId: other });
+    expect(await listed(oldFirst)).toEqual([[other, "replacing"]]);
+    await ingest({ documentId: waiting });
+
+    for (const [botId, id] of [
+      [newFirst, added],
+      [oldFirst, waiting],
+    ] as const) {
+      expect(await listed(botId)).toEqual([[id, "ready"]]);
+      expect(await chunkOwners(botId)).toEqual([{ document_id: id, embedding_model: "qwen/qwen3-embedding-8b" }]);
+    }
+  });
+
+  it("retries one of the two when both failed, the new version first, and drops only the new one when asked", async () => {
+    const botId = await seedBot();
+    const old = await reindexing(botId);
+    await failIngest(old);
+    const added = await upload(botId);
+    await failIngest(added);
+    await clearJobs();
+
+    await retryDocument(admin, old);
+    expect(await queued()).toEqual([added]);
+    expect(await stateOf(old)).toMatchObject({ status: "failed" });
+
+    await deleteDocument(admin, added);
+    await clearJobs();
+    await retryDocument(admin, old);
+    expect(await queued()).toEqual([old]);
+    await ingest({ documentId: old });
+    expect(await listed(botId)).toEqual([[old, "ready"]]);
   });
 });

@@ -3,7 +3,10 @@ import { DomainError } from "@/platform/domain";
 export { KNOWLEDGE_LIMITS } from "./limits";
 
 export type DocumentType = "text" | "txt" | "md" | "pdf" | "docx";
-/** `replacing`: derived, a ready document whose new version is processing (it still answers). */
+/**
+ * `replacing`: derived, a ready document whose new version is processing (it still answers). A document that
+ * no longer answers (a reindex running or failed) with a new version processing shows as `processing`.
+ */
 export type DocumentStatus = "processing" | "ready" | "failed" | "replacing";
 export type DocumentWarning = "tables_lost" | "images_lost" | "truncated";
 
