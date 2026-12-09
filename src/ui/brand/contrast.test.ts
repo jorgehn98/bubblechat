@@ -40,13 +40,26 @@ const themes = {
 const derivatives = rule(":root,\n[data-theme],\n[data-bc-accent] {");
 const widget = rule(".bc-widget,\n[data-bc-coat] {");
 
-/** Percentage of the state colour in its `-soft` mix, read from section 4. */
-function softShare(state: string): number {
-  const m = new RegExp(`color-mix\\(in oklab, var\\(--bc-${state}\\) (\\d+)%, var\\(--bc-bg\\)\\)`).exec(
-    derivatives[`--bc-${state}-soft`] ?? "",
-  );
+/** A token's value in a theme, following `var(--other)` references through the theme and the fixed scales. */
+function resolve(roles: Record<string, string>, name: string): string {
+  let value = roles[name] ?? scales[name];
+  for (let depth = 0; value !== undefined && depth < 5; depth++) {
+    const ref = /^var\((--[\w-]+)\)$/.exec(value);
+    if (!ref) return value;
+    value = roles[ref[1]!] ?? scales[ref[1]!];
+  }
+  throw new Error(`${name} does not resolve to a value in tokens.css`);
+}
+
+/**
+ * The colour and share of a `-soft` mix, read from section 4: `color-mix(in oklab, var(--base) <share>, var(--bc-bg))`,
+ * where the share is a percentage or a variable (the warning wash is amber in light, so it has its own base and share).
+ */
+function soft(state: string, roles: Record<string, string>): { base: string; share: number } {
+  const m = /^color-mix\(in oklab, var\((--bc-[\w-]+)\) (\d+%|var\(--bc-[\w-]+\)), var\(--bc-bg\)\)$/.exec(derivatives[`--bc-${state}-soft`] ?? "");
   if (!m) throw new Error(`--bc-${state}-soft is no longer a color-mix with --bc-bg`);
-  return Number(m[1]) / 100;
+  const share = m[2]!.startsWith("var(") ? resolve(roles, m[2]!.slice(4, -1)) : m[2]!;
+  return { base: resolve(roles, m[1]!), share: Number.parseFloat(share) / 100 };
 }
 
 const ACCENTS = [
@@ -103,8 +116,8 @@ describe.each(Object.entries(themes))("tokens.css, %s theme", (_name, roles) => 
   });
 
   it.each(["success", "warning", "danger"])("--bc-%s reaches 4.5:1 on its -soft", (state) => {
-    const fg = color(`--bc-${state}`);
-    expect(contrastRatio(fg, mixHex(fg, theme.bg, softShare(state)))).toBeGreaterThanOrEqual(MIN);
+    const { base, share } = soft(state, roles);
+    expect(contrastRatio(color(`--bc-${state}`), mixHex(base, theme.bg, share))).toBeGreaterThanOrEqual(MIN);
   });
 
   it.each(SWEEP)("accent %s: ink on fill and hover, and accent text on the sheet", (accent) => {
