@@ -87,6 +87,7 @@ export const es: Messages = {
       },
       httpsUrl: { invalid: "Usa una dirección https pública, sin usuario ni contraseña.", too_long: "Usa como máximo 2048 caracteres." },
       logo: { required: "Elige una imagen." },
+      months: { invalid: "Escribe un número entero de meses.", too_small: "Como mínimo, 1 mes.", too_large: "Como máximo, 120 meses (10 años)." },
       internalHosts: {
         invalid: "Un host por línea, sin esquema, puerto ni ruta: n8n, tools.internal o 10.0.0.5.",
         too_many: "Hasta 32 hosts.",
@@ -659,6 +660,28 @@ export const es: Messages = {
       resumed: "Bot reactivado.",
       formError: "No se ha guardado: revisa los campos marcados en rojo.",
     },
+    settings: {
+      retention: {
+        title: "Conservación de datos",
+        meta: "Solo lo cambia el admin",
+        note: "Cada día a las 03:15 UTC la purga borra las conversaciones cuyo último mensaje es más antiguo que su plazo y los contactos captados hace más que el suyo. Lo que borra no se puede recuperar.",
+        kinds: {
+          conversations: { label: "Conversaciones, en meses", help: "Se cuenta desde el último mensaje. Por defecto, 12." },
+          contacts: { label: "Contactos, en meses", help: "Se cuenta desde el día en que el visitante dejó sus datos. Por defecto, 24." },
+        },
+        months: { one: "1 mes", other: "{count} meses" },
+        impact: {
+          conversations: { one: "1 conversación", other: "{count} conversaciones" },
+          contacts: { one: "1 contacto", other: "{count} contactos" },
+        },
+        confirm: "Bajarlo a {period} borrará {impact} en la próxima purga diaria. No se puede deshacer.",
+        confirmSave: "Confirmar y guardar",
+        confirmCancel: "Cancelar",
+        save: "Guardar",
+        saving: "Guardando…",
+        saved: { conversations: "Conservación de las conversaciones guardada.", contacts: "Conservación de los contactos guardada." },
+      },
+    },
     detail: {
       subtitle: "{client} · {appearances}",
       appearancesCount: { one: "1 apariencia", other: "{count} apariencias" },
@@ -669,6 +692,7 @@ export const es: Messages = {
       tabs: {
         summary: "Resumen",
         agent: "Agente",
+        settings: "Ajustes",
         appearances: "Apariencias",
         conversations: "Conversaciones",
         knowledge: "Conocimiento",
@@ -1264,7 +1288,7 @@ export const es: Messages = {
       },
       privacy: {
         title: "Datos personales",
-        retention: "Se borrará automáticamente el {date}, según la conservación del formulario.",
+        retention: "Se borrará automáticamente a partir del {date}, según la conservación del bot.",
         remove: {
           trigger: "Borrar el contacto",
           title: "¿Borrar este contacto?",
@@ -1309,8 +1333,9 @@ export const es: Messages = {
           add: "Añadir un campo",
           max: "Máximo {max} campos, email incluido.",
           remove: "Quitar el campo {name}",
-          retention: "Conservación, en meses",
-          retentionHelp: "El borrado automático todavía no está activo: de momento este valor no se aplica y no se puede cambiar. Por defecto, 24.",
+          retention: "Conservación",
+          retentionHelp: "Pasado este plazo, cada contacto se borra solo. Se cambia en los ajustes del bot, junto a la de las conversaciones. Por defecto, 24 meses.",
+          retentionLink: "Cambiar en Ajustes",
         },
         webhook: {
           title: "Webhook",

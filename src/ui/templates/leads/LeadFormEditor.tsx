@@ -40,6 +40,7 @@ export function LeadFormEditor({
   subtitle,
   backHref,
   initial,
+  retention,
   locales,
   maxFields,
   action,
@@ -85,22 +86,16 @@ export function LeadFormEditor({
                 defaultChecked={initial.enabled}
               />
               <Fields initial={initial.fields} locales={locales} max={maxFields} errors={errors} texts={texts.form} />
-              <Field label={texts.form.retention} help={texts.form.retentionHelp} error={errors?.retentionMonths}>
-                {(p) => (
-                  <Input
-                    {...p}
-                    type="number"
-                    name="retentionMonths"
-                    min={1}
-                    step={1}
-                    inputMode="numeric"
-                    // Shown, not changed: there is no purge until stage 3 (LED-D1), so nothing would read it.
-                    readOnly
-                    defaultValue={initial.retentionMonths}
-                    className={styles.months}
-                  />
-                )}
-              </Field>
+              <div className={styles.readOnly}>
+                <span className={styles.fakeLabel}>{texts.form.retention}</span>
+                <span className={styles.retention}>
+                  <span className={styles.retentionValue}>{retention.text}</span>
+                  <Button variant="ink" size="sm" href={retention.href} iconEnd="arrow">
+                    {texts.form.retentionLink}
+                  </Button>
+                </span>
+                <span className={styles.help}>{texts.form.retentionHelp}</span>
+              </div>
             </div>
           </Card>
           <Card title={texts.webhook.title} aside={texts.webhook.meta}>

@@ -10,8 +10,8 @@ type SubmitButtonProps = {
   children: ReactNode;
   pendingLabel: ReactNode;
   icon?: IconName;
-  /** "secondary" for a second form on a screen whose primary action is another (DESIGN §15: one primary). */
-  variant?: "primary" | "secondary";
+  /** "secondary" for a second form on a screen whose primary action is another (DESIGN §15: one primary); "danger" for the confirmation of a deletion. */
+  variant?: "primary" | "secondary" | "danger";
   size?: "md" | "sm";
   className?: string;
 };

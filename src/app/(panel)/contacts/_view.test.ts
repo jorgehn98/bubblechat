@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { FormField, Lead } from "@/cores/leads";
 
-import { clip, deliveryDetails, detailFields, mainColumns } from "./_view";
+import { clip, deleteOn, deliveryDetails, detailFields, mainColumns } from "./_view";
 
 const field = (key: string, type: FormField["type"], es: string, en = es): FormField => ({ key, type, required: false, labels: { es, en } });
 const email = field("email", "email", "Correo", "Email");
@@ -70,5 +70,21 @@ describe("clip", () => {
     expect(clip("short")).toBe("short");
     const cut = clip("😀".repeat(100));
     expect(cut).toBe(`${"😀".repeat(59)}…`);
+  });
+});
+
+const on = (created: string, months: number) => deleteOn(new Date(created), months).toISOString();
+
+describe("deleteOn", () => {
+  it("adds the months to the creation, keeping the time of day", () => {
+    expect(on("2026-03-15T10:30:00Z", 24)).toBe("2028-03-15T10:30:00.000Z");
+    expect(on("2026-11-20T23:59:59Z", 3)).toBe("2027-02-20T23:59:59.000Z");
+    expect(on("2026-12-09T08:00:00Z", 120)).toBe("2036-12-09T08:00:00.000Z");
+  });
+
+  it("goes to the last day of a month that is shorter than the creation day, as the database does", () => {
+    expect(on("2026-01-31T12:00:00Z", 1)).toBe("2026-02-28T12:00:00.000Z");
+    expect(on("2027-11-30T12:00:00Z", 3)).toBe("2028-02-29T12:00:00.000Z");
+    expect(on("2024-02-29T12:00:00Z", 12)).toBe("2025-02-28T12:00:00.000Z");
   });
 });

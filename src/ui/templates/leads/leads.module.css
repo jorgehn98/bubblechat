@@ -279,8 +279,18 @@
   margin-top: calc(var(--label-line) + (var(--bc-control-h) - var(--bc-icon-btn)) / 2);
 }
 
-.months {
-  max-width: 12ch;
+/* The retention period as text, with the link to where it is changed. */
+.retention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1) var(--bc-space-3);
+  min-height: var(--bc-control-h);
+}
+
+.retentionValue {
+  font-family: var(--bc-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 /* A saved header shown as text, laid out like a field. */

@@ -43,7 +43,7 @@ export default async function ContactGallery({ searchParams }: { searchParams: S
         scope={scope}
         delivery={delivery}
         formHref={stateHref(ctx, undefined, `${T}/lead-form`)}
-        // The purge arrives in E3: the retention sentence shows in one state only.
+        // Only the admin's page has the bot's period: the sentence shows in one state only.
         deleteOn={state === "delivered" ? contact.deleteOn[ctx.lang] : undefined}
         deleteAction={noop}
         backHref={stateHref(ctx, scope, `${T}/contacts`)}

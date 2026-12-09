@@ -89,6 +89,7 @@ export const en = {
       },
       httpsUrl: { invalid: "Use a public https address without a user or password.", too_long: "Use at most 2048 characters." },
       logo: { required: "Choose an image." },
+      months: { invalid: "Enter a whole number of months.", too_small: "At least 1 month.", too_large: "At most 120 months (10 years)." },
       internalHosts: {
         invalid: "One host per line, without scheme, port or path: n8n, tools.internal or 10.0.0.5.",
         too_many: "Up to 32 hosts.",
@@ -659,6 +660,28 @@ export const en = {
       resumed: "Bot resumed.",
       formError: "Not saved: check the fields marked in red.",
     },
+    settings: {
+      retention: {
+        title: "Data retention",
+        meta: "Only the admin changes it",
+        note: "Every day at 03:15 UTC the purge deletes conversations whose last message is older than their period and contacts captured longer ago than theirs. What it deletes cannot be recovered.",
+        kinds: {
+          conversations: { label: "Conversations, in months", help: "Counted from the last message. Default: 12." },
+          contacts: { label: "Contacts, in months", help: "Counted from the day the visitor left their details. Default: 24." },
+        },
+        months: { one: "1 month", other: "{count} months" },
+        impact: {
+          conversations: { one: "1 conversation", other: "{count} conversations" },
+          contacts: { one: "1 contact", other: "{count} contacts" },
+        },
+        confirm: "Lowering it to {period} will delete {impact} in the next daily purge. This cannot be undone.",
+        confirmSave: "Confirm and save",
+        confirmCancel: "Cancel",
+        save: "Save",
+        saving: "Saving…",
+        saved: { conversations: "Conversation retention saved.", contacts: "Contact retention saved." },
+      },
+    },
     detail: {
       subtitle: "{client} · {appearances}",
       appearancesCount: { one: "1 appearance", other: "{count} appearances" },
@@ -669,6 +692,7 @@ export const en = {
       tabs: {
         summary: "Summary",
         agent: "Agent",
+        settings: "Settings",
         appearances: "Appearances",
         conversations: "Conversations",
         knowledge: "Knowledge",
@@ -1262,7 +1286,7 @@ export const en = {
       },
       privacy: {
         title: "Personal data",
-        retention: "It will be deleted automatically on {date}, as the form's retention says.",
+        retention: "It will be deleted automatically from {date} on, as the bot's retention says.",
         remove: {
           trigger: "Delete the contact",
           title: "Delete this contact?",
@@ -1306,8 +1330,9 @@ export const en = {
           add: "Add a field",
           max: "Up to {max} fields, email included.",
           remove: "Remove the field {name}",
-          retention: "Retention, in months",
-          retentionHelp: "Automatic deletion is not active yet: for now this value is not applied and cannot be changed. Default: 24.",
+          retention: "Retention",
+          retentionHelp: "After this period each contact is deleted automatically. It is changed in the bot's settings, next to the conversations'. Default: 24 months.",
+          retentionLink: "Change in Settings",
         },
         webhook: {
           title: "Webhook",

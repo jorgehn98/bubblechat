@@ -39,7 +39,8 @@ describe("LeadFormTemplate saved secrets", () => {
     const html = renderToStaticMarkup(
       <LeadFormTemplate
         title={c.title}
-        initial={{ enabled: true, fields: formFields, retentionMonths: 24, webhook: { url: webhookUrl, enabled: true, headers } }}
+        retention={{ text: "24 meses", href: "/b?tab=settings" }}
+        initial={{ enabled: true, fields: formFields, webhook: { url: webhookUrl, enabled: true, headers } }}
         locales={[{ code: "es", label: "ES" }]}
         maxFields={12}
         action={noop}

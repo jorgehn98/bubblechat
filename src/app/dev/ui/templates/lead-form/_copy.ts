@@ -14,6 +14,7 @@ const es = {
     errors: "Con errores",
   },
   title: "Formulario de contacto",
+  retentionValue: "24 meses",
   subtitle: "Faro · lo que pide el agente y adónde lo envía",
   test: { duration: "312 ms", failedDuration: "1,8 s" },
   errors: {
@@ -43,8 +44,9 @@ const es = {
       add: "Añadir un campo",
       max: "Máximo {max} campos, email incluido.",
       remove: "Quitar el campo {name}",
-      retention: "Conservación, en meses",
-      retentionHelp: "Pasado este tiempo, cada contacto se borra solo. Por defecto, 24.",
+      retention: "Conservación",
+      retentionHelp: "Pasado este plazo, cada contacto se borra solo. Se cambia en los ajustes del bot, junto a la de las conversaciones.",
+      retentionLink: "Cambiar en Ajustes",
     },
     webhook: {
       title: "Webhook",
@@ -93,6 +95,7 @@ const en: typeof es = {
     errors: "With errors",
   },
   title: "Contact form",
+  retentionValue: "24 months",
   subtitle: "Faro · what the agent asks for and where it is sent",
   test: { duration: "312 ms", failedDuration: "1.8 s" },
   errors: {
@@ -121,8 +124,9 @@ const en: typeof es = {
       add: "Add a field",
       max: "Up to {max} fields, email included.",
       remove: "Remove the field {name}",
-      retention: "Retention, in months",
-      retentionHelp: "After this time each contact is deleted automatically. Default: 24.",
+      retention: "Retention",
+      retentionHelp: "After this period each contact is deleted automatically. It is changed in the bot's settings, next to the conversations'.",
+      retentionLink: "Change in Settings",
     },
     webhook: {
       title: "Webhook",

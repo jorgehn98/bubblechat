@@ -44,7 +44,7 @@ export type BotKpi = {
   deltaTone?: "neutral" | "warn" | "danger";
 };
 
-export type BotTab = "summary" | "agent";
+export type BotTab = "summary" | "agent" | "settings";
 
 export type BotDetailTexts = {
   status: Record<BotStatus, string>;
@@ -55,6 +55,8 @@ export type BotDetailTexts = {
   tabs: {
     summary: string;
     agent: string;
+    /** Only shown when the page gives `settings`. */
+    settings?: string;
     appearances: string;
     conversations: string;
     knowledge: string;
@@ -82,6 +84,7 @@ export type BotDetailTemplateProps = {
   links: {
     summary: string;
     agent: string;
+    settings?: string;
     appearances: string;
     conversations: string;
     /** Stage-2 content pages of this bot; each tab is shown when its link is given. */
@@ -93,10 +96,16 @@ export type BotDetailTemplateProps = {
   canEditAgent: boolean;
   /** Needed when `canEditAgent`. */
   agent?: Omit<AgentPanelProps, "status">;
+  /**
+   * The cards of the admin's Ajustes tab, one after another (retention today, the spend cap later), given
+   * by the page when that tab is the current one. The tab itself is shown to the admin when `links.settings`
+   * is given; a client user's page gets neither.
+   */
+  settings?: ReactNode;
   texts: BotDetailTexts;
 };
 
-/** A bot's page: header with its coats, finding, KPIs and the Resumen / Agente tabs. */
+/** A bot's page: header with its coats, finding, KPIs and the Resumen / Agente / Ajustes tabs. */
 export function BotDetailTemplate({
   bot,
   appearances,
@@ -108,14 +117,19 @@ export function BotDetailTemplate({
   links,
   canEditAgent,
   agent,
+  settings,
   texts,
 }: BotDetailTemplateProps) {
   const kpisId = useId();
   const showAgent = canEditAgent && agent !== undefined;
-  const current: BotTab = tab === "agent" && showAgent ? "agent" : "summary";
+  const settingsLink = links.settings;
+  const settingsLabel = texts.tabs.settings;
+  const showSettings = canEditAgent && settingsLink !== undefined && settingsLabel !== undefined;
+  const current: BotTab = tab === "agent" && showAgent ? "agent" : tab === "settings" && showSettings ? "settings" : "summary";
   const tabs = [
     { href: links.summary, label: texts.tabs.summary, current: current === "summary" },
     ...(showAgent ? [{ href: links.agent, label: texts.tabs.agent, current: current === "agent" }] : []),
+    ...(showSettings ? [{ href: settingsLink, label: settingsLabel, current: current === "settings" }] : []),
     { href: links.appearances, label: texts.tabs.appearances },
     { href: links.conversations, label: texts.tabs.conversations },
     ...(links.knowledge === undefined ? [] : [{ href: links.knowledge, label: texts.tabs.knowledge }]),
@@ -175,6 +189,10 @@ export function BotDetailTemplate({
       <LinkTabs label={texts.tabsLabel} tabs={tabs} />
       {current === "agent" && agent ? (
         <AgentPanel {...agent} status={bot.status} />
+      ) : current === "settings" ? (
+        <Grid>
+          <Col>{settings}</Col>
+        </Grid>
       ) : (
         <Grid>
           <Col>
