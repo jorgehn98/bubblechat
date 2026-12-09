@@ -58,6 +58,9 @@ export const mdlCalls = pgTable(
     index("mdl_calls_client_at_idx").on(table.clientId, table.at),
     index("mdl_calls_bot_at_idx").on(table.botId, table.at),
     index("mdl_calls_conversation_idx").on(table.conversationId),
+    // The daily sweeps (MDL-D20) look for the few rows still open among all of them.
+    index("mdl_calls_started_idx").on(table.at).where(sql`${table.outcome} = 'started'`),
+    index("mdl_calls_pending_idx").on(table.at).where(sql`${table.costState} = 'pending'`),
   ],
 );
 

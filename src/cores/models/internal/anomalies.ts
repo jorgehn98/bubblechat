@@ -42,13 +42,17 @@ export async function detectAnomalies({ now = new Date() }: { now?: Date } = {})
       cross join (values (${yesterday}::date), (${today}::date)) as d(day)
       cross join lateral (select (min(at) at time zone 'utc')::date as first_day from mdl_calls where bot_id = b.bot_id) f
     ), measured as (
-      select t.bot_id, t.client_id, t.day, t.day - t.first_day as history,
-        coalesce(sum(k.cost_usd) filter (where (k.at at time zone 'utc')::date = t.day), 0) as spent,
-        coalesce(sum(k.cost_usd) filter (where (k.at at time zone 'utc')::date < t.day), 0) / greatest(t.day - t.since, 1) as baseline
+      select t.bot_id, t.client_id, t.day, t.day - t.first_day as history, s.spent, s.before / greatest(t.day - t.since, 1) as baseline
       from targets t
-      join mdl_calls k on k.bot_id = t.bot_id and k.cost_state = 'known'
-        and k.at >= (t.since::timestamp at time zone 'utc') and k.at < ((t.day + 1)::timestamp at time zone 'utc')
-      group by t.bot_id, t.client_id, t.day, t.first_day, t.since
+      -- Lateral so that each bot reads only its own window through (bot_id, at); a plain join reads every call.
+      cross join lateral (
+        select
+          coalesce(sum(k.cost_usd) filter (where (k.at at time zone 'utc')::date = t.day), 0) as spent,
+          coalesce(sum(k.cost_usd) filter (where (k.at at time zone 'utc')::date < t.day), 0) as before
+        from mdl_calls k
+        where k.bot_id = t.bot_id and k.cost_state = 'known'
+          and k.at >= (t.since::timestamp at time zone 'utc') and k.at < ((t.day + 1)::timestamp at time zone 'utc')
+      ) s
     )
     select bot_id, client_id, day::text as day, spent::numeric(18, 12)::text as spent, baseline::numeric(18, 12)::text as baseline
     from measured

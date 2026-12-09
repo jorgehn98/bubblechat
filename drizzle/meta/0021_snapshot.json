@@ -1,5 +1,5 @@
 {
-  "id": "84c3bfe1-423c-4b52-a3d3-d40e1417b1ba",
+  "id": "c5e9ac38-729e-4c0c-963a-626c513ed6cb",
   "prevId": "4b68a627-60ad-42d4-b6e7-94586f348655",
   "version": "7",
   "dialect": "postgresql",
@@ -4034,6 +4034,38 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "mdl_calls_started_idx": {
+          "name": "mdl_calls_started_idx",
+          "columns": [
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"mdl_calls\".\"outcome\" = 'started'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "mdl_calls_pending_idx": {
+          "name": "mdl_calls_pending_idx",
+          "columns": [
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"mdl_calls\".\"cost_state\" = 'pending'",
           "concurrently": false,
           "method": "btree",
           "with": {}
