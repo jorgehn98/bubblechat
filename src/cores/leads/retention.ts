@@ -19,18 +19,19 @@ export const monthsSchema = z.number("invalid").int("invalid").min(1, "too_small
 const purgeSchema = z.strictObject({ limit: z.number("invalid").int("invalid").min(1, "too_small").max(MAX_PURGE_BATCH, "too_large") });
 
 /**
- * How many of the bot's leads the next purge would delete if it kept `months`: those created longer ago
- * than that, by the same date and the same `now()` the purge uses. Admin only; a bot that does not exist
+ * How many of the bot's leads the next daily purge could delete if it kept `months`: those created longer ago
+ * than that, by the same date the purge uses, and those that will be within the next 24 hours. Admin only; a bot that does not exist
  * is NotFoundError. The screen asks before the admin lowers the period.
  */
 export async function retentionImpact(scope: Scope, botId: string, months: number): Promise<number> {
   assertAdmin(scope);
   const wanted = parseInput(monthsSchema, months);
   if (!(await ownerOf(botId))) throw new NotFoundError();
+  // The day ahead is added both ways: subtracting months clamps to the end of a shorter month (CNV-D13).
   const rows = await guarded(() =>
     getDb().execute<{ total: number }>(sql`
       select count(*)::int as total from led_leads
-      where bot_id = ${botId} and created_at < now() - make_interval(months => ${wanted}::int)`),
+      where bot_id = ${botId} and created_at < greatest((now() + interval '1 day') - make_interval(months => ${wanted}::int), now() - make_interval(months => ${wanted}::int) + interval '1 day')`),
   );
   return rows[0]?.total ?? 0;
 }

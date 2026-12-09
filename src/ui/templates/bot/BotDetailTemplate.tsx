@@ -28,7 +28,7 @@ export type BotAppearance = {
   name: string;
   domain: string;
   coat: string;
-  /** Preformatted by the platform i18n; null while there is no data: the figure is left out. */
+  /** The whole phrase ("3 conversations in 30 days"), preformatted by the platform i18n; null while there is no data: it is left out. */
   conversations30d: string | null;
   /** The appearance editor. */
   href?: string;
@@ -51,8 +51,6 @@ export type BotTab = "summary" | "agent" | "settings";
 export type BotDetailTexts = {
   status: Record<BotStatus, string>;
   appearancesLabel: string;
-  /** After the figure, e.g. "conversaciones en 30 días". */
-  in30d: string;
   tabsLabel: string;
   tabs: {
     summary: string;
@@ -269,9 +267,7 @@ export function BotDetailTemplate({
                       )}
                       <span className={styles.dom}>{a.domain}</span>
                       {a.conversations30d !== null && (
-                        <span className={styles.n}>
-                          {a.conversations30d} {texts.in30d}
-                        </span>
+                        <span className={styles.n}>{a.conversations30d}</span>
                       )}
                     </span>
                   </li>

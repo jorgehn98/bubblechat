@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } fro
 import { sql } from "drizzle-orm";
 
 import { closeDb, getDb, runMigrations } from "@/platform/db";
+import { listEvents } from "@/platform/events";
 
 import { bootstrapAdmin, getScope, signIn, signOut } from ".";
 
@@ -74,6 +75,45 @@ describe("signIn", () => {
     expect(jar.size).toBe(0);
     // Only the address is limited: the same account from another one still gets in.
     expect(await signIn(fromNewAddress(), { email: ADMIN_EMAIL, password: ADMIN_PASSWORD })).toEqual({ status: "ok" });
+  });
+});
+
+const blocked = async () => (await listEvents({ code: "access.sign_in_rate_limited", limit: 50 })).items;
+const attempt = (address: string) =>
+  signIn(new Headers({ "x-forwarded-for": `${address}, ${PROXY}` }), { email: "someone@example.test", password: "wrong-password" });
+
+const exhaust = async (address: string) => {
+  for (let i = 0; i < 10; i++) expect(await attempt(address)).toEqual({ status: "invalid" });
+  expect(await attempt(address)).toEqual({ status: "rate_limited" });
+};
+// The event is written after the answer has left, so it is waited for.
+const recorded = (count: number) => vi.waitFor(async () => expect(await blocked()).toHaveLength(count));
+
+describe("the sign-in limit's security event", () => {
+  // Over thirty real sign-ins, each hashing a password.
+  it("records one warning per window of the limit, whoever is blocked, with how many were refused and nothing about them", { timeout: 30_000 }, async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // Past the window an earlier test of this file may have opened.
+      vi.setSystemTime(Date.now() + 301_000);
+      const before = (await blocked()).length;
+      await exhaust("2001:db8:30:1::1");
+      await recorded(before + 1);
+      // The same address again and another one, inside the window: nothing new.
+      expect(await attempt("2001:db8:30:1::1")).toEqual({ status: "rate_limited" });
+      await exhaust("10.31.0.1");
+      expect(await blocked()).toHaveLength(before + 1);
+
+      vi.setSystemTime(Date.now() + 301_000);
+      await exhaust("10.31.0.2");
+      await recorded(before + 2);
+    } finally {
+      vi.useRealTimers();
+    }
+    // Newest first: the two silenced above and the one that opened this window.
+    const [event] = await blocked();
+    expect(event).toMatchObject({ level: "warn", clientId: null, subjectType: null, subjectId: null });
+    expect(event?.data).toEqual({ refusedSincePrevious: 3 });
   });
 });
 

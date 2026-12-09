@@ -42,7 +42,7 @@ const es = {
     back: "Conversaciones",
     thread: { title: "Conversación", meta: "8 mensajes · 2 herramientas", visitor: "Visitante" },
     system: { aiNotice: "IA", privacy: "Privacidad:" },
-    tool: { ok: "Correcta", error: "Error", details: "Detalles" },
+    tool: { ok: "Correcta", error: "Error", waiting: "Pendiente del aviso", details: "Detalles" },
     meta: {
       title: "Datos",
       bot: "Bot",
@@ -104,7 +104,7 @@ const en: typeof es = {
     back: "Conversations",
     thread: { title: "Conversation", meta: "8 messages · 2 tools", visitor: "Visitor" },
     system: { aiNotice: "AI", privacy: "Privacy:" },
-    tool: { ok: "OK", error: "Error", details: "Details" },
+    tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", details: "Details" },
     meta: {
       title: "Details",
       bot: "Bot",

@@ -139,6 +139,7 @@ export const en = {
         required: "Enter the value.",
         too_long: "Use at most 1000 characters.",
         invalid: "Visible ASCII characters only, with no line breaks.",
+        secrets_reentry_required: "The URL is no longer the one this secret was saved for (its scheme, host or port changed, or it had been cleared): type the value again.",
       },
       toolName: {
         required: "Enter the tool's name.",
@@ -179,12 +180,6 @@ export const en = {
         duplicate: "Another MCP server of this bot already uses this prefix: choose another.",
       },
       mcpServers: { too_many: "A bot can have up to 5 MCP servers: delete one first." },
-      toolHeaderValue: {
-        required: "Enter the value.",
-        too_long: "Use at most 1000 characters.",
-        invalid: "Visible ASCII characters only, with no line breaks.",
-        secrets_reentry_required: "You changed the URL's host: this secret cannot be sent to another server. Type its value again.",
-      },
     },
   },
   common: {
@@ -519,13 +514,18 @@ export const en = {
           failed: "Could not show the privacy notice or ask for contact details",
         },
         saveContact: { done: "Saved a contact", notSaved: "The contact was not saved", failed: "Could not save the contact" },
-        external: { done: "Used an external tool", failed: "Could not use an external tool" },
+        external: {
+          done: "Used an external tool",
+          failed: "Could not use an external tool",
+          waiting: "Showed the privacy notice before using an external tool",
+          notRetried: "Did not retry an external tool that was not answering",
+        },
       },
       texts: {
         back: "Conversations",
         thread: { title: "Conversation", visitor: "Visitor" },
         system: { aiNotice: "AI", privacy: "Privacy:" },
-        tool: { ok: "OK", error: "Error", details: "Details" },
+        tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", details: "Details" },
         meta: {
           title: "Details",
           bot: "Bot",
@@ -832,7 +832,7 @@ export const en = {
       appearancesCount: { one: "1 appearance", other: "{count} appearances" },
       status: { active: "Active", paused: "Paused" },
       appearancesLabel: "Bot appearances",
-      in30d: "conversations in 30 days",
+      in30d: { one: "1 conversation in 30 days", other: "{count} conversations in 30 days" },
       tabsLabel: "Bot sections",
       tabs: {
         summary: "Summary",
@@ -1240,7 +1240,7 @@ export const en = {
       label: "What fails today",
       errors: { one: "1 error in the last 24 h", other: "{count} errors in the last 24 h" },
       more: "More than {count} errors in the last 24 h",
-      action: "See in Activity",
+      action: "See since yesterday in Activity",
     },
   },
   settings: {
@@ -1298,6 +1298,7 @@ export const en = {
       empty: "This bot has no webhooks. A webhook lets the agent query or trigger a system of yours (an n8n, an API) during the conversation.",
       states: { active: "Active", off: "Inactive", error: "With error" },
       lastError: "Last error ({date}): {error}",
+      deleted: "Webhook deleted.",
     },
     editor: {
       newTitle: "New webhook",
@@ -1328,7 +1329,7 @@ export const en = {
         urlHelp: "https only; the internal hosts the instance allows also accept http. If you change the host, the scheme or the port, the secrets must be typed again.",
         timeout: "Maximum time, in seconds",
         timeoutHelp: "From {min} to {max} s. After that the call fails with “timeout”.",
-        reentry: "You changed the URL's host: saving discards the saved secrets and you have to type them again.",
+        reentry: "You changed the URL's scheme, host or port: saving discards the saved secrets and you have to type them again.",
       },
       headers: {
         headers: "Headers",
@@ -1434,6 +1435,7 @@ export const en = {
         notListed: "not listed yet",
         toolsActive: "{active} of {total} tools on",
         lastError: "Last error ({date}): {error}",
+        deleted: "MCP server deleted.",
       },
       editor: {
         newTitle: "New MCP server",
@@ -1449,9 +1451,12 @@ export const en = {
         done: {
           saved: "Tool saved.",
           listed: {
-            one: "Listed 1 tool: {added} new, {changed} changed, {removed} removed.",
-            other: "Listed {count} tools: {added} new, {changed} changed, {removed} removed.",
+            one: "Listed 1 tool: {added}, {changed}, {removed}.",
+            other: "Listed {count} tools: {added}, {changed}, {removed}.",
           },
+          added: { one: "1 new", other: "{count} new" },
+          changed: { one: "1 changed", other: "{count} changed" },
+          removed: { one: "1 removed", other: "{count} removed" },
         },
         problems: {
           unsupported: "This tool is unavailable, so it cannot be turned on.",
@@ -1483,7 +1488,7 @@ export const en = {
             timeoutHelp: "From {min} to {max} s. The most a whole call may take, connection included. After that it fails with “timeout”.",
             enabled: "Server on",
             enabledHelp: "The tools of a server that is off are never offered to the model, and the daily refresh only lists the servers that are on.",
-            reentry: "You changed the URL's host: saving discards the saved secrets and you have to type them again.",
+            reentry: "You changed the URL's scheme, host or port: saving discards the saved secrets and you have to type them again.",
           },
           connection: {
             title: "Connection",
@@ -1525,7 +1530,7 @@ export const en = {
             title: "Options of {name}",
             enabled: "On",
             enabledHelp: "The agent only offers the tools that are on, up to {max} per bot. Turning it on approves the description and the schema shown here.",
-            unsupported: "It cannot be turned on: {reason}",
+            unsupported: "It cannot be turned on. {reason}",
             schema: "Input schema",
             schemaHelp: "What the model reads, as the server wrote it.",
             personalData: "Asks for personal data",

@@ -179,6 +179,8 @@ describe("the admin's home", () => {
     await getDb().execute(sql`insert into plt_events (at, level, code) values (now() - interval '2 days', 'error', 'models.call_failed')`);
     const home = await clients();
     expect(home).toContain("2 errors in the last 24 h");
-    expect(home).toContain('href="/activity?level=error"');
+    // The link starts at the UTC day of 24 hours ago, as the activity's filter counts: not every error ever recorded.
+    const since = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    expect(home).toContain(`href="/activity?level=error&amp;from=${since}"`);
   });
 });

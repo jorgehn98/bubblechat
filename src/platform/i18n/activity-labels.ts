@@ -18,6 +18,7 @@ const own = (table: Readonly<Record<string, Label>>, key: string): Label | undef
 
 /** Event codes: the core's name, a dot and what happened. */
 export const eventLabels: Readonly<Record<string, Label>> = {
+  "access.sign_in_rate_limited": { es: "Inicio de sesión bloqueado por demasiados intentos", en: "Sign-in blocked after too many attempts" },
   "agent.answer_not_stored": { es: "Respuesta del agente sin guardar", en: "Agent answer not stored" },
   "agent.contact_notice_fallback": { es: "Aviso de contacto con el texto de respaldo", en: "Contact notice with the fallback text" },
   "agent.contact_notice_not_marked": { es: "Aviso de contacto sin marcar como mostrado", en: "Contact notice not marked as shown" },
@@ -174,6 +175,7 @@ export const subjectTypeLabels: Readonly<Record<string, Label>> = {
  * needs one.
  */
 export const coreLabels: Readonly<Record<string, Label>> = {
+  access: { es: "Acceso", en: "Access" },
   agent: { es: "Agente", en: "Agent" },
   analytics: { es: "Analítica", en: "Analytics" },
   billing: { es: "Facturación", en: "Billing" },

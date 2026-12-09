@@ -82,9 +82,13 @@
   gap: var(--bc-space-4);
 }
 
+/* The button and, while it is off, the reason beside it (below it when they do not fit). */
 .dialogActions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--bc-space-2) var(--bc-space-3);
 }
 
 /* The report's facts: one rule between rows, the label in ink. */

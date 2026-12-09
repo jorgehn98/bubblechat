@@ -32,7 +32,7 @@ export type RetentionResult = {
   typed?: string;
   error?: string;
   notice?: { tone: "success" | "danger"; text: string };
-  /** Lowering a period asks first: the sentence names the number of rows the next purge would delete. */
+  /** Lowering a period asks first when it would delete something: the sentence names the number of rows the next purge would delete. */
   confirm?: { months: number; text: string };
 };
 
@@ -50,7 +50,7 @@ export type RetentionCardProps = {
 
 /**
  * The Ajustes tab's retention card: how long conversations and contacts are kept, in months. Each
- * period saves on its own; lowering one asks first, with the number the next daily purge would delete.
+ * period saves on its own; lowering one that would delete something asks first, with the number the next daily purge would delete.
  */
 export function RetentionCard({ values, action, result, texts }: RetentionCardProps) {
   return (

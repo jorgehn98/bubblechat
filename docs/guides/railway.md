@@ -114,6 +114,7 @@ To change the password later, start `psql` the same way and run `\password bubbl
    | `BUBBLECHAT_CLIENT_IP_HEADER` | Set after the check in [Client IP](#client-ip-and-its-verification) | no |
 
    Notes:
+   - The *Details* dialog of Railway's staged changes shows variable values in clear text: do not take screenshots or share your screen while it is open.
    - `BUBBLECHAT_PUBLIC_URL` must be exactly the origin people use (scheme, host, port). Otherwise every upload in the panel is refused with 403 (the `Origin` check) and redirects go to the wrong host. Set it to your custom domain before the first deploy; the healthcheck does not depend on it.
    - `db` in the URL is the name you gave the database service. The private address works with the app's driver as written: the postgres.js driver connects without TLS by default, so do not add `?sslmode=require` (this image has no TLS) and there is no need for `sslmode=disable` either.
    - Do not set `PORT` or `HOSTNAME`. Railway injects `PORT` and the image's server listens on it; the image sets `HOSTNAME=0.0.0.0`, so the server listens on every IPv4 interface. Railway's environments created after 2025-10-16 resolve `*.railway.internal` to IPv4 and IPv6; older ones resolve to IPv6 only, so use a recent environment. [Private networking](https://docs.railway.com/networking/private-networking)
@@ -202,7 +203,7 @@ Do this before you rely on the backups, and again after changing the setup.
 3. Prove a stored secret still decrypts: in the panel, open the contact form page of a bot whose webhook has a secret header, and use the test send. The destination must receive the sample lead with that header. A failure with `secret_unreadable` means the key does not match the data.
 4. Write down how long the restore took, and delete the unmounted volume you no longer need, within the 27 days.
 
-After any restore, data you erased or purged after the backup date is back: follow the section "Después de restaurar una copia" of the [rights and breaches procedure](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) (in Spanish): run the purge again, repeat the erasures made after the backup date, and tell the client. The only purge job in this version is the daily one for events and audit entries older than 12 months; the conversation and lead retention purge and the erasure of a person are still to come, and the procedure covers them once they exist.
+After any restore, data you erased or purged after the backup date is back: follow the section "Después de restaurar una copia" of the [rights and breaches procedure](../legal/procedimiento-derechos-y-brechas.md#después-de-restaurar-una-copia) (in Spanish): run the purge again, repeat the erasures made after the backup date, and tell the client. Two daily jobs purge on their own: conversations and leads past each bot's retention period at 03:15 UTC, and events and audit entries older than 12 months at 03:17 UTC. A person is erased from the panel's Privacy page (`/privacy`, admin only).
 
 ## Infrastructure cost
 

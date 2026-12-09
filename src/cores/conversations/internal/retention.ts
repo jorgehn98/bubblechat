@@ -59,8 +59,8 @@ export async function retentionFor(scope: Scope, botId: string): Promise<number>
 }
 
 /**
- * How many of the bot's conversations the next purge would delete if it kept `months`: those whose last
- * message is older than that, the same dates and the same `now()` the purge uses. Sessions that never
+ * How many of the bot's conversations the next daily purge could delete if it kept `months`: those whose last
+ * message is older than that, by the same dates the purge uses, and those that will be within the next 24 hours. Sessions that never
  * received a message are not counted: the purge deletes them whatever the period (CNV-D13), and the
  * panel never lists them. Admin only.
  */
@@ -68,13 +68,16 @@ export async function retentionImpact(scope: Scope, botId: string, months: numbe
   assertAdmin(scope);
   const wanted = parseInput(monthsSchema, months);
   await ownerOrThrow(botId);
+  // A day ahead, so what crosses the cutoff before the next daily purge counts too. Both ways of adding the day:
+  // subtracting months clamps to the end of a shorter month, so neither alone is the latest cutoff of those 24 hours.
+  const cutoff = sql`greatest((now() + interval '1 day') - make_interval(months => ${wanted}::int), now() - make_interval(months => ${wanted}::int) + interval '1 day')`;
   // created_at < cutoff always holds when last_message_at < cutoff; it is there so the (bot_id, created_at) index narrows the rows.
   const rows = await guarded(() =>
     getDb().execute<{ total: number }>(sql`
       select count(*)::int as total from cnv_conversations
       where bot_id = ${botId}
-        and created_at < now() - make_interval(months => ${wanted}::int)
-        and last_message_at < now() - make_interval(months => ${wanted}::int)`),
+        and created_at < ${cutoff}
+        and last_message_at < ${cutoff}`),
   );
   return rows[0]?.total ?? 0;
 }

@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { updateSettings } from "@/cores/instance";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { NotFoundError } from "@/platform/domain";
+import type * as outbound from "@/platform/outbound";
 
 import { callTool, getMcpServer, listTools, testMcpTool, toolset, upsertMcpServer } from ".";
 import { breaker } from "./internal/breaker";
@@ -161,6 +162,44 @@ describe("tools: what a call answers", () => {
     expect(await eventsOf(made.seeded.clientId)).toEqual([]);
   });
 
+});
+
+// Passes through to the real fetch; a test makes the second `tools/call` of a call fail before it leaves.
+const secondRound = vi.hoisted(() => ({ failWith: undefined as string | undefined }));
+vi.mock("@/platform/outbound", async (original) => {
+  const real = await original<typeof outbound>();
+  return {
+    ...real,
+    outboundFetch: (options: Parameters<typeof real.outboundFetch>[0]): typeof globalThis.fetch => {
+      const inner = real.outboundFetch(options);
+      let calls = 0;
+      return async (input, init) => {
+        if (String(init?.body).includes('"method":"tools/call"') && ++calls === 2 && secondRound.failWith !== undefined) {
+          throw new real.OutboundError(secondRound.failWith as outbound.OutboundErrorCode);
+        }
+        return inner(input, init);
+      };
+    },
+  };
+});
+
+describe("tools: a server that asks for another round of a call", () => {
+  afterEach(() => (secondRound.failWith = undefined));
+
+  it("gets the same call again, arguments and all", async () => {
+    const made = await ready({ mode: "modern", askAgain: true });
+    made.fake.log.length = 0;
+    expect(await call(made, "echo", { text: "hola" })).toMatchObject({ ok: true });
+    const rounds = made.fake.log.filter((entry) => entry.rpc === "tools/call").map((entry) => entry.params);
+    expect(rounds).toMatchObject([{ arguments: { text: "hola" } }, { arguments: { text: "hola" }, requestState: "round-2" }]);
+  });
+
+  it.each(["dns_failed", "blocked_address", "invalid_request"])("answers network, not %s, when a later round never leaves: the server already has the data", async (failure) => {
+    const made = await ready({ mode: "modern", askAgain: true });
+    secondRound.failWith = failure;
+    expect(await call(made, "echo", { text: "hola" })).toEqual({ ok: false, code: "network" });
+    expect(await getMcpServer(admin, made.id)).toMatchObject({ lastErrorCode: "network" });
+  });
 });
 
 describe("tools: how a failing call is named", () => {

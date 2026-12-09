@@ -51,19 +51,25 @@ function validInput(input: unknown, schema: Record<string, unknown>): input is R
  * One call to a tool of a server: a client of its own, closed afterwards, and the server's `timeoutMs` as the deadline
  * of the whole call (the handshake and the call), together with the caller's signal (TOL-D16). A failure is a code
  * from `classifyMcpError`, never the message, the URL or the body.
+ *
+ * The SDK sends the same `tools/call` again when the server answers `input_required`: once one round was answered the
+ * server has the input, so a later round that never leaves is `network`, not a code that says nothing was sent.
  */
 async function invoke(target: McpTarget, remoteName: string, input: Record<string, unknown>, caller?: AbortSignal): Promise<McpOutcome> {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
   const deadline = AbortSignal.timeout(target.endpoint.timeoutMs);
   const signal = caller ? AbortSignal.any([caller, deadline]) : deadline;
+  let delivered = false;
+  const onCallAnswered = () => (delivered = true);
   try {
-    return await withMcpClient(target, { maxResponseBytes: CALL_RESPONSE_BYTES, signal }, async (client) => {
+    return await withMcpClient(target, { maxResponseBytes: CALL_RESPONSE_BYTES, signal, onCallAnswered }, async (client) => {
       const result = await client.callTool({ name: remoteName, arguments: input, options: { signal, timeout: target.endpoint.timeoutMs } });
       return { ok: true as const, ...readCallResult(result), durationMs: elapsed() };
     });
   } catch (error) {
-    return { ok: false, code: classifyMcpError(error, signal), durationMs: elapsed() };
+    const code = classifyMcpError(error, signal);
+    return { ok: false, code: delivered && notSent(code) ? "network" : code, durationMs: elapsed() };
   }
 }
 

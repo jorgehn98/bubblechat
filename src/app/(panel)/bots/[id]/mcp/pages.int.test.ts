@@ -47,7 +47,8 @@ beforeEach(() => {
 const newPage = async (botId: string) => renderToStaticMarkup(await NewServerPage({ params: Promise.resolve({ id: botId }) }));
 const serverPage = async (botId: string, serverId: string, query: Record<string, string | string[]> = {}) =>
   renderToStaticMarkup(await ServerPage({ params: Promise.resolve({ id: botId, serverId }), searchParams: Promise.resolve(query) }));
-const agentTab = async (botId: string) => renderToStaticMarkup(await BotPage({ params: Promise.resolve({ id: botId }), searchParams: Promise.resolve({ tab: "agent" }) }));
+const agentTab = async (botId: string, query: Record<string, string> = {}) =>
+  renderToStaticMarkup(await BotPage({ params: Promise.resolve({ id: botId }), searchParams: Promise.resolve({ tab: "agent", ...query }) }));
 
 /** A bot with a server on a fake MCP server, listed once. */
 async function listed(over: Parameters<typeof saveServer>[2] = {}) {
@@ -218,6 +219,13 @@ describe("the Agente tab", () => {
     expect(html).toMatch(/With error<\/span>/);
     expect(html).toMatch(/Last error \([^)]+\): The server did not answer in time\./);
     expect(html.indexOf("Webhooks")).toBeLessThan(html.indexOf("MCP servers"));
+  });
+
+  it("says what was just deleted, a webhook or a server, and nothing for any other word in the query", async () => {
+    const { botId } = await seedBot();
+    expect(await agentTab(botId, { deleted: "webhook" })).toMatch(/role="status"[^>]*>(?:(?!<\/div>)[\s\S])*Webhook deleted\./);
+    expect(await agentTab(botId, { deleted: "mcp" })).toMatch(/role="status"[^>]*>(?:(?!<\/div>)[\s\S])*MCP server deleted\./);
+    for (const html of [await agentTab(botId), await agentTab(botId, { deleted: "constructor" })]) expect(html).not.toContain("deleted.");
   });
 
   it("says 'to review' for a server with a changed tool, and offers no way to add a sixth", async () => {

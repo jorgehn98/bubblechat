@@ -137,6 +137,7 @@ export const es: Messages = {
         required: "Escribe el valor.",
         too_long: "Usa como máximo 1000 caracteres.",
         invalid: "Solo caracteres ASCII visibles, sin saltos de línea.",
+        secrets_reentry_required: "La URL ya no es la del secreto guardado (cambió el esquema, el host o el puerto, o se había borrado): vuelve a escribir su valor.",
       },
       toolName: {
         required: "Escribe el nombre de la herramienta.",
@@ -177,12 +178,6 @@ export const es: Messages = {
         duplicate: "Otro servidor MCP de este bot ya usa este prefijo: elige otro.",
       },
       mcpServers: { too_many: "Un bot puede tener hasta 5 servidores MCP: borra uno primero." },
-      toolHeaderValue: {
-        required: "Escribe el valor.",
-        too_long: "Usa como máximo 1000 caracteres.",
-        invalid: "Solo caracteres ASCII visibles, sin saltos de línea.",
-        secrets_reentry_required: "Has cambiado el host de la URL: este secreto no se puede enviar a otro servidor. Vuelve a escribir su valor.",
-      },
     },
   },
   common: {
@@ -519,13 +514,18 @@ export const es: Messages = {
           failed: "No pudo mostrar el aviso de privacidad ni pedir los datos de contacto",
         },
         saveContact: { done: "Registró un contacto", notSaved: "No se guardó el contacto", failed: "No pudo registrar el contacto" },
-        external: { done: "Usó una herramienta externa", failed: "No pudo usar una herramienta externa" },
+        external: {
+          done: "Usó una herramienta externa",
+          failed: "No pudo usar una herramienta externa",
+          waiting: "Antes de usar una herramienta externa mostró el aviso de privacidad",
+          notRetried: "No volvió a intentar una herramienta externa que no respondía",
+        },
       },
       texts: {
         back: "Conversaciones",
         thread: { title: "Conversación", visitor: "Visitante" },
         system: { aiNotice: "IA", privacy: "Privacidad:" },
-        tool: { ok: "Correcta", error: "Error", details: "Detalles" },
+        tool: { ok: "Correcta", error: "Error", waiting: "Pendiente del aviso", details: "Detalles" },
         meta: {
           title: "Datos",
           bot: "Bot",
@@ -833,7 +833,7 @@ export const es: Messages = {
       appearancesCount: { one: "1 apariencia", other: "{count} apariencias" },
       status: { active: "Activo", paused: "En pausa" },
       appearancesLabel: "Apariencias del bot",
-      in30d: "conversaciones en 30 días",
+      in30d: { one: "1 conversación en 30 días", other: "{count} conversaciones en 30 días" },
       tabsLabel: "Secciones del bot",
       tabs: {
         summary: "Resumen",
@@ -1242,7 +1242,7 @@ export const es: Messages = {
       label: "Lo que falla hoy",
       errors: { one: "1 error en las últimas 24 h", other: "{count} errores en las últimas 24 h" },
       more: "Más de {count} errores en las últimas 24 h",
-      action: "Ver en Actividad",
+      action: "Ver desde ayer en Actividad",
     },
   },
   settings: {
@@ -1298,9 +1298,10 @@ export const es: Messages = {
       title: "Webhooks",
       meta: "Solo los cambia el admin",
       add: "Añadir webhook",
-      empty: "Este bot no tiene webhooks. Un webhook deja que el agente consulte o dispare un sistema vuestro (un n8n, una API) durante la conversación.",
+      empty: "Este bot no tiene webhooks. Un webhook deja que el agente consulte o dispare un sistema tuyo (un n8n, una API) durante la conversación.",
       states: { active: "Activo", off: "Inactivo", error: "Con error" },
       lastError: "Último error ({date}): {error}",
+      deleted: "Webhook borrado.",
     },
     editor: {
       newTitle: "Nuevo webhook",
@@ -1331,7 +1332,7 @@ export const es: Messages = {
         urlHelp: "Solo https; los hosts internos que permite la instancia también admiten http. Si cambias el host, el esquema o el puerto, hay que volver a escribir los secretos.",
         timeout: "Tiempo máximo, en segundos",
         timeoutHelp: "De {min} a {max} s. Pasado ese tiempo la llamada falla con «timeout».",
-        reentry: "Has cambiado el host de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",
+        reentry: "Has cambiado el esquema, el host o el puerto de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",
       },
       headers: {
         headers: "Cabeceras",
@@ -1437,6 +1438,7 @@ export const es: Messages = {
         notListed: "sin listar",
         toolsActive: "{active} de {total} herramientas activas",
         lastError: "Último error ({date}): {error}",
+        deleted: "Servidor MCP borrado.",
       },
       editor: {
         newTitle: "Nuevo servidor MCP",
@@ -1452,9 +1454,12 @@ export const es: Messages = {
         done: {
           saved: "Herramienta guardada.",
           listed: {
-            one: "Listada 1 herramienta: {added} nuevas, {changed} cambiadas, {removed} retiradas.",
-            other: "Listadas {count} herramientas: {added} nuevas, {changed} cambiadas, {removed} retiradas.",
+            one: "Listada 1 herramienta: {added}, {changed}, {removed}.",
+            other: "Listadas {count} herramientas: {added}, {changed}, {removed}.",
           },
+          added: { one: "1 nueva", other: "{count} nuevas" },
+          changed: { one: "1 cambiada", other: "{count} cambiadas" },
+          removed: { one: "1 retirada", other: "{count} retiradas" },
         },
         problems: {
           unsupported: "Esta herramienta no está disponible, así que no se puede activar.",
@@ -1486,7 +1491,7 @@ export const es: Messages = {
             timeoutHelp: "De {min} a {max} s. Es lo máximo que puede durar una llamada completa, conexión incluida. Pasado ese tiempo falla con «timeout».",
             enabled: "Servidor encendido",
             enabledHelp: "Las herramientas de un servidor apagado no se ofrecen nunca al modelo, y el refresco diario solo lista los servidores encendidos.",
-            reentry: "Has cambiado el host de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",
+            reentry: "Has cambiado el esquema, el host o el puerto de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",
           },
           connection: {
             title: "Conexión",
@@ -1528,7 +1533,7 @@ export const es: Messages = {
             title: "Opciones de {name}",
             enabled: "Activa",
             enabledHelp: "El agente solo ofrece las herramientas activas, hasta {max} por bot. Al activarla apruebas la descripción y el esquema que ves aquí.",
-            unsupported: "No se puede activar: {reason}",
+            unsupported: "No se puede activar. {reason}",
             schema: "Esquema de entrada",
             schemaHelp: "Lo que lee el modelo, tal como lo escribió el servidor.",
             personalData: "Pide datos personales",

@@ -4,6 +4,10 @@ import { countRecentErrors } from "@/platform/events";
 import { plural, type Locale, type Messages } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 
+import { activityHref } from "./_query";
+
+const DAY_MS = 86_400_000;
+
 export type RecentErrors = Awaited<ReturnType<typeof countRecentErrors>>;
 
 /**
@@ -23,6 +27,14 @@ export async function recentErrors(
     console.error(`Counting recent errors failed: ${safeErrorCode(error)}`);
     return null;
   }
+}
+
+/**
+ * Where the notice leads: the error events from the UTC day of 24 hours ago, since the activity filters by whole days.
+ * The list holds every error the notice counted, and may hold some older ones of that first day.
+ */
+export function recentErrorsHref(now: Date = new Date()): string {
+  return activityHref({ tab: "events", level: "error", from: new Date(now.getTime() - DAY_MS).toISOString().slice(0, 10) });
 }
 
 /** The notice's sentence: "N errores en las últimas 24 h", or "Más de N" when the count stopped at its cap. */

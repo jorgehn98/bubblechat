@@ -12,7 +12,7 @@ Un programa de inteligencia artificial que genera texto a partir de las instrucc
 
 - **Puede equivocarse y inventar** (alucinaciones): precios, plazos, políticas, disponibilidad o datos que no están en la base de conocimiento. Hay que mantener esa base al día y revisar conversaciones de muestra.
 - Puede ser manipulado con instrucciones escritas en el chat o en documentos. No se le deben dar permisos ni herramientas que causen daño si falla.
-- No da asesoramiento médico, jurídico, financiero ni de ningún otro tipo profesional. Si se le pregunta, debe derivar a una persona.
+- No da asesoramiento médico, jurídico, financiero ni de ningún otro tipo profesional. Las instrucciones del bot deben indicarle que remita esas preguntas a una persona; hay que comprobar que lo hace.
 
 ## Reglas de uso
 
@@ -24,7 +24,7 @@ Un programa de inteligencia artificial que genera texto a partir de las instrucc
 
 ## Cuándo y cómo escalar
 
-- **Respuesta errónea o dañina:** guardar el identificador de la conversación y avisar a [RESPONSABLE DEL CLIENTE / CONTACTO DEL OPERADOR]. Si es urgente, pausar el bot desde el panel.
+- **Respuesta errónea o dañina:** guardar el identificador de la conversación y avisar a [RESPONSABLE DEL CLIENTE / CONTACTO DEL OPERADOR]. Si es urgente, pedir al OPERADOR que pause el bot (solo el administrador puede hacerlo).
 - **Una persona pide ver o borrar sus datos o quiere hablar con una persona:** pasarlo a [EMAIL DE PRIVACIDAD] y seguir `procedimiento-derechos-y-brechas.md`.
 - **Sospecha de fuga o acceso indebido:** avisar de inmediato; hay plazos legales (72 h).
 - **Dudas sobre si un uso es admisible:** preguntar antes de activarlo.

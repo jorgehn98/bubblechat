@@ -82,7 +82,7 @@ export async function deleteToolAction(botId: unknown, toolId: unknown, _formDat
   } catch (error) {
     if (!(error instanceof NotFoundError)) throw error;
   }
-  redirect(`/bots/${encodeURIComponent(bot)}?tab=agent`);
+  redirect(`/bots/${encodeURIComponent(bot)}?tab=agent&deleted=webhook`);
 }
 
 /**

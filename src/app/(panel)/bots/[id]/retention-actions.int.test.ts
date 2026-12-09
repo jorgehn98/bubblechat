@@ -109,6 +109,44 @@ describe("retentionAction", () => {
     expect(await retentionFor(admin, botId)).toBe(12);
   });
 
+  it("saves a lower period at once when the next purge would delete nothing with it", async () => {
+    const { clientId, botId } = await seedBot();
+    await oldConversations(clientId, botId, 2, 3);
+    await oldLeads(clientId, botId, 10, 4);
+
+    expect((await run(botId, { kind: "conversations", months: "6" })).notice?.tone).toBe("success");
+    expect((await run(botId, { kind: "contacts", months: "12" })).notice?.tone).toBe("success");
+    expect(await retentionFor(admin, botId)).toBe(6);
+    expect(await contactMonths(botId)).toBe(12);
+  });
+
+  it("asks too for what only expires before the next daily purge, and not for what expires later", async () => {
+    const { clientId, botId } = await seedBot();
+    // Twelve months old in twelve hours, and in three days.
+    const soon = sql`now() - make_interval(months => 12) + interval '12 hours'`;
+    const later = sql`now() - make_interval(months => 12) + interval '3 days'`;
+    const conversation = (at: typeof soon) => getDb().execute(sql`
+      insert into cnv_conversations (client_id, bot_id, appearance_id, token_hash, language, created_at, expires_at, last_message_at)
+      values (${clientId}, ${botId}, 'app_retention', encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 'es', ${at}, now(), ${at})`);
+    const lead = (at: typeof soon) => getDb().execute(sql`
+      insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm, created_at)
+      values (${botId}, ${clientId}, gen_random_uuid(), gen_random_uuid(), 'es', '{"email":"a@example.test"}', 'a@example.test', ${at})`);
+    await run(botId, { kind: "conversations", months: "24" });
+    await conversation(later);
+    await lead(later);
+    for (const kind of ["conversations", "contacts"]) {
+      expect((await run(botId, { kind, months: "12" })).notice?.tone).toBe("success");
+      await run(botId, { kind, months: "24" });
+    }
+    await conversation(soon);
+    await lead(soon);
+
+    expect((await run(botId, { kind: "conversations", months: "12" })).confirm?.text).toContain("borrará 1 conversación ");
+    expect((await run(botId, { kind: "contacts", months: "12" })).confirm?.text).toContain("borrará 1 contacto ");
+    expect(await retentionFor(admin, botId)).toBe(24);
+    expect(await contactMonths(botId)).toBe(24);
+  });
+
   it("refuses an empty, non-numeric or out-of-range value with its own text, and changes nothing", async () => {
     const { botId } = await seedBot();
     const errors = [];
