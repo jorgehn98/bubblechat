@@ -42,6 +42,7 @@ export const eventLabels: Readonly<Record<string, Label>> = {
   "knowledge.ingest_failed": { es: "Fallo al procesar un documento", en: "Document processing failed" },
   "knowledge.reindex_queued": { es: "Reindexado del conocimiento encolado", en: "Knowledge reindex queued" },
   "knowledge.search_degraded": { es: "Búsqueda de conocimiento degradada", en: "Knowledge search degraded" },
+  "knowledge.vacuum_skipped": { es: "Sin permiso para limpiar el índice de búsqueda del conocimiento", en: "No permission to clean up the knowledge search index" },
   "leads.delivery_failed": { es: "Entrega de un contacto al webhook fallida", en: "Contact delivery to the webhook failed" },
   "leads.delivery_slow": { es: "Entrega de un contacto lenta", en: "Slow contact delivery" },
   "models.account_key_toggle_failed": { es: "No se pudo activar o retirar la clave del cliente", en: "The client's key could not be turned on or retired" },

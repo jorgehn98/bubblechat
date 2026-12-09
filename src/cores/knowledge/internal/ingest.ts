@@ -13,6 +13,7 @@ import type { DocumentType, IngestErrorCode } from "./contract";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, KNOWLEDGE_LIMITS } from "./limits";
 import { lockBot, readyChunks } from "./store";
 import { normalizeSearchText } from "./text";
+import { queueVacuum } from "./vacuum";
 
 /** pg-boss retries 3 times after the first attempt; the last one marks the document failed instead of throwing. */
 export const INGEST_RETRIES = 3;
@@ -171,7 +172,7 @@ async function ingestDocument(db: Db, document: Pending): Promise<void> {
 
 /** The one transaction that makes the new version visible and retires the old one. */
 async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: number[][]): Promise<void> {
-  await db.transaction(async (tx) => {
+  const deletedChunks = await db.transaction(async (tx) => {
     await lockBot(tx, document.botId);
     const [current] = await tx
       .select({ status: knoDocuments.status, replacesId: knoDocuments.replacesId })
@@ -179,12 +180,12 @@ async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: numbe
       .where(eq(knoDocuments.id, document.id))
       .for("update");
     // Deleted, replaced by a newer upload or already settled while the embeddings were being made.
-    if (!current || current.status !== "processing") return;
+    if (!current || current.status !== "processing") return false;
     if ((await readyChunks(tx, document.botId, current.replacesId)) + chunks.length > KNOWLEDGE_LIMITS.chunksPerBot) {
       throw new IngestFailure("too_many_chunks");
     }
     // A reindexed document still holds the chunks of the other model (KNO-D12).
-    await tx.delete(knoChunks).where(and(eq(knoChunks.botId, document.botId), eq(knoChunks.documentId, document.id)));
+    const own = await tx.delete(knoChunks).where(and(eq(knoChunks.botId, document.botId), eq(knoChunks.documentId, document.id)));
     for (let from = 0; from < chunks.length; from += INSERT_BATCH) {
       await tx.insert(knoChunks).values(
         chunks.slice(from, from + INSERT_BATCH).map((chunk, offset) => ({
@@ -213,5 +214,8 @@ async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: numbe
         updatedAt: sql`now()`,
       })
       .where(eq(knoDocuments.id, document.id));
+    // A version that is replaced has been ready, so it had chunks.
+    return own.count > 0 || current.replacesId !== null;
   });
+  if (deletedChunks) await queueVacuum();
 }

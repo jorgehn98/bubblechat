@@ -152,6 +152,8 @@
         "ingestJob",
         "requeueStuck",
         "requeueStuckJob",
+        "vacuumChunks",
+        "vacuumChunksJob",
         { "name": "countOutdatedEmbeddings", "consumers": ["cli"] },
         { "name": "requeueOutdatedEmbeddings", "consumers": ["cli"] },
         "AddDocumentError",

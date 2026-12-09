@@ -6,7 +6,7 @@ import { getDb } from "@/platform/db";
 import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
 import { record as logEvent } from "@/platform/events";
 
-import { knoDocuments, knoSettings } from "../schema";
+import { knoChunks, knoDocuments, knoSettings } from "../schema";
 import { chunkDocument } from "./chunk";
 import { AddDocumentError, KNOWLEDGE_LIMITS, type AddedDocument } from "./contract";
 import { extractFile, prepareText, type ExtractedDocument } from "./extract/extract";
@@ -14,6 +14,7 @@ import { ExtractionError } from "./extract/run";
 import { markFailed, sendIngest } from "./ingest";
 import { guarded, lockBot, readyChunks, staleBefore, visibleBot } from "./store";
 import { nameKeyOf, sanitizeName } from "./text";
+import { queueVacuum } from "./vacuum";
 
 const nameSchema = z
   .string()
@@ -187,15 +188,19 @@ async function retryDocumentCommand(scope: Scope, documentId: string): Promise<v
 
 async function deleteDocumentCommand(scope: Scope, documentId: string): Promise<void> {
   const known = await visibleDocument(scope, documentId);
-  await getDb().transaction(async (tx) => {
+  const deletedChunks = await getDb().transaction(async (tx) => {
     await lockBot(tx, known.botId);
-    const deleted = await tx
-      .delete(knoDocuments)
-      .where(and(eq(knoDocuments.botId, known.botId), sql`(${knoDocuments.id} = ${documentId} or ${knoDocuments.replacesId} = ${documentId})`))
-      .returning({ id: knoDocuments.id });
-    if (!deleted.some((row) => row.id === documentId)) throw new NotFoundError();
+    const mine = and(eq(knoDocuments.botId, known.botId), or(eq(knoDocuments.id, documentId), eq(knoDocuments.replacesId, documentId)));
+    // The chunks first, to know whether there were any: the cascade would not say.
+    const chunks = await tx
+      .delete(knoChunks)
+      .where(and(eq(knoChunks.botId, known.botId), inArray(knoChunks.documentId, tx.select({ id: knoDocuments.id }).from(knoDocuments).where(mine))));
+    const deleted = await tx.delete(knoDocuments).where(mine).returning({ id: knoDocuments.id });
+    if (!deleted.some((row) => row.id === documentId.toLowerCase())) throw new NotFoundError();
     await audit(actorOf(scope), subject(documentId, known.clientId), { action: "knowledge.delete_document", fields: ["document"] }, tx);
+    return chunks.count > 0;
   });
+  if (deletedChunks) await queueVacuum();
 }
 
 /*
