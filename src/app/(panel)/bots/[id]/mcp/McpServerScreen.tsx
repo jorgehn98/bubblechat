@@ -21,7 +21,7 @@ import { Headers } from "@/ui/templates/leads/LeadFormEditor";
 import { SubmitButton } from "@/ui/templates/SubmitButton";
 
 import { useAttempts } from "../../../_attempts";
-import shared from "../tools/tools.module.css";
+import shared from "@/ui/templates/tools/tools.module.css";
 import type { McpToolView, NameList, RefreshView, ServerEditorValues } from "./_editor";
 import type { McpTestState, RefreshState, ServerFormState, ToolOptionsState } from "./actions";
 import styles from "./mcp.module.css";

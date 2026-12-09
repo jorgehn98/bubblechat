@@ -6,17 +6,19 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { dictionary } from "@/platform/i18n";
 
-import type { ToolEditorValues } from "./_editor";
-import { editorLimits, NEW_TOOL } from "./_form";
-import type { ToolFormState, ToolTestState } from "./actions";
-import { WebhookToolScreen } from "./WebhookToolScreen";
+import type { ToolTestState } from "@/ui/templates/tools/ToolTestPanel";
+import { WebhookEditorTemplate } from "@/ui/templates/tools/WebhookEditorTemplate";
+import type { WebhookFormState } from "@/ui/templates/tools/WebhookEditorTemplate";
+import type { ToolEditorValues } from "@/ui/templates/tools/webhook-editor";
+
+import { limits, newTool } from "./_sample";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const texts = dictionary("en").tools.editor;
 // A configured secret reaches the editor as only its name; the stray value is what a leak would look like.
 const saved: ToolEditorValues = {
-  ...NEW_TOOL,
+  ...newTool,
   name: "check_stock",
   url: "https://hooks.example.com/stock",
   headers: [{ name: "Authorization", secret: true, value: "leaked-value" } as never, { name: "X-Source", secret: false, value: "bubblechat" }],
@@ -33,9 +35,10 @@ const noTest = async (): Promise<ToolTestState> => ({});
 
 async function render(
   initial: ToolEditorValues,
-  action: (previous: ToolFormState, formData: FormData) => Promise<ToolFormState> = async () => ({}),
+  action: (previous: WebhookFormState, formData: FormData) => Promise<WebhookFormState> = async () => ({}),
   testAction: (previous: ToolTestState, formData: FormData) => Promise<ToolTestState> = noTest,
   exampleInput = "{}",
+  savedUrl?: string,
 ) {
   if (host === undefined || !host.isConnected) {
     host = document.createElement("div");
@@ -44,13 +47,14 @@ async function render(
   }
   await act(async () => {
     root?.render(
-      <WebhookToolScreen
+      <WebhookEditorTemplate
         title="t"
         subtitle="s"
         backHref="/b"
         backLabel="Bot"
         initial={initial}
-        limits={editorLimits()}
+        savedUrl={savedUrl}
+        limits={limits}
         texts={texts}
         action={action}
         saved={{ name: "check_stock", exampleInput, testAction, deleteAction: () => {} }}
@@ -71,7 +75,7 @@ function type(element: HTMLInputElement, value: string) {
   act(() => element.dispatchEvent(new Event("input", { bubbles: true })));
 }
 
-describe("WebhookToolScreen", () => {
+describe("WebhookEditorTemplate", () => {
   it("never renders a value for a configured secret: it posts keep, and a value field only appears when it is replaced", async () => {
     await render(saved);
 
@@ -102,8 +106,19 @@ describe("WebhookToolScreen", () => {
     expect(host?.textContent).toContain(texts.request.reentry);
   });
 
+  it("warns from the start when the URL it opens with is on another host than the one the secrets were saved for, and not on the same one", async () => {
+    await render({ ...saved, url: "https://hooks.example.org/stock" }, undefined, undefined, "{}", "https://hooks.example.com/stock");
+    expect(host?.textContent).toContain(texts.request.reentry);
+
+    // A new mount: the origin the secrets belong to is read once, when the editor opens.
+    act(() => root?.unmount());
+    host?.remove();
+    await render({ ...saved, url: "https://hooks.example.com/other/path" }, undefined, undefined, "{}", "https://hooks.example.com/stock");
+    expect(host?.textContent).not.toContain(texts.request.reentry);
+  });
+
   it("shows a secret the host change dropped as a password field to type again, with the refusal under it", async () => {
-    const refused: ToolFormState = {
+    const refused: WebhookFormState = {
       errors: { "headers.0.value": "You changed the URL's host: type the value again." },
       notice: { tone: "danger", text: "Not saved." },
       values: { ...saved, url: "https://hooks.example.org/stock", headers: [{ name: "Authorization", secret: true, pending: true }] },

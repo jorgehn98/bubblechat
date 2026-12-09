@@ -147,7 +147,6 @@ describe("the Agente tab", () => {
 
     expect(html).toContain(`href="/bots/${botId}/mcp/${active.id}"`);
     expect(html).toContain("127.0.0.1:");
-    expect(html).toContain("protocol 2026-07-28");
     expect(html).toContain("1 of 5 tools active");
     expect(html).toContain("not listed yet");
     expect(html).toMatch(/Active<\/span>/);
@@ -167,7 +166,7 @@ describe("the Agente tab", () => {
 
     const html = await agentTab(botId);
 
-    expect(html).toMatch(/1 to review<\/span>/);
+    expect(html).toContain("1 to review");
     expect(html).not.toContain(`href="/bots/${botId}/mcp/new"`);
     expect(html).toContain("This bot already has the maximum of 5 MCP servers.");
   });

@@ -10,7 +10,8 @@ type Nav = { nav: NavItem[]; mobileTabs: NavItem[] };
 const ADMIN = [
   ["users", "/dev/ui/templates/clients"],
   ["bot", "/dev/ui/templates/bots"],
-  ["alert", "#alert"],
+  ["alert", "/dev/ui/templates/activity"],
+  ["shield", "/dev/ui/templates/privacy"],
   ["receipt", "#receipt"],
   ["plug", "#plug"],
   ["gear", "#gear"],

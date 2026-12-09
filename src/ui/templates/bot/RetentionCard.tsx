@@ -63,7 +63,7 @@ export function RetentionCard({ values, action, result, texts }: RetentionCardPr
             <div key={kind} className={styles.block}>
               <form action={action} className={styles.row}>
                 <Hidden values={{ kind }} />
-                <Field label={texts.kinds[kind].label} help={texts.kinds[kind].help} error={mine.error}>
+                <Field className={styles.field} label={texts.kinds[kind].label} help={texts.kinds[kind].help} error={mine.error}>
                   {(p) => (
                     <Input
                       {...p}

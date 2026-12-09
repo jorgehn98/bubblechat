@@ -4,6 +4,7 @@ import type { Locale, Messages } from "@/platform/i18n";
 import { MAX_HEADERS } from "@/platform/outbound";
 import { errorCodeText, type CodeTexts } from "@/ui/templates/leads/delivery";
 import type { WebhookHeader } from "@/ui/templates/leads/LeadFormTemplate";
+import type { ToolTestResult } from "@/ui/templates/tools/ToolTestPanel";
 
 import { describePathErrors, type ErrorTarget } from "../../../_errors";
 import { CONTEXT_SOURCES, EXAMPLE_SCHEMA, type ContextRow, type ToolEditorValues } from "./_editor";
@@ -209,17 +210,7 @@ export function durationText(locale: Locale, ms: number): string {
 }
 
 /** A test's answer as the editor shows it, already worded. */
-export type ToolTestView = {
-  ok: boolean;
-  status?: number;
-  code?: string;
-  codeText?: string;
-  duration: string;
-  /** Up to 4 KB of the response, to be shown as text and nothing else. */
-  preview?: string;
-  /** The input did not fit: nothing was sent. By property. */
-  issues?: Array<{ field: string; text: string }>;
-};
+export type ToolTestView = ToolTestResult;
 
 export function testViewOf(m: Messages, locale: Locale, result: TestToolResult): ToolTestView {
   const e = m.tools.editor;

@@ -9,7 +9,7 @@ import { requireAdmin } from "../../../../_auth/access";
 import { PanelShell } from "../../../../_shell/PanelShell";
 import { editorLimits, NEW_TOOL } from "../_form";
 import { createToolAction } from "../actions";
-import { WebhookToolScreen } from "../WebhookToolScreen";
+import { WebhookEditorTemplate } from "@/ui/templates/tools/WebhookEditorTemplate";
 
 /** A new webhook of a bot. Admin only: a client user asking for it gets a 404. */
 export default async function NewToolPage({ params }: { params: Promise<{ id: string }> }) {
@@ -21,7 +21,7 @@ export default async function NewToolPage({ params }: { params: Promise<{ id: st
 
   return (
     <PanelShell signed={signed} section="bots" path={`/bots/${bot.id}/tools/new`}>
-      <WebhookToolScreen
+      <WebhookEditorTemplate
         title={t.newTitle}
         subtitle={fill(t.newSubtitle, { bot: bot.name })}
         backHref={`/bots/${bot.id}?tab=agent`}

@@ -172,7 +172,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
             : {
                 values: settings,
                 models: modelOptions([settings.model, ...settings.fallbackModels]),
-                texts: { ...b.fields, ...b.agent, webhooks: m.tools.list, mcp: { ...m.tools.mcp.list, full: fill(m.tools.mcp.list.full, { max: String(TOOL_LIMITS.maxServers) }) } },
+                texts: { ...b.fields, ...b.agent, webhooks: m.tools.list, mcpServers: { ...m.tools.mcp.list, full: fill(m.tools.mcp.list.full, { max: String(TOOL_LIMITS.maxServers) }) } },
                 tools: builtinTools,
                 webhooks: webhooks === null ? undefined : { items: webhookRows(m, locale, bot.id, webhooks), addHref: `${base}/tools/new` },
                 mcpServers:

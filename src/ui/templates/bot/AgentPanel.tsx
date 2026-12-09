@@ -8,7 +8,6 @@ import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
 import { Icon } from "../../icons/Icon";
 import { Col, Grid } from "../../layout/Grid";
-import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import type { BotStatus } from "../bots/BotsListTemplate";
 import { SubmitButton } from "../SubmitButton";
@@ -68,21 +67,17 @@ export type WebhooksTexts = {
 
 const WEBHOOK_TONE = { active: "ok", off: "neutral", error: "warn" } as const;
 
-/** active: offered to the model. off: the server is switched off. error: its last call or listing failed. changed: tools to approve again. */
-export type McpServerState = "active" | "off" | "error" | "changed";
+/** active: offered to the model. off: switched off. error: the last refresh of its tools failed. down: the agent stopped offering its tools after repeated failures. */
+export type McpServerState = "active" | "off" | "error" | "down";
 
 export type McpServerRow = {
   id: string;
-  /** The server's prefix, shown as its name. */
-  prefix: string;
-  /** Preformatted, e.g. "crm.example.com · protocolo 2026-07-28". */
+  /** The prefix the model sees its tools under (`lumbre`), or the server's name. */
+  name: string;
+  /** Preformatted, e.g. "mcp.example.com · 3 de 7 herramientas activas". */
   summary: string;
   state: McpServerState;
-  /** Tools that changed and wait for the admin; the "changed" pill says how many. */
-  changedCount: number;
-  /** Preformatted, e.g. "3 de 8 herramientas activas". */
-  tools: string;
-  /** Preformatted: what failed last and when. Only when the server has a last error. */
+  /** Preformatted: what failed last and when. Only when the last refresh failed. */
   error?: string;
   /** The server's screen. */
   href: string;
@@ -92,14 +87,64 @@ export type McpServersTexts = {
   title: string;
   meta?: string;
   add: string;
-  /** Shown instead of the add button when the bot has the most servers. */
-  full: string;
+  /** Shown instead of the add link when the bot has the most servers (`addHref` absent). */
+  full?: string;
   empty: string;
-  /** "changed" carries `{count}`. */
   states: Record<McpServerState, string>;
 };
 
-const MCP_TONE = { active: "ok", off: "neutral", error: "warn", changed: "warn" } as const;
+const MCP_TONE = { active: "ok", off: "neutral", error: "warn", down: "danger" } as const;
+
+type ExternalTool<S extends string> = { id: string; name: string; summary: string; state: S; error?: string; href: string };
+
+/** A card of the bot's own tools (webhooks, MCP servers): a row each with its state and last error, and the add link. Admin only. */
+function ExternalToolsCard<S extends string>({
+  texts,
+  items,
+  addHref,
+  tones,
+}: {
+  texts: { title: string; meta?: string; add: string; full?: string; empty: string; states: Record<S, string> };
+  items: Array<ExternalTool<S>>;
+  addHref?: string;
+  tones: Record<S, "ok" | "warn" | "danger" | "neutral">;
+}) {
+  return (
+    <Card
+      title={texts.title}
+      aside={texts.meta}
+      flush
+      footer={
+        addHref !== undefined ? (
+          <Button variant="ink" href={addHref} icon="plus">
+            {texts.add}
+          </Button>
+        ) : (
+          texts.full !== undefined && <span className={styles.reason}>{texts.full}</span>
+        )
+      }
+    >
+      {items.length === 0 ? (
+        <EmptyState>{texts.empty}</EmptyState>
+      ) : (
+        <ul className={styles.tools}>
+          {items.map((tool) => (
+            <li key={tool.id}>
+              <span className={styles.toolHead}>
+                <Link href={tool.href} className={styles.link}>
+                  {tool.name}
+                </Link>
+                <StatusPill tone={tones[tool.state]}>{texts.states[tool.state]}</StatusPill>
+              </span>
+              <span className={styles.reason}>{tool.summary}</span>
+              {tool.error !== undefined && <span className={styles.reason}>{tool.error}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
 
 export type AgentPanelTexts = AgentFieldsTexts & {
   title: string;
@@ -122,7 +167,7 @@ export type AgentPanelTexts = AgentFieldsTexts & {
   /** Needed with `webhooks`. */
   webhooks?: WebhooksTexts;
   /** Needed with `mcpServers`. */
-  mcp?: McpServersTexts;
+  mcpServers?: McpServersTexts;
 };
 
 export type AgentPanelProps = {
@@ -143,7 +188,8 @@ export type AgentPanelProps = {
   tools?: BuiltinTool[];
   /** The bot's webhook tools, below the built-in ones (admin only; T32). */
   webhooks?: { items: WebhookToolRow[]; addHref: string };
-  /** The bot's MCP servers, below the webhooks (admin only). `addHref` is absent when the bot has the most servers. */
+  /** The bot's MCP servers, below the webhooks (admin only; T33). */
+  /** `addHref` is absent when the bot already has the most servers. */
   mcpServers?: { items: McpServerRow[]; addHref?: string };
   texts: AgentPanelTexts;
 };
@@ -165,7 +211,6 @@ export function AgentPanel({
   texts,
 }: AgentPanelProps) {
   const s = texts.state;
-  const mcp = texts.mcp;
   return (
     <Grid>
       <Col>
@@ -243,73 +288,10 @@ export function AgentPanel({
           </Card>
         )}
         {webhooks !== undefined && texts.webhooks !== undefined && (
-          <Card
-            title={texts.webhooks.title}
-            aside={texts.webhooks.meta}
-            flush
-            footer={
-              <Button variant="ink" href={webhooks.addHref} icon="plus">
-                {texts.webhooks.add}
-              </Button>
-            }
-          >
-            {webhooks.items.length === 0 ? (
-              <EmptyState>{texts.webhooks.empty}</EmptyState>
-            ) : (
-              <ul className={styles.tools}>
-                {webhooks.items.map((tool) => (
-                  <li key={tool.id}>
-                    <span className={styles.toolHead}>
-                      <Link href={tool.href} className={styles.link}>
-                        {tool.name}
-                      </Link>
-                      <StatusPill tone={WEBHOOK_TONE[tool.state]}>{texts.webhooks?.states[tool.state]}</StatusPill>
-                    </span>
-                    <span className={styles.reason}>{tool.summary}</span>
-                    {tool.error !== undefined && <span className={styles.reason}>{tool.error}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+          <ExternalToolsCard texts={texts.webhooks} items={webhooks.items} addHref={webhooks.addHref} tones={WEBHOOK_TONE} />
         )}
-        {mcpServers !== undefined && mcp !== undefined && (
-          <Card
-            title={mcp.title}
-            aside={mcp.meta}
-            flush
-            footer={
-              mcpServers.addHref === undefined ? (
-                <span className={styles.reason}>{mcp.full}</span>
-              ) : (
-                <Button variant="ink" href={mcpServers.addHref} icon="plus">
-                  {mcp.add}
-                </Button>
-              )
-            }
-          >
-            {mcpServers.items.length === 0 ? (
-              <EmptyState>{mcp.empty}</EmptyState>
-            ) : (
-              <ul className={styles.tools}>
-                {mcpServers.items.map((server) => (
-                  <li key={server.id}>
-                    <span className={styles.toolHead}>
-                      <Link href={server.href} className={styles.link}>
-                        {server.prefix}
-                      </Link>
-                      <StatusPill tone={MCP_TONE[server.state]}>
-                        {fill(mcp.states[server.state], { count: String(server.changedCount) })}
-                      </StatusPill>
-                    </span>
-                    <span className={styles.reason}>{server.summary}</span>
-                    <span className={styles.reason}>{server.tools}</span>
-                    {server.error !== undefined && <span className={styles.reason}>{server.error}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+        {mcpServers !== undefined && texts.mcpServers !== undefined && (
+          <ExternalToolsCard texts={texts.mcpServers} items={mcpServers.items} addHref={mcpServers.addHref} tones={MCP_TONE} />
         )}
       </Col>
     </Grid>
