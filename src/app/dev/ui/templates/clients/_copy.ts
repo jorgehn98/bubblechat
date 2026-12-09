@@ -4,7 +4,7 @@ import type { ClientsListTexts } from "@/ui/templates/clients/ClientsListTemplat
 
 import type { Lang } from "../../_copy";
 
-export type ClientsState = "default" | "archived" | "all" | "empty" | "no-results" | "loading" | "new" | "new-error";
+export type ClientsState = "default" | "errors" | "archived" | "all" | "empty" | "no-results" | "loading" | "new" | "new-error";
 
 type ClientsCopy = {
   statesLabel: string;
@@ -19,6 +19,8 @@ type ClientsCopy = {
   noResults: (query: string, tab: string) => string;
   pages: { label: string; status: string; previous: string; next: string };
   finding: { label: string; text: string; action: string };
+  /** The admin home's errors finding (`ErrorsFinding`), shown instead of the other one: one per screen. */
+  errorsFinding: { count: number; label: string; text: string; action: string };
   coatError: string;
 };
 
@@ -26,6 +28,7 @@ const es: ClientsCopy = {
   statesLabel: "Estados de la plantilla",
   states: {
     default: "Activos",
+    errors: "Con errores",
     archived: "Archivados",
     all: "Todos",
     empty: "Vacía",
@@ -86,6 +89,7 @@ const es: ClientsCopy = {
     text: "Talleres Orbe (muestra) tiene 2 usuarios que no han cambiado su contraseña temporal desde hace 9 días.",
     action: "Ver Talleres Orbe",
   },
+  errorsFinding: { count: 7, label: "Lo que falla hoy", text: "7 errores en las últimas 24 h", action: "Ver en Actividad" },
   coatError: "Faltan cifras: usa seis después de la almohadilla, como #002d44.",
 };
 
@@ -93,6 +97,7 @@ const en: ClientsCopy = {
   statesLabel: "Template states",
   states: {
     default: "Active",
+    errors: "With errors",
     archived: "Archived",
     all: "All",
     empty: "Empty",
@@ -153,6 +158,7 @@ const en: ClientsCopy = {
     text: "Talleres Orbe (muestra) has 2 users who have not changed their temporary password for 9 days.",
     action: "See Talleres Orbe",
   },
+  errorsFinding: { count: 7, label: "What fails today", text: "7 errors in the last 24 h", action: "See in Activity" },
   coatError: "Digits are missing: use six after the hash, like #002d44.",
 };
 

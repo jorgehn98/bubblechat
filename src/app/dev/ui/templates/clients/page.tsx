@@ -2,6 +2,7 @@ import { Button } from "@/ui/controls/Button";
 import { Finding } from "@/ui/feedback/Finding";
 import { ClientFormTemplate } from "@/ui/templates/clients/ClientFormTemplate";
 import { ClientsListTemplate } from "@/ui/templates/clients/ClientsListTemplate";
+import { ErrorsFinding } from "@/ui/templates/home/ErrorsFinding";
 
 import { noop } from "../../_actions";
 import { galleryContext } from "../../_context";
@@ -13,9 +14,12 @@ import { copy } from "./_copy";
 import type { ClientsState } from "./_copy";
 import { clientRows, search } from "./_sample";
 
-const STATES: readonly ClientsState[] = ["default", "archived", "all", "empty", "no-results", "loading", "new", "new-error"];
+const STATES: readonly ClientsState[] = ["default", "errors", "archived", "all", "empty", "no-results", "loading", "new", "new-error"];
 
-/** ClientsListTemplate and ClientFormTemplate (?state=new, new-error) inside the admin shell. */
+/**
+ * ClientsListTemplate and ClientFormTemplate (?state=new, new-error) inside the admin shell. ?state=errors is the
+ * list with the home's errors finding (the last 24 hours) in place of the password one.
+ */
 export default async function ClientsGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, "/dev/ui/templates/clients");
   const state = pickState(ctx, STATES);
@@ -45,7 +49,9 @@ export default async function ClientsGallery({ searchParams }: { searchParams: S
         subtitle={state === "empty" ? c.emptySubtitle : c.subtitle}
         newClientHref={href("new")}
         finding={
-          state === "default" ? (
+          state === "errors" ? (
+            <ErrorsFinding {...c.errorsFinding} href={ctx.href({ state: "events-filtered" }, "/dev/ui/templates/activity")} />
+          ) : state === "default" ? (
             <Finding
               tone="warn"
               label={c.finding.label}
