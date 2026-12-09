@@ -25,6 +25,7 @@ import {
   resetAdmin,
   revokeClientSessions,
   setTemporaryPassword,
+  userNames,
 } from ".";
 import { getAuth } from "./internal/auth";
 
@@ -624,5 +625,29 @@ describe("countUsers", () => {
     expect(await countUsers(admin, { clientIds: [] })).toEqual({});
     expect(await countUsers(admin, { clientIds: ["not-a-uuid", "' or 1=1 --"] })).toEqual({});
     await expect(countUsers(admin, { clientIds: Array.from({ length: 201 }, () => randomUUID()) })).rejects.toThrow(InvalidInputError);
+  });
+});
+
+describe("userNames", () => {
+  it("names the admin and client users by id, leaving out unknown and malformed ids", async () => {
+    const admin = await adminScope();
+    const clientId = await newUsers(admin, 0);
+    const created = await createClientUser(admin, { clientId, email: `ana-${unique()}@example.test`, name: "Ana Pérez" });
+    const adminId = (admin as { userId: string }).userId;
+
+    const names = await userNames(admin, [adminId, created.userId, randomUUID(), "not-a-uuid", "' or 1=1 --"]);
+    expect(names.toSorted((a, b) => a.kind.localeCompare(b.kind))).toEqual([
+      { id: adminId, name: "Admin", kind: "admin" },
+      { id: created.userId, name: "Ana Pérez", kind: "user" },
+    ]);
+    expect(await userNames(admin, [])).toEqual([]);
+    expect(await userNames(admin, ["not-a-uuid"])).toEqual([]);
+  });
+
+  it("refuses a client scope and more ids than a page holds", async () => {
+    const admin = await adminScope();
+    const asClient: Scope = { kind: "client", userId: randomUUID(), clientId: randomUUID() };
+    await expect(userNames(asClient, [(admin as { userId: string }).userId])).rejects.toThrow(ForbiddenError);
+    await expect(userNames(admin, Array.from({ length: 201 }, () => randomUUID()))).rejects.toThrow(InvalidInputError);
   });
 });

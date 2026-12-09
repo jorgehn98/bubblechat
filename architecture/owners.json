@@ -81,7 +81,8 @@
         "changeOwnPassword",
         "revokeClientSessions",
         "listUsers",
-        "countUsers"
+        "countUsers",
+        "userNames"
       ]
     },
     "knowledge": {

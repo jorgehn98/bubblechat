@@ -15,8 +15,10 @@ export {
   listUsers,
   revokeClientSessions,
   setTemporaryPassword,
+  userNames,
   type ClientUser,
   type ClientUserRef,
   type CountUsersInput,
   type ListUsersInput,
+  type UserName,
 } from "./users";

@@ -298,6 +298,30 @@ const countSchema = z.strictObject({ clientIds: z.array(z.string().max(64)).max(
 
 export type CountUsersInput = z.input<typeof countSchema>;
 
+const namesSchema = z.array(z.string().max(64)).max(MAX_COUNT_IDS);
+
+export interface UserName {
+  id: string;
+  name: string;
+  kind: "admin" | "user";
+}
+
+/**
+ * The names of the users with these ids, in one read for a page of the change log. Admin-only
+ * (assertAdmin): it names any user of any client, the admin included. Ids that are not uuids are
+ * ignored, and ids of users that no longer exist are absent from the result. At most 200 ids (more is
+ * InvalidInputError).
+ */
+export async function userNames(scope: Scope, ids: readonly string[]): Promise<UserName[]> {
+  assertAdmin(scope);
+  const named = parseInput(namesSchema, ids).filter(isUuid);
+  if (named.length === 0) return [];
+  return getDb()
+    .select({ id: accUser.id, name: accUser.name, kind: accUser.role })
+    .from(accUser)
+    .where(inArray(accUser.id, named));
+}
+
 /**
  * How many users each named client has (the same users `listUsers` totals: never the admin), in one
  * grouped read for a whole page of clients. A client user only counts its own client, whatever ids it

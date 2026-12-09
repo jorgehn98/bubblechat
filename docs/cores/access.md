@@ -39,3 +39,7 @@ El formulario de acceso es una Server Function, y `auth.api.signInEmail` no pasa
 ## ACC-D11. `countUsers` para la lista de clientes
 
 `countUsers(scope, { clientIds })` devuelve `{ [clientId]: n }` con los usuarios (rol `user`, nunca el admin; los desactivados cuentan, igual que el total de `listUsers`) de cada cliente nombrado, en un `group by` en lugar de una `listUsers` con `limit: 1` por fila. El usuario de cliente solo cuenta su propio cliente, aunque nombre otros ids (a diferencia de `listUsers`, que ignora el id pedido, aquí el ajeno da `{}`, como en CNV-D11). Un cliente sin usuarios no aparece (se lee como 0). Hasta 200 ids (más lanza `InvalidInputError`); sin ids o con ids mal formados devuelve `{}` sin consultar. Guardián 5: registrada en `scopedLookups`.
+
+## ACC-D12. `userNames` para el panel de cambios (2026-12-09)
+
+`userNames(scope, ids)` devuelve `{ id, name, kind: "admin" | "user" }[]` con los usuarios (el admin incluido) cuyos ids se piden, en una sola lectura para una página del registro de cambios. Es solo del admin: `assertAdmin` y un ámbito de cliente recibe `ForbiddenError`, porque nombra a cualquier usuario de cualquier cliente. stage-03 §3.7 la describía «sin ámbito», pero §7 exige que sea solo del admin; recibe el `Scope` para que el guardián 5 lo compruebe (registrada en `adminOnlyReads`). Hasta 200 ids (más lanza `InvalidInputError`); los que no son uuid se ignoran y los de usuarios que ya no existen no aparecen (el panel muestra «usuario borrado»).
