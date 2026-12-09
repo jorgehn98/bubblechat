@@ -6,7 +6,7 @@ Nivel 3, prefijo `tol_`. Guarda las herramientas que el admin da a un bot y las 
 - **`agent`** (por id de bot, sin ámbito): `toolset` y `callTool`.
 - `TOOL_LIMITS`: los límites de los editores, con las mismas constantes que aplica el núcleo.
 
-Las pantallas del panel se escriben aparte, contra esta superficie.
+Las pantallas del panel (TOL-D12) se escriben aparte, contra esta superficie.
 
 ## TOL-D1. Solo admin, y qué se guarda
 
@@ -74,3 +74,13 @@ La **clave** de una herramienta es `http:<id>` (la T33 añadirá `mcp:<serverId>
 ## TOL-D11. Lecturas del admin
 
 `listTools(scope, botId)` devuelve, de la más antigua a la más reciente, `{ kind: "http", id, name, description, method, host, enabled, lastErrorCode, lastErrorAt, updatedAt }`, donde `host` es solo el host de la URL (con su puerto). `getHttpTool(scope, id)` devuelve además la URL (la escribió el admin), las cabeceras en vista (TOL-D6), el esquema normalizado como JSON con sangría (el editor lo muestra y lo reenvía tal cual) y los campos de contexto, el tiempo, `personalData`, `recordFields`, `enabled` y las fechas. La lista no está paginada: la crea solo el admin.
+
+## TOL-D12. Pantallas del panel
+
+Solo admin (`requireAdmin`: un usuario de cliente recibe 404, como en el formulario de contacto). La lista de webhooks va en la pestaña Agente, debajo de las integradas, y el editor está en `/bots/<id>/tools/new` y `/bots/<id>/tools/<toolId>`, con sus acciones de servidor al lado (`src/app/(panel)/bots/[id]/tools/`). Las acciones comprueban además que la herramienta es del bot de la ruta (si no, 404), porque `getHttpTool`, `deleteHttpTool` y `testHttpTool` solo reciben el id de la herramienta.
+
+- **Estado en la lista:** "con error" es una herramienta activa con `lastErrorCode`; una inactiva es "inactiva" y conserva su línea de último error.
+- **Cabeceras y secretos:** el editor reutiliza las filas de cabeceras del formulario de contacto (`Headers`, con otro prefijo). Un secreto guardado solo se muestra como "Guardado · no se muestra" y envía `keep=1`; nunca hay un campo de valor relleno. Tras un rechazo, un secreto escrito (o descartado por el cambio de host, `secrets_reentry_required`) vuelve como *pendiente*: campo de contraseña vacío, con el error debajo. Si el host, esquema o puerto de la URL cambia en el editor y hay secretos guardados, avisa antes de guardar.
+- **Esquema:** texto JSON en monoespaciado; el error de `invalid_schema` se muestra con su ruta (`inputSchema.path`, un dato y no un código). Una herramienta nueva empieza con un ejemplo, **desactivada**.
+- **Campos guardados:** las casillas salen de las propiedades del texto del esquema actual (se leen en el navegador); solo se envían las que existen, así que cambiar el esquema no deja nunca un campo huérfano.
+- **Prueba:** hace una llamada real a lo **guardado** (avisa de los efectos), con una entrada JSON que empieza como un ejemplo del esquema; muestra estado, código, duración, las incidencias por propiedad cuando la entrada no encaja y la vista previa **como texto**, nunca como HTML.
