@@ -64,3 +64,11 @@ CREATE TABLE "bil_settings" (
 	CONSTRAINT "bil_settings_monthly_fee_check" CHECK ("bil_settings"."default_monthly_fee" between 0 and 1000000),
 	CONSTRAINT "bil_settings_margin_pct_check" CHECK ("bil_settings"."default_margin_pct" between -100 and 1000)
 );
+--> statement-breakpoint
+CREATE FUNCTION "bil_month_closes_append_only"() RETURNS trigger AS $$
+BEGIN
+	RAISE EXCEPTION 'bil_month_closes is append-only' USING ERRCODE = 'restrict_violation';
+END;
+$$ LANGUAGE plpgsql;
+--> statement-breakpoint
+CREATE TRIGGER "bil_month_closes_append_only" BEFORE UPDATE OR DELETE ON "bil_month_closes" FOR EACH ROW EXECUTE FUNCTION "bil_month_closes_append_only"();

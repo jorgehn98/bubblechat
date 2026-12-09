@@ -1,4 +1,4 @@
-import { and, desc, eq, max, sql } from "drizzle-orm";
+import { and, desc, eq, lte, max, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { record } from "@/platform/audit";
@@ -6,15 +6,18 @@ import { getDb, type Executor } from "@/platform/db";
 import { actorOf, assertAdmin, InvalidInputError, parseInput, type Scope } from "@/platform/domain";
 import { idSchema } from "@/platform/events/codes";
 
-import { existingClient } from "../settings";
-import { bilMonthCloses } from "../schema";
-import { breakdownSchema, type Breakdown } from "./breakdown";
-import { buildClose, type MonthSnapshot } from "./close";
-import type { FormulaInput } from "./formula";
-import { isMonth } from "./periods";
+import { CURRENCIES, isDecimal } from "@/platform/money";
 
-// Storage of closed months (BIL-D8). Internal until the close job and the panel use it: the inputs come from the
-// caller, who reads `models` and `infra`, so the formula here never changes when they are wired in.
+import { bilFxRates, bilMonthCloses } from "../schema";
+import { existingClient, loadClientPricing, loadSettings } from "../settings";
+import { breakdownSchema, type Breakdown } from "./breakdown";
+import { buildClose, type BuiltClose, type MonthSnapshot } from "./close";
+import { isDay, isMonth, lastDayOfMonth, monthOf } from "./periods";
+
+// Storage of closed months (BIL-D8). Internal until the close job and the panel use it. The caller gives only what it
+// measured: the cost of each day, the manual amount and the breakdown. What sets the price (the currency, the fee,
+// the margin, the commission and the exchange rates) is read here, inside the transaction that writes the close, so
+// nothing that decides an amount can come from a request.
 
 export type CloseOutcome =
   | { status: "closed"; revision: number }
@@ -23,18 +26,36 @@ export type CloseOutcome =
   /** A conversion has no rate yet: nothing was written, the next run tries again. */
   | { status: "no_rate" };
 
+const money = z.string("invalid").refine((value) => isDecimal(value) && !value.startsWith("-"), "invalid");
+
+const costsSchema = z.strictObject({
+  // A month has 31 days at most.
+  days: z
+    .array(
+      z.strictObject({ day: z.string("invalid").refine(isDay, "invalid"), aiUsd: money, aiReconciled: z.boolean("invalid"), infraUsd: money }),
+      "invalid",
+    )
+    .max(31, "too_long"),
+  manual: z.strictObject({ amount: money, currency: z.enum(CURRENCIES, "invalid") }).nullable(),
+});
+
+export type CloseCosts = z.input<typeof costsSchema>;
+
 export interface CloseRequest {
   clientId: string;
-  /** The first day of a UTC month. */
+  /** The first day of a UTC month that has already ended. */
   month: string;
-  /** The formula's inputs for the whole month: the days, the fee and margin that applied, the rates. */
-  inputs: FormulaInput;
+  costs: CloseCosts;
   breakdown: Breakdown;
+  /** The clock, for tests: the month must be before the one this instant is in. */
+  now?: Date;
 }
 
-const keySchema = z.strictObject({
+const requestSchema = z.strictObject({
   clientId: idSchema,
   month: z.string("invalid").refine(isMonth, "invalid"),
+  costs: costsSchema,
+  breakdown: breakdownSchema,
 });
 
 const rowColumns = {
@@ -76,20 +97,51 @@ const snapshotValues = (snapshot: MonthSnapshot) => ({
   fxLastDay: snapshot.fxLastDay,
 });
 
-function parseRequest(request: CloseRequest) {
-  const { clientId, month } = parseInput(keySchema, { clientId: request.clientId, month: request.month });
-  const breakdown = parseInput(breakdownSchema, request.breakdown);
-  return { clientId, month, breakdown };
+function parseRequest(request: CloseRequest & { by?: "job" }) {
+  const { now = new Date(), by: _by, ...rest } = request;
+  const parsed = parseInput(requestSchema, rest);
+  // Closing freezes a month; one still running has nothing final to freeze.
+  if (parsed.month >= monthOf(now.toISOString().slice(0, 10))) throw new InvalidInputError({ month: "not_ended" });
+  return parsed;
 }
 
-function snapshotOf(month: string, inputs: FormulaInput) {
+// numeric(14, 2): 12 integer digits.
+const FITS_COLUMN = /^-?\d{1,12}\.\d{2}$/;
+
+/**
+ * The snapshot of a month from what the caller measured and what the core reads here: the settings, the client's
+ * pricing and the stored rates. Throws InvalidInputError, with a code and nothing else, when an amount is
+ * malformed or does not fit its column.
+ */
+async function snapshotIn(tx: Executor, request: { clientId: string; month: string; costs: CloseCosts }): Promise<BuiltClose> {
+  const settings = await loadSettings(tx);
+  const pricing = await loadClientPricing(request.clientId, tx);
+  const rates = await tx
+    .select({ day: bilFxRates.day, usdPerEur: bilFxRates.usdPerEur })
+    .from(bilFxRates)
+    .where(lte(bilFxRates.day, lastDayOfMonth(request.month)));
+  let built: BuiltClose;
   try {
-    return buildClose(month, inputs);
+    built = buildClose(request.month, {
+      currency: settings.currency,
+      days: request.costs.days,
+      manual: request.costs.manual,
+      fee: pricing.effectiveMonthlyFee,
+      marginPct: pricing.effectiveMarginPct,
+      feePct: settings.openrouterFeePct,
+      rates,
+    });
   } catch (error) {
     // A day outside the month or a malformed amount is the caller's mistake, said on its field.
-    if (error instanceof RangeError) throw new InvalidInputError({ inputs: "invalid" });
+    if (error instanceof RangeError) throw new InvalidInputError({ costs: "invalid" });
     throw error;
   }
+  if (built.kind === "ok") {
+    const { fee, infra, ai, commission, margin, total } = built.snapshot;
+    // Checked here so an amount too large for its column never reaches the database, whose error would carry the parameters.
+    if (![fee, infra, ai, commission, margin, total].every((value) => FITS_COLUMN.test(value))) throw new InvalidInputError({ costs: "out_of_range" });
+  }
+  return built;
 }
 
 /**
@@ -100,22 +152,24 @@ const lockMonth = (tx: Executor, clientId: string, month: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`bil_month_close:${clientId}:${month}`}, 0))`);
 
 /**
- * Freezes a month for a client: inserts revision 1 and leaves it. Idempotent: if the month already has a
- * close (of any revision) nothing is written, and two calls at once write one row: they take turns on the
+ * Freezes a month that has ended for a client: inserts revision 1 and leaves it. Idempotent: if the month already
+ * has a close (of any revision) nothing is written, and two calls at once write one row: they take turns on the
  * month's lock and the primary key (client, month, revision) is the backstop. For the close job, which has no scope.
  */
 export async function closeMonth(request: CloseRequest & { by: "job" }): Promise<CloseOutcome> {
-  const { clientId, month, breakdown } = parseRequest(request);
-  const built = snapshotOf(month, request.inputs);
-  if (built.kind === "no_rate") return { status: "no_rate" };
+  const { clientId, month, costs, breakdown } = parseRequest(request);
   return getDb().transaction(async (tx) => {
     await lockMonth(tx, clientId, month);
-    const inserted = await tx
-      .insert(bilMonthCloses)
-      .values({ clientId, month, revision: 1, ...snapshotValues(built.snapshot), breakdown, closedBy: "job" })
-      .onConflictDoNothing()
-      .returning({ revision: bilMonthCloses.revision });
-    return inserted.length === 0 ? ({ status: "exists" } as const) : ({ status: "closed", revision: 1 } as const);
+    const [existing] = await tx
+      .select({ revision: bilMonthCloses.revision })
+      .from(bilMonthCloses)
+      .where(and(eq(bilMonthCloses.clientId, clientId), eq(bilMonthCloses.month, month)))
+      .limit(1);
+    if (existing) return { status: "exists" } as const;
+    const built = await snapshotIn(tx, { clientId, month, costs });
+    if (built.kind === "no_rate") return { status: "no_rate" } as const;
+    await tx.insert(bilMonthCloses).values({ clientId, month, revision: 1, ...snapshotValues(built.snapshot), breakdown, closedBy: "job" });
+    return { status: "closed", revision: 1 } as const;
   });
 }
 
@@ -128,16 +182,17 @@ export async function closeMonth(request: CloseRequest & { by: "job" }): Promise
 export async function recloseMonthWith(
   scope: Scope,
   key: { clientId: string; month: string },
-  inputs: FormulaInput,
+  costs: CloseCosts,
   breakdown: Breakdown,
+  now?: Date,
 ): Promise<CloseOutcome> {
   assertAdmin(scope);
-  const request = parseRequest({ ...key, inputs, breakdown });
+  const request = parseRequest({ ...key, costs, breakdown, now });
   await existingClient(request.clientId);
-  const built = snapshotOf(request.month, inputs);
-  if (built.kind === "no_rate") return { status: "no_rate" };
   return getDb().transaction(async (tx) => {
     await lockMonth(tx, request.clientId, request.month);
+    const built = await snapshotIn(tx, request);
+    if (built.kind === "no_rate") return { status: "no_rate" } as const;
     const [latest] = await tx
       .select({ revision: max(bilMonthCloses.revision) })
       .from(bilMonthCloses)
