@@ -116,8 +116,9 @@ Un turno que sigue haciendo streaming cuando se borra su conversación falla al 
 
 - **Ámbito.** Como en CNV-D8: el usuario de cliente solo cuenta lo de su cliente, aunque nombre ids de otro; el admin cuenta todo. Un ámbito de cliente sin `clientId` uuid válido no ve nada (`{}`).
 - **Filtros.** `ids` deja solo esos grupos (hasta 200) y `botId` solo las conversaciones de ese bot, para las apariencias de la página de un bot. `since` es un `Date`: el instante exacto, inclusivo. Una conversación sin mensajes (`last_message_at` nulo) nunca cuenta.
+- **Sin `ids` ni `botId`.** La lectura cuenta todos los grupos del ámbito: la del usuario de cliente, los suyos; la del admin, **los de toda la instancia, sin cota** (una fila por cliente, bot o apariencia que tenga conversaciones en la ventana). Hoy ningún llamador lo hace: las páginas de lista pasan `ids` y la del bot pasa `botId`. Quien lo haga con el admin debe acotarlo antes.
 - **Resultado.** Un objeto de id a cifra. Un grupo sin conversaciones no aparece: quien llama lo lee como 0. Un id mal formado cuenta cero, igual que uno que no existe y que uno que el ámbito no ve: la respuesta es la misma, `{}`. Una entrada que no es válida (`since` que no es una fecha, más de 200 ids) lanza `InvalidInputError`; un fallo de la base de datos, `ConversationsStoreError`.
-- **Guardián 5.** `conversations.countConversations` está registrada en `scopedLookups`: el arnés pide el recuento de un id propio, de uno ajeno, de uno inexistente y de uno mal formado, en los tres `by`, y exige que los tres últimos den lo mismo.
+- **Guardián 5.** `conversations.countConversations` está registrada en `scopedLookups`: el arnés pide el recuento de un id propio, de uno ajeno, de uno inexistente y de uno mal formado, en los tres `by`, y exige que los tres últimos den lo mismo. Pide además las lecturas sin `ids` en los tres `by` y la de apariencias con `botId`, y exige que el resultado propio no contenga el id del otro cliente: el ámbito no puede depender de que haya `ids`.
 
 ## Limitaciones conocidas
 

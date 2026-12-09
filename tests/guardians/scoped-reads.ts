@@ -430,6 +430,8 @@ export const scopedLookups: ScopedLookup[] = [
   {
     // The conversation's bot and appearance ids are the client's id, so one id names the same
     // client's group in the three counts and a foreign id must come back empty in all of them.
+    // The calls without `ids` and with `botId` return whole results: each client's holds its own id
+    // and a leak of the other's shows as that id (the marker).
     name: "conversations.countConversations",
     async seed(db, clientA, clientB) {
       for (const clientId of [clientA, clientB]) {
@@ -443,8 +445,20 @@ export const scopedLookups: ScopedLookup[] = [
     },
     async lookup(_db, scope, id) {
       const since = new Date(Date.now() - 86_400_000);
-      const of = (by: "client" | "bot" | "appearance") => countConversations(clientScope(scope), { by, since, ids: [id] });
-      return { client: await of("client"), bot: await of("bot"), appearance: await of("appearance") };
+      const as = clientScope(scope);
+      const named = (by: "client" | "bot" | "appearance") => countConversations(as, { by, since, ids: [id] });
+      // Without `ids` the scope must still apply, on its own: the other client's id must never come back.
+      const every = (by: "client" | "bot" | "appearance") => countConversations(as, { by, since });
+      return {
+        client: await named("client"),
+        bot: await named("bot"),
+        appearance: await named("appearance"),
+        everyClient: await every("client"),
+        everyBot: await every("bot"),
+        everyAppearance: await every("appearance"),
+        // The bot's page asks like this: appearances of one bot, no ids.
+        ofBot: await countConversations(as, { by: "appearance", since, botId: id }),
+      };
     },
   },
   {
