@@ -26,4 +26,9 @@ export const galleryPages: GalleryPage[] = [
   { href: "/dev/ui/templates/contacts", title: { es: "Plantilla · contactos", en: "Template · contacts" }, ready: true },
   { href: "/dev/ui/templates/contact", title: { es: "Plantilla · contacto", en: "Template · contact" }, ready: true },
   { href: "/dev/ui/templates/lead-form", title: { es: "Plantilla · formulario y webhook", en: "Template · form and webhook" }, ready: true },
+  { href: "/dev/ui/templates/tools", title: { es: "Plantilla · agente y herramientas", en: "Template · agent and tools" }, ready: true },
+  { href: "/dev/ui/templates/webhook", title: { es: "Plantilla · editor de webhook", en: "Template · webhook editor" }, ready: true },
+  { href: "/dev/ui/templates/mcp-server", title: { es: "Plantilla · servidor MCP", en: "Template · MCP server" }, ready: true },
+  { href: "/dev/ui/templates/privacy", title: { es: "Plantilla · privacidad", en: "Template · privacy" }, ready: true },
+  { href: "/dev/ui/templates/activity", title: { es: "Plantilla · actividad", en: "Template · activity" }, ready: true },
 ];
