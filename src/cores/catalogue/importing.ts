@@ -17,6 +17,7 @@ import {
   loadCurrent,
   lockBot,
   readCatalogueRecord,
+  rewriteRows,
   touchCatalogue,
   updateRows,
   visibleOwner,
@@ -38,8 +39,13 @@ type ImportRow = typeof catImports.$inferSelect & { expired: boolean };
 // "Expired" is decided by the database's clock, the one that set expires_at.
 const importColumns = { ...getTableColumns(catImports), expired: sql<boolean>`${catImports.expiresAt} <= now()` };
 
-async function readImportRow(db: Executor, botId: string): Promise<ImportRow | null> {
-  const [row] = await db.select(importColumns).from(catImports).where(eq(catImports.botId, botId));
+/**
+ * The import of the bot. `rows` (up to 20 MB of parsed cells) are only loaded for what diffs or applies
+ * them; what only shows the preview gets an empty list.
+ */
+async function readImportRow(db: Executor, botId: string, withRows = false): Promise<ImportRow | null> {
+  const columns = withRows ? importColumns : { ...importColumns, rows: sql<ImportRow["rows"]>`'[]'::jsonb` };
+  const [row] = await db.select(columns).from(catImports).where(eq(catImports.botId, botId));
   return row ?? null;
 }
 
@@ -87,7 +93,8 @@ function previewOf(diff: Diff, file: { headers: string[]; rows: ParsedFile["rows
     missingColumns: diff.missingColumns,
     currentRows,
     largeDelete: diff.largeDelete,
-    errors: diff.errors.slice(0, PREVIEW_LIST),
+    // A reference repeated many times would otherwise list every one of its lines.
+    errors: diff.errors.slice(0, PREVIEW_LIST).map((error) => (error.lines ? { ...error, lines: error.lines.slice(0, PREVIEW_LIST) } : error)),
     errorCount: diff.errors.length,
     sample: {
       columns: file.headers,
@@ -150,7 +157,7 @@ export async function previewImport(
 
 /** The import of the bot when it is the one with this id and can still be worked on. */
 async function preparedImport(tx: Executor, botId: string, importId: string): Promise<ImportRow> {
-  const row = await readImportRow(tx, botId);
+  const row = await readImportRow(tx, botId, true);
   if (!row || !isUuid(importId) || row.id !== importId || (row.status === "prepared" && row.expired)) {
     throw new ConflictError("import_expired");
   }
@@ -248,6 +255,8 @@ export async function applyImport(
     await deleteRows(tx, botId, diff.deleteIds);
     await updateRows(tx, botId, diff.updates);
     await insertRows(tx, botId, diff.inserts);
+    // The rows the file does not mention still hold the values of the columns being dropped.
+    if (options.removeMissingColumns && diff.missingColumns.length > 0) await rewriteRows(tx, botId, diff.columns, new Set(diff.missingColumns));
     await touchCatalogue(tx, botId, { columns: diff.columns, refKey: diff.refKey, lastImportAt: new Date() });
 
     const result = { counts: diff.counts, durationMs: Math.round(performance.now() - startedAt), appliedAt: new Date() };

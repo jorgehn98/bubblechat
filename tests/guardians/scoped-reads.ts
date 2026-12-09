@@ -5,7 +5,7 @@ import type { Sql } from "postgres";
 import { listUsers } from "@/cores/access";
 import { getAppearance, listAppearances } from "@/cores/appearances";
 import { getBot, listBots } from "@/cores/bots";
-import { getCatalogue, getRow, listRows } from "@/cores/catalogue";
+import { getCatalogue, getRow, listRows, similarRows } from "@/cores/catalogue";
 import { getClient } from "@/cores/clients";
 import { listConversations, transcript } from "@/cores/conversations";
 
@@ -321,6 +321,21 @@ export const scopedLookups: ScopedLookup[] = [
       return { a: await of(clientA), b: await of(clientB) };
     },
     lookup: (_db, scope, id) => getCatalogue(clientScope(scope), id),
+  },
+  {
+    // Not paginated, so it is a lookup: by the bot id, with a search every seeded marker matches. A foreign
+    // or malformed bot must answer exactly as a missing one (an empty list), though the search would match.
+    name: "catalogue.similarRows",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        await seedCatalogue(db, clientId, botId, [`marker-${randomUUID()}`]);
+        return botId;
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    lookup: (_db, scope, id) => similarRows(clientScope(scope), { botId: id, search: "marker" }),
   },
   {
     name: "catalogue.getRow",

@@ -4,7 +4,8 @@ import { containsPattern, getDb } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
 import { ownerOf } from "@/cores/bots";
 
-import { compactRef, foldText, normalizeRef } from "./internal/normalize";
+import { MIN_FUZZY_CHARS, SIMILARITY, WORD_SIMILARITY } from "./internal/limits";
+import { cleanText, compactRef, foldText, normalizeRef } from "./internal/normalize";
 import { countRows, readCatalogueRecord } from "./internal/store";
 import type { CatalogueColumn } from "./internal/types";
 import { catRows } from "./schema";
@@ -18,12 +19,8 @@ const MAX_RESULTS = 8;
 const MAX_VALUE_CHARS = 500;
 /** Candidates each tier of a search may bring; `total` counts them, so it is a lower bound above this. */
 const CANDIDATES = 100;
-const WORD_SIMILARITY = "0.4";
-const SIMILARITY = "0.3";
 const MAX_QUERY_CHARS = 200;
 const MAX_WORDS = 8;
-/** Below this many characters a query only looks for a reference that equals or starts with it. */
-const MIN_FUZZY_CHARS = 3;
 const SUGGESTIONS = 3;
 
 /** One row as the model sees it: only agent-visible columns, keyed by label, values cut to 500 characters. */
@@ -100,12 +97,14 @@ function candidatesOf(index: number, { where, score, order }: Tier, botId: strin
 export async function search(botId: string, query: string, options: { limit?: number } = {}): Promise<{ total: number; rows: AgentCatalogueRow[] }> {
   const none = { total: 0, rows: [] };
   if (!isUuid(botId)) return none;
-  const text = query.slice(0, MAX_QUERY_CHARS);
+  const text = cleanText(query).slice(0, MAX_QUERY_CHARS);
   const norm = normalizeRef(text);
   const compact = compactRef(text);
   const folded = foldText(text);
-  if (norm === "") return none;
-  const limit = Math.min(MAX_RESULTS, Math.max(1, Math.trunc(options.limit ?? MAX_RESULTS)));
+  // A query that is only combining marks folds to nothing: there is nothing to look for.
+  if (norm === "" || folded === "") return none;
+  const wanted = Math.trunc(options.limit ?? MAX_RESULTS);
+  const limit = Number.isFinite(wanted) ? Math.min(MAX_RESULTS, Math.max(1, wanted)) : MAX_RESULTS;
 
   const byLength = sql`char_length(${catRows.refCompact}), ${catRows.refNorm}`;
   const tiers: Tier[] = [{ where: sql`${catRows.refNorm} = ${norm}`, score: sql`0`, order: sql`${catRows.id}` }];
@@ -153,9 +152,9 @@ export async function getByRef(
 ): Promise<{ found: true; row: AgentCatalogueRow } | { found: false; suggestions: string[] }> {
   const missing = { found: false as const, suggestions: [] as string[] };
   if (!isUuid(botId)) return missing;
-  const text = reference.slice(0, MAX_QUERY_CHARS);
+  const text = cleanText(reference).slice(0, MAX_QUERY_CHARS);
   const norm = normalizeRef(text);
-  if (norm === "") return missing;
+  if (norm === "" || foldText(text) === "") return missing;
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
   if (!stored) return missing;

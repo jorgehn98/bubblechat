@@ -70,6 +70,15 @@ export function applyColumnsUpdate(
   return { columns, removed, errors };
 }
 
+/**
+ * The columns a row's searched text is built from: searchable and visible to the agent. A column
+ * hidden from the agent is never searched, in the panel or by the agent, so a search cannot be used
+ * to find out what a hidden column holds (CAT-D9).
+ */
+export function searchKeys(columns: readonly CatalogueColumn[]): string[] {
+  return columns.filter((column) => column.searchable && column.agentVisible).map((column) => column.key);
+}
+
 /** The same keys, whatever the order. */
 export function sameKeys(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && new Set(a).size === a.length && b.every((key) => a.includes(key));

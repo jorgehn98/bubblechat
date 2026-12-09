@@ -1,5 +1,6 @@
 import { CATALOGUE_LIMITS, LARGE_DELETE_PERCENT } from "./limits";
 import { compactData, compactRef, contentHash, normalizeRef, searchTextOf, valueOf } from "./normalize";
+import { searchKeys } from "./rules";
 import type { CatalogueColumn, ImportCounts, ImportLineError, ImportOptions } from "./types";
 
 /** A row of the catalogue as the diff needs it. `data` may be null when the file covers every column (the hash decides). */
@@ -78,7 +79,8 @@ const refLabel = (ref: string) => (ref.length > 60 ? `${ref.slice(0, 60)}…` : 
  * File rows against the catalogue, by normalised reference. Pure: no database, no clock. A row with
  * an error of its own (reference too long, more cells than the header) or sharing its reference with
  * another is reported and left out of the counts; any error blocks applying. A row without
- * reference is ignored. Columns the file lacks keep their values unless `removeMissingColumns`.
+ * reference is ignored. Columns the file lacks keep their values unless `removeMissingColumns`, which the
+ * caller applies to every row afterwards (the rows this diff rewrites already come out without them).
  */
 export function diffImport(input: DiffInput): Diff {
   const { columns, current, headers, rows, options } = input;
@@ -96,7 +98,7 @@ export function diffImport(input: DiffInput): Diff {
     ...columns.filter((column) => !removed.has(column.key)),
     ...newColumns.map((key) => ({ key, label: key, agentVisible: true, searchable: true })),
   ].map((column) => (column.key === refKey ? { ...column, agentVisible: true, searchable: true } : column));
-  const searchable = finalColumns.filter((column) => column.searchable).map((column) => column.key);
+  const searchable = searchKeys(finalColumns);
   const covers = coversColumns(columns, targets);
 
   // Classify the file rows: ignored, own error, or candidate; and group the candidates by reference.
@@ -163,11 +165,13 @@ export function diffImport(input: DiffInput): Diff {
     const unchanged = covers
       ? contentHash(fileData) === stored.contentHash
       : targets.every((target) => valueOf(requireData(stored), target) === fileData[target]);
-    // A column being removed takes its values out of the row even when the file's columns match.
-    const strips = removed.size > 0 && [...removed].some((key) => valueOf(requireData(stored), key) !== "");
-    if (unchanged) counts.unchanged++;
-    else counts.updated++;
-    if (unchanged && !strips) continue;
+    if (unchanged) {
+      // A row the file leaves as it is keeps its values; the columns being removed are taken out of
+      // every row, this one included, by the caller after writing (rewriteRows).
+      counts.unchanged++;
+      continue;
+    }
+    counts.updated++;
     const base = covers ? {} : { ...requireData(stored) };
     for (const key of removed) delete base[key];
     for (const target of targets) {

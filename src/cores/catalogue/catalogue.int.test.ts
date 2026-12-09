@@ -25,6 +25,7 @@ import {
   reviewImport,
   search,
   setAgentEnabled,
+  similarRows,
   updateColumns,
   upsertRow,
   getRow,
@@ -192,6 +193,24 @@ describe("catalogue: import", () => {
     expect((await getCatalogue(admin, botId))?.columns.map((c) => c.key)).toEqual(["sku", "name"]);
     expect((await listRows(admin, { botId, search: "ABC-1001", limit: 5 })).items[0]?.values).toEqual({ sku: "ABC-1001", name: "Tornillo M8 cabeza plana" });
     expect((await listRows(admin, { botId, search: "0.35", limit: 5 })).total).toBe(0);
+  });
+
+  it("takes a dropped column out of the rows the file does not bring, and out of their searched text", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku", "name", "tag"], [["A-1", "Mug", "zebra"], ["B-2", "Cup", "zebra"], ["C-3", "Jug", "zebra"]]));
+    expect((await listRows(admin, { botId, search: "zebra", limit: 5 })).total).toBe(3);
+    // The file brings A-1 changed and B-2 as it is, and says nothing of C-3; "tag" is not in the file.
+    const { preview } = await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", "Mug XL"], ["B-2", "Cup"]]), { removeMissingColumns: true });
+    expect(preview).toMatchObject({ missingColumns: ["tag"], counts: { updated: 1, unchanged: 1, deleted: 0 } });
+    expect((await listRows(admin, { botId, search: "zebra", limit: 5 })).total).toBe(0);
+    const values = (await listRows(admin, { botId, limit: 5 })).items.map((row) => Object.entries(row.values).toSorted());
+    expect(values).toEqual([
+      [["name", "Mug XL"], ["sku", "A-1"]],
+      [["name", "Cup"], ["sku", "B-2"]],
+      [["name", "Jug"], ["sku", "C-3"]],
+    ]);
+    // The hash of a cleaned row is the one a later import compares with.
+    expect((await importFile(admin, botId, csvFile(["sku", "name"], [["C-3", "Jug"]]))).preview.counts).toMatchObject({ unchanged: 1 });
   });
 
   it("adds new columns to the end as visible and searchable, and matches a header that differs only in case", async () => {
@@ -459,6 +478,24 @@ describe("catalogue: rows and columns", () => {
     ]);
   });
 
+  it("finds a row under its new reference after renaming it, and frees the old one", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", "Mug"], ["B-2", "Cup"]]));
+    const [mug] = (await listRows(admin, { botId, search: "A-1", limit: 1 })).items;
+    await upsertRow(admin, { botId, rowId: mug!.id, values: { sku: "A-9", name: "Mug" } });
+    expect((await listRows(admin, { botId, search: "A-9", limit: 5 })).items.map((row) => row.ref)).toEqual(["A-9"]);
+    expect((await listRows(admin, { botId, search: "A-1", limit: 5 })).total).toBe(0);
+    expect((await search(botId, "A-9")).rows.map((row) => row.ref)).toEqual(["A-9"]);
+    // A close reference may come up as a fuzzy match, but nothing is left under the old one.
+    expect((await search(botId, "A-1")).rows.map((row) => row.ref)).not.toContain("A-1");
+    expect(await getByRef(botId, "a-9")).toMatchObject({ found: true, row: { ref: "A-9" } });
+    expect(await getByRef(botId, "A-1")).toMatchObject({ found: false });
+    // The old reference is free again, and the new one is taken.
+    await upsertRow(admin, { botId, values: { sku: "A-1", name: "New" } });
+    expect(await fieldsOf(upsertRow(admin, { botId, values: { sku: "a-9" } }))).toEqual({ sku: "duplicate_ref" });
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(3);
+  });
+
   it("refuses a row past the 50,000-row limit", async () => {
     const { botId } = await newBot();
     await importFile(admin, botId, productsFile());
@@ -541,7 +578,8 @@ describe("catalogue: rows and columns", () => {
     expect(await errorOf(setAgentEnabled(client, botId, false))).toBeInstanceOf(ForbiddenError);
     await setAgentEnabled(admin, botId, false);
     await setAgentEnabled(admin, botId, false);
-    expect((await getCatalogue(admin, botId))).toMatchObject({ agentEnabled: false, version: 1 });
+    // Not a write of rows or columns: the version stays.
+    expect((await getCatalogue(admin, botId))).toMatchObject({ agentEnabled: false, version: 0 });
     expect(await agentStatus(botId)).toEqual({ enabled: false, rowCount: 0, columns: [] });
     await setAgentEnabled(admin, botId, true);
     expect(await auditActions(botId)).toEqual([
@@ -716,5 +754,84 @@ describe("catalogue: agent reads", () => {
     expect(await getByRef(botId, "completely different")).toEqual({ found: false, suggestions: [] });
     expect(await getByRef(botId, "")).toEqual({ found: false, suggestions: [] });
     expect(await getByRef(randomUUID(), "ABC-1001")).toEqual({ found: false, suggestions: [] });
+  });
+});
+
+describe("catalogue: hidden columns, odd queries and similar rows", () => {
+  it("never searches a column hidden from the agent, in the agent's search or the panel's", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku", "name", "cost"], [["A-1", "Mug", "quokka"], ["B-2", "Cup", "wombat"]]));
+    const columns = (await getCatalogue(admin, botId))!.columns;
+    const flags = (cost: { agentVisible: boolean; searchable: boolean }) =>
+      updateColumns(admin, { botId, columns: columns.map((c) => (c.key === "cost" ? { ...c, ...cost } : c)), remove: [], confirmRemove: false });
+    expect((await search(botId, "quokka")).total).toBe(1);
+
+    await flags({ agentVisible: false, searchable: true });
+    expect(await search(botId, "quokka")).toEqual({ total: 0, rows: [] });
+    expect((await search(botId, "cup")).rows.map((row) => row.ref)).toEqual(["B-2"]);
+    expect((await listRows(admin, { botId, search: "quokka", limit: 5 })).total).toBe(0);
+    expect(await similarRows(admin, { botId, search: "quokka" })).toEqual([]);
+    // The value is still stored and shown to the panel; the agent never gets the column.
+    expect((await listRows(admin, { botId, search: "A-1", limit: 5 })).items[0]?.values.cost).toBe("quokka");
+    expect(JSON.stringify((await search(botId, "A-1")).rows)).not.toContain("quokka");
+
+    // Showing it again, with searchable on, makes it findable; showing it without searchable does not.
+    await flags({ agentVisible: true, searchable: true });
+    expect((await search(botId, "quokka")).total).toBe(1);
+    await flags({ agentVisible: true, searchable: false });
+    expect((await search(botId, "quokka")).total).toBe(0);
+  });
+
+  it("answers a query that folds to nothing, has a NUL or a lone surrogate, or a limit that is not a number", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, productsFile());
+    for (const query of ["\u0301\u0301\u0301", "\u0000", "abc\ud800", "\0\0\0"]) {
+      expect(await search(botId, query)).toMatchObject({ rows: expect.any(Array) });
+      expect(await getByRef(botId, query)).toMatchObject({ found: false });
+    }
+    expect(await search(botId, "\u0301\u0301\u0301")).toEqual({ total: 0, rows: [] });
+    expect((await search(botId, "ABC\u0000-1001")).rows[0]?.ref).toBe("ABC-1001");
+    for (const limit of [Number.NaN, Number.POSITIVE_INFINITY, -3]) {
+      expect((await search(botId, "hexagonal", { limit })).rows.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("lists at most 20 lines of a repeated reference in the preview", async () => {
+    const { botId } = await newBot();
+    const preview = await previewImport(admin, { botId, file: csvFile(["ref", "n"], Array.from({ length: 30 }, (_, i) => ["DUP-1", String(i)])) });
+    expect(preview.errorCount).toBe(1);
+    expect(preview.errors[0]).toMatchObject({ code: "duplicate_ref", line: 2 });
+    expect(preview.errors[0]?.lines).toEqual(Array.from({ length: 20 }, (_, i) => i + 2));
+  });
+
+  it("does not make a prepared import stale when the admin switches the agent", async () => {
+    const { botId } = await newBot();
+    const prepared = await previewImport(admin, { botId, file: productsFile() });
+    await setAgentEnabled(admin, botId, false);
+    expect((await getImport(admin, { botId, importId: prepared.importId }))?.stale).toBeNull();
+    expect((await applyImport(admin, { botId, importId: prepared.importId, options: prepared.options, confirmLargeDelete: false })).counts.inserted).toBe(5);
+  });
+
+  it("suggests similar rows when a search matches none: a typo of a reference or of a word, within the scope", async () => {
+    const mine = await newBot();
+    await importFile(admin, mine.botId, csvFile(["sku", "name"], [["TIRA-07-IP65", "Tira LED exterior"], ["TIRA-08-IP20", "Tira LED interior"], ["CAJA-01", "Caja de empalmes"]]));
+    expect((await listRows(admin, { botId: mine.botId, search: "TRIA-007", limit: 5 })).total).toBe(0);
+    const refs = async (term: string, scope: Scope = admin, botId = mine.botId) => (await similarRows(scope, { botId, search: term })).map((row) => row.ref);
+    expect((await refs("TIRA-07-IP65"))[0]).toBe("TIRA-07-IP65");
+    expect(await refs("TRIA-07-IP65")).toContain("TIRA-07-IP65");
+    expect((await refs("tra led exteriror"))[0]).toBe("TIRA-07-IP65");
+    expect(await refs("zzzzzzzz")).toEqual([]);
+    expect(await refs("ti")).toEqual([]);
+    expect(await refs("\u0301\u0301\u0301")).toEqual([]);
+    expect((await similarRows(admin, { botId: mine.botId, search: "tira", limit: 1 })).length).toBe(1);
+    expect(await fieldsOf(similarRows(admin, { botId: mine.botId, search: "x".repeat(201) }))).toEqual({ search: "too_long" });
+
+    // Another client sees nothing, exactly as for a bot that does not exist.
+    const other = await newBot();
+    expect(await refs("TRIA-07-IP65", other.client)).toEqual([]);
+    expect(await refs("TRIA-07-IP65", other.client, other.botId)).toEqual([]);
+    expect(await refs("TRIA-07-IP65", mine.client)).toContain("TIRA-07-IP65");
+    expect(await refs("TRIA-07-IP65", admin, randomUUID())).toEqual([]);
+    expect(await refs("TRIA-07-IP65", admin, "nope")).toEqual([]);
   });
 });

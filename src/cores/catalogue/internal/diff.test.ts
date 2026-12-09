@@ -115,17 +115,26 @@ describe("diffImport: against existing rows", () => {
     expect(diff.counts).toMatchObject({ updated: 1 });
   });
 
-  it("drops the missing columns from the catalogue and from every row when asked, even unchanged ones", () => {
+  it("drops the missing columns from the catalogue when asked, and from the rows it rewrites", () => {
     const diff = run({
       columns,
       current: rows,
-      ...file(["sku", "name"], ["A1", "Mug"], ["B2", "Cup"]),
+      ...file(["sku", "name"], ["A1", "Mug XL"], ["B2", "Cup"]),
       options: { ...options, removeMissingColumns: true },
     });
     expect(diff.columns.map((c) => c.key)).toEqual(["sku", "name"]);
-    // Row 1 held a value of the dropped column: rewritten, still counted unchanged; row 2 had none.
-    expect(diff.counts).toMatchObject({ unchanged: 2, updated: 0 });
-    expect(diff.updates.map((u) => [u.id, u.data])).toEqual([["1", { sku: "A1", name: "Mug" }]]);
+    expect(diff.missingColumns).toEqual(["note"]);
+    // Row 1 changed and comes out without the dropped column; row 2 is unchanged. The rows the file
+    // leaves as they are (and the absent ones) are cleaned by the caller's rewriteRows, tested with the database.
+    expect(diff.counts).toMatchObject({ unchanged: 1, updated: 1 });
+    expect(diff.updates.map((u) => [u.id, u.data])).toEqual([["1", { sku: "A1", name: "Mug XL" }]]);
+  });
+
+  it("builds the searched text only from columns that are searchable and visible to the agent", () => {
+    const hidden = [column("sku"), column("name"), column("cost", { agentVisible: false }), column("note", { searchable: false })];
+    const diff = run({ columns: hidden, ...file(["sku", "name", "cost", "note"], ["A1", "Mug", "secret", "memo"]) });
+    expect(diff.inserts[0]?.searchText).toBe("a1 mug");
+    expect(diff.inserts[0]?.data).toEqual({ sku: "A1", name: "Mug", cost: "secret", note: "memo" });
   });
 
   it("leaves absent rows alone unless asked, and lists them as deleted when asked", () => {

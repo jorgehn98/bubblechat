@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 
 import { ownerOf } from "@/cores/bots";
 import type { Executor } from "@/platform/db";
@@ -6,7 +6,9 @@ import { isUuid, type Scope } from "@/platform/domain";
 
 import type { CurrentRow, RowWrite } from "./diff";
 import { WRITE_BATCH } from "./limits";
-import type { Catalogue, CatalogueRow } from "./types";
+import { compactRef, contentHash, searchTextOf } from "./normalize";
+import { searchKeys } from "./rules";
+import type { Catalogue, CatalogueColumn, CatalogueRow } from "./types";
 import { catCatalogues, catRows } from "../schema";
 
 /** First key of the advisory lock every write of a bot's catalogue takes ("catalogue"). */
@@ -100,7 +102,10 @@ export async function insertRows(tx: Executor, botId: string, rows: readonly Row
   for (const batch of chunks(rows)) await tx.insert(catRows).values(batch.map((row) => values(botId, row)));
 }
 
-/** Rewrites rows by id. A row keeps its normalised reference, so no unique key can move. */
+/**
+ * Rewrites rows by id, reference included: the caller has checked that the normalised reference is not
+ * another row's (a row edit) or is the row's own (an import, a column rewrite).
+ */
 export async function updateRows(tx: Executor, botId: string, rows: ReadonlyArray<RowWrite & { id: string }>): Promise<void> {
   for (const batch of chunks(rows)) {
     await tx
@@ -110,6 +115,7 @@ export async function updateRows(tx: Executor, botId: string, rows: ReadonlyArra
         target: catRows.id,
         set: {
           ref: sql`excluded.ref`,
+          refNorm: sql`excluded.ref_norm`,
           refCompact: sql`excluded.ref_compact`,
           data: sql`excluded.data`,
           contentHash: sql`excluded.content_hash`,
@@ -117,6 +123,35 @@ export async function updateRows(tx: Executor, botId: string, rows: ReadonlyArra
           updatedAt: sql`now()`,
         },
       });
+  }
+}
+
+/**
+ * Rewrites every row of the bot after its columns changed: the removed keys leave the data and the text
+ * searched is built again from the columns that are searchable and visible to the agent now. Rows that
+ * come out the same are not written.
+ */
+export async function rewriteRows(tx: Executor, botId: string, columns: readonly CatalogueColumn[], removed: ReadonlySet<string>): Promise<void> {
+  const keys = searchKeys(columns);
+  let after: string | undefined;
+  for (;;) {
+    const batch = await tx
+      .select({ id: catRows.id, ref: catRows.ref, refNorm: catRows.refNorm, data: catRows.data, searchText: catRows.searchText })
+      .from(catRows)
+      .where(and(eq(catRows.botId, botId), after === undefined ? undefined : sql`${catRows.id} > ${after}::uuid`))
+      .orderBy(asc(catRows.id))
+      .limit(WRITE_BATCH);
+    const last = batch.at(-1);
+    if (!last) return;
+    after = last.id;
+    const changed = [];
+    for (const row of batch) {
+      const data = Object.fromEntries(Object.entries(row.data).filter(([key]) => !removed.has(key)));
+      const searchText = searchTextOf(data, keys);
+      if (searchText === row.searchText && Object.keys(data).length === Object.keys(row.data).length) continue;
+      changed.push({ id: row.id, ref: row.ref, refNorm: row.refNorm, refCompact: compactRef(row.ref), data, contentHash: contentHash(data), searchText });
+    }
+    await updateRows(tx, botId, changed);
   }
 }
 

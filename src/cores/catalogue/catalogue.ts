@@ -6,19 +6,20 @@ import { z } from "zod";
 import { getBot } from "@/cores/bots";
 import { record } from "@/platform/audit";
 import { toCsv, type CsvDelimiter } from "@/platform/csv";
-import { containsPattern, getDb, type Executor } from "@/platform/db";
+import { containsPattern, getDb } from "@/platform/db";
 import { pageLimitSchema, type Page } from "@/platform/db/cursor";
 import { actorOf, assertAdmin, ConflictError, InvalidInputError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
 
 import { decodeRowCursor, encodeRowCursor, scopeKeyOf } from "./internal/cursor";
-import { CATALOGUE_LIMITS, WRITE_BATCH } from "./internal/limits";
-import { compactRef, contentHash, foldText, normalizeRef, searchTextOf, valueOf } from "./internal/normalize";
-import { applyColumnsUpdate, checkRowValues, sameKeys } from "./internal/rules";
+import { CATALOGUE_LIMITS, SIMILAR_ROWS, SIMILARITY, WORD_SIMILARITY, MIN_FUZZY_CHARS } from "./internal/limits";
+import { cleanText, compactRef, contentHash, foldText, normalizeRef, searchTextOf, valueOf } from "./internal/normalize";
+import { applyColumnsUpdate, checkRowValues, sameKeys, searchKeys } from "./internal/rules";
 import {
   countRows,
   ensureCatalogue,
   lockBot,
   readCatalogueRecord,
+  rewriteRows,
   toCatalogue,
   toRow,
   touchCatalogue,
@@ -28,8 +29,8 @@ import {
 import type { Catalogue, CatalogueColumn, CatalogueRow } from "./internal/types";
 import { catCatalogues, catRows } from "./schema";
 
-/** The searchable keys in order, as one string to compare. */
-const searchableKeys = (columns: readonly CatalogueColumn[]) => columns.filter((column) => column.searchable).map((column) => column.key).join("\0");
+/** The keys the searched text is built from, in order, as one string to compare. */
+const searchedKeys = (columns: readonly CatalogueColumn[]) => searchKeys(columns).join("\0");
 
 const subject = (botId: string, clientId: string) => ({ type: "catalogue", id: botId, clientId });
 
@@ -89,6 +90,37 @@ export async function listRows(scope: Scope, input: ListRowsInput): Promise<Page
     nextCursor: rows.length > limit && last ? encodeRowCursor({ refNorm: last.refNorm, id: last.id }, scopeKey) : null,
     total: totalRow?.total ?? 0,
   };
+}
+
+/**
+ * Rows close to a search that matched none: up to 20 by trigram similarity of the reference (`ref_compact`) and
+ * of the searched text, with the thresholds and the columns the agent's search uses (CAT-D9). For the "did you
+ * mean" of the panel's table, so it takes no cursor and has no total. Empty for a bot the scope cannot see, a
+ * search under 3 characters or no similar row.
+ */
+export async function similarRows(scope: Scope, input: { botId: string; search: string; limit?: number }): Promise<CatalogueRow[]> {
+  const { botId, search, limit } = parseInput(
+    z.strictObject({ botId: z.string().max(128), search: z.string().max(200, "too_long"), limit: z.number().int().min(1).max(SIMILAR_ROWS).optional() }),
+    input,
+  );
+  const text = cleanText(search);
+  const folded = foldText(text);
+  const compact = compactRef(text);
+  if (folded.length < MIN_FUZZY_CHARS || (await visibleOwner(scope, botId)) === null) return [];
+  const byRef = compact.length >= MIN_FUZZY_CHARS ? sql`${catRows.refCompact} % ${compact}` : undefined;
+  const byText = sql`${folded} <% ${catRows.searchText}`;
+  const closeness = sql`greatest(${compact === "" ? sql`0` : sql`similarity(${catRows.refCompact}, ${compact})`}, word_similarity(${folded}, ${catRows.searchText}))`;
+  const rows = await getDb().transaction(async (tx) => {
+    // Local to this transaction (set_config's last argument), so the pooled connection keeps nothing.
+    await tx.execute(sql`select set_config('pg_trgm.similarity_threshold', ${SIMILARITY}, true), set_config('pg_trgm.word_similarity_threshold', ${WORD_SIMILARITY}, true)`);
+    return tx
+      .select({ id: catRows.id, botId: catRows.botId, ref: catRows.ref, data: catRows.data, updatedAt: catRows.updatedAt })
+      .from(catRows)
+      .where(and(eq(catRows.botId, botId), or(byRef, byText)))
+      .orderBy(sql`${closeness} desc`, asc(catRows.refNorm))
+      .limit(limit ?? SIMILAR_ROWS);
+  });
+  return rows.map(toRow);
 }
 
 /** One row; null when missing, malformed or not visible. */
@@ -187,7 +219,7 @@ export async function upsertRow(scope: Scope, input: { botId: string; rowId?: st
       refCompact: compactRef(ref),
       data,
       contentHash: hash,
-      searchText: searchTextOf(data, catalogue.columns.filter((column) => column.searchable).map((column) => column.key)),
+      searchText: searchTextOf(data, searchKeys(catalogue.columns)),
     };
     let id: string;
     if (existing) {
@@ -236,34 +268,6 @@ const columnsSchema = z.strictObject({
 });
 
 /**
- * Rewrites every row of the bot after its columns changed: the removed keys leave the data and the text
- * searched is built again from the columns that are searchable now. Rows that come out the same are not written.
- */
-async function rewriteRows(tx: Executor, botId: string, columns: readonly CatalogueColumn[], removed: ReadonlySet<string>): Promise<void> {
-  const searchable = columns.filter((column) => column.searchable).map((column) => column.key);
-  let after: string | undefined;
-  for (;;) {
-    const batch = await tx
-      .select({ id: catRows.id, ref: catRows.ref, refNorm: catRows.refNorm, data: catRows.data, searchText: catRows.searchText })
-      .from(catRows)
-      .where(and(eq(catRows.botId, botId), after === undefined ? undefined : sql`${catRows.id} > ${after}::uuid`))
-      .orderBy(asc(catRows.id))
-      .limit(WRITE_BATCH);
-    const last = batch.at(-1);
-    if (!last) return;
-    after = last.id;
-    const changed = [];
-    for (const row of batch) {
-      const data = Object.fromEntries(Object.entries(row.data).filter(([key]) => !removed.has(key)));
-      const searchText = searchTextOf(data, searchable);
-      if (searchText === row.searchText && Object.keys(data).length === Object.keys(row.data).length) continue;
-      changed.push({ id: row.id, ref: row.ref, refNorm: row.refNorm, refCompact: compactRef(row.ref), data, contentHash: contentHash(data), searchText });
-    }
-    await updateRows(tx, botId, changed);
-  }
-}
-
-/**
  * Labels and flags of every current column, in the order to keep, plus the keys to remove. Field errors:
  * `label.<key>` → `required` | `too_long`; `remove` → `confirm_required` | `ref_column` | `invalid`.
  * ConflictError("columns_changed") when `columns` does not list exactly the current keys.
@@ -294,7 +298,7 @@ export async function updateColumns(
     if (errors.size > 0) throw new InvalidInputError(Object.fromEntries(errors));
     if (removed.length === 0 && isDeepStrictEqual(columns, catalogue.columns)) return;
 
-    const textChanges = removed.length > 0 || searchableKeys(columns) !== searchableKeys(catalogue.columns);
+    const textChanges = removed.length > 0 || searchedKeys(columns) !== searchedKeys(catalogue.columns);
     await touchCatalogue(tx, botId, { columns });
     if (textChanges) await rewriteRows(tx, botId, columns, new Set(removed));
     await record(
@@ -316,7 +320,8 @@ export async function setAgentEnabled(scope: Scope, botId: string, enabled: bool
     await lockBot(tx, botId);
     const catalogue = await ensureCatalogue(tx, botId, owner.clientId);
     if (catalogue.agentEnabled === wanted) return;
-    await touchCatalogue(tx, botId, { agentEnabled: wanted });
+    // Not a write of rows or columns: it must not leave a prepared import stale (CAT-D5).
+    await tx.update(catCatalogues).set({ agentEnabled: wanted, updatedAt: sql`now()` }).where(eq(catCatalogues.botId, botId));
     await record(
       actorOf(scope),
       subject(botId, owner.clientId),

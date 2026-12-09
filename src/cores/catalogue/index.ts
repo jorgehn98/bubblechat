@@ -6,6 +6,7 @@ export {
   getRow,
   listRows,
   setAgentEnabled,
+  similarRows,
   updateColumns,
   upsertRow,
   type ListRowsInput,
