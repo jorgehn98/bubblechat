@@ -95,6 +95,7 @@ export const chatInputSchema = z
     clientId: idSchema,
     botId: idSchema,
     conversationId: idSchema.optional(),
+    appearanceId: idSchema.optional(),
     purpose: z.enum(PURPOSES),
     model: z.strictObject({
       primary: modelSlugSchema,

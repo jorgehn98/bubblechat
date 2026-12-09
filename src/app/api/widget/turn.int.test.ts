@@ -84,8 +84,8 @@ const messages = async (appearanceId: string) =>
   ).map(({ role, text, complete }) => [role, text, complete]);
 
 const callsOf = (botId: string) =>
-  rows<{ client_id: string; bot_id: string; conversation_id: string; purpose: string; outcome: string; cost_state: string }>(
-    sql`select client_id, bot_id, conversation_id, purpose, outcome, cost_state from mdl_calls where bot_id = ${botId} order by step`,
+  rows<{ client_id: string; bot_id: string; conversation_id: string; appearance_id: string; purpose: string; outcome: string; cost_state: string }>(
+    sql`select client_id, bot_id, conversation_id, appearance_id, purpose, outcome, cost_state from mdl_calls where bot_id = ${botId} order by step`,
   );
 
 const conversationId = async (appearanceId: string) =>
@@ -135,7 +135,7 @@ describe("a turn that goes well", () => {
     ]);
   });
 
-  it("attributes the model call to the client, the bot and the conversation, and settles it before the stream ends", async () => {
+  it("attributes the model call to the client, the bot, the conversation and the appearance, and settles it before the stream ends", async () => {
     const conversation = await open();
     await readBody(await say(conversation, "Hi"));
     expect(await callsOf(conversation.botId)).toEqual([
@@ -143,6 +143,7 @@ describe("a turn that goes well", () => {
         client_id: conversation.clientId,
         bot_id: conversation.botId,
         conversation_id: await conversationId(conversation.appearanceId),
+        appearance_id: conversation.appearanceId,
         purpose: "chat",
         outcome: "completed",
         cost_state: "known",

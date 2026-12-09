@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, numeric, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, date, index, integer, numeric, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const PURPOSES = ["chat", "analytics", "embedding"] as const;
 export const KEY_MODES = ["instance", "client"] as const;
@@ -24,6 +24,8 @@ export const mdlCalls = pgTable(
     botId: text("bot_id").notNull(),
     // Privacy erasure nulls it and keeps the cost.
     conversationId: text("conversation_id"),
+    // The appearance the turn came through; null for calls outside one (embeddings).
+    appearanceId: text("appearance_id"),
     purpose: text("purpose", { enum: PURPOSES }).notNull(),
     // `instance`: the cost is our own estimate and is never reconciled (decision 0013).
     keyMode: text("key_mode", { enum: KEY_MODES }).notNull(),
@@ -105,6 +107,8 @@ export const mdlClientAccounts = pgTable(
     // The obfuscated label OpenRouter returns for the key (`sk-or-v1-abc...xyz`), bounded.
     keyLabel: text("key_label"),
     keyEnc: text("key_enc"),
+    // When the current key was stored: a day is only reconciled with the key that existed then.
+    keySetAt: timestamp("key_set_at", { withTimezone: true }),
     status: text("status", { enum: ACCOUNT_STATUSES }).notNull(),
     lastErrorCode: text("last_error_code"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -116,5 +120,79 @@ export const mdlClientAccounts = pgTable(
     check("mdl_client_accounts_ready_check", sql`${table.status} <> 'ready' or ${table.keyEnc} is not null`),
     check("mdl_client_accounts_error_code_check", sql`${table.lastErrorCode} is null or ${table.lastErrorCode} ~ '^[a-z][a-z0-9_.]{0,63}$'`),
     uniqueIndex("mdl_client_accounts_workspace_slug_key").on(table.workspaceSlug),
+  ],
+);
+
+const usd = (name: string) => numeric(name, { precision: 18, scale: 12 });
+
+/**
+ * What OpenRouter says a client's key spent on a UTC day, per model. A pasted key only knows its total, so it
+ * has one row with model `*` and no counts.
+ */
+export const mdlDailyActuals = pgTable(
+  "mdl_daily_actuals",
+  {
+    clientId: text("client_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    model: text("model").notNull(),
+    usageUsd: usd("usage_usd").notNull(),
+    requests: integer("requests"),
+    promptTokens: bigint("prompt_tokens", { mode: "number" }),
+    completionTokens: bigint("completion_tokens", { mode: "number" }),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ name: "mdl_daily_actuals_pkey", columns: [table.clientId, table.day, table.model] }),
+    check("mdl_daily_actuals_usage_check", sql`${table.usageUsd} >= 0`),
+  ],
+);
+
+export const RECONCILE_SOURCES = ["activity", "key_usage"] as const;
+/** `open`: the row only exists to be locked or to keep a marker; it counts as not reconciled. */
+export const RECONCILE_STATUSES = ["open", "ok", "failed"] as const;
+
+/**
+ * The state of the reconciliation of a client's UTC day. `cumulative_start_usd` is the marker of a pasted key:
+ * its total spend at 00:00 UTC of this day, read at `cumulative_at`.
+ */
+export const mdlReconciledDays = pgTable(
+  "mdl_reconciled_days",
+  {
+    clientId: text("client_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    source: text("source", { enum: RECONCILE_SOURCES }).notNull(),
+    status: text("status", { enum: RECONCILE_STATUSES }).notNull(),
+    estimateUsd: usd("estimate_usd"),
+    actualUsd: usd("actual_usd"),
+    errorCode: text("error_code"),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }),
+    cumulativeStartUsd: usd("cumulative_start_usd"),
+    cumulativeAt: timestamp("cumulative_at", { withTimezone: true }),
+    alertedAt: timestamp("alerted_at", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ name: "mdl_reconciled_days_pkey", columns: [table.clientId, table.day] }),
+    check("mdl_reconciled_days_source_check", sql`${table.source} in (${inList(RECONCILE_SOURCES)})`),
+    check("mdl_reconciled_days_status_check", sql`${table.status} in (${inList(RECONCILE_STATUSES)})`),
+    check("mdl_reconciled_days_ok_check", sql`${table.status} <> 'ok' or ${table.actualUsd} is not null`),
+    check("mdl_reconciled_days_error_code_check", sql`${table.errorCode} is null or ${table.errorCode} ~ '^[a-z][a-z0-9_.]{0,63}$'`),
+  ],
+);
+
+/** A bot's day of unusual spend, one row per bot and UTC day. */
+export const mdlSpendAnomalies = pgTable(
+  "mdl_spend_anomalies",
+  {
+    botId: text("bot_id").notNull(),
+    clientId: text("client_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    spentUsd: usd("spent_usd").notNull(),
+    baselineUsd: usd("baseline_usd").notNull(),
+    detectedAt: timestamp("detected_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ name: "mdl_spend_anomalies_pkey", columns: [table.botId, table.day] }),
+    index("mdl_spend_anomalies_updated_idx").on(table.updatedAt),
   ],
 );

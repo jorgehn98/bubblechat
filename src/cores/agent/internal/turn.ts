@@ -125,6 +125,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
         clientId,
         botId,
         conversationId,
+        appearanceId,
         purpose: "chat",
         model: { primary: config.model, fallbacks: config.fallbackModels.length > 0 ? config.fallbackModels : undefined },
         privacy: { zdr: config.zdr },

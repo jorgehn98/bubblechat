@@ -525,7 +525,7 @@ describe("streamChat with tools", () => {
       answerWith({ id: "gen-tool-2", model: "openai/gpt-x", provider: "OpenAI", text: ["Es ", "10 €."], usage: { cost: 0.002 } }),
     ]);
     const execute = vi.fn<ToolSpec["execute"]>(async () => ({ output: { found: "10 EUR" }, appendText: "Fuente: tarifas" }));
-    const call = await startChat(toolPrompt([lookupSpec(execute)]), { db, transport });
+    const call = await startChat({ ...toolPrompt([lookupSpec(execute)]), appearanceId: "app_tools" }, { db, transport });
 
     expect(await readAll(call.textStream)).toEqual(["Voy a buscar.", "\n\nFuente: tarifas", "\n\nEs ", "10 €."]);
     expect(await call.done).toEqual({ turnId: call.turnId, outcome: "completed", text: "Voy a buscar.\n\nFuente: tarifas\n\nEs 10 €." });
@@ -533,8 +533,8 @@ describe("streamChat with tools", () => {
     expect(execute).toHaveBeenCalledOnce();
     expect(execute).toHaveBeenCalledWith({ q: "precio" }, { abortSignal: expect.any(AbortSignal), turnId: call.turnId, toolCallId: "call_1" });
     expect(await callRows(call.turnId)).toMatchObject([
-      { step: 0, generationId: "gen-tool-1", costUsd: "0.001000000000", costState: "known", outcome: "completed", purpose: "chat" },
-      { step: 1, generationId: "gen-tool-2", costUsd: "0.002000000000", costState: "known", outcome: "completed", purpose: "chat" },
+      { step: 0, generationId: "gen-tool-1", costUsd: "0.001000000000", costState: "known", outcome: "completed", purpose: "chat", appearanceId: "app_tools" },
+      { step: 1, generationId: "gen-tool-2", costUsd: "0.002000000000", costState: "known", outcome: "completed", purpose: "chat", appearanceId: "app_tools" },
     ]);
     // The first request offers the tool; the second carries its result.
     const [first, second] = chatRequests.slice(-2);
@@ -967,7 +967,7 @@ describe("embed", () => {
 /** A completed call whose cost is still pending. */
 async function pendingCall(generationId: string, provider: string | null = "OpenAI") {
   answerChat = answerWith({ id: generationId, model: "openai/gpt-x", provider: provider ?? undefined, text: ["Hola"] });
-  const input = chatInput();
+  const input = chatInput({ appearanceId: "app_resolve" });
   const call = await startChat(input, { db, transport });
   await call.done;
   return { input, payload: { turnId: call.turnId, step: 0, generationId } };
@@ -1017,6 +1017,7 @@ describe("resolveCall", () => {
       clientId: input.clientId,
       botId: input.botId,
       conversationId: input.conversationId,
+      appearanceId: "app_resolve",
       purpose: "chat",
       keyMode: "instance",
       modelRequested: "openai/gpt-x",

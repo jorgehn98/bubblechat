@@ -41,7 +41,7 @@ interface Deps {
   transport?: Transport;
 }
 
-type CallAttribution = Pick<CallRow, "turnId" | "clientId" | "botId" | "conversationId" | "purpose" | "keyMode" | "modelRequested">;
+type CallAttribution = Pick<CallRow, "turnId" | "clientId" | "botId" | "conversationId" | "appearanceId" | "purpose" | "keyMode" | "modelRequested">;
 
 /** What one step reported: generation id, model and provider come from the raw chunks. */
 interface LiveStep {
@@ -91,6 +91,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
     clientId: input.clientId,
     botId: input.botId,
     conversationId: input.conversationId ?? null,
+    appearanceId: input.appearanceId ?? null,
     purpose: input.purpose,
     keyMode: transport.keyMode,
     modelRequested: input.model.primary,
