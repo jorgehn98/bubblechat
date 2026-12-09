@@ -150,6 +150,39 @@
   background: var(--bc-bg);
 }
 
+/* A table (the only <div> renderMarkdown writes) scrolls sideways inside the bubble, so it is
+   what overflows at 390 px and not the page. CSS Modules would rename the renderer's plain class
+   names, hence element and attribute selectors. */
+.md > div {
+  overflow-x: auto;
+}
+
+.md table {
+  border-collapse: collapse;
+  font-size: var(--bc-text-xs);
+}
+
+.md th,
+.md td {
+  padding: var(--bc-space-1) var(--bc-space-2);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.md th {
+  font-weight: var(--bc-weight-strong);
+}
+
+.md [data-align="center"] {
+  text-align: center;
+}
+
+.md [data-align="right"] {
+  text-align: right;
+}
+
 /* Colour and focus ring come from base.css; links in text stay underlined. */
 .md a {
   text-decoration: underline;

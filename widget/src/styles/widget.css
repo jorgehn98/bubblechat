@@ -243,6 +243,19 @@
 .w-md a { color: inherit; }
 .w-md code { font-family: var(--bc-font-mono); font-size: var(--bc-text-sm); }
 .w-md pre { overflow: auto; white-space: pre-wrap; }
+/* A table scrolls sideways inside the bubble instead of stretching it. */
+.w-md .md-table { overflow-x: auto; }
+.w-md table { border-collapse: collapse; font-size: var(--bc-text-sm); }
+.w-md th, .w-md td {
+  padding: var(--bc-space-1) var(--bc-space-2);
+  border: var(--bc-border-width) solid var(--w-border);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+.w-md th { font-weight: var(--bc-weight-strong); }
+.w-md [data-align="center"] { text-align: center; }
+.w-md [data-align="right"] { text-align: right; }
 
 .w-quick { display: flex; flex-wrap: wrap; gap: var(--bc-space-2); }
 .w-quick button {
