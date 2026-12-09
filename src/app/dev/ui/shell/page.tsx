@@ -116,7 +116,7 @@ export default async function ShellGallery({ searchParams }: { searchParams: Sea
       </AppShell>
     );
   } else {
-    const icons = ["users", "bot", "alert", "receipt", "plug", "gear"] as const;
+    const icons = ["users", "bot", "alert", "shield", "receipt", "plug", "gear"] as const;
     const counts: Array<NavItem["count"]> = [
       undefined,
       { value: sample.totals.bots, tone: "neutral", label: s.admin.bots(sample.totals.bots) },
