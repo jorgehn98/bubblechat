@@ -1468,7 +1468,7 @@ export const en = {
         },
         remove: {
           title: "Delete the server",
-          help: "The agent can no longer use its tools at once.",
+          help: "The agent stops using its tools right away.",
           trigger: "Delete the server",
           dialogTitle: "Delete “{name}”?",
           dialogDescription: "The agent will no longer be able to use its tools at once, and its configuration, secrets and approved tools are deleted. This cannot be undone.",
