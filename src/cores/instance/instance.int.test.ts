@@ -100,9 +100,10 @@ describe("instance settings", () => {
 
   it("stores a logo checked by its bytes, versions it and removes it", async () => {
     await setPanelLogo(admin, { bytes: png, type: "image/png" });
-    expect(await panelLogo()).toEqual({ bytes: png, type: "image/png" });
     const { logoVersion } = await panelBranding();
     expect(logoVersion).toMatch(/^\d+$/);
+    // The bytes and the version come from one read, so a URL's version always names these bytes.
+    expect(await panelLogo()).toEqual({ bytes: png, type: "image/png", version: logoVersion });
     expect((await getSettings(admin)).hasLogo).toBe(true);
 
     await setPanelLogo(admin, { bytes: png, type: "image/png" });

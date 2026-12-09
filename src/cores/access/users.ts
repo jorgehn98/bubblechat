@@ -58,15 +58,22 @@ const passwordChangeSchema = z
 
 const userSubject = (id: string, clientId: string) => ({ type: "user", id, clientId });
 
+/** One user of one client: commands on a user name both, and a user of another client is NotFoundError. */
+export interface ClientUserRef {
+  clientId: string;
+  userId: string;
+}
+
 /**
  * Creates a user of an active client with a temporary password the user must
  * change on first sign-in. The email is unique across the instance:
- * ConflictError("email_taken") says nothing more about who has it.
+ * ConflictError("email_taken") says nothing more about who has it. Returns the
+ * email as stored (trimmed, lowercase).
  */
 export async function createClientUser(
   scope: Scope,
   input: { clientId: string; email: string; name: string },
-): Promise<{ userId: string; temporaryPassword: string }> {
+): Promise<{ userId: string; temporaryPassword: string; email: string }> {
   assertAdmin(scope);
   const { clientId, email, name } = parseInput(newUserSchema, input);
   // Read outside the transaction: if the client is archived right after, its new user is
@@ -87,7 +94,7 @@ export async function createClientUser(
       await record(actorOf(scope), userSubject(user.id, clientId), { action: "access.user_create", fields: ["email", "name"] }, tx);
       return user.id;
     });
-    return { userId, temporaryPassword };
+    return { userId, temporaryPassword, email };
   } catch (error) {
     if (isUniqueViolation(error, "acc_user_email_key")) throw new ConflictError("email_taken");
     if (isForeignKeyViolation(error)) throw new NotFoundError();
@@ -95,41 +102,48 @@ export async function createClientUser(
   }
 }
 
-/** Runs an admin command on one client user, locked. The admin, a malformed or an unknown id are NotFoundError. */
+/**
+ * Runs an admin command on one client user, locked. The admin, a user of another
+ * client, and a malformed or unknown id are all NotFoundError.
+ */
 async function withClientUser<T>(
   scope: Scope,
-  userId: string,
-  run: (tx: Executor, user: { id: string; clientId: string; disabledAt: Date | null }) => Promise<T>,
+  { clientId, userId }: ClientUserRef,
+  run: (tx: Executor, user: { id: string; clientId: string; email: string; disabledAt: Date | null }) => Promise<T>,
 ): Promise<T> {
   assertAdmin(scope);
-  if (!isUuid(userId)) throw new NotFoundError();
+  if (!isUuid(userId) || !isUuid(clientId)) throw new NotFoundError();
   return getDb().transaction(async (tx) => {
     const [user] = await tx
-      .select({ id: accUser.id, clientId: accUser.clientId, disabledAt: accUser.disabledAt })
+      .select({ id: accUser.id, email: accUser.email, disabledAt: accUser.disabledAt })
       .from(accUser)
-      .where(and(eq(accUser.id, userId), eq(accUser.role, "user")))
+      .where(and(eq(accUser.id, userId), eq(accUser.role, "user"), eq(accUser.clientId, clientId)))
       .for("update");
-    if (!user?.clientId) throw new NotFoundError();
-    return run(tx, { ...user, clientId: user.clientId });
+    if (!user) throw new NotFoundError();
+    return run(tx, { ...user, clientId });
   });
 }
 
-/** A new temporary password for a client user, who must change it; their sessions end. The admin uses reset-admin. */
-export async function setTemporaryPassword(scope: Scope, userId: string): Promise<{ temporaryPassword: string }> {
+/**
+ * A new temporary password for a client user, who must change it; their sessions end.
+ * Returns it with the user's stored email. The admin uses reset-admin.
+ */
+export async function setTemporaryPassword(scope: Scope, target: ClientUserRef): Promise<{ temporaryPassword: string; email: string }> {
   const temporaryPassword = generateTemporaryPassword();
   const hash = await hashPassword(temporaryPassword);
-  await withClientUser(scope, userId, async (tx, user) => {
+  const email = await withClientUser(scope, target, async (tx, user) => {
     await setCredential(tx, user.id, hash);
     await tx.update(accUser).set({ mustChangePassword: true, updatedAt: sql`now()` }).where(eq(accUser.id, user.id));
     await tx.delete(accSession).where(eq(accSession.userId, user.id));
     await record(actorOf(scope), userSubject(user.id, user.clientId), { action: "access.user_password_reset", fields: ["password"] }, tx);
+    return user.email;
   });
-  return { temporaryPassword };
+  return { temporaryPassword, email };
 }
 
 /** Blocks a client user and ends their sessions. Disabling a disabled user changes nothing. */
-export async function disableUser(scope: Scope, userId: string): Promise<void> {
-  await withClientUser(scope, userId, async (tx, user) => {
+export async function disableUser(scope: Scope, target: ClientUserRef): Promise<void> {
+  await withClientUser(scope, target, async (tx, user) => {
     if (user.disabledAt) return;
     await tx.update(accUser).set({ disabledAt: sql`now()`, updatedAt: sql`now()` }).where(eq(accUser.id, user.id));
     await tx.delete(accSession).where(eq(accSession.userId, user.id));
@@ -138,8 +152,8 @@ export async function disableUser(scope: Scope, userId: string): Promise<void> {
 }
 
 /** Unblocks a client user. Sessions opened while disabled end: the user signs in again. */
-export async function enableUser(scope: Scope, userId: string): Promise<void> {
-  await withClientUser(scope, userId, async (tx, user) => {
+export async function enableUser(scope: Scope, target: ClientUserRef): Promise<void> {
+  await withClientUser(scope, target, async (tx, user) => {
     if (!user.disabledAt) return;
     await tx.update(accUser).set({ disabledAt: null, updatedAt: sql`now()` }).where(eq(accUser.id, user.id));
     await tx.delete(accSession).where(eq(accSession.userId, user.id));

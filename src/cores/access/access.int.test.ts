@@ -174,7 +174,7 @@ describe("temporary passwords", () => {
   it("can be issued again by the admin, which ends the user's sessions", async () => {
     const admin = await adminScope();
     const user = await activeClientUser(admin);
-    const { temporaryPassword } = await setTemporaryPassword(admin, user.userId);
+    const { temporaryPassword } = await setTemporaryPassword(admin, { clientId: user.clientId, userId: user.userId });
     expect(await getScope(user.headers)).toEqual({ status: "anonymous" });
     expect((await signInResponse(user.email, user.password)).status).toBe(401);
     expect(await getScope(await signIn(user.email, temporaryPassword))).toMatchObject({
@@ -223,17 +223,42 @@ describe("archived clients", () => {
   });
 });
 
+describe("commands on one client user", () => {
+  it("answer NotFoundError, changing nothing, when the user is not of the client named", async () => {
+    const admin = await adminScope();
+    const user = await activeClientUser(admin);
+    const { id: otherClient } = await createClient(admin, { name: `Client ${unique()}` });
+    const elsewhere = { clientId: otherClient, userId: user.userId };
+    for (const command of [setTemporaryPassword, disableUser, enableUser]) {
+      await expect(command(admin, elsewhere)).rejects.toThrow(NotFoundError);
+    }
+    await expect(disableUser(admin, { clientId: "not-a-uuid", userId: user.userId })).rejects.toThrow(NotFoundError);
+    expect(await getScope(user.headers)).toMatchObject({ status: "ok" });
+    expect(await actionsOf("user", user.userId)).toEqual(["admin:access.user_create", "user:access.password_change"]);
+  });
+
+  it("return the email as stored, which is what the one-time notice shows", async () => {
+    const admin = await adminScope();
+    const { id: clientId } = await createClient(admin, { name: `Client ${unique()}` });
+    const typed = ` Mixed.Case-${unique()}@Example.TEST `;
+    const created = await createClientUser(admin, { clientId, email: typed, name: "Ana" });
+    expect(created.email).toBe(typed.trim().toLowerCase());
+    expect((await setTemporaryPassword(admin, { clientId, userId: created.userId })).email).toBe(created.email);
+  });
+});
+
 describe("disabled users", () => {
   it("are denied and lose their sessions until enabled again", async () => {
     const admin = await adminScope();
     const user = await activeClientUser(admin);
-    await disableUser(admin, user.userId);
-    await disableUser(admin, user.userId);
+    const target = { clientId: user.clientId, userId: user.userId };
+    await disableUser(admin, target);
+    await disableUser(admin, target);
     expect(await sessionsOf(user.userId)).toBe(0);
     const whileDisabled = await signIn(user.email, user.password);
     expect(await getScope(whileDisabled)).toEqual({ status: "denied" });
 
-    await enableUser(admin, user.userId);
+    await enableUser(admin, target);
     // A session opened while disabled does not come back to life.
     expect(await getScope(whileDisabled)).toEqual({ status: "anonymous" });
     expect(await getScope(await signIn(user.email, user.password))).toMatchObject({ status: "ok" });
@@ -294,10 +319,11 @@ describe("the single admin", () => {
     const sneaky = { clientId: randomUUID(), email: `a-${unique()}@example.test`, name: "A", role: "admin" };
     const error = await createClientUser(admin, sneaky).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(InvalidInputError);
+    const { id: clientId } = await createClient(admin, { name: `Client ${unique()}` });
     for (const command of [setTemporaryPassword, disableUser, enableUser]) {
-      await expect(command(admin, admin.userId)).rejects.toThrow(NotFoundError);
-      await expect(command(admin, "not-a-uuid")).rejects.toThrow(NotFoundError);
-      await expect(command(admin, randomUUID())).rejects.toThrow(NotFoundError);
+      await expect(command(admin, { clientId, userId: admin.userId })).rejects.toThrow(NotFoundError);
+      await expect(command(admin, { clientId, userId: "not-a-uuid" })).rejects.toThrow(NotFoundError);
+      await expect(command(admin, { clientId, userId: randomUUID() })).rejects.toThrow(NotFoundError);
     }
   });
 });
@@ -336,8 +362,9 @@ describe("client scopes", () => {
     await expect(createClientUser(client, { clientId: user.clientId, email: `b-${unique()}@example.test`, name: "B" })).rejects.toThrow(
       ForbiddenError,
     );
-    await expect(setTemporaryPassword(client, user.userId)).rejects.toThrow(ForbiddenError);
-    await expect(disableUser(client, user.userId)).rejects.toThrow(ForbiddenError);
+    const target = { clientId: user.clientId, userId: user.userId };
+    await expect(setTemporaryPassword(client, target)).rejects.toThrow(ForbiddenError);
+    await expect(disableUser(client, target)).rejects.toThrow(ForbiddenError);
     await expect(revokeClientSessions(client, user.clientId)).rejects.toThrow(ForbiddenError);
   });
 
@@ -522,7 +549,7 @@ describe("changeOwnPassword", () => {
     const user = await newClientUser(admin);
     let issued = "";
     const error = await interceptChangePassword(
-      { after: async () => void ({ temporaryPassword: issued } = await setTemporaryPassword(admin, user.userId)) },
+      { after: async () => void ({ temporaryPassword: issued } = await setTemporaryPassword(admin, { clientId: user.clientId, userId: user.userId })) },
       () => changeOwnPassword(user.headers, { currentPassword: user.temporaryPassword, newPassword: "a-brand-new-password" }),
     );
     expect(error).toBeInstanceOf(ForbiddenError);

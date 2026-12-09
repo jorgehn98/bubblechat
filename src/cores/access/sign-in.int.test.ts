@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
-import { closeDb, runMigrations } from "@/platform/db";
+import { sql } from "drizzle-orm";
+
+import { closeDb, getDb, runMigrations } from "@/platform/db";
 
 import { bootstrapAdmin, getScope, signIn, signOut } from ".";
 
@@ -42,6 +44,10 @@ describe("signIn", () => {
     expect(jar.get(SESSION)?.options).toMatchObject({ httpOnly: true, path: "/", sameSite: "lax" });
     // The admin created from the environment must change the password first (ACC-D7).
     expect(await getScope(sessionHeaders())).toMatchObject({ status: "password-change-required" });
+    // The session records the browser that signed in, not the server's own fetch.
+    const token = decodeURIComponent((jar.get(SESSION) as { value: string }).value).split(".")[0] as string;
+    const [row] = await getDb().execute<{ user_agent: string | null }>(sql`select user_agent from acc_session where token = ${token}`);
+    expect(row?.user_agent).toBe("test");
   });
 
   it("answers a wrong password, an unknown email and a malformed one alike, without a cookie", async () => {
@@ -79,6 +85,16 @@ describe("signOut", () => {
     await signOut(headers);
     expect(await getScope(headers)).toEqual({ status: "anonymous" });
     expect(jar.get(SESSION)).toMatchObject({ value: "", options: { maxAge: 0 } });
+  });
+
+  it("still expires the cookie, and throws, when Better Auth does not end the session", async () => {
+    // The sign-out route allows 100 requests a minute per address: the next one is refused.
+    const address = fromNewAddress();
+    const stale = new Headers({ cookie: `${SESSION}=not-a-session`, "x-forwarded-for": address.get("x-forwarded-for") as string });
+    for (let i = 0; i < 100; i++) await signOut(stale);
+    jar.clear();
+    await expect(signOut(stale)).rejects.toThrow("Sign-out failed: 429");
+    expect(jar.get(SESSION)).toMatchObject({ value: "", options: { maxAge: 0, path: "/" } });
   });
 
   it("does nothing without a session", async () => {

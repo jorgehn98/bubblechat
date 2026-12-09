@@ -107,15 +107,23 @@ export async function panelBranding(): Promise<PanelBranding> {
   return {
     name: row?.name ?? DEFAULT_PANEL_NAME,
     accent: row?.accent ?? null,
-    logoVersion: row?.logoUpdatedAt ? String(row.logoUpdatedAt.getTime()) : null,
+    logoVersion: row?.logoUpdatedAt ? logoVersion(row.logoUpdatedAt) : null,
   };
 }
 
-/** The logo bytes for its public route, or null without a logo. */
-export async function panelLogo(): Promise<{ bytes: Uint8Array; type: string } | null> {
-  const [row] = await getDb().select({ bytes: insSettings.logo, type: insSettings.logoType }).from(insSettings).where(ROW);
-  return row?.bytes && row.type ? { bytes: row.bytes, type: row.type } : null;
+/**
+ * The logo for its public route, or null without a logo. `version` is panelBranding's
+ * logoVersion read from the same row, so it always names these bytes.
+ */
+export async function panelLogo(): Promise<{ bytes: Uint8Array; type: string; version: string } | null> {
+  const [row] = await getDb()
+    .select({ bytes: insSettings.logo, type: insSettings.logoType, updatedAt: insSettings.logoUpdatedAt })
+    .from(insSettings)
+    .where(ROW);
+  return row?.bytes && row.type && row.updatedAt ? { bytes: row.bytes, type: row.type, version: logoVersion(row.updatedAt) } : null;
 }
+
+const logoVersion = (updatedAt: Date) => String(updatedAt.getTime());
 
 /** Where /source links to: the configured repository or the default one. */
 export async function sourceUrl(): Promise<string> {
