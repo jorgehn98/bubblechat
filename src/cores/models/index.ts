@@ -11,5 +11,7 @@ export { isModelSlug, type ChatInput, type EmbedInput, type JsonSchemaInput, typ
 export { resolveCall } from "./internal/resolve";
 export { reconcileClient, reconcileClientDay, reconcileJob, type ReconcileResult } from "./internal/reconcile";
 export { reconcileAll, reconcileAllJob, reconcileNow } from "./internal/reconcile-all";
+export { costBreakdown, dailyCostByClient, type CostBreakdown, type CostPart, type DailyCost } from "./internal/costs";
+export { detectAnomalies, detectAnomaliesJob, spendAnomalies, type SpendAnomaly } from "./internal/anomalies";
 export type { CapState } from "./internal/spend";
-export { usageByConversation, type ConversationUsage } from "./internal/usage";
+export { tokenUsage, usageByConversation, type ConversationUsage, type TokenCount } from "./internal/usage";

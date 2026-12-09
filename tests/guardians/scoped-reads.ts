@@ -46,7 +46,17 @@ import {
   retentionImpact as leadsRetentionImpact,
   testWebhook,
 } from "@/cores/leads";
-import { botSpendCap, capStates, clientAccount, provisionClientAccount, reconcileNow, setClientKeyEnabled, usageByConversation } from "@/cores/models";
+import {
+  botSpendCap,
+  capStates,
+  clientAccount,
+  provisionClientAccount,
+  reconcileNow,
+  setClientKeyEnabled,
+  spendAnomalies,
+  tokenUsage,
+  usageByConversation,
+} from "@/cores/models";
 import { getHttpTool, getMcpServer, listTools, refreshMcpServer, testHttpTool, testMcpTool } from "@/cores/tools";
 import type { Scope } from "@/platform/domain";
 
@@ -721,6 +731,34 @@ export const scopedLookups: ScopedLookup[] = [
     },
   },
   {
+    // As conversations.countConversations: each client's whole results hold its own id, and a leak shows as the other's.
+    name: "models.tokenUsage",
+    async seed(db, clientA, clientB) {
+      for (const clientId of [clientA, clientB]) {
+        await db`
+          insert into mdl_calls (turn_id, step, client_id, bot_id, appearance_id, purpose, key_mode, model_requested, input_tokens, output_tokens, outcome, cost_state)
+          values (${randomUUID()}, 0, ${clientId}, ${clientId}, ${clientId}, 'chat', 'client', 'openai/gpt-5.5', 10, 20, 'completed', 'unavailable')`;
+      }
+      return { a: clientA, b: clientB, markers: { a: [clientA], b: [clientB] } };
+    },
+    async lookup(_db, scope, id) {
+      const since = new Date(Date.now() - 86_400_000);
+      const as = clientScope(scope);
+      const named = (by: "client" | "bot" | "appearance") => tokenUsage(as, { by, since, ids: [id] });
+      // Without `ids` the scope must still apply, on its own.
+      const every = (by: "client" | "bot" | "appearance") => tokenUsage(as, { by, since });
+      return {
+        client: await named("client"),
+        bot: await named("bot"),
+        appearance: await named("appearance"),
+        everyClient: await every("client"),
+        everyBot: await every("bot"),
+        everyAppearance: await every("appearance"),
+        ofBot: await tokenUsage(as, { by: "appearance", since, botId: id }),
+      };
+    },
+  },
+  {
     // Another client's conversation, an unknown one and a malformed id all answer null; its own, with or
     // without messages, answers its client's id (the one the scope already has).
     name: "conversations.conversationClient",
@@ -841,6 +879,7 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "models.reconcileNow", call: (scope) => reconcileNow(scope, { day: "2026-01-01" }) },
   // The placeholder client has no account, so the call ends as a no-op before any request leaves.
   { name: "models.setClientKeyEnabled", call: (scope) => setClientKeyEnabled(scope, { clientId: `cli_${randomUUID()}`, enabled: false }) },
+  { name: "models.spendAnomalies", call: (scope) => spendAnomalies(scope, { since: new Date().toISOString().slice(0, 10) }) },
   { name: "models.usageByConversation", call: (scope) => usageByConversation(scope, [`cnv_${randomUUID()}`]) },
   { name: "tools.getHttpTool", call: (scope) => getHttpTool(scope, randomUUID()) },
   { name: "tools.getMcpServer", call: (scope) => getMcpServer(scope, randomUUID()) },

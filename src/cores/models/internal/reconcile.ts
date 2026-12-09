@@ -7,7 +7,7 @@ import type { JobOptions } from "@/platform/jobs";
 
 import { mdlClientAccounts, mdlDailyActuals, mdlReconciledDays, type RECONCILE_SOURCES } from "../schema";
 import { safeRecord } from "./calls";
-import { ACTIVITY_INCLUDES_EMBEDDINGS, addDays, coveredCalls, daySchema, onDay, utcDay } from "./days";
+import { ACTIVITY_INCLUDES_EMBEDDINGS, addDays, coveredCalls, daySchema, inDays, utcDay } from "./days";
 import { MissingApiKeyError } from "./errors";
 import { fetchActivity, isRetryable, keyUsage, ManagementError, type ActivityRow } from "./management";
 import { transportForMode } from "./transport";
@@ -208,7 +208,7 @@ async function writeReading(tx: Executor, { includesEmbeddings }: Context, { cli
       group by r.model
     `);
   }
-  const covered = sql`client_id = ${clientId} and ${onDay(day)} and ${coveredCalls(includesEmbeddings)}`;
+  const covered = sql`client_id = ${clientId} and ${inDays(day, day)} and ${coveredCalls(includesEmbeddings)}`;
   const [figures] = await tx
     .update(mdlReconciledDays)
     .set({
