@@ -187,6 +187,7 @@
   --bc-warning-wash-pct: 16%;
   --bc-swatch-ring: rgb(16 17 19 / 0.22);
   --bc-shadow-float: 0 18px 42px rgb(16 17 19 / 0.16);
+  --bc-scroll-shade: rgb(16 17 19 / 0.22);   /* edge of a box that scrolls and has more */
   --bc-skeleton: #e6e8eb;
   --bc-scrim: rgb(16 17 19 / 0.4);   /* behind a modal dialog */
 
@@ -215,6 +216,7 @@
   --bc-warning-wash-pct: 13%;
   --bc-swatch-ring: rgb(243 244 246 / 0.34);
   --bc-shadow-float: 0 18px 42px rgb(0 0 0 / 0.45);
+  --bc-scroll-shade: rgb(243 244 246 / 0.2);  /* a dark shade would vanish on charcoal */
   --bc-skeleton: #2a2c33;
   --bc-scrim: rgb(0 0 0 / 0.6);
 

@@ -126,7 +126,7 @@ td.numeric {
   .frame:not(.list) .scroll {
     background:
       linear-gradient(to left, var(--bc-bg) 30%, transparent) right center / var(--bc-space-5) 100% no-repeat local,
-      linear-gradient(to left, var(--bc-border-strong), transparent) right center / var(--bc-space-3) 100% no-repeat scroll;
+      linear-gradient(to left, var(--bc-scroll-shade), transparent) right center / var(--bc-space-3) 100% no-repeat scroll;
   }
 
   .frame:not(.list) .table tr:not(:hover, [aria-current="true"]) {
