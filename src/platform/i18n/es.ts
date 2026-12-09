@@ -924,7 +924,7 @@ export const es: Messages = {
         trigger: "Cerrar ahora",
         title: "¿Cerrar {month} ahora?",
         description:
-          "Guarda el mes con los datos de hoy: desde entonces su importe no cambia aunque cambien la cuota, el margen, un precio o un tipo. El cierre automático empieza el día 3, cuando el último día ya está cuadrado; antes puede no estarlo.",
+          "Guarda el mes con los datos, la cuota y el margen de hoy, y el cliente lo verá en sus meses anteriores: desde entonces su importe no cambia aunque cambien la cuota, el margen, un precio o un tipo. El cierre automático empieza el día 3, cuando el último día ya está cuadrado; antes puede no estarlo.",
         confirm: "Cerrar",
       },
       cancel: "Cancelar",

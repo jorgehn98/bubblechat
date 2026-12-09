@@ -923,7 +923,7 @@ export const en = {
         trigger: "Close now",
         title: "Close {month} now?",
         description:
-          "Saves the month with today's data: from then on its amount does not change even if the fee, the margin, a price or a rate does. The automatic close starts on day 3, once the last day is reconciled; before that it may not be.",
+          "Saves the month with today's data, fee and margin, and the client will see it among its previous months: from then on its amount does not change even if the fee, the margin, a price or a rate does. The automatic close starts on day 3, once the last day is reconciled; before that it may not be.",
         confirm: "Close",
       },
       cancel: "Cancel",
