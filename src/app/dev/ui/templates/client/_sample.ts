@@ -27,7 +27,7 @@ export const bots: ClientBotRow[] = [
     name: sample.bot,
     href: "/dev/ui/templates/bot",
     status: "active",
-    appearances: sample.appearances.map((a) => ({ name: a.name, coat: a.coat })),
+    appearances: sample.appearances.map((a) => ({ id: a.name, name: a.name, coat: a.coat })),
   },
 ];
 

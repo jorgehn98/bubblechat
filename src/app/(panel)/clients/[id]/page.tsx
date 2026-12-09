@@ -31,7 +31,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   ]);
   const coats = await Promise.all(
     bots.items.map((bot) =>
-      listAppearances(signed.scope, { botId: bot.id, limit: 100 }).then((page) => page.items.map((a) => ({ name: a.name, coat: a.accent }))),
+      listAppearances(signed.scope, { botId: bot.id, limit: 100 }).then((page) => page.items.map((a) => ({ id: a.id, name: a.name, coat: a.accent }))),
     ),
   );
   const m = dictionary(locale);

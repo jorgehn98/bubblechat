@@ -19,7 +19,7 @@ export type BotRow = {
   /** The bot's page. */
   href: string;
   status: BotStatus;
-  appearances: Array<{ name: string; coat: string }>;
+  appearances: Array<{ id: string; name: string; coat: string }>;
   /** Preformatted by the platform i18n; null while there is no data (the dash). */
   conversations30d: string | null;
 };
@@ -87,7 +87,7 @@ export function BotsListTemplate(props: BotsListTemplateProps) {
       return (
         <span className={styles.coats}>
           {bot.appearances.slice(0, MAX_COATS).map((a) => (
-            <Coat key={a.name} color={a.coat} />
+            <Coat key={a.id} color={a.coat} />
           ))}
           {extra > 0 && <span aria-hidden="true">+{extra}</span>}
           <span className="bc-sr-only">{bot.appearances.map((a) => a.name).join(", ")}</span>

@@ -24,7 +24,7 @@ export default async function BotsPage() {
   const number = new Intl.NumberFormat(locale);
 
   const appearances = await Promise.all(
-    page.items.map((bot) => listAppearances(scope, { botId: bot.id, limit: LIST_LIMIT }).then((p) => p.items.map((a) => ({ name: a.name, coat: a.accent })))),
+    page.items.map((bot) => listAppearances(scope, { botId: bot.id, limit: LIST_LIMIT }).then((p) => p.items.map((a) => ({ id: a.id, name: a.name, coat: a.accent })))),
   );
   const row = (bot: Bot, i: number): BotRow => ({
     id: bot.id,

@@ -36,7 +36,7 @@ export type ClientBotRow = {
   name: string;
   href: string;
   status: "active" | "paused";
-  appearances: Array<{ name: string; coat: string }>;
+  appearances: Array<{ id: string; name: string; coat: string }>;
 };
 
 export type ClientDetailTexts = {
@@ -219,7 +219,7 @@ export function ClientDetailTemplate({
         row.appearances.length === 0 ? null : (
           <span className={styles.tags}>
             {row.appearances.map((a) => (
-              <CoatTag key={a.name} color={a.coat}>
+              <CoatTag key={a.id} color={a.coat}>
                 {a.name}
               </CoatTag>
             ))}
