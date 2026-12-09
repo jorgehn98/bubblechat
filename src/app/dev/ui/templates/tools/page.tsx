@@ -11,7 +11,7 @@ import { ShellB } from "../_shell-b";
 import { T } from "../_sample-b";
 import { pickState, stateHref } from "../_state";
 import { copy as botCopy } from "../bot/_copy";
-import { agentValues, appearances, faroConversations, kpiValues, models } from "../bot/_sample";
+import { agentValues, appearances, faroConversations, kpiValues, MODELS_URL } from "../bot/_sample";
 import { copy } from "./_copy";
 
 /** The Agente tab is the admin's: there is no client view. */
@@ -103,7 +103,7 @@ export default async function ToolsGallery({ searchParams }: { searchParams: Sea
         canEditAgent
         agent={{
           values: agentValues,
-          models,
+          modelsUrl: MODELS_URL,
           action: noop,
           pauseAction: noop,
           resumeAction: noop,
