@@ -16,7 +16,7 @@ import { toolRules } from "./prompt";
 import type { BuiltinTurn, TurnTools } from "./types";
 
 export type { BuiltinTurn, TurnTools } from "./types";
-export type { ExternalCallResult, ExternalDefinition, ExternalTools } from "./external";
+export type { ExternalTools } from "./external";
 
 /** The tools of the bot's `tools` core (webhook and MCP), which the real turn offers; tests pass fakes to `activeToolsWith`. */
 const realExternal: ExternalTools = { toolset, callTool };

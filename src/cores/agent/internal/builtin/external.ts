@@ -1,36 +1,17 @@
 import { z } from "zod";
 
+import type { CallToolInput, ToolCallResult, ToolDefinition } from "@/cores/tools";
+
 import { ToolFailure, type AgentInputSchema, type AgentTool } from "../tools";
 
 /**
- * What `agent` reads of a tool that the bot's `tools` core offers (webhook or MCP): the name and description the
- * admin (or the MCP server) wrote, the schema of its input, its limits. Never a URL, a header or a secret. The shape
- * is the one `tools.toolset` returns; `inputSchema` also admits the `{ jsonSchema }` of an MCP tool, passed on as is.
+ * The two channels of `tools` that `agent` uses (webhook and MCP tools alike); tests pass fakes. A definition has no
+ * URL, header or secret: its `inputSchema` is a Zod schema (webhook) or the MCP server's JSON Schema, handed to the
+ * model as it is. `callTool` never throws; `isError` is MCP's: the tool ran and says it failed.
  */
-export interface ExternalDefinition {
-  key: string;
-  name: string;
-  description: string;
-  inputSchema: { zod: z.ZodType } | { jsonSchema: Record<string, unknown> };
-  timeoutMs: number;
-  personalData: boolean;
-  recordFields: readonly string[];
-}
-
-export type ExternalCallResult =
-  | { ok: true; data: unknown; isError?: boolean; resultCount?: number }
-  | { ok: false; code: string };
-
-/** The two channels of `tools` that `agent` uses; tests pass fakes. `isError` is MCP's: the tool ran and says it failed. */
 export interface ExternalTools {
-  toolset(botId: string): Promise<readonly ExternalDefinition[]>;
-  callTool(input: {
-    botId: string;
-    key: string;
-    input: unknown;
-    context: { conversationId: string; turnId: string; toolCallId: string; language: string; appearanceId: string };
-    signal?: AbortSignal;
-  }): Promise<ExternalCallResult>;
+  toolset(botId: string): Promise<readonly ToolDefinition[]>;
+  callTool(input: CallToolInput): Promise<ToolCallResult>;
 }
 
 // What `models` accepts of a tool (MDL-D9); one of those refusals would take the whole turn down, so a tool
@@ -63,7 +44,7 @@ export function recordedFields(recordFields: readonly string[]) {
 const isObjectSchema = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value) && (value as { type?: unknown }).type === "object";
 
-function inputSchemaOf(definition: ExternalDefinition["inputSchema"]): AgentInputSchema | null {
+function inputSchemaOf(definition: ToolDefinition["inputSchema"]): AgentInputSchema | null {
   if ("zod" in definition) return definition.zod instanceof z.ZodType ? definition.zod : null;
   return isObjectSchema(definition.jsonSchema) ? { jsonSchema: definition.jsonSchema } : null;
 }
@@ -76,7 +57,7 @@ function inputSchemaOf(definition: ExternalDefinition["inputSchema"]): AgentInpu
  * `ToolFailure` with the code of the destination, which the log keeps and the model never reads.
  */
 export function externalTools(
-  definitions: readonly ExternalDefinition[],
+  definitions: readonly ToolDefinition[],
   callTool: ExternalTools["callTool"],
   taken: ReadonlySet<string>,
 ): { tools: AgentTool[]; dropped: Array<{ key: string; reason: DropReason }> } {
@@ -112,8 +93,7 @@ export function externalTools(
       async run(input, { botId, conversationId, turnId, toolCallId, language, appearanceId, signal }) {
         const result = await callTool({ botId, key, input, context: { conversationId, turnId, toolCallId, language, appearanceId }, signal });
         if (!result.ok) throw new ToolFailure(result.code);
-        const { data, isError, resultCount } = result;
-        return { data, ...(typeof resultCount === "number" ? { resultCount } : {}), ...(isError === true ? { reportedError: true as const } : {}) };
+        return { data: result.data, ...(result.isError === true ? { reportedError: true as const } : {}) };
       },
       recordInput: recordedFields(definition.recordFields),
     });

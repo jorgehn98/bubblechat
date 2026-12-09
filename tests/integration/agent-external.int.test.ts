@@ -5,11 +5,12 @@ import { z } from "zod";
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { answerWith, answerWithToolCalls, freshIp, inOrder, ORIGIN, seed, startFakeModel, admin, type FakeModel, type FakeRequest, type FakeToolCall } from "@/app/api/widget/_lib/test-kit";
-import { activeToolsWith, type ExternalCallResult, type ExternalDefinition, type ExternalTools } from "@/cores/agent/internal/builtin";
+import { activeToolsWith, type ExternalTools } from "@/cores/agent/internal/builtin";
 import { runTurnWith, type Timing, type TurnResult } from "@/cores/agent/internal/turn";
 import { admitToolCall, markContactNotice, openSession } from "@/cores/conversations";
 import { resetLimits } from "@/cores/conversations/internal/limits";
 import { defineForm } from "@/cores/leads";
+import type { CallToolInput, ToolCallResult, ToolDefinition } from "@/cores/tools";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 
 // External tools (webhook and MCP) in a turn: the real agent, Postgres and the simulated OpenRouter, with a fake
@@ -38,7 +39,10 @@ const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof 
 const patient: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 10_000 };
 
 const stockInput = z.strictObject({ reference: z.string(), email: z.string().optional() });
-const webhook = (over: Partial<ExternalDefinition> = {}): ExternalDefinition => ({
+type Webhook = Extract<ToolDefinition, { kind: "http" }>;
+type McpTool = Extract<ToolDefinition, { kind: "mcp" }>;
+const webhook = (over: Partial<Webhook> = {}): ToolDefinition => ({
+  kind: "http",
   key: `http:${randomUUID()}`,
   name: "check_stock",
   description: "Check the stock of a reference",
@@ -48,7 +52,8 @@ const webhook = (over: Partial<ExternalDefinition> = {}): ExternalDefinition => 
   recordFields: ["reference"],
   ...over,
 });
-const mcp = (over: Partial<ExternalDefinition> = {}): ExternalDefinition => ({
+const mcp = (over: Partial<McpTool> = {}): ToolDefinition => ({
+  kind: "mcp",
   key: `mcp:${randomUUID()}:echo`,
   name: "crm_echo",
   description: "Echoes the text back",
@@ -59,9 +64,8 @@ const mcp = (over: Partial<ExternalDefinition> = {}): ExternalDefinition => ({
   ...over,
 });
 
-type Call = Parameters<ExternalTools["callTool"]>[0];
 /** A `tools` stand-in: the given definitions, and a `callTool` that answers `result` (or what the function says). */
-function toolsOf(definitions: ExternalDefinition[] | Error, result: ExternalCallResult | ((call: Call) => Promise<ExternalCallResult>) = { ok: true, data: { stock: 7 } }) {
+function toolsOf(definitions: ToolDefinition[] | Error, result: ToolCallResult | ((call: CallToolInput) => Promise<ToolCallResult>) = { ok: true, data: { stock: 7 } }) {
   const callTool = vi.fn<ExternalTools["callTool"]>(async (call) => (typeof result === "function" ? result(call) : result));
   const toolset = vi.fn<ExternalTools["toolset"]>(async () => {
     if (definitions instanceof Error) throw definitions;
