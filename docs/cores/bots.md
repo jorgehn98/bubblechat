@@ -38,6 +38,14 @@ Cada orden llama a `audit.record` en su transacción, con sujeto `{ type: "bot",
 
 `botName(botId)` devuelve el nombre del bot o `null` para un id mal formado o desconocido, sin `Scope`. Existe porque `leads` pone el nombre del bot en el cuerpo de su webhook desde un trabajo, que no tiene sesión, y la única otra lectura del nombre es `getBot`, que exige un ámbito (y un ámbito solo sale de `access`: fabricar uno fuera rompe la regla de `platform/domain/scope.ts`). Como BOT-D8: es solo para núcleos de nivel superior que ya tienen el id, nunca para pantallas del panel, que usan `getBot` con su ámbito; no se registra en el guardián 5 porque no devuelve datos de un cliente a otro. No devuelve nada más que el nombre, que `Bot` ya muestra a quien lo ve.
 
+## BOT-D10. Lecturas agrupadas para las listas del panel
+
+Dos lecturas con `Scope` para que una página de lista (hasta 100 filas) pida lo que sus filas necesitan en una consulta por núcleo, en lugar de una por fila (mismo patrón que CNV-D11):
+- `botsOfClients(scope, { clientIds, perClient })` devuelve, por cliente, sus `perClient` bots más nuevos (el orden de `listBots`) y cuántos tiene en total: `{ [clientId]: { items: Bot[], total } }`. Una sola lectura con funciones de ventana (`row_number` y `count` por `client_id`). El usuario de cliente solo ve su cliente, aunque nombre otros ids. Un cliente sin bots no aparece (se lee como sin elementos y total 0).
+- `agentModels(scope, { botIds })` devuelve `{ [botId]: model }`. Es solo para el admin (`assertAdmin`, como `getAgentSettings`: BOT-D2) y no carga el prompt.
+
+Las dos aceptan hasta 200 ids (más lanza `InvalidInputError`); sin ids, o con ids mal formados, devuelven `{}` sin consultar. Guardián 5: `botsOfClients` está en `scopedLookups` (el id de otro cliente, uno inexistente y uno mal formado responden lo mismo, `{}`, y el resultado propio trae los nombres sembrados y ninguno del otro); `agentModels` está en `adminOnlyReads`.
+
 ## Fuera de alcance ahora
 
 Renombrar, reasignar a otro cliente y borrar un bot. Un bot no cambia de cliente nunca (`appearances` copia `client_id` al crearse).

@@ -6,10 +6,11 @@ import { createBot } from "@/cores/bots";
 import { archiveClient, createClient, restoreClient } from "@/cores/clients";
 import { auditFor } from "@/platform/audit";
 import { closeDb, InvalidCursorError, runMigrations } from "@/platform/db";
-import { ConflictError, ForbiddenError, NotFoundError, type InvalidInputError, type Scope } from "@/platform/domain";
+import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 
 import {
   appearanceImage,
+  appearancesOfBots,
   authorizeOrigin,
   brandFor,
   contactNotice,
@@ -505,5 +506,38 @@ describe("appearances: listing", () => {
   it("contactNotice answers null for an unknown or malformed id", async () => {
     expect(await contactNotice(randomUUID(), "es")).toBeNull();
     expect(await contactNotice("not-a-uuid", "es")).toBeNull();
+  });
+});
+
+describe("appearancesOfBots", () => {
+  it("gives each bot its newest appearances up to the limit, the same as listAppearances", async () => {
+    const a = await seed();
+    const b = await seed();
+    const empty = await seed();
+    const names = ["one", "two", "three"];
+    for (const name of names) await createAppearance(admin, a.botId, { ...style, name });
+    await createAppearance(admin, b.botId, { ...style, name: "solo" });
+
+    const found = await appearancesOfBots(admin, { botIds: [a.botId, b.botId, empty.botId, randomUUID()], perBot: 2 });
+    expect(Object.keys(found).toSorted()).toEqual([a.botId, b.botId].toSorted());
+    expect(found[a.botId]?.map((appearance) => appearance.name)).toEqual(["three", "two"]);
+    expect(found[b.botId]?.map((appearance) => appearance.name)).toEqual(["solo"]);
+    for (const id of [a.botId, b.botId]) expect(found[id]).toEqual((await listAppearances(admin, { botId: id, limit: 2 })).items);
+  });
+
+  it("gives a client user only its own bots' appearances, whatever ids it names", async () => {
+    const a = await seedAppearance({ name: "mine" });
+    const b = await seedAppearance({ name: "theirs" });
+    const found = await appearancesOfBots(a.client, { botIds: [a.botId, b.botId], perBot: 5 });
+    expect(Object.keys(found)).toEqual([a.botId]);
+    expect(found[a.botId]?.map((appearance) => appearance.name)).toEqual(["mine"]);
+    expect(await appearancesOfBots(a.client, { botIds: [b.botId], perBot: 5 })).toEqual({});
+  });
+
+  it("answers nothing for no ids or a malformed one, and refuses bad limits and too many ids", async () => {
+    expect(await appearancesOfBots(admin, { botIds: [], perBot: 5 })).toEqual({});
+    expect(await appearancesOfBots(admin, { botIds: ["not-a-uuid"], perBot: 5 })).toEqual({});
+    await expect(appearancesOfBots(admin, { botIds: [], perBot: 101 })).rejects.toThrow(InvalidInputError);
+    await expect(appearancesOfBots(admin, { botIds: Array.from({ length: 201 }, () => randomUUID()), perBot: 5 })).rejects.toThrow(InvalidInputError);
   });
 });

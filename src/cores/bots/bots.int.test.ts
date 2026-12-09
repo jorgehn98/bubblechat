@@ -7,7 +7,21 @@ import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, InvalidCursorError, runMigrations, safeErrorCode } from "@/platform/db";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 
-import { agentConfig, botName, botStatus, createBot, getAgentSettings, getBot, listBots, ownerOf, setAdminStatus, updateAgentConfig, type ListBotsInput } from ".";
+import {
+  agentConfig,
+  agentModels,
+  botName,
+  botStatus,
+  botsOfClients,
+  createBot,
+  getAgentSettings,
+  getBot,
+  listBots,
+  ownerOf,
+  setAdminStatus,
+  updateAgentConfig,
+  type ListBotsInput,
+} from ".";
 import { botBots } from "./schema";
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
@@ -240,5 +254,58 @@ describe("bots: reads by id for higher cores", () => {
   it.each([["unknown", randomUUID()], ["malformed", "not-a-uuid"], ["empty", ""]])("answers null for a %s id", async (_, id) => {
     expect(await agentConfig(id)).toBeNull();
     expect(await botStatus(id)).toBeNull();
+  });
+});
+
+describe("botsOfClients", () => {
+  it("gives each client its newest bots up to the limit and its total, the same as listBots", async () => {
+    const [a, b, none] = [await newClient(), await newClient(), await newClient()];
+    const ofA = [await newBot(a, "a1"), await newBot(a, "a2"), await newBot(a, "a3"), await newBot(a, "a4")];
+    const ofB = [await newBot(b, "b1")];
+    await setAdminStatus(admin, ofA[3] as string, "paused");
+
+    const found = await botsOfClients(admin, { clientIds: [a, b, none, randomUUID()], perClient: 3 });
+    expect(Object.keys(found).toSorted()).toEqual([a, b].toSorted());
+    expect(found[a]?.total).toBe(4);
+    expect(found[a]?.items.map((bot) => bot.name)).toEqual(["a4", "a3", "a2"]);
+    expect(found[b]).toEqual({ items: [await getBot(admin, ofB[0] as string)], total: 1 });
+    for (const id of [a, b]) {
+      const page = await listBots(admin, { clientId: id, limit: 3 });
+      expect(found[id]).toEqual({ items: page.items, total: page.total });
+    }
+  });
+
+  it("gives a client user only its own client's bots, whatever ids it names", async () => {
+    const [a, b] = [await newClient(), await newClient()];
+    await newBot(a, "mine");
+    await newBot(b, "theirs");
+    const found = await botsOfClients(asClient(a), { clientIds: [a, b], perClient: 3 });
+    expect(Object.keys(found)).toEqual([a]);
+    expect(found[a]?.items.map((bot) => bot.name)).toEqual(["mine"]);
+    expect(await botsOfClients(asClient(a), { clientIds: [b], perClient: 3 })).toEqual({});
+  });
+
+  it("answers nothing for no ids or a malformed one, and refuses bad limits and too many ids", async () => {
+    expect(await botsOfClients(admin, { clientIds: [], perClient: 3 })).toEqual({});
+    expect(await botsOfClients(admin, { clientIds: ["not-a-uuid"], perClient: 3 })).toEqual({});
+    await expect(botsOfClients(admin, { clientIds: [], perClient: 0 })).rejects.toThrow(InvalidInputError);
+    await expect(botsOfClients(admin, { clientIds: Array.from({ length: 201 }, () => randomUUID()), perClient: 3 })).rejects.toThrow(InvalidInputError);
+  });
+});
+
+describe("agentModels", () => {
+  it("gives the model of each bot named, the same as getAgentSettings, leaving out unknown and malformed ids", async () => {
+    const clientId = await newClient();
+    const [a, b] = [await newBot(clientId, "a", { model: "openai/gpt-5.5", fallbackModels: [] }), await newBot(clientId, "b", { model: "x-ai/grok-4.7", fallbackModels: [] })];
+    const found = await agentModels(admin, { botIds: [a, b, randomUUID(), "not-a-uuid"] });
+    expect(found).toEqual({ [a]: "openai/gpt-5.5", [b]: "x-ai/grok-4.7" });
+    expect((await getAgentSettings(admin, a))?.model).toBe(found[a]);
+    expect(await agentModels(admin, { botIds: [] })).toEqual({});
+  });
+
+  it("is for the admin only", async () => {
+    const clientId = await newClient();
+    const id = await newBot(clientId);
+    await expect(agentModels(asClient(clientId), { botIds: [id] })).rejects.toThrow(ForbiddenError);
   });
 });

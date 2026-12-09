@@ -15,6 +15,7 @@ import { installClientIpChannel } from "@/platform/http";
 import {
   bootstrapAdmin,
   changeOwnPassword,
+  countUsers,
   createClientUser,
   disableUser,
   enableUser,
@@ -588,5 +589,40 @@ describe("changeOwnPassword", () => {
     expect(await getScope(headers)).toEqual({ status: "anonymous" });
     expect(await getScope(other)).toEqual({ status: "anonymous" });
     expect(await actionsOf("user", user.userId)).toContain("system:access.sessions_revoke_password_failures");
+  });
+});
+async function newUsers(admin: Scope, count: number): Promise<string> {
+  const { id } = await createClient(admin, { name: `Client ${unique()}` });
+  for (let i = 0; i < count; i++) await createClientUser(admin, { clientId: id, email: `u${i}-${unique()}@example.test`, name: "Ana" });
+  return id;
+}
+
+describe("countUsers", () => {
+  it("counts each named client's users from one read, the same as listUsers, leaving out clients with none", async () => {
+    const admin = await adminScope();
+    const [a, b, none] = [await newUsers(admin, 3), await newUsers(admin, 1), await newUsers(admin, 0)];
+    // A disabled user is still a user of the client, as in the list.
+    const [first] = (await listUsers(admin, { clientId: a, limit: 1 })).items;
+    await disableUser(admin, { clientId: a, userId: (first as { id: string }).id });
+
+    expect(await countUsers(admin, { clientIds: [a, b, none, randomUUID()] })).toEqual({ [a]: 3, [b]: 1 });
+    for (const [id, total] of [[a, 3], [b, 1], [none, 0]] as const) {
+      expect((await listUsers(admin, { clientId: id, limit: 1 })).total).toBe(total);
+    }
+  });
+
+  it("gives a client user only its own client's count, whatever ids it names", async () => {
+    const admin = await adminScope();
+    const [a, b] = [await newUsers(admin, 2), await newUsers(admin, 1)];
+    const asA: Scope = { kind: "client", userId: randomUUID(), clientId: a };
+    expect(await countUsers(asA, { clientIds: [a, b] })).toEqual({ [a]: 2 });
+    expect(await countUsers(asA, { clientIds: [b] })).toEqual({});
+  });
+
+  it("answers nothing for no ids or a malformed one, and refuses more ids than a page holds", async () => {
+    const admin = await adminScope();
+    expect(await countUsers(admin, { clientIds: [] })).toEqual({});
+    expect(await countUsers(admin, { clientIds: ["not-a-uuid", "' or 1=1 --"] })).toEqual({});
+    await expect(countUsers(admin, { clientIds: Array.from({ length: 201 }, () => randomUUID()) })).rejects.toThrow(InvalidInputError);
   });
 });

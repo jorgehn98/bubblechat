@@ -8,6 +8,7 @@ export { getScope, handleAuthRequest, type Account, type ScopeResult } from "./s
 export { signIn, signOut, type SignInResult } from "./sign-in";
 export {
   changeOwnPassword,
+  countUsers,
   createClientUser,
   disableUser,
   enableUser,
@@ -16,5 +17,6 @@ export {
   setTemporaryPassword,
   type ClientUser,
   type ClientUserRef,
+  type CountUsersInput,
   type ListUsersInput,
 } from "./users";

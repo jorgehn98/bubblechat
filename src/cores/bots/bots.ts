@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { clientStatus } from "@/cores/clients";
@@ -225,4 +225,54 @@ export async function ownerOf(botId: string): Promise<{ clientId: string } | nul
   if (!isUuid(botId)) return null;
   const [bot] = await getDb().select({ clientId: botBots.clientId }).from(botBots).where(eq(botBots.id, botId));
   return bot ?? null;
+}
+
+/** Most ids one grouped read may name: the pages of the panel have 100 rows at most. */
+const MAX_GROUP_IDS = 200;
+
+const ofClientsSchema = z.strictObject({
+  clientIds: z.array(z.string().max(128)).max(MAX_GROUP_IDS),
+  perClient: pageLimitSchema,
+});
+
+export type BotsOfClientsInput = z.input<typeof ofClientsSchema>;
+
+/**
+ * The newest bots of each named client (up to `perClient`, in the order of `listBots`) and how many it
+ * has in all, in one read for a whole page of clients. A client user only gets its own client, whatever
+ * ids it names. A client with no bots is absent (read it as no items and total 0); a malformed id gets
+ * nothing, like an unknown one or one the scope cannot see.
+ */
+export async function botsOfClients(scope: Scope, input: BotsOfClientsInput): Promise<Record<string, { items: Bot[]; total: number }>> {
+  const { clientIds, perClient } = parseInput(ofClientsSchema, input);
+  const named = clientIds.filter(isUuid);
+  if (named.length === 0) return {};
+  const db = getDb();
+  const ranked = db
+    .select({
+      ...columns,
+      total: sql<number>`(count(*) over (partition by ${botBots.clientId}))::int`.as("total"),
+      position: sql<number>`(row_number() over (partition by ${botBots.clientId} order by ${botBots.createdAt} desc, ${botBots.id} desc))::int`.as("position"),
+    })
+    .from(botBots)
+    .where(and(inArray(botBots.clientId, named), scope.kind === "client" ? eq(botBots.clientId, scope.clientId) : undefined))
+    .as("ranked");
+  const rows = await db.select().from(ranked).where(lte(ranked.position, perClient)).orderBy(ranked.clientId, ranked.position);
+  const found: Record<string, { items: Bot[]; total: number }> = {};
+  for (const { total, position: _position, ...bot } of rows) (found[bot.clientId] ??= { items: [], total }).items.push(bot);
+  return found;
+}
+
+const modelsSchema = z.strictObject({ botIds: z.array(z.string().max(128)).max(MAX_GROUP_IDS) });
+
+/**
+ * The model of each named bot, for the admin only (as `getAgentSettings`), in one read for a whole page
+ * of bots. A malformed or unknown id is absent.
+ */
+export async function agentModels(scope: Scope, input: z.input<typeof modelsSchema>): Promise<Record<string, string>> {
+  assertAdmin(scope);
+  const named = parseInput(modelsSchema, input).botIds.filter(isUuid);
+  if (named.length === 0) return {};
+  const rows = await getDb().select({ id: botBots.id, model: botBots.model }).from(botBots).where(inArray(botBots.id, named));
+  return Object.fromEntries(rows.map((row) => [row.id, row.model]));
 }

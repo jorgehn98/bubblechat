@@ -3,6 +3,7 @@ export {
   clientStatus,
   createClient,
   getClient,
+  getClients,
   listClients,
   renameClient,
   restoreClient,

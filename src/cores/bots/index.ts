@@ -1,7 +1,9 @@
 export {
   agentConfig,
+  agentModels,
   botName,
   botStatus,
+  botsOfClients,
   createBot,
   getAgentSettings,
   getBot,
@@ -12,6 +14,7 @@ export {
   type AgentSettings,
   type Bot,
   type BotStatus,
+  type BotsOfClientsInput,
   type ListBotsInput,
 } from "./bots";
 export type { AgentConfigPatch, CreateBotInput } from "./internal/rules";
