@@ -37,7 +37,7 @@ On start the server validates its configuration (and exits with the list of inva
 | `ADMIN_EMAIL` | yes | Email of the single admin account, created on first start. |
 | `ADMIN_PASSWORD` | yes | Initial admin password, 12 to 128 characters. It only works until the first sign-in, which asks for a new one. |
 | `OPENROUTER_API_KEY` | no | A single OpenRouter key for the whole instance. The server starts without it, but then no bot can answer and no document can be indexed (the embeddings go through OpenRouter too): the chat fails and documents end as failed with "no OpenRouter key configured". |
-| `OPENROUTER_MANAGEMENT_KEY` | no | An OpenRouter management key. With it, each new client gets its own workspace and API key; without it, every client uses the instance key. |
+| `OPENROUTER_MANAGEMENT_KEY` | no | An OpenRouter management key. With it, each new client gets its own workspace and API key, and its daily cost is checked against what OpenRouter reports; without it, every client uses the instance key. |
 | `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible base URL, such as a proxy: `https` (`http` only for `localhost`, `127.0.0.1` or `::1`), without credentials, query or fragment. Default: OpenRouter's API. |
 | `ECB_API_URL` | no | Another source of the ECB's daily USD/EUR reference rates, with the same rules as `OPENROUTER_BASE_URL`. Default: the ECB's data API. |
 | `RAILWAY_API_URL` | no | Another Railway GraphQL endpoint, for a test server: `https` (`http` only for `localhost`, `127.0.0.1` or `::1`), without credentials, query or fragment. Default: Railway's public API. |
