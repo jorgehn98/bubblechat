@@ -19,8 +19,8 @@ export interface CallToolInput {
   input: unknown;
   context: ToolCallContext;
   /**
-   * Checked before the request leaves. `outbound.request` takes no signal, so a call already in flight is not
-   * cut: it ends at the tool's own `timeoutMs` (TOL-D8).
+   * Checked before the request leaves. It is not passed on to `outbound.request` (which accepts one), so a call
+   * already in flight is not cut: it ends at the tool's own `timeoutMs` (TOL-D8).
    */
   signal?: AbortSignal;
 }

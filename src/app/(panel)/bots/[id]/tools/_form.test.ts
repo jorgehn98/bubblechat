@@ -197,10 +197,11 @@ const OUTBOUND_CODES = {
   timeout: true,
   redirect_refused: true,
   response_too_large: true,
+  aborted: true,
   network: true,
 } satisfies Record<OutboundErrorCode, true>;
 /** The codes a call of a tool adds to those (`callTool`, TOL-D7/D8). */
-const TOOL_CODES = ["not_found", "aborted", "invalid_input", "secret_unreadable", "internal"];
+const TOOL_CODES = ["not_found", "invalid_input", "secret_unreadable", "internal"];
 
 describe("callCodeText", () => {
   it.each(["es", "en"] as const)("words every code a call can end with, in %s, and not with the fallback", (locale) => {

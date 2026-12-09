@@ -1,5 +1,5 @@
 import type * as dnsModule from "node:dns";
-import { once } from "node:events";
+import { getEventListeners, once } from "node:events";
 import { createServer, get as httpGet, setGlobalProxyFromEnv, type Server } from "node:http";
 import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -91,6 +91,13 @@ const server = createServer((req, res) => {
       return res.end("hello");
     case "/big":
       return res.end("x".repeat(1000));
+    case "/headers":
+      res.setHeader("Content-Type", "text/plain");
+      res.setHeader("Mcp-Session-Id", "session-1");
+      res.setHeader("X-Multi", ["a", "b", "c"]);
+      // Sent as two lines with the same name.
+      res.setHeader("X-Dup", ["first", "second"]);
+      return res.end("headers");
     case "/teapot":
       res.statusCode = 418;
       return res.end("short and stout");
@@ -173,6 +180,22 @@ async function expectNothingLeftSince(baseline: Record<string, number>) {
   expect(leftovers()).toEqual([]);
 }
 
+// A raw TCP server answers with exactly the bytes given, so header counts are the
+// ones the client sees (Node's own http server adds Date and others).
+async function withRawResponse<T>(head: string, run: (url: string) => Promise<T>): Promise<T> {
+  const raw = createTcpServer((socket) => {
+    socket.once("data", () => socket.end(`HTTP/1.1 200 OK\r\n${head}\r\n`));
+  });
+  const rawPort = await listen(raw);
+  try {
+    return await run(`http://127.0.0.1:${rawPort}/`);
+  } finally {
+    raw.close();
+  }
+}
+const names = (count: number) => Array.from({ length: count }, (_, i) => `x-n${i}: v\r\n`).join("");
+const sized = (value: number) => `X-Big: ${"a".repeat(value)}\r\nContent-Length: 0\r\n`;
+
 describe("request", () => {
   it("returns the status and the body up to the cap", async () => {
     const response = await call({ url: `${base}/ok`, internalHosts: internal, maxResponseBytes: 1024 });
@@ -202,7 +225,7 @@ describe("request", () => {
 
   it.each([undefined, 0])("does not read the body when the cap is %s", async (maxResponseBytes) => {
     const response = await call({ url: `${base}/ok`, internalHosts: internal, maxResponseBytes });
-    expect(response).toEqual({ status: 200, durationMs: expect.any(Number) });
+    expect(response).toEqual({ status: 200, durationMs: expect.any(Number), headers: expect.objectContaining({ "content-length": "5" }) });
   });
 
   it("accepts a body exactly at the cap and refuses one byte more", async () => {
@@ -383,6 +406,110 @@ describe("request", () => {
     expect(response.status).toBe(200);
   });
 
+  it("returns the response headers with lowercase names, repeated ones joined", async () => {
+    const response = await call({ url: `${base}/headers`, internalHosts: internal, maxResponseBytes: 1024 });
+    expect(response.headers).toMatchObject({
+      "content-type": "text/plain",
+      "mcp-session-id": "session-1",
+      "x-multi": "a, b, c",
+      // Node's own parser keeps only the first of some repeated headers; the raw pairs keep every value.
+      "x-dup": "first, second",
+    });
+    expect(Object.keys(response.headers).filter((name) => name !== name.toLowerCase())).toEqual([]);
+  });
+
+  it("returns the headers even when the body is not read", async () => {
+    const response = await call({ url: `${base}/headers`, internalHosts: internal });
+    expect(response.headers["mcp-session-id"]).toBe("session-1");
+    expect(response.body).toBeUndefined();
+  });
+
+  describe("response header bounds", () => {
+
+    it("accepts 64 header names and fails closed on the 65th", async () => {
+      const ok = await withRawResponse(`${names(63)}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal }));
+      expect(Object.keys(ok.headers)).toHaveLength(64);
+      const over = withRawResponse(`${names(64)}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal }));
+      expect((await failure(over)).code).toBe("response_too_large");
+    });
+
+    it("counts a repeated name once", async () => {
+      const repeated = Array.from({ length: 100 }, () => "x-same: v\r\n").join("");
+      const response = await withRawResponse(`${repeated}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal }));
+      expect(response.headers["x-same"]).toBe(Array.from({ length: 100 }, () => "v").join(", "));
+    });
+
+    it("accepts names and values totalling 8192 bytes and fails closed on one more", async () => {
+      // "content-length" + "0" is 15 bytes and "x-big" is 5.
+      const atLimit = await withRawResponse(sized(8192 - 20), (url) => call({ url, internalHosts: internal }));
+      expect(atLimit.headers["x-big"]).toHaveLength(8172);
+      const over = withRawResponse(sized(8192 - 20 + 1), (url) => call({ url, internalHosts: internal }));
+      expect((await failure(over)).code).toBe("response_too_large");
+    });
+
+    it("fails closed before reading the body, whatever the cap", async () => {
+      const over = withRawResponse(`${names(80)}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal, maxResponseBytes: 1024 }));
+      expect((await failure(over)).code).toBe("response_too_large");
+    });
+  });
+
+  describe("signal", () => {
+    it("rejects with aborted, without connecting, when the signal is already aborted", async () => {
+      let accepted = 0;
+      const counting = createTcpServer(() => (accepted += 1));
+      const countingPort = await listen(counting);
+      try {
+        const aborted = call({ url: `http://127.0.0.1:${countingPort}/`, internalHosts: internal, signal: AbortSignal.abort() });
+        expect((await failure(aborted)).code).toBe("aborted");
+        expect(accepted).toBe(0);
+      } finally {
+        counting.close();
+      }
+    });
+
+    it("destroys the request and rejects with aborted when aborted while waiting for the server", async () => {
+      const baseline = activeResources();
+      const controller = new AbortController();
+      const pending = failure(call({ url: `${base}/hang`, internalHosts: internal, timeoutMs: 10_000, signal: controller.signal }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      controller.abort();
+      expect((await pending).code).toBe("aborted");
+      expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+      await expectNothingLeftSince(baseline);
+    });
+
+    it("rejects with aborted when aborted while the body is being read", async () => {
+      const controller = new AbortController();
+      const pending = failure(call({ url: `${base}/stall`, internalHosts: internal, maxResponseBytes: 1024, timeoutMs: 10_000, signal: controller.signal }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      controller.abort();
+      expect((await pending).code).toBe("aborted");
+    });
+
+    it("cancels the name resolution when aborted during it", async () => {
+      fakeDns.set("slow.example", "hang");
+      const controller = new AbortController();
+      const pending = failure(call({ url: "https://slow.example/", timeoutMs: 10_000, signal: controller.signal }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      controller.abort();
+      expect((await pending).code).toBe("aborted");
+      expect(resolvers[0]!.cancelled).toBe(true);
+    });
+
+    it("leaves no listener on the signal once the call settles, and ignores a later abort", async () => {
+      const controller = new AbortController();
+      const response = await call({ url: `${base}/ok`, internalHosts: internal, maxResponseBytes: 1024, signal: controller.signal });
+      expect(response.status).toBe(200);
+      expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+      controller.abort();
+
+      const failed = call({ url: `${base}/redirect`, internalHosts: internal, signal: controller.signal });
+      expect((await failure(failed)).code).toBe("aborted");
+      const other = new AbortController();
+      await failure(call({ url: `${base}/redirect`, internalHosts: internal, signal: other.signal }));
+      expect(getEventListeners(other.signal, "abort")).toHaveLength(0);
+    });
+  });
   it("keeps the URL, host, headers and addresses out of errors", async () => {
     const closed = createServer();
     const closedPort = await listen(closed);

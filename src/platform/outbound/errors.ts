@@ -6,6 +6,7 @@ export type OutboundErrorCode =
   | "timeout"
   | "redirect_refused"
   | "response_too_large"
+  | "aborted"
   | "network";
 
 /**

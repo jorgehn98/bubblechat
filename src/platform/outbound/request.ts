@@ -19,13 +19,20 @@ export interface OutboundRequest {
   maxResponseBytes?: number;
   /** The instance's internal hosts: reachable over `http:` and exempt from address checks. */
   internalHosts: readonly string[];
+  /** Already aborted: rejects with `aborted` before connecting. Aborted in flight: the request is destroyed and rejects the same way. */
+  signal?: AbortSignal;
 }
 
 export interface OutboundResponse {
   status: number;
   durationMs: number;
+  /** Lowercase names; repeated headers joined with ", ". At most 64 names and 8 KB of names and values, or the call fails with `response_too_large`. */
+  headers: Record<string, string>;
   body?: Uint8Array;
 }
+
+const MAX_RESPONSE_HEADERS = 64;
+const MAX_RESPONSE_HEADER_BYTES = 8192;
 
 // The largest delay setTimeout accepts; anything above fires at once.
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -107,6 +114,27 @@ function toOutboundError(error: unknown): OutboundError {
   return new OutboundError("network");
 }
 
+/**
+ * Folds Node's raw name/value pairs into one record. Past the bounds it returns
+ * undefined: a server that sends that many headers is refused, not truncated, so
+ * a caller never acts on a partial view of what the server said.
+ */
+function collectHeaders(rawHeaders: readonly string[]): Record<string, string> | undefined {
+  const merged = new Map<string, string>();
+  let size = 0;
+  for (let i = 0; i + 1 < rawHeaders.length; i += 2) {
+    const name = rawHeaders[i]!.toLowerCase();
+    const value = rawHeaders[i + 1]!;
+    size += name.length + value.length;
+    if (size > MAX_RESPONSE_HEADER_BYTES) return undefined;
+    const previous = merged.get(name);
+    if (previous === undefined && merged.size >= MAX_RESPONSE_HEADERS) return undefined;
+    merged.set(name, previous === undefined ? value : `${previous}, ${value}`);
+  }
+  // fromEntries defines own properties, so a header named __proto__ stays data.
+  return Object.fromEntries(merged);
+}
+
 function checkHeaders(headers: Record<string, string> | undefined): void {
   for (const name of Object.keys(headers ?? {})) {
     const lower = name.toLowerCase();
@@ -131,6 +159,7 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
   // Proxy cannot change them between the check and the request).
   const headers = input.headers ? { ...input.headers } : undefined;
   checkHeaders(headers);
+  if (input.signal?.aborted) throw new OutboundError("aborted");
   const cap = input.maxResponseBytes ?? 0;
   const secure = url.protocol === "https:";
   const pinned = internal ? undefined : createPinnedLookup(started + timeoutMs);
@@ -138,9 +167,12 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
   return new Promise((resolve, reject) => {
     let req: ClientRequest | undefined;
     const timer = setTimeout(() => fail(new OutboundError("timeout")), timeoutMs);
+    const onAbort = () => fail(new OutboundError("aborted"));
+    input.signal?.addEventListener("abort", onAbort, { once: true });
 
     function settle() {
       clearTimeout(timer);
+      input.signal?.removeEventListener("abort", onAbort);
       pinned?.cancel();
     }
 
@@ -178,8 +210,10 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
       res.on("error", fail);
       const status = res.statusCode ?? 0;
       if (status >= 300 && status < 400) return fail(new OutboundError("redirect_refused"));
+      const responseHeaders = collectHeaders(res.rawHeaders);
+      if (!responseHeaders) return fail(new OutboundError("response_too_large"));
       if (cap <= 0) {
-        succeed({ status, durationMs: elapsedMs(started) });
+        succeed({ status, durationMs: elapsedMs(started), headers: responseHeaders });
         req?.destroy();
         return;
       }
@@ -192,7 +226,7 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
       });
       res.on("end", () => {
         const body = Buffer.concat(chunks);
-        succeed({ status, durationMs: elapsedMs(started), body: new Uint8Array(body.buffer, body.byteOffset, body.length) });
+        succeed({ status, durationMs: elapsedMs(started), headers: responseHeaders, body: new Uint8Array(body.buffer, body.byteOffset, body.length) });
       });
     });
 

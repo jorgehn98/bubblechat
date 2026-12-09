@@ -1,4 +1,5 @@
 export { OutboundError, type OutboundErrorCode } from "./errors";
+export { outboundFetch, type OutboundFetchOptions } from "./fetch";
 export {
   headerInputSchema,
   headersInputSchema,
