@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import type * as access from "@/cores/access";
+import type * as toolsCore from "@/cores/tools";
 import type { ScopeResult } from "@/cores/access";
 import { updateSettings } from "@/cores/instance";
-import { getMcpServer, listTools, upsertHttpTool } from "@/cores/tools";
+import { getMcpServer, listTools, refreshMcpServer, upsertHttpTool } from "@/cores/tools";
 import { closeDb, runMigrations } from "@/platform/db";
 
 import { admin, seedBot, signedIn } from "../../../contacts/_test-kit";
@@ -23,6 +24,11 @@ vi.mock("next/navigation", () => ({
     throw new Error("not-found");
   },
 }));
+// The real core, except that a test can make a listing end in a code the core does not store (`internal`, `server_changed`).
+vi.mock("@/cores/tools", async (importOriginal) => {
+  const real = await importOriginal<typeof toolsCore>();
+  return { ...real, refreshMcpServer: vi.fn<typeof toolsCore.refreshMcpServer>(real.refreshMcpServer) };
+});
 vi.mock("next/cache", () => ({ refresh: () => {}, revalidatePath: () => {} }));
 vi.mock("@/app/_chrome/chrome", () => ({ getLocale: async () => "en" }));
 
@@ -205,13 +211,13 @@ describe("refreshServerAction", () => {
     fake.tools = [...fake.tools.filter((tool) => tool.name !== "slow"), { name: "extra", description: "New one", inputSchema: { type: "object" } }];
     const to = await sentTo(refreshServerAction(botId, id, new FormData()));
 
-    expect(to).toBe(`${screen(botId, id)}?removed=slow`);
+    expect(to).toBe(`${screen(botId, id)}?done=listed&counts=5.1.0.1&removed=slow`);
     expect((await getMcpServer(admin, id)).tools.map((tool) => tool.remoteName)).toContain("extra");
   });
 
-  it("shows the screen again with nothing in the query when nothing was removed", async () => {
+  it("says how many tools there are and that none was new, changed or removed when nothing moved", async () => {
     const { botId, id } = await listed();
-    expect(await sentTo(refreshServerAction(botId, id, new FormData()))).toBe(screen(botId, id));
+    expect(await sentTo(refreshServerAction(botId, id, new FormData()))).toBe(`${screen(botId, id)}?done=listed&counts=5.0.0.0`);
   });
 
   it("leaves the cache as it was when the connection fails, and the error is the server's own, which the screen reads", async () => {
@@ -219,11 +225,20 @@ describe("refreshServerAction", () => {
     const before = (await getMcpServer(admin, id)).tools;
     await fake.close();
 
-    expect(await sentTo(refreshServerAction(botId, id, new FormData()))).toBe(screen(botId, id));
+    expect(await sentTo(refreshServerAction(botId, id, new FormData()))).toBe(`${screen(botId, id)}?refresh=network`);
 
     const stored = await getMcpServer(admin, id);
     expect(stored.tools).toStrictEqual(before);
     expect(stored.lastErrorCode).toBe("network");
+  });
+
+  it("never fails in silence: a code the core does not store (internal, server_changed) travels in the query", async () => {
+    const { botId, id } = await listed();
+    for (const code of ["internal", "server_changed"]) {
+      vi.mocked(refreshMcpServer).mockResolvedValueOnce({ ok: false, code });
+      expect(await sentTo(refreshServerAction(botId, id, new FormData()))).toBe(`${screen(botId, id)}?refresh=${code}`);
+    }
+    expect((await getMcpServer(admin, id)).lastErrorCode).toBeNull();
   });
 
   it("is a 404 for a server of another bot, and sends nothing", async () => {
@@ -242,7 +257,7 @@ describe("toolOptionsAction", () => {
 
     const to = await sentTo(toolOptionsAction(botId, id, options("echo", echo?.fingerprint ?? "", [["enabled", "1"], ["personalData", "1"], ["recordFields", "text"]])));
 
-    expect(to).toBe(screen(botId, id));
+    expect(to).toBe(`${screen(botId, id)}?done=saved`);
     expect(await toolOf(id, "echo")).toMatchObject({ enabled: true, personalData: true, recordFields: ["text"] });
   });
 
@@ -278,7 +293,7 @@ describe("toolOptionsAction", () => {
     expect(await sentTo(toolOptionsAction(botId, id, options("echo", seen, [["enabled", "1"]])))).toBe(`${screen(botId, id)}?problem=stale`);
     expect((await toolOf(id, "echo"))?.enabled).toBe(false);
 
-    expect(await sentTo(toolOptionsAction(botId, id, options("echo", changed?.fingerprint ?? "", [["enabled", "1"]])))).toBe(screen(botId, id));
+    expect(await sentTo(toolOptionsAction(botId, id, options("echo", changed?.fingerprint ?? "", [["enabled", "1"]])))).toBe(`${screen(botId, id)}?done=saved`);
     expect(await toolOf(id, "echo")).toMatchObject({ enabled: true, description: "Echoes the text back, and now also logs it" });
     expect((await toolOf(id, "echo"))?.previous).toBeUndefined();
   });
@@ -287,7 +302,7 @@ describe("toolOptionsAction", () => {
     const { botId, id } = await listed();
     await enable(id, "echo");
 
-    expect(await sentTo(toolOptionsAction(botId, id, options("echo", "an-old-page", [])))).toBe(screen(botId, id));
+    expect(await sentTo(toolOptionsAction(botId, id, options("echo", "an-old-page", [])))).toBe(`${screen(botId, id)}?done=saved`);
     expect((await toolOf(id, "echo"))?.enabled).toBe(false);
   });
 

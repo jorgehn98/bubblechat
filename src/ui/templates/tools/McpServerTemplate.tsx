@@ -11,7 +11,8 @@ import { safeWebhookHeaders, type WebhookHeaderInput } from "../leads/LeadFormTe
 import { SubmitButton } from "../SubmitButton";
 import { McpServerForm } from "./McpServerForm";
 import { McpToolsCard } from "./McpToolsCard";
-import type { McpConnection, McpConnectionStatus, McpServerFormState, McpServerTemplateProps, McpServerTexts } from "./mcp-server";
+import type { McpConnection, McpConnectionStatus, McpServerFormState, McpServerNotice, McpServerTemplateProps, McpServerTexts } from "./mcp-server";
+import { NoticeAlert } from "./NoticeAlert";
 import { ToolTestPanel } from "./ToolTestPanel";
 import styles from "./tools.module.css";
 
@@ -37,7 +38,17 @@ function safeState(state: McpServerFormState<WebhookHeaderInput> | undefined): M
   return values === undefined ? rest : { ...rest, values: { ...values, headers: safeWebhookHeaders(values.headers) } };
 }
 
-function ConnectionCard({ connection, texts: t, refreshAction }: { connection: McpConnection; texts: McpServerTexts["connection"]; refreshAction: FormAction }) {
+function ConnectionCard({
+  connection,
+  texts: t,
+  refreshAction,
+  notice,
+}: {
+  connection: McpConnection;
+  texts: McpServerTexts["connection"];
+  refreshAction: FormAction;
+  notice?: McpServerNotice;
+}) {
   const listed = "listed" in connection ? connection.listed : undefined;
   return (
     <Card title={t.title} aside={<StatusPill tone={CONNECTION_TONE[connection.status]}>{t.states[connection.status]}</StatusPill>}>
@@ -66,6 +77,7 @@ function ConnectionCard({ connection, texts: t, refreshAction }: { connection: M
           </InlineAlert>
         )}
         {connection.status === "down" && <InlineAlert tone="warn">{fill(t.down, { since: connection.downSince })}</InlineAlert>}
+        {notice !== undefined && <NoticeAlert notice={notice} />}
         <form action={refreshAction}>
           <SubmitButton variant="secondary" icon="refresh" pendingLabel={t.connecting}>
             {t.connect}
@@ -81,7 +93,22 @@ function ConnectionCard({ connection, texts: t, refreshAction }: { connection: M
  * off until the admin switches it on), the review of a tool that changed, and a test. A Server Component on
  * purpose: its form is client code, so the headers are made safe here first (a secret keeps its name only).
  */
-export function McpServerTemplate({ title, subtitle, backHref, backLabel, initial, notice, initialState, savedUrl, limits, texts: t, action, saved }: McpServerTemplateProps) {
+export function McpServerTemplate({
+  title,
+  subtitle,
+  backHref,
+  backLabel,
+  initial,
+  notice,
+  connectionNotice,
+  toolsNotice,
+  initialState,
+  savedUrl,
+  limits,
+  texts: t,
+  action,
+  saved,
+}: McpServerTemplateProps) {
   const changed = saved?.tools.filter((tool) => tool.state === "changed").length ?? 0;
   const supported = saved?.tools.filter((tool) => tool.state !== "unsupported") ?? [];
 
@@ -110,7 +137,7 @@ export function McpServerTemplate({ title, subtitle, backHref, backLabel, initia
             texts={t}
             action={action}
           />
-          {saved !== undefined && <ConnectionCard connection={saved.connection} texts={t.connection} refreshAction={saved.refreshAction} />}
+          {saved !== undefined && <ConnectionCard connection={saved.connection} texts={t.connection} refreshAction={saved.refreshAction} notice={connectionNotice} />}
           {saved !== undefined && saved.removed.length > 0 && (
             <InlineAlert tone="warn">
               <span>
@@ -121,10 +148,11 @@ export function McpServerTemplate({ title, subtitle, backHref, backLabel, initia
                     <code className={styles.path}>{name}</code>
                   </span>
                 ))}
+                {saved.removedMore !== undefined && saved.removedMore > 0 && <> {fill(t.removedMore, { count: String(saved.removedMore) })}</>}
               </span>
             </InlineAlert>
           )}
-          <McpToolsCard tools={saved?.tools ?? []} unsaved={saved === undefined} limits={limits} texts={t} optionsAction={saved?.optionsAction} />
+          <McpToolsCard tools={saved?.tools ?? []} unsaved={saved === undefined} limits={limits} texts={t} optionsAction={saved?.optionsAction} notice={toolsNotice} />
         </div>
         {saved !== undefined && (
           <div className={styles.side}>

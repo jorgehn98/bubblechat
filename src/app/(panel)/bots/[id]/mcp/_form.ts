@@ -1,5 +1,5 @@
 import type { WebhookHeader } from "@/ui/templates/leads/lead-form";
-import { TOOL_LIMITS, type McpServerConfig, type McpServerInput, type McpToolEntry, type McpToolOptions, type TestMcpToolResult } from "@/cores/tools";
+import { TOOL_LIMITS, usableRemoteName, visibleText, type McpServerConfig, type McpServerInput, type McpToolEntry, type McpToolOptions, type TestMcpToolResult } from "@/cores/tools";
 import { InvalidInputError } from "@/platform/domain";
 import type { Locale, Messages } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
@@ -148,17 +148,39 @@ const REMOVED_NAME_MAX = 128;
 /** The names a refresh removed, as the query the screen is shown again with: one `removed` each, so a name may hold any character. */
 export const removedQuery = (names: readonly string[]): string => names.slice(0, SHOWN_REMOVED).map((name) => `removed=${encodeURIComponent(name)}`).join("&");
 
-/** The names in that query: at most the ones the page shows, cut to what a name can be, and as text only. */
+/**
+ * The names in that query, as text the admin can trust to be what it says: the query is anyone's, so a name that the
+ * core would not store as a tool's name (hidden or reordering characters, too long, empty) is dropped, repeats too, and
+ * no more are shown than the page has room for.
+ */
 export function removedNames(param: string | string[] | undefined): string[] {
   const names = param === undefined ? [] : Array.isArray(param) ? param : [param];
-  return names
-    .slice(0, SHOWN_REMOVED)
+  const usable = names
+    .slice(0, SHOWN_REMOVED * 5)
     .map((name) => name.slice(0, REMOVED_NAME_MAX))
-    .filter((name) => name !== "");
+    .filter(usableRemoteName);
+  return [...new Set(usable)].slice(0, SHOWN_REMOVED);
 }
 
-/** Control and format characters (bidi marks, zero-width, tags) hide or reorder text; line breaks and tabs stay. */
-const INVISIBLE = /(?![\n\t])[\p{Cc}\p{Cf}]/gu;
+/** What a listing found, in numbers: all the tools now, and the ones it added, changed and removed. */
+export type ListedCounts = { total: number; added: number; changed: number; removed: number };
+
+/** The query a listing's counts travel in: `counts=<total>.<added>.<changed>.<removed>`. */
+export const countsQuery = ({ total, added, changed, removed }: ListedCounts): string => `counts=${[total, added, changed, removed].join(".")}`;
+
+/** The counts in that query; null unless it is four whole numbers. */
+export function listedCounts(param: string | undefined): ListedCounts | null {
+  const found = /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(param ?? "");
+  return found === null ? null : { total: Number(found[1]), added: Number(found[2]), changed: Number(found[3]), removed: Number(found[4]) };
+}
+
+/** Whether a query value is a code the panel has words for (a listing's failure), or an HTTP status. It comes from a URL. */
+export function isRefreshCode(m: Messages, value: string | undefined): value is string {
+  if (value === undefined) return false;
+  if (/^http_\d{3}$/.test(value)) return true;
+  // `http` and `other` are the templates of the table, not codes.
+  return value !== "http" && value !== "other" && Object.hasOwn(mcpCodes(m), value);
+}
 
 /** A test's answer as the panel shows it, already worded. */
 export function testViewOf(m: Messages, locale: Locale, result: TestMcpToolResult): ToolTestResult {
@@ -169,7 +191,7 @@ export function testViewOf(m: Messages, locale: Locale, result: TestMcpToolResul
     codeText: result.code === undefined ? undefined : mcpCodeText(result.code, m),
     duration: durationText(locale, result.durationMs),
     // The result is text a third party wrote: what the admin reads must not be something other than what is there.
-    preview: "preview" in result ? result.preview?.replace(INVISIBLE, "") : undefined,
+    preview: "preview" in result && result.preview !== undefined ? visibleText(result.preview) : undefined,
   };
 }
 
@@ -225,6 +247,7 @@ export function toolRows(m: Messages, tools: readonly McpToolEntry[]): McpToolRo
     const base = {
       remoteName: tool.remoteName,
       exposedName: tool.exposedName,
+      title: tool.title,
       description: tool.description,
       inputSchema: pretty(tool.inputSchema),
       fingerprint: tool.fingerprint,

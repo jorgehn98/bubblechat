@@ -19,11 +19,15 @@ import type { McpServerFormState } from "@/ui/templates/tools/McpServerTemplate"
 import type { ToolTestState } from "@/ui/templates/tools/ToolTestPanel";
 
 import { requireAdmin } from "../../../_auth/access";
-import { describeServerRefusal, echoOf, problemOf, readOptionsForm, readServerForm, removedQuery, testViewOf, valuesOf, type PostedServer } from "./_form";
+import { countsQuery, describeServerRefusal, echoOf, problemOf, readOptionsForm, readServerForm, removedQuery, testViewOf, valuesOf, type PostedServer } from "./_form";
 
 export type ServerFormState = McpServerFormState;
 
-/** Where a server's screen is, and what its query may carry back: `removed` (names) after a listing, `problem` after a refusal. */
+/**
+ * Where a server's screen is, and what its query may carry back, all of it checked again by the page: after a listing
+ * `done=listed`, its `counts` and the first `removed` names, or `refresh=<code>` if it failed; after saving a tool
+ * `done=saved`, or `problem=<word>` if it was refused.
+ */
 const screenOf = (botId: string, serverId: string) => `/bots/${encodeURIComponent(botId)}/mcp/${encodeURIComponent(serverId)}`;
 
 /** The state of a refused save; any other error is rethrown. */
@@ -96,23 +100,27 @@ export async function deleteServerAction(botId: unknown, serverId: unknown, _for
 }
 
 /**
- * Connects to the saved server and lists its tools (admin only), then shows the screen again: what it found is
- * stored (the list, the protocol, or the error), and only the names the listing removed travel in the query. The
- * page is read again, so what the admin approves next is the cache as it is now, never a stale view.
+ * Connects to the saved server and lists its tools (admin only), then shows the screen again and says how it went: what
+ * it found is stored (the list, the protocol, or the error), and the query carries the counts and the names the
+ * listing removed, or the code that failed it, which the core does not always store. The page is read again, so what
+ * the admin approves next is the cache as it is now, never a stale view.
  */
 export async function refreshServerAction(botId: unknown, serverId: unknown, _formData: FormData): Promise<void> {
   const { scope } = await requireAdmin();
   const server = await ownServer(scope, String(botId), String(serverId));
-  let removed: string[] = [];
+  const screen = screenOf(server.botId, server.id);
+  let result: Awaited<ReturnType<typeof refreshMcpServer>>;
   try {
-    const result = await refreshMcpServer(scope, server.id);
-    if (result.ok) removed = result.removed;
+    result = await refreshMcpServer(scope, server.id);
   } catch (error) {
     if (error instanceof NotFoundError) notFound();
     throw error;
   }
   refresh();
-  redirect(removed.length === 0 ? screenOf(server.botId, server.id) : `${screenOf(server.botId, server.id)}?${removedQuery(removed)}`);
+  if (!result.ok) redirect(`${screen}?refresh=${encodeURIComponent(result.code)}`);
+  const total = (await getMcpServer(scope, server.id)).tools.length;
+  const counts = countsQuery({ total, added: result.added.length, changed: result.changed.length, removed: result.removed.length });
+  redirect(`${screen}?done=listed&${counts}${result.removed.length === 0 ? "" : `&${removedQuery(result.removed)}`}`);
 }
 
 /**
@@ -133,7 +141,7 @@ export async function toolOptionsAction(botId: unknown, serverId: unknown, formD
     redirect(`${screen}?problem=${problem}`);
   }
   refresh();
-  redirect(screen);
+  redirect(`${screen}?done=saved`);
 }
 
 /**

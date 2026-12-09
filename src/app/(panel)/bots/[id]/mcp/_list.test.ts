@@ -44,7 +44,7 @@ describe("mcpRows", () => {
       {
         id: "s1",
         name: "crm",
-        summary: "crm.example.com · 3 of 8 tools active",
+        summary: "crm.example.com · 3 of 8 tools on",
         state: "active",
         error: undefined,
         href: "/bots/bot1/mcp/s1",
@@ -66,7 +66,7 @@ describe("mcpRows", () => {
     ]);
 
     expect(off).toMatchObject({ state: "off", error: expect.stringContaining("did not answer in time") });
-    expect(review).toMatchObject({ state: "error", summary: "crm.example.com · 3 of 8 tools active · 2 to review" });
+    expect(review).toMatchObject({ state: "error", summary: "crm.example.com · 3 of 8 tools on · 2 to review" });
     expect(error?.state).toBe("error");
     expect(error?.error).toMatch(/^Last error \(Dec 2, 2026[^)]*\): The server did not answer in time\.$/);
     expect(active?.state).toBe("active");

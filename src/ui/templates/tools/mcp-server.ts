@@ -45,6 +45,8 @@ type McpToolBase = {
   remoteName: string;
   /** What the model sees: `<prefix>_<name>`. */
   exposedName: string;
+  /** The server's own title for it, as text: the model does not read it and the fingerprint does not cover it. */
+  title?: string;
   description: string;
   /** The whole input schema as indented JSON: what the model reads, shown in full wherever the admin can switch the tool on. */
   inputSchema: string;
@@ -159,6 +161,8 @@ export type McpServerTexts = {
     other: string;
   };
   removed: string;
+  /** `{count}`: how many more were removed than the names shown. */
+  removedMore: string;
   options: {
     /** `{name}`. */
     title: string;
@@ -199,6 +203,10 @@ export type McpServerTemplateProps = {
   backHref: string;
   backLabel: string;
   initial: McpServerValues;
+  /** What a listing said, next to the connection's button: it went well, or why it did not. */
+  connectionNotice?: McpServerNotice;
+  /** What saving a tool said, over the table: it was saved, or why it was refused. */
+  toolsNotice?: McpServerNotice;
   /** A page-level result: what a redirect after `optionsAction` or `refreshAction` says (a refusal, e.g. the cap of active tools), shown like the form's own. */
   notice?: McpServerNotice;
   /** The result the form opens with (a created server, or the errors of a refused save). Its secrets are made safe here. */
@@ -219,8 +227,10 @@ export type McpServerTemplateProps = {
     name: string;
     connection: McpConnection;
     tools: McpToolRow[];
-    /** The names the last refresh removed, as the model knew them. */
+    /** The names the last refresh removed, as the model knew them: the first ones. */
     removed: string[];
+    /** How many more it removed than `removed` names. */
+    removedMore?: number;
     /** "Conectar y listar". */
     refreshAction: FormAction;
     /**

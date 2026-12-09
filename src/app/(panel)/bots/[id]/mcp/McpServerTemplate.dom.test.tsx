@@ -61,7 +61,7 @@ afterEach(() => {
   host?.remove();
 });
 
-async function render(tools: McpToolRow[], over: { savedUrl?: string; initial?: McpServerValues; initialTest?: ToolTestState; notice?: { tone: "success" | "danger"; text: string } } = {}) {
+async function render(tools: McpToolRow[], over: { removed?: string[]; removedMore?: number; connectionNotice?: { tone: "success" | "danger"; text: string }; toolsNotice?: { tone: "success" | "danger"; text: string }; savedUrl?: string; initial?: McpServerValues; initialTest?: ToolTestState; notice?: { tone: "success" | "danger"; text: string } } = {}) {
   if (host === undefined || !host.isConnected) {
     host = document.createElement("div");
     document.body.append(host);
@@ -77,6 +77,8 @@ async function render(tools: McpToolRow[], over: { savedUrl?: string; initial?: 
         initial={over.initial ?? saved}
         savedUrl={over.savedUrl}
         notice={over.notice}
+        connectionNotice={over.connectionNotice}
+        toolsNotice={over.toolsNotice}
         limits={serverLimits()}
         texts={texts}
         action={async () => ({})}
@@ -84,7 +86,8 @@ async function render(tools: McpToolRow[], over: { savedUrl?: string; initial?: 
           name: "crm",
           connection: { status: "never" },
           tools,
-          removed: [],
+          removed: over.removed ?? [],
+          removedMore: over.removedMore,
           refreshAction: () => {},
           optionsAction: () => {},
           testAction: async () => over.initialTest ?? {},
@@ -199,6 +202,26 @@ describe("McpServerTemplate as the panel mounts it", () => {
   it("shows a page notice (a refusal after the redirect) with the form's own", async () => {
     await render([row()], { notice: { tone: "danger", text: "The tool changed since you loaded this page; review it again." } });
     expect(q("[role=alert]").textContent).toBe("The tool changed since you loaded this page; review it again.");
+  });
+
+  it("shows the server's title for a tool as text, next to its names", async () => {
+    await render([{ ...row(), title: "<i>Get</i> an item" }]);
+    expect(host?.textContent).toContain("<i>Get</i> an item");
+    expect(has("i")).toBe(false);
+  });
+
+  it("says a tool's result over the table and a listing's by its button, each in its own role, and says how many removed names were left out", async () => {
+    await render([row()], {
+      toolsNotice: { tone: "danger", text: "Not turned on: too many." },
+      connectionNotice: { tone: "success", text: "Listed 3 tools." },
+      removed: ["old_one"],
+      removedMore: 4,
+    });
+
+    const tableCard = q<HTMLElement>('section[aria-labelledby]:has(table)');
+    expect(tableCard.querySelector("[role=alert]")?.textContent).toBe("Not turned on: too many.");
+    expect(all("[role=status]").some((status) => status.textContent === "Listed 3 tools.")).toBe(true);
+    expect(host?.textContent).toContain(`${texts.removed} old_one and 4 more`);
   });
 
   describe("the URL of a saved server", () => {

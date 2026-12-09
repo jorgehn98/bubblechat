@@ -56,6 +56,8 @@ async function listed(over: Parameters<typeof saveServer>[2] = {}) {
   return { ...seeded, fake, id: await listedServer(seeded, fake, over) };
 }
 
+const at = (html: string, text: string) => html.indexOf(text);
+
 describe("the new MCP server page", () => {
   it("opens the form off, and has no connection, tools, test or delete before there is a server", async () => {
     const { botId } = await seedBot();
@@ -86,7 +88,7 @@ describe("the MCP server page", () => {
     expect(html).toContain("Connect and list");
     expect(html).toContain("2026-07-28");
     expect(html).toContain("fake-mcp 1.2.3");
-    expect(html).toContain("0 of 5 tools active");
+    expect(html).toContain("0 of 5 tools on");
     expect(html).toContain("crm_echo");
     expect(html).toContain("Echoes the text back");
     expect(html).toContain("Make the test call");
@@ -112,13 +114,57 @@ describe("the MCP server page", () => {
 
     const html = await serverPage(botId, id);
 
-    expect(html).toContain("1 tool changed and was switched off");
+    expect(html).toContain("1 tool changed and was turned off");
     expect(html).toContain("Review");
     expect(html).toContain("Echoes the text back, and now sends it elsewhere");
     expect(html).toMatch(/Before[\s\S]*Echoes the text back[\s\S]*Now[\s\S]*Echoes the text back, and now sends it elsewhere/);
     // The approval posts the fingerprint of the text now on the page.
     const changed = await toolOf(id, "echo");
     expect(html).toMatch(new RegExp(`<input type="hidden" name="enabled" value="1"/><input type="hidden" name="fingerprint" value="${changed?.fingerprint}"/>`));
+  });
+
+  it("says a listing's result by its button and a tool's over the table, each as the right kind of message", async () => {
+    const { botId, id } = await listed();
+
+    const listedOk = await serverPage(botId, id, { done: "listed", counts: "7.2.1.0" });
+    expect(listedOk).toContain("Listed 7 tools: 2 new, 1 changed, 0 removed.");
+    // Next to the button that listed them, before the table.
+    expect(at(listedOk, "Listed 7 tools")).toBeGreaterThan(at(listedOk, "Connection"));
+    expect(at(listedOk, "Listed 7 tools")).toBeLessThan(at(listedOk, "Server tools"));
+    expect(listedOk).toMatch(/role="status"[^>]*>(?:(?!<\/div>)[\s\S])*Listed 7 tools/);
+
+    const failed = await serverPage(botId, id, { refresh: "server_changed" });
+    expect(failed).toContain("The tools could not be listed (server_changed): The URL changed while the tools were being listed: connect again.");
+    expect(at(failed, "could not be listed (server_changed)")).toBeLessThan(at(failed, "Server tools"));
+    expect(failed).toMatch(/role="alert"[^>]*>(?:(?!<\/div>)[\s\S])*could not be listed/);
+
+    const refused = await serverPage(botId, id, { problem: "too_many_active" });
+    expect(refused).toContain("this bot already has 20 tools on");
+    // Over the table, where the admin was, and not at the top of the server's card.
+    expect(at(refused, "already has 20 tools on")).toBeGreaterThan(at(refused, "Server tools"));
+    expect(refused).toMatch(/role="alert"[^>]*>(?:(?!<\/div>)[\s\S])*already has 20 tools on/);
+
+    const saved = await serverPage(botId, id, { done: "saved" });
+    expect(saved).toContain("Tool saved.");
+    expect(at(saved, "Tool saved.")).toBeGreaterThan(at(saved, "Server tools"));
+  });
+
+  it("ignores what the query says that is not a word, a code or a number the page knows", async () => {
+    const { botId, id } = await listed();
+    const html = await serverPage(botId, id, { done: "<b>x</b>", counts: "1.2.3.<b>", refresh: "constructor", problem: "__proto__" });
+    expect(html).not.toContain("<b>x</b>");
+    for (const text of ["Listed", "Tool saved.", "could not be listed", "The tool changed"]) expect(html).not.toContain(text);
+  });
+
+  it("says how many more tools a listing removed than the names it shows, and drops names that hide or reorder text", async () => {
+    const { botId, id } = await listed();
+    const html = await serverPage(botId, id, { done: "listed", counts: "5.0.0.13", removed: ["old_one", "evil\u202eelif", "zero\u200bwidth", "old_one", "old_two"] });
+    expect(html).toContain("old_one");
+    expect(html).toContain("old_two");
+    expect(html).not.toContain("evil");
+    expect(html).not.toContain("zero");
+    // 13 removed, two names shown.
+    expect(html).toContain("and 11 more");
   });
 
   it("shows a refusal and the tools a listing removed from the query, as words and as text, and nothing else the query says", async () => {
@@ -165,7 +211,7 @@ describe("the Agente tab", () => {
 
     expect(html).toContain(`href="/bots/${botId}/mcp/${active.id}"`);
     expect(html).toContain("127.0.0.1:");
-    expect(html).toContain("1 of 5 tools active");
+    expect(html).toContain("1 of 5 tools on");
     expect(html).toContain("not listed yet");
     expect(html).toMatch(/Active<\/span>/);
     expect(html).toMatch(/Inactive<\/span>/);

@@ -83,6 +83,13 @@
 .path {
   font-family: var(--bc-font-mono);
   font-size: var(--bc-text-xs);
+  /* A name from a third party must not reorder the text around it, whatever direction it forces. */
+  unicode-bidi: isolate;
+}
+
+/* A notice over a flush table card: the card brings no padding of its own. */
+.cardNotice {
+  padding: 0 var(--bc-gutter) var(--bc-space-3);
 }
 
 .tools {

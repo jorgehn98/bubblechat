@@ -4,7 +4,23 @@ import type { McpToolEntry } from "@/cores/tools";
 import { InvalidInputError } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 
-import { connectionOf, describeServerRefusal, echoOf, isToolProblem, mcpCodeText, problemOf, readOptionsForm, readServerForm, removedNames, removedQuery, testViewOf, toolRows } from "./_form";
+import {
+  connectionOf,
+  countsQuery,
+  describeServerRefusal,
+  echoOf,
+  isRefreshCode,
+  isToolProblem,
+  listedCounts,
+  mcpCodeText,
+  problemOf,
+  readOptionsForm,
+  readServerForm,
+  removedNames,
+  removedQuery,
+  testViewOf,
+  toolRows,
+} from "./_form";
 
 const en = dictionary("en");
 const form = (entries: Array<[string, string]>): FormData => {
@@ -187,6 +203,12 @@ describe("toolRows", () => {
     });
   });
 
+  it("carries the server's own title for a tool when it has one", () => {
+    const [titled, plain] = toolRows(en, [entry({ title: "Get an item" }), entry()]);
+    expect(titled).toMatchObject({ title: "Get an item" });
+    expect(plain?.title).toBeUndefined();
+  });
+
   it("says why a tool is not supported, in words, and a tool that is off or on by its switch", () => {
     const [off, clash] = toolRows(en, [entry(), entry({ remoteName: "x", supported: false, reason: "name_conflict" })]);
     expect(off?.state).toBe("off");
@@ -226,6 +248,26 @@ describe("codes", () => {
     expect(removedNames("x".repeat(500))[0]).toHaveLength(128);
     expect(removedQuery(["a b", "c&d"])).toBe("removed=a%20b&removed=c%26d");
   });
+
+  it("drops a name the core would not store as a tool's name: reordering or hidden characters, too long, empty", () => {
+    const hidden = ["evil\u202eelif", "zero\u200bwidth", "tag\u{E0041}", "sel\uFE01", "nul\0", "line\u2028break", "lone\ud800"];
+    expect(removedNames(["ok_tool", ...hidden, "also-ok"])).toStrictEqual(["ok_tool", "also-ok"]);
+  });
+
+  it("shows a name once, however many times the query repeats it, and at most ten names", () => {
+    expect(removedNames(["a", "a", "b", "a"])).toStrictEqual(["a", "b"]);
+    expect(removedNames(Array.from({ length: 30 }, (_, i) => `t${i}`))).toHaveLength(10);
+  });
+
+  it("reads the counts of a listing only as four whole numbers", () => {
+    expect(listedCounts(countsQuery({ total: 7, added: 2, changed: 1, removed: 12 }).slice("counts=".length))).toStrictEqual({ total: 7, added: 2, changed: 1, removed: 12 });
+    for (const bad of [undefined, "", "1.2.3", "1.2.3.x", "1.2.3.4.5", "-1.0.0.0", "99999.0.0.0", "1.2.3.<b>"]) expect(listedCounts(bad)).toBeNull();
+  });
+
+  it("lets through only a code the panel has words for, or an HTTP status, as a listing's failure", () => {
+    for (const code of ["internal", "server_changed", "timeout", "blocked_address", "mcp_error", "http_502"]) expect(isRefreshCode(en, code)).toBe(true);
+    for (const code of ["http", "other", "constructor", "__proto__", "http_5", "<b>x</b>", "", undefined]) expect(isRefreshCode(en, code)).toBe(false);
+  });
 });
 
 describe("connectionOf", () => {
@@ -242,7 +284,7 @@ describe("connectionOf", () => {
 
   it("says never, connected with what the listing found, or failed with the error and the list it kept", () => {
     expect(connectionOf(en, "en", { ...(server as object), protocolVersion: null, refreshedAt: null, tools: [] } as never)).toStrictEqual({ status: "never" });
-    expect(connectionOf(en, "en", server)).toMatchObject({ status: "connected", listed: { protocol: "2026-07-28", server: "Inventory 2.4.1", summary: "1 of 3 tools active" } });
+    expect(connectionOf(en, "en", server)).toMatchObject({ status: "connected", listed: { protocol: "2026-07-28", server: "Inventory 2.4.1", summary: "1 of 3 tools on" } });
     const failed = connectionOf(en, "en", { ...(server as object), lastErrorCode: "timeout", lastErrorAt: new Date("2026-12-02T09:30:00Z") } as never);
     expect(failed).toMatchObject({ status: "failed", listed: { protocol: "2026-07-28" }, error: { code: "timeout", text: "The server did not answer in time." } });
   });
@@ -253,6 +295,8 @@ describe("testViewOf", () => {
     const hidden = "ok\u202e gnirts\u200b\u0000\u0007 \u{E0041}end\r\n\tdone";
     expect(testViewOf(en, "en", { ok: true, durationMs: 5, preview: hidden }).preview).toBe("ok gnirts end\n\tdone");
     expect(testViewOf(en, "en", { ok: true, durationMs: 5, preview: "" }).preview).toBe("");
+    // The core's own list of hidden text, not a narrower one: variation selectors, separators and blank fillers go too.
+    expect(testViewOf(en, "en", { ok: true, durationMs: 5, preview: "a\uFE01b\u2028c\u2800d\u3164e" }).preview).toBe("abcde");
     expect(testViewOf(en, "en", { ok: false, code: "invalid_input", durationMs: 0 })).toMatchObject({ ok: false, preview: undefined, codeText: expect.stringContaining("does not fit the schema") });
   });
 });

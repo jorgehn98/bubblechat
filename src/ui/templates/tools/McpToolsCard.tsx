@@ -10,7 +10,8 @@ import { StatusPill } from "../../feedback/StatusPill";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
-import type { McpServerTexts, McpToolRow, McpToolState } from "./mcp-server";
+import type { McpServerNotice, McpServerTexts, McpToolRow, McpToolState } from "./mcp-server";
+import { NoticeAlert } from "./NoticeAlert";
 import styles from "./tools.module.css";
 
 const TONE = { active: "ok", off: "neutral", unsupported: "neutral", changed: "warn" } as const satisfies Record<McpToolState, string>;
@@ -150,10 +151,12 @@ type McpToolsCardProps = {
   limits: { maxActive: string };
   texts: McpServerTexts;
   optionsAction?: FormAction;
+  /** What saving a tool said: it sits over the table, where the admin was. */
+  notice?: McpServerNotice;
 };
 
 /** The remote tools of a server: what the model would see, their state, and the options of each. */
-export function McpToolsCard({ tools, unsaved, limits, texts: t, optionsAction }: McpToolsCardProps) {
+export function McpToolsCard({ tools, unsaved, limits, texts: t, optionsAction, notice }: McpToolsCardProps) {
   const columns: Array<Column<McpToolRow>> = [
     {
       key: "tool",
@@ -163,6 +166,7 @@ export function McpToolsCard({ tools, unsaved, limits, texts: t, optionsAction }
       render: (row) => (
         <span className={styles.toolName}>
           <code className={styles.mono}>{row.exposedName}</code>
+          {row.title !== undefined && <span>{row.title}</span>}
           <span className={styles.sub}>{fill(t.table.remoteName, { name: row.remoteName })}</span>
         </span>
       ),
@@ -200,6 +204,11 @@ export function McpToolsCard({ tools, unsaved, limits, texts: t, optionsAction }
 
   return (
     <Card title={t.table.title} aside={t.table.meta} flush={tools.length > 0} footer={tools.length > 0 ? <span className={styles.help}>{fill(t.table.limit, { max: limits.maxActive })}</span> : undefined}>
+      {notice !== undefined && (
+        <div className={tools.length > 0 ? styles.cardNotice : undefined}>
+          <NoticeAlert notice={notice} />
+        </div>
+      )}
       {tools.length === 0 ? (
         <EmptyState>{unsaved ? t.table.emptyNew : t.table.empty}</EmptyState>
       ) : (
