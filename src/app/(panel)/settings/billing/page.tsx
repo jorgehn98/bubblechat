@@ -1,0 +1,31 @@
+import { getLocale } from "@/app/_chrome/chrome";
+import { instanceBilling } from "@/cores/billing";
+import { dictionary } from "@/platform/i18n";
+
+import { requireAdmin } from "../../_auth/access";
+import { mediumDate, rate } from "../../_billing/format";
+import { PanelShell } from "../../_shell/PanelShell";
+import { SETTINGS_HREFS } from "../_hrefs";
+import { billingSettingsAction } from "./actions";
+import { BillingSettingsScreen } from "./BillingSettingsScreen";
+
+export default async function BillingSettingsPage() {
+  const signed = await requireAdmin();
+  const [{ lastFx, currency, openrouterFeePct, defaultMonthlyFee, defaultMarginPct, taxes }, locale] = await Promise.all([
+    instanceBilling(signed.scope),
+    getLocale(),
+  ]);
+  const m = dictionary(locale);
+
+  return (
+    <PanelShell signed={signed} section="settings" path="/settings/billing">
+      <BillingSettingsScreen
+        texts={{ frame: m.settingsFrame, form: m.billingSettings.form, fx: m.billingSettings.fx }}
+        hrefs={SETTINGS_HREFS}
+        values={{ currency, openrouterFeePct, defaultMonthlyFee, defaultMarginPct, taxes }}
+        fx={lastFx === null ? null : { rate: rate(locale, lastFx.usdPerEur), date: mediumDate(locale, lastFx.day) }}
+        action={billingSettingsAction}
+      />
+    </PanelShell>
+  );
+}

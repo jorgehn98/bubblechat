@@ -13,8 +13,9 @@ import styles from "./clients.module.css";
  * - unreconciled: includes days not yet reconciled with OpenRouter, so it is an estimate.
  * - instance-key: part of the AI ran on the instance's key, which the cost does not split by client.
  * - no-rate: there is no exchange rate yet; what depends on it is not made up.
+ * - infra-unpriced: some infrastructure usage has no price; what depends on it is not made up.
  */
-export type ClientMark = "no-source" | "unreconciled" | "instance-key" | "no-rate";
+export type ClientMark = "no-source" | "unreconciled" | "instance-key" | "no-rate" | "infra-unpriced";
 
 /** The month's money of one client, all preformatted; null while a figure cannot be had (the dash). */
 export type ClientMoney = {
@@ -28,8 +29,8 @@ export type ClientMoney = {
   /** Total so far this month, the figure that answers the screen. */
   today: string | null;
   forecast: string | null;
-  /** `text` is the pill ("3 errores") when `count` > 0, and "0" otherwise. */
-  errors: { count: number; text: string };
+  /** `text` is the pill ("3 errores") when `count` > 0, and "0" otherwise; null while there is no count (the dash). */
+  errors: { count: number; text: string } | null;
   marks: ClientMark[];
 };
 
@@ -68,6 +69,8 @@ export type ClientsBilling = {
   freshness: string[];
   /** The total row, by column; null leaves it out. */
   total: {
+    /** Says what the row adds up when it is more than the rows listed; `texts.total` without it. */
+    label?: string;
     bots: string;
     conversations: string;
     fee: string | null;
@@ -75,7 +78,7 @@ export type ClientsBilling = {
     ai: string | null;
     today: string | null;
     forecast: string | null;
-    errors: string;
+    errors: string | null;
   } | null;
   /** Railway disconnected, days not reconciled, no exchange rate, or a refresh that failed: above the table. */
   notices?: BillingNotice[];
@@ -111,7 +114,7 @@ export function billingColumns<Row extends BillingRow>(texts: BillingTexts): Arr
       header: texts.columns.errors,
       skeleton: "8ch",
       render: (c) => {
-        if (c.money === undefined) return null;
+        if (c.money?.errors == null) return null;
         const { count, text } = c.money.errors;
         return count > 0 ? <StatusPill tone="danger">{text}</StatusPill> : <span className={styles.zero}>{text}</span>;
       },
@@ -122,7 +125,8 @@ export function billingColumns<Row extends BillingRow>(texts: BillingTexts): Arr
 export function billingTotal(billing: ClientsBilling): Partial<Record<string, string | null>> | undefined {
   const t = billing.total;
   if (t === null) return undefined;
-  return { client: billing.texts.total, ...t };
+  const { label, ...figures } = t;
+  return { client: label ?? billing.texts.total, ...figures };
 }
 
 /** Inside the table's card, above the rows. */

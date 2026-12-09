@@ -1,0 +1,148 @@
+// What a client user's pages may know about money (0013): the month's total, its forecast and the previous
+// months, from `billing.clientTotal` alone. No admin read of billing or infrastructure is ever made for them.
+import type { ReactElement, ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/** A core function replaced in this test. */
+type Double = (...args: unknown[]) => unknown;
+
+const billing = vi.hoisted(() => ({
+  clientTotal: vi.fn<Double>(),
+  breakdown: vi.fn<Double>(),
+  clientBreakdown: vi.fn<Double>(),
+  toInstanceCurrency: vi.fn<Double>(),
+  instanceBilling: vi.fn<Double>(),
+  clientPricing: vi.fn<Double>(),
+}));
+const infra = vi.hoisted(() => ({ connection: vi.fn<Double>(), projects: vi.fn<Double>(), sources: vi.fn<Double>(), priceTable: vi.fn<Double>() }));
+const auth = vi.hoisted(() => ({ scope: {} as { kind: "admin" | "client"; userId: string; clientId?: string } }));
+
+vi.mock("@/cores/billing", () => billing);
+vi.mock("@/cores/infra", () => infra);
+vi.mock("./_auth/access", () => ({ requireScope: async () => ({ scope: auth.scope, account: { name: "Marta" } }) }));
+vi.mock("./_shell/PanelShell", () => ({ PanelShell: ({ children }: { children: ReactNode }) => children }));
+vi.mock("@/app/_chrome/chrome", () => ({ getLocale: async () => "es" }));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`redirect ${to}`);
+  },
+  notFound: () => {
+    throw new Error("not found");
+  },
+}));
+vi.mock("@/cores/clients", () => ({ getClient: async () => ({ id: "c1", name: "Lumbre Norte" }) }));
+vi.mock("@/cores/bots", () => ({
+  listBots: async () => ({ items: [{ id: "b1", name: "Faro", clientId: "c1", status: "active" }], total: 1 }),
+  getBot: async () => ({ id: "b1", name: "Faro", clientId: "c1", status: "active" }),
+  getAgentSettings: vi.fn<Double>(),
+}));
+vi.mock("@/cores/appearances", () => ({
+  appearancesOfBots: async () => ({}),
+  listAppearances: async () => ({ items: [], total: 0 }),
+  getAppearance: async () => null,
+}));
+vi.mock("@/cores/conversations", () => ({
+  ConversationsStoreError: class extends Error {},
+  countConversations: async () => ({ b1: 16 }),
+  listConversations: async () => ({ items: [] }),
+  retentionFor: vi.fn<Double>(),
+  deleteConversation: vi.fn<Double>(),
+  transcript: async () => ({
+    conversation: { id: "v1", botId: "b1", appearanceId: "a1", question: "Hola", startedAt: new Date("2026-12-08T09:00:00Z"), language: "es", messageCount: 0 },
+    messages: [],
+    truncated: false,
+    toolCalls: [],
+    toolCallCount: 0,
+  }),
+}));
+vi.mock("@/cores/models", () => ({ usageByConversation: vi.fn<Double>(), botSpendCap: vi.fn<Double>(), MODELS_CATALOGUE_URL: "https://example.com" }));
+vi.mock("@/cores/catalogue", () => ({ getCatalogue: vi.fn<Double>() }));
+vi.mock("@/cores/knowledge", () => ({ getOverview: vi.fn<Double>() }));
+vi.mock("@/cores/leads", () => ({ getForm: vi.fn<Double>() }));
+vi.mock("@/cores/tools", () => ({ listTools: vi.fn<Double>(), TOOL_LIMITS: { maxServers: 5 } }));
+vi.mock("./bots/[id]/mcp/_list", () => ({ canAddServer: () => false, mcpRows: () => [] }));
+vi.mock("./bots/[id]/tools/_list", () => ({ webhookRows: () => [] }));
+vi.mock("./conversations/[id]/actions", () => ({ deleteConversationAction: async () => {} }));
+vi.mock("./bots/[id]/actions", () => ({ botAgentAction: async () => ({}) }));
+vi.mock("./bots/[id]/retention-actions", () => ({ retentionAction: async () => ({}) }));
+vi.mock("./bots/[id]/RetentionScreen", () => ({ RetentionScreen: () => null }));
+const botScreen = vi.hoisted(() => vi.fn<(props: { kpis: unknown[] }) => null>(() => null));
+vi.mock("./bots/[id]/BotDetailScreen", () => ({ BotDetailScreen: botScreen }));
+
+import BotPage from "./bots/[id]/page";
+import ConversationPage from "./conversations/[id]/page";
+import Home from "./page";
+
+const ADMIN_ONLY = [billing.breakdown, billing.clientBreakdown, billing.toInstanceCurrency, billing.instanceBilling, billing.clientPricing, ...Object.values(infra)];
+
+/** A `clientTotal` that also carries a breakdown, as a core bug would: only the client's figures may be painted. */
+const total = {
+  currency: "EUR",
+  taxes: "excluded",
+  month: "2026-12-01",
+  today: "2026-12-08",
+  daysElapsed: 8,
+  daysInMonth: 31,
+  toDate: "104.36",
+  forecast: "108.41",
+  missing: null,
+  previous: [{ month: "2026-11-01", currency: "EUR", total: "112.48", provisional: true, missing: null }],
+  freshness: { reconciledThrough: "2026-12-07" },
+  fee: "100.00",
+  infra: "1.40",
+  ai: "2.11",
+  commission: "0.12",
+  margin: "0.73",
+  amounts: { fee: "100.00", infra: "1.40", ai: "2.11", commission: "0.12", margin: "0.73" },
+};
+
+const render = async (page: Promise<unknown>) => renderToStaticMarkup((await page) as ReactElement);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  auth.scope = { kind: "client", userId: "u1", clientId: "c1" };
+  billing.clientTotal.mockResolvedValue(total);
+});
+
+describe("a client user's money", () => {
+  it("is the home's total, forecast and previous months, and nothing of the breakdown", async () => {
+    const html = await render(Home());
+    for (const amount of ["104,36", "108,41", "112,48"]) expect(html).toContain(`${amount} €`);
+    expect(html).toContain("Estimación de consumo, no es una factura. Impuestos no incluidos.");
+    for (const amount of ["100,00", "1,40", "2,11", "0,12", "0,73"]) expect(html).not.toContain(amount);
+    expect(html).not.toMatch(/cuota|infraestructura|\bIA\b|margen|comisi[oó]n/i);
+    expect(billing.clientTotal).toHaveBeenCalledWith(auth.scope, { clientId: "c1" });
+    for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("says a total it cannot compute with a dash and a reason that names no part of the cost", async () => {
+    billing.clientTotal.mockResolvedValue({ ...total, toDate: null, forecast: null, missing: "infra_unpriced" });
+    const html = await render(Home());
+    expect(html).toContain("Todavía faltan datos para calcular el total");
+    expect(html).not.toMatch(/infraestructura|Railway|0,00/i);
+  });
+
+  it("keeps the home when the total cannot be read", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    billing.clientTotal.mockRejectedValue(new Error("boom"));
+    const html = await render(Home());
+    expect(html).toContain("No se ha podido leer el consumo del mes");
+    expect(html).toContain("Faro");
+    log.mockRestore();
+  });
+
+  it("reads no cost on the bot's page or in a transcript", async () => {
+    await render(BotPage({ params: Promise.resolve({ id: "b1" }), searchParams: Promise.resolve({}) }));
+    expect(botScreen.mock.calls[0]?.[0].kpis).toEqual([]);
+    const html = await render(ConversationPage({ params: Promise.resolve({ id: "v1" }) }));
+    expect(html).not.toContain("en créditos");
+    for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("is not what the admin lands on", async () => {
+    auth.scope = { kind: "admin", userId: "u0" };
+    await expect(Home()).rejects.toThrow("redirect /clients");
+    expect(billing.clientTotal).not.toHaveBeenCalled();
+  });
+});

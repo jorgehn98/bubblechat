@@ -11,8 +11,8 @@ import { Card } from "@/ui/data/Card";
 import { ConfirmDialog } from "@/ui/feedback/ConfirmDialog";
 import { InlineAlert } from "@/ui/feedback/InlineAlert";
 import { Col, Grid } from "@/ui/layout/Grid";
-import { PageHeader } from "@/ui/layout/PageHeader";
 import { CoatInput } from "@/ui/templates/clients/CoatInput";
+import { SettingsFrame, type SettingsHrefs } from "@/ui/templates/settings/SettingsFrame";
 import { SubmitButton } from "@/ui/templates/SubmitButton";
 import type { Messages } from "@/platform/i18n";
 
@@ -24,6 +24,9 @@ const MAX_LOGO_BYTES = 256 * 1024;
 
 type SettingsScreenProps = {
   texts: Messages["settings"];
+  /** The header and tabs of Ajustes; this page is its General tab. */
+  frame: Messages["settingsFrame"];
+  hrefs: SettingsHrefs;
   /** Text of the too_large error, for the check before upload. */
   tooLarge: string;
   fileTexts: FileInputTexts;
@@ -44,6 +47,8 @@ type SettingsScreenProps = {
  */
 export function SettingsScreen({
   texts,
+  frame,
+  hrefs,
   tooLarge,
   fileTexts,
   values,
@@ -66,8 +71,7 @@ export function SettingsScreen({
   const logoError = tooBig ? tooLarge : logoState.error;
 
   return (
-    <>
-      <PageHeader title={texts.title} subtitle={texts.subtitle} />
+    <SettingsFrame texts={{ ...frame, subtitle: texts.subtitle }} current="general" hrefs={hrefs}>
       {accentWarning !== undefined && <InlineAlert tone="warn">{accentWarning}</InlineAlert>}
       <Grid>
         <Col>
@@ -194,6 +198,6 @@ export function SettingsScreen({
           </form>
         </Col>
       </Grid>
-    </>
+    </SettingsFrame>
   );
 }

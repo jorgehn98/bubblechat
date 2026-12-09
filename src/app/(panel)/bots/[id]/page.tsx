@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { listAppearances } from "@/cores/appearances";
+import { clientBreakdown, type ClientBreakdown } from "@/cores/billing";
 import { getAgentSettings, getBot } from "@/cores/bots";
 import { getCatalogue } from "@/cores/catalogue";
 import { getClient } from "@/cores/clients";
@@ -18,6 +19,7 @@ import { fill } from "@/ui/templates/fill";
 
 import { activityOf, conversationsLast30Days } from "../../_activity";
 import { requireScope } from "../../_auth/access";
+import { monthStart, utcDay } from "../../_billing/format";
 import type { Names } from "../../conversations/_labels";
 import { conversationRows } from "../../conversations/_rows";
 import { first, type SearchParams } from "../../_params";
@@ -25,6 +27,7 @@ import { PanelShell } from "../../_shell/PanelShell";
 import { canAddServer, mcpRows } from "./mcp/_list";
 import { webhookRows } from "./tools/_list";
 import { botAgentAction } from "./actions";
+import { botMonthCost } from "./_cost";
 import { spendView } from "./_spend";
 import { BotDetailScreen } from "./BotDetailScreen";
 import { retentionAction } from "./retention-actions";
@@ -43,6 +46,16 @@ async function latestConversations(scope: Scope, botId: string): Promise<Convers
       return null;
     }
     throw error;
+  }
+}
+
+/** The month's breakdown of the bot's client, for the admin's summary; null when it could not be read. */
+async function monthBreakdown(scope: Scope, clientId: string, month: string): Promise<ClientBreakdown | null> {
+  try {
+    return await clientBreakdown(scope, { clientId, month });
+  } catch (error) {
+    console.error(`Reading a bot's month cost failed: ${safeErrorCode(error)}`);
+    return null;
   }
 }
 
@@ -79,7 +92,11 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     tab === "settings" ? retentionFor(scope, bot.id) : null,
     getLocale(),
   ]);
+  // The AI cost is the admin's alone: a client user's page never reads it.
+  const month = monthStart(utcDay());
+  const monthCost = admin && summary ? await monthBreakdown(scope, bot.clientId, month) : undefined;
   const m = dictionary(locale);
+  const cost = monthCost === undefined ? undefined : botMonthCost(locale, m, { botId: bot.id, month, data: monthCost });
   const b = m.bots;
   const d = b.detail;
   const number = new Intl.NumberFormat(locale);
@@ -146,8 +163,8 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           conversations30d: figure(a.id),
           href: `${base}/appearances/${a.id}`,
         }))}
-        // Findings and KPIs wait for the analytics of a later stage.
-        kpis={[]}
+        // Findings and the analytics figures wait for a later task; the admin's month cost is the one figure today.
+        kpis={cost?.kpis ?? []}
         recent={latest === null ? [] : conversationRows(latest, names, locale, m.conversations)}
         recentError={latest === null ? { retryHref: base } : undefined}
         tab={tab}
@@ -202,7 +219,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           in30d: d.in30d,
           tabsLabel: d.tabsLabel,
           tabs: d.tabs,
-          kpis: { title: d.kpisTitle },
+          kpis: { title: cost?.title ?? d.kpisTitle },
           recent: { ...d.recent, error: m.conversations.list.error, retry: m.conversations.list.retry },
           appearances: d.appearances,
           conversation: d.conversation,

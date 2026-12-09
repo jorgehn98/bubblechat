@@ -12,7 +12,7 @@ import { insightsMetricsOnly, insightsReady } from "./_sample";
 const c = copy.es;
 const links = { flagged: "/f", unresolved: "/u", unanswered: "/q" };
 // Spanish money has a no-break space before the sign.
-const COST = "2,23\u00a0€";
+const COST = "2,11\u00a0€";
 
 const props = (view: BotInsightsProps["view"], showCost: boolean): BotInsightsProps => ({
   title: c.months["2026-12"],

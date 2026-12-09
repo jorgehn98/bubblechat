@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getAppearance } from "@/cores/appearances";
+import { toInstanceCurrency } from "@/cores/billing";
 import { getBot } from "@/cores/bots";
 import { ConversationsStoreError, transcript, type ConversationTranscript } from "@/cores/conversations";
 import { usageByConversation } from "@/cores/models";
@@ -13,7 +14,7 @@ import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../../_auth/access";
 import { PanelShell } from "../../_shell/PanelShell";
-import { costText, languageName, mergeByTime, noticesOf, toolItem } from "../_view";
+import { languageName, mergeByTime, noticesOf, toolItem, usageCost, type Converted } from "../_view";
 import { deleteConversationAction } from "./actions";
 
 type Timed = { at: Date; item: TranscriptItem };
@@ -54,11 +55,20 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
 
   // The cost is the admin's alone: a client user's page never reads it.
   let usage;
+  let converted: Converted | undefined;
   if (scope.kind === "admin") {
     try {
       usage = (await usageByConversation(scope, [conversation.id])).get(conversation.id);
     } catch (error) {
       console.error(`Reading conversation usage failed: ${safeErrorCode(error)}`);
+    }
+    if (usage?.costUsd != null) {
+      try {
+        // With the rate of the day the conversation started.
+        converted = await toInstanceCurrency(scope, { amountUsd: usage.costUsd, day: conversation.startedAt.toISOString().slice(0, 10) });
+      } catch (error) {
+        console.error(`Converting a conversation's cost failed: ${safeErrorCode(error)}`);
+      }
     }
   }
 
@@ -109,7 +119,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
           usage && {
             model: usage.models.join(", "),
             tokens: `${number.format(usage.inputTokens)} / ${number.format(usage.outputTokens)}`,
-            cost: costText(locale, usage, c) ?? "—",
+            ...usageCost(locale, usage, converted, c),
           }
         }
         backHref="/conversations"

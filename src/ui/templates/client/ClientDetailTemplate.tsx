@@ -54,7 +54,7 @@ export type ClientDetailTexts = {
   archived: string;
   restore: string;
   sectionsLabel: string;
-  tabs: { users: string; bots: string; openrouter: string };
+  tabs: { users: string; bots: string; openrouter: string; spend: string };
   users: {
     title: string;
     columns: { name: string; email: string; status: string; lastAccess: string; actions: string };
@@ -143,7 +143,10 @@ export type ClientDetailTemplateProps = {
       retry: FormAction;
     };
   };
-  /** The Gasto tab: the month's spend, price and infrastructure source of the client. Admin only, like the page. */
+  /**
+   * The Gasto tab: the month's spend, price and infrastructure source of the client, given while it is the section.
+   * Admin only, like the page.
+   */
   spend?: SpendTabProps;
   /** Result of the last row or status action (archive, restore, reset, deactivate). */
   notice?: { tone: "success" | "danger"; text: string };
@@ -418,9 +421,7 @@ export function ClientDetailTemplate({
           ...(openrouter !== undefined && tabs.openrouter !== undefined
             ? [{ href: tabs.openrouter, label: texts.tabs.openrouter, current: section === "openrouter" }]
             : []),
-          ...(spend !== undefined && tabs.spend !== undefined
-            ? [{ href: tabs.spend, label: spend.texts.tab, current: section === "spend" }]
-            : []),
+          ...(tabs.spend !== undefined ? [{ href: tabs.spend, label: texts.tabs.spend, current: section === "spend" }] : []),
         ]}
       />
       {body}

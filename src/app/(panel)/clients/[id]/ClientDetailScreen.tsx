@@ -3,15 +3,20 @@
 import { useActionState } from "react";
 
 import { ClientDetailTemplate, type ClientDetailTemplateProps } from "@/ui/templates/client/ClientDetailTemplate";
+import type { SpendTabProps } from "@/ui/templates/client/SpendTab";
 import type { FormAction } from "@/ui/templates/form-action";
 
 import { useAttempts } from "../../_attempts";
 import type { ClientIntent, ClientState } from "./actions";
+import type { SpendIntent, SpendState } from "./spend-actions";
 
 type ClientDetailScreenProps = Omit<
   ClientDetailTemplateProps,
-  "actions" | "newUser" | "notice" | "oneTimePassword" | "openrouter"
+  "actions" | "newUser" | "notice" | "oneTimePassword" | "openrouter" | "spend"
 > & {
+  /** The Gasto tab as read; only while it is the section. */
+  spend?: Omit<SpendTabProps, "actions">;
+  spendAction: (previous: SpendState, formData: FormData) => Promise<SpendState>;
   /** The account as read; the commands and the fields to fix come from the action's state. */
   openrouter: Omit<NonNullable<ClientDetailTemplateProps["openrouter"]>, "actions" | "errors" | "workspaceId">;
   /** The one-time password intro, by what produced it; each takes `{email}`. */
@@ -20,11 +25,55 @@ type ClientDetailScreenProps = Omit<
   action: (previous: ClientState, formData: FormData) => Promise<ClientState>;
 };
 
-export function ClientDetailScreen({ action, intros, renameHref, texts, openrouter, ...template }: ClientDetailScreenProps) {
+/** What the admin chose, over what was read, after a refused price or source. */
+function withTyped(spend: Omit<SpendTabProps, "actions">, state: SpendState, clientName: string): Omit<SpendTabProps, "actions"> {
+  const { pricing, source } = state;
+  const ticked = new Set(source?.links);
+  const link = (value: string, held: { own: boolean; clientName: string } | null) =>
+    ticked.has(value) ? { own: true, clientName } : held && !held.own ? held : null;
+  return {
+    ...spend,
+    pricing: pricing
+      ? {
+          ...spend.pricing,
+          fee: { ...spend.pricing.fee, value: pricing.fee, error: pricing.errors.monthlyFee },
+          margin: { ...spend.pricing.margin, value: pricing.margin, error: pricing.errors.marginPct },
+        }
+      : spend.pricing,
+    source: source
+      ? {
+          ...spend.source,
+          kind: source.kind,
+          manual: { amount: source.manualAmount, currency: source.manualCurrency },
+          errors: source.errors,
+          railway: {
+            ...spend.source.railway,
+            projects: spend.source.railway.projects.map((project) => ({
+              ...project,
+              link: link(`project:${project.id}`, project.link),
+              services: project.services.map((service) => ({ ...service, link: link(`service:${project.id}:${service.id}`, service.link) })),
+            })),
+          },
+        }
+      : spend.source,
+  };
+}
+
+export function ClientDetailScreen({ action, intros, renameHref, texts, openrouter, spend, spendAction, ...template }: ClientDetailScreenProps) {
   const [state, dispatch] = useActionState(action, {});
   // React resets a form when its action ends: a fresh mount after an OpenRouter command shows the typed
   // workspace id again, while the key field, which is never given a value, comes back empty.
   const [attempt] = useAttempts(state, (result) => result.openrouter !== undefined);
+  const [spendState, spendDispatch] = useActionState(spendAction, {});
+  // The Gasto forms are uncontrolled: each result mounts them again with what it carries or what is now stored.
+  const [spendAttempt] = useAttempts(spendState);
+  const runSpend =
+    (intent: SpendIntent, month?: string): FormAction =>
+    (formData) => {
+      formData.set("intent", intent);
+      if (month !== undefined) formData.set("month", month);
+      spendDispatch(formData);
+    };
   // Each form of the template submits through the one action, tagged with its intent.
   const run =
     (intent: ClientIntent, userId?: string): FormAction =>
@@ -37,7 +86,7 @@ export function ClientDetailScreen({ action, intros, renameHref, texts, openrout
 
   return (
     <ClientDetailTemplate
-      key={attempt}
+      key={`${attempt}-${spendAttempt}`}
       {...template}
       texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
       actions={{
@@ -61,7 +110,18 @@ export function ClientDetailScreen({ action, intros, renameHref, texts, openrout
         errors: state.openrouter?.errors,
         workspaceId: state.openrouter?.workspaceId,
       }}
-      notice={state.notice}
+      spend={
+        spend && {
+          ...withTyped(spend, spendState, template.client.name),
+          actions: {
+            reclose: (month) => runSpend("reclose", month),
+            savePricing: runSpend("pricing"),
+            saveSource: runSpend("source"),
+            refresh: runSpend("refresh"),
+          },
+        }
+      }
+      notice={template.section === "spend" ? spendState.notice : state.notice}
       oneTimePassword={oneTime && { email: oneTime.email, password: oneTime.password }}
       newUser={state.newUser}
     />

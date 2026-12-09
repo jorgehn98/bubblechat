@@ -27,7 +27,9 @@ export type SpendSourceView = {
     projects: RailwayProjectOption[];
   };
   manual: { amount: string; currency: "EUR" | "USD" };
-  errors?: { manualAmount?: string; links?: string };
+  /** The client has links, which switching to a manual amount or to none deletes: a box has to confirm it. */
+  confirmUnlink?: boolean;
+  errors?: { manualAmount?: string; links?: string; confirm?: string };
 };
 
 export type SpendSourceTexts = {
@@ -49,6 +51,8 @@ export type SpendSourceTexts = {
     failed: string;
   };
   manual: { title: string; help: string; amount: string; currency: string };
+  /** The box of `confirmUnlink`. */
+  confirm: string;
   submit: string;
   submitting: string;
 };
@@ -56,7 +60,7 @@ export type SpendSourceTexts = {
 type SpendSourceProps = {
   texts: SpendSourceTexts;
   source: SpendSourceView;
-  /** Fields kind, links[], manualAmount and manualCurrency. */
+  /** Fields kind, links[], manualAmount, manualCurrency and confirmUnlink. */
   action: FormAction;
 };
 
@@ -177,6 +181,13 @@ export function SpendSource({ texts, source, action }: SpendSourceProps) {
               </Field>
             </div>
           </div>
+
+          {source.confirmUnlink && <Checkbox name="confirmUnlink" value="yes" label={texts.confirm} />}
+          {source.errors?.confirm !== undefined && (
+            <InlineAlert tone="danger" role="alert">
+              {source.errors.confirm}
+            </InlineAlert>
+          )}
         </div>
       </Card>
     </form>
