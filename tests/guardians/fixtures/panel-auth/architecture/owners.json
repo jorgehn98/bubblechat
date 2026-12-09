@@ -1,0 +1,5 @@
+{
+  "owners": {
+    "app": { "kind": "composition", "paths": ["src/app/**"] }
+  }
+}

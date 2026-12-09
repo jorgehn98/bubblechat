@@ -77,3 +77,15 @@ Known exceptions, `[{ "guardian": "imports", "key": "<violation key>", "reason":
 ## Public widget config (guardian 7)
 
 Each producer of the widget's public configuration registers a `{ name, produce }` in `tests/guardians/public-config.ts`; public URL keys are allowlisted in `publicUrlKeys`.
+
+## Panel authorization (guardian 10)
+
+`tests/guardians/panel-auth.test.ts` reads, with the TypeScript 6 compiler API, every `page.tsx` and `route.ts` under `src/app/(panel)/` and every export of a `"use server"` file under `src/app/`. Each must call `requireScope`, `requireAdmin` or `currentScope` (`src/app/(panel)/_auth/access.ts`) before anything else that waits or reads:
+
+- no `await` comes first except of the route's own `params` or `searchParams` (alone, or in one `Promise.all` with the guard);
+- no function imported from a core (`@/cores/…`) is called before it, awaited or not;
+- nested functions are skipped: they run later, if at all.
+
+It also rejects inline `"use server"` functions and exports it cannot follow (`export { x }`, `export default x`), so nothing slips past it by shape.
+
+Exceptions live in `panelAuthExceptions` in `tests/guardians/checks.ts`, keyed `file#export` with the reason; an exception that no longer matches fails the guardian. This guardian takes no ratchet entries: a missing authorization check is never accepted debt.

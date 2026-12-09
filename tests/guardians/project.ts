@@ -22,6 +22,7 @@ export type GuardianId =
   | "model-sdk"
   | "public-config"
   | "channels"
+  | "panel-auth"
   | "meta";
 
 export interface Violation {
