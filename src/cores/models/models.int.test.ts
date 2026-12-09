@@ -172,7 +172,7 @@ async function events(clientId: string) {
 beforeAll(async () => {
   await runMigrations(url);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  transport = { apiKey: "test-key", baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1` };
+  transport = { apiKey: "test-key", baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`, keyMode: "instance" };
   registerJob(settleCallJob.name, async () => {}, settleCallJob.options);
   await startSender({ url });
 });

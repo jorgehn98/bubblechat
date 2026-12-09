@@ -11,7 +11,7 @@ import { boundedCost, boundedCount, boundedName, GENERATION_ID, queueSettle, saf
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
 import { chatInputSchema, TOOL_NAME, type ChatInput } from "./input";
 import { createToolRuntime } from "./tools";
-import { envTransport, type Transport } from "./transport";
+import { transportFor, type Transport } from "./transport";
 
 export type CallOutcome = "completed" | "aborted" | "failed";
 
@@ -37,7 +37,8 @@ interface Deps {
   // The pool handle, never a transaction: one held across the stream would
   // also hold back the step 0 row that guarantees the call is recorded.
   db: Db;
-  transport: Transport;
+  /** Which key and endpoint to use; by default the client's own (`transportFor`). Tests pass a fake. */
+  transport?: Transport;
 }
 
 type CallAttribution = Pick<CallRow, "turnId" | "clientId" | "botId" | "conversationId" | "purpose" | "keyMode" | "modelRequested">;
@@ -72,14 +73,15 @@ interface StepResult {
  * Streams a chat completion through OpenRouter and records one mdl_calls row per
  * step. The step 0 row is written before the model is called; settlement runs
  * once, after the stream ends, fails or is aborted, in its own write (core.md,
- * problem 6). Stage 1 always uses the instance key.
+ * problem 6). The key is the client's own, or the instance's if it has no account (MDL-D13).
  */
 export function streamChat(input: ChatInput, db?: Db): Promise<ChatStream> {
-  return startChat(input, { db: db ?? getDb(), transport: envTransport() });
+  return startChat(input, { db: db ?? getDb() });
 }
 
-export async function startChat(rawInput: ChatInput, { db, transport }: Deps): Promise<ChatStream> {
+export async function startChat(rawInput: ChatInput, { db, transport: given }: Deps): Promise<ChatStream> {
   const input = parseRecord(chatInputSchema, rawInput, "chat input");
+  const transport = given ?? (await transportFor(input.clientId, db));
   const { apiKey } = transport;
   if (!apiKey) throw new MissingApiKeyError();
 
@@ -90,7 +92,7 @@ export async function startChat(rawInput: ChatInput, { db, transport }: Deps): P
     botId: input.botId,
     conversationId: input.conversationId ?? null,
     purpose: input.purpose,
-    keyMode: "instance",
+    keyMode: transport.keyMode,
     modelRequested: input.model.primary,
   } satisfies CallAttribution;
   // No model call without a record (MDL-D2): if this write fails, nothing is called.

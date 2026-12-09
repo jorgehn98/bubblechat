@@ -8,11 +8,12 @@ import { parseRecord } from "@/platform/events/codes";
 import { mdlCalls } from "../schema";
 import { boundedCost, boundedCount, boundedName, GENERATION_ID, upsertCalls } from "./calls";
 import { MissingApiKeyError } from "./errors";
-import { envTransport, type Transport } from "./transport";
+import { transportForMode, type Transport } from "./transport";
 
 interface Deps {
   db: Executor;
-  transport: Transport;
+  /** Where to look the generation up; by default the key the call was made with (the row's key mode). */
+  transport?: Transport;
 }
 
 const payloadSchema = z.strictObject({
@@ -48,7 +49,7 @@ class GenerationNotReadyError extends Error {
 
 /** Handler of the models.settle-call job. */
 export function resolveCall(data: IdRecord): Promise<void> {
-  return resolveCallWith(data, { db: getDb(), transport: envTransport() });
+  return resolveCallWith(data, { db: getDb() });
 }
 
 /**
@@ -58,7 +59,7 @@ export function resolveCall(data: IdRecord): Promise<void> {
  * already complete is left alone, and the merge never overwrites settled data.
  * Throws when the generation is not ready, so pg-boss retries with backoff.
  */
-export async function resolveCallWith(data: IdRecord, { db, transport }: Deps): Promise<void> {
+export async function resolveCallWith(data: IdRecord, { db, transport: given }: Deps): Promise<void> {
   const { turnId, step, generationId } = parseRecord(payloadSchema, data, `payload of models.settle-call`);
   const rows = await db
     .select()
@@ -76,6 +77,8 @@ export async function resolveCallWith(data: IdRecord, { db, transport }: Deps): 
     return;
   }
   if (row?.costState === "known" && row.modelUsed !== null && row.providerName !== null) return;
+  // /generation answers only to the key that made the call: the row's mode picks it, whatever the account's status now.
+  const transport = given ?? (await transportForMode(first.keyMode, first.clientId, db));
   if (!transport.apiKey) throw new MissingApiKeyError();
 
   const response = await fetch(`${transport.baseURL}/generation?id=${encodeURIComponent(generationId)}`, {

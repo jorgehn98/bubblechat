@@ -1,15 +1,78 @@
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { getDb, safeErrorCode, type Db } from "@/platform/db";
+import { record } from "@/platform/events";
 import { idSchema, parseRecord } from "@/platform/events/codes";
+
+import { mdlBotCaps, mdlClientAccounts } from "../schema";
+import { budgetNow, cacheDecision, cachedDecision, type BudgetDecision } from "./budget-cache";
+import { capStateOf, instant, monthStartOf, readSpend, type SpendRow } from "./spend";
 
 const budgetInputSchema = z.strictObject({ clientId: idSchema, botId: idSchema });
 
-export interface BudgetDecision {
-  allowed: boolean;
+export type { BudgetDecision };
+
+/**
+ * Whether a bot may call a model now (MDL-D11). First the client's account: one that exists and is not
+ * `ready` says no. Then the bot's cap, if it has one: the known spend of the UTC month against the monthly
+ * amount, and of the last hour against the hourly ceiling, all in `numeric`. The whole decision is cached for
+ * 30 s per bot, because `/config` is public; `setBotSpendCap` and a change of the account drop it.
+ * The turn in progress can still overshoot a little: a cost is known only when its response ends.
+ */
+export async function checkBudget(input: { clientId: string; botId: string }): Promise<BudgetDecision> {
+  const { clientId, botId } = parseRecord(budgetInputSchema, input, "budget check");
+  const cached = cachedDecision(clientId, botId);
+  if (cached) return cached;
+
+  const db = getDb();
+  const decision = await decide(db, clientId, botId);
+  cacheDecision(clientId, botId, decision);
+  return decision;
 }
 
-/** Whether a bot may call a model now. Stage 1 has no spend caps (they arrive in stage 3), so it always allows. */
-export async function checkBudget(input: { clientId: string; botId: string }): Promise<BudgetDecision> {
-  parseRecord(budgetInputSchema, input, "budget check");
-  return { allowed: true };
+async function decide(db: Db, clientId: string, botId: string): Promise<BudgetDecision> {
+  const [account] = await db.select({ status: mdlClientAccounts.status }).from(mdlClientAccounts).where(eq(mdlClientAccounts.clientId, clientId));
+  if (account && account.status !== "ready") return { allowed: false, reason: "account" };
+
+  const asOf = budgetNow();
+  const spend = (await readSpend(db, [botId], asOf, true)).get(botId);
+  if (!spend) return { allowed: true };
+  await notifyLevel(db, clientId, spend, asOf);
+  return capStateOf(spend) === "reached" ? { allowed: false, reason: "cap" } : { allowed: true };
+}
+
+/**
+ * Records `models.spend_cap_near` or `models.spend_cap_reached` once per level and UTC month (MDL-D11).
+ * The conditional UPDATE is the lock: of several callers that see the same level at once, only the one
+ * whose update returns a row records the event. Only the monthly cap notifies; the hourly ceiling blocks
+ * without an event. A failure here is logged with a code and never changes the decision.
+ */
+async function notifyLevel(db: Db, clientId: string, spend: SpendRow, asOf: Date): Promise<void> {
+  const level = spend.monthlyReached ? 100 : spend.near ? 80 : 0;
+  if (level === 0) return;
+  try {
+    const month = sql`(${monthStartOf(instant(asOf))} at time zone 'utc')::date`;
+    const rows = await db
+      .update(mdlBotCaps)
+      .set({ notifiedLevel: level, notifiedMonth: sql`${month}` })
+      .where(and(eq(mdlBotCaps.botId, spend.botId), sql`(${mdlBotCaps.notifiedMonth} is distinct from ${month} or ${mdlBotCaps.notifiedLevel} < ${level})`))
+      .returning({ month: sql<string>`to_char(${mdlBotCaps.notifiedMonth}, 'YYYY-MM')`, monthlyUsd: sql<string>`${mdlBotCaps.monthlyUsd}::text` });
+    const [changed] = rows;
+    if (!changed) return;
+    await record(
+      {
+        // Reaching a cap is the feature working, not a failure: a warning in both cases.
+        level: "warn",
+        code: level === 100 ? "models.spend_cap_reached" : "models.spend_cap_near",
+        clientId,
+        subjectType: "bot",
+        subjectId: spend.botId,
+        data: { level, month: changed.month, monthlyUsd: changed.monthlyUsd },
+      },
+      db,
+    );
+  } catch (error) {
+    console.error(`Spend cap notification of bot ${spend.botId} failed: ${safeErrorCode(error)}`);
+  }
 }
