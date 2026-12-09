@@ -49,6 +49,16 @@ const setDelivery = (leadId: string, state: State) => getDb().execute(sql`update
 const render = async (leadId: string, resend?: string) =>
   renderToStaticMarkup(await ContactPage({ params: Promise.resolve({ id: leadId }), searchParams: Promise.resolve({ resend }) }));
 
+/** Which delivery states the page shows `text` in. */
+async function shownIn(leadId: string, text: string, resend?: string): Promise<State[]> {
+  const shown: State[] = [];
+  for (const state of ["pending", "delivered", "failed"] as const) {
+    await setDelivery(leadId, state);
+    if ((await render(leadId, resend)).includes(text)) shown.push(state);
+  }
+  return shown;
+}
+
 describe.each(["admin", "client"] as const)("/contacts/[id] for the %s", (role) => {
   const open = async () => {
     const seeded = await seedContact();
@@ -61,19 +71,11 @@ describe.each(["admin", "client"] as const)("/contacts/[id] for the %s", (role) 
   });
 
   it("offers to resend a failed delivery only", async () => {
-    const leadId = await open();
-    for (const [state, offered] of [["failed", true], ["pending", false], ["delivered", false]] as const) {
-      await setDelivery(leadId, state);
-      expect((await render(leadId)).includes(resendButton), state).toBe(offered);
-    }
+    expect(await shownIn(await open(), resendButton)).toEqual(["failed"]);
   });
 
   it("says the resend is queued only while the delivery is still under way", async () => {
-    const leadId = await open();
-    for (const [state, said] of [["pending", true], ["delivered", false], ["failed", false]] as const) {
-      await setDelivery(leadId, state);
-      expect((await render(leadId, "queued")).includes(leads.resend.queued), state).toBe(said);
-    }
+    expect(await shownIn(await open(), leads.resend.queued, "queued")).toEqual(["pending"]);
   });
 
   it("says why nothing was resent whatever the delivery says now", async () => {
