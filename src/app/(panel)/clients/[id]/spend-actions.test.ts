@@ -80,7 +80,7 @@ describe("the other Gasto commands", () => {
   });
 
   it.each([
-    ["infra_unpriced", "Falta un precio de Railway para algún día del mes: fíjalo en Ajustes · Railway."],
+    ["infra_unpriced", "Falta un precio de Railway para algún día del mes, así que no se puede calcular. Revisa la tabla de precios de Ajustes · Railway."],
     ["infra_stale", "Railway no ha sincronizado el mes entero"],
     ["not_billed", "Ese mes no se factura a este cliente"],
   ])("words why a month cannot be closed again: %s", async (code, text) => {

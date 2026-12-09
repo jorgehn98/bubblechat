@@ -41,7 +41,7 @@ export const en = {
       out_of_range: "The value is outside the allowed range.",
       past_month: "That month is over: closed months do not change.",
       not_connected: "Railway is not connected.",
-      infra_unpriced: "A Railway price is missing for some day of the month: set it in Settings · Railway.",
+      infra_unpriced: "A Railway price is missing for some day of the month, so it cannot be computed. Check the price table in Settings · Railway.",
       infra_stale: "Railway has not synced the whole month: sync in Settings · Railway and try again.",
       not_billed: "This client is not billed for that month and it was never closed: there is nothing to close.",
       same_as_current: "It is the same as the current one: choose a different one.",

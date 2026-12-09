@@ -40,7 +40,7 @@ export const es: Messages = {
       out_of_range: "El valor está fuera del rango permitido.",
       past_month: "Ese mes ya terminó: los meses cerrados no cambian.",
       not_connected: "Railway no está conectado.",
-      infra_unpriced: "Falta un precio de Railway para algún día del mes: fíjalo en Ajustes · Railway.",
+      infra_unpriced: "Falta un precio de Railway para algún día del mes, así que no se puede calcular. Revisa la tabla de precios de Ajustes · Railway.",
       infra_stale: "Railway no ha sincronizado el mes entero: sincroniza en Ajustes · Railway y vuelve a intentarlo.",
       not_billed: "Ese mes no se factura a este cliente y nunca se cerró: no hay nada que cerrar.",
       same_as_current: "Es igual que la actual: elige otra distinta.",
