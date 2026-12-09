@@ -74,8 +74,8 @@ export interface AgentTool<S extends AgentInputSchema = AgentInputSchema> {
    */
   limited?: { personalData: boolean };
   /**
-   * A webhook or MCP tool of the bot. Once a call of it times out or the network fails, no other call of it runs in this
-   * turn (AGT-D16): the visitor is waiting in silence, and a second wait would pass what the widget waits.
+   * A webhook or MCP tool of the bot. Once a call of it times out, or the network or its name resolution fails, no later
+   * call of it runs in this turn (AGT-D16): the visitor is waiting in silence, and a second wait would pass what the widget waits.
    */
   external?: true;
   /**
@@ -107,8 +107,8 @@ export class ToolFailure extends Error {
 /** The codes `agent` writes; a call of an external tool may also carry the code its destination gave. */
 export type ToolCallCode = "timeout" | "call_limit" | "tool_failed" | "rate_limited" | "notice_required" | "not_retried" | "tool_reported_error" | (string & {});
 
-/** The failures of an external call that say its destination is not answering: another call would only wait again. */
-const UNANSWERED: ReadonlySet<string> = new Set(["timeout", "network"]);
+/** The failures of an external call that say its destination is not answering (a name that does not resolve in time included): another call would only wait again. */
+const UNANSWERED: ReadonlySet<string> = new Set(["timeout", "network", "dns_failed"]);
 /**
  * What the model reads of a tool's result, always marked as untrusted content. A result whose JSON
  * goes over `limit` becomes the start of that JSON as a string, so the whole stays within it.

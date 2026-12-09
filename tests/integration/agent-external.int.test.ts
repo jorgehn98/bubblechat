@@ -125,7 +125,8 @@ describe("which external tools a turn offers", () => {
     expect(byName.check_stock).toMatchObject({ type: "object", properties: { reference: { type: "string" } }, additionalProperties: false });
     expect(byName.crm_echo).toEqual({ type: "object", properties: { text: { type: "string", pattern: "^[a-z]+$" } }, required: ["text"] });
     expect(systemOf(requests[0]!)).toMatch(/Never invent an argument a tool asks for/);
-    expect(systemOf(requests[0]!)).toMatch(/If one of them fails or does not answer, do not call it again in this reply/);
+    expect(systemOf(requests[0]!)).toMatch(/If one of them does not answer, or fails without saying why, do not call it again in this reply/);
+    expect(systemOf(requests[0]!)).toMatch(/If it says that something you sent is wrong, correct it, or ask the visitor/);
   });
 
   it("asks to check the catalogue before passing a reference on only when both exist, and mentions the notice only for personal-data tools", async () => {
@@ -308,7 +309,7 @@ describe("running an external tool", () => {
 });
 
 describe("a tool that did not answer is not run again in the turn", () => {
-  it.each(["timeout", "network"])("after %s, answers the next call of that tool at once, without running it or counting it, and the next turn tries again", async (code) => {
+  it.each(["timeout", "network", "dns_failed"])("after %s, answers the next call of that tool at once, without running it or counting it, and the next turn tries again", async (code) => {
     resetLimits({ now: () => Date.UTC(2026, 11, 9, 10, 0, 0) });
     const c = await bot();
     const deps = toolsOf([webhook(), webhook({ name: "other_tool" })], async () => ({ ok: false, code }));
