@@ -32,7 +32,9 @@ export type IngestErrorCode =
   /** With this document the bot would pass KNOWLEDGE_LIMITS.chunksPerBot. */
   | "too_many_chunks"
   /** The ingest job could not be queued. */
-  | "ingest_not_queued";
+  | "ingest_not_queued"
+  /** An unexpected failure on every attempt (a lost database connection, a bug): not the model's fault. */
+  | "ingest_failed";
 
 export class AddDocumentError extends DomainError {
   declare readonly code: AddDocumentErrorCode;

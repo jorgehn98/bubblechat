@@ -40,8 +40,8 @@ function failureOf(error: unknown): { code: IngestErrorCode; permanent: boolean 
   if (error instanceof IngestFailure) return { code: error.code, permanent: true };
   if (error instanceof MissingApiKeyError) return { code: "models.missing_key", permanent: true };
   if (error instanceof ModelCallError) return { code: "models.call_failed", permanent: PERMANENT_MODEL_CODE.test(error.code) };
-  // Anything else (a lost connection) is retried and, on the last attempt, reported as a failed call.
-  return { code: "models.call_failed", permanent: false };
+  // Anything else (a lost connection) is retried and, on the last attempt, reported as a generic failure.
+  return { code: "ingest_failed", permanent: false };
 }
 
 export async function markFailed(db: Executor, documentId: string, code: IngestErrorCode): Promise<boolean> {

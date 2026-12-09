@@ -332,6 +332,21 @@ describe("failures of the ingest job", () => {
     expect(attempts).toBe(1);
   });
 
+  it("retries an unexpected error and, on the last attempt, fails the document as ingest_failed rather than as a model failure", async () => {
+    const seeded = await seed();
+    const added = await addText(admin, { botId: seeded.botId, name: "unlucky", text: FAQ });
+    hoisted.embedFailure = new Error("connection lost");
+    for (let attempt = 1; attempt < INGEST_ATTEMPTS; attempt++) {
+      await expect(run(added.id)).rejects.toThrow("connection lost");
+      expect((await getDocument(admin, added.id))?.status).toBe("processing");
+    }
+    await run(added.id);
+    expect(await getDocument(admin, added.id)).toMatchObject({ status: "failed", errorCode: "ingest_failed" });
+    expect(await rows(sql`select data from plt_events where code = 'knowledge.ingest_failed' and subject_id = ${added.id}`)).toEqual([
+      { data: { botId: seeded.botId, errorCode: "ingest_failed" } },
+    ]);
+  });
+
   it("fails a document that is already too big for the bot before spending any embedding", async () => {
     const seeded = await seed();
     await db.execute(sql`

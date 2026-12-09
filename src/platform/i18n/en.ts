@@ -502,6 +502,7 @@ export const en = {
             "models.missing_key": "This bot has no OpenRouter key configured, so the embeddings cannot be computed. Tell the admin and retry.",
             too_many_chunks: "With this document the bot would pass 20,000 chunks, the maximum. Delete documents you do not use and retry.",
             ingest_not_queued: "The document could not be queued for processing. Retry; if it fails again, tell the admin.",
+            ingest_failed: "An internal failure stopped the document from being saved; it is not the embeddings service. Retry in a few minutes; if it fails again, tell the admin.",
           },
           unknown: "Something failed while splitting the text or computing its embeddings. Retry; if it fails again, tell the admin.",
           retry: "Retry",
