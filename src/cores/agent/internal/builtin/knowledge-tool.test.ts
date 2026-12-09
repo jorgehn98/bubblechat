@@ -21,7 +21,7 @@ describe("search_knowledge", () => {
     );
     const [tool] = knowledgeTools(turn);
     const call = new AbortController();
-    const running = tool!.run({ query: "returns" }, { ...turn, signal: call.signal });
+    const running = tool!.run({ query: "returns" }, { ...turn, signal: call.signal, turnId: "t", toolCallId: "tc" });
 
     expect(given).toBeInstanceOf(AbortSignal);
     expect(given?.aborted).toBe(false);

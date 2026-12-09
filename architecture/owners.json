@@ -177,6 +177,7 @@
       "channels": [
         "admitRead",
         "admitSession",
+        "admitToolCall",
         "admitTurn",
         "appendAssistantMessage",
         "appendVisitorMessage",

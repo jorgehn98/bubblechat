@@ -31,3 +31,42 @@ export async function noticeFor(appearanceId: string, language: string): Promise
   if (notice === null) throw new Error("appearance_missing");
   return formatNotice(notice, notice.language);
 }
+
+/**
+ * The contact notice of one turn, shared by every tool that needs it before it acts (`save_contact`, and an
+ * external tool with personal data): the state that tells whether this turn added the notice to the answer. It
+ * never marks anything; `agent` marks the conversation once the stored answer holds `appended()` (AGT-D13).
+ * Built per turn, and only when some tool of the turn needs it.
+ */
+export interface NoticeGate {
+  /** Whether the notice was shown in an earlier turn (read once, when the turn's tools were built). */
+  readonly shownBefore: boolean;
+  /**
+   * Whether the notice was shown before this turn and, if not, the text to add: only to the first caller of the
+   * turn, which decides after the text is read and with no await between the check and the claim, so calls in
+   * parallel add it once. The text is read before claiming, so a notice that cannot be read is never claimed.
+   */
+  claim(): Promise<{ before: boolean; appendText?: string }>;
+  /** The exact notice a tool of this turn added to the answer, if one did. */
+  appended(): string | undefined;
+}
+
+export function createNoticeGate({ appearanceId, language, shownBefore }: { appearanceId: string; language: string; shownBefore: boolean }): NoticeGate {
+  let reading: Promise<string> | undefined;
+  let appended: string | undefined;
+  return {
+    shownBefore,
+    async claim() {
+      if (shownBefore) return { before: true };
+      reading ??= noticeFor(appearanceId, language).catch((error: unknown) => {
+        reading = undefined;
+        throw error;
+      });
+      const text = await reading;
+      if (appended !== undefined) return { before: false };
+      appended = text;
+      return { before: false, appendText: text };
+    },
+    appended: () => appended,
+  };
+}

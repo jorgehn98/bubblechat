@@ -7,7 +7,7 @@ export { forgetConversations } from "./internal/forget";
 export { embed, type EmbedResult } from "./internal/embed";
 export { streamChat, type CallOutcome, type CallResult, type ChatStream } from "./internal/chat";
 export { MissingApiKeyError, ModelCallError, ModelsStoreError } from "./internal/errors";
-export { isModelSlug, type ChatInput, type EmbedInput, type ToolContext, type ToolOutcome, type ToolSpec } from "./internal/input";
+export { isModelSlug, type ChatInput, type EmbedInput, type JsonSchemaInput, type ToolContext, type ToolOutcome, type ToolSpec } from "./internal/input";
 export { resolveCall } from "./internal/resolve";
 export type { CapState } from "./internal/spend";
 export { usageByConversation, type ConversationUsage } from "./internal/usage";
