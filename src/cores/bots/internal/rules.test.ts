@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { InvalidInputError } from "@/platform/domain";
+import { parseInput, type InvalidInputError } from "@/platform/domain";
 
 import { agentPatchSchema, checkFallbacks, createBotSchema } from "./rules";
 
@@ -26,6 +26,7 @@ describe("checkFallbacks", () => {
 
 describe("bot input", () => {
   const valid = { clientId: "c", name: " Bot ", systemPrompt: " Hi ", model: "openai/gpt-5.5" };
+  const code = (model: string) => parseInput(createBotSchema, { ...valid, model });
 
   it("trims, defaults the fallbacks to none and zdr to false", () => {
     expect(createBotSchema.parse(valid)).toEqual({ clientId: "c", name: "Bot", systemPrompt: "Hi", model: "openai/gpt-5.5", fallbackModels: [], zdr: false });
@@ -40,6 +41,11 @@ describe("bot input", () => {
     ["an unknown field", { color: "red" }],
   ])("rejects %s", (_, change) => {
     expect(createBotSchema.safeParse({ ...valid, ...change }).success).toBe(false);
+  });
+
+  it("reports an empty main model as required and a malformed one as invalid", () => {
+    expect(fieldsOf(() => code("  "))).toEqual({ model: "required" });
+    expect(fieldsOf(() => code("gpt 5"))).toEqual({ model: "invalid" });
   });
 
   it("a patch may be empty: absent keys keep their value", () => {

@@ -10,8 +10,10 @@ export const MAX_FALLBACK_MODELS = 3;
 
 const nameSchema = z.string().trim().min(1, "required").max(MAX_NAME_CHARS, "too_long");
 const promptSchema = z.string().trim().min(1, "required").max(MAX_PROMPT_CHARS, "too_long");
-const modelSchema = z.string().trim().refine(isModelSlug, "invalid");
-const fallbacksSchema = z.array(modelSchema).max(MAX_FALLBACK_MODELS, "too_many");
+const fallbackSchema = z.string().trim().refine(isModelSlug, "invalid");
+// An empty main model is "required" (the first issue of a field is the one reported), anything else that is not an id "invalid".
+const modelSchema = z.string().trim().min(1, "required").refine(isModelSlug, "invalid");
+const fallbacksSchema = z.array(fallbackSchema).max(MAX_FALLBACK_MODELS, "too_many");
 
 export const createBotSchema = z.strictObject({
   // Not shape-checked here: clients.clientStatus answers a malformed id as an unknown one.

@@ -106,6 +106,18 @@
   font-size: var(--bc-text-sm);
 }
 
+/* The model field and its link to OpenRouter's list stay together inside the fields' stack. */
+.modelGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1-5);
+}
+
+.modelLink {
+  margin: 0;
+  font-size: var(--bc-text-xs);
+}
+
 .helpLink {
   color: var(--bc-text-1);
   font-weight: var(--bc-weight-strong);

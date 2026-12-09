@@ -54,22 +54,18 @@ export function AgentFields({ values = {}, modelsUrl, errors, texts }: AgentFiel
       >
         {(p) => <Textarea {...p} name="systemPrompt" rows={10} defaultValue={values.systemPrompt} className={styles.prompt} />}
       </Field>
-      <Field
-        label={texts.model.label}
-        help={
-          <>
-            {texts.model.help}{" "}
-            {/* A new tab on purpose: the admin copies an id from there and comes back to the form. */}
-            <a href={modelsUrl} target="_blank" rel="noopener noreferrer" className={styles.helpLink}>
-              {texts.model.link}
-              <span className="bc-sr-only"> {texts.model.newTab}</span>
-            </a>
-          </>
-        }
-        error={errors?.model}
-      >
-        {(p) => <Input {...p} name="model" defaultValue={values.model} className={styles.modelInput} autoComplete="off" spellCheck={false} />}
-      </Field>
+      <div className={styles.modelGroup}>
+        <Field label={texts.model.label} help={texts.model.help} error={errors?.model}>
+          {(p) => <Input {...p} name="model" defaultValue={values.model} className={styles.modelInput} autoComplete="off" spellCheck={false} />}
+        </Field>
+        {/* Outside the Field's help, which an error replaces: the admin needs the list most when the id is wrong. A new tab on purpose: the admin copies an id from there and comes back to the form. */}
+        <p className={styles.modelLink}>
+          <a href={modelsUrl} target="_blank" rel="noopener noreferrer" className={styles.helpLink}>
+            {texts.model.link}
+            <span className="bc-sr-only"> {texts.model.newTab}</span>
+          </a>
+        </p>
+      </div>
       <FallbackModels
         name="fallbackModels"
         defaultValue={values.fallbackModels ?? []}
