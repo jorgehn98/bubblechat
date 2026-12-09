@@ -1,0 +1,197 @@
+import { and, count, desc, eq, ilike, sql } from "drizzle-orm";
+import { z } from "zod";
+
+import { clientStatus } from "@/cores/clients";
+import { record } from "@/platform/audit";
+import { containsPattern, getDb, type Executor } from "@/platform/db";
+import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
+
+import { agentPatchSchema, checkFallbacks, createBotSchema, type AgentConfigPatch, type CreateBotInput } from "./internal/rules";
+import { botBots } from "./schema";
+
+export type BotStatus = "active" | "paused";
+
+/** What every reader of a bot may see: never the prompt, the model or the fallbacks. */
+export interface Bot {
+  id: string;
+  clientId: string;
+  name: string;
+  status: BotStatus;
+  createdAt: Date;
+}
+
+/** The agent's configuration: admin only, and loaded only for the admin. */
+export interface AgentSettings {
+  systemPrompt: string;
+  model: string;
+  fallbackModels: string[];
+  zdr: boolean;
+}
+
+const listSchema = z.strictObject({
+  clientId: z.string().max(128).optional(),
+  search: z.string().trim().max(120, "too_long").optional(),
+  status: z.enum(["active", "paused", "all"]).default("all"),
+  cursor: z.string().max(512).optional(),
+  limit: pageLimitSchema,
+});
+
+export type ListBotsInput = z.input<typeof listSchema>;
+
+const columns = {
+  id: botBots.id,
+  clientId: botBots.clientId,
+  name: botBots.name,
+  status: botBots.status,
+  createdAt: botBots.createdAt,
+};
+
+const agentColumns = {
+  systemPrompt: botBots.systemPrompt,
+  model: botBots.model,
+  fallbackModels: botBots.fallbackModels,
+  zdr: botBots.zdr,
+};
+
+const subject = (id: string, clientId: string) => ({ type: "bot", id, clientId });
+
+/** Runs a command on one bot, locked; a malformed or unknown id is NotFoundError. */
+async function withBot<T>(
+  id: string,
+  run: (tx: Executor, bot: Bot & AgentSettings) => Promise<T>,
+): Promise<T> {
+  if (!isUuid(id)) throw new NotFoundError();
+  return getDb().transaction(async (tx) => {
+    const [bot] = await tx
+      .select({ ...columns, ...agentColumns })
+      .from(botBots)
+      .where(eq(botBots.id, id))
+      .for("update");
+    if (!bot) throw new NotFoundError();
+    return run(tx, bot);
+  });
+}
+
+/**
+ * Creates a bot for an active client. An unknown or malformed client is NotFoundError;
+ * an archived one is ConflictError("client_archived").
+ */
+export async function createBot(scope: Scope, input: CreateBotInput): Promise<{ id: string }> {
+  assertAdmin(scope);
+  const { clientId, ...agent } = parseInput(createBotSchema, input);
+  checkFallbacks(agent.model, agent.fallbackModels);
+  const status = await clientStatus(clientId);
+  if (status === null) throw new NotFoundError();
+  if (status === "archived") throw new ConflictError("client_archived");
+  return getDb().transaction(async (tx) => {
+    const [created] = await tx
+      .insert(botBots)
+      .values({ clientId, ...agent })
+      .returning({ id: botBots.id });
+    if (!created) throw new Error("insert returned no row");
+    await record(
+      actorOf(scope),
+      subject(created.id, clientId),
+      { action: "bot.create", fields: ["name", "systemPrompt", "model", "fallbackModels", "zdr"] },
+      tx,
+    );
+    return { id: created.id };
+  });
+}
+
+/** Changes the given fields of the agent; absent ones keep their value. Changing nothing records nothing. */
+export async function updateAgentConfig(scope: Scope, id: string, input: AgentConfigPatch): Promise<void> {
+  assertAdmin(scope);
+  const patch = parseInput(agentPatchSchema, input);
+  await withBot(id, async (tx, bot) => {
+    const next: AgentSettings = {
+      systemPrompt: patch.systemPrompt ?? bot.systemPrompt,
+      model: patch.model ?? bot.model,
+      fallbackModels: patch.fallbackModels ?? bot.fallbackModels,
+      zdr: patch.zdr ?? bot.zdr,
+    };
+    checkFallbacks(next.model, next.fallbackModels);
+    const changed = (Object.keys(next) as (keyof AgentSettings)[]).filter(
+      (field) => JSON.stringify(next[field]) !== JSON.stringify(bot[field]),
+    );
+    if (changed.length === 0) return;
+    await tx
+      .update(botBots)
+      .set({ ...Object.fromEntries(changed.map((field) => [field, next[field]])), updatedAt: sql`now()` })
+      .where(eq(botBots.id, id));
+    await record(actorOf(scope), subject(id, bot.clientId), { action: "bot.update_agent", fields: changed }, tx);
+  });
+}
+
+/** Pauses or reactivates a bot. Setting the status it already has changes nothing and records nothing. */
+export async function setAdminStatus(scope: Scope, id: string, status: BotStatus): Promise<void> {
+  assertAdmin(scope);
+  const wanted = parseInput(z.enum(["active", "paused"]), status);
+  await withBot(id, async (tx, bot) => {
+    if (bot.status === wanted) return;
+    await tx.update(botBots).set({ status: wanted, updatedAt: sql`now()` }).where(eq(botBots.id, id));
+    await record(
+      actorOf(scope),
+      subject(id, bot.clientId),
+      { action: wanted === "paused" ? "bot.pause" : "bot.resume", fields: ["status"] },
+      tx,
+    );
+  });
+}
+
+/**
+ * Bots, newest first: the admin sees all (or one client's), a client user only its own. A
+ * `clientId` filter naming another client gets the same empty page as a client without bots.
+ */
+export async function listBots(scope: Scope, input: ListBotsInput): Promise<Page<Bot>> {
+  const { clientId, search, status, cursor, limit } = parseInput(listSchema, input);
+  const visibleTo = scope.kind === "client" ? scope.clientId : undefined;
+  const wanted = visibleTo ?? clientId;
+  if (clientId !== undefined && (!isUuid(clientId) || (visibleTo !== undefined && clientId !== visibleTo))) {
+    return { items: [], nextCursor: null, total: 0 };
+  }
+  const filter = and(
+    wanted === undefined ? undefined : eq(botBots.clientId, wanted),
+    status === "all" ? undefined : eq(botBots.status, status),
+    search ? ilike(botBots.name, containsPattern(search)) : undefined,
+  );
+  // A cursor of a client user names its client, so another one cannot replay it.
+  const scopeKey = visibleTo;
+  const db = getDb();
+  const [rows, [totalRow]] = await Promise.all([
+    db
+      .select({ ...columns, cursorAt: cursorAt(botBots.createdAt) })
+      .from(botBots)
+      .where(and(filter, afterCursor(botBots.createdAt, botBots.id, cursor, scopeKey, isUuid)))
+      .orderBy(desc(botBots.createdAt), desc(botBots.id))
+      .limit(limit + 1),
+    db.select({ total: count() }).from(botBots).where(filter),
+  ]);
+  return toPage(rows, limit, totalRow?.total ?? 0, ({ cursorAt: _cursor, ...bot }) => bot, scopeKey);
+}
+
+/** One bot: the admin sees any, a client user only its own; anything else is null, like a missing id. */
+export async function getBot(scope: Scope, id: string): Promise<Bot | null> {
+  if (!isUuid(id)) return null;
+  const [bot] = await getDb()
+    .select(columns)
+    .from(botBots)
+    .where(and(eq(botBots.id, id), scope.kind === "client" ? eq(botBots.clientId, scope.clientId) : undefined));
+  return bot ?? null;
+}
+
+/** The agent of a bot, for the admin only: the data layer never loads it for a client user. */
+export async function getAgentSettings(scope: Scope, id: string): Promise<AgentSettings | null> {
+  assertAdmin(scope);
+  if (!isUuid(id)) return null;
+  const [settings] = await getDb().select(agentColumns).from(botBots).where(eq(botBots.id, id));
+  return settings ?? null;
+}
+
+/** The client a bot belongs to, for higher cores that must copy it; null if the bot does not exist. */
+export async function ownerOf(botId: string): Promise<{ clientId: string } | null> {
+  if (!isUuid(botId)) return null;
+  const [bot] = await getDb().select({ clientId: botBots.clientId }).from(botBots).where(eq(botBots.id, botId));
+  return bot ?? null;
+}

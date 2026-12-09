@@ -151,6 +151,25 @@
         "sourceUrl",
         "internalHosts"
       ]
+    },
+    "bots": {
+      "kind": "core",
+      "level": 2,
+      "paths": [
+        "src/cores/bots/**"
+      ],
+      "tablePrefix": "bot_",
+      "publicSurface": "src/cores/bots/index.ts",
+      "channels": [
+        "createBot",
+        "updateAgentConfig",
+        "setAdminStatus",
+        "listBots",
+        "getBot",
+        "getAgentSettings",
+        "ownerOf",
+        "renderSystemPrompt"
+      ]
     }
   }
 }
