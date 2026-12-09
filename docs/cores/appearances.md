@@ -70,5 +70,6 @@ Las dos dan `null` para un id mal formado o desconocido y no reciben `Scope`: el
 
 `appearancesOfBots(scope, { botIds, perBot })` devuelve `{ [botId]: AppearanceSummary[] }`: las `perBot` apariencias más nuevas de cada bot, en el orden y con los campos de `listAppearances`, en una sola lectura con `row_number` por `bot_id`. Sustituye a una `listAppearances` por fila en la página de bots. El usuario de cliente solo ve las de sus bots, aunque nombre otros; un bot sin apariencias no aparece (se lee como lista vacía). Hasta 200 ids (más lanza `InvalidInputError`); sin ids o con ids mal formados devuelve `{}` sin consultar. Guardián 5: registrada en `scopedLookups` por el id del bot (uno ajeno, uno inexistente y uno mal formado responden `{}`).
 
+## Fuera de alcance ahora
 
 Borrar una apariencia, idiomas por apariencia, tipografía e icono del lanzador (no están en el contrato del widget).
