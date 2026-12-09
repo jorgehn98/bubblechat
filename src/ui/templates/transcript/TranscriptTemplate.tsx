@@ -8,7 +8,10 @@ import { Col, Grid } from "../../layout/Grid";
 import { PageHeader } from "../../layout/PageHeader";
 import { renderMarkdown } from "../../../markdown/render";
 import type { FormAction } from "../form-action";
-import type { ConversationStatus } from "../conversations/ConversationList";
+import { ResolutionPill } from "../conversations/ConversationList";
+import type { ConversationResolution, ConversationStatus } from "../conversations/ConversationList";
+import { AnalysisCard } from "./AnalysisCard";
+import type { TranscriptAnalysisProps } from "./AnalysisCard";
 import styles from "./transcript.module.css";
 
 export type TranscriptItem =
@@ -30,6 +33,8 @@ export type TranscriptItem =
 export type TranscriptTexts = {
   /** Needed when the conversation has a `status`. */
   status?: Record<ConversationStatus, string>;
+  /** The third resolution ("No está claro"); without it an `unclear` conversation has no pill. */
+  unclear?: string;
   back?: string;
   thread: { title: string; meta?: string; visitor: string };
   /** Labels of the AI notice and privacy lines, shown when the page passes `notices`. */
@@ -52,8 +57,8 @@ export type TranscriptTexts = {
 export type TranscriptTemplateProps = {
   /** The first question, or a "Conversación del …" title. */
   title: string;
-  /** Without it there is no pill: conversations have no status until `analytics` classifies them. */
-  status?: ConversationStatus;
+  /** Without it there is no pill: a conversation has no status until `analytics` has analysed it. */
+  status?: ConversationResolution;
   appearance: { name: string; coat: string; domain: string };
   /** Preformatted: the conversation's language and start, e.g. "Español", "hoy 09:15". */
   language: string;
@@ -66,7 +71,13 @@ export type TranscriptTemplateProps = {
   counts: { messages: string; toolCalls: string };
   /** Admin only: never pass `showCost` for a client user. */
   showCost?: boolean;
-  usage?: { model: string; tokens: string; cost: string };
+  /**
+   * `cost` is in the instance's currency; `credits` is the same spend in USD credits, a second line under
+   * it ("0,0321 USD en créditos"). Admin only, like the rest.
+   */
+  usage?: { model: string; tokens: string; cost: string; credits?: string };
+  /** The analysis block above the details; without it the conversation page has none (analytics not wired). */
+  analysis?: TranscriptAnalysisProps;
   backHref?: string;
   /** Without it there is no delete button (T06 decides who may delete). */
   deleteAction?: FormAction;
@@ -109,6 +120,7 @@ export function TranscriptTemplate({
   counts,
   showCost = false,
   usage,
+  analysis,
   backHref,
   deleteAction,
   texts,
@@ -125,11 +137,7 @@ export function TranscriptTemplate({
       )}
       <PageHeader
         title={title}
-        status={
-          status !== undefined && texts.status ? (
-            <StatusPill tone={status === "resolved" ? "ok" : "warn"}>{texts.status[status]}</StatusPill>
-          ) : undefined
-        }
+        status={status !== undefined ? <ResolutionPill status={status} texts={texts} /> : undefined}
         subtitle={
           <span className={styles.sub}>
             <CoatTag color={appearance.coat}>{appearance.name}</CoatTag>
@@ -194,6 +202,7 @@ export function TranscriptTemplate({
           </Card>
         </Col>
         <Col>
+          {analysis && <AnalysisCard {...analysis} showCost={showCost} />}
           <Card
             title={texts.meta.title}
             footer={
@@ -248,6 +257,7 @@ export function TranscriptTemplate({
                     <dd className={styles.cost}>
                       <StatusPill tone="neutral">{texts.meta.estimate}</StatusPill>
                       <span className={styles.num}>{usage.cost}</span>
+                      {usage.credits !== undefined && <span className={styles.credits}>{usage.credits}</span>}
                     </dd>
                   </div>
                 </>

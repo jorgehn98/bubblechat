@@ -3,9 +3,27 @@ import Link from "next/link";
 import { cx } from "../../cx";
 import { CoatTag } from "../../data/Coat";
 import { StatusPill } from "../../feedback/StatusPill";
+import { Icon } from "../../icons/Icon";
 import styles from "./conversation-list.module.css";
 
 export type ConversationStatus = "resolved" | "unresolved";
+
+/** What the analysis concluded. `unclear` is the model's "can't tell": neither good nor bad news. */
+export type ConversationResolution = ConversationStatus | "unclear";
+
+const RESOLUTION_TONE = { resolved: "ok", unresolved: "warn", unclear: "neutral" } as const;
+
+/** The pill of a resolution; null when the text for it is missing (an older page that words only two). */
+export function ResolutionPill({
+  status,
+  texts,
+}: {
+  status: ConversationResolution;
+  texts: Pick<ConversationListTexts, "status" | "unclear">;
+}) {
+  const label = status === "unclear" ? texts.unclear : texts.status?.[status];
+  return label === undefined ? null : <StatusPill tone={RESOLUTION_TONE[status]}>{label}</StatusPill>;
+}
 
 export type ConversationRow = {
   id: string;
@@ -19,8 +37,15 @@ export type ConversationRow = {
   bot: string;
   question: string;
   answer?: string;
-  /** Without it there is no pill: conversations have no status until `analytics` classifies them. */
-  status?: ConversationStatus;
+  /** Without it there is no pill: a conversation has no status until `analytics` has analysed it. */
+  status?: ConversationResolution;
+  /** The analysed intent in words, e.g. "Precio"; a line under the answer. Plain text. */
+  intent?: string;
+  /**
+   * Why the analysis flagged it, in words, e.g. "Pidió hablar con una persona". Shown as text with the
+   * `flagged` label, never as a second pill: a row has one pill (DESIGN.md §7).
+   */
+  flag?: string;
   topic?: string;
   /** Preformatted with its unit by the platform i18n, e.g. "8 mensajes". */
   messages: string;
@@ -31,6 +56,10 @@ export type ConversationRow = {
 export type ConversationListTexts = {
   /** Needed by rows that have a `status`. */
   status?: Record<ConversationStatus, string>;
+  /** The third resolution, e.g. "No está claro"; without it an `unclear` row has no pill. */
+  unclear?: string;
+  /** Before a flagged row's reason, e.g. "Marcada". Needed by rows that have a `flag`. */
+  flagged?: string;
   /** Under the cost, e.g. "Estimación". */
   costLabel: string;
   /** Read for a missing cost, e.g. "Sin dato". */
@@ -73,11 +102,20 @@ export function ConversationList({ rows, texts, showCost = false }: Conversation
                 <span>{row.answer}</span>
               </p>
             )}
+            {(row.intent !== undefined || row.flag !== undefined) && (
+              <p className={styles.analysis}>
+                {row.intent !== undefined && <span>{row.intent}</span>}
+                {row.flag !== undefined && (
+                  <span className={styles.flag}>
+                    <Icon name="alert" size="sm" />
+                    {texts.flagged && <b>{texts.flagged}</b>} {row.flag}
+                  </span>
+                )}
+              </p>
+            )}
           </div>
           <div className={styles.side}>
-            {row.status !== undefined && texts.status && (
-              <StatusPill tone={row.status === "resolved" ? "ok" : "warn"}>{texts.status[row.status]}</StatusPill>
-            )}
+            {row.status !== undefined && <ResolutionPill status={row.status} texts={texts} />}
             <span className={styles.topic}>{[row.topic, row.messages].filter(Boolean).join(" · ")}</span>
           </div>
           {showCost && (

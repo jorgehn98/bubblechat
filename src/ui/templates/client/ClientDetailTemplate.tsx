@@ -23,6 +23,8 @@ import { CopyButton } from "../../controls/CopyButton";
 import styles from "./client.module.css";
 import { OPENROUTER_KEY_FIELD, OpenRouterCard } from "./OpenRouterCard";
 import type { OpenRouterCardProps, OpenRouterCardTexts } from "./OpenRouterCard";
+import { SpendTab } from "./SpendTab";
+import type { SpendTabProps } from "./SpendTab";
 
 export type ClientUserRow = {
   id: string;
@@ -110,9 +112,9 @@ export type OpenRouterTexts = OpenRouterCardTexts & {
 export type ClientDetailTemplateProps = {
   texts: ClientDetailTexts;
   client: { name: string; coat: string; status: "active" | "archived"; subtitle: string };
-  section: "users" | "bots" | "openrouter";
-  /** Route of each tab; the OpenRouter one only when the page has the card. */
-  tabs: { users: string; bots: string; openrouter?: string };
+  section: "users" | "bots" | "openrouter" | "spend";
+  /** Route of each tab; the OpenRouter and Gasto ones only when the page has them. */
+  tabs: { users: string; bots: string; openrouter?: string; spend?: string };
   /** Meta right of each list title, preformatted (e.g. "3 usuarios"). */
   meta?: { users?: string; bots?: string };
   actions: {
@@ -141,6 +143,8 @@ export type ClientDetailTemplateProps = {
       retry: FormAction;
     };
   };
+  /** The Gasto tab: the month's spend, price and infrastructure source of the client. Admin only, like the page. */
+  spend?: SpendTabProps;
   /** Result of the last row or status action (archive, restore, reset, deactivate). */
   notice?: { tone: "success" | "danger"; text: string };
   /** Right after creating a user or assigning a temporary password: shown this once. */
@@ -160,6 +164,7 @@ export function ClientDetailTemplate({
   bots,
   newUser = {},
   openrouter,
+  spend,
   oneTimePassword,
   notice,
 }: ClientDetailTemplateProps) {
@@ -258,6 +263,8 @@ export function ClientDetailTemplate({
   if (section === "openrouter" && openrouter !== undefined && tabs.openrouter !== undefined) {
     const { actions: orActions, ...card } = openrouter;
     body = <OpenRouterCard {...card} clientActive={!archived} actions={orActions} texts={texts.openrouter} />;
+  } else if (section === "spend" && spend !== undefined && tabs.spend !== undefined) {
+    body = <SpendTab {...spend} />;
   } else if (section === "bots") {
     body = (
       <Card title={texts.bots.title} aside={meta.bots} flush>
@@ -410,6 +417,9 @@ export function ClientDetailTemplate({
           { href: tabs.bots, label: texts.tabs.bots, current: section === "bots" },
           ...(openrouter !== undefined && tabs.openrouter !== undefined
             ? [{ href: tabs.openrouter, label: texts.tabs.openrouter, current: section === "openrouter" }]
+            : []),
+          ...(spend !== undefined && tabs.spend !== undefined
+            ? [{ href: tabs.spend, label: spend.texts.tab, current: section === "spend" }]
             : []),
         ]}
       />

@@ -1,0 +1,54 @@
+.note {
+  padding: 0 var(--bc-gutter) var(--bc-space-3);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+/* A failed or switched-off list, inside the flush card. */
+.pad {
+  padding: 0 var(--bc-gutter) var(--bc-space-4);
+}
+
+/* The model's wording, shown as text and kept readable when long; a long word wraps instead of widening the page. */
+.question {
+  display: block;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  max-width: var(--bc-measure-prose);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+}
+
+/* Only phones show it: the table's header is hidden there. */
+.phoneLabel {
+  display: none;
+  font-family: var(--bc-font-body);
+  color: var(--bc-text-3);
+}
+
+/* An ink link in a sentence, never the accent (DESIGN.md §15). */
+.link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .note,
+  .pad {
+    padding-inline: var(--bc-gutter-phone);
+  }
+
+  .phoneLabel {
+    display: inline;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+}

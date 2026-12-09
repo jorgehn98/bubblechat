@@ -1,6 +1,7 @@
 import { dictionary } from "@/platform/i18n";
 import { Button } from "@/ui/controls/Button";
 import { BotDetailTemplate } from "@/ui/templates/bot/BotDetailTemplate";
+import type { BotInsightsView } from "@/ui/templates/bot/BotInsights";
 import { RetentionCard } from "@/ui/templates/bot/RetentionCard";
 import { SpendCard } from "@/ui/templates/bot/SpendCard";
 
@@ -11,29 +12,51 @@ import { spendView } from "@/app/(panel)/bots/[id]/_spend";
 import { galleryContext } from "../../_context";
 import { count, sample } from "../../_sample";
 import { ShellB } from "../_shell-b";
-import { pickState, stateHref } from "../_state";
+import { keptParams, pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
-import { agentValues, appearances, faroConversations, kpiValues, manyAppearances, MODELS_URL, spendStates } from "./_sample";
+import { agentValues, appearances, faroConversations, insightsMetricsOnly, insightsReady, manyAppearances, MODELS_URL, spendStates } from "./_sample";
 
 const SPEND_STATES = ["spend-none", "spend-ok", "spend-near", "spend-reached", "spend-pending"] as const;
-const STATES = ["admin", "agent", "client", "paused", "many", ...SPEND_STATES] as const;
+const INSIGHTS_STATES = ["insights-loading", "insights-empty", "insights-error", "analytics-off", "analytics-off-client", "analytics-waiting"] as const;
+const STATES = ["admin", "agent", "client", "paused", "many", ...INSIGHTS_STATES, ...SPEND_STATES] as const;
 
 /**
- * BotDetailTemplate: ?state=admin (Resumen) | agent (Agente tab) | client (no Agente tab) | paused | many (six
- * appearances) | spend-none, spend-ok, spend-near, spend-reached, spend-pending (the Ajustes tab's spend card).
+ * BotDetailTemplate: ?state=admin (Resumen, with the month's analytics and the bot's cost) | agent (Agente tab) |
+ * client (Resumen without the cost, no Agente tab) | paused | many (six appearances) | insights-loading, insights-empty
+ * (a month without conversations), insights-error (the block failed), analytics-off (admin: with the link to the
+ * settings) | analytics-off-client (one sentence) | analytics-waiting (on, nothing analysed yet) | spend-none, spend-ok,
+ * spend-near, spend-reached, spend-pending (the Ajustes tab's spend card).
  */
 export default async function BotGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, `${T}/bot`);
   const c = copy[ctx.lang];
   const state = pickState(ctx, STATES);
-  const client = state === "client";
+  const client = state === "client" || state === "analytics-off-client";
   const role = client ? "client" : "admin";
   const paused = state === "paused";
   const status = paused ? "paused" : "active";
   const transcript = stateHref(ctx, role, `${T}/transcript`);
   const spend = SPEND_STATES.find((s) => s === state);
   const m = dictionary(ctx.lang);
+  const links = {
+    flagged: stateHref(ctx, client ? "client-flagged" : "flagged", `${T}/conversations`),
+    unresolved: stateHref(ctx, client ? "client-unresolved" : "unresolved", `${T}/conversations`),
+    unanswered: stateHref(ctx, role, `${T}/unanswered`),
+  };
+  const settingsHref = stateHref(ctx, "analytics-off", `${T}/settings`);
+  const insightsView: BotInsightsView =
+    state === "insights-loading"
+      ? { state: "loading" }
+      : state === "insights-empty"
+        ? { state: "empty", action: { href: stateHref(ctx, role, `${T}/appearance`), label: c.insightsEmptyAction } }
+        : state === "insights-error"
+          ? { state: "error", retryHref: stateHref(ctx, state), last: insightsReady(ctx.lang, links, !client) }
+          : state === "analytics-off" || state === "analytics-off-client"
+            ? insightsMetricsOnly(ctx.lang, { state: "off", settingsHref: client ? undefined : settingsHref }, !client)
+            : state === "analytics-waiting"
+              ? insightsMetricsOnly(ctx.lang, { state: "waiting", minutes: "30" }, !client)
+              : insightsReady(ctx.lang, links, !client);
 
   const finding = paused
     ? {
@@ -74,10 +97,21 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
           href: stateHref(ctx, role, `${T}/appearance`),
         }))}
         finding={finding}
-        kpis={c.kpis.map((k, i) => {
-          const { value, unit } = kpiValues[i]!;
-          return { ...k, value: count(ctx.lang, value), unit, deltaTone: i === 2 ? "warn" : "neutral" };
-        })}
+        // The month's figures of the insights block replace the stage-3 7-day strip.
+        kpis={[]}
+        insights={{
+          title: c.months["2026-12"],
+          meta: c.insightsMeta,
+          month: {
+            value: "2026-12",
+            options: Object.entries(c.months).map(([value, label]) => ({ value, label })),
+            action: `${T}/bot`,
+            hidden: { ...keptParams(ctx), state },
+          },
+          view: insightsView,
+          showCost: !client,
+          texts: c.insights,
+        }}
         recent={faroConversations(ctx.lang).map((row) => ({ ...row, href: transcript, cost: undefined }))}
         tab={state === "agent" ? "agent" : spend !== undefined ? "settings" : "summary"}
         links={{

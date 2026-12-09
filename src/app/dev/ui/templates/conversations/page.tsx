@@ -2,30 +2,57 @@ import { ConversationsListTemplate } from "@/ui/templates/conversations/Conversa
 
 import type { SearchParams } from "../../_context";
 import { galleryContext } from "../../_context";
+import { count } from "../../_sample";
 import { ShellB } from "../_shell-b";
 import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
-import { allConversations, appearanceOptions, botOptions, faroConversations, range } from "./_sample";
+import { allConversations, analysedAll, analysedFaro, appearanceOptions, botOptions, faroConversations, flaggedOnly, range, unresolvedOnly } from "./_sample";
 
-const STATES = ["admin", "client", "empty", "loading", "error"] as const;
+const STATES = [
+  "admin",
+  "client",
+  "unresolved",
+  "flagged",
+  "client-unresolved",
+  "client-flagged",
+  "unresolved-empty",
+  "flagged-empty",
+  "analytics-off",
+  "empty",
+  "loading",
+  "error",
+] as const;
 
-/** ConversationsListTemplate: ?state=admin | client | empty | loading | error. */
+/**
+ * ConversationsListTemplate: ?state=admin | client (Todas, with the analysis pill, intent and flag) |
+ * unresolved | flagged (the admin's tabs) | client-unresolved | client-flagged | unresolved-empty |
+ * flagged-empty (a tab with nothing in it) | analytics-off (stage 3: no tabs, no pills) | empty | loading | error.
+ */
 export default async function ConversationsGallery({ searchParams }: { searchParams: SearchParams }) {
   const path = `${T}/conversations`;
   const ctx = await galleryContext(searchParams, path);
   const c = copy[ctx.lang];
   const state = pickState(ctx, STATES);
-  const admin = state !== "client";
+  const admin = !state.startsWith("client");
   const scope = admin ? "admin" : "client";
+  const tab = state.includes("unresolved") ? "unresolved" : state.includes("flagged") ? "flagged" : "all";
+  const tabEmpty = state.endsWith("-empty");
+  const analyticsOff = state === "analytics-off";
   const transcript = stateHref(ctx, scope, `${T}/transcript`);
-  const rows = (admin ? allConversations(ctx.lang) : faroConversations(ctx.lang)).map((row) => ({
+
+  const all = analyticsOff ? (admin ? allConversations(ctx.lang) : faroConversations(ctx.lang)) : admin ? analysedAll(ctx.lang) : analysedFaro(ctx.lang);
+  // Stage 3 had a status from the first sample; with analytics off there is none.
+  const base = analyticsOff ? all.map((row) => ({ ...row, status: undefined, topic: undefined })) : all;
+  const shown = tab === "unresolved" ? unresolvedOnly(base) : tab === "flagged" ? flaggedOnly(base) : base;
+  const rows = (tabEmpty ? [] : shown).map((row) => ({
     ...row,
     href: transcript,
     // Never hand a cost to a client user's list.
     cost: admin ? row.cost : undefined,
   }));
   const here = stateHref(ctx, state);
+  const tabState = (key: "all" | "unresolved" | "flagged") => (key === "all" ? scope : admin ? key : `client-${key}`);
 
   return (
     <ShellB
@@ -47,11 +74,15 @@ export default async function ConversationsGallery({ searchParams }: { searchPar
           hidden: state === "admin" ? undefined : { state },
           from: range.from,
           to: range.to,
-          status: [
-            { key: "all", label: c.status.all, href: here, current: true },
-            { key: "unresolved", label: c.status.unresolved, href: `${here}#unresolved` },
-            { key: "resolved", label: c.status.resolved, href: `${here}#resolved` },
-          ],
+          // With analytics off the conversations have no status, so there are no tabs.
+          status: analyticsOff
+            ? undefined
+            : (["all", "unresolved", "flagged"] as const).map((key) => ({
+                key,
+                label: c.status[key],
+                href: stateHref(ctx, tabState(key)),
+                current: key === tab,
+              })),
         }}
         pagination={{
           label: c.pages,
@@ -59,8 +90,12 @@ export default async function ConversationsGallery({ searchParams }: { searchPar
           previous: { label: c.previous, disabled: true },
           next: { label: c.next, href: `${here}#page-2` },
         }}
-        emptyAction={state === "empty" ? { href: here, label: c.clearFilters } : undefined}
-        texts={{ ...c.texts, listMeta: state === "admin" || state === "client" ? c.listMeta[scope] : undefined }}
+        emptyAction={state === "empty" || tabEmpty ? { href: stateHref(ctx, scope), label: tabEmpty ? c.allTab : c.clearFilters } : undefined}
+        texts={{
+          ...c.texts,
+          empty: tab === "all" ? c.texts.empty : c.emptyTab[tab],
+          listMeta: tab === "all" ? (state === "admin" || state === "client" || analyticsOff ? c.listMeta[scope] : undefined) : tabEmpty ? undefined : c.tabMeta(count(ctx.lang, rows.length)),
+        }}
       />
     </ShellB>
   );
