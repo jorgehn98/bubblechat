@@ -224,5 +224,9 @@ describe("tokenUsage", () => {
     expect(await tokenUsage(asClient, { by: "client", since, until })).toEqual({ [one]: tokens(111, 222) });
     expect(await tokenUsage(asClient, { by: "appearance", since, botId: "tok_bot_3" })).toEqual({});
     expect(await tokenUsage(admin, { by: "bot", since, ids: ["not an id"] })).toEqual({});
+    // `clientId` keeps one client's calls, and never widens a client scope.
+    expect(await tokenUsage(admin, { by: "bot", since, until, clientId: two })).toEqual({ tok_bot_3: tokens(5, 10) });
+    expect(await tokenUsage(asClient, { by: "bot", since, until, clientId: two })).toEqual({});
+    expect(await tokenUsage(admin, { by: "bot", since, clientId: "not an id" })).toEqual({});
   });
 });

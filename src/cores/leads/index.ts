@@ -1,3 +1,4 @@
+export { countLeads, type CountLeadsInput } from "./internal/counts";
 export { deliverLead, deliverLeadJob } from "./internal/delivery";
 export { defineForm, formFields, formLabels, getForm, setRetention, setWebhook, testWebhook } from "./forms";
 export { purgeExpired, retentionImpact } from "./retention";
