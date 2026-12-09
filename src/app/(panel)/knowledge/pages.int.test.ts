@@ -110,6 +110,16 @@ describe("the documents page", () => {
     expect(html).toContain(`href="/knowledge/catalogue?bot=${botId}"`);
   });
 
+  it("lists every document of a bot with more than one page of them", async () => {
+    const { botId } = await seedBot(admin);
+    for (let n = 1; n <= 130; n++) await addDocument(admin, botId, `Doc ${String(n).padStart(3, "0")}`, POLICY);
+    const html = await knowledge({ bot: botId });
+    // Newest first: the oldest is on the second page the core hands out.
+    expect(html).toContain("Doc 001");
+    expect(html).toContain("Doc 130");
+    expect(html).toContain("130 of 200 documents");
+  }, 60_000);
+
   it("shows the refusal the upload route redirected with, and ignores a code it does not know", async () => {
     const { botId } = await seedBot(admin);
     expect(await knowledge({ bot: botId, add: "file", error: "encrypted" })).toContain("The PDF is password-protected.");

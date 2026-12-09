@@ -23,14 +23,26 @@ import { AutoRefresh } from "./AutoRefresh";
 import { KnowledgeScreen } from "./KnowledgeScreen";
 import { addErrorFromQuery, documentsHref, failedFinding, isWorking, rowView, uploadUrl, usageText } from "./_view";
 
-/** A page of the core's list: a bot holds at most KNOWLEDGE_LIMITS.documentsPerBot (200), so two pages are all of them. */
+/** A page of the core's list. */
 const PAGE = 100;
 
+/**
+ * Every document of the bot, page by page until there is no next cursor. A bot holds at most
+ * KNOWLEDGE_LIMITS.documentsPerBot (200), so this is two pages; the cap only keeps a core that never
+ * ends its pages from looping.
+ */
+const MAX_PAGES = Math.ceil(KNOWLEDGE_LIMITS.documentsPerBot / PAGE) + 2;
+
 async function readDocuments(scope: Scope, botId: string): Promise<DocumentSummary[]> {
-  const head = await listDocuments(scope, { botId, limit: PAGE });
-  if (head.nextCursor === null) return head.items;
-  const tail = await listDocuments(scope, { botId, limit: PAGE, cursor: head.nextCursor });
-  return [...head.items, ...tail.items];
+  const documents: DocumentSummary[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const read = await listDocuments(scope, { botId, limit: PAGE, cursor });
+    documents.push(...read.items);
+    if (read.nextCursor === null) break;
+    cursor = read.nextCursor;
+  }
+  return documents;
 }
 
 export default async function KnowledgePage({ searchParams }: { searchParams: SearchParams }) {
