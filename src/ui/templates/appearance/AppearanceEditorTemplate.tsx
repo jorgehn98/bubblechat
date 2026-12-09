@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { FormEvent, KeyboardEvent, ReactNode } from "react";
 
 import { parseHexColor } from "../../brand/accent";
 import { Button } from "../../controls/Button";
@@ -206,6 +206,23 @@ export type AppearanceEditorTemplateProps = {
 };
 
 /**
+ * React resets a form when its action ends. Every field of this editor is controlled by its state,
+ * which already holds what was sent, so a reset can only do harm: it puts each radio and select back
+ * on what the first render had (React keeps the `value` attribute of text fields in step, not
+ * `checked` or `selected`), the state still says otherwise and the next save posts the stale
+ * choice. The reset is cancelled; what belongs to the form alone, the chosen files and the "remove
+ * the current one" ticks, is cleared by hand, as a reset would have.
+ */
+function keepControlledFields(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  for (const field of event.currentTarget.elements) {
+    if (!(field instanceof HTMLInputElement)) continue;
+    if (field.type === "file") field.value = "";
+    else if (field.type === "checkbox") field.checked = false;
+  }
+}
+
+/**
  * Appearance editor with a live preview. Holds the form state so the preview
  * follows every keystroke; posts the whole form to `action`.
  */
@@ -312,7 +329,7 @@ export function AppearanceEditorTemplate({
 
         {/* The server validates and says which field to fix: the browser's own check would block the
             submit with no message when the bad value sits in a hidden language tab. */}
-        <form action={action} noValidate className={styles.form}>
+        <form action={action} onReset={keepControlledFields} noValidate className={styles.form}>
           {notice && (
             // InlineAlert's role prop, not a DOM element that could be an <output>.
             // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
