@@ -1,6 +1,6 @@
 # Núcleo `appearances`: registro de decisiones
 
-Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`) y `clients` (`clientStatus`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `embedSnippet` y `defaultTexts` (textos iniciales, para la pantalla de nueva apariencia).
+Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`) y `clients` (`clientStatus`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `brandFor` (`agent`), `statusMessages` (`publication`), `embedSnippet` y `defaultTexts` (textos iniciales, para la pantalla de nueva apariencia).
 
 ## APP-D1. Idiomas fijos: `es` y `en`
 
@@ -55,6 +55,13 @@ El color `#rrggbb`, la URL https pública y la validación de imágenes viven en
 - **`defaultTexts()`** devuelve copias nuevas de los textos iniciales de cada idioma (`Record<"es" | "en", LangTexts>`). La pantalla de nueva apariencia los muestra.
 - **`createAppearance` acepta `texts` opcional** (el mismo parche que `updateAppearance`) y lo funde sobre esos textos iniciales en la misma transacción de la inserción. Si algo es inválido no se crea nada y el `InvalidInputError` trae las rutas completas (`texts.es.privacyUrl`). La acción de la pantalla hace una sola llamada, así que un fallo no deja una apariencia a medias y un reintento no la duplica.
 
+## APP-D13. Dos lecturas por id para `agent` y `publication`, sin ámbito
+
+- `brandFor(appearanceId, language)` devuelve `{ brandName, language }`: el nombre de la apariencia (el mismo valor que `brand.name` de `publicConfig`) y el idioma ajustado con la misma `fitLanguage` (exacto, subtag primario, primero de la apariencia). Consumidor: `agent`, que pasa ese idioma ya ajustado a `renderSystemPrompt` (BOT-D5).
+- `statusMessages(appearanceId, language)` devuelve `{ botId, clientId, language, messages: { paused, unavailable, limit_reached } }` en el idioma ajustado, a partir de `statusPaused`, `statusUnavailable` y `statusLimit`. Un texto guardado vacío tras `trim()` cae al texto por defecto de ese idioma, así que `publication` nunca devuelve un mensaje vacío. Consumidor: `publication`, que necesita además el bot y el cliente a los que pertenece la apariencia.
+
+Las dos dan `null` para un id mal formado o desconocido y no reciben `Scope`: el widget no tiene sesión de panel y lee por id. Por eso no se registran en el guardián 5 (no están acotadas por cliente y no devuelven nada que `publicConfig` no publique ya, salvo `botId` y `clientId` de `statusMessages`, que solo usa `publication` y que nunca salen en una respuesta HTTP).
+
 ## Fuera de alcance ahora
 
-Borrar una apariencia, idiomas por apariencia, tipografía e icono del lanzador (no están en el contrato del widget), y `brandFor` con la lectura de los mensajes de estado para T05b (los textos `statusPaused`, `statusUnavailable` y `statusLimit` ya se guardan).
+Borrar una apariencia, idiomas por apariencia, tipografía e icono del lanzador (no están en el contrato del widget).

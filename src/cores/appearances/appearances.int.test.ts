@@ -11,6 +11,7 @@ import { ConflictError, ForbiddenError, NotFoundError, type InvalidInputError, t
 import {
   appearanceImage,
   authorizeOrigin,
+  brandFor,
   createAppearance,
   embedSnippet,
   getAppearance,
@@ -19,6 +20,7 @@ import {
   publicConfig,
   setAppearanceImage,
   setDefaultBranding,
+  statusMessages,
   updateAppearance,
 } from ".";
 import { defaultTexts } from "./internal/texts";
@@ -396,6 +398,49 @@ describe("appearances: origin and public config", () => {
     const { id } = await seedAppearance();
     expect(embedSnippet(id)).toBe(`<script src="http://localhost:3000/widget.js" data-appearance="${id}" async></script>`);
     expect(() => embedSnippet('x" onload="alert(1)')).toThrow(NotFoundError);
+  });
+});
+
+describe("appearances: reads for agent and publication", () => {
+  it("brandFor gives the appearance's name and the fitted language, and null for an unknown id", async () => {
+    const { id } = await seedAppearance({ name: "Acme Shop" });
+    expect(await brandFor(id, "en-GB")).toEqual({ brandName: "Acme Shop", language: "en" });
+    expect(await brandFor(id, "fr")).toEqual({ brandName: "Acme Shop", language: "es" });
+    expect(await brandFor(id, 42)).toEqual({ brandName: "Acme Shop", language: "es" });
+    expect(await brandFor(randomUUID(), "es")).toBeNull();
+    expect(await brandFor("not-a-uuid", "es")).toBeNull();
+  });
+
+  it("statusMessages gives the stored texts of the fitted language with the owning bot and client", async () => {
+    const { id, botId, clientId } = await seedAppearance();
+    await updateAppearance(admin, id, {
+      texts: { en: { statusPaused: "Back on Monday.", statusLimit: "Too busy." }, es: { statusUnavailable: "Cerrado por obras." } },
+    });
+    expect(await statusMessages(id, "en-GB")).toEqual({
+      botId,
+      clientId,
+      language: "en",
+      messages: { paused: "Back on Monday.", unavailable: defaultTexts.en.stored.statusUnavailable, limit_reached: "Too busy." },
+    });
+    expect(await statusMessages(id, "fr")).toMatchObject({
+      language: "es",
+      messages: { paused: defaultTexts.es.stored.statusPaused, unavailable: "Cerrado por obras.", limit_reached: defaultTexts.es.stored.statusLimit },
+    });
+  });
+
+  it("statusMessages falls back to the default text of that language when the stored one is empty", async () => {
+    const { id } = await seedAppearance();
+    await updateAppearance(admin, id, { texts: { en: { statusPaused: "", statusUnavailable: "   ", statusLimit: "" } } });
+    expect((await statusMessages(id, "en"))?.messages).toEqual({
+      paused: defaultTexts.en.stored.statusPaused,
+      unavailable: defaultTexts.en.stored.statusUnavailable,
+      limit_reached: defaultTexts.en.stored.statusLimit,
+    });
+  });
+
+  it("statusMessages answers null for an unknown or malformed id", async () => {
+    expect(await statusMessages(randomUUID(), "es")).toBeNull();
+    expect(await statusMessages("not-a-uuid", "es")).toBeNull();
   });
 });
 

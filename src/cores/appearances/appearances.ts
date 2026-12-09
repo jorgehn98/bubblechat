@@ -13,7 +13,7 @@ import { actorOf, assertAdmin, ConflictError, ForbiddenError, InvalidInputError,
 import { validateImage, type ImageType } from "@/platform/validation";
 
 import { originMatches } from "./internal/domains";
-import { toPublicConfig, type AppearancePublicConfig, type ImageKind, type PoweredByMode } from "./internal/public-config";
+import { fitLanguage, isLanguage, toPublicConfig, type AppearancePublicConfig, type ImageKind, type PoweredByMode } from "./internal/public-config";
 import {
   appearancePatchSchema,
   createAppearanceSchema,
@@ -24,7 +24,7 @@ import {
   type CreateAppearanceInput,
   type DefaultBrandingInput,
 } from "./internal/rules";
-import { initialTexts, LANGUAGES, type AppearanceTexts, type TextsPatchValues } from "./internal/texts";
+import { defaultTexts, initialTexts, LANGUAGES, type AppearanceTexts, type TextsPatchValues } from "./internal/texts";
 import { appAppearances, appDefaults, appImages } from "./schema";
 
 export interface PoweredBy {
@@ -398,6 +398,55 @@ export async function publicConfig(appearanceId: string, language: string): Prom
     language,
     getEnv().BUBBLECHAT_PUBLIC_URL,
   );
+}
+
+/**
+ * What `agent` puts in the prompt: the brand name (the appearance's `name`, the same value as
+ * `brand.name` of the public config) and the appearance's language closest to the requested one.
+ * Null for a malformed or unknown id. Read by id, with no scope: the widget has none (APP-D13).
+ */
+export async function brandFor(appearanceId: string, language: unknown): Promise<{ brandName: string; language: string } | null> {
+  if (!isUuid(appearanceId)) return null;
+  const [row] = await getDb()
+    .select({ name: appAppearances.name, languages: appAppearances.languages })
+    .from(appAppearances)
+    .where(eq(appAppearances.id, appearanceId));
+  return row ? { brandName: row.name, language: fitLanguage(language, row.languages) } : null;
+}
+
+export interface StatusMessages {
+  botId: string;
+  clientId: string;
+  /** The fitted language the messages are in. */
+  language: string;
+  messages: { paused: string; unavailable: string; limit_reached: string };
+}
+
+/**
+ * The visitor-facing texts of the non-active public states, in the appearance's language closest to
+ * the requested one, with the owning bot and client for `publication`. A stored text that is empty
+ * after `trim()` falls back to the default of that language. Null for a malformed or unknown id.
+ */
+export async function statusMessages(appearanceId: string, language: unknown): Promise<StatusMessages | null> {
+  if (!isUuid(appearanceId)) return null;
+  const [row] = await getDb()
+    .select({ botId: appAppearances.botId, clientId: appAppearances.clientId, languages: appAppearances.languages, texts: appAppearances.texts })
+    .from(appAppearances)
+    .where(eq(appAppearances.id, appearanceId));
+  if (!row) return null;
+  const fitted = fitLanguage(language, row.languages);
+  const fallback = isLanguage(fitted) ? defaultTexts[fitted].stored : defaultTexts[LANGUAGES[0]].stored;
+  const stored = isLanguage(fitted) ? row.texts[fitted] : undefined;
+  return {
+    botId: row.botId,
+    clientId: row.clientId,
+    language: fitted,
+    messages: {
+      paused: stored?.statusPaused.trim() || fallback.statusPaused,
+      unavailable: stored?.statusUnavailable.trim() || fallback.statusUnavailable,
+      limit_reached: stored?.statusLimit.trim() || fallback.statusLimit,
+    },
+  };
 }
 
 /** The `<script>` tag a client pastes into its site. The id must be a uuid, so nothing else lands in the markup. */

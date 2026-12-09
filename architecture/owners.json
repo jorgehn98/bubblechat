@@ -200,6 +200,8 @@
         "setDefaultBranding",
         "appearanceImage",
         "authorizeOrigin",
+        "brandFor",
+        "statusMessages",
         "publicConfig",
         "embedSnippet",
         "defaultTexts"

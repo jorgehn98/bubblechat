@@ -45,7 +45,7 @@ export interface PublicSource {
   imageVersions: Record<ImageKind, number | null>;
 }
 
-const isLanguage = (value: string): value is Language => (LANGUAGES as readonly string[]).includes(value);
+export const isLanguage = (value: string): value is Language => (LANGUAGES as readonly string[]).includes(value);
 
 /** The appearance's language closest to the requested one: exact, then its primary subtag, else the first. */
 export function fitLanguage(requested: unknown, languages: readonly string[]): string {
