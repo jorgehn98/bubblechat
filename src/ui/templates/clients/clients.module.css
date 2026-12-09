@@ -29,6 +29,47 @@
   text-decoration: underline;
 }
 
+/* What makes a client's money less than plain (DESIGN §7: text 3, no new component). */
+.marks {
+  display: block;
+}
+
+.zero {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-3);
+}
+
+/* Notices above the money table, inside its flush card. */
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+  padding: 0 var(--bc-gutter) var(--bc-space-4);
+}
+
+/* Formula on the left, freshness of the sources on the right; they stack when there is no room. */
+.billingFooter {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bc-space-2) var(--bc-gutter);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.billingFooter p {
+  max-width: var(--bc-measure-prose);
+}
+
+.freshness {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1-5);
+}
+
 .date {
   font-size: var(--bc-text-sm);
   color: var(--bc-text-2);
@@ -104,6 +145,10 @@
 }
 
 @media (max-width: 640px) {
+  .notices {
+    padding-inline: var(--bc-gutter-phone);
+  }
+
   .search {
     flex-basis: 100%;
     padding-bottom: 0;

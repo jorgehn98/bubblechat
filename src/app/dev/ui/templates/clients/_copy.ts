@@ -4,7 +4,19 @@ import type { ClientsListTexts } from "@/ui/templates/clients/ClientsListTemplat
 
 import type { Lang } from "../../_copy";
 
-export type ClientsState = "default" | "errors" | "archived" | "all" | "empty" | "no-results" | "loading" | "new" | "new-error";
+export type ClientsState =
+  | "billing"
+  | "billing-errors"
+  | "billing-uncapped"
+  | "billing-loading"
+  | "billing-empty"
+  | "billing-error"
+  | "billing-no-rate"
+  | "billing-railway"
+  | "billing-unreconciled"
+  | "billing-marks"
+  | "default"
+  | "errors" | "archived" | "all" | "empty" | "no-results" | "loading" | "new" | "new-error";
 
 type ClientsCopy = {
   statesLabel: string;
@@ -27,7 +39,17 @@ type ClientsCopy = {
 const es: ClientsCopy = {
   statesLabel: "Estados de la plantilla",
   states: {
-    default: "Activos",
+    billing: "Con importes",
+    "billing-errors": "Importes · errores",
+    "billing-uncapped": "Importes · bots sin tope",
+    "billing-loading": "Importes · cargando",
+    "billing-empty": "Importes · vacía",
+    "billing-error": "Importes · error en el bloque",
+    "billing-no-rate": "Importes · sin tipo de cambio",
+    "billing-railway": "Importes · Railway desconectado",
+    "billing-unreconciled": "Importes · días sin cuadrar",
+    "billing-marks": "Importes · marcas por fila",
+    default: "Lista sin importes",
     errors: "Con errores",
     archived: "Archivados",
     all: "Todos",
@@ -96,7 +118,17 @@ const es: ClientsCopy = {
 const en: ClientsCopy = {
   statesLabel: "Template states",
   states: {
-    default: "Active",
+    billing: "With amounts",
+    "billing-errors": "Amounts · errors",
+    "billing-uncapped": "Amounts · bots without cap",
+    "billing-loading": "Amounts · loading",
+    "billing-empty": "Amounts · empty",
+    "billing-error": "Amounts · block error",
+    "billing-no-rate": "Amounts · no exchange rate",
+    "billing-railway": "Amounts · Railway disconnected",
+    "billing-unreconciled": "Amounts · unreconciled days",
+    "billing-marks": "Amounts · row marks",
+    default: "List without amounts",
     errors: "With errors",
     archived: "Archived",
     all: "All",
