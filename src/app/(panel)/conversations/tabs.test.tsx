@@ -19,6 +19,8 @@ vi.mock("@/app/_chrome/chrome", () => ({ getLocale: async () => "es" }));
 vi.mock("../_auth/access", () => ({ requireScope: async () => ({ scope: auth.scope, account: { name: "Marta" } }) }));
 vi.mock("../_shell/PanelShell", () => ({ PanelShell: ({ children }: { children: ReactNode }) => children }));
 
+import { InvalidCursorError } from "@/platform/db";
+
 import ConversationsPage from "./page";
 
 const page = async (query: Record<string, string>) =>
@@ -55,6 +57,46 @@ describe("the analysis tabs", () => {
   it("asks for the flagged ones over the whole history without dates", async () => {
     await page({ tab: "flagged" });
     expect(analytics.listAnalyses.mock.calls[0]?.[1]).toMatchObject({ flagged: true, from: new Date(0), to: new Date("3000-01-01T00:00:00Z") });
+  });
+
+  it("pages with the analyses' cursor and total, and the next link keeps the tab", async () => {
+    analytics.listAnalyses.mockResolvedValue({ items: [analysis("c2")], total: 40, nextCursor: "n" });
+    const html = await page({ tab: "unresolved", cursor: "x" });
+    expect(analytics.listAnalyses.mock.calls[0]?.[1]).toMatchObject({ cursor: "x" });
+    expect(html).toContain('href="/conversations?tab=unresolved&amp;cursor=n"');
+    expect(html).toContain("40 conversaciones");
+  });
+
+  it("starts again from the first page on a cursor that does not decode", async () => {
+    analytics.listAnalyses.mockRejectedValueOnce(new InvalidCursorError());
+    const html = await page({ tab: "unresolved", cursor: "x" });
+    expect(analytics.listAnalyses.mock.calls.map((call) => (call[1] as { cursor?: string }).cursor)).toEqual(["x", undefined]);
+    expect(html).toContain("Segunda");
+    expect(html).not.toContain("cursor=x");
+  });
+
+  it("keeps the paging of a page whose conversations were all deleted", async () => {
+    analytics.listAnalyses.mockResolvedValue({ items: [analysis("gone")], total: 40, nextCursor: "n" });
+    conversations.listConversations.mockResolvedValue({ items: [], total: 0, nextCursor: null });
+    expect(await page({ tab: "flagged" })).toContain('href="/conversations?tab=flagged&amp;cursor=n"');
+    analytics.listAnalyses.mockResolvedValue({ items: [analysis("gone")], total: 40, nextCursor: null });
+    // The last page: the way back to the first one.
+    expect(await page({ tab: "flagged", cursor: "x" })).toContain('href="/conversations?tab=flagged"');
+    expect(await page({ tab: "flagged", cursor: "x" })).toContain("Primera página");
+  });
+
+  it("says the dates are the analysis's on the tabs only", async () => {
+    const note = "filtran por la fecha del análisis";
+    expect(await page({ tab: "flagged" })).toContain(note);
+    expect(await page({})).not.toContain(note);
+  });
+
+  it("offers to take the filters off an empty filtered tab, even with analysis off", async () => {
+    analytics.listAnalyses.mockResolvedValue({ items: [], total: 0, nextCursor: null });
+    analytics.analyticsStatus.mockResolvedValue({ enabled: false, idleMinutes: 30 });
+    const html = await page({ tab: "flagged", from: "2026-12-01" });
+    expect(html).toContain("Quitar los filtros");
+    expect(html).not.toContain("está apagado");
   });
 
   it("says why an empty one is empty: nothing yet, or analysis off, with the settings link for the admin only", async () => {

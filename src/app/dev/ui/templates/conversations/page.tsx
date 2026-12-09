@@ -84,12 +84,16 @@ export default async function ConversationsGallery({ searchParams }: { searchPar
                 current: key === tab,
               })),
         }}
-        pagination={{
-          label: c.pages,
-          status: c.page,
-          previous: { label: c.previous, disabled: true },
-          next: { label: c.next, href: `${here}#page-2` },
-        }}
+        pagination={
+          state === "empty" || tabEmpty
+            ? undefined
+            : {
+                label: c.pages,
+                status: c.page,
+                previous: { label: c.previous, disabled: true },
+                next: { label: c.next, href: `${here}#page-2` },
+              }
+        }
         emptyAction={state === "empty" || tabEmpty ? { href: stateHref(ctx, scope), label: tabEmpty ? c.allTab : c.clearFilters } : undefined}
         texts={{
           ...c.texts,

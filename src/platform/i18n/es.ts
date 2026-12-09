@@ -613,6 +613,7 @@ export const es: Messages = {
       },
       off: "El análisis de las conversaciones está apagado, así que aquí no hay ninguna que mostrar.",
       seeAll: "Ver todas las conversaciones",
+      dateNote: "En esta pestaña, «Desde» y «Hasta» filtran por la fecha del análisis, no por la del último mensaje.",
     },
     analysis: {
       flagged: "Marcada",

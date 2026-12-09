@@ -68,7 +68,7 @@ async function readTab(scope: Scope, tab: AnalysisTab, query: ListQuery): Promis
 type Loaded = { page: Rows; query: ListQuery };
 
 /**
- * One page of the list. A cursor that does not decode (edited, or from another filter)
+ * One page of the list. A cursor that does not decode (edited, or issued to another user's scope)
  * starts again from the first page, and is not echoed back. Null when the read failed,
  * which the page shows as its error state; only the error's code is logged.
  */
@@ -144,8 +144,8 @@ export default async function ConversationsPage({ searchParams }: { searchParams
     admin && ids.length > 0 ? usageOf(scope, ids) : new Map<string, ConversationUsage>(),
     // One read for the whole page, never one per row; a tab already has them.
     loaded?.page.analyses ?? readAnalyses(scope, ids),
-    // Only an empty tab needs to know whether analysis is off.
-    tab !== undefined && loaded !== null && ids.length === 0 ? readStatus(scope) : null,
+    // Only an empty unfiltered tab needs to know whether analysis is off.
+    tab !== undefined && !filtered && loaded !== null && ids.length === 0 ? readStatus(scope) : null,
   ]);
 
   const number = new Intl.NumberFormat(locale);
@@ -165,12 +165,12 @@ export default async function ConversationsPage({ searchParams }: { searchParams
 
   const clear = filtered ? { href: conversationsHref({ tab }), label: c.clearFilters } : undefined;
   let empty = { text: filtered ? c.noResults : c.list.empty, action: clear };
-  if (tab !== undefined) {
-    if (status !== null && !status.enabled) {
-      empty = { text: c.tabs.off, action: admin ? { href: ANALYTICS_SETTINGS_HREF, label: c.analysis.card.offSettings } : undefined };
-    } else if (!filtered) {
-      empty = { text: c.tabs.empty[tab], action: { href: "/conversations", label: c.tabs.seeAll } };
-    }
+  // A filtered tab that finds nothing offers to take the filters off, whatever the analysis's state.
+  if (tab !== undefined && !filtered) {
+    empty =
+      status !== null && !status.enabled
+        ? { text: c.tabs.off, action: admin ? { href: ANALYTICS_SETTINGS_HREF, label: c.analysis.card.offSettings } : undefined }
+        : { text: c.tabs.empty[tab], action: { href: "/conversations", label: c.tabs.seeAll } };
   }
   // The tabs keep the bot and the dates; the appearance only belongs to "Todas".
   const tabHref = (key: AnalysisTab | undefined) =>
@@ -197,6 +197,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
                 }
               : undefined,
           hidden: tab === undefined ? undefined : { tab },
+          dateNote: tab === undefined ? undefined : c.tabs.dateNote,
           from: query.from,
           to: query.to,
           status: ([undefined, "unresolved", "flagged"] as const).map((key) => ({

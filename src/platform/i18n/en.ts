@@ -613,6 +613,7 @@ export const en = {
       },
       off: "Conversation analysis is switched off, so there is nothing to show here.",
       seeAll: "See all conversations",
+      dateNote: "On this tab, “From” and “To” filter by the date of the analysis, not of the last message.",
     },
     analysis: {
       flagged: "Flagged",

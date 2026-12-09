@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ConversationUsage } from "@/cores/models";
 import { dictionary } from "@/platform/i18n";
 
-import { conversationsHref, costText, dayParam, durationText, idParam, mergeByTime, noticesOf, toolDetails, toolItem, toolSummary, usageCost } from "./_view";
+import { conversationsHref, costText, dayParam, durationText, idParam, mergeByTime, noticesOf, toolDetails, toolItem, toolSummary, usageCost, withoutInvisible } from "./_view";
 
 const patterns = { atLeast: "≥ {cost}", below: "< {min}" };
 
@@ -147,6 +147,12 @@ describe("toolDetails", () => {
 });
 
 const at = (second: number, label: string) => ({ at: new Date(second * 1000), label });
+
+describe("withoutInvisible", () => {
+  it("drops the byte order mark, which counts as whitespace, even when it keeps the line breaks", () => {
+    expect(withoutInvisible("a\uFEFFb\nc\td e", true)).toBe("ab\nc\td e");
+  });
+});
 
 describe("mergeByTime", () => {
   it("interleaves two ordered lists and puts the first list's entry first on a tie", () => {

@@ -20,6 +20,12 @@
   flex: none;
 }
 
+.note {
+  margin: 0;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
 .pad {
   padding: 0 var(--bc-gutter) var(--bc-space-4);
 }

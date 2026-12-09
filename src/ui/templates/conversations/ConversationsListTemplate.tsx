@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { Button } from "../../controls/Button";
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
@@ -17,7 +19,7 @@ import styles from "./conversations.module.css";
 type Option = { value: string; label: string };
 
 export type ConversationFilters = {
-  /** Admin only: the bot select. Omit it for client users. */
+  /** The bot select: the admin's, and a client user's once a link brought a bot. */
   bot?: { options: Option[]; value: string };
   /** Left out where the list cannot be filtered by appearance (the analysis tabs). */
   appearance?: { options: Option[]; value: string };
@@ -26,7 +28,9 @@ export type ConversationFilters = {
   /** `YYYY-MM-DD`, the date inputs' own format. */
   from?: string;
   to?: string;
-  /** Status tabs as links: Todas / Sin resolver / Resueltas. Omit them while conversations have no status. */
+  /** What the dates filter by, when it is not what the list shows. */
+  dateNote?: string;
+  /** Status tabs as links: Todas / Sin resolver / Marcadas. Omit them while conversations have no status. */
   status?: Array<{ key: string; label: string; href: string; current?: boolean }>;
 };
 
@@ -71,6 +75,8 @@ export function ConversationsListTemplate({
   emptyAction,
   texts,
 }: ConversationsListTemplateProps) {
+  const noteId = useId();
+  const describedBy = filters.dateNote === undefined ? undefined : noteId;
   let content;
   if (error) {
     content = (
@@ -151,16 +157,21 @@ export function ConversationsListTemplate({
             </Field>
           )}
           <Field label={texts.filters.from}>
-            {(p) => <Input {...p} type="date" name="from" defaultValue={filters.from} />}
+            {(p) => <Input {...p} aria-describedby={describedBy} type="date" name="from" defaultValue={filters.from} />}
           </Field>
           <Field label={texts.filters.to}>
-            {(p) => <Input {...p} type="date" name="to" defaultValue={filters.to} />}
+            {(p) => <Input {...p} aria-describedby={describedBy} type="date" name="to" defaultValue={filters.to} />}
           </Field>
           {Object.entries(filters.hidden ?? {}).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
           <Button type="submit">{texts.filters.apply}</Button>
         </form>
+        {filters.dateNote !== undefined && (
+          <p id={noteId} className={styles.note}>
+            {filters.dateNote}
+          </p>
+        )}
       </div>
       <Card
         title={texts.listTitle}
@@ -168,7 +179,7 @@ export function ConversationsListTemplate({
         flush
         busy={loading || undefined}
         footer={
-          pagination && !error && !loading && rows.length > 0 ? (
+          pagination && !error && !loading ? (
             <Pagination
               label={pagination.label}
               status={pagination.status}

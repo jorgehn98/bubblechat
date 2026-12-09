@@ -121,9 +121,9 @@ export function durationText(locale: Locale, ms: number): string {
   return ms < 100 ? `< ${seconds(0.1)} s` : `${seconds(ms / 1000)} s`;
 }
 
-/** Control and format characters (bidi overrides, zero-width marks...), except ZWNJ and ZWJ, which words of some scripts need; `keepWhitespace` also keeps the line breaks and tabs. */
+/** Control and format characters (bidi overrides, zero-width marks...), except ZWNJ and ZWJ, which words of some scripts need; `keepWhitespace` also keeps the line breaks and tabs, never the byte order mark, which \s counts as one. */
 export function withoutInvisible(text: string, keepWhitespace = false): string {
-  return text.replace(/[\p{Cc}\p{Cf}]/gu, (char) => (char === "\u200C" || char === "\u200D" || (keepWhitespace && /\s/u.test(char)) ? char : ""));
+  return text.replace(/[\p{Cc}\p{Cf}]/gu, (char) => (char === "\u200C" || char === "\u200D" || (keepWhitespace && char !== "\uFEFF" && /\s/u.test(char)) ? char : ""));
 }
 
 /**
