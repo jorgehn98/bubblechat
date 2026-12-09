@@ -635,6 +635,7 @@ export const en = {
     meta: "Last import: {date}",
     agentDescription: "The agent searches {rows} and reads {visible} of {columns}.",
     agentEmpty: "The agent does not look it up while the catalogue is empty.",
+    agentOff: "Off: the agent does not look the catalogue up. Switch it on with \"Use in the agent\".",
     pageStatus: "{count} of {total}",
     formError: "Not saved: check the fields marked in red.",
     saved: {

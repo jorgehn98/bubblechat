@@ -3,12 +3,14 @@ import { notFound } from "next/navigation";
 import { getLocale } from "@/app/_chrome/chrome";
 import { listAppearances } from "@/cores/appearances";
 import { getAgentSettings, getBot } from "@/cores/bots";
+import { getCatalogue } from "@/cores/catalogue";
 import { getClient } from "@/cores/clients";
 import { ConversationsStoreError, listConversations, type ConversationSummary } from "@/cores/conversations";
 import { getForm } from "@/cores/leads";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
+import type { BuiltinTool } from "@/ui/templates/bot/AgentPanel";
 import { fill } from "@/ui/templates/fill";
 
 import { activityOf, conversationsLast30Days } from "../../_activity";
@@ -51,12 +53,14 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   // The summary also reads its latest conversations and each appearance's last-30-days count (one grouped
   // read); the Agente tab needs neither.
   const summary = tab === "summary";
-  const [client, appearances, settings, leadForm, latest, recent, locale] = await Promise.all([
+  const [client, appearances, settings, leadForm, catalogue, latest, recent, locale] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
     // The contact form's summary for the tools card, on the admin's Agente tab only.
     tab === "agent" ? getForm(scope, bot.id) : null,
+    // Scoped, like the screen it links to: `agentStatus` is for the agent's turns only (CAT-D6).
+    tab === "agent" ? getCatalogue(scope, bot.id) : null,
     summary ? latestConversations(scope, bot.id) : [],
     summary ? conversationsLast30Days(scope, { by: "appearance", botId: bot.id }) : null,
     getLocale(),
@@ -70,6 +74,35 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     return found === null ? null : number.format(found);
   };
   const names: Names = { bots: new Map([[bot.id, bot]]), appearances: new Map(appearances.items.map((a) => [a.id, a])) };
+  const c = m.catalogue;
+  const builtinTools: BuiltinTool[] = [];
+  if (catalogue !== null) {
+    const visible = catalogue.columns.filter((column) => column.agentVisible).length;
+    builtinTools.push({
+      key: "catalogue",
+      state: !catalogue.agentEnabled ? "off" : catalogue.rowCount === 0 ? "empty" : "active",
+      reason: !catalogue.agentEnabled
+        ? c.agentOff
+        : catalogue.rowCount === 0
+          ? c.agentEmpty
+          : fill(c.agentDescription, {
+              rows: plural(locale, c.rows, catalogue.rowCount),
+              visible: new Intl.NumberFormat(locale).format(visible),
+              columns: plural(locale, c.columnCount, catalogue.columns.length),
+            }),
+      href: `/knowledge/catalogue?bot=${bot.id}`,
+    });
+  }
+  if (leadForm !== null) {
+    builtinTools.push({
+      key: "leads",
+      state: leadForm.enabled ? "active" : "off",
+      reason: leadForm.enabled
+        ? `${plural(locale, m.leads.tool.fields, leadForm.fields.length)} · ${leadForm.webhook.enabled ? m.leads.tool.webhookOn : m.leads.tool.webhookOff}`
+        : m.leads.tool.off,
+      href: `${base}/contact-form`,
+    });
+  }
 
   return (
     <PanelShell signed={signed} section="bots" path={tab === "agent" ? `${base}?tab=agent` : base}>
@@ -111,20 +144,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
                 values: settings,
                 models: modelOptions([settings.model, ...settings.fallbackModels]),
                 texts: { ...b.fields, ...b.agent },
-                // Only the contact form's tool exists yet; the card grows as the other cores bring theirs.
-                tools:
-                  leadForm === null
-                    ? undefined
-                    : [
-                        {
-                          key: "leads",
-                          state: leadForm.enabled ? "active" : "off",
-                          reason: leadForm.enabled
-                            ? `${plural(locale, m.leads.tool.fields, leadForm.fields.length)} · ${leadForm.webhook.enabled ? m.leads.tool.webhookOn : m.leads.tool.webhookOff}`
-                            : m.leads.tool.off,
-                          href: `${base}/contact-form`,
-                        },
-                      ],
+                tools: builtinTools,
               }
         }
         texts={{
