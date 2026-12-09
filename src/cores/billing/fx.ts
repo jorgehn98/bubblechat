@@ -7,7 +7,7 @@ import { compare, mul, sub } from "@/platform/money";
 
 import type { FxRate } from "./internal/conversion";
 import { EcbError, fetchEcbRates } from "./internal/ecb";
-import { addDays, previousMonth, previousWeekday } from "./internal/periods";
+import { addDays, daysBetween, previousMonth, previousWeekday } from "./internal/periods";
 import { bilFxRates } from "./schema";
 
 export const fetchFxJob = {
@@ -22,6 +22,11 @@ export const fetchFxJob = {
 const LOOKBACK_DAYS = 10;
 /** The furthest back a run goes to fill a gap, so a long stop does not ask for a year. */
 const MAX_GAP_DAYS = 62;
+/**
+ * A rate is compared with the previous known one only when that one is at most this many calendar days earlier: after
+ * a longer stop the anchor says nothing about today's market, and a real move would refuse every fetch for ever.
+ */
+const MAX_ANCHOR_AGE_DAYS = 14;
 /** A rate that moves more than this from the previous known one in a day or a few is refused, with its whole answer. */
 const MAX_JUMP_PERCENT = "15";
 
@@ -45,7 +50,8 @@ function fetchFrom(today: string, latest: string | null): string {
 
 /**
  * Refuses the answer when a new rate jumps more than 15 % from the one before it: a stored rate, or the previous
- * day of the same answer. The timeline is what is stored from `from` on, the last stored day before it, and the new days.
+ * day of the same answer, as long as it is at most 14 days earlier. The timeline is what is stored from `from` on,
+ * the last stored day before it, and the new days.
  */
 async function assertPlausible(rates: readonly FxRate[], from: string): Promise<void> {
   const db = getDb();
@@ -58,6 +64,7 @@ async function assertPlausible(rates: readonly FxRate[], from: string): Promise<
   for (const [index, day] of days.entries()) {
     const previous = days[index - 1];
     if (previous === undefined || stored.has(day) || day === before?.day) continue;
+    if (daysBetween(previous, day) > MAX_ANCHOR_AGE_DAYS) continue;
     const [now, then] = [timeline.get(day) as string, timeline.get(previous) as string];
     const moved = compare(now, then) < 0 ? sub(then, now) : sub(now, then);
     if (compare(mul(moved, "100"), mul(then, MAX_JUMP_PERCENT)) > 0) throw new EcbError("implausible_rate");

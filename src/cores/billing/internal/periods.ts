@@ -33,6 +33,14 @@ export function addDays(day: string, count: number): string {
   return textOf(date);
 }
 
+/** How many days from `from` to `to`, both calendar days; negative when `to` is earlier. */
+export function daysBetween(from: string, to: string): number {
+  assertDay(from);
+  assertDay(to);
+  // Both are UTC midnights, so the difference is a whole number of days.
+  return (at(to).getTime() - at(from).getTime()) / 86_400_000;
+}
+
 /** The first day of the month before the one `day` belongs to. */
 export function previousMonth(day: string): string {
   const date = at(monthOf(day));

@@ -108,7 +108,7 @@ describe("fetchFxRates", () => {
 
   it("refuses the whole answer when a rate jumps more than 15 % from the previous one, stored or of the same answer", async () => {
     await getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values ('2026-12-04', 1.2000)`);
-    // From a stored rate: 1.5000 is 25 % above 1.2000. The day before it, a good one, is not stored either.
+    // 1.5000 is about 24 % above 1.2100, the day before it in the same answer (a good day, not stored either).
     ecb.rates.set("2026-12-07", "1.2100");
     ecb.rates.set("2026-12-08", "1.5000");
     expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ code: "implausible_rate" });
@@ -123,8 +123,8 @@ describe("fetchFxRates", () => {
     expect((await failures()).map((event) => event.data)).toEqual([{ code: "implausible_rate" }, { code: "implausible_rate" }]);
   });
 
-  it("takes a move of exactly 15 %, and compares with the stored rate before a gap", async () => {
-    await getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values ('2026-11-20', 1.2000)`);
+  it("takes a move of exactly 15 %, and compares with the stored rate before it", async () => {
+    await getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values ('2026-11-30', 1.2000)`);
     // 1.3800 is exactly 15 % above 1.2000.
     ecb.rates.set("2026-12-08", "1.3800");
     expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ inserted: 1 });
@@ -132,7 +132,40 @@ describe("fetchFxRates", () => {
     ecb.rates.clear();
     ecb.rates.set("2026-12-09", "1.5871");
     expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ code: "implausible_rate" });
-    expect(Object.keys(await stored())).toEqual(["2026-11-20", "2026-12-08"]);
+    expect(Object.keys(await stored())).toEqual(["2026-11-30", "2026-12-08"]);
+  });
+
+  it("compares with an anchor only when it is at most 14 days earlier, so a long stop can heal", async () => {
+    // 20 % above 1.2000.
+    ecb.rates.set("2026-12-08", "1.4400");
+
+    // A stored rate 100 days old: the market has moved on, the new rate is accepted.
+    await insert("2026-08-31");
+    expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ inserted: 1 });
+
+    // 5 days old: refused.
+    await getDb().execute(sql`delete from bil_fx_rates`);
+    await insert("2026-12-03");
+    expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ code: "implausible_rate" });
+    expect(Object.keys(await stored())).toEqual(["2026-12-03"]);
+
+    // 14 days earlier still counts; 15 does not.
+    await getDb().execute(sql`delete from bil_fx_rates`);
+    await insert("2026-11-24");
+    expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ code: "implausible_rate" });
+    await getDb().execute(sql`delete from bil_fx_rates`);
+    await insert("2026-11-23");
+    expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ inserted: 1 });
+  });
+
+  it("applies the 14 days to the days of one answer as well", async () => {
+    // Only a gap of more than 14 days inside the answer escapes the comparison; a day later does not.
+    await getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values ('2026-10-08', 1.2000)`);
+    ecb.rates.set("2026-10-26", "1.4400"); // 18 days after the stored anchor
+    ecb.rates.set("2026-10-27", "1.1000"); // the next day: 23.6 % below the one before it
+    expect(await fetchFxRates({ now: at("2026-11-02") })).toEqual({ code: "implausible_rate" });
+    ecb.rates.set("2026-10-27", "1.4000");
+    expect(await fetchFxRates({ now: at("2026-11-02") })).toEqual({ inserted: 2 });
   });
 
   it("does not compare a day already stored, and an old stored rate is not a reason to refuse a new one", async () => {
@@ -167,6 +200,7 @@ describe("fetchFxRates", () => {
 
 const queued = async () =>
   Number((await getDb().execute<{ count: string }>(sql`select count(*)::text as count from pgboss.job where name = ${fetchFxJob.name} and state = 'created'`))[0]?.count);
+const insert = (day: string) => getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values (${day}, 1.2000)`);
 const withLatest = (day: string) => getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values (${day}, 1.0846)`);
 
 describe("ensureFxRates", () => {
