@@ -30,14 +30,16 @@
 
 ## Channels with consumers
 
-A channel listed by name may be imported by any higher owner or by composition. A channel written as `{ "name", "consumers" }` (non-empty, unique list of owners) is for those owners only, for channels that return money or visitor text. The `imports` guardian fails any other owner that imports it, composition (`src/app/**`, `src/instrumentation.ts`) and crosscuts included; the core itself may always use it. `loadOwners` rejects a consumer that is not an owner, a core naming itself, and a channel declared twice.
+A channel listed by name may be imported by any higher owner or by composition. A channel written as `{ "name", "consumers" }` (non-empty, unique list of owners) is for those owners only, for channels that return money or visitor text. The `imports` guardian fails any other owner that imports it, composition (`src/app/**`, `src/instrumentation.ts`) and crosscuts included; the core itself may always use it. `loadOwners` rejects a channel declared twice and a consumer that is not an owner, is the core itself, or can never import the core: a `platform` or `presentation` owner, or a core at the same or a lower level (consumers are cores above it, crosscuts and composition).
 
 What counts as importing a channel, for an edge that lands on the core's public surface:
 
 - Named imports and `export { a } from`, by the original name (`import { a as b }` is `a`), and a destructured `const { a } = await import("…")` or `require`. Type-only forms (`import type`, `import { type a }`, `export type { a } from`, `import("x").T`) are ignored.
 - When the names cannot be told (`import * as m`, `export *`, `export * as m`, an `import()` or `require()` that is not destructured) and the surface has a restricted channel the importer may not use, the import fails too: name the channels you take. Property access on a namespace is not tracked.
 
-Keys, both ratchetable like any import rule: `<file> -> <core>.<channel> [consumer]` (one per channel) and `<file> -> <public surface> [opaque-consumer]`.
+**A consumer may not pass the channel on.** Any re-export of a restricted channel is a violation even from an allowed consumer, since anyone could then import it from the consumer: `export { a } from "…"`, `export { a }` of a name the file imported, `export * from`, `export * as m from` and `export { m }` of a `import * as m` (the last three when the surface restricts anything). Type-only re-exports (`export type { a } from`, `export type * from`) are ignored. The remaining limit: a consumer that wraps the channel in its own function or value (`export const pay = () => payout`, `export const alias = payout`) is trusted; that is what naming a consumer means, so a review of the consumer's own exports is still needed.
+
+Keys, all ratchetable like any import rule: `<file> -> <core>.<channel> [consumer]` (one per channel taken by a non-consumer), `<file> -> <public surface> [opaque-consumer]`, `<file> -> <core>.<channel> [re-export]` (a consumer re-exporting it) and `<file> -> <public surface> [opaque-re-export]`.
 
 ## Jobs of a core
 

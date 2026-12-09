@@ -118,8 +118,16 @@ export function loadOwners(root: string): Owner[] {
       for (const [channel, names] of Object.entries(owner.consumers)) {
         for (const consumer of names) {
           if (consumer === owner.name) throw new Error(`owners.json: ${owner.name}.${channel} names its own core as a consumer`);
-          if (!owners.some((o) => o.name === consumer)) {
+          const named = owners.find((o) => o.name === consumer);
+          if (!named) {
             throw new Error(`owners.json: ${owner.name}.${channel} names consumer ${consumer}, which is not an owner`);
+          }
+          // Only an owner that may import the core at all can consume: crosscut and composition, and cores above it.
+          if (named.kind === "platform" || named.kind === "presentation") {
+            throw new Error(`owners.json: ${owner.name}.${channel} names consumer ${consumer}, a ${named.kind} owner, which can never import a core`);
+          }
+          if (named.kind === "core" && named.level <= owner.level) {
+            throw new Error(`owners.json: ${owner.name}.${channel} names consumer ${consumer}, a core at level ${named.level}, which is not above level ${owner.level} and can never import it`);
           }
         }
       }
@@ -261,6 +269,8 @@ export interface ImportEdge {
   typeOnly: boolean;
   /** Value names taken from the module (original names, not local aliases), or "opaque" when they cannot be told: `import * as m`, `export *`, a non-destructured dynamic import or require. */
   names: string[] | "opaque";
+  /** The importer passes what it takes on: `export { a } from`, `export * from`, `export * as m from`, or `export { a }` of a name it imported. */
+  reExport: boolean;
 }
 
 export interface ImportGraph {
@@ -304,7 +314,7 @@ export function importGraph(project: Project): ImportGraph {
   return graph;
 }
 
-type FoundImport = Pick<ImportEdge, "line" | "typeOnly" | "names"> & { specifier: string | undefined };
+type FoundImport = Pick<ImportEdge, "line" | "typeOnly" | "names" | "reExport"> & { specifier: string | undefined };
 
 /** The local names or the original names of the elements of an import or export clause; type-only elements do not count. */
 const elementNames = (elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[]) =>
@@ -340,7 +350,7 @@ function findImports(source: ts.SourceFile): FoundImport[] {
   const add = (
     node: ts.Node,
     specifier: ts.Node | undefined,
-    { typeOnly = false, names = "opaque" }: { typeOnly?: boolean; names?: string[] | "opaque" },
+    { typeOnly = false, names = "opaque", reExport = false }: { typeOnly?: boolean; names?: string[] | "opaque"; reExport?: boolean },
   ) => {
     const literal = specifier && (ts.isStringLiteral(specifier) || ts.isNoSubstitutionTemplateLiteral(specifier));
     found.push({
@@ -348,8 +358,12 @@ function findImports(source: ts.SourceFile): FoundImport[] {
       line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
       typeOnly,
       names,
+      reExport,
     });
   };
+  // What each local name of an import is, so `export { a }` of an imported name counts as re-exporting it.
+  const imported = new Map<string, { specifier: ts.Expression; name: string | "opaque" }>();
+  const localExports: ts.ExportDeclaration[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node)) {
       const clause = node.importClause;
@@ -357,9 +371,15 @@ function findImports(source: ts.SourceFile): FoundImport[] {
       const bindings = clause?.namedBindings;
       const names = !bindings ? [] : ts.isNamedImports(bindings) ? elementNames(bindings.elements) : "opaque";
       add(node, node.moduleSpecifier, { typeOnly: clause?.isTypeOnly, names });
+      if (bindings && !clause?.isTypeOnly) {
+        if (ts.isNamespaceImport(bindings)) imported.set(bindings.name.text, { specifier: node.moduleSpecifier, name: "opaque" });
+        else for (const element of bindings.elements) if (!element.isTypeOnly) imported.set(element.name.text, { specifier: node.moduleSpecifier, name: (element.propertyName ?? element.name).text });
+      }
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
       const names = node.exportClause && ts.isNamedExports(node.exportClause) ? elementNames(node.exportClause.elements) : "opaque";
-      add(node, node.moduleSpecifier, { typeOnly: node.isTypeOnly, names });
+      add(node, node.moduleSpecifier, { typeOnly: node.isTypeOnly, names, reExport: true });
+    } else if (ts.isExportDeclaration(node) && node.exportClause && ts.isNamedExports(node.exportClause) && !node.isTypeOnly) {
+      localExports.push(node);
     } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
       add(node, node.moduleReference.expression, { typeOnly: node.isTypeOnly });
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
@@ -372,6 +392,12 @@ function findImports(source: ts.SourceFile): FoundImport[] {
     ts.forEachChild(node, visit);
   };
   visit(source);
+  for (const declaration of localExports) {
+    for (const element of (declaration.exportClause as ts.NamedExports).elements) {
+      const from = element.isTypeOnly ? undefined : imported.get((element.propertyName ?? element.name).text);
+      if (from) add(declaration, from.specifier, { names: from.name === "opaque" ? "opaque" : [from.name], reExport: true });
+    }
+  }
   return found;
 }
 

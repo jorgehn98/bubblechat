@@ -61,6 +61,12 @@ export function checkImports(project: Project): Violation[] {
  * type-only imports are free. Keys: `<file> -> <core>.<channel> [consumer]` per channel name taken, and
  * `<file> -> <surface> [opaque-consumer]` when the names cannot be told (namespace import, `export *`, a
  * non-destructured import() or require()) and the surface has a restricted channel the importer may not use.
+ *
+ * A consumer may not pass a restricted channel on, or anyone could import it from the consumer: a re-export
+ * (`export { a } from`, `export { a }` of an imported name, `export * from`, `export * as m from`) is a violation
+ * even from a consumer. Keys: `<file> -> <core>.<channel> [re-export]`, and `<file> -> <surface> [opaque-re-export]`
+ * for `export *`, `export * as m` and `export { m }` of a namespace import, when the surface restricts anything.
+ * An importer that is not a consumer already fails as above and is not reported twice.
  */
 function consumerViolations(edge: ImportEdge, from: Owner, to: CoreOwnerOf): Violation[] {
   if (edge.typeOnly || from.name === to.name) return [];
@@ -68,7 +74,16 @@ function consumerViolations(edge: ImportEdge, from: Owner, to: CoreOwnerOf): Vio
   const restricted = Object.keys(to.consumers);
   if (edge.names === "opaque") {
     const barredChannels = restricted.filter(barred);
-    if (barredChannels.length === 0) return [];
+    if (barredChannels.length === 0) {
+      if (!edge.reExport || restricted.length === 0) return [];
+      return [
+        {
+          guardian: "imports",
+          key: `${edge.from} -> ${edge.to} [opaque-re-export]`,
+          message: `${edge.from}:${edge.line} (${from.name}) re-exports ${edge.to} without naming what it passes on, and ${to.name} restricts ${restricted.join(", ")} to their consumers: a consumer must not re-export a restricted channel`,
+        },
+      ];
+    }
     return [
       {
         guardian: "imports",
@@ -78,12 +93,23 @@ function consumerViolations(edge: ImportEdge, from: Owner, to: CoreOwnerOf): Vio
     ];
   }
   return edge.names
-    .filter((name) => restricted.includes(name) && barred(name))
-    .map((name) => ({
-      guardian: "imports",
-      key: `${edge.from} -> ${to.name}.${name} [consumer]`,
-      message: `${edge.from}:${edge.line} (${from.name}) imports ${to.name}.${name}, which only ${(to.consumers[name] ?? []).join(", ")} may import`,
-    }));
+    .filter((name) => restricted.includes(name))
+    .map((name) =>
+      barred(name)
+        ? {
+            guardian: "imports" as const,
+            key: `${edge.from} -> ${to.name}.${name} [consumer]`,
+            message: `${edge.from}:${edge.line} (${from.name}) imports ${to.name}.${name}, which only ${(to.consumers[name] ?? []).join(", ")} may import`,
+          }
+        : edge.reExport
+          ? {
+              guardian: "imports" as const,
+              key: `${edge.from} -> ${to.name}.${name} [re-export]`,
+              message: `${edge.from}:${edge.line} (${from.name}) re-exports ${to.name}.${name}: a consumer must not pass a restricted channel on, since any owner could then import it from here`,
+            }
+          : undefined,
+    )
+    .filter((violation) => violation !== undefined);
 }
 
 const throughSurface = (to: Owner, file: string) =>

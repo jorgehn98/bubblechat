@@ -37,13 +37,38 @@ describe("guardian 1: imports", { timeout: programTimeoutMs }, () => {
         "src/app/vault-reexport.ts -> vault.payout [consumer]",
         "src/app/vault-dynamic.ts -> vault.ledger [consumer]",
         "src/app/vault-opaque.ts -> src/cores/vault/index.ts [opaque-consumer]",
+        // The forms of a restricted import, by a non-consumer.
+        "src/app/vault-require-destructured.ts -> vault.payout [consumer]",
+        "src/app/vault-require.ts -> src/cores/vault/index.ts [opaque-consumer]",
+        "src/app/vault-import-equals.ts -> src/cores/vault/index.ts [opaque-consumer]",
+        "src/app/vault-rest.ts -> src/cores/vault/index.ts [opaque-consumer]",
+        "src/app/vault-computed.ts -> src/cores/vault/index.ts [opaque-consumer]",
+        "src/app/vault-export-namespace.ts -> src/cores/vault/index.ts [opaque-consumer]",
+        "src/app/vault-then.ts -> src/cores/vault/index.ts [opaque-consumer]",
+        "src/app/vault-promise-all.ts -> src/cores/vault/index.ts [opaque-consumer]",
+        // A consumer passing a restricted channel on.
+        "src/cores/high/vault-reexport.ts -> vault.payout [re-export]",
+        "src/cores/high/vault-reexport-alias.ts -> vault.ledger [re-export]",
+        "src/cores/high/vault-reexport-star.ts -> src/cores/vault/index.ts [opaque-re-export]",
+        "src/cores/high/vault-reexport-namespace.ts -> src/cores/vault/index.ts [opaque-re-export]",
+        "src/cores/high/vault-reexport-local.ts -> vault.payout [re-export]",
+        "src/cores/high/vault-reexport-local-namespace.ts -> src/cores/vault/index.ts [opaque-re-export]",
       ].toSorted(),
     );
   });
 
   it("lets a channel's consumers and its own core import it, and ignores type-only imports", () => {
     const importers = checkImports(fixture("imports")).map((v) => v.key.split(" -> ")[0]);
-    for (const file of ["src/cores/high/vault.ts", "src/cores/vault/self.ts", "src/app/vault-types.ts"]) {
+    for (const file of [
+      "src/cores/high/vault.ts",
+      "src/cores/vault/self.ts",
+      "src/app/vault-types.ts",
+      "src/app/vault-import-equals-type.ts",
+      "src/app/vault-export-types.ts",
+      "src/app/vault-import-type.ts",
+      "src/cores/high/vault-reexport-types.ts",
+      "src/cores/high/vault-wrapped.ts",
+    ]) {
       expect(importers).not.toContain(file);
     }
   });
