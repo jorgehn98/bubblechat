@@ -655,7 +655,7 @@ export const en = {
       status: { active: "Active", paused: "Paused" },
       tools: {
         title: "Built-in tools",
-        meta: "Switched on in their own screen",
+        meta: "On their own screen",
         names: { knowledge: "Knowledge", catalogue: "Catalogue", leads: "Contacts" },
         states: { active: "Active", off: "Off", empty: "No content" },
       },

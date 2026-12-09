@@ -206,6 +206,21 @@
   gap: var(--bc-space-3);
 }
 
+.toolEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  flex: none;
+}
+
+.go {
+  color: var(--bc-text-3);
+}
+
+.tools li:hover .go {
+  color: var(--bc-text-1);
+}
+
 .reason {
   font-size: var(--bc-text-sm);
   color: var(--bc-text-2);
@@ -218,6 +233,7 @@
 
   .tools li {
     padding-inline: var(--bc-gutter-phone);
+    min-height: var(--bc-touch);
   }
 
   .appearances li {

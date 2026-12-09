@@ -656,7 +656,7 @@ export const es: Messages = {
       status: { active: "Activo", paused: "En pausa" },
       tools: {
         title: "Herramientas integradas",
-        meta: "Se activan en su pantalla",
+        meta: "En su pantalla",
         names: { knowledge: "Conocimiento", catalogue: "Catálogo", leads: "Contactos" },
         states: { active: "Activa", off: "Desactivada", empty: "Sin contenido" },
       },

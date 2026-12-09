@@ -87,7 +87,7 @@ const es = {
     status: { active: "Activo", paused: "En pausa" },
     tools: {
       title: "Herramientas integradas",
-      meta: "Se activan en su pantalla",
+      meta: "En su pantalla",
       names: { knowledge: "Conocimiento", catalogue: "Catálogo", leads: "Contactos" },
       states: { active: "Activa", off: "Desactivada", empty: "Sin contenido" },
     },
@@ -182,7 +182,7 @@ const en: typeof es = {
     status: { active: "Active", paused: "Paused" },
     tools: {
       title: "Built-in tools",
-      meta: "Switched on in their own screen",
+      meta: "On their own screen",
       names: { knowledge: "Knowledge", catalogue: "Catalogue", leads: "Contacts" },
       states: { active: "Active", off: "Off", empty: "No content" },
     },
