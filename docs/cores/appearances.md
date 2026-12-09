@@ -52,7 +52,8 @@ El color `#rrggbb`, la URL https pública y la validación de imágenes viven en
 - **No hay lista de sufijos públicos.** Una entrada como `co.uk` autoriza todo ese sufijo. Solo la escribe el admin, así que es un riesgo de configuración y no de seguridad frente a terceros.
 - **`http://localhost` se acepta cuando `NODE_ENV !== "production"`**, y solo con la entrada `localhost`. Next fija `NODE_ENV=production` en `next start` y en el build standalone, por lo que no se activa en un despliegue; en desarrollo y en tests sí.
 - **`createAppearance` rechaza un bot cuyo cliente está archivado** (`ConflictError("client_archived")`), como `createBot`. La comprobación está fuera de la transacción de la inserción (BOT-D6).
-- **`defaultTexts()`** devuelve copias nuevas de los textos iniciales de cada idioma (`Record<"es" | "en", LangTexts>`). La pantalla de nueva apariencia los muestra, y la acción crea la apariencia (que nace con esos mismos textos) y después aplica con `updateAppearance` los que haya cambiado el admin.
+- **`defaultTexts()`** devuelve copias nuevas de los textos iniciales de cada idioma (`Record<"es" | "en", LangTexts>`). La pantalla de nueva apariencia los muestra.
+- **`createAppearance` acepta `texts` opcional** (el mismo parche que `updateAppearance`) y lo funde sobre esos textos iniciales en la misma transacción de la inserción. Si algo es inválido no se crea nada y el `InvalidInputError` trae las rutas completas (`texts.es.privacyUrl`). La acción de la pantalla hace una sola llamada, así que un fallo no deja una apariencia a medias y un reintento no la duplica.
 
 ## Fuera de alcance ahora
 

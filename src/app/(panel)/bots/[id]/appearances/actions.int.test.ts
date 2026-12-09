@@ -117,6 +117,21 @@ describe("createAppearanceAction", () => {
     expect(await getAppearance(admin, id)).toMatchObject({ botId, name: "New", texts: { es: { aiNotice: "Created text." } } });
   });
 
+  it("refuses invalid texts under their own field and creates nothing, so a retry cannot duplicate", async () => {
+    const { botId } = await seed();
+    const posted = form([...style({ name: "Texts refused" }), ...aiNotice("Fine."), ["texts.es.privacyUrl", "http://not-https.example"]]);
+    const state = await createAppearanceAction(botId, {}, posted);
+    expect(state.notice).toEqual({ tone: "danger", text: "Not saved: check the fields marked in red." });
+    expect(Object.keys(state.errors ?? {})).toEqual(["texts.es.privacyUrl"]);
+    expect((await listAppearances(admin, { botId, limit: 10 })).items.map((item) => item.name)).not.toContain("Texts refused");
+    // The same form, corrected, creates exactly one.
+    const fixed = form([...style({ name: "Texts refused" }), ...aiNotice("Fine."), ["texts.es.privacyUrl", "https://ok.example/privacy"]]);
+    const error = await createAppearanceAction(botId, {}, fixed).catch((e: Error) => e);
+    expect((error as Error).message).toMatch(/^redirect:/);
+    // The bot already had its "Acme" from seed(); the corrected form added exactly one.
+    expect((await listAppearances(admin, { botId, limit: 10 })).items.map((item) => item.name).toSorted()).toEqual(["Acme", "Texts refused"]);
+  });
+
   it("says the client is archived and creates nothing", async () => {
     const { botId, clientId } = await seed();
     await archiveClient(admin, clientId);

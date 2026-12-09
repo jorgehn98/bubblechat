@@ -89,6 +89,38 @@ describe("appearances: create", () => {
     expect((await listAppearances(admin, { botId, limit: 10 })).total).toBe(0);
   });
 
+  it("lays the given texts over the defaults when it creates, with the same merge as an update", async () => {
+    const { botId } = await seed();
+    const { id } = await createAppearance(admin, botId, {
+      ...style,
+      texts: { en: { welcome: "Created welcome", buttons: [{ label: "Docs", kind: "link", value: "https://acme.example/docs" }] }, es: { welcome: undefined } },
+    });
+    const created = await get(id);
+    expect(created.texts.en).toEqual({
+      ...defaultTexts.en.stored,
+      welcome: "Created welcome",
+      buttons: [{ label: "Docs", kind: "link", value: "https://acme.example/docs" }],
+    });
+    expect(created.texts.es).toEqual(defaultTexts.es.stored);
+    expect(await actionsOf(id)).toEqual(["appearance.create"]);
+  });
+
+  it("creates nothing when the given texts are invalid, and names every path", async () => {
+    const { botId } = await seed();
+    const fields = await fieldsOf(
+      createAppearance(admin, botId, {
+        ...style,
+        texts: { es: { privacyUrl: "http://nope.example", aiNotice: " " }, en: { buttons: [{ label: "Go", kind: "link", value: "javascript:alert(1)" }] } },
+      }),
+    );
+    expect(fields).toEqual({
+      "texts.es.privacyUrl": "invalid",
+      "texts.es.aiNotice": "required",
+      "texts.en.buttons.0.value": "invalid",
+    });
+    expect(await listAppearances(admin, { botId, limit: 10 })).toEqual({ items: [], nextCursor: null, total: 0 });
+  });
+
   it("validates every field with its code", async () => {
     const { botId } = await seed();
     const create = (change: object) => createAppearance(admin, botId, { ...style, ...change });

@@ -130,7 +130,10 @@ function mergeTexts(current: AppearanceTexts, patch: TextsPatchValues | undefine
   return merged;
 }
 
-/** Creates an appearance of a bot, with the default texts in every language. */
+/**
+ * Creates an appearance of a bot, with the default texts in every language and `input.texts`, if any,
+ * laid over them exactly as an update would. All or nothing: invalid texts create no appearance.
+ */
 export async function createAppearance(scope: Scope, botId: string, input: CreateAppearanceInput): Promise<{ id: string }> {
   assertAdmin(scope);
   const values = parseInput(createAppearanceSchema, input);
@@ -140,7 +143,7 @@ export async function createAppearance(scope: Scope, botId: string, input: Creat
   // transaction (another core's table), so an archive in between lets one through; publication still hides it.
   if ((await clientStatus(owner.clientId)) === "archived") throw new ConflictError("client_archived");
   return getDb().transaction(async (tx) => {
-    const { poweredBy, ...style } = values;
+    const { poweredBy, texts, ...style } = values;
     const [created] = await tx
       .insert(appAppearances)
       .values({
@@ -148,7 +151,7 @@ export async function createAppearance(scope: Scope, botId: string, input: Creat
         botId,
         clientId: owner.clientId,
         languages: [...LANGUAGES],
-        texts: initialTexts(),
+        texts: mergeTexts(initialTexts(), texts),
         poweredByMode: poweredBy.mode,
         poweredByName: poweredBy.name,
         poweredByUrl: poweredBy.url,

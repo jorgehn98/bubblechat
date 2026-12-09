@@ -48,6 +48,8 @@ export const createAppearanceSchema = z.strictObject({
   // lg is the widget's own default radius (--w-radius).
   radius: radius.default("lg"),
   poweredBy: poweredBySchema.default({ mode: "inherit", name: null, url: null }),
+  /** Laid over the default texts, as in an update: what it leaves out keeps the default. */
+  texts: textsPatchSchema.optional(),
 });
 
 /** The fields only the admin may change. */

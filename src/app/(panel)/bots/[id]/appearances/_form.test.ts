@@ -92,7 +92,7 @@ describe("readTexts", () => {
 });
 
 describe("createInput", () => {
-  it("builds the identity and style of a new appearance, leaving the texts to the update after it", () => {
+  it("builds the identity, style and texts of a new appearance", () => {
     expect(createInput(form([...style, ...texts]))).toEqual({
       name: "Lumbre Norte",
       domains: ["lumbrenorte.example", "tienda.lumbrenorte.example"],
@@ -101,7 +101,12 @@ describe("createInput", () => {
       position: "left",
       radius: "md",
       poweredBy: { mode: "override", name: "Agencia", url: "https://agencia.example" },
+      texts: { es: { welcome: "Hola", aiNotice: "Eres hablando con una IA.", privacy: "Privacidad", privacyUrl: "", buttons: [] } },
     });
+  });
+
+  it("leaves texts out when the form posted none", () => {
+    expect(createInput(form(style))).not.toHaveProperty("texts");
   });
 });
 

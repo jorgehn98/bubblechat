@@ -5,12 +5,11 @@ import { redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { createAppearance, setAppearanceImage, updateAppearance } from "@/cores/appearances";
-import { InvalidInputError } from "@/platform/domain";
 import { dictionary, type Messages } from "@/platform/i18n";
 
 import { requireAdmin, requireScope } from "../../../_auth/access";
 import { describePathErrors } from "../../../_errors";
-import { appearancePatch, appearanceTarget, createInput, readImage, readTexts } from "./_form";
+import { appearancePatch, appearanceTarget, createInput, readImage } from "./_form";
 
 export type AppearanceFormState = {
   /** By the editor's field names (`name`, `domains`, `texts.es.aiNotice`, `logo`…). */
@@ -33,10 +32,9 @@ function failure(m: Messages, errors: unknown[]): AppearanceFormState {
 }
 
 /**
- * Creates the appearance of a bot and goes to its editor. The core starts it with its default
- * texts in every language; the editor shows those same defaults, so the texts it posts are laid
- * over them with one update. If that update is refused the appearance stays as created, with the
- * defaults, and the editor opens on it.
+ * Creates the appearance of a bot and goes to its editor. One call: the core lays the posted texts
+ * over its defaults in the same transaction, so if anything is refused nothing is created, the errors
+ * come back to the editor and a retry cannot duplicate the appearance.
  */
 export async function createAppearanceAction(botId: unknown, _previous: AppearanceFormState, formData: FormData): Promise<AppearanceFormState> {
   const { scope } = await requireAdmin();
@@ -46,12 +44,6 @@ export async function createAppearanceAction(botId: unknown, _previous: Appearan
     ({ id } = await createAppearance(scope, bot, createInput(formData)));
   } catch (error) {
     return failure(dictionary(await getLocale()), [error]);
-  }
-  const texts = readTexts(formData);
-  if (texts !== undefined) {
-    await updateAppearance(scope, id, { texts }).catch((error: unknown) => {
-      if (!(error instanceof InvalidInputError)) throw error;
-    });
   }
   redirect(`/bots/${encodeURIComponent(bot)}/appearances/${id}`);
 }

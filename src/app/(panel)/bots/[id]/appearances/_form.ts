@@ -92,9 +92,10 @@ export function appearancePatch(scope: "admin" | "client", formData: FormData): 
 const definedOnly = <T extends object>(value: T): Partial<T> =>
   Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as Partial<T>;
 
-/** What a new appearance takes from the form: its identity and style. Its texts are laid over the core's defaults afterwards. */
+/** What a new appearance takes from the form: its identity, style and texts (the core lays the texts over its defaults). */
 export function createInput(formData: FormData): CreateAppearanceInput {
   const style = readStyle(formData) ?? {};
+  const texts = readTexts(formData);
   return {
     name: style.name ?? "",
     domains: style.domains ?? [],
@@ -103,6 +104,7 @@ export function createInput(formData: FormData): CreateAppearanceInput {
     position: style.position ?? "right",
     radius: style.radius ?? "lg",
     ...(style.poweredBy && { poweredBy: style.poweredBy }),
+    ...(texts && { texts }),
   };
 }
 
