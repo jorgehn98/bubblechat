@@ -20,8 +20,6 @@ import type { ConversationListTexts, ConversationRow } from "../conversations/Co
 import { AgentPanel } from "./AgentPanel";
 import type { AgentPanelProps } from "./AgentPanel";
 import styles from "./bot.module.css";
-import { SpendCard } from "./SpendCard";
-import type { SpendCardProps } from "./SpendCard";
 
 export type BotAppearance = {
   id: string;
@@ -57,7 +55,8 @@ export type BotDetailTexts = {
   tabs: {
     summary: string;
     agent: string;
-    settings: string;
+    /** Only shown when the page gives `settings`. */
+    settings?: string;
     appearances: string;
     conversations: string;
     knowledge: string;
@@ -85,7 +84,6 @@ export type BotDetailTemplateProps = {
   links: {
     summary: string;
     agent: string;
-    /** The admin's Ajustes tab; needed with `settings`. */
     settings?: string;
     appearances: string;
     conversations: string;
@@ -98,12 +96,16 @@ export type BotDetailTemplateProps = {
   canEditAgent: boolean;
   /** Needed when `canEditAgent`. */
   agent?: Omit<AgentPanelProps, "status">;
-  /** Needed for the Ajustes tab, which is the admin's like the Agente one: each card of it is one entry. */
-  settings?: { spend: SpendCardProps };
+  /**
+   * The cards of the admin's Ajustes tab, one after another (retention today, the spend cap later), given
+   * by the page when that tab is the current one. The tab itself is shown to the admin when `links.settings`
+   * is given; a client user's page gets neither.
+   */
+  settings?: ReactNode;
   texts: BotDetailTexts;
 };
 
-/** A bot's page: header with its coats, finding, KPIs and the Resumen / Agente tabs. */
+/** A bot's page: header with its coats, finding, KPIs and the Resumen / Agente / Ajustes tabs. */
 export function BotDetailTemplate({
   bot,
   appearances,
@@ -119,18 +121,16 @@ export function BotDetailTemplate({
   texts,
 }: BotDetailTemplateProps) {
   const kpisId = useId();
-  // The admin's tabs are always there; each one's content needs its data, which the page reads only on that tab.
-  const showSettings = canEditAgent && links.settings !== undefined;
-  const current: BotTab =
-    tab === "agent" && canEditAgent && agent !== undefined
-      ? "agent"
-      : tab === "settings" && showSettings && settings !== undefined
-        ? "settings"
-        : "summary";
+  // The Agente tab is the admin's on every tab; its panel needs `agent`, which the page reads only on that tab.
+  const showAgent = canEditAgent;
+  const settingsLink = links.settings;
+  const settingsLabel = texts.tabs.settings;
+  const showSettings = canEditAgent && settingsLink !== undefined && settingsLabel !== undefined;
+  const current: BotTab = tab === "agent" && showAgent && agent !== undefined ? "agent" : tab === "settings" && showSettings ? "settings" : "summary";
   const tabs = [
     { href: links.summary, label: texts.tabs.summary, current: current === "summary" },
-    ...(canEditAgent ? [{ href: links.agent, label: texts.tabs.agent, current: current === "agent" }] : []),
-    ...(showSettings ? [{ href: links.settings ?? "", label: texts.tabs.settings, current: current === "settings" }] : []),
+    ...(showAgent ? [{ href: links.agent, label: texts.tabs.agent, current: current === "agent" }] : []),
+    ...(showSettings ? [{ href: settingsLink, label: settingsLabel, current: current === "settings" }] : []),
     { href: links.appearances, label: texts.tabs.appearances },
     { href: links.conversations, label: texts.tabs.conversations },
     ...(links.knowledge === undefined ? [] : [{ href: links.knowledge, label: texts.tabs.knowledge }]),
@@ -190,10 +190,10 @@ export function BotDetailTemplate({
       <LinkTabs label={texts.tabsLabel} tabs={tabs} />
       {current === "agent" && agent ? (
         <AgentPanel {...agent} status={bot.status} />
-      ) : current === "settings" && settings ? (
-        <div className={styles.stack}>
-          <SpendCard {...settings.spend} />
-        </div>
+      ) : current === "settings" ? (
+        <Grid>
+          <Col>{settings}</Col>
+        </Grid>
       ) : (
         <Grid>
           <Col>

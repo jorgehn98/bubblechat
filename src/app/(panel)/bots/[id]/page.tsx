@@ -5,7 +5,7 @@ import { listAppearances } from "@/cores/appearances";
 import { getAgentSettings, getBot } from "@/cores/bots";
 import { getCatalogue } from "@/cores/catalogue";
 import { getClient } from "@/cores/clients";
-import { ConversationsStoreError, listConversations, type ConversationSummary } from "@/cores/conversations";
+import { ConversationsStoreError, listConversations, retentionFor, type ConversationSummary } from "@/cores/conversations";
 import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
 import { botSpendCap } from "@/cores/models";
@@ -27,6 +27,8 @@ import { webhookRows } from "./tools/_list";
 import { botAgentAction } from "./actions";
 import { spendView } from "./_spend";
 import { BotDetailScreen } from "./BotDetailScreen";
+import { retentionAction } from "./retention-actions";
+import { RetentionScreen } from "./RetentionScreen";
 
 /** How many conversations the summary lists; the rest are one click away. */
 const RECENT = 5;
@@ -52,19 +54,19 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   const bot = await getBot(scope, id);
   if (bot === null) notFound();
   const admin = scope.kind === "admin";
-  // Only the admin has an Agente and an Ajustes tab: a client user asking for either gets the summary, and its data is never read.
-  const requested = admin ? first(query.tab) : undefined;
-  const tab = requested === "agent" || requested === "settings" ? requested : "summary";
+  // Only the admin has the Agente and Ajustes tabs: a client user asking for one gets the summary, and its data is never read.
+  const requested = first(query.tab);
+  const tab = admin && (requested === "agent" || requested === "settings") ? requested : "summary";
   const base = `/bots/${bot.id}`;
   // The summary also reads its latest conversations and each appearance's last-30-days count (one grouped
   // read); the Agente tab needs neither.
   const summary = tab === "summary";
-  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, recent, locale] = await Promise.all([
+  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, recent, conversationRetention, locale] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
-    // The contact form's summary for the tools card, on the admin's Agente tab only.
-    tab === "agent" ? getForm(scope, bot.id) : null,
+    // The contact form's summary for the tools card (Agente) and its retention (Ajustes), for the admin only.
+    tab === "agent" || tab === "settings" ? getForm(scope, bot.id) : null,
     // Scoped, like the screen it links to: `agentStatus` is for the agent's turns only (CAT-D6).
     tab === "agent" ? getCatalogue(scope, bot.id) : null,
     // Scoped as well: the knowledge core's `agentStatus` is for the agent's turns only.
@@ -74,6 +76,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     tab === "settings" ? botSpendCap(scope, bot.id) : null,
     summary ? latestConversations(scope, bot.id) : [],
     summary ? conversationsLast30Days(scope, { by: "appearance", botId: bot.id }) : null,
+    tab === "settings" ? retentionFor(scope, bot.id) : null,
     getLocale(),
   ]);
   const m = dictionary(locale);
@@ -151,6 +154,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
         links={{
           summary: base,
           agent: `${base}?tab=agent`,
+          // The tab is the admin's: a client user's page has no link to it.
           settings: admin ? `${base}?tab=settings` : undefined,
           // The appearances live in the summary's card; the hash keeps the tab's link distinct.
           appearances: `${base}#appearances`,
@@ -172,7 +176,22 @@ export default async function BotPage({ params, searchParams }: { params: Promis
                 webhooks: webhooks === null ? undefined : { items: webhookRows(m, locale, bot.id, webhooks), addHref: `${base}/tools/new` },
               }
         }
-        settings={spend === null ? undefined : { spend: { ...spendView(locale, m, spend), texts: m.bots.settings.spend } }}
+        settings={
+          tab === "settings" && spend !== null
+            ? {
+                spend: { ...spendView(locale, m, spend), texts: m.bots.settings.spend },
+                // Their card after ours, in the same stack: each saves on its own.
+                after:
+                  leadForm !== null && conversationRetention !== null ? (
+                    <RetentionScreen
+                      values={{ conversations: conversationRetention, contacts: leadForm.retentionMonths }}
+                      texts={{ ...m.bots.settings.retention, kinds: m.bots.settings.retention.kinds }}
+                      action={retentionAction.bind(null, bot.id)}
+                    />
+                  ) : undefined,
+              }
+            : undefined
+        }
         texts={{
           status: d.status,
           appearancesLabel: d.appearancesLabel,

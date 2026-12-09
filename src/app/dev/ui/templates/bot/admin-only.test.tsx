@@ -7,6 +7,7 @@ import { spendView } from "@/app/(panel)/bots/[id]/_spend";
 import { dictionary } from "@/platform/i18n";
 import { BotDetailTemplate } from "@/ui/templates/bot/BotDetailTemplate";
 import type { BotDetailTemplateProps } from "@/ui/templates/bot/BotDetailTemplate";
+import { SpendCard } from "@/ui/templates/bot/SpendCard";
 
 import { noop } from "../../_actions";
 import { copy } from "./_copy";
@@ -23,9 +24,7 @@ function props(canEditAgent: boolean): BotDetailTemplateProps {
     tab: "settings",
     links: { summary: "/s", agent: "/a", settings: "/st", appearances: "/ap", conversations: "/c" },
     canEditAgent,
-    settings: {
-      spend: { ...spendView("es", dictionary("es"), spendStates["spend-near"]), save: noop, remove: noop, texts: dictionary("es").bots.settings.spend },
-    },
+    settings: <SpendCard {...spendView("es", dictionary("es"), spendStates["spend-near"])} save={noop} remove={noop} texts={dictionary("es").bots.settings.spend} />,
     agent: {
       values: agentValues,
       models,

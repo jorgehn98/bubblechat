@@ -69,6 +69,7 @@ const editorHtml = (initial: NonNullable<Awaited<ReturnType<typeof saveLeadFormA
     createElement(LeadFormTemplate, {
       title: "t",
       initial,
+      retention: { text: "24 meses", href: "/bots/b?tab=settings" },
       locales: [{ code: "es", label: "ES" }, { code: "en", label: "EN" }],
       maxFields: 12,
       action: noop,
@@ -211,7 +212,6 @@ describe("saveLeadFormAction", () => {
     expect(state.values).toStrictEqual({
       enabled: true,
       fields: expect.arrayContaining([expect.objectContaining({ key: "Empresa ", type: "text" })]),
-      retentionMonths: 24,
       webhook: { url: "http://insecure.example.com/lead", enabled: true, headers: [{ name: "Host", secret: true, pending: true }] },
     });
     expect(JSON.stringify(state)).not.toContain("typed-secret");

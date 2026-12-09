@@ -14,7 +14,7 @@ const budgetInputSchema = z.strictObject({ clientId: idSchema, botId: idSchema }
 export type { BudgetDecision };
 
 /**
- * Whether a bot may call a model now (MDL-D11). First the client's account: one that exists and is not
+ * Whether a bot may call a model now (MDL-D12). First the client's account: one that exists and is not
  * `ready` says no. Then the bot's cap, if it has one: the known spend of the UTC month against the monthly
  * amount, and of the last hour against the hourly ceiling, all in `numeric`. The whole decision is cached for
  * 30 s per bot, because `/config` is public; `setBotSpendCap` and a change of the account drop it.
@@ -43,7 +43,7 @@ async function decide(db: Db, clientId: string, botId: string): Promise<BudgetDe
 }
 
 /**
- * Records `models.spend_cap_near` or `models.spend_cap_reached` once per level and UTC month (MDL-D11).
+ * Records `models.spend_cap_near` or `models.spend_cap_reached` once per level and UTC month (MDL-D12).
  * The conditional UPDATE is the lock: of several callers that see the same level at once, only the one
  * whose update returns a row records the event. Only the monthly cap notifies; the hourly ceiling blocks
  * without an event. A failure here is logged with a code and never changes the decision.

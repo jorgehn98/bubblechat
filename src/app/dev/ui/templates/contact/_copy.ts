@@ -37,7 +37,7 @@ const es = {
     },
     privacy: {
       title: "Datos personales",
-      retention: "Se borrará automáticamente el {date}, según la conservación del formulario.",
+      retention: "Se borrará automáticamente a partir del {date}, según la conservación del bot.",
       remove: {
         trigger: "Borrar el contacto",
         title: "¿Borrar este contacto?",
@@ -85,7 +85,7 @@ const en: typeof es = {
     },
     privacy: {
       title: "Personal data",
-      retention: "It will be deleted automatically on {date}, as the form's retention says.",
+      retention: "It will be deleted automatically from {date} on, as the bot's retention says.",
       remove: {
         trigger: "Delete the contact",
         title: "Delete this contact?",

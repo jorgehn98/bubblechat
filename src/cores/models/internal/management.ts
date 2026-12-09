@@ -8,7 +8,7 @@ import { baseUrl } from "./transport";
 /**
  * A call to OpenRouter's management API failed. `code` is safe to log, store and show: `http_<status>`,
  * `timeout`, `network`, `invalid_response` or `management_key_missing`. The message is the code alone:
- * neither a key nor a response body ever reaches an error (MDL-D12).
+ * neither a key nor a response body ever reaches an error (MDL-D13).
  */
 export class ManagementError extends Error {
   constructor(readonly code: string) {
@@ -120,7 +120,7 @@ export function safeLabel(label: unknown, key: string): string | null {
  * A key without credit limit (decision 0013) in the workspace. If OpenRouter answered 2xx with a hash but
  * the rest is not what we expect, the key exists and nobody holds it: it is deleted by its hash (best
  * effort) before failing with `invalid_response`. A timeout or a lost connection after OpenRouter created
- * the key leaves no hash to delete, so it can still leave an orphan (MDL-D12).
+ * the key leaves no hash to delete, so it can still leave an orphan (MDL-D13).
  */
 export async function createKey(name: string, workspaceId: string): Promise<CreatedKey> {
   const raw = await call({ method: "POST", path: "/keys", bearer: managementKey(), body: { name, workspace_id: workspaceId, limit: null } }, anySchema);

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot } from "@/cores/bots";
 import { getForm, LEAD_FORM_LIMITS } from "@/cores/leads";
-import { dictionary, locales } from "@/platform/i18n";
+import { dictionary, locales, plural } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 import { safeWebhookHeaders } from "@/ui/templates/leads/LeadFormTemplate";
 
@@ -29,10 +29,10 @@ export default async function ContactFormPage({ params }: { params: Promise<{ id
         title={t.title}
         subtitle={fill(t.subtitle, { bot: bot.name })}
         backHref={`/bots/${bot.id}`}
+        retention={{ text: plural(locale, m.bots.settings.retention.months, form.retentionMonths), href: `/bots/${bot.id}?tab=settings` }}
         initial={{
           enabled: form.enabled,
           fields: form.fields,
-          retentionMonths: form.retentionMonths,
           // The core already reads a secret as only "configured"; this keeps its value out of the page's props whatever it is passed.
           webhook: { url: form.webhook.url, enabled: form.webhook.enabled, headers: safeWebhookHeaders(form.webhook.headers) },
         }}

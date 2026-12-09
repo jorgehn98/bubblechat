@@ -22,7 +22,7 @@ export interface SpendRow {
 
 export const NEAR_PERCENT = 80;
 // Hourly ceiling: 10 % of the monthly cap, at least 0.50 USD. It holds back a burst, because a cost
-// is only known when its response ends. Derived, no column (MDL-D11).
+// is only known when its response ends. Derived, no column (MDL-D12).
 const HOURLY_SHARE = "0.10";
 const HOURLY_MINIMUM = "0.50";
 

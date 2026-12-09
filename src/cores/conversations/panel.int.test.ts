@@ -11,6 +11,7 @@ import {
   appendAssistantMessage,
   appendVisitorMessage,
   authenticate,
+  conversationClient,
   ConversationsStoreError,
   deleteConversation,
   listConversations,
@@ -497,5 +498,23 @@ describe("deleteConversation", () => {
       name: ConversationsStoreError.name,
       code: "23503",
     });
+  });
+});
+describe("conversationClient", () => {
+  it("gives the client of a conversation the scope can delete, with or without messages, and null for any other", async () => {
+    const [mine, other] = [await newClient(), await newClient()];
+    const written = await conversation(mine, { botId: `bot_${tag()}`, turns: [["user", "hola"]] });
+    const empty = await conversation(mine, { botId: `bot_${tag()}` });
+    const foreign = await conversation(other, { botId: `bot_${tag()}`, turns: [["user", "hola"]] });
+
+    for (const id of [written, empty]) {
+      expect(await conversationClient(asClient(mine), id)).toBe(mine);
+      expect(await conversationClient(admin, id)).toBe(mine);
+    }
+    // Another client's, an unknown one, a malformed one and a forged scope all answer the same.
+    expect(await conversationClient(asClient(mine), foreign)).toBeNull();
+    expect(await conversationClient(asClient(mine), randomUUID())).toBeNull();
+    expect(await conversationClient(asClient(mine), "not-an-id")).toBeNull();
+    expect(await conversationClient({ kind: "client", userId: randomUUID(), clientId: "not-a-uuid" }, written)).toBeNull();
   });
 });

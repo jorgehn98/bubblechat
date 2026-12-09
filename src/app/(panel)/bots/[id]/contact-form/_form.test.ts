@@ -30,7 +30,6 @@ describe("readLeadForm", () => {
       ["enabled", "on"],
       ...email,
       ...company,
-      ["retentionMonths", "1"],
       ["webhook.url", "https://hooks.example.com/lead"],
     ]);
     expect(readLeadForm(posted)).toStrictEqual({

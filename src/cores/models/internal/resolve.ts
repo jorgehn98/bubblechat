@@ -90,7 +90,7 @@ export async function resolveCallWith(data: IdRecord, { db, transport: given }: 
       signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
     });
   let response = await lookup(transport.apiKey);
-  // A client key may not see its own generation (a 404 that does not clear, 2026-12-09, MDL-D14): ask once more
+  // A client key may not see its own generation (a 404 that does not clear, 2026-12-09, MDL-D15): ask once more
   // with the management key, which sees the whole account. Whatever it answers goes through the rules below.
   const management = getEnv().OPENROUTER_MANAGEMENT_KEY;
   if (first.keyMode === "client" && management && (response.status === 404 || response.status === 401 || response.status === 403)) {
@@ -130,7 +130,7 @@ export async function resolveCallWith(data: IdRecord, { db, transport: given }: 
     throw new GenerationNotReadyError(`http_${response.status}`);
   }
   // A client key that /generation refuses (401, 403) is a key that is not usable right now (disabled, or being
-  // replaced), not a cost that will never be known: retry, and if the key never comes back the cost stays pending (MDL-D13).
+  // replaced), not a cost that will never be known: retry, and if the key never comes back the cost stays pending (MDL-D14).
   if (first.keyMode === "client" && (response.status === 401 || response.status === 403)) {
     await response.body?.cancel();
     throw new GenerationNotReadyError(`http_${response.status}`);

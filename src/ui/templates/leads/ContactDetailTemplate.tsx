@@ -48,7 +48,7 @@ export type ContactDetailTexts = {
   };
   privacy: {
     title: string;
-    /** "Se borrará automáticamente el {date}…", shown only with `deleteOn`. */
+    /** "Se borrará automáticamente a partir del {date}…", shown only with `deleteOn`. */
     retention: string;
     remove: { trigger: string; title: string; description: string; confirm: string; cancel: string };
   };
@@ -72,8 +72,8 @@ export type ContactDetailTemplateProps = {
   /** Admin: link to the form and webhook editor (shown when there is no webhook). */
   formHref?: string;
   /**
-   * Preformatted date of the automatic deletion (`retention_months`). Only
-   * once the purge exists (E3): without it, no retention sentence.
+   * Preformatted date from which the daily purge deletes it (its creation plus the bot's retention).
+   * Without it, no retention sentence: a client user is not given the bot's period.
    */
   deleteOn?: string;
   deleteAction: FormAction;

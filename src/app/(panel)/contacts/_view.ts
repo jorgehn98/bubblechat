@@ -87,3 +87,18 @@ export function detailFields(form: readonly LabeledField[], data: Record<string,
     .map((key) => ({ key, label: key }));
   return [...known, ...removed].map(({ key, label }) => ({ label, value: data[key] || undefined }));
 }
+
+/**
+ * The date from which the daily purge deletes a lead: its creation plus the bot's retention, in UTC
+ * months. A day the target month does not have (31 January + 1 month) goes to that month's last day,
+ * as PostgreSQL's interval arithmetic does, which is what the purge uses.
+ */
+export function deleteOn(createdAt: Date, retentionMonths: number): Date {
+  const total = createdAt.getUTCMonth() + retentionMonths;
+  const year = createdAt.getUTCFullYear() + Math.floor(total / 12);
+  const month = ((total % 12) + 12) % 12;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const moved = new Date(createdAt);
+  moved.setUTCFullYear(year, month, Math.min(createdAt.getUTCDate(), lastDay));
+  return moved;
+}

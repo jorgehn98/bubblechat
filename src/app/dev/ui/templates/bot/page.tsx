@@ -1,6 +1,8 @@
 import { dictionary } from "@/platform/i18n";
 import { Button } from "@/ui/controls/Button";
 import { BotDetailTemplate } from "@/ui/templates/bot/BotDetailTemplate";
+import { RetentionCard } from "@/ui/templates/bot/RetentionCard";
+import { SpendCard } from "@/ui/templates/bot/SpendCard";
 
 import type { SearchParams } from "../../_context";
 import { noop } from "../../_actions";
@@ -110,14 +112,12 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
         settings={
           client
             ? undefined
-            : {
-                spend: {
-                  ...spendView(ctx.lang, m, spendStates[spend ?? "spend-ok"]),
-                  save: noop,
-                  remove: noop,
-                  texts: m.bots.settings.spend,
-                },
-              }
+            : (
+                <>
+                  <SpendCard {...spendView(ctx.lang, m, spendStates[spend ?? "spend-ok"])} save={noop} remove={noop} texts={m.bots.settings.spend} />
+                  <RetentionCard values={{ conversations: 12, contacts: 24 }} action={noop} result={{}} texts={m.bots.settings.retention} />
+                </>
+              )
         }
         texts={c.texts}
       />

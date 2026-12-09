@@ -37,11 +37,10 @@ export default async function LeadFormGallery({ searchParams }: { searchParams: 
       : formFields;
 
   const initial: LeadFormTemplateProps["initial"] = empty
-    ? { enabled: false, fields: [formFields[0]!], retentionMonths: 24, webhook: { url: "", enabled: false, headers: [] } }
+    ? { enabled: false, fields: [formFields[0]!], webhook: { url: "", enabled: false, headers: [] } }
     : {
         enabled: true,
         fields,
-        retentionMonths: 24,
         webhook: {
           url: state === "errors" ? webhookUrl.replace("https:", "http:") : webhookUrl,
           enabled: true,
@@ -63,6 +62,7 @@ export default async function LeadFormGallery({ searchParams }: { searchParams: 
         subtitle={c.subtitle}
         backHref={stateHref(ctx, "agent", `${T}/bot`)}
         initial={initial}
+        retention={{ text: c.retentionValue, href: stateHref(ctx, "agent", `${T}/bot`) }}
         locales={[
           { code: "es", label: "ES" },
           { code: "en", label: "EN" },

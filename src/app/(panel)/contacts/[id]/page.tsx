@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getAppearance } from "@/cores/appearances";
-import { getLead } from "@/cores/leads";
+import { getForm, getLead } from "@/cores/leads";
 import { dictionary } from "@/platform/i18n";
 import { ContactDetailTemplate } from "@/ui/templates/leads/ContactDetailTemplate";
 
@@ -10,7 +10,7 @@ import { requireScope } from "../../_auth/access";
 import { PanelShell } from "../../_shell/PanelShell";
 import { languageName } from "../../conversations/_view";
 import { deleteContactAction } from "../actions";
-import { deliveryDetails, detailFields, fieldsOf } from "../_view";
+import { deleteOn, deliveryDetails, detailFields, fieldsOf } from "../_view";
 
 export default async function ContactPage({ params }: { params: Promise<{ id: string }> }) {
   const signed = await requireScope();
@@ -20,7 +20,13 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   // The same null for a malformed id, an unknown one and another client's.
   const lead = await getLead(scope, id);
   if (lead === null) notFound();
-  const [appearance, forms, locale] = await Promise.all([getAppearance(scope, lead.appearanceId), fieldsOf(scope, [lead.botId]), getLocale()]);
+  const [appearance, forms, retention, locale] = await Promise.all([
+    getAppearance(scope, lead.appearanceId),
+    fieldsOf(scope, [lead.botId]),
+    // The period is the bot's form setting, which only the admin reads: a client user gets no date.
+    admin ? getForm(scope, lead.botId) : null,
+    getLocale(),
+  ]);
   const m = dictionary(locale);
   const l = m.leads;
 
@@ -36,6 +42,9 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
         scope={scope.kind}
         delivery={deliveryDetails(scope.kind, lead, locale)}
         formHref={admin ? `/bots/${lead.botId}/contact-form` : undefined}
+        deleteOn={
+          retention === null ? undefined : new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(deleteOn(lead.createdAt, retention.retentionMonths))
+        }
         deleteAction={deleteContactAction.bind(null, lead.id)}
         backHref={admin ? `/bots/${lead.botId}/contacts` : "/contacts"}
         texts={{

@@ -22,8 +22,10 @@
         "checkBudget",
         "clientAccount",
         "embed",
+        "forgetConversations",
         "MissingApiKeyError",
         "ModelCallError",
+        "ModelsStoreError",
         "provisionAccount",
         "provisionAccountJob",
         "provisionClientAccount",
@@ -140,17 +142,25 @@
         "appendVisitorMessage",
         "authenticate",
         "contactNoticeShown",
+        "conversationClient",
         "ConversationsStoreError",
         "countConversations",
         "countToolCalls",
         "deleteConversation",
+        "erasePerson",
+        "exportPerson",
+        "findPerson",
         "history",
         "InvalidMessageError",
         "listConversations",
         "markContactNotice",
         "MAX_VISITOR_TEXT_LENGTH",
         "openSession",
+        "purgeExpired",
         "recordToolCall",
+        "retentionFor",
+        "retentionImpact",
+        "setRetention",
         "transcript"
       ]
     },
@@ -168,13 +178,21 @@
         "deleteLead",
         "deliverLead",
         "deliverLeadJob",
+        "erasePerson",
         "exportCsv",
+        "exportPerson",
+        "findByConversations",
+        "findPerson",
         "formFields",
         "formLabels",
         "getForm",
         "getLead",
         "LEAD_FORM_LIMITS",
+        "LeadsStoreError",
         "listLeads",
+        "purgeExpired",
+        "retentionImpact",
+        "setRetention",
         "setWebhook",
         "testWebhook"
       ]
@@ -200,6 +218,12 @@
       "channels": [
         "bindSession",
         "runTurn"
+      ]
+    },
+    "privacy": {
+      "kind": "crosscut",
+      "paths": [
+        "src/crosscut/privacy/**"
       ]
     },
     "app": {

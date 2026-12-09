@@ -18,7 +18,6 @@ const company = { key: "Empresa", labels: { es: "Empresa", en: "Company" }, type
 const initial: LeadFormTemplateProps["initial"] = {
   enabled: false,
   fields: [email, company],
-  retentionMonths: 24,
   webhook: { url: "", enabled: false, headers: [] },
 };
 
@@ -51,7 +50,6 @@ describe("LeadFormScreen after a refused save", () => {
       values: {
         enabled: true,
         fields: [email, { ...company, type: "phone", required: true }],
-        retentionMonths: 24,
         webhook: { url: "https://hooks.example.com/x", enabled: true, headers: [{ name: "Authorization", secret: true, pending: true }] },
       },
     };
@@ -61,7 +59,7 @@ describe("LeadFormScreen after a refused save", () => {
     await act(async () => {
       root?.render(
         <LeadFormScreen
-          {...{ title: "t", locales: [{ code: "es", label: "ES" }, { code: "en", label: "EN" }], maxFields: 12, canTest: false, texts: copy.es.texts }}
+          {...{ title: "t", retention: { text: "24 meses", href: "/bots/b?tab=settings" }, locales: [{ code: "es", label: "ES" }, { code: "en", label: "EN" }], maxFields: 12, canTest: false, texts: copy.es.texts }}
           initial={initial}
           action={async () => refused}
           testAction={async () => ({})}
@@ -78,5 +76,24 @@ describe("LeadFormScreen after a refused save", () => {
     // The secret stays a secret, with its value to be typed again: a password input and the box checked.
     expect(q<HTMLInputElement>('input[name="webhook.headers.0.value"]').type).toBe("password");
     expect(q<HTMLInputElement>('input[name="webhook.headers.0.secret"]').checked).toBe(true);
+  });
+
+  it("shows the contacts' retention as text with the link to the bot's Ajustes tab, and posts no field for it", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(
+        <LeadFormScreen
+          {...{ title: "t", retention: { text: "24 meses", href: "/bots/b?tab=settings" }, locales: [{ code: "es", label: "ES" }], maxFields: 12, canTest: false, texts: copy.es.texts }}
+          initial={initial}
+          action={async () => ({})}
+          testAction={async () => ({})}
+        />,
+      );
+    });
+    expect(host.textContent).toContain("24 meses");
+    expect(host.querySelector<HTMLAnchorElement>('a[href="/bots/b?tab=settings"]')?.textContent).toContain(copy.es.texts.form.retentionLink);
+    expect(host.querySelector('[name="retentionMonths"]')).toBeNull();
   });
 });

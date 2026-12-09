@@ -62,6 +62,8 @@ export type LeadFormTexts = {
     remove: string;
     retention: string;
     retentionHelp: string;
+    /** The link to the bot's Ajustes tab, where the period is changed. */
+    retentionLink: string;
   };
   webhook: {
     title: string;
@@ -116,16 +118,20 @@ export type LeadFormTemplateProps = {
   initial: {
     enabled: boolean;
     fields: LeadField[];
-    retentionMonths: number;
     webhook: { url: string; enabled: boolean; headers: WebhookHeaderInput[] };
   };
+  /**
+   * How long the contacts are kept, shown and not edited here: the period is changed in one place, the
+   * bot's Ajustes tab (`href`). `text` is preformatted ("24 meses").
+   */
+  retention: { text: string; href: string };
   /** Field labels are asked for in each of these. */
   locales: Array<{ code: string; label: string }>;
   /** The `led_forms` limit (stage-02 §8), email included. */
   maxFields: number;
   /**
    * Saves everything. Fields: enabled, fields.<i>.{key,type,required,labels.<code>},
-   * retentionMonths, webhook.{url,enabled}, webhook.headers.<i>.{name,value,secret,keep}.
+   * webhook.{url,enabled}, webhook.headers.<i>.{name,value,secret,keep}.
    * A saved secret left as it is posts `keep=1` and no value: keep the stored
    * one. Its name cannot change (it is part of the encryption's AAD): to
    * rename it, remove it and add it again.

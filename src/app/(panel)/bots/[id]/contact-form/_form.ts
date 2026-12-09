@@ -58,8 +58,8 @@ function readHeaders(formData: FormData): HeaderInput[] {
 }
 
 /**
- * What the editor posted, as the two commands take it. `retentionMonths` is posted too but read by
- * no one: it has no command until the purge exists (stage 3).
+ * What the editor posted, as the two commands take it. The contacts' retention is not in the form: it is
+ * changed in the bot's Ajustes tab, the one place that writes it.
  */
 export function readLeadForm(formData: FormData): { form: DefineFormInput; webhook: SetWebhookInput } {
   return {
@@ -93,7 +93,6 @@ export function editorStateOf(
   return {
     enabled: accepted.form ? current.enabled : posted.form.enabled,
     fields: accepted.form ? current.fields : posted.form.fields,
-    retentionMonths: current.retentionMonths,
     webhook: accepted.webhook
       ? {
           url: current.webhook.url,

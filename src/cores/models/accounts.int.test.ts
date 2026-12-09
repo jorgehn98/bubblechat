@@ -776,7 +776,7 @@ async function pendingStep() {
   return { ready, turnId, payload: { turnId, step: 0, generationId: step?.generationId as string } };
 }
 
-describe("the cost lookup of a client's call (MDL-D14)", () => {
+describe("the cost lookup of a client's call (MDL-D15)", () => {
   it.each([404, 401, 403])("asks again with the management key when the client key gets a %i, and settles with its answer", async (status) => {
     const { ready, turnId, payload } = await pendingStep();
     fake.answer("GET /generation", byKey(ready, { client: status, management: 200 }));

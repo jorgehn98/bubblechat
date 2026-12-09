@@ -42,7 +42,7 @@ async function clientTransport(keyEnc: string | null, clientId: string): Promise
 }
 
 /**
- * The key a call of this client uses (MDL-D13). A client without an account row uses the instance key;
+ * The key a call of this client uses (MDL-D14). A client without an account row uses the instance key;
  * one with a ready account, its own key, decrypted on every call; one whose account is not ready gets
  * `MissingApiKeyError`, never the instance key, so costs are not mixed. No key at all is the same error.
  */

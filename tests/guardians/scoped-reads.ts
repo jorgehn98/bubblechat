@@ -18,10 +18,32 @@ import {
   type ImportOptions,
 } from "@/cores/catalogue";
 import { getClient, listClients } from "@/cores/clients";
-import { countConversations, listConversations, transcript } from "@/cores/conversations";
+import {
+  conversationClient,
+  countConversations,
+  erasePerson as eraseConversations,
+  exportPerson as exportConversations,
+  findPerson as findConversations,
+  listConversations,
+  retentionFor,
+  retentionImpact as conversationsRetentionImpact,
+  transcript,
+} from "@/cores/conversations";
 import { getSettings } from "@/cores/instance";
 import { getDocument, getOverview, listDocuments } from "@/cores/knowledge";
-import { exportCsv as exportLeadsCsv, formLabels, getForm, getLead, listLeads, testWebhook } from "@/cores/leads";
+import {
+  erasePerson as eraseLeads,
+  exportCsv as exportLeadsCsv,
+  exportPerson as exportLeads,
+  findByConversations,
+  findPerson as findLeads,
+  formLabels,
+  getForm,
+  getLead,
+  listLeads,
+  retentionImpact as leadsRetentionImpact,
+  testWebhook,
+} from "@/cores/leads";
 import { botSpendCap, capStates, clientAccount, provisionClientAccount, setClientKeyEnabled, usageByConversation } from "@/cores/models";
 import { getHttpTool, listTools, testHttpTool } from "@/cores/tools";
 import type { Scope } from "@/platform/domain";
@@ -645,6 +667,17 @@ export const scopedLookups: ScopedLookup[] = [
     },
   },
   {
+    // Another client's conversation, an unknown one and a malformed id all answer null; its own, with or
+    // without messages, answers its client's id (the one the scope already has).
+    name: "conversations.conversationClient",
+    async seed(db, clientA, clientB) {
+      await seedClient(db, clientA, `guardian-${clientA}`);
+      await seedClient(db, clientB, `guardian-${clientB}`);
+      return { a: (await seedConversation(db, clientA, 1)).id, b: (await seedConversation(db, clientB, 1)).id };
+    },
+    lookup: (_db, scope, id) => conversationClient(clientScope(scope), id),
+  },
+  {
     name: "conversations.transcript",
     async seed(db, clientA, clientB) {
       await seedClient(db, clientA, `guardian-${clientA}`);
@@ -722,7 +755,17 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
   { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },
   { name: "instance.getSettings", call: (scope) => getSettings(scope) },
+  { name: "conversations.erasePerson", call: (scope) => eraseConversations(scope, []) },
+  { name: "conversations.exportPerson", call: (scope) => exportConversations(scope, []) },
+  { name: "conversations.findPerson", call: (scope) => findConversations(scope, { conversationId: randomUUID() }) },
+  { name: "conversations.retentionFor", call: (scope) => retentionFor(scope, randomUUID()) },
+  { name: "conversations.retentionImpact", call: (scope) => conversationsRetentionImpact(scope, randomUUID(), 3) },
+  { name: "leads.erasePerson", call: (scope) => eraseLeads(scope, []) },
+  { name: "leads.exportPerson", call: (scope) => exportLeads(scope, []) },
+  { name: "leads.findByConversations", call: (scope) => findByConversations(scope, []) },
+  { name: "leads.findPerson", call: (scope) => findLeads(scope, { email: "guardian@example.test" }) },
   { name: "leads.getForm", call: (scope) => getForm(scope, randomUUID()) },
+  { name: "leads.retentionImpact", call: (scope) => leadsRetentionImpact(scope, randomUUID(), 3) },
   // The placeholder bot does not exist, so the call ends in NotFoundError before the webhook is read or any request leaves.
   { name: "leads.testWebhook", call: (scope) => testWebhook(scope, randomUUID()) },
   { name: "models.botSpendCap", call: (scope) => botSpendCap(scope, `bot_${randomUUID()}`) },
@@ -823,6 +866,7 @@ export const scopedExempt: Record<string, string> = {
   "clients.createClient": "admin-only (assertAdmin): creates a client; returns only its id",
   "clients.renameClient": "admin-only (assertAdmin): renames a client; returns nothing",
   "clients.restoreClient": "admin-only (assertAdmin): restores an archived client; returns nothing",
+  "conversations.setRetention": "admin-only (assertAdmin): sets how long a bot's conversations are kept; returns nothing",
   "conversations.deleteConversation": `a client user may delete its own conversations; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignConversation)}; returns nothing`,
   "instance.removePanelLogo": "admin-only (assertAdmin): removes the panel logo; returns nothing",
   "instance.setPanelLogo": "admin-only (assertAdmin): sets the panel logo; returns nothing",
@@ -834,6 +878,7 @@ export const scopedExempt: Record<string, string> = {
   "knowledge.setAgentEnabled": "admin-only (assertAdmin): switches the agent's use of the knowledge; returns nothing",
   "leads.defineForm": "admin-only (assertAdmin): turns the contact form on or off and sets its fields; returns nothing",
   "leads.deleteLead": `a client user may delete its own leads; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignLead)}; returns nothing`,
+  "leads.setRetention": "admin-only (assertAdmin): sets how long a bot's contacts are kept; returns nothing",
   "leads.setWebhook": "admin-only (assertAdmin): sets the webhook's URL, headers and switch; returns nothing",
   "models.setBotSpendCap": "admin-only (assertAdmin): sets or removes the monthly spend cap of a bot; returns nothing",
   "models.setManualKey": "admin-only (assertAdmin): checks and stores the OpenRouter key pasted for a client, encrypted; returns nothing",

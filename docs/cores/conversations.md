@@ -1,6 +1,6 @@
 # Núcleo `conversations`: registro de decisiones
 
-Nivel 4, prefijo `cnv_`. Solo importa `@/platform/*`. Canales y quién los usa:
+Nivel 4, prefijo `cnv_`. Importa `bots` (`ownerOf`, para comprobar que el bot existe al fijar su retención) y `@/platform/*`. Canales y quién los usa:
 
 - `openSession`, `admitSession`, `admitRead`: API del widget.
 - `authenticate`: API del widget y `agent`.
@@ -8,10 +8,12 @@ Nivel 4, prefijo `cnv_`. Solo importa `@/platform/*`. Canales y quién los usa:
 - `history`: `agent` y API del widget.
 - `listConversations`, `transcript`: admin, cliente y MCP del admin (A, C, M).
 - `countConversations`: admin y cliente (A, C), para las cifras «30 días» de las listas del panel.
-- `deleteConversation`: admin y cliente (A, C).
+- `deleteConversation`: admin y cliente (A, C), a través de `privacy.deleteConversation` (CNV-D9). `conversationClient`: la comprobación de ámbito de `privacy` antes de borrar (CNV-D14).
+- `setRetention`, `retentionFor` y `retentionImpact`: admin (CNV-D13). `purgeExpired`: el trabajo diario de `privacy` (CNV-D13).
+- `findPerson`, `exportPerson` y `erasePerson`: admin, dirigidos por `privacy` (CNV-D14).
 - `InvalidMessageError`, `ConversationsStoreError` y `MAX_VISITOR_TEXT_LENGTH`.
 
-La purga, `setRetention` y las lecturas de analítica llegan más adelante.
+Las lecturas de analítica llegan más adelante.
 
 ## CNV-D1. El cliente tiene clave foránea; bot y apariencia, no
 
@@ -74,7 +76,7 @@ Los errores de la base de datos sí los llevarían: el mensaje de `DrizzleQueryE
 
 ## CNV-D7. Retención por bot con valor por defecto
 
-`cnv_bot_settings` guarda `retention_months` por bot (de 1 a 120, 12 por defecto). Un bot sin fila usa `DEFAULT_RETENTION_MONTHS = 12`. Todavía no hay quien escriba ni quien purgue: `setRetention` y la purga llegan en la etapa 3.
+`cnv_bot_settings` guarda `retention_months` por bot (de 1 a 120, 12 por defecto). Un bot sin fila usa `DEFAULT_RETENTION_MONTHS = 12`. La escribe `setRetention` y la aplica la purga diaria (CNV-D13).
 
 ## CNV-D8. Lecturas del panel con ámbito y la misma respuesta para lo que no se ve
 
@@ -95,7 +97,7 @@ Se añade el índice `(last_message_at, id)` para el listado del admin sin filtr
 
 `deleteConversation(scope, id)` borra la conversación y sus mensajes (cascada) y registra en la misma transacción `conversation.delete` en la auditoría (`actorOf(scope)`, sujeto `conversation` con el cliente, solo ids). Puede borrarla el admin y el usuario del cliente dueño; un id mal formado, desconocido o de otro cliente lanza `NotFoundError`, la misma respuesta en los tres casos, y no borra nada. También borra las conversaciones sin mensajes, que ni la lista ni la transcripción muestran: el ámbito es el mismo y el id no se obtiene de ninguna de las dos lecturas, así que no se filtra nada. Al desaparecer la fila también desaparece el hash del token: el token del widget deja de valer, que es la única revocación que hay antes de caducar. Si la entrada de auditoría no se puede escribir (por ejemplo, un `userId` que no es un identificador), la transacción entera se deshace: la conversación y sus mensajes siguen ahí y el error es un `ConversationsStoreError`.
 
-Un turno que sigue haciendo streaming cuando se borra su conversación falla al guardar la respuesta con `ConversationsStoreError` (`code: "23503"`, violación de la FK). T05b debe tratarlo como esperado y no como un error del servidor. `mdl_calls.conversation_id` conserva el id huérfano hasta el trabajo de privacidad de la etapa 3: `models` todavía no tiene un canal para borrarlo.
+Un turno que sigue haciendo streaming cuando se borra su conversación falla al guardar la respuesta con `ConversationsStoreError` (`code: "23503"`, violación de la FK). T05b debe tratarlo como esperado y no como un error del servidor. El panel ya no llama a `deleteConversation` directamente: pasa por `privacy.deleteConversation`, que comprueba el ámbito con `conversationClient` (CNV-D14), suelta antes el puntero de `mdl_calls.conversation_id` con `models.forgetConversations` y después llama a esta función; si soltar el puntero falla, no se borra (PRV-D3). `deleteConversation` sigue siendo el borrado puro de este núcleo y conserva todo lo anterior.
 
 `ConversationsStoreError` envuelve también los errores de base de datos de estas tres funciones, sin texto ni causa. `NotFoundError` e `InvalidInputError` pasan tal cual, y un cursor inválido sigue siendo `InvalidCursorError`.
 
@@ -129,6 +131,26 @@ Un turno que sigue haciendo streaming cuando se borra su conversación falla al 
 - `countToolCalls({ conversationId, name, status?, withResults? })` → número de llamadas registradas de esa herramienta en la conversación, opcionalmente solo las de un estado y solo las que dejaron `result_count >= 1` (`withResults`). Cuenta las filas ya escritas: una llamada en curso no está.
 
 Los tres toman ids y no un `Scope`, como `recordToolCall`: su consumidor es `agent`, que sabe a qué conversación pertenece la sesión. Qué significa «mostrado» y quién puede guardar un lead (AGT-D13) es de `agent`; este núcleo solo guarda la marca. `agent` llama a `markContactNotice` al terminar el turno, solo después de guardar la respuesta que contiene el aviso, nunca desde una herramienta: una marca escrita antes de que el aviso llegue al visitante dejaría guardar leads sin aviso si la llamada se corta. Tests: `contact-notice.int.test.ts`.
+
+## CNV-D13. Retención por bot y purga diaria
+
+- **Fijar.** `setRetention(scope, botId, months)` (solo admin; `ForbiddenError` para un cliente) acepta un entero de 1 a 120 (`InvalidInputError` con `too_small`, `too_large` o `invalid`), comprueba el bot con `bots.ownerOf` (`NotFoundError` si no existe) y hace un `upsert` en `cnv_bot_settings` con el cliente del bot. Audita `conversations.set_retention` con el campo `retentionMonths`, solo si el valor cambia (el `upsert` lleva `setWhere`, así que repetir el mismo plazo no escribe ni audita). `retentionFor(scope, botId)` (solo admin) devuelve el plazo, 12 si el bot no tiene fila.
+- **Impacto.** `retentionImpact(scope, botId, months)` (solo admin) cuenta las conversaciones **con mensajes** del bot cuya última actividad es anterior a ese plazo: la misma fecha y el mismo `now()` que la purga. No cuenta las sesiones sin mensajes, que la purga borra con cualquier plazo (abajo) y que el panel nunca lista, para que el número que ve el admin al bajar el plazo sea el de conversaciones que puede ver. Usa `created_at < corte` además de `last_message_at < corte`: siempre se cumple la primera cuando se cumple la segunda, y deja que `cnv_conversations_bot_created_idx` acote las filas.
+- **Purga.** `purgeExpired({ limit })` es un canal de trabajo, sin ámbito, que devuelve `{ deleted }` y nunca datos. Un lote es **una sola sentencia**: `WITH picked AS (SELECT … LIMIT n FOR UPDATE OF c SKIP LOCKED) DELETE FROM cnv_conversations d USING picked p WHERE d.id = p.id`, con `n` de 1 a 500 (la forma con CTE hace que el borrado entre por la clave primaria; con `WHERE id IN (subconsulta)` el plan añadía un recorrido completo de la tabla por lote). Borra las conversaciones con `coalesce(last_message_at, created_at) < now() - make_interval(months => <plazo de su bot, o 12>)` (la unión con `cnv_bot_settings` es por `bot_id`, así que cada bot usa solo su plazo) y las sesiones sin mensajes (`last_message_at` nulo) cuyo token caducó hace más de un día (`expires_at < now() - interval '1 day'`; el token dura 24 horas, así que una sesión vacía vive unos dos días). Mensajes y llamadas a herramientas caen por la cascada. Las fechas se calculan en la base de datos con `now()`, nunca con un instante de la aplicación. El lote corre en una transacción con `statement_timeout` de 60 s (`set_config(…, true)`, que termina con ella): una sentencia atascada no retiene sus bloqueos de fila sin límite. `SKIP LOCKED` hace que no espere ni choque con una conversación que otra transacción está escribiendo: la deja para el día siguiente. Quien la llama (`privacy.purgeDue`) repite mientras devuelva un lote lleno. No se audita ni se registra qué filas se borraron; el recuento va en el evento `privacy.purged`. No suelta los punteros de `mdl_calls`: el id de una conversación que ya no existe no identifica a nadie.
+- **Sin migración.** La consulta recorre la tabla y se detiene al llenar el lote; la medida con 100 000 conversaciones está en `docs/cores/privacy.md` (PRV-D2). No hay índice sobre `coalesce(last_message_at, created_at)`: el plazo cambia por bot, y un índice por fecha obligaría a releer una y otra vez las filas más antiguas de un bot con plazo largo.
+- **Un turno que sigue** cuando se borra su conversación falla al guardar la respuesta con `ConversationsStoreError` `23503`, esperado (CNV-D9). Los tests: `retention.int.test.ts`.
+
+## CNV-D14. Buscar, exportar y borrar a una persona
+
+Los canales son de admin (`ForbiddenError` para un cliente, antes de leer nada) y los dirige `privacy`. Los ids son uuid, como mucho 200 (`InvalidInputError` si no); cualquier error de la base de datos es `ConversationsStoreError` con solo el código, porque la consulta de una búsqueda lleva un email o un teléfono. No auditan: lo hace `privacy` por cada sujeto (PRV-D4).
+
+- **`findPerson(scope, { email?, phone?, conversationId? }, options?)`.** Al menos una clave. El **email** (de 3 a 254 caracteres, con `@`; si no, `InvalidInputError`) es la dirección **entera** dentro del texto de los mensajes del **visitante**, sin distinguir mayúsculas: un `ILIKE` barato (con `containsPattern`, que escapa `%`, `_` y `\`) filtra los candidatos y solo a esos se les aplica una expresión regular `~*` con la dirección escapada, pasada como parámetro, y con límites: antes y después no puede haber un carácter de dirección (letra, cifra, `_`, `.`, `%`, `+`, `-`). Así `ana@x.com` no está dentro de `juana@x.com`, de `x.ana@x.com` ni de `ana@x.com.mx`, pero sí en «escríbeme a ana@x.com.» (un punto justo después, al final de la frase, no continúa la dirección) ni entre paréntesis o dos puntos. El orden «`ILIKE`, luego regex» lo garantiza un `CASE`, no el planificador. El **teléfono** se reduce a sus dígitos (de 7 a 20, si no `InvalidInputError`) y se busca en el texto del visitante sin sus separadores (espacios, puntos, guiones, paréntesis, barras y `+`): "600 123-456" y "+34 (600) 123456" son los mismos dígitos. Los dígitos van tal como se escriben: un teléfono con prefijo de país no encuentra un mensaje que lo da sin prefijo. **Compromiso:** el teléfono es una subcadena de dígitos, sin límites como el email: `600123456` también está dentro de un número más largo que lo contiene (un pedido, otro teléfono). Para el admin, que confirma cada candidato antes de borrar, es mejor de más que de menos; los candidatos enseñan el motivo y el enlace a la transcripción. No se busca en las respuestas del asistente. El **id** devuelve esa conversación, tenga mensajes o no. Cada elemento lleva `id`, `botId`, `clientId`, `startedAt`, `lastMessageAt` y `reasons` (`email`, `phone`, `id`), la unión si coincide por varias claves.
+- **Tope y tiempo.** Cada búsqueda en texto corre en su propia transacción con `statement_timeout` de 10 s (`set_config(..., true)`, el equivalente con parámetro de `SET LOCAL`) y pide 201 filas, las más recientes primero (índice por `last_message_at`); el resultado es como mucho 200 y `truncated` es `true` si alguna búsqueda tuvo más, si algún total pasó de 200 o si una agotó el tiempo (`57014`). Una búsqueda cortada por tiempo no aporta nada (la transacción se pierde) y las demás siguen: el resultado es lo que se encontró, posiblemente vacío, con `truncated: true`. `options.statementTimeoutMs` lo baja en un test para forzar el corte; en producción es siempre 10 s. Si la búsqueda en texto pasa de 10 s con un volumen real, la salida es un índice de trigramas sobre los mensajes del visitante (decisión posterior con datos, stage-03 §9).
+- **`exportPerson(scope, ids)`** → por conversación: `conversation` (`id`, `botId`, `clientId`, `appearanceId`, `language`, `startedAt`, `lastMessageAt`), **todos** los `messages` (`role`, `text`, `complete`, `at`; sin el tope de la transcripción) y todas las `toolCalls` (`name`, `status`, `code`, `durationMs`, `input` tal como se grabó, `resultCount`, `at`). Las salidas de las herramientas no existen (CNV-D10). Todo sale de una transacción `repeatable read`. Un id que no existe se omite.
+- **`erasePerson(scope, ids)`** → número de conversaciones borradas. Idempotente: un id que ya no existe cuenta 0 y no falla.
+- **`conversationClient(scope, id)`** → el `clientId` de la conversación si el ámbito puede borrarla (el admin cualquiera, el usuario del cliente las suyas), o `null` para un id mal formado, desconocido o ajeno: la misma respuesta. A diferencia de `transcript` ve también las conversaciones sin mensajes, que `deleteConversation` puede borrar (CNV-D9); `privacy.deleteConversation` lo usa para no soltar el puntero de coste de una conversación que el ámbito no puede borrar. Está registrada en `scopedLookups` del guardián 5. Un ámbito de cliente sin `clientId` válido recibe `null`.
+- **Guardián 5.** `findPerson`, `exportPerson`, `erasePerson`, `retentionFor` y `retentionImpact` están en `adminOnlyReads`; `setRetention` en `scopedExempt`.
+- Tests: `person.int.test.ts` (email y teléfono con mayúsculas y separadores, comodines literales, tope de 200, corte por tiempo simulado, forma de la exportación, idempotencia) y `panel.int.test.ts` (`conversationClient`).
 
 ## Limitaciones conocidas
 

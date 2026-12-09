@@ -63,7 +63,7 @@ export const mdlCalls = pgTable(
 export const CAP_LEVELS = [0, 80, 100] as const;
 
 /**
- * A bot's optional monthly spend cap in USD credits (MDL-D11). No row, no cap. Ids are plain text without
+ * A bot's optional monthly spend cap in USD credits (MDL-D12). No row, no cap. Ids are plain text without
  * foreign keys (MDL-D1): the panel passes the client of the bot, because models cannot import bots.
  */
 export const mdlBotCaps = pgTable(
@@ -89,7 +89,7 @@ export const ACCOUNT_SOURCES = ["managed", "manual"] as const;
 export const ACCOUNT_STATUSES = ["pending", "ready", "failed", "disabled"] as const;
 
 /**
- * The OpenRouter account of a client (MDL-D12): a workspace and key the app created with the management key
+ * The OpenRouter account of a client (MDL-D13): a workspace and key the app created with the management key
  * (`managed`), or a key the admin pasted (`manual`). No row means the client uses the instance key.
  * `key_enc` is the key encrypted with AAD `mdl_client_accounts:<clientId>:key`; no read returns it.
  */

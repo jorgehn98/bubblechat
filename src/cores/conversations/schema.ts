@@ -109,7 +109,7 @@ export const cnvToolCalls = pgTable(
   ],
 );
 
-/** Per-bot settings of this core. Written by setRetention, which arrives in stage 3 with the purge. */
+/** Per-bot settings of this core: the retention months, written by setRetention and read by the daily purge (CNV-D13). */
 export const cnvBotSettings = pgTable(
   "cnv_bot_settings",
   {

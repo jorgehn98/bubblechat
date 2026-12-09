@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 
 import { BotDetailTemplate, type BotDetailTemplateProps } from "@/ui/templates/bot/BotDetailTemplate";
 import type { AgentPanelProps, AgentPanelTexts } from "@/ui/templates/bot/AgentPanel";
-import type { SpendCardProps } from "@/ui/templates/bot/SpendCard";
+import { SpendCard, type SpendCardProps } from "@/ui/templates/bot/SpendCard";
 import type { FormAction } from "@/ui/templates/form-action";
 
 import { useAttempts } from "../../_attempts";
@@ -13,8 +13,11 @@ import type { BotAgentIntent, BotAgentState } from "./actions";
 type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent" | "settings"> & {
   /** Only for the admin: a client user's page never receives the agent's data. */
   agent?: { values: AgentPanelProps["values"]; models: AgentPanelProps["models"]; texts: AgentPanelTexts; tools?: AgentPanelProps["tools"]; webhooks?: AgentPanelProps["webhooks"] };
-  /** Only for the admin, like the agent: the cards of the Ajustes tab, without the parts the action fills in. */
-  settings?: { spend: Omit<SpendCardProps, "save" | "remove" | "error" | "formError" | "notice"> };
+  /**
+   * Only for the admin, like the agent: the cards of the Ajustes tab. The spend card goes first, without the parts
+   * this screen's action fills in; `after` is what follows it (the retention card, which has its own action).
+   */
+  settings?: { spend: Omit<SpendCardProps, "save" | "remove" | "error" | "formError" | "notice">; after?: ReactNode };
   action: (previous: BotAgentState, formData: FormData) => Promise<BotAgentState>;
 };
 
@@ -37,17 +40,20 @@ export function BotDetailScreen({ agent, settings, action, ...template }: BotDet
       key={attempt}
       {...template}
       settings={
-        settings && {
-          spend: {
-            ...settings.spend,
-            value: state.spend?.value ?? settings.spend.value,
-            save: run("cap-save"),
-            remove: run("cap-remove"),
-            error: state.spend?.error,
-            formError: state.spend?.formError,
-            notice: state.spend?.notice,
-          },
-        }
+        settings && (
+          <>
+            <SpendCard
+              {...settings.spend}
+              value={state.spend?.value ?? settings.spend.value}
+              save={run("cap-save")}
+              remove={run("cap-remove")}
+              error={state.spend?.error}
+              formError={state.spend?.formError}
+              notice={state.spend?.notice}
+            />
+            {settings.after}
+          </>
+        )
       }
       agent={
         agent && {

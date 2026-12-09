@@ -210,7 +210,7 @@ async function discardKey(clientId: string, hash: string): Promise<void> {
  * network error retries, and on the last attempt ends in `failed` with its code.
  *
  * Known limit: a crash between creating the key and writing the row leaves a key in OpenRouter that
- * nothing here knows about (MDL-D12).
+ * nothing here knows about (MDL-D13).
  */
 export async function provisionAccount(data: IdRecord, meta: JobMeta): Promise<void> {
   const parsedId = idSchema.safeParse(data.clientId);

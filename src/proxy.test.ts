@@ -82,7 +82,7 @@ describe("proxy", () => {
     }
   });
 
-  it("keeps conversation and contact pages out of caches and out of referrers, on any answer", () => {
+  it("keeps conversation, contact and privacy pages out of caches and out of referrers, on any answer", () => {
     for (const path of [
       "/conversations",
       "/conversations?bot=b1",
@@ -92,6 +92,8 @@ describe("proxy", () => {
       "/contacts/export?bot=b1",
       "/contacts/2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11",
       "/bots/b1/contacts",
+      "/privacy",
+      "/privacy/export",
     ]) {
       for (const response of [proxy(request(path)), proxy(request(path, session))]) {
         expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -99,7 +101,7 @@ describe("proxy", () => {
       }
     }
     // Only that path: the rest of the panel and look-alike prefixes are left to Next.
-    for (const path of ["/clients", "/conversationsx", "/contactsx", "/bots/b1", "/bots/b1/contact-form", "/login"]) {
+    for (const path of ["/clients", "/conversationsx", "/contactsx", "/privacyx", "/bots/b1", "/bots/b1/contact-form", "/login"]) {
       expect(proxy(request(path, session)).headers.get("cache-control")).toBeNull();
     }
   });

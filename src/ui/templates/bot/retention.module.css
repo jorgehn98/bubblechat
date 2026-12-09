@@ -1,0 +1,54 @@
+/* Conservación de datos: one block per kind of data, a rule between them. */
+.blocks {
+  display: flex;
+  flex-direction: column;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  padding-block: var(--bc-space-4);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.block:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* The field and its save button on one line, the button level with the control (not with the help). */
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-3);
+}
+
+.row > button {
+  margin-top: calc(var(--bc-text-sm) * var(--bc-leading-body) + var(--bc-space-1-5));
+}
+
+.months {
+  max-width: 12ch;
+}
+
+.note {
+  color: var(--bc-text-2);
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+}
+
+@media (max-width: 640px) {
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .row > button {
+    margin-top: 0;
+  }
+}

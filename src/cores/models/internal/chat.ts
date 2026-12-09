@@ -73,7 +73,7 @@ interface StepResult {
  * Streams a chat completion through OpenRouter and records one mdl_calls row per
  * step. The step 0 row is written before the model is called; settlement runs
  * once, after the stream ends, fails or is aborted, in its own write (core.md,
- * problem 6). The key is the client's own, or the instance's if it has no account (MDL-D13).
+ * problem 6). The key is the client's own, or the instance's if it has no account (MDL-D14).
  */
 export function streamChat(input: ChatInput, db?: Db): Promise<ChatStream> {
   return startChat(input, { db: db ?? getDb() });
