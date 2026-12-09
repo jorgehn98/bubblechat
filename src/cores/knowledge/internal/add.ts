@@ -12,14 +12,15 @@ import { chunkDocument } from "./chunk";
 import { AddDocumentError, KNOWLEDGE_LIMITS, type DocumentSummary } from "./contract";
 import { extractFile, prepareText, type ExtractedDocument } from "./extract/extract";
 import { ingestJob, markFailed } from "./ingest";
-import { lockBot, readyChunks, summaryColumns, toSummary, visibleBot } from "./store";
-import { nameKeyOf } from "./text";
+import { guarded, lockBot, readyChunks, summaryColumns, toSummary, visibleBot } from "./store";
+import { nameKeyOf, sanitizeName } from "./text";
 
 const nameSchema = z
   .string()
-  .trim()
-  .min(1, "required")
-  .max(KNOWLEDGE_LIMITS.nameChars, "too_long");
+  // A bound on what is cleaned, not on the name: the name's own limit is checked once it is clean.
+  .max(KNOWLEDGE_LIMITS.nameChars * 5, "too_long")
+  .transform(sanitizeName)
+  .pipe(z.string().trim().min(1, "required").max(KNOWLEDGE_LIMITS.nameChars, "too_long"));
 
 const textInputSchema = z.strictObject({ botId: z.string().max(128), name: nameSchema, text: z.string() });
 const fileInputSchema = z.strictObject({
@@ -29,15 +30,13 @@ const fileInputSchema = z.strictObject({
 
 const subject = (id: string, clientId: string) => ({ type: "knowledge_document", id, clientId });
 
-/** Pasted text becomes a document named by the user. */
-export async function addText(scope: Scope, input: { botId: string; name: string; text: string }): Promise<DocumentSummary> {
+async function addTextCommand(scope: Scope, input: { botId: string; name: string; text: string }): Promise<DocumentSummary> {
   const { botId, name, text } = parseInput(textInputSchema, input);
   const owner = await visibleBot(scope, botId);
   return create(scope, botId, owner.clientId, { name, bytes: null, extracted: prepareText(text) });
 }
 
-/** An uploaded file; the document is named after it. The bytes are read, never stored. */
-export async function addFile(scope: Scope, input: { botId: string; file: { name: string; bytes: Uint8Array } }): Promise<DocumentSummary> {
+async function addFileCommand(scope: Scope, input: { botId: string; file: { name: string; bytes: Uint8Array } }): Promise<DocumentSummary> {
   const { botId, file } = parseInput(fileInputSchema, input);
   // Only the last segment: browsers differ on whether the name carries a path.
   const name = parseInput(nameSchema, file.name.split(/[\\/]/).pop() ?? "");
@@ -145,8 +144,7 @@ async function visibleDocument(scope: Scope, documentId: string) {
   return doc;
 }
 
-/** Tries a failed document again from its stored text: attempts back to zero and the job queued once more. */
-export async function retryDocument(scope: Scope, documentId: string): Promise<void> {
+async function retryDocumentCommand(scope: Scope, documentId: string): Promise<void> {
   const known = await visibleDocument(scope, documentId);
   await getDb().transaction(async (tx) => {
     await lockBot(tx, known.botId);
@@ -161,8 +159,7 @@ export async function retryDocument(scope: Scope, documentId: string): Promise<v
   await queue(documentId);
 }
 
-/** Deletes a document, its chunks and any new version of it that is still waiting (KNO-D5). */
-export async function deleteDocument(scope: Scope, documentId: string): Promise<void> {
+async function deleteDocumentCommand(scope: Scope, documentId: string): Promise<void> {
   const known = await visibleDocument(scope, documentId);
   await getDb().transaction(async (tx) => {
     await lockBot(tx, known.botId);
@@ -174,6 +171,26 @@ export async function deleteDocument(scope: Scope, documentId: string): Promise<
     await audit(actorOf(scope), subject(documentId, known.clientId), { action: "knowledge.delete_document", fields: ["document"] }, tx);
   });
 }
+
+/*
+ * The commands that touch a document's text are guarded: Drizzle's errors carry every parameter of the
+ * query, the text and the name included, and the panel logs what it catches. Domain errors pass through;
+ * anything else leaves as an error with a code only and no cause, like a failed job (platform/jobs).
+ */
+
+/** Pasted text becomes a document named by the user. */
+export const addText = (scope: Scope, input: { botId: string; name: string; text: string }): Promise<DocumentSummary> =>
+  guarded(() => addTextCommand(scope, input));
+
+/** An uploaded file; the document is named after it. The bytes are read, never stored. */
+export const addFile = (scope: Scope, input: { botId: string; file: { name: string; bytes: Uint8Array } }): Promise<DocumentSummary> =>
+  guarded(() => addFileCommand(scope, input));
+
+/** Tries a failed document again from its stored text: attempts back to zero and the job queued once more. */
+export const retryDocument = (scope: Scope, documentId: string): Promise<void> => guarded(() => retryDocumentCommand(scope, documentId));
+
+/** Deletes a document, its chunks and any new version of it that is still waiting (KNO-D5). */
+export const deleteDocument = (scope: Scope, documentId: string): Promise<void> => guarded(() => deleteDocumentCommand(scope, documentId));
 
 /** Turns the knowledge tool of a bot's agent on or off. Admin only (core.md §7). */
 export async function setAgentEnabled(scope: AdminScope, botId: string, enabled: boolean): Promise<void> {

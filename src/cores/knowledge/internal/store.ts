@@ -1,11 +1,26 @@
 import { and, eq, sql } from "drizzle-orm";
 
 import { ownerOf } from "@/cores/bots";
-import { type Executor } from "@/platform/db";
-import { NotFoundError, type Scope } from "@/platform/domain";
+import { safeErrorCode, type Executor } from "@/platform/db";
+import { DomainError, NotFoundError, type Scope } from "@/platform/domain";
 
 import { knoDocuments } from "../schema";
 import type { DocumentDetail, DocumentSummary, IngestErrorCode } from "./contract";
+
+/**
+ * Runs a command and lets only domain errors out as they are. Anything else (a driver error carries the
+ * query's parameters, which may be a document's text) becomes an error with a code and no cause.
+ */
+export async function guarded<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof DomainError) throw error;
+    // No cause on purpose: it would carry the parameters again.
+    // oxlint-disable-next-line eslint/preserve-caught-error
+    throw new Error(`Knowledge command failed: ${safeErrorCode(error)}`);
+  }
+}
 
 /** The owner of a bot the scope may see; a bot it cannot see is the same NotFoundError as one that does not exist. */
 export async function visibleBot(scope: Scope, botId: string): Promise<{ clientId: string }> {

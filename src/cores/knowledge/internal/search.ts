@@ -8,6 +8,7 @@ import { record } from "@/platform/events";
 
 import type { KnowledgeHit } from "./contract";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "./limits";
+import { guarded } from "./store";
 import { normalizeSearchText } from "./text";
 
 export const MAX_QUERY_CHARS = 300;
@@ -123,5 +124,6 @@ export async function search(botId: string, query: string, { conversationId }: {
       data: { errorCode: errorCodeOf(error) },
     });
   }
-  return getDb().transaction((tx) => hybridSearch(tx, { botId, text, vector }));
+  // A failure leaves as a code: the driver's error would carry the visitor's question.
+  return guarded(() => getDb().transaction((tx) => hybridSearch(tx, { botId, text, vector })));
 }

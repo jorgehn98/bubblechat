@@ -39,6 +39,16 @@ function trimBlankEnd(line: string): string {
   return end === line.length ? line : line.slice(0, end);
 }
 
+// Bidi marks, embeddings, overrides and isolates (and the Arabic letter mark): a name must read in the order it was written.
+const NAME_FORMAT = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
+
+/**
+ * A document name without control characters or invisible formatting. A NUL makes Postgres refuse the
+ * row, and the error of the driver carries every parameter of the query, the text included; the rest
+ * can make a name look like another. Applied before the name is validated.
+ */
+export const sanitizeName = (name: string): string => name.replace(CONTROL, "").replace(NAME_FORMAT, "");
+
 /** Characters that are not whitespace: what decides whether a file has text worth indexing. */
 export const usefulChars = (text: string): number => text.replace(/\s/g, "").length;
 

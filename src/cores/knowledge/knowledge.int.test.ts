@@ -368,6 +368,32 @@ describe("failures of the ingest job", () => {
     expect(await getDocument(admin, added.id)).toMatchObject({ status: "ready" });
   });
 
+  it("cleans control and bidi characters out of a name, so a NUL cannot make the insert fail", async () => {
+    const { botId } = await seed();
+    const added = await addText(admin, { botId, name: "Re\u0000tu\u202Erns\u2067 \u200Bpolicy\u0007", text: FAQ });
+    expect(added.name).toBe("Returns policy");
+    const file = await addFile(admin, { botId, file: { name: "gu\u0000ide\u202E.md", bytes: Buffer.from(FAQ) } });
+    expect(file.name).toBe("guide.md");
+    await expect(addText(admin, { botId, name: "\u0000\u200B", text: FAQ })).rejects.toMatchObject({ fields: { name: "required" } });
+  });
+
+  it("leaves an unexpected database error as a code, with no query parameters and no cause", async () => {
+    const { botId } = await seed();
+    const secret = "SECRET-TEXT-OF-A-DOCUMENT-0000";
+    await db.execute(sql`create or replace function kno_test_boom() returns trigger language plpgsql as $$ begin raise exception 'boom'; end $$`);
+    await db.execute(sql`create trigger kno_test_boom before insert on kno_documents for each row when (new.name = 'poison') execute function kno_test_boom()`);
+    try {
+      const error = await addText(admin, { botId, name: "poison", text: `${FAQ} ${secret}` }).catch((e: Error) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toBe("Knowledge command failed: P0001");
+      expect((error as Error).cause).toBeUndefined();
+      expect(JSON.stringify(error)).not.toContain(secret);
+    } finally {
+      await db.execute(sql`drop trigger kno_test_boom on kno_documents`);
+      await db.execute(sql`drop function kno_test_boom()`);
+    }
+  });
+
   it("retries only failed documents", async () => {
     const seeded = await seed();
     const ready = await readyDocument(seeded, "ready.txt", FAQ);
