@@ -44,6 +44,10 @@ export const eventLabels: Readonly<Record<string, Label>> = {
   "privacy.purged": { es: "Purga por retención completada", en: "Retention purge completed" },
   "tools.call_failed": { es: "Llamada a herramienta fallida", en: "Tool call failed" },
   "tools.call_slow": { es: "Llamada a herramienta lenta", en: "Slow tool call" },
+  "tools.mcp_down": { es: "Servidor MCP caído", en: "MCP server down" },
+  "tools.mcp_refresh_failed": { es: "No se pudo listar un servidor MCP", en: "MCP server listing failed" },
+  "tools.mcp_tool_changed": { es: "Herramienta MCP cambiada y desactivada", en: "MCP tool changed and switched off" },
+  "tools.mcp_tool_removed": { es: "Herramienta MCP retirada por el servidor", en: "MCP tool removed by the server" },
 };
 
 /** Actions of the change log. */
@@ -103,9 +107,15 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
   "privacy.export": { es: "Datos de una persona exportados", en: "Person's data exported" },
   "privacy.search": { es: "Datos de una persona buscados", en: "Person's data searched" },
   "tools.create_http_tool": { es: "Herramienta webhook creada", en: "Webhook tool created" },
+  "tools.create_mcp_server": { es: "Servidor MCP creado", en: "MCP server created" },
   "tools.delete_http_tool": { es: "Herramienta webhook borrada", en: "Webhook tool deleted" },
+  "tools.delete_mcp_server": { es: "Servidor MCP borrado", en: "MCP server deleted" },
+  "tools.refresh_mcp_server": { es: "Servidor MCP listado", en: "MCP server listed" },
+  "tools.set_mcp_tool_options": { es: "Opciones de herramienta MCP cambiadas", en: "MCP tool options changed" },
   "tools.test_http_tool": { es: "Herramienta webhook probada", en: "Webhook tool tested" },
+  "tools.test_mcp_tool": { es: "Herramienta MCP probada", en: "MCP tool tested" },
   "tools.update_http_tool": { es: "Herramienta webhook editada", en: "Webhook tool edited" },
+  "tools.update_mcp_server": { es: "Servidor MCP editado", en: "MCP server edited" },
 };
 
 /** What a change or an event is about: the `type` of an audit subject and the `subjectType` of an event. */
@@ -122,6 +132,7 @@ export const subjectTypeLabels: Readonly<Record<string, Label>> = {
   knowledge_document: { es: "Documento", en: "Document" },
   lead: { es: "Contacto", en: "Contact" },
   leads: { es: "Exportación de contactos", en: "Contacts export" },
+  mcp_server: { es: "Servidor MCP", en: "MCP server" },
   model_call: { es: "Llamada al modelo", en: "Model call" },
   privacy_request: { es: "Solicitud de privacidad", en: "Privacy request" },
   tool: { es: "Herramienta", en: "Tool" },
