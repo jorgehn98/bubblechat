@@ -301,7 +301,8 @@ describe("setBotSpendCap", () => {
       { action: "models.set_bot_spend_cap", fields: ["monthlyUsd"] },
     ]);
     expect(history.items.every((entry) => entry.subject.clientId === target.clientId && entry.actor.id === admin.userId)).toBe(true);
-    expect(JSON.stringify(history.items)).not.toMatch(/25\.5|30/);
+    // The amounts as values, quoted: a bare "30" would also match inside ids and timestamps.
+    expect(JSON.stringify(history.items)).not.toMatch(/"25\.5(000)?"|"30(\.0000)?"/);
   });
 
   it("starts the notifications over when the amount changes, and keeps them when it does not", async () => {
