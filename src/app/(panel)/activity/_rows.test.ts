@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { AuditEntry } from "@/platform/audit";
 import type { EventEntry } from "@/platform/events";
-import { dictionary } from "@/platform/i18n";
 
 import { actorFilterHref, changeRows, dataPairs, eventRows, type RowContext } from "./_rows";
 
@@ -11,7 +10,7 @@ const BOT = "9b8a7c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d";
 const USER = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const at = new Date("2026-11-05T23:30:15.000Z");
 
-const ctx = (locale: "es" | "en"): RowContext => ({ locale, texts: dictionary(locale).activity, clients: { [CLIENT]: "Lumbre Norte" } });
+const ctx = (locale: "es" | "en"): RowContext => ({ locale, clients: { [CLIENT]: "Lumbre Norte" } });
 
 const event = (over: Partial<EventEntry>): EventEntry => ({
   id: 1,
@@ -40,69 +39,78 @@ describe("eventRows", () => {
       [event({ clientId: CLIENT, subjectType: "tool", subjectId: BOT, data: { botId: CLIENT, code: "http_502", durationMs: 31, retry: false, last: null } })],
       ctx("en"),
     );
-    expect(row).toMatchObject({
-      at: "Nov 5, 2026, 11:30:15 PM",
+    expect(row).toEqual({
+      id: "1",
+      time: "Nov 5, 2026, 11:30:15 PM",
+      dateTime: "2026-11-05T23:30:15.000Z",
       level: "warn",
-      levelLabel: "Warning",
       label: "Tool call failed",
       code: "tools.call_failed",
-      client: { text: "Lumbre Norte", isId: false, href: `/clients/${CLIENT}` },
-      subject: { typeLabel: "Tool", id: BOT, href: `/bots/${CLIENT}/tools/${BOT}` },
-      data: ["botId=" + CLIENT, "code=http_502", "durationMs=31", "retry=false", "last=null"],
+      client: "Lumbre Norte",
+      clientHref: `/clients/${CLIENT}`,
+      subject: { type: "Tool", id: BOT, href: `/bots/${CLIENT}/tools/${BOT}` },
+      data: [
+        { key: "botId", value: CLIENT },
+        { key: "code", value: "http_502" },
+        { key: "durationMs", value: "31" },
+        { key: "retry", value: "false" },
+        { key: "last", value: "null" },
+      ],
     });
   });
 
   it("does not link a client that did not resolve to a name: its page would be a 404", () => {
     const [row] = eventRows([event({ clientId: BOT })], ctx("en"));
-    expect(row?.client).toEqual({ text: BOT, isId: true, href: undefined });
+    expect(row?.client).toBe(BOT);
+    expect(row?.clientHref).toBeUndefined();
   });
 
-  it("falls back to the raw code, the id of an unknown client and plain text for a subject with no page", () => {
+  it("falls back to the raw code as the label, and to plain text for a subject with no page", () => {
     const [row] = eventRows([event({ code: "nobody.knows", clientId: "client-x", subjectType: "mystery", subjectId: "m1" })], ctx("es"));
     expect(row).toMatchObject({
-      label: null,
+      label: "nobody.knows",
       code: "nobody.knows",
-      levelLabel: "Aviso",
-      client: { text: "client-x", isId: true, href: undefined },
-      subject: { typeLabel: "mystery", id: "m1", href: undefined },
+      client: "client-x",
+      subject: { type: "mystery", id: "m1" },
     });
+    expect(row?.clientHref).toBeUndefined();
+    expect(row?.subject?.href).toBeUndefined();
     const [bare] = eventRows([event({})], ctx("es"));
-    expect(bare).toMatchObject({ client: null, subject: null, data: [] });
+    expect(bare?.client).toBeUndefined();
+    expect(bare?.subject).toBeUndefined();
+    expect(bare?.data).toEqual([]);
   });
 });
 
 describe("changeRows", () => {
-  const href = actorFilterHref({ tab: "changes", client: CLIENT, subject: "bot", cursor: "next" });
+  const href = actorFilterHref({ tab: "changes", client: CLIENT, subjectType: "bot", cursor: "next" });
 
   it("names a user by what access.userNames found and links the name to that actor's changes, from the first page", () => {
     const [row] = changeRows([change({})], ctx("es"), new Map([[USER, "Ana Pérez"]]), href);
     expect(row).toMatchObject({
-      actor: { text: "Ana Pérez", href: `/activity?tab=changes&client=${CLIENT}&actor=${USER}&subject=bot` },
+      actor: { kind: "user", name: "Ana Pérez", href: `/activity?tab=changes&client=${CLIENT}&actor=${USER}&subjectType=bot` },
       label: "Bot pausado",
       code: "bot.pause",
-      client: { text: "Lumbre Norte" },
-      subject: { typeLabel: "Bot", href: `/bots/${BOT}` },
+      subject: { type: "Bot", href: `/bots/${BOT}` },
       fields: ["status"],
     });
     expect(row?.actor.id).toBeUndefined();
   });
 
-  it("calls a system actor «Sistema» with its id, and a user that no longer exists «Usuario borrado» with its id", () => {
+  it("marks a system actor and a user that no longer exists, each with its id", () => {
     const [system, gone] = changeRows(
       [change({ actor: { type: "system", id: "leads" } }), change({ id: 2, actor: { type: "user", id: USER } })],
       ctx("es"),
       new Map(),
       href,
     );
-    expect(system?.actor).toMatchObject({ text: "Sistema", id: "leads" });
-    expect(gone?.actor).toMatchObject({ text: "Usuario borrado", id: USER });
-    const [english] = changeRows([change({ actor: { type: "user", id: USER } })], ctx("en"), new Map(), href);
-    expect(english?.actor.text).toBe("Deleted user");
+    expect(system?.actor).toMatchObject({ kind: "system", id: "leads" });
+    expect(gone?.actor).toMatchObject({ kind: "deleted", id: USER });
   });
 
   it("shows the id, and does not call anyone deleted, when the names could not be read", () => {
     const [row] = changeRows([change({})], ctx("es"), null, href);
-    expect(row?.actor).toMatchObject({ text: USER });
+    expect(row?.actor).toMatchObject({ kind: "user", name: USER });
     expect(row?.actor.id).toBeUndefined();
   });
 
@@ -118,17 +126,22 @@ describe("changeRows", () => {
       new Map(),
       href,
     );
-    expect(rows.map((row) => row.subject.href)).toEqual([undefined, undefined, `/knowledge/catalogue?bot=${BOT}`, `/bots/${BOT}`]);
+    expect(rows.map((row) => row.subject?.href)).toEqual([undefined, undefined, `/knowledge/catalogue?bot=${BOT}`, `/bots/${BOT}`]);
   });
 
-  it("gives the raw action for one with no label and no client for a change that has none", () => {
+  it("gives the raw action as the label for one with no label", () => {
     const [row] = changeRows([change({ change: { action: "nobody.knows", fields: [] }, subject: { type: "lead", id: "x", clientId: null } })], ctx("en"), new Map(), href);
-    expect(row).toMatchObject({ label: null, code: "nobody.knows", client: null, fields: [], subject: { typeLabel: "Contact", href: undefined } });
+    expect(row).toMatchObject({ label: "nobody.knows", code: "nobody.knows", fields: [], subject: { type: "Contact", href: undefined } });
   });
 });
 
 describe("dataPairs", () => {
-  it("writes key=value in the order the event holds them", () => {
-    expect(dataPairs({ b: 1, a: "x", c: true, d: null })).toEqual(["b=1", "a=x", "c=true", "d=null"]);
+  it("keeps the order the event holds its data in", () => {
+    expect(dataPairs({ b: 1, a: "x", c: true, d: null })).toEqual([
+      { key: "b", value: "1" },
+      { key: "a", value: "x" },
+      { key: "c", value: "true" },
+      { key: "d", value: "null" },
+    ]);
   });
 });

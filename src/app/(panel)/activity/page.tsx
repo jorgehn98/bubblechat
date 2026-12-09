@@ -5,15 +5,20 @@ import { listAudit } from "@/platform/audit";
 import { isUuid } from "@/platform/domain";
 import { InvalidCursorError, safeErrorCode, type Page } from "@/platform/db";
 import { listEvents } from "@/platform/events";
-import { dictionary, eventCores, plural, subjectTypes } from "@/platform/i18n";
+import { dictionary, eventCores, subjectTypes } from "@/platform/i18n";
+import { ActivityTemplate } from "@/ui/templates/activity/ActivityTemplate";
 import { fill } from "@/ui/templates/fill";
 
 import { requireAdmin } from "../_auth/access";
 import { type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
-import { ActivityScreen, type FilterField } from "./ActivityScreen";
-import { ACTOR_TYPES, activityHref, filterValues, LEVELS, rangeOf, readQuery, type ActivityQuery } from "./_query";
+import { ACTOR_TYPES, activityHref, filterValues, rangeOf, readQuery, type ActivityQuery } from "./_query";
 import { actorFilterHref, changeRows, eventRows, type RowContext } from "./_rows";
+
+type Option = { value: string; label: string };
+
+/** The "all" option first, which is the empty value of a select. */
+const withAll = (all: string, options: Option[]): Option[] => [{ value: "", label: all }, ...options];
 
 const PAGE_SIZE = 25;
 /** The most clients the filter lists: the core's page limit. */
@@ -43,14 +48,6 @@ async function pageOf<T>(
     return null;
   }
 }
-
-/** A select of the filter form: "all" first, which is the empty value. */
-const select = (name: string, label: string, value: string | undefined, all: string, options: Array<{ value: string; label: string }>): FilterField => ({
-  name,
-  label,
-  value: value ?? "",
-  options: [{ value: "", label: all }, ...options],
-});
 
 /** A read that only adds names: when it fails the page shows ids instead of failing, and logs which read and its code. */
 async function cosmetic<T>(what: string, read: () => Promise<T>, fallback: T): Promise<T> {
@@ -87,7 +84,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Sea
               clientId: requested.client,
               actorType: requested.actorType,
               actorId: requested.actor,
-              subjectType: requested.subject,
+              subjectType: requested.subjectType,
               ...range,
               cursor,
               limit: PAGE_SIZE,
@@ -121,79 +118,84 @@ export default async function ActivityPage({ searchParams }: { searchParams: Sea
 
   const ctx: RowContext = {
     locale,
-    texts: a,
     clients: Object.fromEntries(Object.entries(clientNames).map(([id, client]) => [id, client.name])),
   };
   const f = a.filters;
-  const clientOptions = [
-    { value: "", label: f.allClients },
-    ...(clientList?.items ?? []).map((client) => ({ value: client.id, label: client.name })).toSorted((x, y) => x.label.localeCompare(y.label, locale)),
-  ];
+  const clientOptions = withAll(
+    f.allClients,
+    (clientList?.items ?? []).map((client) => ({ value: client.id, label: client.name })).toSorted((x, y) => x.label.localeCompare(y.label, locale)),
+  );
   // A client from the URL that the list does not hold (more than a page of clients) stays selectable.
   if (query.client !== undefined && !clientOptions.some((option) => option.value === query.client)) {
     clientOptions.push({ value: query.client, label: ctx.clients[query.client] ?? fill(f.unknownClient, { id: query.client }) });
   }
-  const days: FilterField[] = [
-    { name: "from", label: f.from, value: query.from ?? "" },
-    { name: "to", label: f.to, value: query.to ?? "" },
-  ];
-  const fields: FilterField[] =
-    query.tab === "events"
-      ? [
-          select("level", f.level, query.level, f.allLevels, LEVELS.map((level) => ({ value: level, label: a.levels[level] }))),
-          { name: "client", label: f.client, value: query.client ?? "", options: clientOptions },
-          select("core", f.core, query.core, f.allCores, eventCores(locale)),
-          ...days,
-        ]
-      : [
-          { name: "client", label: f.client, value: query.client ?? "", options: clientOptions },
-          select("actorType", f.actorType, query.actorType, f.allActorTypes, ACTOR_TYPES.map((type) => ({ value: type, label: a.actorTypes[type] }))),
-          select("subject", f.subjectType, query.subject, f.allSubjectTypes, subjectTypes(locale)),
-          ...days,
-        ];
+  const client = { options: clientOptions, value: query.client ?? "" };
   const filtered = Object.keys(filterValues(query)).length > 0;
-  const firstPage = activityHref({ ...query, cursor: undefined });
   const path = activityHref(query);
   const number = new Intl.NumberFormat(locale);
-
-  const table =
-    query.tab === "events"
-      ? { kind: "events" as const, rows: eventRows(events?.page.items ?? [], ctx) }
-      : { kind: "changes" as const, rows: changeRows(changes?.page.items ?? [], ctx, users, actorFilterHref(query)) };
   const page = loaded?.page;
+  const rowCount = page?.items.length ?? 0;
+
+  const common = {
+    hrefs: { events: activityHref({ tab: "events" }), changes: activityHref({ tab: "changes" }) },
+    filterAction: "/activity",
+    filtered,
+    clearFiltersHref: activityHref({ tab: query.tab }),
+    // Always with its count: a cursor does not know the page number, but the total says how much there is.
+    pagination: page
+      ? {
+          label: a.pages.label,
+          status: fill(a.pages.status, { count: number.format(rowCount), total: number.format(page.total) }),
+          previous: { label: a.pages.previous, href: query.cursor ? activityHref({ ...query, cursor: undefined }) : undefined },
+          next: { label: a.pages.next, href: page.nextCursor ? activityHref({ ...query, cursor: page.nextCursor }) : undefined },
+        }
+      : undefined,
+    error: failed ? { retryHref: path } : undefined,
+    texts: a,
+  };
 
   return (
     <PanelShell signed={signed} section="activity" path={path}>
-      <ActivityScreen
-        texts={a}
-        tabs={(["events", "changes"] as const).map((tab) => ({ href: activityHref({ tab }), label: a.tabs[tab], current: tab === query.tab }))}
-        filters={{
-          action: "/activity",
-          hidden: {
-            ...(query.tab === "changes" ? { tab: "changes" } : {}),
-            ...(query.actor === undefined ? {} : { actor: query.actor }),
-          },
-          fields,
-          actor:
-            query.tab === "changes" && query.actor !== undefined
-              ? { text: fill(f.actorChip, { name: users?.get(query.actor) ?? query.actor }), removeHref: activityHref({ ...query, actor: undefined, cursor: undefined }) }
-              : undefined,
-          clearHref: filtered ? activityHref({ tab: query.tab }) : undefined,
-        }}
-        table={table}
-        meta={page ? plural(locale, a[query.tab].count, page.total) : undefined}
-        pagination={
-          page && (query.cursor || page.nextCursor)
-            ? {
-                label: a.pages.label,
-                status: fill(a.pages.status, { count: number.format(table.rows.length), total: number.format(page.total) }),
-                previous: { label: a.pages.previous, href: query.cursor ? firstPage : undefined },
-                next: { label: a.pages.next, href: page.nextCursor ? activityHref({ ...query, cursor: page.nextCursor }) : undefined },
-              }
-            : undefined
-        }
-        error={failed ? { retryHref: path } : undefined}
-      />
+      {query.tab === "events" ? (
+        <ActivityTemplate
+          {...common}
+          tab="events"
+          rows={eventRows(events?.page.items ?? [], ctx)}
+          filters={{
+            level: query.level ?? "",
+            client,
+            core: { options: withAll(f.allCores, eventCores(locale)), value: query.core ?? "" },
+            from: query.from,
+            to: query.to,
+          }}
+        />
+      ) : (
+        <ActivityTemplate
+          {...common}
+          tab="changes"
+          hidden={{ tab: "changes", ...(query.actor === undefined ? {} : { actor: query.actor }) }}
+          rows={changeRows(changes?.page.items ?? [], ctx, users, actorFilterHref(query))}
+          filters={{
+            client,
+            actor: {
+              name: "actorType",
+              options: withAll(f.allActorTypes, ACTOR_TYPES.map((type) => ({ value: type, label: a.actorTypes[type] }))),
+              value: query.actorType ?? "",
+            },
+            actorChip:
+              query.actor === undefined
+                ? undefined
+                : {
+                    text: fill(f.actorChip, { name: users?.get(query.actor) ?? query.actor }),
+                    removeLabel: f.removeActor,
+                    removeHref: activityHref({ ...query, actor: undefined, cursor: undefined }),
+                  },
+            subjectType: { options: withAll(f.allSubjectTypes, subjectTypes(locale)), value: query.subjectType ?? "" },
+            from: query.from,
+            to: query.to,
+          }}
+        />
+      )}
     </PanelShell>
   );
 }

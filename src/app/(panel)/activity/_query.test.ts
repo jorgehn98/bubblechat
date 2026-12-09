@@ -18,11 +18,11 @@ describe("readQuery", () => {
   });
 
   it("reads the changes tab with its own filters and ignores the events' ones", () => {
-    expect(readQuery({ tab: "changes", actorType: "system", actor: "leads", subject: "bot", level: "error", core: "knowledge" })).toEqual({
+    expect(readQuery({ tab: "changes", actorType: "system", actor: "leads", subjectType: "bot", level: "error", core: "knowledge" })).toEqual({
       tab: "changes",
       actorType: "system",
       actor: "leads",
-      subject: "bot",
+      subjectType: "bot",
     });
   });
 
@@ -37,7 +37,7 @@ describe("readQuery", () => {
       cursor: "",
     });
     expect(query).toEqual({ tab: "events" });
-    expect(readQuery({ tab: "changes", actorType: "root", actor: "a b", subject: "__proto__" })).toEqual({ tab: "changes" });
+    expect(readQuery({ tab: "changes", actorType: "root", actor: "a b", subjectType: "__proto__" })).toEqual({ tab: "changes" });
     expect(readQuery({ core: "unknown_core" })).toEqual({ tab: "events" });
   });
 
@@ -58,14 +58,14 @@ describe("activityHref and filterValues", () => {
   });
 
   it("carries only the filters of its own tab, so a link between tabs holds no stale one", () => {
-    const mixed = { level: "error" as const, core: "tools", actorType: "user" as const, actor: "u1", subject: "bot", client: UUID };
+    const mixed = { level: "error" as const, core: "tools", actorType: "user" as const, actor: "u1", subjectType: "bot", client: UUID };
     expect(filterValues({ tab: "events", ...mixed })).toEqual({ client: UUID, level: "error", core: "tools" });
-    expect(filterValues({ tab: "changes", ...mixed })).toEqual({ client: UUID, actorType: "user", actor: "u1", subject: "bot" });
-    expect(activityHref({ tab: "changes", ...mixed, cursor: "c" })).toBe(`/activity?tab=changes&client=${UUID}&actorType=user&actor=u1&subject=bot&cursor=c`);
+    expect(filterValues({ tab: "changes", ...mixed })).toEqual({ client: UUID, actorType: "user", actor: "u1", subjectType: "bot" });
+    expect(activityHref({ tab: "changes", ...mixed, cursor: "c" })).toBe(`/activity?tab=changes&client=${UUID}&actorType=user&actor=u1&subjectType=bot&cursor=c`);
   });
 
   it("round-trips: a built URL reads back as the same query", () => {
-    const query = { tab: "changes" as const, client: UUID, actor: "leads", subject: "lead", from: "2026-01-02", to: "2026-03-04" };
+    const query = { tab: "changes" as const, client: UUID, actor: "leads", subjectType: "lead", from: "2026-01-02", to: "2026-03-04" };
     const params = Object.fromEntries(new URL(activityHref(query), "http://x").searchParams);
     expect(readQuery(params)).toEqual(query);
   });

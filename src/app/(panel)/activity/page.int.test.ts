@@ -56,6 +56,8 @@ beforeEach(async () => {
 });
 
 const activity = async (query: Record<string, string> = {}) => renderToStaticMarkup(await ActivityPage({ searchParams: Promise.resolve(query) }));
+/** A "key: value" pair of a row's data, as the template renders it. */
+const pair = (key: string, value: string) => new RegExp(`${key}: <span[^>]*>${value}</span>`);
 const clients = async () => renderToStaticMarkup(await ClientsPage({ searchParams: Promise.resolve({}) }));
 
 async function insertAdmin(name: string): Promise<{ id: string; name: string }> {
@@ -81,17 +83,18 @@ describe("/activity", () => {
     await event({ level: "warn", code: "knowledge.search_degraded" });
 
     const all = await activity();
-    for (const text of ["Model call failed", "models.call_failed", "Lumbre Norte", `href="/bots/${bot}"`, "step=2", "Knowledge search degraded", "2 events"]) {
+    for (const text of ["Model call failed", "models.call_failed", "Lumbre Norte", `href="/bots/${bot}"`, "Knowledge search degraded", "2 on this page · 2 in total"]) {
       expect(all).toContain(text);
     }
+    expect(all).toMatch(pair("step", "2"));
     const errors = await activity({ level: "error" });
     expect(errors).toContain("Model call failed");
     expect(errors).not.toContain("Knowledge search degraded");
     expect(await activity({ core: "knowledge" })).not.toContain("Model call failed");
     expect(await activity({ client: lumbre.id })).not.toContain("Knowledge search degraded");
-    expect(await activity({ level: "error", core: "knowledge" })).toContain("No event matches the filters.");
+    expect(await activity({ level: "error", core: "knowledge" })).toContain("No event matches these filters.");
     // A day with nothing in it, and a cursor nobody issued, still answer a page.
-    expect(await activity({ from: "2001-01-01", to: "2001-01-02" })).toContain("No event matches the filters.");
+    expect(await activity({ from: "2001-01-01", to: "2001-01-02" })).toContain("No event matches these filters.");
     expect(await activity({ cursor: "nonsense" })).toContain("Model call failed");
   });
 
@@ -113,22 +116,22 @@ describe("/activity", () => {
           from generate_series(0, 25) n`,
     );
     const first = await activity();
-    expect(first).toContain("row=row_25");
-    expect(first).toContain("row=row_01");
-    expect(first).not.toContain("row=row_00");
+    expect(first).toMatch(pair("row", "row_25"));
+    expect(first).toMatch(pair("row", "row_01"));
+    expect(first).not.toMatch(pair("row", "row_00"));
     expect(first).toContain("25 on this page · 26 in total");
     const cursor = /href="\/activity\?cursor=([^"&]+)"/.exec(first)?.[1];
     expect(cursor).toBeDefined();
 
     const second = await activity({ cursor: cursor as string });
-    expect(second).toContain("row=row_00");
-    expect(second).not.toContain("row=row_01");
+    expect(second).toMatch(pair("row", "row_00"));
+    expect(second).not.toMatch(pair("row", "row_01"));
     expect(second).toContain("1 on this page · 26 in total");
 
     // A cursor older than every row: the page starts again instead of showing nothing and no way out.
     const past = Buffer.from(JSON.stringify(["2001-01-01T00:00:00.000000Z", 1, ""])).toString("base64url");
     const restarted = await activity({ cursor: past });
-    expect(restarted).toContain("row=row_25");
+    expect(restarted).toMatch(pair("row", "row_25"));
     expect(restarted).not.toContain("No event matches");
   });
 
@@ -145,17 +148,17 @@ describe("/activity", () => {
     await audit({ type: "user", id: gone }, bot, { action: "bot.resume" });
 
     const all = await activity({ tab: "changes" });
-    for (const text of [admin.name, "Bot paused", "bot.pause", "System", "Deleted user", gone, "Lumbre Sur", "3 changes", `href="/bots/${bot.id}"`]) {
+    for (const text of [admin.name, "Bot paused", "bot.pause", "System (jobs)", "Deleted user", gone, "3 in total", `href="/bots/${bot.id}"`]) {
       expect(all).toContain(text);
     }
     expect(all).toContain(`actor=${id}`);
 
     const mine = await activity({ tab: "changes", actor: id });
     expect(mine).toContain(`Actor: ${admin.name}`);
-    expect(mine).toContain("1 change");
+    expect(mine).toContain("1 on this page · 1 in total");
     expect(mine).not.toContain("Contact captured");
     expect(await activity({ tab: "changes", actorType: "system" })).not.toContain("Bot paused");
-    expect(await activity({ tab: "changes", subject: "lead" })).toContain("Contact captured");
+    expect(await activity({ tab: "changes", subjectType: "lead" })).toContain("Contact captured");
   });
 });
 
@@ -169,7 +172,7 @@ describe("the admin's home", () => {
     await event({ level: "warn", code: "tools.call_slow" });
     await getDb().execute(sql`insert into plt_events (at, level, code) values (now() - interval '2 days', 'error', 'models.call_failed')`);
     const home = await clients();
-    expect(home).toContain("2 errors in the last 24 h.");
+    expect(home).toContain("2 errors in the last 24 h");
     expect(home).toContain('href="/activity?level=error"');
   });
 });

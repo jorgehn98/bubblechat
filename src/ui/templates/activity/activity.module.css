@@ -12,6 +12,35 @@
   min-width: 0;
 }
 
+/* A note under the filters. */
+.help {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+/* An actor chosen from the table: its name and the way to remove the filter. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--bc-space-2);
+  padding-left: var(--bc-space-3);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  border-radius: var(--bc-radius-pill);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-1);
+}
+
+/* A name that leads to the row's client or actor: ink, underlined on hover, like the row links. */
+.link {
+  color: var(--bc-text-1);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
 .time {
   font-size: var(--bc-text-sm);
   color: var(--bc-text-2);

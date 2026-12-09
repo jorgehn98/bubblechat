@@ -26,7 +26,7 @@ export interface ActivityQuery {
   /** Changes. */
   actorType?: ActorType;
   actor?: string;
-  subject?: string;
+  subjectType?: string;
 }
 
 type Params = Partial<Record<string, string | string[]>>;
@@ -54,7 +54,7 @@ export function readQuery(params: Params): ActivityQuery {
       ...common,
       actorType: oneOf(ACTOR_TYPES, first(params.actorType)),
       actor: idParam(first(params.actor)),
-      subject: known(subjectTypeLabel, first(params.subject)),
+      subjectType: known(subjectTypeLabel, first(params.subjectType)),
     };
   }
   return { tab: "events", ...common, level: oneOf(LEVELS, first(params.level)), core: known(coreLabel, first(params.core)) };
@@ -62,7 +62,7 @@ export function readQuery(params: Params): ActivityQuery {
 
 const KEYS: Record<Tab, readonly (keyof ActivityQuery)[]> = {
   events: ["client", "level", "core", "from", "to"],
-  changes: ["client", "actorType", "actor", "subject", "from", "to"],
+  changes: ["client", "actorType", "actor", "subjectType", "from", "to"],
 };
 
 /** The filters that are set, by their query names: what the filter form carries. */
