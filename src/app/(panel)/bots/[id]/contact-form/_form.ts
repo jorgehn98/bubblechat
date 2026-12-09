@@ -12,6 +12,7 @@ import type { Locale } from "@/platform/i18n";
 import type { LeadFormTemplateProps, WebhookHeaderInput, WebhookTestResult } from "@/ui/templates/leads/LeadFormTemplate";
 
 import type { ErrorTarget } from "../../../_errors";
+import { echoHeaders } from "../tools/_form";
 
 const FIELD_TYPES = ["text", "email", "phone", "textarea"] as const satisfies readonly FieldType[];
 
@@ -78,24 +79,19 @@ export function readLeadForm(formData: FormData): { form: DefineFormInput; webho
 /** What each of the two commands of a save did: true when the core accepted it. */
 export type Accepted = { form: boolean; webhook: boolean };
 
-/** A posted header as the editor takes it back: never a secret's value, and a secret that was not stored is `pending`. */
-function echoHeader(header: HeaderInput): WebhookHeaderInput {
-  if (!header.secret) return { name: header.name, secret: false, value: header.value ?? "" };
-  // A saved secret left as it is posts no value and is still stored; one with a typed value was not stored.
-  return header.value === undefined ? { name: header.name, secret: true } : { name: header.name, secret: true, pending: true };
-}
-
 /**
  * What the editor shows after a save, whatever its outcome: the whole form, so the editor can be
  * rebuilt from it (React resets a form once its action ends, and a rebuilt editor is the only one
  * that shows what was typed, selects and checkboxes included). Each part comes from where it is true:
  * a part the core accepted, from what it now holds (`current`, which has its secrets as only saved);
  * a part it refused, from what was posted, minus every secret's value (the admin types it again).
+ * `reentry` are the header rows whose stored secret the host change dropped (see `echoHeaders`).
  */
 export function editorStateOf(
   posted: ReturnType<typeof readLeadForm>,
   current: FormConfig,
   accepted: Accepted,
+  reentry: ReadonlySet<number> = new Set(),
 ): LeadFormTemplateProps["initial"] {
   return {
     enabled: accepted.form ? current.enabled : posted.form.enabled,
@@ -112,7 +108,7 @@ export function editorStateOf(
           enabled: posted.webhook.enabled,
           // What was typed; the stored one when none was posted (nothing was saved to disagree with it).
           format: posted.webhook.format ?? current.webhook.format,
-          headers: posted.webhook.headers.map(echoHeader),
+          headers: echoHeaders(posted.webhook.headers, reentry),
         },
   };
 }

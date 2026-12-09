@@ -368,6 +368,27 @@ describe("saveLeadFormAction", () => {
     expect((await getForm(admin, botId)).webhook.url).toBe("https://hooks.example.com/lead");
   });
 
+  it("asks for a stored secret again when the webhook moves to another host, in words and with an empty field", async () => {
+    const { botId } = await seedBot();
+    await setWebhook(admin, botId, { url: local, enabled: false, headers: [{ name: "Authorization", secret: true, value: "Bearer for-the-receiver" }] });
+
+    const state = await saveLeadFormAction(
+      botId,
+      {},
+      form([
+        ...fields(),
+        ["webhook.url", "https://elsewhere.example.com/lead"],
+        ["webhook.headers.0.name", "Authorization"],
+        ["webhook.headers.0.secret", "on"],
+        ["webhook.headers.0.keep", "1"],
+      ]),
+    );
+
+    expect(state.errors).toStrictEqual({ "webhook.headers.0.value": "The URL is no longer the one this secret was saved for (its scheme, host or port changed, or it had been cleared): type the value again." });
+    expect(state.values?.webhook.headers).toStrictEqual([{ name: "Authorization", secret: true, pending: true }]);
+    expect((await getForm(admin, botId)).webhook.url).toBe(local);
+  });
+
   it("is the admin's alone: a client user gets a 404 and changes nothing, and so does an anonymous one a redirect", async () => {
     const seeded = await seedBot();
     const posted = form([["enabled", "on"], ...fields(), ["webhook.url", "https://hooks.example.com/lead"]]);

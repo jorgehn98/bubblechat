@@ -167,7 +167,7 @@ describe("describeToolRefusal", () => {
     ]);
     expect(refusal?.errors.name).toBe(m.errors.fields.toolName.reserved);
     expect(refusal?.errors["headers.0.name"]).toBe(m.errors.fields.headerName.forbidden);
-    expect(refusal?.errors["headers.1.value"]).toBe(m.errors.fields.toolHeaderValue.secrets_reentry_required);
+    expect(refusal?.errors["headers.1.value"]).toBe(m.errors.fields.headerValue.secrets_reentry_required);
     expect([...(refusal?.reentry ?? [])]).toStrictEqual([1]);
     expect(refusal?.form).toBeUndefined();
   });

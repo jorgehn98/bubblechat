@@ -91,6 +91,25 @@ export function toStoredHeaders(
   return stored;
 }
 
+/**
+ * `toStoredHeaders` for headers that travel to `url`: a secret never reaches an origin (scheme, host or port) other
+ * than the one it was stored for. When the origin changes, what was stored is dropped and each secret must be typed
+ * again (`secrets_reentry_required`). Secrets stored with no URL count as moved, so clearing a URL and writing another
+ * one cannot carry them over. A null `url` (none, or one the caller is refusing) sends nothing and keeps what is stored.
+ */
+export function toStoredHeadersFor(
+  url: string | null,
+  input: readonly HeaderInput[],
+  stored: { url: string | null; headers: readonly StoredHeader[] } | undefined,
+  aad: HeaderAad,
+): StoredHeader[] {
+  const moved =
+    url !== null &&
+    stored !== undefined &&
+    (stored.url === null ? stored.headers.some((header) => header.secret) : new URL(stored.url).origin !== new URL(url).origin);
+  return toStoredHeaders(input, moved ? [] : (stored?.headers ?? []), aad, moved ? "secrets_reentry_required" : "required");
+}
+
 /** A header as the admin panel sees it: a secret is only ever "configured", never its value or ciphertext. */
 export type HeaderView = { name: string; secret: false; value: string } | { name: string; secret: true; configured: true };
 

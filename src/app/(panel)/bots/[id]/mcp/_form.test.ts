@@ -107,7 +107,7 @@ describe("describeServerRefusal", () => {
       prefix: "Another MCP server of this bot already uses this prefix: choose another.",
       url: "The URL points to a private or internal address the instance does not allow.",
       timeoutSeconds: "Use a time from 1 to 20 seconds.",
-      "headers.1.value": expect.stringContaining("Type its value again"),
+      "headers.1.value": expect.stringContaining("type the value again"),
     });
     expect(refusal?.form).toBe("A bot can have up to 5 MCP servers: delete one first.");
     expect([...(refusal?.reentry ?? [])]).toStrictEqual([1]);

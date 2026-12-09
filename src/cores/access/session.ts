@@ -5,6 +5,7 @@ import { getDb } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
 import { getAuth, isRoutedToBetterAuth } from "./internal/auth";
+import { noteSignInBlocked } from "./internal/rate-limit-events";
 import { accUser } from "./schema";
 
 /** The signed-in person, for display only: authorization goes by `scope`. */
@@ -21,11 +22,14 @@ export type ScopeResult =
 
 /**
  * The auth route (/api/auth/[...all]): signing in and out go to Better Auth,
- * through its rate limiter; every other path or method is 404.
+ * through its rate limiter; every other path or method is 404. A sign-in the limiter
+ * refuses leaves a security event (ACC-D13).
  */
 export async function handleAuthRequest(request: Request): Promise<Response> {
   if (!isRoutedToBetterAuth(request.method, request.url)) return new Response(null, { status: 404 });
-  return getAuth().handler(request);
+  const response = await getAuth().handler(request);
+  if (response.status === 429 && new URL(request.url).pathname === "/api/auth/sign-in/email") noteSignInBlocked();
+  return response;
 }
 
 /**

@@ -175,7 +175,7 @@ describe("saveServerAction", () => {
 
     const state = await saveServerAction(botId, id, {}, form(server("http://127.0.0.1:2/mcp", secret([["headers.0.keep", "1"]]))));
 
-    expect(state.errors).toStrictEqual({ "headers.0.value": expect.stringContaining("changed the URL's host") });
+    expect(state.errors).toStrictEqual({ "headers.0.value": expect.stringContaining("no longer the one this secret was saved for") });
     expect(state.values?.headers).toStrictEqual([{ name: "Authorization", secret: true, pending: true }]);
     expect((await getMcpServer(admin, id)).url).toBe(fake.url);
   });
@@ -389,7 +389,7 @@ describe("testToolAction", () => {
 describe("deleteServerAction", () => {
   it("deletes the server and goes back to the bot's Agente tab", async () => {
     const { botId, id } = await listed();
-    await expect(deleteServerAction(botId, id, new FormData())).rejects.toThrow(`redirect:/bots/${botId}?tab=agent`);
+    await expect(deleteServerAction(botId, id, new FormData())).rejects.toThrow(`redirect:/bots/${botId}?tab=agent&deleted=mcp`);
     expect(await listTools(admin, botId)).toStrictEqual([]);
   });
 

@@ -95,11 +95,20 @@ export async function prepareTarget(endpoint: McpEndpoint): Promise<{ ok: true; 
   }
 }
 
-/** The fetch of the client: `outboundFetch`, with the DELETE that ends a legacy session bound by the close grace. */
-function clientFetch(target: McpTarget, maxResponseBytes: number): typeof globalThis.fetch {
+const isToolCall = (body: unknown) => typeof body === "string" && (JSON.parse(body) as { method?: unknown }).method === "tools/call";
+
+/**
+ * The fetch of the client: `outboundFetch`, with the DELETE that ends a legacy session bound by the close grace.
+ * `onCallAnswered` hears that the server answered a `tools/call`.
+ */
+function clientFetch(target: McpTarget, maxResponseBytes: number, onCallAnswered?: () => void): typeof globalThis.fetch {
   const inner = outboundFetch({ internalHosts: target.hosts, timeoutMs: target.endpoint.timeoutMs, maxResponseBytes });
-  return (input, init) => {
-    if ((init?.method ?? "GET").toUpperCase() !== "DELETE") return inner(input, init);
+  return async (input, init) => {
+    if ((init?.method ?? "GET").toUpperCase() !== "DELETE") {
+      const response = await inner(input, init);
+      if (onCallAnswered && isToolCall(init?.body)) onCallAnswered();
+      return response;
+    }
     const grace = AbortSignal.timeout(CLOSE_GRACE_MS);
     return inner(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, grace]) : grace });
   };
@@ -115,10 +124,10 @@ function clientFetch(target: McpTarget, maxResponseBytes: number): typeof global
  */
 export async function withMcpClient<T>(
   target: McpTarget,
-  options: { maxResponseBytes: number; signal?: AbortSignal },
+  options: { maxResponseBytes: number; signal?: AbortSignal; onCallAnswered?: () => void },
   use: (client: MCPClient) => Promise<T>,
 ): Promise<T> {
-  const { signal, maxResponseBytes } = options;
+  const { signal, maxResponseBytes, onCallAnswered } = options;
   const { endpoint } = target;
   let logged = false;
   const client = await createMCPClient({
@@ -128,7 +137,7 @@ export async function withMcpClient<T>(
       headers: target.headers,
       redirect: "error",
       initialProtocolVersion: INITIAL_PROTOCOL_VERSION,
-      fetch: clientFetch(target, maxResponseBytes),
+      fetch: clientFetch(target, maxResponseBytes, onCallAnswered),
     },
     initializationOptions: { ...(signal && { signal }), timeout: endpoint.timeoutMs },
     maxRetries: 0,

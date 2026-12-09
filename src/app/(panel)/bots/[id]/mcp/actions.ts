@@ -96,7 +96,7 @@ export async function deleteServerAction(botId: unknown, serverId: unknown, _for
   } catch (error) {
     if (!(error instanceof NotFoundError)) throw error;
   }
-  redirect(`/bots/${encodeURIComponent(bot)}?tab=agent`);
+  redirect(`/bots/${encodeURIComponent(bot)}?tab=agent&deleted=mcp`);
 }
 
 /**

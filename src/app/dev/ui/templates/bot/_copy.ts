@@ -85,7 +85,6 @@ const es = {
   texts: {
     status: { active: "Activo", paused: "En pausa" },
     appearancesLabel: "Apariencias del bot",
-    in30d: "conversaciones en 30 días",
     tabsLabel: "Secciones del bot",
     tabs: {
       summary: "Resumen",
@@ -240,7 +239,6 @@ const en: typeof es = {
   texts: {
     status: { active: "Active", paused: "Paused" },
     appearancesLabel: "Bot appearances",
-    in30d: "conversations in 30 days",
     tabsLabel: "Bot sections",
     tabs: {
       summary: "Summary",

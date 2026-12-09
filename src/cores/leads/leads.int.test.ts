@@ -304,6 +304,40 @@ describe("leads: the webhook", () => {
     expect(JSON.stringify(entries)).not.toMatch(new RegExp(`${secret}|127.0.0.1|prod`));
   });
 
+  it("never carries a stored secret to another origin: it has to be typed again, even after clearing the URL", async () => {
+    const seeded = await seedBot({ webhook: { headers: [{ name: "X-Token", value: "token-one", secret: true }] } });
+    const set = (urlText: string, value?: string) =>
+      setWebhook(admin, seeded.botId, { url: urlText, headers: [{ name: "X-Token", secret: true, value }], enabled: urlText !== "" });
+    const stored = async () =>
+      [...(await getDb().execute(sql`select webhook_url, webhook_enabled, headers from led_forms where bot_id = ${seeded.botId}`))][0] as {
+        webhook_url: string | null;
+        headers: { valueEnc?: string }[];
+      };
+    const before = await stored();
+    const audited = (await leadsAuditOf(seeded.botId)).length;
+
+    // Another host, and the same host on another port.
+    for (const elsewhere of ["https://other.example.com/hook", "http://127.0.0.1:9/hook"]) {
+      expect(await fieldsOf(set(elsewhere))).toEqual({ "headers.0.value": "secrets_reentry_required" });
+    }
+    expect(await stored()).toEqual(before);
+    expect(await leadsAuditOf(seeded.botId)).toHaveLength(audited);
+
+    // Only the path: the secret stays as it was.
+    await set(`${webhookUrl}/v2?x=1`);
+    expect((await stored()).headers[0]?.valueEnc).toBe(before.headers[0]?.valueEnc);
+
+    // Clearing the URL sends nothing, so it keeps the secret, but a URL written afterwards does not inherit it.
+    await set("");
+    expect(await fieldsOf(set("https://other.example.com/hook"))).toEqual({ "headers.0.value": "secrets_reentry_required" });
+    expect((await stored()).webhook_url).toBeNull();
+
+    await set("https://other.example.com/hook", "token-two");
+    const after = await stored();
+    expect(after.webhook_url).toBe("https://other.example.com/hook");
+    expect(after.headers[0]?.valueEnc).not.toBe(before.headers[0]?.valueEnc);
+  });
+
   it("cannot read a ciphertext moved to another bot or header", async () => {
     const one = await seedBot({ webhook: { headers: [{ name: "X-Token", value: "token-one", secret: true }] } });
     const two = await seedBot({ webhook: false });

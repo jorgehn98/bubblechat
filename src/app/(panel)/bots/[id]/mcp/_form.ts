@@ -92,7 +92,7 @@ export function serverTarget(path: string): ErrorTarget | undefined {
       return { key: "servers", wording: "mcpServers" };
     case "headers":
       if (second === undefined || third === undefined) return undefined;
-      return third === "name" ? { key: `headers.${second}.name`, wording: "headerName" } : { key: `headers.${second}.value`, wording: "toolHeaderValue" };
+      return third === "name" ? { key: `headers.${second}.name`, wording: "headerName" } : { key: `headers.${second}.value`, wording: "headerValue" };
     default:
       return undefined;
   }

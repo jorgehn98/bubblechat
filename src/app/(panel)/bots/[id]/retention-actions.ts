@@ -20,9 +20,10 @@ const monthsOf = (raw: string): number => (/^\d{1,4}$/.test(raw) ? Number(raw) :
 
 /**
  * The retention card's one action: saves the months of conversations or of contacts (`kind`), or
- * drops a pending question (`intent=cancel`). Lowering a period does not save at first: it answers
- * with the number of rows the next daily purge would delete with it, and saves only when the same
- * months come back confirmed. Raising or keeping a period saves at once. `botId` is bound by the page
+ * drops a pending question (`intent=cancel`). Lowering a period that would delete something does not
+ * save at first: it answers with the number of rows the next daily purge would delete with it, and saves
+ * only when the same months come back confirmed. Raising or keeping a period, or lowering it with
+ * nothing to delete, saves at once. `botId` is bound by the page
  * and is only an id: the cores answer an unknown or malformed one with NotFoundError.
  */
 export async function retentionAction(botId: unknown, _previous: RetentionState, formData: FormData): Promise<RetentionState> {
@@ -43,14 +44,16 @@ export async function retentionAction(botId: unknown, _previous: RetentionState,
     const current = kind === "conversations" ? await retentionFor(scope, id) : (await getForm(scope, id)).retentionMonths;
     if (months < current && formData.get("confirmed") !== String(months)) {
       const impact = await (kind === "conversations" ? conversationsImpact : contactsImpact)(scope, id, months);
-      return {
-        kind,
-        typed: raw,
-        confirm: {
-          months,
-          text: fill(t.confirm, { period: plural(locale, t.months, months), impact: plural(locale, t.impact[kind], impact) }),
-        },
-      };
+      if (impact > 0) {
+        return {
+          kind,
+          typed: raw,
+          confirm: {
+            months,
+            text: fill(t.confirm, { period: plural(locale, t.months, months), impact: plural(locale, t.impact[kind], impact) }),
+          },
+        };
+      }
     }
     await (kind === "conversations" ? setConversationRetention : setContactRetention)(scope, id, months);
   } catch (error) {

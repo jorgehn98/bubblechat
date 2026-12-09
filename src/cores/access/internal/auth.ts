@@ -7,6 +7,9 @@ import { getDb } from "@/platform/db";
 
 import { accAccount, accRateLimit, accSession, accUser, accVerification } from "../schema";
 
+/** The window of the sign-in limit (ACC-D6). */
+export const SIGN_IN_WINDOW_SECONDS = 300;
+
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 128;
 
@@ -46,7 +49,7 @@ function createAuth() {
       modelName: "acc_rate_limit",
       window: 60,
       max: 100,
-      customRules: { "/sign-in/email": { window: 300, max: 10 } },
+      customRules: { "/sign-in/email": { window: SIGN_IN_WINDOW_SECONDS, max: 10 } },
     },
     advanced: {
       cookiePrefix: "bubblechat",

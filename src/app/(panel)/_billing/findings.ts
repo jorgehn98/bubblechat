@@ -9,8 +9,7 @@ import { fill } from "@/ui/templates/fill";
 import type { ActionFindingProps } from "@/ui/templates/home/ActionFinding";
 import type { ErrorsFindingProps } from "@/ui/templates/home/ErrorsFinding";
 
-import { activityHref } from "../activity/_query";
-import { recentErrorsText, type RecentErrors } from "../activity/_recent-errors";
+import { recentErrorsHref, recentErrorsText, type RecentErrors } from "../activity/_recent-errors";
 import { spendAnomalies, type SpendAnomaly } from "./anomalies";
 import { addDays } from "./format";
 
@@ -124,7 +123,7 @@ export async function adminFinding(
       text: recentErrorsText(locale, m.activity.finding, errors),
       label: m.activity.finding.label,
       action: m.activity.finding.action,
-      href: activityHref({ tab: "events", level: "error" }),
+      href: recentErrorsHref(),
     },
   };
 }

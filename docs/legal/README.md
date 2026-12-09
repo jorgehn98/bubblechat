@@ -29,15 +29,15 @@ BubbleChat is run by an **operator** (an agency or freelancer) for its **clients
 
 ## Features these templates assume
 
-The templates describe the product as designed for stage 3 (and 4 for analytics). Several of these features may not exist in the version you run. **A client must never sign a promise the running version cannot keep:** confirm each one is in your running version before signing, and delete or rewrite the sentences that depend on a missing one. Every such sentence carries a visible marker, `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]` (or `ETAPA 4`).
+The templates describe the product as of stage 3, plus the analytics that arrive in stage 4. The stage 3 features in the table below are implemented in this version. The stage 4 ones are not yet: the sentences that depend on them carry a visible marker, `[REQUIERE ETAPA 4 — CONFIRMAR EN LA VERSIÓN EN USO]`. **A client must never sign a promise the running version cannot keep:** if you run an older version, or a stage 4 feature is still missing, delete or rewrite the sentences that depend on it before signing.
 
 | Feature | Arrives in | Where the templates rely on it |
 |---|---|---|
-| Automatic daily retention purge of conversations and leads (defaults 12 and 24 months, per bot) | Stage 3 | contract (retention, security measures), privacy texts, record of processing, rights procedure |
-| Admin Privacy page `/privacy` to search, export and erase a person | Stage 3 | contract (erasure deadline, end of service), privacy texts, record of processing, rights procedure |
-| Optional monthly spend cap per bot | Stage 3 | contract (security measures), record of processing |
-| MCP servers as bot tools | Stage 3 | contract (secrets, SSRF, client's own processors), subprocessors, record of processing, rights procedure |
-| Per-client OpenRouter workspace and key (optional mode) | Stage 3 | contract (clause 6.1), subprocessors, breach procedure |
+| Automatic daily retention purge of conversations and leads (defaults 12 and 24 months, per bot) | Stage 3 (implemented) | contract (retention, security measures), privacy texts, record of processing, rights procedure |
+| Admin Privacy page `/privacy` to search, export and erase a person | Stage 3 (implemented) | contract (erasure deadline, end of service), privacy texts, record of processing, rights procedure |
+| Optional monthly spend cap per bot | Stage 3 (implemented) | contract (security measures), record of processing |
+| MCP servers as bot tools | Stage 3 (implemented) | contract (secrets, SSRF, client's own processors), subprocessors, record of processing, rights procedure |
+| Per-client OpenRouter workspace and key (optional mode) | Stage 3 (implemented) | contract (clause 6.1), subprocessors, breach procedure |
 | Informative analytics (sentiment, topic) | Stage 4 | privacy texts, purpose and prohibited uses, subprocessors, record of processing |
 
 ## Backups
@@ -52,4 +52,4 @@ The templates assume one model, from the deployment decisions: Railway scheduled
 
 ## Keeping them true
 
-The templates describe the product as designed for stage 3 (retention defaults, backups, security measures, the Privacy page). Sentences that depend on a feature that may be missing are marked in the text (see "Features these templates assume"); remove a marker only after you confirm the feature in the running version. When the product changes, update the affected template and the matching decision record.
+The templates describe the product as of stage 3 (retention defaults, backups, security measures, the Privacy page), plus the stage 4 analytics. Sentences that depend on a stage 4 feature carry a marker (see "Features these templates assume"); remove a marker only after you confirm the feature in the running version. When the product changes, update the affected template and the matching decision record.

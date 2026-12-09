@@ -12,9 +12,9 @@ Cada apariencia del bot guarda, **por idioma (es / en)**, estos campos. Se edita
 |---|---|---|
 | `aiNotice` (aviso de IA) | Desde el primer turno, junto a la etiqueta «IA» fija de la cabecera, que no sale de la configuración | 1–400 caracteres, nunca vacío |
 | `privacy` (primera capa) | Antes del primer mensaje | 1–1500 caracteres, nunca vacío |
-| `contactNotice` (aviso previo a datos de contacto) | Antes de pedir datos de contacto | hasta 500 caracteres |
-| `privacyUrl` | Enlace permanente a la política de privacidad del CLIENTE | https o vacío |
-| `legalUrl` | Enlace permanente al aviso legal del CLIENTE (art. 10 LSSI) | https o vacío |
+| `contactNotice` | Cuando el asistente inicia la captura de contacto y, en todo caso, antes de guardar los datos o de enviarlos con una herramienta marcada como de datos personales | hasta 500 caracteres |
+| `privacyUrl` | Enlace a la política de privacidad del CLIENTE, junto a la primera capa, al principio de la conversación | https o vacío |
+| `legalUrl` | Enlace al aviso legal del CLIENTE (art. 10 LSSI), en el mismo lugar | https o vacío |
 
 Los textos por defecto son neutros. **El CLIENTE debe revisar la primera capa y rellenar `privacyUrl` y `legalUrl` antes de publicar.** El CLIENTE puede reescribir el aviso de IA y la primera capa, pero no puede dejarlos vacíos ni quitar la etiqueta «IA».
 
@@ -36,11 +36,11 @@ Los textos por defecto son neutros. **El CLIENTE debe revisar la primera capa y 
 
 El texto por defecto no identifica al responsable ni los derechos. Se propone ampliarlo (cabe en 1500 caracteres):
 
-**Español.** «Responsable: [NOMBRE DEL CLIENTE]. Usamos un asistente de inteligencia artificial para atender tu consulta. Tus mensajes se envían a un servicio de IA para generar la respuesta, se guardan [12 meses] para poder continuar la conversación, y los tratan proveedores tecnológicos que actúan por nuestra cuenta, algunos fuera de la UE con garantías. No compartas datos sensibles. Puedes ejercer tus derechos de acceso, supresión y los demás en [EMAIL]. Más información en nuestra política de privacidad.»
+**Español.** «Responsable: [NOMBRE DEL CLIENTE]. Usamos un asistente de inteligencia artificial para atender tu consulta. Tus mensajes se envían a un servicio de IA para generar la respuesta, se guardan [12 meses] desde tu último mensaje, y los tratan proveedores tecnológicos que actúan por nuestra cuenta, algunos fuera de la UE con garantías. No compartas datos sensibles. Puedes ejercer tus derechos de acceso, supresión y los demás en [EMAIL]. Más información en nuestra política de privacidad.»
 
-**English.** "Controller: [CLIENT NAME]. We use an artificial intelligence assistant to answer your request. Your messages are sent to an AI service to generate the answer and are kept for [12 months] so the conversation can continue; technology providers acting on our behalf process them, some outside the EU with safeguards. Please do not share sensitive data. You can exercise your rights of access, erasure and others at [EMAIL]. More information in our privacy policy."
+**English.** "Controller: [CLIENT NAME]. We use an artificial intelligence assistant to answer your request. Your messages are sent to an AI service to generate the answer and are kept for [12 months] after your last message; technology providers acting on our behalf process them, some outside the EU with safeguards. Please do not share sensitive data. You can exercise your rights of access, erasure and others at [EMAIL]. More information in our privacy policy."
 
-Ajustar los plazos al valor real configurado en el bot. La frase sobre conservación y la posibilidad de ejercer la supresión solo son ciertas si existen la purga automática y la página de privacidad `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]`. Los enlaces a política de privacidad y aviso legal salen de `privacyUrl` y `legalUrl`, no del texto.
+Ajustar los plazos al valor real configurado en el bot. Los enlaces a política de privacidad y aviso legal salen de `privacyUrl` y `legalUrl`, no del texto.
 
 ## 3. Aviso antes de recoger datos de contacto (campo `contactNotice`)
 
@@ -66,7 +66,7 @@ Añadir a la política de privacidad de la web del CLIENTE, completando los corc
 
 **Transferencias internacionales.** Algunos proveedores están en EE. UU. Las transferencias se apoyan en el Marco de Privacidad UE-EE. UU. o en cláusulas contractuales tipo.
 
-**Conservación.** Las conversaciones se conservan [12 meses] y los datos de contacto [24 meses] desde su recogida, salvo que antes pidas su supresión; después se borran automáticamente `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]`. Puede quedar copia de seguridad hasta 27 días más.
+**Conservación.** Las conversaciones se conservan [12 meses] desde el último mensaje y los datos de contacto [24 meses] desde su recogida, salvo que antes pidas su supresión; después se borran automáticamente. Puede quedar copia de seguridad hasta 27 días más. Lo que ya se haya enviado a nuestras herramientas [CRM, automatizaciones] se conserva según sus propios plazos.
 
 **Derechos.** Puedes ejercer los derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a [EMAIL]. Si no estás de acuerdo, puedes reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).
 

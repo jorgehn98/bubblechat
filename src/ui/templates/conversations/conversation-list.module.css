@@ -44,6 +44,8 @@
   font-weight: var(--bc-weight-strong);
   color: var(--bc-text-1);
   text-wrap: pretty;
+  /* A pasted product URL has no break opportunity and would overflow on a phone. */
+  overflow-wrap: anywhere;
 }
 
 /* Row link in ink, never the accent (DESIGN.md §15). Its box stretches over
@@ -78,6 +80,7 @@
   margin-top: var(--bc-space-0-5);
   font-size: var(--bc-text-sm);
   color: var(--bc-text-2);
+  overflow-wrap: anywhere;
 }
 
 .a b {

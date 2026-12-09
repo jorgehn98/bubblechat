@@ -26,6 +26,8 @@ export type TranscriptItem =
       /** Preformatted, e.g. "1,2 s". */
       duration: string;
       ok: boolean;
+      /** Nothing ran, as intended: the privacy notice had to be shown first. A neutral pill, whatever `ok` says. */
+      waiting?: boolean;
       /** Admin only: input and result as preformatted text (JSON). A client user's item must not carry it. */
       details?: string;
     };
@@ -39,7 +41,7 @@ export type TranscriptTexts = {
   thread: { title: string; meta?: string; visitor: string };
   /** Labels of the AI notice and privacy lines, shown when the page passes `notices`. */
   system: { aiNotice: string; privacy: string };
-  tool: { ok: string; error: string; details: string };
+  tool: { ok: string; error: string; waiting: string; details: string };
   meta: {
     title: string;
     bot: string;
@@ -95,7 +97,11 @@ function toolRow(item: Extract<TranscriptItem, { kind: "tool" }>, texts: Transcr
       </span>
       <span className={styles.outcome}>
         <span className={styles.duration}>{item.duration}</span>
-        <StatusPill tone={item.ok ? "ok" : "danger"}>{item.ok ? texts.tool.ok : texts.tool.error}</StatusPill>
+        {item.waiting ? (
+          <StatusPill tone="neutral">{texts.tool.waiting}</StatusPill>
+        ) : (
+          <StatusPill tone={item.ok ? "ok" : "danger"}>{item.ok ? texts.tool.ok : texts.tool.error}</StatusPill>
+        )}
         {expandable && (
           <span className={styles.more}>
             {texts.tool.details}

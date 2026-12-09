@@ -29,12 +29,12 @@ describe("externalReport", () => {
         {
           conversation: { id: "conv-1" },
           toolCalls: [
-            { name: "search_knowledge", at },
-            { name: "stock_check", at },
-            { name: "crm_note", at },
+            { name: "search_knowledge", code: null, at },
+            { name: "stock_check", code: null, at },
+            { name: "crm_note", code: null, at },
           ],
         },
-        { conversation: { id: "conv-2" }, toolCalls: [{ name: "save_contact", at }] },
+        { conversation: { id: "conv-2" }, toolCalls: [{ name: "save_contact", code: null, at }] },
       ],
     );
     expect(report).toEqual({

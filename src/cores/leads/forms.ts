@@ -8,7 +8,7 @@ import { internalHosts } from "@/cores/instance";
 import { record } from "@/platform/audit";
 import { getDb, type Executor } from "@/platform/db";
 import { actorOf, assertAdmin, InvalidInputError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
-import { headersInputSchema, OutboundError, toStoredHeaders, validateTargetUrl, viewHeaders, type HeaderInput, type HeaderView } from "@/platform/outbound";
+import { headersInputSchema, OutboundError, toStoredHeadersFor, validateTargetUrl, viewHeaders, type HeaderInput, type HeaderView } from "@/platform/outbound";
 
 import { defaultFields, defineFormSchema, type DefineFormInput, type FormField } from "./internal/fields";
 import { headerAad } from "./internal/headers";
@@ -121,7 +121,8 @@ function checkUrl(url: string, hosts: readonly string[]): string {
  * Sets the webhook: its URL (checked against the SSRF policy and the instance's internal hosts), its
  * headers, whether it is on and the shape of its body (`format`, which stays as it is when not sent).
  * A secret header's value is encrypted and never read back; one sent without a value keeps the stored
- * one. An empty URL clears the webhook and needs it off. Admin only.
+ * one, unless the URL's scheme, host or port changes: then each must be typed again
+ * (`headers.<i>.value: secrets_reentry_required`). An empty URL clears the webhook and needs it off. Admin only.
  */
 export async function setWebhook(scope: Scope, botId: string, input: SetWebhookInput): Promise<void> {
   assertAdmin(scope);
@@ -129,7 +130,7 @@ export async function setWebhook(scope: Scope, botId: string, input: SetWebhookI
   if (wanted.url === "" && wanted.enabled) throw new InvalidInputError({ url: "required" });
   const url = wanted.url === "" ? null : checkUrl(wanted.url, await internalHosts());
   await withForm(scope, botId, async (tx, form) => {
-    const headers = toStoredHeaders(wanted.headers, form.headers, headerAad(botId));
+    const headers = toStoredHeadersFor(url, wanted.headers, { url: form.webhookUrl, headers: form.headers }, headerAad(botId));
     const format = wanted.format ?? form.webhookFormat;
     const changed = [
       ...(url === form.webhookUrl ? [] : ["webhookUrl"]),
