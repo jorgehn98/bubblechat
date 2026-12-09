@@ -1063,7 +1063,7 @@ describe("catalogue: export", () => {
     await exported.chunks.next();
     await exported.chunks.next();
     await upsertRow(admin, { botId, values: { sku: "a-new" } });
-    await expect(exported.chunks.next()).rejects.toThrow("catalogue changed during the export");
+    await expect(exported.chunks.next()).rejects.toThrow(`catalogue of bot ${botId} changed during the export`);
   });
 });
 

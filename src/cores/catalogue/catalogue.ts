@@ -179,7 +179,7 @@ export async function exportCsv(
         .orderBy(asc(catRows.refNorm))
         .limit(WRITE_BATCH);
       // After the read: a write that the batch could see has already raised the version.
-      if ((await readCatalogueRecord(db, botId))?.version !== version) throw new Error("catalogue changed during the export");
+      if ((await readCatalogueRecord(db, botId))?.version !== version) throw new Error(`catalogue of bot ${botId} changed during the export`);
       yield toCsvRecords(
         batch.map(({ data }) => keys.map((key) => valueOf(data, key))),
         options,
