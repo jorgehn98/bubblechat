@@ -807,6 +807,37 @@ describe("catalogue: another bot's rows never answer", () => {
   });
 });
 
+describe("catalogue: a row with every word beats a fuzzy one", () => {
+  it("puts the rows that contain all the words first, whatever else is similar to the query", async () => {
+    const { botId } = await newBot();
+    // Near misses: each is one word away from "downlight negro 15W 3000K" and shorter than the real rows, so they are closer by similarity.
+    const nearMisses = [
+      ...[8, 9, 10, 11, 12, 13].map((watts) => [`NM-${watts}`, "Downlight negro", `${watts} W`, "3000 K", ""]),
+      ["NM-BL", "Downlight blanco", "15 W", "3000 K", ""],
+      ["NM-4K", "Downlight negro", "15 W", "4000 K", ""],
+      ["NM-35", "Downlight negro", "15 W", "3500 K", ""],
+      ["NM-27", "Downlight negro", "15 W", "2700 K", ""],
+    ];
+    await importFile(
+      admin,
+      botId,
+      csvFile(["sku", "name", "power", "temp", "description"], [
+        ...nearMisses,
+        ["ZZ-REAL-20", "Panel empotrable", "15 W", "3000 K", "Luminaria downlight de superficie, acabado negro, apta para oficinas y comercios"],
+        ["ZZ-REAL-25", "Panel empotrable", "15 W", "3000 K", "Luminaria downlight de superficie, acabado negro, apta para viviendas y hoteles"],
+        ["ZZ-REAL-45", "Panel empotrable", "15 W", "3000 K", "Luminaria downlight de superficie, acabado negro, apta para pasillos y locales"],
+      ]),
+    );
+    expect((await refsOf(botId, "downlight negro 15W 3000K")).slice(0, 3).toSorted()).toEqual(["ZZ-REAL-20", "ZZ-REAL-25", "ZZ-REAL-45"]);
+  });
+
+  it("still falls back to the fuzzy tier for a typo, and keeps a single word working", async () => {
+    const botId = await lighting();
+    expect((await refsOf(botId, "downlihgt 15W 3000K negro"))[0]).toContain("DL-15");
+    expect((await refsOf(botId, "carril"))[0]).toMatch(/^TR-/);
+  });
+});
+
 describe("catalogue: a long query", () => {
   it("ranks by the whole query, not only its first 8 words", async () => {
     const { botId } = await newBot();

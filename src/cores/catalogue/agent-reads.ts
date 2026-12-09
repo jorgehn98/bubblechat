@@ -90,8 +90,9 @@ function candidatesOf(index: number, { where, score, order }: Tier, botId: strin
 /**
  * Tiered search (stage-02 §8) in one query: the tiers are in order, a row counts once at its best tier, and
  * every tier is capped. 1 reference equals the query, 2 its letters and digits equal, 3 the reference starts
- * with them, 4 it contains them, 5 a word of the searchable text is trigram-close (word similarity ≥ 0.4,
- * which forgives a typo or two), 6 the searchable text contains every word. A tier only runs while the ones
+ * with them, 4 it contains them, 5 the searchable text contains every word, 6 the searchable text is
+ * trigram-close to the query (word similarity ≥ 0.4, which forgives a typo or two). A row with every word is a
+ * better answer than a fuzzy one, so 5 comes before 6; both rank by that similarity. A tier only runs while the ones
  * before it have found fewer than `limit` rows, so an exact reference never pays for the fuzzy tiers. A query
  * under 3 characters only uses tiers 1 to 3. At most `limit` rows (8 at most) and how many candidates the
  * tiers that ran brought (a lower bound).
@@ -128,7 +129,6 @@ export async function search(
     const spellings = [...new Set([terms.map((term) => term.joined).join(" "), terms.map((term) => term.split).join(" ")])];
     const closeTo = sql`(${sql.join(spellings.map((spelling) => sql`${spelling} <% ${catRows.searchText}`), sql` or `)})`;
     const score = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${catRows.searchText})`), sql`, `)})`;
-    tiers.push({ where: closeTo, score, order: sql`${score} desc, ${catRows.refNorm}` });
     // Only the LIKEs are capped: each is an extra condition to scan with, while the similarity compares the whole query once.
     const contains = sql.join(
       terms.slice(0, MAX_WORDS).map(({ joined, split }) =>
@@ -138,7 +138,10 @@ export async function search(
       ),
       sql` and `,
     );
+    // A row with every word is a better answer than one that is merely close, so it comes first; the fuzzy tier
+    // then fills what is left, and a query with a typo (no row has every word) is answered by it alone.
     tiers.push({ where: contains, score, order: sql`${score} desc, ${catRows.refNorm}` });
+    tiers.push({ where: closeTo, score, order: sql`${score} desc, ${catRows.refNorm}` });
   }
 
   const db = getDb();
