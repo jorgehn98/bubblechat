@@ -36,15 +36,16 @@ type HitRow = {
 
 const halfvecOf = (vector: number[]) => `[${vector.join(",")}]`;
 
+/** The settings the hybrid query needs, applied with SET LOCAL: run them in the transaction that runs it. */
+export const HYBRID_SETTINGS = ["set local hnsw.iterative_scan = strict_order", "set local hnsw.ef_search = 100"] as const;
+
 /**
- * The hybrid query: nearest chunks by cosine distance and best full-text matches, each limited to 30
- * (pgvector 1.0 does not use an index without a LIMIT), fused by reciprocal rank and cut to 6. Both
- * branches see only the bot's chunks of the current embedding model. Run it inside a transaction: the
- * two SET LOCAL settings last until it ends.
+ * The SQL of the hybrid query: nearest chunks by cosine distance and best full-text matches, each limited
+ * to 30 (pgvector 1.0 does not use an index without a LIMIT), fused by reciprocal rank and cut to 6. Both
+ * branches see only the bot's chunks of the current embedding model. Exported so a test can EXPLAIN the
+ * statement the app runs, not a copy of it.
  */
-export async function hybridSearch(tx: Executor, { botId, text, vector }: HybridInput): Promise<KnowledgeHit[]> {
-  await tx.execute(sql.raw("set local hnsw.iterative_scan = strict_order"));
-  await tx.execute(sql.raw("set local hnsw.ef_search = 100"));
+export function hybridQuery({ botId, text, vector }: HybridInput) {
   const vec = vector
     ? sql`
         select id, row_number() over (order by distance, id) as rnk from (
@@ -55,7 +56,7 @@ export async function hybridSearch(tx: Executor, { botId, text, vector }: Hybrid
           limit ${BRANCH_LIMIT}
         ) nearest`
     : sql`select null::bigint as id, null::bigint as rnk where false`;
-  const rows = await tx.execute<HitRow>(sql`
+  return sql`
     with vec as (${vec}),
     fts as (
       select id, row_number() over (order by rank desc, id) as rnk from (
@@ -76,7 +77,13 @@ export async function hybridSearch(tx: Executor, { botId, text, vector }: Hybrid
     join kno_chunks c on c.id = fused.id
     join kno_documents d on d.id = c.document_id
     order by fused.score desc, c.id
-    limit ${RESULT_LIMIT}`);
+    limit ${RESULT_LIMIT}`;
+}
+
+/** Runs the hybrid query. Run it inside a transaction: the SET LOCAL settings last until it ends. */
+export async function hybridSearch(tx: Executor, input: HybridInput): Promise<KnowledgeHit[]> {
+  for (const setting of HYBRID_SETTINGS) await tx.execute(sql.raw(setting));
+  const rows = await tx.execute<HitRow>(hybridQuery(input));
   return [...rows].map((row) => ({
     documentId: row.document_id,
     documentName: row.name,
