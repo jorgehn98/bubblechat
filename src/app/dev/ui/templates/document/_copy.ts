@@ -28,7 +28,9 @@ const es = {
       label: "No se ha podido procesar",
       codes: {
         "models.call_failed": "El servicio de embeddings no respondió. Suele ser pasajero: reinténtalo en unos minutos.",
-        chunk_limit: "El bot ya tiene 20.000 trozos, el máximo. Borra documentos que no uses y reinténtalo.",
+        "models.missing_key": "Este bot no tiene una clave de OpenRouter configurada, así que no se pueden calcular los embeddings. Avisa al admin y reinténtalo.",
+        too_many_chunks: "Con este documento el bot pasaría de 20.000 trozos, el máximo. Borra documentos que no uses y reinténtalo.",
+        ingest_not_queued: "El documento no ha podido ponerse en cola para procesarse. Reinténtalo; si vuelve a fallar, avisa al admin.",
       },
       unknown: "Algo falló al trocear el texto o al calcular sus embeddings. Reinténtalo; si vuelve a fallar, avisa al admin.",
       retry: "Reintentar",
@@ -74,7 +76,9 @@ const en: typeof es = {
       label: "Could not be processed",
       codes: {
         "models.call_failed": "The embeddings service did not answer. It is usually temporary: retry in a few minutes.",
-        chunk_limit: "The bot already has 20,000 chunks, the maximum. Delete documents you do not use and retry.",
+        "models.missing_key": "This bot has no OpenRouter key configured, so the embeddings cannot be computed. Tell the admin and retry.",
+        too_many_chunks: "With this document the bot would pass 20,000 chunks, the maximum. Delete documents you do not use and retry.",
+        ingest_not_queued: "The document could not be queued for processing. Retry; if it fails again, tell the admin.",
       },
       unknown: "Something failed while splitting the text or computing its embeddings. Retry; if it fails again, tell the admin.",
       retry: "Retry",
