@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { toCsv } from "./format";
+import { CSV_BOM, toCsv, toCsvRecords } from "./format";
 import { parseCsv, type CsvDelimiter } from "./parse";
 
 const limits = { maxBytes: 1_000_000, maxRows: 1_000, maxColumns: 50, maxCellChars: 10_000 };
+
+describe("toCsvRecords", () => {
+  it("writes the same records as toCsv in pieces: the BOM, then the header, then each batch", () => {
+    const options = { delimiter: ";" } as const;
+    const rows = [["a;b", "=1+1"], ["", "-5"], ["x", "y"]];
+    const whole = toCsv(["h1", "h2"], rows, options);
+    expect(CSV_BOM + toCsvRecords([["h1", "h2"]], options) + toCsvRecords(rows.slice(0, 2), options) + toCsvRecords(rows.slice(2), options)).toBe(whole);
+    expect(toCsvRecords([], options)).toBe("");
+  });
+});
 
 describe("toCsv", () => {
   it("writes a UTF-8 BOM, CRLF line endings and quotes only where needed", () => {

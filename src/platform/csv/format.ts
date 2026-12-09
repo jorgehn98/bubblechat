@@ -24,10 +24,21 @@ function formatRecord(cells: string[], delimiter: CsvDelimiter): string {
   return record === "" ? '""' : record;
 }
 
+/** The BOM that makes Excel read the file as UTF-8. */
+export const CSV_BOM = "\uFEFF";
+
+/**
+ * The records of a CSV, one per row, each ended by CRLF, with no BOM: for writing a large file in
+ * pieces (`CSV_BOM`, then the header, then the rows in batches).
+ */
+export function toCsvRecords(rows: string[][], options: { delimiter: CsvDelimiter }): string {
+  return rows.map((cells) => `${formatRecord(cells, options.delimiter)}\r\n`).join("");
+}
+
 /**
  * Writes a CSV for spreadsheets: UTF-8 with BOM (so Excel detects the
  * encoding), CRLF line endings and formula-injection neutralised.
  */
 export function toCsv(headers: string[], rows: string[][], options: { delimiter: CsvDelimiter }): string {
-  return `\uFEFF${[headers, ...rows].map((cells) => `${formatRecord(cells, options.delimiter)}\r\n`).join("")}`;
+  return CSV_BOM + toCsvRecords([headers, ...rows], options);
 }

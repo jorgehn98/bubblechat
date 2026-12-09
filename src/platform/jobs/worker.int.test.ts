@@ -70,6 +70,11 @@ describe("workerHealth", () => {
 describe("worker", () => {
   const received: IdRecord[] = [];
   const metas: JobMeta[] = [];
+  let running = 0;
+  let together!: () => void;
+  const bothRunning = new Promise<void>((resolve) => {
+    together = resolve;
+  });
 
   beforeAll(async () => {
     // State left by an earlier deploy: a queue with other options and schedules no job owns now.
@@ -95,6 +100,15 @@ describe("worker", () => {
         metas.push(meta);
       },
       { policy: "stately", retryLimit: 3 },
+    );
+    registerJob(
+      "test.parallel",
+      async () => {
+        // Returns only once the other job has started too: with one worker at a time it would never.
+        if (++running === 2) together();
+        await bothRunning;
+      },
+      { localConcurrency: 2, retryLimit: 0 },
     );
     registerJob("test.nightly", async () => {}, { cron: "0 2 * * *" });
     await startWorker({ url, db });
@@ -140,6 +154,13 @@ describe("worker", () => {
       { retryCount: 0, retryLimit: 3 },
       { retryCount: 0, retryLimit: 3 },
     ]);
+  });
+
+  it("runs the jobs of a queue at once when it asks for local concurrency", { timeout: 40_000 }, async () => {
+    const ids = [await sendJob("test.parallel", { n: 1 }), await sendJob("test.parallel", { n: 2 })];
+    await Promise.race([bothRunning, new Promise((_, reject) => setTimeout(() => reject(new Error("the jobs did not run together")), 30_000))]);
+    await waitFor(async () => (await Promise.all(ids.map((id) => jobRow("test.parallel", id ?? "")))).every((row) => row?.state === "completed"), 30_000);
+    expect(running).toBe(2);
   });
 
   it("fails a job with only its code, keeping the message out of logs and job output", { timeout: 40_000 }, async () => {

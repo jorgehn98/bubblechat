@@ -1,4 +1,4 @@
-export { toCsv } from "./format";
+export { CSV_BOM, toCsv, toCsvRecords } from "./format";
 export {
   CsvError,
   parseCsv,

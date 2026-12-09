@@ -33,6 +33,12 @@ export interface JobOptions {
    * job until its attempts are spent, and handlers must not assume their own retry happens.
    */
   policy?: "standard" | "stately";
+  /**
+   * How many jobs of this queue this process runs at once (pg-boss `localConcurrency`: that many
+   * workers polling the queue). The default, 1, runs them one after another: a job that waits on a
+   * slow third party then delays every other job of the queue.
+   */
+  localConcurrency?: number;
   retryLimit?: number;
   retryDelay?: number;
   retryBackoff?: boolean;
@@ -48,7 +54,7 @@ export interface SendOptions {
   startAfterSeconds?: number;
 }
 
-type QueueOptions = Required<Omit<JobOptions, "cron" | "policy">>;
+type QueueOptions = Required<Omit<JobOptions, "cron" | "policy" | "localConcurrency">>;
 
 // pg-boss's own queue defaults. Every queue is updated with all of these on
 // start, so an option removed from code returns to its default instead of
@@ -173,7 +179,7 @@ export async function startWorker({ url, db }: { url: string; db: Executor }): P
   try {
     await ensureQueues(boss, jobs);
     for (const [name, { handler, options }] of jobs) {
-      await boss.work(name, { includeMetadata: true }, async (batch) => {
+      await boss.work(name, { includeMetadata: true, ...(options.localConcurrency === undefined ? {} : { localConcurrency: options.localConcurrency }) }, async (batch) => {
         for (const job of batch) await runJob(name, job.id, job.data, handler, { retryCount: job.retryCount, retryLimit: job.retryLimit });
       });
       if (options.cron) await boss.schedule(name, options.cron, null, { tz: "UTC" });
