@@ -92,6 +92,9 @@ describe("/activity", () => {
     expect(errors).not.toContain("Knowledge search degraded");
     expect(await activity({ core: "knowledge" })).not.toContain("Model call failed");
     expect(await activity({ client: lumbre.id })).not.toContain("Knowledge search degraded");
+    // The default tab needs no hidden tab, and no actor filter belongs to it.
+    expect(all).not.toContain('name="tab"');
+    expect(all).not.toContain('name="actor"');
     expect(await activity({ level: "error", core: "knowledge" })).toContain("No event matches these filters.");
     // A day with nothing in it, and a cursor nobody issued, still answer a page.
     expect(await activity({ from: "2001-01-01", to: "2001-01-02" })).toContain("No event matches these filters.");
@@ -155,6 +158,9 @@ describe("/activity", () => {
 
     const mine = await activity({ tab: "changes", actor: id });
     expect(mine).toContain(`Actor: ${admin.name}`);
+    // The form keeps the tab and the actor filter, which have no control of their own.
+    expect(mine).toContain('<input type="hidden" name="tab" value="changes"/>');
+    expect(mine).toContain(`<input type="hidden" name="actor" value="${id}"/>`);
     expect(mine).toContain("1 on this page · 1 in total");
     expect(mine).not.toContain("Contact captured");
     expect(await activity({ tab: "changes", actorType: "system" })).not.toContain("Bot paused");

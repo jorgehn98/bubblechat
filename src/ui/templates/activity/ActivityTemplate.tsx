@@ -164,8 +164,9 @@ type Common = {
   filtered?: boolean;
   clearFiltersHref: string;
   /**
-   * Cursor pagination as links that carry the cursor in the query. `status` says how many rows the page holds
-   * ("25 eventos"), not "page 2 of 9": a cursor does not know the total. Hidden without rows.
+   * Cursor pagination as links that carry the cursor in the query. A cursor has no page number, so `status` says
+   * how many rows this page holds and how many there are in total ("25 en esta página · 82 en total"), not
+   * "page 2 of 4". Hidden without rows.
    */
   pagination?: { label: string; status: string; previous: PageControl; next: PageControl };
   /** The read failed: the card shows the message with a retry link (the current URL) instead of the table. */
@@ -198,29 +199,31 @@ export function ActivityTemplate(props: ActivityTemplateProps) {
           { href: hrefs.changes, label: texts.tabs.changes, current: tab === "changes" },
         ]}
       />
-      <form
-        // The inputs are uncontrolled: a new filter state (a "clear filters" link keeps the same form on a client navigation) remounts them so their defaults apply again.
-        key={filterKey(props)}
-        action={props.filterAction}
-        method="get"
-        className={styles.filterForm}
-        aria-label={f.label}
-      >
-        {tab === "events" ? <EventFields filters={props.filters} texts={texts} /> : <ChangeFields filters={props.filters} texts={texts} />}
-        <Hidden values={props.hidden} />
-        <Button type="submit" className={styles.apply}>
-          {f.apply}
-        </Button>
-      </form>
-      {f.daysHelp !== undefined && <p className={styles.help}>{f.daysHelp}</p>}
-      {tab === "changes" && props.filters.actorChip !== undefined && (
-        <p className={styles.chip}>
-          <span>{props.filters.actorChip.text}</span>
-          <Button variant="ink" size="sm" icon="x" href={props.filters.actorChip.removeHref}>
-            {props.filters.actorChip.removeLabel}
+      <div className={styles.filters}>
+        <form
+          // The inputs are uncontrolled: a new filter state (a "clear filters" link keeps the same form on a client navigation) remounts them so their defaults apply again.
+          key={filterKey(props)}
+          action={props.filterAction}
+          method="get"
+          className={styles.filterForm}
+          aria-label={f.label}
+        >
+          {tab === "events" ? <EventFields filters={props.filters} texts={texts} /> : <ChangeFields filters={props.filters} texts={texts} />}
+          <Hidden values={props.hidden} />
+          <Button type="submit" className={styles.apply}>
+            {f.apply}
           </Button>
-        </p>
-      )}
+        </form>
+        {f.daysHelp !== undefined && <p className={styles.help}>{f.daysHelp}</p>}
+        {tab === "changes" && props.filters.actorChip !== undefined && (
+          <p className={styles.chip}>
+            <span>{props.filters.actorChip.text}</span>
+            <Button variant="ink" size="sm" icon="x" href={props.filters.actorChip.removeHref}>
+              {props.filters.actorChip.removeLabel}
+            </Button>
+          </p>
+        )}
+      </div>
       {body}
     </>
   );

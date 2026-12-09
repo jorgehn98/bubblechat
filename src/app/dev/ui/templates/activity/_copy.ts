@@ -1,4 +1,5 @@
-// Texts of the activity template page (es/en). Gallery only: T37 moves them to the platform i18n.
+// Texts of the activity template page (es/en). A copy for the gallery, independent of the panel's dictionary
+// (`activity` in platform/i18n): the gallery shows sample states, and the real page words its own.
 import type { ActivityTexts } from "@/ui/templates/activity/ActivityTemplate";
 
 import type { Lang } from "../../_copy";

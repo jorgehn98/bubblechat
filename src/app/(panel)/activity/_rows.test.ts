@@ -121,12 +121,19 @@ describe("changeRows", () => {
         change({ id: 2, change: { action: "knowledge.delete_document", fields: ["document"] }, subject: { type: "knowledge_document", id: BOT, clientId: CLIENT } }),
         change({ id: 3, change: { action: "catalogue.row_delete", fields: ["row"] }, subject: { type: "catalogue", id: BOT, clientId: CLIENT } }),
         change({ id: 4, change: { action: "bot.pause", fields: [] } }),
+        change({ id: 5, change: { action: "privacy.erase", fields: [] }, subject: { type: "lead", id: BOT, clientId: CLIENT } }),
       ],
       ctx("en"),
       new Map(),
       href,
     );
-    expect(rows.map((row) => row.subject?.href)).toEqual([undefined, undefined, `/knowledge/catalogue?bot=${BOT}`, `/bots/${BOT}`]);
+    expect(rows.map((row) => row.subject?.href)).toEqual([
+      undefined,
+      undefined,
+      `/knowledge/catalogue?bot=${BOT}`,
+      `/bots/${BOT}`,
+      undefined,
+    ]);
   });
 
   it("gives the raw action as the label for one with no label", () => {

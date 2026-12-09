@@ -96,10 +96,13 @@ export default async function ActivityPage({ searchParams }: { searchParams: Sea
   const query: ActivityQuery = { ...requested, cursor: loaded?.cursor };
   const failed = loaded === null;
 
-  const entries = events?.page.items ?? changes?.page.items ?? [];
-  const clientIds = [...new Set(entries.flatMap((entry) => ("clientId" in entry ? [entry.clientId] : [entry.subject.clientId])))].filter(
-    (id): id is string => id !== null,
-  );
+  // Names for the rows' clients (events); the change log has no client column, so it only needs the filtered one.
+  const clientIds =
+    query.tab === "changes"
+      ? query.client === undefined
+        ? []
+        : [query.client]
+      : [...new Set((events?.page.items ?? []).map((entry) => entry.clientId))].filter((id): id is string => id !== null);
   const actorIds = [
     ...new Set([
       ...(changes?.page.items ?? []).filter((entry) => entry.actor.type !== "system").map((entry) => entry.actor.id),

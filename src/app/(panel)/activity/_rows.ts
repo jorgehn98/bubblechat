@@ -29,8 +29,8 @@ function subjectOf(ctx: RowContext, type: string, id: string, data?: IdRecord, l
   return { type: subjectTypeLabel(ctx.locale, type) ?? type, id, href: linked ? (subjectHref(type, id, data) ?? undefined) : undefined };
 }
 
-/** A change that deletes its subject (`conversation.delete`, `knowledge.delete_document`): the subject's page is gone, so it is not linked. */
-export const isDeletion = (action: string): boolean => /\.delete/.test(action);
+/** A change that deletes its subject (`conversation.delete`, `knowledge.delete_document`, `privacy.erase`): the subject's page is gone, so it is not linked. */
+export const isDeletion = (action: string): boolean => /\.(delete|erase)/.test(action);
 
 export const dataPairs = (data: IdRecord): Array<{ key: string; value: string }> =>
   Object.entries(data).map(([key, value]) => ({ key, value: String(value) }));
