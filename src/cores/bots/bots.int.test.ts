@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { archiveClient, createClient } from "@/cores/clients";
 import { auditFor } from "@/platform/audit";
-import { closeDb, getDb, InvalidCursorError, runMigrations } from "@/platform/db";
+import { closeDb, getDb, InvalidCursorError, runMigrations, safeErrorCode } from "@/platform/db";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 
 import { createBot, getAgentSettings, getBot, listBots, ownerOf, setAdminStatus, updateAgentConfig, type ListBotsInput } from ".";
@@ -137,9 +137,12 @@ describe("bots: commands", () => {
   it("keeps the database rules even when written around the core", async () => {
     const clientId = await newClient();
     const row = { clientId, name: "Raw", systemPrompt: "p", model: "a/b" };
-    await expect(getDb().insert(botBots).values({ ...row, fallbackModels: ["c/d", "e/f", "g/h", "i/j"] })).rejects.toThrow();
-    await expect(getDb().insert(botBots).values({ ...row, fallbackModels: ["a/b"] })).rejects.toThrow();
-    await expect(getDb().insert(botBots).values({ ...row, clientId: randomUUID() })).rejects.toThrow();
+    const codeOf = async (values: Partial<typeof botBots.$inferInsert>) =>
+      safeErrorCode(await getDb().insert(botBots).values({ ...row, ...values }).then(() => null, (e: unknown) => e));
+    // 23514 check_violation, 23503 foreign_key_violation.
+    expect(await codeOf({ fallbackModels: ["c/d", "e/f", "g/h", "i/j"] })).toBe("23514");
+    expect(await codeOf({ fallbackModels: ["a/b"] })).toBe("23514");
+    expect(await codeOf({ clientId: randomUUID() })).toBe("23503");
   });
 });
 

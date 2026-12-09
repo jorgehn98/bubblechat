@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { InvalidInputError } from "@/platform/domain";
+import type { InvalidInputError } from "@/platform/domain";
 
 import { isPublicHttpsUrl, MAX_IMAGE_BYTES, parseHexColor, sniffImageType, validateImage } from ".";
 
@@ -49,18 +49,20 @@ describe("sniffImageType", () => {
   });
 });
 
+const rejection = (image: { bytes: Uint8Array; type: string }) => {
+  try {
+    validateImage(image, "avatar");
+  } catch (error) {
+    return (error as InvalidInputError).fields;
+  }
+};
+
 describe("validateImage", () => {
   const png = bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0);
 
   it("returns a valid image and reports the field of a rejected one", () => {
     expect(validateImage({ bytes: png, type: "image/png" }, "avatar")).toEqual({ bytes: png, type: "image/png" });
-    const code = (image: { bytes: Uint8Array; type: string }) => {
-      try {
-        validateImage(image, "avatar");
-      } catch (error) {
-        return (error as InvalidInputError).fields;
-      }
-    };
+    const code = rejection;
     expect(code({ bytes: new Uint8Array(), type: "image/png" })).toEqual({ avatar: "required" });
     expect(code({ bytes: png, type: "image/svg+xml" })).toEqual({ avatar: "unsupported_type" });
     expect(code({ bytes: new Uint8Array(MAX_IMAGE_BYTES + 1).fill(1), type: "image/png" })).toEqual({ avatar: "too_large" });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { InvalidInputError } from "@/platform/domain";
+import type { InvalidInputError } from "@/platform/domain";
 
 import { agentPatchSchema, checkFallbacks, createBotSchema } from "./rules";
 
