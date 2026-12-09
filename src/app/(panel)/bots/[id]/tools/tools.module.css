@@ -107,9 +107,11 @@
   overflow-wrap: anywhere;
 }
 
+/* The named region that scrolls; the response inside it is the code block. */
 .preview {
   max-height: calc(var(--bc-control-h) * 8);
   overflow: auto;
+  border-radius: var(--bc-radius-sm);
 }
 
 .items {

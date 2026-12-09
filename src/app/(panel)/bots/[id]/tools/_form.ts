@@ -2,6 +2,7 @@ import { TOOL_LIMITS, type HeaderInput, type HttpToolConfig, type HttpToolInput,
 import { InvalidInputError } from "@/platform/domain";
 import type { Locale, Messages } from "@/platform/i18n";
 import { MAX_HEADERS } from "@/platform/outbound";
+import { errorCodeText, type CodeTexts } from "@/ui/templates/leads/delivery";
 import type { WebhookHeader } from "@/ui/templates/leads/LeadFormTemplate";
 
 import { describePathErrors, type ErrorTarget } from "../../../_errors";
@@ -179,13 +180,11 @@ export function describeToolRefusal(m: Messages, error: unknown, posted: PostedT
   return { errors: described.fields, form: described.form, schemaPath: path === undefined || path === "" ? undefined : path, reentry };
 }
 
+/** The words of every code a call can end with: the outbound ones leads already words, and the tools' own. */
+export const callCodes = (m: Messages): CodeTexts => ({ ...m.leads.errors, ...m.tools.editor.codes });
+
 /** One sentence for the code of a call (`http_<n>`, `timeout`…); the code itself is shown beside it. */
-export function callCodeText(code: string, texts: Messages["tools"]["editor"]["codes"]): string {
-  const http = /^http_(\d{3})$/.exec(code);
-  if (http) return texts.http.replace("{status}", http[1] ?? "");
-  const named = Object.hasOwn(texts, code) && code !== "http" && code !== "other" ? (texts as Record<string, string>)[code] : undefined;
-  return named ?? texts.other.replace("{code}", code);
-}
+export const callCodeText = (code: string, m: Messages): string => errorCodeText(code, callCodes(m));
 
 /** "312 ms", or seconds with one decimal from a second up. */
 export function durationText(locale: Locale, ms: number): string {
@@ -221,7 +220,7 @@ export function testViewOf(m: Messages, locale: Locale, result: TestToolResult):
     ok: result.ok,
     status: result.status,
     code: result.code,
-    codeText: result.code === undefined ? undefined : callCodeText(result.code, e.codes),
+    codeText: result.code === undefined ? undefined : callCodeText(result.code, m),
     duration,
     preview: result.preview,
   };

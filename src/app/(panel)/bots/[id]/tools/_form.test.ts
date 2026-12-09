@@ -4,6 +4,7 @@ import { InvalidInputError } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 
 import { TOOL_LIMITS } from "@/cores/tools";
+import type { OutboundErrorCode } from "@/platform/outbound";
 
 import { MAX_PROPERTIES, propertyNames } from "./_editor";
 import {
@@ -187,16 +188,35 @@ describe("describeToolRefusal", () => {
   });
 });
 
+/** Every code `platform/outbound` can fail with: the type makes the list exhaustive when a code is added there. */
+const OUTBOUND_CODES = {
+  invalid_url: true,
+  invalid_request: true,
+  blocked_address: true,
+  dns_failed: true,
+  timeout: true,
+  redirect_refused: true,
+  response_too_large: true,
+  network: true,
+} satisfies Record<OutboundErrorCode, true>;
+/** The codes a call of a tool adds to those (`callTool`, TOL-D7/D8). */
+const TOOL_CODES = ["not_found", "aborted", "invalid_input", "secret_unreadable", "internal"];
+
 describe("callCodeText", () => {
-  const codes = m.tools.editor.codes;
+  it.each(["es", "en"] as const)("words every code a call can end with, in %s, and not with the fallback", (locale) => {
+    const words = dictionary(locale);
+    const unworded = [...Object.keys(OUTBOUND_CODES), ...TOOL_CODES].filter((code) => callCodeText(code, words) === words.leads.errors.other.replace("{code}", code));
+    expect(unworded).toStrictEqual([]);
+  });
+
   it("words a status, a named code and an unknown one", () => {
-    expect(callCodeText("http_503", codes)).toBe("The server answered with code 503.");
-    expect(callCodeText("timeout", codes)).toBe(codes.timeout);
-    expect(callCodeText("secret_unreadable", codes)).toBe(codes.secret_unreadable);
-    expect(callCodeText("something_new", codes)).toBe("Error something_new.");
-    // The two wording entries are not codes.
-    expect(callCodeText("http", codes)).toBe("Error http.");
-    expect(callCodeText("constructor", codes)).toBe("Error constructor.");
+    expect(callCodeText("http_503", m)).toBe("The server answered with status 503.");
+    expect(callCodeText("timeout", m)).toBe(m.leads.errors.timeout);
+    expect(callCodeText("secret_unreadable", m)).toBe(m.tools.editor.codes.secret_unreadable);
+    expect(callCodeText("something_new", m)).toBe("Error something_new.");
+    // The two templates are not codes.
+    expect(callCodeText("http", m)).toBe("Error http.");
+    expect(callCodeText("constructor", m)).toBe("Error constructor.");
   });
 });
 
@@ -206,7 +226,7 @@ describe("testViewOf", () => {
       ok: false,
       status: 500,
       code: "http_500",
-      codeText: "The server answered with code 500.",
+      codeText: "The server answered with status 500.",
       duration: "1.8 s",
       preview: "boom",
     });

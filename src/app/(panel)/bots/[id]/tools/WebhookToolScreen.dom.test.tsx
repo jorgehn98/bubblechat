@@ -8,7 +8,7 @@ import { dictionary } from "@/platform/i18n";
 
 import type { ToolEditorValues } from "./_editor";
 import { editorLimits, NEW_TOOL } from "./_form";
-import type { ToolFormState } from "./actions";
+import type { ToolFormState, ToolTestState } from "./actions";
 import { WebhookToolScreen } from "./WebhookToolScreen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,10 +29,19 @@ afterEach(() => {
   host?.remove();
 });
 
-async function render(initial: ToolEditorValues, action: (previous: ToolFormState, formData: FormData) => Promise<ToolFormState> = async () => ({})) {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+const noTest = async (): Promise<ToolTestState> => ({});
+
+async function render(
+  initial: ToolEditorValues,
+  action: (previous: ToolFormState, formData: FormData) => Promise<ToolFormState> = async () => ({}),
+  testAction: (previous: ToolTestState, formData: FormData) => Promise<ToolTestState> = noTest,
+  exampleInput = "{}",
+) {
+  if (host === undefined || !host.isConnected) {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  }
   await act(async () => {
     root?.render(
       <WebhookToolScreen
@@ -44,7 +53,7 @@ async function render(initial: ToolEditorValues, action: (previous: ToolFormStat
         limits={editorLimits()}
         texts={texts}
         action={action}
-        saved={{ name: "check_stock", exampleInput: "{}", testAction: async () => ({}), deleteAction: () => {} }}
+        saved={{ name: "check_stock", exampleInput, testAction, deleteAction: () => {} }}
       />,
     );
   });
@@ -107,5 +116,37 @@ describe("WebhookToolScreen", () => {
     expect(value.value).toBe("");
     expect(q<HTMLInputElement>('input[name="headers.0.secret"]').checked).toBe(true);
     expect(host?.textContent).toContain("type the value again");
+  });
+
+  it("leaves the validation of the form to the panel, so its own es/en refusals show and not the browser's bubbles", async () => {
+    await render(saved);
+    expect(q<HTMLFormElement>("form").noValidate).toBe(true);
+  });
+
+  describe("the test panel", () => {
+    const answered: ToolTestState = { result: { ok: true, status: 200, duration: "12 ms", preview: "pong" } };
+
+    it("names the scrollable response by its caption and announces the result once, through the message and not a live region", async () => {
+      await render(saved, undefined, async () => answered);
+      const testForm = q<HTMLTextAreaElement>('textarea[name="input"]').form!;
+      await act(async () => testForm.requestSubmit(testForm.querySelector<HTMLButtonElement>('button[type="submit"]')!));
+
+      const region = q<HTMLElement>("section[tabindex]");
+      expect(host?.querySelector(`[id="${region.getAttribute("aria-labelledby")}"]`)?.textContent).toBe(texts.test.preview);
+      expect(region.textContent).toBe("pong");
+      expect(host?.querySelectorAll("[role=status], [role=alert]")).toHaveLength(1);
+      expect(has("[aria-live]")).toBe(false);
+    });
+
+    it("starts over, with the new example and no old result, when the saved schema changes", async () => {
+      await render(saved, undefined, async () => answered, '{"a":1}');
+      const testForm = q<HTMLTextAreaElement>('textarea[name="input"]').form!;
+      await act(async () => testForm.requestSubmit(testForm.querySelector<HTMLButtonElement>('button[type="submit"]')!));
+      expect(has("section[tabindex]")).toBe(true);
+
+      await render(saved, undefined, async () => answered, '{"b":2}');
+      expect(q<HTMLTextAreaElement>('textarea[name="input"]').value).toBe('{"b":2}');
+      expect(has("section[tabindex]")).toBe(false);
+    });
   });
 });

@@ -20,7 +20,7 @@ export function webhookRows(m: Messages, locale: Locale, botId: string, tools: r
       tool.lastErrorCode === null
         ? undefined
         : fill(m.tools.list.lastError, {
-            error: callCodeText(tool.lastErrorCode, m.tools.editor.codes),
+            error: callCodeText(tool.lastErrorCode, m),
             date: tool.lastErrorAt === null ? "" : when.format(tool.lastErrorAt),
           }),
     href: `/bots/${botId}/tools/${tool.id}`,

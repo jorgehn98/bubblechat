@@ -35,8 +35,8 @@ describe("webhookRows", () => {
     expect(active).toMatchObject({ summary: "POST · hooks.example.com:8443", href: "/bots/bot1/tools/t1", state: "active", error: undefined });
     expect(off?.state).toBe("off");
     expect(error?.state).toBe("error");
-    expect(error?.error).toMatch(/^Last error: The server answered with code 502\. · Dec 2, 2026/);
+    expect(error?.error).toMatch(/^Last error: The server answered with status 502\. · Dec 2, 2026/);
     // An off tool is off, and still says what failed last.
-    expect(offWithError).toMatchObject({ state: "off", error: expect.stringContaining("code 502") });
+    expect(offWithError).toMatchObject({ state: "off", error: expect.stringContaining("status 502") });
   });
 });

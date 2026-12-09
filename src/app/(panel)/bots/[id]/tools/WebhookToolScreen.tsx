@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import type { Messages } from "@/platform/i18n";
@@ -78,7 +78,8 @@ export function WebhookToolScreen({ title, subtitle, backHref, backLabel, initia
         />
         {saved !== undefined && (
           <div className={styles.side}>
-            <TestPanel texts={texts} example={saved.exampleInput} action={saved.testAction} />
+            {/* A new saved schema starts the test over: its example, and no result of the old one. */}
+            <TestPanel key={saved.exampleInput} texts={texts} example={saved.exampleInput} action={saved.testAction} />
             <Card title={texts.remove.title}>
               <div className={styles.stack}>
                 <p className={styles.note}>{texts.remove.help}</p>
@@ -150,7 +151,8 @@ function ToolForm({
   const properties = propertyNames(schema);
 
   return (
-    <form action={action} className={styles.form}>
+    // noValidate: the panel words its own refusals (es/en), not the browser's bubbles.
+    <form action={action} noValidate className={styles.form}>
       {notice && (
         // InlineAlert's role prop, not a DOM element that could be an <output>.
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
@@ -415,6 +417,7 @@ function ContextFields({
 function TestPanel({ texts: t, example, action }: { texts: Texts; example: string; action: (previous: ToolTestState, formData: FormData) => Promise<ToolTestState> }) {
   const [state, run] = useActionState(action, {});
   const [input, setInput] = useState(example);
+  const captionId = useId();
   const { result } = state;
 
   return (
@@ -435,9 +438,12 @@ function TestPanel({ texts: t, example, action }: { texts: Texts; example: strin
             />
           )}
         </Field>
-        <div aria-live="polite" className={styles.stack}>
+        {/* Each message carries its own role: a live region around them would announce them twice. */}
+        <div className={styles.stack}>
           {result?.issues !== undefined && (
-            <InlineAlert tone="warn">
+            // InlineAlert's role prop, not a DOM element that could be an <output>.
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+            <InlineAlert tone="warn" role="status">
               <span>{t.test.issues}</span>
               <ul className={styles.issues}>
                 {result.issues.map((issue) => (
@@ -462,13 +468,15 @@ function TestPanel({ texts: t, example, action }: { texts: Texts; example: strin
             ))}
           {result?.preview !== undefined && result.issues === undefined && (
             <div className={styles.stack}>
-              <span className={styles.legend}>{t.test.preview}</span>
+              <span id={captionId} className={styles.legend}>
+                {t.test.preview}
+              </span>
               {/* Text only: React escapes it, and nothing here ever renders a response as HTML. */}
-              {/* A scrollable region has to be reachable from the keyboard. */}
+              {/* A scrollable region has to be reachable from the keyboard, and has to have a name. */}
               {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-              <pre className={`${styles.code} ${styles.preview}`} tabIndex={0}>
-                {result.preview === "" ? t.test.previewEmpty : result.preview}
-              </pre>
+              <section aria-labelledby={captionId} className={styles.preview} tabIndex={0}>
+                <pre className={styles.code}>{result.preview === "" ? t.test.previewEmpty : result.preview}</pre>
+              </section>
             </div>
           )}
         </div>
