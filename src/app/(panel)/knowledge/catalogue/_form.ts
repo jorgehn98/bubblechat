@@ -1,0 +1,84 @@
+import type { CatalogueColumn, ImportOptions } from "@/cores/catalogue";
+import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError } from "@/platform/domain";
+import type { Messages } from "@/platform/i18n";
+
+import { describeError, errorText } from "../../_errors";
+
+const text = (value: FormDataEntryValue | null): string => (typeof value === "string" ? value : "");
+
+/** The row editor posts one `col.<key>` field per column; the bot and the row come bound, not from the form. */
+export function rowValues(formData: FormData): Record<string, string> {
+  // fromEntries defines own properties: a column called __proto__ stays a column.
+  return Object.fromEntries(
+    [...formData].flatMap(([name, value]) => (name.startsWith("col.") && typeof value === "string" ? [[name.slice("col.".length), value]] : [])),
+  );
+}
+
+/**
+ * The columns dialog posts `key` once per column in display order, `label.<key>`, and the keys
+ * ticked in `agentVisible`, `searchable` and `remove`. The reference column's boxes are disabled,
+ * so they are not posted: it is always visible to the agent and searchable.
+ */
+export function columnsInput(
+  formData: FormData,
+  refKey: string | null,
+): { columns: CatalogueColumn[]; remove: string[]; confirmRemove: boolean } {
+  const ticked = (name: string) => new Set(formData.getAll(name).map(text));
+  const visible = ticked("agentVisible");
+  const searchable = ticked("searchable");
+  return {
+    columns: formData.getAll("key").map((entry) => {
+      const key = text(entry);
+      const isRef = key === refKey;
+      return { key, label: text(formData.get(`label.${key}`)), agentVisible: isRef || visible.has(key), searchable: isRef || searchable.has(key) };
+    }),
+    remove: [...ticked("remove")],
+    confirmRemove: formData.get("confirmRemove") === "on",
+  };
+}
+
+/** The import options as the preview's forms post them (checkboxes post "on" only while ticked). */
+export function importOptions(formData: FormData): ImportOptions {
+  return {
+    refColumn: text(formData.get("refColumn")),
+    deleteMissingRows: formData.get("deleteAbsent") === "on",
+    removeMissingColumns: formData.get("removeMissingColumns") === "on",
+  };
+}
+
+export type KeyedErrors = { fields: Record<string, string>; form?: string };
+
+/**
+ * Core errors by column key. A field error is keyed by the column's key or, for `label.<key>`, by
+ * the key after the prefix; a key can hold dots, so it is matched whole and never split. Anything
+ * else (a code of the dialog's `remove` field, a conflict) is one form-level text. Null for an
+ * error the screen does not describe: the caller rethrows it.
+ */
+export function describeKeyedErrors(m: Messages, error: unknown, keys: ReadonlySet<string>, prefix = ""): KeyedErrors | null {
+  if (!(error instanceof InvalidInputError)) {
+    const described = describeError(m, error);
+    return described === null ? null : { fields: {}, form: described.form };
+  }
+  const result: KeyedErrors = { fields: {} };
+  for (const [path, code] of Object.entries(error.fields)) {
+    const key = prefix !== "" && path.startsWith(prefix) ? path.slice(prefix.length) : path;
+    if (keys.has(key)) result.fields[key] ??= errorText(m, code);
+    else result.form ??= errorText(m, code);
+  }
+  return result;
+}
+
+/**
+ * The code a refused command leaves in `?problem=` of the page it goes back to, or null for an
+ * error nobody expects (rethrown). The page shows the dictionary's text of the code.
+ */
+export function problemOf(error: unknown): string | null {
+  if (error instanceof InvalidInputError) {
+    if ("confirmLargeDelete" in error.fields) return "confirm_delete";
+    if ("refColumn" in error.fields) return "ref_column_invalid";
+    return "invalid_input";
+  }
+  if (error instanceof NotFoundError || error instanceof ForbiddenError) return error.code;
+  if (error instanceof ConflictError) return error.code;
+  return null;
+}
