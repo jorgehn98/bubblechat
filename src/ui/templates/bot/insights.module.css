@@ -1,0 +1,86 @@
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+/* A month select and its button, at the field's height. */
+.filter {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--bc-space-3);
+}
+
+.skRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+
+/* The sentiment as a word in the KPI value's place: the word, not an oversized figure. */
+.words {
+  font-size: var(--bc-text-lg);
+}
+
+/* An ink link in a sentence, never the accent (DESIGN.md §15). */
+.link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* The queues that ask for action: label and count, the whole row is the link and the touch target. */
+.attention > li + li {
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bc-space-3);
+  min-height: var(--bc-row-h-2);
+  padding: var(--bc-space-2) var(--bc-gutter);
+  color: var(--bc-text-1);
+  text-decoration: none;
+  transition: background-color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.row:hover {
+  background: var(--bc-surface-2);
+}
+
+.count {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--bc-text-2);
+}
+
+/* The admin's cost: one figure with its label. */
+.figure dt {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.figure dd {
+  margin: 0;
+  font-size: var(--bc-text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  margin-top: var(--bc-space-2);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+@media (max-width: 640px) {
+  .row {
+    min-height: var(--bc-touch);
+    padding-inline: var(--bc-gutter-phone);
+  }
+
+  .filter > button {
+    min-height: var(--bc-touch);
+  }
+}
