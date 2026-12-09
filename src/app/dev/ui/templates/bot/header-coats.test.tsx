@@ -1,5 +1,5 @@
-// The header lists a few appearances and counts the rest: with many it must not grow without bound
-// (the full list is in the Appearances card).
+// The header shows a few coats and counts the rest: with many it must not grow without bound. It carries
+// only the swatches: names and domains are in the Appearances card, and not repeated beside the title.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -33,7 +33,7 @@ describe("BotDetailTemplate header coats", () => {
     const items = headerItems(render(6));
     expect(items).toHaveLength(4);
     expect(items[3]).toBe("+3 Lumbre Norte Tienda, Lumbre Norte Profesionales, Lumbre Norte Blog");
-    expect(items[0]).toContain("Lumbre Norte");
+    expect(items[0]).toBe("Lumbre Norte");
   });
 
   it("shows all of them, and no +N, up to three", () => {

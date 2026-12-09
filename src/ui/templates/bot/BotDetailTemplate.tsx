@@ -31,7 +31,7 @@ export type BotAppearance = {
   href?: string;
 };
 
-/** The header shows this many appearances and counts the rest: the Appearances card lists them all. */
+/** The header shows this many coats and counts the rest: names and domains are in the Appearances card, which lists them all. */
 const MAX_HEADER_COATS = 3;
 
 export type BotKpi = {
@@ -129,15 +129,9 @@ export function BotDetailTemplate({
           appearances.length > 0 ? (
             <ul className={styles.coats} aria-label={texts.appearancesLabel}>
               {appearances.slice(0, MAX_HEADER_COATS).map((a) => (
-                <li key={a.id}>
+                <li key={a.id} title={a.name}>
                   <Coat color={a.coat} size="lg" />
-                  <b>{a.name}</b>
-                  <span className={styles.dom}>{a.domain}</span>
-                  {a.conversations30d !== null && (
-                    <span className={styles.n}>
-                      <strong>{a.conversations30d}</strong> {texts.in30d}
-                    </span>
-                  )}
+                  <span className="bc-sr-only">{a.name}</span>
                 </li>
               ))}
               {appearances.length > MAX_HEADER_COATS && (
