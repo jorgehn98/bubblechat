@@ -83,6 +83,7 @@
   --bc-swatch: 14px;         /* coat swatch in rows */
   --bc-swatch-lg: 22px;      /* coat swatch in headers; never larger */
   --bc-logo-mark: 28px;      /* mark in the sidebar */
+  --bc-logo-preview: 48px;   /* the uploaded logo in the instance settings */
   --bc-launcher: 56px;
   --bc-launcher-icon: 24px;  /* chat / close icon inside the launcher */
   --bc-widget-w: 376px;

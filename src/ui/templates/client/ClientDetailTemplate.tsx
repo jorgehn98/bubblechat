@@ -172,9 +172,9 @@ export function ClientDetailTemplate({
           />
           {row.status === "disabled" ? (
             <form action={actions.activate(row.id)}>
-              <Button type="submit" size="sm">
+              <SubmitButton variant="secondary" size="sm" pendingLabel={u.activate}>
                 {u.activate}
-              </Button>
+              </SubmitButton>
             </form>
           ) : (
             <ConfirmDialog
