@@ -4,12 +4,13 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { auditFor } from "@/platform/audit";
-import { closeDb, createDb, runMigrations } from "@/platform/db";
+import { closeDb, createDb, InvalidCursorError, runMigrations } from "@/platform/db";
 import { InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 
 import {
   appendAssistantMessage,
   appendVisitorMessage,
+  authenticate,
   ConversationsStoreError,
   deleteConversation,
   listConversations,
@@ -45,9 +46,17 @@ type Turn = ["user" | "assistant", string];
 /** A conversation with the given messages in order; `lastMessageAt` overrides the time of its last message. */
 async function conversation(
   clientId: string,
+  options: { botId: string; appearanceId?: string; turns?: Turn[]; lastMessageAt?: string },
+) {
+  return (await session(clientId, options)).conversationId;
+}
+
+/** Like `conversation`, and also returns the widget token. */
+async function session(
+  clientId: string,
   { botId, appearanceId = `app_${tag()}`, turns = [], lastMessageAt }: { botId: string; appearanceId?: string; turns?: Turn[]; lastMessageAt?: string },
 ) {
-  const { conversationId } = await openSession({ clientId, botId, appearanceId, language: "es" }, db);
+  const { conversationId, token } = await openSession({ clientId, botId, appearanceId, language: "es" }, db);
   for (const [role, text] of turns) {
     if (role === "user") await appendVisitorMessage({ conversationId, text }, db);
     else await appendAssistantMessage({ conversationId, text, complete: true }, db);
@@ -55,10 +64,13 @@ async function conversation(
   if (lastMessageAt) {
     await db.update(cnvConversations).set({ lastMessageAt: sql`${lastMessageAt}::timestamptz` }).where(eq(cnvConversations.id, conversationId));
   }
-  return conversationId;
+  return { conversationId, token };
 }
 
 const ids = (items: ConversationSummary[]) => items.map((item) => item.id);
+
+/** The class name of the error a call rejects with, or "ok". */
+const outcome = (run: () => Promise<unknown>) => run().then(() => "ok", (error: unknown) => (error as Error).constructor.name);
 
 async function allPages(scope: Scope, input: Omit<ListConversationsInput, "cursor" | "limit">, limit: number) {
   const found: ConversationSummary[] = [];
@@ -168,6 +180,12 @@ describe("listConversations", () => {
       expect(await range({ from: "2026-03-11", to: "2026-03-11" })).toEqual([march11]);
     });
 
+    it("includes the instant of a datetime `from`, whatever its offset or fraction of a second", async () => {
+      expect(await range({ from: "2026-03-11T01:00:00.000+01:00" })).toEqual([march11, march12].toSorted());
+      expect(await range({ from: "2026-03-11T00:00:00.5Z" })).toEqual([march12]);
+      expect(await range({ from: "2026-03-10T19:00:00-05:00", to: "2026-03-11T00:00:00.001Z" })).toEqual([march11]);
+    });
+
     it("excludes the instant of a datetime `to`, offsets included", async () => {
       expect(await range({ to: "2026-03-11T00:00:00Z" })).toEqual([march10]);
       expect(await range({ to: "2026-03-11T01:00:00+01:00" })).toEqual([march10]);
@@ -218,6 +236,61 @@ describe("listConversations", () => {
     expect(await listConversations(admin, { botId: `bot_${tag()}`, limit: 10 })).toEqual(empty);
   });
 
+  it("treats blank filters as no filter, as the panel form sends them", async () => {
+    const clientId = await newClient();
+    const botId = `bot_${tag()}`;
+    const id = await conversation(clientId, { botId, turns: [["user", "hola"]] });
+    const blank = { clientId: "", botId: "", appearanceId: "", from: "", to: "" };
+    expect(ids((await listConversations(asClient(clientId), { ...blank, limit: 10 })).items)).toEqual([id]);
+    // For the admin, a blank client id lists every client's, and the bot still narrows it.
+    expect(ids((await listConversations(admin, { ...blank, botId, limit: 10 })).items)).toEqual([id]);
+    expect((await listConversations(admin, { ...blank, limit: 10 })).total).toBeGreaterThanOrEqual(1);
+  });
+
+  it.each([
+    ["an empty client id", ""],
+    ["a malformed client id", "not-a-uuid"],
+  ])("shows a client scope with %s nothing at all", async (_, forgedClientId) => {
+    const clientId = await newClient();
+    await conversation(clientId, { botId: `bot_${tag()}`, turns: [["user", "hola"]] });
+    const forged: Scope = { kind: "client", userId: randomUUID(), clientId: forgedClientId };
+    expect(await listConversations(forged, { limit: 10 })).toEqual({ items: [], nextCursor: null, total: 0 });
+    expect(await listConversations(forged, { clientId, limit: 10 })).toEqual({ items: [], nextCursor: null, total: 0 });
+  });
+
+  it("rejects a bad cursor with InvalidCursorError, not a store error", async () => {
+    const error = await listConversations(admin, { cursor: "invalid-cursor", limit: 10 }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(InvalidCursorError);
+    expect(error).not.toBeInstanceOf(ConversationsStoreError);
+  });
+
+  it("does not let a cursor of one scope work in another", async () => {
+    const clientId = await newClient();
+    const botId = `bot_${tag()}`;
+    const turns: Turn[] = [["user", "hola"]];
+    await conversation(clientId, { botId, turns });
+    await conversation(clientId, { botId, turns });
+    const adminCursor = (await listConversations(admin, { botId, limit: 1 })).nextCursor;
+    const clientCursor = (await listConversations(asClient(clientId), { botId, limit: 1 })).nextCursor;
+    expect([adminCursor, clientCursor].every((cursor) => cursor !== null)).toBe(true);
+
+    const invented = await outcome(() => listConversations(asClient(clientId), { botId, cursor: "invalid-cursor", limit: 1 }));
+    expect(invented).toBe("InvalidCursorError");
+    expect(await outcome(() => listConversations(asClient(clientId), { botId, cursor: adminCursor as string, limit: 1 }))).toBe(invented);
+    expect(await outcome(() => listConversations(admin, { botId, cursor: clientCursor as string, limit: 1 }))).toBe(invented);
+  });
+
+  it("answers a filter on another client's bot or appearance exactly as it answers one that does not exist", async () => {
+    const [one, two] = [await newClient(), await newClient()];
+    const [botId, appearanceId] = [`bot_${tag()}`, `app_${tag()}`];
+    await conversation(two, { botId, appearanceId, turns: [["user", "hola"]] });
+    const scope = asClient(one);
+    const unknown = await listConversations(scope, { botId: `bot_${tag()}`, appearanceId: `app_${tag()}`, limit: 10 });
+    expect(unknown).toEqual({ items: [], nextCursor: null, total: 0 });
+    expect(await listConversations(scope, { botId, limit: 10 })).toEqual(unknown);
+    expect(await listConversations(scope, { appearanceId, limit: 10 })).toEqual(unknown);
+  });
+
   it("rejects input that is not a query", async () => {
     await expect(listConversations(admin, { limit: 0 })).rejects.toBeInstanceOf(InvalidInputError);
     await expect(listConversations(admin, { limit: 10, botId: "x".repeat(129) })).rejects.toBeInstanceOf(InvalidInputError);
@@ -261,6 +334,50 @@ describe("transcript", () => {
     expect(await transcript(asClient(one), "not-a-uuid")).toBeNull();
     expect(await transcript(asClient(one), empty)).toBeNull();
     expect(await transcript(admin, empty)).toBeNull();
+  });
+
+  it("shows nothing to a client scope without a valid client id", async () => {
+    const clientId = await newClient();
+    const id = await conversation(clientId, { botId: `bot_${tag()}`, turns: [["user", "hola"]] });
+    for (const forged of ["", "not-a-uuid"]) {
+      expect(await transcript({ kind: "client", userId: randomUUID(), clientId: forged }, id)).toBeNull();
+    }
+  });
+
+  it("returns the most recent messages within 200 000 characters, and says when it left older ones out", async () => {
+    const clientId = await newClient();
+    const botId = `bot_${tag()}`;
+    const big = async (count: number) => {
+      const id = await conversation(clientId, { botId, turns: [["user", "first"]] });
+      // 50 000 characters each (a digit and 49 999 x), the most an answer can hold.
+      await db.execute(sql`
+        insert into cnv_messages (conversation_id, role, text)
+        select ${id}::uuid, 'assistant', n || repeat('x', 49_999) from generate_series(1, ${count}) n`);
+      return id;
+    };
+
+    // First message plus 4 x 50 000 = 200 005: the oldest message does not fit; the budget is inclusive at 200 000.
+    const over = await transcript(asClient(clientId), await big(4));
+    expect(over?.truncated).toBe(true);
+    expect(over?.messages.map((m) => m.text.slice(0, 1))).toEqual(["1", "2", "3", "4"]);
+    expect(over?.messages.reduce((total, m) => total + m.text.length, 0)).toBeLessThanOrEqual(200_000);
+
+    const more = await transcript(asClient(clientId), await big(6));
+    expect(more?.conversation.messageCount).toBe(7);
+    expect(more?.messages.map((m) => m.text.slice(0, 1))).toEqual(["3", "4", "5", "6"]);
+    expect(more?.truncated).toBe(true);
+  });
+
+  it("is not truncated when everything fits the character budget exactly", async () => {
+    const clientId = await newClient();
+    const id = await conversation(clientId, { botId: `bot_${tag()}` });
+    await db.execute(sql`
+      insert into cnv_messages (conversation_id, role, text)
+      select ${id}::uuid, 'assistant', repeat('x', 50_000) from generate_series(1, 4) n`);
+    await db.execute(sql`update cnv_conversations set last_message_at = now() where id = ${id}::uuid`);
+    const result = await transcript(asClient(clientId), id);
+    expect(result?.messages).toHaveLength(4);
+    expect(result?.truncated).toBe(false);
   });
 
   it("returns the most recent 1000 messages and says when there are more", async () => {
@@ -323,6 +440,44 @@ describe("deleteConversation", () => {
     });
     expect(JSON.stringify(items)).not.toContain("Ana");
     await expect(deleteConversation(scope, id)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("also deletes a conversation that has no messages, which neither the list nor the transcript show", async () => {
+    const clientId = await newClient();
+    const [own, foreign] = [await conversation(clientId, { botId: `bot_${tag()}` }), await conversation(await newClient(), { botId: `bot_${tag()}` })];
+    await expect(deleteConversation(asClient(clientId), foreign)).rejects.toBeInstanceOf(NotFoundError);
+    await deleteConversation(asClient(clientId), own);
+    expect(await exists(own)).toBe(false);
+    expect(await exists(foreign)).toBe(true);
+  });
+
+  it("stops the widget token from working", async () => {
+    const clientId = await newClient();
+    const { conversationId, token } = await session(clientId, { botId: `bot_${tag()}`, turns: [["user", "hola"]] });
+    expect(await authenticate({ token }, db)).toMatchObject({ conversationId });
+    await deleteConversation(asClient(clientId), conversationId);
+    expect(await authenticate({ token }, db)).toBeNull();
+  });
+
+  it("deletes nothing when the audit entry cannot be written", async () => {
+    const clientId = await newClient();
+    const id = await conversation(clientId, { botId: `bot_${tag()}`, turns: [["user", "hola"], ["assistant", "hola"]] });
+    // Not an identifier: the audit entry is refused, after the delete ran.
+    const badActor: Scope = { kind: "client", userId: "con espacios", clientId };
+    const error = await deleteConversation(badActor, id).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ConversationsStoreError);
+    expect(error).toMatchObject({ code: "InvalidRecordError" });
+    expect(await exists(id)).toBe(true);
+    expect(await messageCount(id)).toBe(2);
+  });
+
+  it("answers NotFoundError to a client scope without a valid client id", async () => {
+    const clientId = await newClient();
+    const id = await conversation(clientId, { botId: `bot_${tag()}`, turns: [["user", "hola"]] });
+    for (const forged of ["", "not-a-uuid"]) {
+      await expect(deleteConversation({ kind: "client", userId: randomUUID(), clientId: forged }, id)).rejects.toBeInstanceOf(NotFoundError);
+    }
+    expect(await exists(id)).toBe(true);
   });
 
   it("lets the admin delete any client's conversation", async () => {

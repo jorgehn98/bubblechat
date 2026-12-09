@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, isNotNull, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNotNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { record } from "@/platform/audit";
@@ -9,6 +9,7 @@ import { idSchema } from "@/platform/events/codes";
 
 import { cnvConversations, cnvMessages } from "../schema";
 import { guarded } from "./errors";
+import { MAX_TRANSCRIPT_CHARS, MAX_TRANSCRIPT_MESSAGES } from "./rules";
 import { EXCERPT_LENGTH, excerpt } from "./text";
 
 /** A conversation as the panel lists it. */
@@ -37,13 +38,11 @@ export interface TranscriptMessage {
 
 export interface ConversationTranscript {
   conversation: ConversationSummary;
-  /** Oldest first: the most recent MAX_TRANSCRIPT_MESSAGES of the conversation. */
+  /** Oldest first: the most recent messages within MAX_TRANSCRIPT_MESSAGES and MAX_TRANSCRIPT_CHARS. */
   messages: TranscriptMessage[];
   /** True when the conversation has older messages than the ones returned. */
   truncated: boolean;
 }
-
-export const MAX_TRANSCRIPT_MESSAGES = 1000;
 
 // Years the date filters accept. Postgres rejects years outside its own range
 // and a JS Date prints years over 9999 in a form it does not read.
@@ -76,15 +75,19 @@ function parseBound(value: string, end: boolean): Date | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
+// The panel's filter form sends a blank select or date input as "": no filter.
+const blank = (value: string) => (value === "" ? undefined : value);
+
 const boundSchema = z
   .string()
   .max(40, "too_long")
-  .refine((value) => parseBound(value, false) !== undefined, "invalid");
+  .refine((value) => value === "" || parseBound(value, false) !== undefined, "invalid")
+  .transform(blank);
 
 const listSchema = z.strictObject({
-  clientId: z.string().max(64).optional(),
-  botId: z.string().max(128, "too_long").optional(),
-  appearanceId: z.string().max(128, "too_long").optional(),
+  clientId: z.string().max(64).transform(blank).optional(),
+  botId: z.string().max(128, "too_long").transform(blank).optional(),
+  appearanceId: z.string().max(128, "too_long").transform(blank).optional(),
   from: boundSchema.optional(),
   to: boundSchema.optional(),
   cursor: z.string().max(512).optional(),
@@ -134,14 +137,23 @@ function summaryOf(row: {
 const emptyPage = (): Page<ConversationSummary> => ({ items: [], nextCursor: null, total: 0 });
 
 /**
+ * A client scope without a valid client id sees nothing. Scopes come from
+ * `access.getScope`, which never builds one; this keeps a forged or corrupt
+ * scope from reaching a query, or from widening one.
+ */
+const unusable = (scope: Scope): boolean => scope.kind === "client" && !isUuid(scope.clientId);
+
+/**
  * The conversations that have at least one message, most recent message first.
  * The admin sees every client's, or one client's when it names `clientId`; a
  * client user always gets its own client's, whatever it passes. `from` and `to`
  * filter on the last message: `from` is inclusive; `to` is exclusive when it is
  * a datetime and covers the whole UTC day when it is a date. A malformed id in
- * a filter returns an empty page, like a client id that does not exist.
+ * a filter returns an empty page, like a client id that does not exist, and so
+ * does a blank filter: an empty string means no filter.
  */
 export async function listConversations(scope: Scope, input: ListConversationsInput): Promise<Page<ConversationSummary>> {
+  if (unusable(scope)) return emptyPage();
   const { clientId: requested, botId, appearanceId, from, to, cursor, limit } = parseInput(listSchema, input);
   const clientId = scope.kind === "client" ? scope.clientId : requested;
   if (clientId !== undefined && !isUuid(clientId)) return emptyPage();
@@ -176,32 +188,59 @@ const ownedBy = (scope: Scope, id: string): SQL | undefined =>
   and(eq(cnvConversations.id, id), scope.kind === "client" ? eq(cnvConversations.clientId, scope.clientId) : undefined);
 
 /**
- * One conversation with its messages, oldest first, at most the most recent
- * 1000 (`truncated` says whether older ones exist). Null for a malformed id, an
- * unknown one, another client's, or a conversation without messages: all get
- * the same answer. The admin sees every client's.
+ * One conversation with its messages, oldest first: the most recent ones that
+ * fit both bounds, at most 1000 messages and 200 000 characters (code points)
+ * in total, the newest always included. `truncated` says whether older
+ * messages were left out. Summary, messages and `truncated` come from one
+ * snapshot. Null for a malformed id, an unknown one, another client's, or a
+ * conversation without messages: all get the same answer. The admin sees every
+ * client's.
  */
 export async function transcript(scope: Scope, conversationId: string): Promise<ConversationTranscript | null> {
-  if (!isUuid(conversationId)) return null;
-  const db = getDb();
-  return guarded(async () => {
-    const [row] = await db
-      .select(summaryColumns)
-      .from(cnvConversations)
-      .where(and(ownedBy(scope, conversationId), isNotNull(cnvConversations.lastMessageAt)));
-    if (!row) return null;
-    const newest = await db
-      .select({ id: cnvMessages.id, role: cnvMessages.role, text: cnvMessages.text, at: cnvMessages.at, complete: cnvMessages.complete })
-      .from(cnvMessages)
-      .where(eq(cnvMessages.conversationId, conversationId))
-      .orderBy(desc(cnvMessages.id))
-      .limit(MAX_TRANSCRIPT_MESSAGES + 1);
-    return {
-      conversation: summaryOf(row),
-      messages: newest.slice(0, MAX_TRANSCRIPT_MESSAGES).toReversed(),
-      truncated: newest.length > MAX_TRANSCRIPT_MESSAGES,
-    };
-  });
+  if (unusable(scope) || !isUuid(conversationId)) return null;
+  return guarded(() =>
+    getDb().transaction(
+      async (tx) => {
+        const [row] = await tx
+          .select(summaryColumns)
+          .from(cnvConversations)
+          .where(and(ownedBy(scope, conversationId), isNotNull(cnvConversations.lastMessageAt)));
+        if (!row) return null;
+        // Same shape as history: a running sum from the newest message back, read
+        // in index order, so it stops at the limit.
+        const recent = tx
+          .select({
+            id: cnvMessages.id,
+            role: cnvMessages.role,
+            text: cnvMessages.text,
+            at: cnvMessages.at,
+            complete: cnvMessages.complete,
+            chars: sql<number>`sum(char_length(${cnvMessages.text})) over (order by ${cnvMessages.id} desc)`.as("chars"),
+            rank: sql<number>`row_number() over (order by ${cnvMessages.id} desc)`.as("rank"),
+          })
+          .from(cnvMessages)
+          .where(eq(cnvMessages.conversationId, conversationId))
+          .orderBy(desc(cnvMessages.id))
+          .limit(MAX_TRANSCRIPT_MESSAGES)
+          .as("recent");
+        const messages = await tx
+          .select({ id: recent.id, role: recent.role, text: recent.text, at: recent.at, complete: recent.complete })
+          .from(recent)
+          .where(or(lte(recent.chars, MAX_TRANSCRIPT_CHARS), eq(recent.rank, 1)))
+          .orderBy(asc(recent.id));
+        const oldest = messages[0];
+        const [older] = oldest
+          ? await tx
+              .select({ id: cnvMessages.id })
+              .from(cnvMessages)
+              .where(and(eq(cnvMessages.conversationId, conversationId), lt(cnvMessages.id, oldest.id)))
+              .limit(1)
+          : [];
+        return { conversation: summaryOf(row), messages, truncated: older !== undefined };
+      },
+      { isolationLevel: "repeatable read" },
+    ),
+  );
 }
 
 /**
@@ -211,7 +250,7 @@ export async function transcript(scope: Scope, conversationId: string): Promise<
  * its assistant write with ConversationsStoreError (FK, 23503): expected.
  */
 export async function deleteConversation(scope: Scope, conversationId: string): Promise<void> {
-  if (!isUuid(conversationId)) throw new NotFoundError();
+  if (unusable(scope) || !isUuid(conversationId)) throw new NotFoundError();
   await guarded(() =>
     getDb().transaction(async (tx) => {
       const [row] = await tx
