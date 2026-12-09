@@ -210,6 +210,12 @@
         "runTurn"
       ]
     },
+    "privacy": {
+      "kind": "crosscut",
+      "paths": [
+        "src/crosscut/privacy/**"
+      ]
+    },
     "app": {
       "kind": "composition",
       "paths": [

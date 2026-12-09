@@ -14,6 +14,9 @@ export async function register() {
       const { ingest, ingestJob } = await import("./cores/knowledge");
       registerJob(ingestJob.name, (data) => ingest(data), ingestJob.options);
 
+      const { purgeDue, purgeDueJob } = await import("./crosscut/privacy");
+      registerJob(purgeDueJob.name, () => purgeDue(), purgeDueJob.options);
+
       const { startNodeServer } = await import("./platform/config/startup");
       await startNodeServer();
 
