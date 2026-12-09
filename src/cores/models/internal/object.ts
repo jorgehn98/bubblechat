@@ -95,7 +95,8 @@ export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S
   } catch (error) {
     if (NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)) {
       outcome = "failed";
-      errorCode = "schema_mismatch";
+      // A model that spends its output budget before it finishes (reasoning tokens count) is not one that answered badly (MDL-D17).
+      errorCode = (step as StepResult<ToolSet> | undefined)?.finishReason === "length" ? "output_truncated" : "schema_mismatch";
     } else if (input.abortSignal?.aborted === true) {
       outcome = "aborted";
     } else {

@@ -242,13 +242,24 @@ describe("generateObject", () => {
     expect(await rowsOf(input.clientId)).toMatchObject([{ outcome: "failed", errorCode: "schema_mismatch", costState: "known", costUsd: "0.004200000000" }]);
   });
 
-  it("treats an empty answer cut by the token limit as a schema mismatch that keeps its tokens", async () => {
-    fake.answer("POST /chat/completions", completion({ id: "gen-empty-1", content: "", finish: "length", usage: { cost: 0.002 } }), 1);
+  it.each([
+    ["empty", "", "gen-cut-empty"],
+    ["cut JSON", '{"summary": "El visitante preg', "gen-cut-json"],
+  ])("tells an answer cut by the token limit (%s) from a bad one: output_truncated, keeping its tokens and cost", async (_label, content, id) => {
+    fake.answer("POST /chat/completions", completion({ id, content, finish: "length", usage: { cost: 0.002 } }), 1);
+    const input = objectInput();
+    await expect(startObject(input, { db, transport })).rejects.toMatchObject({ code: "output_truncated" });
+    const rows = await rowsOf(input.clientId);
+    expect(rows).toMatchObject([
+      { outcome: "failed", errorCode: "output_truncated", generationId: id, costUsd: "0.002000000000", costState: "known", inputTokens: 10, outputTokens: 25 },
+    ]);
+    expect(await events(input.clientId)).toMatchObject([{ code: "models.call_failed", data: { errorCode: "output_truncated" } }]);
+  });
+
+  it("keeps schema_mismatch for a complete answer of another shape, even when the model also stopped normally", async () => {
+    fake.answer("POST /chat/completions", completion({ id: "gen-shape-1", content: JSON.stringify({ summary: 1 }), finish: "stop", usage: { cost: 0.002 } }), 1);
     const input = objectInput();
     await expect(startObject(input, { db, transport })).rejects.toMatchObject({ code: "schema_mismatch" });
-    expect(await rowsOf(input.clientId)).toMatchObject([
-      { outcome: "failed", errorCode: "schema_mismatch", generationId: "gen-empty-1", costUsd: "0.002000000000", costState: "known", inputTokens: 10, outputTokens: 25 },
-    ]);
   });
 
   it.each([
