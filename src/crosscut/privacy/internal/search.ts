@@ -5,15 +5,28 @@ import { z } from "zod";
 import { findByConversations, findPerson as findLeads } from "@/cores/leads";
 import { findPerson as findConversations } from "@/cores/conversations";
 import { record } from "@/platform/audit";
-import { actorOf, assertAdmin, parseInput, type Scope } from "@/platform/domain";
+import { actorOf, assertAdmin, isUuid, parseInput, type Scope } from "@/platform/domain";
 
 export type SubjectQuery = { email: string } | { phone: string } | { conversationId: string };
 
-const querySchema = z.union([
-  z.strictObject({ email: z.string().max(254, "too_long") }),
-  z.strictObject({ phone: z.string().max(40, "too_long") }),
-  z.strictObject({ conversationId: z.string().max(64, "too_long") }),
-]);
+const phoneDigits = (phone: string) => phone.replace(/\D/g, "").length;
+
+/**
+ * What the cores accept, checked here too so a search they would refuse is refused before it is audited
+ * (the audit says a search was made): an email is whole (`@`, at least 3 characters), a phone has 7 to 20
+ * digits, a conversation id is a uuid, and there is exactly one of them. The error names the key it refuses.
+ */
+const querySchema = z
+  .strictObject({
+    email: z.string().trim().min(3, "invalid").max(254, "too_long").includes("@", "invalid").optional(),
+    phone: z
+      .string()
+      .max(40, "too_long")
+      .refine((phone) => phoneDigits(phone) >= 7 && phoneDigits(phone) <= 20, "invalid")
+      .optional(),
+    conversationId: z.string().max(64, "too_long").refine(isUuid, "invalid").optional(),
+  })
+  .refine((query) => Object.values(query).filter((value) => value !== undefined).length === 1, "invalid");
 
 /** A lead the admin may confirm as the person's. */
 export interface LeadCandidate {

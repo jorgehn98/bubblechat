@@ -40,6 +40,7 @@ export function reportView(report: ErasureReport, locale: Locale): ErasureView {
   return {
     erased: report.erased,
     delivered: list.format(dates),
+    possible: list.format(report.outside.possiblyDeliveredLeads.map((lead) => when(locale, lead.lastAttemptAt))),
     external: list.format([...calls].map(([name, count]) => `${name} (${count})`)),
   };
 }

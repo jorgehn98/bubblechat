@@ -43,6 +43,8 @@ export type ErasureView = {
   erased: { leads: number; conversations: number };
   /** The dates the webhook accepted the leads, as one preformatted list; empty when none had been. */
   delivered: string;
+  /** The last attempt of the leads whose delivery was in flight when they were erased, preformatted; empty when none. */
+  possible: string;
   /** The external tools the bot called with their counts ("stock (2), crm (1)"), preformatted; empty when none. */
   external: string;
 };
@@ -97,6 +99,8 @@ type PrivacyTexts = {
     outsideMeta: string;
     delivered: string;
     noDelivered: string;
+    /** A delivery that was in flight and may have arrived: "{list}" are the dates of its last attempt. */
+    possible: string;
     external: string;
     noExternal: string;
     providers: string;
@@ -408,6 +412,7 @@ function Report({ report, action, locale, texts: all }: { report: ErasureView; a
       <Card title={texts.outsideTitle} aside={texts.outsideMeta}>
         <ul className={styles.facts}>
           <li>{report.delivered === "" ? texts.noDelivered : fill(texts.delivered, { list: report.delivered })}</li>
+          {report.possible !== "" && <li>{fill(texts.possible, { list: report.possible })}</li>}
           <li>{report.external === "" ? texts.noExternal : fill(texts.external, { list: report.external })}</li>
           <li>{texts.providers}</li>
           <li>{texts.backups}</li>

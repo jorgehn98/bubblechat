@@ -45,7 +45,7 @@ describe("resultsView", () => {
 
 const report = (outside: Partial<ErasureReport["outside"]>): ErasureReport => ({
   erased: { leads: 2, conversations: 3 },
-  outside: { deliveredLeads: [], externalToolCalls: [], providers: true, backups: true, backupDays: 27, idRecords: true, browserSession: true, ...outside },
+  outside: { deliveredLeads: [], possiblyDeliveredLeads: [], externalToolCalls: [], providers: true, backups: true, backupDays: 27, idRecords: true, browserSession: true, ...outside },
 });
 
 describe("reportView", () => {
@@ -64,10 +64,16 @@ describe("reportView", () => {
     );
     expect(view.erased).toEqual({ leads: 2, conversations: 3 });
     expect(view.delivered).toMatch(/2026.* y .*2026/);
+    expect(view.possible).toBe("");
     expect(view.external).toBe("stock_check (2) y crm_note (1)");
   });
 
   it("is empty text when nothing went outside", () => {
-    expect(reportView(report({}), "en")).toMatchObject({ delivered: "", external: "" });
+    expect(reportView(report({}), "en")).toMatchObject({ delivered: "", possible: "", external: "" });
+  });
+
+  it("lists the last attempt of the deliveries that were in flight", () => {
+    const view = reportView(report({ possiblyDeliveredLeads: [{ leadId: "a", lastAttemptAt: new Date("2026-07-03T10:00:00Z") }] }), "es");
+    expect(view.possible).toMatch(/2026/);
   });
 });

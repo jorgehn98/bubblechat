@@ -1,8 +1,9 @@
 import { purgeExpired as purgeConversations } from "@/cores/conversations";
 import { purgeExpired as purgeLeads } from "@/cores/leads";
 import { safeErrorCode } from "@/platform/db";
-import { record } from "@/platform/events";
 import type { JobOptions } from "@/platform/jobs";
+
+import { noteEvent } from "./events";
 
 export const purgeDueJob = {
   name: "privacy.purge-due",
@@ -30,38 +31,51 @@ class PurgeFailedError extends Error {
   }
 }
 
+/** What one purge has done so far: kept as it goes, so a batch that fails does not take the earlier ones' count with it. */
+interface Progress {
+  deleted: number;
+  /** True once a batch came back with less than a full batch: nothing is left. */
+  done: boolean;
+}
+
 /** Calls a purge batch after batch until it returns less than a full batch, or the time is up. */
-async function drain(purge: (input: { limit: number }) => Promise<{ deleted: number }>, budgetMs: number): Promise<{ deleted: number; complete: boolean }> {
+async function drain(purge: (input: { limit: number }) => Promise<{ deleted: number }>, budgetMs: number, progress: Progress): Promise<void> {
   const deadline = Date.now() + budgetMs;
-  let deleted = 0;
   while (Date.now() < deadline) {
     const batch = await purge({ limit: BATCH });
-    deleted += batch.deleted;
-    if (batch.deleted < BATCH) return { deleted, complete: true };
+    progress.deleted += batch.deleted;
+    if (batch.deleted < BATCH) {
+      progress.done = true;
+      return;
+    }
   }
-  return { deleted, complete: false };
 }
 
 /**
  * The daily retention purge (PRV-D2): conversations past their bot's period and expired empty sessions,
  * then leads past theirs, each in batches of 500 until nothing is left or its 5 minutes run out. Records
- * `privacy.purged` with the counts, or `privacy.purge_failed` (and fails the job) with the step and the
- * error code. A failure in the conversations does not stop the leads. Only counts and codes are
- * recorded: the rows deleted are not named.
+ * `privacy.purged` with the counts, or `privacy.purge_failed` (and fails the job) with the step, the
+ * error code and what was deleted before it failed. A failure in the conversations does not stop the
+ * leads, and a failure to record an event neither hides the error nor stops a step. Only counts and codes
+ * are recorded: the rows deleted are not named.
  */
 export async function purgeDue({ budgetMs = DEFAULT_BUDGET_MS }: PurgeDueOptions = {}): Promise<void> {
   const counts = { conversations: 0, leads: 0, complete: true };
   let failed: string | undefined;
   for (const [step, purge] of [["conversations", purgeConversations], ["leads", purgeLeads]] as const) {
+    const progress: Progress = { deleted: 0, done: false };
     try {
-      const done = await drain(purge, budgetMs);
-      counts[step] = done.deleted;
-      counts.complete &&= done.complete;
+      await drain(purge, budgetMs, progress);
+      counts.complete &&= progress.done;
     } catch (error) {
       failed ??= step;
-      await record({ level: "error", code: "privacy.purge_failed", data: { step, code: safeErrorCode(error), ...counts } });
+      // A step that failed did not finish: the batches before the failing one are counted, and the rest is for the next day.
+      counts.complete = false;
+      counts[step] = progress.deleted;
+      await noteEvent({ level: "error", code: "privacy.purge_failed", data: { step, code: safeErrorCode(error), ...counts } });
     }
+    counts[step] = progress.deleted;
   }
   if (failed !== undefined) throw new PurgeFailedError(failed);
-  await record({ level: "info", code: "privacy.purged", data: counts });
+  await noteEvent({ level: "info", code: "privacy.purged", data: counts });
 }

@@ -1307,6 +1307,7 @@ export const en = {
       outsideMeta: "The app cannot delete these",
       delivered: "Contacts already sent to a webhook, which keeps them: {list}.",
       noDelivered: "No contact had been sent to a webhook.",
+      possible: "Contacts whose delivery to a webhook was running when they were deleted, so the receiver may have them even though the app never saw the answer (last attempt: {list}).",
       external: "The bot called external tools, whose owners keep what was sent: {list}.",
       noExternal: "The bot did not call any external tool in these conversations.",
       providers: "Model providers received the text of the messages. Their retention is theirs: by default no data collection is allowed, and zero data retention is optional.",

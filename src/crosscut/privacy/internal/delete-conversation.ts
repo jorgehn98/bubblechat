@@ -2,7 +2,8 @@ import { conversationClient, deleteConversation as deleteFromConversations } fro
 import { forgetConversations } from "@/cores/models";
 import { safeErrorCode } from "@/platform/db";
 import { NotFoundError, type Scope } from "@/platform/domain";
-import { record } from "@/platform/events";
+
+import { noteEvent } from "./events";
 
 /**
  * Deletes a conversation from the panel and releases its cost pointer (CNV-D9, PRV-D3). The admin may delete
@@ -13,7 +14,7 @@ import { record } from "@/platform/events";
  * messages (`transcript` does not, and `deleteConversation` can delete one); only then is the pointer
  * released, so the call never releases one of a conversation the scope could not delete. Then the delete. If releasing fails, the
  * conversation is not deleted, the failure is recorded as `privacy.forget_failed` (ids and a code) and the
- * error is rethrown, so the user can try again.
+ * error is rethrown, so the user can try again. If recording it fails too, that is logged and the original error is the one thrown.
  */
 export async function deleteConversation(scope: Scope, conversationId: string): Promise<void> {
   const clientId = await conversationClient(scope, conversationId);
@@ -21,7 +22,7 @@ export async function deleteConversation(scope: Scope, conversationId: string): 
   try {
     await forgetConversations([conversationId]);
   } catch (error) {
-    await record({ level: "error", code: "privacy.forget_failed", clientId, subjectType: "conversation", subjectId: conversationId, data: { code: safeErrorCode(error) } });
+    await noteEvent({ level: "error", code: "privacy.forget_failed", clientId, subjectType: "conversation", subjectId: conversationId, data: { code: safeErrorCode(error) } });
     throw error;
   }
   await deleteFromConversations(scope, conversationId);

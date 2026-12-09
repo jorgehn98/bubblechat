@@ -1309,6 +1309,7 @@ export const es: Messages = {
       outsideMeta: "La app no puede borrarlo",
       delivered: "Contactos que ya se habían enviado a un webhook, que los conserva: {list}.",
       noDelivered: "Ningún contacto se había enviado a un webhook.",
+      possible: "Contactos cuyo envío a un webhook estaba en curso al borrarlos, así que el receptor puede tenerlos aunque la app no llegara a ver la respuesta (último intento: {list}).",
       external: "El bot llamó a herramientas externas, cuyos dueños conservan lo que se les envió: {list}.",
       noExternal: "El bot no llamó a ninguna herramienta externa en estas conversaciones.",
       providers: "Los proveedores de modelos recibieron el texto de los mensajes. Su conservación es suya: por defecto no se permite recopilar datos y la retención cero es opcional.",

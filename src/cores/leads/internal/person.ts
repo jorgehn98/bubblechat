@@ -137,6 +137,9 @@ export interface ErasedLead {
   /** True when the webhook accepted some revision of the lead. */
   delivered: boolean;
   deliveredAt: Date | null;
+  /** Where its delivery stood when it was deleted: `pending` with a recent `lastAttemptAt` is a request that may be on its way. */
+  delivery: DeliveryState;
+  lastAttemptAt: Date | null;
 }
 
 /**
@@ -149,6 +152,11 @@ export async function erasePerson(scope: Scope, leadIds: readonly string[]): Pro
   assertAdmin(scope);
   const ids = parseInput(idsSchema, leadIds);
   if (ids.length === 0) return [];
-  const deleted = await guarded(() => getDb().delete(ledLeads).where(inArray(ledLeads.id, ids)).returning({ id: ledLeads.id, deliveredAt: ledLeads.deliveredAt }));
-  return deleted.map(({ id, deliveredAt }) => ({ id, delivered: deliveredAt !== null, deliveredAt }));
+  const deleted = await guarded(() =>
+    getDb()
+      .delete(ledLeads)
+      .where(inArray(ledLeads.id, ids))
+      .returning({ id: ledLeads.id, deliveredAt: ledLeads.deliveredAt, delivery: ledLeads.delivery, lastAttemptAt: ledLeads.lastAttemptAt }),
+  );
+  return deleted.map(({ id, deliveredAt, delivery, lastAttemptAt }) => ({ id, delivered: deliveredAt !== null, deliveredAt, delivery, lastAttemptAt }));
 }

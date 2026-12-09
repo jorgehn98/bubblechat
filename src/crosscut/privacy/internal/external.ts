@@ -13,6 +13,12 @@ export interface DeliveredLead {
   deliveredAt: Date;
 }
 
+/** A lead whose delivery was running when it was erased: it may have reached the receiver. */
+export interface PossiblyDeliveredLead {
+  leadId: string;
+  lastAttemptAt: Date;
+}
+
 /** A call to a tool outside the app, so what was sent stays with its receiver. The input is not repeated: it may hold personal data. */
 export interface ExternalToolCall {
   conversationId: string;

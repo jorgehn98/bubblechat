@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import { createAppearance } from "@/cores/appearances";
 import { createBot } from "@/cores/bots";
@@ -10,6 +10,7 @@ import { purgeExpired as purgeConversations, setRetention as setConversationRete
 import { captureLead, defineForm, purgeExpired as purgeLeads, setRetention as setLeadRetention } from "@/cores/leads";
 import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
+import { ModelsStoreError } from "@/cores/models";
 import { ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 import { listEvents } from "@/platform/events";
 
@@ -111,6 +112,8 @@ interface ExportedJson {
   external: unknown;
 }
 
+const searches = async () => ((await db().execute<{ n: number }>(sql`select count(*)::int as n from plt_audit_log where action = 'privacy.search'`))[0] as { n: number }).n;
+
 describe("findSubject", () => {
   it("lists the leads and conversations of an email once each, with why they matched, and audits the key and not the value", async () => {
     const bot = await seedBot();
@@ -180,17 +183,28 @@ describe("findSubject", () => {
     expect(await errorOf(() => exportSubject(as, { leadIds: [], conversationIds: [] }))).toBeInstanceOf(ForbiddenError);
     expect(await errorOf(() => eraseSubject(as, { leadIds: [], conversationIds: [] }))).toBeInstanceOf(ForbiddenError);
   });
+
+  it("refuses what the cores would refuse before auditing the search, so a refused search leaves no entry", async () => {
+    const before = await searches();
+    const refused: Array<Parameters<typeof findSubject>[1]> = [{ email: "ana" }, { email: "a@" }, { email: "x".repeat(255) + "@a.b" }, { phone: "123456" }, { phone: "1".repeat(21) }, { conversationId: "nope" }, { email: "ana@example.com", phone: "123456789" } as never];
+    for (const query of refused) expect(await errorOf(() => findSubject(admin, query))).toBeInstanceOf(InvalidInputError);
+    expect(await searches()).toBe(before);
+    await findSubject(admin, { email: "  nobody@example.com " });
+    expect(await searches()).toBe(before + 1);
+  });
 });
 
 describe("exportSubject", () => {
   it("returns the leads and conversations as JSON with the external part, no tool output, and audits each subject", async () => {
     const bot = await seedBot();
     const email = `ana.${tag()}@example.com`;
-    const first = await conversation(bot, [["user", `soy ${email}`], ["assistant", "hola Ana"]]);
+    // Unique texts: a generic word could be in the registers for another reason.
+    const [reply, ask] = [`respuesta-${tag()}`, `consulta-${tag()}`];
+    const first = await conversation(bot, [["user", `soy ${email}`], ["assistant", reply]]);
     await toolCall(first, "search_knowledge", { query: "envíos" });
     await toolCall(first, "stock_check", { fields: ["sku"] });
     const leadId = await lead(bot, first, { email, phone: "+34600111222" }, "2026-05-01T10:00:00Z");
-    const second = await conversation(bot, [["user", "otra consulta"]], { minutesAgo: 30 });
+    const second = await conversation(bot, [["user", ask]], { minutesAgo: 30 });
     const notDelivered = await lead(bot, second, { email });
 
     const exported = await exportSubject(admin, { leadIds: [leadId, notDelivered, randomUUID()], conversationIds: [first, second, randomUUID()] });
@@ -202,7 +216,7 @@ describe("exportSubject", () => {
     expect(json.leads.map((l) => l.id).toSorted()).toEqual([leadId, notDelivered].toSorted());
     expect(json.leads.find((l) => l.id === leadId)).toMatchObject({ fields: { email, phone: "+34600111222" }, delivery: "delivered", deliveredAt: "2026-05-01T10:00:00.000Z" });
     const exportedFirst = json.conversations.find((c) => c.conversation.id === first);
-    expect(exportedFirst?.messages.map((m) => [m.role, m.text])).toEqual([["user", `soy ${email}`], ["assistant", "hola Ana"]]);
+    expect(exportedFirst?.messages.map((m) => [m.role, m.text])).toEqual([["user", `soy ${email}`], ["assistant", reply]]);
     expect(exportedFirst?.toolCalls.map((c) => [c.name, c.input, c.resultCount])).toEqual([
       ["search_knowledge", { query: "envíos" }, 2],
       ["stock_check", { fields: ["sku"] }, 2],
@@ -220,7 +234,7 @@ describe("exportSubject", () => {
       [["lead", leadId], ["lead", notDelivered], ["conversation", first], ["conversation", second]].map(([type, id]) => [type, id, bot.clientId]).toSorted(),
     );
     const registered = await registers();
-    for (const secret of [email, "hola Ana", "otra consulta", "+34600111222"]) expect(registered).not.toContain(secret);
+    for (const secret of [email, reply, ask, "+34600111222"]) expect(registered).not.toContain(secret);
   });
 
   it("returns an empty export for nothing, and refuses malformed ids", async () => {
@@ -234,14 +248,15 @@ describe("exportSubject", () => {
 async function person() {
   const bot = await seedBot();
   const email = `erase.${tag()}@example.com`;
-  const withLead = await conversation(bot, [["user", `soy ${email}`], ["assistant", "hola"]]);
+  const marker = `marca-${tag()}`;
+  const withLead = await conversation(bot, [["user", `soy ${email}`], ["assistant", `hola ${marker}`]]);
   await toolCall(withLead, "stock_check", { fields: ["sku"] });
   const leadId = await lead(bot, withLead, { email }, "2026-05-01T10:00:00Z");
-  const other = await conversation(bot, [["user", "segunda"]], { minutesAgo: 4 });
+  const other = await conversation(bot, [["user", `segunda ${marker}`]], { minutesAgo: 4 });
   const bystander = await conversation(bot, [["user", "otra persona"]]);
   const bystanderLead = await lead(bot, bystander, { email: `bystander.${tag()}@example.com` }, "2026-05-02T10:00:00Z");
   const calls = [await modelCall(bot, withLead, "0.0015"), await modelCall(bot, other, "0.0025"), await modelCall(bot, bystander, "0.01")];
-  return { bot, email, withLead, leadId, other, bystander, bystanderLead, calls };
+  return { bot, email, marker, withLead, leadId, other, bystander, bystanderLead, calls };
 }
 
 describe("eraseSubject", () => {
@@ -252,6 +267,7 @@ describe("eraseSubject", () => {
     expect(report.erased).toEqual({ leads: 1, conversations: 2 });
     expect(report.outside).toEqual({
       deliveredLeads: [{ leadId: p.leadId, deliveredAt: new Date("2026-05-01T10:00:00Z") }],
+      possiblyDeliveredLeads: [],
       externalToolCalls: [{ conversationId: p.withLead, name: "stock_check", at: expect.any(Date) }],
       providers: true,
       backups: true,
@@ -273,7 +289,7 @@ describe("eraseSubject", () => {
     );
     expect(audited.map((row) => `${row.subject_type}:${row.subject_id}`).toSorted()).toEqual([`lead:${p.leadId}`, `conversation:${p.withLead}`, `conversation:${p.other}`].toSorted());
     const registered = await registers();
-    for (const secret of [p.email, "hola", "segunda"]) expect(registered).not.toContain(secret);
+    for (const secret of [p.email, p.marker]) expect(registered).not.toContain(secret);
   });
 
   it("is idempotent: asking again erases nothing and does not fail", async () => {
@@ -323,6 +339,59 @@ describe("eraseSubject", () => {
     const retried = await eraseSubject(admin, { leadIds: [p.leadId], conversationIds: [p.withLead, p.other] });
     expect(retried.erased).toEqual({ leads: 1, conversations: 0 });
     expect(retried.outside.deliveredLeads).toEqual([{ leadId: p.leadId, deliveredAt: new Date("2026-05-01T10:00:00Z") }]);
+  });
+
+  it("sweeps again what a turn in flight wrote after the first read: a lead of an erased conversation, and a cost pointer set again", async () => {
+    const p = await person();
+    const lateLead = randomUUID();
+    // A pointer already released that a model step in flight sets again once the conversation is gone.
+    await db().execute(sql`
+      insert into mdl_calls (turn_id, step, client_id, bot_id, conversation_id, purpose, key_mode, model_requested, outcome, cost_state, error_code)
+      values (${randomUUID()}, 0, ${p.bot.clientId}, ${p.bot.botId}, null, 'chat', 'instance', 'openai/gpt-5.5', 'started', 'pending', 'inflight')`);
+    // What the in-flight turn does the moment the conversation is deleted: save_contact captures a lead (its delivery pending, worked a moment ago) and a step re-sets the pointer.
+    await db().execute(sql.raw(`create function privacy_test_inflight() returns trigger language plpgsql as $$ begin
+      insert into led_leads (id, bot_id, client_id, conversation_id, appearance_id, language, data, email_norm, delivery, last_attempt_at)
+      values ('${lateLead}', old.bot_id::uuid, old.client_id, old.id, gen_random_uuid(), 'es', jsonb_build_object('email', 'late@example.test'), 'late@example.test', 'pending', now());
+      update mdl_calls set conversation_id = old.id::text where bot_id = old.bot_id and error_code = 'inflight';
+      return old; end $$`));
+    await db().execute(sql.raw(`create trigger privacy_test_inflight after delete on cnv_conversations for each row when (old.id = '${p.other}') execute function privacy_test_inflight()`));
+    let report;
+    try {
+      report = await eraseSubject(admin, { leadIds: [p.leadId], conversationIds: [p.withLead, p.other] });
+    } finally {
+      await db().execute(sql.raw("drop trigger privacy_test_inflight on cnv_conversations"));
+      await db().execute(sql.raw("drop function privacy_test_inflight()"));
+    }
+
+    // The second conversation had no lead when it was read; the turn in flight gave it one. That lead is gone too, counted, audited and reported as possibly delivered.
+    expect(await count("led_leads", [p.leadId, lateLead])).toBe(0);
+    expect(report.erased).toEqual({ leads: 2, conversations: 2 });
+    expect(report.outside.possiblyDeliveredLeads).toEqual([{ leadId: lateLead, lastAttemptAt: expect.any(Date) }]);
+    expect(report.outside.deliveredLeads.map((entry) => entry.leadId)).toEqual([p.leadId]);
+    const audited = await db().execute<{ subject_id: string }>(sql`select subject_id from plt_audit_log where action = 'privacy.erase' and subject_type = 'lead' and subject_id = ${lateLead}`);
+    expect(audited).toHaveLength(1);
+    // And the pointer the step set again was released by the last pass.
+    const [pointer] = await db().execute<{ conversation_id: string | null }>(sql`select conversation_id from mdl_calls where error_code = 'inflight' and bot_id = ${p.bot.botId}`);
+    expect(pointer?.conversation_id).toBeNull();
+  });
+
+  it("reports as possibly delivered only the erased leads whose delivery job worked them within its expiry window and that are not already delivered", async () => {
+    const bot = await seedBot();
+    const make = async (set: string) => {
+      const id = await lead(bot, randomUUID(), { email: `inflight.${tag()}@example.com` });
+      await db().execute(sql.raw(`update led_leads set ${set} where id = '${id}'`));
+      return id;
+    };
+    const recent = await make("delivery = 'pending', last_attempt_at = now() - interval '20 seconds'");
+    const waiting = await make("delivery = 'pending', last_attempt_at = now() - interval '10 minutes'");
+    const neverTried = await make("delivery = 'pending'");
+    const failed = await make("delivery = 'failed', last_attempt_at = now()");
+    const resent = await make("delivery = 'pending', last_attempt_at = now(), delivered_revision = 1, delivered_at = now() - interval '1 day'");
+
+    const { outside, erased } = await eraseSubject(admin, { leadIds: [recent, waiting, neverTried, failed, resent], conversationIds: [] });
+    expect(erased.leads).toBe(5);
+    expect(outside.possiblyDeliveredLeads.map((entry) => entry.leadId)).toEqual([recent]);
+    expect(outside.deliveredLeads.map((entry) => entry.leadId)).toEqual([resent]);
   });
 
   it("deletes nothing for a client scope", async () => {
@@ -391,6 +460,58 @@ describe("deleteConversation", () => {
   });
 });
 
+/** plt_events refuses every insert, as when the database is half there. */
+async function withBrokenEvents<T>(run: () => Promise<T>): Promise<T> {
+  await db().execute(sql.raw(`create function privacy_test_no_events() returns trigger language plpgsql as $$ begin raise exception 'no events'; end $$`));
+  await db().execute(sql.raw("create trigger privacy_test_no_events before insert on plt_events for each row execute function privacy_test_no_events()"));
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    return await run();
+  } finally {
+    quiet.mockRestore();
+    await db().execute(sql.raw("drop trigger privacy_test_no_events on plt_events"));
+    await db().execute(sql.raw("drop function privacy_test_no_events()"));
+  }
+}
+
+describe("an event that cannot be written", () => {
+  it("does not hide why the cost pointer could not be released: the error thrown is the original one", async () => {
+    const bot = await seedBot();
+    const id = await conversation(bot, [["user", "hola"]]);
+    await modelCall(bot, id, "0.5");
+    await db().execute(sql.raw(`create function privacy_test_block_forget() returns trigger language plpgsql as $$ begin raise exception 'cannot forget'; end $$`));
+    await db().execute(sql.raw("create trigger privacy_test_block before update on mdl_calls for each row execute function privacy_test_block_forget()"));
+    try {
+      const error = await withBrokenEvents(() => errorOf(() => deleteConversation(asClient(bot.clientId), id)));
+      expect(error).toBeInstanceOf(ModelsStoreError);
+      expect(error).toMatchObject({ code: "P0001" });
+    } finally {
+      await db().execute(sql.raw("drop trigger privacy_test_block on mdl_calls"));
+      await db().execute(sql.raw("drop function privacy_test_block_forget()"));
+    }
+    expect(await count("cnv_conversations", [id])).toBe(1);
+  });
+
+  it("neither hides a failed purge step nor stops the leads step of the purge", async () => {
+    const bot = await seedBot();
+    const id = await conversation(bot, [["user", "viejo"]]);
+    await db().execute(sql`update cnv_conversations set created_at = now() - interval '30 months', last_message_at = now() - interval '30 months' where id = ${id}`);
+    const leadId = await lead(bot, randomUUID(), { email: `quiet.${tag()}@example.com` });
+    await db().execute(sql`update led_leads set created_at = now() - interval '30 months' where id = ${leadId}`);
+    await db().execute(sql.raw(`create function privacy_test_block_purge() returns trigger language plpgsql as $$ begin raise exception 'cut'; end $$`));
+    await db().execute(sql.raw("create trigger privacy_test_block before delete on cnv_conversations for each row execute function privacy_test_block_purge()"));
+    try {
+      const error = await withBrokenEvents(() => errorOf(() => purgeDue()));
+      expect(error).toMatchObject({ code: "purge_failed", step: "conversations" });
+    } finally {
+      await db().execute(sql.raw("drop trigger privacy_test_block on cnv_conversations"));
+      await db().execute(sql.raw("drop function privacy_test_block_purge()"));
+    }
+    expect(await count("led_leads", [leadId])).toBe(0);
+    expect(await count("cnv_conversations", [id])).toBe(1);
+  });
+});
+
 describe("purgeDue", () => {
   it("is a daily job at 03:15 UTC without retries", () => {
     expect(purgeDueJob).toMatchObject({ name: "privacy.purge-due", options: { cron: "15 3 * * *", retryLimit: 0 } });
@@ -401,8 +522,9 @@ describe("purgeDue", () => {
     const byDefault = await seedBot();
     await setConversationRetention(admin, short.botId, 3);
     await setLeadRetention(admin, short.botId, 3);
+    const marker = `privado-${tag()}`;
     const aged = async (bot: Bot, months: number) => {
-      const id = await conversation(bot, [["user", `texto privado ${tag()}`]]);
+      const id = await conversation(bot, [["user", `texto ${marker}`]]);
       await db().execute(sql`update cnv_conversations set created_at = now() - make_interval(months => ${months}) - interval '2 days', last_message_at = now() - make_interval(months => ${months}) where id = ${id}`);
       const leadId = await lead(bot, randomUUID(), { email: `purge.${tag()}@example.com` });
       await db().execute(sql`update led_leads set created_at = now() - make_interval(months => ${months}) where id = ${leadId}`);
@@ -422,7 +544,7 @@ describe("purgeDue", () => {
 
     const [event] = (await listEvents({ code: "privacy.purged", limit: 1 })).items;
     expect(event).toMatchObject({ level: "info", code: "privacy.purged", clientId: null, subjectId: null, data: { conversations: 2, leads: 1, complete: true } });
-    expect(await registers()).not.toContain("texto privado");
+    expect(await registers()).not.toContain(marker);
   });
 
   it("leaves the rest for the next day when its time is up, and says it is not complete", async () => {
@@ -434,6 +556,50 @@ describe("purgeDue", () => {
     expect((await listEvents({ code: "privacy.purged", limit: 1 })).items[0]?.data).toEqual({ conversations: 0, leads: 0, complete: false });
     await purgeDue();
     expect(await count("cnv_conversations", [id])).toBe(0);
+  });
+
+  it("goes through more than one full batch in conversations and in leads, and records the whole count", async () => {
+    const bot = await seedBot();
+    const marker = `vencido-${tag()}`;
+    await db().execute(sql`
+      with made as (
+        insert into cnv_conversations (client_id, bot_id, appearance_id, token_hash, language, created_at, expires_at, last_message_at)
+        select ${bot.clientId}, ${bot.botId}, ${bot.appearanceId}, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 'es',
+          now() - interval '30 months', now() - interval '30 months' + interval '1 day', now() - interval '30 months'
+        from generate_series(1, 501) returning id)
+      insert into cnv_messages (conversation_id, role, text) select id, 'user', ${marker} from made`);
+    await db().execute(sql`
+      insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm, created_at)
+      select ${bot.botId}, ${bot.clientId}, gen_random_uuid(), ${bot.appearanceId}, 'es', jsonb_build_object('email', 'p' || n || '@example.test'), 'p' || n || '@example.test', now() - interval '30 months'
+      from generate_series(1, 501) n`);
+
+    await purgeDue();
+
+    expect(((await db().execute<{ n: number }>(sql`select count(*)::int as n from cnv_conversations where bot_id = ${bot.botId}`))[0] as { n: number }).n).toBe(0);
+    expect(((await db().execute<{ n: number }>(sql`select count(*)::int as n from led_leads where bot_id = ${bot.botId}`))[0] as { n: number }).n).toBe(0);
+    expect((await listEvents({ code: "privacy.purged", limit: 1 })).items[0]?.data).toEqual({ conversations: 501, leads: 501, complete: true });
+  });
+
+  it("counts the batches that were deleted before a batch failed, and says the purge is not complete", async () => {
+    const bot = await seedBot();
+    await db().execute(sql`
+      insert into cnv_conversations (client_id, bot_id, appearance_id, token_hash, language, created_at, expires_at, last_message_at)
+      select ${bot.clientId}, ${bot.botId}, ${bot.appearanceId}, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 'es',
+        now() - interval '30 months', now() - interval '30 months' + interval '1 day', now() - interval '30 months'
+      from generate_series(1, 501)`);
+    // The 501st row deleted fails: the first batch of 500 is committed, the second is not.
+    await db().execute(sql.raw("create sequence privacy_test_rows"));
+    await db().execute(sql.raw(`create function privacy_test_second_batch() returns trigger language plpgsql as $$ begin if nextval('privacy_test_rows') > 500 then raise exception 'cut'; end if; return old; end $$`));
+    await db().execute(sql.raw("create trigger privacy_test_second_batch before delete on cnv_conversations for each row execute function privacy_test_second_batch()"));
+    try {
+      expect(await errorOf(() => purgeDue())).toMatchObject({ code: "purge_failed", step: "conversations" });
+    } finally {
+      await db().execute(sql.raw("drop trigger privacy_test_second_batch on cnv_conversations"));
+      await db().execute(sql.raw("drop function privacy_test_second_batch()"));
+      await db().execute(sql.raw("drop sequence privacy_test_rows"));
+    }
+    expect(((await db().execute<{ n: number }>(sql`select count(*)::int as n from cnv_conversations where bot_id = ${bot.botId}`))[0] as { n: number }).n).toBe(1);
+    expect((await listEvents({ code: "privacy.purge_failed", limit: 1 })).items[0]?.data).toEqual({ step: "conversations", code: "P0001", conversations: 500, leads: 0, complete: false });
   });
 
   it("records privacy.purge_failed with the step and the code, fails the job, and still purges the other step", async () => {

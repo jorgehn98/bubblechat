@@ -135,11 +135,13 @@ describe("PrivacyScreen", () => {
     next = (intent) =>
       intent === "reset"
         ? {}
-        : { report: { erased: { leads: 1, conversations: 2 }, delivered: "1 may 2026, 10:00", external: "stock (2)" } };
+        : { report: { erased: { leads: 1, conversations: 2 }, delivered: "1 may 2026, 10:00", possible: "3 jul 2026, 11:00", external: "stock (2)" } };
     await submit(host.querySelector<HTMLInputElement>("input[name=confirm]")?.closest("form") ?? host.querySelector("form"));
     expect(host.querySelector("tbody")).toBeNull();
     expect(host.textContent).toContain("Borrado: 1 contacto y 2 conversaciones.");
     expect(host.textContent).toContain("Contactos que ya se habían enviado a un webhook, que los conserva: 1 may 2026, 10:00.");
+    expect(host.textContent).toContain("estaba en curso al borrarlos");
+    expect(host.textContent).toContain("3 jul 2026, 11:00");
     expect(host.textContent).toContain("herramientas externas, cuyos dueños conservan lo que se les envió: stock (2).");
     expect(host.textContent).toContain(t.report.backups);
     expect(host.textContent).toContain(t.report.browserSession);

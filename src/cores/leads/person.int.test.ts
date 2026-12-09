@@ -204,6 +204,19 @@ describe("erasePerson", () => {
     expect(await erasePerson(admin, [])).toEqual([]);
   });
 
+  it("says where each lead's delivery stood when it was deleted", async () => {
+    const bot = await seedBot();
+    const pending = await capture(bot, { email: `m.${tag()}@example.com` });
+    const idle = await capture(bot, { email: `n.${tag()}@example.com` });
+    await getDb().execute(sql`update led_leads set delivery = 'pending', last_attempt_at = now() - interval '5 seconds' where id = ${pending.id}`);
+
+    const erased = await erasePerson(admin, [pending.id, idle.id]);
+    const byId = Object.fromEntries(erased.map((entry) => [entry.id, entry]));
+    expect(byId[pending.id]).toMatchObject({ delivery: "pending", delivered: false, deliveredAt: null });
+    expect(Date.now() - (byId[pending.id]?.lastAttemptAt as Date).getTime()).toBeLessThan(60_000);
+    expect(byId[idle.id]).toMatchObject({ delivery: "none", lastAttemptAt: null });
+  });
+
   it("sends nothing for a lead erased while its delivery was pending", async () => {
     const bot = await seedBot(true);
     const lead = await capture(bot, { email: `j.${tag()}@example.com` });
