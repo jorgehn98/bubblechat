@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { FileInput } from "../../controls/FileInput";
 import { UploadForm } from "./UploadForm";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,7 +23,8 @@ async function mount(onOuterSubmit: () => void) {
       // Stands for the dialog, which closes on any submit that reaches it.
       <div onSubmit={onOuterSubmit}>
         <UploadForm url="/api/up?bot=b1" submitLabel="Añadir" pendingLabel="Extrayendo el texto…">
-          <input type="file" name="file" />
+          {/* The real field of the dialog: it has an <output> of its own, which is not the upload's status. */}
+          <FileInput id="file" name="file" texts={{ choose: "Elegir archivo", none: "Ningún archivo elegido" }} />
         </UploadForm>
       </div>,
     );
@@ -30,7 +32,8 @@ async function mount(onOuterSubmit: () => void) {
   return host;
 }
 
-const wait = (host: HTMLElement) => host.querySelector("output")?.textContent;
+/** The upload's status line: the last <output> of the form, after the field's own. */
+const wait = (host: HTMLElement) => [...host.querySelectorAll("output")].at(-1)?.textContent;
 
 describe("UploadForm", () => {
   it("shows the wait and keeps the dialog open when sent, without cancelling the native post", async () => {

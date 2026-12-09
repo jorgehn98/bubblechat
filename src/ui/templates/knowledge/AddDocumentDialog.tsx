@@ -1,4 +1,6 @@
 import { Field } from "../../controls/Field";
+import { FileInput } from "../../controls/FileInput";
+import type { FileInputTexts } from "../../controls/FileInput";
 import { Input } from "../../controls/Input";
 import { Textarea } from "../../controls/Textarea";
 import { Dialog } from "../../feedback/Dialog";
@@ -37,7 +39,7 @@ export type AddDocumentTexts = {
   modesLabel: string;
   modes: { file: string; text: string };
   /** The help carries the limits per type. */
-  file: { label: string; help: string };
+  file: { label: string; help: string; /** The button and the line before a file is chosen, in the panel's language. */ picker: FileInputTexts };
   name: { label: string; help: string };
   text: { label: string; help: string };
   submit: string;
@@ -116,7 +118,7 @@ export function AddDocumentDialog({
     <>
       {alert("file")}
       <Field label={texts.file.label} help={texts.file.help} error={error?.mode === "file" ? fields?.file : undefined}>
-        {(p) => <Input {...p} type="file" name="file" accept={ACCEPT} required />}
+        {(p) => <FileInput {...p} name="file" accept={ACCEPT} required texts={texts.file.picker} />}
       </Field>
     </>
   );

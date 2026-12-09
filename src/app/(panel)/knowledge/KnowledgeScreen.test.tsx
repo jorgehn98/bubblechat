@@ -52,6 +52,9 @@ describe("KnowledgeScreen", () => {
     // React writes the attribute as encType; HTML attribute names are case-insensitive.
     expect(upload[0]).toMatch(/enctype="multipart\/form-data"/i);
     expect(html).toContain('name="file"');
+    // The panel's words, not the browser's "Choose file / No file chosen".
+    expect(html).toContain(k.texts.add.file.picker.choose);
+    expect(html).toContain(k.texts.add.file.picker.none);
     expect(html).toContain('name="text"');
   });
 

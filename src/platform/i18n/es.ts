@@ -452,6 +452,7 @@ export const es: Messages = {
         file: {
           label: "Fichero",
           help: "TXT y MD hasta 2 MB; PDF hasta 20 MB y 300 páginas; DOCX hasta 10 MB. Si ya hay un documento con el mismo nombre, se reemplaza cuando el nuevo esté listo.",
+          picker: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
         },
         name: { label: "Nombre", help: "Si ya hay un documento con este nombre, se reemplaza cuando el nuevo esté listo." },
         text: { label: "Texto", help: "Hasta 200.000 caracteres." },

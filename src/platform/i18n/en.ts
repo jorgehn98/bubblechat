@@ -452,6 +452,7 @@ export const en = {
         file: {
           label: "File",
           help: "TXT and MD up to 2 MB; PDF up to 20 MB and 300 pages; DOCX up to 10 MB. A document with the same name is replaced once the new one is ready.",
+          picker: { choose: "Choose file", none: "No file chosen" },
         },
         name: { label: "Name", help: "A document with this name is replaced once the new one is ready." },
         text: { label: "Text", help: "Up to 200,000 characters." },
