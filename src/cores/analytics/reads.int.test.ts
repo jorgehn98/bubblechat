@@ -6,7 +6,7 @@ import { closeDb, createDb, InvalidCursorError, runMigrations } from "@/platform
 import { InvalidInputError, type Scope } from "@/platform/domain";
 
 import { botInsights, conversationAnalyses, listAnalyses } from "./index";
-import { goodObject, newClient, seedAnalysis, tag } from "./internal/test-kit";
+import { newClient, seedAnalysis, tag } from "./internal/test-kit";
 
 const url = inject("testDatabaseUrl");
 const db = createDb(url, { max: 2 });
@@ -135,6 +135,5 @@ describe("listAnalyses", () => {
     // Another client's cursor is as invalid as one that never existed.
     await expect(listAnalyses(asClient(b.clientId), { ...period, limit: 2, cursor: first.nextCursor as string })).rejects.toThrow(InvalidCursorError);
     expect((await listAnalyses(asClient(b.clientId), { ...period, limit: 2 })).items.every((item) => item.botId === b.botId)).toBe(true);
-    expect(goodObject().intent).toBe("price");
   });
 });

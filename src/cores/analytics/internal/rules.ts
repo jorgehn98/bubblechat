@@ -27,7 +27,15 @@ export const ANALYTICS_LIMITS = {
   concurrency: 2,
   /** Only conversations whose last message is this recent are analysed. */
   windowDays: 7,
-  maxOutputTokens: 800,
+  /**
+   * Output budget of one analysis, reasoning tokens included. Stage-04 §3.5/§7 say 800, but measured with the
+   * real model (ANA-D3) 8 of 40 first attempts hit the limit with 800 and none of 30 with 2000 (largest answer 1752 tokens).
+   */
+  maxOutputTokens: 2000,
+  /** A failed run is tried again only after this long, so a short outage of the provider does not spend the 3 runs. */
+  failedRetryMinutes: 30,
+  /** Entries of what is already analysed that one pass passes to `idleForAnalysis`. */
+  maxHints: 10_000,
   /** Idle minutes the admin may set, and the default. */
   idleMinMinutes: 10,
   idleMaxMinutes: 240,
@@ -51,9 +59,23 @@ export const analysisSchema = z.strictObject({
 
 export type AnalysisObject = z.output<typeof analysisSchema>;
 
+/**
+ * Variant suffixes of an OpenRouter id (`vendor/model:online`) that change where the transcript goes. `:online` adds web
+ * search, which sends content derived from the conversation to a search provider that `data_collection: "deny"` does not cover.
+ */
+const DATA_FLOW_VARIANTS = new Set(["online"]);
+
+/** True when the id carries a variant that sends data beyond the model's provider. */
+export const hasDataFlowVariant = (slug: string): boolean => slug.split(":").slice(1).some((variant) => DATA_FLOW_VARIANTS.has(variant));
+
 /** What the admin may change; a field left out stays as it is, and `model: null` turns the analysis off. */
 export const settingsPatchSchema = z.strictObject({
-  model: z.string("invalid").refine(isModelSlug, "invalid").nullable().optional(),
+  model: z
+    .string("invalid")
+    .refine(isModelSlug, "invalid")
+    .refine((slug) => !hasDataFlowVariant(slug), "variant_not_allowed")
+    .nullable()
+    .optional(),
   idleMinutes: z
     .int("invalid")
     .min(ANALYTICS_LIMITS.idleMinMinutes, "too_small")

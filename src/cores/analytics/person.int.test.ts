@@ -65,6 +65,7 @@ describe("forgetConversations and exportConversations", () => {
 
 describe("purgeOrphans", () => {
   it("deletes the analyses whose conversation no longer exists, in batches, and keeps the rest", async () => {
+    await purgeOrphans();
     const live = await analysed();
     const gone = await analysed();
     await db.execute(sql`delete from cnv_conversations where id = ${gone.conversationId}`);
@@ -73,9 +74,8 @@ describe("purgeOrphans", () => {
       insert into ana_analyses (conversation_id, client_id, bot_id, appearance_id, analyzed_until, status, error_code, model)
       select gen_random_uuid(), ${live.clientId}, 'bot_orphan', 'app_x', now(), 'failed', 'http_500', 'vendor/model' from generate_series(1, 1203)`);
 
-    // At least ours: rows that other tests of this file left without a conversation go too.
     const result = await purgeOrphans();
-    expect(result.deleted).toBeGreaterThanOrEqual(1204);
+    expect(result.deleted).toBe(1204);
     expect(await db.execute(sql`select 1 from ana_analyses where bot_id = 'bot_orphan'`)).toHaveLength(0);
     expect(await analysisRow(db, gone.conversationId)).toBeUndefined();
     expect(await analysisRow(db, live.conversationId)).toBeDefined();

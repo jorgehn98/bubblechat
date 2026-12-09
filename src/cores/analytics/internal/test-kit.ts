@@ -49,6 +49,23 @@ export async function setAsideOldConversations(db: Db): Promise<void> {
   await db.execute(sql`update cnv_conversations set last_message_at = now() - interval '40 days' where last_message_at > now() - interval '8 days'`);
 }
 
+/** Many idle conversations of one bot at once (a visitor message and an answer each), the oldest first; for the tests of the pass. */
+export async function bulkConversations(db: Db, { clientId, botId, count, minutesAgo }: { clientId: string; botId: string; count: number; minutesAgo: number }): Promise<void> {
+  await db.execute(sql`
+    with made as (
+      insert into cnv_conversations (client_id, bot_id, appearance_id, token_hash, language, created_at, expires_at, last_message_at)
+      select ${clientId}, ${botId}, 'app_bulk', encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 'es',
+        now() - interval '2 days', now() + interval '1 day', now() - make_interval(mins => ${minutesAgo}) - make_interval(secs => n)
+      from generate_series(1, ${count}) n
+      returning id)
+    insert into cnv_messages (conversation_id, role, text) select id, role, 'mensaje' from made cross join (values ('user'), ('assistant')) as roles(role)`);
+}
+
+/** Makes a saved analysis older, as if it had been written `minutes` ago. */
+export async function ageAnalysis(db: Db, conversationId: string, minutes: number): Promise<void> {
+  await db.execute(sql`update ana_analyses set analyzed_at = now() - make_interval(mins => ${minutes}) where conversation_id = ${conversationId}`);
+}
+
 export const goodObject = (patch: Partial<AnalysisObject> = {}): AnalysisObject => ({
   summaryEs: "El visitante preguntó por el precio y quedó resuelto.",
   summaryEn: "The visitor asked about the price and it was resolved.",
@@ -64,7 +81,7 @@ export const goodObject = (patch: Partial<AnalysisObject> = {}): AnalysisObject 
 /** An analysis row written straight to the table, for the tests of the reads. */
 export async function seedAnalysis(
   db: Db,
-  row: { conversationId?: string; clientId: string; botId: string; appearanceId?: string; analyzedAt?: Date } & Partial<AnalysisObject> & { status?: "done" | "failed"; runs?: number },
+  row: { conversationId?: string; clientId: string; botId: string; appearanceId?: string; analyzedAt?: Date; analyzedUntil?: Date } & Partial<AnalysisObject> & { status?: "done" | "failed"; runs?: number },
 ): Promise<string> {
   const conversationId = row.conversationId ?? randomUUID();
   const object = goodObject(row);
@@ -74,7 +91,7 @@ export async function seedAnalysis(
     clientId: row.clientId,
     botId: row.botId,
     appearanceId: row.appearanceId ?? "app_test",
-    analyzedUntil: new Date(),
+    analyzedUntil: row.analyzedUntil ?? new Date(),
     analyzedAt: row.analyzedAt ?? new Date(),
     runs: row.runs ?? 1,
     status: failed ? "failed" : "done",

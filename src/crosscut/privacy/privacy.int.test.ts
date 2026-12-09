@@ -514,6 +514,36 @@ describe("deleteConversation", () => {
     expect(await analysesOf([stuck])).toBe(0);
   });
 
+  it("deletes an analysis that was saved while the conversation was being deleted, and records without failing when that last release cannot be done", async () => {
+    const bot = await seedBot();
+    const [late, stuck] = [await conversation(bot, [["user", "hola"]]), await conversation(bot, [["user", "hola"]])];
+    // An analysis in flight: the row appears right after the conversation is deleted, as when a save lands between the two steps.
+    await db().execute(sql.raw(`create function privacy_test_late_analysis() returns trigger language plpgsql as $$ begin
+      insert into ana_analyses (conversation_id, client_id, bot_id, appearance_id, analyzed_until, status, summary_es, summary_en, intent, sentiment, resolution, model)
+      values (old.id, old.client_id, old.bot_id, old.appearance_id, now(), 'done', 'tarde', 'late', 'price', 'neutral', 'resolved', 'vendor/model'); return old; end $$`));
+    await db().execute(sql.raw(`create trigger privacy_test_late after delete on cnv_conversations for each row execute function privacy_test_late_analysis()`));
+    try {
+      await deleteConversation(asClient(bot.clientId), late);
+      expect(await count("cnv_conversations", [late])).toBe(0);
+      expect(await analysesOf([late])).toBe(0);
+
+      // The conversation is gone and the last release fails: no error for the user, a recorded event, and the sweep takes the row.
+      await db().execute(sql.raw(`create function privacy_test_block_late() returns trigger language plpgsql as $$ begin
+        if not exists (select 1 from cnv_conversations where id = old.conversation_id) then raise exception 'cannot forget'; end if; return old; end $$`));
+      await db().execute(sql.raw(`create trigger privacy_test_block_late before delete on ana_analyses for each row execute function privacy_test_block_late()`));
+      await analysis(bot, stuck, `resumen-${tag()}`);
+      await deleteConversation(asClient(bot.clientId), stuck);
+    } finally {
+      await db().execute(sql.raw("drop trigger if exists privacy_test_block_late on ana_analyses"));
+      await db().execute(sql.raw("drop function if exists privacy_test_block_late()"));
+      await db().execute(sql.raw("drop trigger privacy_test_late on cnv_conversations"));
+      await db().execute(sql.raw("drop function privacy_test_late_analysis()"));
+    }
+    expect(await count("cnv_conversations", [stuck])).toBe(0);
+    expect((await listEvents({ clientId: bot.clientId, code: "privacy.forget_failed", limit: 5 })).items.map(({ subjectId, data }) => ({ subjectId, data }))).toEqual([{ subjectId: stuck, data: { code: "P0001" } }]);
+    expect(await analysesOf([stuck])).toBe(1);
+  });
+
   it("answers NotFoundError and changes nothing for another client's, an unknown or a malformed id", async () => {
     const mine = await seedBot();
     const other = await seedBot();

@@ -64,7 +64,7 @@ describe("analyzeIdle with the real model call", () => {
     const botId = await newBot(db, clientId, true);
     const id = await newConversation(db, { clientId, botId, texts: ["¿Hacéis envíos?", "Sí, a toda España."] });
 
-    expect((await analyzeIdle()).done).toBeGreaterThanOrEqual(1);
+    expect((await analyzeIdle()).done).toBe(1);
     expect(fake.requests).toHaveLength(1);
     expect(fake.requests[0]).toMatchObject({ model: "vendor/model-x", provider: { data_collection: "deny", zdr: true } });
     expect(JSON.stringify(fake.requests[0])).toContain("¿Hacéis envíos?");

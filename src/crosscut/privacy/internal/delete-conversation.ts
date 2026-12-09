@@ -16,6 +16,7 @@ import { noteEvent } from "./events";
  * released, so the call never releases one of a conversation the scope could not delete. Then the delete. If releasing fails, the
  * conversation is not deleted (the analysis goes first too), the failure is recorded as `privacy.forget_failed` (ids and a code) and the
  * error is rethrown, so the user can try again. If recording it fails too, that is logged and the original error is the one thrown.
+ * After the delete the analyses are released once more, for the one a model call finished meanwhile (PRV-D8).
  */
 export async function deleteConversation(scope: Scope, conversationId: string): Promise<void> {
   const clientId = await conversationClient(scope, conversationId);
@@ -28,4 +29,12 @@ export async function deleteConversation(scope: Scope, conversationId: string): 
     throw error;
   }
   await deleteFromConversations(scope, conversationId);
+  // An analysis that finished while the conversation was being deleted was saved after the first call (it only saves for a
+  // conversation that existed). The conversation is gone now, so a failure here cannot ask the user to try again (the id would
+  // be NotFound): it is recorded, and the daily sweep of `analytics` takes what is left.
+  try {
+    await forgetAnalyses([conversationId]);
+  } catch (error) {
+    await noteEvent({ level: "error", code: "privacy.forget_failed", clientId, subjectType: "conversation", subjectId: conversationId, data: { code: safeErrorCode(error) } });
+  }
 }
