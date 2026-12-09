@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 
-import { describeError, errorText } from "./_errors";
+import { describeError, describePathErrors, errorText } from "./_errors";
 
 const en = dictionary("en");
 const es = dictionary("es");
@@ -49,5 +49,35 @@ describe("describeError", () => {
 
   it("leaves any other error to the caller, without exposing its message", () => {
     expect(describeError(en, new Error("duplicate key value violates unique constraint"))).toBeNull();
+  });
+});
+// The editor's own entries: a list entry shows under its list, a text under its full path.
+const target = (path: string) => (path.startsWith("texts.") || path === "domains.1" ? { key: path.startsWith("domains") ? "domains" : path } : undefined);
+
+describe("describePathErrors", () => {
+  it("keeps the full path of an error, so a field in one language does not hide the same field in another", () => {
+    const error = new InvalidInputError({ "texts.es.aiNotice": "required", "texts.en.privacy": "too_long", "domains.1": "invalid", theme: "invalid" });
+    expect(describePathErrors(en, error, target)).toEqual({
+      fields: {
+        "texts.es.aiNotice": "Fill in this field.",
+        "texts.en.privacy": "It is too long: shorten it.",
+        domains: "A domain is not valid: write only the host, without scheme, port or path, like example.com.",
+      },
+      form: "This value is not valid: check it.",
+    });
+  });
+
+  it("words an error with the dictionary field it names", () => {
+    const error = new InvalidInputError({ name: "too_long" });
+    expect(describePathErrors(en, error, () => ({ key: "name", wording: "appearanceName" }))).toEqual({
+      fields: { name: "Use at most 80 characters." },
+    });
+  });
+
+  it("describes any other domain error as describeError does", () => {
+    expect(describePathErrors(en, new ConflictError("client_archived"), target, { client_archived: "clientId" })).toEqual({
+      fields: { clientId: "The client is archived: restore it first." },
+    });
+    expect(describePathErrors(en, new Error("boom"), target)).toBeNull();
   });
 });

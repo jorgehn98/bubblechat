@@ -40,3 +40,27 @@ export function describeError(
   }
   return null;
 }
+/** Where a core error path shows in a template: the key of its error entry, and the dictionary field whose wording applies when that differs from the key. */
+export type ErrorTarget = { key: string; wording?: string };
+
+/**
+ * describeError for editors that report each error under its full path (`texts.es.aiNotice`,
+ * `poweredBy.url`), where describeError would cut it at the first dot. `target` maps a core
+ * path to the template's entry; a path it does not know goes to the form-level text, so no
+ * error is lost. Other domain errors are described as describeError does.
+ */
+export function describePathErrors(
+  m: Messages,
+  error: unknown,
+  target: (path: string) => ErrorTarget | undefined,
+  codeFields: Partial<Record<string, string>> = {},
+): DescribedError | null {
+  if (!(error instanceof InvalidInputError)) return describeError(m, error, [], codeFields);
+  const result: DescribedError = { fields: {} };
+  for (const [path, code] of Object.entries(error.fields)) {
+    const found = target(path);
+    if (found === undefined) result.form ??= errorText(m, code);
+    else result.fields[found.key] ??= errorText(m, code, found.wording ?? found.key);
+  }
+  return result;
+}
