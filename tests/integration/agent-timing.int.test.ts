@@ -43,7 +43,7 @@ async function conversation() {
   return { turn, messages };
 }
 
-const patient: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000 };
+const patient: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 10_000 };
 
 describe("a turn that outlives its limits", () => {
   it("errors the stream, never closes it cleanly, when the model call times out while the visitor is still reading", async () => {

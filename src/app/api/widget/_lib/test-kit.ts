@@ -48,7 +48,15 @@ export function freshIp(): string {
 }
 
 export interface FakeRequest {
-  body: { model: string; models?: string[]; max_tokens?: number; messages: unknown[]; provider?: Record<string, unknown> };
+  body: {
+    model: string;
+    models?: string[];
+    max_tokens?: number;
+    messages: { role: string; content?: unknown; tool_calls?: unknown }[];
+    tools?: unknown[];
+    tool_choice?: unknown;
+    provider?: Record<string, unknown>;
+  };
 }
 
 export type Answer = (res: ServerResponse, request: FakeRequest) => void | Promise<void>;
@@ -65,6 +73,32 @@ export function answerWith(text: string[], id = `gen-${randomUUID()}`): Answer {
     writeEvent(res, { ...head, choices: [], usage: { prompt_tokens: 10, completion_tokens: 25, total_tokens: 35, cost: 0.001 } });
     res.end("data: [DONE]\n\n");
   };
+}
+
+export interface FakeToolCall {
+  id: string;
+  name: string;
+  args: unknown;
+}
+
+/** A model step that may say something and then asks for tools, as OpenRouter streams it. */
+export function answerWithToolCalls(calls: FakeToolCall[], text?: string, id = `gen-${randomUUID()}`): Answer {
+  return (res) => {
+    const head = { id, model: "openai/gpt-x", provider: "OpenAI" };
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    if (text) writeEvent(res, { ...head, choices: [{ index: 0, delta: { role: "assistant", content: text } }] });
+    const tool_calls = calls.map(({ id: callId, name, args }, index) => ({ index, id: callId, type: "function", function: { name, arguments: JSON.stringify(args) } }));
+    writeEvent(res, { ...head, choices: [{ index: 0, delta: { role: "assistant", content: "", tool_calls } }] });
+    writeEvent(res, { ...head, choices: [{ index: 0, delta: { content: "" }, finish_reason: "tool_calls" }] });
+    writeEvent(res, { ...head, choices: [], usage: { prompt_tokens: 10, completion_tokens: 25, total_tokens: 35, cost: 0.001 } });
+    res.end("data: [DONE]\n\n");
+  };
+}
+
+/** Answers the requests one after the other with the given answers; the last one repeats. */
+export function inOrder(answers: Answer[]): Answer {
+  let next = 0;
+  return (res, request) => answers[Math.min(next++, answers.length - 1)]?.(res, request);
 }
 
 /** Some text, then an error inside the stream, as OpenRouter reports a failure after it started answering. */

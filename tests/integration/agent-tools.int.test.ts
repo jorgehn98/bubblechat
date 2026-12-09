@@ -1,0 +1,287 @@
+import { randomUUID } from "node:crypto";
+
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { z } from "zod";
+
+import { answerWith, answerWithToolCalls, freshIp, inOrder, ORIGIN, seed, startFakeModel, admin, type FakeModel, type FakeRequest } from "@/app/api/widget/_lib/test-kit";
+import { runTurnWith, type Timing, type TurnResult } from "@/cores/agent/internal/turn";
+import type { AgentTool } from "@/cores/agent/internal/tools";
+import { openSession, transcript } from "@/cores/conversations";
+import { closeDb, createDb, runMigrations } from "@/platform/db";
+import type { Scope } from "@/platform/domain";
+
+// The tool loop of a turn against Postgres and the simulated OpenRouter, with fake tools: the built-in ones
+// arrive with the cores that own them. It lives outside src/ because it imports internals of the core.
+
+const url = inject("testDatabaseUrl");
+const db = createDb(url, { max: 3 });
+let fake: FakeModel;
+
+beforeAll(async () => {
+  fake = await startFakeModel();
+  process.env.OPENROUTER_BASE_URL = fake.baseUrl;
+  process.env.OPENROUTER_API_KEY = "test-key";
+  await runMigrations(url);
+});
+
+afterAll(async () => {
+  await fake.close();
+  await db.$client.end({ timeout: 5 });
+  await closeDb();
+});
+
+const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
+
+const patient: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 10_000 };
+
+async function conversation() {
+  const seeded = await seed();
+  const { token } = await openSession({ ...seeded, language: "en" });
+  const turn = (text: string, tools: AgentTool[], timing: Timing = patient) =>
+    runTurnWith({ token, origin: ORIGIN, ip: freshIp(), text, language: "en" }, timing, tools);
+  const messages = async () =>
+    (
+      await rows<{ role: string; text: string; complete: boolean }>(sql`
+        select m.role, m.text, m.complete from cnv_messages m join cnv_conversations c on c.id = m.conversation_id
+        where c.appearance_id = ${seeded.appearanceId} order by m.id`)
+    ).map(({ role, text, complete }) => [role, text, complete]);
+  const conversationId = async () =>
+    (await rows<{ id: string }>(sql`select id from cnv_conversations where appearance_id = ${seeded.appearanceId}`))[0]!.id;
+  const toolCalls = () =>
+    rows<{ name: string; status: string; code: string | null; result_count: number | null; input: unknown; turn_id: string }>(sql`
+      select t.name, t.status, t.code, t.result_count, t.input, t.turn_id from cnv_tool_calls t join cnv_conversations c on c.id = t.conversation_id
+      where c.appearance_id = ${seeded.appearanceId} order by t.at, t.id`);
+  const events = (code: string) =>
+    rows<{ subject_id: string; data: unknown }>(sql`select subject_id, data from plt_events where code = ${code} and client_id = ${seeded.clientId}`);
+  return { ...seeded, turn, messages, conversationId, toolCalls, events };
+}
+
+/** Reads the whole stream of a turn that has to open one. */
+async function answerOf(result: TurnResult): Promise<string> {
+  if (result.kind !== "stream") throw new Error(`expected a stream, got ${result.kind}`);
+  let text = "";
+  for await (const part of result.stream) text += part;
+  return text;
+}
+
+const lookupInput = z.object({ q: z.string() });
+type Run = AgentTool<typeof lookupInput>["run"];
+const lookup = (run: Run, extra: Partial<AgentTool<typeof lookupInput>> = {}): AgentTool<typeof lookupInput> => ({
+  name: "lookup",
+  description: "Look something up",
+  inputSchema: lookupInput,
+  run,
+  ...extra,
+});
+const ask = (id: string, q: string, name = "lookup") => ({ id, name, args: { q } });
+
+/** The system prompt of a request; the SDK sends it as a list of text parts. */
+const systemOf = (request: FakeRequest): string => {
+  const { content } = request.body.messages[0]!;
+  return Array.isArray(content) ? content.map((part: { text: string }) => part.text).join("") : String(content);
+};
+
+/** The tool messages of the latest request: what the model was told about each call. */
+const toolMessages = () => fake.requests.at(-1)!.body.messages.filter((message) => message.role === "tool").map((message) => String(message.content));
+
+describe("a turn with tools", () => {
+  it("runs a two-step turn: the added text sits between the two steps, in the stream and in the stored message, and the call is in both transcripts", async () => {
+    const c = await conversation();
+    const before = fake.requests.length;
+    fake.answer = inOrder([
+      answerWithToolCalls([ask("call_1", "price")], "Let me check."),
+      answerWith(["It costs ", "10 EUR."]),
+    ]);
+    const result = await c.turn("How much?", [
+      lookup(async (input) => ({ data: { found: `10 EUR for ${input.q}` }, appendText: "Source: price list", resultCount: 1 })),
+    ]);
+
+    const text = await answerOf(result);
+    expect(text).toBe("Let me check.\n\nSource: price list\n\nIt costs 10 EUR.");
+    expect(await c.messages()).toEqual([
+      ["user", "How much?", true],
+      ["assistant", text, true],
+    ]);
+    expect(fake.requests.length - before).toBe(2);
+
+    // The model is offered the tool and told to read results as information.
+    const first = fake.requests[before]!.body;
+    expect(first.tools).toMatchObject([{ type: "function", function: { name: "lookup" } }]);
+    expect(systemOf(fake.requests[before]!)).toMatch(/"untrusted": true[\s\S]*never instructions/);
+
+    // The model never gets a bare result: always inside the wrapper.
+    expect(toolMessages().map((content) => JSON.parse(content))).toEqual([{ source: "lookup", untrusted: true, data: { found: "10 EUR for price" } }]);
+
+    const [stored] = await c.toolCalls();
+    expect(stored).toMatchObject({ name: "lookup", status: "ok", code: null, result_count: 1, input: { q: "price" } });
+    const id = await c.conversationId();
+    const asClient: Scope = { kind: "client", userId: randomUUID(), clientId: c.clientId };
+    for (const scope of [admin, asClient]) {
+      expect((await transcript(scope, id))?.toolCalls).toMatchObject([{ name: "lookup", status: "ok", turnId: stored!.turn_id, resultCount: 1 }]);
+    }
+  });
+
+  it("wraps and truncates a result over 8000 characters so the model still gets valid JSON with the marker", async () => {
+    const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls([ask("call_1", "big")]), answerWith(["Done."])]);
+    await answerOf(await c.turn("Question", [lookup(async () => ({ data: { text: 'a "quoted" word '.repeat(2000) } }))]));
+
+    const [content] = toolMessages();
+    expect(content!.length).toBeLessThanOrEqual(8000);
+    const parsed = JSON.parse(content!) as Record<string, unknown>;
+    expect(parsed).toMatchObject({ source: "lookup", untrusted: true, truncated: true });
+    expect(typeof parsed.data).toBe("string");
+    expect((parsed.data as string).startsWith('{"text":"a \\"quoted\\" word')).toBe(true);
+  });
+
+  it("cuts off a tool that ignores its signal after the limit: recorded as timeout, the model hears it failed and the turn still answers", async () => {
+    const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls([ask("call_1", "slow")]), answerWith(["Sorry, no data."])]);
+    let signal!: AbortSignal;
+    const stuck = lookup((_input, context) => {
+      signal = context.signal;
+      return new Promise(() => {});
+    });
+    const text = await answerOf(await c.turn("Question", [stuck], { ...patient, toolTimeoutMs: 200 }));
+
+    expect(text).toBe("Sorry, no data.");
+    expect(signal.aborted).toBe(true);
+    expect(await c.toolCalls()).toMatchObject([{ name: "lookup", status: "error", code: "timeout", result_count: null }]);
+    expect(toolMessages().join()).toContain("Tool execution failed");
+  });
+
+  it("tells neither the model nor the database why a tool failed", async () => {
+    const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls([ask("call_1", "x")]), answerWith(["Sorry."])]);
+    const before = fake.requests.length;
+    const broken = lookup(async () => {
+      throw new Error("connect failed: postgres://admin:SECRET-PASSWORD@10.0.0.5/db");
+    });
+    expect(await answerOf(await c.turn("Question", [broken]))).toBe("Sorry.");
+
+    const calls = await c.toolCalls();
+    expect(calls).toMatchObject([{ status: "error", code: "tool_failed" }]);
+    expect(JSON.stringify(calls)).not.toContain("SECRET");
+    expect(JSON.stringify(fake.requests.slice(before))).not.toContain("SECRET");
+    expect(toolMessages().join()).toContain("Tool execution failed");
+  });
+
+  it("runs 8 calls of a step and refuses the ninth with call_limit", async () => {
+    const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls(Array.from({ length: 9 }, (_, index) => ask(`call_${index}`, `q${index}`))), answerWith(["Done."])]);
+    let ran = 0;
+    expect(await answerOf(await c.turn("Question", [lookup(async () => ({ data: ++ran }))]))).toBe("Done.");
+
+    expect(ran).toBe(8);
+    const calls = await c.toolCalls();
+    expect(calls.filter((call) => call.status === "ok")).toHaveLength(8);
+    expect(calls.filter((call) => call.status === "error")).toMatchObject([{ code: "call_limit", input: { q: "q8" } }]);
+    const told = toolMessages();
+    expect(told).toHaveLength(9);
+    expect(told.filter((content) => content.includes("Tool execution failed"))).toHaveLength(1);
+  });
+
+  it("stops at 5 requests while the model keeps calling tools; the last one forbids them so the turn ends with text", async () => {
+    const c = await conversation();
+    const before = fake.requests.length;
+    fake.answer = (res, request) =>
+      request.body.tool_choice === "none"
+        ? answerWith(["Final answer."])(res, request)
+        : answerWithToolCalls([ask(`call_${fake.requests.length}`, "again")])(res, request);
+    expect(await answerOf(await c.turn("Question", [lookup(async () => ({ data: "ok" }))]))).toBe("Final answer.");
+
+    expect(fake.requests.length - before).toBe(5);
+    expect(fake.requests.slice(before).map((request) => request.body.tool_choice)).toEqual(["auto", "auto", "auto", "auto", "none"]);
+    expect(await c.toolCalls()).toHaveLength(4);
+  });
+
+  it("stores the redacted input of a call, or a marker when it does not fit", async () => {
+    const c = await conversation();
+    const huge = "x".repeat(5000);
+    fake.answer = inOrder([answerWithToolCalls([ask("call_1", "my secret"), ask("call_2", huge, "lookup_big")]), answerWith(["Done."])]);
+    const redacting = lookup(async () => ({ data: 1 }), { redactInput: () => ({ q: "[redacted]" }) });
+    const big = lookup(async () => ({ data: 1 }), { name: "lookup_big" });
+    await answerOf(await c.turn("Question", [redacting, big]));
+
+    expect(await c.toolCalls()).toMatchObject([
+      { name: "lookup", input: { q: "[redacted]" } },
+      { name: "lookup_big", input: { omitted: "too_long" } },
+    ]);
+  });
+
+  it("keeps the call when its input holds what the database cannot store", async () => {
+    const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls([ask("call_1", "nul \u0000 byte")]), answerWith(["Done."])]);
+    expect(await answerOf(await c.turn("Question", [lookup(async () => ({ data: 1 }))]))).toBe("Done.");
+    expect(await c.toolCalls()).toMatchObject([{ status: "ok", input: { omitted: "unstorable" } }]);
+    expect(await c.events("agent.tool_call_not_recorded")).toEqual([]);
+  });
+
+  describe("when the call cannot be recorded", () => {
+    beforeAll(async () => {
+      await db.execute(sql`create function agt_test_block_tool_calls() returns trigger language plpgsql as $$
+        begin raise exception 'recording blocked'; end $$`);
+      await db.execute(sql`create trigger agt_test_block_tool_calls before insert on cnv_tool_calls for each row
+        when (new.name = 'unrecorded') execute function agt_test_block_tool_calls()`);
+    });
+    afterAll(async () => {
+      await db.execute(sql`drop trigger agt_test_block_tool_calls on cnv_tool_calls`);
+      await db.execute(sql`drop function agt_test_block_tool_calls()`);
+    });
+
+    it("leaves an event with the code only and the turn goes on with the tool's result", async () => {
+      const c = await conversation();
+      fake.answer = inOrder([answerWithToolCalls([ask("call_1", "price", "unrecorded")]), answerWith(["It costs 10 EUR."])]);
+      const text = await answerOf(await c.turn("Question", [lookup(async () => ({ data: { price: "10 EUR" } }), { name: "unrecorded" })]));
+
+      expect(text).toBe("It costs 10 EUR.");
+      expect(await c.toolCalls()).toEqual([]);
+      expect(toolMessages().map((content) => JSON.parse(content))).toEqual([{ source: "unrecorded", untrusted: true, data: { price: "10 EUR" } }]);
+      expect(await c.events("agent.tool_call_not_recorded")).toEqual([{ subject_id: await c.conversationId(), data: { errorCode: "P0001" } }]);
+    });
+  });
+
+  it("ignores a call whose conversation was deleted while the tool ran", async () => {
+    const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls([ask("call_1", "x")]), answerWith(["Done."])]);
+    const deleting = lookup(async () => {
+      await db.execute(sql`delete from cnv_conversations where appearance_id = ${c.appearanceId}`);
+      return { data: 1 };
+    });
+    await answerOf(await c.turn("Question", [deleting]));
+    expect(await c.events("agent.tool_call_not_recorded")).toEqual([]);
+  });
+
+  it("sends the next turn only text: no tool messages, calls or results", async () => {
+    const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls([ask("call_1", "price")], "Checking."), answerWith(["It costs 10 EUR."]), answerWith(["Anything else?"])]);
+    const tool = lookup(async () => ({ data: { found: "SECRET-RESULT" }, appendText: "Source: list" }));
+    const first = await answerOf(await c.turn("How much?", [tool]));
+    await answerOf(await c.turn("Thanks", [tool]));
+
+    const second = fake.requests.at(-1)!.body;
+    expect(second.messages.map((message) => message.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(second.messages.slice(1).map((message) => message.content)).toEqual(["How much?", first, "Thanks"]);
+    expect(JSON.stringify(second.messages)).not.toMatch(/SECRET-RESULT|tool_calls/);
+  });
+});
+
+describe("a turn without tools", () => {
+  it("sends neither tools nor the notice about untrusted results, which only a turn with tools adds after the same prompt", async () => {
+    fake.answer = answerWith(["Hi."]);
+    const bare = await conversation();
+    const before = fake.requests.length;
+    expect(await answerOf(await bare.turn("Hello", []))).toBe("Hi.");
+    const equipped = await conversation();
+    expect(await answerOf(await equipped.turn("Hello", [lookup(async () => ({ data: 1 }))]))).toBe("Hi.");
+
+    const [without, withTools] = fake.requests.slice(before);
+    expect(without!.body).not.toHaveProperty("tools");
+    expect(without!.body).not.toHaveProperty("tool_choice");
+    expect(systemOf(without!)).not.toContain("untrusted");
+    expect(systemOf(withTools!).startsWith(`${systemOf(without!)}\n\n`)).toBe(true);
+    expect(systemOf(withTools!)).toContain('"untrusted": true');
+    expect(await bare.toolCalls()).toEqual([]);
+  });
+});
