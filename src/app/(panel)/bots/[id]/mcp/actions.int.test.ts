@@ -389,7 +389,7 @@ describe("testToolAction", () => {
 describe("deleteServerAction", () => {
   it("deletes the server and goes back to the bot's Agente tab", async () => {
     const { botId, id } = await listed();
-    await expect(deleteServerAction(botId, id, new FormData())).rejects.toThrow(`redirect:/bots/${botId}?tab=agent`);
+    await expect(deleteServerAction(botId, id, new FormData())).rejects.toThrow(`redirect:/bots/${botId}?tab=agent&deleted=mcp`);
     expect(await listTools(admin, botId)).toStrictEqual([]);
   });
 

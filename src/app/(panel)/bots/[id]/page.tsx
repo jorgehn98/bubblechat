@@ -80,6 +80,9 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     getLocale(),
   ]);
   const m = dictionary(locale);
+  // A tool's own screen is gone once it is deleted, so the tab it returns to says so. Only these two words count.
+  const deleted = first(query.deleted);
+  const deletedText = deleted === "webhook" ? m.tools.list.deleted : deleted === "mcp" ? m.tools.mcp.list.deleted : undefined;
   const b = m.bots;
   const d = b.detail;
   const figure = (appearanceId: string) => {
@@ -172,6 +175,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
                 modelsUrl: MODELS_CATALOGUE_URL,
                 texts: { ...b.fields, ...b.agent, webhooks: m.tools.list, mcpServers: { ...m.tools.mcp.list, full: fill(m.tools.mcp.list.full, { max: String(TOOL_LIMITS.maxServers) }) } },
                 tools: builtinTools,
+                notice: deletedText === undefined ? undefined : { tone: "success", text: deletedText },
                 webhooks: webhooks === null ? undefined : { items: webhookRows(m, locale, bot.id, webhooks), addHref: `${base}/tools/new` },
                 mcpServers:
                   webhooks === null

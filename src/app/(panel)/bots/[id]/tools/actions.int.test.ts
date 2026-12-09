@@ -225,7 +225,7 @@ describe("deleteToolAction", () => {
   it("deletes the tool and goes back to the bot's Agente tab", async () => {
     const { botId } = await seedBot();
     const id = await create(botId, tool());
-    await expect(deleteToolAction(botId, id, new FormData())).rejects.toThrow(`redirect:/bots/${botId}?tab=agent`);
+    await expect(deleteToolAction(botId, id, new FormData())).rejects.toThrow(`redirect:/bots/${botId}?tab=agent&deleted=webhook`);
     expect(await listTools(admin, botId)).toStrictEqual([]);
   });
 

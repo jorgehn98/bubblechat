@@ -1292,6 +1292,7 @@ export const en = {
       empty: "This bot has no webhooks. A webhook lets the agent query or trigger a system of yours (an n8n, an API) during the conversation.",
       states: { active: "Active", off: "Inactive", error: "With error" },
       lastError: "Last error ({date}): {error}",
+      deleted: "Webhook deleted.",
     },
     editor: {
       newTitle: "New webhook",
@@ -1428,6 +1429,7 @@ export const en = {
         notListed: "not listed yet",
         toolsActive: "{active} of {total} tools on",
         lastError: "Last error ({date}): {error}",
+        deleted: "MCP server deleted.",
       },
       editor: {
         newTitle: "New MCP server",

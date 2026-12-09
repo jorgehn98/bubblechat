@@ -1295,6 +1295,7 @@ export const es: Messages = {
       empty: "Este bot no tiene webhooks. Un webhook deja que el agente consulte o dispare un sistema tuyo (un n8n, una API) durante la conversación.",
       states: { active: "Activo", off: "Inactivo", error: "Con error" },
       lastError: "Último error ({date}): {error}",
+      deleted: "Webhook borrado.",
     },
     editor: {
       newTitle: "Nuevo webhook",
@@ -1431,6 +1432,7 @@ export const es: Messages = {
         notListed: "sin listar",
         toolsActive: "{active} de {total} herramientas activas",
         lastError: "Último error ({date}): {error}",
+        deleted: "Servidor MCP borrado.",
       },
       editor: {
         newTitle: "Nuevo servidor MCP",

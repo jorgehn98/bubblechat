@@ -12,7 +12,16 @@ import type { BotAgentIntent, BotAgentState } from "./actions";
 
 type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent" | "settings"> & {
   /** Only for the admin: a client user's page never receives the agent's data. */
-  agent?: { values: AgentPanelProps["values"]; modelsUrl: AgentPanelProps["modelsUrl"]; texts: AgentPanelTexts; tools?: AgentPanelProps["tools"]; webhooks?: AgentPanelProps["webhooks"]; mcpServers?: AgentPanelProps["mcpServers"] };
+  agent?: {
+    values: AgentPanelProps["values"];
+    modelsUrl: AgentPanelProps["modelsUrl"];
+    texts: AgentPanelTexts;
+    tools?: AgentPanelProps["tools"];
+    webhooks?: AgentPanelProps["webhooks"];
+    mcpServers?: AgentPanelProps["mcpServers"];
+    /** What the screen the admin comes from did (a tool deleted), until a command of this one runs. */
+    notice?: AgentPanelProps["notice"];
+  };
   /**
    * Only for the admin, like the agent: the cards of the Ajustes tab. The spend card goes first, without the parts
    * this screen's action fills in; `after` is what follows it (the retention card, which has its own action).
@@ -64,7 +73,7 @@ export function BotDetailScreen({ agent, settings, action, ...template }: BotDet
           resumeAction: run("resume"),
           errors: state.errors,
           formError: state.formError,
-          notice: state.notice,
+          notice: state.intent === undefined ? agent.notice : state.notice,
         }
       }
     />
