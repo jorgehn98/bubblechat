@@ -46,11 +46,11 @@ export async function hybridSearch(tx: Executor, { botId, text, vector }: Hybrid
   await tx.execute(sql.raw("set local hnsw.ef_search = 100"));
   const vec = vector
     ? sql`
-        select id, row_number() over (order by distance) as rnk from (
+        select id, row_number() over (order by distance, id) as rnk from (
           select id, embedding <=> ${halfvecOf(vector)}::halfvec(${sql.raw(String(EMBEDDING_DIMENSIONS))}) as distance
           from kno_chunks
           where bot_id = ${botId} and embedding_model = ${EMBEDDING_MODEL}
-          order by embedding <=> ${halfvecOf(vector)}::halfvec(${sql.raw(String(EMBEDDING_DIMENSIONS))})
+          order by embedding <=> ${halfvecOf(vector)}::halfvec(${sql.raw(String(EMBEDDING_DIMENSIONS))}), id
           limit ${BRANCH_LIMIT}
         ) nearest`
     : sql`select null::bigint as id, null::bigint as rnk where false`;

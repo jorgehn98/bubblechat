@@ -76,14 +76,16 @@ export function blankPdf(count: number): Buffer {
   return Buffer.from(body, "latin1");
 }
 
+const STOP_WORDS = new Set("the and for are with that this from you your how can does which what when where who its our any one not but has have was will may too out per all".split(" "));
+
 /**
  * A stand-in for the embedding model: each word of the text lights two fixed dimensions, and the vector
  * is normalized. Two texts that share words are close, which is all the tests of search need.
  */
 export function vectorOf(text: string, dimensions: number = EMBEDDING_DIMENSIONS): number[] {
-  const vector = new Array<number>(dimensions).fill(0);
+  const vector = Array.from({ length: dimensions }, () => 0);
   for (const word of normalizeSearchText(text).split(/[^a-z0-9]+/)) {
-    if (word.length < 3) continue;
+    if (word.length < 3 || STOP_WORDS.has(word)) continue;
     let hash = 2166136261;
     for (const char of word) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
     vector[hash % dimensions] = (vector[hash % dimensions] as number) + 1;

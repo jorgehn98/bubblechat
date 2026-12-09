@@ -9,12 +9,13 @@ import { createBot } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
 import { MissingApiKeyError } from "@/cores/models";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
+import type * as Jobs from "@/platform/jobs";
+import type * as Models from "@/cores/models";
 import { ForbiddenError, NotFoundError, type AdminScope, type Scope } from "@/platform/domain";
 
 import {
   addFile,
   addText,
-  AddDocumentError,
   agentStatus,
   deleteDocument,
   getDocument,
@@ -24,6 +25,7 @@ import {
   retryDocument,
   search,
   setAgentEnabled,
+  type AddDocumentError,
   type DocumentSummary,
 } from "./index";
 import { INGEST_ATTEMPTS } from "./internal/ingest";
@@ -37,7 +39,7 @@ const hoisted = vi.hoisted(() => ({
 
 // The queue is not running in tests: the job is run by calling ingest, as the worker would.
 vi.mock("@/platform/jobs", async (original) => ({
-  ...(await original<typeof import("@/platform/jobs")>()),
+  ...(await original<typeof Jobs>()),
   sendJob: async (name: string, data: unknown, options: unknown) => {
     if (hoisted.sendFails) throw new Error("queue down");
     hoisted.sent.push({ name, data, options });
@@ -47,7 +49,7 @@ vi.mock("@/platform/jobs", async (original) => ({
 
 // A failure that models.embed itself cannot be made to produce without a real environment.
 vi.mock("@/cores/models", async (original) => {
-  const real = await original<typeof import("@/cores/models")>();
+  const real = await original<typeof Models>();
   return {
     ...real,
     embed: (...args: Parameters<typeof real.embed>) => {
@@ -253,7 +255,7 @@ describe("replacing a document by name", () => {
 
     fake.mode = 500;
     for (let attempt = 1; attempt < INGEST_ATTEMPTS; attempt++) {
-      await expect(run(replacement.id)).rejects.toThrow();
+      await expect(run(replacement.id)).rejects.toThrow("Model call failed");
       expect((await getDocument(admin, replacement.id))?.status).toBe("processing");
     }
     await run(replacement.id); // the last attempt does not throw: it marks the document failed
@@ -451,7 +453,7 @@ describe("limits and lists", () => {
     const second = await listDocuments(admin, { botId: seeded.botId, limit: 2, cursor: first.nextCursor as string });
     expect(second.items.map((d) => d.id)).toEqual([ids[0]]);
     expect(second.nextCursor).toBeNull();
-    await expect(listDocuments(admin, { botId: seeded.botId, limit: 2, cursor: "nope" })).rejects.toThrow();
+    await expect(listDocuments(admin, { botId: seeded.botId, limit: 2, cursor: "nope" })).rejects.toThrow("Invalid cursor");
   });
 
   it("builds nothing from a scope-bound cursor of another client", async () => {
@@ -459,6 +461,6 @@ describe("limits and lists", () => {
     const b = await seed();
     for (const name of ["a.txt", "b.txt"]) await addText(admin, { botId: a.botId, name, text: FAQ });
     const page = await listDocuments(a.asClient, { botId: a.botId, limit: 1 });
-    await expect(listDocuments(b.asClient, { botId: b.botId, limit: 1, cursor: page.nextCursor as string })).rejects.toThrow();
+    await expect(listDocuments(b.asClient, { botId: b.botId, limit: 1, cursor: page.nextCursor as string })).rejects.toThrow("Invalid cursor");
   });
 });
