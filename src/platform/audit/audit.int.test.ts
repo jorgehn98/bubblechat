@@ -4,6 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "v
 import { createDb } from "@/platform/db/client";
 import { runMigrations } from "@/platform/db/migrate";
 
+import { InvalidRecordError } from "@/platform/events/codes";
+
 import { auditFor, listAudit, purgeExpiredAudit, record } from "./audit";
 import { pltAuditLog } from "./schema";
 
@@ -15,6 +17,7 @@ beforeEach(() => db.delete(pltAuditLog));
 afterAll(() => db.$client.end({ timeout: 5 }));
 
 const admin = { type: "admin", id: "usr_admin" } as const;
+const at = (day: string) => new Date(`2026-11-${day}T12:00:00.000Z`);
 
 describe("audit", () => {
   it("records who changed which fields and pages a subject's history newest first", async () => {
@@ -43,6 +46,42 @@ describe("audit", () => {
     const clientA = await listAudit({ clientId: "cli_a", limit: 10 }, db);
     expect(clientA.items.map((item) => item.subject.id)).toEqual(["bot_1"]);
     expect(clientA.total).toBe(1);
+  });
+
+  it("filters by actor, type of subject and dates, alone and together", async () => {
+    const row = (day: string, actorType: "admin" | "user" | "system", actorId: string, subjectType: string, clientId: string | null) => ({
+      at: at(day),
+      actorType,
+      actorId,
+      subjectType,
+      subjectId: `${subjectType}_${day}`,
+      clientId,
+      action: `act.d${day}`,
+    });
+    await db.insert(pltAuditLog).values([
+      row("01", "admin", "usr_admin", "bot", "cli_a"),
+      row("02", "user", "usr_2", "bot", "cli_a"),
+      row("03", "system", "leads", "lead", "cli_a"),
+      row("04", "admin", "usr_admin", "client", "cli_b"),
+      row("05", "admin", "usr_admin", "bot", "cli_b"),
+    ]);
+    const actions = async (filter: Parameters<typeof listAudit>[0]) => (await listAudit(filter, db)).items.map((item) => item.change.action);
+
+    expect(await actions({ actorType: "admin", limit: 10 })).toEqual(["act.d05", "act.d04", "act.d01"]);
+    expect(await actions({ actorType: "system", limit: 10 })).toEqual(["act.d03"]);
+    expect(await actions({ actorId: "usr_2", limit: 10 })).toEqual(["act.d02"]);
+    expect(await actions({ subjectType: "bot", limit: 10 })).toEqual(["act.d05", "act.d02", "act.d01"]);
+    expect(await actions({ from: at("02"), to: at("05"), limit: 10 })).toEqual(["act.d04", "act.d03", "act.d02"]);
+    expect(await actions({ clientId: "cli_a", actorType: "admin", subjectType: "bot", from: at("01"), to: at("02"), limit: 10 })).toEqual(["act.d01"]);
+
+    const paged = await listAudit({ subjectType: "bot", limit: 2 }, db);
+    expect(paged.total).toBe(3);
+    const rest = await listAudit({ subjectType: "bot", limit: 2, cursor: paged.nextCursor ?? "" }, db);
+    expect(rest.items.map((item) => item.change.action)).toEqual(["act.d01"]);
+    expect((await listAudit({ actorId: "nobody", limit: 10 }, db)).total).toBe(0);
+    for (const filter of [{ actorType: "root" }, { actorId: "a b" }, { subjectType: "Bot" }, { from: new Date("nope") }]) {
+      await expect(listAudit({ ...filter, limit: 10 } as never, db)).rejects.toThrow(InvalidRecordError);
+    }
   });
 
   it("leaves no entry when the command's transaction rolls back", async () => {

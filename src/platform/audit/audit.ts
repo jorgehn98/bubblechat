@@ -1,4 +1,4 @@
-import { and, count, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, type Executor } from "@/platform/db/client";
@@ -17,8 +17,16 @@ export type AuditSubject = z.input<typeof subjectSchema>;
 export type AuditChange = z.input<typeof changeSchema>;
 
 const pageSchema = z.strictObject({ cursor: z.string().max(512).optional(), limit: pageLimitSchema });
-const listSchema = pageSchema.extend({ clientId: idSchema.optional() });
-
+const listSchema = pageSchema.extend({
+  clientId: idSchema.optional(),
+  actorType: actorSchema.shape.type.optional(),
+  actorId: idSchema.optional(),
+  subjectType: codeSchema.optional(),
+  /** From this instant, included. */
+  from: z.date().optional(),
+  /** Up to this instant, excluded. */
+  to: z.date().optional(),
+});
 export type AuditPageInput = z.input<typeof pageSchema>;
 export type ListAuditInput = z.input<typeof listSchema>;
 
@@ -69,12 +77,22 @@ export async function auditFor(
   return listWhere(and(eq(pltAuditLog.subjectType, what.type), eq(pltAuditLog.subjectId, what.id)), cursor, limit, db);
 }
 
-/** All changes, or one client's, newest first. */
+/**
+ * All changes newest first, filtered by client, actor, type of subject and a range of dates. As in
+ * `listEvents`, the cursor is only a position and carries no filter.
+ */
 export async function listAudit(input: ListAuditInput, db: Executor = getDb()): Promise<Page<AuditEntry>> {
-  const { clientId, cursor, limit } = parseRecord(listSchema, input, "audit query");
-  return listWhere(clientId ? eq(pltAuditLog.clientId, clientId) : undefined, cursor, limit, db);
+  const { clientId, actorType, actorId, subjectType, from, to, cursor, limit } = parseRecord(listSchema, input, "audit query");
+  const filter = and(
+    clientId ? eq(pltAuditLog.clientId, clientId) : undefined,
+    actorType ? eq(pltAuditLog.actorType, actorType) : undefined,
+    actorId ? eq(pltAuditLog.actorId, actorId) : undefined,
+    subjectType ? eq(pltAuditLog.subjectType, subjectType) : undefined,
+    from ? gte(pltAuditLog.at, from) : undefined,
+    to ? lt(pltAuditLog.at, to) : undefined,
+  );
+  return listWhere(filter, cursor, limit, db);
 }
-
 async function listWhere(
   filter: SQL | undefined,
   cursor: string | undefined,
