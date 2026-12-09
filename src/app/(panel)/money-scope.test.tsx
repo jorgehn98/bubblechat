@@ -19,6 +19,7 @@ const models = vi.hoisted(() => ({ usageByConversation: vi.fn<Double>(), botSpen
 const infra = vi.hoisted(() => ({ connection: vi.fn<Double>(), projects: vi.fn<Double>(), sources: vi.fn<Double>(), priceTable: vi.fn<Double>() }));
 const analytics = vi.hoisted(() => ({
   conversationAnalyses: vi.fn<Double>(),
+  listAnalyses: vi.fn<Double>(),
   analyticsSettings: vi.fn<Double>(),
   analyticsStatus: vi.fn<Double>(),
 }));
@@ -26,7 +27,7 @@ const conversations = vi.hoisted(() => ({ listConversations: vi.fn<Double>() }))
 const auth = vi.hoisted(() => ({ scope: {} as { kind: "admin" | "client"; userId: string; clientId?: string } }));
 
 vi.mock("@/cores/billing", () => billing);
-vi.mock("@/cores/analytics", () => ({ ...analytics, ANALYTICS_LIMITS: { windowDays: 7 } }));
+vi.mock("@/cores/analytics", () => ({ ...analytics, ANALYTICS_LIMITS: { windowDays: 7 }, AnalyticsStoreError: class extends Error {} }));
 vi.mock("@/cores/infra", () => infra);
 vi.mock("./_auth/access", () => ({ requireScope: async () => ({ scope: auth.scope, account: { name: "Marta" } }) }));
 vi.mock("./_shell/PanelShell", () => ({ PanelShell: ({ children }: { children: ReactNode }) => children }));
@@ -104,7 +105,7 @@ const ADMIN_ONLY = [
 ];
 const usage = { calls: 1, models: ["vendor/secret-model"], inputTokens: 1200, outputTokens: 300, costUsd: "0.036800000000", costComplete: true };
 const transcriptPage = () => render(ConversationPage({ params: Promise.resolve({ id: "v1" }) }));
-const listPage = () => render(ConversationsPage({ searchParams: Promise.resolve({}) }));
+const listPage = (query: Record<string, string> = {}) => render(ConversationsPage({ searchParams: Promise.resolve(query) }));
 
 const summary = (id: string) => ({
   id,
@@ -163,6 +164,7 @@ beforeEach(() => {
   models.usageByConversation.mockResolvedValue(new Map([["v1", usage]]));
   conversations.listConversations.mockResolvedValue({ items: [summary("v1"), summary("v2")], total: 2, nextCursor: null });
   analytics.conversationAnalyses.mockResolvedValue([analysis]);
+  analytics.listAnalyses.mockResolvedValue({ items: [analysis], total: 1, nextCursor: null });
   analytics.analyticsStatus.mockResolvedValue({ enabled: true, idleMinutes: 30 });
 });
 
@@ -212,6 +214,15 @@ describe("a client user's money", () => {
     for (const text of ["Preguntó por un envío.", "¿Cuándo llega?", "Neutro"]) expect(detail).toContain(text);
 
     for (const html of [list, detail]) expect(html).not.toMatch(/secret|0,0\d|€|US\$|coste|estimaci/i);
+    for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("is not in the analysis tabs either", async () => {
+    for (const tab of ["unresolved", "flagged"]) {
+      const html = await listPage({ tab });
+      expect(html).toContain("Pidió hablar con una persona");
+      expect(html).not.toMatch(/secret|0,0\d|€|US\$|coste|estimaci/i);
+    }
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
   });
 

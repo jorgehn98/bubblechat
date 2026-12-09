@@ -602,6 +602,18 @@ export const en = {
     },
   },
   conversations: {
+    tabs: {
+      label: "Conversation status",
+      all: "All",
+      unresolved: "Unresolved",
+      flagged: "Flagged",
+      empty: {
+        unresolved: "No unresolved conversations. The ones the analysis finds unresolved show up here once they have had no messages for a while.",
+        flagged: "No flagged conversations. The ones that ask for a person, complaints and bot failures show up here.",
+      },
+      off: "Conversation analysis is switched off, so there is nothing to show here.",
+      seeAll: "See all conversations",
+    },
     analysis: {
       flagged: "Flagged",
       intents: {

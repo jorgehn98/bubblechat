@@ -602,6 +602,18 @@ export const es: Messages = {
     },
   },
   conversations: {
+    tabs: {
+      label: "Estado de las conversaciones",
+      all: "Todas",
+      unresolved: "Sin resolver",
+      flagged: "Marcadas",
+      empty: {
+        unresolved: "No hay conversaciones sin resolver. Aquí aparecen las que el análisis da por no resueltas cuando llevan un rato sin mensajes.",
+        flagged: "No hay conversaciones marcadas. Aquí aparecen las que piden hablar con una persona, las quejas y los fallos del bot.",
+      },
+      off: "El análisis de las conversaciones está apagado, así que aquí no hay ninguna que mostrar.",
+      seeAll: "Ver todas las conversaciones",
+    },
     analysis: {
       flagged: "Marcada",
       intents: {
