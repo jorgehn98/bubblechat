@@ -43,6 +43,8 @@ export interface FakeManagement {
   before(route: string, run: () => Promise<void> | void): void;
   /** The cost the chat answer reports; `null` leaves it out, so the cost stays to be looked up. Default 0.001. */
   chatCost: number | null;
+  /** What a non-streaming chat answer says: for structured output, the object as JSON text. Default `{}`. */
+  completionText: string;
   /** Forgets requests, workspaces, keys and replaced answers. */
   reset(): void;
   close(): Promise<void>;
@@ -57,7 +59,7 @@ export async function startFakeManagement(): Promise<FakeManagement> {
   const keys = new Map<string, FakeKey>();
   const answers = new Map<string, { answer: FakeAnswer | ((request: FakeRequest) => FakeAnswer); times: number }>();
   const hooks = new Map<string, () => Promise<void> | void>();
-  const options = { chatCost: 0.001 as number | null };
+  const options = { chatCost: 0.001 as number | null, completionText: "{}" };
   let counter = 0;
 
   function route(method: string, path: string, bearer: string | undefined, body: Record<string, unknown>): FakeAnswer {
@@ -108,6 +110,13 @@ export async function startFakeManagement(): Promise<FakeManagement> {
     res.end("data: [DONE]\n\n");
   };
 
+  // A chat completion without streaming, which is how structured output is asked for.
+  const completion = (res: ServerResponse, id: string) => {
+    const usage = { prompt_tokens: 10, completion_tokens: 25, total_tokens: 35, ...(options.chatCost === null ? {} : { cost: options.chatCost }) };
+    const choices = [{ index: 0, message: { role: "assistant", content: options.completionText }, finish_reason: "stop" }];
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id, model: "openai/gpt-x", provider: "OpenAI", choices, usage }));
+  };
+
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -120,7 +129,9 @@ export async function startFakeManagement(): Promise<FakeManagement> {
 
     const routeName = `${method} ${path.replace(/^(\/(?:workspaces|keys))\/.+$/, "$1/:id")}`;
     await hooks.get(routeName)?.();
-    if (method === "POST" && path === "/chat/completions" && !overridden(routeName)) return sse(res, `gen-fake-${++counter}`);
+    if (method === "POST" && path === "/chat/completions" && !overridden(routeName)) {
+      return body.stream === true ? sse(res, `gen-fake-${++counter}`) : completion(res, `gen-fake-${++counter}`);
+    }
     if (method === "POST" && path === "/embeddings" && !overridden(routeName)) {
       const input = Array.isArray(body.input) ? (body.input as unknown[]) : [body.input];
       const dimensions = Number(body.dimensions ?? 8);
@@ -158,6 +169,12 @@ export async function startFakeManagement(): Promise<FakeManagement> {
     set chatCost(value) {
       options.chatCost = value;
     },
+    get completionText() {
+      return options.completionText;
+    },
+    set completionText(value) {
+      options.completionText = value;
+    },
     to: (routeName) =>
       requests.filter((request) => `${request.method} ${request.path.replace(/^(\/(?:workspaces|keys))\/.+$/, "$1/:id")}` === routeName),
     reset() {
@@ -167,6 +184,7 @@ export async function startFakeManagement(): Promise<FakeManagement> {
       answers.clear();
       hooks.clear();
       options.chatCost = 0.001;
+      options.completionText = "{}";
     },
     close: () => {
       server.closeAllConnections();

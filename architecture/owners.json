@@ -23,6 +23,7 @@
         "clientAccount",
         "embed",
         { "name": "forgetConversations", "consumers": ["privacy"] },
+        "generateObject",
         "MissingApiKeyError",
         "ModelCallError",
         "ModelsStoreError",
