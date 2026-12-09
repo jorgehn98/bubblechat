@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { createClient, renameClient } from "@/cores/clients";
+import { provisionClientAccount } from "@/cores/models";
+import { safeErrorCode } from "@/platform/db";
 import { dictionary } from "@/platform/i18n";
 
 import { requireAdmin } from "../_auth/access";
@@ -26,6 +28,13 @@ export async function createClientAction(_previous: ClientFormState, formData: F
     ({ id } = await createClient(scope, { name }));
   } catch (error) {
     return failure(error, name);
+  }
+  // The OpenRouter account is a second step: it queues the job that creates the workspace and key, and
+  // whatever goes wrong there neither undoes nor holds back the client. Its card shows the state.
+  try {
+    await provisionClientAccount(scope, { clientId: id, clientName: name });
+  } catch (error) {
+    console.error(`The OpenRouter account of a new client could not be started: ${safeErrorCode(error)}`);
   }
   redirect(`/clients/${id}`);
 }

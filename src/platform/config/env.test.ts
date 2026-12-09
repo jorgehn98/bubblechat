@@ -34,6 +34,12 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...valid, OPENROUTER_API_KEY: "sk-or-1" }).OPENROUTER_API_KEY).toBe("sk-or-1");
   });
 
+  it("treats an empty OpenRouter management key as absent", () => {
+    expect(parseEnv(valid).OPENROUTER_MANAGEMENT_KEY).toBeUndefined();
+    expect(parseEnv({ ...valid, OPENROUTER_MANAGEMENT_KEY: "" }).OPENROUTER_MANAGEMENT_KEY).toBeUndefined();
+    expect(parseEnv({ ...valid, OPENROUTER_MANAGEMENT_KEY: "sk-or-mgmt-1" }).OPENROUTER_MANAGEMENT_KEY).toBe("sk-or-mgmt-1");
+  });
+
   it("accepts an https OpenRouter base URL, or http only on the loopback", () => {
     expect(parseEnv(valid).OPENROUTER_BASE_URL).toBeUndefined();
     expect(parseEnv({ ...valid, OPENROUTER_BASE_URL: "" }).OPENROUTER_BASE_URL).toBeUndefined();

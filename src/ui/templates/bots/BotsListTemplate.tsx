@@ -27,6 +27,8 @@ export type BotRow = {
 /** The admin also sees whose bot it is and its model. */
 export type AdminBotRow = BotRow & {
   client: { name: string; coat: string };
+  /** The spend cap, when the bot is at 80 % of it or more. */
+  cap?: "near" | "reached";
   /** OpenRouter model id, e.g. "anthropic/claude-haiku-5-5". */
   model: string;
 };
@@ -40,6 +42,8 @@ export type BotsListTexts = {
   newBot: string;
   columns: { bot: string; client: string; status: string; model: string; appearances: string; conversations30d: string };
   status: Record<BotStatus, string>;
+  /** The badge next to the status of a bot near or at its spend cap. */
+  cap: { near: string; reached: string };
   missing: string;
   /** When the list is empty: when it will fill up. */
   empty: string;
@@ -76,6 +80,15 @@ export function BotsListTemplate(props: BotsListTemplateProps) {
     header: texts.columns.status,
     skeleton: "8ch",
     render: (bot) => <StatusPill tone={bot.status === "active" ? "ok" : "neutral"}>{texts.status[bot.status]}</StatusPill>,
+  };
+  const adminStatus: Column<AdminBotRow> = {
+    ...status,
+    render: (bot) => (
+      <span className={styles.states}>
+        <StatusPill tone={bot.status === "active" ? "ok" : "neutral"}>{texts.status[bot.status]}</StatusPill>
+        {bot.cap !== undefined && <StatusPill tone={bot.cap === "near" ? "warn" : "danger"}>{texts.cap[bot.cap]}</StatusPill>}
+      </span>
+    ),
   };
   const appearances: Column<BotRow> = {
     key: "appearances",
@@ -144,7 +157,7 @@ export function BotsListTemplate(props: BotsListTemplateProps) {
       />
       <Card title={texts.listTitle} aside={texts.listMeta} flush busy={loading || undefined}>
         {props.scope === "admin" ? (
-          <Table {...shared} columns={[name, client, status, model, appearances, conversations]} rows={props.bots} />
+          <Table {...shared} columns={[name, client, adminStatus, model, appearances, conversations]} rows={props.bots} />
         ) : (
           <Table {...shared} columns={[name, status, appearances, conversations]} rows={props.bots} />
         )}

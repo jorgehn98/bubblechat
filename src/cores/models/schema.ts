@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, numeric, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { check, date, index, integer, numeric, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const PURPOSES = ["chat", "analytics", "embedding"] as const;
 export const KEY_MODES = ["instance", "client"] as const;
@@ -56,5 +56,65 @@ export const mdlCalls = pgTable(
     index("mdl_calls_client_at_idx").on(table.clientId, table.at),
     index("mdl_calls_bot_at_idx").on(table.botId, table.at),
     index("mdl_calls_conversation_idx").on(table.conversationId),
+  ],
+);
+
+/** The levels of a monthly cap that notify once: 80 % (near) and 100 % (reached). */
+export const CAP_LEVELS = [0, 80, 100] as const;
+
+/**
+ * A bot's optional monthly spend cap in USD credits (MDL-D12). No row, no cap. Ids are plain text without
+ * foreign keys (MDL-D1): the panel passes the client of the bot, because models cannot import bots.
+ */
+export const mdlBotCaps = pgTable(
+  "mdl_bot_caps",
+  {
+    botId: text("bot_id").primaryKey(),
+    clientId: text("client_id").notNull(),
+    monthlyUsd: numeric("monthly_usd", { precision: 12, scale: 4 }).notNull(),
+    // The highest level already notified in `notifiedMonth` (UTC); any change of the cap resets both.
+    notifiedLevel: smallint("notified_level").notNull().default(0),
+    notifiedMonth: date("notified_month", { mode: "string" }),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("mdl_bot_caps_monthly_check", sql`${table.monthlyUsd} > 0`),
+    check("mdl_bot_caps_level_check", sql`${table.notifiedLevel} in (${inList(CAP_LEVELS.map(String))})`),
+    index("mdl_bot_caps_client_idx").on(table.clientId),
+  ],
+);
+
+export const ACCOUNT_SOURCES = ["managed", "manual"] as const;
+export const ACCOUNT_STATUSES = ["pending", "ready", "failed", "disabled"] as const;
+
+/**
+ * The OpenRouter account of a client (MDL-D13): a workspace and key the app created with the management key
+ * (`managed`), or a key the admin pasted (`manual`). No row means the client uses the instance key.
+ * `key_enc` is the key encrypted with AAD `mdl_client_accounts:<clientId>:key`; no read returns it.
+ */
+export const mdlClientAccounts = pgTable(
+  "mdl_client_accounts",
+  {
+    clientId: text("client_id").primaryKey(),
+    source: text("source", { enum: ACCOUNT_SOURCES }).notNull(),
+    workspaceId: text("workspace_id"),
+    workspaceSlug: text("workspace_slug"),
+    // OpenRouter's hash of the key, to disable or delete it; a manual key has none.
+    keyHash: text("key_hash"),
+    // The obfuscated label OpenRouter returns for the key (`sk-or-v1-abc...xyz`), bounded.
+    keyLabel: text("key_label"),
+    keyEnc: text("key_enc"),
+    status: text("status", { enum: ACCOUNT_STATUSES }).notNull(),
+    lastErrorCode: text("last_error_code"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("mdl_client_accounts_source_check", sql`${table.source} in (${inList(ACCOUNT_SOURCES)})`),
+    check("mdl_client_accounts_status_check", sql`${table.status} in (${inList(ACCOUNT_STATUSES)})`),
+    check("mdl_client_accounts_ready_check", sql`${table.status} <> 'ready' or ${table.keyEnc} is not null`),
+    check("mdl_client_accounts_error_code_check", sql`${table.lastErrorCode} is null or ${table.lastErrorCode} ~ '^[a-z][a-z0-9_.]{0,63}$'`),
+    uniqueIndex("mdl_client_accounts_workspace_slug_key").on(table.workspaceSlug),
   ],
 );

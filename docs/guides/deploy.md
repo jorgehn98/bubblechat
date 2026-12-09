@@ -96,6 +96,7 @@ The server validates this file at start and exits listing the invalid variable n
 | `POSTGRES_SUPERUSER_PASSWORD` | yes, for any deployment reachable by others | Password of the `postgres` superuser. `openssl rand -hex 32`. The app never uses it; it initialises the volume and you use it for backups. The base file falls back to the development default `postgres`; the production override refuses to start without it. |
 | `DATABASE_URL` | yes | Compose overrides it for the app container (`postgres://bubblechat:${POSTGRES_PASSWORD}@db:5432/bubblechat`), so the value in `.env` only matters outside compose. |
 | `OPENROUTER_API_KEY` | no | One OpenRouter key for the instance. |
+| `OPENROUTER_MANAGEMENT_KEY` | no | An OpenRouter management key. With it, the app creates a workspace and an API key for each new client; without it, every client uses the instance key. |
 | `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible endpoint: `https`, no credentials, query or fragment. |
 | `BUBBLECHAT_TRUSTED_PROXIES`, `BUBBLECHAT_CLIENT_IP_HEADER` | see below | How the app learns each visitor's IP behind your proxy. |
 | `BUBBLECHAT_WORKER_ENABLED` | no | Leave unset. `false` makes this process only queue jobs, and a separate worker process must then run them and keep `/healthz` green. |

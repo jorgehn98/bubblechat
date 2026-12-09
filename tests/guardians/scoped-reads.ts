@@ -44,7 +44,7 @@ import {
   retentionImpact as leadsRetentionImpact,
   testWebhook,
 } from "@/cores/leads";
-import { usageByConversation } from "@/cores/models";
+import { botSpendCap, capStates, clientAccount, provisionClientAccount, setClientKeyEnabled, usageByConversation } from "@/cores/models";
 import { getHttpTool, listTools, testHttpTool } from "@/cores/tools";
 import type { Scope } from "@/platform/domain";
 
@@ -821,6 +821,13 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "leads.retentionImpact", call: (scope) => leadsRetentionImpact(scope, randomUUID(), 3) },
   // The placeholder bot does not exist, so the call ends in NotFoundError before the webhook is read or any request leaves.
   { name: "leads.testWebhook", call: (scope) => testWebhook(scope, randomUUID()) },
+  { name: "models.botSpendCap", call: (scope) => botSpendCap(scope, `bot_${randomUUID()}`) },
+  { name: "models.capStates", call: (scope) => capStates(scope, [`bot_${randomUUID()}`]) },
+  { name: "models.clientAccount", call: (scope) => clientAccount(scope, `cli_${randomUUID()}`) },
+  // An empty name fails its validation after the scope check, so nothing is written and no job is queued, with or without a management key.
+  { name: "models.provisionClientAccount", call: (scope) => provisionClientAccount(scope, { clientId: `cli_${randomUUID()}`, clientName: "" }) },
+  // The placeholder client has no account, so the call ends as a no-op before any request leaves.
+  { name: "models.setClientKeyEnabled", call: (scope) => setClientKeyEnabled(scope, { clientId: `cli_${randomUUID()}`, enabled: false }) },
   { name: "models.usageByConversation", call: (scope) => usageByConversation(scope, [`cnv_${randomUUID()}`]) },
   { name: "tools.getHttpTool", call: (scope) => getHttpTool(scope, randomUUID()) },
   { name: "tools.listTools", call: (scope) => listTools(scope, randomUUID()) },
@@ -926,6 +933,8 @@ export const scopedExempt: Record<string, string> = {
   "leads.deleteLead": `a client user may delete its own leads; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignLead)}; returns nothing`,
   "leads.setRetention": "admin-only (assertAdmin): sets how long a bot's contacts are kept; returns nothing",
   "leads.setWebhook": "admin-only (assertAdmin): sets the webhook's URL, headers and switch; returns nothing",
+  "models.setBotSpendCap": "admin-only (assertAdmin): sets or removes the monthly spend cap of a bot; returns nothing",
+  "models.setManualKey": "admin-only (assertAdmin): checks and stores the OpenRouter key pasted for a client, encrypted; returns nothing",
   "tools.deleteHttpTool": "admin-only (assertAdmin): deletes a webhook tool; returns nothing",
   "tools.upsertHttpTool": "admin-only (assertAdmin): creates or updates a webhook tool of a bot; returns only its id",
 };

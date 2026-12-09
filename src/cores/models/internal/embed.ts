@@ -10,7 +10,7 @@ import { mdlCalls } from "../schema";
 import { boundedCost, boundedCount, boundedName, safeRecord, upsertCalls, type CallRow } from "./calls";
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
 import { embedInputSchema, type EmbedInput } from "./input";
-import { envTransport, type Transport } from "./transport";
+import { transportFor, type Transport } from "./transport";
 
 export interface EmbedResult {
   /** The id of the call in mdl_calls. */
@@ -21,7 +21,8 @@ export interface EmbedResult {
 
 interface Deps {
   db: Db;
-  transport: Transport;
+  /** Which key and endpoint to use; by default the client's own (`transportFor`). Tests pass a fake. */
+  transport?: Transport;
   /** Longest an embedding request may take; tests shorten it. */
   timeoutMs?: number;
 }
@@ -34,15 +35,16 @@ const EMBED_TIMEOUT_MS = 60_000;
  * closed in a single write after it (MDL-D2, MDL-D10); the caller batches.
  */
 export function embed(input: EmbedInput, db?: Db): Promise<EmbedResult> {
-  return startEmbed(input, { db: db ?? getDb(), transport: envTransport() });
+  return startEmbed(input, { db: db ?? getDb() });
 }
 
-export async function startEmbed(rawInput: EmbedInput, { db, transport, timeoutMs = EMBED_TIMEOUT_MS }: Deps): Promise<EmbedResult> {
+export async function startEmbed(rawInput: EmbedInput, { db, transport: given, timeoutMs = EMBED_TIMEOUT_MS }: Deps): Promise<EmbedResult> {
   const input = parseRecord(embedInputSchema, rawInput, "embed input");
+  const { clientId, botId, dimensions } = input;
+  const transport = given ?? (await transportFor(clientId, db));
   const { apiKey } = transport;
   if (!apiKey) throw new MissingApiKeyError();
 
-  const { clientId, botId, dimensions } = input;
   const turnId = randomUUID();
   const call = {
     turnId,
@@ -51,7 +53,7 @@ export async function startEmbed(rawInput: EmbedInput, { db, transport, timeoutM
     botId,
     conversationId: input.conversationId ?? null,
     purpose: "embedding",
-    keyMode: "instance",
+    keyMode: transport.keyMode,
     modelRequested: input.model,
   } satisfies Partial<CallRow>;
   // No model call without a record (MDL-D2): if this write fails, nothing is called.

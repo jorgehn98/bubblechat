@@ -11,6 +11,7 @@ import { Table } from "../../data/Table";
 import type { Column } from "../../data/Table";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
 import { EmptyState } from "../../feedback/EmptyState";
+import { Finding } from "../../feedback/Finding";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
 import { PageHeader } from "../../layout/PageHeader";
@@ -20,6 +21,8 @@ import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import { CopyButton } from "../../controls/CopyButton";
 import styles from "./client.module.css";
+import { OPENROUTER_KEY_FIELD, OpenRouterCard } from "./OpenRouterCard";
+import type { OpenRouterCardProps, OpenRouterCardTexts } from "./OpenRouterCard";
 
 export type ClientUserRow = {
   id: string;
@@ -49,7 +52,7 @@ export type ClientDetailTexts = {
   archived: string;
   restore: string;
   sectionsLabel: string;
-  tabs: { users: string; bots: string };
+  tabs: { users: string; bots: string; openrouter: string };
   users: {
     title: string;
     columns: { name: string; email: string; status: string; lastAccess: string; actions: string };
@@ -87,14 +90,29 @@ export type ClientDetailTexts = {
     status: { active: string; paused: string };
     empty: string;
   };
+  openrouter: OpenRouterTexts;
+};
+
+export type OpenRouterTexts = OpenRouterCardTexts & {
+  /** The finding of an account that is pending or failed: bots are unavailable meanwhile. */
+  finding: {
+    label: string;
+    pending: string;
+    /** Takes `{error}`, the sentence of the last error. */
+    failed: string;
+    retry: string;
+    retrying: string;
+    /** The action when no management key allows a retry: it goes to the key field. */
+    paste: string;
+  };
 };
 
 export type ClientDetailTemplateProps = {
   texts: ClientDetailTexts;
   client: { name: string; coat: string; status: "active" | "archived"; subtitle: string };
-  section: "users" | "bots";
-  /** Route of each tab. */
-  tabs: { users: string; bots: string };
+  section: "users" | "bots" | "openrouter";
+  /** Route of each tab; the OpenRouter one only when the page has the card. */
+  tabs: { users: string; bots: string; openrouter?: string };
   /** Meta right of each list title, preformatted (e.g. "3 usuarios"). */
   meta?: { users?: string; bots?: string };
   actions: {
@@ -116,6 +134,13 @@ export type ClientDetailTemplateProps = {
     /** A failure that is not about one field. */
     formError?: string;
   };
+  /** The client's OpenRouter account: its tab, and the finding while it is pending or failed. Admin only, like the page. */
+  openrouter?: Omit<OpenRouterCardProps, "texts" | "actions" | "clientActive"> & {
+    actions: OpenRouterCardProps["actions"] & {
+      /** Queues the account again, or with the workspace of the form. */
+      retry: FormAction;
+    };
+  };
   /** Result of the last row or status action (archive, restore, reset, deactivate). */
   notice?: { tone: "success" | "danger"; text: string };
   /** Right after creating a user or assigning a temporary password: shown this once. */
@@ -134,6 +159,7 @@ export function ClientDetailTemplate({
   users,
   bots,
   newUser = {},
+  openrouter,
   oneTimePassword,
   notice,
 }: ClientDetailTemplateProps) {
@@ -229,7 +255,10 @@ export function ClientDetailTemplate({
   ];
 
   let body: ReactNode;
-  if (section === "bots") {
+  if (section === "openrouter" && openrouter !== undefined && tabs.openrouter !== undefined) {
+    const { actions: orActions, ...card } = openrouter;
+    body = <OpenRouterCard {...card} clientActive={!archived} actions={orActions} texts={texts.openrouter} />;
+  } else if (section === "bots") {
     body = (
       <Card title={texts.bots.title} aside={meta.bots} flush>
         <Table
@@ -278,6 +307,33 @@ export function ClientDetailTemplate({
       </>
     );
   }
+
+  // While the account is pending or failed the client's bots are seen as unavailable: it is the page's finding.
+  const f = texts.openrouter.finding;
+  // One primary per screen: the finding's action is the primary only where nothing else on the screen is.
+  const findingVariant = section === "openrouter" ? "primary" : "secondary";
+  const finding =
+    openrouter !== undefined && !archived && (openrouter.status === "pending" || openrouter.status === "failed") ? (
+    <Finding
+      tone={openrouter.status === "failed" ? "danger" : "warn"}
+      label={f.label}
+      action={
+        openrouter.managementAvailable ? (
+          <form action={openrouter.actions.retry}>
+            <SubmitButton variant={findingVariant} pendingLabel={f.retrying}>
+              {f.retry}
+            </SubmitButton>
+          </form>
+        ) : (
+          <Button variant={findingVariant} href={`${tabs.openrouter ?? ""}#${OPENROUTER_KEY_FIELD}`}>
+            {f.paste}
+          </Button>
+        )
+      }
+    >
+      {openrouter.status === "failed" ? fill(f.failed, { error: openrouter.error?.text ?? "" }) : f.pending}
+    </Finding>
+  ) : null;
 
   return (
     <>
@@ -346,11 +402,15 @@ export function ClientDetailTemplate({
           {texts.oneTime.once}
         </InlineAlert>
       )}
+      {finding}
       <LinkTabs
         label={texts.sectionsLabel}
         tabs={[
           { href: tabs.users, label: texts.tabs.users, current: section === "users" },
           { href: tabs.bots, label: texts.tabs.bots, current: section === "bots" },
+          ...(openrouter !== undefined && tabs.openrouter !== undefined
+            ? [{ href: tabs.openrouter, label: texts.tabs.openrouter, current: section === "openrouter" }]
+            : []),
         ]}
       />
       {body}

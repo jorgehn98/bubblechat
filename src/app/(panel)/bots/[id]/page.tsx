@@ -8,6 +8,7 @@ import { getClient } from "@/cores/clients";
 import { ConversationsStoreError, listConversations, retentionFor, type ConversationSummary } from "@/cores/conversations";
 import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
+import { botSpendCap } from "@/cores/models";
 import { listTools } from "@/cores/tools";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
@@ -24,6 +25,7 @@ import { PanelShell } from "../../_shell/PanelShell";
 import { modelOptions } from "../_models";
 import { webhookRows } from "./tools/_list";
 import { botAgentAction } from "./actions";
+import { spendView } from "./_spend";
 import { BotDetailScreen } from "./BotDetailScreen";
 import { retentionAction } from "./retention-actions";
 import { RetentionScreen } from "./RetentionScreen";
@@ -59,7 +61,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   // The summary also reads its latest conversations and each appearance's last-30-days count (one grouped
   // read); the Agente tab needs neither.
   const summary = tab === "summary";
-  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, latest, recent, conversationRetention, locale] = await Promise.all([
+  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, recent, conversationRetention, locale] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
@@ -71,6 +73,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     tab === "agent" ? getOverview(scope, bot.id) : null,
     // The bot's webhooks: the admin's Agente tab alone, and `listTools` refuses any other scope.
     tab === "agent" ? listTools(scope, bot.id) : null,
+    tab === "settings" ? botSpendCap(scope, bot.id) : null,
     summary ? latestConversations(scope, bot.id) : [],
     summary ? conversationsLast30Days(scope, { by: "appearance", botId: bot.id }) : null,
     tab === "settings" ? retentionFor(scope, bot.id) : null,
@@ -174,13 +177,20 @@ export default async function BotPage({ params, searchParams }: { params: Promis
               }
         }
         settings={
-          tab === "settings" && leadForm !== null && conversationRetention !== null ? (
-            <RetentionScreen
-              values={{ conversations: conversationRetention, contacts: leadForm.retentionMonths }}
-              texts={{ ...m.bots.settings.retention, kinds: m.bots.settings.retention.kinds }}
-              action={retentionAction.bind(null, bot.id)}
-            />
-          ) : undefined
+          tab === "settings" && spend !== null
+            ? {
+                spend: { ...spendView(locale, m, spend), texts: m.bots.settings.spend },
+                // Their card after ours, in the same stack: each saves on its own.
+                after:
+                  leadForm !== null && conversationRetention !== null ? (
+                    <RetentionScreen
+                      values={{ conversations: conversationRetention, contacts: leadForm.retentionMonths }}
+                      texts={{ ...m.bots.settings.retention, kinds: m.bots.settings.retention.kinds }}
+                      action={retentionAction.bind(null, bot.id)}
+                    />
+                  ) : undefined,
+              }
+            : undefined
         }
         texts={{
           status: d.status,

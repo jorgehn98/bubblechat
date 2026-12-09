@@ -1,4 +1,6 @@
+export { provisionAccount, provisionAccountJob, provisionClientAccount, clientAccount, setClientKeyEnabled, setManualKey, type ClientAccount } from "./internal/accounts";
 export { checkBudget, type BudgetDecision } from "./internal/budget";
+export { botSpendCap, capStates, setBotSpendCap, type BotSpendCap } from "./internal/caps";
 export { settleCallJob } from "./internal/calls";
 export { forgetConversations } from "./internal/forget";
 export { embed, type EmbedResult } from "./internal/embed";
@@ -6,5 +8,6 @@ export { streamChat, type CallOutcome, type CallResult, type ChatStream } from "
 export { MissingApiKeyError, ModelCallError, ModelsStoreError } from "./internal/errors";
 export { isModelSlug, type ChatInput, type EmbedInput, type ToolContext, type ToolOutcome, type ToolSpec } from "./internal/input";
 export { resolveCall } from "./internal/resolve";
+export type { CapState } from "./internal/spend";
 export { suggestedModels } from "./internal/suggested";
 export { usageByConversation, type ConversationUsage } from "./internal/usage";

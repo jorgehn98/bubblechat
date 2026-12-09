@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { getAgentSettings, getBot } from "@/cores/bots";
 import { archiveClient, createClient } from "@/cores/clients";
-import { closeDb, runMigrations } from "@/platform/db";
+import { botSpendCap } from "@/cores/models";
+import { closeDb, getDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
 import { botAgentAction } from "./[id]/actions";
@@ -82,5 +84,54 @@ describe("botAgentAction", () => {
     await botAgentAction(id, {}, form([["intent", "resume"]]));
     expect((await getBot(admin, id))?.status).toBe("active");
     expect(await botAgentAction(id, {}, form([["intent", "delete"]]))).toEqual({});
+  });
+});
+
+const monthly = async (id: string) => (await botSpendCap(admin, id)).monthlyUsd;
+
+describe("botAgentAction · spend cap", () => {
+  it("saves the amount typed with a comma as a decimal and says so", async () => {
+    const id = await created(await newClient());
+    const state = await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", " 12,5 "]]));
+    expect(state).toEqual({ intent: "cap-save", spend: { notice: { tone: "success", text: "Cap saved." } } });
+    expect(await monthly(id)).toBe("12.5000");
+    await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", "30"]]));
+    expect(await monthly(id)).toBe("30.0000");
+  });
+
+  it("keeps what was typed and says what to fix when the amount is not one, leaving the cap as it was", async () => {
+    const id = await created(await newClient());
+    await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", "10"]]));
+    for (const typed of ["abc", "", "0", "-5", "1,2,3", "1.23456", "100000000"]) {
+      const state = await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", typed]]));
+      expect(state.spend?.value).toBe(typed);
+      expect(state.spend?.error).toMatch(/^Write an amount above zero/);
+      expect(state.spend?.notice).toBeUndefined();
+    }
+    expect(await monthly(id)).toBe("10.0000");
+  });
+
+  it("takes the client of the cap from the bot and ignores a clientId in the form", async () => {
+    const clientId = await newClient();
+    const id = await created(clientId);
+    const other = await newClient();
+    await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", "10"], ["clientId", other]]));
+    const rows = [...(await getDb().execute<{ client_id: string }>(sql`select client_id from mdl_bot_caps where bot_id = ${id}`))];
+    expect(rows).toEqual([{ client_id: (await getBot(admin, id))?.clientId }]);
+    expect(rows[0]?.client_id).toBe(clientId);
+  });
+
+  it("removes the cap without reading the field, and does not mind a bot that has none", async () => {
+    const id = await created(await newClient());
+    await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", "10"]]));
+    const removed = await botAgentAction(id, {}, form([["intent", "cap-remove"], ["monthlyUsd", "not read"]]));
+    expect(removed.spend?.notice).toEqual({ tone: "success", text: "Cap removed: the bot has no spend limit." });
+    expect(await monthly(id)).toBeNull();
+    expect((await botAgentAction(id, {}, form([["intent", "cap-remove"]]))).spend?.notice?.tone).toBe("success");
+  });
+
+  it("answers an unknown bot as not found and sets nothing", async () => {
+    const state = await botAgentAction(randomUUID(), {}, form([["intent", "cap-save"], ["monthlyUsd", "10"]]));
+    expect(state.spend?.notice).toEqual({ tone: "danger", text: "Not found." });
   });
 });

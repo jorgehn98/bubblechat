@@ -49,6 +49,8 @@ export const envSchema = z
     // 128 is the most Better Auth accepts at sign-in.
     ADMIN_PASSWORD: z.string().min(12, "must be at least 12 characters").max(128, "must be at most 128 characters"),
     OPENROUTER_API_KEY: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
+    // Creates a workspace and a key per client (models core). Unset, every client uses the instance key.
+    OPENROUTER_MANAGEMENT_KEY: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
     // Another OpenRouter-compatible endpoint (a proxy, a test server). The models core owns the default.
     OPENROUTER_BASE_URL: z.preprocess(emptyAsUndefined, openRouterBaseUrl.optional()),
     // Turns off the in-process job worker (decision 0005); the web server keeps running.

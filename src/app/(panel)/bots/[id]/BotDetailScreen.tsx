@@ -1,26 +1,33 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 
 import { BotDetailTemplate, type BotDetailTemplateProps } from "@/ui/templates/bot/BotDetailTemplate";
 import type { AgentPanelProps, AgentPanelTexts } from "@/ui/templates/bot/AgentPanel";
+import { SpendCard, type SpendCardProps } from "@/ui/templates/bot/SpendCard";
 import type { FormAction } from "@/ui/templates/form-action";
 
 import { useAttempts } from "../../_attempts";
 import type { BotAgentIntent, BotAgentState } from "./actions";
 
-type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent"> & {
+type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent" | "settings"> & {
   /** Only for the admin: a client user's page never receives the agent's data. */
   agent?: { values: AgentPanelProps["values"]; models: AgentPanelProps["models"]; texts: AgentPanelTexts; tools?: AgentPanelProps["tools"]; webhooks?: AgentPanelProps["webhooks"] };
+  /**
+   * Only for the admin, like the agent: the cards of the Ajustes tab. The spend card goes first, without the parts
+   * this screen's action fills in; `after` is what follows it (the retention card, which has its own action).
+   */
+  settings?: { spend: Omit<SpendCardProps, "save" | "remove" | "error" | "formError" | "notice">; after?: ReactNode };
   action: (previous: BotAgentState, formData: FormData) => Promise<BotAgentState>;
 };
 
-export function BotDetailScreen({ agent, action, ...template }: BotDetailScreenProps) {
+export function BotDetailScreen({ agent, settings, action, ...template }: BotDetailScreenProps) {
   const [state, dispatch] = useActionState(action, {});
   // Only a save resets the Agente form, and an uncontrolled select then needs a fresh mount to show
-  // the right model. Pausing or resuming leaves what is typed there, unsaved, as it is.
-  const [attempt] = useAttempts(state, (result) => result.intent === "save");
-  // The three forms of the Agente tab submit through the one action, tagged with their intent.
+  // the right model. Pausing or resuming leaves what is typed there, unsaved, as it is. The cap field
+  // is remounted the same way, to show the typed amount after a refusal and the saved one after a save.
+  const [attempt] = useAttempts(state, (result) => result.intent === "save" || result.intent === "cap-save" || result.intent === "cap-remove");
+  // The forms of the Agente and Ajustes tabs submit through the one action, tagged with their intent.
   const run =
     (intent: BotAgentIntent): FormAction =>
     (formData) => {
@@ -32,6 +39,22 @@ export function BotDetailScreen({ agent, action, ...template }: BotDetailScreenP
     <BotDetailTemplate
       key={attempt}
       {...template}
+      settings={
+        settings && (
+          <>
+            <SpendCard
+              {...settings.spend}
+              value={state.spend?.value ?? settings.spend.value}
+              save={run("cap-save")}
+              remove={run("cap-remove")}
+              error={state.spend?.error}
+              formError={state.spend?.formError}
+              notice={state.spend?.notice}
+            />
+            {settings.after}
+          </>
+        )
+      }
       agent={
         agent && {
           ...agent,

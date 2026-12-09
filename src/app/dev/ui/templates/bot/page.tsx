@@ -1,19 +1,28 @@
+import { dictionary } from "@/platform/i18n";
 import { Button } from "@/ui/controls/Button";
 import { BotDetailTemplate } from "@/ui/templates/bot/BotDetailTemplate";
+import { RetentionCard } from "@/ui/templates/bot/RetentionCard";
+import { SpendCard } from "@/ui/templates/bot/SpendCard";
 
 import type { SearchParams } from "../../_context";
 import { noop } from "../../_actions";
+import { spendView } from "@/app/(panel)/bots/[id]/_spend";
+
 import { galleryContext } from "../../_context";
 import { count, sample } from "../../_sample";
 import { ShellB } from "../_shell-b";
 import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
-import { agentValues, appearances, faroConversations, kpiValues, manyAppearances, models } from "./_sample";
+import { agentValues, appearances, faroConversations, kpiValues, manyAppearances, models, spendStates } from "./_sample";
 
-const STATES = ["admin", "agent", "client", "paused", "many"] as const;
+const SPEND_STATES = ["spend-none", "spend-ok", "spend-near", "spend-reached", "spend-pending"] as const;
+const STATES = ["admin", "agent", "client", "paused", "many", ...SPEND_STATES] as const;
 
-/** BotDetailTemplate: ?state=admin (Resumen) | agent (Agente tab) | client (no Agente tab) | paused | many (six appearances). */
+/**
+ * BotDetailTemplate: ?state=admin (Resumen) | agent (Agente tab) | client (no Agente tab) | paused | many (six
+ * appearances) | spend-none, spend-ok, spend-near, spend-reached, spend-pending (the Ajustes tab's spend card).
+ */
 export default async function BotGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, `${T}/bot`);
   const c = copy[ctx.lang];
@@ -23,6 +32,8 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
   const paused = state === "paused";
   const status = paused ? "paused" : "active";
   const transcript = stateHref(ctx, role, `${T}/transcript`);
+  const spend = SPEND_STATES.find((s) => s === state);
+  const m = dictionary(ctx.lang);
 
   const finding = paused
     ? {
@@ -68,10 +79,11 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
           return { ...k, value: count(ctx.lang, value), unit, deltaTone: i === 2 ? "warn" : "neutral" };
         })}
         recent={faroConversations(ctx.lang).map((row) => ({ ...row, href: transcript, cost: undefined }))}
-        tab={state === "agent" ? "agent" : "summary"}
+        tab={state === "agent" ? "agent" : spend !== undefined ? "settings" : "summary"}
         links={{
           summary: stateHref(ctx, client ? "client" : "admin"),
           agent: stateHref(ctx, "agent"),
+          settings: client ? undefined : stateHref(ctx, "spend-ok"),
           appearances: stateHref(ctx, role, `${T}/appearance`),
           conversations: stateHref(ctx, role, `${T}/conversations`),
           // The knowledge gallery opens on its empty state; "ready" matches the tools card.
@@ -96,6 +108,16 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
                 ],
                 texts: c.agent,
               }
+        }
+        settings={
+          client
+            ? undefined
+            : (
+                <>
+                  <SpendCard {...spendView(ctx.lang, m, spendStates[spend ?? "spend-ok"])} save={noop} remove={noop} texts={m.bots.settings.spend} />
+                  <RetentionCard values={{ conversations: 12, contacts: 24 }} action={noop} result={{}} texts={m.bots.settings.retention} />
+                </>
+              )
         }
         texts={c.texts}
       />

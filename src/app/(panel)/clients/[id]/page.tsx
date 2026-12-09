@@ -5,6 +5,7 @@ import { listUsers } from "@/cores/access";
 import { listAppearances } from "@/cores/appearances";
 import { listBots } from "@/cores/bots";
 import { getClient } from "@/cores/clients";
+import { clientAccount } from "@/cores/models";
 import { dictionary, plural } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 
@@ -12,21 +13,24 @@ import { requireAdmin } from "../../_auth/access";
 import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
 import { shownOf, userStatus } from "../../_users";
+import { accountView } from "./_openrouter";
 import { clientAction } from "./actions";
 import { ClientDetailScreen } from "./ClientDetailScreen";
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   const signed = await requireAdmin();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const section = first(query.tab) === "bots" ? "bots" : "users";
+  const requested = first(query.tab);
+  const section = requested === "bots" || requested === "openrouter" ? requested : "users";
   const base = `/clients/${encodeURIComponent(id)}`;
-  const path = section === "bots" ? `${base}?tab=bots` : base;
+  const path = section === "users" ? base : `${base}?tab=${section}`;
   // A malformed or unknown id is null, like one the scope cannot see.
   const client = await getClient(signed.scope, id);
   if (client === null) notFound();
-  const [users, bots, locale] = await Promise.all([
+  const [users, bots, account, locale] = await Promise.all([
     listUsers(signed.scope, { clientId: client.id, limit: 100 }),
     listBots(signed.scope, { clientId: client.id, limit: 100 }),
+    clientAccount(signed.scope, client.id),
     getLocale(),
   ]);
   const coats = await Promise.all(
@@ -53,7 +57,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           }),
         }}
         section={section}
-        tabs={{ users: base, bots: `${base}?tab=bots` }}
+        tabs={{ users: base, bots: `${base}?tab=bots`, openrouter: `${base}?tab=openrouter` }}
+        openrouter={accountView(m, account)}
         meta={{ users: shownOf(locale, c, users.items.length, users.total), bots: plural(locale, c.bots, bots.total) }}
         renameHref={`${base}/rename`}
         users={users.items.map((user) => ({

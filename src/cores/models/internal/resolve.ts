@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
+import { getEnv } from "@/platform/config/env";
 import { getDb, type Executor } from "@/platform/db";
 import { record, type IdRecord } from "@/platform/events";
 import { parseRecord } from "@/platform/events/codes";
@@ -8,11 +9,12 @@ import { parseRecord } from "@/platform/events/codes";
 import { mdlCalls } from "../schema";
 import { boundedCost, boundedCount, boundedName, GENERATION_ID, upsertCalls } from "./calls";
 import { MissingApiKeyError } from "./errors";
-import { envTransport, type Transport } from "./transport";
+import { transportForMode, type Transport } from "./transport";
 
 interface Deps {
   db: Executor;
-  transport: Transport;
+  /** Where to look the generation up; by default the key the call was made with (the row's key mode). */
+  transport?: Transport;
 }
 
 const payloadSchema = z.strictObject({
@@ -48,7 +50,7 @@ class GenerationNotReadyError extends Error {
 
 /** Handler of the models.settle-call job. */
 export function resolveCall(data: IdRecord): Promise<void> {
-  return resolveCallWith(data, { db: getDb(), transport: envTransport() });
+  return resolveCallWith(data, { db: getDb() });
 }
 
 /**
@@ -58,7 +60,7 @@ export function resolveCall(data: IdRecord): Promise<void> {
  * already complete is left alone, and the merge never overwrites settled data.
  * Throws when the generation is not ready, so pg-boss retries with backoff.
  */
-export async function resolveCallWith(data: IdRecord, { db, transport }: Deps): Promise<void> {
+export async function resolveCallWith(data: IdRecord, { db, transport: given }: Deps): Promise<void> {
   const { turnId, step, generationId } = parseRecord(payloadSchema, data, `payload of models.settle-call`);
   const rows = await db
     .select()
@@ -76,14 +78,25 @@ export async function resolveCallWith(data: IdRecord, { db, transport }: Deps): 
     return;
   }
   if (row?.costState === "known" && row.modelUsed !== null && row.providerName !== null) return;
+  // /generation answers only to the key that made the call: the row's mode picks it, whatever the account's status now.
+  const transport = given ?? (await transportForMode(first.keyMode, first.clientId, db));
   if (!transport.apiKey) throw new MissingApiKeyError();
 
-  const response = await fetch(`${transport.baseURL}/generation?id=${encodeURIComponent(generationId)}`, {
-    headers: { authorization: `Bearer ${transport.apiKey}` },
-    // The key goes in the header: never let a redirect carry it to another host.
-    redirect: "error",
-    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
-  });
+  const lookup = (key: string) =>
+    fetch(`${transport.baseURL}/generation?id=${encodeURIComponent(generationId)}`, {
+      headers: { authorization: `Bearer ${key}` },
+      // The key goes in the header: never let a redirect carry it to another host.
+      redirect: "error",
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+    });
+  let response = await lookup(transport.apiKey);
+  // A client key may not see its own generation (a 404 that does not clear, 2026-12-09, MDL-D15): ask once more
+  // with the management key, which sees the whole account. Whatever it answers goes through the rules below.
+  const management = getEnv().OPENROUTER_MANAGEMENT_KEY;
+  if (first.keyMode === "client" && management && (response.status === 404 || response.status === 401 || response.status === 403)) {
+    await response.body?.cancel();
+    response = await lookup(management);
+  }
   const base = {
     turnId,
     step,
@@ -113,6 +126,12 @@ export async function resolveCallWith(data: IdRecord, { db, transport }: Deps): 
 
   // 404 is what OpenRouter answers until the generation is indexed.
   if (response.status === 404 || response.status === 408 || response.status === 429 || response.status >= 500) {
+    await response.body?.cancel();
+    throw new GenerationNotReadyError(`http_${response.status}`);
+  }
+  // A client key that /generation refuses (401, 403) is a key that is not usable right now (disabled, or being
+  // replaced), not a cost that will never be known: retry, and if the key never comes back the cost stays pending (MDL-D14).
+  if (first.keyMode === "client" && (response.status === 401 || response.status === 403)) {
     await response.body?.cancel();
     throw new GenerationNotReadyError(`http_${response.status}`);
   }

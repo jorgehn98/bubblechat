@@ -25,8 +25,9 @@ function unknownAppearanceMessage(requested: string): string {
 /**
  * The public status of an appearance, computed on read in this order, the first that applies wins:
  * unknown appearance, client not active (archived or missing), bot missing or paused, spend cap
- * reached, otherwise active. The reason behind `unavailable` is never revealed: an archived
- * client, a missing one and an unknown appearance all get the same answer.
+ * reached (or, if the client's OpenRouter account is not ready, unavailable), otherwise active. The
+ * reason behind `unavailable` is never revealed: an archived client, a missing one and an unknown
+ * appearance all get the same answer.
  */
 export async function publicStatus(input: { appearanceId: string; language: string }): Promise<PublicStatus> {
   const found = await statusMessages(input.appearanceId, input.language);
@@ -36,6 +37,9 @@ export async function publicStatus(input: { appearanceId: string; language: stri
   const bot = await botStatus(botId);
   if (bot === null) return { state: "unavailable", message: messages.unavailable };
   if (bot.status === "paused") return { state: "paused", message: messages.paused };
-  if (!(await checkBudget({ clientId, botId })).allowed) return { state: "limit_reached", message: messages.limit_reached };
+  const budget = await checkBudget({ clientId, botId });
+  // A client account that is not ready is not the visitor's business and not a limit: the bot just is
+  // not there (PUB-D2).
+  if (!budget.allowed) return budget.reason === "account" ? { state: "unavailable", message: messages.unavailable } : { state: "limit_reached", message: messages.limit_reached };
   return { state: "active" };
 }

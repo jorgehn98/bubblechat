@@ -2,6 +2,7 @@ import { getLocale } from "@/app/_chrome/chrome";
 import { appearancesOfBots } from "@/cores/appearances";
 import { agentModels, listBots, type Bot } from "@/cores/bots";
 import { getClient, getClients } from "@/cores/clients";
+import { capStates } from "@/cores/models";
 import { dictionary, plural } from "@/platform/i18n";
 import { BotsListTemplate, type AdminBotRow, type BotRow } from "@/ui/templates/bots/BotsListTemplate";
 import { fill } from "@/ui/templates/fill";
@@ -29,12 +30,14 @@ export default async function BotsPage() {
   const admin = scope.kind === "admin";
   const botIds = page.items.map((bot) => bot.id);
   const clientIds = admin ? [...new Set(page.items.map((bot) => bot.clientId))] : [];
-  const [appearances, recent, models, clients, ownClient] = await Promise.all([
+  const [appearances, recent, models, clients, ownClient, caps] = await Promise.all([
     appearancesOfBots(scope, { botIds, perBot: LIST_LIMIT }),
     conversationsLast30Days(scope, { by: "bot", ids: botIds }),
     admin ? agentModels(scope, { botIds }) : Promise.resolve<Record<string, string>>({}),
     getClients(scope, { ids: clientIds }),
     scope.kind === "client" ? getClient(scope, scope.clientId) : null,
+    // One read for the badge of every bot near or at its spend cap; only the admin sees it.
+    admin ? capStates(scope, botIds) : new Map<string, "near" | "reached">(),
   ]);
   const figure = (id: string) => {
     const found = activityOf(recent, id);
@@ -77,6 +80,7 @@ export default async function BotsPage() {
     // Clients have no coat of their own yet: the swatch stays neutral.
     client: { name: clients[bot.clientId]?.name ?? "", coat: "" },
     model: models[bot.id] ?? "",
+    cap: caps.get(bot.id),
   }));
 
   return (
