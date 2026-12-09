@@ -36,7 +36,7 @@ export interface FakeManagement {
   workspaces: Map<string, { id: string; slug: string }>;
   keys: Map<string, FakeKey>;
   /** Replaces the default answer of a route (`"POST /workspaces"`) for the next `times` requests, or until reset. */
-  answer(route: string, answer: FakeAnswer, times?: number): void;
+  answer(route: string, answer: FakeAnswer | ((request: FakeRequest) => FakeAnswer), times?: number): void;
   /** The requests made to a route, in order. */
   to(route: string): FakeRequest[];
   /** Runs before the route answers, so a test can change the world in the middle of a request. */
@@ -55,7 +55,7 @@ export async function startFakeManagement(): Promise<FakeManagement> {
   const requests: FakeRequest[] = [];
   const workspaces = new Map<string, { id: string; slug: string }>();
   const keys = new Map<string, FakeKey>();
-  const answers = new Map<string, { answer: FakeAnswer; times: number }>();
+  const answers = new Map<string, { answer: FakeAnswer | ((request: FakeRequest) => FakeAnswer); times: number }>();
   const hooks = new Map<string, () => Promise<void> | void>();
   const options = { chatCost: 0.001 as number | null };
   let counter = 0;
@@ -136,7 +136,7 @@ export async function startFakeManagement(): Promise<FakeManagement> {
     let answer: FakeAnswer;
     if (replaced && replaced.times > 0) {
       replaced.times -= 1;
-      answer = replaced.answer;
+      answer = typeof replaced.answer === "function" ? replaced.answer(requests.at(-1) as FakeRequest) : replaced.answer;
     } else {
       answer = route(method, path, req.headers.authorization, body);
     }

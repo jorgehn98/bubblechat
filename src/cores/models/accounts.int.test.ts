@@ -4,13 +4,15 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import { auditFor } from "@/platform/audit";
+import * as env from "@/platform/config/env";
 import { decrypt, encrypt } from "@/platform/crypto";
 import { createDb } from "@/platform/db/client";
 import { closeDb } from "@/platform/db/client";
 import { runMigrations } from "@/platform/db/migrate";
 import { ConflictError, ForbiddenError, InvalidInputError, type Scope } from "@/platform/domain";
 import { listEvents } from "@/platform/events";
-import { registerJob, startSender, stopWorker } from "@/platform/jobs";
+import { registerJob, sendJob, startSender, stopWorker } from "@/platform/jobs";
+import type * as Jobs from "@/platform/jobs";
 
 import {
   checkBudget,
@@ -30,6 +32,12 @@ import { resolveCallWith } from "./internal/resolve";
 import { startFakeManagement, type FakeManagement } from "./internal/test-kit";
 import { keyAad, transportFor } from "./internal/transport";
 import { mdlCalls, mdlClientAccounts } from "./schema";
+
+// sendJob passes through, except where a test makes the queue fail.
+vi.mock("@/platform/jobs", async (importOriginal) => {
+  const actual = await importOriginal<typeof Jobs>();
+  return { ...actual, sendJob: vi.fn<typeof Jobs.sendJob>(actual.sendJob) };
+});
 
 // The environment is read once, on first use: set it before anything asks for it.
 const MANAGEMENT_KEY = "sk-or-v1-management-secret-0123456789abcdef";
@@ -593,6 +601,231 @@ describe("which key each call uses", () => {
     await db.delete(mdlClientAccounts).where(eq(mdlClientAccounts.clientId, client.clientId));
     await expect(resolveCallWith({ turnId, step: 0, generationId: step?.generationId as string }, { db })).rejects.toBeInstanceOf(MissingApiKeyError);
     expect(fake.to("GET /generation")).toEqual([]);
+  });
+});
+
+const hardClient = (name: string) => ({ clientId: `cli_hard_${name}`, clientName: `Hard ${name}` });
+
+describe("hardening", () => {
+  it("keeps retrying a cost lookup that a client key is refused for, and leaves the cost pending (M1)", async () => {
+    fake.chatCost = null;
+    const ready = await readyClient();
+    const { turnId } = await run(ready.clientId);
+    const [step] = await db.select().from(mdlCalls).where(eq(mdlCalls.turnId, turnId));
+    for (const status of [401, 403]) {
+      fake.answer("GET /generation", { status, body: { error: { code: status, message: "No auth" } } });
+      await expect(resolveCallWith({ turnId, step: 0, generationId: step?.generationId as string }, { db })).rejects.toMatchObject({ code: `http_${status}` });
+      expect(await callRow(turnId)).toMatchObject({ costState: "pending", costUsd: null });
+      expect((await accountEvents(ready.clientId)).filter((event) => event.code === "models.cost_unavailable")).toEqual([]);
+    }
+    fake.answer("GET /generation", { status: 403, body: {} }, 0);
+    await resolveCallWith({ turnId, step: 0, generationId: step?.generationId as string }, { db });
+    expect(await callRow(turnId)).toMatchObject({ costState: "known" });
+  });
+
+  it("still marks the cost unavailable when the instance key is refused (M1)", async () => {
+    const { turnId } = await run("cli_hard_instance");
+    const [step] = await db.select().from(mdlCalls).where(eq(mdlCalls.turnId, turnId));
+    await db.update(mdlCalls).set({ costUsd: null, costState: "pending" }).where(eq(mdlCalls.turnId, turnId));
+    fake.answer("GET /generation", { status: 403, body: {} });
+    await resolveCallWith({ turnId, step: 0, generationId: step?.generationId as string }, { db });
+    expect(await callRow(turnId)).toMatchObject({ costState: "unavailable" });
+  });
+
+  it("writes nothing more when the account changed while the key was being switched, and audits only what it wrote (B2)", async () => {
+    const ready = await readyClient();
+    const pastedKey = pasted();
+    let fired = false;
+    fake.before("PATCH /keys/:id", async () => {
+      if (fired) return;
+      fired = true;
+      await setManualKey(admin, { clientId: ready.clientId, key: pastedKey });
+    });
+    expect(await setClientKeyEnabled(admin, { clientId: ready.clientId, enabled: false })).toEqual({ ok: true });
+    expect(await accountOf(ready.clientId)).toMatchObject({ source: "manual", status: "ready", keyHash: null });
+    const history = await auditFor({ type: "client_account", id: ready.clientId }, { limit: 10 }, db);
+    expect(history.items.map((entry) => entry.change.action)).toEqual(["models.set_manual_key", "models.provision_account"]);
+    expect((await accountEvents(ready.clientId)).filter((event) => event.code === "models.account_key_toggle_failed")).toEqual([]);
+  });
+
+  it("audits a switch in the same write as the status (B2)", async () => {
+    const ready = await readyClient();
+    await setClientKeyEnabled(admin, { clientId: ready.clientId, enabled: false });
+    const history = await auditFor({ type: "client_account", id: ready.clientId }, { limit: 10 }, db);
+    expect(history.items[0]?.change).toEqual({ action: "models.set_client_key_enabled", fields: ["enabled"] });
+  });
+
+  it("deletes the key by its hash when OpenRouter's answer has a hash but is otherwise invalid (B3)", async () => {
+    const target = hardClient("half");
+    await provisionClientAccount(admin, target);
+    fake.keys.set("hash_half", { hash: "hash_half", key: "sk-or-v1-half-0123456789abcdef", workspaceId: "x", disabled: false });
+    fake.answer("POST /keys", { status: 201, body: { data: { hash: "hash_half" } } });
+    await expect(provisionAccount({ clientId: target.clientId }, first)).rejects.toMatchObject({ message: "invalid_response" });
+    expect(fake.to("DELETE /keys/:id").map((request) => request.path)).toEqual(["/keys/hash_half"]);
+    expect(fake.keys.has("hash_half")).toBe(false);
+    expect(await accountOf(target.clientId)).toMatchObject({ status: "pending", keyEnc: null });
+  });
+
+  it("switches off the managed key a pasted key replaces, and says so when it cannot (B3)", async () => {
+    const replaced = await readyClient();
+    await setManualKey(admin, { clientId: replaced.clientId, key: pasted() });
+    expect(fake.to("PATCH /keys/:id").map((request) => [request.path, request.body, request.authorization])).toEqual([
+      [`/keys/${replaced.hash}`, { disabled: true }, `Bearer ${MANAGEMENT_KEY}`],
+    ]);
+    expect(fake.keys.get(replaced.hash)?.disabled).toBe(true);
+
+    const stuck = await readyClient();
+    fake.answer("PATCH /keys/:id", { status: 500, body: {} });
+    await setManualKey(admin, { clientId: stuck.clientId, key: pasted() });
+    expect(await accountOf(stuck.clientId)).toMatchObject({ source: "manual", status: "ready" });
+    expect((await accountEvents(stuck.clientId)).at(0)).toMatchObject({ level: "warn", code: "models.account_key_toggle_failed", data: { action: "retire", code: "http_500" } });
+
+    // A manual key replacing a manual key has nothing to retire.
+    fake.reset();
+    await setManualKey(admin, { clientId: stuck.clientId, key: pasted() });
+    expect(fake.to("PATCH /keys/:id")).toEqual([]);
+  });
+
+  it("marks enqueue_failed only while the account is still pending (B5)", async () => {
+    const queueDown = hardClient("down");
+    vi.mocked(sendJob).mockRejectedValueOnce(new Error("queue down"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await provisionClientAccount(admin, queueDown)).toEqual({ queued: false });
+    } finally {
+      logged.mockRestore();
+    }
+    expect(await accountOf(queueDown.clientId)).toMatchObject({ status: "failed", lastErrorCode: "enqueue_failed" });
+
+    const replaced = hardClient("replaced");
+    vi.mocked(sendJob).mockImplementationOnce(async () => {
+      await setManualKey(admin, { clientId: replaced.clientId, key: pasted() });
+      throw new Error("queue down");
+    });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await provisionClientAccount(admin, replaced);
+    } finally {
+      quiet.mockRestore();
+    }
+    expect(await accountOf(replaced.clientId)).toMatchObject({ source: "manual", status: "ready", lastErrorCode: null });
+  });
+
+  it("fails a pasted key's write with a domain error that carries a code and nothing else (B6)", async () => {
+    const target = hardClient("store");
+    const key = pasted();
+    fake.answer("GET /key", { status: 200, body: { data: { label: "unstorable", is_management_key: false } } });
+    await db.execute(sql`alter table mdl_client_accounts add constraint zz_unstorable_manual check (key_label is distinct from 'unstorable') not valid`);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    let failure: unknown;
+    let output = "";
+    try {
+      failure = await setManualKey(admin, { clientId: target.clientId, key }).catch((error: unknown) => error);
+      output = JSON.stringify(logged.mock.calls);
+    } finally {
+      logged.mockRestore();
+      await db.execute(sql`alter table mdl_client_accounts drop constraint zz_unstorable_manual`);
+    }
+    expect(failure).toMatchObject({ name: "DomainError", code: "key_store_failed", message: "key_store_failed" });
+    expect(output).toContain("could not be stored: 23514");
+    expect(JSON.stringify([failure, (failure as Error).stack, output])).not.toMatch(/unstorable|sk-or-v1|v1:/);
+    expect(await accountOf(target.clientId)).toBeUndefined();
+  });
+
+  it("stores no label that holds the key or its first 16 characters, provisioned or pasted (I1)", async () => {
+    const target = hardClient("label");
+    await provisionClientAccount(admin, target);
+    const key = "sk-or-v1-labelleak-0123456789abcdef";
+    fake.answer("POST /keys", { status: 201, body: { data: { hash: "hash_label", label: `${key.slice(0, 20)}...` }, key } });
+    await provisionAccount({ clientId: target.clientId }, first);
+    expect(await accountOf(target.clientId)).toMatchObject({ status: "ready", keyHash: "hash_label", keyLabel: null });
+
+    const pastedKey = pasted();
+    fake.answer("GET /key", { status: 200, body: { data: { label: pastedKey, is_management_key: false } } });
+    await setManualKey(admin, { clientId: target.clientId, key: pastedKey });
+    expect(await accountOf(target.clientId)).toMatchObject({ source: "manual", keyLabel: null });
+  });
+
+  it("refuses an id made only of dots from OpenRouter or from the admin (I2)", async () => {
+    const target = hardClient("dots");
+    await provisionClientAccount(admin, target);
+    fake.answer("POST /workspaces", { status: 201, body: { data: { id: ".." } } });
+    await provisionAccount({ clientId: target.clientId }, last);
+    expect(await accountOf(target.clientId)).toMatchObject({ status: "failed", lastErrorCode: "invalid_response" });
+    await expect(provisionClientAccount(admin, { ...target, workspaceId: ".." })).rejects.toBeInstanceOf(InvalidInputError);
+  });
+});
+
+/** The helpers of the cost lookup tests. */
+const lookups = () => fake.to("GET /generation").map((request) => request.authorization);
+const byKey = (owner: { key: string }, answers: { client: number; management: number }) => (request: { authorization: string | undefined }) => {
+  const status = request.authorization === `Bearer ${owner.key}` ? answers.client : answers.management;
+  return status === 200 ? { status, body: { data: { total_cost: 0.0042, model: "openai/gpt-x", provider_name: "OpenAI" } } } : { status, body: { error: { code: status, message: `echo ${owner.key} ${MANAGEMENT_KEY}` } } };
+};
+
+async function pendingStep() {
+  fake.chatCost = null;
+  const ready = await readyClient();
+  const { turnId } = await run(ready.clientId);
+  const [step] = await db.select().from(mdlCalls).where(eq(mdlCalls.turnId, turnId));
+  return { ready, turnId, payload: { turnId, step: 0, generationId: step?.generationId as string } };
+}
+
+describe("the cost lookup of a client's call (MDL-D14)", () => {
+  it.each([404, 401, 403])("asks again with the management key when the client key gets a %i, and settles with its answer", async (status) => {
+    const { ready, turnId, payload } = await pendingStep();
+    fake.answer("GET /generation", byKey(ready, { client: status, management: 200 }));
+    await resolveCallWith(payload, { db });
+    expect(lookups()).toEqual([`Bearer ${ready.key}`, `Bearer ${MANAGEMENT_KEY}`]);
+    expect(await callRow(turnId)).toMatchObject({ costState: "known", costUsd: "0.004200000000", providerName: "OpenAI", keyMode: "client" });
+  });
+
+  it("does not ask the management key when the client key's lookup works", async () => {
+    const { ready, payload } = await pendingStep();
+    await resolveCallWith(payload, { db });
+    expect(lookups()).toEqual([`Bearer ${ready.key}`]);
+  });
+
+  it("keeps the cost pending and retries when neither key sees the generation, without leaking either key", async () => {
+    const { ready, turnId, payload } = await pendingStep();
+    fake.answer("GET /generation", byKey(ready, { client: 404, management: 404 }));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    let failure: unknown;
+    try {
+      failure = await resolveCallWith(payload, { db }).catch((error: unknown) => error);
+    } finally {
+      logged.mockRestore();
+    }
+    expect(failure).toMatchObject({ code: "http_404" });
+    expect(lookups()).toHaveLength(2);
+    expect(await callRow(turnId)).toMatchObject({ costState: "pending", costUsd: null });
+    const surfaces = JSON.stringify([failure, (failure as Error).message, (failure as Error).stack, logged.mock.calls, await accountEvents(ready.clientId), [...(await db.execute(sql`select * from plt_events`))]]);
+    expect(surfaces).not.toContain(MANAGEMENT_KEY);
+    expect(surfaces).not.toContain(ready.key);
+  });
+
+  it("retries, with a single lookup, when no management key is configured", async () => {
+    const { ready, turnId, payload } = await pendingStep();
+    fake.answer("GET /generation", byKey(ready, { client: 404, management: 200 }));
+    const real = env.getEnv();
+    const spy = vi.spyOn(env, "getEnv").mockReturnValue({ ...real, OPENROUTER_MANAGEMENT_KEY: undefined });
+    try {
+      await expect(resolveCallWith(payload, { db })).rejects.toMatchObject({ code: "http_404" });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(lookups()).toEqual([`Bearer ${ready.key}`]);
+    expect(await callRow(turnId)).toMatchObject({ costState: "pending" });
+  });
+
+  it("leaves rows made with the instance key alone: one lookup, with that key", async () => {
+    const { turnId } = await run("cli_hard_instance_lookup");
+    fake.reset();
+    const [step] = await db.select().from(mdlCalls).where(eq(mdlCalls.turnId, turnId));
+    await db.update(mdlCalls).set({ costUsd: null, costState: "pending" }).where(eq(mdlCalls.turnId, turnId));
+    fake.answer("GET /generation", { status: 404, body: {} });
+    await expect(resolveCallWith({ turnId, step: 0, generationId: step?.generationId as string }, { db })).rejects.toMatchObject({ code: "http_404" });
+    expect(lookups()).toEqual([`Bearer ${INSTANCE_KEY}`]);
   });
 });
 

@@ -6,7 +6,7 @@ import { record } from "@/platform/events";
 import { idSchema, parseRecord } from "@/platform/events/codes";
 
 import { mdlBotCaps, mdlClientAccounts } from "../schema";
-import { budgetNow, cacheDecision, cachedDecision, type BudgetDecision } from "./budget-cache";
+import { budgetNow, cacheDecision, cachedDecision, generationsOf, type BudgetDecision } from "./budget-cache";
 import { capStateOf, instant, monthStartOf, readSpend, type SpendRow } from "./spend";
 
 const budgetInputSchema = z.strictObject({ clientId: idSchema, botId: idSchema });
@@ -25,9 +25,9 @@ export async function checkBudget(input: { clientId: string; botId: string }): P
   const cached = cachedDecision(clientId, botId);
   if (cached) return cached;
 
-  const db = getDb();
-  const decision = await decide(db, clientId, botId);
-  cacheDecision(clientId, botId, decision);
+  const seen = generationsOf(clientId, botId);
+  const decision = await decide(getDb(), clientId, botId);
+  cacheDecision(clientId, botId, decision, seen);
   return decision;
 }
 

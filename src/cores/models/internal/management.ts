@@ -66,7 +66,8 @@ async function call<T>({ method, path, bearer, body }: Call, schema: z.ZodType<T
 }
 
 // Ids end up in a column and in a URL: only a conservative alphabet is accepted.
-const safeId = z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/);
+// Not only dots: `..` in a path would walk out of it.
+const safeId = z.string().regex(/^(?!\.+$)[A-Za-z0-9_.-]{1,128}$/);
 const workspaceSchema = z.object({ data: z.object({ id: safeId }) });
 const keySchema = z.string().regex(/^[^\s\p{Cc}]{8,512}$/u);
 const createdKeySchema = z.object({
@@ -105,10 +106,31 @@ export interface CreatedKey {
   label: string | null;
 }
 
-/** A key without credit limit (decision 0013) in the workspace. */
+/**
+ * A key's label as OpenRouter returns it is obfuscated (`sk-or-v1-abc...xyz`). One that holds the key, or its
+ * first 16 characters, is not: it is dropped (null) rather than stored or shown.
+ */
+export function safeLabel(label: unknown, key: string): string | null {
+  const bounded = boundedName(label);
+  if (bounded === null) return null;
+  return bounded.includes(key) || bounded.includes(key.slice(0, 16)) ? null : bounded;
+}
+
+/**
+ * A key without credit limit (decision 0013) in the workspace. If OpenRouter answered 2xx with a hash but
+ * the rest is not what we expect, the key exists and nobody holds it: it is deleted by its hash (best
+ * effort) before failing with `invalid_response`. A timeout or a lost connection after OpenRouter created
+ * the key leaves no hash to delete, so it can still leave an orphan (MDL-D12).
+ */
 export async function createKey(name: string, workspaceId: string): Promise<CreatedKey> {
-  const created = await call({ method: "POST", path: "/keys", bearer: managementKey(), body: { name, workspace_id: workspaceId, limit: null } }, createdKeySchema);
-  return { key: created.key, hash: created.data.hash, label: boundedName(created.data.label) };
+  const raw = await call({ method: "POST", path: "/keys", bearer: managementKey(), body: { name, workspace_id: workspaceId, limit: null } }, anySchema);
+  const created = createdKeySchema.safeParse(raw);
+  if (!created.success) {
+    const hash = z.object({ data: z.object({ hash: safeId }) }).safeParse(raw);
+    if (hash.success) await deleteKey(hash.data.data.hash).catch(() => undefined);
+    throw new ManagementError("invalid_response");
+  }
+  return { key: created.data.key, hash: created.data.data.hash, label: safeLabel(created.data.data.label, created.data.key) };
 }
 
 export async function setKeyDisabled(hash: string, disabled: boolean): Promise<void> {
@@ -130,7 +152,7 @@ export async function inspectKey(key: string): Promise<KeyInfo> {
   const { data } = await call({ method: "GET", path: "/key", bearer: key }, keyInfoSchema);
   const workspace = safeId.safeParse(data.workspace_id);
   return {
-    label: boundedName(data.label),
+    label: safeLabel(data.label, key),
     isManagement: data.is_management_key === true || data.is_provisioning_key === true,
     workspaceId: workspace.success ? workspace.data : null,
   };

@@ -1,11 +1,11 @@
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { record as audit } from "@/platform/audit";
 import { getEnv } from "@/platform/config/env";
 import { encrypt } from "@/platform/crypto";
 import { getDb, isUniqueViolation, safeErrorCode, type Db, type Executor } from "@/platform/db";
-import { actorOf, assertAdmin, ConflictError, InvalidInputError, parseInput, type Scope } from "@/platform/domain";
+import { actorOf, assertAdmin, ConflictError, DomainError, InvalidInputError, parseInput, type Scope } from "@/platform/domain";
 import { record as recordEvent, type IdRecord } from "@/platform/events";
 import { idSchema } from "@/platform/events/codes";
 import { sendJob, type JobMeta, type JobOptions } from "@/platform/jobs";
@@ -81,7 +81,7 @@ const provisionSchema = z.strictObject({
   workspaceId: z
     .string("invalid")
     .trim()
-    .regex(/^[A-Za-z0-9_.-]{1,128}$/, "invalid")
+    .regex(/^(?!\.+$)[A-Za-z0-9_.-]{1,128}$/, "invalid")
     .optional(),
 });
 
@@ -147,7 +147,8 @@ export async function provisionClientAccount(
     await db
       .update(mdlClientAccounts)
       .set({ status: "failed", lastErrorCode: "enqueue_failed", updatedAt: new Date() })
-      .where(eq(mdlClientAccounts.clientId, clientId));
+      // Only while nothing else has taken the account over (a pasted key, the job itself).
+      .where(pendingManaged(clientId));
     invalidateClient(clientId);
     return { queued: false };
   }
@@ -298,25 +299,44 @@ export async function setManualKey(scope: Scope, input: { clientId: string; key:
   }
   if (info.isManagement) throw new InvalidInputError({ key: "management_key_rejected" });
 
-  const keyEnc = encrypt(key, keyAad(clientId));
-  await getDb().transaction(async (tx) => {
-    const values = {
-      source: "manual",
-      status: "ready",
-      keyEnc,
-      keyHash: null,
-      keyLabel: info.label,
-      workspaceId: info.workspaceId,
-      lastErrorCode: null,
-      updatedAt: new Date(),
-    } as const;
-    await tx
-      .insert(mdlClientAccounts)
-      .values({ clientId, ...values })
-      .onConflictDoUpdate({ target: mdlClientAccounts.clientId, set: values });
-    await audit(actorOf(scope), auditSubject(clientId), { action: "models.set_manual_key", fields: ["clientId", "key"] }, tx);
-  });
+  // The driver's error carries the query parameters, that is, the encrypted key and the label: only a code leaves.
+  let retired: string | null = null;
+  try {
+    const keyEnc = encrypt(key, keyAad(clientId));
+    retired = await getDb().transaction(async (tx) => {
+      const [old] = await tx.select({ source: mdlClientAccounts.source, keyHash: mdlClientAccounts.keyHash }).from(mdlClientAccounts).where(eq(mdlClientAccounts.clientId, clientId)).for("update");
+      const values = {
+        source: "manual",
+        status: "ready",
+        keyEnc,
+        keyHash: null,
+        keyLabel: info.label,
+        workspaceId: info.workspaceId,
+        lastErrorCode: null,
+        updatedAt: new Date(),
+      } as const;
+      await tx
+        .insert(mdlClientAccounts)
+        .values({ clientId, ...values })
+        .onConflictDoUpdate({ target: mdlClientAccounts.clientId, set: values });
+      await audit(actorOf(scope), auditSubject(clientId), { action: "models.set_manual_key", fields: ["clientId", "key"] }, tx);
+      return old?.source === "managed" ? old.keyHash : null;
+    });
+  } catch (error) {
+    console.error(`The key of client ${clientId} could not be stored: ${safeErrorCode(error)}`);
+    throw new DomainError("key_store_failed");
+  }
   invalidateClient(clientId);
+
+  // The key the app made for the account it replaces would stay valid in OpenRouter with nobody using it:
+  // switch it off. Best effort, and never a reason to fail a key that is already stored.
+  if (retired !== null) {
+    try {
+      await setKeyDisabled(retired, true);
+    } catch (error) {
+      await note("warn", "models.account_key_toggle_failed", clientId, { action: "retire", code: error instanceof ManagementError ? error.code : "internal_error" });
+    }
+  }
 }
 
 // ---------------------------------------------------------------- setClientKeyEnabled
@@ -348,12 +368,28 @@ export async function setClientKeyEnabled(scope: Scope, input: { clientId: strin
   const action = enabled ? "enable" : "disable";
   // Disabling always takes effect here; enabling only when OpenRouter agreed, so a key it still refuses is never used.
   const status = enabled && failure === undefined ? "ready" : "disabled";
-  await db
-    .update(mdlClientAccounts)
-    .set({ status, lastErrorCode: failure === undefined ? null : `${action}_failed`, updatedAt: new Date() })
-    .where(eq(mdlClientAccounts.clientId, clientId));
+  // The row is written only if it is still the one that was read (same key, still ready or disabled), and its
+  // audit entry commits with it. If something replaced the account meanwhile (a pasted key, a retry), that
+  // newer state stands: nothing more is written, and `ok` still says what OpenRouter answered.
+  const written = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(mdlClientAccounts)
+      .set({ status, lastErrorCode: failure === undefined ? null : `${action}_failed`, updatedAt: new Date() })
+      .where(
+        and(
+          eq(mdlClientAccounts.clientId, clientId),
+          eq(mdlClientAccounts.source, row.source),
+          inArray(mdlClientAccounts.status, ["ready", "disabled"]),
+          sql`${mdlClientAccounts.keyHash} is not distinct from ${row.keyHash}`,
+        ),
+      )
+      .returning({ clientId: mdlClientAccounts.clientId });
+    if (rows.length === 0) return false;
+    await audit(actorOf(scope), auditSubject(clientId), { action: "models.set_client_key_enabled", fields: ["enabled"] }, tx);
+    return true;
+  });
   invalidateClient(clientId);
-  await audit(actorOf(scope), auditSubject(clientId), { action: "models.set_client_key_enabled", fields: ["enabled"] }, db);
+  if (!written) return { ok: failure === undefined };
   if (failure !== undefined) await note("warn", "models.account_key_toggle_failed", clientId, { action, code: failure });
   return { ok: failure === undefined };
 }
