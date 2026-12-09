@@ -1,5 +1,5 @@
 {
-  "id": "c5e9ac38-729e-4c0c-963a-626c513ed6cb",
+  "id": "64bf1869-fed0-438d-8a09-c895b5794782",
   "prevId": "4b68a627-60ad-42d4-b6e7-94586f348655",
   "version": "7",
   "dialect": "postgresql",
@@ -4167,6 +4167,12 @@
         },
         "key_set_at": {
           "name": "key_set_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disabled_at": {
+          "name": "disabled_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

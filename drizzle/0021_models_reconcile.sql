@@ -43,9 +43,12 @@ CREATE TABLE "mdl_spend_anomalies" (
 --> statement-breakpoint
 ALTER TABLE "mdl_calls" ADD COLUMN "appearance_id" text;--> statement-breakpoint
 ALTER TABLE "mdl_client_accounts" ADD COLUMN "key_set_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "mdl_client_accounts" ADD COLUMN "disabled_at" timestamp with time zone;--> statement-breakpoint
 CREATE INDEX "mdl_spend_anomalies_updated_idx" ON "mdl_spend_anomalies" USING btree ("updated_at");--> statement-breakpoint
 CREATE INDEX "mdl_calls_started_idx" ON "mdl_calls" USING btree ("at") WHERE "mdl_calls"."outcome" = 'started';--> statement-breakpoint
 CREATE INDEX "mdl_calls_pending_idx" ON "mdl_calls" USING btree ("at") WHERE "mdl_calls"."cost_state" = 'pending';--> statement-breakpoint
 -- Keys already stored: their last write is the latest moment they can have been set, so at worst some days stay
 -- unreconciled; a day is never reconciled with a key that did not exist then.
-UPDATE "mdl_client_accounts" SET "key_set_at" = "updated_at" WHERE "key_enc" IS NOT NULL;
+UPDATE "mdl_client_accounts" SET "key_set_at" = "updated_at" WHERE "key_enc" IS NOT NULL;--> statement-breakpoint
+-- Accounts already off: their last write is when they were switched off.
+UPDATE "mdl_client_accounts" SET "disabled_at" = "updated_at" WHERE "status" = 'disabled';

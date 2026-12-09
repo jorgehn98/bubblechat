@@ -345,6 +345,7 @@ export async function setManualKey(scope: Scope, input: { clientId: string; key:
         keyHash: null,
         keyLabel: info.label,
         keySetAt: sql`now()`,
+        disabledAt: null,
         workspaceId: info.workspaceId,
         lastErrorCode: null,
         updatedAt: new Date(),
@@ -408,7 +409,15 @@ export async function setClientKeyEnabled(scope: Scope, input: { clientId: strin
   const written = await db.transaction(async (tx) => {
     const rows = await tx
       .update(mdlClientAccounts)
-      .set({ status, lastErrorCode: failure === undefined ? null : `${action}_failed`, updatedAt: new Date() })
+      .set({
+        status,
+        // The first time it was switched off, until it is on again.
+        disabledAt: status === "disabled" ? sql`coalesce(${mdlClientAccounts.disabledAt}, now())` : null,
+        // A pasted key stays valid while off and may have been spent elsewhere: reconciliation starts over (MDL-D19).
+        ...(status === "ready" && row.source === "manual" ? { keySetAt: sql`now()` } : {}),
+        lastErrorCode: failure === undefined ? null : `${action}_failed`,
+        updatedAt: new Date(),
+      })
       .where(
         and(
           eq(mdlClientAccounts.clientId, clientId),

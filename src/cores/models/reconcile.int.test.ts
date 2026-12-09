@@ -22,6 +22,7 @@ import {
   reconcileJob,
   reconcileNow,
   setBotSpendCap,
+  setClientKeyEnabled,
   setManualKey,
 } from "./index";
 import { resetBudgetCache } from "./internal/budget-cache";
@@ -74,7 +75,12 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 let counter = 0;
-async function account({ source = "managed" as "managed" | "manual", status = "ready" as "ready" | "disabled" | "pending", keySetAt = "2026-01-01T10:00:00Z" } = {}) {
+async function account({
+  source = "managed" as "managed" | "manual",
+  status = "ready" as "ready" | "disabled" | "pending",
+  keySetAt = "2026-01-01T10:00:00Z",
+  disabledAt = null as string | null,
+} = {}) {
   counter += 1;
   const clientId = `cli_rec_${counter}`;
   const key = `sk-or-v1-client-secret-${counter}-0123456789abcdef`;
@@ -86,6 +92,7 @@ async function account({ source = "managed" as "managed" | "manual", status = "r
     keyEnc: encrypt(key, keyAad(clientId)),
     keyHash: source === "managed" ? hash : null,
     keySetAt: new Date(keySetAt),
+    disabledAt: disabledAt === null ? null : new Date(disabledAt),
   });
   return { clientId, key, hash };
 }
@@ -462,6 +469,28 @@ describe("reconciliation of a pasted key", () => {
     expect(await eventsOf(clientId)).toEqual([]);
   });
 
+  it("takes no marker while it is off, and reconciles only the days before it was", async () => {
+    const { clientId, key } = await account({ source: "manual", status: "disabled", disabledAt: "2026-06-18T10:00:00Z" });
+    await marker(clientId, "2026-06-17", "1");
+    // Read before the account was switched off that morning.
+    await marker(clientId, BEFORE_YESTERDAY, "3");
+    await marker(clientId, YESTERDAY, "50");
+    // The key still works outside the app, and spends.
+    fake.setKeyUsage(key, { usage: 900, usageDaily: 1 });
+
+    await reconcileClient({ clientId }, { now: NOW });
+
+    expect(fake.requests).toEqual([]);
+    expect(await dayOf(clientId, TODAY)).toBeUndefined();
+    expect(await dayOf(clientId, "2026-06-17")).toMatchObject({ status: "ok", actualUsd: "2.000000000000" });
+    for (const day of [BEFORE_YESTERDAY, YESTERDAY]) {
+      expect(await dayOf(clientId, day)).toMatchObject({ status: "open", actualUsd: null });
+      expect(await reconcileClientDay(clientId, day, { now: NOW })).toEqual({ status: "skipped", code: "disabled" });
+    }
+    await reconcileClient({ clientId, day: BEFORE_YESTERDAY }, { now: at("2026-07-08") });
+    expect(await codesOf(clientId)).not.toContain("models.reconcile_stale");
+  });
+
   it("does not trust a total that went down, or a marker older than the key", async () => {
     const lower = await manual();
     await marker(lower.clientId, YESTERDAY, "50");
@@ -533,6 +562,44 @@ describe("a key replaced while its marker is being read", () => {
     await marker(clientId, before, "40");
     fake.answer("GET /key", { status: 503 });
     expect(await reconcileClientDay(clientId, before, { now: new Date(`${day}T12:00:00Z`) })).toEqual({ status: "failed", code: "http_503" });
+  });
+});
+
+const accountRow = async (clientId: string) => (await db.select().from(mdlClientAccounts).where(eq(mdlClientAccounts.clientId, clientId)))[0];
+
+/** Switches the account off twice and on again; returns when it was off since. */
+const offAndOn = async (clientId: string) => {
+  await setClientKeyEnabled(admin, { clientId, enabled: false });
+  const since = (await accountRow(clientId))?.disabledAt;
+  expect(since).toBeInstanceOf(Date);
+  // Switching it off again does not move the date.
+  await setClientKeyEnabled(admin, { clientId, enabled: false });
+  expect((await accountRow(clientId))?.disabledAt).toEqual(since);
+  await setClientKeyEnabled(admin, { clientId, enabled: true });
+  expect(await accountRow(clientId)).toMatchObject({ status: "ready", disabledAt: null });
+  return since as Date;
+};
+
+describe("switching an account off and on", () => {
+  it("dates when it was switched off and, for a pasted key, starts its reconciliation over", async () => {
+    const pasted = await account({ source: "manual" });
+    const managed = await account();
+    fake.keys.set(managed.hash, { hash: managed.hash, key: managed.key, workspaceId: "ws", disabled: false });
+    const stored = await keySetAt(managed.clientId);
+
+    // While off, a pasted key may have been spent elsewhere; the app's own one cannot.
+    const since = await offAndOn(pasted.clientId);
+    expect((await keySetAt(pasted.clientId))?.getTime()).toBeGreaterThan(since.getTime());
+    await offAndOn(managed.clientId);
+    expect(await keySetAt(managed.clientId)).toEqual(stored);
+  });
+
+  it("forgets the date when a key is pasted over a disabled account", async () => {
+    const { clientId } = await account({ source: "manual", status: "disabled", disabledAt: "2026-06-01T10:00:00Z" });
+    const key = "sk-or-v1-pasted-again-secret-0123456789abcdef";
+    fake.setKeyUsage(key, { usage: 0, usageDaily: 0 });
+    await setManualKey(admin, { clientId, key });
+    expect(await accountRow(clientId)).toMatchObject({ status: "ready", disabledAt: null });
   });
 });
 

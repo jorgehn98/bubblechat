@@ -1,4 +1,4 @@
-import { and, eq, gte, lte, ne, sql } from "drizzle-orm";
+import { and, eq, gte, lt, lte, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, type Db, type Executor } from "@/platform/db";
@@ -62,6 +62,8 @@ interface Account {
   keyHash: string | null;
   /** The UTC day the current key was stored: earlier days were paid by another key. */
   keySince: string;
+  /** The UTC day a pasted key was switched off, if it is off: it still works outside the app from then on. */
+  offSince: string | null;
   /** The database's time of this read: a marker taken for a key replaced meanwhile is older than the new one. */
   readAt: string;
 }
@@ -73,23 +75,30 @@ async function loadAccount(db: Db, clientId: string): Promise<Account | null> {
       status: mdlClientAccounts.status,
       keyHash: mdlClientAccounts.keyHash,
       keySince: sql<string | null>`to_char(${mdlClientAccounts.keySetAt} at time zone 'utc', 'YYYY-MM-DD')`,
+      disabledSince: sql<string | null>`to_char(${mdlClientAccounts.disabledAt} at time zone 'utc', 'YYYY-MM-DD')`,
       readAt: sql<string>`now()::text`,
     })
     .from(mdlClientAccounts)
     .where(eq(mdlClientAccounts.clientId, clientId));
   if (!row || row.keySince === null || (row.status !== "ready" && row.status !== "disabled")) return null;
-  return { clientId, keyHash: row.keyHash, keySince: row.keySince, readAt: row.readAt };
+  // A key the app created is switched off in OpenRouter itself: nobody can spend it.
+  const offSince = row.status === "disabled" && row.keyHash === null ? row.disabledSince : null;
+  return { clientId, keyHash: row.keyHash, keySince: row.keySince, offSince, readAt: row.readAt };
 }
 
 /**
  * Only complete days within OpenRouter's window, and only those the current key paid for. The day a key was pasted is
  * never reconciled: its total would include what the key had spent elsewhere before. A key the app created has no past.
  */
-function skipCode(account: Account, day: string, today: string): "out_of_window" | "before_key" | "key_day" | null {
+function skipCode(account: Account, day: string, today: string): "out_of_window" | "before_key" | "key_day" | "disabled" | null {
   if (day >= today || day < addDays(today, -WINDOW_DAYS)) return "out_of_window";
   if (day < account.keySince) return "before_key";
-  return account.keyHash === null && day === account.keySince ? "key_day" : null;
+  if (account.keyHash === null && day === account.keySince) return "key_day";
+  return account.offSince !== null && day >= account.offSince ? "disabled" : null;
 }
+
+/** A pasted key that is on is the one that needs a marker; one that is off is not asked anything. */
+const needsMarker = (account: Account): boolean => account.keyHash === null && account.offSince === null;
 
 /** The code of a failure to read OpenRouter; anything else is a bug or the database, and is thrown. */
 function failureCode(error: unknown): string {
@@ -303,7 +312,7 @@ export async function reconcileClientDay(clientId: string, day: string, options:
   if (!account) return { status: "skipped", code: "no_account" };
   const skipped = skipCode(account, day, ctx.today);
   if (skipped) return { status: "skipped", code: skipped };
-  const markerError = account.keyHash === null ? await takeMarker(ctx, account) : null;
+  const markerError = needsMarker(account) ? await takeMarker(ctx, account) : null;
   return reconcileDay(ctx, account, day, markerError);
 }
 
@@ -324,7 +333,7 @@ async function dueDays({ db, today }: Context, { clientId, keySince }: Account):
 }
 
 /** Records `models.reconcile_stale` once for each day about to leave the window unreconciled. */
-async function alertStale({ db, now, today }: Context, { clientId, keyHash, keySince }: Account): Promise<void> {
+async function alertStale({ db, now, today }: Context, { clientId, keyHash, keySince, offSince }: Account): Promise<void> {
   const rows = await db
     .update(mdlReconciledDays)
     .set({ alertedAt: now })
@@ -338,6 +347,7 @@ async function alertStale({ db, now, today }: Context, { clientId, keyHash, keyS
         gte(mdlReconciledDays.day, keySince),
         // The key day of a pasted key may keep the previous key's marker row: it is not this key's to reconcile.
         keyHash === null ? ne(mdlReconciledDays.day, keySince) : undefined,
+        offSince === null ? undefined : lt(mdlReconciledDays.day, offSince),
         // An earlier alert is the one of the first failure; one from this age on is this one.
         sql`(alerted_at is null or alerted_at < (day + ${sql.raw(String(STALE_DAYS))})::timestamp at time zone 'utc')`,
       ),
@@ -369,7 +379,7 @@ export async function reconcileClient(data: IdRecord, options: Options = {}): Pr
   if (!account) return;
 
   // Once per run, even with no day to reconcile: tomorrow needs today's.
-  const markerError = account.keyHash === null ? await takeMarker(ctx, account) : null;
+  const markerError = needsMarker(account) ? await takeMarker(ctx, account) : null;
   let retry = markerError !== null && isRetryable(markerError) ? markerError : undefined;
   const days = forced === undefined ? await dueDays(ctx, account) : [forced];
   for (const day of days.filter((candidate) => skipCode(account, candidate, ctx.today) === null)) {

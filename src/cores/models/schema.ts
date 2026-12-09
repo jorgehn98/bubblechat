@@ -112,6 +112,8 @@ export const mdlClientAccounts = pgTable(
     keyEnc: text("key_enc"),
     // When the current key was stored: a day is only reconciled with the key that existed then.
     keySetAt: timestamp("key_set_at", { withTimezone: true }),
+    // Since when a `disabled` account has been off; null while it is not.
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
     status: text("status", { enum: ACCOUNT_STATUSES }).notNull(),
     lastErrorCode: text("last_error_code"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
