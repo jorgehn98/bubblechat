@@ -124,6 +124,15 @@ async function alertUnreadableKey({ db, now, today }: Context, clientId: string,
   if (rows.length > 0) await safeRecord({ level: "warn", code: "models.reconcile_failed", ...clientSubject(clientId), data: { day: today, code } }, db);
 }
 
+/** Whether the current key has a valid marker of a day before `day`. */
+async function hasMarkerBefore(db: Db, clientId: string, day: string): Promise<boolean> {
+  const rows = await db.execute(sql`
+    select 1 from mdl_reconciled_days s join mdl_client_accounts a on a.client_id = s.client_id
+    where s.client_id = ${clientId} and s.day < ${day}::date and s.cumulative_at >= a.key_set_at limit 1
+  `);
+  return rows.length > 0;
+}
+
 /**
  * Stores today's marker of a pasted key: `usage - usage_daily` is what it had spent in total at 00:00 UTC.
  * Returns why it was not taken (the code of a failed read, or `near_midnight`), or null.
@@ -142,8 +151,10 @@ async function takeMarker(ctx: Context, account: Account): Promise<string | null
   } catch (error) {
     const code = failureCode(error);
     console.error(`The usage of the key of client ${clientId} could not be read: ${code}`);
-    // One that may pass by waiting is retried instead.
-    if (!isRetryable(code)) await alertUnreadableKey(ctx, clientId, code);
+    // A failure that may pass by waiting is only retried, unless the key is days old and never gave a marker: every
+    // day is then skipped, and nothing else would ever say that it is not being reconciled.
+    const neverRead = keySince <= addDays(today, -2) && !(await hasMarkerBefore(db, clientId, addDays(today, 1)));
+    if (!isRetryable(code) || neverRead) await alertUnreadableKey(ctx, clientId, code);
     return code;
   }
   const { cumulativeStartUsd, cumulativeAt } = mdlReconciledDays;
@@ -192,13 +203,9 @@ async function readByMarkers({ db, today }: Context, { clientId, offSince }: Acc
   // Switched off before the total that closes the day was read: it never will be, and nothing is wrong.
   if (!markers?.ends && offSince !== null && next >= offSince) return { skipped: "disabled" };
   if (!markers?.starts) {
-    const [earlier] = await db.execute(sql`
-      select 1 from mdl_reconciled_days s join mdl_client_accounts a on a.client_id = s.client_id
-      where s.client_id = ${clientId} and s.day < ${day}::date and s.cumulative_at >= a.key_set_at limit 1
-    `);
     // Before the key's first marker there is nothing missing (a new key, or one older than the markers). After it, a
     // missing one is a gap, lost for good.
-    return earlier ? { source: "key_usage", code: "no_marker" } : { skipped: "no_marker_history" };
+    return (await hasMarkerBefore(db, clientId, day)) ? { source: "key_usage", code: "no_marker" } : { skipped: "no_marker_history" };
   }
   // Only the next day's marker is missing. If it is today's, it can still be taken: near midnight the daily run will,
   // and a read that just failed explains the day better than `no_marker`.

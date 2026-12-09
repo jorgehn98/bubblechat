@@ -594,6 +594,21 @@ describe("reconciliation of a pasted key", () => {
     }
   });
 
+  it("says it when a key that never gave a marker keeps failing, even in a way worth retrying", async () => {
+    const stored = await manual("2026-06-18T01:00:00Z");
+    // Too new to worry: its first total may simply not have been read yet.
+    const recent = await manual("2026-06-19T01:00:00Z");
+    // An answer without the day's usage, which every run would get again.
+    fake.answer("GET /key", { status: 200, body: { data: { usage: 5 } } });
+
+    for (const { clientId } of [stored, recent, stored]) {
+      await expect(reconcileClient({ clientId }, { now: NOW })).rejects.toMatchObject({ message: "invalid_response" });
+    }
+
+    expect((await eventsOf(stored.clientId)).map((event) => [event.code, event.data])).toEqual([["models.reconcile_failed", { day: TODAY, code: "invalid_response" }]]);
+    expect(await eventsOf(recent.clientId)).toEqual([]);
+  });
+
   it("retries when today's total could not be read", async () => {
     const { clientId } = await manual();
     await marker(clientId, YESTERDAY, "1");
