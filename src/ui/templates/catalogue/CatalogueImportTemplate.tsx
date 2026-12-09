@@ -147,6 +147,8 @@ type PreviewStep = {
   errors: Array<{ line: string; code: ImportLineError; ref?: string; lines?: string }>;
   /** How many more lines have errors, preformatted. */
   moreErrors?: string;
+  /** Another reason applying is refused (e.g. the catalogue would pass its row limit): shown above the counts, and Aplicar is disabled. */
+  blockedNotice?: string;
   /** The first rows of the file. */
   sample: { columns: string[]; rows: string[][] };
   /**
@@ -337,7 +339,7 @@ function Counts({
 
 function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImportTexts["preview"] }) {
   const { importId, file, counts, notes, largeDelete, errors, moreErrors, sample, applyAction, fileHref, texts } = props;
-  const blocked = errors.length > 0;
+  const blocked = errors.length > 0 || props.blockedNotice !== undefined;
   // What the counts were computed with: the server checks them against the prepared import.
   const applied: Record<string, string> = { importId, refColumn: props.refColumn };
   if (props.deleteAbsent) applied.deleteAbsent = "on";
@@ -366,7 +368,14 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
           <dd>{file.columns}</dd>
         </div>
       </dl>
-      {blocked && (
+      {props.blockedNotice !== undefined && (
+        // InlineAlert's role prop, not a DOM element that could be an <output>.
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+        <InlineAlert tone="danger" role="alert">
+          {props.blockedNotice}
+        </InlineAlert>
+      )}
+      {errors.length > 0 && (
         <Card title={texts.errorsTitle} aside={texts.errorsMeta} flush>
           <ul className={styles.lineErrors}>
             {errors.map((e) => (
@@ -418,7 +427,7 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
         <div className={styles.formActions}>
           <Button href={fileHref}>{texts.cancel}</Button>
           {blocked ? (
-            <Button variant="primary" disabled disabledReason={texts.blocked}>
+            <Button variant="primary" disabled disabledReason={props.blockedNotice ?? texts.blocked}>
               {texts.apply}
             </Button>
           ) : (

@@ -117,7 +117,7 @@ describe("describeKeyedErrors", () => {
   it("describes a conflict as one form text, and leaves an unexpected error to the caller", () => {
     expect(describeKeyedErrors(m, new ConflictError("no_columns"), keys)).toEqual({
       fields: {},
-      form: "The catalogue has no columns yet: import a CSV before adding rows by hand.",
+      form: "The catalogue has no columns yet: import a CSV first.",
     });
     expect(describeKeyedErrors(m, new Error("db is down"), keys)).toBeNull();
   });

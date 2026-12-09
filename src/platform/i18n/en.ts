@@ -43,7 +43,8 @@ export const en = {
       duplicate: "It is repeated: remove one.",
       same_as_model: "A fallback cannot be the main model: remove it from the list.",
       duplicate_ref: "Another row already has this reference. Open it from the table to change it.",
-      no_columns: "The catalogue has no columns yet: import a CSV before adding rows by hand.",
+      no_columns: "The catalogue has no columns yet: import a CSV first.",
+      unknown_column: "That column no longer exists in the catalogue: open the row again.",
       columns_changed: "The columns changed while you were editing them. Close the dialog, open it again and repeat the changes.",
       confirm_required: "Tick the box to confirm that the values of the removed columns are deleted.",
       ref_column: "The reference column cannot be removed.",
@@ -686,6 +687,7 @@ export const en = {
     import: {
       title: "Import CSV",
       subtitle: "{bot}'s catalogue · {rows} now",
+      rowLimit: "With this import the catalogue would pass 50,000 rows, so it cannot be applied. Split the file or delete catalogue rows first.",
       separators: {
         comma: "Comma (,)",
         semicolon: "Semicolon (;)",

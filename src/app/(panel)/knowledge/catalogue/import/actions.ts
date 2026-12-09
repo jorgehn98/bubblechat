@@ -10,10 +10,11 @@ import { importOptions, problemOf } from "../_form";
 import { importHref, withNotice } from "../_query";
 
 /**
- * The refusals that only mean the preview is not what the catalogue is any more: the page of the
- * same import already shows what to do (retry, or upload again), so these go back to it quietly.
+ * The refusals that only mean the preview is not what the catalogue is any more (or is already
+ * applied): the page of the same import already shows what to do (retry, upload again, or the
+ * result), so these go back to it quietly.
  */
-const STALE = new Set(["stale_import", "import_expired", "options_changed"]);
+const STALE = new Set(["stale_import", "import_expired", "import_applied", "options_changed"]);
 
 /** Back to the import page, with the reason when the command was refused for another cause. */
 function backTo(botId: string, importId: string, error: unknown): never {

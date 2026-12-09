@@ -64,6 +64,7 @@ export function importState(preview: ImportPreview | null, locale: Locale, m: Me
     optionsAction: actions.options,
     largeDelete: largeDelete === null ? undefined : { count: n(largeDelete.count), percent: percentText(locale, largeDelete.percent) },
     errors: preview.errors.map((e) => ({ line: n(e.line), code: e.code, ref: e.ref, lines: e.lines === undefined ? undefined : listText(locale, e.lines) })),
+    blockedNotice: preview.exceedsRowLimit ? i.rowLimit : undefined,
     moreErrors: preview.errorCount > preview.errors.length ? n(preview.errorCount - preview.errors.length) : undefined,
     sample: preview.sample,
     applyAction: actions.apply,

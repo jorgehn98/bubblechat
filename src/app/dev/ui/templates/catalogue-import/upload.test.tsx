@@ -47,3 +47,35 @@ describe("CatalogueImportTemplate file step", () => {
     expect(html).toContain('role="alert"');
   });
 });
+
+const preview = (blockedNotice?: string): CatalogueImportTemplateProps["state"] => ({
+  step: "preview",
+  importId: "imp-1",
+  file: { name: "c.csv", encoding: "UTF-8", separator: "Coma (,)", lines: "2", columns: "2" },
+  fileColumns: ["referencia", "nombre"],
+  refColumn: "referencia",
+  counts: { inserted: "2", updated: "0", unchanged: "0", deleted: "0", ignored: "0" },
+  newColumns: [],
+  missingColumns: [],
+  deleteAbsent: false,
+  removeMissingColumns: false,
+  optionsAction: noop,
+  errors: [],
+  sample: { columns: ["referencia", "nombre"], rows: [["A-1", "Uno"]] },
+  applyAction: noop,
+  blockedNotice,
+});
+
+describe("CatalogueImportTemplate preview with a blocking notice", () => {
+  it("shows the notice and cannot be applied, although no line has an error", () => {
+    const html = render(preview("Too many rows."));
+    expect(html).toContain("Too many rows.");
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Aplicar la importación/);
+  });
+
+  it("applies normally without it", () => {
+    const html = render(preview());
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Aplicar la importación/);
+    expect(html).toContain("Aplicar la importación");
+  });
+});

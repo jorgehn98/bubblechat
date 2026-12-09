@@ -42,7 +42,8 @@ export const es: Messages = {
       duplicate: "Está repetido: quita uno.",
       same_as_model: "Un modelo de respaldo no puede ser el principal: quítalo de la lista.",
       duplicate_ref: "Ya hay otra fila con esta referencia. Ábrela desde la tabla para cambiarla.",
-      no_columns: "El catálogo aún no tiene columnas: importa un CSV antes de añadir filas a mano.",
+      no_columns: "El catálogo aún no tiene columnas: importa un CSV primero.",
+      unknown_column: "Esa columna ya no existe en el catálogo: vuelve a abrir la fila.",
       columns_changed: "Las columnas han cambiado mientras las editabas. Cierra el diálogo, vuelve a abrirlo y repite los cambios.",
       confirm_required: "Marca la casilla para confirmar que se borran los valores de las columnas quitadas.",
       ref_column: "La columna de referencia no se puede quitar.",
@@ -686,6 +687,7 @@ export const es: Messages = {
     import: {
       title: "Importar CSV",
       subtitle: "Catálogo de {bot} · {rows} ahora",
+      rowLimit: "Con esta importación el catálogo pasaría de 50.000 filas y no se puede aplicar. Divide el fichero o borra filas del catálogo antes.",
       separators: {
         comma: "Coma (,)",
         semicolon: "Punto y coma (;)",
