@@ -732,8 +732,19 @@ function unique(violations: Violation[]): Violation[] {
 
 // ---------------------------------------------------------------- 10. panel authorization
 
-/** Calls that authorize a panel request (src/app/(panel)/_auth/access.ts). */
-export const panelGuards = ["requireScope", "requireAdmin", "currentScope"];
+/** Calls that authorize a panel request, imported from `_auth/access` (src/app/(panel)/_auth/access.ts). */
+export const panelGuards = ["requireScope", "requireAdmin"];
+
+/**
+ * `currentScope` reads the scope without enforcing it. Only these entry points, which handle
+ * every status themselves, may open with it; anywhere else it is not a check. Keyed
+ * `file#export`; an entry that stops relying on it fails the guardian.
+ */
+export const currentScopeEntries: Record<string, string> = {
+  "src/app/(panel)/login/page.tsx#default": "sends a signed-in user on and shows the denied notice without redirecting",
+  "src/app/(panel)/change-password/page.tsx#default": "serves a user pending a password change, whom requireScope sends here",
+  "src/app/(panel)/change-password/actions.ts#changePasswordAction": "the change itself, for that same user",
+};
 
 /**
  * Entry points that authorize on their own terms, keyed `file#export`, with the reason.
@@ -746,57 +757,70 @@ export const panelAuthExceptions: Record<string, string> = {
   "src/app/dev/ui/_actions.ts#noop": "the UI gallery's do-nothing stand-in, which throws in production",
 };
 
-/** Awaiting these before the check is fine: they are the request's own route params. */
+/** The route's own params: awaiting them before the check is the only thing allowed. */
 const requestInputs = new Set(["params", "searchParams"]);
 
+type PanelProblem = "no-check" | "late-check" | "misplaced-check" | "current-scope";
+
 /**
- * Every page and route handler under src/app/(panel) and every export of a "use server"
- * file under src/app calls a guard before anything else that waits or reads: no `await`
- * precedes it except of `params`/`searchParams` (alone or with the guard in one
- * Promise.all), and no function imported from a core is called before it. Inline
- * "use server" functions are not supported (they would escape this check), nor are
- * exports this guardian cannot follow (`export { x }`, `export default x`).
+ * Entry points: every exported function of a page.tsx or route.ts(x) under src/app/(panel)
+ * (generateMetadata included) and of a "use server" file under src/app. Each body opens with
+ * the check as a top-level statement, awaited: `await requireScope()`,
+ * `const x = await requireAdmin()`, or a `Promise.all` of the check and `params`/
+ * `searchParams`. Before it, only statements that await `params` or `searchParams`.
+ * The guard must be imported from `_auth/access`; `currentScope` counts only for
+ * `currentScopeEntries`. Inline "use server" functions and exports this guardian cannot
+ * follow (any non-type `export { … }` or `export * from`, `export default <expression>`) fail.
  */
-export function checkPanelAuth(project: Project, exceptions: Record<string, string> = panelAuthExceptions): Violation[] {
+export function checkPanelAuth(
+  project: Project,
+  exceptions: Record<string, string> = panelAuthExceptions,
+  currentScopeAllowed: Record<string, string> = currentScopeEntries,
+): Violation[] {
   const violations: Violation[] = [];
-  const seen = new Set<string>();
+  const seenExceptions = new Set<string>();
+  const seenCurrentScope = new Set<string>();
   const report = (key: string, message: string) => violations.push({ guardian: "panel-auth", key, message });
+  const messages: Record<PanelProblem, string> = {
+    "no-check": `never calls ${panelGuards.join(" or ")} imported from _auth/access`,
+    "late-check": `does something other than awaiting params or searchParams before its check`,
+    "misplaced-check": `calls its check without awaiting it as a top-level statement (inside if, try, a callback, an expression…)`,
+    "current-scope": `opens with currentScope, which does not enforce the scope; use requireScope or requireAdmin`,
+  };
 
   for (const file of project.files.filter((f) => /^src\/app\/.*\.tsx?$/.test(f))) {
     const source = sourceFile(project, file);
-    const serverActions = hasUseServer(source.statements);
-    const panel = file.startsWith("src/app/(panel)/");
-    const page = panel && /\/page\.tsx?$/.test(file);
-    const route = panel && file.endsWith("/route.ts");
-
     for (const inline of inlineServerFunctions(source)) {
       report(`${file}#${inline} [inline-server-action]`, `${file}: inline "use server" function ${inline}; move it to a "use server" file`);
     }
-    if (!serverActions && !page && !route) continue;
+    const panelEntry = file.startsWith("src/app/(panel)/") && /\/(page|route)\.tsx?$/.test(file);
+    if (!panelEntry && !hasUseServer(source.statements)) continue;
 
-    const coreImports = coreImportNames(source);
+    const guards = guardImports(source);
     for (const entry of exportedFunctions(source)) {
-      if (page && !serverActions && entry.name !== "default") continue;
       const key = `${file}#${entry.name}`;
       if (entry.body === undefined) {
         report(`${key} [unsupported-export]`, `${file}: cannot follow the export ${entry.name}; export the function itself`);
         continue;
       }
       if (Object.hasOwn(exceptions, key)) {
-        seen.add(key);
+        seenExceptions.add(key);
         continue;
       }
-      const problem = firstProblem(entry.body, coreImports);
-      if (problem === "none") continue;
-      const message =
-        problem === "no-check"
-          ? `${key} never calls ${panelGuards.join(", ")}`
-          : `${key} waits or reads before calling ${panelGuards.join(", ")}`;
-      report(`${key} [${problem}]`, message);
+      const allowCurrent = Object.hasOwn(currentScopeAllowed, key);
+      const problem = checkOpening(entry.body, guards, allowCurrent);
+      if (problem === undefined) {
+        if (allowCurrent && opensWith(entry.body, guards, ["currentScope"])) seenCurrentScope.add(key);
+        continue;
+      }
+      report(`${key} [${problem}]`, `${key} ${messages[problem]}`);
     }
   }
   for (const key of Object.keys(exceptions)) {
-    if (!seen.has(key)) report(`${key} [stale-exception]`, `panel-auth exception ${key} matches no entry point that skips the check`);
+    if (!seenExceptions.has(key)) report(`${key} [stale-exception]`, `panel-auth exception ${key} matches no entry point that skips the check`);
+  }
+  for (const key of Object.keys(currentScopeAllowed)) {
+    if (!seenCurrentScope.has(key)) report(`${key} [stale-current-scope]`, `${key} no longer opens with currentScope; remove it from currentScopeEntries`);
   }
   return violations;
 }
@@ -821,49 +845,23 @@ function inlineServerFunctions(source: ts.SourceFile): string[] {
   return found;
 }
 
-/** Local names bound to imports from a core's public surface (`@/cores/<name>`). */
-function coreImportNames(source: ts.SourceFile): Set<string> {
-  const names = new Set<string>();
+/** Local name -> imported name, for the guards imported from a module ending in `_auth/access`. */
+function guardImports(source: ts.SourceFile): Map<string, string> {
+  const guards = new Map<string, string>();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    if (!statement.moduleSpecifier.text.startsWith("@/cores/")) continue;
+    if (!/(^|\/)_auth\/access$/.test(statement.moduleSpecifier.text) || statement.importClause?.isTypeOnly) continue;
     const bindings = statement.importClause?.namedBindings;
-    if (bindings && ts.isNamedImports(bindings)) for (const element of bindings.elements) names.add(element.name.text);
-    if (bindings && ts.isNamespaceImport(bindings)) names.add(bindings.name.text);
-    if (statement.importClause?.name) names.add(statement.importClause.name.text);
-  }
-  return names;
-}
-
-const exported = (node: ts.Node) =>
-  ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
-const isDefault = (node: ts.Node) =>
-  ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
-
-/** Exported functions with their bodies; `body` is undefined for an export this guardian cannot follow. */
-function exportedFunctions(source: ts.SourceFile): Array<{ name: string; body: ts.Node | undefined }> {
-  const entries: Array<{ name: string; body: ts.Node | undefined }> = [];
-  for (const statement of source.statements) {
-    if (ts.isFunctionDeclaration(statement) && exported(statement)) {
-      entries.push({ name: isDefault(statement) ? "default" : (statement.name?.text ?? "default"), body: statement.body });
-    } else if (ts.isVariableStatement(statement) && exported(statement)) {
-      for (const declaration of statement.declarationList.declarations) {
-        const init = declaration.initializer;
-        const fn = init && (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) ? init : undefined;
-        // Route segment config such as `export const dynamic = "force-dynamic"` is data, not an entry point.
-        if (!fn && init && isData(init)) continue;
-        if (ts.isIdentifier(declaration.name)) entries.push({ name: declaration.name.text, body: fn?.body });
-      }
-    } else if (ts.isExportAssignment(statement)) {
-      entries.push({ name: "default", body: undefined });
-    } else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly && !statement.moduleSpecifier) {
-      const clause = statement.exportClause;
-      const names = clause && ts.isNamedExports(clause) ? clause.elements.filter((e) => !e.isTypeOnly).map((e) => e.name.text) : ["*"];
-      for (const name of names) entries.push({ name, body: undefined });
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements) {
+      if (!element.isTypeOnly) guards.set(element.name.text, (element.propertyName ?? element.name).text);
     }
   }
-  return entries;
+  return guards;
 }
+
+const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
+  ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === kind);
 
 const isData = (node: ts.Expression) =>
   ts.isLiteralExpression(node) ||
@@ -872,71 +870,100 @@ const isData = (node: ts.Expression) =>
   node.kind === ts.SyntaxKind.TrueKeyword ||
   node.kind === ts.SyntaxKind.FalseKeyword;
 
-const isGuardCall = (node: ts.Node) =>
-  ts.isCallExpression(node) && ts.isIdentifier(node.expression) && panelGuards.includes(node.expression.text);
-const isRequestInput = (node: ts.Node) =>
-  (ts.isIdentifier(node) && requestInputs.has(node.text)) ||
-  (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && requestInputs.has(node.expression.text));
+/** Exported functions with their bodies; `body` is undefined for an export this guardian cannot follow. */
+function exportedFunctions(source: ts.SourceFile): Array<{ name: string; body: ts.ConciseBody | undefined }> {
+  const entries: Array<{ name: string; body: ts.ConciseBody | undefined }> = [];
+  for (const statement of source.statements) {
+    if (ts.isFunctionDeclaration(statement) && hasModifier(statement, ts.SyntaxKind.ExportKeyword)) {
+      const name = hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ? "default" : (statement.name?.text ?? "default");
+      entries.push({ name, body: statement.body });
+    } else if (ts.isVariableStatement(statement) && hasModifier(statement, ts.SyntaxKind.ExportKeyword)) {
+      for (const declaration of statement.declarationList.declarations) {
+        const init = declaration.initializer;
+        const fn = init && (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) ? init : undefined;
+        // Route segment config such as `export const dynamic = "force-dynamic"` is data, not an entry point.
+        if (!fn && init && isData(init)) continue;
+        entries.push({ name: declaration.name.getText(source), body: fn?.body });
+      }
+    } else if (ts.isExportAssignment(statement)) {
+      entries.push({ name: "default", body: undefined });
+    } else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
+      // With or without a module specifier: the exported function lives where this guardian does not look.
+      const clause = statement.exportClause;
+      if (clause === undefined) entries.push({ name: "*", body: undefined });
+      else if (ts.isNamespaceExport(clause)) entries.push({ name: clause.name.text, body: undefined });
+      else for (const element of clause.elements) if (!element.isTypeOnly) entries.push({ name: element.name.text, body: undefined });
+    }
+  }
+  return entries;
+}
 
-/** `Promise.all([...])` whose elements are request inputs and at least one guard call. */
-function isGuardedAll(node: ts.Expression): boolean {
-  if (!ts.isCallExpression(node) || node.expression.getText() !== "Promise.all") return false;
+const isRequestInput = (node: ts.Expression) => ts.isIdentifier(node) && requestInputs.has(node.text);
+
+function isCallTo(node: ts.Node, guards: Map<string, string>, names: readonly string[]): boolean {
+  return ts.isCallExpression(node) && ts.isIdentifier(node.expression) && names.includes(guards.get(node.expression.text) ?? "");
+}
+
+const promiseAllElements = (node: ts.Expression): readonly ts.Expression[] | undefined => {
+  if (!ts.isCallExpression(node) || node.expression.getText() !== "Promise.all") return undefined;
   const list = node.arguments[0];
-  if (!list || !ts.isArrayLiteralExpression(list)) return false;
-  return list.elements.some(isGuardCall) && list.elements.every((e) => isGuardCall(e) || isRequestInput(e));
+  return node.arguments.length === 1 && list && ts.isArrayLiteralExpression(list) ? list.elements : undefined;
+};
+
+/** The awaited expression of `await x;` or `const … = await x;`, or undefined for any other statement. */
+function awaitedBy(statement: ts.Statement): ts.Expression | undefined {
+  let expression: ts.Expression | undefined;
+  if (ts.isExpressionStatement(statement)) expression = statement.expression;
+  else if (ts.isVariableStatement(statement) && statement.declarationList.declarations.length === 1) {
+    expression = statement.declarationList.declarations[0]?.initializer;
+  }
+  return expression && ts.isAwaitExpression(expression) ? expression.expression : undefined;
 }
 
-/** Walks a body in source order, not into nested functions (they run later, if at all). */
-function firstProblem(body: ts.Node, coreImports: Set<string>): "none" | "no-check" | "late-check" {
-  if (!containsGuard(body)) return "no-check";
-  let result: "none" | "late-check" | undefined;
-  const visit = (node: ts.Node): void => {
-    if (result !== undefined || ts.isFunctionLike(node)) return;
-    if (isGuardCall(node)) {
-      result = "none";
-      return;
-    }
-    if (ts.isAwaitExpression(node)) {
-      if (isGuardedAll(node.expression)) {
-        result = "none";
-        return;
-      }
-      if (isRequestInput(node.expression) || isPromiseAllOfInputs(node.expression)) return;
-      if (!isGuardCall(node.expression)) {
-        result = "late-check";
-        return;
-      }
-    }
-    if (ts.isCallExpression(node) && callsCore(node, coreImports)) {
-      result = "late-check";
-      return;
-    }
-    ts.forEachChild(node, visit);
-  };
-  ts.forEachChild(body, visit);
-  return result ?? "late-check";
+/** `await params`, `await searchParams` or `await Promise.all([params, searchParams])`. */
+function awaitsInputsOnly(statement: ts.Statement): boolean {
+  const awaited = awaitedBy(statement);
+  if (awaited === undefined) return false;
+  return isRequestInput(awaited) || (promiseAllElements(awaited)?.every(isRequestInput) ?? false);
 }
 
-function containsGuard(body: ts.Node): boolean {
+/** The statement awaits one of `names` directly or inside a Promise.all of it and the route params. */
+function awaitsGuard(statement: ts.Statement, guards: Map<string, string>, names: readonly string[]): boolean {
+  const awaited = awaitedBy(statement);
+  if (awaited === undefined) return false;
+  if (isCallTo(awaited, guards, names)) return true;
+  const elements = promiseAllElements(awaited);
+  return (
+    elements !== undefined &&
+    elements.some((e) => isCallTo(e, guards, names)) &&
+    elements.every((e) => isCallTo(e, guards, names) || isRequestInput(e))
+  );
+}
+
+/** The first statement that is not an await of the route params awaits one of `names`. */
+function opensWith(body: ts.ConciseBody, guards: Map<string, string>, names: readonly string[]): boolean {
+  if (!ts.isBlock(body)) return false;
+  const first = body.statements.find((statement) => !awaitsInputsOnly(statement));
+  return first !== undefined && awaitsGuard(first, guards, names);
+}
+
+function checkOpening(body: ts.ConciseBody, guards: Map<string, string>, allowCurrent: boolean): PanelProblem | undefined {
+  const names = allowCurrent ? [...panelGuards, "currentScope"] : panelGuards;
+  if (opensWith(body, guards, names)) return undefined;
+  if (opensWith(body, guards, ["currentScope"])) return "current-scope";
+  const statements = ts.isBlock(body) ? body.statements : [];
+  if (statements.some((statement) => awaitsGuard(statement, guards, names))) return "late-check";
+  return callsAnywhere(body, guards, names) ? "misplaced-check" : "no-check";
+}
+
+/** Any call to one of `names`, at any depth (nested functions included). */
+function callsAnywhere(body: ts.Node, guards: Map<string, string>, names: readonly string[]): boolean {
   let found = false;
   const visit = (node: ts.Node): void => {
-    if (found || ts.isFunctionLike(node)) return;
-    if (isGuardCall(node)) found = true;
+    if (found) return;
+    if (isCallTo(node, guards, names)) found = true;
     else ts.forEachChild(node, visit);
   };
-  ts.forEachChild(body, visit);
+  visit(body);
   return found;
-}
-
-/** `listClients(…)` or `clients.listClients(…)` with the name imported from a core. */
-function callsCore(call: ts.CallExpression, coreImports: Set<string>): boolean {
-  const callee = call.expression;
-  if (ts.isIdentifier(callee)) return coreImports.has(callee.text);
-  return ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && coreImports.has(callee.expression.text);
-}
-
-function isPromiseAllOfInputs(node: ts.Expression): boolean {
-  if (!ts.isCallExpression(node) || node.expression.getText() !== "Promise.all") return false;
-  const list = node.arguments[0];
-  return list !== undefined && ts.isArrayLiteralExpression(list) && list.elements.every(isRequestInput);
 }

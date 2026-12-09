@@ -80,12 +80,30 @@ Each producer of the widget's public configuration registers a `{ name, produce 
 
 ## Panel authorization (guardian 10)
 
-`tests/guardians/panel-auth.test.ts` reads, with the TypeScript 6 compiler API, every `page.tsx` and `route.ts` under `src/app/(panel)/` and every export of a `"use server"` file under `src/app/`. Each must call `requireScope`, `requireAdmin` or `currentScope` (`src/app/(panel)/_auth/access.ts`) before anything else that waits or reads:
+`tests/guardians/panel-auth.test.ts` reads, with the TypeScript 6 compiler API, these entry points:
 
-- no `await` comes first except of the route's own `params` or `searchParams` (alone, or in one `Promise.all` with the guard);
-- no function imported from a core (`@/cores/…`) is called before it, awaited or not;
-- nested functions are skipped: they run later, if at all.
+- every exported function of a `page.tsx` or `route.ts(x)` under `src/app/(panel)/`, `generateMetadata` included;
+- every export of a `"use server"` file under `src/app/`.
 
-It also rejects inline `"use server"` functions and exports it cannot follow (`export { x }`, `export default x`), so nothing slips past it by shape.
+Each body opens with the check as a **top-level statement, awaited**:
 
-Exceptions live in `panelAuthExceptions` in `tests/guardians/checks.ts`, keyed `file#export` with the reason; an exception that no longer matches fails the guardian. This guardian takes no ratchet entries: a missing authorization check is never accepted debt.
+- `await requireScope()`, `const x = await requireAdmin()`, or `const [p, x] = await Promise.all([params, requireAdmin()])`;
+- outside any `if`, `try`, `&&`, `?:`, callback or other expression;
+- the guard imported by name from a module ending in `_auth/access` (a local function with the same name checks nothing).
+
+Before it, the only statements allowed are those that await `params` or `searchParams` (alone or in one `Promise.all`): no other call at all. Pages call `requireScope()`/`requireAdmin()` without arguments; the proxy forwards the requested path (`x-bubblechat-path`), so nothing has to be computed before the check.
+
+`currentScope` reads the scope without enforcing it. It only counts as the check for the entries in `currentScopeEntries` (the login page and the password change page and action, which handle every status themselves).
+
+Failures, by key suffix:
+
+| Suffix | Meaning |
+|---|---|
+| `[no-check]` | no imported guard is called |
+| `[late-check]` | something else comes before the check |
+| `[misplaced-check]` | the guard is called, but not as an awaited top-level statement |
+| `[current-scope]` | the entry opens with `currentScope` outside its list |
+| `[unsupported-export]` | an export the guardian cannot follow: any non-type `export { … }`, with or without `from`, `export * from` or `export default <expression>` |
+| `[inline-server-action]` | an inline `"use server"` function |
+
+Exceptions live in `panelAuthExceptions` and `currentScopeEntries` in `tests/guardians/checks.ts`, keyed `file#export` with the reason. An entry that no longer matches fails the guardian (`[stale-exception]`, `[stale-current-scope]`). This guardian takes no ratchet entries: a missing authorization check is never accepted debt.

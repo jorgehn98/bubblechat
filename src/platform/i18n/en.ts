@@ -16,7 +16,6 @@ export const en = {
     forbidden: "You do not have access to this.",
     invalidInput: "Check the highlighted fields.",
     tooLong: "Use at most {max} characters.",
-    /** By the `code` of a domain error or of a field. */
     page: {
       title: "This page could not load",
       text: "Something failed on the server while preparing it. It is usually brief: try again in a moment.",
@@ -24,6 +23,7 @@ export const en = {
       retry: "Try again",
       home: "Go to the start",
     },
+    /** By the `code` of a domain error or of a field. */
     codes: {
       required: "Fill in this field.",
       too_long: "It is too long: shorten it.",
