@@ -11,7 +11,7 @@ import { createClient } from "@/cores/clients";
 import { updateSettings } from "@/cores/instance";
 import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
-import { ForbiddenError, NotFoundError, type InvalidInputError, type Scope } from "@/platform/domain";
+import { ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 import { listEvents } from "@/platform/events";
 
 import {
@@ -128,6 +128,10 @@ const auditOf = async (toolId: string) =>
 const eventsOf = async (clientId: string) =>
   (await listEvents({ clientId, limit: 20 })).items.map(({ level, code, subjectType, subjectId, data }) => ({ level, code, subjectType, subjectId, data }));
 
+/** What each refused save of a settled batch answered: its field errors, or the error itself if it was not one. */
+const refusedWith = (results: PromiseSettledResult<unknown>[]) =>
+  results.filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => (r.reason instanceof InvalidInputError ? r.reason.fields : r.reason));
+
 async function capturingLogs<T>(run: () => Promise<T>): Promise<{ value: T; logged: string }> {
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -203,12 +207,34 @@ describe("tools: saving a webhook tool", () => {
     await expect(upsertHttpTool(admin, (await seedBot()).botId, input({ name: "check_stock" }))).resolves.toHaveProperty("id");
   });
 
-  it("serializes concurrent saves of one name per bot: exactly one wins", async () => {
+  it("serializes concurrent saves of one name per bot: one wins and the rest are refused as duplicates, not by the unique index", async () => {
     const seeded = await seedBot();
     const results = await Promise.allSettled(Array.from({ length: 4 }, () => upsertHttpTool(admin, seeded.botId, input({ name: "same_name" }))));
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => r.reason as unknown);
+    expect(refused).toHaveLength(3);
+    for (const reason of refused) {
+      expect(reason).toBeInstanceOf(InvalidInputError);
+      expect((reason as InvalidInputError).fields).toEqual({ name: "duplicate" });
+    }
     expect(await listTools(admin, seeded.botId)).toHaveLength(1);
   });
+
+  it("serializes the active limit: with 19 active, three concurrent creations or activations let one in and refuse the others on enabled", async () => {
+    const created = await seedBot();
+    for (let i = 0; i < TOOL_LIMITS.maxActive - 1; i++) await create(created, { name: `tool_${i}` });
+    const creations = await Promise.allSettled(["new_a", "new_b", "new_c"].map((name) => upsertHttpTool(admin, created.botId, input({ name }))));
+    expect(creations.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(refusedWith(creations)).toEqual([{ enabled: "too_many_active" }, { enabled: "too_many_active" }]);
+
+    const activated = await seedBot();
+    for (let i = 0; i < TOOL_LIMITS.maxActive - 1; i++) await create(activated, { name: `tool_${i}` });
+    const idle = await Promise.all(["idle_a", "idle_b", "idle_c"].map(async (name) => ({ name, id: await create(activated, { name, enabled: false }) })));
+    const activations = await Promise.allSettled(idle.map(({ name, id }) => upsertHttpTool(admin, activated.botId, { ...input({ name }), id })));
+    expect(activations.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(refusedWith(activations)).toEqual([{ enabled: "too_many_active" }, { enabled: "too_many_active" }]);
+    expect((await listTools(admin, activated.botId)).filter((tool) => tool.enabled)).toHaveLength(TOOL_LIMITS.maxActive);
+  }, 20_000);
 
   it("validates the description, the method, the timeout, the context fields and the saved fields, reporting every field it can at once", async () => {
     const seeded = await seedBot();
@@ -223,6 +249,7 @@ describe("tools: saving a webhook tool", () => {
     expect(await fieldsOf(save({ contextFields: { a: "bot_id", b: "bot_id", c: "bot_id", d: "bot_id", e: "bot_id" } }))).toEqual({ contextFields: "too_many" });
     expect(await fieldsOf(save({ contextFields: { "bad key": "bot_id" } }))).toHaveProperty("contextFields.bad key");
     expect(await fieldsOf(save({ contextFields: { visitor: "email" as "bot_id" } }))).toHaveProperty("contextFields.visitor");
+    expect(await fieldsOf(save({ contextFields: JSON.parse('{"constructor":"bot_id"}') as HttpToolInput["contextFields"] }))).toHaveProperty("contextFields.constructor");
     expect(await fieldsOf(save({ recordFields: ["nope"] }))).toEqual({ recordFields: "invalid" });
     expect(await fieldsOf(save({ recordFields: ["stock_ref", "stock_ref"] }))).toEqual({ recordFields: "invalid" });
     // A context key that is also an input property is allowed: the context wins at call time.
@@ -347,6 +374,28 @@ describe("tools: saving a webhook tool", () => {
     expect(JSON.stringify(sent)).not.toContain(secret);
   });
 
+  // A secret is tied to the origin (scheme, host, port) and not to the path (TOL-D6). The URL parser decides what an origin is.
+  it.each([
+    ["a new scheme", `http://127.0.0.1:{port}/hook`, `https://127.0.0.1:{port}/hook`, "discarded"],
+    ["a new host", "https://hooks.example.com/hook", "https://other.example.com/hook", "discarded"],
+    ["a new port", "https://hooks.example.com/hook", "https://hooks.example.com:8443/hook", "discarded"],
+    ["a trailing dot on the host", "https://hooks.example.com/hook", "https://hooks.example.com./hook", "discarded"],
+    ["the punycode of an IDN host", "https://bücher.example/hook", "https://xn--bcher-kva.example/hook", "kept"],
+    ["an uppercase host", "https://hooks.example.com/hook", "https://HOOKS.Example.COM/hook", "kept"],
+    ["the explicit default port", "https://hooks.example.com/hook", "https://hooks.example.com:443/hook", "kept"],
+    ["a new path and query", "https://hooks.example.com/hook", "https://hooks.example.com/other/path?x=1", "kept"],
+  ])("with %s, the stored secret is %s", async (_change, from, to, outcome) => {
+    const seeded = await seedBot();
+    const port = String((server.address() as AddressInfo).port);
+    const id = await create(seeded, { name: "origin", url: from.replace("{port}", port), headers: [{ name: "Authorization", value: "secret-value", secret: true }] });
+    const before = (await rowOf(id)).headers;
+    const save = upsertHttpTool(admin, seeded.botId, { ...input({ name: "origin", url: to.replace("{port}", port), headers: [{ name: "Authorization", secret: true }] }), id });
+    const result = await save.then(() => "kept", (error: unknown) => (error instanceof InvalidInputError ? error.fields : error));
+    expect(result).toEqual(outcome === "kept" ? "kept" : { "headers.0.value": "secrets_reentry_required" });
+    // Either way the stored secret is untouched: a discarded one is only discarded by a save that retypes it.
+    expect((await rowOf(id)).headers).toEqual(before);
+  });
+
   it("writes nothing for a save with no change, and audits only the names of what changed", async () => {
     const seeded = await seedBot();
     const base = input({ name: "audited" });
@@ -422,6 +471,18 @@ describe("tools: toolset", () => {
     expect(JSON.stringify(set)).not.toMatch(new RegExp(`127\\.0\\.0\\.1|${secret}|Authorization|v1:`));
     expect(await toolset(randomUUID())).toEqual([]);
     expect(await toolset("not-a-uuid")).toEqual([]);
+  });
+
+  it("skips a row whose schema cannot be converted, logging only its ids and a code, and still offers the others", async () => {
+    const seeded = await seedBot();
+    const good = await create(seeded, { name: "good_tool" });
+    const broken = await create(seeded, { name: "broken_tool" });
+    // A row written around the commands, with a schema no converter can read.
+    await getDb().execute(sql`update tol_http_tools set input_schema = '"junk"'::jsonb where id = ${broken}`);
+    const { value, logged } = await capturingLogs(() => toolset(seeded.botId));
+    expect(value.map((tool) => tool.key)).toEqual([`http:${good}`]);
+    expect(logged).toContain(`tool=${broken} bot=${seeded.botId}`);
+    expect(logged).not.toMatch(/127\.0\.0\.1|junk|hook/);
   });
 });
 
@@ -606,6 +667,27 @@ describe("tools: callTool", () => {
     expect(await getHttpTool(admin, id)).toMatchObject({ lastErrorCode: null });
   });
 
+  it("refuses a call context that is not short printable text, or a language that is not a tag, without any request", async () => {
+    resetServer();
+    const seeded = await seedBot();
+    const id = await create(seeded);
+    const bad: Partial<ToolCallContext>[] = [
+      { turnId: "has space" },
+      { turnId: "x".repeat(129) },
+      { toolCallId: "" },
+      { toolCallId: "line\nbreak" },
+      { conversationId: "ñ" },
+      { appearanceId: "a\u0000b" },
+      { language: "ES" },
+      { language: "es;rm" },
+      { language: "e" },
+    ];
+    expect(await Promise.all(bad.map((over) => call(seeded, id, { stock_ref: "x" }, over)))).toEqual(bad.map(() => ({ ok: false, code: "invalid_input" })));
+    expect(await callTool({ botId: seeded.botId, key: `http:${id}`, input: { stock_ref: "x" }, context: undefined as unknown as ToolCallContext })).toEqual({ ok: false, code: "invalid_input" });
+    expect(received).toHaveLength(0);
+    expect(await call(seeded, id, { stock_ref: "x" }, { language: "es-ES", turnId: "turn_1.a-b" })).toMatchObject({ ok: true });
+  });
+
   it("never throws: an aborted signal and a failing store answer a code", async () => {
     resetServer();
     const seeded = await seedBot();
@@ -618,7 +700,11 @@ describe("tools: callTool", () => {
     await getDb().execute(sql`update tol_http_tools set input_schema = '"junk"'::jsonb where id = ${id}`);
     const broken = await capturingLogs(() => callTool({ botId: seeded.botId, key: `http:${id}`, input: {}, context: context() }));
     expect(broken.value).toEqual({ ok: false, code: "internal" });
+    expect(broken.logged).toContain(`tool=${id} bot=${seeded.botId}`);
     expect(broken.logged).not.toMatch(/127\.0\.0\.1/);
+    // What a caller sends as ids is never printed unless it is a uuid.
+    const odd = await capturingLogs(() => callTool({ botId: seeded.botId, key: `http:${id}`, input: {}, context: { ...context(), language: "es" } }));
+    expect(odd.logged).not.toContain("http:");
   });
 });
 
@@ -669,6 +755,25 @@ describe("tools: testHttpTool", () => {
     expect(Buffer.byteLength(preview)).toBe(4095);
     answer = reply(200, "é".repeat(3000));
     expect(Buffer.byteLength(((await testHttpTool(admin, id, { stock_ref: "x" })) as { preview: string }).preview)).toBe(4096);
+  });
+
+  it("does not audit a test that sent nothing: a secret that cannot be read, or an address that is refused", async () => {
+    resetServer();
+    const seeded = await seedBot();
+    const one = await create(seeded, { headers: [{ name: "X-Token", value: "token-one", secret: true }] });
+    const two = await create(seeded);
+    await getDb().execute(sql`update tol_http_tools set headers = (select headers from tol_http_tools where id = ${one}) where id = ${two}`);
+    expect(await testHttpTool(admin, two, { stock_ref: "x" })).toMatchObject({ ok: false, code: "secret_unreadable" });
+    const literal = await create(seeded, { name: "literal", url: "https://127.0.0.1:9/hook" });
+    await updateSettings(admin, { internalHosts: null });
+    try {
+      expect(await testHttpTool(admin, literal, { stock_ref: "x" })).toMatchObject({ ok: false, code: "blocked_address" });
+    } finally {
+      await updateSettings(admin, { internalHosts: ["127.0.0.1"] });
+    }
+    expect(received).toHaveLength(0);
+    expect(await auditOf(two)).toEqual([["tools.create_http_tool", []]]);
+    expect(await auditOf(literal)).toEqual([["tools.create_http_tool", []]]);
   });
 
   it("sends nothing for an input that does not fit the schema and says which fields", async () => {

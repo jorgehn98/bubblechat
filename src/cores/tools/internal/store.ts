@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 
 import { ownerOf } from "@/cores/bots";
 import { safeErrorCode, type Executor } from "@/platform/db";
-import { NotFoundError, type Scope } from "@/platform/domain";
+import { isUuid, NotFoundError, type Scope } from "@/platform/domain";
 
 import type { ContextFields, ToolCallContext } from "./contract";
 
@@ -30,11 +30,26 @@ export function contextValues(fields: ContextFields, botId: string, context: Pic
   return Object.fromEntries(Object.entries(fields).map(([key, source]) => [key, sources[source]]));
 }
 
+/** The ids a log line names: a uuid, or `-` for anything else (a caller's text never reaches a log). */
+export const logIds = (toolId: string, botId: string) => `tool=${isUuid(toolId) ? toolId : "-"} bot=${isUuid(botId) ? botId : "-"}`;
+
 /** Failing to write an event or a status must never change what a call answers: the code is logged and the call goes on. */
-export async function quietly(run: () => Promise<unknown>, what: string): Promise<void> {
+export async function quietly(run: () => Promise<unknown>, what: string, ids: string): Promise<void> {
   try {
     await run();
   } catch (error) {
-    console.error(`Could not ${what}: ${safeErrorCode(error)}`);
+    console.error(`Could not ${what} (${ids}): ${safeErrorCode(error)}`);
   }
 }
+
+/** What identifies a call to a tool: short and printable, so it can sit in a header, a query and a log. */
+const CONTEXT_ID = /^[\x21-\x7e]{1,128}$/;
+const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
+
+export const validContext = (context: ToolCallContext) =>
+  typeof context === "object" &&
+  context !== null &&
+  [context.conversationId, context.turnId, context.toolCallId, context.appearanceId].every((id) => typeof id === "string" && CONTEXT_ID.test(id)) &&
+  typeof context.language === "string" &&
+  context.language.length <= 35 &&
+  LANGUAGE.test(context.language);

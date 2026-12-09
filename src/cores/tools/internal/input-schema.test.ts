@@ -88,6 +88,10 @@ describe("webhook input schema: what it rejects, and where", () => {
     ["21 properties", object(Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`p${i}`, { type: "string" }]))), "/properties"],
     ["a property name outside the pattern", object({ "a-b": { type: "string" } }), "/properties/a-b"],
     ["a property named __proto__", '{"type":"object","properties":{"__proto__":{"type":"string"}}}', "/properties/__proto__"],
+    ["a property named constructor", object({ constructor: { type: "string" } }), "/properties/constructor"],
+    ["a property named toString", object({ toString: { type: "string" } }), "/properties/toString"],
+    ["a property named hasOwnProperty", object({ hasOwnProperty: { type: "string" } }), "/properties/hasOwnProperty"],
+    ["a property named valueOf", object({ valueOf: { type: "string" } }), "/properties/valueOf"],
     ["a property that is not an object", object({ a: "string" }), "/properties/a"],
     ["a property with no type", object({ a: { description: "x" } }), "/properties/a/type"],
     ["an object property (nested)", object({ a: { type: "object", properties: {} } }), "/properties/a/type"],
@@ -155,6 +159,22 @@ describe("webhook input schema: the Zod it becomes", () => {
       "text",
     ];
     expect(bads.filter((bad) => zod.safeParse(bad).success)).toEqual([]);
+  });
+
+  it("checks the length of an email before its format, so a long text never reaches the pattern", () => {
+    const zod = zodOf(object({ email: { type: "string", format: "email", maxLength: 20 } }));
+    const issues = zod.safeParse({ email: `${"x".repeat(200)} not an email` }).error?.issues.map((issue) => issue.code);
+    expect(issues).toEqual(["too_big"]);
+    expect(zod.safeParse({ email: "not an email" }).error?.issues.map((issue) => issue.code)).toEqual(["invalid_format"]);
+  });
+
+  it("emits the email as format, pattern and maxLength, and an integer without bounds as safe-integer minimum and maximum", () => {
+    const json = z.toJSONSchema(zodOf(object({ email: { type: "string", format: "email", maxLength: 50 }, n: { type: "integer" }, x: { type: "number" } }))) as {
+      properties: Record<string, Record<string, unknown>>;
+    };
+    expect(json.properties.email).toMatchObject({ type: "string", format: "email", maxLength: 50, pattern: expect.any(String) });
+    expect(json.properties.n).toEqual({ type: "integer", minimum: -9_007_199_254_740_991, maximum: 9_007_199_254_740_991 });
+    expect(json.properties.x).toEqual({ type: "number" });
   });
 
   it("checks an email, the length of a string and a numeric enum", () => {

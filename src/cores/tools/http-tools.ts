@@ -10,7 +10,7 @@ import { getDb } from "@/platform/db";
 import { actorOf, assertAdmin, InvalidInputError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
 import { headersInputSchema, OutboundError, toStoredHeaders, validateTargetUrl, viewHeaders, type HeaderInput } from "@/platform/outbound";
 
-import { headerAad, previewOf, sendWebhook } from "./internal/call";
+import { headerAad, previewOf, sendWebhook, wasSent } from "./internal/call";
 import { CONTEXT_SOURCES, type HttpToolConfig, type TestToolResult, type ToolSummary } from "./internal/contract";
 import { inputToZod, isPropertyName, normalizeInputSchema } from "./internal/input-schema";
 import { NAME_PATTERN, RESERVED_NAMES, TOOL_LIMITS } from "./internal/limits";
@@ -251,7 +251,7 @@ function issuesOf(error: ZodError, input: unknown): Record<string, string> {
  * the saved schema), placeholder context (nil conversation and appearance, language `en`, the real bot) and
  * `Idempotency-Key: test:<uuid>`. The answer is the status or a code, the duration and the first 4 KB of the
  * response as text, whatever the status: only the admin sees it, and they wrote the destination. It touches
- * neither the tool's last error nor events; each call that was sent is audited (`tools.test_http_tool`).
+ * neither the tool's last error nor events; each test that reached the target is audited (`tools.test_http_tool`).
  * Input that does not fit the schema sends nothing: `{ ok: false, code: "invalid_input", issues }`. Admin only.
  */
 export async function testHttpTool(scope: Scope, id: string, input: unknown): Promise<TestToolResult> {
@@ -261,7 +261,7 @@ export async function testHttpTool(scope: Scope, id: string, input: unknown): Pr
   if (!parsed.success) return { ok: false, code: "invalid_input", durationMs: 0, issues: issuesOf(parsed.error, input) };
   const values = { ...parsed.data, ...contextValues(tool.contextFields, tool.botId, "test") };
   const outcome = await sendWebhook(tool, values, `test:${randomUUID()}`, await internalHosts());
-  await record(actorOf(scope), subject(tool.id, tool.clientId), { action: "tools.test_http_tool", fields: [] });
+  if (wasSent(outcome)) await record(actorOf(scope), subject(tool.id, tool.clientId), { action: "tools.test_http_tool", fields: [] });
   return {
     ok: outcome.ok,
     ...(outcome.ok ? { status: outcome.status } : { code: outcome.code, ...(outcome.status !== undefined && { status: outcome.status }) }),

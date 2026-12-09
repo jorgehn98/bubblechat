@@ -22,8 +22,8 @@ const has = (object: Record<string, unknown>, key: string) => Object.hasOwn(obje
 // jsonb refuses a NUL and a lone surrogate, so a text holding one must never reach the table.
 const sound = (text: string) => text.isWellFormed() && !text.includes("\0");
 
-/** Property names that would not stay plain keys of an object. */
-export const isPropertyName = (name: string) => PROPERTY_NAME.test(name) && name !== "__proto__";
+/** Names that would not stay plain keys of an object: `__proto__`, `constructor`, `toString`, `hasOwnProperty`… */
+export const isPropertyName = (name: string) => PROPERTY_NAME.test(name) && !(name in Object.prototype);
 
 const ROOT_KEYS = new Set(["type", "properties", "required", "additionalProperties"]);
 // Accepted and dropped: they say nothing the model or the validation needs.
@@ -143,7 +143,12 @@ function propertyToZod(property: NormalizedProperty): ZodType {
       schema = z.boolean();
       break;
     case "string":
-      schema = property.enum ? z.literal(property.enum) : (property.format === "email" ? z.email() : z.string()).max(property.maxLength);
+      // The length goes first and stops the rest (`abort`), so the email pattern never runs on a long text.
+      schema = property.enum
+        ? z.literal(property.enum)
+        : property.format === "email"
+          ? z.string().max(property.maxLength, { abort: true }).email()
+          : z.string().max(property.maxLength);
       break;
     default: {
       if (property.enum) {
