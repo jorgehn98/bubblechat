@@ -3,6 +3,7 @@ export {
   AddDocumentError,
   KNOWLEDGE_LIMITS,
   type AddDocumentErrorCode,
+  type AddedDocument,
   type DocumentDetail,
   type DocumentStatus,
   type DocumentSummary,

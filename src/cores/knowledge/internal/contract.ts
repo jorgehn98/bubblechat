@@ -45,6 +45,15 @@ export class AddDocumentError extends DomainError {
   }
 }
 
+/**
+ * What addText and addFile hand back: the id of the new document and nothing else, so that the commands a
+ * client user may call return no data (guardian 5). Its state, which queueing may already have set to
+ * `failed`, is read with getDocument.
+ */
+export interface AddedDocument {
+  id: string;
+}
+
 export interface DocumentSummary {
   id: string;
   botId: string;

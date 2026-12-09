@@ -14,8 +14,8 @@ import type * as Models from "@/cores/models";
 import { ForbiddenError, NotFoundError, type AdminScope, type Scope } from "@/platform/domain";
 
 import {
-  addFile,
-  addText,
+  addFile as addFileCore,
+  addText as addTextCore,
   agentStatus,
   deleteDocument,
   getDocument,
@@ -26,6 +26,7 @@ import {
   search,
   setAgentEnabled,
   type AddDocumentError,
+  type DocumentDetail,
   type DocumentSummary,
 } from "./index";
 import { INGEST_ATTEMPTS } from "./internal/ingest";
@@ -103,6 +104,17 @@ interface Seeded {
   asClient: Scope;
 }
 
+/**
+ * The commands hand back only the id of the new document; most tests want to see it, so these read it back.
+ * What the commands return itself is checked once, in "returns only the id".
+ */
+async function addText(scope: Scope, input: Parameters<typeof addTextCore>[1]): Promise<DocumentDetail> {
+  return (await getDocument(scope, (await addTextCore(scope, input)).id)) as DocumentDetail;
+}
+async function addFile(scope: Scope, input: Parameters<typeof addFileCore>[1]): Promise<DocumentDetail> {
+  return (await getDocument(scope, (await addFileCore(scope, input)).id)) as DocumentDetail;
+}
+
 async function seed(): Promise<Seeded> {
   const clientId = (await createClient(admin, { name: `Client ${randomUUID().slice(0, 8)}` })).id;
   const botId = (await createBot(admin, { clientId, name: "Bot", systemPrompt: "Help the visitors.", model: "openai/gpt-x" })).id;
@@ -127,6 +139,15 @@ async function readyDocument(seeded: Seeded, name: string, text: string): Promis
 }
 
 describe("addText and the ingest job", () => {
+  it("returns only the id of the document, so that a client user's command hands back no data", async () => {
+    const { botId } = await seed();
+    const text = await addTextCore(admin, { botId, name: "Returns", text: FAQ });
+    expect(Object.keys(text)).toEqual(["id"]);
+    const file = await addFileCore(admin, { botId, file: { name: "faq.md", bytes: Buffer.from(FAQ) } });
+    expect(Object.keys(file)).toEqual(["id"]);
+    expect(await getDocument(admin, file.id)).toMatchObject({ name: "faq.md", status: "processing" });
+  });
+
   it("stores the text as processing, queues one job, and the job makes it ready with its chunks", async () => {
     const { botId, clientId } = await seed();
     const added = await addText(admin, { botId, name: " Returns policy ", text: FAQ });
@@ -503,17 +524,34 @@ describe("scope", () => {
     const mine = await seed();
     const theirs = await seed();
     const theirDoc = await readyDocument(theirs, "secret.txt", FAQ);
+    // A failed one too, so that a retry that got through would change something.
+    hoisted.sendFails = true;
+    const theirFailed = await addText(admin, { botId: theirs.botId, name: "stuck.txt", text: FAQ });
+    hoisted.sendFails = false;
+    expect(theirFailed.status).toBe("failed");
+    const auditBefore = await rows(sql`select id from plt_audit_log where subject_id in (${theirDoc.id}, ${theirFailed.id}, ${theirs.botId})`);
+    const jobs = hoisted.sent.length;
 
-    await expect(addText(mine.asClient, { botId: theirs.botId, name: "x", text: FAQ })).rejects.toBeInstanceOf(NotFoundError);
-    await expect(addFile(mine.asClient, { botId: theirs.botId, file: { name: "x.txt", bytes: Buffer.from(FAQ) } })).rejects.toBeInstanceOf(NotFoundError);
-    await expect(addText(mine.asClient, { botId: randomUUID(), name: "x", text: FAQ })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(addTextCore(mine.asClient, { botId: theirs.botId, name: "x", text: FAQ })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(addFileCore(mine.asClient, { botId: theirs.botId, file: { name: "x.txt", bytes: Buffer.from(FAQ) } })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(addTextCore(mine.asClient, { botId: randomUUID(), name: "x", text: FAQ })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(retryDocument(mine.asClient, theirFailed.id)).rejects.toBeInstanceOf(NotFoundError);
     await expect(retryDocument(mine.asClient, theirDoc.id)).rejects.toBeInstanceOf(NotFoundError);
     await expect(deleteDocument(mine.asClient, theirDoc.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(deleteDocument(mine.asClient, theirFailed.id)).rejects.toBeInstanceOf(NotFoundError);
+
+    // Nothing changed: the same two documents in the same state, no job queued, no audit entry, nothing of mine in their bot.
+    expect((await listDocuments(admin, { botId: theirs.botId, limit: 10 })).items.map((d) => [d.id, d.status]).toSorted()).toEqual(
+      [[theirDoc.id, "ready"], [theirFailed.id, "failed"]].toSorted(),
+    );
+    expect(hoisted.sent).toHaveLength(jobs);
+    expect(await rows(sql`select id from plt_audit_log where subject_id in (${theirDoc.id}, ${theirFailed.id}, ${theirs.botId})`)).toEqual(auditBefore);
+    expect(await rows(sql`select 1 from kno_documents where bot_id = ${mine.botId}`)).toHaveLength(0);
     expect(await getDocument(mine.asClient, theirDoc.id)).toBeNull();
     expect(await getOverview(mine.asClient, theirs.botId)).toBeNull();
     expect(await listDocuments(mine.asClient, { botId: theirs.botId, limit: 10 })).toEqual({ items: [], nextCursor: null, total: 0 });
     expect(await getDocument(admin, theirDoc.id)).not.toBeNull();
-    expect((await listDocuments(theirs.asClient, { botId: theirs.botId, limit: 10 })).total).toBe(1);
+    expect((await listDocuments(theirs.asClient, { botId: theirs.botId, limit: 10 })).total).toBe(2);
   });
 
   it("lets only the admin turn the agent's use of knowledge on and off", async () => {

@@ -9,11 +9,11 @@ import { sendJob } from "@/platform/jobs";
 
 import { knoDocuments, knoSettings } from "../schema";
 import { chunkDocument } from "./chunk";
-import { AddDocumentError, KNOWLEDGE_LIMITS, type DocumentSummary } from "./contract";
+import { AddDocumentError, KNOWLEDGE_LIMITS, type AddedDocument } from "./contract";
 import { extractFile, prepareText, type ExtractedDocument } from "./extract/extract";
 import { ExtractionError } from "./extract/run";
 import { ingestJob, markFailed } from "./ingest";
-import { guarded, lockBot, readyChunks, staleBefore, summaryColumns, toSummary, visibleBot } from "./store";
+import { guarded, lockBot, readyChunks, staleBefore, visibleBot } from "./store";
 import { nameKeyOf, sanitizeName } from "./text";
 
 const nameSchema = z
@@ -31,14 +31,14 @@ const fileInputSchema = z.strictObject({
 
 const subject = (id: string, clientId: string) => ({ type: "knowledge_document", id, clientId });
 
-async function addTextCommand(scope: Scope, input: { botId: string; name: string; text: string }): Promise<DocumentSummary> {
+async function addTextCommand(scope: Scope, input: { botId: string; name: string; text: string }): Promise<AddedDocument> {
   const { botId, name, text } = parseInput(textInputSchema, input);
   const owner = await visibleBot(scope, botId);
   await assertRoom(botId, name);
   return create(scope, botId, owner.clientId, { name, bytes: null, extracted: prepareText(text) });
 }
 
-async function addFileCommand(scope: Scope, input: { botId: string; file: { name: string; bytes: Uint8Array } }): Promise<DocumentSummary> {
+async function addFileCommand(scope: Scope, input: { botId: string; file: { name: string; bytes: Uint8Array } }): Promise<AddedDocument> {
   const { botId, file } = parseInput(fileInputSchema, input);
   // Only the last segment: browsers differ on whether the name carries a path.
   const name = parseInput(nameSchema, file.name.split(/[\\/]/).pop() ?? "");
@@ -83,7 +83,7 @@ async function create(
   botId: string,
   clientId: string,
   { name, bytes, extracted }: { name: string; bytes: number | null; extracted: ExtractedDocument },
-): Promise<DocumentSummary> {
+): Promise<AddedDocument> {
   const nameKey = nameKeyOf(name);
   const chunks = chunkDocument(extracted.text, { pageStarts: extracted.pageStarts, markdown: extracted.type !== "pdf" }).length;
 
@@ -124,7 +124,7 @@ async function create(
         replacesId: ready?.id ?? null,
         createdBy: scope.userId,
       })
-      .returning(summaryColumns);
+      .returning({ id: knoDocuments.id });
     if (!row) throw new Error("insert returned no row");
     await audit(
       actorOf(scope),
@@ -135,10 +135,9 @@ async function create(
     return row;
   });
 
+  // Queueing may fail the document at once (ingest_not_queued); the caller reads its state with getDocument.
   await queue(created.id);
-  // Re-read: queueing may have failed the document.
-  const [row] = await getDb().select(summaryColumns).from(knoDocuments).where(eq(knoDocuments.id, created.id));
-  return toSummary(row ?? created, { replacing: false, stale: false });
+  return { id: created.id };
 }
 
 /**
@@ -209,11 +208,11 @@ async function deleteDocumentCommand(scope: Scope, documentId: string): Promise<
  */
 
 /** Pasted text becomes a document named by the user. */
-export const addText = (scope: Scope, input: { botId: string; name: string; text: string }): Promise<DocumentSummary> =>
+export const addText = (scope: Scope, input: { botId: string; name: string; text: string }): Promise<AddedDocument> =>
   guarded(() => addTextCommand(scope, input));
 
 /** An uploaded file; the document is named after it. The bytes are read, never stored. */
-export const addFile = (scope: Scope, input: { botId: string; file: { name: string; bytes: Uint8Array } }): Promise<DocumentSummary> =>
+export const addFile = (scope: Scope, input: { botId: string; file: { name: string; bytes: Uint8Array } }): Promise<AddedDocument> =>
   guarded(() => addFileCommand(scope, input));
 
 /** Tries a failed document again from its stored text: attempts back to zero and the job queued once more. */
