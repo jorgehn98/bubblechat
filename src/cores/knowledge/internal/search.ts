@@ -1,0 +1,127 @@
+import { sql } from "drizzle-orm";
+
+import { agentConfig } from "@/cores/bots";
+import { embed, MissingApiKeyError, ModelCallError } from "@/cores/models";
+import { getDb, safeErrorCode, type Executor } from "@/platform/db";
+import { isUuid } from "@/platform/domain";
+import { record } from "@/platform/events";
+
+import type { KnowledgeHit } from "./contract";
+import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "./limits";
+import { normalizeSearchText } from "./text";
+
+export const MAX_QUERY_CHARS = 300;
+export const BRANCH_LIMIT = 30;
+export const RESULT_LIMIT = 6;
+/** Reciprocal rank fusion constant (KNO-D1). */
+export const RRF_K = 60;
+
+interface HybridInput {
+  botId: string;
+  /** Normalized with normalizeSearchText, like the stored search_text. */
+  text: string;
+  /** Null when the query could not be embedded: the full-text branch alone answers. */
+  vector: number[] | null;
+}
+
+type HitRow = {
+  document_id: string;
+  name: string;
+  heading_path: string[];
+  page: number | null;
+  content: string;
+  score: number | string;
+};
+
+const halfvecOf = (vector: number[]) => `[${vector.join(",")}]`;
+
+/**
+ * The hybrid query: nearest chunks by cosine distance and best full-text matches, each limited to 30
+ * (pgvector 1.0 does not use an index without a LIMIT), fused by reciprocal rank and cut to 6. Both
+ * branches see only the bot's chunks of the current embedding model. Run it inside a transaction: the
+ * two SET LOCAL settings last until it ends.
+ */
+export async function hybridSearch(tx: Executor, { botId, text, vector }: HybridInput): Promise<KnowledgeHit[]> {
+  await tx.execute(sql.raw("set local hnsw.iterative_scan = strict_order"));
+  await tx.execute(sql.raw("set local hnsw.ef_search = 100"));
+  const vec = vector
+    ? sql`
+        select id, row_number() over (order by distance) as rnk from (
+          select id, embedding <=> ${halfvecOf(vector)}::halfvec(${sql.raw(String(EMBEDDING_DIMENSIONS))}) as distance
+          from kno_chunks
+          where bot_id = ${botId} and embedding_model = ${EMBEDDING_MODEL}
+          order by embedding <=> ${halfvecOf(vector)}::halfvec(${sql.raw(String(EMBEDDING_DIMENSIONS))})
+          limit ${BRANCH_LIMIT}
+        ) nearest`
+    : sql`select null::bigint as id, null::bigint as rnk where false`;
+  const rows = await tx.execute<HitRow>(sql`
+    with vec as (${vec}),
+    fts as (
+      select id, row_number() over (order by rank desc, id) as rnk from (
+        select c.id, ts_rank_cd(c.search_tsv, q.query) as rank
+        from kno_chunks c, websearch_to_tsquery('simple', ${text}) as q(query)
+        where c.bot_id = ${botId} and c.embedding_model = ${EMBEDDING_MODEL} and c.search_tsv @@ q.query
+        order by rank desc, c.id
+        limit ${BRANCH_LIMIT}
+      ) matched
+    ),
+    fused as (
+      select coalesce(vec.id, fts.id) as id,
+        coalesce(1.0 / (${RRF_K} + vec.rnk), 0) + coalesce(1.0 / (${RRF_K} + fts.rnk), 0) as score
+      from vec full join fts on vec.id = fts.id
+    )
+    select c.document_id, d.name, c.heading_path, c.page, c.content, fused.score
+    from fused
+    join kno_chunks c on c.id = fused.id
+    join kno_documents d on d.id = c.document_id
+    order by fused.score desc, c.id
+    limit ${RESULT_LIMIT}`);
+  return [...rows].map((row) => ({
+    documentId: row.document_id,
+    documentName: row.name,
+    section: row.heading_path,
+    page: row.page,
+    content: row.content,
+    score: Number(row.score),
+  }));
+}
+
+const errorCodeOf = (error: unknown): string =>
+  error instanceof MissingApiKeyError || error instanceof ModelCallError ? error.code : safeErrorCode(error);
+
+/**
+ * The chunks of a bot that answer a question: hybrid search, at most 6. The query embedding is attributed
+ * to the conversation. If it cannot be made, full-text search answers alone and `knowledge.search_degraded`
+ * is recorded with the error code only.
+ */
+export async function search(botId: string, query: string, { conversationId }: { conversationId?: string } = {}): Promise<KnowledgeHit[]> {
+  const trimmed = query.trim().slice(0, MAX_QUERY_CHARS).trim();
+  const text = normalizeSearchText(trimmed);
+  if (text === "" || !isUuid(botId)) return [];
+  const config = await agentConfig(botId);
+  if (!config) return [];
+
+  let vector: number[] | null = null;
+  try {
+    const { embeddings } = await embed({
+      clientId: config.clientId,
+      botId,
+      ...(conversationId ? { conversationId } : {}),
+      model: EMBEDDING_MODEL,
+      dimensions: EMBEDDING_DIMENSIONS,
+      values: [trimmed],
+      privacy: { zdr: config.zdr },
+    });
+    vector = embeddings[0] ?? null;
+  } catch (error) {
+    await record({
+      level: "warn",
+      code: "knowledge.search_degraded",
+      clientId: config.clientId,
+      subjectType: "bot",
+      subjectId: botId,
+      data: { errorCode: errorCodeOf(error) },
+    });
+  }
+  return getDb().transaction((tx) => hybridSearch(tx, { botId, text, vector }));
+}

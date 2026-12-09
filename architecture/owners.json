@@ -90,6 +90,8 @@
         "getOverview",
         "agentStatus",
         "search",
+        "ingest",
+        "ingestJob",
         "AddDocumentError",
         "KNOWLEDGE_LIMITS"
       ]

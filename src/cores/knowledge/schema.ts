@@ -1,0 +1,109 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  customType,
+  halfvec,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+import { EMBEDDING_DIMENSIONS, KNOWLEDGE_LIMITS } from "./internal/limits";
+
+export const DOCUMENT_TYPES = ["text", "txt", "md", "pdf", "docx"] as const;
+/** Stored statuses; `replacing` is derived on read. */
+export const STORED_STATUSES = ["processing", "ready", "failed"] as const;
+export const WARNINGS = ["tables_lost", "images_lost", "truncated"] as const;
+
+const inList = (values: readonly string[]) => sql.raw(values.map((value) => `'${value}'`).join(", "));
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+// bot_id references bot_bots(id) and client_id references cli_clients(id): the foreign keys are written
+// by hand in the migration, because a core may not import another core's schema.
+export const knoSettings = pgTable("kno_settings", {
+  botId: uuid("bot_id").primaryKey(),
+  agentEnabled: boolean("agent_enabled").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const knoDocuments = pgTable(
+  "kno_documents",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    botId: uuid("bot_id").notNull(),
+    clientId: uuid("client_id").notNull(),
+    name: text("name").notNull(),
+    // NFC, trimmed, lowercase: replacement by name compares this (KNO-D5).
+    nameKey: text("name_key").notNull(),
+    type: text("type", { enum: DOCUMENT_TYPES }).notNull(),
+    // The size of the uploaded file; null for pasted text. The file itself is never stored (KNO-D4).
+    bytes: integer("bytes"),
+    pages: integer("pages"),
+    characters: integer("characters").notNull(),
+    // The extracted text: what chunks are cut from, and what the panel previews.
+    text: text("text").notNull(),
+    // Offset in text where each PDF page starts.
+    pageStarts: integer("page_starts").array(),
+    status: text("status", { enum: STORED_STATUSES }).notNull().default("processing"),
+    errorCode: text("error_code"),
+    warnings: text("warnings").array().notNull().default(sql`'{}'::text[]`),
+    // The ready document this one will replace once its chunks exist; the old one keeps answering until then.
+    replacesId: uuid("replaces_id"),
+    embeddingModel: text("embedding_model"),
+    embeddingDimensions: integer("embedding_dimensions"),
+    chunkCount: integer("chunk_count").notNull().default(0),
+    ingestAttempts: integer("ingest_attempts").notNull().default(0),
+    // The panel user who added it; no foreign key, the account may go away.
+    createdBy: uuid("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("kno_documents_type_check", sql`${table.type} in (${inList(DOCUMENT_TYPES)})`),
+    check("kno_documents_status_check", sql`${table.status} in (${inList(STORED_STATUSES)})`),
+    check("kno_documents_name_check", sql`char_length(${table.name}) between 1 and ${sql.raw(String(KNOWLEDGE_LIMITS.nameChars))}`),
+    check("kno_documents_name_key_check", sql`char_length(${table.nameKey}) between 1 and 400`),
+    check("kno_documents_counts_check", sql`${table.characters} >= 0 and ${table.chunkCount} >= 0 and ${table.ingestAttempts} >= 0`),
+    check("kno_documents_warnings_check", sql`${table.warnings} <@ array[${inList(WARNINGS)}]::text[]`),
+    check("kno_documents_error_code_check", sql`${table.errorCode} is null or ${table.errorCode} ~ '^[a-z][a-z0-9_.]{0,63}$'`),
+    check("kno_documents_ready_check", sql`${table.status} <> 'ready' or (${table.embeddingModel} is not null and ${table.embeddingDimensions} is not null)`),
+    check("kno_documents_replaces_check", sql`${table.replacesId} is null or ${table.replacesId} <> ${table.id}`),
+    // A name is taken once per bot: the replacement of a document is the only row allowed to share it.
+    uniqueIndex("kno_documents_name_key_idx").on(table.botId, table.nameKey).where(sql`${table.replacesId} is null`),
+    uniqueIndex("kno_documents_replaces_idx").on(table.replacesId),
+    index("kno_documents_bot_created_idx").on(table.botId, table.createdAt, table.id),
+  ],
+);
+
+export const knoChunks = pgTable(
+  "kno_chunks",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => knoDocuments.id, { onDelete: "cascade" }),
+    botId: uuid("bot_id").notNull(),
+    position: integer("position").notNull(),
+    headingPath: text("heading_path").array().notNull().default(sql`'{}'::text[]`),
+    page: integer("page"),
+    content: text("content").notNull(),
+    // Lowercase, no diacritics: normalizeSearchText applies the same to chunks and queries (KNO-D1).
+    searchText: text("search_text").notNull(),
+    searchTsv: tsvector("search_tsv").generatedAlwaysAs(sql`to_tsvector('simple', search_text)`),
+    embeddingModel: text("embedding_model").notNull(),
+    embedding: halfvec("embedding", { dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+  },
+  (table) => [
+    check("kno_chunks_position_check", sql`${table.position} >= 0 and (${table.page} is null or ${table.page} >= 1)`),
+    index("kno_chunks_bot_document_idx").on(table.botId, table.documentId),
+    index("kno_chunks_search_tsv_idx").using("gin", table.searchTsv),
+    index("kno_chunks_embedding_hnsw_idx").using("hnsw", table.embedding.op("halfvec_cosine_ops")),
+  ],
+);

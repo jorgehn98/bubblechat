@@ -1,0 +1,184 @@
+export const CHUNK_TARGET = 1_200;
+export const CHUNK_MAX = 2_000;
+export const CHUNK_OVERLAP = 150;
+/** A paragraph up to this long stays whole, so the overlap prefix still fits in CHUNK_MAX. */
+const UNIT_MAX = CHUNK_MAX - CHUNK_OVERLAP;
+
+export interface Chunk {
+  position: number;
+  /** Headings the chunk sits under, outermost first. */
+  headingPath: string[];
+  /** The page where the chunk's own text starts (PDF only). */
+  page: number | null;
+  content: string;
+}
+
+export interface ChunkOptions {
+  /** Offset in the text where each page starts; null for a document without pages. */
+  pageStarts: readonly number[] | null;
+  /** Read "#" lines as headings. False for a PDF, whose text has none. */
+  markdown: boolean;
+}
+
+interface Span {
+  start: number;
+  end: number;
+  /** Where the chunk's own text begins, after the overlap it repeats from the chunk before. */
+  core?: number;
+}
+
+interface Section extends Span {
+  headingPath: string[];
+}
+
+const HEADING_LINE = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const MAX_HEADING = 200;
+
+/** Splits the text at Markdown headings (a "#" line inside a code fence is not one). */
+function sectionsOf(text: string, markdown: boolean): Section[] {
+  const sections: Section[] = [];
+  const stack: { level: number; title: string }[] = [];
+  let current: Section = { start: 0, end: text.length, headingPath: [] };
+  let fence: string | null = null;
+  let offset = 0;
+  while (offset <= text.length) {
+    const newline = text.indexOf("\n", offset);
+    const lineEnd = newline === -1 ? text.length : newline;
+    const line = text.slice(offset, lineEnd);
+    if (markdown) {
+      const fenced = FENCE.exec(line)?.[1];
+      if (fenced && fence === null) fence = fenced;
+      else if (fenced && fence !== null && fenced[0] === fence[0] && fenced.length >= fence.length) fence = null;
+      const heading = fence === null && !fenced ? HEADING_LINE.exec(line) : null;
+      if (heading) {
+        current.end = offset;
+        sections.push(current);
+        const level = (heading[1] as string).length;
+        while (stack.length > 0 && (stack.at(-1) as { level: number }).level >= level) stack.pop();
+        const title = (heading[2] as string).slice(0, MAX_HEADING).trim();
+        if (title) stack.push({ level, title });
+        current = { start: Math.min(lineEnd + 1, text.length), end: text.length, headingPath: stack.map((entry) => entry.title) };
+      }
+    }
+    if (newline === -1) break;
+    offset = newline + 1;
+  }
+  current.end = text.length;
+  sections.push(current);
+  return sections;
+}
+
+/** The paragraphs of a span, as spans: runs of text separated by blank lines. */
+function paragraphsOf(text: string, { start, end }: Span): Span[] {
+  const paragraphs: Span[] = [];
+  const blank = /\n[ \t]*\n/g;
+  let from = start;
+  const body = text.slice(start, end);
+  for (const match of body.matchAll(blank)) {
+    paragraphs.push({ start: from, end: start + match.index });
+    from = start + match.index + match[0].length;
+  }
+  paragraphs.push({ start: from, end });
+  return paragraphs.filter((paragraph) => text.slice(paragraph.start, paragraph.end).trim() !== "");
+}
+
+const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
+
+/** Cuts a paragraph that is too long into pieces of about CHUNK_TARGET, at a sentence, a space, or anywhere. */
+function splitLong(text: string, { start, end }: Span): Span[] {
+  const pieces: Span[] = [];
+  let from = start;
+  while (end - from > UNIT_MAX) {
+    const limit = from + CHUNK_TARGET;
+    const window = text.slice(from + Math.floor(CHUNK_TARGET / 2), limit);
+    let cut = -1;
+    const sentence = /[.!?。]["')\]]*(?:\s|$)|\n/g;
+    for (const match of window.matchAll(sentence)) cut = from + Math.floor(CHUNK_TARGET / 2) + match.index + match[0].length;
+    if (cut === -1) {
+      const space = window.search(/\s\S*$/);
+      cut = space === -1 ? limit : from + Math.floor(CHUNK_TARGET / 2) + space + 1;
+    }
+    if (isHighSurrogate(text.charCodeAt(cut - 1))) cut -= 1;
+    pieces.push({ start: from, end: cut });
+    from = cut;
+    while (from < end && /\s/.test(text.charAt(from))) from += 1;
+  }
+  pieces.push({ start: from, end });
+  return pieces;
+}
+
+/** Where the overlap of the next chunk starts: up to CHUNK_OVERLAP characters back from `end`, at a word start. */
+function overlapStart(text: string, { start, end }: Span, floor: number): number {
+  const wanted = Math.max(floor, end - CHUNK_OVERLAP, start);
+  if (wanted === start) return start;
+  const tail = text.slice(wanted, end);
+  const space = tail.search(/\s/);
+  if (space === -1) return isHighSurrogate(text.charCodeAt(wanted - 1)) ? wanted - 1 : wanted;
+  return wanted + space + 1;
+}
+
+function pageAt(starts: readonly number[], offset: number): number {
+  let low = 0;
+  let high = starts.length - 1;
+  let found = 0;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if ((starts[middle] as number) <= offset) {
+      found = middle;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return found + 1;
+}
+
+/**
+ * Chunks a document: by Markdown headings first, then by paragraphs packed up to about CHUNK_TARGET
+ * characters (CHUNK_MAX at most), each chunk repeating the last CHUNK_OVERLAP characters of the one
+ * before it inside the same section. A chunk is a slice of the text, so it keeps its page: the page
+ * where its own text starts, not the overlap it repeats. Deterministic, and linear in the length of the text.
+ */
+export function chunkDocument(text: string, { pageStarts, markdown }: ChunkOptions): Chunk[] {
+  const chunks: Chunk[] = [];
+  const emit = (span: Span, headingPath: string[]) => {
+    const raw = text.slice(span.start, span.end);
+    const content = raw.trim();
+    if (content === "") return;
+    // The page of the chunk's own text, not of the overlap it borrows from the page before.
+    const start = Math.max(span.core ?? span.start, span.start + (raw.length - raw.trimStart().length));
+    chunks.push({
+      position: chunks.length,
+      headingPath,
+      page: pageStarts && pageStarts.length > 0 ? pageAt(pageStarts, start) : null,
+      content,
+    });
+  };
+
+  for (const section of sectionsOf(text, markdown)) {
+    const units = paragraphsOf(text, section).flatMap((paragraph) =>
+      paragraph.end - paragraph.start > UNIT_MAX ? splitLong(text, paragraph) : [paragraph],
+    );
+    let current: Span | null = null;
+    for (const unit of units) {
+      if (current === null) {
+        current = { ...unit };
+      } else if (unit.end - current.start > CHUNK_TARGET) {
+        emit(current, section.headingPath);
+        current = { start: overlapStart(text, current, section.start), end: unit.end, core: unit.start };
+        // Never start the new chunk before the end of the unit it carries if that would pass the maximum.
+        if (current.end - current.start > CHUNK_MAX) current.start = unit.start;
+      } else {
+        current.end = unit.end;
+      }
+    }
+    if (current) emit(current, section.headingPath);
+  }
+  return chunks;
+}
+
+/** What is embedded for a chunk: the document name and the heading path in front of the content (KNO-D7). */
+export function embeddingInput(documentName: string, chunk: Pick<Chunk, "headingPath" | "content">): string {
+  return `${documentName}\n${chunk.headingPath.join(" > ")}\n\n${chunk.content}`;
+}

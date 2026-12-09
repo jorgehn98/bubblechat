@@ -92,6 +92,13 @@
       "when": 1796811764041,
       "tag": "0012_conversations_contact_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796814383313,
+      "tag": "0013_knowledge_base",
+      "breakpoints": true
     }
   ]
 }
