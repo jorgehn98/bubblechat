@@ -332,6 +332,7 @@ export const en = {
       texts: {
         back: "Conversations",
         thread: { title: "Conversation", visitor: "Visitor" },
+        system: { aiNotice: "AI", privacy: "Privacy:" },
         tool: { ok: "OK", error: "Error", details: "Details" },
         meta: {
           title: "Details",

@@ -331,6 +331,7 @@ export const es: Messages = {
       texts: {
         back: "Conversaciones",
         thread: { title: "Conversación", visitor: "Visitante" },
+        system: { aiNotice: "IA", privacy: "Privacidad:" },
         tool: { ok: "Correcta", error: "Error", details: "Detalles" },
         meta: {
           title: "Datos",

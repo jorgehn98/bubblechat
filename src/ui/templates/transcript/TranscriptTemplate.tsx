@@ -30,8 +30,8 @@ export type TranscriptTexts = {
   status?: Record<ConversationStatus, string>;
   back?: string;
   thread: { title: string; meta?: string; visitor: string };
-  /** Needed when `notices` are given. */
-  system?: { aiNotice: string; privacy: string };
+  /** Labels of the AI notice and privacy lines, shown when the page passes `notices`. */
+  system: { aiNotice: string; privacy: string };
   tool: { ok: string; error: string; details: string };
   meta: {
     title: string;
@@ -118,7 +118,7 @@ export function TranscriptTemplate({
         <Col>
           <Card title={texts.thread.title} aside={texts.thread.meta}>
             <ol className={styles.thread}>
-              {notices && texts.system && (
+              {notices && (
                 <>
                   <li className={styles.system}>
                     <span className={styles.aiTag}>
