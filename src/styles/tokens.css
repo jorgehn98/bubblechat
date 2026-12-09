@@ -108,7 +108,7 @@
   /* Measures: widths in characters (or ems) of the element's own font, for text columns and fields */
   --bc-measure-narrow: 12ch;      /* a free table cell's minimum; the line number of an import error */
   --bc-measure-cell: 36ch;        /* a free table cell wraps beyond this */
-  --bc-measure-label: 24ch;       /* the label field of a column in the columns dialog, at least */
+  --bc-measure-label: 24ch;       /* the label field of a column in the columns dialog, and a free-text cell of a table that scrolls on tablets, at least */
   --bc-measure-search: 32ch;      /* a search field's starting width */
   --bc-measure-search-max: 48ch;  /* and the widest it grows */
   --bc-measure-prose: 52ch;       /* a sentence in an empty state */

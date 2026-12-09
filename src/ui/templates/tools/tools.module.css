@@ -309,3 +309,12 @@
     flex: 1;
   }
 }
+
+/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. A description in the tools table
+   may break anywhere, so a table that scrolls squeezed it and split its words. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  :global([data-bc-tablet]) td > .description {
+    display: block;
+    min-width: var(--bc-measure-narrow);
+  }
+}

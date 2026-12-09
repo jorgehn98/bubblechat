@@ -120,3 +120,11 @@
     max-width: var(--bc-measure-name);
   }
 }
+
+/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. The name may break anywhere, so
+   a table that scrolls squeezed its pinned column to a few letters per line: it keeps a name's width. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  :global([data-bc-tablet]) .name {
+    min-width: var(--bc-measure-name);
+  }
+}
