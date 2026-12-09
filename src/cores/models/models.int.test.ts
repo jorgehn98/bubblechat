@@ -608,6 +608,53 @@ describe("streamChat with tools", () => {
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
+  it("starts the text of a step after a tool step on its own paragraph even when no tool added text", async () => {
+    answerInOrder([
+      answerWithTools({ id: "gen-sep-1", text: "Voy a buscar.", calls: [{ id: "call_sep", name: "lookup", args: { q: "x" } }] }),
+      answerWith({ id: "gen-sep-2", model: "openai/gpt-x", provider: "OpenAI", text: ["Es ", "10 €."], usage: { cost: 0.002 } }),
+    ]);
+    const call = await startChat(toolPrompt([lookupSpec(async () => ({ output: "ok" }))]), { db, transport });
+    expect(await readAll(call.textStream)).toEqual(["Voy a buscar.", "\n\nEs ", "10 €."]);
+    expect(await call.done).toMatchObject({ outcome: "completed", text: "Voy a buscar.\n\nEs 10 €." });
+  });
+
+  it("does not start with a blank line when the tool step said nothing", async () => {
+    answerInOrder([
+      answerWithTools({ id: "gen-nosep-1", calls: [{ id: "call_nosep", name: "lookup", args: { q: "x" } }] }),
+      answerWith({ id: "gen-nosep-2", model: "openai/gpt-x", provider: "OpenAI", text: ["Es 10 €."] }),
+    ]);
+    const call = await startChat(toolPrompt([lookupSpec(async () => ({ output: "ok" }))]), { db, transport });
+    expect(await readAll(call.textStream)).toEqual(["Es 10 €."]);
+  });
+
+  describe("when the row of a later step cannot be written", () => {
+    beforeAll(async () => {
+      await db.execute(sql`create function mdl_test_block_step() returns trigger language plpgsql as $$
+        begin raise exception 'step blocked'; end $$`);
+      await db.execute(sql`create trigger mdl_test_block_step before insert on mdl_calls for each row
+        when (new.step = 1 and new.bot_id like 'bot_blockstep%') execute function mdl_test_block_step()`);
+    });
+    afterAll(async () => {
+      await db.execute(sql`drop trigger mdl_test_block_step on mdl_calls`);
+      await db.execute(sql`drop function mdl_test_block_step()`);
+    });
+
+    it("does not make the request of that step and ends the call as failed", async () => {
+      answerInOrder([
+        answerWithTools({ id: "gen-blockstep-1", text: "Voy.", calls: [{ id: "call_bs", name: "lookup", args: { q: "x" } }] }),
+        answerWith({ id: "gen-blockstep-2", model: "openai/gpt-x", provider: "OpenAI", text: ["Nunca."] }),
+      ]);
+      const before = chatRequests.length;
+      const input = toolPrompt([lookupSpec(async () => ({ output: "ok" }))]);
+      input.botId = "bot_blockstep_1";
+      const call = await startChat(input, { db, transport });
+      expect(await readAll(call.textStream).catch(() => "failed")).toBe("failed");
+      expect(await call.done).toMatchObject({ outcome: "failed", text: "Voy." });
+      expect(chatRequests.length - before).toBe(1);
+      expect(await callRows(call.turnId)).toMatchObject([{ step: 0, outcome: "completed" }]);
+    });
+  });
+
   it("answers a call to an unknown tool or with a bad input itself and records only a rejection event", async () => {
     answerInOrder([
       answerWithTools({

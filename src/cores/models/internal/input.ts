@@ -97,6 +97,8 @@ export const chatInputSchema = z
   })
   .superRefine(({ tools = [], maxSteps }, context) => {
     if (tools.length > 0 && maxSteps === undefined) context.addIssue({ code: "custom", path: ["maxSteps"], message: "is required when there are tools" });
+    // The last step runs with tool choice "none": with one step the tools would never be used.
+    else if (tools.length > 0 && maxSteps !== undefined && maxSteps < 2) context.addIssue({ code: "custom", path: ["maxSteps"], message: "must be at least 2 when there are tools" });
     if (new Set(tools.map((tool) => tool.name)).size !== tools.length) context.addIssue({ code: "custom", path: ["tools"], message: "names must be unique" });
   });
 

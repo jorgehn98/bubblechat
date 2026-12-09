@@ -123,7 +123,7 @@ describe("chat input with tools", () => {
   const accepts = (change: Record<string, unknown>) => chatInputSchema.safeParse({ ...base, ...change }).success;
 
   it("accepts tools with a step limit, and the limits themselves", () => {
-    expect(accepts({ tools: [spec()], maxSteps: 1 })).toBe(true);
+    expect(accepts({ tools: [spec()], maxSteps: 2 })).toBe(true);
     expect(accepts({ tools: [spec({ name: "a", description: "x".repeat(MAX_TOOL_DESCRIPTION_CHARS) })], maxSteps: 10 })).toBe(true);
     const many = Array.from({ length: MAX_TOOLS }, (_, i) => spec({ name: `tool_${i}` }));
     expect(accepts({ tools: many, maxSteps: 3 })).toBe(true);
@@ -138,6 +138,7 @@ describe("chat input with tools", () => {
   it.each([
     ["tools without maxSteps", { tools: [spec()] }],
     ["maxSteps 0", { tools: [spec()], maxSteps: 0 }],
+    ["maxSteps 1, where the last step forbids the tools", { tools: [spec()], maxSteps: 1 }],
     ["maxSteps over 10", { tools: [spec()], maxSteps: 11 }],
     ["a fractional maxSteps", { tools: [spec()], maxSteps: 1.5 }],
     ["repeated names", { tools: [spec(), spec()], maxSteps: 3 }],

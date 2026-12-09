@@ -132,8 +132,15 @@ export async function startChat(rawInput: ChatInput, { db, transport }: Deps): P
         ? {
             tools: toolRuntime.sdkTools,
             stopWhen: stepCountIs(input.maxSteps),
-            // The last step the budget allows must answer with text: another tool call would end the call with none.
-            prepareStep: ({ stepNumber }: { stepNumber: number }) => (stepNumber === input.maxSteps! - 1 ? { toolChoice: "none" as const } : undefined),
+            prepareStep: async ({ stepNumber }: { stepNumber: number }) => {
+              // Every step has its row before its request (MDL-D2); if this write fails, the step is not made.
+              if (stepNumber > 0) {
+                await db.insert(mdlCalls).values({ ...call, step: stepNumber, outcome: "started", costState: "pending" }).onConflictDoNothing();
+                startedSteps = Math.max(startedSteps, stepNumber + 1);
+              }
+              // The last step the budget allows must answer with text: another tool call would end the call with none.
+              return stepNumber === input.maxSteps! - 1 ? { toolChoice: "none" as const } : undefined;
+            },
           }
         : {}),
       abortSignal: signal,
@@ -218,7 +225,10 @@ export async function startChat(rawInput: ChatInput, { db, transport }: Deps): P
           live.error ??= part.error;
           firstError ??= part.error;
         } else if (part.type === "finish-step") {
+          // The model's text after a tool step starts on its own paragraph even when the tools added none.
+          const calledTools = stepCalls.length > 0;
           appendStepText();
+          if (calledTools && text !== "") separateNextText = true;
           const usage = part.providerMetadata?.openrouter?.usage;
           steps.push({
             step: steps.length,
