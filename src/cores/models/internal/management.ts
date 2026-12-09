@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { getEnv } from "@/platform/config/env";
 
-import { boundedName } from "./calls";
+import { boundedCost, boundedCount, boundedName } from "./calls";
 import { baseUrl } from "./transport";
 
 /**
@@ -156,4 +156,55 @@ export async function inspectKey(key: string): Promise<KeyInfo> {
     isManagement: data.is_management_key === true || data.is_provisioning_key === true,
     workspaceId: workspace.success ? workspace.data : null,
   };
+}
+
+/** A value kept as the column bounds allow (see calls.ts); one that does not fit fails the whole answer. */
+const bounded = <T>(parse: (value: unknown) => T | null) =>
+  z.unknown().transform((value, context): T => {
+    const parsed = parse(value);
+    if (parsed !== null) return parsed;
+    context.addIssue({ code: "custom" });
+    return z.NEVER;
+  });
+
+const activitySchema = z.object({
+  data: z.array(
+    z.object({
+      // Documented as `YYYY-MM-DD`; the same day with a time after it is accepted too.
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/),
+      model: bounded(boundedName),
+      usage: bounded(boundedCost),
+      requests: bounded(boundedCount),
+      prompt_tokens: bounded(boundedCount),
+      completion_tokens: bounded(boundedCount),
+    }),
+  ),
+});
+
+/** One model on one endpoint, as `/activity` reports it; the cost is decimal text. */
+export interface ActivityRow {
+  model: string;
+  usageUsd: string;
+  requests: number;
+  promptTokens: number;
+  completionTokens: number;
+}
+
+/**
+ * What a key spent on a complete UTC day of the last 30 (`GET /activity`, management key): a row per model and
+ * endpoint, which the caller adds up by model. A row of another day is not an answer to this question.
+ */
+export async function fetchActivity(keyHash: string, day: string): Promise<ActivityRow[]> {
+  const query = new URLSearchParams({ date: day, api_key_hash: keyHash });
+  const { data } = await call({ method: "GET", path: `/activity?${query}`, bearer: managementKey() }, activitySchema);
+  if (data.some((row) => row.date.slice(0, 10) !== day)) throw new ManagementError("invalid_response");
+  return data.map((row) => ({ model: row.model, usageUsd: row.usage, requests: row.requests, promptTokens: row.prompt_tokens, completionTokens: row.completion_tokens }));
+}
+
+const keyUsageSchema = z.object({ data: z.object({ usage: bounded(boundedCost), usage_daily: bounded(boundedCost) }) });
+
+/** What the key itself has spent, in total and on the current UTC day (`GET /key`), as decimal text. */
+export async function keyUsage(key: string): Promise<{ usageUsd: string; usageDailyUsd: string }> {
+  const { data } = await call({ method: "GET", path: "/key", bearer: key }, keyUsageSchema);
+  return { usageUsd: data.usage, usageDailyUsd: data.usage_daily };
 }

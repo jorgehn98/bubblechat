@@ -1,7 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
-import type { Db, Executor } from "@/platform/db";
+import type { Executor } from "@/platform/db";
 import { safeErrorCode } from "@/platform/db";
 import { record, type EventInput } from "@/platform/events";
 import { sendJob, type JobOptions } from "@/platform/jobs";
@@ -92,10 +92,10 @@ export async function queueSettle(turnId: string, steps: { step: number; generat
 }
 
 /** Records an event; neither a failed write nor an invalid record stops the rest of settlement. */
-export async function safeRecord(event: EventInput, db: Db): Promise<void> {
+export async function safeRecord(event: EventInput, db: Executor): Promise<void> {
   try {
     await record(event, db);
   } catch (error) {
-    console.error(`Could not record event ${event.code} for model call ${event.subjectId}: ${safeErrorCode(error)}`);
+    console.error(`Could not record event ${event.code} for ${event.subjectType} ${event.subjectId}: ${safeErrorCode(error)}`);
   }
 }

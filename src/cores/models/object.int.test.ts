@@ -126,6 +126,7 @@ describe("generateObject", () => {
       step: 0,
       botId: input.botId,
       conversationId: input.conversationId,
+      appearanceId: input.appearanceId,
       purpose: "analytics",
       keyMode: "instance",
       modelRequested: "openai/gpt-x",

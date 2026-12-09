@@ -28,7 +28,7 @@ interface Deps {
   timeoutMs?: number;
 }
 
-type CallAttribution = Pick<CallRow, "turnId" | "step" | "clientId" | "botId" | "conversationId" | "purpose" | "keyMode" | "modelRequested">;
+type CallAttribution = Pick<CallRow, "turnId" | "step" | "clientId" | "botId" | "conversationId" | "appearanceId" | "purpose" | "keyMode" | "modelRequested">;
 
 const OBJECT_TIMEOUT_MS = 60_000;
 
@@ -50,13 +50,13 @@ export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S
   if (!apiKey) throw new MissingApiKeyError();
 
   const turnId = randomUUID();
-  // `input.appearanceId` is validated and not stored yet: T53 adds mdl_calls.appearance_id and persists it here.
   const call: CallAttribution = {
     turnId,
     step: 0,
     clientId,
     botId,
     conversationId: input.conversationId ?? null,
+    appearanceId: input.appearanceId ?? null,
     purpose: input.purpose,
     keyMode: transport.keyMode,
     modelRequested: input.model,

@@ -37,3 +37,10 @@ be252ddbcea3c0c339616c2f68473fbae8899f64:src/cores/models/accounts.int.test.ts:g
 98a254928931b3e9db73d5a0a3441463d0ec7e4d:src/cores/models/accounts.int.test.ts:generic-api-key:349
 # T55: a fake instance key in the analytics model test, later replaced.
 abe55447f75cd03c5888f1d010d8db632689423d:src/cores/analytics/model.int.test.ts:generic-api-key:36
+# T53: fake OpenRouter keys of the reconciliation tests, used only against the local fake OpenRouter, not credentials.
+# A fake instance key in the reconciliation test's environment.
+65de456c71ecf63b1776bf219668ec8800063015:src/cores/models/reconcile.int.test.ts:generic-api-key:53
+# A fake pasted key in the test of when a key was stored.
+65de456c71ecf63b1776bf219668ec8800063015:src/cores/models/reconcile.int.test.ts:generic-api-key:416
+# A fake key pasted over a disabled account.
+e0c71c56e02c6607ca8fec0810fffe4fb7c0faf3:src/cores/models/reconcile.int.test.ts:generic-api-key:599

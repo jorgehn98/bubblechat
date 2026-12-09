@@ -13,7 +13,7 @@ import { sendJob, type JobMeta, type JobOptions } from "@/platform/jobs";
 import { mdlClientAccounts } from "../schema";
 import { invalidateClient } from "./budget-cache";
 import { createKey, createWorkspace, deleteKey, findWorkspace, inspectKey, isRetryable, ManagementError, setKeyDisabled } from "./management";
-import { keyAad } from "./transport";
+import { keyAad, keyInUse } from "./transport";
 import { current, proposed } from "./upsert";
 
 export const provisionAccountJob = {
@@ -246,6 +246,7 @@ export async function provisionAccount(data: IdRecord, meta: JobMeta): Promise<v
           keyEnc: encrypt(created.key, keyAad(clientId)),
           keyHash: created.hash,
           keyLabel: created.label,
+          keySetAt: sql`now()`,
           status: "ready",
           lastErrorCode: null,
           updatedAt: new Date(),
@@ -286,12 +287,13 @@ const manualKeySchema = z.strictObject({
 /**
  * Stores a key the admin pasted for a client. It is checked with `GET /key` (no credit is spent) before
  * anything is written; a management key is refused. Errors name the problem (`invalid_key`,
- * `management_key_rejected`, `check_failed`) and never carry the key. It replaces any earlier account of
+ * `management_key_rejected`, `check_failed`, `key_in_use`) and never carry the key. It replaces any earlier account of
  * the client; a key OpenRouter made for a managed account stays there until someone deletes it.
  */
 export async function setManualKey(scope: Scope, input: { clientId: string; key: string }): Promise<void> {
   assertAdmin(scope);
   const { clientId, key } = parseInput(manualKeySchema, input);
+  if (await keyInUse(getDb(), clientId, key)) throw new InvalidInputError({ key: "key_in_use" });
   let info;
   try {
     info = await inspectKey(key);
@@ -313,6 +315,8 @@ export async function setManualKey(scope: Scope, input: { clientId: string; key:
         keyEnc,
         keyHash: null,
         keyLabel: info.label,
+        keySetAt: sql`now()`,
+        disabledAt: null,
         workspaceId: info.workspaceId,
         lastErrorCode: null,
         updatedAt: new Date(),
@@ -376,7 +380,15 @@ export async function setClientKeyEnabled(scope: Scope, input: { clientId: strin
   const written = await db.transaction(async (tx) => {
     const rows = await tx
       .update(mdlClientAccounts)
-      .set({ status, lastErrorCode: failure === undefined ? null : `${action}_failed`, updatedAt: new Date() })
+      .set({
+        status,
+        // The first time it was switched off, until it is on again.
+        disabledAt: status === "disabled" ? sql`coalesce(${mdlClientAccounts.disabledAt}, now())` : null,
+        // A pasted key stays valid while off and may have been spent elsewhere: reconciliation starts over (MDL-D19).
+        ...(status === "ready" && row.source === "manual" ? { keySetAt: sql`now()` } : {}),
+        lastErrorCode: failure === undefined ? null : `${action}_failed`,
+        updatedAt: new Date(),
+      })
       .where(
         and(
           eq(mdlClientAccounts.clientId, clientId),

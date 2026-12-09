@@ -716,6 +716,35 @@ describe("hardening", () => {
     expect(await accountOf(replaced.clientId)).toMatchObject({ source: "manual", status: "ready", lastErrorCode: null });
   });
 
+  it("refuses the instance key and a key another client already has, without saying whose", async () => {
+    const owner = hardClient("owner");
+    const taken = pasted();
+    await setManualKey(admin, { clientId: owner.clientId, key: taken });
+    const managed = await readyClient();
+    fake.keys.set("hash_instance", { hash: "hash_instance", key: INSTANCE_KEY, workspaceId: "ws", disabled: false });
+    // A ciphertext that does not decrypt (another secret, a copied row) takes no part in the comparison.
+    await db.insert(mdlClientAccounts).values({ clientId: "cli_hard_garbled", source: "manual", status: "ready", keyEnc: "v1:garbled" });
+
+    const target = hardClient("duplicate");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const key of [INSTANCE_KEY, taken, managed.key]) {
+        const failure = await setManualKey(admin, { clientId: target.clientId, key }).catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(InvalidInputError);
+        expect((failure as InvalidInputError).fields).toEqual({ key: "key_in_use" });
+        const said = JSON.stringify([failure, (failure as Error).stack, logged.mock.calls]);
+        for (const secret of [key, owner.clientId, managed.clientId]) expect(said).not.toContain(secret);
+      }
+      expect(await accountOf(target.clientId)).toBeUndefined();
+      // A client's own key can be pasted again, and a new one is welcome.
+      await setManualKey(admin, { clientId: owner.clientId, key: taken });
+      await setManualKey(admin, { clientId: target.clientId, key: pasted() });
+    } finally {
+      logged.mockRestore();
+      await db.delete(mdlClientAccounts).where(eq(mdlClientAccounts.clientId, "cli_hard_garbled"));
+    }
+  });
+
   it("fails a pasted key's write with a domain error that carries a code and nothing else (B6)", async () => {
     const target = hardClient("store");
     const key = pasted();

@@ -48,6 +48,7 @@ const NOT_CODES = new Map([
   ["infra.sync", "the name of a job"],
   ["knowledge.ingest", "the name of a job"],
   ["leads.deliver", "the name of a job"],
+  ["models.reconcile", "the name of a job"],
 ]);
 
 const CORE_CODE = /"([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)"/g;

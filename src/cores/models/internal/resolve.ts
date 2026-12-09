@@ -103,6 +103,7 @@ export async function resolveCallWith(data: IdRecord, { db, transport: given }: 
     clientId: first.clientId,
     botId: first.botId,
     conversationId: first.conversationId,
+    appearanceId: first.appearanceId,
     purpose: first.purpose,
     keyMode: first.keyMode,
     modelRequested: first.modelRequested,
