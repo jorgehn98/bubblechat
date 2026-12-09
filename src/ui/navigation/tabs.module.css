@@ -3,6 +3,8 @@
   display: flex;
   gap: var(--bc-space-5);
   overflow-x: auto;
+  /* overflow-x: auto makes overflow-y auto too, and the tab's -1px margin then adds a vertical scrollbar. */
+  overflow-y: hidden;
   border-bottom: var(--bc-border-width) solid var(--bc-border);
 }
 
