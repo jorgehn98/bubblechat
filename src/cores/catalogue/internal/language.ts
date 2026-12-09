@@ -1,14 +1,23 @@
 /** The languages of the product; a catalogue has no language of its own, so it is guessed from what it says. */
 export type CatalogueLanguage = "es" | "en";
 
-// Function words and the most common words of a catalogue that mean the same in no other language of the two. Words that are
-// both ("a", "on", "en", "color", "model", "material") are left out. An ñ, ¿ or ¡ is Spanish on its own; an accented vowel
-// (French, Portuguese and Catalan have them too) only counts once a Spanish word was found.
-const SPANISH = new Set(
+// A heuristic, not a language detector. Words that mean the same in Spanish and English ("a", "on", "en", "color", "model",
+// "material") are in no list. The Spanish ones come in two kinds: those no other Romance language of a catalogue writes
+// the same way (SPANISH_ONLY), and those Portuguese, Catalan, French or Italian share ("de", "la", "el", "un", "una",
+// "para", "por"...: SPANISH_SHARED). A text is Spanish only if it has at least one of the first kind, an ñ, ¿ or ¡: the shared
+// words and the accented vowels (all of those languages have them) only add weight once that is met. "y" is not listed: it
+// is a letter name in English product codes ("Y-piece"). An unclear text gets null and the generic instruction.
+const SPANISH_ONLY = new Set(
   (
-    "de del la las el los un una unos unas con sin para por al que su sus se " +
-    "negro blanco rojo azul verde amarillo gris naranja plateado dorado acero " +
-    "nombre precio descripcion marca cantidad talla tamano categoria medidas peso ancho largo alto"
+    "los las unos unas con sin sus " +
+    "negro blanco rojo amarillo naranja plateado dorado acero " +
+    "nombre precio descripcion cantidad tamano ancho"
+  ).split(" "),
+);
+const SPANISH_SHARED = new Set(
+  (
+    "de del la el un una para por al que su se " +
+    "azul verde gris marca talla categoria medidas peso largo alto"
   ).split(" "),
 );
 const ENGLISH = new Set(
@@ -18,7 +27,7 @@ const ENGLISH = new Set(
     "name price description brand quantity size weight width length height category"
   ).split(" "),
 );
-const SPANISH_ONLY = /ñ/u;
+const ENYE = /ñ/u;
 const ACCENTED_VOWEL = /[áéíóú]/u;
 const SPANISH_PUNCTUATION = /[¿¡]/gu;
 
@@ -28,23 +37,19 @@ const LEAD = 2;
 
 /** `es` or `en` when the texts (column labels and cell values) clearly lean to one, null when unclear: few words or both. */
 export function guessLanguage(texts: Iterable<string>): CatalogueLanguage | null {
-  let es = 0;
+  let only = 0;
+  let weight = 0;
   let en = 0;
-  let known = 0;
-  let accented = 0;
   for (const text of texts) {
     const normalized = text.normalize("NFC").toLowerCase();
-    es += normalized.match(SPANISH_PUNCTUATION)?.length ?? 0;
+    only += normalized.match(SPANISH_PUNCTUATION)?.length ?? 0;
     for (const word of normalized.split(/[^\p{L}]+/u)) {
-      if (SPANISH.has(word)) {
-        es++;
-        known++;
-      } else if (SPANISH_ONLY.test(word)) es++;
+      if (SPANISH_ONLY.has(word) || ENYE.test(word)) only++;
+      else if (SPANISH_SHARED.has(word) || ACCENTED_VOWEL.test(word)) weight++;
       else if (ENGLISH.has(word)) en++;
-      else if (ACCENTED_VOWEL.test(word)) accented++;
     }
   }
-  if (known > 0) es += accented;
+  const es = only > 0 ? only + weight : 0;
   if (es >= MIN_WORDS && es >= LEAD * en) return "es";
   if (en >= MIN_WORDS && en >= LEAD * es) return "en";
   return null;

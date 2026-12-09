@@ -13,10 +13,17 @@ describe("guessing the language of a catalogue", () => {
     expect(guessLanguage(["Name", "Hex bolt for the frame", "Steel nut and washer"])).toBe("en");
   });
 
-  it("counts an ñ, ¿ or ¡ as Spanish on its own, and an accented vowel once a Spanish word was found", () => {
+  it("counts an ñ, ¿ or ¡, or a word only Spanish has, as Spanish; shared words and accents only add weight after that", () => {
     expect(guessLanguage(["Diseño", "Cañería"])).toBe("es");
     expect(guessLanguage(["¿Lo quieres?", "¡Oferta!"])).toBe("es");
-    expect(guessLanguage(["Descripción", "Lámpara colgante para el salón", "Diseño"])).toBe("es");
+    // "con" is the only word that is Spanish alone; "para", "el" and the accents then count.
+    expect(guessLanguage(["Descripción", "Lámpara colgante con pantalla para el salón"])).toBe("es");
+  });
+
+  it("does not take words Spanish shares with Portuguese, Catalan or French, or their accents, for Spanish", () => {
+    expect(guessLanguage(["Porca de aço para madeira"])).toBeNull();
+    expect(guessLanguage(["Écrou de la vis pour le métal", "Rondelle de la tête"])).toBeNull();
+    expect(guessLanguage(["Femella per al cargol", "Volandera de la màquina"])).toBeNull();
   });
 
   it("does not take French, Portuguese or Catalan accents for Spanish", () => {

@@ -24,7 +24,7 @@ const MAX_QUERY_CHARS = 200;
 const MAX_WORDS = 8;
 const SUGGESTIONS = 3;
 /** Rows whose text the language of the catalogue is guessed from. */
-const LANGUAGE_SAMPLE_ROWS = 20;
+const LANGUAGE_SAMPLE_ROWS = 10;
 
 /** One row as the model sees it: only agent-visible columns, keyed by label, values cut to 500 characters. */
 export interface AgentCatalogueRow {
@@ -57,7 +57,7 @@ function toAgentRow(row: { ref: string; data: unknown }, visible: ReadonlyArray<
 
 /**
  * Null for a malformed or unknown bot; a bot that never had an import is enabled with no rows. `language` is a guess
- * (CAT-D6): the catalogue has no language setting, so it comes from the agent-visible labels and the first 20 rows by
+ * (CAT-D6): the catalogue has no language setting, so it comes from the agent-visible labels and the first 10 rows by
  * reference (an index scan with the search's statement timeout), null when unclear, when the agent does not use the
  * catalogue or when that read fails: the language only words a hint, so it never fails the turn.
  */
