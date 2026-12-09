@@ -15,6 +15,20 @@
       "publicSurface": "src/cores/peer/index.ts",
       "channels": ["peer"]
     },
+    "vault": {
+      "kind": "core",
+      "level": 0,
+      "paths": ["src/cores/vault/**"],
+      "publicSurface": "src/cores/vault/index.ts",
+      "channels": ["open", { "name": "payout", "consumers": ["high"] }, { "name": "ledger", "consumers": ["high"] }]
+    },
+    "mid": {
+      "kind": "core",
+      "level": 1,
+      "paths": ["src/cores/mid/**"],
+      "publicSurface": "src/cores/mid/index.ts",
+      "channels": ["mid"]
+    },
     "high": {
       "kind": "core",
       "level": 1,

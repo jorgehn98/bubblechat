@@ -30,8 +30,27 @@ describe("guardian 1: imports", { timeout: programTimeoutMs }, () => {
         "src/app/broken.ts -> ./nope [unresolved]",
         "src/app/outside.ts -> outside.ts [unowned-target]",
         "cycle [src/cores/high/a.ts, src/cores/high/b.ts]",
+        "src/cores/mid/index.ts -> vault.payout [consumer]",
+        "src/crosscut/reports/vault.ts -> vault.ledger [consumer]",
+        "src/app/vault.ts -> vault.payout [consumer]",
+        "src/app/vault-renamed.ts -> vault.ledger [consumer]",
+        "src/app/vault-reexport.ts -> vault.payout [consumer]",
+        "src/app/vault-dynamic.ts -> vault.ledger [consumer]",
+        "src/app/vault-opaque.ts -> src/cores/vault/index.ts [opaque-consumer]",
       ].toSorted(),
     );
+  });
+
+  it("lets a channel's consumers and its own core import it, and ignores type-only imports", () => {
+    const importers = checkImports(fixture("imports")).map((v) => v.key.split(" -> ")[0]);
+    for (const file of ["src/cores/high/vault.ts", "src/cores/vault/self.ts", "src/app/vault-types.ts"]) {
+      expect(importers).not.toContain(file);
+    }
+  });
+
+  it("names the channel, the importer and the consumers in the message", () => {
+    const violation = checkImports(fixture("imports")).find((v) => v.key === "src/app/vault.ts -> vault.payout [consumer]");
+    expect(violation?.message).toBe("src/app/vault.ts:2 (app) imports vault.payout, which only high may import");
   });
 
   it("points at the importing line", () => {

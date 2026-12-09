@@ -22,7 +22,7 @@
         "checkBudget",
         "clientAccount",
         "embed",
-        "forgetConversations",
+        { "name": "forgetConversations", "consumers": ["privacy"] },
         "MissingApiKeyError",
         "ModelCallError",
         "ModelsStoreError",

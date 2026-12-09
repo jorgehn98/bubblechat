@@ -35,6 +35,21 @@ describe("metatest: owner map, ratchet and tree agree", { timeout: programTimeou
     );
   });
 
+  it("rejects a channel that is declared twice", () => {
+    expect(() => loadOwners(path.join(import.meta.dirname, "fixtures/duplicate-channel"))).toThrow(
+      "owners.json: models lists channel embed twice",
+    );
+  });
+
+  it("rejects a consumer that is not an owner or is the channel's own core", () => {
+    expect(() => loadOwners(path.join(import.meta.dirname, "fixtures/unknown-consumer"))).toThrow(
+      "owners.json: models.embed names consumer ghost, which is not an owner",
+    );
+    expect(() => loadOwners(path.join(import.meta.dirname, "fixtures/self-consumer"))).toThrow(
+      "owners.json: models.embed names its own core as a consumer",
+    );
+  });
+
   it("subtracts live ratchet entries from a guardian's result", () => {
     const meta = fixture("meta");
     const ratcheted = "src/cores/alpha/index.ts -> src/app/page.ts [composition]";

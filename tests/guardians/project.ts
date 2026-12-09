@@ -41,6 +41,18 @@ const ownerName = z.string().regex(/^[a-z][a-z0-9]*$/, "lowercase letters and di
 const paths = z.array(z.string().min(1)).min(1);
 const tablePrefix = z.string().regex(/^[a-z]+_$/, "lowercase letters followed by _");
 
+/** A channel is a name, or a name with the only owners allowed to import it. */
+const channelEntry = z.union([
+  z.string().min(1),
+  z.strictObject({
+    name: z.string().min(1),
+    consumers: z
+      .array(ownerName)
+      .min(1)
+      .refine((names) => new Set(names).size === names.length, "consumers must be unique"),
+  }),
+]);
+
 const ownerSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("platform"), paths, tablePrefix: tablePrefix.optional() }),
   z.strictObject({
@@ -49,7 +61,7 @@ const ownerSchema = z.discriminatedUnion("kind", [
     paths,
     tablePrefix: tablePrefix.optional(),
     publicSurface: z.string().regex(/^src\/cores\/[a-z0-9]+\/index\.ts$/),
-    channels: z.array(z.string().min(1)),
+    channels: z.array(channelEntry),
   }),
   z.strictObject({ kind: z.literal("crosscut"), paths, tablePrefix: tablePrefix.optional() }),
   z.strictObject({ kind: z.literal("composition"), paths }),
@@ -57,7 +69,15 @@ const ownerSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("presentation"), paths, mayImport: z.array(ownerName).default([]) }),
 ]);
 
-export type Owner = z.infer<typeof ownerSchema> & { name: string };
+type RawOwner = z.infer<typeof ownerSchema>;
+type CoreOwner = Omit<Extract<RawOwner, { kind: "core" }>, "channels"> & {
+  /** Every channel name, restricted or not. */
+  channels: string[];
+  /** Channel name -> the only owners that may import it; channels absent from the map are open to any higher owner or composition. */
+  consumers: Record<string, string[]>;
+};
+
+export type Owner = (Exclude<RawOwner, { kind: "core" }> | CoreOwner) & { name: string };
 
 const ownersFileSchema = z.strictObject({ owners: z.record(ownerName, ownerSchema) });
 
@@ -72,7 +92,18 @@ export type RatchetEntry = z.infer<typeof ratchetSchema>[number];
 
 export function loadOwners(root: string): Owner[] {
   const parsed = ownersFileSchema.parse(readJson(path.join(root, "architecture/owners.json")));
-  const owners = Object.entries(parsed.owners).map(([name, owner]) => ({ ...owner, name }));
+  const owners: Owner[] = Object.entries(parsed.owners).map(([name, owner]): Owner => {
+    if (owner.kind !== "core") return { ...owner, name };
+    const channels: string[] = [];
+    const consumers: Record<string, string[]> = {};
+    for (const entry of owner.channels) {
+      const channel = typeof entry === "string" ? entry : entry.name;
+      if (channels.includes(channel)) throw new Error(`owners.json: ${name} lists channel ${channel} twice`);
+      channels.push(channel);
+      if (typeof entry !== "string") consumers[channel] = entry.consumers;
+    }
+    return { ...owner, name, channels, consumers };
+  });
   const prefixes = new Map<string, string>();
   for (const owner of owners) {
     if ("tablePrefix" in owner && owner.tablePrefix) {
@@ -82,6 +113,16 @@ export function loadOwners(root: string): Owner[] {
     }
     if (owner.kind === "core" && !owner.paths.some((glob) => matchesGlob(owner.publicSurface, glob))) {
       throw new Error(`owners.json: ${owner.name}.publicSurface is outside its paths`);
+    }
+    if (owner.kind === "core") {
+      for (const [channel, names] of Object.entries(owner.consumers)) {
+        for (const consumer of names) {
+          if (consumer === owner.name) throw new Error(`owners.json: ${owner.name}.${channel} names its own core as a consumer`);
+          if (!owners.some((o) => o.name === consumer)) {
+            throw new Error(`owners.json: ${owner.name}.${channel} names consumer ${consumer}, which is not an owner`);
+          }
+        }
+      }
     }
     if (owner.kind === "presentation") {
       for (const other of owner.mayImport) {
@@ -216,6 +257,10 @@ export interface ImportEdge {
   line: number;
   /** Project file it resolves to (relative path), or undefined for a package or builtin. */
   to?: string;
+  /** Only types cross: `import type`, `import { type x }`, `import("x").T`. */
+  typeOnly: boolean;
+  /** Value names taken from the module (original names, not local aliases), or "opaque" when they cannot be told: `import * as m`, `export *`, a non-destructured dynamic import or require. */
+  names: string[] | "opaque";
 }
 
 export interface ImportGraph {
@@ -259,36 +304,70 @@ export function importGraph(project: Project): ImportGraph {
   return graph;
 }
 
-interface FoundImport {
-  specifier: string | undefined;
-  line: number;
+type FoundImport = Pick<ImportEdge, "line" | "typeOnly" | "names"> & { specifier: string | undefined };
+
+/** The local names or the original names of the elements of an import or export clause; type-only elements do not count. */
+const elementNames = (elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[]) =>
+  elements.filter((element) => !element.isTypeOnly).map((element) => (element.propertyName ?? element.name).text);
+
+/** `const { a, b: c } = await import("x")` and `const { a } = require("x")`: the destructured names, or "opaque" for anything else. */
+function destructuredNames(call: ts.CallExpression): string[] | "opaque" {
+  let node: ts.Node = call;
+  while (
+    ts.isParenthesizedExpression(node.parent) ||
+    ts.isAwaitExpression(node.parent) ||
+    ts.isAsExpression(node.parent) ||
+    ts.isNonNullExpression(node.parent)
+  ) {
+    node = node.parent;
+  }
+  const declaration = node.parent;
+  if (!ts.isVariableDeclaration(declaration) || declaration.initializer !== node || !ts.isObjectBindingPattern(declaration.name)) {
+    return "opaque";
+  }
+  const names: string[] = [];
+  for (const element of declaration.name.elements) {
+    const key = element.propertyName ?? element.name;
+    if (element.dotDotDotToken || !(ts.isIdentifier(key) || ts.isStringLiteral(key))) return "opaque";
+    names.push(key.text);
+  }
+  return names;
 }
 
 /** Static, type-only (including `import("x").T` types), re-exported and dynamic imports, and require() calls. */
 function findImports(source: ts.SourceFile): FoundImport[] {
   const found: FoundImport[] = [];
-  const add = (node: ts.Node, specifier: ts.Node | undefined) => {
+  const add = (
+    node: ts.Node,
+    specifier: ts.Node | undefined,
+    { typeOnly = false, names = "opaque" }: { typeOnly?: boolean; names?: string[] | "opaque" },
+  ) => {
     const literal = specifier && (ts.isStringLiteral(specifier) || ts.isNoSubstitutionTemplateLiteral(specifier));
     found.push({
       specifier: literal ? specifier.text : undefined,
       line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+      typeOnly,
+      names,
     });
   };
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node)) {
-      add(node, node.moduleSpecifier);
+      const clause = node.importClause;
+      // `import x from` takes the default export, which is never a channel.
+      const bindings = clause?.namedBindings;
+      const names = !bindings ? [] : ts.isNamedImports(bindings) ? elementNames(bindings.elements) : "opaque";
+      add(node, node.moduleSpecifier, { typeOnly: clause?.isTypeOnly, names });
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
-      add(node, node.moduleSpecifier);
+      const names = node.exportClause && ts.isNamedExports(node.exportClause) ? elementNames(node.exportClause.elements) : "opaque";
+      add(node, node.moduleSpecifier, { typeOnly: node.isTypeOnly, names });
     } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
-      add(node, node.moduleReference.expression);
-    } else if (
-      ts.isCallExpression(node) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && node.expression.text === "require"))
-    ) {
-      add(node, node.arguments[0]);
+      add(node, node.moduleReference.expression, { typeOnly: node.isTypeOnly });
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      add(node, node.arguments[0], { names: destructuredNames(node) });
+    } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require") {
+      add(node, node.arguments[0], { names: destructuredNames(node) });
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
-      add(node, node.argument.literal);
+      add(node, node.argument.literal, { typeOnly: true, names: [] });
     }
     ts.forEachChild(node, visit);
   };

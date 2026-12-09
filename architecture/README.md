@@ -13,7 +13,10 @@
       "tablePrefix": "abc_",           // owners with tables (platform, core, crosscut); unique per owner
       "level": 0,                      // core only: 0..6
       "publicSurface": "src/cores/<name>/index.ts", // core only
-      "channels": ["createThing"],     // core only: every value exported by index.ts
+      "channels": [                    // core only: every value exported by index.ts
+        "createThing",
+        { "name": "refund", "consumers": ["billing"] } // optional: only these owners may import it
+      ],
       "mayImport": ["styles"]          // presentation only: other presentation owners it may import
     }
   }
@@ -24,6 +27,17 @@
 - Migrations are owned by the owner in their name: `drizzle/NNNN_<owner>_<description>.sql`. They may only touch objects (tables, indexes, types, views, sequences, triggers, policies, rules, comments) with the owner's prefix; only `platform` manages extensions.
 - Database objects (`pgTable`, `pgEnum`, `pgSequence`, `pgView`, `pgMaterializedView`) are declared only as a direct call with a literal name in the owner's `schema.ts`. Any other use of a `drizzle-orm/pg-core` builder, `pgTableCreator` and `pgSchema` included, fails the tables guardian. `index.ts` never exports a value declared in a `schema.ts`.
 - Scripts are `.ts` or `.tsx`: the metatest rejects `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` under `src/`, `widget/` and `drizzle/`.
+
+## Channels with consumers
+
+A channel listed by name may be imported by any higher owner or by composition. A channel written as `{ "name", "consumers" }` (non-empty, unique list of owners) is for those owners only, for channels that return money or visitor text. The `imports` guardian fails any other owner that imports it, composition (`src/app/**`, `src/instrumentation.ts`) and crosscuts included; the core itself may always use it. `loadOwners` rejects a consumer that is not an owner, a core naming itself, and a channel declared twice.
+
+What counts as importing a channel, for an edge that lands on the core's public surface:
+
+- Named imports and `export { a } from`, by the original name (`import { a as b }` is `a`), and a destructured `const { a } = await import("…")` or `require`. Type-only forms (`import type`, `import { type a }`, `export type { a } from`, `import("x").T`) are ignored.
+- When the names cannot be told (`import * as m`, `export *`, `export * as m`, an `import()` or `require()` that is not destructured) and the surface has a restricted channel the importer may not use, the import fails too: name the channels you take. Property access on a namespace is not tracked.
+
+Keys, both ratchetable like any import rule: `<file> -> <core>.<channel> [consumer]` (one per channel) and `<file> -> <public surface> [opaque-consumer]`.
 
 ## Jobs of a core
 

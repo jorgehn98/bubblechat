@@ -13,10 +13,13 @@ import {
   sourceFile,
   ungovernedScript,
   type GuardianId,
+  type ImportEdge,
   type Owner,
   type Project,
   type Violation,
 } from "./project";
+
+type CoreOwnerOf = Extract<Owner, { kind: "core" }>;
 
 /** Static guardians of core.md §6: each takes a project root's map and files and returns every violation found. */
 
@@ -37,6 +40,8 @@ export function checkImports(project: Project): Violation[] {
         key: `${edge.from} -> ${edge.to} [${rule}]`,
         message: `${edge.from}:${edge.line} (${from.name}) imports ${edge.to} (${to?.name ?? "no owner"}): ${rule}`,
       });
+    } else if (to?.kind === "core" && edge.to === to.publicSurface) {
+      violations.push(...consumerViolations(edge, from, to));
     }
   }
   for (const { members, chain } of findCycles(graph.edges)) {
@@ -49,6 +54,36 @@ export function checkImports(project: Project): Violation[] {
     });
   }
   return unique(violations);
+}
+
+/**
+ * Channels with consumers: only the listed owners import them, composition and crosscuts included. Same-owner and
+ * type-only imports are free. Keys: `<file> -> <core>.<channel> [consumer]` per channel name taken, and
+ * `<file> -> <surface> [opaque-consumer]` when the names cannot be told (namespace import, `export *`, a
+ * non-destructured import() or require()) and the surface has a restricted channel the importer may not use.
+ */
+function consumerViolations(edge: ImportEdge, from: Owner, to: CoreOwnerOf): Violation[] {
+  if (edge.typeOnly || from.name === to.name) return [];
+  const barred = (channel: string) => !to.consumers[channel]?.includes(from.name);
+  const restricted = Object.keys(to.consumers);
+  if (edge.names === "opaque") {
+    const barredChannels = restricted.filter(barred);
+    if (barredChannels.length === 0) return [];
+    return [
+      {
+        guardian: "imports",
+        key: `${edge.from} -> ${edge.to} [opaque-consumer]`,
+        message: `${edge.from}:${edge.line} (${from.name}) imports ${edge.to} without naming what it takes, and ${to.name} restricts ${barredChannels.join(", ")} to their consumers: name the channels you import`,
+      },
+    ];
+  }
+  return edge.names
+    .filter((name) => restricted.includes(name) && barred(name))
+    .map((name) => ({
+      guardian: "imports",
+      key: `${edge.from} -> ${to.name}.${name} [consumer]`,
+      message: `${edge.from}:${edge.line} (${from.name}) imports ${to.name}.${name}, which only ${(to.consumers[name] ?? []).join(", ")} may import`,
+    }));
 }
 
 const throughSurface = (to: Owner, file: string) =>
