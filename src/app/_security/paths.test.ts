@@ -15,6 +15,11 @@ describe("isPublicPanelPath", () => {
 });
 
 describe("safeNextPath", () => {
+  // A non-ASCII character is percent-encoded by a URL parser but may be kept raw in a header.
+  it.each(["/€", "/clientes/ñ", "/a b", "/\u00a0", "/\u2028"])("keeps to printable ASCII: rejects %j", (path) => {
+    expect(safeNextPath(path)).toBeNull();
+  });
+
   it("keeps a same-origin path with its query", () => {
     expect(safeNextPath("/clients?page=2")).toBe("/clients?page=2");
     expect(safeNextPath("/")).toBe("/");

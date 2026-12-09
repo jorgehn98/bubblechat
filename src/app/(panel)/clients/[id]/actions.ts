@@ -32,15 +32,15 @@ const success = (text: string): ClientState => ({ notice: { tone: "success", tex
 
 /**
  * Every command of the client page. `clientId` is bound by the page and `userId` comes
- * from the form: both are only ids; the cores check them against the admin scope, and an
- * unknown or malformed one is NotFoundError.
+ * from the form: both are only ids. The cores check them against the admin scope, and a
+ * user of another client, or an unknown or malformed id, is NotFoundError.
  */
 export async function clientAction(clientId: unknown, _previous: ClientState, formData: FormData): Promise<ClientState> {
   const { scope } = await requireAdmin();
   const m = dictionary(await getLocale());
   const id = String(clientId);
   const intent = formData.get("intent");
-  const userId = String(formData.get("userId") ?? "");
+  const user = { clientId: id, userId: String(formData.get("userId") ?? "") };
   const email = String(formData.get("email") ?? "");
   const name = String(formData.get("name") ?? "");
 
@@ -60,22 +60,21 @@ export async function clientAction(clientId: unknown, _previous: ClientState, fo
         state = success(m.clients.notices.restored);
         break;
       case "deactivate":
-        await disableUser(scope, userId);
+        await disableUser(scope, user);
         state = success(m.clients.notices.deactivated);
         break;
       case "activate":
-        await enableUser(scope, userId);
+        await enableUser(scope, user);
         state = success(m.clients.notices.activated);
         break;
       case "reset": {
-        const { temporaryPassword } = await setTemporaryPassword(scope, userId);
-        state = { oneTime: { kind: "reset", email, password: temporaryPassword } };
+        const reset = await setTemporaryPassword(scope, user);
+        state = { oneTime: { kind: "reset", email: reset.email, password: reset.temporaryPassword } };
         break;
       }
       case "create": {
-        const { temporaryPassword } = await createClientUser(scope, { clientId: id, email, name });
-        // Shown as the core stores it.
-        state = { oneTime: { kind: "created", email: email.trim().toLowerCase(), password: temporaryPassword } };
+        const created = await createClientUser(scope, { clientId: id, email, name });
+        state = { oneTime: { kind: "created", email: created.email, password: created.temporaryPassword } };
         break;
       }
       default:

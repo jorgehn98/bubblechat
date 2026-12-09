@@ -9,10 +9,11 @@ export function isPublicPanelPath(pathname: string): boolean {
  * Returns `value` when it is a path on this origin, or null. Rejects protocol-relative
  * forms ("//host", "/\host") and control characters, which browsers strip before parsing
  * ("/\t/host" becomes "//host"), so a redirect to the result can never leave the instance.
+ * Only printable ASCII passes: our own links are percent-encoded, and a raw space or
+ * non-ASCII character would reach a Location header in a form each layer may read differently.
  */
 export function safeNextPath(value: string): string | null {
   if (!value.startsWith("/") || value.startsWith("//")) return null;
-  // oxlint-disable-next-line no-control-regex -- control characters are what this rejects
-  if (/[\\\u0000-\u001f\u007f]/.test(value)) return null;
+  if (!/^[\x21-\x7e]*$/.test(value) || value.includes("\\")) return null;
   return value;
 }

@@ -17,17 +17,14 @@ type ClientDetailScreenProps = Omit<
   action: (previous: ClientState, formData: FormData) => Promise<ClientState>;
 };
 
-export function ClientDetailScreen({ action, intros, renameHref, texts, users, ...template }: ClientDetailScreenProps) {
+export function ClientDetailScreen({ action, intros, renameHref, texts, ...template }: ClientDetailScreenProps) {
   const [state, dispatch] = useActionState(action, {});
   // Each form of the template submits through the one action, tagged with its intent.
   const run =
     (intent: ClientIntent, userId?: string): FormAction =>
     (formData) => {
       formData.set("intent", intent);
-      if (userId !== undefined) {
-        formData.set("userId", userId);
-        formData.set("email", users.find((user) => user.id === userId)?.email ?? "");
-      }
+      if (userId !== undefined) formData.set("userId", userId);
       dispatch(formData);
     };
   const oneTime = state.oneTime;
@@ -36,7 +33,6 @@ export function ClientDetailScreen({ action, intros, renameHref, texts, users, .
     <ClientDetailTemplate
       {...template}
       texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
-      users={users}
       bots={[]}
       actions={{
         renameHref,
