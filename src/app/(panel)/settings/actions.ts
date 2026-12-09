@@ -3,11 +3,12 @@
 import { refresh } from "next/cache";
 
 import { getLocale } from "@/app/_chrome/chrome";
+import { setDefaultBranding } from "@/cores/appearances";
 import { removePanelLogo, setPanelLogo, updateSettings } from "@/cores/instance";
 import { dictionary } from "@/platform/i18n";
 
 import { requireAdmin } from "../_auth/access";
-import { describeError } from "../_errors";
+import { describeError, describePathErrors } from "../_errors";
 
 export type SettingsValues = { panelName: string; accent: string; sourceUrl: string; internalHosts: string };
 const FIELDS = ["panelName", "accent", "sourceUrl", "internalHosts"] as const;
@@ -66,4 +67,24 @@ export async function logoAction(_previous: LogoState, formData: FormData): Prom
   }
   refresh();
   return { notice: m.settings.logo.saved };
+}
+export type BrandingValues = { name: string; url: string };
+export type BrandingState = { notice?: string; values?: BrandingValues; errors?: Partial<Record<keyof BrandingValues, string>>; formError?: string };
+
+/** Saves the default Powered by of the widgets. An empty field restores BubbleChat's own (null in the core). */
+export async function brandingAction(_previous: BrandingState, formData: FormData): Promise<BrandingState> {
+  const { scope } = await requireAdmin();
+  const m = dictionary(await getLocale());
+  const values: BrandingValues = { name: String(formData.get("name") ?? ""), url: String(formData.get("url") ?? "") };
+  try {
+    await setDefaultBranding(scope, { name: orNull(values.name), url: orNull(values.url) });
+  } catch (error) {
+    const described = describePathErrors(m, error, (path) =>
+      path === "name" ? { key: "name", wording: "brandName" } : path === "url" ? { key: "url", wording: "brandUrl" } : undefined,
+    );
+    if (described === null) throw error;
+    return { values, errors: described.fields, formError: described.form };
+  }
+  refresh();
+  return { notice: m.settings.defaultBranding.saved };
 }

@@ -1,16 +1,22 @@
 import { getBrand, getLocale } from "@/app/_chrome/chrome";
+import { getDefaultBranding } from "@/cores/appearances";
 import { getSettings } from "@/cores/instance";
 import { dictionary } from "@/platform/i18n";
 import { isNearDangerHue } from "@/ui/brand/accent";
 
 import { requireAdmin } from "../_auth/access";
 import { PanelShell } from "../_shell/PanelShell";
-import { logoAction, settingsAction } from "./actions";
+import { brandingAction, logoAction, settingsAction } from "./actions";
 import { SettingsScreen } from "./SettingsScreen";
 
 export default async function SettingsPage() {
   const signed = await requireAdmin();
-  const [settings, brand, locale] = await Promise.all([getSettings(signed.scope), getBrand(), getLocale()]);
+  const [settings, branding, brand, locale] = await Promise.all([
+    getSettings(signed.scope),
+    getDefaultBranding(signed.scope),
+    getBrand(),
+    getLocale(),
+  ]);
   const m = dictionary(locale);
   return (
     <PanelShell signed={signed} section="settings" path="/settings">
@@ -27,6 +33,8 @@ export default async function SettingsPage() {
         accentWarning={isNearDangerHue(settings.accent) ? m.settings.accentWarning : undefined}
         settingsAction={settingsAction}
         logoAction={logoAction}
+        brandingValues={branding}
+        brandingAction={brandingAction}
       />
     </PanelShell>
   );

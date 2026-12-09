@@ -14,7 +14,7 @@ import { CoatInput } from "@/ui/templates/clients/CoatInput";
 import { SubmitButton } from "@/ui/templates/SubmitButton";
 import type { Messages } from "@/platform/i18n";
 
-import type { LogoState, SettingsState, SettingsValues } from "./actions";
+import type { BrandingState, BrandingValues, LogoState, SettingsState, SettingsValues } from "./actions";
 import styles from "./settings.module.css";
 
 /** The core's limit (MAX_LOGO_BYTES): checked here too so a large file never reaches the action body limit. */
@@ -30,15 +30,32 @@ type SettingsScreenProps = {
   accentWarning?: string;
   settingsAction: (previous: SettingsState, formData: FormData) => Promise<SettingsState>;
   logoAction: (previous: LogoState, formData: FormData) => Promise<LogoState>;
+  /** The widgets' default Powered by, as stored (the factory default while never set). */
+  brandingValues: BrandingValues;
+  brandingAction: (previous: BrandingState, formData: FormData) => Promise<BrandingState>;
 };
 
 /**
  * Instance settings. There is no template for it in the kit: it follows ClientFormTemplate
  * (header, then the form card in the main column and a side card), with the logo in the side column.
  */
-export function SettingsScreen({ texts, tooLarge, values, logoUrl, accentWarning, settingsAction, logoAction }: SettingsScreenProps) {
+export function SettingsScreen({
+  texts,
+  tooLarge,
+  values,
+  logoUrl,
+  accentWarning,
+  settingsAction,
+  logoAction,
+  brandingValues,
+  brandingAction,
+}: SettingsScreenProps) {
   const [state, formAction] = useActionState(settingsAction, {});
   const [logoState, logoFormAction] = useActionState(logoAction, {});
+  const [brandingState, brandingFormAction] = useActionState(brandingAction, {});
+  const branding = brandingState.values ?? brandingValues;
+  const brandingErrors = brandingState.errors ?? {};
+  const b = texts.defaultBranding;
   const [tooBig, setTooBig] = useState(false);
   const shown = state.values ?? values;
   const errors = state.errors ?? {};
@@ -147,6 +164,30 @@ export function SettingsScreen({ texts, tooLarge, values, logoUrl, accentWarning
               )}
             </div>
           </Card>
+          <form action={brandingFormAction} className={styles.formWrap}>
+            <Card title={b.title} footer={<SubmitButton pendingLabel={b.submitting}>{b.submit}</SubmitButton>}>
+              <div className={styles.fields}>
+                <p className={styles.help}>{b.help}</p>
+                {brandingState.notice !== undefined && (
+                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+                  <InlineAlert tone="success" role="status">
+                    {brandingState.notice}
+                  </InlineAlert>
+                )}
+                {brandingState.formError !== undefined && (
+                  <InlineAlert tone="danger" role="alert">
+                    {brandingState.formError}
+                  </InlineAlert>
+                )}
+                <Field label={b.name} help={b.nameHelp} error={brandingErrors.name}>
+                  {(p) => <Input {...p} name="name" maxLength={60} autoComplete="off" defaultValue={branding.name} />}
+                </Field>
+                <Field label={b.url} help={b.urlHelp} error={brandingErrors.url}>
+                  {(p) => <Input {...p} name="url" type="url" autoComplete="off" spellCheck={false} defaultValue={branding.url} />}
+                </Field>
+              </div>
+            </Card>
+          </form>
         </Col>
       </Grid>
     </>
