@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { ToolSummary } from "@/cores/tools";
+import type { HttpToolSummary } from "@/cores/tools";
 import { dictionary } from "@/platform/i18n";
 
 import { webhookRows } from "./_list";
 
-const summary = (over: Partial<ToolSummary>): ToolSummary => ({
+const summary = (over: Partial<HttpToolSummary>): HttpToolSummary => ({
   kind: "http",
   id: "t1",
   name: "check_stock",
@@ -21,7 +21,7 @@ const summary = (over: Partial<ToolSummary>): ToolSummary => ({
 
 describe("webhookRows", () => {
   const m = dictionary("en");
-  const rows = (tools: ToolSummary[]) => webhookRows(m, "en", "bot1", tools);
+  const rows = (tools: HttpToolSummary[]) => webhookRows(m, "en", "bot1", tools);
 
   it("shows method and host, links to the editor and says active, off or with error", () => {
     const failed = { lastErrorCode: "http_502", lastErrorAt: new Date("2026-12-02T09:30:00Z") };

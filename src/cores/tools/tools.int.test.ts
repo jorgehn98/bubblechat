@@ -297,7 +297,8 @@ describe("tools: saving a webhook tool", () => {
     expect(await fieldsOf(upsertHttpTool(admin, seeded.botId, { ...input({ name: "one_more" }), id: off }))).toEqual({ enabled: "too_many_active" });
     // An enabled tool saved again is not counted against itself; another bot has its own 20.
     const [first] = await listTools(admin, seeded.botId);
-    await upsertHttpTool(admin, seeded.botId, { ...input({ name: first?.name }), id: first?.id });
+    if (first?.kind !== "http") throw new Error("expected a webhook");
+    await upsertHttpTool(admin, seeded.botId, { ...input({ name: first.name }), id: first.id });
     await expect(create(await seedBot())).resolves.toBeTypeOf("string");
   });
 
@@ -464,7 +465,7 @@ describe("tools: toolset", () => {
         recordFields: ["stock_ref"],
       },
     ]);
-    const zod = set[0]?.inputSchema.zod as z.ZodType;
+    const zod = (set[0]?.inputSchema as { zod: z.ZodType }).zod;
     expect(zod.safeParse({ stock_ref: "x" }).success).toBe(true);
     expect(zod.safeParse({}).success).toBe(false);
     expect(z.toJSONSchema(zod)).toMatchObject({ properties: { stock_ref: { type: "string", description: "Product reference" } }, required: ["stock_ref"] });

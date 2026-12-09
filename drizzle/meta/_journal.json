@@ -120,6 +120,13 @@
       "when": 1796826827738,
       "tag": "0016_models_caps_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796828543647,
+      "tag": "0017_tools_mcp_servers",
+      "breakpoints": true
     }
   ]
 }

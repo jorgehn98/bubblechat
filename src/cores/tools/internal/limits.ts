@@ -3,6 +3,9 @@ export const NAME_PATTERN = /^[a-z][a-z0-9_]{0,47}$/;
 /** Input property and context field names. */
 export const PROPERTY_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
+/** An MCP server's prefix: what the model's tool names start with. No underscore, so a prefix is the part before the first one. */
+export const PREFIX_PATTERN = /^[a-z][a-z0-9]{0,11}$/;
+
 /** The built-in tools of `agent`: a webhook may not take their names. `tools` cannot import `agent`, so the list lives here. */
 export const RESERVED_NAMES: readonly string[] = ["search_knowledge", "search_catalogue", "get_catalogue_item", "begin_contact", "save_contact"];
 
@@ -29,6 +32,19 @@ export const TOOL_LIMITS = {
   maxResponseBytes: 64 * 1024,
   /** Bytes of a test's preview. */
   previewBytes: 4096,
+  /** An MCP server's prefix must match this. */
+  prefixPattern: PREFIX_PATTERN,
+  /** MCP servers per bot. */
+  maxServers: 5,
+  /** Cached tools per server, and bytes of the whole listing. */
+  maxMcpTools: 100,
+  maxListingBytes: 256 * 1024,
+  /** An MCP tool's input schema (JSON text bytes and nesting) and the input of one call. */
+  maxMcpSchemaBytes: 16 * 1024,
+  maxMcpSchemaDepth: 6,
+  maxMcpInputBytes: 16 * 1024,
+  /** The model-facing name of an MCP tool. */
+  maxExposedNameChars: 64,
 } as const;
 
 /** A call slower than this is worth an event even when it works. */
