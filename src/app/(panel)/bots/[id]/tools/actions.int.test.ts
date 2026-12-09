@@ -165,7 +165,7 @@ describe("saveToolAction", () => {
 
     const state = await saveToolAction(botId, id, {}, form(tool(secret([["headers.0.keep", "1"]]), second)));
 
-    expect(state.errors).toStrictEqual({ "headers.0.value": expect.stringContaining("changed the URL's host") });
+    expect(state.errors).toStrictEqual({ "headers.0.value": expect.stringContaining("no longer the one this secret was saved for") });
     expect(state.values?.url).toBe(second);
     expect(state.values?.headers).toStrictEqual([{ name: "Authorization", secret: true, pending: true }]);
     expect(await storedHeaders(id)).toStrictEqual(before);

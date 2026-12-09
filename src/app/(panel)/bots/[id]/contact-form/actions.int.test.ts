@@ -384,7 +384,7 @@ describe("saveLeadFormAction", () => {
       ]),
     );
 
-    expect(state.errors).toStrictEqual({ "webhook.headers.0.value": "You changed the URL's host: this secret cannot be sent to another server. Type its value again." });
+    expect(state.errors).toStrictEqual({ "webhook.headers.0.value": "The URL is no longer the one this secret was saved for (its scheme, host or port changed, or it had been cleared): type the value again." });
     expect(state.values?.webhook.headers).toStrictEqual([{ name: "Authorization", secret: true, pending: true }]);
     expect((await getForm(admin, botId)).webhook.url).toBe(local);
   });

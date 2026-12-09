@@ -138,7 +138,7 @@ export const en = {
         required: "Enter the value.",
         too_long: "Use at most 1000 characters.",
         invalid: "Visible ASCII characters only, with no line breaks.",
-        secrets_reentry_required: "You changed the URL's host: this secret cannot be sent to another server. Type its value again.",
+        secrets_reentry_required: "The URL is no longer the one this secret was saved for (its scheme, host or port changed, or it had been cleared): type the value again.",
       },
       toolName: {
         required: "Enter the tool's name.",

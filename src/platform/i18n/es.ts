@@ -136,7 +136,7 @@ export const es: Messages = {
         required: "Escribe el valor.",
         too_long: "Usa como máximo 1000 caracteres.",
         invalid: "Solo caracteres ASCII visibles, sin saltos de línea.",
-        secrets_reentry_required: "Has cambiado el host de la URL: este secreto no se puede enviar a otro servidor. Vuelve a escribir su valor.",
+        secrets_reentry_required: "La URL ya no es la del secreto guardado (cambió el esquema, el host o el puerto, o se había borrado): vuelve a escribir su valor.",
       },
       toolName: {
         required: "Escribe el nombre de la herramienta.",
