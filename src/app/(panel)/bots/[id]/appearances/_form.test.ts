@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+
+import { appearancePatch, appearanceTarget, createInput, readImage, readTexts } from "./_form";
+
+function form(entries: Array<[string, string | Blob]>): FormData {
+  const data = new FormData();
+  for (const [name, value] of entries) data.append(name, value);
+  return data;
+}
+
+const texts: Array<[string, string]> = [
+  ["texts.es.welcome", "Hola"],
+  ["texts.es.aiNotice", "Eres hablando con una IA."],
+  ["texts.es.privacy", "Privacidad"],
+  ["texts.es.privacyUrl", ""],
+];
+const style: Array<[string, string]> = [
+  ["name", "Lumbre Norte"],
+  ["domains", "lumbrenorte.example"],
+  ["domains", "tienda.lumbrenorte.example"],
+  ["coat", "#002d44"],
+  ["theme", "visitor"],
+  ["position", "left"],
+  ["radius", "md"],
+  ["poweredBy.mode", "override"],
+  ["poweredBy.name", "Agencia"],
+  ["poweredBy.url", "https://agencia.example"],
+];
+
+describe("appearancePatch", () => {
+  it("never carries a style key for a client user, even when the request posts them", () => {
+    const patch = appearancePatch("client", form([...style, ...texts]));
+    expect(Object.keys(patch)).toEqual(["texts"]);
+  });
+
+  it("leaves style out when the form did not post it, so the core keeps it instead of clearing it", () => {
+    const patch = appearancePatch("admin", form(texts));
+    expect(Object.keys(patch)).toEqual(["texts"]);
+  });
+
+  it("maps the editor's fields to the core's for the admin", () => {
+    expect(appearancePatch("admin", form(style))).toEqual({
+      name: "Lumbre Norte",
+      domains: ["lumbrenorte.example", "tienda.lumbrenorte.example"],
+      accent: "#002d44",
+      theme: "auto",
+      position: "left",
+      radius: "md",
+      poweredBy: { mode: "override", name: "Agencia", url: "https://agencia.example" },
+    });
+  });
+
+  it("sends an emptied domain list as empty, because an admin form always posts its name", () => {
+    expect(appearancePatch("admin", form([["name", "Lumbre"], ["coat", "#002d44"]]))).toMatchObject({ domains: [] });
+  });
+
+  it("drops a choice that is not one of the options instead of guessing", () => {
+    const patch = appearancePatch("admin", form([["name", "x"], ["theme", "neon"], ["position", "up"], ["radius", "xl"], ["poweredBy.mode", "steal"]]));
+    expect(patch).not.toHaveProperty("theme");
+    expect(patch).not.toHaveProperty("position");
+    expect(patch).not.toHaveProperty("radius");
+    expect(patch).not.toHaveProperty("poweredBy");
+  });
+});
+
+describe("readTexts", () => {
+  it("takes the posted fields of each language and the buttons as a whole list", () => {
+    const patch = readTexts(
+      form([
+        ...texts,
+        ["texts.es.buttons.0.label", "Stock"],
+        ["texts.es.buttons.0.kind", "message"],
+        ["texts.es.buttons.0.value", "¿Tenéis stock?"],
+        ["texts.es.buttons.1.label", "Hablar"],
+        ["texts.es.buttons.1.kind", "link"],
+        ["texts.es.buttons.1.value", "https://lumbrenorte.example/contacto"],
+      ]),
+    );
+    expect(patch?.es?.buttons).toEqual([
+      { label: "Stock", kind: "message", value: "¿Tenéis stock?" },
+      { label: "Hablar", kind: "link", value: "https://lumbrenorte.example/contacto" },
+    ]);
+    expect(patch?.es?.welcome).toBe("Hola");
+    expect(patch?.es?.privacyUrl).toBe("");
+    expect(patch).not.toHaveProperty("en");
+  });
+
+  it("clears the buttons of a language that posted none, and nothing of one that was not on the form", () => {
+    expect(readTexts(form(texts))?.es?.buttons).toEqual([]);
+    expect(readTexts(form([["texts.es.welcome", "Hola"]]))).toBeUndefined();
+  });
+});
+
+describe("createInput", () => {
+  it("builds the identity and style of a new appearance, leaving the texts to the update after it", () => {
+    expect(createInput(form([...style, ...texts]))).toEqual({
+      name: "Lumbre Norte",
+      domains: ["lumbrenorte.example", "tienda.lumbrenorte.example"],
+      accent: "#002d44",
+      theme: "auto",
+      position: "left",
+      radius: "md",
+      poweredBy: { mode: "override", name: "Agencia", url: "https://agencia.example" },
+    });
+  });
+});
+
+describe("readImage", () => {
+  const png = new File([new Uint8Array([137, 80, 78, 71])], "logo.png", { type: "image/png" });
+  const none = new File([], "", { type: "application/octet-stream" });
+
+  it("stores a chosen file, and the file wins over its remove checkbox", async () => {
+    const image = await readImage(form([["logo", png], ["logo.remove", "on"]]), "logo");
+    expect(image).toEqual({ bytes: new Uint8Array([137, 80, 78, 71]), type: "image/png" });
+  });
+
+  it("keeps the image when no file was chosen, and removes it only when asked", async () => {
+    expect(await readImage(form([["avatar", none]]), "avatar")).toBeUndefined();
+    expect(await readImage(form([["avatar", none], ["avatar.remove", "on"]]), "avatar")).toBeNull();
+    expect(await readImage(form([]), "logo")).toBeUndefined();
+  });
+});
+
+describe("appearanceTarget", () => {
+  it.each([
+    ["name", { key: "name", wording: "appearanceName" }],
+    ["accent", { key: "coat", wording: "accent" }],
+    ["domains", { key: "domains" }],
+    ["domains.1", { key: "domains" }],
+    ["poweredBy.url", { key: "poweredBy.url", wording: "brandUrl" }],
+    ["logo", { key: "logo" }],
+    ["texts.es.aiNotice", { key: "texts.es.aiNotice", wording: undefined }],
+    ["texts.en.privacyUrl", { key: "texts.en.privacyUrl", wording: "httpsUrl" }],
+    ["texts.es.buttons.2.value", { key: "texts.es.buttons.2.value", wording: "httpsUrl" }],
+  ])("shows %s where the editor reads it", (path, target) => {
+    expect(appearanceTarget(path)).toEqual(target);
+  });
+
+  it.each(["theme", "texts.es.buttons.0.label", "texts.fr.aiNotice", "texts.es.buttons", "radius"])(
+    "leaves %s to the form-level notice",
+    (path) => {
+      expect(appearanceTarget(path)).toBeUndefined();
+    },
+  );
+});
