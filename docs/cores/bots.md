@@ -4,7 +4,7 @@ Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModel
 
 ## BOT-D1. `mdl_calls` no gana clave foránea hacia `bot_bots`
 
-`models` es de nivel 1 y `bots` de nivel 2: una FK haría que el núcleo inferior dependiera de la tabla de uno superior. Además las filas de coste deben sobrevivir a cualquier cosa que haya por encima de ellas, como ya se decidió en MDL-D1. `mdl_calls.bot_id` sigue siendo texto sin FK; la atribución se comprueba al escribir (el `agent` solo llama con el bot que ha cargado).
+`models` es de nivel 1 y `bots` de nivel 2: una FK haría que el núcleo inferior dependiera de la tabla de uno superior. Además las filas de coste deben sobrevivir a cualquier cosa que haya por encima de ellas, como ya se decidió en MDL-D1. `mdl_calls.bot_id` sigue siendo texto sin FK; la atribución la pasa quien llama a `streamChat`.
 
 ## BOT-D2. El agente solo se carga para el admin
 
