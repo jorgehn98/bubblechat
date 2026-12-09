@@ -18,6 +18,7 @@
       "publicSurface": "src/cores/models/index.ts",
       "channels": [
         "checkBudget",
+        "embed",
         "MissingApiKeyError",
         "ModelCallError",
         "resolveCall",

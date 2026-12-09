@@ -23,28 +23,99 @@ export const MAX_MESSAGES = 500;
 export const MAX_MESSAGE_CHARS = 100_000;
 export const MAX_OUTPUT_TOKENS = 200_000;
 
-export const chatInputSchema = z.strictObject({
+// What a tool name, description and the tool list may be; the model sees the first two.
+export const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+export const MAX_TOOL_DESCRIPTION_CHARS = 2000;
+export const MAX_TOOLS = 32;
+export const MAX_STEPS = 10;
+
+export interface ToolContext {
+  abortSignal: AbortSignal;
+  /** The `turn_id` of the call in mdl_calls, to attribute the tool call to its turn. */
+  turnId: string;
+  toolCallId: string;
+}
+
+export interface ToolOutcome {
+  /** What the model reads as the tool result; it must serialize to JSON. */
+  output: unknown;
+  /** Text added to the visitor's answer after the step that called the tool. */
+  appendText?: string;
+}
+
+export interface ToolSpec<S extends z.ZodType = z.ZodType> {
+  name: string;
+  description: string;
+  inputSchema: S;
+  execute(input: z.output<S>, context: ToolContext): Promise<ToolOutcome>;
+}
+
+function isToolSpec(value: unknown): value is ToolSpec {
+  if (typeof value !== "object" || value === null) return false;
+  const { name, description, inputSchema, execute } = value as Partial<ToolSpec>;
+  return (
+    typeof name === "string" &&
+    TOOL_NAME.test(name) &&
+    typeof description === "string" &&
+    description.length >= 1 &&
+    description.length <= MAX_TOOL_DESCRIPTION_CHARS &&
+    inputSchema instanceof z.ZodType &&
+    typeof execute === "function"
+  );
+}
+
+const toolSpecSchema = z.custom<ToolSpec>(
+  isToolSpec,
+  "must be a tool with a valid name, a description of 1 to 2000 characters, a Zod input schema and execute",
+);
+
+export const privacySchema = z.strictObject({
+  dataCollection: z.enum(["deny", "allow"]).optional(),
+  zdr: z.boolean().optional(),
+});
+
+export const chatInputSchema = z
+  .strictObject({
+    clientId: idSchema,
+    botId: idSchema,
+    conversationId: idSchema.optional(),
+    purpose: z.enum(PURPOSES),
+    model: z.strictObject({
+      primary: modelSlugSchema,
+      fallbacks: z.array(modelSlugSchema).max(MAX_FALLBACKS).optional(),
+    }),
+    privacy: privacySchema.optional(),
+    instructions: z.string().max(MAX_INSTRUCTIONS_CHARS),
+    messages: z
+      .array(z.strictObject({ role: z.enum(["user", "assistant"]), content: z.string().max(MAX_MESSAGE_CHARS) }))
+      .min(1)
+      .max(MAX_MESSAGES),
+    maxOutputTokens: z.int().positive().max(MAX_OUTPUT_TOKENS).optional(),
+    tools: z.array(toolSpecSchema).max(MAX_TOOLS).optional(),
+    maxSteps: z.int().min(1).max(MAX_STEPS).optional(),
+    abortSignal: z.instanceof(AbortSignal).optional(),
+  })
+  .superRefine(({ tools = [], maxSteps }, context) => {
+    if (tools.length > 0 && maxSteps === undefined) context.addIssue({ code: "custom", path: ["maxSteps"], message: "is required when there are tools" });
+    if (new Set(tools.map((tool) => tool.name)).size !== tools.length) context.addIssue({ code: "custom", path: ["tools"], message: "names must be unique" });
+  });
+
+export type ChatInput = z.input<typeof chatInputSchema>;
+
+// OpenRouter takes up to 2048 inputs per request; 128 keeps one call small and leaves batching to the caller.
+export const MAX_EMBED_VALUES = 128;
+export const MAX_EMBED_VALUE_CHARS = 100_000;
+export const MAX_DIMENSIONS = 4000;
+
+export const embedInputSchema = z.strictObject({
   clientId: idSchema,
   botId: idSchema,
   conversationId: idSchema.optional(),
-  purpose: z.enum(PURPOSES),
-  model: z.strictObject({
-    primary: modelSlugSchema,
-    fallbacks: z.array(modelSlugSchema).max(MAX_FALLBACKS).optional(),
-  }),
-  privacy: z
-    .strictObject({
-      dataCollection: z.enum(["deny", "allow"]).optional(),
-      zdr: z.boolean().optional(),
-    })
-    .optional(),
-  instructions: z.string().max(MAX_INSTRUCTIONS_CHARS),
-  messages: z
-    .array(z.strictObject({ role: z.enum(["user", "assistant"]), content: z.string().max(MAX_MESSAGE_CHARS) }))
-    .min(1)
-    .max(MAX_MESSAGES),
-  maxOutputTokens: z.int().positive().max(MAX_OUTPUT_TOKENS).optional(),
+  model: modelSlugSchema,
+  dimensions: z.int().min(1).max(MAX_DIMENSIONS),
+  values: z.array(z.string().min(1).max(MAX_EMBED_VALUE_CHARS)).min(1).max(MAX_EMBED_VALUES),
+  privacy: privacySchema.optional(),
   abortSignal: z.instanceof(AbortSignal).optional(),
 });
 
-export type ChatInput = z.input<typeof chatInputSchema>;
+export type EmbedInput = z.input<typeof embedInputSchema>;

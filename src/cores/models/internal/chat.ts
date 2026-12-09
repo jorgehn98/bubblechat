@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { streamText } from "ai";
+import { stepCountIs, streamText } from "ai";
 
 import { getDb, safeErrorCode, type Db } from "@/platform/db";
-import { record, type EventInput } from "@/platform/events";
 import { parseRecord } from "@/platform/events/codes";
 
 import { mdlCalls } from "../schema";
-import { boundedCost, boundedCount, boundedName, GENERATION_ID, queueSettle, upsertCalls, type CallRow } from "./calls";
+import { boundedCost, boundedCount, boundedName, GENERATION_ID, queueSettle, safeRecord, upsertCalls, type CallRow } from "./calls";
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
-import { chatInputSchema, type ChatInput } from "./input";
+import { chatInputSchema, TOOL_NAME, type ChatInput } from "./input";
+import { createToolRuntime } from "./tools";
 import { envTransport, type Transport } from "./transport";
 
 export type CallOutcome = "completed" | "aborted" | "failed";
@@ -49,6 +49,15 @@ interface LiveStep {
   provider?: string;
   error?: unknown;
 }
+
+/** A tool call the SDK refused before it reached the spec: unknown tool or input that fails its schema. */
+interface RejectedCall {
+  step: number;
+  toolName?: string;
+}
+
+// An event per rejected call, capped so a model that keeps sending bad calls cannot flood the log.
+const MAX_REJECTION_EVENTS = 10;
 
 interface StepResult {
   step: number;
@@ -103,9 +112,11 @@ export async function startChat(rawInput: ChatInput, { db, transport }: Deps): P
   let startedSteps = 0;
   let signal: AbortSignal;
   let result: ReturnType<typeof streamText>;
+  let toolRuntime: ReturnType<typeof createToolRuntime> | undefined;
   try {
     signal = input.abortSignal ? AbortSignal.any([abort.signal, input.abortSignal]) : abort.signal;
     const openrouter = createOpenRouter({ apiKey, baseURL: transport.baseURL, compatibility: "strict" });
+    toolRuntime = input.tools?.length ? createToolRuntime(input.tools, turnId, signal) : undefined;
     result = streamText({
       model: openrouter(input.model.primary, {
         models: input.model.fallbacks,
@@ -117,6 +128,7 @@ export async function startChat(rawInput: ChatInput, { db, transport }: Deps): P
       instructions: input.instructions,
       messages: input.messages,
       maxOutputTokens: input.maxOutputTokens,
+      ...(toolRuntime && input.maxSteps ? { tools: toolRuntime.sdkTools, stopWhen: stepCountIs(input.maxSteps) } : {}),
       abortSignal: signal,
       // OpenRouter already falls back across models and providers; SDK retries would only delay the error.
       maxRetries: 0,
@@ -160,21 +172,46 @@ export async function startChat(rawInput: ChatInput, { db, transport }: Deps): P
   const run = async (): Promise<CallResult> => {
     const steps: StepResult[] = [];
     let live: LiveStep = {};
+    const rejected: RejectedCall[] = [];
     let text = "";
     let firstError: unknown;
+    // Text goes to the result and, while the consumer is there, to the stream.
+    const emit = (piece: string) => {
+      text += piece;
+      if (!consumerGone) {
+        pending.push(piece);
+        notify();
+      }
+    };
+    // Tool calls of the running step in call order, and whether model text must start after a blank line.
+    let stepCalls: string[] = [];
+    let separateNextText = false;
+    // The text tools asked to append goes after everything the model said in that step, in call order.
+    const appendStepText = () => {
+      const calls = stepCalls;
+      stepCalls = [];
+      for (const toolCallId of calls) {
+        const appendText = toolRuntime?.takeAppend(toolCallId);
+        if (appendText === undefined) continue;
+        emit(text === "" ? appendText : `\n\n${appendText}`);
+        separateNextText = true;
+      }
+    };
     try {
       for await (const part of result.stream) {
         if (part.type === "raw") observeRaw(live, part.rawValue);
         else if (part.type === "text-delta") {
-          text += part.text;
-          if (!consumerGone) {
-            pending.push(part.text);
-            notify();
-          }
+          if (part.text === "") continue;
+          emit(separateNextText ? `\n\n${part.text}` : part.text);
+          separateNextText = false;
+        } else if (part.type === "tool-call") stepCalls.push(part.toolCallId);
+        else if (part.type === "tool-error" && !toolRuntime?.wasRun(part.toolCallId)) {
+          rejected.push({ step: steps.length, ...(TOOL_NAME.test(part.toolName) ? { toolName: part.toolName } : {}) });
         } else if (part.type === "error") {
           live.error ??= part.error;
           firstError ??= part.error;
         } else if (part.type === "finish-step") {
+          appendStepText();
           const usage = part.providerMetadata?.openrouter?.usage;
           steps.push({
             step: steps.length,
@@ -192,6 +229,9 @@ export async function startChat(rawInput: ChatInput, { db, transport }: Deps): P
       firstError ??= error;
     }
 
+    // A step cut short has no finish-step; what its tools already asked to append still goes out.
+    appendStepText();
+
     const outcome: CallOutcome = signal.aborted ? "aborted" : firstError === undefined ? "completed" : "failed";
     ended = outcome === "failed" ? { error: new ModelCallError(modelErrorCode(firstError)) } : {};
     notify();
@@ -199,7 +239,7 @@ export async function startChat(rawInput: ChatInput, { db, transport }: Deps): P
     if (steps.length === 0 || startedSteps > steps.length) {
       steps.push({ step: steps.length, outcome, live, inputTokens: null, outputTokens: null, costUsd: null });
     }
-    await settle(db, call, outcome, steps, firstError);
+    await settle(db, call, outcome, steps, firstError, rejected);
     return { turnId, outcome, text };
   };
 
@@ -216,21 +256,19 @@ function observeRaw(live: LiveStep, raw: unknown): void {
 const withGeneration = (rows: CallRow[]) =>
   rows.flatMap(({ step, generationId }) => (generationId ? [{ step, generationId }] : []));
 
-/** Records an event; neither a failed write nor an invalid record stops the rest of settlement. */
-async function safeRecord(event: EventInput, db: Db): Promise<void> {
-  try {
-    await record(event, db);
-  } catch (error) {
-    console.error(`Could not record event ${event.code} for model call ${event.subjectId}: ${safeErrorCode(error)}`);
-  }
-}
-
 /**
  * Records the outcome of every step. It never throws: if the write fails it
  * queues the resolve job for each step with a generation id and records an
  * event; anything that fails after that is logged with ids and codes only.
  */
-async function settle(db: Db, call: CallAttribution, outcome: CallOutcome, steps: StepResult[], firstError: unknown): Promise<void> {
+async function settle(
+  db: Db,
+  call: CallAttribution,
+  outcome: CallOutcome,
+  steps: StepResult[],
+  firstError: unknown,
+  rejected: RejectedCall[] = [],
+): Promise<void> {
   const { turnId, clientId, botId } = call;
   const event = { clientId, subjectType: "model_call", subjectId: turnId } as const;
   const settledAt = new Date();
@@ -267,5 +305,8 @@ async function settle(db: Db, call: CallAttribution, outcome: CallOutcome, steps
     if (row.costState === "unavailable" && row.outcome === "completed") {
       await safeRecord({ level: "warn", code: "models.cost_unavailable", ...event, data: { botId, step: row.step } }, db);
     }
+  }
+  for (const { step, toolName } of rejected.slice(0, MAX_REJECTION_EVENTS)) {
+    await safeRecord({ level: "warn", code: "models.tool_call_rejected", ...event, data: { botId, step, ...(toolName ? { toolName } : {}) } }, db);
   }
 }
