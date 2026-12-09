@@ -16,6 +16,7 @@ describe("guardian 6: model SDK", { timeout: programTimeoutMs }, () => {
         "src/cores/bots/index.ts -> @ai-sdk/openai [model-sdk]",
         "src/cores/bots/mcp.ts -> @ai-sdk/mcp [model-sdk]",
         "src/cores/bots/mcp.ts -> @ai-sdk/mcp/mcp-stdio [model-sdk]",
+        "src/cores/tools/internal/stdio.ts -> @ai-sdk/mcp/mcp-stdio [model-sdk]",
         "src/cores/tools/internal/model.ts -> @ai-sdk/openai [model-sdk]",
         "src/cores/tools/internal/model.ts -> ai [model-sdk]",
         "src/cores/bots/index.ts -> ai [model-sdk]",

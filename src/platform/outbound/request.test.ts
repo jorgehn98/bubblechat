@@ -225,7 +225,8 @@ describe("request", () => {
 
   it.each([undefined, 0])("does not read the body when the cap is %s", async (maxResponseBytes) => {
     const response = await call({ url: `${base}/ok`, internalHosts: internal, maxResponseBytes });
-    expect(response).toEqual({ status: 200, durationMs: expect.any(Number), headers: expect.objectContaining({ "content-length": "5" }) });
+    // No headers asked for: none collected.
+    expect(response).toEqual({ status: 200, durationMs: expect.any(Number) });
   });
 
   it("accepts a body exactly at the cap and refuses one byte more", async () => {
@@ -407,7 +408,7 @@ describe("request", () => {
   });
 
   it("returns the response headers with lowercase names, repeated ones joined", async () => {
-    const response = await call({ url: `${base}/headers`, internalHosts: internal, maxResponseBytes: 1024 });
+    const response = await call({ url: `${base}/headers`, internalHosts: internal, maxResponseBytes: 1024, collectHeaders: true });
     expect(response.headers).toMatchObject({
       "content-type": "text/plain",
       "mcp-session-id": "session-1",
@@ -415,41 +416,48 @@ describe("request", () => {
       // Node's own parser keeps only the first of some repeated headers; the raw pairs keep every value.
       "x-dup": "first, second",
     });
-    expect(Object.keys(response.headers).filter((name) => name !== name.toLowerCase())).toEqual([]);
+    expect(Object.keys(response.headers ?? {}).filter((name) => name !== name.toLowerCase())).toEqual([]);
   });
 
   it("returns the headers even when the body is not read", async () => {
-    const response = await call({ url: `${base}/headers`, internalHosts: internal });
-    expect(response.headers["mcp-session-id"]).toBe("session-1");
+    const response = await call({ url: `${base}/headers`, internalHosts: internal, collectHeaders: true });
+    expect(response.headers?.["mcp-session-id"]).toBe("session-1");
     expect(response.body).toBeUndefined();
   });
 
   describe("response header bounds", () => {
 
     it("accepts 64 header names and fails closed on the 65th", async () => {
-      const ok = await withRawResponse(`${names(63)}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal }));
-      expect(Object.keys(ok.headers)).toHaveLength(64);
-      const over = withRawResponse(`${names(64)}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal }));
+      const ok = await withRawResponse(`${names(63)}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal, collectHeaders: true }));
+      expect(Object.keys(ok.headers ?? {})).toHaveLength(64);
+      const over = withRawResponse(`${names(64)}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal, collectHeaders: true }));
       expect((await failure(over)).code).toBe("response_too_large");
     });
 
     it("counts a repeated name once", async () => {
       const repeated = Array.from({ length: 100 }, () => "x-same: v\r\n").join("");
-      const response = await withRawResponse(`${repeated}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal }));
-      expect(response.headers["x-same"]).toBe(Array.from({ length: 100 }, () => "v").join(", "));
+      const response = await withRawResponse(`${repeated}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal, collectHeaders: true }));
+      expect(response.headers?.["x-same"]).toBe(Array.from({ length: 100 }, () => "v").join(", "));
     });
 
     it("accepts names and values totalling 8192 bytes and fails closed on one more", async () => {
       // "content-length" + "0" is 15 bytes and "x-big" is 5.
-      const atLimit = await withRawResponse(sized(8192 - 20), (url) => call({ url, internalHosts: internal }));
-      expect(atLimit.headers["x-big"]).toHaveLength(8172);
-      const over = withRawResponse(sized(8192 - 20 + 1), (url) => call({ url, internalHosts: internal }));
+      const atLimit = await withRawResponse(sized(8192 - 20), (url) => call({ url, internalHosts: internal, collectHeaders: true }));
+      expect(atLimit.headers?.["x-big"]).toHaveLength(8172);
+      const over = withRawResponse(sized(8192 - 20 + 1), (url) => call({ url, internalHosts: internal, collectHeaders: true }));
       expect((await failure(over)).code).toBe("response_too_large");
     });
 
     it("fails closed before reading the body, whatever the cap", async () => {
-      const over = withRawResponse(`${names(80)}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal, maxResponseBytes: 1024 }));
+      const over = withRawResponse(`${names(80)}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal, maxResponseBytes: 1024, collectHeaders: true }));
       expect((await failure(over)).code).toBe("response_too_large");
+    });
+
+    it("does not apply to a caller that did not ask for the headers: a response with 80 names or 12 KB of headers is delivered", async () => {
+      const many = await withRawResponse(`${names(80)}Content-Length: 0\r\n`, (url) => call({ url, internalHosts: internal, maxResponseBytes: 1024 }));
+      expect(many).toEqual({ status: 200, durationMs: expect.any(Number), body: new Uint8Array() });
+      const big = await withRawResponse(sized(12_000), (url) => call({ url, internalHosts: internal }));
+      expect(big).toEqual({ status: 200, durationMs: expect.any(Number) });
     });
   });
 

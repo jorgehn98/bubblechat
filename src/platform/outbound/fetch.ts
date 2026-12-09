@@ -71,6 +71,8 @@ export function outboundFetch(options: OutboundFetchOptions): typeof globalThis.
       maxResponseBytes,
       internalHosts,
       signal,
+      // The Response it returns carries them: the MCP client reads `content-type` and `mcp-session-id`.
+      collectHeaders: true,
     };
     let response;
     try {
@@ -84,7 +86,7 @@ export function outboundFetch(options: OutboundFetchOptions): typeof globalThis.
       const body = NULL_BODY_STATUSES.has(response.status) ? null : ((response.body as Uint8Array<ArrayBuffer> | undefined) ?? null);
       return new Response(body, {
         status: response.status,
-        headers: response.headers,
+        headers: response.headers ?? {},
       });
     } catch {
       // The Response constructor refuses a status outside 200-599 or a header it cannot hold.

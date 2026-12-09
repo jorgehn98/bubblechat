@@ -21,13 +21,18 @@ export interface OutboundRequest {
   internalHosts: readonly string[];
   /** Already aborted: rejects with `aborted` before connecting. Aborted in flight: the request is destroyed and rejects the same way. */
   signal?: AbortSignal;
+  /**
+   * Also return the response headers. Off by default: a caller that does not read them is not affected by their count
+   * or size. On, a response with more than 64 header names or 8 KB of names and values fails with `response_too_large`.
+   */
+  collectHeaders?: boolean;
 }
 
 export interface OutboundResponse {
   status: number;
   durationMs: number;
-  /** Lowercase names; repeated headers joined with ", ". At most 64 names and 8 KB of names and values, or the call fails with `response_too_large`. */
-  headers: Record<string, string>;
+  /** Only with `collectHeaders`. Lowercase names; repeated headers joined with ", ". At most 64 names and 8 KB of names and values, or the call fails with `response_too_large`. */
+  headers?: Record<string, string>;
   body?: Uint8Array;
 }
 
@@ -210,10 +215,10 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
       res.on("error", fail);
       const status = res.statusCode ?? 0;
       if (status >= 300 && status < 400) return fail(new OutboundError("redirect_refused"));
-      const responseHeaders = collectHeaders(res.rawHeaders);
-      if (!responseHeaders) return fail(new OutboundError("response_too_large"));
+      const responseHeaders = input.collectHeaders ? collectHeaders(res.rawHeaders) : undefined;
+      if (input.collectHeaders && !responseHeaders) return fail(new OutboundError("response_too_large"));
       if (cap <= 0) {
-        succeed({ status, durationMs: elapsedMs(started), headers: responseHeaders });
+        succeed({ status, durationMs: elapsedMs(started), ...(responseHeaders && { headers: responseHeaders }) });
         req?.destroy();
         return;
       }
@@ -226,7 +231,7 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
       });
       res.on("end", () => {
         const body = Buffer.concat(chunks);
-        succeed({ status, durationMs: elapsedMs(started), headers: responseHeaders, body: new Uint8Array(body.buffer, body.byteOffset, body.length) });
+        succeed({ status, durationMs: elapsedMs(started), ...(responseHeaders && { headers: responseHeaders }), body: new Uint8Array(body.buffer, body.byteOffset, body.length) });
       });
     });
 

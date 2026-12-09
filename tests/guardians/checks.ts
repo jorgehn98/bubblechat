@@ -537,12 +537,13 @@ export function checkSurfaces(project: Project): Violation[] {
 const modelSdk =
   /^(ai|openai|@ai-sdk\/[^/]+|@openrouter\/[^/]+|@anthropic-ai\/[^/]+|@google\/genai|@google\/generative-ai|@mistralai\/[^/]+)(\/|$)/;
 
-// The MCP client is a protocol client, not a model SDK: the `tools` core may use it.
-const mcpClient = /^@ai-sdk\/mcp(\/|$)/;
+// The MCP client is a protocol client, not a model SDK: the `tools` core may use it. Only the root of the package:
+// `@ai-sdk/mcp/mcp-stdio` starts local processes and no core needs it.
+const mcpClient = /^@ai-sdk\/mcp$/;
 
 /**
  * Only the owner named `models` may import a model SDK or talk to OpenRouter. The one
- * exception is `@ai-sdk/mcp` (and its subpaths), which the owner named `tools` may also
+ * exception is the exact specifier `@ai-sdk/mcp` (no subpath), which the owner named `tools` may also
  * import; every other `@ai-sdk/*`, `ai` and OpenRouter stay models-only there too.
  */
 export function checkModelSdk(project: Project): Violation[] {
