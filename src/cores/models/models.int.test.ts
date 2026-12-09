@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
+import { z } from "zod";
 
 import { createDb } from "@/platform/db/client";
 import { safeErrorCode } from "@/platform/db/errors";
@@ -11,10 +12,12 @@ import { listEvents } from "@/platform/events";
 import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
 import { InvalidInputError } from "@/platform/domain";
+import { InvalidRecordError } from "@/platform/events/codes";
 
 import { MissingApiKeyError, ModelCallError, settleCallJob, usageByConversation } from "./index";
 import { startChat } from "./internal/chat";
-import type { ChatInput } from "./internal/input";
+import { startEmbed } from "./internal/embed";
+import type { ChatInput, EmbedInput, ToolSpec } from "./internal/input";
 import { resolveCallWith } from "./internal/resolve";
 import type { Transport } from "./internal/transport";
 import { mdlCalls } from "./schema";
@@ -35,6 +38,10 @@ let generationLookups = 0;
 let answerChat: (res: ServerResponse) => void | Promise<void> = (res) => {
   res.writeHead(500).end();
 };
+const embedRequests: ChatRequest[] = [];
+let answerEmbed: (res: ServerResponse) => void = (res) => {
+  res.writeHead(500).end();
+};
 
 const server = createServer(async (req, res) => {
   const body: Buffer[] = [];
@@ -43,6 +50,9 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && path.pathname === "/api/v1/chat/completions") {
     chatRequests.push({ body: JSON.parse(Buffer.concat(body).toString("utf8")), authorization: req.headers.authorization });
     await answerChat(res);
+  } else if (req.method === "POST" && path.pathname === "/api/v1/embeddings") {
+    embedRequests.push({ body: JSON.parse(Buffer.concat(body).toString("utf8")), authorization: req.headers.authorization });
+    answerEmbed(res);
   } else if (req.method === "GET" && path.pathname === "/api/v1/generation") {
     generationLookups += 1;
     const answer = generations.get(path.searchParams.get("id") ?? "") ?? { status: 404, body: { error: { code: 404, message: "Not found" } } };
@@ -69,8 +79,38 @@ function answerWith(options: { id: string; model: string; provider?: string; tex
   };
 }
 
-// ---------------------------------------------------------------- helpers
+interface ToolCallChunk {
+  id: string;
+  name: string;
+  args: unknown;
+}
 
+/** One model step that may say something and then asks for tools, in the chat completions SSE format. */
+function answerWithTools(options: { id: string; text?: string; calls: ToolCallChunk[]; usage?: Record<string, number> }) {
+  return (res: ServerResponse) => {
+    const head = { id: options.id, model: "openai/gpt-x", provider: "OpenAI" };
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    if (options.text) writeEvent(res, { ...head, choices: [{ index: 0, delta: { role: "assistant", content: options.text } }] });
+    const tool_calls = options.calls.map(({ id, name, args }, index) => ({
+      index,
+      id,
+      type: "function",
+      function: { name, arguments: JSON.stringify(args) },
+    }));
+    writeEvent(res, { ...head, choices: [{ index: 0, delta: { role: "assistant", content: "", tool_calls } }] });
+    writeEvent(res, { ...head, choices: [{ index: 0, delta: { content: "" }, finish_reason: "tool_calls" }] });
+    writeEvent(res, { ...head, choices: [], usage: { prompt_tokens: 10, completion_tokens: 25, total_tokens: 35, cost: 0.001, ...options.usage } });
+    res.end("data: [DONE]\n\n");
+  };
+}
+
+/** Answers the chat requests one after the other with the given answers; the last one repeats. */
+function answerInOrder(answers: ((res: ServerResponse) => void)[]) {
+  let next = 0;
+  answerChat = (res) => answers[Math.min(next++, answers.length - 1)]?.(res);
+}
+
+// ---------------------------------------------------------------- helpers
 let clients = 0;
 function chatInput(overrides: Partial<ChatInput> = {}): ChatInput {
   clients += 1;
@@ -455,6 +495,362 @@ describe("streamChat", () => {
   });
 });
 
+// ---------------------------------------------------------------- streamChat with tools
+
+const toolPrompt = (tools: ToolSpec[], maxSteps = 3) => chatInput({ tools, maxSteps });
+const requestBody = (index: number) => JSON.stringify(chatRequests.at(index)?.body);
+
+describe("streamChat with tools", () => {
+  const lookupInput = z.object({ q: z.string() });
+  const lookupSpec = (execute: ToolSpec<typeof lookupInput>["execute"]): ToolSpec<typeof lookupInput> => ({
+    name: "lookup",
+    description: "Look something up",
+    inputSchema: lookupInput,
+    execute,
+  });
+
+  it("runs the tool between two steps, appends its text in order and records a row per step", async () => {
+    answerInOrder([
+      answerWithTools({ id: "gen-tool-1", text: "Voy a buscar.", calls: [{ id: "call_1", name: "lookup", args: { q: "precio" } }], usage: { cost: 0.001 } }),
+      answerWith({ id: "gen-tool-2", model: "openai/gpt-x", provider: "OpenAI", text: ["Es ", "10 €."], usage: { cost: 0.002 } }),
+    ]);
+    const execute = vi.fn<ToolSpec["execute"]>(async () => ({ output: { found: "10 EUR" }, appendText: "Fuente: tarifas" }));
+    const call = await startChat(toolPrompt([lookupSpec(execute)]), { db, transport });
+
+    expect(await readAll(call.textStream)).toEqual(["Voy a buscar.", "\n\nFuente: tarifas", "\n\nEs ", "10 €."]);
+    expect(await call.done).toEqual({ turnId: call.turnId, outcome: "completed", text: "Voy a buscar.\n\nFuente: tarifas\n\nEs 10 €." });
+
+    expect(execute).toHaveBeenCalledOnce();
+    expect(execute).toHaveBeenCalledWith({ q: "precio" }, { abortSignal: expect.any(AbortSignal), turnId: call.turnId, toolCallId: "call_1" });
+    expect(await callRows(call.turnId)).toMatchObject([
+      { step: 0, generationId: "gen-tool-1", costUsd: "0.001000000000", costState: "known", outcome: "completed", purpose: "chat" },
+      { step: 1, generationId: "gen-tool-2", costUsd: "0.002000000000", costState: "known", outcome: "completed", purpose: "chat" },
+    ]);
+    // The first request offers the tool; the second carries its result.
+    const [first, second] = chatRequests.slice(-2);
+    expect(first?.body.tools).toMatchObject([{ type: "function", function: { name: "lookup", description: "Look something up" } }]);
+    expect(JSON.stringify(second?.body.messages)).toContain("call_1");
+    expect(JSON.stringify(second?.body.messages)).toContain("10 EUR");
+  });
+
+  it("puts each tool's text after the step in call order, whichever finishes first, and drops text that does not fit", async () => {
+    answerInOrder([
+      answerWithTools({
+        id: "gen-order-1",
+        calls: [
+          { id: "call_a", name: "lookup", args: { q: "a" } },
+          { id: "call_b", name: "lookup", args: { q: "b" } },
+          { id: "call_c", name: "lookup", args: { q: "c" } },
+          { id: "call_d", name: "lookup", args: { q: "d" } },
+        ],
+      }),
+      answerWith({ id: "gen-order-2", model: "openai/gpt-x", text: ["Listo"], usage: { cost: 0.002 } }),
+    ]);
+    const texts: Record<string, string> = { a: "A", b: "B", c: "x".repeat(4001), d: "" };
+    const call = await startChat(
+      toolPrompt([
+        lookupSpec(async ({ q }) => {
+          // The first call is the slowest, so completion order is the reverse of call order.
+          await new Promise((resolve) => setTimeout(resolve, q === "a" ? 60 : 0));
+          return { output: q, appendText: texts[q] };
+        }),
+      ]),
+      { db, transport },
+    );
+    expect(await readAll(call.textStream)).toEqual(["A", "\n\nB", "\n\nListo"]);
+    expect(await call.done).toMatchObject({ outcome: "completed", text: "A\n\nB\n\nListo" });
+  });
+
+  it.each([
+    ["throws", async () => Promise.reject(new Error("SECRET-DB-PASSWORD host=10.0.0.5"))],
+    ["returns no output", async () => ({ appendText: "never shown" }) as never],
+    ["returns an output that is not JSON", async () => ({ output: { big: 10n }, appendText: "never shown" })],
+  ])("tells the model only that the tool failed when it %s", async (label, run) => {
+    // Generation ids are unique in mdl_calls, so each case needs its own.
+    const id = label.replaceAll(" ", "-");
+    answerInOrder([
+      answerWithTools({ id: `gen-fail-${id}-1`, calls: [{ id: "call_f", name: "lookup", args: { q: "x" } }] }),
+      answerWith({ id: `gen-fail-${id}-2`, model: "openai/gpt-x", text: ["Lo siento"], usage: { cost: 0.002 } }),
+    ]);
+    const { value: call, logged } = await capturingLogs(async () => {
+      const started = await startChat(toolPrompt([lookupSpec(run)]), { db, transport });
+      expect(await readAll(started.textStream)).toEqual(["Lo siento"]);
+      expect(await started.done).toMatchObject({ outcome: "completed", text: "Lo siento" });
+      return started;
+    });
+
+    const second = requestBody(-1);
+    expect(second).toContain("call_f");
+    expect(second).toContain("Tool execution failed");
+    expect(second).not.toMatch(/SECRET|10\.0\.0\.5/);
+    expect(logged).not.toMatch(/SECRET|10\.0\.0\.5/);
+    expect(await callRows(call.turnId)).toHaveLength(2);
+  });
+
+  it("stops after maxSteps requests while the model keeps asking for tools", async () => {
+    answerChat = answerWithTools({ id: "gen-loop-1", calls: [{ id: "call_loop", name: "lookup", args: { q: "again" } }] });
+    const execute = vi.fn<ToolSpec["execute"]>(async () => ({ output: "ok" }));
+    const before = chatRequests.length;
+    const call = await startChat(toolPrompt([lookupSpec(execute)], 2), { db, transport });
+    expect(await call.done).toMatchObject({ outcome: "completed", text: "" });
+    expect(chatRequests.length - before).toBe(2);
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers a call to an unknown tool or with a bad input itself and records only a rejection event", async () => {
+    answerInOrder([
+      answerWithTools({
+        id: "gen-rej-1",
+        calls: [
+          { id: "call_ghost", name: "ghost", args: {} },
+          { id: "call_bad", name: "lookup", args: { q: 42 } },
+          { id: "call_odd", name: "Not A Tool!", args: {} },
+        ],
+      }),
+      answerWith({ id: "gen-rej-2", model: "openai/gpt-x", text: ["Ok"], usage: { cost: 0.002 } }),
+    ]);
+    const execute = vi.fn<ToolSpec["execute"]>(async () => ({ output: "never" }));
+    const input = toolPrompt([lookupSpec(execute)]);
+    const call = await startChat(input, { db, transport });
+    expect(await call.done).toMatchObject({ outcome: "completed", text: "Ok" });
+
+    expect(execute).not.toHaveBeenCalled();
+    const all = await events(input.clientId);
+    expect(all.map((event) => event.code)).toEqual(["models.tool_call_rejected", "models.tool_call_rejected", "models.tool_call_rejected"]);
+    expect(all.map(({ level, subjectType, subjectId, data }) => ({ level, subjectType, subjectId, data }))).toEqual(
+      expect.arrayContaining([
+        { level: "warn", subjectType: "model_call", subjectId: call.turnId, data: { botId: input.botId, step: 0, toolName: "ghost" } },
+        { level: "warn", subjectType: "model_call", subjectId: call.turnId, data: { botId: input.botId, step: 0, toolName: "lookup" } },
+        { level: "warn", subjectType: "model_call", subjectId: call.turnId, data: { botId: input.botId, step: 0 } },
+      ]),
+    );
+  });
+
+  it("sends no tools when the input has none", async () => {
+    answerChat = answerWith({ id: "gen-notools-1", model: "openai/gpt-x", text: ["Hola"], usage: { cost: 0.001 } });
+    const call = await startChat(chatInput(), { db, transport });
+    expect(await call.done).toMatchObject({ outcome: "completed", text: "Hola" });
+    expect(chatRequests.at(-1)?.body).not.toHaveProperty("tools");
+  });
+});
+
+// ---------------------------------------------------------------- embed
+
+const vectors = (count: number, dimensions: number) => Array.from({ length: count }, (_item, row) => Array.from({ length: dimensions }, (_value, column) => (row + column) / 100));
+
+function answerEmbeddings(options: { count: number; dimensions: number; usage?: Record<string, number> | null; provider?: string; model?: string }) {
+  answerEmbed = (res) => {
+    res.writeHead(200, { "content-type": "application/json" }).end(
+      JSON.stringify({
+        id: "embd-abc123",
+        object: "list",
+        data: vectors(options.count, options.dimensions).map((embedding, index) => ({ object: "embedding", embedding, index })),
+        model: options.model ?? "qwen/qwen3-embedding-8b",
+        ...(options.provider ? { provider: options.provider } : {}),
+        ...(options.usage === null ? {} : { usage: { prompt_tokens: 12, total_tokens: 12, ...options.usage } }),
+      }),
+    );
+  };
+}
+
+describe("embed", () => {
+  let embeds = 0;
+  function embedInput(overrides: Partial<EmbedInput> = {}): EmbedInput {
+    embeds += 1;
+    return {
+      clientId: `cli_emb_${embeds}`,
+      botId: `bot_emb_${embeds}`,
+      conversationId: `cnv_emb_${embeds}`,
+      model: "qwen/qwen3-embedding-8b",
+      dimensions: 4,
+      values: ["uno", "dos"],
+      ...overrides,
+    };
+  }
+
+  it("returns the vectors and records one embedding row with the cost the response reported", async () => {
+    answerEmbeddings({ count: 2, dimensions: 4, provider: "DeepInfra", usage: { cost: 0.0000024 } });
+    const input = embedInput();
+    const result = await startEmbed(input, { db, transport });
+
+    expect(result.embeddings).toEqual(vectors(2, 4));
+    const [row, ...others] = await callRows(result.turnId);
+    expect(others).toEqual([]);
+    expect(row).toMatchObject({
+      step: 0,
+      clientId: input.clientId,
+      botId: input.botId,
+      conversationId: input.conversationId,
+      purpose: "embedding",
+      keyMode: "instance",
+      modelRequested: "qwen/qwen3-embedding-8b",
+      modelUsed: "qwen/qwen3-embedding-8b",
+      providerName: "DeepInfra",
+      generationId: null,
+      inputTokens: 12,
+      outputTokens: 0,
+      costUsd: "0.000002400000",
+      outcome: "completed",
+      costState: "known",
+      errorCode: null,
+    });
+    expect(row?.settledAt).toBeInstanceOf(Date);
+    expect(await settleJobs(result.turnId)).toEqual([]);
+    expect(await events(input.clientId)).toEqual([]);
+  });
+
+  it("sends the key, the values, the dimensions and data_collection deny, and zdr only when asked", async () => {
+    answerEmbeddings({ count: 1, dimensions: 4, usage: { cost: 0.000001 } });
+    await startEmbed(embedInput({ values: ["uno"] }), { db, transport });
+    await startEmbed(embedInput({ values: ["uno"], privacy: { zdr: true } }), { db, transport });
+    await startEmbed(embedInput({ values: ["uno"], privacy: { dataCollection: "allow" } }), { db, transport });
+
+    const [plain, zdr, allow] = embedRequests.slice(-3);
+    expect(plain?.authorization).toBe("Bearer test-key");
+    expect(plain?.body).toEqual({ model: "qwen/qwen3-embedding-8b", input: ["uno"], dimensions: 4, provider: { data_collection: "deny" } });
+    expect(zdr?.body.provider).toEqual({ data_collection: "deny", zdr: true });
+    expect(allow?.body.provider).toEqual({ data_collection: "allow" });
+  });
+
+  it("marks the cost unavailable with a warning when the response has none", async () => {
+    answerEmbeddings({ count: 2, dimensions: 4 });
+    const input = embedInput();
+    const result = await startEmbed(input, { db, transport });
+    expect(result.embeddings).toHaveLength(2);
+
+    expect(await callRows(result.turnId)).toMatchObject([
+      { outcome: "completed", costUsd: null, costState: "unavailable", providerName: null, inputTokens: 12, generationId: null },
+    ]);
+    expect(await events(input.clientId)).toEqual([
+      { level: "warn", code: "models.cost_unavailable", subjectType: "model_call", subjectId: result.turnId, data: { botId: input.botId, step: 0 } },
+    ]);
+    expect(await settleJobs(result.turnId)).toEqual([]);
+  });
+
+  it("fails with dimensions_mismatch, keeping the cost already paid, when a vector has the wrong length", async () => {
+    answerEmbeddings({ count: 2, dimensions: 3, provider: "DeepInfra", usage: { cost: 0.000003 } });
+    const input = embedInput();
+    const failure = await startEmbed(input, { db, transport }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ModelCallError);
+    expect(failure).toMatchObject({ code: "dimensions_mismatch" });
+    const [row] = await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, input.clientId));
+    expect(row).toMatchObject({
+      outcome: "failed",
+      errorCode: "dimensions_mismatch",
+      costUsd: "0.000003000000",
+      costState: "known",
+      inputTokens: 12,
+      purpose: "embedding",
+    });
+    expect(await events(input.clientId)).toEqual([
+      { level: "error", code: "models.call_failed", subjectType: "model_call", subjectId: row?.turnId, data: { botId: input.botId, step: 0, errorCode: "dimensions_mismatch" } },
+    ]);
+  });
+
+  it("fails, with the SDK's safe code, when fewer vectors come back than values", async () => {
+    answerEmbeddings({ count: 1, dimensions: 4, usage: { cost: 0.000001 } });
+    const input = embedInput();
+    await expect(startEmbed(input, { db, transport })).rejects.toBeInstanceOf(ModelCallError);
+    expect(await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, input.clientId))).toMatchObject([{ outcome: "failed", errorCode: "AI_InvalidResponseDataError" }]);
+  });
+
+  it("rejects more than 128 values, empty ones and bad dimensions without writing or calling", async () => {
+    const requests = embedRequests.length;
+    for (const bad of [
+      embedInput({ values: Array.from({ length: 129 }, () => "x") }),
+      embedInput({ values: [] }),
+      embedInput({ values: ["ok", ""] }),
+      embedInput({ values: ["x".repeat(100_001)] }),
+      embedInput({ dimensions: 0 }),
+      embedInput({ dimensions: 4001 }),
+      embedInput({ model: "not a model" }),
+    ]) {
+      await expect(startEmbed(bad, { db, transport })).rejects.toBeInstanceOf(InvalidRecordError);
+      expect(await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, bad.clientId))).toEqual([]);
+    }
+    expect(embedRequests).toHaveLength(requests);
+
+    answerEmbeddings({ count: 128, dimensions: 4, usage: { cost: 0.0001 } });
+    const ok = embedInput({ values: Array.from({ length: 128 }, () => "x") });
+    expect((await startEmbed(ok, { db, transport })).embeddings).toHaveLength(128);
+  });
+
+  it("refuses without an API key before writing or calling anything", async () => {
+    const input = embedInput();
+    const requests = embedRequests.length;
+    await expect(startEmbed(input, { db, transport: { ...transport, apiKey: undefined } })).rejects.toBeInstanceOf(MissingApiKeyError);
+    expect(embedRequests).toHaveLength(requests);
+    expect(await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, input.clientId))).toEqual([]);
+  });
+
+  it.each([
+    [400, "http_400"],
+    [404, "http_404"],
+    [503, "http_503"],
+  ])("records a failed row, an event and a safe error on HTTP %i", async (status, code) => {
+    answerEmbed = (res) => {
+      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: status, message: "No provider for: call Ana" } }));
+    };
+    const input = embedInput({ values: ["Soy Ana, llámame al 600 000 000"] });
+    const { value: failure, logged } = await capturingLogs(() => startEmbed(input, { db, transport }).catch((error: unknown) => error));
+
+    expect(failure).toBeInstanceOf(ModelCallError);
+    expect(failure).toMatchObject({ code, message: `Model call failed: ${code}` });
+    expect(logged).not.toMatch(/Ana|600 000/);
+    const [row] = await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, input.clientId));
+    expect(row).toMatchObject({ outcome: "failed", errorCode: code, costState: "unavailable", costUsd: null, generationId: null });
+    expect(await events(input.clientId)).toEqual([
+      { level: "error", code: "models.call_failed", subjectType: "model_call", subjectId: row?.turnId, data: { botId: input.botId, step: 0, errorCode: code } },
+    ]);
+  });
+
+  it("records an abort without a failure event", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const input = embedInput({ abortSignal: controller.signal });
+    await expect(startEmbed(input, { db, transport })).rejects.toMatchObject({ code: "aborted" });
+    expect(await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, input.clientId))).toMatchObject([{ outcome: "aborted", errorCode: null }]);
+    expect(await events(input.clientId)).toEqual([]);
+  });
+
+  it("calls nothing when the first record cannot be written", async () => {
+    const broken = createDb(url.replace(/\/[^/]+$/, "/bubblechat_missing_database"), { max: 1 });
+    const requests = embedRequests.length;
+    try {
+      const error = await startEmbed(embedInput(), { db: broken, transport }).catch((caught: unknown) => caught);
+      expect(safeErrorCode(error)).toBe("3D000");
+      expect(embedRequests).toHaveLength(requests);
+    } finally {
+      await broken.$client.end({ timeout: 5 });
+    }
+  });
+
+  describe("when the closing write fails", () => {
+    beforeAll(async () => {
+      await db.execute(sql`create function mdl_test_block_embed_update() returns trigger language plpgsql as $$
+        begin raise exception 'settlement blocked'; end $$`);
+      await db.execute(sql`create trigger mdl_test_block_embed_update before update on mdl_calls for each row
+        when (old.bot_id like 'bot_embblocked%') execute function mdl_test_block_embed_update()`);
+    });
+    afterAll(async () => {
+      await db.execute(sql`drop trigger mdl_test_block_embed_update on mdl_calls`);
+      await db.execute(sql`drop function mdl_test_block_embed_update()`);
+    });
+
+    it("still returns the vectors and records an event; that cost stays lost", async () => {
+      answerEmbeddings({ count: 2, dimensions: 4, usage: { cost: 0.000002 } });
+      const input = embedInput({ botId: "bot_embblocked_1" });
+      const result = await startEmbed(input, { db, transport });
+
+      expect(result.embeddings).toEqual(vectors(2, 4));
+      expect(await callRows(result.turnId)).toMatchObject([{ outcome: "started", costState: "pending", costUsd: null }]);
+      expect(await events(input.clientId)).toEqual([
+        { level: "error", code: "models.record_failed", subjectType: "model_call", subjectId: result.turnId, data: { botId: "bot_embblocked_1", errorCode: "P0001" } },
+      ]);
+    });
+  });
+});
 // ---------------------------------------------------------------- resolveCall
 
 /** A completed call whose cost is still pending. */
