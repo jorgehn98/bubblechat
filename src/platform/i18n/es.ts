@@ -876,6 +876,8 @@ export const es: Messages = {
         domainAdd: "Añadir un dominio",
         domainAddButton: "Añadir",
         domainRemove: "Quitar",
+        domainShared:
+          "{domain} es un alojamiento compartido: cualquier web publicada en un subdominio suyo, también las de otras personas, podrá cargar el widget. Cámbialo por tu dirección completa, como tu-sitio.{domain}.",
       },
       style: {
         title: "Estilo",

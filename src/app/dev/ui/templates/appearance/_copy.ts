@@ -37,6 +37,7 @@ const es = {
       domainAdd: "Añadir un dominio",
       domainAddButton: "Añadir",
       domainRemove: "Quitar",
+      domainShared: "{domain} es un alojamiento compartido: cualquier web publicada en un subdominio suyo podrá cargar el widget.",
     },
     style: {
       title: "Estilo",
@@ -160,6 +161,7 @@ const en: typeof es = {
       domainAdd: "Add a domain",
       domainAddButton: "Add",
       domainRemove: "Remove",
+      domainShared: "{domain} is shared hosting: any site published on one of its subdomains will be able to load the widget.",
     },
     style: {
       title: "Style",

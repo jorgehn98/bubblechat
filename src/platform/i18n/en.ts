@@ -874,6 +874,8 @@ export const en = {
         domainAdd: "Add a domain",
         domainAddButton: "Add",
         domainRemove: "Remove",
+        domainShared:
+          "{domain} is shared hosting: any site published on one of its subdomains, other people's included, will be able to load the widget. Replace it with your full address, such as your-site.{domain}.",
       },
       style: {
         title: "Style",

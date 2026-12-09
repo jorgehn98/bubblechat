@@ -1,6 +1,6 @@
 # Núcleo `appearances`: registro de decisiones
 
-Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`) y `clients` (`clientStatus`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `brandFor` (`agent`), `statusMessages` (`publication`), `embedSnippet` y `defaultTexts` (textos iniciales, para la pantalla de nueva apariencia).
+Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`) y `clients` (`clientStatus`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `brandFor` (`agent`), `statusMessages` (`publication`), `embedSnippet`, `defaultTexts` (textos iniciales, para la pantalla de nueva apariencia), `SHARED_HOSTING_SUFFIXES` e `isSharedHostingSuffix` (aviso de dominio compartido, APP-D16).
 
 ## APP-D1. Idiomas fijos: `es` y `en`
 
@@ -49,7 +49,7 @@ El color `#rrggbb`, la URL https pública y la validación de imágenes viven en
 ## APP-D12. Decisiones aceptadas tras la revisión de seguridad
 
 - **El usuario del cliente puede reescribir el aviso de IA y la primera capa de privacidad** (solo se exige que no queden vacíos). Es parte de que el cliente edite sus textos. Queda mitigado porque el widget muestra siempre la etiqueta «IA» fija de la cabecera, que no sale de la configuración.
-- **No hay lista de sufijos públicos.** Una entrada como `co.uk` autoriza todo ese sufijo. Solo la escribe el admin, así que es un riesgo de configuración y no de seguridad frente a terceros.
+- **No hay Public Suffix List.** Una entrada como `co.uk` autoriza todo ese sufijo y se guarda sin más. Solo la escribe el admin, así que es un riesgo de configuración y no de seguridad frente a terceros. Los alojamientos compartidos más habituales sí avisan (APP-D16).
 - **`http://localhost` se acepta cuando `NODE_ENV !== "production"`**, y solo con la entrada `localhost`. Next fija `NODE_ENV=production` en `next start` y en el build standalone, por lo que no se activa en un despliegue; en desarrollo y en tests sí.
 - **`createAppearance` rechaza un bot cuyo cliente está archivado** (`ConflictError("client_archived")`), como `createBot`. La comprobación está fuera de la transacción de la inserción (BOT-D6).
 - **`defaultTexts()`** devuelve copias nuevas de los textos iniciales de cada idioma (`Record<"es" | "en", LangTexts>`). La pantalla de nueva apariencia los muestra.
@@ -69,6 +69,10 @@ Las dos dan `null` para un id mal formado o desconocido y no reciben `Scope`: el
 ## APP-D15. `appearancesOfBots` para la lista de bots
 
 `appearancesOfBots(scope, { botIds, perBot })` devuelve `{ [botId]: AppearanceSummary[] }`: las `perBot` apariencias más nuevas de cada bot, en el orden y con los campos de `listAppearances`, en una sola lectura con `row_number` por `bot_id`. Sustituye a una `listAppearances` por fila en la página de bots. El usuario de cliente solo ve las de sus bots, aunque nombre otros; un bot sin apariencias no aparece (se lee como lista vacía). Hasta 200 ids (más lanza `InvalidInputError`); sin ids o con ids mal formados devuelve `{}` sin consultar. Guardián 5: registrada en `scopedLookups` por el id del bot (uno ajeno, uno inexistente y uno mal formado responden `{}`).
+
+## APP-D16. Aviso para un dominio que es un alojamiento compartido
+
+Una entrada autoriza todos sus subdominios (APP-D2), así que `github.io` dejaría cargar el widget a cualquier web de GitHub Pages. `internal/domains.ts` guarda una lista corta y a mano, sin dependencia: `github.io`, `vercel.app`, `netlify.app`, `pages.dev`, `web.app`, `firebaseapp.com`, `herokuapp.com`, `up.railway.app`, `onrender.com`, `fly.dev` y `azurewebsites.net`. `isSharedHostingSuffix` solo acierta con el sufijo exacto de un dominio ya normalizado (`me.github.io` o `notgithub.io` no). **Es un aviso y nunca bloquea:** se guarda igual, las apariencias ya guardadas siguen funcionando y la política de origen (APP-D3) no cambia. El editor lo muestra junto a los dominios mientras se editan y siempre que se abra la apariencia, solo a quien puede cambiarlos (el admin). Como el editor se ejecuta en el navegador y no puede importar el núcleo, la página le pasa `SHARED_HOSTING_SUFFIXES`.
 
 ## Fuera de alcance ahora
 

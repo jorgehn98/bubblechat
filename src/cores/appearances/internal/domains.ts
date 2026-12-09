@@ -25,6 +25,28 @@ export function normalizeDomain(input: unknown): string | null {
   return host === "localhost" || host.includes(".") ? host : null;
 }
 
+/**
+ * Hosting suffixes where every subdomain belongs to somebody else. An entry authorises all its
+ * subdomains (`originMatches`), so one of these as an entry lets any site hosted there load the
+ * widget. A short list kept by hand, not the Public Suffix List: it only feeds a warning.
+ */
+export const SHARED_HOSTING_SUFFIXES: readonly string[] = [
+  "github.io",
+  "vercel.app",
+  "netlify.app",
+  "pages.dev",
+  "web.app",
+  "firebaseapp.com",
+  "herokuapp.com",
+  "up.railway.app",
+  "onrender.com",
+  "fly.dev",
+  "azurewebsites.net",
+];
+
+/** Whether a normalized domain is exactly one of those suffixes; a site's own subdomain of one is not. */
+export const isSharedHostingSuffix = (domain: string): boolean => SHARED_HOSTING_SUFFIXES.includes(domain);
+
 /** A domain list as the editor sends it: each entry normalized, duplicates dropped, 1 to 20 entries. */
 export const domainsSchema = z
   .array(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { domainsSchema, normalizeDomain, originMatches } from "./domains";
+import { domainsSchema, isSharedHostingSuffix, normalizeDomain, originMatches, SHARED_HOSTING_SUFFIXES } from "./domains";
 
 describe("normalizeDomain", () => {
   it.each([
@@ -67,6 +67,38 @@ describe("domainsSchema", () => {
     const twentyOne = Array.from({ length: 21 }, (_, i) => `d${i}.example.com`);
     expect(domainsSchema.safeParse(twentyOne).error?.issues[0]?.message).toBe("too_many");
     expect(domainsSchema.safeParse(twentyOne.slice(0, 20)).success).toBe(true);
+  });
+});
+
+describe("isSharedHostingSuffix", () => {
+  it.each([
+    "github.io",
+    "vercel.app",
+    "netlify.app",
+    "pages.dev",
+    "web.app",
+    "firebaseapp.com",
+    "herokuapp.com",
+    "up.railway.app",
+    "onrender.com",
+    "fly.dev",
+    "azurewebsites.net",
+  ])("flags %s", (domain) => {
+    expect(isSharedHostingSuffix(domain)).toBe(true);
+  });
+
+  it("holds no other entry, each in the form a saved domain has", () => {
+    expect(SHARED_HOSTING_SUFFIXES).toHaveLength(11);
+    for (const suffix of SHARED_HOSTING_SUFFIXES) expect(normalizeDomain(suffix)).toBe(suffix);
+  });
+
+  it.each(["me.github.io", "github.io.evil.com", "notgithub.io", "railway.app", "github.com", "localhost"])("leaves %s alone", (domain) => {
+    expect(isSharedHostingSuffix(domain)).toBe(false);
+  });
+
+  it("judges what normalization stores: uppercase becomes the suffix, a trailing dot never gets saved", () => {
+    expect(isSharedHostingSuffix(normalizeDomain(" GitHub.IO ") ?? "")).toBe(true);
+    expect(normalizeDomain("github.io.")).toBeNull();
   });
 });
 

@@ -427,7 +427,9 @@
         "statusMessages",
         "publicConfig",
         "embedSnippet",
-        "defaultTexts"
+        "defaultTexts",
+        "isSharedHostingSuffix",
+        "SHARED_HOSTING_SUFFIXES"
       ]
     },
     "catalogue": {
