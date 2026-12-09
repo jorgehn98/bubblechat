@@ -16,7 +16,6 @@ import {
   hang,
   ORIGIN,
   readBody,
-  refuse,
   seed,
   startFakeModel,
   widgetRequest,
@@ -220,6 +219,26 @@ describe("a turn that goes well", () => {
 });
 
 describe("a turn that is not allowed", () => {
+  it.each([["a NUL character", "Hi\u0000there"], ["an unpaired surrogate", "Hi \ud800"]])(
+    "refuses %s as invalid before touching the database: a bad token does not even get a 401",
+    async (_, text) => {
+      const response = await turn("not-a-token", { text, language: "en" });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: { code: "invalid" } });
+    },
+  );
+
+  it("rejects the 601st request of an IP in the hour before reading its body, readable by the origin", async () => {
+    const ip = freshIp();
+    // The token is bad: what counts is that the read budget is spent before anything else is looked at.
+    for (let i = 0; i < 600; i++) expect((await turn("not-a-token", { text: "Hi", language: "en" }, { ip })).status).toBe(401);
+    const response = await turn("not-a-token", "{not json", { ip });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: { code: "rate_limited" } });
+    expect(response.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(3500);
+  });
+
   it("answers 401 for every bad token or origin, 403 without Origin and 400 for a bad body, calling no model", async () => {
     const conversation = await open();
     const requests = fake.requests.length;
@@ -362,24 +381,30 @@ describe("a turn that fails", () => {
     expect((await readBody(await say(conversation, "Retry"))).text).toBe("Recovered");
   });
 
-  it("errors the response when the model refuses the call, with the visitor's message stored and no answer", async () => {
-    const conversation = await open();
-    fake.answer = refuse;
-    const logged = capturingLogs();
-    try {
-      const response = await say(conversation, "Will it be lost?");
-      expect(response.status).toBe(200);
-      const body = await readBody(response);
-      expect(body).toMatchObject({ text: "" });
-      expect(body.error).toBeDefined();
-      expect(await messages(conversation.appearanceId)).toEqual([["user", "Will it be lost?", true]]);
-      expect(logged.text()).not.toContain("Will it be lost?");
-    } finally {
-      logged.restore();
-    }
-    fake.answer = answerWith(["Back"]);
-    expect((await readBody(await say(conversation, "Again"))).text).toBe("Back");
-  });
+  it.each([500, 402])(
+    "answers a 500 internal JSON, readable by the origin, when the model refuses the call with HTTP %i; the visitor's message stays and the next turn is not blocked",
+    async (status) => {
+      const conversation = await open();
+      fake.answer = (res) => {
+        res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: status, message: "refused" } }));
+      };
+      const logged = capturingLogs();
+      try {
+        const response = await say(conversation, "Will it be lost?");
+        expect(response.status).toBe(500);
+        expect(await response.json()).toEqual({ error: { code: "internal" } });
+        expect(response.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+        expect(response.headers.get("content-type")).toMatch(/^application\/json/);
+        expect(await messages(conversation.appearanceId)).toEqual([["user", "Will it be lost?", true]]);
+        expect(logged.text()).toContain(`failed before answering: http_${status}`);
+        expect(logged.text()).not.toContain("Will it be lost?");
+      } finally {
+        logged.restore();
+      }
+      fake.answer = answerWith(["Back"]);
+      expect((await readBody(await say(conversation, "Again"))).text).toBe("Back");
+    },
+  );
 
   it("stops the model call when the visitor goes away, stores what was said as incomplete and frees the session", async () => {
     const conversation = await open();
@@ -419,7 +444,8 @@ describe("a turn that fails", () => {
     expect(new TextDecoder().decode((await reader?.read())?.value)).toBe("Partial");
     controller.abort();
     await slow.closed;
-    await reader?.read().catch(() => {});
+    // The answer was cut short, so the body errors: it never ends as if it were whole.
+    await expect(reader?.read()).rejects.toThrow("answer_incomplete");
     await vi.waitFor(async () => {
       expect(await messages(conversation.appearanceId)).toEqual([
         ["user", "Question", true],
