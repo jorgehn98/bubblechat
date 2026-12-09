@@ -36,5 +36,7 @@ export async function requeueStuck(db: Db = getDb()): Promise<{ requeued: number
       failed += 1;
     }
   }
+  // Counts only; the job has nowhere else to say it.
+  if (requeued > 0 || failed > 0) console.warn(`Knowledge sweep: requeued=${requeued} failed=${failed}`);
   return { requeued, failed };
 }

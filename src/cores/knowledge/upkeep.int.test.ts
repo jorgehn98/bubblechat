@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import { createBot } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
@@ -141,9 +141,11 @@ describe("knowledge.requeue-stuck", () => {
     await db.execute(sql`update kno_documents set status = 'failed', error_code = 'ingest_failed' where id = ${failed}`);
     await age(failed, 600);
     await clearJobs();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     expect(await requeueStuck()).toEqual({ requeued: 1, failed: 1 });
 
+    expect(warn.mock.calls).toEqual([["Knowledge sweep: requeued=1 failed=1"]]);
     expect(await queued()).toEqual([lost]);
     expect(await stateOf(lost)).toEqual({ status: "processing", error_code: null, ingest_attempts: INGEST_ATTEMPTS - 1, fresh: true });
     expect(await stateOf(spent)).toMatchObject({ status: "failed", error_code: "stuck" });
@@ -152,9 +154,11 @@ describe("knowledge.requeue-stuck", () => {
     expect(await stateOf(recentSpent)).toMatchObject({ status: "processing", error_code: null });
     expect(await stateOf(done)).toMatchObject({ status: "ready", fresh: false });
     expect(await stateOf(failed)).toMatchObject({ status: "failed", error_code: "ingest_failed", fresh: false });
-    // What was queued again is not stuck any more.
+    // What was queued again is not stuck any more, and a sweep with nothing to do says nothing.
     expect(await requeueStuck()).toEqual({ requeued: 0, failed: 0 });
     expect(await queued()).toEqual([lost]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   it("queues each stuck document once when two sweeps run at the same time", async () => {

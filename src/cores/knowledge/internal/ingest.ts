@@ -160,6 +160,11 @@ async function ingestDocument(db: Db, document: Pending): Promise<void> {
       privacy: { zdr: config.zdr },
     });
     vectors.push(...embeddings);
+    // A long attempt is alive, not lost: the sweep goes by updated_at (KNO-D11).
+    await db
+      .update(knoDocuments)
+      .set({ updatedAt: sql`now()` })
+      .where(and(eq(knoDocuments.id, document.id), eq(knoDocuments.status, "processing")));
   }
   await swapIn(db, document, chunks, vectors);
 }

@@ -180,6 +180,22 @@ describe("addText and the ingest job", () => {
     expect(await rows(sql`select 1 from mdl_calls where bot_id = ${botId} and purpose = 'embedding'`)).toHaveLength(sizes.length);
   });
 
+  it("marks the attempt as alive after each batch, so that a long one is not taken for a lost one", async () => {
+    const { botId } = await seed();
+    const added = await addText(admin, { botId, name: "long", text: longText("warranty", 300) });
+    let freshAtSecondBatch: boolean | undefined;
+    hoisted.beforeEmbed = async () => {
+      // As if the first batch had taken most of an hour.
+      await db.execute(sql`update kno_documents set updated_at = now() - interval '45 minutes' where id = ${added.id}`);
+      hoisted.beforeEmbed = async () => {
+        const [row] = await rows<{ fresh: boolean }>(sql`select updated_at > now() - interval '1 minute' as fresh from kno_documents where id = ${added.id}`);
+        freshAtSecondBatch = row?.fresh;
+      };
+    };
+    await run(added.id);
+    expect(freshAtSecondBatch).toBe(true);
+  });
+
   it("is idempotent: a job for a missing, ready or already running document does nothing", async () => {
     const seeded = await seed();
     const ready = await readyDocument(seeded, "a.txt", FAQ);
