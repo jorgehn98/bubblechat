@@ -17,6 +17,8 @@ Every `/api/widget/*` route requires an `Origin` header that the appearance auth
 - Preflight `OPTIONS` answers `204` with `Access-Control-Allow-Origin` (the request origin echoed), `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age` and `Vary: Origin`.
 - Every response to an authorized origin, errors included, carries `Access-Control-Allow-Origin` (echoed), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After`.
 
+The routes that carry a token (`history`, `turn`) and the per-IP `429` of `config` answer before the origin can be authorized, so their `400`, `401` and `429` also echo the request's `Origin`: their body is generic and the widget has to read a `401` to drop a dead session. A `403` never carries CORS headers.
+
 `Access-Control-Expose-Headers: Retry-After` is part of the contract: without it the browser hides `Retry-After` from a cross-origin `fetch`, and the widget cannot tell the visitor when to try again after a `429`.
 
 ## Errors
@@ -120,6 +122,10 @@ Errors are reported before the stream starts, with the codes above; `not_active`
 On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store` and `X-Accel-Buffering: no` (so reverse proxies do not buffer it). The body is the assistant's answer in limited Markdown, sent in chunks as it is generated; the widget renders it progressively.
 
 If generation fails midway, the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. The widget keeps the text received so far, marks it incomplete and offers a retry. It treats the same way a `200` whose stream ends without any text, and a reply that sends nothing for 30 seconds. The server always stores the visitor's message before answering, so a failed turn never loses it.
+
+## Server limits
+
+The server limits are fixed and kept in memory, per IP address (an IPv6 address counts by its /64, with a second limit per /48): sessions, turns and cheap reads (`config`, `history`) each have their own hourly limit, a session accepts one turn at a time and a limited number per ten minutes, and a bot has an hourly ceiling of sessions and turns. Going over any of them is a `429` with `Retry-After`. The client IP is the TCP peer, or what `BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER` make of the proxy's headers; if it cannot be told, the request fails with `500` instead of sharing one limit. Request bodies are limited to 16 KB.
 
 ## Widget rules
 

@@ -101,7 +101,7 @@ The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged 
 
 ### In production: behind a TLS reverse proxy
 
-Compose publishes the app on `127.0.0.1` only. Put a reverse proxy with TLS (nginx, Caddy, Traefik) in front of it, set `BUBBLECHAT_PUBLIC_URL` and `BETTER_AUTH_URL` to the same `https://` origin, and tell the app how to find each visitor's IP for the sign-in rate limit (10 attempts per address every 5 minutes):
+Compose publishes the app on `127.0.0.1` only. Put a reverse proxy with TLS (nginx, Caddy, Traefik) in front of it, set `BUBBLECHAT_PUBLIC_URL` and `BETTER_AUTH_URL` to the same `https://` origin, and tell the app how to find each visitor's IP for the sign-in rate limit (10 attempts per address every 5 minutes) and for the widget's rate limits (`/api/widget`; a request whose IP cannot be told fails with a 500 instead of sharing a limit):
 
 - **Proxy that appends to `X-Forwarded-For`** (nginx `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, Traefik, Caddy): set `BUBBLECHAT_TRUSTED_PROXIES` to the addresses the proxy connects from. A proxy on the Docker host reaches the container from the compose network's gateway, so `172.16.0.0/12` (Docker's default bridge ranges) works; narrow it to your network if you prefer. Without it every visitor shares the proxy's address, and ten failed sign-ins from anyone lock everyone out for five minutes.
 - **Proxy that sets its own header** (Cloudflare `CF-Connecting-IP`, `X-Real-IP`): set `BUBBLECHAT_CLIENT_IP_HEADER` to it, only if the app cannot be reached without going through that proxy.
@@ -126,7 +126,7 @@ The code is organised by domain ("cores") with guarded boundaries:
 
 - `src/cores/` — one folder per core; others use only its `index.ts`.
 - `src/platform/` — shared infrastructure (configuration, database, jobs, events…); never imports a core.
-- `src/app/` — Next.js: panel, widget API and other surfaces; composition only.
+- `src/app/` — Next.js: panel, widget API (`/api/widget`, the contract is in [`docs/widget-api.md`](docs/widget-api.md)) and other surfaces; composition only.
 - `src/ui/` — panel UI components.
 - `src/styles/` — design tokens (`tokens.css`, the single source of design values) and fonts.
 - `src/markdown/` — the safe Markdown renderer shared by the widget and the panel (escapes first, imports nothing).
