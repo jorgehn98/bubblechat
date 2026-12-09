@@ -53,6 +53,7 @@ export const es: Messages = {
       confirm_delete: "Marca la casilla que confirma el borrado. No se ha aplicado nada.",
       import_blocked: "La importación tiene líneas con errores y no se ha aplicado. Corrige el fichero y vuelve a subirlo.",
       too_many_rows: "Con esta importación el catálogo pasaría de 50.000 filas, así que no se ha aplicado. Divide el fichero o borra filas.",
+      catalogue_too_large: "Con este cambio los datos del catálogo pasarían de 80 MB, así que no se ha guardado. Borra filas, quita columnas o acorta textos.",
       missing_ref_column: "El fichero ya no tiene la columna de referencia del catálogo (el catálogo tiene filas ahora). Sube un fichero que la incluya.",
       too_many_columns: "Con las columnas nuevas, el catálogo pasaría de 60 columnas. Quita las que no necesites o marca «Quitar estas columnas del catálogo» en la vista previa.",
     },
@@ -1067,6 +1068,7 @@ export const es: Messages = {
       title: "Importar CSV",
       subtitle: "Catálogo de {bot} · {rows} ahora",
       rowLimit: "Con esta importación el catálogo pasaría de 50.000 filas y no se puede aplicar. Divide el fichero o borra filas del catálogo antes.",
+      sizeLimit: "Con esta importación los datos del catálogo pasarían de 80 MB y no se puede aplicar. Quita columnas del fichero, súbelo con menos filas o borra filas del catálogo antes.",
       separators: {
         comma: "Coma (,)",
         semicolon: "Punto y coma (;)",

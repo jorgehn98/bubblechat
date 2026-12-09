@@ -14,6 +14,7 @@ import { listEvents } from "@/platform/events";
 import {
   agentStatus,
   applyImport,
+  CATALOGUE_LIMITS,
   deleteRow,
   exportCsv,
   getByRef,
@@ -31,6 +32,7 @@ import {
   getRow,
   type ImportOptions,
 } from ".";
+import { storedBytes } from "./internal/normalize";
 import { lockBot } from "./internal/store";
 import { catImports } from "./schema";
 
@@ -59,6 +61,12 @@ async function importFile(scope: Scope, botId: string, upload: { name: string; b
   const preview = await previewImport(scope, { botId, file: upload, options: change });
   const result = await applyImport(scope, { botId, importId: preview.importId, options: preview.options, confirmLargeDelete });
   return { preview, result };
+}
+
+async function csvOf(exported: Awaited<ReturnType<typeof exportCsv>>): Promise<string> {
+  let csv = "";
+  if (exported) for await (const piece of exported.chunks) csv += piece;
+  return csv;
 }
 
 const keys = (prefix: string) => Array.from({ length: 40 }, (_, i) => `${prefix}${i}`);
@@ -157,9 +165,10 @@ describe("catalogue: import", () => {
     for (const delimiter of [",", ";", "\t"] as const) {
       const exported = await exportCsv(admin, botId, { delimiter });
       expect(exported?.filename).toMatch(/^catalogue-bot-[a-z0-9]+\.csv$/);
-      expect(exported?.csv).toContain("'=HYPERLINK");
-      expect(exported?.csv.startsWith("\uFEFFref")).toBe(true);
-      const { preview } = await importFile(admin, botId, file(exported?.csv ?? ""));
+      const csv = await csvOf(exported);
+      expect(csv).toContain("'=HYPERLINK");
+      expect(csv.startsWith("\uFEFFref")).toBe(true);
+      const { preview } = await importFile(admin, botId, file(csv));
       expect(preview.file.delimiter).toBe(delimiter);
       expect(preview.counts).toEqual({ inserted: 0, updated: 0, unchanged: 5, deleted: 0, ignored: 0 });
     }
@@ -1017,4 +1026,125 @@ describe("catalogue: hidden columns, odd queries and similar rows", () => {
     expect(await refs("TRIA-07-IP65", admin, randomUUID())).toEqual([]);
     expect(await refs("TRIA-07-IP65", admin, "nope")).toEqual([]);
   });
+});
+
+/** `count` rows after the catalogue's own, with references that sort as their number. */
+const fillRows = (botId: string, count: number) =>
+  getDb().execute(sql`
+    insert into cat_rows (bot_id, ref, ref_norm, ref_compact, data, content_hash, search_text)
+    select ${botId}::uuid, ref, ref, ref, jsonb_build_object('sku', ref), 'h', ref
+    from (select 'r' || lpad(n::text, 5, '0') as ref from generate_series(1, ${count}::int) as n) as refs`);
+
+describe("catalogue: export", () => {
+  it("writes the BOM, the reference first, the columns in order and the rows by reference, byte for byte", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["name", "sku", "note"], [["Dos; y más", "b-2", ""], ["Uno", "A-1", "=1+1"]]), { refColumn: "sku" });
+    const exported = await exportCsv(admin, botId, { delimiter: ";" });
+    expect(await csvOf(exported)).toBe("\uFEFFsku;name;note\r\nA-1;Uno;'=1+1\r\nb-2;\"Dos; y más\";\r\n");
+  });
+
+  it("reads a catalogue of several batches completely and in order, also when the last one is full", async () => {
+    for (const count of [2_500, 2_000]) {
+      const { botId } = await newBot();
+      await importFile(admin, botId, csvFile(["sku"], []));
+      await fillRows(botId, count);
+      const expected = Array.from({ length: count }, (_, i) => `r${String(i + 1).padStart(5, "0")}`);
+      const csv = await csvOf(await exportCsv(admin, botId, { delimiter: "," }));
+      expect(csv).toBe(`\uFEFFsku\r\n${expected.join("\r\n")}\r\n`);
+    }
+  });
+
+  it("fails instead of mixing two states when the catalogue changes while it is read", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku"], []));
+    await fillRows(botId, 1_500);
+    const exported = await exportCsv(admin, botId, { delimiter: "," });
+    if (!exported) throw new Error("no export");
+    await exported.chunks.next();
+    await exported.chunks.next();
+    await upsertRow(admin, { botId, values: { sku: "a-new" } });
+    await expect(exported.chunks.next()).rejects.toThrow("catalogue changed during the export");
+  });
+});
+
+const bytesOf = async (botId: string) => {
+  const [row] = await getDb().execute<{ total: string }>(sql`select coalesce(sum(octet_length(data::text)), 0) as total from cat_rows where bot_id = ${botId}::uuid`);
+  return Number(row?.total);
+};
+
+/** A catalogue of `sku, name` with one row "A-1", filled by SQL (past the cell limit) up to `total` bytes of data. */
+async function catalogueOf(total: number) {
+  const { botId } = await newBot();
+  await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", "abc"]]));
+  const parts = 8;
+  // {"sku": "fill-0", "name": ""} is 29 bytes.
+  const pad = total - (await bytesOf(botId)) - parts * 29;
+  for (let n = 0; n < parts; n++) {
+    const length = Math.floor(pad / parts) + (n < pad % parts ? 1 : 0);
+    await getDb().execute(sql`
+      insert into cat_rows (bot_id, ref, ref_norm, ref_compact, data, content_hash, search_text)
+      values (${botId}::uuid, ${`fill-${n}`}, ${`fill-${n}`}, ${`fill${n}`}, jsonb_build_object('sku', ${`fill-${n}`}::text, 'name', repeat('x', ${length}::int)), 'h', '')`);
+  }
+  expect(await bytesOf(botId)).toBe(total);
+  const rowId = (await listRows(admin, { botId, search: "a-1", limit: 1 })).items[0]?.id as string;
+  return { botId, rowId };
+}
+
+describe("catalogue: the size limit of a catalogue's data", () => {
+  const LIMIT = CATALOGUE_LIMITS.maxDataBytes;
+  const tooLarge = new ConflictError("catalogue_too_large");
+
+  it("measures a row as Postgres writes it, escapes and accents included", async () => {
+    const samples: Array<Record<string, string>> = [{}, { sku: "A-1" }, { sku: 'q"\\', "ñ é": "line\none\ttab\r\u0001\u001f\u007f € 😀 \u2028" }];
+    for (const data of samples) {
+      const [row] = await getDb().execute<{ bytes: number }>(sql`select octet_length(${JSON.stringify(data)}::jsonb::text) as bytes`);
+      expect(storedBytes(data)).toBe(row?.bytes);
+    }
+  });
+
+  it("lets a row save fill the limit exactly and refuses the byte after it", async () => {
+    // The new row {"sku": "B-2"} weighs 14 bytes.
+    const { botId } = await catalogueOf(LIMIT - 14);
+    expect(await errorOf(upsertRow(admin, { botId, values: { sku: "B-22" } }))).toEqual(tooLarge);
+    await upsertRow(admin, { botId, values: { sku: "B-2" } });
+    expect(await bytesOf(botId)).toBe(LIMIT);
+  });
+
+  it("keeps a catalogue already over the limit readable, shrinkable and exportable, and refuses what grows it", async () => {
+    const { botId, rowId } = await catalogueOf(LIMIT + 1_000);
+    const version = (await getCatalogue(admin, botId))?.version;
+    expect(await errorOf(upsertRow(admin, { botId, values: { sku: "B-2" } }))).toEqual(tooLarge);
+    expect(await errorOf(upsertRow(admin, { botId, rowId, values: { sku: "A-1", name: "abcd" } }))).toEqual(tooLarge);
+    expect((await getCatalogue(admin, botId))?.version).toBe(version);
+
+    await upsertRow(admin, { botId, rowId, values: { sku: "A-1", name: "xyz" } });
+    await upsertRow(admin, { botId, rowId, values: { sku: "A-1", name: "x" } });
+    expect((await csvOf(await exportCsv(admin, botId, { delimiter: "," }))).length).toBeGreaterThan(LIMIT);
+    await deleteRow(admin, { botId, rowId });
+    const columns = ["sku", "name"].map((key) => ({ key, label: key, agentVisible: true, searchable: true }));
+    await updateColumns(admin, { botId, columns, remove: ["name"], confirmRemove: true });
+    expect(await bytesOf(botId)).toBeLessThan(1_000);
+  }, 60_000);
+
+  it("says in the preview that an import would grow past the limit, and applies nothing", async () => {
+    const { botId } = await catalogueOf(LIMIT - 10);
+    const preview = await previewImport(admin, { botId, file: csvFile(["sku", "name"], [["B-2", "more"]]) });
+    expect(preview.exceedsSizeLimit).toBe(true);
+    const apply = (importId: string, options: ImportOptions) => applyImport(admin, { botId, importId, options, confirmLargeDelete: true });
+    expect(await errorOf(apply(preview.importId, preview.options))).toEqual(tooLarge);
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(9);
+
+    // The same file fits once the rows it does not bring are deleted.
+    const replacing = await reviewImport(admin, { botId, importId: preview.importId, options: { ...preview.options, deleteMissingRows: true } });
+    expect(replacing.exceedsSizeLimit).toBe(false);
+    await apply(replacing.importId, replacing.options);
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(1);
+  }, 60_000);
+
+  it("applies an import that does not grow a catalogue already over the limit", async () => {
+    const { botId } = await catalogueOf(LIMIT + 1_000);
+    const same = await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", "xyz"]]));
+    expect(same.preview.exceedsSizeLimit).toBe(false);
+    expect(same.result.counts.updated).toBe(1);
+  }, 60_000);
 });
