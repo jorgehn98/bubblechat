@@ -15,6 +15,7 @@ const billing = vi.hoisted(() => ({
   instanceBilling: vi.fn<Double>(),
   clientPricing: vi.fn<Double>(),
 }));
+const models = vi.hoisted(() => ({ usageByConversation: vi.fn<Double>(), botSpendCap: vi.fn<Double>() }));
 const infra = vi.hoisted(() => ({ connection: vi.fn<Double>(), projects: vi.fn<Double>(), sources: vi.fn<Double>(), priceTable: vi.fn<Double>() }));
 const auth = vi.hoisted(() => ({ scope: {} as { kind: "admin" | "client"; userId: string; clientId?: string } }));
 
@@ -56,7 +57,7 @@ vi.mock("@/cores/conversations", () => ({
     toolCallCount: 0,
   }),
 }));
-vi.mock("@/cores/models", () => ({ usageByConversation: vi.fn<Double>(), botSpendCap: vi.fn<Double>(), MODELS_CATALOGUE_URL: "https://example.com" }));
+vi.mock("@/cores/models", () => ({ ...models, MODELS_CATALOGUE_URL: "https://example.com" }));
 vi.mock("@/cores/catalogue", () => ({ getCatalogue: vi.fn<Double>() }));
 vi.mock("@/cores/knowledge", () => ({ getOverview: vi.fn<Double>() }));
 vi.mock("@/cores/leads", () => ({ getForm: vi.fn<Double>() }));
@@ -74,7 +75,17 @@ import BotPage from "./bots/[id]/page";
 import ConversationPage from "./conversations/[id]/page";
 import Home from "./page";
 
-const ADMIN_ONLY = [billing.breakdown, billing.clientBreakdown, billing.toInstanceCurrency, billing.instanceBilling, billing.clientPricing, ...Object.values(infra)];
+const ADMIN_ONLY = [
+  billing.breakdown,
+  billing.clientBreakdown,
+  billing.toInstanceCurrency,
+  billing.instanceBilling,
+  billing.clientPricing,
+  ...Object.values(models),
+  ...Object.values(infra),
+];
+const usage = { calls: 1, models: ["vendor/secret-model"], inputTokens: 1200, outputTokens: 300, costUsd: "0.036800000000", costComplete: true };
+const transcriptPage = () => render(ConversationPage({ params: Promise.resolve({ id: "v1" }) }));
 
 /** A `clientTotal` that also carries a breakdown, as a core bug would: only the client's figures may be painted. */
 const total = {
@@ -103,6 +114,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.scope = { kind: "client", userId: "u1", clientId: "c1" };
   billing.clientTotal.mockResolvedValue(total);
+  billing.toInstanceCurrency.mockResolvedValue({ kind: "ok", amount: "0.033973", currency: "EUR" });
+  // A cost there is to leak: a page that read it would paint it.
+  models.usageByConversation.mockResolvedValue(new Map([["v1", usage]]));
 });
 
 describe("a client user's money", () => {
@@ -119,7 +133,7 @@ describe("a client user's money", () => {
   it("says a total it cannot compute with a dash and a reason that names no part of the cost", async () => {
     billing.clientTotal.mockResolvedValue({ ...total, toDate: null, forecast: null, missing: "unavailable" });
     const html = await render(Home());
-    expect(html).toContain("Todavía faltan datos para calcular el total");
+    expect(html).toContain("Sin dato");
     expect(html).not.toMatch(/infraestructura|Railway|0,00/i);
   });
 
@@ -133,11 +147,18 @@ describe("a client user's money", () => {
   });
 
   it("reads no cost on the bot's page or in a transcript", async () => {
-    await render(BotPage({ params: Promise.resolve({ id: "b1" }), searchParams: Promise.resolve({}) }));
+    // Asking for the admin's tab changes nothing.
+    await render(BotPage({ params: Promise.resolve({ id: "b1" }), searchParams: Promise.resolve({ tab: "settings" }) }));
     expect(botScreen.mock.calls[0]?.[0].kpis).toEqual([]);
-    const html = await render(ConversationPage({ params: Promise.resolve({ id: "v1" }) }));
-    expect(html).not.toContain("en créditos");
+    const html = await transcriptPage();
+    expect(html).not.toMatch(/secret-model|0,036|0,033|US\$|en créditos/);
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("is there for the admin on the same transcript", async () => {
+    auth.scope = { kind: "admin", userId: "u0" };
+    const html = await transcriptPage();
+    for (const text of ["secret-model", "0,033973", "0,0368\u00a0US$ en créditos"]) expect(html).toContain(text);
   });
 
   it("is not what the admin lands on", async () => {

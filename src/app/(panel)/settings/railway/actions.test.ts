@@ -36,6 +36,13 @@ describe("railwaySettingsAction", () => {
     expect(JSON.stringify(state)).not.toContain(TOKEN);
   });
 
+  it("keeps the chosen measurement and the typed price of a refused one", async () => {
+    infra.setPrice.mockRejectedValueOnce(new InvalidInputError({ usdPerUnit: "invalid" }));
+    const state = await railwaySettingsAction({}, form({ intent: "price", measurement: "CPU_USAGE", usdPerUnit: "0,00x" }));
+    expect(state.priceValues).toEqual({ measurement: "CPU_USAGE", usdPerUnit: "0,00x" });
+    expect(state.priceErrors?.price).toBeDefined();
+  });
+
   it("sets a new price from the first day of the current month", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-08T10:00:00Z") });
     await railwaySettingsAction({}, form({ intent: "price", measurement: "CPU_USAGE", usdPerUnit: "0,0005" }));

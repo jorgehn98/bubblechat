@@ -109,6 +109,8 @@ export type RailwaySettingsTemplateProps = {
   /** What was typed in the workspace field when it was refused; there is no such value for the token. */
   connectForm?: { workspaceId?: string; errors?: { token?: string; workspaceId?: string; form?: string } };
   priceErrors?: { price?: string };
+  /** What was chosen and typed in the price form when it was refused: fixing the price keeps its measurement. */
+  priceValues?: { measurement: string; usdPerUnit: string };
   actions: {
     /** Fields token and workspaceId. */
     connect: FormAction;
@@ -130,6 +132,7 @@ export function RailwaySettingsTemplate({
   prices,
   connectForm = {},
   priceErrors = {},
+  priceValues,
   actions,
   notice,
 }: RailwaySettingsTemplateProps) {
@@ -282,7 +285,7 @@ export function RailwaySettingsTemplate({
             <div className={styles.fields}>
               <Field label={pr.form.measurement}>
                 {(f) => (
-                  <Select {...f} name="measurement">
+                  <Select {...f} name="measurement" defaultValue={priceValues?.measurement}>
                     {prices.measurements.map((m) => (
                       <option key={m.value} value={m.value}>
                         {m.label}
@@ -292,7 +295,7 @@ export function RailwaySettingsTemplate({
                 )}
               </Field>
               <Field label={pr.form.price} help={pr.form.priceHelp} error={priceErrors.price}>
-                {(f) => <Input {...f} name="usdPerUnit" inputMode="decimal" autoComplete="off" />}
+                {(f) => <Input {...f} name="usdPerUnit" inputMode="decimal" autoComplete="off" defaultValue={priceValues?.usdPerUnit} />}
               </Field>
             </div>
             <p className={styles.note}>{fill(pr.form.effective, { date: prices.effectiveFrom })}</p>

@@ -28,7 +28,7 @@ export default async function SettingsGallery({ searchParams }: { searchParams: 
   const hrefs = {
     // The General tab is the page the panel already had; the gallery has no state for it.
     general: stateHref(ctx, undefined),
-    billing: stateHref(ctx, undefined),
+    billing: stateHref(ctx, "billing"),
     railway: stateHref(ctx, "railway"),
     analytics: stateHref(ctx, "analytics-on"),
   };

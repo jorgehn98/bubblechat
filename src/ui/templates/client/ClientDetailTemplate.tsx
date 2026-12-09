@@ -145,9 +145,10 @@ export type ClientDetailTemplateProps = {
   };
   /**
    * The Gasto tab: the month's spend, price and infrastructure source of the client, given while it is the section.
-   * Admin only, like the page.
+   * Admin only, like the page. `attempt` mounts the tab again, and only it, when it changes: its forms are
+   * uncontrolled and a result may carry other values.
    */
-  spend?: SpendTabProps;
+  spend?: SpendTabProps & { attempt?: number };
   /** Result of the last row or status action (archive, restore, reset, deactivate). */
   notice?: { tone: "success" | "danger"; text: string };
   /** Right after creating a user or assigning a temporary password: shown this once. */
@@ -267,7 +268,8 @@ export function ClientDetailTemplate({
     const { actions: orActions, ...card } = openrouter;
     body = <OpenRouterCard {...card} clientActive={!archived} actions={orActions} texts={texts.openrouter} />;
   } else if (section === "spend" && spend !== undefined && tabs.spend !== undefined) {
-    body = <SpendTab {...spend} />;
+    const { attempt, ...tab } = spend;
+    body = <SpendTab key={attempt} {...tab} />;
   } else if (section === "bots") {
     body = (
       <Card title={texts.bots.title} aside={meta.bots} flush>

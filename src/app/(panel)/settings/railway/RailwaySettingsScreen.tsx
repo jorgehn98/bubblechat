@@ -8,7 +8,7 @@ import { RailwaySettingsTemplate, type RailwaySettingsTemplateProps } from "@/ui
 import { useAttempts } from "../../_attempts";
 import type { RailwayIntent, RailwaySettingsState } from "./actions";
 
-type Props = Omit<RailwaySettingsTemplateProps, "actions" | "connectForm" | "priceErrors" | "notice"> & {
+type Props = Omit<RailwaySettingsTemplateProps, "actions" | "connectForm" | "priceErrors" | "priceValues" | "notice"> & {
   action: (previous: RailwaySettingsState, formData: FormData) => Promise<RailwaySettingsState>;
 };
 
@@ -28,6 +28,7 @@ export function RailwaySettingsScreen({ action, ...template }: Props) {
       {...template}
       connectForm={state.connectForm}
       priceErrors={state.priceErrors}
+      priceValues={state.priceValues}
       notice={state.notice}
       actions={{
         connect: run("connect"),

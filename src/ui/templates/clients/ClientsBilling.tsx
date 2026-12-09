@@ -14,8 +14,9 @@ import styles from "./clients.module.css";
  * - instance-key: part of the AI ran on the instance's key, which the cost does not split by client.
  * - no-rate: there is no exchange rate yet; what depends on it is not made up.
  * - infra-unpriced: some infrastructure usage has no price; what depends on it is not made up.
+ * - archived: the client is archived; the money view has no status column to say it.
  */
-export type ClientMark = "no-source" | "unreconciled" | "instance-key" | "no-rate" | "infra-unpriced";
+export type ClientMark = "no-source" | "unreconciled" | "instance-key" | "no-rate" | "infra-unpriced" | "archived";
 
 /** The month's money of one client, all preformatted; null while a figure cannot be had (the dash). */
 export type ClientMoney = {

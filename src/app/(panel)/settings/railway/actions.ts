@@ -20,6 +20,7 @@ export type RailwaySettingsState = {
   /** After a refused connection: the workspace typed and the errors. The token is never here nor anywhere in a response. */
   connectForm?: RailwaySettingsTemplateProps["connectForm"];
   priceErrors?: RailwaySettingsTemplateProps["priceErrors"];
+  priceValues?: RailwaySettingsTemplateProps["priceValues"];
 };
 
 const success = (text: string): RailwaySettingsState => ({ notice: { tone: "success", text } });
@@ -80,6 +81,7 @@ export async function railwaySettingsAction(_previous: RailwaySettingsState, for
           const described = describeError(m, error, ["usdPerUnit"]);
           if (described === null) throw error;
           return {
+            priceValues: { measurement, usdPerUnit: String(formData.get("usdPerUnit") ?? "") },
             priceErrors: { price: described.fields.usdPerUnit },
             ...(described.form === undefined ? {} : danger(described.form)),
           };
