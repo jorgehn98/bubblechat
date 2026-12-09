@@ -178,7 +178,9 @@
 }
 
 /* The form's children join the layout's column, so that the sticky save bar (order 1) comes after the
-   test card instead of sitting between two cards and leaving a gap. */
+   test card instead of sitting between two cards and leaving a gap. Accepted mismatch: `order` moves only the
+   drawing, so Tab reaches Save before «Probar envío» while the bar is drawn after it; the bar is sticky at the
+   viewport edge, so it is always in reach. */
 .form {
   display: contents;
 }
@@ -375,8 +377,8 @@
   /* Two-line rows with a fixed height: the second line (date, bot or appearance, fields) never wraps.
      Each item grows up to its own width and, when they do not all fit, shares the line equally, so the
      long ones are cut with an ellipsis and the short ones keep all their text. */
-  /* The email (3rd cell) and the delivery (last) are the first line. */
-  .contactRow > td:not(:nth-child(3), :last-child) {
+  /* The email (phone title) and the delivery (phone side) are the first line. */
+  .contactRow > td:not([data-phone="title"], [data-phone="side"]) {
     flex: 1 1 0;
     min-width: 0;
     max-width: max-content;

@@ -22,6 +22,7 @@ export type Column<Row> = {
    * Phones only. As soon as one column has it the table becomes a list of rows (header hidden): `title`
    * is the first line's identity, `side` sits at its right, columns without it follow on the second line
    * and `hidden` ones are left out. Without it the table scrolls with its first column pinned.
+   * Each cell carries it as `data-phone`, so a stylesheet can select a role without counting positions.
    */
   phone?: "title" | "side" | "hidden";
 };
@@ -91,7 +92,7 @@ export function Table<Row>({
     body = Array.from({ length: loadingRows }, (_, i) => (
       <tr key={i}>
         {columns.map((column) => (
-          <td key={column.key} className={cellClass(column)}>
+          <td key={column.key} className={cellClass(column)} data-phone={column.phone}>
             <Skeleton width={column.skeleton ?? (column.numeric ? "6ch" : "60%")} />
           </td>
         ))}
@@ -113,7 +114,7 @@ export function Table<Row>({
           {columns.map((column) => {
             const value = column.render(row);
             return (
-              <td key={column.key} className={cellClass(column)}>
+              <td key={column.key} className={cellClass(column)} data-phone={column.phone}>
                 {value ?? missing}
               </td>
             );
@@ -135,7 +136,7 @@ export function Table<Row>({
           <thead>
             <tr>
               {columns.map((column) => (
-                <th key={column.key} scope="col" className={cellClass(column)}>
+                <th key={column.key} scope="col" className={cellClass(column)} data-phone={column.phone}>
                   {column.header}
                 </th>
               ))}
@@ -146,7 +147,7 @@ export function Table<Row>({
             <tfoot>
               <tr>
                 {columns.map((column) => (
-                  <td key={column.key} className={cellClass(column)}>
+                  <td key={column.key} className={cellClass(column)} data-phone={column.phone}>
                     {total[column.key]}
                   </td>
                 ))}
