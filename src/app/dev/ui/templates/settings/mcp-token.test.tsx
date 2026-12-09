@@ -57,6 +57,20 @@ describe("McpAccessTemplate", () => {
     expect(controls).toHaveLength(4);
     expect(controls.map((control) => control.closest("fieldset[disabled]") !== null)).toEqual(controls.map(() => limitReached));
     expect(el.textContent.includes(c.create.limit)).toBe(limitReached);
+    const described = form.querySelector("fieldset")!.getAttribute("aria-describedby");
+    expect(described === null ? null : document.getElementById(described)?.textContent).toBe(limitReached ? c.create.limit : null);
+  });
+
+  it("writes out a token that was never used or does not expire", async () => {
+    const el = await mount();
+    const [, , , , lastUsed, expires] = [...el.querySelectorAll("tbody tr")[1]!.querySelectorAll("td")].map((td) => td.textContent);
+    expect([lastUsed, expires]).toEqual(["Nunca", "Sin caducidad"]);
+  });
+
+  it("names each copy button after what it copies", async () => {
+    const el = await mount({ created: { name: "Informe", token: MCP_SAMPLE, personalData: false } });
+    const names = [...el.querySelectorAll("dialog button")].map((button) => button.textContent).filter((name) => name.startsWith("Copiar"));
+    expect(names).toEqual(["Copiar el token", "Copiar la URL", "Copiar el ejemplo de Claude Code", "Copiar el ejemplo de OpenCode (opencode.json)"]);
   });
 
   it("offers to revoke the active tokens and not the revoked or expired ones", async () => {

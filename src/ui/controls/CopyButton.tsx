@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "./Button";
 
-type CopyButtonProps = { value: string; label: string; copiedLabel: string };
+/** `label` may carry hidden text that tells apart several of them on one screen. */
+type CopyButtonProps = { value: string; label: ReactNode; copiedLabel: string };
 
 /** Copies a value (a one-time secret, the embed code); the change of label is announced through a status region. */
 export function CopyButton({ value, label, copiedLabel }: CopyButtonProps) {

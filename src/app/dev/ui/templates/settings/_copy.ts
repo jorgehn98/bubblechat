@@ -137,7 +137,7 @@ const es: SettingsCopy = {
       },
       personalData: { yes: "Sí", no: "No" },
       status: { active: "Activo", revoked: "Revocado", expired: "Caducado" },
-      missing: "Sin dato",
+      neverUsed: "Nunca",
       empty: "Aún no hay tokens. Crea uno para consultar la instancia desde un cliente MCP.",
       revoke: {
         trigger: "Revocar",
@@ -170,6 +170,7 @@ const es: SettingsCopy = {
       endpoint: "URL del servidor MCP",
       copy: "Copiar",
       copied: "Copiado",
+      copyWhat: { token: "el token", endpoint: "la URL", example: "el ejemplo de {label}" },
     },
     connect: {
       title: "Cómo conectar",
@@ -275,7 +276,7 @@ const en: SettingsCopy = {
       },
       personalData: { yes: "Yes", no: "No" },
       status: { active: "Active", revoked: "Revoked", expired: "Expired" },
-      missing: "No data",
+      neverUsed: "Never",
       empty: "No tokens yet. Create one to query the instance from an MCP client.",
       revoke: {
         trigger: "Revoke",
@@ -308,6 +309,7 @@ const en: SettingsCopy = {
       endpoint: "MCP server URL",
       copy: "Copy",
       copied: "Copied",
+      copyWhat: { token: "the token", endpoint: "the URL", example: "the {label} example" },
     },
     connect: {
       title: "How to connect",

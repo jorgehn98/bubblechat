@@ -98,6 +98,12 @@
   gap: var(--bc-space-3);
 }
 
+/* Why the button is off, as Button's own reason. */
+.reason {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
 .facts {
   display: flex;
   flex-direction: column;
@@ -121,17 +127,16 @@
   }
 }
 
-/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. The name may break anywhere, so
-   a table that scrolls squeezed its pinned column to a few letters per line: it keeps a name's width. */
+/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. */
 @media (min-width: 641px) and (max-width: 1024px) {
+  /* The name may break anywhere, so a table that scrolls squeezed its pinned column to a few letters per line:
+     it keeps a name's width. */
   :global([data-bc-tablet]) .name {
     min-width: var(--bc-measure-name);
   }
-}
 
-/* Same proposal: eight columns, so tighter cells let the whole table fit at 1024px with the name at its width.
-   The first and last cells keep the card's gutter. */
-@media (min-width: 641px) and (max-width: 1024px) {
+  /* Eight columns: tighter cells let the whole table fit at 1024px with the name at its width. The first and
+     last cells keep the card's gutter. */
   :global([data-bc-tablet]) .tokens :is(th, td):not(:first-child) {
     padding-left: var(--bc-space-2);
   }

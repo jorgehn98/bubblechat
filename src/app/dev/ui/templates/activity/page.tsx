@@ -3,7 +3,7 @@ import { ActivityTemplate } from "@/ui/templates/activity/ActivityTemplate";
 import type { SearchParams } from "../../_context";
 import { galleryContext } from "../../_context";
 import { ShellB } from "../_shell-b";
-import { pickState, stateHref } from "../_state";
+import { keptParams, pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
 import type { ActivityState } from "./_copy";
@@ -29,11 +29,7 @@ export default async function ActivityGallery({ searchParams }: { searchParams: 
   const withRows = state === "events" || state === "events-filtered" || state === "changes";
 
   // The real page keeps the tab; the gallery keeps its parameters and the state.
-  const hidden: Record<string, string> = { state };
-  for (const key of ["lang", "theme", "accent"]) {
-    const value = ctx.param(key);
-    if (value) hidden[key] = value;
-  }
+  const hidden = { ...keptParams(ctx), state };
 
   const dates = filtered ? range : {};
   const common = {

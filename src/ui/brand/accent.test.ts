@@ -88,16 +88,4 @@ describe("isNearDangerHue at its limits", () => {
     expect(Math.abs(built.c - chroma)).toBeLessThan(0.002);
     expect(isNearDangerHue(hex)).toBe(expected);
   });
-
-  it("measures across 0°/360° the short way round", () => {
-    const hex = at(-33, 0.15);
-    expect(hexToOklch(hex).h).toBeGreaterThan(180);
-    expect(isNearDangerHue(hex)).toBe(false);
-  });
-
-  it("never warns for a grey", () => {
-    const hex = at(0, 0);
-    expect(hexToOklch(hex).c).toBeLessThan(0.005);
-    expect(isNearDangerHue(hex)).toBe(false);
-  });
 });

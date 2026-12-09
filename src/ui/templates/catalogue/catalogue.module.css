@@ -315,9 +315,9 @@
 
 /* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. A long text in a column that
    is scrolled out of sight made its row three times as tall with nothing to show for it: two lines at most,
-   the whole value is in the row editor. */
+   the whole value is in the row editor. Only the catalogue's table: the import preview has no editor. */
 @media (min-width: 641px) and (max-width: 1024px) {
-  :global([data-bc-tablet]) .cell {
+  :global([data-bc-tablet]) .clamped {
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;

@@ -5,6 +5,7 @@ import { CopyButton } from "../../controls/CopyButton";
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Select } from "../../controls/Select";
+import { cx } from "../../cx";
 import { Card } from "../../data/Card";
 import { Table } from "../../data/Table";
 import type { Column } from "../../data/Table";
@@ -56,7 +57,8 @@ export type McpAccessTexts = {
     };
     personalData: { yes: string; no: string };
     status: Record<McpTokenStatus, string>;
-    missing: string;
+    /** In "last used" for a token that never was. A token with no expiry says `create.expiry.none`. */
+    neverUsed: string;
     empty: string;
     /** `title` takes `{name}`. */
     revoke: { trigger: string; title: string; description: string; confirm: string; cancel: string };
@@ -86,6 +88,8 @@ export type McpAccessTexts = {
     endpoint: string;
     copy: string;
     copied: string;
+    /** Read after `copy`, so each button says what it copies; `example` takes `{label}`. */
+    copyWhat: { token: string; endpoint: string; example: string };
   };
   connect: {
     title: string;
@@ -121,6 +125,11 @@ export type McpAccessTemplateProps = {
   notice?: { tone: "success" | "danger"; text: string };
 };
 
+/** A date of a token's row, or in grey what its absence means. */
+function dated(date: string | null, none: string) {
+  return <span className={date === null ? cx(styles.nowrap, styles.secondary) : styles.nowrap}>{date ?? none}</span>;
+}
+
 /** Ajustes · Acceso MCP: the read-only tokens, the form that creates one and how to connect a client. */
 export function McpAccessTemplate({
   texts,
@@ -135,6 +144,7 @@ export function McpAccessTemplate({
   notice,
 }: McpAccessTemplateProps) {
   const warningId = useId();
+  const limitId = useId();
   const t = texts.tokens;
   const c = texts.create;
   const k = texts.connect;
@@ -151,8 +161,9 @@ export function McpAccessTemplate({
       render: (row) => <span className={styles.secondary}>{row.personalData ? t.personalData.yes : t.personalData.no}</span>,
     },
     { key: "created", header: t.columns.created, render: (row) => <span className={styles.nowrap}>{row.created}</span> },
-    { key: "lastUsed", header: t.columns.lastUsed, render: (row) => row.lastUsed && <span className={styles.nowrap}>{row.lastUsed}</span> },
-    { key: "expires", header: t.columns.expires, render: (row) => row.expires && <span className={styles.nowrap}>{row.expires}</span> },
+    // Never used and no expiry are answers, not missing data: they are written out.
+    { key: "lastUsed", header: t.columns.lastUsed, render: (row) => dated(row.lastUsed, t.neverUsed) },
+    { key: "expires", header: t.columns.expires, render: (row) => dated(row.expires, c.expiry.none) },
     { key: "status", header: t.columns.status, render: (row) => <StatusPill tone={TONE[row.status]}>{t.status[row.status]}</StatusPill> },
     {
       key: "actions",
@@ -185,7 +196,19 @@ export function McpAccessTemplate({
     },
   ];
 
-  const copyable = (value: string) => <CopyButton value={value} label={texts.created.copy} copiedLabel={texts.created.copied} />;
+  const copyable = (value: string, what: string) => (
+    <CopyButton
+      value={value}
+      label={
+        <>
+          {texts.created.copy}
+          <span className="bc-sr-only"> {what}</span>
+        </>
+      }
+      copiedLabel={texts.created.copied}
+    />
+  );
+  const { copyWhat } = texts.created;
 
   return (
     <SettingsFrame texts={texts.frame} current="mcp" hrefs={hrefs} notice={notice}>
@@ -206,14 +229,14 @@ export function McpAccessTemplate({
               <div className={styles.block}>
                 <div className={styles.blockHead}>
                   <h3 className={styles.label}>{texts.created.token}</h3>
-                  {copyable(created.token)}
+                  {copyable(created.token, copyWhat.token)}
                 </div>
                 <code className={styles.secret}>{created.token}</code>
               </div>
               <div className={styles.block}>
                 <div className={styles.blockHead}>
                   <h3 className={styles.label}>{texts.created.endpoint}</h3>
-                  {copyable(endpoint)}
+                  {copyable(endpoint, copyWhat.endpoint)}
                 </div>
                 <code className={styles.secret}>{endpoint}</code>
               </div>
@@ -221,7 +244,7 @@ export function McpAccessTemplate({
                 <div key={example.label} className={styles.block}>
                   <div className={styles.blockHead}>
                     <h3 className={styles.label}>{example.label}</h3>
-                    {copyable(example.code)}
+                    {copyable(example.code, fill(copyWhat.example, { label: example.label }))}
                   </div>
                   <pre className={styles.code}>
                     <code>{example.code}</code>
@@ -240,7 +263,6 @@ export function McpAccessTemplate({
           columns={columns}
           rows={tokens}
           rowKey={(row) => row.id}
-          missingLabel={t.missing}
           empty={<EmptyState>{t.empty}</EmptyState>}
         />
       </Card>
@@ -248,15 +270,21 @@ export function McpAccessTemplate({
       <Grid>
         <Col>
           <form action={actions.create} className={styles.formWrap}>
-            {/* At the limit nothing can be typed or pressed, so Enter cannot send it either. */}
-            <fieldset className={styles.fieldset} disabled={limitReached}>
+            {/* At the limit nothing can be typed or pressed, so Enter cannot send it either. No control can be
+                focused to read why, so the reason describes the group. */}
+            <fieldset className={styles.fieldset} disabled={limitReached} aria-describedby={limitReached ? limitId : undefined}>
               <Card
                 title={c.title}
                 footer={
                   <div className={styles.submit}>
-                    <SubmitButton pendingLabel={c.submitting} disabled={limitReached} disabledReason={limitReached ? c.limit : undefined}>
+                    <SubmitButton pendingLabel={c.submitting} disabled={limitReached}>
                       {c.submit}
                     </SubmitButton>
+                    {limitReached && (
+                      <span id={limitId} className={styles.reason}>
+                        {c.limit}
+                      </span>
+                    )}
                   </div>
                 }
               >
@@ -304,7 +332,7 @@ export function McpAccessTemplate({
                 <dt>{k.url}</dt>
                 <dd className={styles.block}>
                   <code className={styles.secret}>{endpoint}</code>
-                  <span>{copyable(endpoint)}</span>
+                  <span>{copyable(endpoint, copyWhat.endpoint)}</span>
                 </dd>
               </div>
               {[k.scope, k.limit, k.lifetime].map((fact) => (
