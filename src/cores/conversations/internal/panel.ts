@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, isNotNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { record } from "@/platform/audit";
@@ -108,6 +108,8 @@ const listSchema = z.strictObject({
   clientId: z.string().max(64).transform(blank).optional(),
   botId: z.string().max(128, "too_long").transform(blank).optional(),
   appearanceId: z.string().max(128, "too_long").transform(blank).optional(),
+  /** Only these conversations (the analysis tabs); an empty list names none. */
+  ids: z.array(z.string().max(128, "too_long")).max(100, "too_many").optional(),
   from: boundSchema.optional(),
   to: boundSchema.optional(),
   cursor: z.string().max(512).optional(),
@@ -171,19 +173,26 @@ const unusable = (scope: Scope): boolean => scope.kind === "client" && !isUuid(s
  * a datetime and covers the whole UTC day when it is a date. A malformed id in
  * a filter returns an empty page, like a client id that does not exist, and so
  * does a blank filter: an empty string means no filter.
+ *
+ * `ids` (100 at most) keeps only those conversations: a malformed id is dropped,
+ * and one the scope cannot see is absent like an unknown one. An empty list, or
+ * one with nothing valid, is an empty page. The order stays the usual one.
  */
 export async function listConversations(scope: Scope, input: ListConversationsInput): Promise<Page<ConversationSummary>> {
   if (unusable(scope)) return emptyPage();
-  const { clientId: requested, botId, appearanceId, from, to, cursor, limit } = parseInput(listSchema, input);
+  const { clientId: requested, botId, appearanceId, ids, from, to, cursor, limit } = parseInput(listSchema, input);
   const clientId = scope.kind === "client" ? scope.clientId : requested;
   if (clientId !== undefined && !isUuid(clientId)) return emptyPage();
   if ([botId, appearanceId].some((id) => id !== undefined && !idSchema.safeParse(id).success)) return emptyPage();
+  const named = ids?.filter(isUuid);
+  if (named?.length === 0) return emptyPage();
 
   const filter = and(
     isNotNull(cnvConversations.lastMessageAt),
     clientId === undefined ? undefined : eq(cnvConversations.clientId, clientId),
     botId === undefined ? undefined : eq(cnvConversations.botId, botId),
     appearanceId === undefined ? undefined : eq(cnvConversations.appearanceId, appearanceId),
+    named === undefined ? undefined : inArray(cnvConversations.id, named),
     from === undefined ? undefined : gte(cnvConversations.lastMessageAt, parseBound(from, false) as Date),
     to === undefined ? undefined : lt(cnvConversations.lastMessageAt, parseBound(to, true) as Date),
   );

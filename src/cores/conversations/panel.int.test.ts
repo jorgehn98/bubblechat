@@ -298,6 +298,28 @@ describe("listConversations", () => {
   });
 });
 
+describe("listConversations by ids", () => {
+  it("keeps the named conversations the scope can see, and an empty or unusable list is an empty page", async () => {
+    const [a, b] = [await newClient(), await newClient()];
+    const botId = `bot_${tag()}`;
+    const turns: Turn[] = [["user", "hola"], ["assistant", "hola"]];
+    const first = await conversation(a, { botId, turns, lastMessageAt: "2026-05-01T00:00:00Z" });
+    const second = await conversation(a, { botId, turns, lastMessageAt: "2026-05-02T00:00:00Z" });
+    await conversation(a, { botId, turns, lastMessageAt: "2026-05-03T00:00:00Z" });
+    const foreign = await conversation(b, { botId, turns });
+
+    const asA = await listConversations(asClient(a), { ids: [first, second, foreign, randomUUID(), "malformed"], limit: 25 });
+    // Newest last message first, as always, and the total is of the named ones only.
+    expect(asA.items.map((item) => item.id)).toEqual([second, first]);
+    expect(asA.total).toBe(2);
+    expect((await listConversations(admin, { ids: [first, foreign], limit: 25 })).total).toBe(2);
+    for (const unseen of [[], [foreign], ["malformed"]]) {
+      expect(await listConversations(asClient(a), { ids: unseen, limit: 25 })).toEqual({ items: [], nextCursor: null, total: 0 });
+    }
+    await expect(listConversations(admin, { ids: Array.from({ length: 101 }, () => randomUUID()), limit: 25 })).rejects.toThrow(InvalidInputError);
+  });
+});
+
 describe("transcript", () => {
   it("returns the summary and every message, oldest first", async () => {
     const clientId = await newClient();

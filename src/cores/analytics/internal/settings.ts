@@ -31,6 +31,21 @@ export async function analyticsSettings(scope: Scope): Promise<AnalyticsSettings
   return readSettings();
 }
 
+export interface AnalyticsStatus {
+  /** False while no model is set: nothing is analysed. */
+  enabled: boolean;
+  idleMinutes: number;
+}
+
+/**
+ * Whether the analysis runs and after how many idle minutes, for the admin and for a client user: a panel needs
+ * it to tell "off" from "not analysed yet". Instance-wide, so no scope sees more than another, and no model id (ANA-D10).
+ */
+export async function analyticsStatus(_scope: Scope): Promise<AnalyticsStatus> {
+  const { model, idleMinutes } = await readSettings();
+  return { enabled: model !== null, idleMinutes };
+}
+
 /**
  * Sets the model the analysis uses (an OpenRouter id, checked with `models.isModelSlug`; `null` turns the analysis
  * off) and the minutes a conversation must be idle (10 to 240). A field left out stays. Admin only. The change is

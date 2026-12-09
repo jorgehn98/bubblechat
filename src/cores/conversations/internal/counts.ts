@@ -1,24 +1,30 @@
-import { and, count, eq, gte, inArray } from "drizzle-orm";
+import { and, count, eq, exists, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb } from "@/platform/db";
 import { isUuid, parseInput, type Scope } from "@/platform/domain";
 import { idSchema } from "@/platform/events/codes";
 
-import { cnvConversations } from "../schema";
+import { cnvConversations, cnvMessages } from "../schema";
 import { guarded } from "./errors";
 
 /** Most ids one count may name: the pages of the panel have 100 rows at most. */
 const MAX_COUNT_IDS = 200;
 
-const countSchema = z.strictObject({
+const groupedShape = {
   by: z.enum(["client", "bot", "appearance"]),
   since: z.date(),
+  until: z.date().optional(),
   ids: z.array(z.string().max(128)).max(MAX_COUNT_IDS).optional(),
   botId: z.string().max(128).optional(),
-});
+  clientId: z.string().max(128).optional(),
+};
+
+const countSchema = z.strictObject({ ...groupedShape, date: z.enum(["created", "last_message"]).default("last_message") });
+const messagesSchema = z.strictObject(groupedShape);
 
 export type CountConversationsInput = z.input<typeof countSchema>;
+export type CountMessagesInput = z.input<typeof messagesSchema>;
 
 const groupColumn = {
   client: cnvConversations.clientId,
@@ -27,20 +33,47 @@ const groupColumn = {
 } as const;
 
 /**
- * How many conversations had a message at or after `since`, per client, bot or appearance: one
- * grouped read of `cnv_conversations` for a whole page of a list, without touching the messages.
- * The scope applies as in `listConversations`: a client user only counts its own client's, whatever
- * ids it names. `ids` keeps the named groups and `botId` only the conversations of that bot. A group
- * with none is absent from the result (read it as 0). A malformed id counts nothing, like a missing
- * one, so that an id the scope cannot see is answered like an unknown one.
+ * The conditions on the conversation that both counts share, or null when nothing can match: a client
+ * scope without a usable client, `ids` with nothing valid, or a malformed `botId` or `clientId`.
  */
-export async function countConversations(scope: Scope, input: CountConversationsInput): Promise<Record<string, number>> {
-  if (scope.kind === "client" && !isUuid(scope.clientId)) return {};
-  const { by, since, ids, botId } = parseInput(countSchema, input);
+function conversationFilter(scope: Scope, { by, ids, botId, clientId }: z.output<typeof messagesSchema>): { where: SQL | undefined } | null {
+  if (scope.kind === "client" && !isUuid(scope.clientId)) return null;
   const valid = (id: string) => (by === "client" ? isUuid(id) : idSchema.safeParse(id).success);
   const named = ids?.filter(valid);
-  if (named?.length === 0 || (botId !== undefined && !idSchema.safeParse(botId).success)) return {};
+  if (named?.length === 0 || (botId !== undefined && !idSchema.safeParse(botId).success) || (clientId !== undefined && !isUuid(clientId))) return null;
+  return {
+    where: and(
+      scope.kind === "client" ? eq(cnvConversations.clientId, scope.clientId) : undefined,
+      clientId === undefined ? undefined : eq(cnvConversations.clientId, clientId),
+      named === undefined ? undefined : inArray(groupColumn[by], named),
+      botId === undefined ? undefined : eq(cnvConversations.botId, botId),
+    ),
+  };
+}
 
+const byKey = (rows: ReadonlyArray<{ key: string; total: number }>) => Object.fromEntries(rows.map((row) => [row.key, row.total]));
+
+/**
+ * How many conversations had their `date` from `since` (included) up to `until` (excluded), per client, bot
+ * or appearance: one grouped read for a whole page of a list. `date` is the last message by default; with
+ * `"created"` it is the creation, and only conversations with a visitor message count (CNV-D16).
+ * The scope applies as in `listConversations`: a client user only counts its own client's, whatever
+ * ids it names. `ids` keeps the named groups, `botId` the conversations of that bot and `clientId` those of
+ * that client. A group with none is absent from the result (read it as 0). A malformed id counts nothing, like
+ * a missing one, so that an id the scope cannot see is answered like an unknown one.
+ */
+export async function countConversations(scope: Scope, input: CountConversationsInput): Promise<Record<string, number>> {
+  const parsed = parseInput(countSchema, input);
+  const filter = conversationFilter(scope, parsed);
+  if (!filter) return {};
+  const { by, since, until, date } = parsed;
+  const at = date === "created" ? cnvConversations.createdAt : cnvConversations.lastMessageAt;
+  const hasVisitorMessage = exists(
+    getDb()
+      .select({ one: sql`1` })
+      .from(cnvMessages)
+      .where(and(eq(cnvMessages.conversationId, cnvConversations.id), eq(cnvMessages.role, "user"))),
+  );
   const column = groupColumn[by];
   const rows = await guarded(() =>
     getDb()
@@ -49,13 +82,35 @@ export async function countConversations(scope: Scope, input: CountConversations
       .where(
         and(
           // A null last_message_at (a session that never wrote) is never at or after `since`.
-          gte(cnvConversations.lastMessageAt, since),
-          scope.kind === "client" ? eq(cnvConversations.clientId, scope.clientId) : undefined,
-          named === undefined ? undefined : inArray(column, named),
-          botId === undefined ? undefined : eq(cnvConversations.botId, botId),
+          gte(at, since),
+          until === undefined ? undefined : lt(at, until),
+          filter.where,
+          date === "created" ? hasVisitorMessage : undefined,
         ),
       )
       .groupBy(column),
   );
-  return Object.fromEntries(rows.map((row) => [row.key, row.total]));
+  return byKey(rows);
+}
+
+/**
+ * How many visitor and assistant messages (the only roles stored) were written from `since` (included) up to
+ * `until` (excluded), whenever their conversation was created, grouped by the client, bot or appearance of that
+ * conversation. Scope, `ids`, `botId`, `clientId`, malformed ids and absent groups as in `countConversations`.
+ */
+export async function countMessages(scope: Scope, input: CountMessagesInput): Promise<Record<string, number>> {
+  const parsed = parseInput(messagesSchema, input);
+  const filter = conversationFilter(scope, parsed);
+  if (!filter) return {};
+  const { by, since, until } = parsed;
+  const column = groupColumn[by];
+  const rows = await guarded(() =>
+    getDb()
+      .select({ key: column, total: count() })
+      .from(cnvMessages)
+      .innerJoin(cnvConversations, eq(cnvConversations.id, cnvMessages.conversationId))
+      .where(and(gte(cnvMessages.at, since), until === undefined ? undefined : lt(cnvMessages.at, until), filter.where))
+      .groupBy(column),
+  );
+  return byKey(rows);
 }
