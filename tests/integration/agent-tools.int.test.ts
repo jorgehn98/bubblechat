@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { z } from "zod";
 
 import { answerWith, answerWithToolCalls, freshIp, inOrder, ORIGIN, seed, startFakeModel, admin, type FakeModel, type FakeRequest } from "@/app/api/widget/_lib/test-kit";
 import { runTurnWith, type Timing, type TurnResult } from "@/cores/agent/internal/turn";
-import type { AgentTool } from "@/cores/agent/internal/tools";
+import { toToolSpecs, type AgentTool } from "@/cores/agent/internal/tools";
 import { openSession, transcript } from "@/cores/conversations";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
@@ -72,6 +72,7 @@ const lookup = (run: Run, extra: Partial<AgentTool<typeof lookupInput>> = {}): A
   description: "Look something up",
   inputSchema: lookupInput,
   run,
+  recordInput: (input) => input,
   ...extra,
 });
 const ask = (id: string, q: string, name = "lookup") => ({ id, name, args: { q } });
@@ -167,9 +168,9 @@ describe("a turn with tools", () => {
     expect(toolMessages().join()).toContain("Tool execution failed");
   });
 
-  it("runs 8 calls of a step and refuses the ninth with call_limit", async () => {
+  it("runs 8 calls of a step and refuses the rest with call_limit, leaving a row only for the first one refused", async () => {
     const c = await conversation();
-    fake.answer = inOrder([answerWithToolCalls(Array.from({ length: 9 }, (_, index) => ask(`call_${index}`, `q${index}`))), answerWith(["Done."])]);
+    fake.answer = inOrder([answerWithToolCalls(Array.from({ length: 11 }, (_, index) => ask(`call_${index}`, `q${index}`))), answerWith(["Done."])]);
     let ran = 0;
     expect(await answerOf(await c.turn("Question", [lookup(async () => ({ data: ++ran }))]))).toBe("Done.");
 
@@ -178,8 +179,8 @@ describe("a turn with tools", () => {
     expect(calls.filter((call) => call.status === "ok")).toHaveLength(8);
     expect(calls.filter((call) => call.status === "error")).toMatchObject([{ code: "call_limit", input: { q: "q8" } }]);
     const told = toolMessages();
-    expect(told).toHaveLength(9);
-    expect(told.filter((content) => content.includes("Tool execution failed"))).toHaveLength(1);
+    expect(told).toHaveLength(11);
+    expect(told.filter((content) => content.includes("Tool execution failed"))).toHaveLength(3);
   });
 
   it("stops at 5 requests while the model keeps calling tools; the last one forbids them so the turn ends with text", async () => {
@@ -196,18 +197,55 @@ describe("a turn with tools", () => {
     expect(await c.toolCalls()).toHaveLength(4);
   });
 
+  it("keeps the output of a turn under 16000 characters: the rest is cut, then left out", async () => {
+    const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls(Array.from({ length: 4 }, (_, index) => ask(`call_${index}`, `q${index}`))), answerWith(["Done."])]);
+    await answerOf(await c.turn("Question", [lookup(async () => ({ data: "a".repeat(6000) }))]));
+
+    const told = toolMessages();
+    const [first, second, third, fourth] = told.map((content) => JSON.parse(content) as Record<string, unknown>);
+    expect(first).toMatchObject({ data: "a".repeat(6000) });
+    expect(second).toMatchObject({ data: "a".repeat(6000) });
+    expect(third).toMatchObject({ untrusted: true, truncated: true });
+    expect(fourth).toEqual({ source: "lookup", untrusted: true, omitted: "turn_output_limit" });
+    expect(told.slice(0, 3).reduce((sum, content) => sum + content.length, 0)).toBeLessThanOrEqual(16_000);
+  });
+
+  it("stores nothing of the input when the tool says so, and a marker when its recordInput fails", async () => {
+    const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls([ask("call_1", "private"), ask("call_2", "oops", "lookup_broken")]), answerWith(["Done."])]);
+    const silent = lookup(async () => ({ data: 1 }), { recordInput: () => undefined });
+    const broken = lookup(async () => ({ data: 1 }), {
+      name: "lookup_broken",
+      recordInput: () => {
+        throw new Error("bug");
+      },
+    });
+    await answerOf(await c.turn("Question", [silent, broken]));
+
+    // Calls of one step finish in any order.
+    expect(await c.toolCalls()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "lookup", status: "ok", input: null }),
+        expect.objectContaining({ name: "lookup_broken", status: "ok", input: { omitted: "redaction_failed" } }),
+      ]),
+    );
+  });
+
   it("stores the redacted input of a call, or a marker when it does not fit", async () => {
     const c = await conversation();
     const huge = "x".repeat(5000);
     fake.answer = inOrder([answerWithToolCalls([ask("call_1", "my secret"), ask("call_2", huge, "lookup_big")]), answerWith(["Done."])]);
-    const redacting = lookup(async () => ({ data: 1 }), { redactInput: () => ({ q: "[redacted]" }) });
+    const redacting = lookup(async () => ({ data: 1 }), { recordInput: () => ({ q: "[redacted]" }) });
     const big = lookup(async () => ({ data: 1 }), { name: "lookup_big" });
     await answerOf(await c.turn("Question", [redacting, big]));
 
-    expect(await c.toolCalls()).toMatchObject([
-      { name: "lookup", input: { q: "[redacted]" } },
-      { name: "lookup_big", input: { omitted: "too_long" } },
-    ]);
+    expect(await c.toolCalls()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "lookup", input: { q: "[redacted]" } }),
+        expect.objectContaining({ name: "lookup_big", input: { omitted: "too_long" } }),
+      ]),
+    );
   });
 
   it("keeps the call when its input holds what the database cannot store", async () => {
@@ -216,6 +254,27 @@ describe("a turn with tools", () => {
     expect(await answerOf(await c.turn("Question", [lookup(async () => ({ data: 1 }))]))).toBe("Done.");
     expect(await c.toolCalls()).toMatchObject([{ status: "ok", input: { omitted: "unstorable" } }]);
     expect(await c.events("agent.tool_call_not_recorded")).toEqual([]);
+  });
+
+  describe("when the database refuses the input of a call", () => {
+    beforeAll(async () => {
+      await db.execute(sql`create function agt_test_check_tool_calls() returns trigger language plpgsql as $$
+        begin raise exception 'input refused' using errcode = '23514'; end $$`);
+      await db.execute(sql`create trigger agt_test_check_tool_calls before insert on cnv_tool_calls for each row
+        when (new.name = 'checked' and new.input::text not like '%omitted%') execute function agt_test_check_tool_calls()`);
+    });
+    afterAll(async () => {
+      await db.execute(sql`drop trigger agt_test_check_tool_calls on cnv_tool_calls`);
+      await db.execute(sql`drop function agt_test_check_tool_calls()`);
+    });
+
+    it("keeps the call without its input", async () => {
+      const c = await conversation();
+      fake.answer = inOrder([answerWithToolCalls([ask("call_1", "big", "checked")]), answerWith(["Done."])]);
+      await answerOf(await c.turn("Question", [lookup(async () => ({ data: 1 }), { name: "checked" })]));
+      expect(await c.toolCalls()).toMatchObject([{ name: "checked", status: "ok", input: { omitted: "unstorable" } }]);
+      expect(await c.events("agent.tool_call_not_recorded")).toEqual([]);
+    });
   });
 
   describe("when the call cannot be recorded", () => {
@@ -264,6 +323,25 @@ describe("a turn with tools", () => {
     expect(second.messages.map((message) => message.role)).toEqual(["system", "user", "assistant", "user"]);
     expect(second.messages.slice(1).map((message) => message.content)).toEqual(["How much?", first, "Thanks"]);
     expect(JSON.stringify(second.messages)).not.toMatch(/SECRET-RESULT|tool_calls/);
+  });
+});
+
+describe("a tool call whose signal is already aborted", () => {
+  it("does not run the tool, so nothing it would reject is left unhandled", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const run = vi.fn<Run>(() => Promise.reject(new Error("late failure")));
+      const [spec] = toToolSpecs([lookup(run)], { conversationId: randomUUID(), clientId: "cli_x", botId: "bot_x" }, 10_000);
+      const aborted = AbortSignal.abort();
+      await expect(spec!.execute({ q: "x" }, { abortSignal: aborted, turnId: randomUUID(), toolCallId: "call_1" })).rejects.toThrow("tool_failed");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(run).not.toHaveBeenCalled();
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
   });
 });
 

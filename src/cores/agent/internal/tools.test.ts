@@ -19,6 +19,12 @@ describe("wrapOutput", () => {
     expect(size(wrapped)).toBeLessThanOrEqual(MAX_OUTPUT_CHARS);
   });
 
+  it("truncates to the room the turn has left when that is under 8000", () => {
+    const wrapped = wrapOutput("search", "a".repeat(5000), 1000);
+    expect(wrapped).toMatchObject({ truncated: true });
+    expect(size(wrapped)).toBeLessThanOrEqual(1000);
+  });
+
   it("fits the limit even when the cut JSON is mostly characters that escape twice, and never splits a surrogate pair", () => {
     for (const data of ['"'.repeat(20_000), "\\".repeat(20_000), "😀".repeat(10_000)]) {
       const wrapped = wrapOutput("search", data) as { data: string };
