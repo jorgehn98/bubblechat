@@ -213,7 +213,9 @@ describe("erasePerson", () => {
     const erased = await erasePerson(admin, [pending.id, idle.id]);
     const byId = Object.fromEntries(erased.map((entry) => [entry.id, entry]));
     expect(byId[pending.id]).toMatchObject({ delivery: "pending", delivered: false, deliveredAt: null });
-    expect(Date.now() - (byId[pending.id]?.lastAttemptAt as Date).getTime()).toBeLessThan(60_000);
+    const attempt = byId[pending.id]?.lastAttemptAt;
+    expect(attempt).toBeInstanceOf(Date);
+    expect(Date.now() - (attempt?.getTime() ?? 0)).toBeLessThan(60_000);
     expect(byId[idle.id]).toMatchObject({ delivery: "none", lastAttemptAt: null });
   });
 
