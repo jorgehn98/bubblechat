@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { DANGER_REFERENCE } from "./accent";
-import { ACCENT_FORMULA, contrastRatio, deriveAccent, deriveCoat, mixHex, oklchToHex } from "./contrast";
+import { ACCENT_FORMULA, contrastRatio, deriveAccent, deriveCoat, hexToOklch, hexToRgb, mixHex, oklchToHex, rgbToOklab } from "./contrast";
 import type { AccentConstants, AccentTheme } from "./contrast";
 
 // The guarantees of DESIGN.md §4 and §11, checked against the real tokens.css:
@@ -120,12 +120,31 @@ describe.each(Object.entries(themes))("tokens.css, %s theme", (_name, roles) => 
     expect(contrastRatio(color(`--bc-${state}`), mixHex(base, theme.bg, share))).toBeGreaterThanOrEqual(MIN);
   });
 
+  // A warning wash that drifts toward the danger one (a brown mixed at 13 % once read salmon) makes the two states look alike.
+  // Today's values are 41° / 84° of hue and 0.025 / 0.033 OKLab distance apart (light / dark); the floors are far enough
+  // below that a token tweak passes, and far enough above 0 that a wash that reads as the other fails: 25° is a clearly
+  // different colour name (orange against red), 0.015 is under a just-noticeable difference of about 0.02.
+  it("keeps --bc-warning-soft apart from --bc-danger-soft in hue and in distance", () => {
+    const wash = mixHex(soft("warning", roles).base, theme.bg, soft("warning", roles).share);
+    const danger = mixHex(soft("danger", roles).base, theme.bg, soft("danger", roles).share);
+    const turn = Math.abs(hexToOklch(wash).h - hexToOklch(danger).h);
+    expect(Math.min(turn, 360 - turn), "hue difference in degrees").toBeGreaterThanOrEqual(25);
+    const [a, b] = [rgbToOklab(hexToRgb(wash)), rgbToOklab(hexToRgb(danger))];
+    expect(Math.hypot(a.l - b.l, a.a - b.a, a.b - b.b), "OKLab distance").toBeGreaterThanOrEqual(0.015);
+  });
+
   it.each(SWEEP)("accent %s: ink on fill and hover, and accent text on the sheet", (accent) => {
     const d = deriveAccent(accent, theme, constants);
     expect(contrastRatio(d.ink, d.fill), `ink ${d.ink} on fill ${d.fill}`).toBeGreaterThanOrEqual(MIN);
     expect(contrastRatio(d.ink, d.hover), `ink ${d.ink} on hover ${d.hover}`).toBeGreaterThanOrEqual(MIN);
     expect(contrastRatio(d.text, theme.bg), `text ${d.text} on bg ${theme.bg}`).toBeGreaterThanOrEqual(MIN);
   });
+});
+
+// tokens.css promises 6.3:1 for the warning text on its wash in the light theme (the wash is amber so it stays apart from the danger one).
+it("light theme: --bc-warning reaches 6.3:1 on its -soft", () => {
+  const { base, share } = soft("warning", themes.light);
+  expect(contrastRatio(themes.light["--bc-warning"]!, mixHex(base, themes.light["--bc-bg"]!, share))).toBeGreaterThanOrEqual(6.3);
 });
 
 // The widget coat has no lightness floor, so its fill and ink do not depend on
