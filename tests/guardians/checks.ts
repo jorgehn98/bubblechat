@@ -846,6 +846,7 @@ export const panelAuthExceptions: Record<string, string> = {
   "src/app/(panel)/_auth/actions.ts#signOutAction":
     "ends whatever session the request carries, also a denied one or one pending a password change",
   "src/app/dev/ui/_actions.ts#noop": "the UI gallery's do-nothing stand-in, which throws in production",
+  "src/app/dev/ui/templates/tools/_actions.ts#keepState": "the UI gallery's do-nothing stand-in for an action that keeps state, which throws in production",
 };
 
 /** The route's own params: awaiting them before the check is the only thing allowed. */
