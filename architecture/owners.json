@@ -96,6 +96,25 @@
         "KNOWLEDGE_LIMITS"
       ]
     },
+    "tools": {
+      "kind": "core",
+      "level": 3,
+      "paths": [
+        "src/cores/tools/**"
+      ],
+      "tablePrefix": "tol_",
+      "publicSurface": "src/cores/tools/index.ts",
+      "channels": [
+        "callTool",
+        "deleteHttpTool",
+        "getHttpTool",
+        "listTools",
+        "TOOL_LIMITS",
+        "testHttpTool",
+        "toolset",
+        "upsertHttpTool"
+      ]
+    },
     "conversations": {
       "kind": "core",
       "level": 4,
