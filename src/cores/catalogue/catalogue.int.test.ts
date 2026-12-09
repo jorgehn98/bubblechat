@@ -783,6 +783,30 @@ async function lighting() {
   return botId;
 }
 
+describe("catalogue: another bot's rows never answer", () => {
+  it("does not return a row of another bot, whatever the spelling of a quantity in the query", async () => {
+    const mine = await lighting();
+    const other = await newBot();
+    await importFile(
+      admin,
+      other.botId,
+      csvFile(["sku", "name", "power", "temp", "description"], [
+        ["OTHER-15-NE-3K", "Downlight negro", "15 W", "3000 K", "Downlight empotrable negro 15 W 3000 K"],
+        ["OTHER-15-NE-3K-B", "Downlight negro", "15 W", "3000 K", "Downlight empotrable negro 15 W 3000 K"],
+      ]),
+    );
+    for (const query of ["downlight 15W 3000K negro", "downlight 15 W 3000 K negro", "15w", "OTHER-15-NE-3K", "other 15 ne 3k"]) {
+      const result = await search(mine, query);
+      expect(result.rows.map((row) => row.ref).filter((ref) => ref.startsWith("OTHER"))).toEqual([]);
+    }
+    // Its own similar row may be suggested; the other bot's never is.
+    const byRef = await getByRef(mine, "OTHER-15-NE-3K");
+    expect(byRef).toMatchObject({ found: false });
+    expect((byRef as { suggestions: string[] }).suggestions.filter((ref) => ref.startsWith("OTHER"))).toEqual([]);
+    expect((await search(other.botId, "downlight 15W 3000K negro")).rows.map((row) => row.ref).toSorted()).toEqual(["OTHER-15-NE-3K", "OTHER-15-NE-3K-B"]);
+  });
+});
+
 describe("catalogue: a quantity matches with or without a space before its unit", () => {
   it("finds the unit written apart when the query glues it", async () => {
     const botId = await lighting();

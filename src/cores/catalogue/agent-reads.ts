@@ -70,7 +70,9 @@ interface Tier {
 }
 
 /**
- * The candidates of a tier, as a CTE. A tier only runs when the tiers before it found fewer than `limit`
+ * The candidates of a tier, as a CTE. `where` goes inside its own parentheses: `sql.join` adds none, so a tier
+ * whose predicate has an `or` would otherwise escape the bot filter and the guard (it is what leaked a bot's
+ * rows to another). A tier only runs when the tiers before it found fewer than `limit`
  * rows between them: the guard is a one-time filter, so the scan of a later tier is skipped, not just emptied.
  */
 function candidatesOf(index: number, { where, score, order }: Tier, botId: string, limit: number): SQL {
@@ -80,7 +82,7 @@ function candidatesOf(index: number, { where, score, order }: Tier, botId: strin
     select ${catRows.id} as id, ${catRows.ref} as ref, ${catRows.refNorm} as ref_norm, ${catRows.data} as data,
       ${sql.raw(String(index + 1))}::int as tier, (${score})::real as score
     from ${catRows}
-    where ${guard} and ${catRows.botId} = ${botId}::uuid and ${where}
+    where ${guard} and ${catRows.botId} = ${botId}::uuid and (${where})
     order by ${order}
     limit ${sql.raw(String(CANDIDATES))})`;
 }
@@ -120,7 +122,7 @@ export async function search(botId: string, query: string, options: { limit?: nu
     // A quantity is stored as "15w" or as "15 w": both spellings of the whole query are tried and the better one scores.
     const terms = queryTerms(folded).slice(0, MAX_WORDS);
     const spellings = [...new Set([terms.map((term) => term.joined).join(" "), terms.map((term) => term.split).join(" ")])];
-    const closeTo = sql.join(spellings.map((spelling) => sql`${spelling} <% ${catRows.searchText}`), sql` or `);
+    const closeTo = sql`(${sql.join(spellings.map((spelling) => sql`${spelling} <% ${catRows.searchText}`), sql` or `)})`;
     const score = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${catRows.searchText})`), sql`, `)})`;
     tiers.push({ where: closeTo, score, order: sql`${score} desc, ${catRows.refNorm}` });
     const contains = sql.join(
