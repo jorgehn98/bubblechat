@@ -13,10 +13,10 @@ import { headersInputSchema, OutboundError, toStoredHeaders, validateTargetUrl, 
 import { defaultFields, defineFormSchema, type DefineFormInput, type FormField } from "./internal/fields";
 import { headerAad } from "./internal/headers";
 import { LEAD_FORM_LIMITS } from "./internal/limits";
-import { shapeBody, type WebhookBody } from "./internal/body";
+import { shapeBody, WEBHOOK_FORMATS, type WebhookBody, type WebhookFormat } from "./internal/body";
 import { sendWebhook } from "./internal/send";
 import { monthsSchema } from "./retention";
-import { DEFAULT_RETENTION_MONTHS, ledForms, WEBHOOK_FORMATS, type WebhookFormat } from "./schema";
+import { DEFAULT_RETENTION_MONTHS, ledForms } from "./schema";
 
 export interface FormConfig {
   botId: string;

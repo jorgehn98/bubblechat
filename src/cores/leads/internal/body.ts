@@ -1,4 +1,6 @@
-import type { WebhookFormat } from "../schema";
+/** How a bot's lead webhook shapes its body (LED-D7): the envelope by default, or the form's fields at the root. */
+export const WEBHOOK_FORMATS = ["envelope", "flat"] as const;
+export type WebhookFormat = (typeof WEBHOOK_FORMATS)[number];
 
 /** The envelope (LED-D7): the lead's own record with the bot and brand around it. */
 export interface WebhookBody {

@@ -6,7 +6,7 @@ import {
   type HeaderInput,
   type SetWebhookInput,
   type TestWebhookResult,
-  type WebhookFormat,
+  WEBHOOK_FORMATS,
 } from "@/cores/leads";
 import type { Locale } from "@/platform/i18n";
 import type { LeadFormTemplateProps, WebhookHeaderInput, WebhookTestResult } from "@/ui/templates/leads/LeadFormTemplate";
@@ -14,8 +14,6 @@ import type { LeadFormTemplateProps, WebhookHeaderInput, WebhookTestResult } fro
 import type { ErrorTarget } from "../../../_errors";
 
 const FIELD_TYPES = ["text", "email", "phone", "textarea"] as const satisfies readonly FieldType[];
-
-const WEBHOOK_FORMATS = ["envelope", "flat"] as const satisfies readonly WebhookFormat[];
 
 const text = (formData: FormData, name: string): string | undefined => {
   const value = formData.get(name);

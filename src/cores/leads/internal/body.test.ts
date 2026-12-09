@@ -37,7 +37,7 @@ describe("shapeBody", () => {
 
   it("never overwrites a field: the system key that clashes gets the bc_ prefix, as many times as it takes", () => {
     const body = shapeBody(
-      envelopeOf({ email: "a@b.co", event: "my event", revision: "7", bc_event: "mine too", bc_bc_test: "x", test: "t" }, { test: true }),
+      envelopeOf({ email: "a@b.co", event: "my event", revision: "7", bc_event: "mine too", test: "t", bc_test: "mine as well" }, { test: true }),
       "flat",
     );
     expect(body).toStrictEqual({
@@ -45,13 +45,13 @@ describe("shapeBody", () => {
       event: "my event",
       revision: "7",
       bc_event: "mine too",
-      bc_bc_test: "x",
       test: "t",
+      bc_test: "mine as well",
       visitor_id: CONVERSATION,
       conversation_id: CONVERSATION,
       bc_bc_event: "lead.created",
       bc_revision: 3,
-      bc_test: true,
+      bc_bc_test: true,
     });
   });
 

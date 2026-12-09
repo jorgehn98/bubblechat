@@ -120,7 +120,7 @@ export function LeadFormEditor({
                 description={texts.webhook.enabledHelp}
                 defaultChecked={initial.webhook.enabled}
               />
-              <Field label={texts.webhook.format} help={texts.webhook.formatHelp} error={errors?.["webhook.format"]}>
+              <Field label={texts.webhook.format} help={texts.webhook.formatHelp}>
                 {(p) => (
                   <Select {...p} name="webhook.format" defaultValue={initial.webhook.format}>
                     {(["envelope", "flat"] as const).map((format) => (

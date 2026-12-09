@@ -3,14 +3,11 @@ import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, unique
 
 import type { StoredHeader } from "@/platform/outbound";
 
+import { WEBHOOK_FORMATS } from "./internal/body";
 import type { FormField } from "./internal/fields";
 
 export const DELIVERY_STATES = ["none", "pending", "delivered", "failed"] as const;
 export type DeliveryState = (typeof DELIVERY_STATES)[number];
-
-/** How a bot's lead webhook shapes its body (LED-D7): the envelope by default, or the form's fields at the root. */
-export const WEBHOOK_FORMATS = ["envelope", "flat"] as const;
-export type WebhookFormat = (typeof WEBHOOK_FORMATS)[number];
 
 /** Months a bot's leads are kept when its form has none set (the purge itself arrives in stage 3). */
 export const DEFAULT_RETENTION_MONTHS = 24;
