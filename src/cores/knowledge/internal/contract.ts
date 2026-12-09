@@ -69,7 +69,10 @@ export interface DocumentDetail extends DocumentSummary {
   /** Embedding model and dimensions of the ready chunks, e.g. "qwen/qwen3-embedding-8b · 1536". */
   embeddingModel: string | null;
   embeddingDimensions: number | null;
-  /** Name of the panel user who added it (null when the account no longer exists). */
+  /**
+   * Name of the panel user who added it. Always null for now: the access core has no lookup of a name by
+   * id yet (KNO-D9); the id is stored in `created_by`. The panel shows "a deleted account" for null.
+   */
   createdBy: string | null;
   /** The first KNOWLEDGE_LIMITS.previewChars characters of the text. */
   preview: string;

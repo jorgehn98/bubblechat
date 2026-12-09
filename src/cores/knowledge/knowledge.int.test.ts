@@ -348,7 +348,7 @@ describe("failures of the ingest job", () => {
     ]);
   });
 
-  it("fails a document that is already too big for the bot before spending any embedding", async () => {
+  it("refuses a document that would take the bot over its chunk limit, at the add, before any embedding, and stores nothing", async () => {
     const seeded = await seed();
     await db.execute(sql`
       insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions, chunk_count)
@@ -483,6 +483,22 @@ describe("limits and lists", () => {
     await expect(addText(admin, { botId: seeded.botId, name: "one more", text: FAQ })).rejects.toMatchObject({ code: "too_many_documents" });
     // Replacing one of the 200 is not a new document.
     await expect(addText(admin, { botId: seeded.botId, name: "doc 7", text: FAQ })).resolves.toMatchObject({ status: "processing" });
+  });
+
+  it("refuses a file for a bot at its limit before extracting it, unless its name replaces a document", async () => {
+    const seeded = await seed();
+    await db.execute(sql`
+      insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions, chunk_count)
+      select ${seeded.botId}, ${seeded.clientId}, 'doc ' || n, 'doc ' || n, 'text', 4, 'text', 'ready', 'qwen/qwen3-embedding-8b', 1536, 1 from generate_series(1, 199) n`);
+    await db.execute(sql`
+      insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions, chunk_count)
+      values (${seeded.botId}, ${seeded.clientId}, 'guide.md', 'guide.md', 'md', 4, 'text', 'ready', 'qwen/qwen3-embedding-8b', 1536, 1)`);
+    // A PDF that would fail in the child: had it been extracted, the answer would be extraction_failed.
+    const broken = Buffer.from("%PDF-1.4 nothing here");
+    await expect(addFile(admin, { botId: seeded.botId, file: { name: "new.pdf", bytes: broken } })).rejects.toMatchObject({ code: "too_many_documents" });
+    expect(await rows(sql`select 1 from plt_events where code = 'knowledge.extraction_failed' and subject_id = ${seeded.botId}`)).toHaveLength(0);
+    // Its name replaces one of the 200: it goes on to the extraction.
+    await expect(addFile(admin, { botId: seeded.botId, file: { name: "Guide.MD", bytes: Buffer.from(FAQ) } })).resolves.toMatchObject({ status: "processing" });
   });
 
   it("lists newest first, pages by cursor and reports the total", async () => {

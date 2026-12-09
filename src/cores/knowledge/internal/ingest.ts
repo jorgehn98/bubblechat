@@ -22,7 +22,7 @@ const INSERT_BATCH = 200;
 
 export const ingestJob = {
   name: "knowledge.ingest",
-  // Embedding a large document takes many requests; the delay is the first wait, doubled on each retry.
+  // Embedding a large document takes many requests; the delay is the first wait and grows exponentially with each retry (pg-boss's backoff).
   options: { retryLimit: INGEST_RETRIES, retryDelay: 30, retryBackoff: true, expireInSeconds: 1800 },
 } as const satisfies { name: string; options: JobOptions };
 
