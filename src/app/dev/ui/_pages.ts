@@ -11,6 +11,7 @@ export const galleryPages: GalleryPage[] = [
   { href: "/dev/ui/templates/client", title: { es: "Plantilla · cliente", en: "Template · client" }, ready: true },
   { href: "/dev/ui/templates/bots", title: { es: "Plantilla · bots", en: "Template · bots" }, ready: true },
   { href: "/dev/ui/templates/bot", title: { es: "Plantilla · bot", en: "Template · bot" }, ready: true },
+  { href: "/dev/ui/templates/bot-form", title: { es: "Plantilla · nuevo bot", en: "Template · new bot" }, ready: true },
   { href: "/dev/ui/templates/appearance", title: { es: "Plantilla · apariencia", en: "Template · appearance" }, ready: true },
   {
     href: "/dev/ui/templates/conversations",

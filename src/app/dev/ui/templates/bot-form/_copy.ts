@@ -1,0 +1,85 @@
+import type { BotFormTexts } from "@/ui/templates/bot/BotFormTemplate";
+
+import type { Lang } from "../../_copy";
+
+const es = {
+  states: { label: "Estados de la plantilla", default: "Por defecto", error: "Error" },
+  clientPlaceholder: "Elige un cliente",
+  formError: "No se ha creado el bot: revisa los 3 campos marcados en rojo.",
+  errors: {
+    name: "El nombre no puede quedar vacío: escribe cómo se llamará el asistente, por ejemplo Mostrador.",
+    systemPrompt: "El prompt de sistema no puede quedar vacío: describe qué hace el asistente y cómo responde.",
+    fallbackModels: "El modelo de respaldo no puede ser el principal: quita qwen/qwen4-35b-a3b de la lista.",
+  },
+  texts: {
+    back: "Bots",
+    title: "Nuevo bot",
+    subtitle: "Un bot pertenece a un cliente y atiende en todas sus apariencias",
+    formTitle: "Datos del bot",
+    name: { label: "Nombre", help: "Solo lo ven las personas del panel." },
+    client: { label: "Cliente", help: "No se puede cambiar después.", placeholder: "Elige un cliente" },
+    prompt: {
+      label: "Prompt de sistema",
+      help: "Puedes usar {{brand_name}} (la marca de la apariencia) y {{language}} (el idioma del visitante). Siempre se añade la regla de no decir que es humano.",
+    },
+    model: { label: "Modelo", help: "Modelo de OpenRouter que responde primero." },
+    fallback: {
+      label: "Modelos de respaldo",
+      help: "Se prueban en este orden si el principal falla o no responde.",
+      pick: "Modelo de respaldo que añadir",
+      add: "Añadir",
+      remove: "Quitar",
+      empty: "Sin modelos de respaldo: si el principal falla, el widget muestra el mensaje de no disponible.",
+    },
+    zdr: {
+      label: "Retención cero (ZDR)",
+      description: "Solo proveedores que no guardan ni los mensajes ni las respuestas. Puede dejar fuera algunos modelos.",
+    },
+    policy:
+      "Política de datos de los proveedores: por defecto, solo proveedores que no guardan ni entrenan con los datos (data_collection: deny).",
+    submit: "Crear bot",
+    submitting: "Creando…",
+  } satisfies BotFormTexts,
+};
+
+const en: typeof es = {
+  states: { label: "Template states", default: "Default", error: "Error" },
+  clientPlaceholder: "Choose a client",
+  formError: "The bot was not created: check the 3 fields marked in red.",
+  errors: {
+    name: "The name cannot be empty: write what the assistant will be called, for example Counter.",
+    systemPrompt: "The system prompt cannot be empty: describe what the assistant does and how it answers.",
+    fallbackModels: "The fallback cannot be the main model: remove qwen/qwen4-35b-a3b from the list.",
+  },
+  texts: {
+    back: "Bots",
+    title: "New bot",
+    subtitle: "A bot belongs to a client and answers on all of its appearances",
+    formTitle: "Bot details",
+    name: { label: "Name", help: "Only people in the panel see it." },
+    client: { label: "Client", help: "It cannot be changed later.", placeholder: "Choose a client" },
+    prompt: {
+      label: "System prompt",
+      help: "You can use {{brand_name}} (the appearance's brand) and {{language}} (the visitor's language). The rule of never claiming to be human is always added.",
+    },
+    model: { label: "Model", help: "The OpenRouter model that answers first." },
+    fallback: {
+      label: "Fallback models",
+      help: "Tried in this order if the main one fails or does not answer.",
+      pick: "Fallback model to add",
+      add: "Add",
+      remove: "Remove",
+      empty: "No fallback models: if the main one fails, the widget shows the unavailable message.",
+    },
+    zdr: {
+      label: "Zero data retention (ZDR)",
+      description: "Only providers that keep neither the messages nor the answers. It may rule out some models.",
+    },
+    policy:
+      "Provider data policy: by default, only providers that neither keep nor train on the data (data_collection: deny).",
+    submit: "Create bot",
+    submitting: "Creating…",
+  },
+};
+
+export const copy: Record<Lang, typeof es> = { es, en };

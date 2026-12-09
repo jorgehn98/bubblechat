@@ -46,7 +46,7 @@ export default async function BotsGallery({ searchParams }: { searchParams: Sear
         scope="admin"
         bots={empty ? [] : adminRows}
         loading={loading}
-        newBotHref="#new-bot"
+        newBotHref={stateHref(ctx, undefined, `${T}/bot-form`)}
         texts={empty ? { ...c.admin, subtitle: undefined, listMeta: undefined } : c.admin}
       />
     </ShellB>
