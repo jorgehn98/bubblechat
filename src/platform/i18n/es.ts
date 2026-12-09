@@ -298,6 +298,7 @@ export const es: Messages = {
     messages: { one: "1 mensaje", other: "{count} mensajes" },
     noQuestion: "(Sin pregunta)",
     atLeast: "≥ {cost}",
+    below: "< {min}",
     pages: { label: "Páginas de conversaciones", status: "{count} de {total}", previous: "Primera página", next: "Siguiente" },
     detail: {
       untitled: "Conversación del {date}",
@@ -330,7 +331,7 @@ export const es: Messages = {
     },
   },
   account: {
-    subtitle: "Tu cliente en este panel. Las pantallas de bots y conversaciones llegan en las próximas etapas.",
+    subtitle: "Tu cliente en este panel. Los bots llegan en una próxima etapa.",
     usersTitle: "Usuarios de tu cliente",
   },
   settings: {

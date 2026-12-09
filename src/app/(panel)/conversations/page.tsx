@@ -16,15 +16,12 @@ import { requireScope } from "../_auth/access";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
 import { appearanceLabel, botLabel } from "./_labels";
-import { conversationsHref, costText, type ListQuery } from "./_view";
+import { conversationsHref, costText, dayParam, idParam, type ListQuery } from "./_view";
 
 const PAGE_SIZE = 25;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** A query value cut to what a valid one can be; the core rejects longer ones. */
+/** The cursor, cut to the length the core accepts; the core decodes it. */
 const clamp = (value: string | undefined, max: number): string | undefined => value?.trim().slice(0, max) || undefined;
-
-const day = (value: string | undefined) => (value !== undefined && DAY.test(value) ? value : undefined);
 
 /** A select's options: "all", then the ids on this page and the selected one, until `bots` and `appearances` list their own. */
 const options = (all: string, ids: string[], selected: string | undefined, label: (id: string) => string) => [
@@ -36,33 +33,36 @@ type Loaded = { page: Page<ConversationSummary>; query: ListQuery };
 
 /**
  * One page of the list. A cursor that does not decode (edited, or from another filter)
- * starts again from the first page, and a date the core rejects is dropped from the
- * filters; neither is echoed back. Null when the store failed, which the page shows as
- * its error state.
+ * starts again from the first page, and is not echoed back. Null when the read failed,
+ * which the page shows as its error state; only the error's code is logged.
  */
 async function load(scope: Scope, requested: ListQuery): Promise<Loaded | null> {
-  let query = requested;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const read = async (query: ListQuery): Promise<Loaded> => ({
+    page: await listConversations(scope, {
+      botId: query.bot,
+      appearanceId: query.appearance,
+      from: query.from,
+      to: query.to,
+      cursor: query.cursor,
+      limit: PAGE_SIZE,
+    }),
+    query,
+  });
+  try {
     try {
-      const page = await listConversations(scope, {
-        botId: query.bot,
-        appearanceId: query.appearance,
-        from: query.from,
-        to: query.to,
-        cursor: query.cursor,
-        limit: PAGE_SIZE,
-      });
-      return { page, query };
+      return await read(requested);
     } catch (error) {
-      if (error instanceof InvalidCursorError) query = { ...query, cursor: undefined };
-      else if (error instanceof InvalidInputError) query = { ...query, from: undefined, to: undefined };
-      else if (error instanceof ConversationsStoreError) {
-        console.error(`Listing conversations failed: ${safeErrorCode(error)}`);
-        return null;
-      } else throw error;
+      if (!(error instanceof InvalidCursorError)) throw error;
+      return await read({ ...requested, cursor: undefined });
     }
+  } catch (error) {
+    // The store failing, or an input the page already validated that the core still rejects.
+    if (error instanceof ConversationsStoreError || error instanceof InvalidInputError) {
+      console.error(`Listing conversations failed: ${safeErrorCode(error)}`);
+      return null;
+    }
+    throw error;
   }
-  return null;
 }
 
 /** The admin's cost per conversation. A failure only loses the cost column's values. */
@@ -82,10 +82,10 @@ export default async function ConversationsPage({ searchParams }: { searchParams
   const admin = scope.kind === "admin";
   const requested: ListQuery = {
     // A client user has no bot filter in the form; its scope is enforced by the core in any case.
-    bot: admin ? clamp(first(params.bot), 128) : undefined,
-    appearance: clamp(first(params.appearance), 128),
-    from: day(clamp(first(params.from), 10)),
-    to: day(clamp(first(params.to), 10)),
+    bot: admin ? idParam(first(params.bot)) : undefined,
+    appearance: idParam(first(params.appearance)),
+    from: dayParam(first(params.from)),
+    to: dayParam(first(params.to)),
     cursor: clamp(first(params.cursor), 512),
   };
 
@@ -113,7 +113,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
     answer: item.answer ?? undefined,
     messages: plural(locale, c.messages, item.messageCount),
     // A client user's rows never carry a cost.
-    cost: admin ? costText(locale, usage.get(item.id), c.atLeast) : undefined,
+    cost: admin ? costText(locale, usage.get(item.id), c) : undefined,
   }));
 
   const botOptions = options(c.allBots, items.map((item) => item.botId), query.bot, botLabel);

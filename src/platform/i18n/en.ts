@@ -299,6 +299,7 @@ export const en = {
     messages: { one: "1 message", other: "{count} messages" },
     noQuestion: "(No question)",
     atLeast: "≥ {cost}",
+    below: "< {min}",
     pages: { label: "Conversation pages", status: "{count} of {total}", previous: "First page", next: "Next" },
     detail: {
       untitled: "Conversation of {date}",
@@ -331,7 +332,7 @@ export const en = {
     },
   },
   account: {
-    subtitle: "Your client in this panel. The bots and conversations screens arrive in the next stages.",
+    subtitle: "Your client in this panel. The bots screens arrive in a later stage.",
     usersTitle: "Users of your client",
   },
   settings: {

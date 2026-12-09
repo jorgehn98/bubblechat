@@ -1,3 +1,4 @@
+import { idSchema } from "@/platform/events/codes";
 import type { ConversationUsage } from "@/cores/models";
 import type { Locale } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
@@ -16,14 +17,40 @@ export function conversationsHref(query: ListQuery): string {
   return search ? `/conversations?${search}` : "/conversations";
 }
 
+/** A bot or appearance id from the URL, or undefined: anything else is dropped, never echoed. */
+export function idParam(value: string | undefined): string | undefined {
+  const id = value?.trim();
+  return id !== undefined && idSchema.safeParse(id).success ? id : undefined;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A `YYYY-MM-DD` date that exists in the calendar and in the years the core accepts, or undefined. */
+export function dayParam(value: string | undefined): string | undefined {
+  const text = value?.trim();
+  if (text === undefined || !DAY.test(text)) return undefined;
+  const parsed = new Date(`${text}T00:00:00Z`);
+  // The round trip rejects impossible dates such as 02-30, which Date would move to March.
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) return undefined;
+  const year = parsed.getUTCFullYear();
+  return year >= 1970 && year <= 2999 ? text : undefined;
+}
+
 /**
  * The estimated cost of a conversation as money text, or undefined when it has none
  * (no usage recorded, or no cost known yet). The decimal text goes to Intl as it is,
  * so no float rounding touches it; a partial total reads "≥ …" through `atLeast`.
  */
-export function costText(locale: Locale, usage: ConversationUsage | undefined, atLeast: string): string | undefined {
+export function costText(
+  locale: Locale,
+  usage: ConversationUsage | undefined,
+  patterns: { atLeast: string; below: string },
+): string | undefined {
   if (usage?.costUsd == null) return undefined;
   const money = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 6 });
   const text = money.format(usage.costUsd as `${number}`);
-  return usage.costComplete ? text : fill(atLeast, { cost: text });
+  if (!usage.costComplete) return fill(patterns.atLeast, { cost: text });
+  // A positive cost under half a millionth would read as free: say it is below the smallest amount shown.
+  const rounded = !/[1-9]/.test(text) && /[1-9]/.test(usage.costUsd);
+  return rounded ? fill(patterns.below, { min: money.format("0.000001") }) : text;
 }

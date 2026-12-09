@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
-import { transcript } from "@/cores/conversations";
+import { ConversationsStoreError, transcript, type ConversationTranscript } from "@/cores/conversations";
 import { usageByConversation } from "@/cores/models";
 import { safeErrorCode } from "@/platform/db";
 import { dictionary, plural, type Locale } from "@/platform/i18n";
@@ -18,7 +18,9 @@ import { deleteConversationAction } from "./actions";
 /** The language's name in the panel's language; the code itself when it is not one Intl knows. */
 function languageName(locale: Locale, code: string): string {
   try {
-    return new Intl.DisplayNames(locale, { type: "language" }).of(code) ?? code;
+    const name = new Intl.DisplayNames(locale, { type: "language" }).of(code) ?? code;
+    // Spanish names come lowercase ("español"); the value stands alone in the header.
+    return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
   } catch {
     return code;
   }
@@ -29,7 +31,15 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const { scope } = signed;
   // The same null for a malformed id, an unknown one, another client's and an empty conversation.
-  const found = await transcript(scope, id);
+  let found: ConversationTranscript | null;
+  try {
+    found = await transcript(scope, id);
+  } catch (error) {
+    if (!(error instanceof ConversationsStoreError)) throw error;
+    console.error(`Reading a conversation failed: ${safeErrorCode(error)}`);
+    // The store error only carries a code; the error boundary shows its generic screen.
+    throw new Error("The conversation could not be loaded", { cause: error });
+  }
   if (found === null) notFound();
   const { conversation, messages, truncated } = found;
   const locale = await getLocale();
@@ -76,7 +86,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
           usage && {
             model: usage.models.join(", "),
             tokens: `${number.format(usage.inputTokens)} / ${number.format(usage.outputTokens)}`,
-            cost: costText(locale, usage, c.atLeast) ?? "—",
+            cost: costText(locale, usage, c) ?? "—",
           }
         }
         backHref="/conversations"

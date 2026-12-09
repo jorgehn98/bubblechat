@@ -207,6 +207,11 @@
   overflow-wrap: anywhere;
 }
 
+/* The appearance's CoatTag never wraps on its own; a long name must not push the card wider. */
+.meta dd > span {
+  white-space: normal;
+}
+
 .cost {
   display: inline-flex;
   align-items: center;

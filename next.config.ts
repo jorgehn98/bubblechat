@@ -21,7 +21,15 @@ const nextConfig: NextConfig = {
   // Shown on /source.
   env: { BUBBLECHAT_VERSION: packageJson.version },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Conversation text is personal data. The proxy also sets this, but it skips prefetches.
+      // Rules for the same header override each other in order, so this one comes last.
+      ...["/conversations", "/conversations/:path*"].map((source) => ({
+        source,
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      })),
+    ];
   },
 };
 
