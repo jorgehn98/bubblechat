@@ -353,7 +353,7 @@ export const en = {
     },
   },
   account: {
-    subtitle: "Your client in this panel. The bots screens arrive in a later stage.",
+    subtitle: "Your client in this panel: its users and its bots.",
     usersTitle: "Users of your client",
   },
   bots: {
@@ -532,6 +532,7 @@ export const en = {
         aiNoticeHelp:
           "Required: the widget always shows it next to the «AI» tag (AI Act, art. 50). You can change the sentence, not remove it.",
         aiNoticeRequired: "The AI notice cannot be empty: write a sentence such as «You are chatting with an AI assistant.».",
+        tabError: "with errors",
         privacy: "Privacy, first layer",
         privacyHelp: "Controller, purpose and where to read more. Shown before the first message.",
         contactNotice: "Notice before asking for contact details",

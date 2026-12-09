@@ -352,7 +352,7 @@ export const es: Messages = {
     },
   },
   account: {
-    subtitle: "Tu cliente en este panel. Los bots llegan en una próxima etapa.",
+    subtitle: "Tu cliente en este panel: sus usuarios y sus bots.",
     usersTitle: "Usuarios de tu cliente",
   },
   bots: {
@@ -532,6 +532,7 @@ export const es: Messages = {
         aiNoticeHelp:
           "Obligatorio: el widget lo muestra siempre junto a la etiqueta «IA» (Reglamento de IA, art. 50). Puedes cambiar la frase, no quitarla.",
         aiNoticeRequired: "El aviso de IA no puede quedar vacío: escribe una frase como «Estás hablando con un asistente de IA.».",
+        tabError: "con errores",
         privacy: "Privacidad, primera capa",
         privacyHelp: "Responsable, finalidad y dónde leer más. Se ve antes del primer mensaje.",
         contactNotice: "Aviso antes de pedir los datos de contacto",
