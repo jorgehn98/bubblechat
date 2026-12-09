@@ -257,6 +257,19 @@ describe("search", () => {
     expect(events[0]).toEqual({ data: { errorCode: "http_500" }, subject_id: state.botId, level: "warn" });
   });
 
+  it("answers a natural question from full text alone when any of its words match, the chunk with the most of them first", async () => {
+    fake.mode = 500;
+    // No chunk holds every word of these questions ("many", "does", "cost", "cuanto"…), so an all-words match finds nothing.
+    const english = await search(state.botId, "How many working days does standard delivery take inside the country and what does it cost?", {});
+    expect(english[0]).toMatchObject({ documentName: "Shipping", section: ["Shipping", "Delivery times"] });
+    expect(english.length).toBeLessThanOrEqual(6);
+    const spanish = await search(state.botId, "¿Cuánto dura la garantía de los defectos de fabricación y qué cubre?", {});
+    expect(spanish[0]?.documentName).toBe("Garantía");
+    // Words that are punctuation for the query language ("or", quotes, minus signs) are never read as operators.
+    const hostile = await search(state.botId, 'warranty OR -returns "boots" | & ! (x) :* <-> delivery', {});
+    expect(hostile.length).toBeGreaterThan(0);
+  });
+
   it("does not wait for a query embedding that is too slow: full-text answers, the call is abandoned and recorded as aborted", async () => {
     fake.mode = "hang";
     fake.abandoned = 0;
