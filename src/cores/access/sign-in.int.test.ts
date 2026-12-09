@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } fro
 import { sql } from "drizzle-orm";
 
 import { closeDb, getDb, runMigrations } from "@/platform/db";
+import { listEvents } from "@/platform/events";
 
 import { bootstrapAdmin, getScope, signIn, signOut } from ".";
 
@@ -74,6 +75,42 @@ describe("signIn", () => {
     expect(jar.size).toBe(0);
     // Only the address is limited: the same account from another one still gets in.
     expect(await signIn(fromNewAddress(), { email: ADMIN_EMAIL, password: ADMIN_PASSWORD })).toEqual({ status: "ok" });
+  });
+});
+
+const blocked = async () => (await listEvents({ code: "access.sign_in_rate_limited", limit: 50 })).items;
+const attempt = (address: string) =>
+  signIn(new Headers({ "x-forwarded-for": `${address}, ${PROXY}` }), { email: "someone@example.test", password: "wrong-password" });
+
+const exhaust = async (address: string) => {
+  for (let i = 0; i < 10; i++) expect(await attempt(address)).toEqual({ status: "invalid" });
+  expect(await attempt(address)).toEqual({ status: "rate_limited" });
+};
+// The event is written after the answer has left, so it is waited for.
+const recorded = (count: number) => vi.waitFor(async () => expect(await blocked()).toHaveLength(count));
+
+describe("the sign-in limit's security event", () => {
+  // Over thirty real sign-ins, each hashing a password.
+  it("records one warning per window and address, with nothing that identifies who", { timeout: 30_000 }, async () => {
+    const before = (await blocked()).length;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await exhaust("2001:db8:30:1::1");
+      await recorded(before + 1);
+      // The same limiter bucket (an IPv6 /64), still blocked: nothing new.
+      expect(await attempt("2001:db8:30:1::2")).toEqual({ status: "rate_limited" });
+      await exhaust("10.31.0.1");
+      await recorded(before + 2);
+
+      // The window ends, the address uses it up again: that is another one.
+      vi.setSystemTime(Date.now() + 301_000);
+      await exhaust("2001:db8:30:1::1");
+      await recorded(before + 3);
+    } finally {
+      vi.useRealTimers();
+    }
+    const [event] = await blocked();
+    expect(event).toMatchObject({ level: "warn", clientId: null, subjectType: null, subjectId: null, data: {} });
   });
 });
 
