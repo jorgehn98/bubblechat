@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-import { and, asc, eq, ne, count } from "drizzle-orm";
+import { and, asc, count, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { internalHosts } from "@/cores/instance";
@@ -226,25 +226,32 @@ export async function setMcpToolOptions(scope: Scope, serverId: string, remoteNa
   });
 }
 
-/** The MCP servers of a bot as the Agent tab lists them, oldest first. */
+/**
+ * The MCP servers of a bot as the Agent tab lists them, oldest first. The counts are made in the database: the cached
+ * tools (up to 3.6 MB a server) and the headers are not loaded to be counted.
+ */
 export async function mcpSummaries(botId: string): Promise<McpServerSummary[]> {
-  const rows = await getDb().select().from(tolMcpServers).where(eq(tolMcpServers.botId, botId)).orderBy(asc(tolMcpServers.createdAt), asc(tolMcpServers.id));
-  return rows.map((row) => ({
-    kind: "mcp",
-    id: row.id,
-    prefix: row.prefix,
-    host: new URL(row.url).host,
-    enabled: row.enabled,
-    toolCount: row.tools.length,
-    enabledCount: row.tools.filter((tool) => tool.enabled).length,
-    changedCount: row.tools.filter((tool) => tool.previous !== undefined).length,
-    protocolVersion: row.protocolVersion,
-    serverName: row.serverName,
-    lastErrorCode: row.lastErrorCode,
-    lastErrorAt: row.lastErrorAt,
-    refreshedAt: row.refreshedAt,
-    updatedAt: row.updatedAt,
-  }));
+  const tools = tolMcpServers.tools;
+  const rows = await getDb()
+    .select({
+      id: tolMcpServers.id,
+      prefix: tolMcpServers.prefix,
+      url: tolMcpServers.url,
+      enabled: tolMcpServers.enabled,
+      toolCount: sql<number>`jsonb_array_length(${tools})::int`,
+      enabledCount: sql<number>`(select count(*)::int from jsonb_array_elements(${tools}) as t where t->>'enabled' = 'true')`,
+      changedCount: sql<number>`(select count(*)::int from jsonb_array_elements(${tools}) as t where t->'previous' is not null)`,
+      protocolVersion: tolMcpServers.protocolVersion,
+      serverName: tolMcpServers.serverName,
+      lastErrorCode: tolMcpServers.lastErrorCode,
+      lastErrorAt: tolMcpServers.lastErrorAt,
+      refreshedAt: tolMcpServers.refreshedAt,
+      updatedAt: tolMcpServers.updatedAt,
+    })
+    .from(tolMcpServers)
+    .where(eq(tolMcpServers.botId, botId))
+    .orderBy(asc(tolMcpServers.createdAt), asc(tolMcpServers.id));
+  return rows.map(({ url, ...row }) => ({ kind: "mcp", host: new URL(url).host, ...row }));
 }
 
 /**

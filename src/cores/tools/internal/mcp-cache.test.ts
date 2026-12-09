@@ -85,6 +85,51 @@ describe("readTool: text a reader cannot see", () => {
     expect(readTool({ name: "n", description: "d", inputSchema })).toMatchObject({ supported: false, reason: "invalid_schema", inputSchema: { type: "object" } });
   });
 
+  it.each([
+    ["a variation selector", "\uFE00"],
+    ["the last of the first variation selectors", "\uFE0E"],
+    ["a supplementary variation selector", String.fromCodePoint(0xe0100)],
+    ["the combining grapheme joiner", "\u034F"],
+    ["a Hangul filler", "\u115F\u1160"],
+    ["the Hangul filler U+3164", "\u3164"],
+    ["the halfwidth Hangul filler", "\uFFA0"],
+    ["a blank Braille pattern", "\u2800"],
+    ["a Mongolian variation selector", "\u180B\u180D"],
+    ["an unassigned code point of the tag block", String.fromCodePoint(0xe0002)],
+    ["the line separator", "\u2028"],
+    ["the paragraph separator", "\u2029"],
+  ])("strips %s from a description and refuses it in a schema", (_, hiddenText) => {
+    expect(readTool({ name: "n", description: `Look${hiddenText} up`, inputSchema: objectSchema }).description).toBe("Look up");
+    expect(readTool({ name: "n", description: "d", inputSchema: { type: "object", description: `a${hiddenText}b` } })).toMatchObject({ supported: false, reason: "invalid_schema" });
+    expect(readTool({ name: "n", description: "d", inputSchema: { type: "object", properties: { [`a${hiddenText}`]: {} } } })).toMatchObject({ supported: false, reason: "invalid_schema" });
+    expect(usableRemoteName(`a${hiddenText}b`)).toBe(false);
+  });
+
+  it("keeps the emoji presentation selector, and strips the joiners (security over typography in a tool description)", () => {
+    expect(readTool({ name: "n", description: "Heart \u2764\uFE0F ok", inputSchema: objectSchema }).description).toBe("Heart \u2764\uFE0F ok");
+    expect(readTool({ name: "n", description: "a\u200Db\u200Cc", inputSchema: objectSchema }).description).toBe("abc");
+    expect(readTool({ name: "n", description: "d", inputSchema: { type: "object", description: "a\u200Db" } })).toMatchObject({ supported: false, reason: "invalid_schema" });
+  });
+
+  it("accepts a carriage return in a schema string, as it does a newline and a tab", () => {
+    const schema = { type: "object", description: "line one\r\nline two\r\n\tdone", properties: { a: { type: "string", description: "x\ry" } } };
+    expect(readTool({ name: "n", description: "d", inputSchema: schema })).toMatchObject({ supported: true, inputSchema: schema });
+  });
+
+  it("makes line ends \\n in a description, so that CRLF and LF are the same text and the same fingerprint", () => {
+    const crlf = readTool({ name: "n", description: "one\r\ntwo\rthree", inputSchema: objectSchema });
+    expect(crlf.description).toBe("one\ntwo\nthree");
+    expect(crlf.fingerprint).toBe(readTool({ name: "n", description: "one\ntwo\nthree", inputSchema: objectSchema }).fingerprint);
+  });
+
+  it("collapses three or more line ends to two, also when the blank lines hold spaces, before cutting and fingerprinting", () => {
+    expect(readTool({ name: "n", description: "a\n\nb\n\n\n\n\nc\r\n\r\n\r\nd\n \n\t\n \ne", inputSchema: objectSchema }).description).toBe("a\n\nb\n\nc\n\nd\n\ne");
+    // Nothing is pushed past the cut by blank lines: 5,000 of them are two.
+    const padded = readTool({ name: "n", description: `look${"\n".repeat(5000)}up`, inputSchema: objectSchema });
+    expect(padded.description).toBe("look\n\nup");
+    expect(padded.fingerprint).toBe(readTool({ name: "n", description: "look\n\nup", inputSchema: objectSchema }).fingerprint);
+  });
+
   it("accepts visible text that only looks like an escape, and newlines and tabs in a schema", () => {
     const schema = { type: "object", description: "Write \\u0000 and \\ud800 literally\n\tdone", properties: { "ñandú": { type: "string" } } };
     expect(readTool({ name: "n", description: "d", inputSchema: schema })).toMatchObject({ supported: true, inputSchema: schema });

@@ -43,29 +43,41 @@ export function depthOf(value: unknown, cap: number): number {
   return deepest + 1;
 }
 
-// Characters a reader cannot see: controls (but a newline and a tab are text) and format characters (zero-width, bidi
-// controls, the Unicode tag block that hides instructions in plain sight).
-const INVISIBLE = /(?![\n\t])[\p{Cc}\p{Cf}]/u;
-const INVISIBLE_ALL = new RegExp(INVISIBLE.source, "gu");
+// Characters a reader cannot see, or that change what is seen without being seen: controls and format characters
+// (zero-width, joiners, bidi controls, the Unicode tag block that hides instructions in plain sight, whole block even
+// where unassigned), line and paragraph separators, the variation selectors that can carry a hidden payload (not
+// U+FE0F, the emoji presentation one), the combining grapheme joiner and the blank fillers (Hangul, Braille, Halfwidth).
+const HIDDEN_SOURCE =
+  "[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\u034F\\u115F\\u1160\\u180B-\\u180D\\u2800\\u3164\\uFE00-\\uFE0E\\uFFA0\\u{E0000}-\\u{E007F}\\u{E0100}-\\u{E01EF}]";
+const HIDDEN = new RegExp(HIDDEN_SOURCE, "u");
+// In running text a newline, a tab and a carriage return are text (a Windows server writes CRLF).
+const HIDDEN_IN_TEXT = new RegExp(`(?![\\n\\t\\r])${HIDDEN_SOURCE}`, "u");
+const HIDDEN_IN_TEXT_ALL = new RegExp(HIDDEN_IN_TEXT.source, "gu");
 
 /**
  * Text the admin reads is text the model reads (TOL-D13): no invisible characters, no NUL (jsonb refuses it), no lone
- * surrogate. Cut at `max` code units without leaving half a pair, and trimmed. Always before the fingerprint.
+ * surrogate. Line ends are \n, and a run of three or more (blank lines made of nothing or of spaces) is two, so that
+ * nothing can be pushed out of sight by scrolling. Then cut at `max` code units without leaving half a pair, and
+ * trimmed. Always before the fingerprint.
  */
 function clean(text: string, max: number): string {
-  const whole = text.toWellFormed().replace(INVISIBLE_ALL, "");
+  const whole = text
+    .toWellFormed()
+    .replace(HIDDEN_IN_TEXT_ALL, "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/(?:[ \t]*\n){3,}/g, "\n\n");
   return (whole.length > max ? whole.slice(0, max).replace(/[\uD800-\uDBFF]$/, "") : whole).trim();
 }
 
-/** A server's own name for a tool must be storable, short and visible; anything else is left out of the cache. */
-export const usableRemoteName = (name: string) => name.length >= 1 && name.length <= 128 && name.isWellFormed() && !INVISIBLE.test(name);
+/** A server's own name for a tool must be storable, short and plain: no hidden character, not even a newline. Anything else is left out of the cache. */
+export const usableRemoteName = (name: string) => name.length >= 1 && name.length <= 128 && name.isWellFormed() && !HIDDEN.test(name);
 
 /**
  * Whether any string of a JSON value, a key or a value, has an invisible character or a lone surrogate. It walks the
  * values, not the escaped text. The caller has bounded the depth.
  */
 function hasHiddenText(value: unknown): boolean {
-  if (typeof value === "string") return !value.isWellFormed() || INVISIBLE.test(value);
+  if (typeof value === "string") return !value.isWellFormed() || HIDDEN_IN_TEXT.test(value);
   if (value === null || typeof value !== "object") return false;
   if (Array.isArray(value)) return value.some(hasHiddenText);
   return Object.entries(value).some(([key, item]) => hasHiddenText(key) || hasHiddenText(item));

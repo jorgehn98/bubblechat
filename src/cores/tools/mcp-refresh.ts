@@ -57,8 +57,7 @@ interface Listing {
 }
 
 /** Asks the server for its tools, page after page, within the limits of the listing. Never inside a transaction. */
-async function fetchListing(target: McpTarget, server: McpServerRow): Promise<Listing> {
-  const signal = AbortSignal.timeout(overallMs(server.timeoutMs));
+async function fetchListing(target: McpTarget, server: McpServerRow, signal: AbortSignal): Promise<Listing> {
   return withMcpClient(target, { maxResponseBytes: LIST_RESPONSE_BYTES, signal }, async (client) => {
     const tools: RemoteTool[] = [];
     let bytes = 0;
@@ -142,10 +141,11 @@ export async function refresh(server: McpServerRow): Promise<RefreshMcpResult> {
   }
   if (!prepared.ok) return failed(server, prepared.code);
   let listing: Listing;
+  const signal = AbortSignal.timeout(overallMs(server.timeoutMs));
   try {
-    listing = await fetchListing(prepared.target, server);
+    listing = await fetchListing(prepared.target, server, signal);
   } catch (error) {
-    return failed(server, error instanceof RefreshFailure ? error.code : classifyMcpError(error));
+    return failed(server, error instanceof RefreshFailure ? error.code : classifyMcpError(error, signal));
   }
   const reads = new Map<string, ReturnType<typeof readTool>>();
   for (const tool of listing.tools) if (usableRemoteName(tool.name) && !reads.has(tool.name)) reads.set(tool.name, readTool(tool));

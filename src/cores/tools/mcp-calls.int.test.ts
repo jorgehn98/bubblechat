@@ -326,6 +326,52 @@ describe("tools: the deadline of a call is the server's timeoutMs, for the whole
   });
 });
 
+describe("tools: a server that goes quiet at any step of a call", () => {
+  const steps: { name: string; options: FakeOptions; hangOn: string }[] = [
+    { name: "modern, at server/discover", options: { mode: "modern" }, hangOn: "server/discover" },
+    { name: "modern, at tools/call", options: { mode: "modern" }, hangOn: "tools/call" },
+    { name: "legacy, at initialize", options: { mode: "legacy", discoverStatus: 400 }, hangOn: "initialize" },
+    { name: "legacy, at tools/call", options: { mode: "legacy", discoverStatus: 400 }, hangOn: "tools/call" },
+  ];
+
+  it.each(steps)("is a timeout, whoever's deadline expires first: $name (the server's own)", async ({ options, hangOn }) => {
+    const made = await ready(options, { timeoutMs: 1000 });
+    made.fake.hangOn = hangOn;
+    expect(await call(made, "echo")).toEqual({ ok: false, code: "timeout" });
+    expect(await getMcpServer(admin, made.id)).toMatchObject({ lastErrorCode: "timeout", lastErrorAt: expect.any(Date) });
+    expect((await eventsOf(made.seeded.clientId)).map((event) => [event.code, event.data])).toEqual([["tools.call_failed", { botId: made.seeded.botId, code: "timeout" }]]);
+  });
+
+  it.each(steps)("is a timeout that counts against the server when the agent's deadline expires first: $name", async ({ options, hangOn }) => {
+    const made = await ready(options, { timeoutMs: 20_000 });
+    made.fake.hangOn = hangOn;
+    for (let index = 0; index < 3; index++) expect(await call(made, "echo", { text: "x" }, { signal: AbortSignal.timeout(300) })).toEqual({ ok: false, code: "timeout" });
+    expect(await getMcpServer(admin, made.id)).toMatchObject({ lastErrorCode: "timeout" });
+    expect(breaker.isOpen(made.id)).toBe(true);
+    expect((await eventsOf(made.seeded.clientId, "tools.mcp_down")).map((event) => event.data)).toEqual([{ botId: made.seeded.botId }]);
+    expect(await toolset(made.seeded.botId)).toEqual([]);
+  });
+
+  it.each(steps.filter((step) => step.hangOn !== "tools/call"))("is still aborted when the turn is cancelled: $name", async ({ options, hangOn }) => {
+    const made = await ready(options, { timeoutMs: 20_000 });
+    made.fake.hangOn = hangOn;
+    const controller = new AbortController();
+    const pending = call(made, "echo", { text: "x" }, { signal: controller.signal });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    controller.abort(new Error("turn cancelled"));
+    expect(await pending).toEqual({ ok: false, code: "aborted" });
+    expect(await getMcpServer(admin, made.id)).toMatchObject({ lastErrorCode: null });
+    expect(await eventsOf(made.seeded.clientId)).toEqual([]);
+    expect(breaker.isOpen(made.id)).toBe(false);
+  });
+
+  it.each(steps)("gives a test the same answer: $name", async ({ options, hangOn }) => {
+    const made = await listed(options, { timeoutMs: 1000 });
+    made.fake.hangOn = hangOn;
+    expect(await testMcpTool(admin, made.id, "echo", { text: "x" })).toEqual({ ok: false, code: "timeout", durationMs: expect.any(Number) });
+  });
+});
+
 describe("tools: at most 8 calls at once to one server from this process", () => {
   it("answers the ninth unavailable without a request, and gives the slots back", async () => {
     const made = await ready({ mode: "modern" }, { timeoutMs: 1000 });

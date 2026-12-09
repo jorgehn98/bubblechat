@@ -40,6 +40,9 @@ afterAll(async () => {
 
 useMcpTestHooks();
 
+/** A tool whose description carries hidden characters and a wall of blank lines around `text`. */
+const noisy = (text: string) => ({ name: "t", description: `${text}\u200b\n\n\n\n${String.fromCodePoint(0xe0041)}`, inputSchema: schemaOf() });
+
 const scenarios: { name: string; options: FakeOptions; version: string }[] = [
   { name: "modern 2026-07-28", options: { mode: "modern" }, version: "2026-07-28" },
   { name: "legacy 2025-11-25 (discover refused with HTTP 400)", options: { mode: "legacy", discoverStatus: 400 }, version: "2025-11-25" },
@@ -267,6 +270,23 @@ describe("tools: how a refresh merges the listing into the cache", () => {
     expect(logged).not.toContain("not a token");
   });
 
+  it("treats a server that has not changed as unchanged even when its text carries hidden characters, and as changed only when the visible text differs", async () => {
+    const seeded = await seedBot();
+    const fake = await useFake({ mode: "modern", tools: [noisy("Looks up orders")] });
+    const { id } = await saveServer(seeded, fake);
+    await refreshMcpServer(admin, id);
+    await enable(id, "t");
+    expect((await toolOf(id, "t"))?.description).toBe("Looks up orders");
+    expect(await refreshMcpServer(admin, id)).toMatchObject({ ok: true, changed: [] });
+    expect(await toolOf(id, "t")).toMatchObject({ enabled: true });
+    // Different hidden characters around the same visible text are the same tool; different visible text is not.
+    fake.tools = [{ name: "t", description: "Looks up orders\u2028\ufe00", inputSchema: schemaOf() }];
+    expect(await refreshMcpServer(admin, id)).toMatchObject({ ok: true, changed: [] });
+    fake.tools = [noisy("Looks up shipments")];
+    expect(await refreshMcpServer(admin, id)).toMatchObject({ ok: true, changed: ["t"] });
+    expect(await toolOf(id, "t")).toMatchObject({ enabled: false, previous: { description: "Looks up orders" } });
+  });
+
   it("keeps the first definition of a name that comes twice, even across pages", async () => {
     const seeded = await seedBot();
     const fake = await useFake({
@@ -342,6 +362,18 @@ describe("tools: how a refresh merges the listing into the cache", () => {
     const fake = await useFake({ mode: "modern", hangOn: "tools/list" });
     const { id } = await saveServer(seeded, fake, { timeoutMs: 1000 });
     expect(await refreshMcpServer(admin, id)).toEqual({ ok: false, code: "timeout" });
+  });
+
+  it("gives up after three times the server's timeout in all, even if every page is answered in time", async () => {
+    const seeded = await seedBot();
+    // Five pages of 700 ms: none passes the 1,000 ms of a request, together they pass the 3,000 ms of the whole listing.
+    const fake = await useFake({ mode: "modern", tools: many(5), pageSize: 1, delay: { "tools/list": 700 } });
+    const { id } = await saveServer(seeded, fake, { timeoutMs: 1000 });
+    const started = performance.now();
+    expect(await refreshMcpServer(admin, id)).toEqual({ ok: false, code: "timeout" });
+    expect(performance.now() - started).toBeLessThan(5000);
+    expect(await toolsOf(id)).toEqual([]);
+    expect(await getMcpServer(admin, id)).toMatchObject({ lastErrorCode: "timeout" });
   });
 
   it.each([

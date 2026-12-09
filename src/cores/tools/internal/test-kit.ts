@@ -84,7 +84,7 @@ function json(res: ServerResponse, status: number, body: unknown, headers: Recor
 export async function startFake(options: FakeOptions) {
   const modern = options.mode === "modern";
   const log: Recorded[] = [];
-  const state = { tools: options.tools ?? DEFAULT_TOOLS };
+  const state = { tools: options.tools ?? DEFAULT_TOOLS, hangOn: options.hangOn };
   const info = options.serverInfo ?? { name: "fake-mcp", version: "1.2.3" };
   let hangClosed!: () => void;
   const slowClosed = new Promise<void>((resolve) => (hangClosed = resolve));
@@ -107,7 +107,7 @@ export async function startFake(options: FakeOptions) {
       return;
     }
     if (!message) return void res.writeHead(400).end();
-    if (message.method === options.hangOn) return;
+    if (message.method === state.hangOn) return;
     const wait = options.delay?.[message.method];
     if (wait !== undefined) await new Promise((resolve) => setTimeout(resolve, wait));
     const plain = options.httpStatus?.[message.method];
@@ -193,6 +193,13 @@ export async function startFake(options: FakeOptions) {
     },
     set tools(next: FakeTool[]) {
       state.tools = next;
+    },
+    /** The JSON-RPC method the server reads and never answers: set it after listing to make a server that goes quiet. */
+    get hangOn() {
+      return state.hangOn;
+    },
+    set hangOn(method: string | undefined) {
+      state.hangOn = method;
     },
     posts: () => log.filter((entry) => entry.http === "POST").map((entry) => entry.rpc),
     async close() {

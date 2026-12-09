@@ -43,9 +43,13 @@ export const isTimeoutReason = (reason: unknown) => (reason as { name?: unknown 
  * The code of a failure of the MCP client (TOL-D17). Decided by type, in this order, and never put a message, URL or
  * body anywhere; the one branch that reads a message is the SDK's own request timeout, which has no type or code.
  *
- * 1. The caller's signal aborted for a reason that is not a deadline: `aborted`. A caller whose own deadline expired
- *    (the agent's per-tool timeout) is a `timeout`, which counts against the server.
- * 2. An `OutboundError` in the cause chain: its code.
+ * `signal` is the one the whole operation ran under: the caller's and our own deadline combined, which keeps the reason of
+ * whichever aborted first.
+ *
+ * 1. That signal aborted for a reason that is not a deadline (the turn was cancelled): `aborted`. A deadline, ours or the
+ *    caller's (the agent's per-tool timeout), is a `timeout`, which counts against the server.
+ * 2. An `OutboundError` in the cause chain: its code, except that an `aborted` one is a `timeout` when the abort was a
+ *    deadline (a request cut by a deadline reaches us as `aborted` as often as it does as the signal's reason).
  * 3. A `DecryptError`: `secret_unreadable`.
  * 4. A `TimeoutError` in the chain (a deadline of ours or the caller's), or the caller's deadline: `timeout`.
  * 5. An `MCPClientError` with a numeric `code` (the server's JSON-RPC error, with or without an HTTP status): `mcp_error`;
@@ -57,7 +61,7 @@ export function classifyMcpError(error: unknown, signal?: AbortSignal): string {
   if (signal?.aborted && !isTimeoutReason(signal.reason)) return "aborted";
   const links = chain(error);
   const outbound = links.find((link): link is OutboundError => link instanceof OutboundError);
-  if (outbound) return outbound.code;
+  if (outbound) return outbound.code === "aborted" && (signal?.aborted || links.some((link) => isTimeoutReason(link))) ? "timeout" : outbound.code;
   if (links.some((link) => link instanceof DecryptError)) return "secret_unreadable";
   if (signal?.aborted || links.some((link) => isTimeoutReason(link))) return "timeout";
   const sdk = links.find((link): link is MCPClientError => MCPClientError.isInstance(link));

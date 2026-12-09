@@ -52,6 +52,23 @@ describe("classifyMcpError", () => {
     expect(classifyMcpError(new OutboundError("network"), new AbortController().signal)).toBe("network");
   });
 
+  it("is a timeout when an abort that reached us as outbound's own \"aborted\" was a deadline, and aborted when it was not", () => {
+    const expired = aborted(timeout());
+    expect(classifyMcpError(new OutboundError("aborted"), expired)).toBe("timeout");
+    expect(classifyMcpError(wrapped(new OutboundError("aborted")), expired)).toBe("timeout");
+    // The deadline as the reason in the chain, with no signal at hand.
+    expect(classifyMcpError(new MCPClientError({ message: "Request was aborted", cause: timeout() }))).toBe("timeout");
+    // A turn that was cancelled, or an abort nobody explains, is not a deadline.
+    expect(classifyMcpError(new OutboundError("aborted"), aborted(new Error("turn cancelled")))).toBe("aborted");
+    expect(classifyMcpError(new OutboundError("aborted"))).toBe("aborted");
+    // Combined signals keep the reason of whichever aborted first: the caller's deadline, or ours.
+    const caller = new AbortController();
+    const first = AbortSignal.any([caller.signal, AbortSignal.abort(timeout())]);
+    expect(classifyMcpError(new OutboundError("aborted"), first)).toBe("timeout");
+    caller.abort(new Error("cancelled"));
+    expect(classifyMcpError(new OutboundError("aborted"), AbortSignal.any([caller.signal, new AbortController().signal]))).toBe("aborted");
+  });
+
   it("is a timeout when the caller's own deadline expired (the agent's per-tool timeout), so it counts against the server", () => {
     const expired = aborted(timeout());
     expect(classifyMcpError(new MCPClientError({ message: "Request was aborted", cause: expired.reason }), expired)).toBe("timeout");

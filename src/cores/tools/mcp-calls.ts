@@ -63,7 +63,7 @@ async function invoke(target: McpTarget, remoteName: string, input: Record<strin
       return { ok: true as const, ...readCallResult(result), durationMs: elapsed() };
     });
   } catch (error) {
-    return { ok: false, code: classifyMcpError(error, caller), durationMs: elapsed() };
+    return { ok: false, code: classifyMcpError(error, signal), durationMs: elapsed() };
   }
 }
 
@@ -160,7 +160,14 @@ export async function callMcpTool(
   // The bot is part of the lookup, and enabled is read now: a key of another bot's server, or one switched off since toolset, does not exist.
   // The URL and the headers are not read until a call is going to be made.
   const [server] = await getDb()
-    .select({ id: tolMcpServers.id, botId: tolMcpServers.botId, clientId: tolMcpServers.clientId, tools: tolMcpServers.tools, timeoutMs: tolMcpServers.timeoutMs })
+    .select({
+      id: tolMcpServers.id,
+      botId: tolMcpServers.botId,
+      clientId: tolMcpServers.clientId,
+      url: tolMcpServers.url,
+      tools: tolMcpServers.tools,
+      timeoutMs: tolMcpServers.timeoutMs,
+    })
     .from(tolMcpServers)
     .where(and(eq(tolMcpServers.id, parsed.serverId), eq(tolMcpServers.botId, botId), eq(tolMcpServers.enabled, true)));
   const entry = server?.tools.find((tool) => tool.remoteName === parsed.remoteName && tool.enabled && tool.supported);
@@ -170,8 +177,13 @@ export async function callMcpTool(
   if (breaker.isOpen(server.id) || !breaker.acquire(server.id)) return { ok: false, code: "unavailable" };
   let outcome: McpOutcome;
   try {
-    const [secret] = await getDb().select({ url: tolMcpServers.url, headers: tolMcpServers.headers }).from(tolMcpServers).where(eq(tolMcpServers.id, server.id));
-    if (!secret) return notFound;
+    // The headers are read for this one call, of this server as it was approved: if it was switched off or sent elsewhere
+    // between the two reads, what was approved is not what would be called.
+    const [secret] = await getDb()
+      .select({ url: tolMcpServers.url, headers: tolMcpServers.headers })
+      .from(tolMcpServers)
+      .where(and(eq(tolMcpServers.id, server.id), eq(tolMcpServers.enabled, true)));
+    if (!secret || secret.url !== server.url) return notFound;
     // Our own failures (the database) throw here and answer `internal`: they are not the server's.
     const prepared = await prepareTarget({ id: server.id, botId: server.botId, timeoutMs: server.timeoutMs, ...secret });
     outcome = prepared.ok ? await invoke(prepared.target, entry.remoteName, input, signal) : { ok: false, code: prepared.code, durationMs: 0 };
