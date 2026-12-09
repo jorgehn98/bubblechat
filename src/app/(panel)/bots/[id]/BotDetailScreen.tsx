@@ -1,0 +1,44 @@
+"use client";
+
+import { useActionState } from "react";
+
+import { BotDetailTemplate, type BotDetailTemplateProps } from "@/ui/templates/bot/BotDetailTemplate";
+import type { AgentPanelProps, AgentPanelTexts } from "@/ui/templates/bot/AgentPanel";
+import type { FormAction } from "@/ui/templates/form-action";
+
+import type { BotAgentIntent, BotAgentState } from "./actions";
+
+type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent"> & {
+  /** Only for the admin: a client user's page never receives the agent's data. */
+  agent?: { values: AgentPanelProps["values"]; models: AgentPanelProps["models"]; texts: AgentPanelTexts };
+  action: (previous: BotAgentState, formData: FormData) => Promise<BotAgentState>;
+};
+
+export function BotDetailScreen({ agent, action, ...template }: BotDetailScreenProps) {
+  const [state, dispatch] = useActionState(action, {});
+  // The three forms of the Agente tab submit through the one action, tagged with their intent.
+  const run =
+    (intent: BotAgentIntent): FormAction =>
+    (formData) => {
+      formData.set("intent", intent);
+      dispatch(formData);
+    };
+
+  return (
+    <BotDetailTemplate
+      {...template}
+      agent={
+        agent && {
+          ...agent,
+          values: state.values ?? agent.values,
+          action: run("save"),
+          pauseAction: run("pause"),
+          resumeAction: run("resume"),
+          errors: state.errors,
+          formError: state.formError,
+          notice: state.notice,
+        }
+      }
+    />
+  );
+}

@@ -11,7 +11,7 @@ import { ThemeSelect } from "@/ui/theme/ThemeSelect";
 import type { Signed } from "../_auth/access";
 import { signOutAction } from "../_auth/actions";
 
-export type Section = "clients" | "conversations" | "settings" | "home";
+export type Section = "clients" | "bots" | "conversations" | "settings" | "home";
 
 /**
  * The AppShell of a panel page. Each page renders it with its own `section` and `path`
@@ -47,6 +47,7 @@ export async function PanelShell({
     scope = { kind: "instance", title: s.admin.scopeTitle, meta: s.admin.scopeMeta };
     nav = [
       item("/clients", s.admin.nav.clients, "users", "clients"),
+      item("/bots", s.admin.nav.bots, "bot", "bots"),
       item("/conversations", s.admin.nav.conversations, "chat", "conversations"),
       item("/settings", s.admin.nav.settings, "gear", "settings"),
     ];
@@ -58,6 +59,7 @@ export async function PanelShell({
     scope = { kind: "client", title: client?.name ?? "", meta: s.client.scopeMeta };
     nav = [
       item("/account", s.client.nav.home, "home", "home"),
+      item("/bots", s.client.nav.bots, "bot", "bots"),
       item("/conversations", s.client.nav.conversations, "chat", "conversations"),
     ];
     navLabel = s.client.navLabel;

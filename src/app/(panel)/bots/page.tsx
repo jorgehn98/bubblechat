@@ -1,0 +1,86 @@
+import { getLocale } from "@/app/_chrome/chrome";
+import { listAppearances } from "@/cores/appearances";
+import { getAgentSettings, listBots, type Bot } from "@/cores/bots";
+import { getClient } from "@/cores/clients";
+import { dictionary, plural } from "@/platform/i18n";
+import { BotsListTemplate, type AdminBotRow, type BotRow } from "@/ui/templates/bots/BotsListTemplate";
+import { fill } from "@/ui/templates/fill";
+
+import { requireScope } from "../_auth/access";
+import { PanelShell } from "../_shell/PanelShell";
+
+/**
+ * The core's page limit: the template has no pagination yet, so the list is its first page and
+ * says how many exist when there are more.
+ */
+const LIST_LIMIT = 100;
+
+export default async function BotsPage() {
+  const signed = await requireScope();
+  const { scope } = signed;
+  const [page, locale] = await Promise.all([listBots(scope, { limit: LIST_LIMIT }), getLocale()]);
+  const m = dictionary(locale);
+  const b = m.bots;
+  const number = new Intl.NumberFormat(locale);
+
+  const appearances = await Promise.all(
+    page.items.map((bot) => listAppearances(scope, { botId: bot.id, limit: LIST_LIMIT }).then((p) => p.items.map((a) => ({ name: a.name, coat: a.accent })))),
+  );
+  const row = (bot: Bot, i: number): BotRow => ({
+    id: bot.id,
+    name: bot.name,
+    href: `/bots/${bot.id}`,
+    status: bot.status,
+    appearances: appearances[i] ?? [],
+    // Conversations arrive with their core (T06): shown as missing data.
+    conversations30d: null,
+  });
+  const meta =
+    page.items.length >= page.total
+      ? plural(locale, b.count, page.total)
+      : fill(b.showing, { count: number.format(page.items.length), total: number.format(page.total) });
+
+  if (scope.kind === "client") {
+    const client = await getClient(scope, scope.clientId);
+    return (
+      <PanelShell signed={signed} section="bots" path="/bots">
+        <BotsListTemplate
+          scope="client"
+          bots={page.items.map(row)}
+          texts={{
+            ...b.list,
+            subtitle: fill(b.list.clientSubtitle, { client: client?.name ?? "" }),
+            listTitle: b.list.clientListTitle,
+            listMeta: meta,
+            empty: b.list.clientEmpty,
+          }}
+        />
+      </PanelShell>
+    );
+  }
+
+  // The admin also sees each bot's client and model, read once per client and per bot.
+  const clientIds = [...new Set(page.items.map((bot) => bot.clientId))];
+  const [clients, settings] = await Promise.all([
+    Promise.all(clientIds.map((id) => getClient(scope, id))),
+    Promise.all(page.items.map((bot) => getAgentSettings(scope, bot.id))),
+  ]);
+  const clientNames = new Map(clientIds.map((id, i) => [id, clients[i]?.name ?? ""]));
+  const rows: AdminBotRow[] = page.items.map((bot, i) => ({
+    ...row(bot, i),
+    // Clients have no coat of their own yet: the swatch stays neutral.
+    client: { name: clientNames.get(bot.clientId) ?? "", coat: "" },
+    model: settings[i]?.model ?? "",
+  }));
+
+  return (
+    <PanelShell signed={signed} section="bots" path="/bots">
+      <BotsListTemplate
+        scope="admin"
+        bots={rows}
+        newBotHref="/bots/new"
+        texts={{ ...b.list, subtitle: b.list.adminSubtitle, listMeta: page.total === 0 ? undefined : meta }}
+      />
+    </PanelShell>
+  );
+}
