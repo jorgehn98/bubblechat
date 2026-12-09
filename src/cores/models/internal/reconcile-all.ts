@@ -71,10 +71,11 @@ export async function reconcileNow(scope: Scope, input: { clientId?: string; day
     if (day >= today || day < addDays(today, -WINDOW_DAYS)) throw new InvalidInputError({ day: "out_of_window" });
   }
   try {
-    const id =
-      clientId === undefined
-        ? await sendJob(reconcileAllJob.name)
-        : await sendJob(reconcileJob.name, { clientId, ...(day === undefined ? {} : { day }) }, { singletonKey: clientId });
+    if (clientId === undefined) return { queued: (await sendJob(reconcileAllJob.name)) !== null };
+    // A forced day has its own singleton key: with the client's, a queued one would make the queue drop the daily
+    // run, or the other way round. Two runs of one client at once are safe, each day's row is locked (MDL-D19).
+    const singletonKey = day === undefined ? clientId : `${clientId}:${day}`;
+    const id = await sendJob(reconcileJob.name, { clientId, ...(day === undefined ? {} : { day }) }, { singletonKey });
     return { queued: id !== null };
   } catch (error) {
     console.error(`Reconciliation could not be queued: ${safeErrorCode(error)}`);

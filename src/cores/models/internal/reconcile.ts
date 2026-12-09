@@ -15,8 +15,8 @@ import { proposed } from "./upsert";
 
 export const reconcileJob = {
   name: "models.reconcile",
-  // `stately` with the client as singleton key: one reconciliation of a client queued at a time. 900 s cover 30
-  // days of a 10 s request each with margin.
+  // `stately`: one queued run per singleton key, which is the client, or the client and the day for a forced day.
+  // 900 s cover 30 days of a 10 s request each with margin.
   options: { policy: "stately", retryLimit: 5, retryDelay: 60, retryBackoff: true, expireInSeconds: 900 },
 } as const satisfies { name: string; options: JobOptions };
 

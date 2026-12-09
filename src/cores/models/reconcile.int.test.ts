@@ -503,8 +503,12 @@ describe("reconcileNow", () => {
   it("queues a client's reconciliation, once, or the daily run, for the admin only", async () => {
     const { clientId } = await account();
     expect(await reconcileNow(admin, { clientId, day: addDays(today, -1) })).toEqual({ queued: true });
-    // One already waits for this client.
+    // A forced day does not stand in the way of the client's full run, nor of another day.
+    expect(await reconcileNow(admin, { clientId })).toEqual({ queued: true });
+    expect(await reconcileNow(admin, { clientId, day: addDays(today, -2) })).toEqual({ queued: true });
+    // The same again already waits.
     expect(await reconcileNow(admin, { clientId })).toEqual({ queued: false });
+    expect(await reconcileNow(admin, { clientId, day: addDays(today, -1) })).toEqual({ queued: false });
     expect(await reconcileNow(admin)).toEqual({ queued: true });
     await expect(reconcileNow({ kind: "client", userId: randomUUID(), clientId }, { clientId })).rejects.toBeInstanceOf(ForbiddenError);
   });
