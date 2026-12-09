@@ -28,6 +28,16 @@
   margin-top: calc(var(--bc-text-sm) * var(--bc-leading-body) + var(--bc-space-1-5));
 }
 
+/*
+ * Both fields take the same width, so the two Save buttons line up: a field as wide as its help text put
+ * each button wherever that text ended. The widest a one-field form row goes, as in the dialogs.
+ */
+.field {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: var(--bc-dialog-w);
+}
+
 .months {
   max-width: 12ch;
 }
@@ -50,5 +60,10 @@
 
   .row > button {
     margin-top: 0;
+  }
+
+  .field {
+    flex: none;
+    max-width: none;
   }
 }
