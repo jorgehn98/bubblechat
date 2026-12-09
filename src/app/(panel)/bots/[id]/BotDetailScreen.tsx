@@ -11,7 +11,7 @@ import type { BotAgentIntent, BotAgentState } from "./actions";
 
 type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent"> & {
   /** Only for the admin: a client user's page never receives the agent's data. */
-  agent?: { values: AgentPanelProps["values"]; models: AgentPanelProps["models"]; texts: AgentPanelTexts };
+  agent?: { values: AgentPanelProps["values"]; models: AgentPanelProps["models"]; texts: AgentPanelTexts; tools?: AgentPanelProps["tools"] };
   action: (previous: BotAgentState, formData: FormData) => Promise<BotAgentState>;
 };
 

@@ -91,6 +91,8 @@ export function LeadFormEditor({
                     min={1}
                     step={1}
                     inputMode="numeric"
+                    // Shown, not changed: there is no purge until stage 3 (LED-D1), so nothing would read it.
+                    readOnly
                     defaultValue={initial.retentionMonths}
                     className={styles.months}
                   />

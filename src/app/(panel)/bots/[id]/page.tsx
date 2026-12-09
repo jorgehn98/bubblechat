@@ -4,6 +4,7 @@ import { getLocale } from "@/app/_chrome/chrome";
 import { listAppearances } from "@/cores/appearances";
 import { getAgentSettings, getBot } from "@/cores/bots";
 import { getClient } from "@/cores/clients";
+import { getForm } from "@/cores/leads";
 import { dictionary, plural } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 
@@ -25,13 +26,16 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   // Only the admin has an Agente tab: a client user asking for it gets the summary, and its data is never read.
   const tab = admin && first(query.tab) === "agent" ? "agent" : "summary";
   const base = `/bots/${bot.id}`;
-  const [client, appearances, settings, locale] = await Promise.all([
+  const [client, appearances, settings, leadForm, locale] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
+    // The contact form's summary for the tools card, on the admin's Agente tab only.
+    tab === "agent" ? getForm(scope, bot.id) : null,
     getLocale(),
   ]);
-  const b = dictionary(locale).bots;
+  const m = dictionary(locale);
+  const b = m.bots;
   const d = b.detail;
 
   return (
@@ -62,6 +66,8 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           appearances: `${base}#appearances`,
           conversations: `/conversations?bot=${bot.id}`,
           knowledge: `/knowledge/catalogue?bot=${bot.id}`,
+          // The admin reads contacts per bot; a client user in its list, filtered to this bot.
+          contacts: admin ? `${base}/contacts` : `/contacts?bot=${bot.id}`,
           newAppearance: admin ? `${base}/appearances/new` : undefined,
         }}
         canEditAgent={admin}
@@ -72,6 +78,20 @@ export default async function BotPage({ params, searchParams }: { params: Promis
                 values: settings,
                 models: modelOptions([settings.model, ...settings.fallbackModels]),
                 texts: { ...b.fields, ...b.agent },
+                // Only the contact form's tool exists yet; the card grows as the other cores bring theirs.
+                tools:
+                  leadForm === null
+                    ? undefined
+                    : [
+                        {
+                          key: "leads",
+                          state: leadForm.enabled ? "active" : "off",
+                          reason: leadForm.enabled
+                            ? `${plural(locale, m.leads.tool.fields, leadForm.fields.length)} · ${leadForm.webhook.enabled ? m.leads.tool.webhookOn : m.leads.tool.webhookOff}`
+                            : m.leads.tool.off,
+                          href: `${base}/contact-form`,
+                        },
+                      ],
               }
         }
         texts={{
