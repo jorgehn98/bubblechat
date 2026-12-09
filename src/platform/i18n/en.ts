@@ -740,7 +740,6 @@ export const en = {
     bot: "Bot",
     noBots: "You have no bots yet, so there are no questions to show. When your administrator creates one, the ones it cannot answer will show up here.",
     questions: { one: "1 question", other: "{count} questions" },
-    conversations: { one: "1 conversation", other: "{count} conversations" },
     emptyAction: "See {bot}'s knowledge",
     texts: {
       listTitle: "Questions this month",

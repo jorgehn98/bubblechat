@@ -29,6 +29,25 @@ export type AgentState = { notice?: { tone: "success" | "danger"; text: string }
  * checks only the name as a field (`name`: required, too_long); a bad text is an AddDocumentError.
  */
 export async function addTextAction(botId: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState> {
+  const refused = await addPastedText(botId, previous, formData);
+  if (refused !== null) return refused;
+  refresh();
+  return {};
+}
+
+/**
+ * The add that started from an unanswered question. Saved, it leaves that question's URL: the dialog would open by
+ * itself again as soon as the list re-mounts it. `replace`, so going back returns to the questions. It only redirects:
+ * a `refresh()` before the redirect sometimes left the page and its list as they were.
+ */
+export async function addAnswerAction(botId: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState> {
+  const refused = await addPastedText(botId, previous, formData);
+  if (refused !== null) return refused;
+  redirect(documentsHref(String(botId)), "replace");
+}
+
+/** The add itself: null once saved, or the state that reopens the dialog with what was typed. */
+async function addPastedText(botId: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState | null> {
   const { scope } = await requireScope();
   const id = String(botId);
   if (!isUuid(id)) notFound();
@@ -55,19 +74,7 @@ export async function addTextAction(botId: unknown, previous: AddTextState, form
     }
     throw error;
   }
-  refresh();
-  return {};
-}
-
-/**
- * The add that started from an unanswered question. Saved, it leaves that question's URL: the dialog would open by
- * itself again as soon as the list re-mounts it. `replace`, so going back returns to the questions.
- */
-export async function addAnswerAction(botId: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState> {
-  await requireScope();
-  const state = await addTextAction(botId, previous, formData);
-  if (state.error === undefined) redirect(documentsHref(String(botId)), "replace");
-  return state;
+  return null;
 }
 
 /** Retries the failed document the row bound. One that is gone, or no longer failed, leaves the list as the page shows it. */

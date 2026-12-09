@@ -740,7 +740,6 @@ export const es: Messages = {
     bot: "Bot",
     noBots: "Todavía no tienes bots, así que no hay preguntas que mostrar. Cuando tu administrador cree uno, aparecerán aquí las que no sepa responder.",
     questions: { one: "1 pregunta", other: "{count} preguntas" },
-    conversations: { one: "1 conversación", other: "{count} conversaciones" },
     emptyAction: "Ver el conocimiento de {bot}",
     texts: {
       listTitle: "Preguntas del mes",

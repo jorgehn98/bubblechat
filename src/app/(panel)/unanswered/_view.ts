@@ -52,11 +52,13 @@ export function unansweredProps({
   const knowledge = `/knowledge?${new URLSearchParams({ bot: bot.id })}`;
   // Same style as the conversation list's.
   const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  // The column already says what the figure counts, as in the gallery.
+  const number = new Intl.NumberFormat(locale);
 
   const row = ({ question, conversations, lastAskedAt, conversationId, index }: UnansweredQuestion): UnansweredRow => ({
     id: `${conversationId}:${index}`,
     question: questionText(question),
-    conversations: plural(locale, u.conversations, conversations),
+    conversations: number.format(conversations),
     lastAsked: when.format(lastAskedAt),
     dateTime: lastAskedAt.toISOString(),
     conversationHref: `/conversations/${conversationId}`,

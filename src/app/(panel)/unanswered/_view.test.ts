@@ -41,8 +41,8 @@ describe("a bot's unanswered questions", () => {
     const { view, listMeta, emptyAction } = props({ questions: [asked(), asked({ conversationId: "c2", index: 0, conversations: 1 })] });
     if (view.state !== "ready") throw new Error(view.state);
     expect(view.rows.map((row) => [row.id, row.conversations, row.conversationHref, row.addHref])).toEqual([
-      ["c1:1", "3 conversaciones", "/conversations/c1", "/knowledge?bot=b1&question=c1&n=1"],
-      ["c2:0", "1 conversación", "/conversations/c2", "/knowledge?bot=b1&question=c2&n=0"],
+      ["c1:1", "3", "/conversations/c1", "/knowledge?bot=b1&question=c1&n=1"],
+      ["c2:0", "1", "/conversations/c2", "/knowledge?bot=b1&question=c2&n=0"],
     ]);
     expect(view.rows[0]?.dateTime).toBe("2026-11-20T10:58:00.000Z");
     expect(view.rows[0]?.lastAsked).toContain("20 nov 2026");
