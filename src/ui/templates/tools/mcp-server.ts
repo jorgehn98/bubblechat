@@ -6,6 +6,8 @@ import type { ToolTestAction, ToolTestState, ToolTestTexts } from "./ToolTestPan
 
 type Notice = { tone: "success" | "danger"; text: string };
 
+export type McpServerNotice = Notice;
+
 /** The server as the form is built (and rebuilt after a save). A secret header carries its name only. */
 export type McpServerValues<H = WebhookHeaderInput> = {
   prefix: string;
@@ -20,12 +22,12 @@ export type McpServerValues<H = WebhookHeaderInput> = {
 export type McpServerFormValues = McpServerValues<WebhookHeader>;
 
 /** The result of a save: what the form is rebuilt from. */
-export type McpServerFormState = {
+export type McpServerFormState<H = WebhookHeader> = {
   /** By the form's field names (`prefix`, `url`, `timeoutSeconds`, `headers.0.value`, `enabled`). */
   errors?: Partial<Record<string, string>>;
   notice?: Notice;
-  /** The whole form as it is rebuilt from after a save or a refusal. Its headers have no field for a secret's value. */
-  values?: McpServerFormValues;
+  /** The whole form as it is rebuilt from after a save or a refusal. A result's headers have no field for a secret's value; the template makes safe any it is handed. */
+  values?: McpServerValues<H>;
 };
 
 export type McpServerFormAction = (previous: McpServerFormState, formData: FormData) => Promise<McpServerFormState>;
@@ -38,24 +40,29 @@ export type McpToolState = "active" | "off" | "unsupported" | "changed";
 
 export type McpToolContent = { description: string; inputSchema: string };
 
-export type McpToolRow = {
+type McpToolBase = {
   /** The tool's name on the server: what the row's forms post as `remoteName`. */
   remoteName: string;
   /** What the model sees: `<prefix>_<name>`. */
   exposedName: string;
   description: string;
-  state: McpToolState;
-  /** Only for `unsupported`: the core's code (`schema_too_large`, `name_conflict`…) and its wording. */
-  reason?: { code: string; text: string };
   personalData: boolean;
   recordFields: string[];
   /** The names of the properties of its input schema: what the log may record the values of. */
   properties: string[];
   /** A sample input for the test, from its schema. */
   exampleInput: string;
-  /** Only for `changed`: what was approved and what the server offers now. */
-  change?: { before: McpToolContent; after: McpToolContent };
 };
+
+/** A tool that can be off or on by the admin's choice. */
+export type McpToolRow = McpToolBase &
+  (
+    | { state: "active" | "off" }
+    // The core's code (`schema_too_large`, `name_conflict`…) and its wording.
+    | { state: "unsupported"; reason: { code: string; text: string } }
+    // What was approved and what the server offers now, and the fingerprint of the latter: approving posts it back as `reviewed`.
+    | { state: "changed"; change: { before: McpToolContent; after: McpToolContent; fingerprint: string } }
+  );
 
 /**
  * never: not listed yet. connected: the last refresh worked. failed: the last refresh failed (the cached list stays).
@@ -63,24 +70,25 @@ export type McpToolRow = {
  */
 export type McpConnectionStatus = "never" | "connected" | "failed" | "down";
 
-export type McpConnection = {
-  status: McpConnectionStatus;
-  /** What the last good refresh found. Absent while the server was never listed. */
-  listed?: {
-    /** The negotiated protocol version, e.g. `2026-07-28` or `2025-06-18`. */
-    protocol: string;
-    /** Preformatted, e.g. "Inventario 2.4.1". */
-    server: string;
-    /** Preformatted date. */
-    refreshedAt: string;
-    /** Preformatted, e.g. "7 herramientas, 2 activas". */
-    summary: string;
-  };
-  /** Only for `failed`. */
-  error?: { code: string; text: string; at: string };
-  /** Only for `down`: preformatted since when. */
-  downSince?: string;
+/** What the last good refresh found. */
+export type McpListed = {
+  /** The negotiated protocol version, e.g. `2026-07-28` or `2025-06-18`. */
+  protocol: string;
+  /** Preformatted, e.g. "Inventario 2.4.1". */
+  server: string;
+  /** Preformatted date. */
+  refreshedAt: string;
+  /** Preformatted, e.g. "7 herramientas, 2 activas". */
+  summary: string;
 };
+
+export type McpConnection =
+  | { status: "never" }
+  | { status: "connected"; listed: McpListed }
+  // `listed` is what the cached list came from; absent when the very first refresh failed.
+  | { status: "failed"; listed?: McpListed; error: { code: string; text: string; at: string } }
+  // `downSince` is preformatted.
+  | { status: "down"; listed?: McpListed; downSince: string };
 
 export type McpServerTexts = {
   save: string;
@@ -182,8 +190,10 @@ export type McpServerTemplateProps = {
   backHref: string;
   backLabel: string;
   initial: McpServerValues;
-  /** The result the form opens with (a created server, or the errors of a refused save). */
-  initialState?: McpServerFormState;
+  /** A page-level result: what a redirect after `optionsAction` or `refreshAction` says (a refusal, e.g. the cap of active tools), shown like the form's own. */
+  notice?: McpServerNotice;
+  /** The result the form opens with (a created server, or the errors of a refused save). Its secrets are made safe here. */
+  initialState?: McpServerFormState<WebhookHeaderInput>;
   /** The URL the saved secrets were written for. Only when it is not `initial.url`. */
   savedUrl?: string;
   /** The limits the texts quote, already formatted. */
@@ -204,6 +214,8 @@ export type McpServerTemplateProps = {
     /**
      * Posts `remoteName` and the options of that tool: `enabled=1` when on, `personalData=1` when it asks for
      * personal data, and one `recordFields` per field whose value is recorded. An absent one is off or empty.
+     * Approving a changed tool also posts `reviewed`, the fingerprint of the version the admin saw: the action
+     * must refuse the approval when it differs from the stored one (the server changed it again meanwhile).
      */
     optionsAction: FormAction;
     /** Posts `remoteName` and `input`. */

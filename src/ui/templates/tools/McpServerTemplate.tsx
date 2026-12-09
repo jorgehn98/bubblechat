@@ -7,17 +7,18 @@ import { StatusPill } from "../../feedback/StatusPill";
 import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
-import { safeWebhookHeaders } from "../leads/LeadFormTemplate";
+import { safeWebhookHeaders, type WebhookHeaderInput } from "../leads/LeadFormTemplate";
 import { SubmitButton } from "../SubmitButton";
 import { McpServerForm } from "./McpServerForm";
 import { McpToolsCard } from "./McpToolsCard";
-import type { McpConnection, McpConnectionStatus, McpServerTemplateProps, McpServerTexts } from "./mcp-server";
+import type { McpConnection, McpConnectionStatus, McpServerFormState, McpServerTemplateProps, McpServerTexts } from "./mcp-server";
 import { ToolTestPanel } from "./ToolTestPanel";
 import styles from "./tools.module.css";
 
 export type {
   McpConnection,
   McpConnectionStatus,
+  McpListed,
   McpServerFormAction,
   McpServerFormState,
   McpServerTemplateProps,
@@ -29,8 +30,15 @@ export type {
 
 const CONNECTION_TONE = { never: "neutral", connected: "ok", failed: "danger", down: "warn" } as const satisfies Record<McpConnectionStatus, string>;
 
+/** A state the page opens the form with, with its secrets' values dropped. */
+function safeState(state: McpServerFormState<WebhookHeaderInput> | undefined): McpServerFormState | undefined {
+  if (state === undefined) return undefined;
+  const { values, ...rest } = state;
+  return values === undefined ? rest : { ...rest, values: { ...values, headers: safeWebhookHeaders(values.headers) } };
+}
+
 function ConnectionCard({ connection, texts: t, refreshAction }: { connection: McpConnection; texts: McpServerTexts["connection"]; refreshAction: FormAction }) {
-  const { listed, error } = connection;
+  const listed = "listed" in connection ? connection.listed : undefined;
   return (
     <Card title={t.title} aside={<StatusPill tone={CONNECTION_TONE[connection.status]}>{t.states[connection.status]}</StatusPill>}>
       <div className={styles.stack}>
@@ -48,21 +56,16 @@ function ConnectionCard({ connection, texts: t, refreshAction }: { connection: M
             <dd>{listed.summary}</dd>
           </dl>
         )}
-        {connection.status === "failed" && error !== undefined && (
-          <InlineAlert tone="danger" role="alert">
+        {/* No live role: these are the page's state when it loads, not a result of something the admin just did. */}
+        {connection.status === "failed" && (
+          <InlineAlert tone="danger">
             <span>
-              <code className={styles.path}>{error.code}</code> {error.text} · {error.at}
+              <code className={styles.path}>{connection.error.code}</code> {connection.error.text} · {connection.error.at}
               {listed !== undefined && <> {t.failed}</>}
             </span>
           </InlineAlert>
         )}
-        {connection.status === "down" && (
-          // InlineAlert's role prop, not a DOM element that could be an <output>.
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-          <InlineAlert tone="warn" role="status">
-            {fill(t.down, { since: connection.downSince ?? "" })}
-          </InlineAlert>
-        )}
+        {connection.status === "down" && <InlineAlert tone="warn">{fill(t.down, { since: connection.downSince })}</InlineAlert>}
         <form action={refreshAction}>
           <SubmitButton variant="secondary" icon="refresh" pendingLabel={t.connecting}>
             {t.connect}
@@ -78,7 +81,7 @@ function ConnectionCard({ connection, texts: t, refreshAction }: { connection: M
  * off until the admin switches it on), the review of a tool that changed, and a test. A Server Component on
  * purpose: its form is client code, so the headers are made safe here first (a secret keeps its name only).
  */
-export function McpServerTemplate({ title, subtitle, backHref, backLabel, initial, initialState, savedUrl, limits, texts: t, action, saved }: McpServerTemplateProps) {
+export function McpServerTemplate({ title, subtitle, backHref, backLabel, initial, notice, initialState, savedUrl, limits, texts: t, action, saved }: McpServerTemplateProps) {
   const changed = saved?.tools.filter((tool) => tool.state === "changed").length ?? 0;
   const supported = saved?.tools.filter((tool) => tool.state !== "unsupported") ?? [];
 
@@ -99,7 +102,9 @@ export function McpServerTemplate({ title, subtitle, backHref, backLabel, initia
         <div className={styles.form}>
           <McpServerForm
             initial={{ ...initial, headers: safeWebhookHeaders(initial.headers) }}
-            initialState={initialState}
+            notice={notice}
+            // Every way in is made safe, the state a page opens with included: a secret keeps its name only.
+            initialState={safeState(initialState)}
             savedUrl={savedUrl}
             limits={limits}
             texts={t}
@@ -125,8 +130,8 @@ export function McpServerTemplate({ title, subtitle, backHref, backLabel, initia
           <div className={styles.side}>
             {supported.length > 0 && (
               <ToolTestPanel
-                // A new list starts the test over: its examples, and no result of the old one.
-                key={supported.map((tool) => tool.remoteName).join("|")}
+                // A new list, or other examples, start the test over: no result of the old one.
+                key={JSON.stringify(supported.map((tool) => [tool.remoteName, tool.exampleInput]))}
                 texts={t.test}
                 example={supported[0]?.exampleInput ?? "{}"}
                 action={saved.testAction}

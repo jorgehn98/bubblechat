@@ -17,14 +17,15 @@ import { connection, host, limits, newServer, preview, savedServer, serverUrl, t
 
 /** The screen is admin only: there is no client view. */
 const ROLE = "admin";
-const STATES = ["new", "never", "listed", "changed", "removed", "failed", "down", "legacy", "reentry", "errors", "test-ok", "test-error"] as const;
+const STATES = ["new", "never", "listed", "changed", "removed", "failed", "down", "legacy", "reentry", "errors", "test-ok", "test-error", "cap"] as const;
 
 /**
  * McpServerTemplate (admin only): ?state=new (unsaved: no connection, tools, test or delete) | never (saved, not
  * listed yet) | listed (2026-07-28; two active tools, one unsupported for size and one for a name clash) | changed
  * (a tool changed and was switched off: its before and after) | removed (tools the last refresh removed) | failed
  * (the last refresh failed: its code) | down (the circuit is open) | legacy (2025-06-18, through `initialize`) |
- * reentry (the host changed after a secret was saved) | errors (field errors) | test-ok | test-error.
+ * reentry (the host changed after a secret was saved) | errors (field errors) | test-ok | test-error |
+ * cap (a page-level refusal after a redirect: the cap of active tools).
  */
 export default async function McpServerGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, `${T}/mcp-server`);
@@ -84,6 +85,7 @@ export default async function McpServerGallery({ searchParams }: { searchParams:
         backHref={stateHref(ctx, "agent", `${T}/bot`)}
         backLabel={sample.bot}
         initial={initial}
+        notice={state === "cap" ? { tone: "danger", text: c.notices.cap } : undefined}
         initialState={initialState}
         savedUrl={savedUrl}
         limits={limits}

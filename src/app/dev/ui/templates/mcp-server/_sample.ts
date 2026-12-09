@@ -1,7 +1,7 @@
 // The MCP server the gallery shows: an invented inventory server of an invented brand. Descriptions and
 // schemas are the server's own content, so they stay in English in both languages; dates and counts are
 // preformatted per language, as the platform i18n will deliver them.
-import type { McpConnection, McpServerValues, McpToolRow } from "@/ui/templates/tools/McpServerTemplate";
+import type { McpConnection, McpListed, McpServerValues, McpToolRow } from "@/ui/templates/tools/McpServerTemplate";
 
 import type { Lang } from "../../_copy";
 import { copy } from "./_copy";
@@ -43,6 +43,9 @@ const reserveAfter = {
   ),
 };
 
+/** Stand-in for the SHA-256 the core keeps of a tool's description and schema. */
+export const reviewedFingerprint = "b7e1a94c0d2f58a3e6c1907d4b2fa8e5";
+
 type Variant = "listed" | "changed";
 
 /** Seven tools: two active, three off (one of them asks for personal data), one too large and one that clashes. */
@@ -80,7 +83,8 @@ export function tools(lang: Lang, variant: Variant = "listed"): McpToolRow[] {
           recordFields: ["reference"],
           properties: ["reference", "quantity", "customer_email", "notes"],
           exampleInput: JSON.stringify({ reference: "example", quantity: 1, customer_email: "user@example.com", notes: "example" }, null, 2),
-          change: { before: reserveBefore, after: reserveAfter },
+          // The fingerprint of the AFTER version, as the core computes it: the review posts it back with the approval.
+          change: { before: reserveBefore, after: reserveAfter, fingerprint: reviewedFingerprint },
         }
       : {
           remoteName: "reserve_item",
@@ -143,7 +147,7 @@ const downSince: ByLang = { es: "11:20", en: "11:20 AM" };
 const summary: ByLang = { es: "7 herramientas, 2 activas", en: "7 tools, 2 active" };
 
 /** Listed with the newest protocol, or with the old one that goes through `initialize`. */
-function listed(lang: Lang, legacy = false): NonNullable<McpConnection["listed"]> {
+function listed(lang: Lang, legacy = false): McpListed {
   return legacy
     ? { protocol: "2025-06-18", server: "Almacén Faro 1.9.0", refreshedAt: refreshed[lang], summary: summary[lang] }
     : { protocol: "2026-07-28", server: "Inventario Lumbre 2.4.1", refreshedAt: refreshed[lang], summary: summary[lang] };

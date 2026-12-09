@@ -12,12 +12,12 @@ export type ContextSource = (typeof CONTEXT_SOURCES)[number];
 export type ContextRow = { key: string; source: ContextSource };
 
 /** The whole editor as it is built (and rebuilt after a save): never a secret's value. */
-export type ToolEditorValues = {
+export type ToolEditorValues<H = WebhookHeader> = {
   name: string;
   description: string;
   method: "POST" | "GET";
   url: string;
-  headers: WebhookHeader[];
+  headers: H[];
   inputSchema: string;
   context: ContextRow[];
   /** As typed: the editor shows what the admin wrote, even if it is not a number. */

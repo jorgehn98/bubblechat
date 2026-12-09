@@ -40,18 +40,17 @@ function CurrentOptions({ row }: { row: McpToolRow }) {
 /** The options of one tool, in a dialog: switch, personal data and the fields whose value is recorded. */
 function OptionsDialog({ row, texts: t, limits, action }: { row: McpToolRow; texts: McpServerTexts; limits: { maxActive: string }; action: FormAction }) {
   const o = t.options;
-  const unsupported = row.state === "unsupported";
   const trigger = { label: <WithName label={t.table.options} name={row.exposedName} />, size: "sm" as const };
   return (
     <Dialog trigger={trigger} title={fill(o.title, { name: row.exposedName })} closeLabel={t.closeLabel}>
-      {unsupported ? (
+      {row.state === "unsupported" ? (
         // Nothing to save: an unsupported tool cannot be switched on.
         <div className={styles.stack}>
           <p className={styles.note}>{row.description}</p>
           <InlineAlert tone="warn">
-            {row.reason !== undefined && <code className={styles.path}>{row.reason.code}</code>} {fill(o.unsupported, { reason: row.reason?.text ?? "" })}
+            <code className={styles.path}>{row.reason.code}</code> {fill(o.unsupported, { reason: row.reason.text })}
           </InlineAlert>
-          <Switch label={o.enabled} checked={false} disabled readOnly />
+          <Switch label={o.enabled} checked={false} disabled />
         </div>
       ) : (
         <form action={action} className={styles.stack}>
@@ -86,12 +85,11 @@ function OptionsDialog({ row, texts: t, limits, action }: { row: McpToolRow; tex
 }
 
 /** What a changed tool was and what it is now, side by side (stacked on phones), and the approval that switches it on again. */
-function ReviewDialog({ row, texts: t, action }: { row: McpToolRow; texts: McpServerTexts; action: FormAction }) {
+function ReviewDialog({ row, texts: t, action }: { row: Extract<McpToolRow, { state: "changed" }>; texts: McpServerTexts; action: FormAction }) {
   const r = t.review;
-  const change = row.change;
+  const { change } = row;
   const trigger = { label: <WithName label={t.table.review} name={row.exposedName} />, size: "sm" as const };
-  const blocks = (kind: "description" | "inputSchema") =>
-    change === undefined ? null : (
+  const blocks = (kind: "description" | "inputSchema") => (
       <div className={styles.pair}>
         {(["before", "after"] as const).map((side) => (
           <div key={side} className={styles.stack}>
@@ -104,12 +102,14 @@ function ReviewDialog({ row, texts: t, action }: { row: McpToolRow; texts: McpSe
           </div>
         ))}
       </div>
-    );
+  );
   return (
     <Dialog trigger={trigger} title={fill(r.title, { name: row.exposedName })} description={r.intro} closeLabel={t.closeLabel} wide>
       <form action={action} className={styles.stack}>
         <input type="hidden" name="remoteName" value={row.remoteName} />
         <input type="hidden" name="enabled" value="1" />
+        {/* The version the admin is looking at: the action refuses the approval if the server changed it again meanwhile. */}
+        <input type="hidden" name="reviewed" value={change.fingerprint} />
         <CurrentOptions row={row} />
         <h3 className={styles.legend}>{r.description}</h3>
         {blocks("description")}
@@ -154,7 +154,7 @@ export function McpToolsCard({ tools, unsaved, limits, texts: t, optionsAction }
       render: (row) => (
         <span className={styles.statusCell}>
           <StatusPill tone={TONE[row.state]}>{t.table.states[row.state]}</StatusPill>
-          {row.reason !== undefined && <span className={styles.sub}>{row.reason.text}</span>}
+          {row.state === "unsupported" && <span className={styles.sub}>{row.reason.text}</span>}
         </span>
       ),
     },

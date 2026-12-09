@@ -64,7 +64,11 @@ export type ToolTestPanelProps = {
 
 /** The test of a saved tool: a real call with the typed input, and what came back. Admin only. */
 export function ToolTestPanel({ texts: t, example, action, initial, selector }: ToolTestPanelProps) {
-  const [state, run] = useActionState(action, initial ?? {});
+  const [answer, run] = useActionState(action, initial ?? {});
+  // Choosing another tool puts its own example in the input, and the answer on screen was about the other one: hide it
+  // until a new answer arrives (a new state object).
+  const [dismissed, setDismissed] = useState<ToolTestState | null>(null);
+  const state = answer === dismissed ? {} : answer;
   const [input, setInput] = useState(example);
   const [chosen, setChosen] = useState(selector?.tools[0]?.remoteName ?? "");
   const captionId = useId();
@@ -83,6 +87,7 @@ export function ToolTestPanel({ texts: t, example, action, initial, selector }: 
                 value={chosen}
                 onChange={(e) => {
                   setChosen(e.target.value);
+                  setDismissed(answer);
                   const tool = selector.tools.find((candidate) => candidate.remoteName === e.target.value);
                   if (tool !== undefined) setInput(tool.example);
                 }}

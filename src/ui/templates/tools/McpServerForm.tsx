@@ -20,6 +20,8 @@ type McpServerFormProps = {
   /** Its headers are already safe: a secret has its name only. */
   initial: McpServerFormValues;
   initialState?: McpServerFormState;
+  /** A page-level result, shown when the form has none of its own. */
+  notice?: Notice;
   savedUrl?: string;
   limits: { maxActive: string; timeoutMin: string; timeoutMax: string };
   texts: McpServerTexts;
@@ -36,7 +38,7 @@ function originOf(url: string): string | null {
 }
 
 /** The client part of McpServerTemplate: rendered only through it, which makes the headers safe first. */
-export function McpServerForm({ initial, initialState, savedUrl, limits, texts: t, action }: McpServerFormProps) {
+export function McpServerForm({ initial, initialState, notice, savedUrl, limits, texts: t, action }: McpServerFormProps) {
   const [state, save] = useActionState(action, initialState ?? {});
   // Every save result remounts the form from the state the action sends back: React resets a form once its
   // action ends, and a fresh mount renders what the state says.
@@ -49,7 +51,7 @@ export function McpServerForm({ initial, initialState, savedUrl, limits, texts: 
       // Once a result has rebuilt the form, its own URL is the one the secrets belong to.
       savedUrl={state.values === undefined ? savedUrl : undefined}
       errors={state.errors}
-      notice={state.notice}
+      notice={state.notice ?? notice}
       limits={limits}
       texts={t}
       action={save}
