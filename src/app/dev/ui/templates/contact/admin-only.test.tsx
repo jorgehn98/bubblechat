@@ -40,11 +40,24 @@ describe("ContactDetailTemplate delivery details", () => {
   it("shows a client user only that it was not delivered, even with the admin's data", () => {
     const html = renderToStaticMarkup(<ContactDetailTemplate {...props("client")} />);
     expect(html).toContain(c.texts.delivery.undelivered);
+    expect(html).toContain(contact.deleteOn.es);
     expect(html).not.toContain("http_502");
     expect(html).not.toContain(c.texts.delivery.attempts);
     expect(html).not.toContain(c.delivery.failed.attempts);
     expect(html).not.toContain(c.texts.delivery.revision);
     expect(html).not.toContain(c.texts.delivery.states.admin.failed);
+  });
+
+  it.each([
+    ["admin", "failed", true],
+    ["client", "undelivered", true],
+    ["admin", "pending", false],
+    ["admin", "delivered", false],
+    ["client", "delivered", false],
+    ["admin", "none", false],
+  ] as const)("offers the %s to resend a %s delivery: %s", (scope, status, offered) => {
+    const html = renderToStaticMarkup(<ContactDetailTemplate {...props(scope)} delivery={{ status }} resendAction={noop} />);
+    expect(html.includes(c.texts.delivery.resend.label)).toBe(offered);
   });
 
   it("offers the admin the form editor when there is no webhook", () => {

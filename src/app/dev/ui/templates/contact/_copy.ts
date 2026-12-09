@@ -10,7 +10,9 @@ const es = {
     failed: "Admin · fallido",
     "no-webhook": "Admin · sin webhook",
     client: "Cliente",
+    resent: "Admin · reenviado",
   },
+  resentNotice: "Reenvío en cola",
   language: "Español",
   fields: { name: "Nombre", phone: "Teléfono", company: "Empresa", postcode: "Código postal", message: "Mensaje" },
   delivery: {
@@ -34,6 +36,7 @@ const es = {
       configure: "Configurar el webhook",
       states: deliveryTexts.es,
       errors: errorTexts.es,
+      resend: { label: "Reenviar", pending: "Reenviando…" },
     },
     privacy: {
       title: "Datos personales",
@@ -58,7 +61,9 @@ const en: typeof es = {
     failed: "Admin · failed",
     "no-webhook": "Admin · no webhook",
     client: "Client",
+    resent: "Admin · resent",
   },
+  resentNotice: "Resend queued",
   language: "Spanish",
   fields: { name: "Name", phone: "Phone", company: "Company", postcode: "Postcode", message: "Message" },
   delivery: {
@@ -82,6 +87,7 @@ const en: typeof es = {
       configure: "Set up the webhook",
       states: deliveryTexts.en,
       errors: errorTexts.en,
+      resend: { label: "Resend", pending: "Resending…" },
     },
     privacy: {
       title: "Personal data",

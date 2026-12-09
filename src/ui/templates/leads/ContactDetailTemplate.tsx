@@ -2,10 +2,12 @@ import { Button } from "../../controls/Button";
 import { Card } from "../../data/Card";
 import { CoatTag } from "../../data/Coat";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
+import { InlineAlert } from "../../feedback/InlineAlert";
 import { Col, Grid } from "../../layout/Grid";
 import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
+import { SubmitButton } from "../SubmitButton";
 import { deliveryPill, errorCodeText } from "./delivery";
 import type { ClientDelivery, DeliveryTexts, ErrorCodeTexts, LeadDelivery, LeadScope } from "./delivery";
 import styles from "./leads.module.css";
@@ -45,6 +47,8 @@ export type ContactDetailTexts = {
     configure: string;
     states: DeliveryTexts;
     errors: ErrorCodeTexts;
+    /** The button of `resendAction`; without it there is none. */
+    resend?: { label: string; pending: string };
   };
   privacy: {
     title: string;
@@ -72,11 +76,18 @@ export type ContactDetailTemplateProps = {
   /** Admin: link to the form and webhook editor (shown when there is no webhook). */
   formHref?: string;
   /**
-   * Preformatted date from which the daily purge deletes it (its creation plus the bot's retention).
-   * Without it, no retention sentence: a client user is not given the bot's period.
+   * Preformatted date from which the daily purge deletes it (its creation plus the bot's retention), for the
+   * admin and the client user alike. Without it, no retention sentence.
    */
   deleteOn?: string;
   deleteAction: FormAction;
+  /**
+   * Sends a failed delivery again. Offered only when the status is "failed" or the client's "undelivered";
+   * the latter also covers a pending one, so the caller passes it only for a delivery that failed.
+   */
+  resendAction?: FormAction;
+  /** What the last resend left, e.g. "Reenvío en cola". */
+  resendNotice?: string;
   backHref?: string;
   texts: ContactDetailTexts;
 };
@@ -94,6 +105,8 @@ export function ContactDetailTemplate({
   formHref,
   deleteOn,
   deleteAction,
+  resendAction,
+  resendNotice,
   backHref,
   texts,
 }: ContactDetailTemplateProps) {
@@ -107,6 +120,14 @@ export function ContactDetailTemplate({
   );
   // A client user sees no delivery card when the bot has no webhook: there is nothing to deliver.
   const showDelivery = admin || delivery.status !== "none";
+  const resend =
+    resendAction !== undefined && d.resend !== undefined && (delivery.status === "failed" || delivery.status === "undelivered") ? (
+      <form action={resendAction}>
+        <SubmitButton variant="secondary" icon="refresh" pendingLabel={d.resend.pending}>
+          {d.resend.label}
+        </SubmitButton>
+      </form>
+    ) : undefined;
   const remove = (
     <ConfirmDialog
       trigger={{ label: texts.privacy.remove.trigger, variant: "danger" }}
@@ -163,7 +184,14 @@ export function ContactDetailTemplate({
         </div>
         <Col>
           {showDelivery && (
-            <Card title={admin ? d.title : d.clientTitle} aside={deliveryPill(delivery.status, scope, d.states)}>
+            <Card title={admin ? d.title : d.clientTitle} aside={deliveryPill(delivery.status, scope, d.states)} footer={resend}>
+              {resendNotice !== undefined && (
+                // InlineAlert's role prop, not a DOM element that could be an <output>.
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+                <InlineAlert tone="success" role="status" className={styles.notice}>
+                  {resendNotice}
+                </InlineAlert>
+              )}
               {admin ? (
                 delivery.status === "none" ? (
                   <div className={styles.stack}>
