@@ -62,9 +62,9 @@ describe("fetchFxRates", () => {
   it("never overwrites a day already stored: a rate does not change once published", async () => {
     await getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values ('2026-12-08', 1.1111)`);
     ecb.rates.set("2026-12-08", "1.2222");
-    ecb.rates.set("2026-12-09", "1.3333");
+    ecb.rates.set("2026-12-09", "1.2000");
     expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ inserted: 1 });
-    expect(await stored()).toEqual({ "2026-12-08": "1.1111", "2026-12-09": "1.3333" });
+    expect(await stored()).toEqual({ "2026-12-08": "1.1111", "2026-12-09": "1.2000" });
     // Asking again changes nothing.
     expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ inserted: 0 });
   });
@@ -87,6 +87,71 @@ describe("fetchFxRates", () => {
     ecb.reply(null);
     ecb.rates.set("2026-12-08", "1.09");
     expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ inserted: 1 });
+  });
+
+  it("recovers a gap: asks from the day after the latest stored one when that is more than 10 days back", async () => {
+    // Twelve days before the 9th is Friday the 27th of November: the 28th is the first day missing.
+    await getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values ('2026-11-27', 1.0846)`);
+    ecb.rates.set("2026-11-30", "1.09");
+    ecb.rates.set("2026-12-09", "1.088");
+    expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ inserted: 2 });
+    expect(ecb.requests[0]).toMatchObject({ startPeriod: "2026-11-28", endPeriod: "2026-12-09" });
+    expect(Object.keys(await stored())).toEqual(["2026-11-27", "2026-11-30", "2026-12-09"]);
+  });
+
+  it("never goes back more than 62 days to fill a gap", async () => {
+    await getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values ('2026-08-03', 1.0846)`);
+    await fetchFxRates({ now: at("2026-12-09") });
+    // 62 days before 2026-12-09.
+    expect(ecb.requests[0]).toMatchObject({ startPeriod: "2026-10-08", endPeriod: "2026-12-09" });
+  });
+
+  it("refuses the whole answer when a rate jumps more than 15 % from the previous one, stored or of the same answer", async () => {
+    await getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values ('2026-12-04', 1.2000)`);
+    // From a stored rate: 1.5000 is 25 % above 1.2000. The day before it, a good one, is not stored either.
+    ecb.rates.set("2026-12-07", "1.2100");
+    ecb.rates.set("2026-12-08", "1.5000");
+    expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ code: "implausible_rate" });
+    expect(await stored()).toEqual({ "2026-12-04": "1.2000" });
+    // Inside the same answer: nothing stored before it to compare with, only the day before.
+    await getDb().execute(sql`delete from bil_fx_rates`);
+    ecb.rates.clear();
+    ecb.rates.set("2026-12-07", "1.1000");
+    ecb.rates.set("2026-12-08", "1.4000");
+    expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ code: "implausible_rate" });
+    expect(await stored()).toEqual({});
+    expect((await failures()).map((event) => event.data)).toEqual([{ code: "implausible_rate" }, { code: "implausible_rate" }]);
+  });
+
+  it("takes a move of exactly 15 %, and compares with the stored rate before a gap", async () => {
+    await getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values ('2026-11-20', 1.2000)`);
+    // 1.3800 is exactly 15 % above 1.2000.
+    ecb.rates.set("2026-12-08", "1.3800");
+    expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ inserted: 1 });
+    // One cent more is refused, against the stored 1.3800.
+    ecb.rates.clear();
+    ecb.rates.set("2026-12-09", "1.5871");
+    expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ code: "implausible_rate" });
+    expect(Object.keys(await stored())).toEqual(["2026-11-20", "2026-12-08"]);
+  });
+
+  it("does not compare a day already stored, and an old stored rate is not a reason to refuse a new one", async () => {
+    await getDb().execute(sql`insert into bil_fx_rates (day, usd_per_eur) values ('2026-12-07', 1.0846), ('2026-12-08', 1.0900)`);
+    ecb.rates.set("2026-12-07", "1.6000"); // the ECB would be wrong, but it is stored and never overwritten
+    ecb.rates.set("2026-12-09", "1.0950");
+    expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ inserted: 1 });
+  });
+
+  it("records a database error as its code only, inside the same try", async () => {
+    const db = getDb();
+    await db.execute(sql`alter table bil_fx_rates rename to bil_fx_rates_away`);
+    try {
+      expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ code: "42P01" });
+    } finally {
+      await db.execute(sql`alter table bil_fx_rates_away rename to bil_fx_rates`);
+    }
+    expect((await failures()).map((event) => event.data)).toEqual([{ code: "42P01" }]);
+    expect(JSON.stringify(await failures())).not.toContain("bil_fx_rates");
   });
 
   it("stores nothing, and does not fail, when the ECB has no rate in the period", async () => {

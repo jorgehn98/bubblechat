@@ -68,10 +68,16 @@ export const FORECAST_WINDOW_DAYS = 14;
 
 export const forecastWindow = (today: string): string[] => daysBefore(today, FORECAST_WINDOW_DAYS);
 
+/** Whether `day` is a Saturday or a Sunday, when the ECB does not publish. */
+export const isWeekend = (day: string): boolean => {
+  assertDay(day);
+  return [0, 6].includes(at(day).getUTCDay());
+};
+
 /** The latest Monday-to-Friday day strictly before `day`: the day the ECB should have published by now. */
 export function previousWeekday(day: string): string {
   let candidate = addDays(day, -1);
-  while ([0, 6].includes(at(candidate).getUTCDay())) candidate = addDays(candidate, -1);
+  while (isWeekend(candidate)) candidate = addDays(candidate, -1);
   return candidate;
 }
 

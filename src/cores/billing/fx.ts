@@ -1,29 +1,67 @@
-import { max } from "drizzle-orm";
+import { desc, gte, lt, max } from "drizzle-orm";
 
 import { getDb, safeErrorCode } from "@/platform/db";
 import { record as recordEvent } from "@/platform/events";
 import { sendJob, type JobOptions } from "@/platform/jobs";
+import { compare, mul, sub } from "@/platform/money";
 
+import type { FxRate } from "./internal/conversion";
 import { EcbError, fetchEcbRates } from "./internal/ecb";
 import { addDays, previousMonth, previousWeekday } from "./internal/periods";
 import { bilFxRates } from "./schema";
 
 export const fetchFxJob = {
   name: "billing.fetch-fx",
-  // The ECB publishes around 16:00 CET, which is 15:00 or 16:00 UTC: two runs a day, one after the
-  // publication and one in the evening for a late one. No retries, the next run takes up what is missing.
+  // The ECB publishes around 16:00 CET/CEST, which is 15:00 UTC in winter and 14:00 UTC in summer: 15:30 UTC is
+  // after it in both, and 21:30 UTC is a second try for a late one. No retries, the next run takes up what is missing.
   // `stately` makes the startup send's singleton key hold: a second send while one is queued is dropped.
   options: { cron: "30 15,21 * * *", policy: "stately", retryLimit: 0, expireInSeconds: 300 },
 } as const satisfies { name: string; options: JobOptions };
 
 /** How far back a normal run asks: a week of holidays plus margin. */
 const LOOKBACK_DAYS = 10;
+/** The furthest back a run goes to fill a gap, so a long stop does not ask for a year. */
+const MAX_GAP_DAYS = 62;
+/** A rate that moves more than this from the previous known one in a day or a few is refused, with its whole answer. */
+const MAX_JUMP_PERCENT = "15";
 
 const utcDay = (now: Date) => now.toISOString().slice(0, 10);
 
 async function latestStoredDay(): Promise<string | null> {
   const [row] = await getDb().select({ day: max(bilFxRates.day) }).from(bilFxRates);
   return row?.day ?? null;
+}
+
+/**
+ * Where a run starts asking: the last 10 days, or the day after the latest stored one when that is older (a gap
+ * after a long stop), never more than 62 days back; an empty table starts at the first day of the previous month.
+ */
+function fetchFrom(today: string, latest: string | null): string {
+  if (latest === null) return previousMonth(today);
+  const wanted = [addDays(today, -LOOKBACK_DAYS), addDays(latest, 1)].toSorted()[0] as string;
+  const floor = addDays(today, -MAX_GAP_DAYS);
+  return wanted < floor ? floor : wanted;
+}
+
+/**
+ * Refuses the answer when a new rate jumps more than 15 % from the one before it: a stored rate, or the previous
+ * day of the same answer. The timeline is what is stored from `from` on, the last stored day before it, and the new days.
+ */
+async function assertPlausible(rates: readonly FxRate[], from: string): Promise<void> {
+  const db = getDb();
+  const [before] = await db.select({ day: bilFxRates.day, usdPerEur: bilFxRates.usdPerEur }).from(bilFxRates).where(lt(bilFxRates.day, from)).orderBy(desc(bilFxRates.day)).limit(1);
+  const storedRows = await db.select({ day: bilFxRates.day, usdPerEur: bilFxRates.usdPerEur }).from(bilFxRates).where(gte(bilFxRates.day, from));
+  const stored = new Set(storedRows.map((rate) => rate.day));
+  const timeline = new Map<string, string>();
+  for (const rate of [...(before ? [before] : []), ...storedRows, ...rates.filter((fresh) => !stored.has(fresh.day))]) timeline.set(rate.day, rate.usdPerEur);
+  const days = [...timeline.keys()].toSorted();
+  for (const [index, day] of days.entries()) {
+    const previous = days[index - 1];
+    if (previous === undefined || stored.has(day) || day === before?.day) continue;
+    const [now, then] = [timeline.get(day) as string, timeline.get(previous) as string];
+    const moved = compare(now, then) < 0 ? sub(then, now) : sub(now, then);
+    if (compare(mul(moved, "100"), mul(then, MAX_JUMP_PERCENT)) > 0) throw new EcbError("implausible_rate");
+  }
 }
 
 /**
@@ -34,10 +72,12 @@ async function latestStoredDay(): Promise<string | null> {
  */
 export async function fetchFxRates(options: { now?: Date } = {}): Promise<{ inserted: number } | { code: string }> {
   const today = utcDay(options.now ?? new Date());
-  const from = (await latestStoredDay()) === null ? previousMonth(today) : addDays(today, -LOOKBACK_DAYS);
+  // Every database call is inside the try: its error is recorded as a code, never as its message.
   try {
+    const from = fetchFrom(today, await latestStoredDay());
     const rates = await fetchEcbRates({ from, to: today });
     if (rates.length === 0) return { inserted: 0 };
+    await assertPlausible(rates, from);
     const stored = await getDb().insert(bilFxRates).values(rates).onConflictDoNothing().returning({ day: bilFxRates.day });
     return { inserted: stored.length };
   } catch (error) {
