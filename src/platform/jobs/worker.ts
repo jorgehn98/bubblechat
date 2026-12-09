@@ -6,12 +6,33 @@ import { idRecordSchema, parseRecord, type IdRecord } from "@/platform/events/co
 
 import { beat } from "./heartbeat";
 
-/** Handlers receive ids only; they load whatever else they need and must be idempotent. */
-export type JobHandler = (data: IdRecord) => Promise<void>;
+/** Where a run stands in its retries, from pg-boss: the first run has `retryCount` 0 and the last one has `retryCount === retryLimit`. */
+export interface JobMeta {
+  retryCount: number;
+  retryLimit: number;
+}
+
+/**
+ * Handlers receive ids only; they load whatever else they need and must be idempotent. `meta` is
+ * for the few that must act on their last attempt (when a failure will not be retried); the rest
+ * can ignore it.
+ */
+export type JobHandler = (data: IdRecord, meta: JobMeta) => Promise<void>;
 
 export interface JobOptions {
   /** Cron expression, evaluated in UTC, to run the job on a schedule. */
   cron?: string;
+  /**
+   * pg-boss queue policy: `standard` (the default) lets every send queue a job; `stately` allows one
+   * job per state (queued, waiting to retry, running) per `singletonKey`, so a send for a key that
+   * already has a queued job is dropped (`sendJob` returns null). Only the values the app uses.
+   * pg-boss applies it when the queue is created and cannot change it afterwards (its
+   * `updateQueue` has no `policy`): a queue that already exists with another policy makes start fail.
+   * With `stately`, a retry that finds another job of the key already waiting to retry is dropped by
+   * pg-boss and the failed attempt is closed as failed; that survivor still runs, so a key always has a
+   * job until its attempts are spent, and handlers must not assume their own retry happens.
+   */
+  policy?: "standard" | "stately";
   retryLimit?: number;
   retryDelay?: number;
   retryBackoff?: boolean;
@@ -27,7 +48,7 @@ export interface SendOptions {
   startAfterSeconds?: number;
 }
 
-type QueueOptions = Required<Omit<JobOptions, "cron">>;
+type QueueOptions = Required<Omit<JobOptions, "cron" | "policy">>;
 
 // pg-boss's own queue defaults. Every queue is updated with all of these on
 // start, so an option removed from code returns to its default instead of
@@ -80,7 +101,7 @@ export async function sendJob(name: string, data: IdRecord = {}, options: SendOp
  * code reach the log, and the error pg-boss stores as the job's output carries
  * the code alone: messages can hold query parameters, that is, personal data.
  */
-async function runJob(name: string, jobId: string, data: unknown, handler: JobHandler): Promise<void> {
+async function runJob(name: string, jobId: string, data: unknown, handler: JobHandler, meta: JobMeta): Promise<void> {
   // Scheduled jobs and sendJob without data arrive with null.
   const payload = idRecordSchema.safeParse(data ?? {});
   if (!payload.success) {
@@ -88,7 +109,7 @@ async function runJob(name: string, jobId: string, data: unknown, handler: JobHa
     throw new Error(`Job ${name} failed: invalid_payload`);
   }
   try {
-    await handler(payload.data);
+    await handler(payload.data, meta);
   } catch (error) {
     const code = safeErrorCode(error);
     console.error(`Job ${name} ${jobId} failed: ${code}`);
@@ -121,9 +142,14 @@ async function ensureQueues(boss: PgBoss, jobs: JobsState["jobs"]): Promise<void
       expireInSeconds: options.expireInSeconds ?? QUEUE_DEFAULTS.expireInSeconds,
       deleteAfterSeconds: options.deleteAfterSeconds ?? QUEUE_DEFAULTS.deleteAfterSeconds,
     };
-    // createQueue ignores options when the queue exists; updateQueue applies the current ones.
-    await boss.createQueue(name, queueOptions);
+    // createQueue ignores options when the queue exists; updateQueue applies the current ones, except
+    // the policy, which only createQueue sets. A queue created earlier with another policy would
+    // silently lose the guarantee the job was written for, so that stops the start instead.
+    await boss.createQueue(name, { ...queueOptions, policy: options.policy });
     await boss.updateQueue(name, queueOptions);
+    if (options.policy && (await boss.getQueue(name))?.policy !== options.policy) {
+      throw new Error(`Queue ${name} exists with a policy other than ${options.policy}`);
+    }
   }
 }
 
@@ -147,8 +173,8 @@ export async function startWorker({ url, db }: { url: string; db: Executor }): P
   try {
     await ensureQueues(boss, jobs);
     for (const [name, { handler, options }] of jobs) {
-      await boss.work(name, async (batch) => {
-        for (const job of batch) await runJob(name, job.id, job.data, handler);
+      await boss.work(name, { includeMetadata: true }, async (batch) => {
+        for (const job of batch) await runJob(name, job.id, job.data, handler, { retryCount: job.retryCount, retryLimit: job.retryLimit });
       });
       if (options.cron) await boss.schedule(name, options.cron, null, { tz: "UTC" });
     }

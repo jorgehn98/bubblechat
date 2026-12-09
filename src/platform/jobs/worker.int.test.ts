@@ -8,7 +8,7 @@ import type { IdRecord } from "@/platform/events/codes";
 
 import { beat, workerHealth } from "./heartbeat";
 import { pltWorkerHeartbeat } from "./schema";
-import { registerJob, sendJob, startWorker, stopWorker } from "./worker";
+import { registerJob, sendJob, startWorker, stopWorker, type JobMeta } from "./worker";
 
 const url = inject("testDatabaseUrl");
 const db = createDb(url, { max: 2 });
@@ -69,6 +69,7 @@ describe("workerHealth", () => {
 
 describe("worker", () => {
   const received: IdRecord[] = [];
+  const metas: JobMeta[] = [];
 
   beforeAll(async () => {
     // State left by an earlier deploy: a queue with other options and schedules no job owns now.
@@ -87,6 +88,13 @@ describe("worker", () => {
         throw Object.assign(new Error("Failed query: insert ... params: ana@example.com"), { cause: { code: "23505" } });
       },
       { retryLimit: 0 },
+    );
+    registerJob(
+      "test.stately",
+      async (_data, meta) => {
+        metas.push(meta);
+      },
+      { policy: "stately", retryLimit: 3 },
     );
     registerJob("test.nightly", async () => {}, { cron: "0 2 * * *" });
     await startWorker({ url, db });
@@ -118,6 +126,20 @@ describe("worker", () => {
     await waitFor(async () => received.length === 2, 30_000);
     expect(received).toContainEqual({ documentId: "doc_1", attempt: 1 });
     expect(received).toContainEqual({});
+  });
+
+  it("creates a stately queue, merges sends for one key and tells the handler its place in the retries", { timeout: 40_000 }, async () => {
+    expect((await other.getQueue("test.stately"))?.policy).toBe("stately");
+    expect((await other.getQueue("test.echo"))?.policy).toBe("standard");
+    const first = await sendJob("test.stately", { leadId: "a" }, { singletonKey: "a", startAfterSeconds: 1 });
+    expect(first).toBeTruthy();
+    expect(await sendJob("test.stately", { leadId: "a" }, { singletonKey: "a", startAfterSeconds: 1 })).toBeNull();
+    expect(await sendJob("test.stately", { leadId: "b" }, { singletonKey: "b", startAfterSeconds: 1 })).toBeTruthy();
+    await waitFor(async () => metas.length === 2, 30_000);
+    expect(metas).toEqual([
+      { retryCount: 0, retryLimit: 3 },
+      { retryCount: 0, retryLimit: 3 },
+    ]);
   });
 
   it("fails a job with only its code, keeping the message out of logs and job output", { timeout: 40_000 }, async () => {

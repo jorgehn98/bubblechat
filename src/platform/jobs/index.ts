@@ -6,6 +6,7 @@ export {
   startWorker,
   stopWorker,
   type JobHandler,
+  type JobMeta,
   type JobOptions,
   type SendOptions,
 } from "./worker";
