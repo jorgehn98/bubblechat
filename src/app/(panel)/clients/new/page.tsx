@@ -7,7 +7,7 @@ import { createClientAction } from "../actions";
 import { ClientFormScreen } from "../ClientFormScreen";
 
 export default async function NewClientPage() {
-  const signed = await requireAdmin("/clients/new");
+  const signed = await requireAdmin();
   const f = dictionary(await getLocale()).clients.form;
   return (
     <PanelShell signed={signed} section="clients" path="/clients/new">

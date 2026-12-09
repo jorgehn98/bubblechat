@@ -14,11 +14,11 @@ import { clientAction } from "./actions";
 import { ClientDetailScreen } from "./ClientDetailScreen";
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
+  const signed = await requireAdmin();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const section = first(query.tab) === "bots" ? "bots" : "users";
   const base = `/clients/${encodeURIComponent(id)}`;
   const path = section === "bots" ? `${base}?tab=bots` : base;
-  const signed = await requireAdmin(path);
   // A malformed or unknown id is null, like one the scope cannot see.
   const client = await getClient(signed.scope, id);
   if (client === null) notFound();

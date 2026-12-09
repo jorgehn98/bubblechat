@@ -9,7 +9,7 @@ import { logoAction, settingsAction } from "./actions";
 import { SettingsScreen } from "./SettingsScreen";
 
 export default async function SettingsPage() {
-  const signed = await requireAdmin("/settings");
+  const signed = await requireAdmin();
   const [settings, brand, locale] = await Promise.all([getSettings(signed.scope), getBrand(), getLocale()]);
   const m = dictionary(locale);
   return (

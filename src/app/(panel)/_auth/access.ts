@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 
-import { safeNextPath } from "@/app/_security/paths";
+import { PATH_HEADER, safeNextPath } from "@/app/_security/paths";
 import { getScope, type Account, type ScopeResult } from "@/cores/access";
 import type { AdminScope, Scope } from "@/platform/domain";
 
@@ -35,22 +35,24 @@ export function decide(result: ScopeResult, { next, admin = false }: { next?: st
 /** The caller's scope, read once per request (pages, layouts and actions of one render share it). */
 export const currentScope = cache(async (): Promise<ScopeResult> => getScope(await headers()));
 
-async function apply(options: { next?: string; admin?: boolean }): Promise<Signed> {
-  const decision = decide(await currentScope(), options);
+async function apply(admin: boolean): Promise<Signed> {
+  // The path the proxy saw: after signing in, an expired session comes back to it.
+  const next = (await headers()).get(PATH_HEADER) ?? undefined;
+  const decision = decide(await currentScope(), { next, admin });
   if (decision.kind === "redirect") redirect(decision.to);
   if (decision.kind === "not-found") notFound();
   return decision.signed;
 }
 
 /**
- * First call of every panel page, Server Action and route handler. Pass the scope it
- * returns to the cores; never take a client id from the request as the scope.
+ * First statement of every panel page, Server Action and route handler (guardian 10).
+ * Pass the scope it returns to the cores; never take a client id from the request as the scope.
  */
-export function requireScope(next?: string): Promise<Signed> {
-  return apply({ next });
+export function requireScope(): Promise<Signed> {
+  return apply(false);
 }
 
 /** requireScope, and a client user gets a 404: it cannot tell admin routes from missing ones. */
-export async function requireAdmin(next?: string): Promise<Signed<AdminScope>> {
-  return (await apply({ next, admin: true })) as Signed<AdminScope>;
+export async function requireAdmin(): Promise<Signed<AdminScope>> {
+  return (await apply(true)) as Signed<AdminScope>;
 }

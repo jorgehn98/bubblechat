@@ -4,7 +4,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { buildPanelCsp, NONCE_HEADER } from "@/app/_security/csp";
-import { isPublicPanelPath, safeNextPath } from "@/app/_security/paths";
+import { isPublicPanelPath, PATH_HEADER, safeNextPath } from "@/app/_security/paths";
 
 /**
  * Panel gate. It only checks that a Better Auth session cookie exists, without opening the
@@ -30,6 +30,7 @@ export function proxy(request: NextRequest): NextResponse {
   } else if (isPublicPanelPath(pathname) || getSessionCookie(request, { cookiePrefix: "bubblechat" })) {
     const headers = new Headers(request.headers);
     headers.set(NONCE_HEADER, nonce);
+    headers.set(PATH_HEADER, pathname + search);
     headers.set("Content-Security-Policy", csp);
     response = NextResponse.next({ request: { headers } });
   } else {

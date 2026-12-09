@@ -10,9 +10,9 @@ import { renameClientAction } from "../../actions";
 import { ClientFormScreen } from "../../ClientFormScreen";
 
 export default async function RenameClientPage({ params }: { params: Promise<{ id: string }> }) {
+  const signed = await requireAdmin();
   const { id } = await params;
   const path = `/clients/${encodeURIComponent(id)}/rename`;
-  const signed = await requireAdmin(path);
   const client = await getClient(signed.scope, id);
   if (client === null) notFound();
   const c = dictionary(await getLocale()).clients;

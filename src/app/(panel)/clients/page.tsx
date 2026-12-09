@@ -26,13 +26,13 @@ function clientsHref(query: { status?: Tab; q?: string; cursor?: string }): stri
 }
 
 export default async function ClientsPage({ searchParams }: { searchParams: SearchParams }) {
+  const signed = await requireAdmin();
   const params = await searchParams;
   const status: Tab = STATUSES.find((s) => s === first(params.status)) ?? "active";
   // The core rejects longer searches; a longer one cannot match a name anyway.
   const q = first(params.q)?.trim().slice(0, 120) || undefined;
   const cursor = first(params.cursor)?.slice(0, 512) || undefined;
   const path = clientsHref({ status, q, cursor });
-  const signed = await requireAdmin(path);
   const { scope } = signed;
 
   const list = (from: string | undefined) => listClients(scope, { status, search: q, cursor: from, limit: PAGE_SIZE });

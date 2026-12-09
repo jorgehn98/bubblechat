@@ -1,3 +1,11 @@
+/**
+ * Request header that carries the requested path and query from the proxy to the render, so
+ * requireScope can send an expired session back to it after signing in. The proxy overwrites
+ * whatever the client sent; requests it skips (router prefetches) may carry the client's
+ * value, which only ever reaches safeNextPath.
+ */
+export const PATH_HEADER = "x-bubblechat-path";
+
 // Panel routes reachable without a session cookie (/locale: the language switch of the login page).
 const publicPaths = new Set(["/login", "/source", "/locale"]);
 

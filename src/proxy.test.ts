@@ -92,6 +92,9 @@ describe("proxy", () => {
     // NextResponse.next({ request: { headers } }) forwards each overridden request header
     // as x-middleware-request-<name>; Next applies them to the request the page renders.
     expect(first.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
+    // And the requested path, which requireScope sends an expired session back to; the client's own value is replaced.
+    const spoofed = proxy(request("/clients?status=all", { ...session, "x-bubblechat-path": "/settings" }));
+    expect(spoofed.headers.get("x-middleware-request-x-bubblechat-path")).toBe("/clients?status=all");
     expect(first.headers.get("x-middleware-request-content-security-policy")).toBe(
       first.headers.get("content-security-policy"),
     );

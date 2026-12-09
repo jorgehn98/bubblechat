@@ -19,7 +19,7 @@ import { shownOf, userStatus, USER_TONE, type UserRow } from "../_users";
  * composes its pieces instead.
  */
 export default async function AccountPage() {
-  const signed = await requireScope("/account");
+  const signed = await requireScope();
   if (signed.scope.kind !== "client") notFound();
   const [client, users, locale] = await Promise.all([
     getClient(signed.scope, signed.scope.clientId),
