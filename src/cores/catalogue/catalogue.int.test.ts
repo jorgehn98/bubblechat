@@ -807,6 +807,22 @@ describe("catalogue: another bot's rows never answer", () => {
   });
 });
 
+describe("catalogue: a long query", () => {
+  it("ranks by the whole query, not only its first 8 words", async () => {
+    const { botId } = await newBot();
+    await importFile(
+      admin,
+      botId,
+      csvFile(["sku", "description"], [
+        ["A-1", "alpha bravo charlie delta echo foxtrot golf hotel india"],
+        ["B-1", "alpha bravo charlie delta echo foxtrot golf hotel india juliet"],
+      ]),
+    );
+    // Both hold the first 8 words; only B-1 holds the 10th, and A-1 sorts first by reference.
+    expect(await refsOf(botId, "alpha bravo charlie delta echo foxtrot golf hotel india juliet")).toEqual(["B-1", "A-1"]);
+  });
+});
+
 describe("catalogue: a quantity matches with or without a space before its unit", () => {
   it("finds the unit written apart when the query glues it", async () => {
     const botId = await lighting();

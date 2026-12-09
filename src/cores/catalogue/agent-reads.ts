@@ -124,13 +124,14 @@ export async function search(
   }
   if (fuzzy) {
     // A quantity is stored as "15w" or as "15 w": both spellings of the whole query are tried and the better one scores.
-    const terms = queryTerms(folded).slice(0, MAX_WORDS);
+    const terms = queryTerms(folded);
     const spellings = [...new Set([terms.map((term) => term.joined).join(" "), terms.map((term) => term.split).join(" ")])];
     const closeTo = sql`(${sql.join(spellings.map((spelling) => sql`${spelling} <% ${catRows.searchText}`), sql` or `)})`;
     const score = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${catRows.searchText})`), sql`, `)})`;
     tiers.push({ where: closeTo, score, order: sql`${score} desc, ${catRows.refNorm}` });
+    // Only the LIKEs are capped: each is an extra condition to scan with, while the similarity compares the whole query once.
     const contains = sql.join(
-      terms.map(({ joined, split }) =>
+      terms.slice(0, MAX_WORDS).map(({ joined, split }) =>
         joined === split
           ? sql`${catRows.searchText} like ${containsPattern(joined)}`
           : sql`(${catRows.searchText} like ${containsPattern(joined)} or ${catRows.searchText} like ${containsPattern(split)})`,
