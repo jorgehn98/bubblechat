@@ -311,7 +311,7 @@ export const en = {
         },
         formula: "Total = fee + (infra + AI × {commission}) × (1 + margin). AI is shown at OpenRouter's cost, without its commission.",
       },
-      totalAll: "Total of the billed clients",
+      totalAll: "Total of the {count} clients billed this month",
       subtitle: "{clients} and {bots} · {month}, day {day} of {days}",
       botCount: { one: "1 bot", other: "{count} bots" },
       meta: "{month} amounts so far, in {currency}",

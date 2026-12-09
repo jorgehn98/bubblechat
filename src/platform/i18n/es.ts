@@ -311,7 +311,7 @@ export const es: Messages = {
         },
         formula: "Total = cuota + (infra + IA × {commission}) × (1 + margen). La IA se muestra a coste de OpenRouter, sin su comisión.",
       },
-      totalAll: "Total de los clientes facturados",
+      totalAll: "Total de los {count} clientes facturados este mes",
       subtitle: "{clients} y {bots} · {month}, día {day} de {days}",
       botCount: { one: "1 bot", other: "{count} bots" },
       meta: "Importes de {month} hasta hoy, en {currency}",

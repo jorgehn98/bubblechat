@@ -170,7 +170,7 @@ export function clientsMoneyView(input: ClientsMoneyInput): {
       ? null
       : {
           // The sums are of every billed client: a filtered list says so instead of passing them as its own.
-          label: billed.every((id) => listedIds.has(id)) ? undefined : t.totalAll,
+          label: billed.every((id) => listedIds.has(id)) ? undefined : fill(t.totalAll, { count: number.format(billed.length) }),
           bots: number.format(botsBilled),
           conversations: count(conversationsBilled) ?? "—",
           fee: money(locale, totals.fee, currency),

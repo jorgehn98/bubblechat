@@ -72,7 +72,7 @@ describe("clients money view", () => {
   });
 
   it("says the total is of every billed client when the list does not show them all", () => {
-    expect(view({ listed: ["a"] }).billing.total?.label).toBe("Total de los clientes facturados");
+    expect(view({ listed: ["a"] }).billing.total?.label).toBe("Total de los 2 clientes facturados este mes");
   });
 
   it("never passes an unknown cost off as 0", () => {
