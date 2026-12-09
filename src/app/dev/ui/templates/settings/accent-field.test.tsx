@@ -31,3 +31,11 @@ it("warns while the typed accent is near the error red", async () => {
   act(() => root.unmount());
   el.remove();
 });
+
+it("warns on load about a saved accent near the error red", async () => {
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  await act(async () => root.render(<AccentField label="Acento" warning="Se parece al rojo" name="accent" defaultValue="#e11d48" />));
+  expect(el.textContent).toContain("Se parece al rojo");
+  act(() => root.unmount());
+});
