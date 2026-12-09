@@ -1738,6 +1738,8 @@ export const es: Messages = {
         revision: "Revisión",
         none: "Este bot no tiene webhook activado: el contacto solo se guarda en el panel.",
         configure: "Configurar el webhook",
+        resend: "Reenviar",
+        resending: "Reenviando…",
       },
       privacy: {
         title: "Datos personales",
@@ -1752,6 +1754,12 @@ export const es: Messages = {
         },
       },
       missing: "Sin dato",
+    },
+    resend: {
+      queued: "Reenvío en cola: saldrá en un minuto aproximadamente.",
+      not_failed: "No se ha reenviado: este contacto no tiene un envío fallido.",
+      webhook_disabled: "No se ha reenviado: este bot tiene el envío desactivado.",
+      enqueue_failed: "No se ha podido poner en cola. Vuelve a intentarlo en unos minutos.",
     },
     tool: {
       off: "El formulario está desactivado: el bot no pide datos de contacto.",

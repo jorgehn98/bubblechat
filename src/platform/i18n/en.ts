@@ -1735,6 +1735,8 @@ export const en = {
         revision: "Revision",
         none: "This bot has no webhook switched on: the contact is only kept in the panel.",
         configure: "Set up the webhook",
+        resend: "Resend",
+        resending: "Resending…",
       },
       privacy: {
         title: "Personal data",
@@ -1749,6 +1751,12 @@ export const en = {
         },
       },
       missing: "No data",
+    },
+    resend: {
+      queued: "Resend queued: it goes out in about a minute.",
+      not_failed: "Not resent: this contact has no failed delivery.",
+      webhook_disabled: "Not resent: delivery is switched off for this bot.",
+      enqueue_failed: "It could not be queued. Try again in a few minutes.",
     },
     tool: {
       off: "The form is off: the bot does not ask for contact details.",
