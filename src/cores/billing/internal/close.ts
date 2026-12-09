@@ -1,7 +1,7 @@
 import { round, type Currency } from "@/platform/money";
 
 import { computeMonth, type FormulaInput } from "./formula";
-import { daysInMonth, isMonth, monthOf } from "./periods";
+import { daysInMonth, isMonth, lastDayOfMonth, monthOf } from "./periods";
 
 /** What a closed month freezes: every rounded component, the total as their sum, and the terms it was computed with. */
 export interface MonthSnapshot {
@@ -28,10 +28,10 @@ export type BuiltClose = { kind: "ok"; snapshot: MonthSnapshot } | { kind: "no_r
  * The snapshot of `month` (the first day of a UTC month) from the inputs of its whole period: the same formula
  * as the live total, so a closed month shows what the open month showed. Pure.
  */
-export function buildClose(month: string, inputs: FormulaInput): BuiltClose {
+export function buildClose(month: string, inputs: Omit<FormulaInput, "periodEnd">): BuiltClose {
   if (!isMonth(month)) throw new RangeError("month must be the first day of a month");
   if (inputs.days.some(({ day }) => monthOf(day) !== month)) throw new RangeError("every day must belong to the month");
-  const result = computeMonth(inputs);
+  const result = computeMonth({ ...inputs, periodEnd: lastDayOfMonth(month) });
   if (result.kind === "no_rate") return { kind: "no_rate" };
   return {
     kind: "ok",

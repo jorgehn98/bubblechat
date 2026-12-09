@@ -7,7 +7,7 @@ import { daysBefore, forecastWindow } from "./periods";
 const day = (date: string, aiUsd: string, infraUsd = "0"): DayCost => ({ day: date, aiUsd, aiReconciled: false, infraUsd });
 const past = (date: string, aiUsd: string, infraUsd = "0") => ({ day: date, aiUsd, infraUsd });
 
-const base: Omit<FormulaInput, "days"> = { currency: "USD", manual: null, fee: "0", marginPct: "0", feePct: "0", rates: [] };
+const base: Omit<FormulaInput, "days" | "periodEnd"> = { currency: "USD", manual: null, fee: "0", marginPct: "0", feePct: "0", rates: [] };
 
 describe("forecastMonth", () => {
   it("adds the average daily cost of the history for each remaining day", () => {
@@ -68,6 +68,34 @@ describe("forecastMonth", () => {
   it("answers no_rate when future days need a rate that does not exist", () => {
     const result = forecastMonth({ ...base, currency: "EUR", fee: "5", today: "2026-12-09", toDate: [], history: [past("2026-12-08", "1")] });
     expect(result).toEqual({ kind: "no_rate", currency: "EUR", fee: "5.00", reconciledDays: 0 });
+  });
+
+  it("converts a manual amount with the rate in force on the last day of the month", () => {
+    // Instance EUR, manual 100 USD. The month ends on the 31st: the latest rate known by then is the 9th's (4): 25.
+    const result = forecastMonth({
+      ...base,
+      currency: "EUR",
+      manual: { amount: "100", currency: "USD" },
+      rates: [
+        { day: "2026-12-08", usdPerEur: "2" },
+        { day: "2026-12-09", usdPerEur: "4" },
+      ],
+      today: "2026-12-09",
+      toDate: [],
+      history: [],
+    });
+    expect(result).toMatchObject({ kind: "ok", infra: "25.00", fxLastDay: "2026-12-09" });
+  });
+
+  it("refuses a history with more than 14 days, a repeated day, a day not before today or an invalid one", () => {
+    const input = { ...base, today: "2026-12-09", toDate: [] };
+    const window = forecastWindow("2026-12-09").map((d) => past(d, "1"));
+    expect(forecastMonth({ ...input, history: window })).toMatchObject({ kind: "ok" });
+    expect(() => forecastMonth({ ...input, history: [past("2026-11-24", "1"), ...window] })).toThrow(RangeError);
+    expect(() => forecastMonth({ ...input, history: [past("2026-12-08", "1"), past("2026-12-08", "2")] })).toThrow(RangeError);
+    expect(() => forecastMonth({ ...input, history: [past("2026-12-09", "1")] })).toThrow(RangeError);
+    expect(() => forecastMonth({ ...input, history: [past("2026-12-10", "1")] })).toThrow(RangeError);
+    expect(() => forecastMonth({ ...input, history: [past("2026-02-30", "1")] })).toThrow(RangeError);
   });
 
   it("refuses days so far that are not in today's month or are after today", () => {

@@ -33,6 +33,7 @@ afterAll(() => closeDb());
 //   total = 20 + 4 + 16 + 0.88 + 2.09 = 42.97.
 const inputs: FormulaInput = {
   currency: "EUR",
+  periodEnd: "2026-11-30",
   days: [
     { day: "2026-11-02", aiUsd: "10", aiReconciled: true, infraUsd: "5" },
     { day: "2026-11-03", aiUsd: "10", aiReconciled: false, infraUsd: "0" },

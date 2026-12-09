@@ -7,7 +7,7 @@ import { daysOfMonth } from "./periods";
 const day = (date: string, aiUsd: string, infraUsd = "0", aiReconciled = false): DayCost => ({ day: date, aiUsd, aiReconciled, infraUsd });
 
 /** A USD instance with nothing on top, so each test names only what it checks. */
-const base: FormulaInput = { currency: "USD", days: [], manual: null, fee: "0", marginPct: "0", feePct: "0", rates: [] };
+const base: FormulaInput = { currency: "USD", periodEnd: "2026-12-31", days: [], manual: null, fee: "0", marginPct: "0", feePct: "0", rates: [] };
 
 describe("computeMonth", () => {
   it("computes a month in EUR: every component rounded, the total their sum", () => {
@@ -140,12 +140,12 @@ describe("computeMonth", () => {
   });
 
   it("converts a manual amount in the other currency with the rate of the last day of the period", () => {
-    // Instance EUR, manual 100 USD. The period ends on 2026-12-31, rate 2: 100 / 2 = 50.
-    // infra = 1.25 / 1.25 (the 30th) + 50 = 51. The 30th's rate is not the one used for the manual amount.
+    // Instance EUR, manual 100 USD. The period ends on 2026-12-31, rate 2: 100 / 2 = 50, although the last day with
+    // cost is the 30th. infra = 1.25 / 1.25 (the 30th) + 50 = 51: the 30th's rate is not the one of the manual amount.
     const result = computeMonth({
       ...base,
       currency: "EUR",
-      days: [day("2026-12-31", "0"), day("2026-12-30", "0", "1.25")],
+      days: [day("2026-12-30", "0", "1.25")],
       manual: { amount: "100", currency: "USD" },
       rates: [
         { day: "2026-12-30", usdPerEur: "1.25" },
@@ -157,10 +157,92 @@ describe("computeMonth", () => {
     expect(
       computeMonth({ ...base, days: [day("2026-12-30", "0")], manual: { amount: "100", currency: "EUR" }, rates: [{ day: "2026-12-30", usdPerEur: "1.25" }] }),
     ).toMatchObject({ kind: "ok", infra: "125.00", fxLastDay: "2026-12-30" });
-    // A period without days takes the latest known rate.
+    // A period without days takes the rate in force on its last day: here the 4th's.
     expect(computeMonth({ ...base, manual: { amount: "100", currency: "EUR" }, rates: [{ day: "2026-12-04", usdPerEur: "1.5" }] })).toMatchObject({
       infra: "150.00",
     });
+  });
+
+  it("converts the manual amount with the rate of periodEnd, not a later one: the open month so far ends today", () => {
+    // Open month on the 15th: 100 USD / 1.25 = 80. The rate of the 31st (2) does not exist yet for that period.
+    const result = computeMonth({
+      ...base,
+      currency: "EUR",
+      periodEnd: "2026-12-15",
+      manual: { amount: "100", currency: "USD" },
+      rates: [
+        { day: "2026-12-15", usdPerEur: "1.25" },
+        { day: "2026-12-31", usdPerEur: "2" },
+      ],
+    });
+    expect(result).toMatchObject({ kind: "ok", infra: "80.00", fxLastDay: "2026-12-15" });
+  });
+
+  it("refuses days outside the period: another month, or after periodEnd", () => {
+    expect(() => computeMonth({ ...base, days: [day("2026-11-30", "1")] })).toThrow(DecimalError);
+    expect(() => computeMonth({ ...base, periodEnd: "2026-12-15", days: [day("2026-12-16", "1")] })).toThrow(DecimalError);
+    expect(() => computeMonth({ ...base, periodEnd: "2026-02-30" })).toThrow(DecimalError);
+    expect(computeMonth({ ...base, periodEnd: "2026-12-15", days: [day("2026-12-15", "1")] })).toMatchObject({ kind: "ok", ai: "1.00" });
+  });
+
+  it("never lets a margin of -100 % take the total under the fee, whatever the rounding", () => {
+    // 0.004 of AI and 0.004 of infrastructure round to 0.00 each, but the margin -(0.008) rounds to -0.01: unclamped,
+    // the total would be fee - 0.01. Clamped, the rounded margin cancels exactly what is rounded above it: 0.00.
+    expect(computeMonth({ ...base, days: [day("2026-12-01", "0.004", "0.004")], fee: "10", marginPct: "-100" })).toMatchObject({
+      kind: "ok",
+      ai: "0.00",
+      infra: "0.00",
+      margin: "0.00",
+      total: "10.00",
+    });
+    // 0.005 and 0.005 round to 0.01 each; the exact margin -(0.010) would round to -0.01 and leave 0.01 over the
+    // fee. At -100 % the margin cancels the rounded parts, 0.02: the total is the fee.
+    expect(computeMonth({ ...base, days: [day("2026-12-01", "0.005", "0.005")], marginPct: "-100" })).toMatchObject({
+      ai: "0.01",
+      infra: "0.01",
+      margin: "-0.02",
+      total: "0.00",
+    });
+    // Not exactly -100 %: only the clamp applies. 0.0049 + 0.0049 round to 0.00 each, margin -(0.009799) -> -0.01 is cut to 0.00.
+    expect(computeMonth({ ...base, days: [day("2026-12-01", "0.0049", "0.0049")], fee: "2", marginPct: "-99.99" })).toMatchObject({ margin: "0.00", total: "2.00" });
+    // And a margin that does not go beyond its parts is left as it is: 12.345 + 0.005 + commission 0.678975 = 13.028975 * -99 %.
+    // = -12.89868525 -> -12.90; the parts are 13.04, the total 3 + 13.04 - 12.90 = 3.14.
+    expect(computeMonth({ ...base, days: [day("2026-12-01", "12.345", "0.005")], fee: "3", feePct: "5.5", marginPct: "-99" })).toMatchObject({ margin: "-12.90", total: "3.14" });
+    // With a commission: ai 0.004 -> 0.00, commission 0.004 * 100 % = 0.004 -> 0.00, infra 0.004 -> 0.00.
+    expect(computeMonth({ ...base, days: [day("2026-12-01", "0.004", "0.004")], feePct: "100", marginPct: "-100", fee: "1" })).toMatchObject({
+      commission: "0.00",
+      margin: "0.00",
+      total: "1.00",
+    });
+    // At -100 % the parts above the fee cancel exactly: 12.345 -> 12.35 AI, commission 0.678975 -> 0.68, infra 0.005 -> 0.01,
+    // so the margin is -13.04 (the exact one, -13.028975, would round to -13.03 and leave 0.01 over).
+    expect(computeMonth({ ...base, days: [day("2026-12-01", "12.345", "0.005")], fee: "3", feePct: "5.5", marginPct: "-100" })).toMatchObject({
+      ai: "12.35",
+      infra: "0.01",
+      commission: "0.68",
+      margin: "-13.04",
+      total: "3.00",
+    });
+  });
+
+  it("accepts the same ranges as the settings commands, and nothing else", () => {
+    const ok = { ...base, fee: "1000000", feePct: "100", marginPct: "1000" };
+    expect(computeMonth(ok)).toMatchObject({ kind: "ok" });
+    expect(computeMonth({ ...ok, fee: "0", feePct: "0", marginPct: "-100" })).toMatchObject({ kind: "ok" });
+    for (const bad of [
+      { fee: "1000000.01" },
+      { fee: "-0.01" },
+      { fee: "1.234" },
+      { fee: "1.230" },
+      { feePct: "100.01" },
+      { feePct: "-1" },
+      { feePct: "5.555" },
+      { marginPct: "1000.01" },
+      { marginPct: "-100.01" },
+      { marginPct: "10.123" },
+    ]) {
+      expect(() => computeMonth({ ...base, ...bad })).toThrow(DecimalError);
+    }
   });
 
   it("adds up whole months of 28, 29, 30 and 31 days", () => {
@@ -173,7 +255,7 @@ describe("computeMonth", () => {
     ] as const) {
       const month = daysOfMonth(first);
       expect(month).toHaveLength(days);
-      expect(computeMonth({ ...base, days: month.map((d) => day(d, "1", "0.5")) })).toMatchObject({ kind: "ok", ai, infra, total });
+      expect(computeMonth({ ...base, periodEnd: month.at(-1) as string, days: month.map((d) => day(d, "1", "0.5")) })).toMatchObject({ kind: "ok", ai, infra, total });
     }
   });
 
