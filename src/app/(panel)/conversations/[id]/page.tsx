@@ -14,6 +14,7 @@ import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../../_auth/access";
 import { PanelShell } from "../../_shell/PanelShell";
+import { resolutionTexts, transcriptAnalysis } from "../_analysis";
 import { languageName, mergeByTime, noticesOf, toolItem, usageCost, type Converted } from "../_view";
 import { deleteConversationAction } from "./actions";
 
@@ -52,6 +53,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   const m = dictionary(locale);
   const c = m.conversations;
   const number = new Intl.NumberFormat(locale);
+  const analysis = await transcriptAnalysis(scope, conversation.id, locale, c.analysis);
 
   // The cost is the admin's alone: a client user's page never reads it.
   let usage;
@@ -113,8 +115,8 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
         bot={bot?.name ?? c.unknownBot}
         items={items}
         counts={{ messages: number.format(conversation.messageCount), toolCalls: number.format(toolCallCount) }}
-        // Without usage rows the template hides the model, tokens and cost rows.
-        showCost={usage !== undefined}
+        // The admin's switch. Without usage rows the template still hides the model, tokens and cost rows.
+        showCost={scope.kind === "admin"}
         usage={
           usage && {
             model: usage.models.join(", "),
@@ -122,9 +124,15 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
             ...usageCost(locale, usage, converted, c),
           }
         }
+        status={analysis.resolution}
+        analysis={analysis.block}
         backHref="/conversations"
         deleteAction={deleteConversationAction.bind(null, conversation.id)}
-        texts={{ ...texts, thread: { ...texts.thread, meta: truncated ? `${count} · ${c.detail.truncated}` : count } }}
+        texts={{
+          ...texts,
+          ...resolutionTexts(c.analysis),
+          thread: { ...texts.thread, meta: truncated ? `${count} · ${c.detail.truncated}` : count },
+        }}
       />
     </PanelShell>
   );

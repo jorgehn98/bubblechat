@@ -117,7 +117,7 @@ export function durationText(locale: Locale, ms: number): string {
 }
 
 /** Control and format characters (bidi overrides, zero-width marks...), except ZWNJ and ZWJ, which words of some scripts need; `keepWhitespace` also keeps the line breaks and tabs. */
-function withoutInvisible(text: string, keepWhitespace = false): string {
+export function withoutInvisible(text: string, keepWhitespace = false): string {
   return text.replace(/[\p{Cc}\p{Cf}]/gu, (char) => (char === "\u200C" || char === "\u200D" || (keepWhitespace && /\s/u.test(char)) ? char : ""));
 }
 
