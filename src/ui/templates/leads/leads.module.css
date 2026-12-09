@@ -72,6 +72,12 @@
   font-size: var(--bc-text-sm);
 }
 
+/* The data card's column: its height is its content's, not the delivery column's. */
+.start {
+  align-self: start;
+  min-width: 0;
+}
+
 /* The defined fields: label → value, one rule between rows. */
 .fields > div {
   display: grid;
@@ -128,13 +134,6 @@
   overflow-wrap: anywhere;
 }
 
-.error {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bc-space-0-5);
-  font-size: var(--bc-text-sm);
-}
-
 .note {
   color: var(--bc-text-2);
 }
@@ -153,15 +152,17 @@
   gap: var(--bc-space-1-5);
 }
 
-/* A stacked fact: the label above, the value below (the last error and its explanation). */
-.meta > .stacked {
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--bc-space-1);
+/* The last error: the code is the row's value; its explanation, longer, wraps onto its own line below. */
+.meta > .wraps {
+  flex-wrap: wrap;
+  row-gap: var(--bc-space-1);
 }
 
-.meta > .stacked dd {
+.meta > .wraps dd:last-child {
+  flex-basis: 100%;
   text-align: left;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
 }
 
 /* Form and webhook editor --------------------------------------------- */
