@@ -2,11 +2,11 @@
 
 import { useActionState, useState } from "react";
 
-import { Button } from "@/ui/controls/Button";
 import { Field } from "@/ui/controls/Field";
 import { Input } from "@/ui/controls/Input";
 import { Textarea } from "@/ui/controls/Textarea";
 import { Card } from "@/ui/data/Card";
+import { ConfirmDialog } from "@/ui/feedback/ConfirmDialog";
 import { InlineAlert } from "@/ui/feedback/InlineAlert";
 import { Col, Grid } from "@/ui/layout/Grid";
 import { PageHeader } from "@/ui/layout/PageHeader";
@@ -107,7 +107,7 @@ export function SettingsScreen({ texts, tooLarge, values, logoUrl, accentWarning
                 <p className={styles.preview}>
                   {/* An admin-provided file served by /branding/logo, not a build asset. */}
                   {/* oxlint-disable-next-line nextjs/no-img-element */}
-                  <img src={logoUrl} alt="" width={48} height={48} />
+                  <img src={logoUrl} alt="" />
                   {texts.logo.current}
                 </p>
               )}
@@ -132,12 +132,18 @@ export function SettingsScreen({ texts, tooLarge, values, logoUrl, accentWarning
                 </span>
               </form>
               {logoUrl !== undefined && (
-                <form action={logoFormAction}>
-                  <input type="hidden" name="intent" value="remove" />
-                  <Button type="submit" variant="danger" size="sm">
-                    {texts.logo.remove}
-                  </Button>
-                </form>
+                <ConfirmDialog
+                  trigger={{ label: texts.logo.remove, variant: "danger", size: "sm" }}
+                  title={texts.logo.removeConfirm.title}
+                  description={texts.logo.removeConfirm.description}
+                  confirmLabel={texts.logo.removeConfirm.confirm}
+                  cancelLabel={texts.logo.removeConfirm.cancel}
+                  destructive
+                  action={(formData) => {
+                    formData.set("intent", "remove");
+                    logoFormAction(formData);
+                  }}
+                />
               )}
             </div>
           </Card>

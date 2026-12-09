@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getLocale } from "@/app/_chrome/chrome";
 import { getClient } from "@/cores/clients";
 import { listUsers } from "@/cores/access";
-import { dictionary, plural } from "@/platform/i18n";
+import { dictionary } from "@/platform/i18n";
 import { Card } from "@/ui/data/Card";
 import { Table, type Column } from "@/ui/data/Table";
 import { StatusPill } from "@/ui/feedback/StatusPill";
@@ -11,7 +11,7 @@ import { PageHeader } from "@/ui/layout/PageHeader";
 
 import { requireScope } from "../_auth/access";
 import { PanelShell } from "../_shell/PanelShell";
-import { userStatus, USER_TONE, type UserRow } from "../_users";
+import { shownOf, userStatus, USER_TONE, type UserRow } from "../_users";
 
 /**
  * A client user's home in this stage: its client and the client's users, read only.
@@ -44,7 +44,7 @@ export default async function AccountPage() {
   return (
     <PanelShell signed={signed} section="home" path="/account">
       <PageHeader title={client.name} subtitle={m.account.subtitle} />
-      <Card title={m.account.usersTitle} aside={plural(locale, m.clients.users, users.total)} flush>
+      <Card title={m.account.usersTitle} aside={shownOf(locale, m.clients, users.items.length, users.total)} flush>
         <Table caption={m.account.usersTitle} captionHidden columns={columns} rows={rows} rowKey={(row) => row.id} />
       </Card>
     </PanelShell>

@@ -1,0 +1,48 @@
+/* The error page: one sheet on the frame, like the sign-in page, without the shell. */
+.page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--bc-space-7) var(--bc-gutter);
+  background: var(--bc-frame);
+  color: var(--bc-text-1);
+}
+
+.sheet {
+  width: min(100%, var(--bc-dialog-w));
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-5);
+  padding: var(--bc-space-6);
+  border-radius: var(--bc-radius-lg);
+  background: var(--bc-bg);
+}
+
+.reference {
+  display: block;
+  margin-top: var(--bc-space-1-5);
+  font-family: var(--bc-font-mono);
+  color: var(--bc-text-2);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+@media (max-width: 640px) {
+  .page {
+    align-items: flex-start;
+    padding: var(--bc-space-5) var(--bc-gutter-phone);
+    background: var(--bc-bg);
+  }
+
+  .sheet {
+    padding: 0;
+    border-radius: 0;
+  }
+}

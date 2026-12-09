@@ -17,6 +17,13 @@ export const en = {
     invalidInput: "Check the highlighted fields.",
     tooLong: "Use at most {max} characters.",
     /** By the `code` of a domain error or of a field. */
+    page: {
+      title: "This page could not load",
+      text: "Something failed on the server while preparing it. It is usually brief: try again in a moment.",
+      reference: "Error reference: {digest}",
+      retry: "Try again",
+      home: "Go to the start",
+    },
     codes: {
       required: "Fill in this field.",
       too_long: "It is too long: shorten it.",
@@ -253,6 +260,7 @@ export const en = {
       },
     },
     subtitleDetail: "Created on {date} · {users}",
+    showing: "Showing {count} of {total}",
     users: { one: "1 user", other: "{count} users" },
     bots: { one: "1 bot", other: "{count} bots" },
     created: "User created. Temporary password for {email}:",
@@ -295,6 +303,12 @@ export const en = {
       uploading: "Uploading…",
       remove: "Remove the logo",
       saved: "Logo updated.",
+      removeConfirm: {
+        title: "Remove the logo?",
+        description: "The panel and the sign-in page go back to the default mark. You can upload another one at any time.",
+        confirm: "Remove",
+        cancel: "Cancel",
+      },
       removed: "Logo removed.",
     },
   },

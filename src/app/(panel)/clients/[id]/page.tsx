@@ -9,7 +9,7 @@ import { fill } from "@/ui/templates/fill";
 import { requireAdmin } from "../../_auth/access";
 import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
-import { userStatus } from "../../_users";
+import { shownOf, userStatus } from "../../_users";
 import { clientAction } from "./actions";
 import { ClientDetailScreen } from "./ClientDetailScreen";
 
@@ -43,7 +43,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         }}
         section={section}
         tabs={{ users: base, bots: `${base}?tab=bots` }}
-        meta={{ users: usersCount, bots: plural(locale, c.bots, 0) }}
+        meta={{ users: shownOf(locale, c, users.items.length, users.total), bots: plural(locale, c.bots, 0) }}
         renameHref={`${base}/rename`}
         users={users.items.map((user) => ({
           id: user.id,

@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import type { ReactNode } from "react";
 
 import { getBrand, getLocale } from "@/app/_chrome/chrome";
+import { LocaleProvider } from "@/app/_chrome/locale-context";
 import { getNonce } from "@/app/_security/nonce";
 import { themeFromCookies } from "@/ui/theme/theme";
 import { ThemeController } from "@/ui/theme/ThemeController";
@@ -37,7 +38,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang={locale} data-theme={theme.resolved}>
       <body>
         <ThemeController preference={theme.preference} resolved={theme.resolved}>
-          {children}
+          <LocaleProvider locale={locale}>{children}</LocaleProvider>
         </ThemeController>
       </body>
     </html>

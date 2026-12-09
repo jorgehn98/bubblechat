@@ -45,6 +45,8 @@
 }
 
 .preview img {
+  width: var(--bc-logo-preview);
+  height: var(--bc-logo-preview);
   object-fit: contain;
 }
 
