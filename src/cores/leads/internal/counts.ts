@@ -27,7 +27,7 @@ const groupColumn = { client: ledLeads.clientId, bot: ledLeads.botId, appearance
  * How many leads were created from `since` (included) up to `until` (excluded), per client, bot or appearance.
  * A client user only counts its own client's, whatever ids it names. `ids` keeps the named groups, `botId` the
  * leads of that bot and `clientId` those of that client. A group with none is absent (read it as 0), and a
- * malformed id counts nothing, like an unknown one or one the scope cannot see (LED-D19).
+ * malformed id counts nothing, like an unknown one or one the scope cannot see (LED-D21).
  */
 export async function countLeads(scope: Scope, input: CountLeadsInput): Promise<Record<string, number>> {
   const { by, since, until, ids, botId, clientId } = parseInput(countSchema, input);
