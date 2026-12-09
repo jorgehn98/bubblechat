@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import type { FormField, StoredHeader } from "./internal/fields";
+import type { StoredHeader } from "@/platform/outbound";
+
+import type { FormField } from "./internal/fields";
 
 export const DELIVERY_STATES = ["none", "pending", "delivered", "failed"] as const;
 export type DeliveryState = (typeof DELIVERY_STATES)[number];

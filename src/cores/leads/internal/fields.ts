@@ -13,14 +13,6 @@ export interface FormField {
   required: boolean;
 }
 
-/** A webhook header as stored: a secret keeps its ciphertext (`valueEnc`), any other its value. */
-export interface StoredHeader {
-  name: string;
-  secret: boolean;
-  value?: string;
-  valueEnc?: string;
-}
-
 export const MAX_FIELDS = 12;
 export const MAX_LABEL_CHARS = 60;
 export const FIELD_KEY = /^[a-z][a-z0-9_]{0,39}$/;

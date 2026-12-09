@@ -1,8 +1,7 @@
 import { DecryptError } from "@/platform/crypto";
-import { OutboundError, request } from "@/platform/outbound";
+import { OutboundError, request, revealHeaders, type StoredHeader } from "@/platform/outbound";
 
-import type { StoredHeader } from "./fields";
-import { revealHeaders } from "./headers";
+import { headerAad } from "./headers";
 
 /** One deadline for the whole call, DNS and reading the status included. */
 export const DELIVERY_TIMEOUT_MS = 10_000;
@@ -56,7 +55,7 @@ export async function sendWebhook(input: {
   let configured: Record<string, string>;
   try {
     configured = Object.fromEntries(
-      Object.entries(revealHeaders(input.botId, input.headers)).filter(([name]) => !OWN_HEADERS.has(name.toLowerCase())),
+      Object.entries(revealHeaders(input.headers, headerAad(input.botId))).filter(([name]) => !OWN_HEADERS.has(name.toLowerCase())),
     );
   } catch (error) {
     if (error instanceof DecryptError) return { ok: false, code: "secret_unreadable", retry: false, durationMs: elapsed() };

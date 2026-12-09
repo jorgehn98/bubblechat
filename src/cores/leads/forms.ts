@@ -8,10 +8,10 @@ import { internalHosts } from "@/cores/instance";
 import { record } from "@/platform/audit";
 import { getDb, type Executor } from "@/platform/db";
 import { actorOf, assertAdmin, InvalidInputError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
-import { OutboundError, validateTargetUrl } from "@/platform/outbound";
+import { headersInputSchema, OutboundError, toStoredHeaders, validateTargetUrl, viewHeaders, type HeaderInput, type HeaderView } from "@/platform/outbound";
 
 import { defaultFields, defineFormSchema, type DefineFormInput, type FormField } from "./internal/fields";
-import { headersInputSchema, toStoredHeaders, viewHeaders, type HeaderInput, type HeaderView } from "./internal/headers";
+import { headerAad } from "./internal/headers";
 import { LEAD_FORM_LIMITS } from "./internal/limits";
 import { sendWebhook, type WebhookBody } from "./internal/send";
 import { DEFAULT_RETENTION_MONTHS, ledForms } from "./schema";
@@ -106,7 +106,7 @@ export async function setWebhook(scope: Scope, botId: string, input: SetWebhookI
   if (wanted.url === "" && wanted.enabled) throw new InvalidInputError({ url: "required" });
   const url = wanted.url === "" ? null : checkUrl(wanted.url, await internalHosts());
   await withForm(scope, botId, async (tx, form) => {
-    const headers = toStoredHeaders(botId, wanted.headers, form.headers);
+    const headers = toStoredHeaders(wanted.headers, form.headers, headerAad(botId));
     const changed = [
       ...(url === form.webhookUrl ? [] : ["webhookUrl"]),
       ...(isDeepStrictEqual(headers, form.headers) ? [] : ["headers"]),
