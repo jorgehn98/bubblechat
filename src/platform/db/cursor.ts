@@ -33,6 +33,8 @@ const AT_FORMAT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{6})Z$/;
 // dates such as 02-30, which Postgres would refuse with an error (a 500).
 function isValidAt(at: string): boolean {
   if (!AT_FORMAT.test(at)) return false;
+  // Postgres has no year 0000 ("date/time field value out of range"), though Date accepts it.
+  if (Number(at.slice(0, 4)) < 1) return false;
   const date = new Date(`${at.slice(0, 23)}Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 23) === at.slice(0, 23);
 }
@@ -57,6 +59,9 @@ export function encodeCursor(position: CursorPosition, scopeKey: string = UNSCOP
 
 /** Checks the id of a decoded cursor against the key column's type, such as isUuid for a uuid key. */
 export type CursorIdCheck = (id: string | number) => boolean;
+
+/** For a numeric identity key (bigint): a text id would reach Postgres and fail there (a 500). */
+export const isNumericId: CursorIdCheck = (id) => typeof id === "number";
 
 /**
  * Client-scoped reads must pass their scope key (the client id) when encoding

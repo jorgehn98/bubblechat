@@ -7,8 +7,11 @@ import { dictionary, plural } from "@/platform/i18n";
 import type { ClientRow } from "@/ui/templates/clients/ClientsListTemplate";
 import { ClientsListTemplate } from "@/ui/templates/clients/ClientsListTemplate";
 import { fill } from "@/ui/templates/fill";
+import { ErrorsFinding } from "@/ui/templates/home/ErrorsFinding";
 
 import { activityOf, conversationsLast30Days } from "../_activity";
+import { activityHref } from "../activity/_query";
+import { recentErrors, recentErrorsText } from "../activity/_recent-errors";
 import { requireAdmin } from "../_auth/access";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
@@ -47,13 +50,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
   });
   const total = (s: ClientStatus) => listClients(scope, { status: s, limit: 1 }).then((p) => p.total);
   const clientIds = page.items.map((c) => c.id);
-  const [active, archived, userCounts, bots, recent, locale] = await Promise.all([
+  const [active, archived, userCounts, bots, recent, errors, locale] = await Promise.all([
     total("active"),
     total("archived"),
     countUsers(scope, { clientIds }),
     // The total is the figure; the page only has to hold the few names the cell shows.
     botsOfClients(scope, { clientIds, perClient: BOT_NAMES }),
     conversationsLast30Days(scope, { by: "client", ids: clientIds }),
+    recentErrors(scope),
     getLocale(),
   ]);
   const m = dictionary(locale);
@@ -92,6 +96,18 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
             : c.emptySubtitle
         }
         newClientHref="/clients/new"
+        // Only with errors: the template demotes its empty-state button as soon as a finding is set (ErrorsFinding's note).
+        finding={
+          errors !== null && errors.count > 0 ? (
+            <ErrorsFinding
+              count={errors.count}
+              text={recentErrorsText(locale, m.activity.finding, errors)}
+              label={m.activity.finding.label}
+              action={m.activity.finding.action}
+              href={activityHref({ tab: "events", level: "error" })}
+            />
+          ) : undefined
+        }
         rows={rows}
         hasClients={hasClients}
         meta={plural(locale, c.count, page.total)}

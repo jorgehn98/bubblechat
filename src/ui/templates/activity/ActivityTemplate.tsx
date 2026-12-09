@@ -47,6 +47,8 @@ export type EventRow = {
   code: string;
   /** The client's name; an event of the instance itself has none and shows the grey dash. */
   client?: string;
+  /** The client's page, when its name is known: a client that did not resolve is text (its page would be a 404). */
+  clientHref?: string;
   subject?: ActivitySubject;
   /** Ids and codes only, never free text: the log does not keep any. */
   data: Array<{ key: string; value: string }>;
@@ -56,7 +58,16 @@ export type EventRow = {
  * Who changed something. `system` is a job and `deleted` a user that no longer exists; both read from the
  * texts, so the caller passes no name for them.
  */
-export type ChangeActor = { kind: "user"; name: string } | { kind: "system" } | { kind: "deleted" };
+export type ChangeActor = (
+  | { kind: "user"; name: string }
+  | { kind: "system" }
+  | { kind: "deleted" }
+) & {
+  /** Shown under the name, in mono: the id of a job or of a user that no longer exists, who have no name to tell them apart. */
+  id?: string;
+  /** Where the name leads: the log filtered to this actor. */
+  href?: string;
+};
 
 export type ChangeRow = {
   id: string;
@@ -86,8 +97,13 @@ export type EventFilters = {
 
 export type ChangeFilters = {
   client: { options: Option[]; value: string };
-  /** Users by name, plus `system` for the jobs. Options start with the "all" one. */
-  actor: { options: Option[]; value: string };
+  /**
+   * Users by name, plus `system` for the jobs; or, when the panel cannot list its users, the kinds of actor. Options start
+   * with the "all" one. `name` is the query parameter (default "actor").
+   */
+  actor: { options: Option[]; value: string; name?: string };
+  /** An actor chosen from the table, not from the select: its chip, with the link that removes it. */
+  actorChip?: { text: string; removeLabel: string; removeHref: string };
   /** The subject types as words. Options start with the "all" one. */
   subjectType: { options: Option[]; value: string };
   from?: string;
@@ -112,6 +128,8 @@ export type ActivityTexts = {
     from: string;
     to: string;
     apply: string;
+    /** A note under the form, e.g. that the days count in UTC. */
+    daysHelp?: string;
   };
   events: {
     title: string;
@@ -146,8 +164,9 @@ type Common = {
   filtered?: boolean;
   clearFiltersHref: string;
   /**
-   * Cursor pagination as links that carry the cursor in the query. `status` says how many rows the page holds
-   * ("25 eventos"), not "page 2 of 9": a cursor does not know the total. Hidden without rows.
+   * Cursor pagination as links that carry the cursor in the query. A cursor has no page number, so `status` says
+   * how many rows this page holds and how many there are in total ("25 en esta página · 82 en total"), not
+   * "page 2 of 4". Hidden without rows.
    */
   pagination?: { label: string; status: string; previous: PageControl; next: PageControl };
   /** The read failed: the card shows the message with a retry link (the current URL) instead of the table. */
@@ -180,20 +199,31 @@ export function ActivityTemplate(props: ActivityTemplateProps) {
           { href: hrefs.changes, label: texts.tabs.changes, current: tab === "changes" },
         ]}
       />
-      <form
-        // The inputs are uncontrolled: a new filter state (a "clear filters" link keeps the same form on a client navigation) remounts them so their defaults apply again.
-        key={filterKey(props)}
-        action={props.filterAction}
-        method="get"
-        className={styles.filterForm}
-        aria-label={f.label}
-      >
-        {tab === "events" ? <EventFields filters={props.filters} texts={texts} /> : <ChangeFields filters={props.filters} texts={texts} />}
-        <Hidden values={props.hidden} />
-        <Button type="submit" className={styles.apply}>
-          {f.apply}
-        </Button>
-      </form>
+      <div className={styles.filters}>
+        <form
+          // The inputs are uncontrolled: a new filter state (a "clear filters" link keeps the same form on a client navigation) remounts them so their defaults apply again.
+          key={filterKey(props)}
+          action={props.filterAction}
+          method="get"
+          className={styles.filterForm}
+          aria-label={f.label}
+        >
+          {tab === "events" ? <EventFields filters={props.filters} texts={texts} /> : <ChangeFields filters={props.filters} texts={texts} />}
+          <Hidden values={props.hidden} />
+          <Button type="submit" className={styles.apply}>
+            {f.apply}
+          </Button>
+        </form>
+        {f.daysHelp !== undefined && <p className={styles.help}>{f.daysHelp}</p>}
+        {tab === "changes" && props.filters.actorChip !== undefined && (
+          <p className={styles.chip}>
+            <span>{props.filters.actorChip.text}</span>
+            <Button variant="ink" size="sm" icon="x" href={props.filters.actorChip.removeHref}>
+              {props.filters.actorChip.removeLabel}
+            </Button>
+          </p>
+        )}
+      </div>
       {body}
     </>
   );
@@ -259,10 +289,22 @@ function ChangeFields({ filters, texts }: { filters: ChangeFilters; texts: Activ
   return (
     <>
       <SelectField label={f.client} name="client" filter={filters.client} />
-      <SelectField label={f.actor} name="actor" filter={filters.actor} />
+      <SelectField label={f.actor} name={filters.actor.name ?? "actor"} filter={filters.actor} />
       <SelectField label={f.subjectType} name="subjectType" filter={filters.subjectType} />
       <DateFields from={filters.from} to={filters.to} texts={texts} />
     </>
+  );
+}
+
+function Actor({ actor, texts }: { actor: ChangeActor; texts: ActivityTexts }) {
+  // A job and a deleted user are not people: grey, and named by the texts.
+  const name = actor.kind === "user" ? actor.name : actor.kind === "system" ? texts.actor.system : texts.actor.deleted;
+  const text = actor.href === undefined ? name : <Link href={actor.href} className={styles.link}>{name}</Link>;
+  return (
+    <span className={styles.stack}>
+      <span className={actor.kind === "user" ? styles.actor : styles.muted}>{text}</span>
+      {actor.id !== undefined && <code className={styles.code}>{actor.id}</code>}
+    </span>
   );
 }
 
@@ -380,7 +422,18 @@ function EventsBody(props: Common & { rows: EventRow[] }) {
       render: (r) => <StatusPill tone={PILL[r.level]}>{texts.levels[r.level]}</StatusPill>,
     },
     { key: "event", header: c.event, emphasis: true, render: (r) => <Named label={r.label} code={r.code} /> },
-    { key: "client", header: c.client, render: (r) => r.client },
+    {
+      key: "client",
+      header: c.client,
+      render: (r) =>
+        r.client === undefined || r.clientHref === undefined ? (
+          r.client
+        ) : (
+          <Link href={r.clientHref} className={styles.link}>
+            {r.client}
+          </Link>
+        ),
+    },
     { key: "subject", header: c.subject, render: (r) => <Subject subject={r.subject} /> },
     {
       key: "data",
@@ -416,13 +469,7 @@ function ChangesBody(props: Common & { rows: ChangeRow[] }) {
     {
       key: "actor",
       header: c.actor,
-      render: (r) =>
-        r.actor.kind === "user" ? (
-          <span className={styles.actor}>{r.actor.name}</span>
-        ) : (
-          // A job and a deleted user are not people: grey, and named by the texts.
-          <span className={styles.muted}>{r.actor.kind === "system" ? texts.actor.system : texts.actor.deleted}</span>
-        ),
+      render: (r) => <Actor actor={r.actor} texts={texts} />,
     },
     { key: "action", header: c.action, emphasis: true, render: (r) => <Named label={r.label} code={r.code} /> },
     { key: "subject", header: c.subject, render: (r) => <Subject subject={r.subject} /> },

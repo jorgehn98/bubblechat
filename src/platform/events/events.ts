@@ -1,8 +1,8 @@
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, type Executor } from "@/platform/db/client";
-import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import { afterCursor, cursorAt, isNumericId, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
 import { safeErrorCode } from "@/platform/db/errors";
 
 import { codeSchema, idRecordSchema, idSchema, parseRecord, type IdRecord } from "./codes";
@@ -23,10 +23,18 @@ const recordSchema = z.strictObject({
 
 export type EventInput = z.input<typeof recordSchema>;
 
+// A core's name: the part of a code before its first dot.
+const codePrefixSchema = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/, "must be a core name (a-z, 0-9, _)");
+
 const listSchema = z.strictObject({
   level: levelSchema.optional(),
   code: codeSchema.optional(),
+  codePrefix: codePrefixSchema.optional(),
   clientId: idSchema.optional(),
+  /** From this instant, included. */
+  from: z.date().optional(),
+  /** Up to this instant, excluded. */
+  to: z.date().optional(),
   cursor: z.string().max(512).optional(),
   limit: pageLimitSchema,
 });
@@ -62,15 +70,23 @@ export async function record(input: EventInput, db?: Executor): Promise<boolean>
 }
 
 /**
- * Events newest first, filtered by level, code and client. Admin-only read: it
- * takes no Scope by design, so client-facing surfaces must never call it.
+ * Events newest first, filtered by level, code, core (`codePrefix`: `knowledge` keeps `knowledge.*`),
+ * client and a range of dates. Admin-only read: it takes no Scope by design, so client-facing surfaces
+ * must never call it.
+ *
+ * The cursor is only a position in `at desc, id desc` order and carries no filter: replayed under another
+ * filter it resumes after that position, and it shows nothing the new filter would not.
  */
 export async function listEvents(input: ListEventsInput, db: Executor = getDb()): Promise<Page<EventEntry>> {
-  const { level, code, clientId, cursor, limit } = parseRecord(listSchema, input, "event query");
+  const { level, code, codePrefix, clientId, from, to, cursor, limit } = parseRecord(listSchema, input, "event query");
   const filter = and(
     level ? eq(pltEvents.level, level) : undefined,
     code ? eq(pltEvents.code, code) : undefined,
+    // starts_with, not LIKE: the underscore a prefix may hold is a wildcard there.
+    codePrefix ? sql`starts_with(${pltEvents.code}, ${`${codePrefix}.`})` : undefined,
     clientId ? eq(pltEvents.clientId, clientId) : undefined,
+    from ? gte(pltEvents.at, from) : undefined,
+    to ? lt(pltEvents.at, to) : undefined,
   );
   const [rows, [totalRow]] = await Promise.all([
     db
@@ -86,7 +102,7 @@ export async function listEvents(input: ListEventsInput, db: Executor = getDb())
         cursorAt: cursorAt(pltEvents.at),
       })
       .from(pltEvents)
-      .where(and(filter, afterCursor(pltEvents.at, pltEvents.id, cursor)))
+      .where(and(filter, afterCursor(pltEvents.at, pltEvents.id, cursor, undefined, isNumericId)))
       .orderBy(desc(pltEvents.at), desc(pltEvents.id))
       .limit(limit + 1),
     db.select({ total: count() }).from(pltEvents).where(filter),
@@ -101,6 +117,32 @@ export async function listEvents(input: ListEventsInput, db: Executor = getDb())
     subjectId: row.subjectId,
     data: row.data,
   }));
+}
+
+const countErrorsSchema = z.strictObject({ cap: z.number().int().min(1).max(1000).optional() });
+
+/**
+ * How many errors the last 24 hours hold, up to `cap` (100 by default): `more` says there are others.
+ * It never reads more than `cap + 1` matching rows, however many errors there are. The window runs on
+ * the database's clock, like the timestamps themselves. Admin-only, like the other reads.
+ */
+export async function countRecentErrors(
+  input: z.input<typeof countErrorsSchema> = {},
+  db: Executor = getDb(),
+): Promise<{ count: number; more: boolean }> {
+  const { cap = 100 } = parseRecord(countErrorsSchema, input, "error count");
+  const [row] = await db
+    .select({ found: count() })
+    .from(
+      db
+        .select({ one: sql`1`.as("one") })
+        .from(pltEvents)
+        .where(and(eq(pltEvents.level, "error"), sql`${pltEvents.at} >= now() - interval '24 hours'`))
+        .limit(cap + 1)
+        .as("recent"),
+    );
+  const found = row?.found ?? 0;
+  return { count: Math.min(found, cap), more: found > cap };
 }
 
 /** Deletes events older than the 12-month retention (decision 0004). Returns how many. */

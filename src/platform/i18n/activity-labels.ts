@@ -1,0 +1,169 @@
+// Labels of the codes the platform records, for the admin's activity panel (/activity). They live here and not in
+// es.ts and en.ts because the keys are codes with dots, and t() splits its keys by dots.
+//
+// Every code of an event (`record` of @/platform/events, such as "knowledge.ingest_failed") and every action of the
+// change log (`record` of @/platform/audit, such as "bot.pause") needs an entry in both languages, and so does every
+// type of subject (the `type` of an audit subject and the `subjectType` of an event). The test next to this file
+// searches src/ for them and fails by name when one is missing: a task that records a new code adds its entry here.
+
+/**
+ * The same text in each language of the panel. It does not import `Locale` from the dictionary's index, which
+ * re-exports this module: adding a language there fails to compile where a label is looked up with it.
+ */
+export type Label = Readonly<Record<"es" | "en", string>>;
+type Locale = keyof Label;
+
+const own = (table: Readonly<Record<string, Label>>, key: string): Label | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined;
+
+/** Event codes: the core's name, a dot and what happened. */
+export const eventLabels: Readonly<Record<string, Label>> = {
+  "agent.answer_not_stored": { es: "Respuesta del agente sin guardar", en: "Agent answer not stored" },
+  "agent.contact_notice_fallback": { es: "Aviso de contacto con el texto de respaldo", en: "Contact notice with the fallback text" },
+  "agent.contact_notice_not_marked": { es: "Aviso de contacto sin marcar como mostrado", en: "Contact notice not marked as shown" },
+  "agent.tool_call_not_recorded": { es: "Llamada a herramienta sin registrar", en: "Tool call not recorded" },
+  "agent.tool_status_failed": { es: "Herramienta fuera del turno por un fallo", en: "Tool left out of the turn after a failure" },
+  "catalogue.import_applied": { es: "Importación de catálogo aplicada", en: "Catalogue import applied" },
+  "conversations.rate_limited": { es: "Límite de uso alcanzado", en: "Usage limit reached" },
+  "knowledge.extraction_failed": { es: "No se pudo extraer el texto de un documento", en: "Document text could not be extracted" },
+  "knowledge.ingest_failed": { es: "Fallo al procesar un documento", en: "Document processing failed" },
+  "knowledge.search_degraded": { es: "Búsqueda de conocimiento degradada", en: "Knowledge search degraded" },
+  "leads.delivery_failed": { es: "Entrega de un contacto al webhook fallida", en: "Contact delivery to the webhook failed" },
+  "leads.delivery_slow": { es: "Entrega de un contacto lenta", en: "Slow contact delivery" },
+  "models.account_key_toggle_failed": { es: "No se pudo activar o retirar la clave del cliente", en: "The client's key could not be turned on or retired" },
+  "models.account_provision_failed": { es: "Fallo al preparar la cuenta de OpenRouter del cliente", en: "Setting up the client's OpenRouter account failed" },
+  "models.account_provisioned": { es: "Cuenta de OpenRouter del cliente preparada", en: "Client's OpenRouter account set up" },
+  "models.call_failed": { es: "Llamada al modelo fallida", en: "Model call failed" },
+  "models.cost_unavailable": { es: "Coste de una llamada al modelo no disponible", en: "Model call cost unavailable" },
+  "models.record_failed": { es: "Llamada al modelo sin registrar", en: "Model call not recorded" },
+  "models.spend_cap_near": { es: "Un bot se acerca a su tope de gasto", en: "A bot is close to its spend cap" },
+  "models.spend_cap_reached": { es: "Un bot ha llegado a su tope de gasto", en: "A bot has reached its spend cap" },
+  "models.tool_call_rejected": { es: "Llamada a herramienta del modelo rechazada", en: "Model tool call rejected" },
+  "privacy.forget_failed": { es: "Fallo al borrar una conversación", en: "Conversation erasure failed" },
+  "privacy.purge_failed": { es: "Fallo en la purga por retención", en: "Retention purge failed" },
+  "privacy.purged": { es: "Purga por retención completada", en: "Retention purge completed" },
+  "tools.call_failed": { es: "Llamada a herramienta fallida", en: "Tool call failed" },
+  "tools.call_slow": { es: "Llamada a herramienta lenta", en: "Slow tool call" },
+};
+
+/** Actions of the change log. */
+export const auditActionLabels: Readonly<Record<string, Label>> = {
+  "access.admin_create": { es: "Admin creado", en: "Admin created" },
+  "access.admin_reset": { es: "Contraseña del admin restablecida", en: "Admin password reset" },
+  "access.client_sessions_revoke": { es: "Sesiones del cliente cerradas", en: "Client sessions ended" },
+  "access.password_change": { es: "Contraseña cambiada", en: "Password changed" },
+  "access.sessions_revoke_password_failures": { es: "Sesiones cerradas por contraseñas erróneas", en: "Sessions ended after wrong passwords" },
+  "access.user_create": { es: "Usuario creado", en: "User created" },
+  "access.user_disable": { es: "Usuario bloqueado", en: "User blocked" },
+  "access.user_enable": { es: "Usuario desbloqueado", en: "User unblocked" },
+  "access.user_password_reset": { es: "Contraseña temporal de usuario emitida", en: "User temporary password issued" },
+  "appearance.create": { es: "Apariencia creada", en: "Appearance created" },
+  "appearance.image_remove": { es: "Imagen de apariencia quitada", en: "Appearance image removed" },
+  "appearance.image_set": { es: "Imagen de apariencia cambiada", en: "Appearance image changed" },
+  "appearance.update": { es: "Apariencia editada", en: "Appearance edited" },
+  "appearances.default_branding": { es: "«Powered by» por defecto cambiado", en: "Default “Powered by” changed" },
+  "bot.create": { es: "Bot creado", en: "Bot created" },
+  "bot.pause": { es: "Bot pausado", en: "Bot paused" },
+  "bot.resume": { es: "Bot reactivado", en: "Bot resumed" },
+  "bot.update_agent": { es: "Agente del bot editado", en: "Bot agent edited" },
+  "catalogue.agent_disable": { es: "Catálogo desactivado para el agente", en: "Catalogue turned off for the agent" },
+  "catalogue.agent_enable": { es: "Catálogo activado para el agente", en: "Catalogue turned on for the agent" },
+  "catalogue.columns_update": { es: "Columnas del catálogo editadas", en: "Catalogue columns edited" },
+  "catalogue.import_apply": { es: "Importación de catálogo aplicada", en: "Catalogue import applied" },
+  "catalogue.row_create": { es: "Fila de catálogo creada", en: "Catalogue row created" },
+  "catalogue.row_delete": { es: "Fila de catálogo borrada", en: "Catalogue row deleted" },
+  "catalogue.row_update": { es: "Fila de catálogo editada", en: "Catalogue row edited" },
+  "client.archive": { es: "Cliente archivado", en: "Client archived" },
+  "client.create": { es: "Cliente creado", en: "Client created" },
+  "client.rename": { es: "Cliente renombrado", en: "Client renamed" },
+  "client.restore": { es: "Cliente restaurado", en: "Client restored" },
+  "conversation.delete": { es: "Conversación borrada", en: "Conversation deleted" },
+  "conversations.set_retention": { es: "Retención de conversaciones cambiada", en: "Conversation retention changed" },
+  "instance.logo_remove": { es: "Logo del panel quitado", en: "Panel logo removed" },
+  "instance.logo_set": { es: "Logo del panel cambiado", en: "Panel logo changed" },
+  "instance.settings_update": { es: "Ajustes de la instancia cambiados", en: "Instance settings changed" },
+  "knowledge.add_document": { es: "Documento añadido", en: "Document added" },
+  "knowledge.delete_document": { es: "Documento borrado", en: "Document deleted" },
+  "knowledge.replace_document": { es: "Documento reemplazado", en: "Document replaced" },
+  "knowledge.retry_document": { es: "Documento reintentado", en: "Document retried" },
+  "knowledge.set_agent_enabled": { es: "Uso del conocimiento por el agente cambiado", en: "Agent use of the knowledge changed" },
+  "leads.capture": { es: "Contacto recogido", en: "Contact captured" },
+  "leads.define_form": { es: "Formulario de contacto editado", en: "Contact form edited" },
+  "leads.delete": { es: "Contacto borrado", en: "Contact deleted" },
+  "leads.export": { es: "Contactos exportados", en: "Contacts exported" },
+  "leads.set_retention": { es: "Retención de contactos cambiada", en: "Contact retention changed" },
+  "leads.set_webhook": { es: "Webhook de contactos editado", en: "Contacts webhook edited" },
+  "leads.test_webhook": { es: "Webhook de contactos probado", en: "Contacts webhook tested" },
+  "leads.update": { es: "Contacto actualizado", en: "Contact updated" },
+  "models.provision_account": { es: "Cuenta de OpenRouter del cliente creada", en: "Client's OpenRouter account created" },
+  "models.set_bot_spend_cap": { es: "Tope de gasto del bot cambiado", en: "Bot spend cap changed" },
+  "models.set_client_key_enabled": { es: "Clave de OpenRouter del cliente activada o desactivada", en: "Client's OpenRouter key turned on or off" },
+  "models.set_manual_key": { es: "Clave de OpenRouter del cliente pegada a mano", en: "Client's OpenRouter key pasted by hand" },
+  "privacy.erase": { es: "Datos de una persona borrados", en: "Person's data erased" },
+  "privacy.export": { es: "Datos de una persona exportados", en: "Person's data exported" },
+  "privacy.search": { es: "Datos de una persona buscados", en: "Person's data searched" },
+  "tools.create_http_tool": { es: "Herramienta webhook creada", en: "Webhook tool created" },
+  "tools.delete_http_tool": { es: "Herramienta webhook borrada", en: "Webhook tool deleted" },
+  "tools.test_http_tool": { es: "Herramienta webhook probada", en: "Webhook tool tested" },
+  "tools.update_http_tool": { es: "Herramienta webhook editada", en: "Webhook tool edited" },
+};
+
+/** What a change or an event is about: the `type` of an audit subject and the `subjectType` of an event. */
+export const subjectTypeLabels: Readonly<Record<string, Label>> = {
+  appearance: { es: "Apariencia", en: "Appearance" },
+  "appearances.defaults": { es: "«Powered by» por defecto", en: "Default “Powered by”" },
+  bot: { es: "Bot", en: "Bot" },
+  bot_spend_cap: { es: "Tope de gasto del bot", en: "Bot spend cap" },
+  catalogue: { es: "Catálogo", en: "Catalogue" },
+  client_account: { es: "Cuenta de OpenRouter del cliente", en: "Client's OpenRouter account" },
+  client: { es: "Cliente", en: "Client" },
+  conversation: { es: "Conversación", en: "Conversation" },
+  "instance.settings": { es: "Ajustes de la instancia", en: "Instance settings" },
+  knowledge_document: { es: "Documento", en: "Document" },
+  lead: { es: "Contacto", en: "Contact" },
+  leads: { es: "Exportación de contactos", en: "Contacts export" },
+  model_call: { es: "Llamada al modelo", en: "Model call" },
+  privacy_request: { es: "Solicitud de privacidad", en: "Privacy request" },
+  tool: { es: "Herramienta", en: "Tool" },
+  user: { es: "Usuario", en: "User" },
+};
+
+/**
+ * The core's name, the part of a code before its first dot, for the events' filter. Every prefix of an event code
+ * needs one.
+ */
+export const coreLabels: Readonly<Record<string, Label>> = {
+  agent: { es: "Agente", en: "Agent" },
+  catalogue: { es: "Catálogo", en: "Catalogue" },
+  conversations: { es: "Conversaciones", en: "Conversations" },
+  knowledge: { es: "Conocimiento", en: "Knowledge" },
+  leads: { es: "Contactos", en: "Contacts" },
+  models: { es: "Modelos", en: "Models" },
+  privacy: { es: "Privacidad", en: "Privacy" },
+  tools: { es: "Herramientas", en: "Tools" },
+};
+
+/** The label of an event code, or null when it has none (show the raw code). */
+export const eventLabel = (locale: Locale, code: string): string | null => own(eventLabels, code)?.[locale] ?? null;
+
+/** The label of an action of the change log, or null when it has none. */
+export const auditActionLabel = (locale: Locale, action: string): string | null => own(auditActionLabels, action)?.[locale] ?? null;
+
+/** The label of a type of subject, or null when it has none. */
+export const subjectTypeLabel = (locale: Locale, type: string): string | null => own(subjectTypeLabels, type)?.[locale] ?? null;
+
+/** The label of a core's name, or null when it has none. */
+export const coreLabel = (locale: Locale, core: string): string | null => own(coreLabels, core)?.[locale] ?? null;
+
+/** The cores that have events, by their labels in `locale`: the options of the events' filter. */
+export function eventCores(locale: Locale): Array<{ value: string; label: string }> {
+  const cores = new Set(Object.keys(eventLabels).map((code) => code.slice(0, code.indexOf("."))));
+  return [...cores].map((value) => ({ value, label: coreLabel(locale, value) ?? value })).toSorted((a, b) => a.label.localeCompare(b.label, locale));
+}
+
+/** The types of subject of the change log, by their labels in `locale`: the options of its filter. */
+export function subjectTypes(locale: Locale): Array<{ value: string; label: string }> {
+  return Object.keys(subjectTypeLabels)
+    .map((value) => ({ value, label: subjectTypeLabel(locale, value) ?? value }))
+    .toSorted((a, b) => a.label.localeCompare(b.label, locale));
+}

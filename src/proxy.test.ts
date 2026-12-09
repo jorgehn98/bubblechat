@@ -94,6 +94,8 @@ describe("proxy", () => {
       "/bots/b1/contacts",
       "/privacy",
       "/privacy/export",
+      "/activity",
+      "/activity?tab=changes&actor=2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11",
     ]) {
       for (const response of [proxy(request(path)), proxy(request(path, session))]) {
         expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -101,7 +103,7 @@ describe("proxy", () => {
       }
     }
     // Only that path: the rest of the panel and look-alike prefixes are left to Next.
-    for (const path of ["/clients", "/conversationsx", "/contactsx", "/privacyx", "/bots/b1", "/bots/b1/contact-form", "/login"]) {
+    for (const path of ["/clients", "/conversationsx", "/contactsx", "/privacyx", "/activityx", "/bots/b1", "/bots/b1/contact-form", "/login"]) {
       expect(proxy(request(path, session)).headers.get("cache-control")).toBeNull();
     }
   });

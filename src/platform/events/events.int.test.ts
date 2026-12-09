@@ -2,12 +2,15 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import { createDb } from "@/platform/db/client";
+import { encodeCursor, InvalidCursorError } from "@/platform/db/cursor";
 import { runMigrations } from "@/platform/db/migrate";
 
-import { listEvents, purgeExpiredEvents, record } from "./events";
+import { InvalidRecordError } from "./codes";
+import { countRecentErrors, listEvents, purgeExpiredEvents, record } from "./events";
 import { pltEvents } from "./schema";
 
 const url = inject("testDatabaseUrl");
+const at = (day: string) => new Date(`2026-11-${day}T12:00:00.000Z`);
 const db = createDb(url, { max: 2 });
 
 beforeAll(() => runMigrations(url));
@@ -55,6 +58,63 @@ describe("events", () => {
     expect((await listEvents({ code: "lead.webhook_failed", limit: 10 }, db)).total).toBe(2);
   });
 
+  it("filters by core prefix without treating _ or % as wildcards and without matching a longer core name", async () => {
+    await record({ level: "info", code: "knowledge.ingest_failed" }, db);
+    await record({ level: "info", code: "knowledge.search_degraded" }, db);
+    await record({ level: "info", code: "knowledge_extra.other" }, db);
+    await record({ level: "info", code: "leads.delivery_failed" }, db);
+    await record({ level: "info", code: "ab.x" }, db);
+    await record({ level: "info", code: "a_.x" }, db);
+
+    const knowledge = await listEvents({ codePrefix: "knowledge", limit: 10 }, db);
+    expect(knowledge.total).toBe(2);
+    expect(knowledge.items.map((item) => item.code).toSorted()).toEqual(["knowledge.ingest_failed", "knowledge.search_degraded"]);
+    // "a_" must not match "ab.x" as a LIKE pattern would.
+    expect((await listEvents({ codePrefix: "a_", limit: 10 }, db)).items.map((item) => item.code)).toEqual(["a_.x"]);
+    expect((await listEvents({ codePrefix: "nothing", limit: 10 }, db)).total).toBe(0);
+    for (const codePrefix of ["Knowledge", "knowledge.", "100%", "a b", "", "x".repeat(33), "_a"]) {
+      await expect(listEvents({ codePrefix, limit: 10 }, db)).rejects.toThrow(InvalidRecordError);
+    }
+  });
+
+  it("filters by a range of dates, from included and to excluded, and still pages through it", async () => {
+    await db.insert(pltEvents).values(
+      ["01", "02", "03", "04", "05"].map((day) => ({ at: at(day), level: "info" as const, code: `day.d${day}` })),
+    );
+    const from = at("02");
+    const to = at("05");
+    const range = await listEvents({ from, to, limit: 2 }, db);
+    expect(range.total).toBe(3);
+    expect(range.items.map((item) => item.code)).toEqual(["day.d04", "day.d03"]);
+    const rest = await listEvents({ from, to, limit: 2, cursor: range.nextCursor ?? "" }, db);
+    expect(rest.items.map((item) => item.code)).toEqual(["day.d02"]);
+    expect(rest.nextCursor).toBeNull();
+    expect((await listEvents({ from: at("05"), limit: 10 }, db)).items.map((item) => item.code)).toEqual(["day.d05"]);
+    expect((await listEvents({ to: at("02"), limit: 10 }, db)).items.map((item) => item.code)).toEqual(["day.d01"]);
+  });
+
+  it("keeps working when a cursor from another filter is replayed: it only resumes after its position", async () => {
+    await db.insert(pltEvents).values(
+      [1, 2, 3, 4].map((n) => ({ at: new Date(`2026-11-0${n}T12:00:00.000Z`), level: n % 2 ? ("info" as const) : ("error" as const), code: `c.n${n}` })),
+    );
+    const unfiltered = await listEvents({ limit: 1 }, db);
+    const replayed = await listEvents({ level: "error", limit: 10, cursor: unfiltered.nextCursor ?? "" }, db);
+    expect(replayed.items.map((item) => item.code)).toEqual(["c.n2"]);
+    expect(replayed.total).toBe(2);
+  });
+
+  it("answers a cursor that does not decode, or whose id is not a number, as an invalid cursor and not as a database error", async () => {
+    const position = "2026-11-01T00:00:00.000000Z";
+    for (const cursor of [
+      "nonsense",
+      encodeCursor({ at: position, id: "not-a-number" }),
+      encodeCursor({ at: position, id: 5 }, "another-scope"),
+    ]) {
+      await expect(listEvents({ limit: 10, cursor }, db)).rejects.toThrow(InvalidCursorError);
+    }
+    expect((await listEvents({ limit: 10, cursor: encodeCursor({ at: position, id: 5 }) }, db)).items).toEqual([]);
+  });
+
   it("returns false instead of throwing when the write fails", async () => {
     const broken = createDb(url.replace(/\/[^/]+$/, "/bubblechat_missing_database"), { max: 1 });
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -88,5 +148,33 @@ describe("events", () => {
     expect(await purgeExpiredEvents(db)).toBe(1);
     const page = await listEvents({ limit: 10 }, db);
     expect(page.items.map((item) => item.code)).toEqual(["recent"]);
+  });
+});
+
+describe("countRecentErrors", () => {
+  it("counts the errors of the last 24 hours only, and says when there are more than the cap", async () => {
+    await db.insert(pltEvents).values([
+      { at: sql`now() - interval '1 hour'`, level: "error", code: "a.failed" },
+      { at: sql`now() - interval '23 hours'`, level: "error", code: "a.failed" },
+      { at: sql`now() - interval '25 hours'`, level: "error", code: "a.failed" },
+      { at: sql`now() - interval '1 hour'`, level: "warn", code: "a.slow" },
+      { at: sql`now() - interval '1 hour'`, level: "info", code: "a.ok" },
+    ]);
+    expect(await countRecentErrors({}, db)).toEqual({ count: 2, more: false });
+    expect(await countRecentErrors({ cap: 2 }, db)).toEqual({ count: 2, more: false });
+    expect(await countRecentErrors({ cap: 1 }, db)).toEqual({ count: 1, more: true });
+  });
+
+  it("answers zero for none and caps at 100 by default", async () => {
+    expect(await countRecentErrors({}, db)).toEqual({ count: 0, more: false });
+    await db.insert(pltEvents).values(Array.from({ length: 101 }, () => ({ level: "error" as const, code: "a.failed" })));
+    expect(await countRecentErrors({}, db)).toEqual({ count: 100, more: true });
+    await db.delete(pltEvents).where(sql`id in (select id from plt_events limit 1)`);
+    expect(await countRecentErrors({}, db)).toEqual({ count: 100, more: false });
+  });
+
+  it("refuses a cap outside its range", async () => {
+    await expect(countRecentErrors({ cap: 0 }, db)).rejects.toThrow(InvalidRecordError);
+    await expect(countRecentErrors({ cap: 1001 }, db)).rejects.toThrow(InvalidRecordError);
   });
 });

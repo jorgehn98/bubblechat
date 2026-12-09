@@ -6,9 +6,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { buildPanelCsp, NONCE_HEADER } from "@/app/_security/csp";
 import { isPublicPanelPath, PATH_HEADER, safeNextPath } from "@/app/_security/paths";
 
-/** The pages and exports that show what a visitor said or left: conversations, contacts (also a bot's own list) and the privacy screen with its export. */
+/** The pages and exports that show what a visitor said or left: conversations, contacts (also a bot's own list), the privacy screen with its export and the activity panel (it names users). */
 const isPersonalDataPath = (pathname: string): boolean =>
-  /^\/(conversations|contacts|privacy)(\/|$)/.test(pathname) || /^\/bots\/[^/]+\/contacts(\/|$)/.test(pathname);
+  /^\/(conversations|contacts|privacy|activity)(\/|$)/.test(pathname) || /^\/bots\/[^/]+\/contacts(\/|$)/.test(pathname);
 
 /**
  * Panel gate. It only checks that a Better Auth session cookie exists, without opening the

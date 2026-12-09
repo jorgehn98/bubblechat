@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Sql } from "postgres";
 
-import { countUsers, createClientUser, listUsers, setTemporaryPassword } from "@/cores/access";
+import { countUsers, createClientUser, listUsers, setTemporaryPassword, userNames } from "@/cores/access";
 import { appearancesOfBots, getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
 import { agentModels, botsOfClients, getAgentSettings, getBot, listBots } from "@/cores/bots";
 import {
@@ -803,6 +803,7 @@ export const adminOnlyReads: AdminOnlyRead[] = [
     call: (scope) => createClientUser(scope, { clientId: randomUUID(), email: "guardian@example.test", name: "Guardian" }),
   },
   { name: "access.setTemporaryPassword", call: (scope) => setTemporaryPassword(scope, placeholderUser()) },
+  { name: "access.userNames", call: (scope) => userNames(scope, [randomUUID()]) },
   { name: "appearances.getDefaultBranding", call: (scope) => getDefaultBranding(scope) },
   { name: "bots.agentModels", call: (scope) => agentModels(scope, { botIds: [randomUUID()] }) },
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },

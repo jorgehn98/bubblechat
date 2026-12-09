@@ -86,3 +86,42 @@ describe("ActivityTemplate changes", () => {
     expect(out).toContain("monthly_cap");
   });
 });
+
+describe("ActivityTemplate, what the wired page adds", () => {
+  it("links the client's name only when the page gives its link, and says the days count in UTC", () => {
+    const out = html(
+      events({
+        rows: [
+          { ...eventRows("es")[0]!, id: "a", client: "Lumbre Norte", clientHref: "/clients/c1" },
+          { ...eventRows("es")[0]!, id: "b", client: "c2-unresolved", clientHref: undefined },
+        ],
+        texts: { ...c.texts, filters: { ...c.texts.filters, daysHelp: "Los días cuentan en UTC." } },
+      }),
+    );
+    expect(out).toMatch(/<a [^>]*href="\/clients\/c1"[^>]*>Lumbre Norte<\/a>/);
+    expect(out).toContain("c2-unresolved");
+    expect(out).not.toContain("/clients/c2");
+    expect(out).toContain("Los días cuentan en UTC.");
+  });
+
+  it("shows an actor's id under its name, links the name, and offers the chip that removes an actor filter", () => {
+    const row = changeRows("es")[0]!;
+    const out = html(
+      changes({
+        rows: [{ ...row, actor: { kind: "system", id: "leads", href: "/activity?tab=changes&actor=leads" } }],
+        filters: {
+          client: { options: options(clientOptions), value: "" },
+          actor: { options: options([{ value: "admin", label: "Admin" }]), value: "admin", name: "actorType" },
+          actorChip: { text: "Actor: leads", removeLabel: "Quitar", removeHref: "/activity?tab=changes" },
+          subjectType: { options: options(subjectTypeOptions("es")), value: "" },
+        },
+      }),
+    );
+    expect(out).toMatch(/<a [^>]*href="\/activity\?tab=changes&amp;actor=leads"[^>]*>/);
+    expect(out).toContain("<code");
+    expect(out).toContain(">leads</code>");
+    expect(out).toContain('name="actorType"');
+    expect(out).toContain("Actor: leads");
+    expect(out).toContain('href="/activity?tab=changes"');
+  });
+});

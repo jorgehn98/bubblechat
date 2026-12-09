@@ -10,6 +10,15 @@ export const LOCALE_COOKIE = "bubblechat.locale";
 
 export type { Messages };
 
+export {
+  auditActionLabel,
+  coreLabel,
+  eventCores,
+  eventLabel,
+  subjectTypeLabel,
+  subjectTypes,
+} from "./activity-labels";
+
 const dictionaries: Record<Locale, Messages> = { es, en };
 
 /** The whole dictionary of a locale, for templates that take their texts as one object. */
