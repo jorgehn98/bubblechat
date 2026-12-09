@@ -757,6 +757,56 @@ describe("catalogue: agent reads", () => {
   });
 });
 
+/** Lighting rows with the number and the unit written both ways: "15 W" in a column, "15W" in a description. */
+async function lighting() {
+  const { botId } = await newBot();
+  const powers = [9, 12, 20, 24, 30];
+  const decoys = powers.flatMap((watts) =>
+    ["negro", "blanco", "gris"].map((colour) => [
+      `DL-${watts}-${colour.slice(0, 2)}`, `Downlight ${colour}`, `${watts} W`, `${watts % 2 === 0 ? 3000 : 4000} K`, `Downlight empotrable ${colour} ${watts} W`,
+    ]),
+  );
+  await importFile(
+    admin,
+    botId,
+    csvFile(["sku", "name", "power", "temp", "description"], [
+      ...decoys,
+      ["DL-15-NE-3K", "Downlight negro", "15 W", "3000 K", "Downlight empotrable negro 15 W 3000 K"],
+      ["DL-15-BL-3K", "Downlight blanco", "15 W", "3000 K", "Downlight empotrable blanco 15 W 3000 K"],
+      ["DL-15-NE-4K", "Downlight negro", "15 W", "4000 K", "Downlight empotrable negro 15 W 4000 K"],
+      ["TR-30-BL-4K", "Foco carril", "", "", "Foco para carril trifásico blanco 30W 4000K"],
+      ["TR-18-BL-4K", "Foco carril", "", "", "Foco para carril trifásico blanco 18W 4000K"],
+      ["TR-30-BL-3K", "Foco carril", "", "", "Foco para carril trifásico blanco 30W 3000K"],
+      ["TR-30-NE-4K", "Foco carril", "", "", "Foco para carril trifásico negro 30W 4000K"],
+    ]),
+  );
+  return botId;
+}
+
+describe("catalogue: a quantity matches with or without a space before its unit", () => {
+  it("finds the unit written apart when the query glues it", async () => {
+    const botId = await lighting();
+    expect((await refsOf(botId, "downlight 15W 3000K negro"))[0]).toBe("DL-15-NE-3K");
+    expect((await refsOf(botId, "15W 3000K")).slice(0, 2).toSorted()).toEqual(["DL-15-BL-3K", "DL-15-NE-3K"]);
+    expect((await refsOf(botId, "15w")).slice(0, 3).toSorted()).toEqual(["DL-15-BL-3K", "DL-15-NE-3K", "DL-15-NE-4K"]);
+    // The black 3000 K rows (12, 15, 20, 24 and 30 W) come before the 4000 K ones.
+    expect((await refsOf(botId, "3000k negro")).slice(0, 5).toSorted()).toEqual(["DL-12-ne", "DL-15-NE-3K", "DL-20-ne", "DL-24-ne", "DL-30-ne"]);
+  });
+
+  it("finds the unit glued when the query writes it apart", async () => {
+    const botId = await lighting();
+    expect((await refsOf(botId, "foco para carril trifásico 30 W 4000 K blanco"))[0]).toBe("TR-30-BL-4K");
+    expect((await refsOf(botId, "foco para carril trifásico 30W 4000K blanco"))[0]).toBe("TR-30-BL-4K");
+    expect((await refsOf(botId, "carril 30 W 4000 K negro"))[0]).toBe("TR-30-NE-4K");
+  });
+
+  it("ranks the row with every word above rows that only share some, whatever their reference", async () => {
+    const botId = await lighting();
+    // "DL-12-…" sort before "DL-15-…", and 30 W rows share the words "downlight empotrable negro".
+    expect((await refsOf(botId, "downlight empotrable negro 15W 4000K"))[0]).toBe("DL-15-NE-4K");
+  });
+});
+
 describe("catalogue: hidden columns, odd queries and similar rows", () => {
   it("never searches a column hidden from the agent, in the agent's search or the panel's", async () => {
     const { botId } = await newBot();

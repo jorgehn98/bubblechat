@@ -5,7 +5,7 @@ import { isUuid } from "@/platform/domain";
 import { ownerOf } from "@/cores/bots";
 
 import { MIN_FUZZY_CHARS, SIMILARITY, WORD_SIMILARITY } from "./internal/limits";
-import { cleanText, compactRef, foldText, normalizeRef } from "./internal/normalize";
+import { cleanText, compactRef, foldText, normalizeRef, queryTerms } from "./internal/normalize";
 import { countRows, readCatalogueRecord } from "./internal/store";
 import type { CatalogueColumn } from "./internal/types";
 import { catRows } from "./schema";
@@ -117,11 +117,21 @@ export async function search(botId: string, query: string, options: { limit?: nu
     tiers.push({ where: sql`${catRows.refCompact} like ${containsPattern(compact)}`, score: sql`0`, order: byLength });
   }
   if (fuzzy) {
-    const score = sql`word_similarity(${folded}, ${catRows.searchText})`;
-    tiers.push({ where: sql`${folded} <% ${catRows.searchText}`, score, order: sql`${score} desc, ${catRows.refNorm}` });
-    const words = folded.split(" ").filter((word) => word !== "").slice(0, MAX_WORDS);
-    const contains = sql.join(words.map((word) => sql`${catRows.searchText} like ${containsPattern(word)}`), sql` and `);
-    tiers.push({ where: contains, score: sql`0`, order: sql`${catRows.refNorm}` });
+    // A quantity is stored as "15w" or as "15 w": both spellings of the whole query are tried and the better one scores.
+    const terms = queryTerms(folded).slice(0, MAX_WORDS);
+    const spellings = [...new Set([terms.map((term) => term.joined).join(" "), terms.map((term) => term.split).join(" ")])];
+    const closeTo = sql.join(spellings.map((spelling) => sql`${spelling} <% ${catRows.searchText}`), sql` or `);
+    const score = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${catRows.searchText})`), sql`, `)})`;
+    tiers.push({ where: closeTo, score, order: sql`${score} desc, ${catRows.refNorm}` });
+    const contains = sql.join(
+      terms.map(({ joined, split }) =>
+        joined === split
+          ? sql`${catRows.searchText} like ${containsPattern(joined)}`
+          : sql`(${catRows.searchText} like ${containsPattern(joined)} or ${catRows.searchText} like ${containsPattern(split)})`,
+      ),
+      sql` and `,
+    );
+    tiers.push({ where: contains, score, order: sql`${score} desc, ${catRows.refNorm}` });
   }
 
   const db = getDb();
