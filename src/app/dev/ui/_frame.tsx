@@ -23,7 +23,8 @@ export function GalleryFrame({ ctx, children }: { ctx: GalleryContext; children:
       key={ctx.theme.preference}
       preference={ctx.theme.preference}
       resolved={ctx.theme.resolved}
-      secureCookies={URL.parse(process.env.BUBBLECHAT_PUBLIC_URL ?? "")?.protocol === "https:"}
+      // The gallery is development-only (404 in production), so it never runs over https.
+      secureCookies={false}
     >
       <ThemeScope accent={ctx.accent} lang={ctx.lang} className={styles.frame}>
         <Toaster closeLabel={t.toast.close}>
