@@ -5,7 +5,9 @@ import { toPublicConfig } from "@/cores/appearances/internal/public-config";
 import { initialTexts } from "@/cores/appearances/internal/texts";
 import type { publicStatus } from "@/cores/publication";
 
-import type { PublicConfig, PublicStatus } from "../../widget/src/api/types";
+import type { ErrorCode } from "@/app/api/widget/_lib/http";
+
+import type { ApiErrorCode, PublicConfig, PublicStatus } from "../../widget/src/api/types";
 
 /**
  * The widget's contract (docs/widget-api.md) against what appearances produces. The core cannot
@@ -20,6 +22,10 @@ describe("appearances.publicConfig against the widget contract", () => {
   it("returns exactly the widget's PublicStatus from publication", () => {
     expectTypeOf<Awaited<ReturnType<typeof publicStatus>>>().toEqualTypeOf<PublicStatus>();
     expectTypeOf<PublicStatus>().toEqualTypeOf<Awaited<ReturnType<typeof publicStatus>>>();
+  });
+
+  it("uses exactly the error codes of the widget's contract in the routes", () => {
+    expectTypeOf<ErrorCode>().toEqualTypeOf<ApiErrorCode>();
   });
 
   it("produces the keys the contract names, no more", () => {

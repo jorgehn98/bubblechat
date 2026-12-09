@@ -1,0 +1,532 @@
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
+
+import { setAdminStatus } from "@/cores/bots";
+import { archiveClient } from "@/cores/clients";
+import { settleCallJob } from "@/cores/models";
+import { closeDb, createDb, runMigrations } from "@/platform/db";
+import { registerJob, startSender, stopWorker } from "@/platform/jobs";
+
+import { POST as sessionPost } from "./session/route";
+import {
+  admin,
+  answerWith,
+  failMidStream,
+  freshIp,
+  hang,
+  ORIGIN,
+  readBody,
+  refuse,
+  seed,
+  startFakeModel,
+  widgetRequest,
+  type FakeModel,
+  type Seeded,
+} from "./_lib/test-kit";
+import { POST as turnPost } from "./turn/route";
+
+const url = inject("testDatabaseUrl");
+const db = createDb(url, { max: 4 });
+let fake: FakeModel;
+
+beforeAll(async () => {
+  // Before the first getEnv() of this file, which caches what it reads.
+  fake = await startFakeModel();
+  process.env.OPENROUTER_BASE_URL = fake.baseUrl;
+  process.env.OPENROUTER_API_KEY = "test-key";
+  await runMigrations(url);
+  registerJob(settleCallJob.name, async () => {}, settleCallJob.options);
+  await startSender({ url });
+});
+
+afterAll(async () => {
+  await stopWorker({ timeoutMs: 5_000 });
+  await fake.close();
+  await db.$client.end({ timeout: 5 });
+  await closeDb();
+});
+
+beforeEach(() => {
+  fake.answer = answerWith(["ok"]);
+});
+
+const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
+
+interface Conversation extends Seeded {
+  token: string;
+}
+
+async function open(): Promise<Conversation> {
+  const seeded = await seed();
+  const response = await sessionPost(
+    widgetRequest("POST", "session", { origin: ORIGIN, ip: freshIp(), body: { appearanceId: seeded.appearanceId, language: "en" } }),
+  );
+  const { token } = (await response.json()) as { token: string };
+  return { ...seeded, token };
+}
+
+const turn = (token: string | undefined, body: unknown, { origin = ORIGIN, ip = freshIp() }: { origin?: string | null; ip?: string | null } = {}) =>
+  turnPost(
+    widgetRequest("POST", "turn", {
+      origin: origin ?? undefined,
+      ip: ip ?? undefined,
+      ...(token === undefined ? {} : { token }),
+      ...(body === undefined ? {} : { body }),
+    }),
+  );
+
+const say = (conversation: Conversation, text: string) => turn(conversation.token, { text, language: "en" });
+
+const messages = async (appearanceId: string) =>
+  (
+    await rows<{ role: string; text: string; complete: boolean }>(sql`
+      select m.role, m.text, m.complete from cnv_messages m join cnv_conversations c on c.id = m.conversation_id
+      where c.appearance_id = ${appearanceId} order by m.id`)
+  ).map(({ role, text, complete }) => [role, text, complete]);
+
+const callsOf = (botId: string) =>
+  rows<{ client_id: string; bot_id: string; conversation_id: string; purpose: string; outcome: string; cost_state: string }>(
+    sql`select client_id, bot_id, conversation_id, purpose, outcome, cost_state from mdl_calls where bot_id = ${botId} order by step`,
+  );
+
+const conversationId = async (appearanceId: string) =>
+  (await rows<{ id: string }>(sql`select id from cnv_conversations where appearance_id = ${appearanceId}`))[0]?.id;
+
+/** Captures what the turn logs, to check no visitor text or answer reached a log. */
+function capturingLogs() {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  return {
+    text: () => JSON.stringify([...error.mock.calls, ...warn.mock.calls]),
+    restore() {
+      error.mockRestore();
+      warn.mockRestore();
+    },
+  };
+}
+
+describe("a turn that goes well", () => {
+  it("streams the answer with the contract's headers, after storing the visitor's message and before ending it stores the answer", async () => {
+    const conversation = await open();
+    let storedWhenModelWasCalled: unknown[][] = [];
+    fake.answer = async (res, request) => {
+      storedWhenModelWasCalled = await messages(conversation.appearanceId);
+      await answerWith(["Hello", ", ", "world"])(res, request);
+    };
+    const response = await say(conversation, "  Good morning  ");
+
+    expect(response.status).toBe(200);
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      "content-type": "text/plain; charset=utf-8",
+      "cache-control": "no-store, no-transform",
+      "x-accel-buffering": "no",
+      "access-control-allow-origin": ORIGIN,
+      "access-control-expose-headers": "Retry-After",
+      vary: "Origin",
+    });
+    expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+
+    expect(await readBody(response)).toEqual({ text: "Hello, world" });
+    // The visitor's message was already stored when the model was called, trimmed.
+    expect(storedWhenModelWasCalled).toEqual([["user", "Good morning", true]]);
+    // The stream ended only after the answer was stored: no waiting here.
+    expect(await messages(conversation.appearanceId)).toEqual([
+      ["user", "Good morning", true],
+      ["assistant", "Hello, world", true],
+    ]);
+  });
+
+  it("attributes the model call to the client, the bot and the conversation, and settles it before the stream ends", async () => {
+    const conversation = await open();
+    await readBody(await say(conversation, "Hi"));
+    expect(await callsOf(conversation.botId)).toEqual([
+      {
+        client_id: conversation.clientId,
+        bot_id: conversation.botId,
+        conversation_id: await conversationId(conversation.appearanceId),
+        purpose: "chat",
+        outcome: "completed",
+        cost_state: "known",
+      },
+    ]);
+  });
+
+  it("sends the model the rendered prompt, the bot's models, a token cap and the conversation so far", async () => {
+    const conversation = await open();
+    await readBody(await say(conversation, "First question"));
+    fake.answer = answerWith(["Second answer"]);
+    const before = fake.requests.length;
+    await readBody(await say(conversation, "Second question"));
+
+    const request = fake.requests[before];
+    expect(request?.body).toMatchObject({
+      model: "openai/gpt-x",
+      models: ["anthropic/claude-y"],
+      max_tokens: 2048,
+      stream: true,
+      provider: { data_collection: "deny" },
+    });
+    const sent = JSON.stringify(request?.body.messages);
+    expect(sent).toContain("You help visitors of Acme. Answer in English (en).");
+    expect(sent).toContain("Never claim or imply that you are a human");
+    expect(((request?.body.messages ?? []) as { role: string; content: unknown }[]).slice(1).map(({ role, content }) => [role, content])).toEqual([
+      ["user", "First question"],
+      ["assistant", "ok"],
+      ["user", "Second question"],
+    ]);
+  });
+
+  it("accepts 2000 UTF-16 code units after trim and refuses 2001, without calling the model or storing anything", async () => {
+    const conversation = await open();
+    const requests = fake.requests.length;
+    for (const text of ["a".repeat(2001), `  ${"a".repeat(2001)}`, "😀".repeat(1001)]) {
+      const response = await say(conversation, text);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: { code: "invalid" } });
+      expect(response.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    }
+    expect(fake.requests).toHaveLength(requests);
+    expect(await messages(conversation.appearanceId)).toEqual([]);
+
+    const ok = await say(conversation, `  ${"a".repeat(2000)}  `);
+    expect(ok.status).toBe(200);
+    expect((await readBody(ok)).text).toBe("ok");
+    expect(await messages(conversation.appearanceId)).toEqual([
+      ["user", "a".repeat(2000), true],
+      ["assistant", "ok", true],
+    ]);
+  });
+
+  it.each([
+    ["an empty text", { text: "", language: "en" }],
+    ["a blank text", { text: " \n\t ", language: "en" }],
+    ["a text that is not a string", { text: 5, language: "en" }],
+    ["no text", { language: "en" }],
+    ["no language", { text: "Hi" }],
+    ["a language that is not a string", { text: "Hi", language: 5 }],
+    ["a language of 36 characters", { text: "Hi", language: "e".repeat(36) }],
+    ["a NUL character", { text: "Hi\u0000there", language: "en" }],
+    ["an unpaired surrogate", { text: "Hi \ud800", language: "en" }],
+  ])("refuses %s with 400 invalid, without calling the model, and the next turn is not blocked", async (_, body) => {
+    const conversation = await open();
+    const requests = fake.requests.length;
+    const response = await turn(conversation.token, body);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: { code: "invalid" } });
+    expect(fake.requests).toHaveLength(requests);
+    expect(await messages(conversation.appearanceId)).toEqual([]);
+    expect((await say(conversation, "Hi")).status).toBe(200);
+  });
+});
+
+describe("a turn that is not allowed", () => {
+  it("answers 401 for every bad token or origin, 403 without Origin and 400 for a bad body, calling no model", async () => {
+    const conversation = await open();
+    const requests = fake.requests.length;
+    const cases = [
+      { response: await turn(undefined, { text: "Hi", language: "en" }), status: 401, code: "unauthorized" },
+      { response: await turn("not-a-token", { text: "Hi", language: "en" }), status: 401, code: "unauthorized" },
+      { response: await turn(conversation.token, { text: "Hi", language: "en" }, { origin: "https://evil.example" }), status: 401, code: "unauthorized" },
+      { response: await turn(conversation.token, "{not json"), status: 400, code: "invalid" },
+      { response: await turn(conversation.token, "[]"), status: 400, code: "invalid" },
+      { response: await turn(conversation.token, JSON.stringify({ text: "x".repeat(20_000), language: "en" })), status: 400, code: "invalid" },
+      { response: await turn(conversation.token, undefined), status: 400, code: "invalid" },
+    ];
+    for (const { response, status, code } of cases) {
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ error: { code } });
+      expect(response.headers.get("access-control-expose-headers")).toBe("Retry-After");
+    }
+    const noOrigin = await turn(conversation.token, { text: "Hi", language: "en" }, { origin: null });
+    expect(noOrigin.status).toBe(403);
+    expect(await noOrigin.json()).toEqual({ error: { code: "origin_denied" } });
+    expect(noOrigin.headers.get("access-control-allow-origin")).toBeNull();
+    expect(fake.requests).toHaveLength(requests);
+    expect(await messages(conversation.appearanceId)).toEqual([]);
+  });
+
+  it("answers 409 with the status when the bot is paused or the client archived, without calling the model or storing the message", async () => {
+    const paused = await open();
+    await setAdminStatus(admin, paused.botId, "paused");
+    const archived = await open();
+    await archiveClient(admin, archived.clientId);
+    const requests = fake.requests.length;
+
+    const first = await say(paused, "Hello");
+    expect(first.status).toBe(409);
+    expect(await first.json()).toEqual({
+      error: { code: "not_active" },
+      status: { state: "paused", message: "The assistant is paused right now. Please try again later." },
+    });
+    expect(first.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    const second = await say(archived, "Hello");
+    expect(second.status).toBe(409);
+    expect(await second.json()).toMatchObject({ error: { code: "not_active" }, status: { state: "unavailable" } });
+
+    expect(fake.requests).toHaveLength(requests);
+    expect(await messages(paused.appearanceId)).toEqual([]);
+    expect(await messages(archived.appearanceId)).toEqual([]);
+    expect(await callsOf(paused.botId)).toEqual([]);
+
+    await setAdminStatus(admin, paused.botId, "active");
+    expect((await say(paused, "Hello")).status).toBe(200);
+  });
+
+  it("fails closed with a 500 when the client IP cannot be told", async () => {
+    const conversation = await open();
+    const requests = fake.requests.length;
+    const logged = capturingLogs();
+    try {
+      const response = await turn(conversation.token, { text: "Hi", language: "en" }, { ip: null });
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: { code: "internal" } });
+      expect(response.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    } finally {
+      logged.restore();
+    }
+    expect(fake.requests).toHaveLength(requests);
+    expect(await messages(conversation.appearanceId)).toEqual([]);
+  });
+});
+
+describe("limits", () => {
+  it("rejects a second turn while one runs, then admits one as soon as the first stream has ended", async () => {
+    const conversation = await open();
+    const slow = hang("Wait");
+    fake.answer = slow.answer;
+    const first = await say(conversation, "Slow one");
+    await slow.started;
+    const reader = first.body?.getReader();
+    expect(new TextDecoder().decode((await reader?.read())?.value)).toBe("Wait");
+
+    const requests = fake.requests.length;
+    const second = await say(conversation, "Too soon");
+    expect(second.status).toBe(429);
+    expect(await second.json()).toEqual({ error: { code: "rate_limited" } });
+    expect(second.headers.get("retry-after")).toBe("2");
+    expect(second.headers.get("access-control-expose-headers")).toBe("Retry-After");
+    expect(second.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    expect(fake.requests).toHaveLength(requests);
+    expect(await messages(conversation.appearanceId)).toEqual([["user", "Slow one", true]]);
+
+    slow.release();
+    while (!(await reader?.read())?.done) {
+      // drain until the stream ends
+    }
+    fake.answer = answerWith(["Now it is fine"]);
+    const third = await say(conversation, "Again");
+    expect(third.status).toBe(200);
+    expect((await readBody(third)).text).toBe("Now it is fine");
+    expect((await messages(conversation.appearanceId)).map(([role, text]) => [role, text])).toEqual([
+      ["user", "Slow one"],
+      ["assistant", "Wait"],
+      ["user", "Again"],
+      ["assistant", "Now it is fine"],
+    ]);
+  });
+
+  it("rejects the 21st turn of a session in ten minutes with Retry-After", async () => {
+    const conversation = await open();
+    for (let i = 0; i < 20; i++) expect((await readBody(await say(conversation, `Turn ${i}`))).text).toBe("ok");
+    const requests = fake.requests.length;
+    const response = await say(conversation, "One too many");
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(590);
+    expect(Number(response.headers.get("retry-after"))).toBeLessThanOrEqual(600);
+    expect(fake.requests).toHaveLength(requests);
+    expect(await messages(conversation.appearanceId)).toHaveLength(40);
+  });
+});
+
+describe("a turn that fails", () => {
+  it("errors the response when the model fails midway, stores the partial answer as incomplete and frees the session", async () => {
+    const conversation = await open();
+    fake.answer = failMidStream(["Ho", "la"]);
+    const logged = capturingLogs();
+    try {
+      const response = await say(conversation, "Private question");
+      expect(response.status).toBe(200);
+      const body = await readBody(response);
+      expect(body.error).toBeDefined();
+      expect(body.text).toBe("Hola");
+      expect(await messages(conversation.appearanceId)).toEqual([
+        ["user", "Private question", true],
+        ["assistant", "Hola", false],
+      ]);
+      expect((await callsOf(conversation.botId)).map((call) => call.outcome)).toEqual(["failed"]);
+      expect(logged.text()).not.toMatch(/Private question|Hola/);
+    } finally {
+      logged.restore();
+    }
+    fake.answer = answerWith(["Recovered"]);
+    expect((await readBody(await say(conversation, "Retry"))).text).toBe("Recovered");
+  });
+
+  it("errors the response when the model refuses the call, with the visitor's message stored and no answer", async () => {
+    const conversation = await open();
+    fake.answer = refuse;
+    const logged = capturingLogs();
+    try {
+      const response = await say(conversation, "Will it be lost?");
+      expect(response.status).toBe(200);
+      const body = await readBody(response);
+      expect(body).toMatchObject({ text: "" });
+      expect(body.error).toBeDefined();
+      expect(await messages(conversation.appearanceId)).toEqual([["user", "Will it be lost?", true]]);
+      expect(logged.text()).not.toContain("Will it be lost?");
+    } finally {
+      logged.restore();
+    }
+    fake.answer = answerWith(["Back"]);
+    expect((await readBody(await say(conversation, "Again"))).text).toBe("Back");
+  });
+
+  it("stops the model call when the visitor goes away, stores what was said as incomplete and frees the session", async () => {
+    const conversation = await open();
+    const slow = hang("Half an ans");
+    fake.answer = slow.answer;
+    const response = await say(conversation, "Question");
+    await slow.started;
+    const reader = response.body?.getReader();
+    await reader?.read();
+    await reader?.cancel();
+    await slow.closed;
+    await vi.waitFor(async () => {
+      expect(await messages(conversation.appearanceId)).toEqual([
+        ["user", "Question", true],
+        ["assistant", "Half an ans", false],
+      ]);
+    });
+    fake.answer = answerWith(["Fine"]);
+    await vi.waitFor(async () => expect((await say(conversation, "Next")).status).toBe(200));
+  });
+
+  it("stops the model call when the request's own signal aborts", async () => {
+    const conversation = await open();
+    const slow = hang("Partial");
+    fake.answer = slow.answer;
+    const controller = new AbortController();
+    const request = new Request("http://localhost:3000/api/widget/turn", {
+      method: "POST",
+      headers: { origin: ORIGIN, authorization: `Bearer ${conversation.token}`, "x-forwarded-for": freshIp(), "content-type": "application/json" },
+      body: JSON.stringify({ text: "Question", language: "en" }),
+      signal: controller.signal,
+    });
+    const response = await turnPost(request);
+    await slow.started;
+    const reader = response.body?.getReader();
+    // The model's text has reached the visitor before the connection drops.
+    expect(new TextDecoder().decode((await reader?.read())?.value)).toBe("Partial");
+    controller.abort();
+    await slow.closed;
+    await reader?.read().catch(() => {});
+    await vi.waitFor(async () => {
+      expect(await messages(conversation.appearanceId)).toEqual([
+        ["user", "Question", true],
+        ["assistant", "Partial", false],
+      ]);
+    });
+  });
+
+  it("ignores an answer that finishes after its conversation was deleted, and frees nothing else", async () => {
+    const conversation = await open();
+    const slow = hang("Late");
+    fake.answer = slow.answer;
+    const response = await say(conversation, "Question");
+    await slow.started;
+    await db.execute(sql`delete from cnv_conversations where appearance_id = ${conversation.appearanceId}`);
+    const logged = capturingLogs();
+    try {
+      slow.release();
+      expect((await readBody(response)).error).toBeUndefined();
+      expect(logged.text()).not.toContain("was not stored");
+    } finally {
+      logged.restore();
+    }
+    expect(await rows(sql`select 1 from plt_events where code = 'agent.answer_not_stored' and client_id = ${conversation.clientId}`)).toEqual([]);
+  });
+
+  it("logs and records an event, never the text, when the answer cannot be stored, and still ends the stream", async () => {
+    const conversation = await open();
+    const slow = hang("Answer that cannot be saved");
+    fake.answer = slow.answer;
+    const response = await say(conversation, "Question");
+    await slow.started;
+    const logged = capturingLogs();
+    try {
+      await db.execute(sql`alter table cnv_messages rename to cnv_messages_off`);
+      try {
+        slow.release();
+        expect((await readBody(response)).error).toBeUndefined();
+      } finally {
+        await db.execute(sql`alter table cnv_messages_off rename to cnv_messages`);
+      }
+      expect(logged.text()).toContain(`Answer of conversation ${await conversationId(conversation.appearanceId)} was not stored: 42P01`);
+      expect(logged.text()).not.toMatch(/cannot be saved|Question/);
+    } finally {
+      logged.restore();
+    }
+    expect(
+      await rows(sql`select subject_type, subject_id from plt_events where code = 'agent.answer_not_stored' and client_id = ${conversation.clientId}`),
+    ).toEqual([{ subject_type: "conversation", subject_id: await conversationId(conversation.appearanceId) }]);
+    fake.answer = answerWith(["Fine"]);
+    expect((await say(conversation, "Next")).status).toBe(200);
+  });
+});
+
+describe("when the usage record fails", () => {
+  it("answers 500, calls no model and keeps the visitor's message, if the first record cannot be written", async () => {
+    const conversation = await open();
+    const requests = fake.requests.length;
+    const logged = capturingLogs();
+    let response: Response;
+    try {
+      await db.execute(sql`alter table mdl_calls rename to mdl_calls_off`);
+      try {
+        response = await say(conversation, "Do not lose me");
+      } finally {
+        await db.execute(sql`alter table mdl_calls_off rename to mdl_calls`);
+      }
+      expect(logged.text()).not.toContain("Do not lose me");
+    } finally {
+      logged.restore();
+    }
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: { code: "internal" } });
+    expect(response.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    expect(fake.requests).toHaveLength(requests);
+    expect(await messages(conversation.appearanceId)).toEqual([["user", "Do not lose me", true]]);
+    expect((await say(conversation, "Again")).status).toBe(200);
+  });
+
+  it("still streams and stores the answer if settling the record fails, and models queues the job and the event", async () => {
+    const conversation = await open();
+    // A test-only trigger on this bot's rows: the first write succeeds, the settlement update fails.
+    await db.execute(sql.raw(`create function agent_test_block_update() returns trigger language plpgsql as $$ begin raise exception 'settlement blocked'; end $$`));
+    await db.execute(
+      sql.raw(`create trigger agent_test_block_update before update on mdl_calls for each row when (old.bot_id = '${conversation.botId}') execute function agent_test_block_update()`),
+    );
+    try {
+      fake.answer = answerWith(["Still here"], "gen-agent-queued");
+      const response = await say(conversation, "Question");
+      expect(response.status).toBe(200);
+      expect(await readBody(response)).toEqual({ text: "Still here" });
+      expect(await messages(conversation.appearanceId)).toEqual([
+        ["user", "Question", true],
+        ["assistant", "Still here", true],
+      ]);
+      const [call] = await rows<{ turn_id: string; outcome: string }>(sql`select turn_id, outcome from mdl_calls where bot_id = ${conversation.botId}`);
+      expect(call?.outcome).toBe("started");
+      expect(await rows(sql`select code, level, data from plt_events where client_id = ${conversation.clientId} and code = 'models.record_failed'`)).toEqual([
+        { code: "models.record_failed", level: "error", data: { botId: conversation.botId, errorCode: "P0001" } },
+      ]);
+      const jobs = await rows<{ data: Record<string, unknown> }>(
+        sql`select data from pgboss.job where name = ${settleCallJob.name} and data->>'turnId' = ${call?.turn_id ?? ""}`,
+      );
+      expect(jobs.map((job) => job.data)).toEqual([{ turnId: call?.turn_id, step: 0, generationId: "gen-agent-queued" }]);
+    } finally {
+      await db.execute(sql`drop trigger agent_test_block_update on mdl_calls`);
+      await db.execute(sql`drop function agent_test_block_update()`);
+    }
+  });
+});
