@@ -61,7 +61,7 @@ export function spendBlock({
   now: Date;
 }): Extract<SpendTabProps["block"], { status: "ready" }> {
   const t = m.spend;
-  const { currency, amounts, flags, freshness, close } = data;
+  const { currency, amounts, freshness, close } = data;
   const amount = (value: string | null) => money(locale, value, currency);
   const split = (parts: SplitPart[], label: (key: string) => string): SpendSplit => {
     const rows = parts.flatMap((part) => (part.key === null ? [] : [{ id: part.key, label: label(part.key), amount: amount(part.amount) }]));
@@ -70,6 +70,11 @@ export function spendBlock({
     if (rest && rest.amount === null) rows.push({ id: "unattributed", label: t.splits.byBot.unattributed, amount: null });
     return { rows, unattributed: amount(rest?.amount ?? null), total: amount(amounts.ai) };
   };
+
+  // A closed month is its photo: nothing of how the client stands today is said about it. A note about something
+  // missing is only for the amount that is missing: `missing` may speak of the forecast alone.
+  const closed = data.status === "closed";
+  const flags = closed ? { estimatedDays: 0, instanceKey: false, noInfraSource: amounts.infra === null, defaultFee: false } : data.flags;
 
   return {
     status: "ready",
@@ -83,8 +88,7 @@ export function spendBlock({
       },
       lines: {
         fee: amount(amounts.fee),
-        // Without a source the infrastructure is unknown, not 0.
-        infra: flags.noInfraSource ? null : amount(amounts.infra),
+        infra: amount(amounts.infra),
         ai: amount(amounts.ai),
         commission: amount(amounts.commission),
         margin: amount(amounts.margin),
@@ -95,9 +99,9 @@ export function spendBlock({
       flags: {
         estimatedDays: flags.estimatedDays,
         instanceKey: flags.instanceKey,
-        noInfraSource: flags.noInfraSource,
-        noFx: data.missing === "no_rate",
-        unpriced: data.missing === "infra_unpriced",
+        noInfraSource: flags.noInfraSource && amounts.infra === null,
+        noFx: !closed && data.missing === "no_rate" && amounts.total === null,
+        unpriced: !closed && data.missing === "infra_unpriced" && amounts.infra === null,
         defaultFee: flags.defaultFee,
       },
       freshness: {
@@ -166,6 +170,28 @@ export function spendSourceView({
   const named = (name: string, deleted: boolean) => (deleted ? fill(m.spend.source.deleted, { name }) : name);
   const refreshed = projects.reduce<Date | null>((latest, project) => (latest === null || project.refreshedAt > latest ? project.refreshedAt : latest), null);
   const linked = (mine?.links.length ?? 0) > 0;
+  const options = projects.map((project) => ({
+    id: project.projectId,
+    name: named(project.name, project.deleted),
+    link: owners.get(`${project.projectId}:`) ?? null,
+    services: project.services.map((service) => ({
+      id: service.id,
+      name: named(service.name, service.deleted),
+      link: owners.get(`${project.projectId}:${service.id}`) ?? null,
+    })),
+  }));
+  // What the client has linked and Railway no longer lists stays on the screen, ticked: saving must not drop it
+  // without a word. Its id is all there is to name it by.
+  for (const { projectId, serviceId } of mine?.links ?? []) {
+    let option = options.find((candidate) => candidate.id === projectId);
+    if (option === undefined) {
+      option = { id: projectId, name: named(projectId, true), link: null, services: [] };
+      options.push(option);
+    }
+    const link = owners.get(`${projectId}:${serviceId}`) ?? null;
+    if (serviceId === "") option.link = link;
+    else if (!option.services.some((service) => service.id === serviceId)) option.services.push({ id: serviceId, name: named(serviceId, true), link });
+  }
 
   return {
     kind: mine?.kind === "manual" ? "manual" : linked ? "railway" : "none",
@@ -173,16 +199,7 @@ export function spendSourceView({
       status: !connection.connected ? "disconnected" : connection.status === "failed" ? "failed" : "connected",
       settingsHref: "/settings/railway",
       refreshedAt: refreshed === null ? null : ago(locale, refreshed, now),
-      projects: projects.map((project) => ({
-        id: project.projectId,
-        name: named(project.name, project.deleted),
-        link: owners.get(`${project.projectId}:`) ?? null,
-        services: project.services.map((service) => ({
-          id: service.id,
-          name: named(service.name, service.deleted),
-          link: owners.get(`${project.projectId}:${service.id}`) ?? null,
-        })),
-      })),
+      projects: options,
     },
     manual: { amount: mine?.manualAmount ?? "", currency: mine?.manualCurrency ?? currency },
     confirmUnlink: linked,

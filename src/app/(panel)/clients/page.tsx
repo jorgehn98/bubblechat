@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+
 import { botsOfClients, type Bot } from "@/cores/bots";
 import { breakdown, instanceBilling, type Breakdown } from "@/cores/billing";
 import { listClients, type Client, type ClientStatus } from "@/cores/clients";
@@ -17,6 +19,7 @@ import { requireAdmin } from "../_auth/access";
 import { clientsMoneyView } from "../_billing/clients";
 import { adminFinding } from "../_billing/findings";
 import { monthStart, utcDay } from "../_billing/format";
+import { UncappedFinding } from "../_billing/UncappedFinding";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
 import { recentErrors } from "../activity/_recent-errors";
@@ -106,19 +109,15 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
     conversations,
     botCounts: Object.fromEntries(Object.entries(bots).map(([id, group]) => [id, group.total])),
     listed,
+    archived: clients.filter((client) => client.status === "archived").map((client) => client.id),
     railwayInUse: infraSources.some((source) => source.kind === "railway" && source.links.length > 0),
   });
-  const finding = await adminFinding(scope, {
-    locale,
-    m,
-    today,
-    errors,
-    // The clients already listed answer it unless the list is filtered.
-    activeClientIds: async () => {
-      if (status !== "archived" && q === undefined) return clients.filter((client) => client.status === "active").map((client) => client.id);
-      return (await everyClient(scope, "active")).map((client) => client.id);
-    },
-  });
+  const finding = await adminFinding(scope, { locale, m, today, errors });
+  // The clients already listed answer it unless the list is filtered.
+  const activeClientIds = async () => {
+    if (status !== "archived" && q === undefined) return clients.filter((client) => client.status === "active").map((client) => client.id);
+    return (await everyClient(scope, "active")).map((client) => client.id);
+  };
 
   const rows: ClientRow[] = clients.map((client) => ({
     id: client.id,
@@ -150,9 +149,20 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
             : c.emptySubtitle
         }
         newClientHref="/clients/new"
-        // Only with something to say: the template demotes its empty-state button as soon as a finding is set.
+        // The template demotes its empty-state button as soon as a finding is set: without clients there is none.
+        // The uncapped one reads bot by bot, so it streams in after the page.
         finding={
-          finding === null ? undefined : finding.kind === "errors" ? <ErrorsFinding {...finding.props} /> : <ActionFinding {...finding.props} />
+          finding !== null ? (
+            finding.kind === "errors" ? (
+              <ErrorsFinding {...finding.props} />
+            ) : (
+              <ActionFinding {...finding.props} />
+            )
+          ) : hasClients ? (
+            <Suspense fallback={null}>
+              <UncappedFinding scope={scope} locale={locale} m={m} activeClientIds={activeClientIds} />
+            </Suspense>
+          ) : undefined
         }
         rows={rows}
         hasClients={hasClients}

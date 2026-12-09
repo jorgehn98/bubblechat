@@ -86,7 +86,7 @@ export function ClientDetailScreen({ action, intros, renameHref, texts, openrout
 
   return (
     <ClientDetailTemplate
-      key={`${attempt}-${spendAttempt}`}
+      key={attempt}
       {...template}
       texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
       actions={{
@@ -113,6 +113,7 @@ export function ClientDetailScreen({ action, intros, renameHref, texts, openrout
       spend={
         spend && {
           ...withTyped(spend, spendState, template.client.name),
+          attempt: spendAttempt,
           actions: {
             reclose: (month) => runSpend("reclose", month),
             savePricing: runSpend("pricing"),

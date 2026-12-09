@@ -35,9 +35,12 @@ export type SpendState = {
 const success = (text: string): SpendState => ({ notice: { tone: "success", text } });
 const danger = (text: string): SpendState => ({ notice: { tone: "danger", text } });
 
+const KINDS = ["none", "railway", "manual"] as const;
+
 async function saveSource(scope: AdminScope, clientId: string, m: Messages, formData: FormData): Promise<SpendState> {
-  const chosen = String(formData.get("kind"));
-  const kind = chosen === "railway" || chosen === "manual" ? chosen : "none";
+  // Never guessed: a missing kind read as "none" would delete the links.
+  const kind = KINDS.find((known) => known === formData.get("kind"));
+  if (kind === undefined) return danger(m.errors.invalidInput);
   const typed = {
     kind,
     manualAmount: String(formData.get("manualAmount") ?? ""),
@@ -89,15 +92,17 @@ async function saveSource(scope: AdminScope, clientId: string, m: Messages, form
 
 /**
  * The commands of the client's Gasto tab. `clientId` is bound by the page and is only an id: the cores check it
- * against the admin scope.
+ * against the admin scope, and everything after the check uses the id the client is stored with.
  */
 export async function spendAction(clientId: unknown, _previous: SpendState, formData: FormData): Promise<SpendState> {
   const { scope } = await requireAdmin();
   const locale = await getLocale();
   const m = dictionary(locale);
-  const id = String(clientId);
   const intent = formData.get("intent");
-  if ((await getClient(scope, id)) === null) return danger(m.errors.notFound);
+  const client = await getClient(scope, String(clientId));
+  if (client === null) return danger(m.errors.notFound);
+  // The stored form of the id: compared as text with the sources, an upper-case one would match nothing.
+  const { id } = client;
 
   let state: SpendState;
   try {

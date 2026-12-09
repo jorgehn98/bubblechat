@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { getLocale } from "@/app/_chrome/chrome";
 import { setInstanceBilling } from "@/cores/billing";
 import { dictionary } from "@/platform/i18n";
+import { CURRENCIES } from "@/platform/money";
 import type { BillingSettingsTemplateProps, BillingSettingsValues } from "@/ui/templates/settings/BillingSettingsTemplate";
 
 import { requireAdmin } from "../../_auth/access";
@@ -23,9 +24,13 @@ const FIELDS = ["openrouterFeePct", "defaultMonthlyFee", "defaultMarginPct"] as 
 export async function billingSettingsAction(_previous: BillingSettingsState, formData: FormData): Promise<BillingSettingsState> {
   const { scope } = await requireAdmin();
   const m = dictionary(await getLocale());
+  // Never defaulted: a request without them must not change the instance's currency or what the client reads of taxes.
+  const currency = CURRENCIES.find((known) => known === formData.get("currency"));
+  const taxes = (["excluded", "included"] as const).find((known) => known === formData.get("taxes"));
+  if (currency === undefined || taxes === undefined) return { notice: { tone: "danger", text: m.errors.invalidInput } };
   const values: BillingSettingsValues = {
-    currency: formData.get("currency") === "USD" ? "USD" : "EUR",
-    taxes: formData.get("taxes") === "included" ? "included" : "excluded",
+    currency,
+    taxes,
     openrouterFeePct: String(formData.get("openrouterFeePct") ?? ""),
     defaultMonthlyFee: String(formData.get("defaultMonthlyFee") ?? ""),
     defaultMarginPct: String(formData.get("defaultMarginPct") ?? ""),

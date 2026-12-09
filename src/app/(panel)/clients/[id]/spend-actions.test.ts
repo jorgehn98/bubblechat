@@ -1,7 +1,7 @@
 // Saving a client's infrastructure source can delete its Railway links: these are the cases where it must not.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { InvalidInputError } from "@/platform/domain";
+import { ConflictError, InvalidInputError } from "@/platform/domain";
 
 /** A core function replaced in this test. */
 type Double = (...args: unknown[]) => unknown;
@@ -42,6 +42,22 @@ describe("the client's infrastructure source", () => {
     expect(infra.setClientSource).toHaveBeenCalledWith(expect.anything(), { clientId: "c", kind: "manual", manualAmount: "10.50", manualCurrency: "EUR" });
   });
 
+  it("asks for the confirmation whatever the case the client's id arrives in", async () => {
+    const state = await spendAction("C", {}, form({ intent: "source", kind: "manual", manualAmount: "10", manualCurrency: "EUR" }));
+    expect(state.source?.errors.confirm).toBeDefined();
+    expect(infra.setClientSource).not.toHaveBeenCalled();
+  });
+
+  it("refuses a kind it does not know, or none at all, without touching the links", async () => {
+    const sent: Array<Record<string, string>> = [{}, { kind: "" }, { kind: "Manual" }];
+    for (const fields of sent) {
+      const state = await run({ intent: "source", confirmUnlink: "yes", ...fields });
+      expect(state.notice?.tone).toBe("danger");
+    }
+    expect(infra.setClientSource).not.toHaveBeenCalled();
+    expect(infra.linkClient).not.toHaveBeenCalled();
+  });
+
   it("keeps the links while Railway is disconnected and its boxes are not on the screen", async () => {
     infra.connection.mockResolvedValue({ connected: false });
     await run({ intent: "source", kind: "railway" });
@@ -61,6 +77,16 @@ describe("the other Gasto commands", () => {
   it("saves an empty price field as the instance default", async () => {
     await run({ intent: "pricing", monthlyFee: " ", marginPct: "12,5" });
     expect(billing.setClientPricing).toHaveBeenCalledWith(expect.anything(), { clientId: "c", monthlyFee: null, marginPct: "12.5" });
+  });
+
+  it.each([
+    ["infra_unpriced", "Falta un precio de Railway para algún día del mes: fíjalo en Ajustes · Railway."],
+    ["infra_stale", "Railway no ha sincronizado el mes entero"],
+    ["not_billed", "Ese mes no se factura a este cliente"],
+  ])("words why a month cannot be closed again: %s", async (code, text) => {
+    billing.recloseMonth.mockRejectedValue(new ConflictError(code));
+    const state = await run({ intent: "reclose", month: "2026-11" });
+    expect(state.notice).toMatchObject({ tone: "danger", text: expect.stringContaining(text) });
   });
 
   it("says when a month could not be closed again for lack of a rate", async () => {

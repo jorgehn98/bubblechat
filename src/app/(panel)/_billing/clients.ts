@@ -24,15 +24,20 @@ export type ClientsMoneyInput = {
   botCounts: Record<string, number>;
   /** The ids of the clients the table lists. */
   listed: readonly string[];
+  /** The ids of the listed clients that are archived. */
+  archived: readonly string[];
   /** Some client takes its infrastructure from Railway. */
   railwayInUse: boolean;
 };
 
 function marksOf(month: ClientMonth): ClientMark[] {
   const marks: ClientMark[] = [];
-  if (month.flags.noInfraSource) marks.push("no-source");
-  if (month.missing === "no_rate") marks.push("no-rate");
-  if (month.missing === "infra_unpriced") marks.push("infra-unpriced");
+  // A mark about something missing is only for a figure the row shows as a dash.
+  const { infra, total } = month.amounts;
+  const dash = total === null || (month.status === "open" && month.forecast === null);
+  if (month.flags.noInfraSource && infra === null) marks.push("no-source");
+  if (month.missing === "no_rate" && dash) marks.push("no-rate");
+  if (month.missing === "infra_unpriced" && (dash || infra === null)) marks.push("infra-unpriced");
   if (month.flags.estimatedDays > 0) marks.push("unreconciled");
   if (month.flags.instanceKey) marks.push("instance-key");
   return marks;
@@ -58,6 +63,7 @@ export function clientsMoneyView(input: ClientsMoneyInput): {
   const botsBilled = billed.reduce((sum, id) => sum + (botCounts[id] ?? 0), 0);
   const conversationsBilled = conversations === null || breakdown === null ? null : billed.reduce((sum, id) => sum + (activityOf(conversations, id) ?? 0), 0);
   const count = (value: number | null) => (value === null ? null : number.format(value));
+  const archived = new Set(input.archived);
 
   const moneyOf = (clientId: string): ClientMoney => {
     const client = byClient.get(clientId);
@@ -65,20 +71,20 @@ export function clientsMoneyView(input: ClientsMoneyInput): {
     return {
       conversations: count(activityOf(conversations, clientId)),
       fee: amount(client?.amounts.fee),
-      // Without a source the infrastructure is unknown, not 0.
-      infra: client?.flags.noInfraSource ? null : amount(client?.amounts.infra),
+      infra: amount(client?.amounts.infra),
       ai: amount(client?.amounts.ai),
       margin: client === undefined ? null : percent(locale, client.marginPct),
       today: amount(client?.amounts.total),
       forecast: amount(client?.forecast),
       // No read counts errors per client in one query.
       errors: null,
-      marks: client === undefined ? [] : marksOf(client),
+      marks: [...(archived.has(clientId) ? (["archived"] as const) : []), ...(client === undefined ? [] : marksOf(client))],
     };
   };
 
   const clients = breakdown?.clients ?? [];
-  const noRate = clients.some((client) => client.missing === "no_rate");
+  // The notice says the totals are not shown: only while a client's total is.
+  const noRate = clients.some((client) => client.missing === "no_rate" && client.amounts.total === null);
   const totals = breakdown?.totals ?? null;
   const shown = (value: string | null | undefined) => money(locale, value ?? null, currency) ?? "—";
   const why = noRate ? t.kpis.noRate : t.kpis.incomplete;
@@ -134,7 +140,7 @@ export function clientsMoneyView(input: ClientsMoneyInput): {
       });
     }
     if (noRate) notices.push({ tone: "warn", text: t.notices.noRate.text, action: { label: t.notices.noRate.action, href: "/settings/billing" } });
-    if (clients.some((client) => client.missing === "infra_unpriced")) {
+    if (clients.some((client) => marksOf(client).includes("infra-unpriced"))) {
       notices.push({ tone: "warn", text: t.notices.unpriced.text, action: { label: t.notices.unpriced.action, href: "/settings/railway" } });
     }
     // Today is never reconciled, so a single estimated day is the normal state and only the row's mark says it.

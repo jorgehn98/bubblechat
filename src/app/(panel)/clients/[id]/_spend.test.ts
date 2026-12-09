@@ -47,6 +47,11 @@ const source = (links: Array<{ projectId: string; serviceId: string }>) =>
     now: new Date(),
   });
 
+const view = (over: Partial<ClientBreakdown>) =>
+  spendBlock({ locale: "es", m, data: { ...data, ...over }, botNames: new Map(), today: "2026-12-08", now: new Date() }).view;
+/** Flags as the client stands today. */
+const live = { estimatedDays: 3, instanceKey: true, noInfraSource: true, defaultFee: true, defaultMargin: true };
+
 describe("the Gasto tab's view", () => {
   it("offers the current month and the 12 before, and takes anything else as the current one", () => {
     const { month, picker } = spendMonth("es", "2025-12", "2026-12-08");
@@ -65,11 +70,38 @@ describe("the Gasto tab's view", () => {
     expect(block.closes).toEqual([{ id: "2026-10", label: "octubre de 2026", total: null, status: "closed", closedAt: "3 nov 2026", revision: 1 }]);
   });
 
+  it("shows a closed month as its photo, with no note about how the client stands today", () => {
+    const closed = view({ flags: live });
+    expect(closed.lines).toEqual({ fee: eur("100,00"), infra: eur("6,20"), ai: eur("3,98"), commission: eur("0,22"), margin: eur("2,08") });
+    expect(closed.flags).toEqual({ estimatedDays: 0, instanceKey: false, noInfraSource: false, noFx: false, unpriced: false, defaultFee: false });
+    // The one thing the photo says of the source: it had none.
+    expect(view({ amounts: { ...data.amounts, infra: null } }).flags.noInfraSource).toBe(true);
+  });
+
+  it("notes a missing rate or price only on a month whose figure is missing", () => {
+    const open = { status: "open", close: null, flags: { ...live, noInfraSource: false } } as const;
+    for (const missing of ["no_rate", "infra_unpriced"] as const) {
+      expect(view({ ...open, missing }).flags).toMatchObject({ noFx: false, unpriced: false });
+    }
+    const unknown = { ...data.amounts, infra: null, total: null };
+    expect(view({ ...open, missing: "no_rate", amounts: unknown }).flags).toMatchObject({ noFx: true, unpriced: false });
+    expect(view({ ...open, missing: "infra_unpriced", amounts: unknown }).flags).toMatchObject({ noFx: false, unpriced: true });
+  });
+
   it("reads a Railway source with nothing linked as none, and asks to confirm only when there are links to lose", () => {
     expect(source([])).toMatchObject({ kind: "none", confirmUnlink: false });
-    const linked = source([{ projectId: "q", serviceId: "" }]);
+    const linked = source([{ projectId: "p", serviceId: "other" }]);
     expect(linked).toMatchObject({ kind: "railway", confirmUnlink: true });
-    expect(linked.railway.projects[0]).toMatchObject({ name: "prod (eliminado)", services: [{ link: { own: false, clientName: "Orbe" } }] });
+    expect(linked.railway.projects[0]).toMatchObject({ name: "prod (eliminado)", services: [{ link: { own: false, clientName: "Orbe" } }, { link: { own: true } }] });
+  });
+
+  it("keeps what Railway no longer lists as the client's own ticked boxes", () => {
+    const { projects } = source([
+      { projectId: "gone", serviceId: "" },
+      { projectId: "p", serviceId: "old" },
+    ]).railway;
+    expect(projects[0]?.services.at(-1)).toEqual({ id: "old", name: "old (eliminado)", link: { own: true, clientName: "Lumbre" } });
+    expect(projects[1]).toEqual({ id: "gone", name: "gone (eliminado)", link: { own: true, clientName: "Lumbre" }, services: [] });
   });
 
   it("reads the ticked boxes and drops anything else", () => {

@@ -74,7 +74,8 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   // The summary also reads its latest conversations and each appearance's last-30-days count (one grouped
   // read); the Agente tab needs neither.
   const summary = tab === "summary";
-  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, recent, conversationRetention, locale] = await Promise.all([
+  const month = monthStart(utcDay());
+  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, recent, conversationRetention, monthCost, locale] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
@@ -90,11 +91,10 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     summary ? latestConversations(scope, bot.id) : [],
     summary ? conversationsLast30Days(scope, { by: "appearance", botId: bot.id }) : null,
     tab === "settings" ? retentionFor(scope, bot.id) : null,
+    // The AI cost is the admin's alone: a client user's page never reads it.
+    admin && summary ? monthBreakdown(scope, bot.clientId, month) : undefined,
     getLocale(),
   ]);
-  // The AI cost is the admin's alone: a client user's page never reads it.
-  const month = monthStart(utcDay());
-  const monthCost = admin && summary ? await monthBreakdown(scope, bot.clientId, month) : undefined;
   const m = dictionary(locale);
   const cost = monthCost === undefined ? undefined : botMonthCost(locale, m, { botId: bot.id, month, data: monthCost });
   const b = m.bots;

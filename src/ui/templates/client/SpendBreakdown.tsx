@@ -230,7 +230,7 @@ export function SpendBreakdown({ texts, monthLabel, block, refresh }: SpendBreak
             </p>
           ) : (
             <>
-              {(view.forecast !== null || view.flags.noFx || (view.flags.unpriced && period.status === "open")) && (
+              {(period.status === "open" || view.forecast !== null) && (
                 <p className={styles.forecast}>
                   <span>{texts.forecast}</span>
                   <span className={styles.forecastValue}>{view.forecast ?? <Missing label={texts.missing} />}</span>

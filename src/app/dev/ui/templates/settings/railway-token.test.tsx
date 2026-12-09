@@ -70,3 +70,11 @@ describe("Railway token field", () => {
     }
   });
 });
+
+describe("Railway price form", () => {
+  it("comes back from a refusal on the measurement and price it was sent with", async () => {
+    const el = await mount({ priceValues: { measurement: "NETWORK_TX_GB", usdPerUnit: "0,0x" }, priceErrors: { price: "no" } });
+    expect(el.querySelector<HTMLSelectElement>("select[name=measurement]")?.value).toBe("NETWORK_TX_GB");
+    expect(el.querySelector<HTMLInputElement>("input[name=usdPerUnit]")?.value).toBe("0,0x");
+  });
+});

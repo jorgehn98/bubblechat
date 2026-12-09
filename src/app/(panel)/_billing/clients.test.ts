@@ -49,6 +49,7 @@ const view = (over: Partial<ClientsMoneyInput> = {}) =>
     conversations: { a: 16, b: 4, other: 99 },
     botCounts: { a: 1, b: 2 },
     listed: ["a", "b"],
+    archived: [],
     railwayInUse: false,
     ...over,
   });
@@ -73,7 +74,7 @@ describe("clients money view", () => {
   });
 
   it("never passes an unknown cost off as 0", () => {
-    const noSource = month("a", { amounts: { fee: "100.00", infra: "0.00", ai: "2.11", commission: "0.12", margin: "0.45", total: "102.68" }, flags: { estimatedDays: 0, instanceKey: true, noInfraSource: true, defaultFee: false, defaultMargin: false } });
+    const noSource = month("a", { amounts: { fee: "100.00", infra: null, ai: "2.11", commission: "0.12", margin: "0.45", total: "102.68" }, flags: { estimatedDays: 0, instanceKey: true, noInfraSource: true, defaultFee: false, defaultMargin: false } });
     const noRate = month("b", { missing: "no_rate", forecast: null, amounts: { fee: "100.00", infra: null, ai: null, commission: null, margin: null, total: null } });
     const { moneyOf, billing } = view({ breakdown: breakdown([noSource, noRate]) });
     expect(moneyOf("a")).toMatchObject({ infra: null, marks: ["no-source", "instance-key"] });
@@ -81,6 +82,24 @@ describe("clients money view", () => {
     // A client the month does not bill has no figure at all.
     expect(moneyOf("gone")).toMatchObject({ fee: null, today: null, margin: null, marks: [] });
     expect(billing.notices?.map((notice) => notice.action?.href)).toEqual(["/settings/billing"]);
+  });
+
+  it("speaks of missing data only where a figure is missing", () => {
+    const flags = { estimatedDays: 0, instanceKey: false, noInfraSource: true, defaultFee: false, defaultMargin: false };
+    // The reason is the forecast's alone: its dash is marked, and no notice says the totals are gone.
+    const forecastOnly = month("a", { missing: "no_rate", forecast: null, flags: { ...flags, noInfraSource: false } });
+    // Today's source says "none", but the figure is there.
+    const frozen = month("b", { flags });
+    const { moneyOf, billing } = view({ breakdown: breakdown([forecastOnly, frozen]) });
+    expect(moneyOf("a").marks).toEqual(["no-rate"]);
+    expect(moneyOf("b").marks).toEqual([]);
+    expect(billing.notices).toEqual([]);
+  });
+
+  it("marks an archived client, billed this month or not", () => {
+    const { moneyOf } = view({ listed: ["a", "gone"], archived: ["a", "gone"] });
+    expect(moneyOf("a").marks).toEqual(["archived", "unreconciled"]);
+    expect(moneyOf("gone").marks).toEqual(["archived"]);
   });
 
   it("warns of a Railway that is off only when a client depends on it, and of a failed read of it", () => {
