@@ -178,6 +178,8 @@ async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: numbe
     if ((await readyChunks(tx, document.botId, current.replacesId)) + chunks.length > KNOWLEDGE_LIMITS.chunksPerBot) {
       throw new IngestFailure("too_many_chunks");
     }
+    // A reindexed document still holds the chunks of the other model (KNO-D12).
+    await tx.delete(knoChunks).where(and(eq(knoChunks.botId, document.botId), eq(knoChunks.documentId, document.id)));
     for (let from = 0; from < chunks.length; from += INSERT_BATCH) {
       await tx.insert(knoChunks).values(
         chunks.slice(from, from + INSERT_BATCH).map((chunk, offset) => ({

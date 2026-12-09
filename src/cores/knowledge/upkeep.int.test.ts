@@ -6,19 +6,24 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "v
 import { createBot } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
-import { type AdminScope } from "@/platform/domain";
+import { NotFoundError, type AdminScope } from "@/platform/domain";
 import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
 import {
   addText,
+  countOutdatedEmbeddings,
+  getDocument,
+  getOverview,
   ingest,
   ingestJob,
+  requeueOutdatedEmbeddings,
   requeueStuck,
+  search,
 } from "./index";
 import { INGEST_ATTEMPTS } from "./internal/ingest";
 import { startFakeEmbeddings, type FakeEmbeddings } from "./internal/test-kit";
 
-// The operation sweep (KNO-D11), with a real send-only queue: what is asserted is
+// The operation sweep and the reindex (KNO-D11, KNO-D12), with a real send-only queue: what is asserted is
 // the jobs that reach pg-boss. Embeddings come from a local fake, as in the other tests of the core.
 
 const url = inject("testDatabaseUrl");
@@ -52,6 +57,7 @@ beforeEach(async () => {
 });
 
 const admin: AdminScope = { kind: "admin", userId: randomUUID() };
+const OLD_MODEL = "vendor/old-embedding";
 const FAQ = "Returns are accepted within thirty days of delivery. The parcel must be unopened and include the original receipt for the refund.";
 
 async function seedBot(): Promise<string> {
@@ -89,6 +95,12 @@ async function stateOf(id: string) {
   const [row] = await rows<{ status: string; error_code: string | null; ingest_attempts: number; fresh: boolean }>(sql`
     select status, error_code, ingest_attempts, updated_at > now() - interval '1 minute' as fresh from kno_documents where id = ${id}`);
   return row;
+}
+
+/** As if the document had been embedded with another model. */
+async function makeOutdated(id: string): Promise<void> {
+  await db.execute(sql`update kno_chunks set embedding_model = ${OLD_MODEL} where document_id = ${id}`);
+  await db.execute(sql`update kno_documents set embedding_model = ${OLD_MODEL} where id = ${id}`);
 }
 
 const failedEvents = (id: string) => rows(sql`select data from plt_events where code = 'knowledge.ingest_failed' and subject_id = ${id}`);
@@ -197,5 +209,122 @@ describe("knowledge.requeue-stuck", () => {
     await age(id, 45);
     expect(await requeueStuck()).toEqual({ requeued: 1, failed: 0 });
     expect(await queued()).toEqual([id]);
+  });
+});
+
+describe("reindex of documents of another embedding model", () => {
+  it("counts documents, chunks and estimated tokens of what a requeue would take, without writing", async () => {
+    const botId = await seedBot();
+    const otherBot = await seedBot();
+    await ready(botId, "current");
+    const oldModel = await ready(botId, "oldies");
+    const oldDimensions = await ready(botId, "narrow");
+    const failedReindex = await ready(botId, "broken");
+    const waiting = await processing(botId, "waiting");
+    const replaced = await ready(botId, "replaced");
+    const elsewhere = await ready(otherBot, "abroad");
+    await makeOutdated(oldModel);
+    await db.execute(sql`update kno_documents set embedding_dimensions = 768 where id = ${oldDimensions}`);
+    await makeOutdated(failedReindex);
+    await db.execute(sql`update kno_documents set status = 'failed', error_code = 'models.call_failed' where id = ${failedReindex}`);
+    await makeOutdated(replaced);
+    await addText(admin, { botId, name: "replaced", text: FAQ });
+    await makeOutdated(elsewhere);
+    await db.execute(sql`update kno_documents set characters = 4000 where id in (${oldModel}, ${oldDimensions}, ${failedReindex}, ${elsewhere})`);
+    const before = await rows(sql`select id, status, updated_at from kno_documents order by id`);
+
+    // Each has one chunk and a 6-character name: (4000 + 6 + 3) characters / 4 per document, rounded up once.
+    expect(await countOutdatedEmbeddings({ botId })).toEqual({ documents: 3, chunks: 3, estimatedTokens: 3007 });
+    expect(await countOutdatedEmbeddings()).toEqual({ documents: 4, chunks: 4, estimatedTokens: 4009 });
+    expect(await countOutdatedEmbeddings({ botId: randomUUID() })).toEqual({ documents: 0, chunks: 0, estimatedTokens: 0 });
+    expect(await rows(sql`select id, status, updated_at from kno_documents order by id`)).toEqual(before);
+    expect(await stateOf(waiting)).toMatchObject({ status: "processing" });
+  });
+
+  it("queues only the outdated documents of the bot asked for, and skips one with a version waiting", async () => {
+    const botId = await seedBot();
+    const otherBot = await seedBot();
+    const current = await ready(botId, "current");
+    const old = await ready(botId, "old");
+    const broken = await ready(botId, "broken");
+    const replaced = await ready(botId, "replaced");
+    const elsewhere = await ready(otherBot, "elsewhere");
+    for (const id of [old, broken, replaced, elsewhere]) await makeOutdated(id);
+    await db.execute(sql`update kno_documents set status = 'failed', error_code = 'models.call_failed', ingest_attempts = ${INGEST_ATTEMPTS} where id = ${broken}`);
+    await addText(admin, { botId, name: "replaced", text: FAQ });
+    await clearJobs();
+
+    expect(await requeueOutdatedEmbeddings({ botId })).toEqual({ documents: 2, queued: 2 });
+
+    expect(await queued()).toEqual(sorted([old, broken]));
+    expect(await stateOf(old)).toEqual({ status: "processing", error_code: null, ingest_attempts: 0, fresh: true });
+    expect(await stateOf(broken)).toEqual({ status: "processing", error_code: null, ingest_attempts: 0, fresh: true });
+    expect(await stateOf(current)).toMatchObject({ status: "ready" });
+    expect(await stateOf(replaced)).toMatchObject({ status: "ready" });
+    expect(await stateOf(elsewhere)).toMatchObject({ status: "ready" });
+
+    await clearJobs();
+    expect(await requeueOutdatedEmbeddings()).toEqual({ documents: 1, queued: 1 });
+    expect(await queued()).toEqual([elsewhere]);
+  });
+
+  it("queues a document once when two reindexes run at the same time", async () => {
+    const bots = [await seedBot(), await seedBot()];
+    const ids: string[] = [];
+    for (const botId of bots) for (let index = 0; index < 3; index++) ids.push(await ready(botId, `old ${index}`));
+    for (const id of ids) await makeOutdated(id);
+    await clearJobs();
+
+    const [first, second] = await Promise.all([requeueOutdatedEmbeddings(), requeueOutdatedEmbeddings()]);
+
+    expect(first.documents + second.documents).toBe(ids.length);
+    expect(first.queued + second.queued).toBe(ids.length);
+    expect(await queued()).toEqual(sorted(ids));
+  });
+
+  it("re-embeds from the stored text and leaves only chunks of the current model", async () => {
+    const botId = await seedBot();
+    const paragraphs = Array.from({ length: 12 }, (_unused, index) => `Paragraph ${index}: ${`warranty detail${index} for the appliance `.repeat(10)}`);
+    const id = await ready(botId, "manual", `# Warranty\n\n${paragraphs.join("\n\n")}`);
+    const chunksOf = () =>
+      rows<{ position: number; content: string; embedding_model: string }>(sql`select position, content, embedding_model from kno_chunks where document_id = ${id} order by position, id`);
+    const original = await chunksOf();
+    expect(original.length).toBeGreaterThan(1);
+    await makeOutdated(id);
+    expect(await search(botId, "warranty appliance")).toEqual([]);
+
+    await requeueOutdatedEmbeddings();
+    // While it waits it answers nothing and takes no room in the bot's totals.
+    expect(await search(botId, "warranty appliance")).toEqual([]);
+    expect(await getDocument(admin, id)).toMatchObject({ status: "processing", chunks: 0 });
+    expect(await getOverview(admin, botId)).toMatchObject({ chunks: 0, inUse: false });
+    await ingest({ documentId: id });
+
+    expect(await getDocument(admin, id)).toMatchObject({ status: "ready", chunks: original.length, embeddingModel: "qwen/qwen3-embedding-8b", embeddingDimensions: 1536 });
+    expect(await chunksOf()).toEqual(original);
+    expect((await search(botId, "warranty appliance")).length).toBeGreaterThan(0);
+    expect(await countOutdatedEmbeddings()).toEqual({ documents: 0, chunks: 0, estimatedTokens: 0 });
+  });
+
+  it("leaves a document it could not queue processing, for the sweep to take", async () => {
+    const botId = await seedBot();
+    const id = await ready(botId, "old");
+    await makeOutdated(id);
+    await clearJobs();
+
+    await stopWorker({ timeoutMs: 5_000 });
+    try {
+      expect(await requeueOutdatedEmbeddings()).toEqual({ documents: 1, queued: 0 });
+    } finally {
+      await startQueue();
+    }
+    await age(id, 45);
+    expect(await requeueStuck()).toEqual({ requeued: 1, failed: 0 });
+    expect(await queued()).toEqual([id]);
+  });
+
+  it("refuses a bot id that is not one, instead of reporting nothing to do", async () => {
+    await expect(countOutdatedEmbeddings({ botId: "my-bot" })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(requeueOutdatedEmbeddings({ botId: "my-bot" })).rejects.toBeInstanceOf(NotFoundError);
   });
 });

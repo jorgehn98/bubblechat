@@ -149,6 +149,8 @@
         "ingestJob",
         "requeueStuck",
         "requeueStuckJob",
+        "countOutdatedEmbeddings",
+        "requeueOutdatedEmbeddings",
         "AddDocumentError",
         "KNOWLEDGE_LIMITS"
       ]
