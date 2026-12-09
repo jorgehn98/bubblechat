@@ -1,6 +1,10 @@
 export type UploadVerdict = "ok" | "forbidden" | "length_required" | "too_large";
 
-/** What can be decided about an upload before reading its body: same origin as the panel's public URL, and a declared length within maxBytes. */
+/**
+ * What can be decided about an upload before reading its body: the request must come from the
+ * panel's own origin (a form of another site cannot post here), and it must declare a length
+ * within `maxBytes`, so a body that is too big or has no known size is never read.
+ */
 export function uploadVerdict(
   request: { origin: string | null; contentLength: string | null },
   limits: { publicOrigin: string | undefined; maxBytes: number },
