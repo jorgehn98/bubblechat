@@ -31,7 +31,7 @@ export type ContactDetailTexts = {
     title: string;
     /** The client user's title: they may not know what a webhook is. */
     clientTitle: string;
-    /** Client user: "Entregado a vuestro sistema {date}". */
+    /** Client user: "Entregado a tu sistema {date}". */
     deliveredAt: string;
     /** Client user, not delivered yet. */
     undelivered: string;

@@ -1368,9 +1368,9 @@ export const es: Messages = {
       data: { title: "Datos del contacto", meta: "Los campos del formulario", conversation: "Ver la conversación" },
       delivery: {
         title: "Envío al webhook",
-        clientTitle: "Envío a vuestro sistema",
-        deliveredAt: "Entregado a vuestro sistema {date}.",
-        undelivered: "Todavía no ha llegado a vuestro sistema. Si tarda, avisa al administrador.",
+        clientTitle: "Envío a tu sistema",
+        deliveredAt: "Entregado a tu sistema {date}.",
+        undelivered: "Todavía no ha llegado a tu sistema. Si tarda, avisa a tu administrador.",
         attempts: "Intentos",
         lastError: "Último error",
         lastAttempt: "Último intento",
