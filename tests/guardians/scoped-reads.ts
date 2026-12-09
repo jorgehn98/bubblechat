@@ -44,6 +44,7 @@ import { connection, lastSync, priceTable, projects, sources } from "@/cores/inf
 import { getSettings } from "@/cores/instance";
 import { getDocument, getOverview, listDocuments } from "@/cores/knowledge";
 import {
+  contactRetention,
   countLeads,
   erasePerson as eraseLeads,
   exportCsv as exportLeadsCsv,
@@ -620,7 +621,13 @@ export const scopedLookups: ScopedLookup[] = [
       const [a, b] = [await of(clientA), await of(clientB)];
       return { a: a.botId, b: b.botId, markers: { a: [a.marker], b: [b.marker] } };
     },
-    lookup: (_db, scope, id) => exportCsv(clientScope(scope), id, { delimiter: "," }),
+    async lookup(_db, scope, id) {
+      const exported = await exportCsv(clientScope(scope), id, { delimiter: "," });
+      if (exported === null) return null;
+      let csv = "";
+      for await (const piece of exported.chunks) csv += piece;
+      return { filename: exported.filename, csv };
+    },
   },
   {
     // By the bot id: the preview shows the file's first rows, which hold the caller's own marker; another client's
@@ -727,6 +734,17 @@ export const scopedLookups: ScopedLookup[] = [
       return { a: await of(clientA), b: await of(clientB) };
     },
     lookup: (_db, scope, id) => formLabels(clientScope(scope), id),
+  },
+  {
+    name: "leads.contactRetention",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        return seedBot(db, clientId, "guardian bot");
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    lookup: (_db, scope, id) => contactRetention(clientScope(scope), id),
   },
   {
     // By the bot id, as the leads page filters: the CSV holds the caller's own email marker, and another client's
@@ -1133,11 +1151,15 @@ const foreignLead = {
   file: "src/cores/leads/leads.int.test.ts",
   test: "deletes a lead the scope can see, audits ids only, and answers a foreign or malformed id as not found",
 };
+const foreignResend = {
+  file: "src/cores/leads/leads.int.test.ts",
+  test: "answers another client's, an unknown and a malformed id as not found, and queues nothing",
+};
 const foreignKnowledge = {
   file: "src/cores/knowledge/knowledge.int.test.ts",
   test: "shows a bot of another client as a missing one, for every command and read",
 };
-export const citedTests = [foreignAppearance, foreignConversation, foreignCatalogue, foreignLead, foreignKnowledge];
+export const citedTests = [foreignAppearance, foreignConversation, foreignCatalogue, foreignLead, foreignResend, foreignKnowledge];
 const provedBy = ({ file, test }: { file: string; test: string }) => `proved by ${file} › "${test}"`;
 
 /**
@@ -1185,6 +1207,7 @@ export const scopedExempt: Record<string, string> = {
   "knowledge.deleteDocument": `a client user may delete documents of its own bots; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignKnowledge)}; returns nothing`,
   "knowledge.retryDocument": `a client user may retry failed documents of its own bots; another client's id is NotFoundError and nothing is queued or changed, ${provedBy(foreignKnowledge)}; returns nothing`,
   "knowledge.setAgentEnabled": "admin-only (assertAdmin): switches the agent's use of the knowledge; returns nothing",
+  "leads.resendLead": `a client user may resend its own failed leads; another client's id is NotFoundError and nothing is changed or queued, ${provedBy(foreignResend)}; returns nothing`,
   "leads.defineForm": "admin-only (assertAdmin): turns the contact form on or off and sets its fields; returns nothing",
   "leads.deleteLead": `a client user may delete its own leads; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignLead)}; returns nothing`,
   "leads.setRetention": "admin-only (assertAdmin): sets how long a bot's contacts are kept; returns nothing",

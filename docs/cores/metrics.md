@@ -12,7 +12,7 @@ No hace ninguna consulta propia, no suma dinero y pasa **siempre** el `Scope` de
 
 | Cifra | Cuenta | Por qué fecha |
 |---|---|---|
-| `conversations` | Las que tienen al menos un mensaje del visitante | Creación (CNV-D16) |
+| `conversations` | Las que tienen al menos un mensaje del visitante | Creación (CNV-D17) |
 | `messages` | Del visitante y del asistente | La de cada mensaje |
 | `contacts` | Leads | Creación del lead |
 | `inputTokens`, `outputTokens` | **Todas** las finalidades (chat, embeddings y analítica; §14, decisión 8). El reparto por finalidad es del admin y no sale de aquí | La de la llamada |
@@ -20,7 +20,7 @@ No hace ninguna consulta propia, no suma dinero y pasa **siempre** el `Scope` de
 
 - **Las fechas no son la misma.** Una conversación creada el último día del mes puede tener mensajes y análisis del mes siguiente, así que `insights.analyzed` no tiene por qué coincidir con `conversations`, ni `resolved + unresolved + unclear` sumar las conversaciones del mes. El panel no debe calcular un porcentaje de una cifra sobre la otra.
 - **Lo borrado deja de contar.** La retención o un borrado quitan conversaciones, mensajes, leads y análisis de meses pasados; los tokens se conservan (`models.forgetConversations` solo suelta el puntero). No hay foto mensual de las métricas.
-- `clientId` en las lecturas de recuento (CNV-D16, LED-D19, MDL-D22) es lo que permite agrupar por bot y por apariencia las filas de un solo cliente.
+- `clientId` en las lecturas de recuento (CNV-D17, LED-D21, MDL-D22) es lo que permite agrupar por bot y por apariencia las filas de un solo cliente.
 
 ## MET-D3. Ámbito: lo ajeno se responde como lo que no existe
 
@@ -31,7 +31,7 @@ Un usuario de cliente que pide otro cliente, o un bot de otro cliente, recibe to
 - `clientMetrics(scope, { clientId, month })` → `{ month, totals, byBot, byAppearance, insights }`; `botMetrics(scope, { botId, month })` → `{ month, totals, byAppearance, insights }`. Un grupo sin nada no aparece (leerlo como ceros).
 - Las llamadas sin apariencia (los embeddings y las filas anteriores a `mdl_calls.appearance_id`) van en `byAppearance[""]`, solo con tokens; los análisis llevan la apariencia de su conversación desde la T53. Esos tokens cuentan en `totals` y en `byBot`, y la tabla por apariencia debe mostrar esa fila («sin apariencia») o decir que el total la incluye.
 - `totals` es la suma de `byAppearance`, no otra lectura: cada fila de las cuatro fuentes está en un solo grupo (la clave vacía incluida), así el total no puede discrepar de la tabla y la página hace cuatro consultas menos. `byBot` se lee aparte; en el mes en curso, una escritura entre las dos lecturas puede dejarlas difiriendo en una unidad hasta la siguiente carga.
-- Una página hace como mucho 10 consultas, nunca una por fila. Con 100.000 conversaciones, `clientMetrics` del cliente que tiene la mitad tarda unos 120 ms de mediana y `botMetrics` unos 80 ms (CNV-D16).
+- Una página hace como mucho 10 consultas, nunca una por fila. Con 100.000 conversaciones, `clientMetrics` del cliente que tiene la mitad tarda unos 120 ms de mediana y `botMetrics` unos 80 ms (CNV-D17).
 
 ## Qué prueba qué
 

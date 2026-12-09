@@ -7,13 +7,14 @@ Nivel 4, prefijo `cnv_`. Importa `bots` (`ownerOf`, para comprobar que el bot ex
 - `appendVisitorMessage`, `appendAssistantMessage`, `admitTurn`, `recordToolCall`, `markContactNotice`, `contactNoticeShown`, `countToolCalls`: `agent`.
 - `history`: `agent` y API del widget.
 - `listConversations`, `transcript`: admin, cliente y MCP del admin (A, C, M).
-- `countConversations`: admin y cliente (A, C), para las cifras «30 días» de las listas del panel y, por fecha de creación, para `metrics` (CNV-D16). `countMessages`: `metrics` (A, C).
+- `countConversations`: admin y cliente (A, C), para las cifras «30 días» de las listas del panel y, por fecha de creación, para `metrics` (CNV-D17). `countMessages`: `metrics` (A, C).
 - `deleteConversation`: admin y cliente (A, C), a través de `privacy.deleteConversation` (CNV-D9). `conversationClient`: la comprobación de ámbito de `privacy` antes de borrar (CNV-D14).
 - `setRetention`, `retentionFor` y `retentionImpact`: admin (CNV-D13). `purgeExpired`: el trabajo diario de `privacy` (CNV-D13).
 - `findPerson`, `exportPerson` y `erasePerson`: admin, dirigidos por `privacy` (CNV-D14).
 - `InvalidMessageError`, `ConversationsStoreError` y `MAX_VISITOR_TEXT_LENGTH`.
 
 - `idleForAnalysis`, `analysisInput` y `existingIds`: el trabajo de `analytics`, sin ámbito (CNV-D15).
+- `holdConversation`: `leads`, dentro de su transacción y sin ámbito (CNV-D16).
 
 ## CNV-D1. El cliente tiene clave foránea; bot y apariencia, no
 
@@ -177,7 +178,11 @@ Tres canales sin ámbito y sin cliente, para el único consumidor que los usa, e
   - Cuenta los mensajes con una subconsulta lateral por conversación candidata y recorre por `last_message_at` (índice `cnv_conversations_last_message_idx`); sin índice nuevo, y la T59 lo mide con volumen.
 - **`analysisInput(conversationId)`** → `{ lastMessageAt, messages: [{ role, text }] }` o `null` (id desconocido, mal formado o sin mensajes): los **30** mensajes más recientes que caben en **12.000** caracteres (puntos de código, como `history`), el más antiguo primero. El mensaje más reciente siempre entra, recortado a 12.000 si él solo los supera. Una conversación solo guarda mensajes del visitante y del asistente: las salidas de las herramientas no se guardan nunca (CNV-D10), así que no pueden aparecer. La fecha y los mensajes salen de una sola transacción `repeatable read`, así que `lastMessageAt` es el último mensaje que incluye el texto.
 
-## CNV-D16. Recuentos del mes para `metrics` y filtro por ids
+## CNV-D16. `holdConversation`: escribir sobre una conversación sin carrera con su borrado
+
+`holdConversation(tx, id)` → `true` si la conversación existe, y la mantiene existiendo hasta que termine `tx`: `SELECT … FOR KEY SHARE` sobre su fila. Todo borrado (`deleteConversation`, `erasePerson` y la purga, que usa `SKIP LOCKED`) necesita `FOR UPDATE` y por tanto espera; los mensajes nuevos y las actualizaciones de un turno vivo no se bloquean. Si otra transacción la está borrando, espera y responde `false`, como a un id desconocido o mal formado. Es para un núcleo superior que guarda una fila sobre una conversación sin clave foránea (`leads`, LED-D19); no lleva ámbito, así que el id tiene que salir de la sesión autenticada. `existingIds` no sirve para esto: lee fuera de la transacción del que escribe.
+
+## CNV-D17. Recuentos del mes para `metrics` y filtro por ids
 
 - **`countConversations`** gana `until` (excluido), `date` y `clientId`. `date: "last_message"` es el valor por defecto y no cambia (las cifras «30 días»). Con `date: "created"` filtra `created_at` en `[since, until)` y solo cuenta las que tienen al menos un mensaje del visitante, con una semiunión (`exists`) sobre `cnv_messages`: así cada conversación cuenta en un solo mes, el de su creación, aunque se siga escribiendo en el siguiente.
 - **`countMessages(scope, { by, since, until?, ids?, botId?, clientId? })`** cuenta los mensajes del visitante y del asistente (los únicos que se guardan) por su propio `at`, agrupados por el cliente, bot o apariencia de su conversación. Un mensaje de abril de una conversación de marzo es de abril.

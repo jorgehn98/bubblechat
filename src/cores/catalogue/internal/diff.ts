@@ -1,5 +1,5 @@
 import { CATALOGUE_LIMITS, LARGE_DELETE_PERCENT } from "./limits";
-import { compactData, compactRef, contentHash, normalizeRef, searchTextOf, valueOf } from "./normalize";
+import { compactData, compactRef, contentHash, normalizeRef, searchTextOf, storedBytes, valueOf } from "./normalize";
 import { searchKeys } from "./rules";
 import type { CatalogueColumn, ImportCounts, ImportLineError, ImportOptions } from "./types";
 
@@ -8,6 +8,8 @@ export interface CurrentRow {
   id: string;
   refNorm: string;
   contentHash: string;
+  /** `storedBytes` of its data, which is not always loaded. */
+  bytes: number;
   data: Record<string, string> | null;
 }
 
@@ -51,6 +53,9 @@ export interface Diff {
   deleteIds: string[];
   /** Rows the catalogue holds after applying. */
   rowsAfter: number;
+  /** Size of the rows' data now and after applying (`storedBytes`). */
+  bytesBefore: number;
+  bytesAfter: number;
 }
 
 const lower = (text: string) => text.toLowerCase();
@@ -185,6 +190,18 @@ export function diffImport(input: DiffInput): Diff {
   const absent = current.filter((row) => !presentNorms.has(row.refNorm));
   const deleteIds = options.deleteMissingRows ? absent.map((row) => row.id) : [];
   counts.deleted = deleteIds.length;
+  // Rows kept without being rewritten still lose the columns being removed (and then `data` is loaded).
+  const gone = new Set([...deleteIds, ...updates.map((row) => row.id)]);
+  let bytesBefore = 0;
+  let bytesAfter = 0;
+  for (const row of current) {
+    bytesBefore += row.bytes;
+    if (gone.has(row.id)) continue;
+    bytesAfter +=
+      removed.size === 0 ? row.bytes : storedBytes(Object.fromEntries(Object.entries(requireData(row)).filter(([key]) => !removed.has(key))));
+  }
+  for (const row of [...inserts, ...updates]) bytesAfter += storedBytes(row.data);
+
   const largeDelete =
     deleteIds.length > 0 && deleteIds.length * 100 > current.length * LARGE_DELETE_PERCENT
       ? { count: deleteIds.length, percent: Math.round((deleteIds.length * 100) / current.length) }
@@ -203,6 +220,8 @@ export function diffImport(input: DiffInput): Diff {
     updates,
     deleteIds,
     rowsAfter: current.length + counts.inserted - counts.deleted,
+    bytesBefore,
+    bytesAfter,
   };
 }
 

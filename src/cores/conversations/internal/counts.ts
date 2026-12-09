@@ -56,7 +56,7 @@ const byKey = (rows: ReadonlyArray<{ key: string; total: number }>) => Object.fr
 /**
  * How many conversations had their `date` from `since` (included) up to `until` (excluded), per client, bot
  * or appearance: one grouped read for a whole page of a list. `date` is the last message by default; with
- * `"created"` it is the creation, and only conversations with a visitor message count (CNV-D16).
+ * `"created"` it is the creation, and only conversations with a visitor message count (CNV-D17).
  * The scope applies as in `listConversations`: a client user only counts its own client's, whatever
  * ids it names. `ids` keeps the named groups, `botId` the conversations of that bot and `clientId` those of
  * that client. A group with none is absent from the result (read it as 0). A malformed id counts nothing, like

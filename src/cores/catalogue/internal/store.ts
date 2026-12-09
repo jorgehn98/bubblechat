@@ -51,6 +51,15 @@ export async function countRows(db: Executor, botId: string): Promise<number> {
   return row?.total ?? 0;
 }
 
+/** What `data` of a row weighs against the catalogue's size limit (see `storedBytes`). */
+export const dataBytesColumn = sql<number>`octet_length(${catRows.data}::text)`;
+
+/** The catalogue's size: an aggregate, so nothing is loaded (about 90 ms for 50,000 rows and 70 MB). */
+export async function catalogueBytes(db: Executor, botId: string): Promise<number> {
+  const [row] = await db.select({ total: sql<number>`coalesce(sum(${dataBytesColumn}), 0)`.mapWith(Number) }).from(catRows).where(eq(catRows.botId, botId));
+  return row?.total ?? 0;
+}
+
 /** What a bot without catalogue record looks like to readers. */
 export function toCatalogue(botId: string, clientId: string, record: CatalogueRecord | null, rowCount: number): Catalogue {
   return {
@@ -84,7 +93,7 @@ export function toRow(row: Pick<typeof catRows.$inferSelect, "id" | "botId" | "r
 /** Every row of the bot as the diff reads it; `withData` only when the file lacks some column. */
 export async function loadCurrent(tx: Executor, botId: string, withData: boolean): Promise<CurrentRow[]> {
   const rows = await tx
-    .select({ id: catRows.id, refNorm: catRows.refNorm, contentHash: catRows.contentHash, data: withData ? catRows.data : sql<null>`null` })
+    .select({ id: catRows.id, refNorm: catRows.refNorm, contentHash: catRows.contentHash, bytes: dataBytesColumn, data: withData ? catRows.data : sql<null>`null` })
     .from(catRows)
     .where(eq(catRows.botId, botId));
   return rows;

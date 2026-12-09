@@ -29,7 +29,7 @@ export {
 } from "./internal/analysis";
 export { countConversations, countMessages, type CountConversationsInput, type CountMessagesInput } from "./internal/counts";
 export { countToolCalls, recordToolCall } from "./internal/tool-calls";
-export { authenticate, openSession, type OpenedSession, type SessionInfo } from "./internal/session";
+export { authenticate, holdConversation, openSession, type OpenedSession, type SessionInfo } from "./internal/session";
 export {
   erasePerson,
   exportPerson,

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalHost, isForbiddenInternalHost } from "./rules";
 
 describe("canonicalHost", () => {
-  it.each(["n8n", "api.internal.example", "a-b.c9", "10.0.0.5", "::1", "fd00::1", "xn--bcher-kva.example"])("keeps %s", (host) => {
+  it.each(["n8n", "n8n_app", "n8n__app.compose_net", "api.internal.example", "a-b.c9", "10.0.0.5", "::1", "fd00::1", "xn--bcher-kva.example"])("keeps %s", (host) => {
     expect(canonicalHost(host)).toBe(host);
   });
 
@@ -23,6 +23,12 @@ describe("canonicalHost", () => {
     "n8n/path",
     "-n8n",
     "n8n-",
+    // An underscore only inside a label, and it does not turn a numeric last label into a name.
+    "_n8n",
+    "n8n_",
+    "a._b",
+    "n8n_app.123",
+    "N8N_APP",
     "n8n.",
     "a..b",
     "UPPER.example",

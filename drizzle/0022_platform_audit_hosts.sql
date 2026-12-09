@@ -1,0 +1,2 @@
+ALTER TABLE "plt_audit_log" ADD COLUMN "hosts_added" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "plt_audit_log" ADD COLUMN "hosts_removed" text[] DEFAULT '{}'::text[] NOT NULL;
