@@ -64,6 +64,25 @@ export function childScript(cwd: string = process.cwd()): string {
   return existsSync(bundled) ? bundled : path.join(cwd, "src", "cores", "knowledge", "internal", "extract", "child.ts");
 }
 
+/** How the child ended, for the event log: a broken image (it did not start) reads differently from a hostile PDF (it was killed, it crashed). */
+export interface ChildExit {
+  code: number | null;
+  /** A signal name such as SIGKILL. */
+  signal: string | null;
+  /** The Node error code when the child could not start at all, such as ENOENT. */
+  spawnError: string | null;
+}
+
+/** An AddDocumentError that also says how the child ended. Only the event log reads `exit`. */
+export class ExtractionError extends AddDocumentError {
+  constructor(
+    code: ConstructorParameters<typeof AddDocumentError>[0],
+    readonly exit: ChildExit,
+  ) {
+    super(code);
+  }
+}
+
 export interface RunOptions {
   /** Tests point it at a hostile script. */
   script?: string;
@@ -79,17 +98,17 @@ export interface RunOptions {
 export async function runChild(kind: ExtractedKind, bytes: Uint8Array, options: RunOptions = {}): Promise<Extract<ChildResult, { ok: true }>> {
   const release = await acquire();
   try {
-    const raw = await spawnAndRead(kind, bytes, options);
-    const parsed = raw === null ? null : resultSchema.safeParse(raw);
-    if (!parsed?.success) throw new AddDocumentError("extraction_failed");
-    if (!parsed.data.ok) throw new AddDocumentError(parsed.data.code);
+    const { raw, exit } = await spawnAndRead(kind, bytes, options);
+    const parsed = resultSchema.safeParse(raw);
+    if (!parsed.success) throw new ExtractionError("extraction_failed", exit);
+    if (!parsed.data.ok) throw new ExtractionError(parsed.data.code, exit);
     return parsed.data;
   } finally {
     release();
   }
 }
 
-function spawnAndRead(kind: ExtractedKind, bytes: Uint8Array, options: RunOptions): Promise<unknown> {
+function spawnAndRead(kind: ExtractedKind, bytes: Uint8Array, options: RunOptions): Promise<{ raw: unknown; exit: ChildExit }> {
   const { script = childScript(), timeoutMs = EXTRACTION_TIMEOUT_MS, maxStdoutBytes = EXTRACTION_MAX_STDOUT_BYTES } = options;
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [`--max-old-space-size=${HEAP_MB}`, script, kind], {
@@ -98,32 +117,34 @@ function spawnAndRead(kind: ExtractedKind, bytes: Uint8Array, options: RunOption
     });
     const chunks: Buffer[] = [];
     let size = 0;
-    let failure: AddDocumentError | null = null;
-    const stop = (error: AddDocumentError) => {
-      failure ??= error;
+    let failure: "extraction_failed" | "extraction_timeout" | null = null;
+    const stop = (code: NonNullable<typeof failure>) => {
+      failure ??= code;
       child.kill("SIGKILL");
     };
-    const timer = setTimeout(() => stop(new AddDocumentError("extraction_timeout")), timeoutMs);
+    const timer = setTimeout(() => stop("extraction_timeout"), timeoutMs);
 
     child.stdout.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > maxStdoutBytes) stop(new AddDocumentError("extraction_failed"));
+      if (size > maxStdoutBytes) stop("extraction_failed");
       else chunks.push(chunk);
     });
     // The child may exit before reading everything (a crash): that is reported by its exit, not by the pipe.
     child.stdin.on("error", () => {});
-    child.on("error", () => {
+    child.on("error", (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
-      reject(new AddDocumentError("extraction_failed"));
+      const spawnError = typeof error.code === "string" && /^[A-Z][A-Z0-9_]{0,31}$/.test(error.code) ? error.code : "unknown";
+      reject(new ExtractionError("extraction_failed", { code: null, signal: null, spawnError }));
     });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
-      if (failure) return reject(failure);
-      if (code !== 0 || signal !== null) return reject(new AddDocumentError("extraction_failed"));
+      const exit: ChildExit = { code, signal, spawnError: null };
+      if (failure) return reject(new ExtractionError(failure, exit));
+      if (code !== 0 || signal !== null) return reject(new ExtractionError("extraction_failed", exit));
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        resolve({ raw: JSON.parse(Buffer.concat(chunks).toString("utf8")), exit });
       } catch {
-        reject(new AddDocumentError("extraction_failed"));
+        reject(new ExtractionError("extraction_failed", exit));
       }
     });
     child.stdin.end(bytes);

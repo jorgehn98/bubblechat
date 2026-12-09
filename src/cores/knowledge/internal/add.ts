@@ -11,6 +11,7 @@ import { knoDocuments, knoSettings } from "../schema";
 import { chunkDocument } from "./chunk";
 import { AddDocumentError, KNOWLEDGE_LIMITS, type DocumentSummary } from "./contract";
 import { extractFile, prepareText, type ExtractedDocument } from "./extract/extract";
+import { ExtractionError } from "./extract/run";
 import { ingestJob, markFailed } from "./ingest";
 import { guarded, lockBot, readyChunks, summaryColumns, toSummary, visibleBot } from "./store";
 import { nameKeyOf, sanitizeName } from "./text";
@@ -52,7 +53,8 @@ async function addFileCommand(scope: Scope, input: { botId: string; file: { name
         clientId: owner.clientId,
         subjectType: "bot",
         subjectId: botId,
-        data: { errorCode: error.code },
+        // Numbers and names only: how the child ended tells a broken image from a hostile file.
+        data: { errorCode: error.code, ...(error instanceof ExtractionError ? { exitCode: error.exit.code, signal: error.exit.signal, spawnError: error.exit.spawnError } : {}) },
       });
     }
     throw error;

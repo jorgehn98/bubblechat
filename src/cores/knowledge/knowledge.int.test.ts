@@ -216,11 +216,12 @@ describe("addFile", () => {
     expect(await rows(sql`select 1 from plt_events where code = 'knowledge.extraction_failed'`)).toHaveLength(0);
   });
 
-  it("records an event with the code only when the extraction itself fails", async () => {
+  it("records an event with the code and how the child ended, and nothing of the file, when the extraction itself fails", async () => {
     const { botId } = await seed();
     await expect(addFile(admin, { botId, file: { name: "broken.pdf", bytes: Buffer.from("%PDF-1.4 nothing here") } })).rejects.toMatchObject({ code: "extraction_failed" });
     const [event] = await rows<{ data: unknown; subject_id: string }>(sql`select data, subject_id from plt_events where code = 'knowledge.extraction_failed' and subject_id = ${botId}`);
-    expect(event?.data).toEqual({ errorCode: "extraction_failed" });
+    // The child answered, so it exited 0: a broken file, not a broken image.
+    expect(event?.data).toEqual({ errorCode: "extraction_failed", exitCode: 0, signal: null, spawnError: null });
   });
 });
 

@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { AddDocumentError } from "../contract";
 import { blankPdf } from "../test-kit";
-import { childScript, runChild, type RunOptions } from "./run";
+import { childScript, ExtractionError, runChild, type RunOptions } from "./run";
 
 // Hostile children: scripts that stand in for an extraction that goes wrong, run with the same
 // arguments, empty environment and limits as the real one.
@@ -32,7 +32,24 @@ async function codeOf(options: RunOptions): Promise<string> {
   return "no error";
 }
 
+/** How the child ended, as the event log gets it. */
+async function exitOf(options: RunOptions): Promise<unknown> {
+  try {
+    await runChild("docx", Buffer.from("x"), options);
+  } catch (error) {
+    if (error instanceof ExtractionError) return error.exit;
+    throw error;
+  }
+  return "no error";
+}
+
 describe("runChild", () => {
+  it("says how a failed child ended: its exit code, or the signal that killed it", async () => {
+    expect(await exitOf({ script: script("exit7.mjs", "process.exit(7)") })).toEqual({ code: 7, signal: null, spawnError: null });
+    expect(await exitOf({ script: script("hang.mjs", "setInterval(() => {}, 1000)"), timeoutMs: 300 })).toEqual({ code: null, signal: "SIGKILL", spawnError: null });
+    expect(await exitOf({ script: script("refuse.mjs", 'process.stdout.write(\'{"ok":false,"code":"encrypted"}\')') })).toEqual({ code: 0, signal: null, spawnError: null });
+  });
+
   it("starts the source child in a checkout and gives it an empty environment", async () => {
     expect(childScript()).toMatch(/src\/cores\/knowledge\/internal\/extract\/child\.ts$/);
     process.env.KNOWLEDGE_TEST_SECRET = "leak";
