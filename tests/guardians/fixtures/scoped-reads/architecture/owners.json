@@ -1,0 +1,12 @@
+{
+  "owners": {
+    "platform": { "kind": "platform", "paths": ["src/platform/**"] },
+    "alpha": {
+      "kind": "core",
+      "level": 0,
+      "paths": ["src/cores/alpha/**"],
+      "publicSurface": "src/cores/alpha/index.ts",
+      "channels": ["registered", "exempt", "unregistered", "adminOnly", "optional", "arrow", "viaAlias", "noScope", "unknownArg", "anyArg", "wrapped"]
+    }
+  }
+}

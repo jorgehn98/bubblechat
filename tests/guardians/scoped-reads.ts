@@ -3,12 +3,14 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "postgres";
 
 import { listUsers } from "@/cores/access";
-import { getAppearance, listAppearances } from "@/cores/appearances";
-import { getBot, listBots } from "@/cores/bots";
+import { getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
+import { getAgentSettings, getBot, listBots } from "@/cores/bots";
 import { getCatalogue, getRow, listRows, similarRows } from "@/cores/catalogue";
-import { getClient } from "@/cores/clients";
+import { getClient, listClients } from "@/cores/clients";
 import { listConversations, transcript } from "@/cores/conversations";
+import { getSettings } from "@/cores/instance";
 import { formLabels, getLead, listLeads } from "@/cores/leads";
+import { usageByConversation } from "@/cores/models";
 
 import type { Violation } from "./project";
 
@@ -477,6 +479,72 @@ export async function checkScopedLookups(db: Sql, lookups: readonly ScopedLookup
   }
   return violations;
 }
+/**
+ * Guardian 5 for reads that only the admin may make: a client scope gets
+ * ForbiddenError, never data. The arguments are placeholders: the scope is
+ * checked before anything is read.
+ */
+export interface AdminOnlyRead {
+  name: string;
+  /** Runs the read as the client in `scope`. */
+  call(scope: ClientScope): Promise<unknown>;
+}
+
+export const adminOnlyReads: AdminOnlyRead[] = [
+  { name: "appearances.getDefaultBranding", call: (scope) => getDefaultBranding(clientScope(scope)) },
+  { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(clientScope(scope), randomUUID()) },
+  { name: "clients.listClients", call: (scope) => listClients(clientScope(scope), { limit: 10 }) },
+  { name: "instance.getSettings", call: (scope) => getSettings(clientScope(scope)) },
+  { name: "models.usageByConversation", call: (scope) => usageByConversation(clientScope(scope), [`cnv_${randomUUID()}`]) },
+];
+
+export async function checkAdminOnlyReads(reads: readonly AdminOnlyRead[]): Promise<Violation[]> {
+  const violations: Violation[] = [];
+  for (const read of reads) {
+    const result = await outcome(() => read.call({ kind: "client", clientId: randomUUID() }));
+    if (result !== "error ForbiddenError") {
+      violations.push({
+        guardian: "scoped-reads",
+        key: `${read.name} [not-forbidden]`,
+        message: `${read.name}: a client scope gets ${result} instead of ForbiddenError`,
+      });
+    }
+  }
+  return violations;
+}
+
+/** Every scoped channel is checked above or listed here: the static half of guardian 5 (checkScopedRegistration). */
+export const registeredReads = [...scopedReads, ...scopedLookups, ...adminOnlyReads].map((read) => read.name);
+
+/**
+ * Channels that take a Scope without being a read of client data, with the reason.
+ * These write or command: they return no client data, and their core's tests cover them.
+ */
+export const scopedExempt: Record<string, string> = Object.fromEntries(
+  [
+    "access.createClientUser",
+    "access.disableUser",
+    "access.enableUser",
+    "access.revokeClientSessions",
+    "access.setTemporaryPassword",
+    "appearances.createAppearance",
+    "appearances.setAppearanceImage",
+    "appearances.setDefaultBranding",
+    "appearances.updateAppearance",
+    "bots.createBot",
+    "bots.setAdminStatus",
+    "bots.updateAgentConfig",
+    "clients.archiveClient",
+    "clients.createClient",
+    "clients.renameClient",
+    "clients.restoreClient",
+    "conversations.deleteConversation",
+    "instance.removePanelLogo",
+    "instance.setPanelLogo",
+    "instance.updateSettings",
+  ].map((name) => [name, "write or command: returns no client data"]),
+);
+
 /** Result or error kind of a read, comparable as a string. */
 async function outcome(run: () => Promise<unknown>): Promise<string> {
   try {

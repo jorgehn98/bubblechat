@@ -65,6 +65,11 @@ A read of one record by id (such as `clients.getClient`) registers in `scopedLoo
 ```
 
 For each client the harness reads its own id, which must return something, and then the other client's id, a random uuid that exists nowhere and a malformed id. All three must get exactly the same answer, result or error kind: an id the scope cannot see is answered like a missing one (`[foreign-differs]` otherwise), and a malformed id never reaches the database as an error of its own (`[malformed-differs]`).
+
+A read only the admin may make (`getSettings`, `listClients`…) registers in `adminOnlyReads`: a client scope must get `ForbiddenError`, never data (`[not-forbidden]`).
+
+Registering is not optional. A static check (`checkScopedRegistration`, run by `tests/guardians/scoped-reads.test.ts`) finds every channel of a core's public surface with a parameter that accepts a `Scope` (the type checker resolves re-exports and renames). Each one must be in `scopedReads`, `scopedLookups` or `adminOnlyReads`, or in `scopedExempt` with its reason (a write or command: it returns no client data). A new channel that takes a `Scope` fails as `[unregistered]`, and an entry for a channel that no longer exists or no longer takes one fails as `[stale-registration]` or `[stale-exemption]`. A `Scope` nested inside an object parameter is not followed: take the scope as a parameter of its own. This half is not ratchetable.
+
 ## ratchet.json
 
 Known exceptions, `[{ "guardian": "imports", "key": "<violation key>", "reason": "…" }]`. Empty at the start, and it only shrinks:
