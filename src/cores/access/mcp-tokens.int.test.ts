@@ -45,7 +45,7 @@ describe("createMcpToken", () => {
     expect(row).toMatchObject({
       name: "Laptop",
       token_hash: createHash("sha256").update(token).digest("hex"),
-      prefix: token.slice(0, 8),
+      prefix: token.slice(0, 12),
       personal_data: false,
       created_by: admin.userId,
       expires_at: null,
@@ -139,7 +139,7 @@ describe("listMcpTokens", () => {
     expect(list[0]).toEqual({
       id: active.id,
       name: "active",
-      prefix: active.token.slice(0, 8),
+      prefix: active.token.slice(0, 12),
       personalData: true,
       status: "active",
       createdAt: expect.any(Date),

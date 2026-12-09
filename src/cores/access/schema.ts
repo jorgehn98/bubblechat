@@ -110,7 +110,7 @@ export const accMcpTokens = pgTable(
     name: text("name").notNull(),
     // Hex SHA-256 of the token.
     tokenHash: text("token_hash").notNull().unique("acc_mcp_tokens_token_hash_key"),
-    // The first 8 characters of the token, to recognise it in the panel.
+    // The first characters of the token, to recognise it in the panel.
     prefix: text("prefix").notNull(),
     personalData: boolean("personal_data").notNull().default(false),
     createdBy: uuid("created_by")

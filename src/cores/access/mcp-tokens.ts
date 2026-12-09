@@ -13,7 +13,9 @@ const TOKEN_PREFIX = "bcmcp_";
 const TOKEN_BYTES = 32;
 /** The prefix and 32 bytes in base64url. */
 const TOKEN_PATTERN = /^bcmcp_[A-Za-z0-9_-]{43}$/;
-const MAX_ACTIVE_TOKENS = 10;
+export const MCP_TOKEN_LIMITS = { active: 10 } as const;
+/** What is kept of a token to recognise it: `bcmcp_` and its first 6 random characters. */
+const STORED_PREFIX_LENGTH = 12;
 
 const newTokenSchema = z.strictObject({
   name: z.string().trim().min(1, "required").max(60, "too_long"),
@@ -63,13 +65,13 @@ export async function createMcpToken(scope: Scope, input: NewMcpToken): Promise<
     const [creator] = await tx.select({ id: accUser.id }).from(accUser).where(eq(accUser.id, scope.userId)).for("no key update");
     if (!creator) throw new NotFoundError();
     const [active] = await tx.select({ total: count() }).from(accMcpTokens).where(and(notRevoked, notExpired));
-    if ((active?.total ?? 0) >= MAX_ACTIVE_TOKENS) throw new ConflictError("too_many_tokens");
+    if ((active?.total ?? 0) >= MCP_TOKEN_LIMITS.active) throw new ConflictError("too_many_tokens");
     const [created] = await tx
       .insert(accMcpTokens)
       .values({
         name,
         tokenHash: hashOf(token),
-        prefix: token.slice(0, 8),
+        prefix: token.slice(0, STORED_PREFIX_LENGTH),
         personalData,
         createdBy: scope.userId,
         expiresAt: expiresInDays === undefined ? null : sql`now() + make_interval(days => ${expiresInDays}::int)`,

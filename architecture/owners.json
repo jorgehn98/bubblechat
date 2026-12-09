@@ -128,7 +128,8 @@
         "createMcpToken",
         "revokeMcpToken",
         "listMcpTokens",
-        "validMcpToken"
+        "validMcpToken",
+        "MCP_TOKEN_LIMITS"
       ]
     },
     "knowledge": {

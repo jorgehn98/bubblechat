@@ -76,7 +76,7 @@ export function mcpTokens(lang: Lang): McpTokenRow[] {
     {
       id: "t-laptop",
       name: day("Claude Code del portátil", "Claude Code on the laptop"),
-      prefix: "bcmcp_7f",
+      prefix: "bcmcp_7fKd2m",
       personalData: false,
       created: day("2 dic 2026", "2 Dec 2026"),
       lastUsed: day("hace 12 min", "12 min ago"),
@@ -86,7 +86,7 @@ export function mcpTokens(lang: Lang): McpTokenRow[] {
     {
       id: "t-report",
       name: day("Informe semanal (muestra)", "Weekly report (sample)"),
-      prefix: "bcmcp_Qa",
+      prefix: "bcmcp_Qa9_tR",
       personalData: true,
       created: day("8 dic 2026", "8 Dec 2026"),
       lastUsed: null,
@@ -96,7 +96,7 @@ export function mcpTokens(lang: Lang): McpTokenRow[] {
     {
       id: "t-old",
       name: day("Portátil antiguo", "Old laptop"),
-      prefix: "bcmcp_x2",
+      prefix: "bcmcp_x2Lw-c",
       personalData: true,
       created: day("14 sept 2026", "14 Sept 2026"),
       lastUsed: day("3 nov 2026", "3 Nov 2026"),
@@ -106,7 +106,7 @@ export function mcpTokens(lang: Lang): McpTokenRow[] {
     {
       id: "t-trial",
       name: day("Prueba de un mes", "One-month trial"),
-      prefix: "bcmcp_m9",
+      prefix: "bcmcp_m9ZpHe",
       personalData: false,
       created: day("1 oct 2026", "1 Oct 2026"),
       lastUsed: day("28 oct 2026", "28 Oct 2026"),
