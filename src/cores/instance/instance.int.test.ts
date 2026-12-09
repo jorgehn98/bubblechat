@@ -140,6 +140,11 @@ describe("instance settings", () => {
     [{ internalHosts: ["n8n:5678"] }, { "internalHosts.0": "invalid" }],
     [{ internalHosts: ["ok.example", "a/b"] }, { "internalHosts.1": "invalid" }],
     [{ internalHosts: Array.from({ length: 33 }, (_, i) => `h${i}`) }, { internalHosts: "too_many" }],
+    [{ internalHosts: ["n8n", "169.254.169.254"] }, { "internalHosts.1": "forbidden" }],
+    [{ internalHosts: ["0.0.0.0"] }, { "internalHosts.0": "forbidden" }],
+    [{ internalHosts: ["::"] }, { "internalHosts.0": "forbidden" }],
+    [{ internalHosts: ["::FFFF:169.254.169.254"] }, { "internalHosts.0": "forbidden" }],
+    [{ internalHosts: ["Metadata.Google.Internal"] }, { "internalHosts.0": "forbidden" }],
   ])("rejects %j", async (patch, fields) => {
     const error = await updateSettings(admin, patch).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(InvalidInputError);

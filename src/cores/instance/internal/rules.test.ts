@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canonicalHost, sniffImageType } from "./rules";
+import { canonicalHost, isForbiddenInternalHost, sniffImageType } from "./rules";
 
 describe("canonicalHost", () => {
   it.each(["n8n", "api.internal.example", "a-b.c9", "10.0.0.5", "::1", "fd00::1", "xn--bcher-kva.example"])("keeps %s", (host) => {
@@ -39,6 +39,30 @@ describe("canonicalHost", () => {
   ])("rejects %j", (host) => {
     expect(canonicalHost(host)).toBeNull();
   });
+});
+
+describe("isForbiddenInternalHost", () => {
+  // Canonical forms, as canonicalHost stores them.
+  it.each([
+    "0.0.0.0",
+    "::",
+    "169.254.169.254",
+    "169.254.0.1",
+    "169.254.255.255",
+    "::ffff:a9fe:a9fe", // ::ffff:169.254.169.254
+    "::ffff:0:0", // ::ffff:0.0.0.0
+    "metadata.google.internal",
+  ])("forbids %s", (host) => {
+    expect(canonicalHost(host)).toBe(host);
+    expect(isForbiddenInternalHost(host)).toBe(true);
+  });
+
+  it.each(["n8n", "10.0.0.5", "169.253.255.255", "169.255.0.1", "fd00::1", "::1", "metadata.google.internal.example", "metadata"])(
+    "allows %s",
+    (host) => {
+      expect(isForbiddenInternalHost(host)).toBe(false);
+    },
+  );
 });
 
 const bytes = (...values: number[]) => Uint8Array.from(values);

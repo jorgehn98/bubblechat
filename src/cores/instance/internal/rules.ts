@@ -1,4 +1,4 @@
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 
 import { z } from "zod";
 
@@ -31,6 +31,24 @@ export function canonicalHost(value: string): string | null {
   if (isIP(value) === 0 && (!hostname.test(value) || numericLastLabel.test(value))) return null;
   return URL.parse(`http://${value}`)?.hostname === value ? value : null;
 }
+
+// Never a legitimate internal service, and listing one would exempt exactly the
+// targets SSRF protection exists for: the unspecified addresses (which reach this
+// machine) and the cloud metadata services. A BlockList IPv4 rule also matches the
+// IPv4-mapped IPv6 form (::ffff:a9fe:a9fe for 169.254.169.254).
+const forbiddenAddresses = new BlockList();
+forbiddenAddresses.addAddress("0.0.0.0", "ipv4");
+forbiddenAddresses.addSubnet("169.254.0.0", 16, "ipv4");
+forbiddenAddresses.addAddress("::", "ipv6");
+const forbiddenNames = new Set(["metadata.google.internal"]);
+
+/** Whether a canonical host may never be an internal host. */
+export function isForbiddenInternalHost(host: string): boolean {
+  const family = isIP(host);
+  if (family === 0) return forbiddenNames.has(host);
+  return forbiddenAddresses.check(host, family === 6 ? "ipv6" : "ipv4");
+}
+
 /**
  * The source link is shown publicly on /source (AGPL), so only https is
  * accepted, without credentials in it.
@@ -47,6 +65,7 @@ const hostSchema = z
   .transform((value, context) => {
     const host = canonicalHost(value);
     if (host === null) context.addIssue({ code: "custom", message: "invalid" });
+    else if (isForbiddenInternalHost(host)) context.addIssue({ code: "custom", message: "forbidden" });
     return host ?? value;
   });
 
