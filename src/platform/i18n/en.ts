@@ -513,13 +513,18 @@ export const en = {
           failed: "Could not show the privacy notice or ask for contact details",
         },
         saveContact: { done: "Saved a contact", notSaved: "The contact was not saved", failed: "Could not save the contact" },
-        external: { done: "Used an external tool", failed: "Could not use an external tool" },
+        external: {
+          done: "Used an external tool",
+          failed: "Could not use an external tool",
+          waiting: "Showed the privacy notice before using an external tool",
+          notRetried: "Did not retry an external tool that was not answering",
+        },
       },
       texts: {
         back: "Conversations",
         thread: { title: "Conversation", visitor: "Visitor" },
         system: { aiNotice: "AI", privacy: "Privacy:" },
-        tool: { ok: "OK", error: "Error", details: "Details" },
+        tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", details: "Details" },
         meta: {
           title: "Details",
           bot: "Bot",

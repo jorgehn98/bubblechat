@@ -120,7 +120,8 @@ export type ToolSummaryTexts = {
   getCatalogueItem: { done: string; failed: string };
   beginContact: { done: string; failed: string };
   saveContact: { done: string; notSaved: string; failed: string };
-  external: { done: string; failed: string };
+  /** `waiting`: the privacy notice had to be shown first. `notRetried`: it had not answered earlier in the turn. */
+  external: { done: string; failed: string; waiting: string; notRetried: string };
 };
 
 const MAX_QUOTED_CHARS = 120;
@@ -143,7 +144,7 @@ function quoted(input: unknown, key: string): string | undefined {
  * when the agent recorded it, and never the tool's internal name or any JSON. A tool that is not a
  * built-in (an external webhook or MCP tool) reads as a generic external tool. Plain text: React escapes it.
  */
-export function toolSummary(call: Pick<TranscriptToolCall, "name" | "status" | "input" | "resultCount">, texts: ToolSummaryTexts): string {
+export function toolSummary(call: Pick<TranscriptToolCall, "name" | "status" | "code" | "input" | "resultCount">, texts: ToolSummaryTexts): string {
   const failed = call.status !== "ok";
   const withValue = (line: { done: string; failed: string }, key?: string): string => {
     const action = failed ? line.failed : line.done;
@@ -163,6 +164,8 @@ export function toolSummary(call: Pick<TranscriptToolCall, "name" | "status" | "
       // A save that did not store a contact (notice just shown, invalid field, limit) is not "saved", whatever the reason.
       return failed ? texts.saveContact.failed : call.resultCount === 1 ? texts.saveContact.done : texts.saveContact.notSaved;
     default:
+      if (call.code === "notice_required") return texts.external.waiting;
+      if (call.code === "not_retried") return texts.external.notRetried;
       return withValue(texts.external);
   }
 }
@@ -181,6 +184,8 @@ export function toolItem(
     summary: toolSummary(call, options.texts),
     duration: durationText(options.locale, call.durationMs),
     ok: call.status === "ok",
+    // Recorded as an error because nothing ran, but it is how it is meant to work (AGT-D16).
+    ...(call.code === "notice_required" && { waiting: true as const }),
   };
   if (!options.admin) return item;
   const details = toolDetails(call);

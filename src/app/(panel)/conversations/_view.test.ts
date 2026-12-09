@@ -138,7 +138,7 @@ describe("mergeByTime", () => {
 });
 
 type Call = Parameters<typeof toolSummary>[0];
-const call = (over: Partial<Call>): Call => ({ name: "search_catalogue", status: "ok", input: null, resultCount: null, ...over });
+const call = (over: Partial<Call>): Call => ({ name: "search_catalogue", status: "ok", code: null, input: null, resultCount: null, ...over });
 const es = dictionary("es").conversations.detail.tools;
 const en = dictionary("en").conversations.detail.tools;
 const quotedEn = (query: string) => toolSummary(call({ input: { query } }), en);
@@ -205,6 +205,27 @@ describe("toolSummary", () => {
     const summary = toolSummary(call({ input: { query: "💡".repeat(200) } }), es);
     expect(summary).toBe(`Buscó en el catálogo: “${"💡".repeat(119)}…”`);
     expect(summary.isWellFormed()).toBe(true);
+  });
+});
+
+describe("a call that did not run on purpose", () => {
+  const external = { id: "tc_2", name: "enviar_manual", status: "error" as const, durationMs: 20, input: null, resultCount: null };
+
+  it("reads as waiting for the privacy notice, not as a failure, for the admin and the client", () => {
+    const client = toolItem({ ...external, code: "notice_required" }, { admin: false, locale: "es", texts: es });
+    expect(client).toMatchObject({ summary: "Antes de usar una herramienta externa mostró el aviso de privacidad", waiting: true, ok: false });
+    expect(client).not.toHaveProperty("name");
+    expect(toolItem({ ...external, code: "notice_required" }, { admin: true, locale: "en", texts: en })).toMatchObject({
+      summary: "Showed the privacy notice before using an external tool",
+      waiting: true,
+      name: "enviar_manual",
+    });
+    expect(toolItem({ ...external, code: "timeout" }, { admin: false, locale: "es", texts: es })).not.toHaveProperty("waiting");
+  });
+
+  it("says that a tool that was not answering was not tried again", () => {
+    expect(toolSummary(call({ name: "crm_lookup", status: "error", code: "not_retried" }), es)).toBe("No volvió a intentar una herramienta externa que no respondía");
+    expect(toolSummary(call({ name: "crm_lookup", status: "error", code: "not_retried" }), en)).toBe("Did not retry an external tool that was not answering");
   });
 });
 

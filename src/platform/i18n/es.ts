@@ -513,13 +513,18 @@ export const es: Messages = {
           failed: "No pudo mostrar el aviso de privacidad ni pedir los datos de contacto",
         },
         saveContact: { done: "Registró un contacto", notSaved: "No se guardó el contacto", failed: "No pudo registrar el contacto" },
-        external: { done: "Usó una herramienta externa", failed: "No pudo usar una herramienta externa" },
+        external: {
+          done: "Usó una herramienta externa",
+          failed: "No pudo usar una herramienta externa",
+          waiting: "Antes de usar una herramienta externa mostró el aviso de privacidad",
+          notRetried: "No volvió a intentar una herramienta externa que no respondía",
+        },
       },
       texts: {
         back: "Conversaciones",
         thread: { title: "Conversación", visitor: "Visitante" },
         system: { aiNotice: "IA", privacy: "Privacidad:" },
-        tool: { ok: "Correcta", error: "Error", details: "Detalles" },
+        tool: { ok: "Correcta", error: "Error", waiting: "Pendiente del aviso", details: "Detalles" },
         meta: {
           title: "Datos",
           bot: "Bot",
