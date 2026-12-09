@@ -20,6 +20,7 @@ import {
 import { getClient, listClients } from "@/cores/clients";
 import { countConversations, listConversations, transcript } from "@/cores/conversations";
 import { getSettings } from "@/cores/instance";
+import { getDocument, getOverview, listDocuments } from "@/cores/knowledge";
 import { exportCsv as exportLeadsCsv, formLabels, getForm, getLead, listLeads, testWebhook } from "@/cores/leads";
 import { usageByConversation } from "@/cores/models";
 import type { Scope } from "@/platform/domain";
@@ -142,6 +143,14 @@ async function seedLead(db: Sql, clientId: string, botId: string, marker: string
   return (row as { id: string }).id;
 }
 
+/** A ready document of a bot already seeded, named with the marker (which the list and the detail project). */
+async function seedDocument(db: Sql, clientId: string, botId: string, name: string): Promise<string> {
+  const [row] = await db<{ id: string }[]>`
+    insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions)
+    values (${botId}, ${clientId}, ${name}, ${name.toLowerCase()}, 'text', 4, 'text', 'ready', 'qwen/qwen3-embedding-8b', 1536) returning id`;
+  return (row as { id: string }).id;
+}
+
 /** A one-column CSV with one row, whose reference is the marker. */
 const csvOf = (marker: string) => ({ name: "guardian.csv", bytes: new TextEncoder().encode(`sku\n${marker}\n`) });
 
@@ -174,6 +183,8 @@ const clientScope = (scope: ClientScope) => ({ kind: "client" as const, userId: 
 const botOf = new Map<string, string>();
 /** The same for the catalogue case. */
 const catalogueBotOf = new Map<string, string>();
+/** The same for the knowledge documents case. */
+const knowledgeBotOf = new Map<string, string>();
 
 export const scopedReads: ScopedRead[] = [
   {
@@ -194,6 +205,27 @@ export const scopedReads: ScopedRead[] = [
       const botId = botOf.get(scope.clientId);
       if (botId === undefined) throw new Error("appearances.listAppearances: read before seed");
       const page = await listAppearances(clientScope(scope), { botId, cursor, limit });
+      return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
+    },
+  },
+  {
+    name: "knowledge.listDocuments",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string): Promise<SeededClient> => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        knowledgeBotOf.set(clientId, botId);
+        const markers = [`marker-${randomUUID()}`, `marker-${randomUUID()}`];
+        const ids = [];
+        for (const marker of markers) ids.push(await seedDocument(db, clientId, botId, marker));
+        return { ids, total: ids.length, markers };
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    async read(_db, scope, { cursor, limit }) {
+      const botId = knowledgeBotOf.get(scope.clientId);
+      if (botId === undefined) throw new Error("knowledge.listDocuments: read before seed");
+      const page = await listDocuments(clientScope(scope), { botId, cursor, limit });
       return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
     },
   },
@@ -480,6 +512,33 @@ export const scopedLookups: ScopedLookup[] = [
     },
   },
   {
+    name: "knowledge.getDocument",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const marker = `marker-${randomUUID()}`;
+        return { id: await seedDocument(db, clientId, await seedBot(db, clientId, "guardian bot"), marker), marker };
+      };
+      const [a, b] = [await of(clientA), await of(clientB)];
+      return { a: a.id, b: b.id, markers: { a: [a.marker], b: [b.marker] } };
+    },
+    lookup: (_db, scope, id) => getDocument(clientScope(scope), id),
+  },
+  {
+    // By the bot's id: a bot of another client, a malformed id and an unknown one all answer null.
+    name: "knowledge.getOverview",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        await seedDocument(db, clientId, botId, `marker-${randomUUID()}`);
+        return botId;
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    lookup: (_db, scope, id) => getOverview(clientScope(scope), id),
+  },
+  {
     name: "bots.getBot",
     async seed(db, clientA, clientB) {
       await seedClient(db, clientA, `guardian-${clientA}`);
@@ -720,7 +779,11 @@ const foreignLead = {
   file: "src/cores/leads/leads.int.test.ts",
   test: "deletes a lead the scope can see, audits ids only, and answers a foreign or malformed id as not found",
 };
-export const citedTests = [foreignAppearance, foreignConversation, foreignCatalogue, foreignLead];
+const foreignKnowledge = {
+  file: "src/cores/knowledge/knowledge.int.test.ts",
+  test: "shows a bot of another client as a missing one, for every command and read",
+};
+export const citedTests = [foreignAppearance, foreignConversation, foreignCatalogue, foreignLead, foreignKnowledge];
 const provedBy = ({ file, test }: { file: string; test: string }) => `proved by ${file} › "${test}"`;
 
 /**
@@ -752,6 +815,11 @@ export const scopedExempt: Record<string, string> = {
   "instance.removePanelLogo": "admin-only (assertAdmin): removes the panel logo; returns nothing",
   "instance.setPanelLogo": "admin-only (assertAdmin): sets the panel logo; returns nothing",
   "instance.updateSettings": "admin-only (assertAdmin): changes the instance settings; returns nothing",
+  "knowledge.addFile": `a client user may add files to its own bots; another client's bot is NotFoundError and nothing is stored or queued, ${provedBy(foreignKnowledge)}; returns only the document's id`,
+  "knowledge.addText": `a client user may add text to its own bots; another client's bot is NotFoundError and nothing is stored or queued, ${provedBy(foreignKnowledge)}; returns only the document's id`,
+  "knowledge.deleteDocument": `a client user may delete documents of its own bots; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignKnowledge)}; returns nothing`,
+  "knowledge.retryDocument": `a client user may retry failed documents of its own bots; another client's id is NotFoundError and nothing is queued or changed, ${provedBy(foreignKnowledge)}; returns nothing`,
+  "knowledge.setAgentEnabled": "admin-only (assertAdmin): switches the agent's use of the knowledge; returns nothing",
   "leads.defineForm": "admin-only (assertAdmin): turns the contact form on or off and sets its fields; returns nothing",
   "leads.deleteLead": `a client user may delete its own leads; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignLead)}; returns nothing`,
   "leads.setWebhook": "admin-only (assertAdmin): sets the webhook's URL, headers and switch; returns nothing",
