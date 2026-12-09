@@ -52,6 +52,8 @@ export const en = {
       confirm_delete: "Tick the box that confirms the deletion. Nothing was applied.",
       import_blocked: "The import has lines with errors and was not applied. Fix the file and upload it again.",
       too_many_rows: "With this import the catalogue would pass 50,000 rows, so it was not applied. Split the file or delete rows.",
+      missing_ref_column: "The file no longer has the catalogue's reference column (the catalogue has rows now). Upload a file that includes it.",
+      too_many_columns: "With the new columns the catalogue would pass 60 columns. Remove the ones you do not need or tick “Remove these columns from the catalogue” in the preview.",
     },
     /** Per field, where the general text of the code would not say how to fix it. */
     fields: {
@@ -636,6 +638,7 @@ export const en = {
       empty: "Import a CSV with a reference column (for example, the one your shop exports) and the agent will be able to look up products, prices and stock.",
       noResults: "No row matches “{query}”. The search looks at the reference and the searchable columns.",
       clearSearch: "Clear the search",
+      similar: "No exact matches. Rows similar to “{query}”:",
       columns: {
         open: "Columns",
         title: "Catalogue columns",
@@ -657,7 +660,7 @@ export const en = {
         reference: "Reference",
         help: [
           "Visible to the agent: if not, the agent never reads it (a cost price, for example).",
-          "Searchable: the agent's search and this page's search look at this column.",
+          "Searchable: the agent's search and this page's search look at this column, but only if it is also visible to the agent: a column hidden from the agent is not searched.",
           "Remove: saving deletes its values in every row.",
           "The reference identifies each row: the agent always sees it, it is always searched and it cannot be removed.",
         ],
@@ -729,6 +732,7 @@ export const en = {
             bad_header: "The header has a column without a name or two columns with the same name. Fix it and upload it again.",
             unterminated_quote: "A quote is never closed from line {line}. Close it and upload the file again.",
             missing_ref_column: "The file does not have the catalogue's reference column. Add it to the header, with the same name, and upload it again.",
+            busy: "Another import is running; try again in a few seconds.",
           },
           howTitle: "How it works",
           how: [

@@ -41,6 +41,8 @@ export type CatalogueTexts = {
   /** E.g. "Ninguna fila coincide con «{query}»." */
   noResults: string;
   clearSearch: string;
+  /** Above the rows closest to a search that matched none, e.g. "Sin coincidencias exactas. Filas parecidas a «{query}»:". */
+  similar: string;
   columns: ColumnsDialogTexts;
   editor: RowEditorTexts;
   agent: { title: string; label: string; save: string };
@@ -54,6 +56,8 @@ export type CatalogueTemplateProps = {
   refKey: string;
   /** The current page of rows. */
   rows: CatalogueRow[];
+  /** The rows are not matches of the search but the closest ones to it (no pagination): says so above them. */
+  similarToSearch?: boolean;
   /** Search form (GET). A value with no rows is the no-results state. */
   search: { action: string; name: string; value?: string; hidden?: Record<string, string>; clearHref: string };
   /** E.g. "Última importación: 3 dic. 2026, 18:20". */
@@ -85,6 +89,7 @@ export function CatalogueTemplate({
   columns,
   refKey,
   rows,
+  similarToSearch = false,
   search,
   meta,
   pagination,
@@ -206,6 +211,11 @@ export function CatalogueTemplate({
                 <EmptyState>{texts.empty}</EmptyState>
               )
             ) : (
+              <>
+                {similarToSearch && searching && (
+                  // A note inside the card, above the table: it says what the rows are.
+                  <p className={styles.similar}>{fill(texts.similar, { query: search.value ?? "" })}</p>
+                )}
               <Table
                 caption={texts.table.caption}
                 captionHidden
@@ -216,6 +226,7 @@ export function CatalogueTemplate({
                 loadingRows={6}
                 missingLabel={texts.table.missing}
               />
+              </>
             )}
           </Card>
         </>

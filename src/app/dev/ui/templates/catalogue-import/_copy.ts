@@ -42,6 +42,7 @@ const es = {
         unterminated_quote: "Hay unas comillas sin cerrar a partir de la línea {line}. Ciérralas y vuelve a subirlo.",
         missing_ref_column:
           "El fichero no tiene la columna de referencia del catálogo. Añádela a la cabecera, con el mismo nombre, y vuelve a subirlo.",
+        busy: "Hay otra importación en curso; vuelve a intentarlo en unos segundos.",
       },
       howTitle: "Cómo funciona",
       how: [
@@ -165,6 +166,7 @@ const en: typeof es = {
         unterminated_quote: "A quote is never closed from line {line}. Close it and upload the file again.",
         missing_ref_column:
           "The file does not have the catalogue's reference column. Add it to the header, with the same name, and upload it again.",
+        busy: "Another import is running; try again in a few seconds.",
       },
       howTitle: "How it works",
       how: [

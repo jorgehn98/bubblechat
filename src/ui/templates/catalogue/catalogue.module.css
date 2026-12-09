@@ -130,6 +130,14 @@
   color: var(--bc-text-1);
 }
 
+.similar {
+  margin: 0;
+  padding: var(--bc-space-3) var(--bc-gutter);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  border-bottom: var(--bc-border-width) solid var(--bc-border);
+}
+
 .note {
   font-size: var(--bc-text-sm);
   color: var(--bc-text-3);

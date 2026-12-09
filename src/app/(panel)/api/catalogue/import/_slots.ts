@@ -1,0 +1,32 @@
+/**
+ * A counter of uploads being parsed at once, in this process. Parsing a 20 MB file costs memory and a
+ * good share of a second, so a few at a time are enough and the rest are told to try again, without
+ * their body being read.
+ */
+export interface Slots {
+  /** A release function when there is room (call it exactly once, in a `finally`), else null. */
+  tryAcquire(): (() => void) | null;
+}
+
+/** At most this many uploads are read and parsed at once. */
+export const MAX_PARALLEL_UPLOADS = 2;
+
+export function createSlots(max: number): Slots {
+  let busy = 0;
+  return {
+    tryAcquire() {
+      if (busy >= max) return null;
+      busy++;
+      let released = false;
+      return () => {
+        // A second call must not free another upload's place.
+        if (released) return;
+        released = true;
+        busy--;
+      };
+    },
+  };
+}
+
+/** The route's: one set per process, which is also the instance (one replica). */
+export const uploadSlots = createSlots(MAX_PARALLEL_UPLOADS);

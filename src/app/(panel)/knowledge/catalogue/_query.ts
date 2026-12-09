@@ -47,8 +47,9 @@ export function withNotice(href: string, notice: { done: string } | { problem: s
   return `${href}${href.includes("?") ? "&" : "?"}${new URLSearchParams(notice)}`;
 }
 
-/** The file errors the page shows; one per code of the core (a new code is a type error here). */
-const FILE_ERRORS: Record<ImportFileErrorCode, true> = {
+/** The file errors the page shows: one per code of the core (a new code is a type error here) and the upload route's `busy`. */
+const FILE_ERRORS: Record<ImportFileErrorCode | "busy", true> = {
+  busy: true,
   too_large: true,
   too_many_rows: true,
   too_many_columns: true,
@@ -61,8 +62,8 @@ const FILE_ERRORS: Record<ImportFileErrorCode, true> = {
 };
 
 /** A file error code from the URL, or undefined: only codes of the list are ever shown. */
-export function fileErrorParam(value: string | undefined): ImportFileErrorCode | undefined {
-  return value !== undefined && Object.hasOwn(FILE_ERRORS, value) ? (value as ImportFileErrorCode) : undefined;
+export function fileErrorParam(value: string | undefined): ImportFileErrorCode | "busy" | undefined {
+  return value !== undefined && Object.hasOwn(FILE_ERRORS, value) ? (value as ImportFileErrorCode | "busy") : undefined;
 }
 
 /** A line number from the URL (1 or more, at most 9 digits), or undefined. */

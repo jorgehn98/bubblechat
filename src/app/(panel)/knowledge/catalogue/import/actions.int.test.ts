@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { getCatalogue, getImport, listRows, previewImport, upsertRow } from "@/cores/catalogue";
-import { closeDb, runMigrations } from "@/platform/db";
+import { closeDb, getDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
 import { importCsv, seedBot } from "../_seed.int";
@@ -106,6 +107,20 @@ describe("reviewImportAction and retryImportAction", () => {
     const { botId } = await seedBot(admin);
     const importId = await prepare(botId, ["A-1,Uno"]);
     expect(await redirectOf(reviewImportAction(botId, importId, form([["refColumn", "nope"]])))).toBe(`${here(botId, importId)}&problem=ref_column_invalid`);
+  });
+
+  it("goes back to the preview with a problem, not an exception, when the file no longer fits the catalogue", async () => {
+    const { botId } = await seedBot(admin);
+    // Prepared on an empty catalogue, with "sku" as its reference column.
+    const importId = (await previewImport(admin, { botId, file: { name: "n.csv", bytes: new TextEncoder().encode("sku,nombre\nA-1,Uno\n") } })).importId;
+    // Meanwhile the catalogue got rows under another reference column (written straight to the tables:
+    // the core only lets one prepared import exist, and a second preview would replace this one).
+    await getDb().execute(sql`update cat_catalogues set columns = '[{"key":"referencia","label":"referencia","agentVisible":true,"searchable":true}]'::jsonb, ref_key = 'referencia', version = version + 1 where bot_id = ${botId}::uuid`);
+    await getDb().execute(sql`insert into cat_rows (bot_id, ref, ref_norm, ref_compact, data, content_hash, search_text) values (${botId}::uuid, 'Z-9', 'z-9', 'z9', '{"referencia":"Z-9"}'::jsonb, 'h', 'z-9')`);
+    const problem = `${here(botId, importId)}&problem=missing_ref_column`;
+    expect(await redirectOf(reviewImportAction(botId, importId, form([["refColumn", "referencia"]])))).toBe(problem);
+    // A retry reuses the options it was prepared with, whose reference column is now the wrong one.
+    expect(await redirectOf(retryImportAction(botId, importId, new FormData()))).toBe(`${here(botId, importId)}&problem=ref_column_invalid`);
   });
 
   it("goes back quietly when the import is gone", async () => {

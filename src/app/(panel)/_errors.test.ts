@@ -15,6 +15,16 @@ describe("errorText", () => {
     expect(errorText(es, "required")).toBe("Rellena este campo.");
     expect(errorText(en, "no_such_code")).toBe("Something went wrong. Please try again.");
   });
+
+  it("never reads a name inherited from Object as a code or a field (`?problem=constructor`)", () => {
+    for (const code of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      expect(errorText(en, code)).toBe("Something went wrong. Please try again.");
+      expect(errorText(en, code, "accent")).toBe("Something went wrong. Please try again.");
+      expect(errorText(en, code, code)).toBe("Something went wrong. Please try again.");
+      // A field called like an inherited name falls back to the code's own text.
+      expect(errorText(es, "required", code)).toBe("Rellena este campo.");
+    }
+  });
 });
 
 describe("describeError", () => {

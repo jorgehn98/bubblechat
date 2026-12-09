@@ -51,6 +51,8 @@ export const es: Messages = {
       confirm_delete: "Marca la casilla que confirma el borrado. No se ha aplicado nada.",
       import_blocked: "La importación tiene líneas con errores y no se ha aplicado. Corrige el fichero y vuelve a subirlo.",
       too_many_rows: "Con esta importación el catálogo pasaría de 50.000 filas, así que no se ha aplicado. Divide el fichero o borra filas.",
+      missing_ref_column: "El fichero ya no tiene la columna de referencia del catálogo (el catálogo tiene filas ahora). Sube un fichero que la incluya.",
+      too_many_columns: "Con las columnas nuevas, el catálogo pasaría de 60 columnas. Quita las que no necesites o marca «Quitar estas columnas del catálogo» en la vista previa.",
     },
     fields: {
       name: { too_long: "Usa como máximo 120 caracteres." },
@@ -636,6 +638,7 @@ export const es: Messages = {
       empty: "Importa un CSV con una columna de referencia (por ejemplo, el que exporta tu tienda) y el agente podrá consultar productos, precios y stock.",
       noResults: "Ninguna fila coincide con «{query}». La búsqueda mira la referencia y las columnas buscables.",
       clearSearch: "Quitar la búsqueda",
+      similar: "Sin coincidencias exactas. Filas parecidas a «{query}»:",
       columns: {
         open: "Columnas",
         title: "Columnas del catálogo",
@@ -657,7 +660,7 @@ export const es: Messages = {
         reference: "Referencia",
         help: [
           "Visible para el agente: si no, el agente nunca la lee (por ejemplo, un precio de coste).",
-          "Buscable: la búsqueda del agente y la de esta página miran esta columna.",
+          "Buscable: la búsqueda del agente y la de esta página miran esta columna, pero solo si también es visible para el agente: una columna oculta al agente no se busca.",
           "Quitar: al guardar se borran sus valores en todas las filas.",
           "La referencia identifica cada fila: el agente siempre la ve, siempre se busca por ella y no se puede quitar.",
         ],
@@ -729,6 +732,7 @@ export const es: Messages = {
             bad_header: "La cabecera tiene una columna sin nombre o dos con el mismo nombre. Corrígela y vuelve a subirlo.",
             unterminated_quote: "Hay unas comillas sin cerrar a partir de la línea {line}. Ciérralas y vuelve a subirlo.",
             missing_ref_column: "El fichero no tiene la columna de referencia del catálogo. Añádela a la cabecera, con el mismo nombre, y vuelve a subirlo.",
+            busy: "Hay otra importación en curso; vuelve a intentarlo en unos segundos.",
           },
           howTitle: "Cómo funciona",
           how: [

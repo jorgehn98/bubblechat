@@ -32,7 +32,9 @@ export type ImportFileError =
   /** A quoted cell is never closed. */
   | "unterminated_quote"
   /** The catalogue's reference column is not in the file's header. */
-  | "missing_ref_column";
+  | "missing_ref_column"
+  /** Other uploads are being read right now: nothing was read, try again in a moment. */
+  | "busy";
 
 /** A line that blocks applying. Texts may use `{ref}` and `{lines}`. */
 export type ImportLineError = "duplicate_ref" | "ref_too_long" | "column_count";

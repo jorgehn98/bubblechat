@@ -1,4 +1,4 @@
-import type { CatalogueColumn, ImportOptions } from "@/cores/catalogue";
+import { ImportFileError, type CatalogueColumn, type ImportOptions } from "@/cores/catalogue";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError } from "@/platform/domain";
 import type { Messages } from "@/platform/i18n";
 
@@ -78,6 +78,9 @@ export function problemOf(error: unknown): string | null {
     if ("refColumn" in error.fields) return "ref_column_invalid";
     return "invalid_input";
   }
+  // A review of the prepared file can find it no longer fits the catalogue (its reference column is
+  // gone, or the new columns would pass 60): the file error's code, which the dictionary words.
+  if (error instanceof ImportFileError) return error.code;
   if (error instanceof NotFoundError || error instanceof ForbiddenError) return error.code;
   if (error instanceof ConflictError) return error.code;
   return null;

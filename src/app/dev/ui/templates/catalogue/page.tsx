@@ -11,9 +11,9 @@ import { T } from "../_sample-b";
 import { copy } from "./_copy";
 import { REF_KEY, bots, columns, pageStatus, rows, totalRows } from "./_sample";
 
-const STATES = ["default", "search", "empty", "no-results", "edit-row", "new-row", "columns", "client", "loading"] as const;
+const STATES = ["default", "search", "empty", "no-results", "similar", "edit-row", "new-row", "columns", "client", "loading"] as const;
 
-const QUERY: Partial<Record<(typeof STATES)[number], string>> = { search: "tira", "no-results": "regleta" };
+const QUERY: Partial<Record<(typeof STATES)[number], string>> = { search: "tira", "no-results": "regleta", similar: "tria-24v" };
 
 /** CatalogueTemplate: ?state=default | search | empty | no-results | edit-row | new-row | columns | client | loading. */
 export default async function CatalogueGallery({ searchParams }: { searchParams: SearchParams }) {
@@ -26,10 +26,13 @@ export default async function CatalogueGallery({ searchParams }: { searchParams:
   const query = QUERY[state];
   const editRow = stateHref(ctx, "edit-row");
 
+  // "similar": nothing contains the query (a typo), the page shows the closest rows.
   const shown =
     state === "empty" || state === "loading" || state === "no-results"
       ? []
-      : rows
+      : state === "similar"
+        ? rows.filter((r) => r.cells[REF_KEY]!.toLowerCase().startsWith("tira-24v")).map((r) => ({ ...r, href: editRow }))
+        : rows
           .filter((r) => query === undefined || r.cells[REF_KEY]!.toLowerCase().includes(query))
           .map((r) => ({ ...r, href: editRow }));
 
@@ -81,6 +84,7 @@ export default async function CatalogueGallery({ searchParams }: { searchParams:
         columns={columns}
         refKey={REF_KEY}
         rows={shown}
+        similarToSearch={state === "similar"}
         search={{
           action: path,
           name: "q",

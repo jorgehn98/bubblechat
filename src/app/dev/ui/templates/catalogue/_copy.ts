@@ -9,6 +9,7 @@ const es = {
     search: "Búsqueda",
     empty: "Vacío",
     "no-results": "Sin resultados",
+    similar: "Filas parecidas",
     "edit-row": "Editar fila",
     "new-row": "Fila nueva con error",
     columns: "Columnas",
@@ -39,6 +40,7 @@ const es = {
       "Importa un CSV con una columna de referencia (por ejemplo, el que exporta tu tienda) y el agente podrá consultar productos, precios y stock.",
     noResults: "Ninguna fila coincide con «{query}». La búsqueda mira la referencia y las columnas buscables.",
     clearSearch: "Quitar la búsqueda",
+    similar: "Sin coincidencias exactas. Filas parecidas a «{query}»:",
     columns: {
       open: "Columnas",
       title: "Columnas del catálogo",
@@ -60,7 +62,7 @@ const es = {
       reference: "Referencia",
       help: [
         "Visible para el agente: si no, el agente nunca la lee (por ejemplo, un precio de coste).",
-        "Buscable: la búsqueda del agente y la de esta página miran esta columna.",
+        "Buscable: la búsqueda del agente y la de esta página miran esta columna, pero solo si también es visible para el agente: una columna oculta al agente no se busca.",
         "Quitar: al guardar se borran sus valores en todas las filas.",
         "La referencia identifica cada fila: el agente siempre la ve, siempre se busca por ella y no se puede quitar.",
       ],
@@ -93,6 +95,7 @@ const en: typeof es = {
     search: "Search",
     empty: "Empty",
     "no-results": "No results",
+    similar: "Similar rows",
     "edit-row": "Edit row",
     "new-row": "New row with error",
     columns: "Columns",
@@ -122,6 +125,7 @@ const en: typeof es = {
       "Import a CSV with a reference column (for example, the one your shop exports) and the agent will be able to look up products, prices and stock.",
     noResults: "No row matches “{query}”. The search looks at the reference and the searchable columns.",
     clearSearch: "Clear the search",
+    similar: "No exact matches. Rows similar to “{query}”:",
     columns: {
       open: "Columns",
       title: "Catalogue columns",
@@ -143,7 +147,7 @@ const en: typeof es = {
       reference: "Reference",
       help: [
         "Visible to the agent: if not, the agent never reads it (a cost price, for example).",
-        "Searchable: the agent's search and this page's search look at this column.",
+        "Searchable: the agent's search and this page's search look at this column, but only if it is also visible to the agent: a column hidden from the agent is not searched.",
         "Remove: saving deletes its values in every row.",
         "The reference identifies each row: the agent always sees it, it is always searched and it cannot be removed.",
       ],

@@ -2,9 +2,8 @@ import { notFound, redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot, listBots } from "@/cores/bots";
-import { getCatalogue, getRow, listRows, type CatalogueRow } from "@/cores/catalogue";
-import { InvalidCursorError, type Page } from "@/platform/db";
-import { isUuid, type Scope } from "@/platform/domain";
+import { getCatalogue, getRow, type CatalogueRow } from "@/cores/catalogue";
+import { isUuid } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
 import { Card } from "@/ui/data/Card";
 import { EmptyState } from "@/ui/feedback/EmptyState";
@@ -17,24 +16,11 @@ import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
 import { CatalogueScreen } from "./CatalogueScreen";
 import { deleteRowAction, saveColumnsAction, saveRowAction, setAgentAction } from "./actions";
-import { CATALOGUE_PATH, IMPORT_PATH, PAGE_SIZE, catalogueHref, cursorParam, problemParam, rowParam, searchParam } from "./_query";
+import { loadRows } from "./_rows";
+import { CATALOGUE_PATH, IMPORT_PATH, catalogueHref, cursorParam, problemParam, rowParam, searchParam } from "./_query";
 
 /** The bots a client user can switch between; the core's page limit. */
 const BOTS_LIMIT = 100;
-
-/**
- * One page of rows. A cursor that does not decode (edited, or from another search) starts again
- * from the first page and is not echoed back.
- */
-async function loadRows(scope: Scope, botId: string, search: string | undefined, cursor: string | undefined) {
-  const read = (at: string | undefined): Promise<Page<CatalogueRow>> => listRows(scope, { botId, search, cursor: at, limit: PAGE_SIZE });
-  try {
-    return { page: await read(cursor), cursor };
-  } catch (error) {
-    if (!(error instanceof InvalidCursorError)) throw error;
-    return { page: await read(undefined), cursor: undefined };
-  }
-}
 
 /** Knowledge · Catálogo of a bot: the admin arrives from the bot's page, a client user picks among its bots. */
 export default async function CataloguePage({ searchParams }: { searchParams: SearchParams }) {
@@ -120,6 +106,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
         columns={catalogue.columns}
         refKey={catalogue.refKey ?? ""}
         rows={page.items.map((row) => ({ id: row.id, cells: row.values, href: catalogueHref({ ...here, row: row.id }) }))}
+        similarToSearch={loaded.similar}
         search={{ action: CATALOGUE_PATH, name: "q", value: query.q, hidden: { bot: bot.id }, clearHref: catalogueHref({ bot: bot.id }) }}
         meta={date === undefined ? undefined : fill(c.meta, { date })}
         pagination={

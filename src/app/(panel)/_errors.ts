@@ -3,10 +3,14 @@ import type { Messages } from "@/platform/i18n";
 
 type Texts = Partial<Record<string, string>>;
 
+/** A table's entry, only when it is its own: a code can come from a URL (`?problem=`), and "constructor" is not one. */
+const own = <T>(table: Partial<Record<string, T>> | undefined, key: string): T | undefined =>
+  table !== undefined && Object.hasOwn(table, key) ? table[key] : undefined;
+
 /** The text of an error code, worded for `field` when the dictionary has a version for it. */
 export function errorText(m: Messages, code: string, field?: string): string {
-  const forField = field === undefined ? undefined : (m.errors.fields as Partial<Record<string, Texts>>)[field]?.[code];
-  return forField ?? (m.errors.codes as Texts)[code] ?? m.errors.generic;
+  const forField = field === undefined ? undefined : own(own(m.errors.fields as Partial<Record<string, Texts>>, field), code);
+  return forField ?? own(m.errors.codes as Texts, code) ?? m.errors.generic;
 }
 
 export type DescribedError = { fields: Partial<Record<string, string>>; form?: string };

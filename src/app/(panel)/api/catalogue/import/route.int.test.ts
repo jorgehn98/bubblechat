@@ -8,6 +8,7 @@ import type { Scope } from "@/platform/domain";
 
 import { importCsv, seedBot } from "../../../knowledge/catalogue/_seed.int";
 import { POST } from "./route";
+import { MAX_PARALLEL_UPLOADS, uploadSlots } from "./_slots";
 
 // Needs the real catalogue core: the route only needs who is asking.
 let current: Scope;
@@ -92,6 +93,32 @@ describe("POST /api/catalogue/import", () => {
     expect((await upload(botId, csv("referencia\nA\n"), { "content-length": null })).status).toBe(411);
     expect((await upload("not-a-uuid", csv("referencia\nA\n"))).status).toBe(404);
     expect((await upload(null, csv("referencia\nA\n"))).status).toBe(404);
+  });
+
+  it("keeps a very long file name to 200 characters, and a name the core refuses is a file error, not a 500", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    const response = await upload(botId, csv("referencia\nA-1\n", `${"n".repeat(1500)}.csv`));
+    expect(response.status).toBe(303);
+    const importId = new URL(response.headers.get("location") ?? "", ORIGIN).searchParams.get("import") ?? "";
+    expect((await getImport(admin, { botId, importId }))?.file.name).toHaveLength(200);
+  });
+
+  it("tells an upload to come back, without reading it, when the places for parsing are taken; and frees them after each upload", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    const taken = Array.from({ length: MAX_PARALLEL_UPLOADS }, () => uploadSlots.tryAcquire());
+    expect(taken.every((release) => release !== null)).toBe(true);
+    const busy = await upload(botId, csv("referencia\nA-1\n"));
+    expect(busy.status).toBe(303);
+    expect(busy.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=busy`);
+    for (const release of taken) release?.();
+    expect((await upload(botId, csv("referencia\nA-1\n"))).headers.get("location")).toContain("&import=");
+    // A refused file also frees its place: all the places are free again.
+    await upload(botId, csv(""));
+    const again = Array.from({ length: MAX_PARALLEL_UPLOADS }, () => uploadSlots.tryAcquire());
+    expect(again.every((release) => release !== null)).toBe(true);
+    for (const release of again) release?.();
   });
 
   it("answers a bot of another client like a missing one and stores nothing", async () => {

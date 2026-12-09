@@ -1,12 +1,16 @@
 import { CATALOGUE_LIMITS, ImportFileError, previewImport } from "@/cores/catalogue";
-import { isUuid, NotFoundError } from "@/platform/domain";
+import { InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
 
 import { requireScope } from "../../../_auth/access";
 import { importHref } from "../../../knowledge/catalogue/_query";
+import { uploadSlots } from "./_slots";
 import { publicOrigin, uploadVerdict } from "./_upload";
 
 /** The multipart envelope around the file: boundaries and the other fields. */
 const ENVELOPE_BYTES = 64 * 1024;
+
+/** The file name kept for display. */
+const MAX_NAME_CHARS = 200;
 
 const headers = { "Cache-Control": "no-store" };
 const refuse = (status: number) => new Response(null, { status, headers });
@@ -32,22 +36,34 @@ export async function POST(request: Request): Promise<Response> {
   if (verdict === "length_required") return refuse(411);
   if (verdict === "too_large") return see(importHref({ bot, error: "too_large" }));
 
-  let file: FormDataEntryValue | null;
+  // Reading and parsing a file is what costs memory: only a few at a time, and the rest are told to
+  // come back without their body being read.
+  const release = uploadSlots.tryAcquire();
+  if (release === null) return see(importHref({ bot, error: "busy" }));
   try {
-    file = (await request.formData()).get("file");
-  } catch {
-    // Not a multipart body.
-    return refuse(400);
-  }
-  if (!(file instanceof File)) return see(importHref({ bot, error: "empty_file" }));
-  if (file.size > CATALOGUE_LIMITS.maxBytes) return see(importHref({ bot, error: "too_large" }));
+    let file: FormDataEntryValue | null;
+    try {
+      file = (await request.formData()).get("file");
+    } catch {
+      // Not a multipart body.
+      return refuse(400);
+    }
+    if (!(file instanceof File)) return see(importHref({ bot, error: "empty_file" }));
+    if (file.size > CATALOGUE_LIMITS.maxBytes) return see(importHref({ bot, error: "too_large" }));
 
-  try {
-    const preview = await previewImport(scope, { botId: bot, file: { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } });
-    return see(importHref({ bot, importId: preview.importId }));
-  } catch (error) {
-    if (error instanceof ImportFileError) return see(importHref({ bot, error: error.code, line: error.line }));
-    if (error instanceof NotFoundError) return refuse(404);
-    throw error;
+    try {
+      // The name is only kept for display: the core caps what it stores, but not what it reads.
+      const name = file.name.slice(0, MAX_NAME_CHARS);
+      const preview = await previewImport(scope, { botId: bot, file: { name, bytes: new Uint8Array(await file.arrayBuffer()) } });
+      return see(importHref({ bot, importId: preview.importId }));
+    } catch (error) {
+      if (error instanceof ImportFileError) return see(importHref({ bot, error: error.code, line: error.line }));
+      if (error instanceof NotFoundError) return refuse(404);
+      // What the core refuses in the file's shape is a file problem, never a server error.
+      if (error instanceof InvalidInputError) return see(importHref({ bot, error: "empty_file" }));
+      throw error;
+    }
+  } finally {
+    release();
   }
 }

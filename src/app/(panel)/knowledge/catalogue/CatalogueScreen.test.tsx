@@ -51,6 +51,15 @@ describe("CatalogueScreen", () => {
     expect(html).toContain('value="Uno"');
   });
 
+  it("says that the rows of a search that matched nothing are only the closest ones, with the query", () => {
+    const search = { action: "/knowledge/catalogue", name: "q", value: "TRIA-7", hidden: { bot: "b" }, clearHref: "/knowledge/catalogue?bot=b" };
+    const html = render({ search, similarToSearch: true });
+    expect(html).toContain("Sin coincidencias exactas. Filas parecidas a «TRIA-7»:");
+    expect(html).toContain("A-1");
+    // Without the flag, rows under a search are matches and carry no such note.
+    expect(render({ search })).not.toContain("Sin coincidencias exactas");
+  });
+
   it("shows the notice of the page it came back to", () => {
     expect(render({ notice: { tone: "success", text: c.saved.row_saved } })).toContain("Fila guardada.");
   });
