@@ -5,7 +5,7 @@ import type { DeliveryState } from "../schema";
 /** The fixed columns of the CSV export and the delivery states, in the panel locale. */
 export const exportLabels: Record<
   Locale,
-  { date: string; bot: string; conversation: string; delivery: string; states: Record<DeliveryState, string> }
+  { date: string; bot: string; conversation: string; delivery: string; states: Record<DeliveryState, string>; undelivered: string }
 > = {
   es: {
     date: "Fecha",
@@ -13,6 +13,7 @@ export const exportLabels: Record<
     conversation: "Conversación",
     delivery: "Envío",
     states: { none: "Sin webhook", pending: "Pendiente", delivered: "Enviado", failed: "Fallido" },
+    undelivered: "Sin enviar",
   },
   en: {
     date: "Date",
@@ -20,5 +21,6 @@ export const exportLabels: Record<
     conversation: "Conversation",
     delivery: "Delivery",
     states: { none: "No webhook", pending: "Pending", delivered: "Delivered", failed: "Failed" },
+    undelivered: "Not delivered",
   },
 };

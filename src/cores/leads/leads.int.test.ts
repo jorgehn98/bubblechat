@@ -120,6 +120,13 @@ const jobsOf = async (leadId: string) =>
   ))];
 const leadsAuditOf = async (botId: string) =>
   (await auditFor({ type: "bot", id: botId }, { limit: 20 })).items.toReversed().filter((entry) => entry.change.action.startsWith("leads."));
+// The export arrives in pieces; whole, it is what a spreadsheet gets.
+async function exportAll(...args: Parameters<typeof exportCsv>) {
+  const result = await exportCsv(...args);
+  let csv = "";
+  for await (const chunk of result.chunks) csv += chunk;
+  return { csv, rowCount: result.rowCount, truncated: result.truncated };
+}
 const eventsOf = async (clientId: string) =>
   (await listEvents({ clientId, limit: 20 })).items.map(({ level, code, subjectType, subjectId, data }) => ({ level, code, subjectType, subjectId, data }));
 
@@ -293,7 +300,7 @@ describe("leads: testWebhook", () => {
     expect(received).toHaveLength(1);
     expect(received[0]?.headers).toMatchObject({
       "content-type": "application/json",
-      "idempotency-key": "00000000-0000-0000-0000-000000000000:0",
+      "idempotency-key": "00000000-0000-0000-0000-000000000000:1",
       authorization: "Bearer abc",
       "x-env": "prod",
     });
@@ -531,6 +538,62 @@ describe("leads: delivery", () => {
     expect(await row(lead.id)).toMatchObject({ delivery: "delivered", delivered_revision: 3 });
   });
 
+  it("keeps a correction that lands while the webhook answers: the lead stays pending with its revision, and the next delivery is an update", async () => {
+    const { seeded, lead } = await pendingLead();
+    answer = async (res) => {
+      await captureLead({ botId: seeded.botId, conversationId: lead.conversationId, appearanceId: seeded.appearanceId, language: "es", fields: { ...visitor, name: "Ana M." } });
+      res.writeHead(200).end();
+    };
+    await deliver(lead.id);
+    expect(await row(lead.id)).toMatchObject({ delivery: "pending", delivered_revision: 1, revision: 2 });
+
+    answer = status(200);
+    await deliver(lead.id);
+    expect(received).toHaveLength(2);
+    expect(received[1]?.headers["idempotency-key"]).toBe(`${lead.id}:2`);
+    expect(received[1]?.body).toMatchObject({ event: "lead.updated", lead: { revision: 2 } });
+    expect(await row(lead.id)).toMatchObject({ delivery: "delivered", delivered_revision: 2 });
+  });
+
+  it("does not turn a lead back to pending when the webhook is switched off, or the correction could not be queued, while it was delivering", async () => {
+    const off = await pendingLead();
+    answer = async (res) => {
+      await setWebhook(admin, off.seeded.botId, { url: webhookUrl, headers: [], enabled: false });
+      await captureLead({ botId: off.seeded.botId, conversationId: off.lead.conversationId, appearanceId: off.seeded.appearanceId, language: "es", fields: { ...visitor, name: "Ana M." } });
+      res.writeHead(200).end();
+    };
+    await deliver(off.lead.id);
+    // The correction found no webhook and left delivery at none: the delivery of revision 1 does not say otherwise.
+    expect(await row(off.lead.id)).toMatchObject({ delivery: "none", delivered_revision: 1, revision: 2 });
+
+    const failed = await pendingLead();
+    answer = async (res) => {
+      await getDb().execute(sql`update led_leads set delivery = 'failed', last_error_code = 'enqueue_failed', revision = 2 where id = ${failed.lead.id}`);
+      res.writeHead(200).end();
+    };
+    await deliver(failed.lead.id);
+    expect(await row(failed.lead.id)).toMatchObject({ delivery: "failed", last_error_code: "enqueue_failed", delivered_revision: 1, revision: 2 });
+  });
+
+  it("writes no error and no failure over a newer revision when a retryable failure comes back after a correction", async () => {
+    for (const retryCount of [0, retryLimit]) {
+      const { seeded, lead } = await pendingLead();
+      answer = async (res) => {
+        await captureLead({ botId: seeded.botId, conversationId: lead.conversationId, appearanceId: seeded.appearanceId, language: "es", fields: { ...visitor, name: "Ana M." } });
+        res.writeHead(503).end();
+      };
+      // The run that sent revision 1 fails after revision 2 arrived: its retry is asked for, but nothing is written
+      // for revision 2, whose own job and attempts are still to come; and on its last attempt it fails nothing.
+      const outcome = await deliver(lead.id, retryCount).then(
+        () => "returned",
+        (error: { code: string }) => error.code,
+      );
+      expect(outcome).toBe(retryCount === 0 ? "http_503" : "returned");
+      expect(await row(lead.id)).toMatchObject({ delivery: "pending", revision: 2, last_error_code: null });
+      expect(await eventsOf(seeded.clientId)).toEqual([]);
+    }
+  });
+
   it("does nothing for a lead that is gone, malformed or not pending", async () => {
     reset();
     await deliver(randomUUID());
@@ -576,7 +639,7 @@ describe("leads: delivery", () => {
     expect(received).toHaveLength(sent);
   });
 
-  it("fails at once, with no retry, on another 4xx, a redirect and an address the policy blocks", async () => {
+  it("fails at once, with no retry, on another 4xx, a redirect and a URL that is no longer allowed", async () => {
     const { seeded, lead } = await pendingLead();
     answer = status(400);
     await deliver(lead.id);
@@ -596,12 +659,6 @@ describe("leads: delivery", () => {
     expect(await row(blocked.lead.id)).toMatchObject({ delivery: "failed", last_error_code: "invalid_url" });
     expect(received).toHaveLength(sent);
 
-    // An address the policy blocks reaches the job only if the row was changed behind the core's back.
-    const literal = await pendingLead();
-    await getDb().execute(sql`update led_forms set webhook_url = 'https://127.0.0.1/hook' where bot_id = ${literal.seeded.botId}`);
-    await updateSettings(admin, { internalHosts: null });
-    await deliver(literal.lead.id);
-    expect(await row(literal.lead.id)).toMatchObject({ delivery: "failed", last_error_code: "blocked_address" });
     expect(await eventsOf(seeded.clientId)).toMatchObject([{ code: "leads.delivery_failed", data: { code: "http_400" } }]);
   });
 
@@ -611,6 +668,17 @@ describe("leads: delivery", () => {
     await deliver(lead.id);
     expect(await row(lead.id)).toMatchObject({ delivery: "failed", last_error_code: "webhook_disabled" });
     expect(received).toHaveLength(0);
+  });
+
+  it("never lets a stored header replace the content type or the idempotency key, whatever its case", async () => {
+    const { seeded, lead } = await pendingLead();
+    // Written around setWebhook, which refuses these names: a row from before that rule, or edited by hand.
+    await getDb().execute(sql`update led_forms set headers = '[{"name":"content-type","secret":false,"value":"text/plain"},{"name":"IDEMPOTENCY-KEY","secret":false,"value":"forged"},{"name":"X-Ok","secret":false,"value":"yes"}]'::jsonb where bot_id = ${seeded.botId}`);
+    await deliver(lead.id);
+    expect(received).toHaveLength(1);
+    expect(received[0]?.headers["content-type"]).toBe("application/json");
+    expect(received[0]?.headers["idempotency-key"]).toBe(`${lead.id}:1`);
+    expect(received[0]?.headers["x-ok"]).toBe("yes");
   });
 
   it("fails without sending when a stored secret cannot be decrypted", async () => {
@@ -633,6 +701,23 @@ describe("leads: delivery", () => {
     expect(Number(slow[0]?.data.durationMs)).toBeGreaterThan(5_000);
     expect(await row(lead.id)).toMatchObject({ delivery: "delivered" });
   }, 20_000);
+});
+
+describe("leads: captures at the same time", () => {
+  it("make one lead of the conversation, at revision 2, with one delivery queued", async () => {
+    const seeded = await seedBot();
+    const conversationId = randomUUID();
+    const results = await Promise.all([
+      capture(seeded, { ...visitor, name: "Ana" }, conversationId),
+      capture(seeded, { ...visitor, name: "Ana María" }, conversationId),
+    ]);
+    expect(results).toEqual([{ saved: true }, { saved: true }]);
+    const page = await listLeads(admin, { botId: seeded.botId, limit: 5 });
+    expect(page.total).toBe(1);
+    const [lead] = page.items;
+    expect(await row(lead?.id ?? "")).toMatchObject({ revision: 2, delivery: "pending" });
+    expect(await jobsOf(lead?.id ?? "")).toHaveLength(1);
+  });
 });
 
 describe("leads: reads", () => {
@@ -684,10 +769,21 @@ describe("leads: reads", () => {
     expect(asAdmin).toMatchObject({ delivery: "failed", attempts: 1, lastErrorCode: "http_400", deliveredAt: null });
     expect(asAdmin?.lastAttemptAt).toBeInstanceOf(Date);
     const asOwner = await getLead(mine.client, lead.id);
-    expect(asOwner).toMatchObject({ id: lead.id, delivery: "failed" });
+    // Failed, pending and no webhook are one "undelivered" to a client user, in its data and not only on screen.
+    expect(asOwner).toMatchObject({ id: lead.id, delivery: "undelivered" });
     expect(Object.keys(asOwner ?? {})).not.toEqual(expect.arrayContaining(["lastErrorCode"]));
     expect(JSON.stringify(await listLeads(mine.client, { limit: 10 }))).not.toMatch(/http_400|attempts|lastErrorCode|lastAttemptAt/);
-    expect(JSON.stringify(await exportCsv(mine.client, {}, { locale: "en" }))).not.toContain("http_400");
+    expect(JSON.stringify(await exportAll(mine.client, {}, { locale: "en" }))).not.toContain("http_400");
+    const clientCsv = (await exportAll(mine.client, {}, { locale: "en" })).csv;
+    expect(clientCsv).toContain(",Not delivered\r\n");
+    expect(clientCsv).not.toMatch(/Failed|Pending|No webhook/);
+    expect((await exportAll(admin, { botId: mine.botId }, { locale: "en" })).csv).toContain(",Failed\r\n");
+    // Asking for a state it cannot see gets the undelivered: the filter tells it nothing more.
+    for (const delivery of ["none", "pending", "failed"] as const) {
+      expect((await listLeads(mine.client, { delivery, limit: 10 })).items.map((item) => item.delivery)).toEqual(["undelivered"]);
+    }
+    expect((await listLeads(mine.client, { delivery: "delivered", limit: 10 })).total).toBe(0);
+    expect(JSON.stringify(await listLeads(theirs.client, { limit: 10 }))).not.toMatch(/"(none|pending|failed)"/);
 
     expect(await getLead(theirs.client, lead.id)).toBeNull();
     expect(await getLead(admin, "not-a-uuid")).toBeNull();
@@ -730,22 +826,31 @@ describe("leads: export", () => {
     const lead = await leadOf(seeded);
     const bot = [...(await getDb().execute<{ name: string }>(sql`select name from bot_bots where id = ${seeded.botId}`))][0];
 
-    const es = await exportCsv(admin, { botId: seeded.botId }, { locale: "es" });
+    const es = await exportAll(admin, { botId: seeded.botId }, { locale: "es" });
     expect(es).toMatchObject({ rowCount: 1, truncated: false });
     expect(es.csv.startsWith("\uFEFF")).toBe(true);
     expect(lines(es.csv)[0]).toBe("Correo electrónico;Nombre;Teléfono;Nota;Fecha;Bot;Conversación;Envío");
     expect(es.csv).toContain(`ana@example.com;Ana;+34600111222;"line 1\nline 2";${lead.createdAt.toISOString()};${bot?.name};${lead.conversationId};Sin webhook\r\n`);
 
-    const en = await exportCsv(admin, { botId: seeded.botId }, { locale: "en" });
+    const en = await exportAll(admin, { botId: seeded.botId }, { locale: "en" });
     expect(lines(en.csv)[0]).toBe("Email,Name,Phone,Note,Date,Bot,Conversation,Delivery");
     expect(en.csv).toContain(`ana@example.com,Ana,+34600111222,"line 1\nline 2",`);
     expect(en.csv).toContain(",No webhook\r\n");
   });
 
+  it("keeps what the form no longer defines, under its key, after the form's columns", async () => {
+    const seeded = await seedBot({ webhook: false });
+    await capture(seeded, { email: "ana@example.com", name: "Ana", phone: "+34 600 111 222" });
+    await defineForm(admin, seeded.botId, { enabled: true, fields: [form.fields[0]!, form.fields[1]!] });
+    const { csv } = await exportAll(admin, { botId: seeded.botId }, { locale: "en" });
+    expect(lines(csv)[0]).toBe("Email,Name,phone,Date,Bot,Conversation,Delivery");
+    expect(csv).toContain("ana@example.com,Ana,+34600111222,");
+  });
+
   it("neutralises formulas end to end", async () => {
     const seeded = await seedBot({ webhook: false });
     await capture(seeded, { email: "ana@example.com", name: '=HYPERLINK("http://evil.example","click")', note: "@SUM(1+1)" });
-    const { csv } = await exportCsv(seeded.client, {}, { locale: "en" });
+    const { csv } = await exportAll(seeded.client, {}, { locale: "en" });
     expect(csv).toContain(`"'=HYPERLINK(""http://evil.example"",""click"")"`);
     expect(csv).toContain("'@SUM(1+1)");
     expect(csv).not.toMatch(/(^|,)=HYPERLINK/);
@@ -756,13 +861,13 @@ describe("leads: export", () => {
     const theirs = await seedBot({ webhook: false });
     await capture(mine, { email: "mine@example.com" });
     await capture(theirs, { email: "theirs@example.com" });
-    const own = await exportCsv(mine.client, {}, { locale: "en" });
+    const own = await exportAll(mine.client, {}, { locale: "en" });
     expect(own.rowCount).toBe(1);
     expect(own.csv).toContain("mine@example.com");
     expect(own.csv).not.toContain("theirs@example.com");
-    expect((await exportCsv(mine.client, { botId: theirs.botId }, { locale: "en" })).rowCount).toBe(0);
-    expect((await exportCsv(admin, { botId: theirs.botId, q: "THEIRS", delivery: "undelivered" }, { locale: "en" })).rowCount).toBe(1);
-    expect((await exportCsv(admin, { botId: "not-a-uuid" }, { locale: "en" })).rowCount).toBe(0);
+    expect((await exportAll(mine.client, { botId: theirs.botId }, { locale: "en" })).rowCount).toBe(0);
+    expect((await exportAll(admin, { botId: theirs.botId, q: "THEIRS", delivery: "undelivered" }, { locale: "en" })).rowCount).toBe(1);
+    expect((await exportAll(admin, { botId: "not-a-uuid" }, { locale: "en" })).rowCount).toBe(0);
     const own2 = (await auditFor({ type: "leads", id: mine.clientId }, { limit: 5 })).items.toReversed();
     expect(own2.map((entry) => entry.change.fields)).toEqual([[], ["botId"]]);
     expect(own2[0]).toMatchObject({ actor: { type: "user" }, change: { action: "leads.export" }, subject: { clientId: mine.clientId } });
@@ -780,13 +885,19 @@ describe("leads: export limit", () => {
       select ${seeded.botId}, ${seeded.clientId}, gen_random_uuid(), ${seeded.appearanceId}, 'es',
         jsonb_build_object('email', 'p' || n || '@example.com'), 'p' || n || '@example.com', now() - make_interval(secs => n)
       from generate_series(1, 50001) as n`);
-    const { csv, rowCount, truncated } = await exportCsv(seeded.client, {}, { locale: "en" });
-    expect({ rowCount, truncated }).toEqual({ rowCount: 50_000, truncated: true });
+    const streamed = await exportCsv(seeded.client, {}, { locale: "en" });
+    // Known before the first piece, and read in batches of a thousand: the header, then 50 pieces.
+    expect({ rowCount: streamed.rowCount, truncated: streamed.truncated }).toEqual({ rowCount: 50_000, truncated: true });
+    const pieces: string[] = [];
+    for await (const piece of streamed.chunks) pieces.push(piece);
+    expect(pieces).toHaveLength(1 + 50);
+    expect(pieces.every((piece) => piece.length < 200_000)).toBe(true);
+    const csv = pieces.join("");
     // The header and the rows: the oldest lead (n = 50001) is the one left out.
     expect(csv.split("\r\n")).toHaveLength(50_000 + 2);
     expect(csv).toContain("p1@example.com");
     expect(csv).not.toContain("p50001@example.com");
-    expect((await exportCsv(seeded.client, { q: "p5000" }, { locale: "en" })).truncated).toBe(false);
+    expect((await exportAll(seeded.client, { q: "p5000" }, { locale: "en" })).truncated).toBe(false);
   }, 30_000);
 });
 

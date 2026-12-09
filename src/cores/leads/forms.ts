@@ -196,7 +196,8 @@ export async function testWebhook(scope: Scope, botId: string): Promise<TestWebh
     botId,
     url: saved.webhookUrl,
     headers: saved.headers,
-    idempotencyKey: `${EXAMPLE_ID}:0`,
+    // Revision 1, like the example's body says.
+    idempotencyKey: `${EXAMPLE_ID}:1`,
     body,
     internalHosts: hosts,
   });

@@ -53,7 +53,7 @@ export const ledLeads = pgTable(
     deliveredRevision: integer("delivered_revision").notNull().default(0),
     /** When the current `delivered_revision` was accepted; null until something is delivered. */
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
-    /** When the webhook was last called, whatever the answer. */
+    /** When the delivery job last worked this lead, whatever came of it (LED-D10): an attempt, not necessarily a request. */
     lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -66,6 +66,7 @@ export const ledLeads = pgTable(
     index("led_leads_client_created_idx").on(table.clientId, table.createdAt, table.id),
     index("led_leads_bot_created_idx").on(table.botId, table.createdAt, table.id),
     index("led_leads_email_norm_idx").on(table.emailNorm),
+    // For the stage-3 person search (findPerson, erasePerson); nothing in stage 2 reads it.
     index("led_leads_phone_norm_idx").on(table.phoneNorm),
   ],
 );

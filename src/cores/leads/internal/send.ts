@@ -33,6 +33,10 @@ export type SendResult =
 
 // Errors that say nothing about the target's configuration: the network or the other side may recover.
 const RETRYABLE_OUTBOUND = new Set(["dns_failed", "timeout", "network"]);
+// The two headers the delivery itself sets. setWebhook refuses them, and a stored row written around
+// it must not be able to replace them either (a differently cased name would not be overwritten below).
+const OWN_HEADERS = new Set(["content-type", "idempotency-key"]);
+
 const RETRYABLE_STATUS = (status: number) => status === 408 || status === 429 || status >= 500;
 
 /**
@@ -51,7 +55,9 @@ export async function sendWebhook(input: {
   const elapsed = () => Math.round(performance.now() - started);
   let configured: Record<string, string>;
   try {
-    configured = revealHeaders(input.botId, input.headers);
+    configured = Object.fromEntries(
+      Object.entries(revealHeaders(input.botId, input.headers)).filter(([name]) => !OWN_HEADERS.has(name.toLowerCase())),
+    );
   } catch (error) {
     if (error instanceof DecryptError) return { ok: false, code: "secret_unreadable", retry: false, durationMs: elapsed() };
     throw error;
@@ -60,7 +66,7 @@ export async function sendWebhook(input: {
     const response = await request({
       url: input.url,
       method: "POST",
-      // Last, so a configured header can never replace the two the delivery depends on.
+      // The two the delivery depends on, which no configured header can replace.
       headers: { ...configured, "Content-Type": "application/json", "Idempotency-Key": input.idempotencyKey },
       body: JSON.stringify(input.body),
       timeoutMs: DELIVERY_TIMEOUT_MS,

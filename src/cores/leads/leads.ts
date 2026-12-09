@@ -1,13 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { and, count, desc, eq, gte, inArray, like, lt, ne, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, like, lt, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { getBot, ownerOf } from "@/cores/bots";
 import { record } from "@/platform/audit";
-import { toCsv } from "@/platform/csv";
+import { CSV_BOM, toCsvRecords } from "@/platform/csv";
 import { containsPattern, getDb } from "@/platform/db";
-import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import { afterCursor, cursorAt, encodeCursor, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
 import { actorOf, ConflictError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
 import type { Locale } from "@/platform/i18n";
 
@@ -18,8 +18,8 @@ import { DELIVERY_STATES, ledForms, ledLeads, type DeliveryState } from "./schem
 
 /** The most rows an export writes; a larger result is cut here and says so. */
 const MAX_EXPORT_ROWS = 50_000;
-
-export type LeadFilter = "undelivered" | DeliveryState;
+/** Rows an export holds in memory at once. */
+const EXPORT_BATCH = 1_000;
 
 export interface Lead {
   id: string;
@@ -32,7 +32,11 @@ export interface Lead {
   /** The email as the visitor typed it. */
   email: string;
   revision: number;
-  delivery: DeliveryState;
+  /**
+   * The admin sees the four states. A client user sees only `delivered` or `undelivered`: pending,
+   * failed and no webhook are one for it (LED-D10), so what it cannot act on is not in its data.
+   */
+  delivery: DeliveryState | "undelivered";
   createdAt: Date;
   updatedAt: Date;
   /** When the webhook accepted the latest delivered revision; null if none has been. */
@@ -181,10 +185,14 @@ const columnsFor = (scope: Scope) =>
     ? { ...baseColumns, attempts: ledLeads.attempts, lastErrorCode: ledLeads.lastErrorCode, lastAttemptAt: ledLeads.lastAttemptAt }
     : baseColumns;
 
-type LeadRow = Omit<Lead, "email"> & { emailNorm: string };
+type LeadRow = Omit<Lead, "email" | "delivery"> & { emailNorm: string; delivery: DeliveryState };
 
-function toLead({ emailNorm, ...row }: LeadRow): Lead {
-  return { ...row, email: row.data.email ?? emailNorm };
+/** What the scope may know of a delivery state: the client's is delivered or not (LED-D10). */
+const visibleDelivery = (scope: Scope, state: DeliveryState): Lead["delivery"] =>
+  scope.kind === "admin" ? state : state === "delivered" ? "delivered" : "undelivered";
+
+function toLead(scope: Scope, { emailNorm, ...row }: LeadRow): Lead {
+  return { ...row, delivery: visibleDelivery(scope, row.delivery), email: row.data.email ?? emailNorm };
 }
 
 type Filters = z.infer<typeof exportSchema>;
@@ -194,12 +202,14 @@ function whereOf(scope: Scope, filters: Filters): { where: SQL | undefined } | n
   const { botId, appearanceId, delivery, from, to, q } = filters;
   if ((botId !== undefined && !isUuid(botId)) || (appearanceId !== undefined && !isUuid(appearanceId))) return null;
   const search = q?.toLowerCase();
+  // A client user filtering by a state it cannot see gets the undelivered, so the filter tells it nothing more.
+  const state = scope.kind === "client" && delivery !== undefined && delivery !== "delivered" ? "undelivered" : delivery;
   return {
     where: and(
       scope.kind === "client" ? eq(ledLeads.clientId, scope.clientId) : undefined,
       botId === undefined ? undefined : eq(ledLeads.botId, botId),
       appearanceId === undefined ? undefined : eq(ledLeads.appearanceId, appearanceId),
-      delivery === undefined ? undefined : delivery === "undelivered" ? ne(ledLeads.delivery, "delivered") : eq(ledLeads.delivery, delivery),
+      state === undefined ? undefined : state === "undelivered" ? ne(ledLeads.delivery, "delivered") : eq(ledLeads.delivery, state),
       from === undefined ? undefined : gte(ledLeads.createdAt, from),
       to === undefined ? undefined : lt(ledLeads.createdAt, to),
       search ? like(ledLeads.emailNorm, containsPattern(search)) : undefined,
@@ -209,7 +219,7 @@ function whereOf(scope: Scope, filters: Filters): { where: SQL | undefined } | n
 
 /**
  * Leads, newest first: the admin sees all, a client user only its own. `delivery` also takes
- * `undelivered` (anything but delivered). Only the admin gets `attempts`, `lastErrorCode` and `lastAttemptAt`.
+ * `undelivered` (anything but delivered). Only the admin gets the four states and `attempts`, `lastErrorCode` and `lastAttemptAt`.
  */
 export async function listLeads(scope: Scope, input: ListLeadsInput): Promise<Page<Lead>> {
   const { cursor, limit, ...filters } = parseInput(listSchema, input);
@@ -227,7 +237,7 @@ export async function listLeads(scope: Scope, input: ListLeadsInput): Promise<Pa
       .limit(limit + 1),
     db.select({ total: count() }).from(ledLeads).where(filter.where),
   ]);
-  return toPage(rows, limit, totalRow?.total ?? 0, ({ cursorAt: _cursor, ...row }) => toLead(row), scopeKey);
+  return toPage(rows, limit, totalRow?.total ?? 0, ({ cursorAt: _cursor, ...row }) => toLead(scope, row), scopeKey);
 }
 
 /** One lead: the admin sees any, a client user only its own; anything else is null, like a missing id. */
@@ -237,7 +247,7 @@ export async function getLead(scope: Scope, id: string): Promise<Lead | null> {
     .select(columnsFor(scope))
     .from(ledLeads)
     .where(and(eq(ledLeads.id, id), scope.kind === "client" ? eq(ledLeads.clientId, scope.clientId) : undefined));
-  return row ? toLead(row) : null;
+  return row ? toLead(scope, row) : null;
 }
 
 /** Deletes a lead the scope can see. Anything else, a malformed id included, is NotFoundError. */
@@ -254,52 +264,87 @@ export async function deleteLead(scope: Scope, id: string): Promise<void> {
 }
 
 export interface LeadsExport {
-  /** UTF-8 with BOM, CRLF, formulas neutralised and the separator of the locale. */
-  csv: string;
   rowCount: number;
   /** True when more than `MAX_EXPORT_ROWS` leads matched and the oldest were left out. */
   truncated: boolean;
+  /**
+   * The CSV in pieces (UTF-8 with BOM, CRLF, formulas neutralised, the separator of the locale): the
+   * header, then the rows in batches read as the pieces are taken, so the export never holds more
+   * than a batch. Taken once; stop taking it and nothing more is read.
+   */
+  chunks: AsyncGenerator<string, void, void>;
 }
 
 /**
  * The leads a listing with the same filters would show, as a CSV for spreadsheets: a column per form
- * field (its label in the panel locale, the key if the form no longer has it), then date, bot,
- * conversation and delivery. Someone who can list a lead can export it, and no one else.
+ * field (its label in the panel locale), then the keys of stored data no current form defines
+ * (headed by the key, so the export has what the detail screen shows), then date, bot, conversation
+ * and delivery. The count and the columns are read first, so `truncated` is known before the first
+ * piece; the export is audited before it starts. Someone who can list a lead can export it, and no one else.
  */
 export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { locale: Locale }): Promise<LeadsExport> {
   const filters = parseInput(exportSchema, input);
   const labels = exportLabels[locale];
   const filter = whereOf(scope, filters);
-  const rows = filter
-    ? await getDb()
-        .select({ ...baseColumns })
-        .from(ledLeads)
-        .where(filter.where)
-        .orderBy(desc(ledLeads.createdAt), desc(ledLeads.id))
-        .limit(MAX_EXPORT_ROWS + 1)
-    : [];
-  const truncated = rows.length > MAX_EXPORT_ROWS;
-  const exported = rows.slice(0, MAX_EXPORT_ROWS);
+  const db = getDb();
+  const [totalRow] = filter ? await db.select({ total: count() }).from(ledLeads).where(filter.where) : [];
+  const total = totalRow?.total ?? 0;
+  const rowCount = Math.min(total, MAX_EXPORT_ROWS);
 
-  const botIds = [...new Set(exported.map((row) => row.botId))].toSorted();
-  const [forms, bots] = await Promise.all([
-    botIds.length === 0 ? [] : getDb().select({ fields: ledForms.fields }).from(ledForms).where(inArray(ledForms.botId, botIds)).orderBy(ledForms.botId),
+  const [bots, keyRows] =
+    filter && total > 0
+      ? await Promise.all([
+          db.selectDistinct({ botId: ledLeads.botId }).from(ledLeads).where(filter.where),
+          db.execute<{ k: string }>(
+            sql`select distinct k from ${ledLeads}, jsonb_object_keys(${ledLeads.data}) as k where ${filter.where ?? sql`true`} order by k`,
+          ),
+        ])
+      : [[], []];
+  const botIds = bots.map((row) => row.botId).toSorted();
+  const [forms, names] = await Promise.all([
+    botIds.length === 0 ? [] : db.select({ fields: ledForms.fields }).from(ledForms).where(inArray(ledForms.botId, botIds)).orderBy(ledForms.botId),
     Promise.all(botIds.map(async (botId) => [botId, (await getBot(scope, botId))?.name ?? ""] as const)),
   ]);
-  const botNames = new Map(bots);
+  const botNames = new Map(names);
   // The union of the forms' fields, the first form's order first: every form starts with the email.
   const columns = new Map<string, string>();
   for (const form of forms) for (const field of form.fields) if (!columns.has(field.key)) columns.set(field.key, field.labels[locale] || field.key);
+  // Data a form no longer defines stays in the lead, so it stays in the export, under its key.
+  for (const { k } of keyRows) if (!columns.has(k)) columns.set(k, k);
 
+  const options = { delimiter: locale === "es" ? ";" : ("," as const) } as const;
   const header = [...columns.values(), labels.date, labels.bot, labels.conversation, labels.delivery];
-  const body = exported.map((row) => [
-    ...[...columns.keys()].map((key) => row.data[key] ?? ""),
-    row.createdAt.toISOString(),
-    botNames.get(row.botId) ?? "",
-    row.conversationId,
-    labels.states[row.delivery],
-  ]);
-  const csv = toCsv(header, body, { delimiter: locale === "es" ? ";" : "," });
+  const deliveryText = (state: DeliveryState) => (scope.kind === "admin" ? labels.states[state] : state === "delivered" ? labels.states.delivered : labels.undelivered);
+
+  async function* chunks(): AsyncGenerator<string, void, void> {
+    yield CSV_BOM + toCsvRecords([header], options);
+    if (!filter) return;
+    let cursor: string | undefined;
+    let left = rowCount;
+    // Keyset paging on (created_at, id), the order of the listing: each batch starts where the last ended.
+    while (left > 0) {
+      const batch = await db
+        .select({ ...baseColumns, cursorAt: cursorAt(ledLeads.createdAt) })
+        .from(ledLeads)
+        .where(and(filter.where, afterCursor(ledLeads.createdAt, ledLeads.id, cursor, undefined, isUuid)))
+        .orderBy(desc(ledLeads.createdAt), desc(ledLeads.id))
+        .limit(Math.min(EXPORT_BATCH, left));
+      const last = batch.at(-1);
+      if (!last) return;
+      yield toCsvRecords(
+        batch.map((row) => [
+          ...[...columns.keys()].map((key) => row.data[key] ?? ""),
+          row.createdAt.toISOString(),
+          botNames.get(row.botId) ?? "",
+          row.conversationId,
+          deliveryText(row.delivery),
+        ]),
+        options,
+      );
+      left -= batch.length;
+      cursor = encodeCursor({ at: last.cursorAt, id: last.id });
+    }
+  }
 
   await record(
     actorOf(scope),
@@ -308,5 +353,5 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
       : { type: "leads", id: filters.botId && isUuid(filters.botId) ? filters.botId : "all" },
     { action: "leads.export", fields: Object.entries(filters).filter(([, value]) => value !== undefined).map(([name]) => name) },
   );
-  return { csv, rowCount: exported.length, truncated };
+  return { rowCount, truncated: total > MAX_EXPORT_ROWS, chunks: chunks() };
 }

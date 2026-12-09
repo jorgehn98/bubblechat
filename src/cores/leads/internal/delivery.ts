@@ -16,8 +16,11 @@ export const deliverLeadJob = {
   // pg-boss waits retryDelay * 2^n seconds, n = 0..5, times a random factor between 1 and 2: 75 s gives
   // 79 to 158 minutes over the six retries, about two hours on average (LED-D8).
   // `stately`: one job per state per singletonKey, so a visitor's corrections while a delivery is
-  // queued or waiting to retry merge into it (that job always sends the current revision).
-  options: { retryLimit: 6, retryDelay: 75, retryBackoff: true, expireInSeconds: 60, policy: "stately" },
+  // queued merge into it (that job always sends the current revision). One waiting to retry is a
+  // different state, so a correction then queues its own job, which delivers first and leaves the
+  // retry nothing to do (LED-D8). expireInSeconds is six times the 10 s deadline of a call.
+  // localConcurrency: a slow webhook of one client holds one worker, not every client's deliveries.
+  options: { retryLimit: 6, retryDelay: 75, retryBackoff: true, expireInSeconds: 60, policy: "stately", localConcurrency: 4 },
 } as const satisfies { name: string; options: JobOptions };
 
 /** The visitor corrects the data within this long and only the last version is sent. */
@@ -38,6 +41,15 @@ interface LeadRef {
   revision: number;
 }
 
+/** An event is a record of what happened: failing to write it must never fail, or retry, a delivery. */
+async function noteEvent(event: Parameters<typeof recordEvent>[0]): Promise<void> {
+  try {
+    await recordEvent(event);
+  } catch (error) {
+    console.error(`Could not record event ${event.code}: ${safeErrorCode(error)}`);
+  }
+}
+
 /** Ends a lead's delivery for good, unless a newer revision has taken over, and records why. */
 async function markFailed(lead: LeadRef, code: string, attempts: number): Promise<void> {
   const failed = await getDb()
@@ -46,7 +58,7 @@ async function markFailed(lead: LeadRef, code: string, attempts: number): Promis
     .where(and(eq(ledLeads.id, lead.id), eq(ledLeads.revision, lead.revision), eq(ledLeads.delivery, "pending")))
     .returning({ id: ledLeads.id });
   if (failed.length === 0) return;
-  await recordEvent({
+  await noteEvent({
     level: "error",
     code: "leads.delivery_failed",
     clientId: lead.clientId,
@@ -74,9 +86,9 @@ export async function queueDelivery(lead: LeadRef): Promise<void> {
 /**
  * The `leads.deliver` job: sends the lead's current revision to its bot's webhook. At least once:
  * a retry or another job for a revision that was already delivered does nothing. The queue keeps one
- * job per lead per state, so only a correction that lands while a delivery runs queues a second job,
- * which waits for the first to end; the `Idempotency-Key` still covers a crash between the send and
- * the write that records it.
+ * job per lead per state: corrections made while one is queued merge into it, and one made while a
+ * delivery runs or waits to retry queues another, which sends the new revision and leaves the other
+ * nothing to do. The `Idempotency-Key` still covers a crash between the send and the write that records it.
  *
  * 2xx marks it delivered. A 408, 429, 5xx, timeout or network error throws so pg-boss retries; on
  * the last attempt (`retryCount` has reached `retryLimit`), or on any other failure, the lead ends
@@ -85,9 +97,29 @@ export async function queueDelivery(lead: LeadRef): Promise<void> {
 export async function deliverLead(data: IdRecord, meta: JobMeta): Promise<void> {
   const { leadId } = data;
   if (typeof leadId !== "string" || !isUuid(leadId)) return;
+  try {
+    await work(leadId, meta);
+  } catch (error) {
+    // A DeliveryError is the retry asked for, and only thrown before the last attempt.
+    if (error instanceof DeliveryError || meta.retryCount < meta.retryLimit) throw error;
+    // Anything else on the last attempt (a database error, say) would leave the lead pending for good
+    // with no event: close it. If even that fails, the original error is the one pg-boss records.
+    console.error(`Lead ${leadId} delivery failed on its last attempt: ${safeErrorCode(error)}`);
+    const [lead] = await getDb()
+      .select({ id: ledLeads.id, botId: ledLeads.botId, clientId: ledLeads.clientId, revision: ledLeads.revision, attempts: ledLeads.attempts })
+      .from(ledLeads)
+      .where(and(eq(ledLeads.id, leadId), eq(ledLeads.delivery, "pending")))
+      .catch(() => []);
+    if (!lead) throw error;
+    await markFailed(lead, "internal_error", lead.attempts);
+  }
+}
+
+async function work(leadId: string, meta: JobMeta): Promise<void> {
   const db = getDb();
 
-  // Only a pending lead with something undelivered is worked, and the attempt is counted before any I/O.
+  // Only a pending lead with something undelivered is worked. The attempt is counted, and dated, before
+  // any I/O: `last_attempt_at` is when this job last worked the lead (LED-D10), not only when a request went out.
   const [lead] = await db
     .update(ledLeads)
     .set({ attempts: sql`${ledLeads.attempts} + 1`, lastAttemptAt: sql`now()` })
@@ -144,33 +176,45 @@ export async function deliverLead(data: IdRecord, meta: JobMeta): Promise<void> 
     internalHosts: hosts,
   });
 
-  if (result.durationMs > SLOW_DELIVERY_MS) {
-    await recordEvent({
-      level: "warn",
-      code: "leads.delivery_slow",
-      clientId: lead.clientId,
-      subjectType: "lead",
-      subjectId: lead.id,
-      data: { botId: lead.botId, durationMs: result.durationMs },
-    });
-  }
+  // The outcome is written first: the event is a note about it and must not be able to undo it.
+  const slow = () =>
+    result.durationMs > SLOW_DELIVERY_MS
+      ? noteEvent({
+          level: "warn",
+          code: "leads.delivery_slow",
+          clientId: lead.clientId,
+          subjectType: "lead",
+          subjectId: lead.id,
+          data: { botId: lead.botId, durationMs: result.durationMs },
+        })
+      : undefined;
 
   if (result.ok) {
-    // A visitor correction that landed while this was in flight leaves the lead pending for its own job.
+    // What the delivery sets is only its own revision. A correction that landed while it was in
+    // flight has already put the lead in the state it needs (pending with its own job, or none if the
+    // webhook went off), and `else delivery` leaves that alone.
     await db
       .update(ledLeads)
       .set({
-        delivery: sql`case when ${ledLeads.revision} = ${lead.revision} then 'delivered' else 'pending' end`,
+        delivery: sql`case when ${ledLeads.revision} = ${lead.revision} then 'delivered' else ${ledLeads.delivery} end`,
         deliveredRevision: lead.revision,
         deliveredAt: sql`now()`,
-        lastErrorCode: null,
+        // The error of a newer revision (an enqueue that failed, say) is not this delivery's to clear.
+        lastErrorCode: sql`case when ${ledLeads.revision} = ${lead.revision} then null else ${ledLeads.lastErrorCode} end`,
       })
       .where(and(eq(ledLeads.id, lead.id), lt(ledLeads.deliveredRevision, lead.revision)));
+    await slow();
     return;
   }
   if (result.retry && meta.retryCount < meta.retryLimit) {
-    await db.update(ledLeads).set({ lastErrorCode: result.code }).where(eq(ledLeads.id, lead.id));
+    // Only for the revision that failed: a newer one has a job of its own and an error of its own.
+    await db
+      .update(ledLeads)
+      .set({ lastErrorCode: result.code })
+      .where(and(eq(ledLeads.id, lead.id), eq(ledLeads.revision, lead.revision), eq(ledLeads.delivery, "pending")));
+    await slow();
     throw new DeliveryError(result.code);
   }
   await markFailed(lead, result.code, lead.attempts);
+  await slow();
 }
