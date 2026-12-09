@@ -70,6 +70,13 @@ function clean(text: string, max: number): string {
   return (whole.length > max ? whole.slice(0, max).replace(/[\uD800-\uDBFF]$/, "") : whole).trim();
 }
 
+/**
+ * Text from outside, for the admin to read as it is: without the characters that hide or reorder it (the same list the
+ * cache applies to what the model reads), line ends as \n, and well formed. For what a third party sent and was not cached
+ * (a test's result, a name in a URL).
+ */
+export const visibleText = (text: string): string => text.toWellFormed().replace(HIDDEN_IN_TEXT_ALL, "").replace(/\r\n?/g, "\n");
+
 /** A server's own name for a tool must be storable, short and plain: no hidden character, not even a newline. Anything else is left out of the cache. */
 export const usableRemoteName = (name: string) => name.length >= 1 && name.length <= 128 && name.isWellFormed() && !HIDDEN.test(name);
 

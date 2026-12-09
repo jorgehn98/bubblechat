@@ -134,7 +134,9 @@
         "testMcpTool",
         "toolset",
         "upsertHttpTool",
-        "upsertMcpServer"
+        "upsertMcpServer",
+        "usableRemoteName",
+        "visibleText"
       ]
     },
     "conversations": {

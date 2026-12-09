@@ -8,6 +8,7 @@ export type { RefreshMcpResult } from "./mcp-refresh";
 export { deleteMcpServer, getMcpServer, setMcpToolOptions, upsertMcpServer } from "./mcp-servers";
 export type { McpServerInput, McpToolOptions } from "./mcp-servers";
 export { TOOL_LIMITS } from "./internal/limits";
+export { usableRemoteName, visibleText } from "./internal/mcp-cache";
 export type {
   ContextFields,
   ContextSource,

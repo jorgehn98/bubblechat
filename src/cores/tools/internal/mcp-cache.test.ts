@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { McpToolEntry } from "./contract";
-import { canonicalJson, depthOf, exposedNameOf, fingerprintOf, mergeTools, printable, readTool, usableRemoteName, type ReadTool } from "./mcp-cache";
+import { canonicalJson, depthOf, exposedNameOf, fingerprintOf, mergeTools, printable, readTool, usableRemoteName, visibleText, type ReadTool } from "./mcp-cache";
 
 const objectSchema = { type: "object", properties: { a: { type: "string" } } };
 
@@ -42,6 +42,17 @@ describe("exposedNameOf and usableRemoteName", () => {
   it("refuses a remote name that cannot be stored", () => {
     expect(usableRemoteName("search")).toBe(true);
     expect([usableRemoteName(""), usableRemoteName("a".repeat(129)), usableRemoteName("a\0b"), usableRemoteName("a\ud800")]).toEqual([false, false, false, false]);
+  });
+});
+
+describe("visibleText", () => {
+  it("drops what hides or reorders text (controls, format, tags, variation selectors, blank fillers), keeps line breaks and tabs and turns CRLF into LF", () => {
+    expect(visibleText("a\u202eb\u200bc\0\u0007\u{E0041}\uFE01\u2800\u3164\u2028d\r\n\te")).toBe("abcd\n\te");
+  });
+
+  it("leaves the emoji presentation selector and ordinary text alone, and makes a lone surrogate whole", () => {
+    expect(visibleText("ok ❤\uFE0F ñ")).toBe("ok ❤\uFE0F ñ");
+    expect(visibleText("x\ud800y")).toBe("x\ufffdy");
   });
 });
 
