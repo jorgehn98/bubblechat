@@ -129,6 +129,8 @@ const systemOf = (request: FakeRequest): string => {
 /** What the model was told by the tools in the latest request, parsed. */
 const toolMessages = (request: FakeRequest) => request.body.messages.filter((message) => message.role === "tool").map((message) => String(message.content));
 const toolResults = (request: FakeRequest) => toolMessages(request).map((content) => JSON.parse(content) as Record<string, unknown>);
+const descriptionOf = (request: FakeRequest, name: string): string =>
+  (request.body.tools as Array<{ function: { name: string; description: string } }>).find((tool) => tool.function.name === name)!.function.description;
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 const NOTICE_EN = "We only use it to reply.";
@@ -596,21 +598,18 @@ describe("the phone hint of begin_contact", () => {
 });
 
 describe("the contact tools once the notice was shown", () => {
-  const described = (request: FakeRequest, name: string) =>
-    (request.body.tools as Array<{ function: { name: string; description: string } }>).find((tool) => tool.function.name === name)!.function.description;
-
   it("keep the phone hint in save_contact only when the form has a phone field, since begin_contact is gone", async () => {
     const withPhone = await bot({ form: true });
     await withPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
     const { requests } = await withPhone.turn([answerWith(["Anything else?"])]);
     expect(toolNames(requests[0]!)).toEqual(["save_contact"]);
-    expect(described(requests[0]!, "save_contact")).toMatch(/international prefix/);
-    expect(described(requests[0]!, "save_contact")).not.toMatch(/Call begin_contact first/);
+    expect(descriptionOf(requests[0]!, "save_contact")).toMatch(/international prefix/);
+    expect(descriptionOf(requests[0]!, "save_contact")).not.toMatch(/Call begin_contact first/);
 
     const withoutPhone = await bot({ form: true, fields: [FORM.fields[0]!, FORM.fields[1]!] });
     await withoutPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
     const { requests: later } = await withoutPhone.turn([answerWith(["Anything else?"])]);
-    expect(described(later[0]!, "save_contact")).not.toMatch(/prefix/);
+    expect(descriptionOf(later[0]!, "save_contact")).not.toMatch(/prefix/);
   });
 
   it("still save the lead, in the turn after the one that showed the notice and without calling begin_contact", async () => {
@@ -623,21 +622,18 @@ describe("the contact tools once the notice was shown", () => {
 });
 
 describe("the language search_catalogue tells the model to query in", () => {
-  const searchDescription = (request: FakeRequest) =>
-    (request.body.tools as Array<{ function: { name: string; description: string } }>).find((tool) => tool.function.name === "search_catalogue")!.function.description;
-
   it("is the catalogue's, guessed from its rows, and a generic one when they do not say", async () => {
     const spanish = await bot({
       catalogue: true,
       csv: ["sku,name", "D-1,Downlight empotrable negro 15W 3000K con driver", "D-2,Panel de aluminio para techo"].join("\n"),
     });
     const { requests } = await spanish.turn([answerWith(["Hi."])]);
-    expect(searchDescription(requests[0]!)).toMatch(/written in Spanish: write the query in Spanish, translating the visitor's words/);
+    expect(descriptionOf(requests[0]!, "search_catalogue")).toMatch(/written in Spanish: write the query in Spanish, translating the visitor's words/);
 
     // Two rows with nothing to read: the language is unclear.
     const unclear = await bot({ catalogue: true, csv: ["sku,name", "A-1,Tornillo M8", "A-2,Tuerca M8"].join("\n") });
     const { requests: generic } = await unclear.turn([answerWith(["Hi."])]);
-    expect(searchDescription(generic[0]!)).toMatch(/column labels show: write the query in that language/);
+    expect(descriptionOf(generic[0]!, "search_catalogue")).toMatch(/column labels show: write the query in that language/);
   });
 });
 
