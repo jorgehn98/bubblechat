@@ -14,16 +14,18 @@ type CardProps = {
   /** Lists and tables bring their own padding: set `flush`. */
   flush?: boolean;
   busy?: boolean;
+  /** For links to the block (`#id`). */
+  id?: string;
   className?: string;
   children: ReactNode;
 };
 
 /** A titled block of the sheet. Border, no shadow. */
-export function Card({ title, headingLevel = 2, aside, footer, flush = false, busy, className, children }: CardProps) {
+export function Card({ title, headingLevel = 2, aside, footer, flush = false, busy, id, className, children }: CardProps) {
   const titleId = useId();
   const Heading = `h${headingLevel}` as const;
   return (
-    <section className={cx(styles.card, className)} aria-labelledby={titleId} aria-busy={busy || undefined}>
+    <section id={id} className={cx(styles.card, className)} aria-labelledby={titleId} aria-busy={busy || undefined}>
       <header className={styles.header}>
         <Heading id={titleId} className={styles.title}>
           {title}

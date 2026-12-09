@@ -83,6 +83,7 @@ const es = {
       aiNoticeHelp:
         "Obligatorio: el widget lo muestra siempre junto a la etiqueta «IA» (Reglamento de IA, art. 50). Puedes cambiar la frase, no quitarla.",
       aiNoticeRequired: "El aviso de IA no puede quedar vacío: escribe una frase como «Estás hablando con un asistente de IA.».",
+      tabError: "con errores",
       privacy: "Privacidad, primera capa",
       privacyHelp: "Responsable, finalidad y dónde leer más. Se ve antes del primer mensaje.",
       contactNotice: "Aviso antes de pedir los datos de contacto",
@@ -204,6 +205,7 @@ const en: typeof es = {
       aiNoticeHelp:
         "Required: the widget always shows it next to the «AI» tag (AI Act, art. 50). You can change the sentence, not remove it.",
       aiNoticeRequired: "The AI notice cannot be empty: write a sentence such as «You are chatting with an AI assistant.».",
+      tabError: "with errors",
       privacy: "Privacy, first layer",
       privacyHelp: "Controller, purpose and where to read more. Shown before the first message.",
       contactNotice: "Notice before asking for contact details",

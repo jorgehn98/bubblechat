@@ -191,6 +191,7 @@ export function BotDetailTemplate({
           </Col>
           <Col>
             <Card
+              id="appearances"
               title={texts.appearances.title}
               aside={texts.appearances.meta}
               flush

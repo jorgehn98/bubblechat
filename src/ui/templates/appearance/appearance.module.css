@@ -287,3 +287,11 @@
     align-self: stretch;
   }
 }
+
+/* A language tab whose fields have an error: the alert icon follows the name. */
+.tabError {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1);
+  color: var(--bc-danger);
+}

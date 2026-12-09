@@ -18,6 +18,7 @@ import { cx } from "../../cx";
 import { Card } from "../../data/Card";
 import { Coat } from "../../data/Coat";
 import { InlineAlert } from "../../feedback/InlineAlert";
+import { Icon } from "../../icons/Icon";
 import { PageHeader } from "../../layout/PageHeader";
 import { Tabs } from "../../navigation/Tabs";
 import { WidgetPreview } from "../../widget-preview/WidgetPreview";
@@ -117,6 +118,8 @@ export type AppearanceEditorTexts = {
     aiNotice: string;
     aiNoticeHelp: string;
     aiNoticeRequired: string;
+    /** Read after a language's tab name when one of its fields has an error. */
+    tabError: string;
     privacy: string;
     privacyHelp: string;
     contactNotice: string;
@@ -238,12 +241,19 @@ export function AppearanceEditorTemplate({
   const coatError = parseHexColor(values.coat) === null ? texts.style.coatInvalid : errors?.coat;
   const s = texts.style;
   const p = texts.poweredBy;
-  // Open the first language with an error, so the person sees what to fix.
   const errorKeys = Object.keys(errors ?? {});
-  const firstWithError = locales.find(
-    (l) =>
-      errorKeys.some((key) => key.startsWith(`texts.${l.code}.`)) || initial.texts[l.code]?.aiNotice.trim() === "",
-  );
+  const hasTextError = (code: string) => errorKeys.some((key) => key.startsWith(`texts.${code}.`));
+  // Open the first language with an error, so the person sees what to fix.
+  const firstWithError = locales.find((l) => hasTextError(l.code) || initial.texts[l.code]?.aiNotice.trim() === "");
+  // Tabs only reads its default tab when it mounts: new text errors (a save that came back
+  // refused) remount it on the first language with one, instead of leaving the person on another.
+  const textErrors = JSON.stringify(errorKeys.filter((key) => key.startsWith("texts.")));
+  const [seenTextErrors, setSeenTextErrors] = useState(textErrors);
+  const [tabsRevision, setTabsRevision] = useState(0);
+  if (seenTextErrors !== textErrors) {
+    setSeenTextErrors(textErrors);
+    if (errorKeys.some((key) => key.startsWith("texts."))) setTabsRevision((revision) => revision + 1);
+  }
 
   return (
     <>
@@ -302,7 +312,9 @@ export function AppearanceEditorTemplate({
           </div>
         </section>
 
-        <form action={action} className={styles.form}>
+        {/* The server validates and says which field to fix: the browser's own check would block the
+            submit with no message when the bad value sits in a hidden language tab. */}
+        <form action={action} noValidate className={styles.form}>
           {notice && (
             // InlineAlert's role prop, not a DOM element that could be an <output>.
             // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
@@ -373,11 +385,20 @@ export function AppearanceEditorTemplate({
           <Card title={texts.copy.title}>
             <p className={cx(styles.help, styles.lead)}>{texts.copy.meta}</p>
             <Tabs
+              key={tabsRevision}
               label={texts.copy.tabs}
               defaultTab={firstWithError?.code ?? locales[0]?.code}
               tabs={locales.map((l) => ({
                 id: l.code,
-                label: l.label,
+                label: hasTextError(l.code) ? (
+                  <span className={styles.tabError}>
+                    {l.label}
+                    <Icon name="alert" size="sm" />
+                    <span className="bc-sr-only">{texts.copy.tabError}</span>
+                  </span>
+                ) : (
+                  l.label
+                ),
                 panel: (
                   <LocaleFields
                     code={l.code}
