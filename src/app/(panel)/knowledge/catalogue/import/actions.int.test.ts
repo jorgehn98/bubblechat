@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
-import { getCatalogue, getImport, listRows, previewImport } from "@/cores/catalogue";
+import { getCatalogue, getImport, listRows, previewImport, upsertRow } from "@/cores/catalogue";
 import { closeDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
@@ -70,8 +70,10 @@ describe("applyImportAction", () => {
 
   it("goes back quietly when the catalogue changed since the preview, for the page to say so", async () => {
     const { botId } = await seedBot(admin);
+    await importCsv(admin, botId, "referencia,nombre\nB-2,Dos\n");
     const importId = await prepare(botId, ["A-1,Uno"]);
-    await importCsv(admin, botId, "referencia,nombre\nZ-9,Otro\n");
+    // An edit moves the catalogue's version; another preview would replace the prepared import instead.
+    await upsertRow(admin, { botId, values: { referencia: "Z-9", nombre: "Otro" } });
     expect(await redirectOf(applyImportAction(botId, importId, form(options())))).toBe(here(botId, importId));
     expect((await getImport(admin, { botId, importId }))?.stale).toBe("changed");
   });
@@ -91,7 +93,7 @@ describe("reviewImportAction and retryImportAction", () => {
     await importCsv(admin, botId, "referencia,nombre\nA-1,Uno\nB-2,Dos\n");
     const importId = await prepare(botId, ["A-1,Uno"]);
     await redirectOf(reviewImportAction(botId, importId, form(options([["deleteAbsent", "on"]]))));
-    await importCsv(admin, botId, "referencia,nombre\nZ-9,Otro\n");
+    await upsertRow(admin, { botId, values: { referencia: "Z-9", nombre: "Otro" } });
     expect((await getImport(admin, { botId, importId }))?.stale).toBe("changed");
     expect(await redirectOf(retryImportAction(botId, importId, new FormData()))).toBe(here(botId, importId));
     const retried = await getImport(admin, { botId, importId });

@@ -114,19 +114,19 @@ describe("deleteRowAction", () => {
 });
 
 /** What the columns dialog posts for the seeded catalogue: only `nombre` visible and searchable. */
-const columns = (over: Array<[string, string]> = []): Array<[string, string]> => [
-  ["key", "referencia"], ["label.referencia", "Referencia"],
-  ["key", "nombre"], ["label.nombre", "Nombre"],
-  ["key", "precio"], ["label.precio", "Precio"],
+const columns = (labels: Record<string, string> = {}, extra: Array<[string, string]> = []): Array<[string, string]> => [
+  ["key", "referencia"], ["label.referencia", labels.referencia ?? "Referencia"],
+  ["key", "nombre"], ["label.nombre", labels.nombre ?? "Nombre"],
+  ["key", "precio"], ["label.precio", labels.precio ?? "Precio"],
   ["agentVisible", "nombre"], ["searchable", "nombre"],
-  ...over,
+  ...extra,
 ];
-const removingPrice = () => form(columns([["remove", "precio"], ["label.nombre", "Nombre nuevo"]]));
+const removingPrice = () => form(columns({ nombre: "Nombre nuevo" }, [["remove", "precio"]]));
 
 describe("saveColumnsAction", () => {
   it("saves the labels and flags, and goes back with the notice", async () => {
     const { botId } = await seed();
-    const to = await redirectOf(saveColumnsAction(botId, back(botId), {}, form(columns([["label.precio", "Precio sin IVA"]]))));
+    const to = await redirectOf(saveColumnsAction(botId, back(botId), {}, form(columns({ precio: "Precio sin IVA" }))));
     expect(to).toBe(`${back(botId)}&done=columns_saved`);
     const saved = await getCatalogue(admin, botId);
     expect(saved?.columns.find((c) => c.key === "precio")).toMatchObject({ label: "Precio sin IVA", agentVisible: false, searchable: false });
@@ -145,9 +145,9 @@ describe("saveColumnsAction", () => {
 
   it("shows an empty label under its column and refuses to remove the reference", async () => {
     const { botId } = await seed();
-    const empty = await saveColumnsAction(botId, back(botId), {}, form(columns([["label.nombre", ""]])));
+    const empty = await saveColumnsAction(botId, back(botId), {}, form(columns({ nombre: "" })));
     expect(empty.errors).toEqual({ nombre: "Fill in this field." });
-    const reference = await saveColumnsAction(botId, back(botId), {}, form(columns([["remove", "referencia"], ["confirmRemove", "on"]])));
+    const reference = await saveColumnsAction(botId, back(botId), {}, form(columns({}, [["remove", "referencia"], ["confirmRemove", "on"]])));
     expect(reference.formError).toBe("The reference column cannot be removed.");
   });
 });

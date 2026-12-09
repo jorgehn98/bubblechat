@@ -66,7 +66,7 @@ describe("POST /api/catalogue/import", () => {
     const empty = await upload(botId, csv(""));
     expect(empty.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=empty_file`);
     const header = await upload(botId, csv("referencia,referencia\nA,B\n"));
-    expect(header.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=bad_header`);
+    expect(header.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=bad_header&line=1`);
     const missing = await upload(botId, null);
     expect(missing.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=empty_file`);
   });
