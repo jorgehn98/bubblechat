@@ -5,6 +5,7 @@ import type * as access from "@/cores/access";
 import type { ScopeResult } from "@/cores/access";
 import { closeDb, runMigrations } from "@/platform/db";
 
+import { addMonths, monthStart, utcDay } from "../_billing/format";
 import { admin, seedBot, signedIn } from "../contacts/_test-kit";
 import { seedUnanswered } from "./_seed.int";
 import UnansweredPage from "./page";
@@ -48,6 +49,19 @@ describe("/unanswered", () => {
 
     await expect(page({ bot: theirs.botId })).rejects.toThrow("not-found");
     await expect(page({ bot: "nope" })).rejects.toThrow("not-found");
+  });
+
+  it("lists only the questions of the month asked for", async () => {
+    const seeded = await seedBot();
+    await seedUnanswered(seeded, ["Do you ship to the islands?"]);
+    current = signedIn(seeded.client);
+
+    const before = addMonths(monthStart(utcDay()), -1).slice(0, 7);
+    const html = await page({ bot: seeded.botId, month: before });
+    expect(html).toContain(`value="${before}" selected`);
+    // Whether the empty month reads as "none" or as "analysis off" depends on the instance's settings.
+    expect(html).not.toContain("Do you ship to the islands?");
+    expect(await page({ bot: seeded.botId })).toContain("Do you ship to the islands?");
   });
 
   it("needs the admin to name a bot", async () => {

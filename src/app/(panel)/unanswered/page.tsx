@@ -16,7 +16,7 @@ import { pickMonth, utcDay } from "../_billing/format";
 import { readStatus } from "../conversations/_analysis";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
-import { monthRange, unansweredHref, unansweredProps } from "./_view";
+import { monthRange, QUESTIONS_LIMIT, unansweredHref, unansweredProps } from "./_view";
 
 /** The most bots a client's picker lists. */
 const BOTS = 100;
@@ -24,7 +24,7 @@ const BOTS = 100;
 /** The bot's questions of the month; null when they could not be read, which the card says with a retry. */
 async function monthQuestions(scope: Scope, botId: string, month: string): Promise<UnansweredQuestion[] | null> {
   try {
-    return await unansweredQuestions(scope, { botId, ...monthRange(month) });
+    return await unansweredQuestions(scope, { botId, ...monthRange(month), limit: QUESTIONS_LIMIT });
   } catch (error) {
     console.error(`Reading a bot's unanswered questions failed: ${safeErrorCode(error)}`);
     return null;

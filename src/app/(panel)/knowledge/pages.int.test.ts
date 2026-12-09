@@ -8,6 +8,7 @@ import { createClient } from "@/cores/clients";
 import { ingest } from "@/cores/knowledge";
 import { closeDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
+import { dictionary } from "@/platform/i18n";
 import type * as Models from "@/cores/models";
 import type * as Jobs from "@/platform/jobs";
 
@@ -175,6 +176,8 @@ describe("the documents page opened from an unanswered question", () => {
 
     const html = await knowledge({ bot: botId, question: conversationId, n: "1" });
     expect(filled(html)).toBe(true);
+    // And it is the form on show, not the file one.
+    expect(/<button[^>]*aria-selected="true"[^>]*>([^<]*)</.exec(html)?.[1]).toBe(dictionary("en").knowledge.texts.add.modes.text);
     expect(await documentsOf(admin, botId)).toEqual([]);
   });
 

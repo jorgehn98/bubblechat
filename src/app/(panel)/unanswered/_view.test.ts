@@ -36,6 +36,8 @@ const props = (over: Partial<Parameters<typeof unansweredProps>[0]> = {}) =>
   });
 const painted = (over?: Parameters<typeof props>[0]) => renderToStaticMarkup(createElement(UnansweredTemplate, props(over)));
 
+const many = (length: number) => Array.from({ length }, (_unused, index) => asked({ conversationId: `c${index}` }));
+
 describe("a bot's unanswered questions", () => {
   it("leads each row to a conversation and to the knowledge form by position, never with the question in the URL", () => {
     const { view, listMeta, emptyAction } = props({ questions: [asked(), asked({ conversationId: "c2", index: 0, conversations: 1 })] });
@@ -48,6 +50,18 @@ describe("a bot's unanswered questions", () => {
     expect(view.rows[0]?.lastAsked).toContain("20 nov 2026");
     expect(listMeta).toBe("2 preguntas");
     expect(emptyAction).toEqual({ href: "/knowledge?bot=b1", label: "Ver el conocimiento de Faro" });
+  });
+
+  it("says a full list is only the most asked ones", () => {
+    expect(props({ questions: many(49) }).listMeta).toBe("49 preguntas");
+    expect(props({ questions: many(50) }).listMeta).toBe("Las 50 más repetidas");
+  });
+
+  it("leaves out a question with nothing to read once cleaned, from the rows and their count", () => {
+    const { view, listMeta } = props({ questions: [asked({ question: "\u200B\u202E " }), asked({ conversationId: "c2" })] });
+    if (view.state !== "ready") throw new Error(view.state);
+    expect(view.rows.map((row) => row.id)).toEqual(["c2:1"]);
+    expect(listMeta).toBe("1 pregunta");
   });
 
   it("names the month and the bot, gives a client its picker and the admin the way back to the bot", () => {
