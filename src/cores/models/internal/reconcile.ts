@@ -179,8 +179,8 @@ async function readByMarkers({ db, today }: Context, { clientId }: Account, day:
     // missing one is a gap, lost for good.
     return earlier ? { source: "key_usage", code: "no_marker" } : { skipped: "no_marker_history" };
   }
-  // The call that just failed can only have been today's marker.
-  // Yesterday needs today's marker, which the daily run will take.
+  // Only the next day's marker is missing. If it is today's, it can still be taken: near midnight the daily run will,
+  // and a read that just failed explains the day better than `no_marker`.
   if (diff.actual === null && next === today && markerError === "near_midnight") return { skipped: "near_midnight" };
   if (diff.actual === null) return { source: "key_usage", code: (next === today && markerError) || "no_marker" };
   // A total that goes down is another key under the same account.
