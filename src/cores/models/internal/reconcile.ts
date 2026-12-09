@@ -144,7 +144,7 @@ type Reading =
 type Failure = { source: (typeof RECONCILE_SOURCES)[number]; code: string };
 
 /** Nothing to compare yet: the day is left as it is, without a failure or an alert. */
-type Skip = { skipped: "near_midnight" };
+type Skip = { skipped: "near_midnight" | "no_marker_history" };
 
 /**
  * A pasted key's day is the marker of the next day minus its own. Only markers read after the current key was
@@ -161,8 +161,16 @@ async function readByMarkers({ db, today }: Context, { clientId }: Account, day:
     left join mdl_reconciled_days e on e.client_id = s.client_id and e.day = ${next}::date and e.cumulative_at >= a.key_set_at
     where s.client_id = ${clientId} and s.day = ${day}::date and s.cumulative_at >= a.key_set_at
   `);
-  // The call that just failed can only have been today's marker; any other missing one is lost for good.
-  if (!diff) return { source: "key_usage", code: "no_marker" };
+  if (!diff) {
+    const [earlier] = await db.execute(sql`
+      select 1 from mdl_reconciled_days s join mdl_client_accounts a on a.client_id = s.client_id
+      where s.client_id = ${clientId} and s.day < ${day}::date and s.cumulative_at >= a.key_set_at limit 1
+    `);
+    // Before the key's first marker there is nothing missing (a new key, or one older than the markers). After it, a
+    // missing one is a gap, lost for good.
+    return earlier ? { source: "key_usage", code: "no_marker" } : { skipped: "no_marker_history" };
+  }
+  // The call that just failed can only have been today's marker.
   // Yesterday needs today's marker, which the daily run will take.
   if (diff.actual === null && next === today && markerError === "near_midnight") return { skipped: "near_midnight" };
   if (diff.actual === null) return { source: "key_usage", code: (next === today && markerError) || "no_marker" };
@@ -326,6 +334,8 @@ async function alertStale({ db, now, today }: Context, { clientId, keyHash, keyS
         ne(mdlReconciledDays.status, "ok"),
         lte(mdlReconciledDays.day, addDays(today, -STALE_DAYS)),
         gte(mdlReconciledDays.day, addDays(today, -WINDOW_DAYS)),
+        // Earlier days were paid by another key: nothing can reconcile them now.
+        gte(mdlReconciledDays.day, keySince),
         // The key day of a pasted key may keep the previous key's marker row: it is not this key's to reconcile.
         keyHash === null ? ne(mdlReconciledDays.day, keySince) : undefined,
         // An earlier alert is the one of the first failure; one from this age on is this one.

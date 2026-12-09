@@ -409,6 +409,7 @@ describe("reconciliation of a pasted key", () => {
 
   it("fails a day without its markers, once", async () => {
     const { clientId, key } = await manual("2026-06-17T01:00:00Z");
+    await marker(clientId, BEFORE_YESTERDAY, "1");
     fake.setKeyUsage(key, { usage: 5, usageDaily: 1 });
 
     await reconcileClient({ clientId }, { now: NOW });
@@ -437,6 +438,30 @@ describe("reconciliation of a pasted key", () => {
     expect(await eventsOf(clientId)).toEqual([]);
   });
 
+  it("skips the days before the key's first marker, which nobody could have taken", async () => {
+    // As after the migration: the key is days old and no marker was ever read.
+    const { clientId, key } = await manual("2026-06-10T01:00:00Z");
+    fake.setKeyUsage(key, { usage: 5, usageDaily: 1 });
+
+    await reconcileClient({ clientId }, { now: NOW });
+
+    expect(await reconcileClientDay(clientId, YESTERDAY, { now: NOW })).toEqual({ status: "skipped", code: "no_marker_history" });
+    expect(await dayOf(clientId, YESTERDAY)).toBeUndefined();
+    expect(await eventsOf(clientId)).toEqual([]);
+  });
+
+  it("raises no stale error for days an earlier key paid", async () => {
+    const { clientId, key } = await manual("2026-06-10T01:00:00Z");
+    // Rows the replaced key left behind: a marker nobody used and a day that had failed.
+    await marker(clientId, "2026-06-01", "7", new Date("2026-06-01T02:30:00Z"));
+    await db.insert(mdlReconciledDays).values({ clientId, day: "2026-05-31", source: "activity", status: "failed", errorCode: "http_500" });
+    fake.setKeyUsage(key, { usage: 5, usageDaily: 1 });
+
+    await reconcileClient({ clientId }, { now: at("2026-06-21") });
+
+    expect(await eventsOf(clientId)).toEqual([]);
+  });
+
   it("does not trust a total that went down, or a marker older than the key", async () => {
     const lower = await manual();
     await marker(lower.clientId, YESTERDAY, "50");
@@ -444,6 +469,7 @@ describe("reconciliation of a pasted key", () => {
     expect(await reconcileClientDay(lower.clientId, YESTERDAY, { now: NOW })).toEqual({ status: "failed", code: "cumulative_decreased" });
 
     const old = await manual("2026-05-01T00:00:00Z");
+    await marker(old.clientId, BEFORE_YESTERDAY, "1");
     await marker(old.clientId, YESTERDAY, "1", new Date("2026-04-01T00:00:00Z"));
     fake.setKeyUsage(old.key, { usage: 3, usageDaily: 1 });
     expect(await reconcileClientDay(old.clientId, YESTERDAY, { now: NOW })).toEqual({ status: "failed", code: "no_marker" });
