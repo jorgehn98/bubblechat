@@ -92,14 +92,16 @@ describe("idleForAnalysis", () => {
     expect((await idleForAnalysis({ ...base, analyzed, maxRuns: 4 })).map((row) => row.id)).toContain(capped);
   });
 
-  it("honours the limit and the ids to skip, and rejects bad input", async () => {
+  it("honours the limit, the ids and the bots to skip, and rejects bad input", async () => {
     const client = await newClient();
     const bot = tag();
     const first = await conversation(client, bot, ["user", "assistant"], 200);
     const second = await conversation(client, bot, ["user", "assistant"], 100);
     expect((await idleForAnalysis(base)).filter((row) => row.botId === bot).map((row) => row.id)).toEqual([first, second]);
     expect((await idleForAnalysis({ ...base, skip: [first] })).filter((row) => row.botId === bot).map((row) => row.id)).toEqual([second]);
+    expect((await idleForAnalysis({ ...base, skipBots: [bot] })).filter((row) => row.botId === bot)).toEqual([]);
     expect(await idleForAnalysis({ ...base, limit: 1 })).toHaveLength(1);
+    await expect(idleForAnalysis({ ...base, skipBots: Array.from({ length: 201 }, tag) })).rejects.toThrow(InvalidInputError);
     await expect(idleForAnalysis({ ...base, idleMinutes: 0 })).rejects.toThrow(InvalidInputError);
     await expect(idleForAnalysis({ ...base, limit: 101 })).rejects.toThrow(InvalidInputError);
     await expect(idleForAnalysis({ ...base, skip: ["x"] })).rejects.toThrow(InvalidInputError);

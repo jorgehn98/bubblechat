@@ -21,6 +21,7 @@ export const ANALYSIS_MAX_CHARS = 12_000;
 /** Most already-analysed conversations `analytics` may name in one call, and most it may ask to skip. */
 const MAX_ANALYZED = 10_000;
 const MAX_SKIPPED = 500;
+const MAX_SKIPPED_BOTS = 200;
 
 const existingSchema = uuidListSchema(MAX_EXISTING_IDS);
 
@@ -45,6 +46,8 @@ const idleSchema = z.strictObject({
   maxRuns: z.int("invalid").min(1, "too_small").max(100, "too_large"),
   /** Conversations `analytics` already looked at in this pass and left for a later one (budget denied). */
   skip: z.array(z.uuid("invalid"), "invalid").max(MAX_SKIPPED, "too_many").default([]),
+  /** Bots whose conversations `analytics` cannot analyse in this pass (budget denied, no key, gone): all of theirs are left out, so they cannot fill the page. */
+  skipBots: z.array(z.string().max(128), "invalid").max(MAX_SKIPPED_BOTS, "too_many").default([]),
 });
 
 export type IdleForAnalysisInput = z.input<typeof idleSchema>;
@@ -80,7 +83,7 @@ interface IdleRow extends Record<string, unknown> {
  * of `last_message_at`: an entry saved with the date this function returned is the same as the row.
  */
 export async function idleForAnalysis(input: IdleForAnalysisInput): Promise<IdleConversation[]> {
-  const { idleMinutes, since, limit, analyzed, maxRuns, skip } = parseInput(idleSchema, input);
+  const { idleMinutes, since, limit, analyzed, maxRuns, skip, skipBots } = parseInput(idleSchema, input);
   const seen = JSON.stringify(analyzed.map((entry) => ({ id: entry.id, until: entry.analyzedUntil.toISOString(), runs: entry.runs })));
   const rows = await guarded(() =>
     getDb().execute<IdleRow>(sql`
@@ -97,6 +100,7 @@ export async function idleForAnalysis(input: IdleForAnalysisInput): Promise<Idle
         and c.last_message_at <= now() - make_interval(mins => ${idleMinutes}::int)
         and k.visitor >= 1 and k.assistant >= 1
         and not exists (select 1 from jsonb_array_elements_text(${JSON.stringify(skip)}::jsonb) as skipped(id) where skipped.id = c.id::text)
+        and not exists (select 1 from jsonb_array_elements_text(${JSON.stringify(skipBots)}::jsonb) as skipped(id) where skipped.id = c.bot_id)
         and not exists (
           select 1 from seen s
           where s.id = c.id and (s.runs >= ${maxRuns}::int or s.until >= date_trunc('milliseconds', c.last_message_at)))
