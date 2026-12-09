@@ -26,13 +26,16 @@ export type ImportFileError =
   | "too_many_columns"
   | "cell_too_long"
   | "bad_encoding"
-  | "no_header"
   | "empty_file"
+  /** A header cell is blank, or two headers are the same once trimmed. */
+  | "bad_header"
+  /** A quoted cell is never closed. */
+  | "unterminated_quote"
   /** The catalogue's reference column is not in the file's header. */
   | "missing_ref_column";
 
 /** A line that blocks applying. Texts may use `{ref}` and `{lines}`. */
-export type ImportLineError = "duplicate_ref" | "ref_too_long";
+export type ImportLineError = "duplicate_ref" | "ref_too_long" | "column_count";
 
 export type ImportCount = "inserted" | "updated" | "unchanged" | "deleted" | "ignored";
 const COUNTS: ImportCount[] = ["inserted", "updated", "unchanged", "deleted", "ignored"];
@@ -102,10 +105,23 @@ export type CatalogueImportTexts = {
 
 type FileStep = {
   step: "file";
-  /** Field `file`. Returns the preview, or the page again with `error`. */
-  action: FormAction;
   error?: { code: ImportFileError; line?: string };
-};
+} & (
+  | {
+      /** Field `file`. Returns the preview, or the page again with `error`. */
+      action: FormAction;
+      upload?: undefined;
+    }
+  | {
+      /**
+       * A plain multipart POST to a route handler, for a file over what a Server Function accepts
+       * (Next caps those bodies at 1 MB). Field `file`, plus `hidden` (e.g. the bot). The route
+       * answers with a redirect to the preview, or to this page with `error`.
+       */
+      upload: { url: string; hidden?: Record<string, string> };
+      action?: undefined;
+    }
+);
 
 type PreviewStep = {
   step: "preview";
@@ -167,6 +183,8 @@ export type CatalogueImportTemplateProps = {
   /** Step 1, to start over with another file. */
   fileHref: string;
   state: FileStep | PreviewStep | ResultStep | StaleStep;
+  /** Result of the last action that was refused (the preview stays as it was). */
+  notice?: { tone: "success" | "danger"; text: string };
   texts: CatalogueImportTexts;
 };
 
@@ -191,7 +209,7 @@ function Steps({ current, texts }: { current: StepKey; texts: CatalogueImportTex
 }
 
 /** Importar CSV in three steps: file, preview with what will change, result. */
-export function CatalogueImportTemplate({ title, subtitle, catalogueHref, fileHref, state, texts }: CatalogueImportTemplateProps) {
+export function CatalogueImportTemplate({ title, subtitle, catalogueHref, fileHref, state, notice, texts }: CatalogueImportTemplateProps) {
   const current: StepKey = state.step === "stale" ? "preview" : state.step;
   return (
     <>
@@ -205,6 +223,13 @@ export function CatalogueImportTemplate({ title, subtitle, catalogueHref, fileHr
         }
       />
       <Steps current={current} texts={texts.steps} />
+      {notice && (
+        // InlineAlert's role prop, not a DOM element that could be an <output>.
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+        <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
+          {notice.text}
+        </InlineAlert>
+      )}
       {state.step === "file" && <FileForm {...state} texts={texts.file} />}
       {state.step === "preview" && <Preview {...state} fileHref={fileHref} texts={texts.preview} />}
       {state.step === "result" && (
@@ -245,12 +270,17 @@ export function CatalogueImportTemplate({ title, subtitle, catalogueHref, fileHr
   );
 }
 
-function FileForm({ action, error, texts }: FileStep & { texts: CatalogueImportTexts["file"] }) {
+function FileForm({ action, upload, error, texts }: FileStep & { texts: CatalogueImportTexts["file"] }) {
   return (
     <Grid>
       <Col>
         <Card title={texts.title}>
-          <form action={action} className={styles.fileForm}>
+          <form
+            // A route handler takes the file as a plain multipart POST; a function action goes through React.
+            {...(upload === undefined ? { action } : { action: upload.url, method: "post", encType: "multipart/form-data" })}
+            className={styles.fileForm}
+          >
+            {upload && <Hidden values={upload.hidden} />}
             <Field
               label={texts.label}
               help={texts.help}

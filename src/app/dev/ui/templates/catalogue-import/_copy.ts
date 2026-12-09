@@ -37,8 +37,9 @@ const es = {
         too_many_columns: "El fichero tiene más de 60 columnas. Quita las que el agente no necesita.",
         cell_too_long: "La línea {line} tiene una celda de más de 5.000 caracteres. Acórtala y vuelve a subirlo.",
         bad_encoding: "No se reconoce la codificación del texto. Guárdalo como «CSV UTF-8» desde la hoja de cálculo.",
-        no_header: "La primera fila no tiene nombres de columna. Añade una cabecera con la referencia y el resto de columnas.",
         empty_file: "El fichero está vacío.",
+        bad_header: "La cabecera tiene una columna sin nombre o dos con el mismo nombre. Corrígela y vuelve a subirlo.",
+        unterminated_quote: "Hay unas comillas sin cerrar a partir de la línea {line}. Ciérralas y vuelve a subirlo.",
         missing_ref_column:
           "El fichero no tiene la columna de referencia del catálogo. Añádela a la cabecera, con el mismo nombre, y vuelve a subirlo.",
       },
@@ -89,6 +90,7 @@ const es = {
       lineErrors: {
         duplicate_ref: "La referencia {ref} se repite (también en la línea {lines}).",
         ref_too_long: "La referencia pasa de 200 caracteres.",
+        column_count: "Tiene un número de celdas distinto al de la cabecera.",
       },
       moreErrors: "Y {count} líneas más con errores.",
       sampleTitle: "Primeras filas del fichero",
@@ -158,8 +160,9 @@ const en: typeof es = {
         too_many_columns: "The file has more than 60 columns. Remove the ones the agent does not need.",
         cell_too_long: "Line {line} has a cell over 5,000 characters. Shorten it and upload it again.",
         bad_encoding: "The text encoding is not recognised. Save it as “CSV UTF-8” from the spreadsheet.",
-        no_header: "The first row has no column names. Add a header with the reference and the other columns.",
         empty_file: "The file is empty.",
+        bad_header: "The header has a column without a name or two columns with the same name. Fix it and upload it again.",
+        unterminated_quote: "A quote is never closed from line {line}. Close it and upload the file again.",
         missing_ref_column:
           "The file does not have the catalogue's reference column. Add it to the header, with the same name, and upload it again.",
       },
@@ -210,6 +213,7 @@ const en: typeof es = {
       lineErrors: {
         duplicate_ref: "The reference {ref} repeats (also on line {lines}).",
         ref_too_long: "The reference is over 200 characters.",
+        column_count: "It has a different number of cells than the header.",
       },
       moreErrors: "And {count} more lines with errors.",
       sampleTitle: "First rows of the file",
