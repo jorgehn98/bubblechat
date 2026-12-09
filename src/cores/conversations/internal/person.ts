@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-o
 import { z } from "zod";
 
 import { containsPattern, getDb, safeErrorCode, type Executor } from "@/platform/db";
-import { assertAdmin, InvalidInputError, isUuid, parseInput, type Scope } from "@/platform/domain";
+import { assertAdmin, InvalidInputError, isUuid, parseInput, uuidListSchema, type Scope } from "@/platform/domain";
 
 import { cnvConversations, cnvMessages, cnvToolCalls } from "../schema";
 import { guarded } from "./errors";
@@ -15,6 +15,16 @@ const SEARCH_TIMEOUT_MS = 10_000;
 
 const MIN_PHONE_DIGITS = 7;
 const MAX_PHONE_DIGITS = 20;
+
+/**
+ * The characters an address continues with. An email is found only between characters that are not one of
+ * these, so `ana@x.com` is not inside `juana@x.com`, `ana@x.com.mx` or `x.ana@x.com`. A dot right after
+ * the address, at the end of a sentence, does not continue it: `ana@x.com.` is the address, `ana@x.com.mx` is not.
+ */
+const ADDRESS_CHARS = "[:alnum:]_.%+-";
+
+/** Escapes what a regular expression reads as syntax, so the email is matched as the characters it is. */
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Separators a visitor writes inside a phone number; removed from the message text before comparing digits. */
 const PHONE_SEPARATORS = "[\\s.()/+-]";
@@ -125,7 +135,9 @@ export async function findPerson(scope: Scope, input: FindPersonInput, options: 
     };
 
     if (email !== undefined) {
-      const result = await searchText(sql`m.text ilike ${containsPattern(email)}`, timeoutMs);
+      // ILIKE first, as a CASE so the order is guaranteed: the regular expression only runs on messages that contain the text at all.
+      const bounded = `(^|[^${ADDRESS_CHARS}])${escapeRegex(email)}($|[^${ADDRESS_CHARS}]|[.]($|[^[:alnum:]_%+-]))`;
+      const result = await searchText(sql`case when m.text ilike ${containsPattern(email)} then m.text ~* ${bounded} else false end`, timeoutMs);
       truncated ||= result.timedOut;
       add(result.rows, "email");
     }
@@ -168,10 +180,7 @@ export interface PersonConversationExport {
   }>;
 }
 
-const idsSchema = z
-  .array(z.string().refine(isUuid, "invalid"), "invalid")
-  .max(MAX_PERSON_RESULTS, "too_many")
-  .transform((ids) => [...new Set(ids.map((id) => id.toLowerCase()))]);
+const idsSchema = uuidListSchema(MAX_PERSON_RESULTS);
 
 /**
  * Everything stored of up to 200 conversations, for the person's access request: the conversation,

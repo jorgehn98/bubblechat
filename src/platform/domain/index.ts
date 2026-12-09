@@ -7,4 +7,5 @@ export {
   NotFoundError,
   parseInput,
 } from "./errors";
+export { uuidListSchema } from "./ids";
 export { actorOf, assertAdmin, type AdminScope, type Scope } from "./scope";

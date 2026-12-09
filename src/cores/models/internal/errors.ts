@@ -22,6 +22,17 @@ export class ModelCallError extends Error {
   }
 }
 
+/**
+ * A database operation of `forgetConversations` failed. It carries only the SQLSTATE or error code and no
+ * cause: Drizzle's message holds the query's parameters, and the panel logs what an action throws.
+ */
+export class ModelsStoreError extends Error {
+  constructor(readonly code: string) {
+    super(`Models store failed: ${code}`);
+    this.name = "ModelsStoreError";
+  }
+}
+
 const SAFE_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>

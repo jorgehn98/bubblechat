@@ -22,6 +22,7 @@
         "forgetConversations",
         "MissingApiKeyError",
         "ModelCallError",
+        "ModelsStoreError",
         "resolveCall",
         "settleCallJob",
         "streamChat",

@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 import { InvalidInputError } from "@/platform/domain";
 
-import { forgetConversations } from "./index";
+import { forgetConversations, ModelsStoreError } from "./index";
 import { mdlCalls } from "./schema";
 
 const url = inject("testDatabaseUrl");
@@ -72,5 +72,22 @@ describe("forgetConversations", () => {
     expect(await forgetConversations([id, "nope"]).catch((error: unknown) => error)).toBeInstanceOf(InvalidInputError);
     expect(await forgetConversations(Array.from({ length: 201 }, () => randomUUID())).catch((error: unknown) => error)).toBeInstanceOf(InvalidInputError);
     expect((await read([row]))[0]?.conversationId).toBe(id);
+  });
+
+  it("fails with a store error that carries its code and neither the ids nor the query", async () => {
+    const id = randomUUID();
+    await call(id, "0.5");
+    await db.execute(sql.raw(`create function models_test_block_forget() returns trigger language plpgsql as $$ begin raise exception 'blocked'; end $$`));
+    await db.execute(sql.raw(`create trigger models_test_block before update on mdl_calls for each row execute function models_test_block_forget()`));
+    try {
+      const error = await forgetConversations([id]).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ModelsStoreError);
+      expect(error).toMatchObject({ code: "P0001", message: "Models store failed: P0001" });
+      expect((error as Error).cause).toBeUndefined();
+      expect(JSON.stringify(error)).not.toContain(id);
+    } finally {
+      await db.execute(sql.raw(`drop trigger models_test_block on mdl_calls`));
+      await db.execute(sql.raw(`drop function models_test_block_forget()`));
+    }
   });
 });

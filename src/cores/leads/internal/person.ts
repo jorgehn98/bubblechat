@@ -2,7 +2,7 @@ import { desc, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb } from "@/platform/db";
-import { assertAdmin, isUuid, parseInput, type Scope } from "@/platform/domain";
+import { assertAdmin, parseInput, uuidListSchema, type Scope } from "@/platform/domain";
 
 import { ledLeads, type DeliveryState } from "../schema";
 import { guarded } from "./errors";
@@ -38,10 +38,7 @@ const findSchema = z
   })
   .refine((input) => input.email !== undefined || input.phone !== undefined, { message: "required", path: ["email"] });
 
-const idsSchema = z
-  .array(z.string().refine(isUuid, "invalid"), "invalid")
-  .max(MAX_PERSON_LEADS, "too_many")
-  .transform((ids) => [...new Set(ids.map((id) => id.toLowerCase()))]);
+const idsSchema = uuidListSchema(MAX_PERSON_LEADS);
 
 const matchColumns = {
   id: ledLeads.id,

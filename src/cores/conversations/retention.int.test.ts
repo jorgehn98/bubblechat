@@ -211,4 +211,22 @@ describe("purgeExpired", () => {
     expect(await purgeExpired({ limit: 500 })).toEqual({ deleted: 1 });
     expect(await remaining([own, foreign])).toEqual([foreign]);
   });
+
+  it("runs each batch under a statement timeout of its own, which does not outlive the batch", async () => {
+    const bot = await newBot();
+    await aged(bot, { months: 13 });
+    await db.execute(sql.raw("create table retention_timeout_probe (setting text)"));
+    await db.execute(sql.raw(`create function retention_timeout_probe() returns trigger language plpgsql as $$ begin insert into retention_timeout_probe values (current_setting('statement_timeout')); return old; end $$`));
+    await db.execute(sql.raw("create trigger retention_timeout_probe before delete on cnv_conversations for each row execute function retention_timeout_probe()"));
+    try {
+      expect(await purgeExpired({ limit: 500 })).toEqual({ deleted: 1 });
+      expect((await db.execute<{ setting: string }>(sql.raw("select setting from retention_timeout_probe"))).map((row) => row.setting)).toEqual(["1min"]);
+      expect((await db.execute<{ setting: string }>(sql.raw("select current_setting('statement_timeout') as setting")))[0]?.setting).toBe("0");
+    } finally {
+      await db.execute(sql.raw("drop trigger retention_timeout_probe on cnv_conversations"));
+      await db.execute(sql.raw("drop function retention_timeout_probe()"));
+      await db.execute(sql.raw("drop table retention_timeout_probe"));
+    }
+  });
+
 });

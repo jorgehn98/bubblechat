@@ -5,6 +5,7 @@ import { getBot } from "@/cores/bots";
 import { getClient } from "@/cores/clients";
 import { ConversationsStoreError } from "@/cores/conversations";
 import { LeadsStoreError } from "@/cores/leads";
+import { ModelsStoreError } from "@/cores/models";
 import { eraseSubject, findSubject, type SubjectQuery } from "@/crosscut/privacy";
 import { InvalidInputError } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
@@ -35,7 +36,7 @@ const WORDING = { email: "subjectEmail", phone: "subjectPhone", conversationId: 
  * store error, which has a code and no message of its own.
  */
 function failed(error: unknown): never {
-  if (error instanceof ConversationsStoreError || error instanceof LeadsStoreError) {
+  if (error instanceof ConversationsStoreError || error instanceof LeadsStoreError || error instanceof ModelsStoreError) {
     console.error(`A privacy request failed: ${error.code}`);
     throw new Error("The privacy request failed", { cause: error });
   }

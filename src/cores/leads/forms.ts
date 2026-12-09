@@ -14,6 +14,7 @@ import { defaultFields, defineFormSchema, type DefineFormInput, type FormField }
 import { headerAad } from "./internal/headers";
 import { LEAD_FORM_LIMITS } from "./internal/limits";
 import { sendWebhook, type WebhookBody } from "./internal/send";
+import { monthsSchema } from "./retention";
 import { DEFAULT_RETENTION_MONTHS, ledForms } from "./schema";
 
 export interface FormConfig {
@@ -45,8 +46,6 @@ const setWebhookSchema = z.strictObject({
   headers: headersInputSchema,
   enabled: z.boolean(),
 });
-
-const retentionSchema = z.number("invalid").int("invalid").min(1, "too_small").max(120, "too_large");
 
 const subject = (botId: string, clientId: string) => ({ type: "bot", id: botId, clientId });
 
@@ -95,7 +94,7 @@ export async function defineForm(scope: Scope, botId: string, input: DefineFormI
  */
 export async function setRetention(scope: Scope, botId: string, months: number): Promise<void> {
   assertAdmin(scope);
-  const wanted = parseInput(retentionSchema, months);
+  const wanted = parseInput(monthsSchema, months);
   await withForm(scope, botId, async (tx, form) => {
     if (form.retentionMonths === wanted) return;
     await tx.update(ledForms).set({ retentionMonths: wanted, updatedAt: new Date() }).where(eq(ledForms.botId, botId));

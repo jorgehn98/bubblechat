@@ -42,7 +42,7 @@ const idsOf = (search: { items: { id: string }[] }) => search.items.map((item) =
 const exists = async (ids: string[]) => (await db.select({ id: cnvConversations.id }).from(cnvConversations).where(inArray(cnvConversations.id, ids))).length;
 
 describe("findPerson", () => {
-  it("finds an email as a case-insensitive piece of a visitor message, and nothing from the assistant's", async () => {
+  it("finds an email as a case-insensitive part of a visitor message, and nothing from the assistant's", async () => {
     const clientId = await newClient();
     const email = `Ana.${tag()}@Example.COM`;
     const written = await conversation(clientId, [["user", `Mi correo es ${email.toLowerCase()}, gracias`], ["assistant", "Perfecto"]]);
@@ -55,17 +55,57 @@ describe("findPerson", () => {
     expect(found.items[0]).toMatchObject({ id: written, clientId, reasons: ["email"] });
     expect(found.items[0]?.startedAt).toBeInstanceOf(Date);
     expect(found.items[0]?.lastMessageAt).toBeInstanceOf(Date);
-    // A piece of the address is enough, but the text still has to contain it.
-    expect(idsOf(await findPerson(admin, { email: `${email.split("@")[0]}@` }))).toEqual([written, shouted]);
+    // The whole address, not a piece of it: the local part alone is another address.
+    expect(idsOf(await findPerson(admin, { email: `${email.split("@")[0]}@` }))).toEqual([]);
   });
 
-  it("treats % and _ in the email literally", async () => {
+  it("treats %, _ and the regular expression's characters in the email literally", async () => {
     const clientId = await newClient();
     const suffix = tag();
     const literal = await conversation(clientId, [["user", `mi correo: a_b%${suffix}@example.com`]]);
     await conversation(clientId, [["user", `mi correo: aXbYYY${suffix}@example.com`]]);
     expect(idsOf(await findPerson(admin, { email: `a_b%${suffix}@example.com` }))).toEqual([literal]);
-    expect(idsOf(await findPerson(admin, { email: `%${suffix}@example.com` }))).toEqual([literal]);
+    // A wildcard is not a wildcard, and a piece starting inside a longer local part is not that address.
+    expect(idsOf(await findPerson(admin, { email: `%${suffix}@example.com` }))).toEqual([]);
+
+    const dotted = await conversation(clientId, [["user", `escribe a an.a+${suffix}@x.com (gracias)`]]);
+    await conversation(clientId, [["user", `escribe a anXa+${suffix}@x.com`]]);
+    await conversation(clientId, [["user", `escribe a an.aa${suffix}@x.com`]]);
+    expect(idsOf(await findPerson(admin, { email: `an.a+${suffix}@x.com` }))).toEqual([dotted]);
+    // Characters that are regular expression syntax and a valid part of an address.
+    const odd = await conversation(clientId, [["user", `mi correo es (o^o){${suffix}}|a@x.com`]]);
+    expect(idsOf(await findPerson(admin, { email: `(o^o){${suffix}}|a@x.com` }))).toEqual([odd]);
+  });
+
+  it("finds an address only as a whole: not inside a longer local part or domain, but at the end of a sentence or between punctuation", async () => {
+    const clientId = await newClient();
+    const suffix = tag();
+    const address = `ana${suffix}@x.com`;
+    const found = new Set<string>();
+    for (const text of [
+      `mi correo es ${address}.`,
+      `(${address})`,
+      `${address}`,
+      `Escríbeme: ${address.toUpperCase()}, gracias`,
+      `mailto:${address}`,
+      `<${address}>\nsaludos`,
+      `${address}.\nOtra línea`,
+    ]) found.add(await conversation(clientId, [["user", text]]));
+    for (const text of [
+      `el de juana${suffix}@x.com`,
+      `${address}.mx`,
+      `${address}m`,
+      `x.${address}`,
+      `other-${address}`,
+      `${address}-old`,
+      `+${address}`,
+      `_${address}`,
+      `${address}_x`,
+    ]) await conversation(clientId, [["user", text]]);
+
+    const result = await findPerson(admin, { email: address });
+    expect(new Set(idsOf(result))).toEqual(found);
+    expect(result.truncated).toBe(false);
   });
 
   it("finds a phone by its digits whatever the separators, and only from 7 digits", async () => {
@@ -133,11 +173,15 @@ describe("findPerson", () => {
     const heavy = await conversation(clientId, [["user", "hola"]]);
     await db.execute(sql`insert into cnv_messages (conversation_id, role, text) select ${heavy}, 'user', repeat('x', 200) || n from generate_series(1, 60000) n`);
 
-    const cut = await findPerson(admin, { phone: "600123456", conversationId: byId }, { statementTimeoutMs: 1 });
-    expect(cut.truncated).toBe(true);
-    expect(idsOf(cut)).toEqual([byId]);
-    expect(await findPerson(admin, { phone: "600123456" })).toEqual({ items: [], truncated: false });
-    await db.delete(cnvConversations).where(inArray(cnvConversations.id, [heavy]));
+    try {
+      const cut = await findPerson(admin, { phone: "600123456", conversationId: byId }, { statementTimeoutMs: 1 });
+      expect(cut.truncated).toBe(true);
+      expect(idsOf(cut)).toEqual([byId]);
+      expect(await findPerson(admin, { phone: "600123456" })).toEqual({ items: [], truncated: false });
+    } finally {
+      // The 60 000 rows must not stay for the tests of other files, whatever happened above.
+      await db.delete(cnvConversations).where(inArray(cnvConversations.id, [heavy]));
+    }
   });
 });
 

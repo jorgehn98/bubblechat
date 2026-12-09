@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 
 import { ConversationsStoreError } from "@/cores/conversations";
+import { ModelsStoreError } from "@/cores/models";
 import { deleteConversation } from "@/crosscut/privacy";
 import { safeErrorCode } from "@/platform/db";
 import { NotFoundError } from "@/platform/domain";
@@ -24,7 +25,8 @@ export async function deleteConversationAction(conversationId: unknown, _formDat
     await deleteConversation(scope, String(conversationId));
   } catch (error) {
     if (error instanceof NotFoundError) missing = true;
-    else if (error instanceof ConversationsStoreError) {
+    // Releasing the cost pointer (models) or deleting (conversations) failed: either error carries only its code.
+    else if (error instanceof ConversationsStoreError || error instanceof ModelsStoreError) {
       console.error(`Deleting a conversation failed: ${safeErrorCode(error)}`);
       // Not the store error itself: the error boundary shows its generic screen.
       throw new Error("The conversation could not be deleted", { cause: error });

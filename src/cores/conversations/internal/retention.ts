@@ -12,6 +12,9 @@ import { guarded } from "./errors";
 /** Most conversations one purge call deletes: a short transaction that holds few locks (CNV-D13). */
 export const MAX_PURGE_BATCH = 500;
 
+/** A purge batch gives up after this long, so a stuck statement cannot hold its row locks for good. */
+const PURGE_STATEMENT_TIMEOUT = "60s";
+
 const monthsSchema = z.number("invalid").int("invalid").min(1, "too_small").max(120, "too_large");
 const purgeSchema = z.strictObject({ limit: z.number("invalid").int("invalid").min(1, "too_small").max(MAX_PURGE_BATCH, "too_large") });
 
@@ -87,15 +90,19 @@ export async function retentionImpact(scope: Scope, botId: string, months: numbe
 export async function purgeExpired({ limit }: { limit: number }): Promise<{ deleted: number }> {
   const batch = parseInput(purgeSchema, { limit }).limit;
   const result = await guarded(() =>
-    getDb().execute(sql`
-      with picked as (
-        select c.id from cnv_conversations c
-        left join cnv_bot_settings s on s.bot_id = c.bot_id
-        where coalesce(c.last_message_at, c.created_at) < now() - make_interval(months => coalesce(s.retention_months, ${DEFAULT_RETENTION_MONTHS}::int))
-          or (c.last_message_at is null and c.expires_at < now() - interval '1 day')
-        limit ${batch}
-        for update of c skip locked)
-      delete from cnv_conversations d using picked p where d.id = p.id`),
+    getDb().transaction(async (tx) => {
+      // set_config(..., true) is SET LOCAL with a bound value: it ends with this transaction.
+      await tx.execute(sql`select set_config('statement_timeout', ${PURGE_STATEMENT_TIMEOUT}, true)`);
+      return tx.execute(sql`
+        with picked as (
+          select c.id from cnv_conversations c
+          left join cnv_bot_settings s on s.bot_id = c.bot_id
+          where coalesce(c.last_message_at, c.created_at) < now() - make_interval(months => coalesce(s.retention_months, ${DEFAULT_RETENTION_MONTHS}::int))
+            or (c.last_message_at is null and c.expires_at < now() - interval '1 day')
+          limit ${batch}
+          for update of c skip locked)
+        delete from cnv_conversations d using picked p where d.id = p.id`);
+    }),
   );
   return { deleted: result.count };
 }
