@@ -15,6 +15,9 @@ export async function register() {
       const { ingest, ingestJob } = await import("./cores/knowledge");
       registerJob(ingestJob.name, (data) => ingest(data), ingestJob.options);
 
+      const { refreshMcpJob, refreshMcpServers } = await import("./cores/tools");
+      registerJob(refreshMcpJob.name, async () => void (await refreshMcpServers()), refreshMcpJob.options);
+
       const { purgeDue, purgeDueJob } = await import("./crosscut/privacy");
       registerJob(purgeDueJob.name, () => purgeDue(), purgeDueJob.options);
 
