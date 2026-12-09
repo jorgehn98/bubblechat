@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -42,6 +42,14 @@ describe("runChild", () => {
     } finally {
       delete process.env.KNOWLEDGE_TEST_SECRET;
     }
+  });
+
+  it("prefers the bundle of the image when ./cli has one, and falls back to the source otherwise", () => {
+    const image = mkdtempSync(path.join(dir, "image-"));
+    expect(childScript(image)).toBe(path.join(image, "src/cores/knowledge/internal/extract/child.ts"));
+    mkdirSync(path.join(image, "cli"));
+    writeFileSync(path.join(image, "cli", "knowledge-extract.mjs"), "");
+    expect(childScript(image)).toBe(path.join(image, "cli", "knowledge-extract.mjs"));
   });
 
   it("reports a child that exits with an error, or exits without a valid result, as extraction_failed", async () => {
