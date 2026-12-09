@@ -1,5 +1,6 @@
 // Sample data of the Ajustes template page. Fictional names only ("(muestra)"); every figure and date
 // arrives preformatted per language, as the platform i18n will deliver it.
+import { mcpExamples } from "@/app/(panel)/settings/mcp/_examples";
 import type { McpTokenRow } from "@/ui/templates/settings/McpAccessTemplate";
 import type { RailwayPriceRow, RailwayProjectRow } from "@/ui/templates/settings/RailwaySettingsTemplate";
 
@@ -56,18 +57,7 @@ export const MCP_ENDPOINT = "https://panel.example.com/api/mcp";
 /** Visibly fake and of low entropy, so that no secret scanner takes it for a credential. */
 export const MCP_SAMPLE = `bcmcp_${"demo".repeat(11)}`;
 
-// Not verified against a real client: their documentation could not be checked when this was written.
-// T62 checks both against a real one before they reach the panel.
-export const MCP_EXAMPLES = [
-  {
-    label: "Claude Code",
-    code: `claude mcp add --transport http bubblechat ${MCP_ENDPOINT} --header "Authorization: Bearer <token>"`,
-  },
-  {
-    label: "OpenCode (opencode.json)",
-    code: `{"mcp":{"bubblechat":{"type":"remote","url":"${MCP_ENDPOINT}","headers":{"Authorization":"Bearer <token>"}}}}`,
-  },
-];
+export const MCP_EXAMPLES = mcpExamples(MCP_ENDPOINT);
 
 export function mcpTokens(lang: Lang): McpTokenRow[] {
   const es = lang === "es";

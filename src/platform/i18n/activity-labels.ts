@@ -128,6 +128,7 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
   "leads.set_webhook": { es: "Webhook de contactos editado", en: "Contacts webhook edited" },
   "leads.test_webhook": { es: "Webhook de contactos probado", en: "Contacts webhook tested" },
   "leads.update": { es: "Contacto actualizado", en: "Contact updated" },
+  "mcp.tool_called": { es: "Herramienta usada por MCP", en: "Tool used over MCP" },
   "models.provision_account": { es: "Cuenta de OpenRouter del cliente creada", en: "Client's OpenRouter account created" },
   "models.set_bot_spend_cap": { es: "Tope de gasto del bot cambiado", en: "Bot spend cap changed" },
   "models.set_client_key_enabled": { es: "Clave de OpenRouter del cliente activada o desactivada", en: "Client's OpenRouter key turned on or off" },
