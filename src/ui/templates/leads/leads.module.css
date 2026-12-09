@@ -357,9 +357,32 @@
     min-height: var(--bc-touch);
   }
 
+  /* Selects take the full width so their text fits (half of 390 px cut «Todas las apariencias»);
+     the two dates, which are short, stay side by side. */
   .filterForm {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .filter {
+    grid-column: 1 / -1;
+  }
+
+  .filterDate {
+    grid-column: auto;
+  }
+
+  /* Two-line rows with a fixed height: the second line (date, bot or appearance, fields) never wraps.
+     Each item grows up to its own width and, when they do not all fit, shares the line equally, so the
+     long ones are cut with an ellipsis and the short ones keep all their text. */
+  /* The email (3rd cell) and the delivery (last) are the first line. */
+  .contactRow > td:not(:nth-child(3), :last-child) {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: max-content;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .apply {
