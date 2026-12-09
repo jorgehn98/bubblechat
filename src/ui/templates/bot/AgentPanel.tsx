@@ -8,6 +8,7 @@ import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
 import { Icon } from "../../icons/Icon";
 import { Col, Grid } from "../../layout/Grid";
+import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import type { BotStatus } from "../bots/BotsListTemplate";
 import { SubmitButton } from "../SubmitButton";
@@ -67,6 +68,39 @@ export type WebhooksTexts = {
 
 const WEBHOOK_TONE = { active: "ok", off: "neutral", error: "warn" } as const;
 
+/** active: offered to the model. off: the server is switched off. error: its last call or listing failed. changed: tools to approve again. */
+export type McpServerState = "active" | "off" | "error" | "changed";
+
+export type McpServerRow = {
+  id: string;
+  /** The server's prefix, shown as its name. */
+  prefix: string;
+  /** Preformatted, e.g. "crm.example.com · protocolo 2026-07-28". */
+  summary: string;
+  state: McpServerState;
+  /** Tools that changed and wait for the admin; the "changed" pill says how many. */
+  changedCount: number;
+  /** Preformatted, e.g. "3 de 8 herramientas activas". */
+  tools: string;
+  /** Preformatted: what failed last and when. Only when the server has a last error. */
+  error?: string;
+  /** The server's screen. */
+  href: string;
+};
+
+export type McpServersTexts = {
+  title: string;
+  meta?: string;
+  add: string;
+  /** Shown instead of the add button when the bot has the most servers. */
+  full: string;
+  empty: string;
+  /** "changed" carries `{count}`. */
+  states: Record<McpServerState, string>;
+};
+
+const MCP_TONE = { active: "ok", off: "neutral", error: "warn", changed: "warn" } as const;
+
 export type AgentPanelTexts = AgentFieldsTexts & {
   title: string;
   meta?: string;
@@ -87,6 +121,8 @@ export type AgentPanelTexts = AgentFieldsTexts & {
   tools: BuiltinToolsTexts;
   /** Needed with `webhooks`. */
   webhooks?: WebhooksTexts;
+  /** Needed with `mcpServers`. */
+  mcp?: McpServersTexts;
 };
 
 export type AgentPanelProps = {
@@ -107,6 +143,8 @@ export type AgentPanelProps = {
   tools?: BuiltinTool[];
   /** The bot's webhook tools, below the built-in ones (admin only; T32). */
   webhooks?: { items: WebhookToolRow[]; addHref: string };
+  /** The bot's MCP servers, below the webhooks (admin only). `addHref` is absent when the bot has the most servers. */
+  mcpServers?: { items: McpServerRow[]; addHref?: string };
   texts: AgentPanelTexts;
 };
 
@@ -123,6 +161,7 @@ export function AgentPanel({
   notice,
   tools,
   webhooks,
+  mcpServers,
   texts,
 }: AgentPanelProps) {
   const s = texts.state;
@@ -227,6 +266,44 @@ export function AgentPanel({
                     </span>
                     <span className={styles.reason}>{tool.summary}</span>
                     {tool.error !== undefined && <span className={styles.reason}>{tool.error}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
+        {mcpServers !== undefined && texts.mcp !== undefined && (
+          <Card
+            title={texts.mcp.title}
+            aside={texts.mcp.meta}
+            flush
+            footer={
+              mcpServers.addHref === undefined ? (
+                <span className={styles.reason}>{texts.mcp.full}</span>
+              ) : (
+                <Button variant="ink" href={mcpServers.addHref} icon="plus">
+                  {texts.mcp.add}
+                </Button>
+              )
+            }
+          >
+            {mcpServers.items.length === 0 ? (
+              <EmptyState>{texts.mcp.empty}</EmptyState>
+            ) : (
+              <ul className={styles.tools}>
+                {mcpServers.items.map((server) => (
+                  <li key={server.id}>
+                    <span className={styles.toolHead}>
+                      <Link href={server.href} className={styles.link}>
+                        {server.prefix}
+                      </Link>
+                      <StatusPill tone={MCP_TONE[server.state]}>
+                        {fill(texts.mcp?.states[server.state] ?? "", { count: String(server.changedCount) })}
+                      </StatusPill>
+                    </span>
+                    <span className={styles.reason}>{server.summary}</span>
+                    <span className={styles.reason}>{server.tools}</span>
+                    {server.error !== undefined && <span className={styles.reason}>{server.error}</span>}
                   </li>
                 ))}
               </ul>
