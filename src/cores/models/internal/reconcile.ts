@@ -171,13 +171,28 @@ async function readByMarkers({ db, today }: Context, { clientId }: Account, day:
   return { source: "key_usage", actualUsd: diff.actual };
 }
 
+/** Whether we know the client's key spent something on the day. */
+async function knownSpend({ db, includesEmbeddings }: Context, clientId: string, day: string): Promise<boolean> {
+  const [row] = await db.execute<{ spent: boolean }>(sql`
+    select exists (
+      select 1 from mdl_calls
+      where client_id = ${clientId} and ${inDays(day, day)} and ${coveredCalls(includesEmbeddings)} and cost_state = 'known' and cost_usd > 0
+    ) as spent
+  `);
+  return row?.spent === true;
+}
+
 async function readDay(ctx: Context, account: Account, day: string, markerError: string | null): Promise<Reading | Failure | Skip> {
   if (account.keyHash === null) return readByMarkers(ctx, account, day, markerError);
+  let rows: ActivityRow[];
   try {
-    return { source: "activity", rows: await fetchActivity(account.keyHash, day) };
+    rows = await fetchActivity(account.keyHash, day);
   } catch (error) {
     return { source: "activity", code: failureCode(error) };
   }
+  // No rows where money was spent is a late or mistaken answer, not a real zero.
+  if (rows.length === 0 && (await knownSpend(ctx, account.clientId, day))) return { source: "activity", code: "empty_activity" };
+  return { source: "activity", rows };
 }
 
 /**

@@ -272,6 +272,24 @@ describe("reconciliation of a managed account", () => {
     expect(await eventsOf(clientId)).toEqual([]);
   });
 
+  it("never takes an empty /activity over known costs for a real zero", async () => {
+    const { clientId, hash } = await account();
+    await seedCall(clientId, YESTERDAY, "0.2");
+    const pending = await seedCall(clientId, YESTERDAY, null);
+
+    // Not worth a retry within the job: the daily run reads a failed day again.
+    await reconcileClient({ clientId, day: YESTERDAY }, { now: NOW });
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ status: "failed", errorCode: "empty_activity", actualUsd: null });
+    expect(await callOf(pending)).toMatchObject({ costState: "pending" });
+
+    fake.setActivity(hash, YESTERDAY, [activity(YESTERDAY, "openai/gpt-x", 0.25)]);
+    await reconcileClientDay(clientId, YESTERDAY, { now: NOW });
+    fake.setActivity(hash, YESTERDAY, []);
+    expect(await reconcileClientDay(clientId, YESTERDAY, { now: NOW })).toEqual({ status: "failed", code: "empty_activity" });
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ status: "ok", actualUsd: "0.250000000000" });
+    expect(await actualsOf(clientId, YESTERDAY)).toHaveLength(1);
+  });
+
   it("accepts the day written with a time", async () => {
     const { clientId, hash } = await account();
     const row = activity(YESTERDAY, "openai/gpt-x", 0.1);
