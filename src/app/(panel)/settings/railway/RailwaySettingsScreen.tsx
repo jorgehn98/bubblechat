@@ -1,0 +1,41 @@
+"use client";
+
+import { useActionState } from "react";
+
+import type { FormAction } from "@/ui/templates/form-action";
+import { RailwaySettingsTemplate, type RailwaySettingsTemplateProps } from "@/ui/templates/settings/RailwaySettingsTemplate";
+
+import { useAttempts } from "../../_attempts";
+import type { RailwayIntent, RailwaySettingsState } from "./actions";
+
+type Props = Omit<RailwaySettingsTemplateProps, "actions" | "connectForm" | "priceErrors" | "notice"> & {
+  action: (previous: RailwaySettingsState, formData: FormData) => Promise<RailwaySettingsState>;
+};
+
+export function RailwaySettingsScreen({ action, ...template }: Props) {
+  const [state, dispatch] = useActionState(action, {});
+  // A fresh mount after each result, with what it carries; the token field never has a value.
+  const [attempt] = useAttempts(state);
+  const run =
+    (intent: RailwayIntent): FormAction =>
+    (formData) => {
+      formData.set("intent", intent);
+      dispatch(formData);
+    };
+  return (
+    <RailwaySettingsTemplate
+      key={attempt}
+      {...template}
+      connectForm={state.connectForm}
+      priceErrors={state.priceErrors}
+      notice={state.notice}
+      actions={{
+        connect: run("connect"),
+        disconnect: run("disconnect"),
+        syncNow: run("sync"),
+        refreshProjects: run("refresh"),
+        setPrice: run("price"),
+      }}
+    />
+  );
+}

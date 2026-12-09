@@ -8,7 +8,7 @@ import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import { SettingsFrame } from "./SettingsFrame";
-import type { SettingsFrameTexts, SettingsSection } from "./SettingsFrame";
+import type { SettingsFrameTexts, SettingsHrefs } from "./SettingsFrame";
 import styles from "./settings.module.css";
 
 export type BillingSettingsTexts = {
@@ -48,7 +48,7 @@ export type BillingSettingsValues = {
 
 export type BillingSettingsTemplateProps = {
   texts: BillingSettingsTexts;
-  hrefs: Record<SettingsSection, string>;
+  hrefs: SettingsHrefs;
   values: BillingSettingsValues;
   errors?: Partial<Record<"openrouterFeePct" | "defaultMonthlyFee" | "defaultMarginPct", string>>;
   /** The latest ECB rate, preformatted; null while none has been saved. */

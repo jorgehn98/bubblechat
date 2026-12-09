@@ -5,7 +5,10 @@ import { PageHeader } from "../../layout/PageHeader";
 import { LinkTabs } from "../../navigation/LinkTabs";
 import styles from "./settings.module.css";
 
-export type SettingsSection = "billing" | "railway" | "analytics";
+export type SettingsSection = "general" | "billing" | "railway" | "analytics";
+
+/** Route of each tab; the analytics one only once its page exists. */
+export type SettingsHrefs = Record<Exclude<SettingsSection, "analytics">, string> & { analytics?: string };
 
 export type SettingsFrameTexts = {
   title: string;
@@ -17,8 +20,7 @@ export type SettingsFrameTexts = {
 type SettingsFrameProps = {
   texts: SettingsFrameTexts;
   current: SettingsSection;
-  /** Route of each tab. */
-  hrefs: Record<SettingsSection, string>;
+  hrefs: SettingsHrefs;
   /** Result of the last action. */
   notice?: { tone: "success" | "danger"; text: string };
   children: ReactNode;
@@ -38,11 +40,10 @@ export function SettingsFrame({ texts, current, hrefs, notice, children }: Setti
       )}
       <LinkTabs
         label={texts.tabsLabel}
-        tabs={(["billing", "railway", "analytics"] as const).map((section) => ({
-          href: hrefs[section],
-          label: texts.tabs[section],
-          current: section === current,
-        }))}
+        tabs={(["general", "billing", "railway", "analytics"] as const).flatMap((section) => {
+          const href = hrefs[section];
+          return href === undefined ? [] : [{ href, label: texts.tabs[section], current: section === current }];
+        })}
       />
       <div className={styles.stack}>{children}</div>
     </>

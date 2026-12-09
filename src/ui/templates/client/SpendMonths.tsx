@@ -12,7 +12,8 @@ export type ClosedMonth = {
   /** The month as the reclose action takes it, e.g. "2026-11". */
   id: string;
   label: string;
-  total: string;
+  /** null: it cannot be computed (the dash). */
+  total: string | null;
   /** closed: a frozen photo. provisional: the month before, still computed live. */
   status: "closed" | "provisional";
   closedAt: string | null;

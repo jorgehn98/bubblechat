@@ -16,7 +16,7 @@ const c = copy.es;
 const noop = () => {};
 const base: RailwaySettingsTemplateProps = {
   texts: c.railway,
-  hrefs: { billing: "#b", railway: "#r", analytics: "#a" },
+  hrefs: { general: "#g", billing: "#b", railway: "#r", analytics: "#a" },
   connection: { status: "connected", workspaceId: WORKSPACE_ID, lastSync: "hace 12 min", error: null },
   projects: { rows: projects("es"), refreshed: "hace 3 min" },
   prices: { rows: prices("es", c.sample.fromStart), measurements: c.sample.measurements, effectiveFrom: EFFECTIVE_FROM.es },

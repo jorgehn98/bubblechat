@@ -47,6 +47,8 @@ export type SpendMonthView = {
     noInfraSource: boolean;
     /** There is no ECB rate to convert the AI and infra costs. */
     noFx: boolean;
+    /** Some infrastructure usage of the month has no price. */
+    unpriced?: boolean;
     /** The fee is the instance default, not the client's own. */
     defaultFee: boolean;
   };
@@ -79,6 +81,7 @@ export type SpendBreakdownTexts = {
     instanceKey: string;
     noInfraSource: string;
     noFx: string;
+    unpriced: string;
   };
   /** Each source says what it was last read, or that it has not been (`read` takes `{when}`). */
   freshness: {
@@ -105,7 +108,7 @@ function rows(view: SpendMonthView, t: SpendBreakdownTexts): Row[] {
       key: "infra",
       label: t.lines.infra,
       amount: lines.infra,
-      notes: flags.noInfraSource ? [n.noInfraSource] : flags.noFx ? [n.noFx] : [],
+      notes: flags.noInfraSource ? [n.noInfraSource] : flags.noFx ? [n.noFx] : flags.unpriced ? [n.unpriced] : [],
     },
     {
       key: "ai",
@@ -149,10 +152,12 @@ type SpendBreakdownProps = {
     | { status: "loading" }
     | { status: "error"; /** The last good figure as a sentence, or null when there never was one. */ lastGood: string | null; retryHref: string }
     | { status: "ready"; view: SpendMonthView };
+  /** "Actualizar ahora": asks the sources to be read again. Beside how fresh they are. */
+  refresh?: ReactNode;
 };
 
 /** The month's amounts for one client, as the admin sees them: fee, infra, AI at cost, commission, margin and the total. */
-export function SpendBreakdown({ texts, monthLabel, block }: SpendBreakdownProps) {
+export function SpendBreakdown({ texts, monthLabel, block, refresh }: SpendBreakdownProps) {
   const title = fill(texts.title, { month: monthLabel });
   if (block.status === "error") {
     return (
@@ -225,7 +230,7 @@ export function SpendBreakdown({ texts, monthLabel, block }: SpendBreakdownProps
             </p>
           ) : (
             <>
-              {(view.forecast !== null || view.flags.noFx) && (
+              {(view.forecast !== null || view.flags.noFx || (view.flags.unpriced && period.status === "open")) && (
                 <p className={styles.forecast}>
                   <span>{texts.forecast}</span>
                   <span className={styles.forecastValue}>{view.forecast ?? <Missing label={texts.missing} />}</span>
@@ -239,6 +244,7 @@ export function SpendBreakdown({ texts, monthLabel, block }: SpendBreakdownProps
               </ul>
             </>
           )}
+          {refresh}
         </div>
       }
     >
@@ -250,7 +256,7 @@ export function SpendBreakdown({ texts, monthLabel, block }: SpendBreakdownProps
         rowKey={(row) => row.key}
         missingLabel={texts.missing}
         total={{
-          concept: <Concept label={totalLabel} notes={view.flags.noFx ? [texts.notes.noFx] : []} />,
+          concept: <Concept label={totalLabel} notes={view.flags.noFx ? [texts.notes.noFx] : view.flags.unpriced ? [texts.notes.unpriced] : []} />,
           amount: view.total ?? <Missing label={texts.missing} />,
         }}
       />
