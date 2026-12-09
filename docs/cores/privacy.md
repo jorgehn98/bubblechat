@@ -42,7 +42,7 @@ Un corte entre 2 y 3 deja el puntero suelto y la conversación en pie: repetir l
 
 ## PRV-D4. Auditoría y registros: ids y claves, nunca valores
 
-La auditoría de la plataforma solo admite acción y nombres de campo. Lo que se registra:
+La auditoría de la plataforma solo admite acción y nombres de campo (la única excepción, los hosts internos añadidos y quitados, no son datos personales: INS-D4). Lo que se registra:
 
 - `privacy.search`: **una** entrada por búsqueda, sujeto `{ type: "privacy_request", id: <uuid aleatorio> }` y `fields` con la clave usada (`["email"]`, `["phone"]` o `["conversationId"]`). Nunca el valor buscado. Se escribe antes de buscar: si no se puede auditar, no se busca. Antes se valida lo mismo que rechazarían los núcleos (un email entero con `@` y 3 caracteres como mínimo, un teléfono de 7 a 20 dígitos, un uuid, y exactamente una clave): una búsqueda que se va a rechazar no deja entrada, porque la auditoría dice que se hizo una búsqueda.
 - `privacy.export` y `privacy.erase`: **una entrada por lead y por conversación** (tipo `lead` o `conversation`, su id y su `clientId`), sin campos. Solo de lo que existía al empezar. Se escriben en **una transacción con una sola conexión**, que el driver encadena sin esperar (`Promise.all` sobre `record(…, tx)`): una petición de 200 conversaciones es una ronda de escrituras, no 200. No se cambia `platform/audit`, que no admite números ni valores.
