@@ -92,7 +92,8 @@ vi.mock("./conversations/[id]/actions", () => ({ deleteConversationAction: async
 vi.mock("./bots/[id]/actions", () => ({ botAgentAction: async () => ({}) }));
 vi.mock("./bots/[id]/retention-actions", () => ({ retentionAction: async () => ({}) }));
 vi.mock("./bots/[id]/RetentionScreen", () => ({ RetentionScreen: () => null }));
-const botScreen = vi.hoisted(() => vi.fn<(props: { kpis: unknown[]; insights?: unknown }) => null>(() => null));
+type BotProps = { tab: string; agent?: unknown; settings?: unknown; links: { settings?: string }; insights?: unknown };
+const botScreen = vi.hoisted(() => vi.fn<(props: BotProps) => null>(() => null));
 vi.mock("./bots/[id]/BotDetailScreen", () => ({ BotDetailScreen: botScreen }));
 
 import { BotInsights, type BotInsightsProps } from "@/ui/templates/bot/BotInsights";
@@ -210,7 +211,8 @@ beforeEach(() => {
   analytics.listAnalyses.mockResolvedValue({ items: [analysis], total: 1, nextCursor: null });
   analytics.analyticsStatus.mockResolvedValue({ enabled: true, idleMinutes: 30 });
   metrics.botMetrics.mockResolvedValue(month);
-  metrics.clientMetrics.mockResolvedValue({ ...month, byBot: { b1: month.totals } });
+  // The bot's own figure differs from the client's total, so the one beside it can be told apart.
+  metrics.clientMetrics.mockResolvedValue({ ...month, byBot: { b1: { ...month.totals, conversations: 7 } } });
   billing.clientBreakdown.mockResolvedValue({ currency: "EUR", missing: null, amounts: { ai: "2.11" }, splits: { byBot: [{ key: "b1", amount: "2.11" }] } });
 });
 
@@ -225,6 +227,10 @@ describe("a client user's money", () => {
     // The month's figures, of its own client, in one call.
     expect(metrics.clientMetrics.mock.calls).toEqual([[auth.scope, { clientId: "c1", month: expect.stringMatching(/^\d{4}-\d{2}-01$/) }]]);
     expect(html).toContain("Con preguntas sin respuesta");
+    // The month's conversations beside the bot are its own.
+    const row = html.match(/<tr[^>]*>(?:(?!<\/tr>).)*Faro(?:(?!<\/tr>).)*<\/tr>/)?.[0];
+    expect(row).toMatch(/>7</);
+    expect(row).not.toMatch(/>16</);
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
   });
 
@@ -255,9 +261,11 @@ describe("a client user's money", () => {
   });
 
   it("reads no cost on the bot's page or in a transcript", async () => {
-    // Asking for the admin's tab changes nothing.
+    // Asking for the admin's tab changes nothing: the summary, with nothing of the admin's.
     await render(BotPage({ params: Promise.resolve({ id: "b1" }), searchParams: Promise.resolve({ tab: "settings" }) }));
-    expect(botScreen.mock.calls[0]?.[0].kpis).toEqual([]);
+    const props = botScreen.mock.calls[0]?.[0];
+    expect(props?.tab).toBe("summary");
+    expect([props?.agent, props?.settings, props?.links.settings]).toEqual([undefined, undefined, undefined]);
     const html = await transcriptPage();
     expect(html).not.toMatch(/secret-model|0,036|0,033|US\$|en créditos/);
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
@@ -272,7 +280,7 @@ describe("a client user's money", () => {
     const detail = await transcriptPage();
     for (const text of ["Preguntó por un envío.", "¿Cuándo llega?", "Neutro"]) expect(detail).toContain(text);
 
-    for (const html of [list, detail]) expect(html).not.toMatch(/secret|0,0\d|€|US\$|coste|estimaci/i);
+    for (const html of [list, detail]) expect(html).not.toMatch(/secret|0,0\d|0\.036|€|US\$|coste|estimaci/i);
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
   });
 
@@ -280,7 +288,7 @@ describe("a client user's money", () => {
     for (const tab of ["unresolved", "flagged"]) {
       const html = await listPage({ tab });
       expect(html).toContain("Pidió hablar con una persona");
-      expect(html).not.toMatch(/secret|0,0\d|€|US\$|coste|estimaci/i);
+      expect(html).not.toMatch(/secret|0,0\d|0\.036|€|US\$|coste|estimaci/i);
     }
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
   });
@@ -293,7 +301,7 @@ describe("a client user's money", () => {
   it("is not in a bot's month, neither painted nor sent to the page", async () => {
     const { payload, html } = await botSummary();
     expect(html).toContain("Intenciones principales");
-    for (const text of [payload, html]) expect(text).not.toMatch(/2,11|2\.11|€|IA a coste|Coste del mes|OpenRouter/);
+    for (const text of [payload, html]) expect(text).not.toMatch(/2,11|2\.11|secret|0\.036|0,036|US\$|€|IA a coste|Coste del mes|OpenRouter/);
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
   });
 
