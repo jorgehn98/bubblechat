@@ -368,7 +368,7 @@ describe("reconciliation of a pasted key", () => {
   });
 
   it("fails a day without its markers, once", async () => {
-    const { clientId, key } = await manual("2026-06-18T01:00:00Z");
+    const { clientId, key } = await manual("2026-06-17T01:00:00Z");
     fake.setKeyUsage(key, { usage: 5, usageDaily: 1 });
 
     await reconcileClient({ clientId }, { now: NOW });
@@ -376,6 +376,20 @@ describe("reconciliation of a pasted key", () => {
 
     for (const day of [BEFORE_YESTERDAY, YESTERDAY]) expect(await dayOf(clientId, day)).toMatchObject({ status: "failed", errorCode: "no_marker" });
     expect(await codesOf(clientId)).toEqual(["models.reconcile_failed", "models.reconcile_failed"]);
+  });
+
+  it("skips the day the key was stored when nobody read its total, without ever alerting", async () => {
+    const { clientId, key } = await manual("2026-06-01T10:00:00Z");
+    // A marker the previous key left that same day does not count for this one.
+    await marker(clientId, "2026-06-01", "99", new Date("2026-06-01T02:30:00Z"));
+    fake.setKeyUsage(key, { usage: 5, usageDaily: 1 });
+
+    expect(await reconcileClientDay(clientId, "2026-06-01", { now: at("2026-06-02") })).toEqual({ status: "skipped", code: "no_marker_key_day" });
+    // Twenty days later, the age at which any other unreconciled day is an error.
+    await reconcileClient({ clientId, day: "2026-06-01" }, { now: at("2026-06-21") });
+
+    expect(await dayOf(clientId, "2026-06-01")).toMatchObject({ status: "open", errorCode: null, alertedAt: null });
+    expect(await eventsOf(clientId)).toEqual([]);
   });
 
   it("does not trust a total that went down, or a marker older than the key", async () => {
@@ -400,10 +414,14 @@ describe("reconciliation of a pasted key", () => {
   });
 });
 
+const queued = async (clientId: string) =>
+  [...(await db.execute(sql`select 1 from pgboss.job where name = ${reconcileJob.name} and singleton_key = ${clientId}`))].length;
+
 const keySetAt = async (clientId: string) =>
   (await db.select().from(mdlClientAccounts).where(eq(mdlClientAccounts.clientId, clientId)))[0]?.keySetAt;
 
 describe("when a key was stored", () => {
+
   it("is written with a provisioned key and with a pasted one", async () => {
     const clientId = "cli_rec_provisioned";
     await provisionClientAccount(admin, { clientId, clientName: "Reconciled provisioned" });
@@ -416,13 +434,12 @@ describe("when a key was stored", () => {
     fake.setKeyUsage(key, { usage: 0, usageDaily: 0 });
     await setManualKey(admin, { clientId, key });
     expect((await keySetAt(clientId))?.getTime()).toBeGreaterThan((provisioned as Date).getTime());
+    // Pasting a key queues the run that takes its first marker.
+    expect(await queued(clientId)).toBe(1);
   });
 });
 
 const hoursBefore = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000);
-
-const queued = async (clientId: string) =>
-  [...(await db.execute(sql`select 1 from pgboss.job where name = ${reconcileJob.name} and singleton_key = ${clientId}`))].length;
 
 describe("the daily run", () => {
   it("closes abandoned and exhausted calls without changing the budget, and queues each client with a key", async () => {

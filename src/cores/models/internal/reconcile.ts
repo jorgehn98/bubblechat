@@ -131,29 +131,35 @@ type Reading =
 
 type Failure = { source: (typeof RECONCILE_SOURCES)[number]; code: string };
 
+/** Nothing to compare and nothing anyone can fix: the day is left as it is, without a failure or an alert. */
+type Skip = { skipped: "no_marker_key_day" };
+
 /**
  * A pasted key's day is the marker of the next day minus its own. Only markers read after the current key was
  * stored count: an earlier one belongs to another key.
  */
-async function readByMarkers({ db, today }: Context, { clientId }: Account, day: string, markerError: string | null): Promise<Reading | Failure> {
+async function readByMarkers({ db, today }: Context, { clientId, keySince }: Account, day: string, markerError: string | null): Promise<Reading | Failure | Skip> {
   const next = addDays(day, 1);
-  const [diff] = await db.execute<{ actual: string; decreased: boolean }>(sql`
+  // A row only if the day's own marker is valid; `actual` is null if the next day's is not.
+  const [diff] = await db.execute<{ actual: string | null; decreased: boolean | null }>(sql`
     select (e.cumulative_start_usd - s.cumulative_start_usd)::text as actual,
       e.cumulative_start_usd < s.cumulative_start_usd as decreased
     from mdl_reconciled_days s
-    join mdl_reconciled_days e on e.client_id = s.client_id and e.day = ${next}::date
     join mdl_client_accounts a on a.client_id = s.client_id
-    where s.client_id = ${clientId} and s.day = ${day}::date
-      and s.cumulative_at >= a.key_set_at and e.cumulative_at >= a.key_set_at
+    left join mdl_reconciled_days e on e.client_id = s.client_id and e.day = ${next}::date and e.cumulative_at >= a.key_set_at
+    where s.client_id = ${clientId} and s.day = ${day}::date and s.cumulative_at >= a.key_set_at
   `);
+  // The day a key was stored usually has no marker: nobody read its total before the day was over.
+  if (!diff && day === keySince) return { skipped: "no_marker_key_day" };
   // The call that just failed can only have been today's marker; any other missing one is lost for good.
-  if (!diff) return { source: "key_usage", code: (next === today && markerError) || "no_marker" };
+  if (!diff) return { source: "key_usage", code: "no_marker" };
+  if (diff.actual === null) return { source: "key_usage", code: (next === today && markerError) || "no_marker" };
   // A total that goes down is another key under the same account.
   if (diff.decreased) return { source: "key_usage", code: "cumulative_decreased" };
   return { source: "key_usage", actualUsd: diff.actual };
 }
 
-async function readDay(ctx: Context, account: Account, day: string, markerError: string | null): Promise<Reading | Failure> {
+async function readDay(ctx: Context, account: Account, day: string, markerError: string | null): Promise<Reading | Failure | Skip> {
   if (account.keyHash === null) return readByMarkers(ctx, account, day, markerError);
   try {
     return { source: "activity", rows: await fetchActivity(account.keyHash, day) };
@@ -243,6 +249,7 @@ async function writeFailure(tx: Executor, { now }: Context, { clientId }: Accoun
 /** Reads OpenRouter outside any transaction, then writes the day in a short one. */
 async function reconcileDay(ctx: Context, account: Account, day: string, markerError: string | null): Promise<ReconcileResult> {
   const reading = await readDay(ctx, account, day, markerError);
+  if ("skipped" in reading) return { status: "skipped", code: reading.skipped };
   await ctx.db.transaction((tx) => ("code" in reading ? writeFailure(tx, ctx, account, day, reading) : writeReading(tx, ctx, account, day, reading)));
   return "code" in reading ? { status: "failed", code: reading.code } : { status: "ok" };
 }
@@ -276,7 +283,7 @@ async function dueDays({ db, today }: Context, { clientId, keySince }: Account):
 }
 
 /** Records `models.reconcile_stale` once for each day about to leave the window unreconciled. */
-async function alertStale({ db, now, today }: Context, clientId: string): Promise<void> {
+async function alertStale({ db, now, today }: Context, { clientId, keyHash, keySince }: Account): Promise<void> {
   const rows = await db
     .update(mdlReconciledDays)
     .set({ alertedAt: now })
@@ -286,6 +293,8 @@ async function alertStale({ db, now, today }: Context, clientId: string): Promis
         ne(mdlReconciledDays.status, "ok"),
         lte(mdlReconciledDays.day, addDays(today, -STALE_DAYS)),
         gte(mdlReconciledDays.day, addDays(today, -WINDOW_DAYS)),
+        // The skipped first day of a pasted key stays `open`: nothing is wrong with it.
+        keyHash === null ? sql`not (day = ${keySince}::date and status = 'open')` : undefined,
         // An earlier alert is the one of the first failure; one from this age on is this one.
         sql`(alerted_at is null or alerted_at < (day + ${sql.raw(String(STALE_DAYS))})::timestamp at time zone 'utc')`,
       ),
@@ -324,6 +333,6 @@ export async function reconcileClient(data: IdRecord, options: Options = {}): Pr
     const result = await reconcileDay(ctx, account, day, markerError);
     if (result.status === "failed" && isRetryable(result.code)) retry ??= result.code;
   }
-  await alertStale(ctx, clientId);
+  await alertStale(ctx, account);
   if (retry !== undefined) throw new ReconcileRetry(retry);
 }
