@@ -2,7 +2,7 @@
 
 Nivel 6, prefijo `bil_`. Calcula lo que cuesta cada cliente cada mes ([0013](../decisions/0013-gasto-por-cliente-v2.md)): ajustes de la instancia, cuota y margen por cliente, tipos de cambio del BCE, la fórmula única, la previsión, el cierre de mes y las lecturas que componen todo ello con los costes de `models` e `infra`. La T52 dejó la fórmula, la previsión y el cierre como funciones sobre entradas inyectadas; la T56 los conecta a los costes reales sin cambiar la fórmula (BIL-D13 en adelante).
 
-Canales públicos. Solo admin: `instanceBilling`, `setInstanceBilling`, `clientPricing`, `setClientPricing`, `breakdown`, `clientBreakdown`, `toInstanceCurrency` y `recloseMonth`. Para el usuario de un cliente y el admin: `clientTotal` (BIL-D18). Sin `Scope`, registrados desde `src/instrumentation.ts`: los trabajos `fetchFxJob` (manejador `fetchFxRates`) y `closeMonthJob` (manejador `closePreviousMonth`), y `ensureFxRates`, que el arranque llama para encolar una descarga si faltan tipos. De `clients` importa `clientStatus`, `getClient`, `getClients` y `clientIdsForBilling` (BIL-D11); de `infra`, `dailyCost`, `syncedThrough` y `connection`.
+Canales públicos. Solo admin: `instanceBilling`, `setInstanceBilling`, `clientPricing`, `setClientPricing`, `breakdown`, `clientBreakdown`, `toInstanceCurrency` y `recloseMonth`. Para el usuario de un cliente y el admin: `clientTotal` (BIL-D18). Sin `Scope`, registrados desde `src/instrumentation.ts`: los trabajos `fetchFxJob` (manejador `fetchFxRates`) y `closeMonthJob` (manejador `closePreviousMonth`), y `ensureFxRates`, que el arranque llama para encolar una descarga si faltan tipos. De `clients` importa `clientStatus`, `getClient`, `getClients` y `clientIdsForBilling` (BIL-D11); de `models`, `dailyCostByClient` y `costBreakdown`; de `infra`, `dailyCost`, `syncedThrough` y `connection`.
 
 ## BIL-D1. Los importes son texto decimal; solo se redondea al presentar y al cerrar
 
@@ -89,7 +89,7 @@ El trabajo de cierre no tiene ámbito y no debe fabricar uno. `clientIdsForBilli
 
 ## BIL-D13. De dónde sale cada coste
 
-- **IA:** `internal/ai-costs.ts` es el único módulo que nombra la fuente, con el contrato de `models.dailyCostByClient` y `models.costBreakdown`. **Mientras la T53 no esté integrada devuelve vacío**: ninguna cifra de IA es real y el trabajo de cierre congelaría los meses sin IA, así que no se puede desplegar así. `aiUsd` es `costUsd` y `aiReconciled` es `reconciled`.
+- **IA:** `models.dailyCostByClient` para el coste de cada día y `models.costBreakdown` para el reparto, canales sin `Scope` que solo `billing` puede importar (MDL-D21). `aiUsd` es `costUsd` (la cifra real del día más lo que no cubre, o la estimación mientras no está cuadrado) y `aiReconciled` es `reconciled`. Se factura con la cifra de los días; el reparto solo fija las proporciones (BIL-D16).
 - **Infraestructura:** `infra.dailyCost`. `none` cuenta 0 en la fórmula pero `amounts.infra` es nulo (un guion, no un cero) y marca `noInfraSource`; `manual` es el importe manual de la fórmula, entero en el mes; `railway` da el `infraUsd` de cada día. `infra.dailyCost` redondea la suma de cada día a 12 decimales, lo máximo que admite `platform/money`.
 - `infra` no guarda historial de fuentes ni de vínculos: un mes sin cerrar se calcula con la fuente de hoy.
 - Una lectura por fuente para todos los clientes pedidos (por lotes de 500, el máximo de los canales): ajustes, precios, tipos, cierres, `models` e `infra`. Los tipos que se cargan son los del periodo y el último anterior, no toda la tabla.
@@ -146,7 +146,6 @@ No se congela un mes incompleto. El trabajo salta al cliente y `recloseMonth` la
 
 ## Limitaciones conocidas
 
-- Los costes de IA son un hueco hasta que se integre la T53 (BIL-D13).
 - El trabajo de cierre solo mira el mes anterior: si la instancia no corre ningún día entre el 3 y el fin de mes, ese mes no se cierra solo y deja de listarse al pasar al siguiente. Un mes atascado lo cierra el admin en la pestaña Gasto del cliente con «Cerrar ahora» (`recloseMonth`): en su fila provisional mientras sea el mes anterior y, también después, eligiéndolo en el selector de mes, en el desglose (hasta 12 meses atrás).
 - `infra_stale` solo mira hasta dónde llegó la sincronización: un mes anterior a la primera (Railway conectado después) o un hueco de más de 62 días (INF-D6) se cierran sin ese uso.
 - Un cliente archivado antes de un mes y restaurado después del día 3 pasa a contar como facturado en él (BIL-D11), y la pasada siguiente lo cierra con la cuota de ese momento.

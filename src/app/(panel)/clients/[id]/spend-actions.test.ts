@@ -8,7 +8,9 @@ type Double = (...args: unknown[]) => unknown;
 
 const infra = vi.hoisted(() => ({ connection: vi.fn<Double>(), linkClient: vi.fn<Double>(), setClientSource: vi.fn<Double>(), sources: vi.fn<Double>(), syncNow: vi.fn<Double>() }));
 const billing = vi.hoisted(() => ({ recloseMonth: vi.fn<Double>(), setClientPricing: vi.fn<Double>() }));
+const models = vi.hoisted(() => ({ reconcileNow: vi.fn<Double>() }));
 vi.mock("@/cores/infra", () => infra);
+vi.mock("@/cores/models", () => models);
 vi.mock("@/cores/billing", () => billing);
 vi.mock("@/cores/clients", () => ({ getClient: async () => ({ id: "c" }) }));
 vi.mock("../../_auth/access", () => ({ requireAdmin: async () => ({ scope: { kind: "admin", userId: "u" } }) }));
@@ -74,6 +76,21 @@ describe("the client's infrastructure source", () => {
 });
 
 describe("the other Gasto commands", () => {
+  it("asks for the client's reconciliation and Railway's sync, and says when there was nothing to ask for", async () => {
+    models.reconcileNow.mockResolvedValue({ queued: true });
+    expect((await run({ intent: "refresh" })).notice?.tone).toBe("success");
+    expect(models.reconcileNow).toHaveBeenCalledWith(expect.anything(), { clientId: "c" });
+    expect(infra.syncNow).toHaveBeenCalledTimes(1);
+
+    infra.connection.mockResolvedValue({ connected: false });
+    models.reconcileNow.mockResolvedValue({ queued: false });
+    expect((await run({ intent: "refresh" })).notice?.text).toContain("No se ha pedido ninguna actualización");
+    expect(infra.syncNow).toHaveBeenCalledTimes(1);
+
+    models.reconcileNow.mockRejectedValue(new InvalidInputError({ clientId: "invalid" }));
+    expect((await run({ intent: "refresh" })).notice).toMatchObject({ tone: "danger" });
+  });
+
   it("saves an empty price field as the instance default", async () => {
     await run({ intent: "pricing", monthlyFee: " ", marginPct: "12,5" });
     expect(billing.setClientPricing).toHaveBeenCalledWith(expect.anything(), { clientId: "c", monthlyFee: null, marginPct: "12.5" });

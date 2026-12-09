@@ -6,8 +6,7 @@ import { vi } from "vitest";
 import { createClient } from "@/cores/clients";
 import { getDb } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
-
-import { fakeAi } from "./test-kit";
+import { sum } from "@/platform/money";
 
 // The database fixtures of the composed reads and the close job. Apart from `test-kit.ts` because they need Vitest.
 
@@ -36,8 +35,10 @@ export async function clearMoneyData(): Promise<void> {
   }
   await db.execute(sql`delete from inf_prices where measurement like 'T56_%'`);
   await db.execute(sql`delete from plt_events where code in ('billing.close_failed', 'billing.close_run_failed')`);
-  for (const id of created.splice(0)) await db.execute(sql`update cli_clients set created_at = '2100-01-01' where id = ${id}::uuid`);
-  fakeAi.reset();
+  for (const id of created.splice(0)) {
+    for (const table of ["mdl_calls", "mdl_reconciled_days", "mdl_daily_actuals"]) await db.execute(sql`delete from ${sql.identifier(table)} where client_id = ${id}`);
+    await db.execute(sql`update cli_clients set created_at = '2100-01-01' where id = ${id}::uuid`);
+  }
 }
 
 /** A clean start, with the prices of the tests' own measurements. */
@@ -80,4 +81,40 @@ export async function usage(clientId: string, day: string, quantity: string, mea
   await getDb().execute(
     sql`insert into inf_usage_daily (day, project_id, measurement, quantity) values (${day}::date, ${`proj-${clientId}`}, ${measurement}, ${quantity})`,
   );
+}
+
+// What `models` stores, which `billing` reads through its two cost channels.
+
+export interface SeededCall {
+  botId?: string;
+  model?: string;
+  purpose?: "chat" | "analytics" | "embedding";
+  keyMode?: "client" | "instance";
+}
+
+/** One model call at noon UTC; a null cost is one still pending. */
+export async function aiCall(clientId: string, day: string, costUsd: string | null, call: SeededCall = {}): Promise<void> {
+  const { botId = "bot_1", model = "vendor/model", purpose = "chat", keyMode = "client" } = call;
+  await getDb().execute(
+    sql`insert into mdl_calls (turn_id, step, at, client_id, bot_id, purpose, key_mode, model_requested, outcome, cost_state, cost_usd)
+      values (gen_random_uuid(), 0, ${`${day}T12:00:00Z`}::timestamptz, ${clientId}, ${botId}, ${purpose}, ${keyMode}, ${model}, 'completed',
+        ${costUsd === null ? "pending" : "known"}, ${costUsd})`,
+  );
+}
+
+/** OpenRouter's real figure of a day by model; a pasted key knows only its total, under the model `*`. */
+export async function aiFigure(clientId: string, day: string, models: Record<string, string>): Promise<void> {
+  await getDb().execute(
+    sql`insert into mdl_reconciled_days (client_id, day, source, status, actual_usd)
+      values (${clientId}, ${day}::date, ${"*" in models ? "key_usage" : "activity"}, 'ok', ${sum(Object.values(models))})`,
+  );
+  for (const [model, usd] of Object.entries(models)) {
+    await getDb().execute(sql`insert into mdl_daily_actuals (client_id, day, model, usage_usd) values (${clientId}, ${day}::date, ${model}, ${usd})`);
+  }
+}
+
+/** The usual day of a client with its own key: one call, reconciled at the same figure. */
+export async function aiDay(clientId: string, day: string, costUsd: string): Promise<void> {
+  await aiCall(clientId, day, costUsd);
+  await aiFigure(clientId, day, { "vendor/model": costUsd });
 }

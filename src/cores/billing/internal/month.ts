@@ -1,7 +1,7 @@
 import type { ClientInfraCost } from "@/cores/infra";
+import type { DailyCost } from "@/cores/models";
 import { compare, round, sub, type Currency } from "@/platform/money";
 
-import type { AiDayCost } from "./ai-costs";
 import type { FxRate } from "./conversion";
 import { forecastMonth } from "./forecast";
 import { computeMonth, type DayCost } from "./formula";
@@ -12,7 +12,7 @@ import type { ClientMonthFlags, MissingReason, MonthAmounts } from "./types";
 // computed here: the formula does (BIL-D2).
 
 export interface ClientCosts {
-  ai: readonly AiDayCost[];
+  ai: readonly DailyCost[];
   infra: ClientInfraCost;
 }
 
@@ -37,7 +37,7 @@ export interface PeriodCosts {
   /** Some Railway day has no price: its cost is unknown, and `days` carries 0 for it. */
   unpriced: boolean;
   noInfraSource: boolean;
-  ai: AiDayCost[];
+  ai: DailyCost[];
 }
 
 const positive = (amount: string) => compare(amount, "0") > 0;

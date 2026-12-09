@@ -2,11 +2,11 @@ import { z } from "zod";
 
 import { clientIdsForBilling, getClient, type Client } from "@/cores/clients";
 import { connection, syncedThrough } from "@/cores/infra";
+import { costBreakdown } from "@/cores/models";
 import { safeErrorCode } from "@/platform/db";
 import { assertAdmin, ConflictError, DomainError, InvalidInputError, NotFoundError, parseInput, uuidListSchema, type Scope } from "@/platform/domain";
 import { add, compare, isDecimal, round, sum, type Currency } from "@/platform/money";
 
-import { aiCostBreakdown } from "./internal/ai-costs";
 import { closedClients, latestCloses, recloseMonthWith, type MonthClose } from "./internal/closes";
 import { convert, type FxRate } from "./internal/conversion";
 import { loadCosts, loadCreationDays, loadPricing, loadRates, utcDay } from "./internal/load";
@@ -434,7 +434,7 @@ export async function clientBreakdown(scope: Scope, input: { clientId: string; m
     month,
     splits: close
       ? splitsFromStored(close.breakdown)
-      : splitsOf(figures.amounts.ai, await aiCostBreakdown({ clientId, from: month, to: periodEnd })),
+      : splitsOf(figures.amounts.ai, await costBreakdown({ clientId, from: month, to: periodEnd })),
     months: listedMonths(context, clientId, closes, pending, costs, pricing).map(({ missing: _missing, ...entry }) => entry),
     freshness: await billingFreshness(scope, [costs], lastFx),
   };
@@ -468,7 +468,7 @@ async function measureMonth(clientId: string, month: string) {
   const period = periodCosts(costs, month, to);
   const blocker = freezeBlocker(costs, period, through, to);
   if (blocker) throw new ConflictError(blocker);
-  const usd = await aiCostBreakdown({ clientId, from: month, to });
+  const usd = await costBreakdown({ clientId, from: month, to });
   return { costs: { days: period.days, manual: period.manual }, breakdown: (ai: string) => storedBreakdown(ai, usd) };
 }
 

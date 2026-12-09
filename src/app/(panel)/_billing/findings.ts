@@ -1,4 +1,4 @@
-import { botSpendCap, clientAccount } from "@/cores/models";
+import { botSpendCap, clientAccount, spendAnomalies, type SpendAnomaly } from "@/cores/models";
 import { botsOfClients, getBot } from "@/cores/bots";
 import { getClient } from "@/cores/clients";
 import { safeErrorCode } from "@/platform/db";
@@ -10,7 +10,6 @@ import type { ActionFindingProps } from "@/ui/templates/home/ActionFinding";
 import type { ErrorsFindingProps } from "@/ui/templates/home/ErrorsFinding";
 
 import { recentErrorsHref, recentErrorsText, type RecentErrors } from "../activity/_recent-errors";
-import { spendAnomalies, type SpendAnomaly } from "./anomalies";
 import { addDays } from "./format";
 
 export type AdminFinding = { kind: "action"; props: ActionFindingProps } | { kind: "errors"; props: ErrorsFindingProps };

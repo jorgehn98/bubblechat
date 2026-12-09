@@ -2,12 +2,12 @@ import { and, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { getClients } from "@/cores/clients";
 import { dailyCost, type ClientInfraCost } from "@/cores/infra";
+import { dailyCostByClient, type DailyCost } from "@/cores/models";
 import { getDb } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
 import { bilClientPricing, bilFxRates } from "../schema";
 import type { StoredSettings } from "../settings";
-import { aiDailyCosts, type AiDayCost } from "./ai-costs";
 import type { FxRate } from "./conversion";
 import type { ClientCosts, PricingTerms } from "./month";
 
@@ -44,12 +44,12 @@ export interface Range {
 
 /** The AI and infrastructure costs of each client over the ranges, which must not overlap. Ids in lower case. */
 export async function loadCosts(clientIds: readonly string[], ...ranges: Range[]): Promise<Map<string, ClientCosts>> {
-  const costs = new Map<string, { ai: AiDayCost[]; infra: ClientInfraCost }>(
+  const costs = new Map<string, { ai: DailyCost[]; infra: ClientInfraCost }>(
     clientIds.map((clientId) => [clientId, { ai: [], infra: { clientId, source: "none" } }]),
   );
   for (const batch of batches(clientIds)) {
     for (const range of ranges) {
-      const [ai, infra] = await Promise.all([aiDailyCosts({ ...range, clientIds: batch }), dailyCost({ ...range, clientIds: batch })]);
+      const [ai, infra] = await Promise.all([dailyCostByClient({ ...range, clientIds: batch }), dailyCost({ ...range, clientIds: batch })]);
       for (const entry of infra) {
         const client = costs.get(entry.clientId);
         if (!client) continue;

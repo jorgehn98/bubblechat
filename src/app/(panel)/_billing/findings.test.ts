@@ -6,10 +6,8 @@ import { dictionary } from "@/platform/i18n";
 /** A core function replaced in this test. */
 type Double = (...args: unknown[]) => unknown;
 
-const anomalies = vi.hoisted(() => ({ spendAnomalies: vi.fn<Double>() }));
-const models = vi.hoisted(() => ({ clientAccount: vi.fn<Double>(), botSpendCap: vi.fn<Double>() }));
+const models = vi.hoisted(() => ({ clientAccount: vi.fn<Double>(), botSpendCap: vi.fn<Double>(), spendAnomalies: vi.fn<Double>() }));
 const bots = vi.hoisted(() => ({ botsOfClients: vi.fn<Double>() }));
-vi.mock("./anomalies", () => anomalies);
 vi.mock("@/cores/models", () => models);
 vi.mock("@/cores/bots", () => ({
   getBot: async (_scope: unknown, id: string) => ({ id, name: id === "faro" ? "Faro" : "Citas" }),
@@ -32,7 +30,7 @@ const grouped = async (_scope: unknown, input: unknown) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  anomalies.spendAnomalies.mockResolvedValue([]);
+  models.spendAnomalies.mockResolvedValue([]);
   bots.botsOfClients.mockImplementation(grouped);
   models.clientAccount.mockImplementation(async (_scope: unknown, id: unknown) => ({
     source: String(id).startsWith("own") ? "managed" : "instance",
@@ -43,12 +41,12 @@ beforeEach(() => {
 
 describe("the admin's finding that cannot wait", () => {
   it("is today's spend anomaly first, with how many times its average", async () => {
-    anomalies.spendAnomalies.mockResolvedValue([
+    models.spendAnomalies.mockResolvedValue([
       row("citas", "2026-12-07", "30.000000000000", "1.000000000000"),
       row("faro", "2026-12-08", "4.100000000000", "0.680000000000"),
     ]);
     const finding = await find(3);
-    expect(anomalies.spendAnomalies).toHaveBeenCalledWith(scope, { since: "2026-12-07" });
+    expect(models.spendAnomalies).toHaveBeenCalledWith(scope, { since: "2026-12-07" });
     expect(finding?.kind).toBe("action");
     expect(finding?.props).toMatchObject({ href: "/bots/faro", text: "El bot Faro de Lumbre Norte lleva 4,10\u00a0US$ hoy, 6 veces su media." });
   });

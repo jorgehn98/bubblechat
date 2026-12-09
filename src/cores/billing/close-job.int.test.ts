@@ -3,15 +3,30 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } fro
 
 import { clientIdsForBilling } from "@/cores/clients";
 import type * as Clients from "@/cores/clients";
+import { dailyCostByClient } from "@/cores/models";
+import type * as Models from "@/cores/models";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { listEvents } from "@/platform/events";
 
 import { clientBreakdown, clientTotal, closeMonthJob, closePreviousMonth, setClientPricing } from ".";
 import { latestClose } from "./internal/closes";
-import { admin, clearMoneyData, manualInfra, newClient, railwayInfra, rate, resetMoneyData, setNow, synced, usage } from "./internal/test-db";
-import { fakeAi } from "./internal/test-kit";
+import { admin, aiCall, aiDay, clearMoneyData, manualInfra, newClient, railwayInfra, rate, resetMoneyData, setNow, synced, usage } from "./internal/test-db";
 
-vi.mock("./internal/ai-costs", async () => (await import("./internal/test-kit")).aiCostsDouble);
+/** The clients whose breakdown read fails. */
+const broken = vi.hoisted(() => new Set<string>());
+
+// The real cost reads, except where a test makes one fail.
+vi.mock("@/cores/models", async (importOriginal) => {
+  const actual = await importOriginal<typeof Models>();
+  return {
+    ...actual,
+    dailyCostByClient: vi.fn<typeof Models.dailyCostByClient>(actual.dailyCostByClient),
+    costBreakdown: vi.fn<typeof Models.costBreakdown>(async (input) => {
+      if (broken.has(input.clientId)) throw new TypeError("told to fail");
+      return actual.costBreakdown(input);
+    }),
+  };
+});
 
 // The real list, except where a test makes it fail.
 vi.mock("@/cores/clients", async (importOriginal) => {
@@ -52,9 +67,8 @@ describe("billing.close-month", () => {
   it("does nothing before the 3rd, then closes the previous month of every client billed in it, once", async () => {
     const [withAi, withManual, withRailway, withFee, idle] = [await newClient(), await newClient(), await newClient(), await newClient(), await newClient()];
     const young = await newClient("2001-12-01T00:00:00Z");
-    fakeAi.day(withAi, "2001-11-10", "12.5");
-    fakeAi.day(withAi, "2001-12-01", "99");
-    fakeAi.breakdowns.set(withAi, { byBot: [{ key: "bot_1", usd: "12.5" }], byModel: [{ key: null, usd: "12.5" }], byPurpose: [{ key: null, usd: "12.5" }] });
+    await aiCall(withAi, "2001-11-10", "12.5");
+    await aiCall(withAi, "2001-12-01", "99");
     await manualInfra(withManual, "40");
     await railwayInfra(withRailway);
     await usage(withRailway, "2001-11-30", "5");
@@ -73,7 +87,7 @@ describe("billing.close-month", () => {
       closedBy: "job",
       ai: "10.00",
       total: "10.55",
-      breakdown: { byBot: [{ botId: "bot_1", amount: "10.00" }], byModel: [{ model: null, amount: "10.00" }], byPurpose: [{ purpose: null, amount: "10.00" }] },
+      breakdown: { byBot: [{ botId: "bot_1", amount: "10.00" }], byModel: [{ model: "vendor/model", amount: "10.00" }], byPurpose: [{ purpose: "chat", amount: "10.00" }] },
     });
     expect(await latestClose(withManual, NOV)).toMatchObject({ infra: "40.00", total: "40.00" });
     expect(await latestClose(withRailway, NOV)).toMatchObject({ infra: "4.00" });
@@ -81,7 +95,7 @@ describe("billing.close-month", () => {
     // Nothing to charge is a figure too.
     expect(await latestClose(idle, NOV)).toMatchObject({ total: "0.00" });
     expect(await latestClose(young, NOV)).toBeNull();
-    expect((await clientBreakdown(admin, { clientId: withAi, month: NOV })).splits.byModel).toEqual([{ key: null, amount: "10.00" }]);
+    expect((await clientBreakdown(admin, { clientId: withAi, month: NOV })).splits.byModel).toEqual([{ key: "vendor/model", amount: "10.00" }]);
 
     setNow("2001-12-20T06:00:00Z");
     expect(await closePreviousMonth()).toEqual({ closed: 0, failed: 0 });
@@ -101,7 +115,7 @@ describe("billing.close-month", () => {
   it("waits for the rate, telling each client that waits, and closes them the next run", async () => {
     await getDb().execute(sql`delete from bil_fx_rates`);
     const [first, second] = [await newClient(), await newClient()];
-    for (const clientId of [first, second]) fakeAi.day(clientId, "2001-11-10", "12.5");
+    for (const clientId of [first, second]) await aiDay(clientId, "2001-11-10", "12.5");
 
     expect(await closePreviousMonth()).toEqual({ closed: 0, failed: 2 });
     expect(await failures()).toEqual(sorted([failed(first, "no_rate"), failed(second, "no_rate")]));
@@ -132,19 +146,19 @@ describe("billing.close-month", () => {
   });
 
   it("closes the others when one client fails or has an unpriced day, and tells each", async () => {
-    const [unpriced, broken, fine] = [await newClient(), await newClient(), await newClient()];
+    const [unpriced, failing, fine] = [await newClient(), await newClient(), await newClient()];
     await railwayInfra(unpriced);
     await usage(unpriced, "2001-11-12", "1", "T56_UNPRICED");
     await synced("2001-12-02");
-    fakeAi.day(broken, "2001-11-10", "1");
-    fakeAi.failing.add(broken);
-    fakeAi.day(fine, "2001-11-10", "1");
+    await aiDay(failing, "2001-11-10", "1");
+    broken.add(failing);
+    await aiDay(fine, "2001-11-10", "1");
 
     expect(await closePreviousMonth()).toEqual({ closed: 1, failed: 2 });
     expect(await latestClose(fine, NOV)).not.toBeNull();
     expect(await latestClose(unpriced, NOV)).toBeNull();
-    expect(await latestClose(broken, NOV)).toBeNull();
-    expect(await failures()).toEqual(sorted([failed(unpriced, "infra_unpriced"), failed(broken, "TypeError")]));
+    expect(await latestClose(failing, NOV)).toBeNull();
+    expect(await failures()).toEqual(sorted([failed(unpriced, "infra_unpriced"), failed(failing, "TypeError")]));
   });
 
   it("tells a run that cannot list or read its clients once, not once a client", async () => {
@@ -155,7 +169,7 @@ describe("billing.close-month", () => {
     expect(await failures()).toEqual([runFailed("RangeError")]);
 
     await getDb().execute(sql`delete from plt_events where code = 'billing.close_run_failed'`);
-    fakeAi.down = true;
+    vi.mocked(dailyCostByClient).mockRejectedValueOnce(new TypeError("down"));
     expect(await closePreviousMonth()).toEqual({ closed: 0, failed: 2 });
     expect(await failures()).toEqual([runFailed("TypeError")]);
     expect(await closes()).toBe("0");

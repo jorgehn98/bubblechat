@@ -6,13 +6,13 @@ import { getLocale } from "@/app/_chrome/chrome";
 import { recloseMonth, setClientPricing } from "@/cores/billing";
 import { getClient } from "@/cores/clients";
 import { connection, linkClient, setClientSource, sources, syncNow } from "@/cores/infra";
+import { reconcileNow } from "@/cores/models";
 import type { AdminScope } from "@/platform/domain";
 import { dictionary, type Messages } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 
 import { requireAdmin } from "../../_auth/access";
 import { decimalInput, monthYear } from "../../_billing/format";
-import { reconcileNow } from "../../_billing/reconcile";
 import { describeError } from "../../_errors";
 import { linksFrom } from "./_spend";
 

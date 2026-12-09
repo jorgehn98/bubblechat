@@ -5,6 +5,8 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import { archiveClient } from "@/cores/clients";
+import { costBreakdown, dailyCostByClient } from "@/cores/models";
+import type * as Models from "@/cores/models";
 import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
@@ -19,10 +21,17 @@ import {
   toInstanceCurrency,
 } from ".";
 import { closeMonth } from "./internal/closes";
-import { admin, clearMoneyData, manualInfra, newClient, railwayInfra, rate, resetMoneyData, setNow, synced, usage } from "./internal/test-db";
-import { fakeAi } from "./internal/test-kit";
+import { admin, aiCall, aiDay, aiFigure, clearMoneyData, manualInfra, newClient, railwayInfra, rate, resetMoneyData, setNow, synced, usage } from "./internal/test-db";
 
-vi.mock("./internal/ai-costs", async () => (await import("./internal/test-kit")).aiCostsDouble);
+// The real cost reads, watched: to count the calls and to make one fail.
+vi.mock("@/cores/models", async (importOriginal) => {
+  const actual = await importOriginal<typeof Models>();
+  return {
+    ...actual,
+    costBreakdown: vi.fn<typeof Models.costBreakdown>(actual.costBreakdown),
+    dailyCostByClient: vi.fn<typeof Models.dailyCostByClient>(actual.dailyCostByClient),
+  };
+});
 
 // Today is 2001-12-09 (before any other test's client exists): December is open, November is provisional until it is closed.
 const DEC = "2001-12-01";
@@ -51,16 +60,18 @@ beforeEach(async () => {
 
   await setClientPricing(admin, { clientId: a, monthlyFee: "20", marginPct: "10" });
   await railwayInfra(a);
-  fakeAi.day(a, "2001-11-10", "25");
+  await aiDay(a, "2001-11-10", "25");
   await usage(a, "2001-11-10", "12.5");
-  fakeAi.day(a, "2001-12-05", "10");
-  fakeAi.day(a, "2001-12-07", "5", { reconciled: false, actualUsd: null, pendingCalls: 1 });
+  await aiDay(a, "2001-12-05", "10");
+  // Not reconciled, and one call still waiting for its cost.
+  await aiCall(a, "2001-12-07", "5");
+  await aiCall(a, "2001-12-07", null);
   await usage(a, "2001-12-07", "5");
 
   await manualInfra(b, "25");
-  fakeAi.day(b, "2001-12-01", "2.50", { reconciled: false, actualUsd: null, keyMode: "instance" });
+  await aiCall(b, "2001-12-01", "2.50", { keyMode: "instance" });
 
-  fakeAi.day(c, "2001-12-05", "5");
+  await aiDay(c, "2001-12-05", "5");
 });
 
 const asClient = (clientId: string): Scope => ({ kind: "client", userId: randomUUID(), clientId });
@@ -110,7 +121,7 @@ describe("clientTotal", () => {
     await closeMonth({ clientId: a, month: OCT, costs: { days: [], manual: null }, breakdown: { byBot: [], byModel: [], byPurpose: [] }, by: "job" });
     await setClientPricing(admin, { clientId: a, monthlyFee: "30", marginPct: "10" });
     await recloseMonth(admin, { clientId: a, month: OCT });
-    fakeAi.day(a, "2001-09-10", "100");
+    await aiDay(a, "2001-09-10", "100");
     await setInstanceBilling(admin, { currency: "USD" });
 
     // November live in the new currency: ai 25, infra 12.5, commission 2.5, margin 4, fee 30.
@@ -134,7 +145,7 @@ describe("clientTotal", () => {
 
   it("averages the history from the day the client was created", async () => {
     const recent = await newClient("2001-12-05T23:00:00Z");
-    fakeAi.day(recent, "2001-12-05", "5");
+    await aiDay(recent, "2001-12-05", "5");
     // 5 USD over the 4 days since: 1 EUR a day for 22 days more, plus the 4 EUR so far and 10 % of commission.
     expect(await clientTotal(admin, { clientId: recent })).toMatchObject({ toDate: "4.40", forecast: "28.60" });
     expect((await rowsOf(DEC, [recent])).of(recent).forecast).toBe("28.60");
@@ -207,7 +218,7 @@ describe("breakdown", () => {
   });
 
   it("reads every source once for all the clients, and without ids takes every client billed that month", async () => {
-    fakeAi.dailyCalls.length = 0;
+    vi.mocked(dailyCostByClient).mockClear();
     const young = await newClient("2001-12-02T00:00:00Z");
     const gone = await newClient();
     await archiveClient(admin, gone);
@@ -215,7 +226,7 @@ describe("breakdown", () => {
 
     const december = await breakdown(admin, { month: DEC });
     expect(december.clients.map((client) => client.clientId).toSorted()).toEqual([a, b, c, young].toSorted());
-    expect(fakeAi.dailyCalls).toHaveLength(1);
+    expect(dailyCostByClient).toHaveBeenCalledTimes(1);
     const november = await breakdown(admin, { month: NOV });
     expect(november.clients.map((client) => client.clientId).toSorted()).toEqual([a, b, c, gone].toSorted());
   });
@@ -254,7 +265,7 @@ describe("breakdown", () => {
 
   it("averages the 14 days before today across months, those without cost included", async () => {
     // The window starts on the 25th of November: 28 USD more of AI there, 43 USD in all over 14 days, 22 days to go.
-    fakeAi.day(a, "2001-11-25", "28");
+    await aiDay(a, "2001-11-25", "28");
     // ai: (15 + 43 / 14 * 22) / 1.25 = 66.06, infra: (5 + 5 / 14 * 22) / 1.25 = 10.29, commission 6.61,
     // margin 10 % of 82.95... = 8.30, fee 20.
     expect((await rowsOf(DEC)).of(a).forecast).toBe("111.25");
@@ -273,7 +284,7 @@ describe("breakdown", () => {
     });
     // What changes afterwards does not touch the photo; the flags are those of today.
     await setClientPricing(admin, { clientId: a, monthlyFee: null, marginPct: "50" });
-    fakeAi.day(a, "2001-11-20", "100", { reconciled: false });
+    await aiCall(a, "2001-11-20", "100");
     const closed = await rowsOf(NOV);
     expect(closed.of(a)).toMatchObject({
       status: "closed",
@@ -354,54 +365,65 @@ describe("breakdown", () => {
   });
 });
 
-describe("clientBreakdown", () => {
-  const usd = {
-    byBot: [
-      { key: "bot_1", usd: "1.01" },
-      { key: "bot_2", usd: "1" },
-      { key: null, usd: "1" },
-    ],
-    byModel: [{ key: "vendor/model:free", usd: "15" }],
-    byPurpose: [
-      { key: "chat", usd: "10" },
-      { key: "embedding", usd: "3" },
-      { key: "analytics", usd: "2" },
-    ],
-  };
+/** Three equal parts of 3.01, the last one unattributed. */
+const thirds = (first: string, second: string) => [
+  { key: first, amount: "1.01" },
+  { key: second, amount: "1.00" },
+  { key: null, amount: "1.00" },
+];
 
-  it("splits the AI of the month by proportion, in its currency, so the parts add up to it", async () => {
-    fakeAi.breakdowns.set(a, usd);
-    const result = await clientBreakdown(admin, { clientId: a, month: DEC });
-    expect(result).toMatchObject({ clientId: a, month: DEC, status: "open", amounts: { ai: "12.00" }, forecast: "68.66" });
-    // 12.00 by 1.01 / 1 / 1 rounds to 4.03 + 3.99 + 3.99 = 12.01: the largest gives the cent back.
-    expect(result.splits).toEqual({
-      byBot: [
-        { key: "bot_1", amount: "4.02" },
-        { key: "bot_2", amount: "3.99" },
-        { key: null, amount: "3.99" },
-      ],
-      byModel: [{ key: "vendor/model:free", amount: "12.00" }],
-      byPurpose: [
-        { key: "chat", amount: "8.00" },
-        { key: "embedding", amount: "2.40" },
-        { key: "analytics", amount: "1.60" },
-      ],
+describe("clientBreakdown", () => {
+  it("splits the AI of the month by bot, model and purpose, with what cannot be attributed, adding up to it", async () => {
+    await setInstanceBilling(admin, { currency: "USD" });
+    const d = await newClient();
+    // A pasted key's total with no call behind it cannot be attributed to anything.
+    await aiFigure(d, "2001-12-02", { "*": "1.004" });
+    await aiCall(d, "2001-12-03", "1.004", { botId: "bot_1", model: "vendor/a", purpose: "chat" });
+    await aiCall(d, "2001-12-03", "1.004", { botId: "bot_2", model: "vendor/b", purpose: "embedding", keyMode: "instance" });
+
+    const result = await clientBreakdown(admin, { clientId: d, month: DEC });
+    expect(result).toMatchObject({
+      status: "open",
+      amounts: { ai: "3.01" },
+      flags: { estimatedDays: 1, instanceKey: true },
+      months: [{ month: NOV, total: "0.00", status: "provisional" }],
+      freshness: { reconciledThrough: "2001-12-02" },
     });
-    expect(result.months).toEqual([{ month: NOV, currency: "EUR", total: "55.20", status: "provisional", close: null }]);
-    expect(result.freshness.reconciledThrough).toBe("2001-12-05");
+    // 3.01 in three equal parts rounds to 1.00 each: the largest (the first of the tie) takes the cent left.
+    expect(result.splits).toEqual({ byBot: thirds("bot_1", "bot_2"), byModel: thirds("vendor/a", "vendor/b"), byPurpose: thirds("chat", "embedding") });
+  });
+
+  it("splits a reconciled day by what OpenRouter says of each model, in the instance currency", async () => {
+    await aiCall(a, "2001-12-08", "3", { botId: "bot_2" });
+    // The real figure of the day is 5: all bot_2's, and by model what /activity reports.
+    await aiFigure(a, "2001-12-08", { "Vendor/Model": "4", "vendor/other": "1" });
+    const result = await clientBreakdown(admin, { clientId: a, month: DEC });
+    // 20 USD of AI, 16.00 EUR: bot_1 15 USD and bot_2 5; vendor/model 10 reconciled + 5 estimated + 4 reported.
+    expect(result.amounts.ai).toBe("16.00");
+    expect(result.splits.byBot).toEqual([
+      { key: "bot_1", amount: "12.00" },
+      { key: "bot_2", amount: "4.00" },
+    ]);
+    expect(result.splits.byModel).toEqual([
+      { key: "vendor/model", amount: "15.20" },
+      { key: "vendor/other", amount: "0.80" },
+    ]);
 
     await getDb().execute(sql`delete from bil_fx_rates`);
-    const unknown = await clientBreakdown(admin, { clientId: a, month: DEC });
-    expect(unknown.splits.byModel).toEqual([{ key: "vendor/model:free", amount: null }]);
+    expect((await clientBreakdown(admin, { clientId: a, month: DEC })).splits.byBot).toEqual([
+      { key: "bot_1", amount: null },
+      { key: "bot_2", amount: null },
+    ]);
   });
 
   it("takes the splits of a closed month from its photo and still lists the month before as provisional", async () => {
     await rate("2001-10-01");
     await synced("2001-12-09");
-    fakeAi.day(a, "2001-10-12", "12.5");
-    fakeAi.breakdowns.set(a, usd);
+    await aiCall(a, "2001-10-12", "4.2", { botId: "bot_1", model: "vendor/a" });
+    await aiCall(a, "2001-10-12", "4.15", { botId: "bot_2", model: "vendor/b" });
+    await aiFigure(a, "2001-10-13", { "*": "4.15" });
     await recloseMonth(admin, { clientId: a, month: OCT });
-    fakeAi.breakdowns.set(a, { byBot: [], byModel: [], byPurpose: [] });
+    await getDb().execute(sql`delete from mdl_calls where client_id = ${a} and at < '2001-11-01'`);
 
     const result = await clientBreakdown(admin, { clientId: a, month: OCT });
     expect(result).toMatchObject({ status: "closed", amounts: { ai: "10.00" }, close: { revision: 1, closedBy: "admin" } });
@@ -416,8 +438,8 @@ describe("clientBreakdown", () => {
     ]);
   });
 
-  it("reads an ended month and the month before it apart, and keeps a cost nothing can be attributed to", async () => {
-    fakeAi.day(a, "2001-03-12", "12.5");
+  it("reads an ended month and the month before it apart", async () => {
+    await aiFigure(a, "2001-03-12", { "*": "12.5" });
     await rate("2001-03-02");
     const result = await clientBreakdown(admin, { clientId: a, month: "2001-03-01" });
     expect(result).toMatchObject({ status: "provisional", amounts: { ai: "10.00" } });
@@ -451,7 +473,7 @@ describe("recloseMonth", () => {
     await synced("2001-12-09");
     expect(await recloseMonth(admin, { clientId: a, month: NOV })).toEqual({ status: "closed", revision: 1 });
     // A late reconciliation: 12.5 USD more of AI.
-    fakeAi.day(a, "2001-11-11", "12.5");
+    await aiDay(a, "2001-11-11", "12.5");
     expect(await recloseMonth(admin, { clientId: a, month: NOV })).toEqual({ status: "closed", revision: 2 });
     expect((await rowsOf(NOV)).of(a)).toMatchObject({ status: "closed", amounts: { ai: "30.00" }, close: { revision: 2, closedBy: "admin" } });
     const audit = (await auditFor({ type: "billing.month_close", id: NOV }, { limit: 50 })).items.filter((entry) => entry.subject.clientId === a);
@@ -467,7 +489,7 @@ describe("recloseMonth", () => {
     await usage(a, "2001-11-12", "1", "T56_UNPRICED");
     await expect(recloseMonth(admin, { clientId: a, month: NOV })).rejects.toThrow(new ConflictError("infra_unpriced"));
     await getDb().execute(sql`delete from bil_fx_rates`);
-    fakeAi.day(b, "2001-11-12", "1");
+    await aiCall(b, "2001-11-12", "1", { keyMode: "instance" });
     expect(await recloseMonth(admin, { clientId: b, month: NOV })).toEqual({ status: "no_rate" });
     expect((await rowsOf(NOV, [a, b])).clients.map((client) => client.status)).toEqual(["provisional", "provisional"]);
     expect((await auditFor({ type: "billing.month_close", id: NOV }, { limit: 50 })).items.filter((entry) => [a, b].includes(entry.subject.clientId!))).toEqual([]);
@@ -508,7 +530,7 @@ describe("recloseMonth", () => {
           expect(waiting?.["n"]).toBe(1);
         });
         // Arrives while the correction waits.
-        fakeAi.day(a, "2001-11-11", "12.5");
+        await aiDay(a, "2001-11-11", "12.5");
       });
       expect(await correction).toEqual({ status: "closed", revision: 1 });
     } finally {
@@ -525,7 +547,7 @@ describe("recloseMonth", () => {
 
   it("lets nothing but a code out of a failure that is not a refusal", async () => {
     await synced("2001-12-09");
-    fakeAi.failing.add(a);
+    vi.mocked(costBreakdown).mockRejectedValueOnce(new TypeError("a message with 12345.67 in it"));
     const failure = await recloseMonth(admin, { clientId: a, month: NOV }).catch((error: unknown) => error);
     expect(failure).toMatchObject({ name: "BillingStoreError", message: "TypeError", code: "TypeError" });
     expect(failure).not.toHaveProperty("cause");

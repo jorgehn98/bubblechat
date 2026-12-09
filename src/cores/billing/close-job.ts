@@ -1,10 +1,10 @@
 import { clientIdsForBilling } from "@/cores/clients";
 import { syncedThrough } from "@/cores/infra";
+import { costBreakdown } from "@/cores/models";
 import { safeErrorCode } from "@/platform/db";
 import { record as recordEvent } from "@/platform/events";
 import type { JobOptions } from "@/platform/jobs";
 
-import { aiCostBreakdown } from "./internal/ai-costs";
 import { closedClients, closeMonth } from "./internal/closes";
 import { batches, loadCosts } from "./internal/load";
 import { freezeBlocker, periodCosts } from "./internal/month";
@@ -62,7 +62,7 @@ export async function closePreviousMonth(): Promise<{ closed: number; failed: nu
               await failClient(clientId, blocker);
               continue;
             }
-            const usd = await aiCostBreakdown({ clientId, from: month, to });
+            const usd = await costBreakdown({ clientId, from: month, to });
             const outcome = await closeMonth({
               clientId,
               month,

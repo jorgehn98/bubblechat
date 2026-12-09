@@ -1,8 +1,6 @@
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import type { AiCostBreakdown, AiDailyCostsInput, AiDayCost } from "./ai-costs";
-
 // A local stand-in for the ECB's data API. Like the real CDN, it answers 503 to a request whose User-Agent is
 // not BubbleChat's, so a test that gets rates has proved the client sends its own. Tests never use the network.
 
@@ -111,43 +109,3 @@ export async function startFakeEcb(): Promise<FakeEcb> {
       }),
   };
 }
-
-// ---------------------------------------------------------------- AI costs
-
-// A double of `ai-costs.ts` that follows the contract of `models.dailyCostByClient` and `models.costBreakdown`, for
-// `vi.mock`. T53: after the rebase it can be replaced by rows seeded in the `mdl_*` tables.
-
-export const fakeAi = {
-  days: [] as AiDayCost[],
-  breakdowns: new Map<string, AiCostBreakdown>(),
-  /** The clients whose breakdown read fails. */
-  failing: new Set<string>(),
-  /** The daily read fails for everyone. */
-  down: false,
-  dailyCalls: [] as AiDailyCostsInput[],
-  reset() {
-    fakeAi.days.length = 0;
-    fakeAi.dailyCalls.length = 0;
-    fakeAi.breakdowns.clear();
-    fakeAi.failing.clear();
-    fakeAi.down = false;
-  },
-  /** One day of one client: reconciled and made with the client's own key unless said otherwise. */
-  day(clientId: string, day: string, costUsd: string, over: Partial<AiDayCost> = {}) {
-    fakeAi.days.push({ clientId, day, costUsd, reconciled: true, estimateUsd: costUsd, actualUsd: costUsd, pendingCalls: 0, keyMode: "client", ...over });
-  },
-};
-
-export const aiCostsDouble = {
-  async aiDailyCosts(input: AiDailyCostsInput): Promise<AiDayCost[]> {
-    const { from, to, clientIds } = input;
-    if (clientIds.length > 500 || to < from || (Date.parse(to) - Date.parse(from)) / 86_400_000 >= 400) throw new Error("outside the contract");
-    fakeAi.dailyCalls.push(input);
-    if (fakeAi.down) throw new TypeError("the double was told to fail");
-    return fakeAi.days.filter((entry) => clientIds.includes(entry.clientId) && entry.day >= from && entry.day <= to);
-  },
-  async aiCostBreakdown({ clientId }: { clientId: string; from: string; to: string }): Promise<AiCostBreakdown> {
-    if (fakeAi.failing.has(clientId)) throw new TypeError("the double was told to fail");
-    return fakeAi.breakdowns.get(clientId) ?? { byBot: [], byModel: [], byPurpose: [] };
-  },
-};
