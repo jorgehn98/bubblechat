@@ -5,20 +5,23 @@ import { PageHeader } from "../../layout/PageHeader";
 import { LinkTabs } from "../../navigation/LinkTabs";
 import styles from "./settings.module.css";
 
-export type SettingsSection = "billing" | "railway" | "analytics";
+export type SettingsSection = "billing" | "railway" | "analytics" | "mcp";
+
+/** One value per tab; the MCP one is optional: without it that tab is not shown. */
+export type SettingsTabs = Record<Exclude<SettingsSection, "mcp">, string> & { mcp?: string };
 
 export type SettingsFrameTexts = {
   title: string;
   subtitle: string;
   tabsLabel: string;
-  tabs: Record<SettingsSection, string>;
+  tabs: SettingsTabs;
 };
 
 type SettingsFrameProps = {
   texts: SettingsFrameTexts;
   current: SettingsSection;
   /** Route of each tab. */
-  hrefs: Record<SettingsSection, string>;
+  hrefs: SettingsTabs;
   /** Result of the last action. */
   notice?: { tone: "success" | "danger"; text: string };
   children: ReactNode;
@@ -38,11 +41,11 @@ export function SettingsFrame({ texts, current, hrefs, notice, children }: Setti
       )}
       <LinkTabs
         label={texts.tabsLabel}
-        tabs={(["billing", "railway", "analytics"] as const).map((section) => ({
-          href: hrefs[section],
-          label: texts.tabs[section],
-          current: section === current,
-        }))}
+        tabs={(["billing", "railway", "analytics", "mcp"] as const).flatMap((section) => {
+          const href = hrefs[section];
+          const label = texts.tabs[section];
+          return href === undefined || label === undefined ? [] : [{ href, label, current: section === current }];
+        })}
       />
       <div className={styles.stack}>{children}</div>
     </>

@@ -12,7 +12,7 @@ import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import { SettingsFrame } from "./SettingsFrame";
-import type { SettingsFrameTexts, SettingsSection } from "./SettingsFrame";
+import type { SettingsFrameTexts, SettingsTabs } from "./SettingsFrame";
 import styles from "./settings.module.css";
 
 export type RailwayStatus = "connected" | "failed" | "disconnected";
@@ -87,7 +87,7 @@ export type RailwaySettingsTexts = {
 
 export type RailwaySettingsTemplateProps = {
   texts: RailwaySettingsTexts;
-  hrefs: Record<SettingsSection, string>;
+  hrefs: SettingsTabs;
   connection: {
     status: RailwayStatus;
     /** Not a secret: the token itself never reaches a template. */
