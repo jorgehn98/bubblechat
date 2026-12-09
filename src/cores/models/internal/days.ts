@@ -17,10 +17,13 @@ export const inDays = (from: string, to: string): SQL => sql`(at >= ${startOfDay
 
 /**
  * Whether the `/activity` of a client's key reports its embeddings (MDL-D19). If it does not, they are not part of
- * the real figure and are added on top with their estimate. To be settled with a real account (T59).
+ * the real figure of an `activity` day and are added on top with their estimate. To be settled with a real account (T59).
  */
 export const ACTIVITY_INCLUDES_EMBEDDINGS = true;
 
-/** The calls a day's real figure stands for: those paid by the client's own key. The rest keep their estimate. */
-export const coveredCalls = (includesEmbeddings: boolean): SQL =>
-  includesEmbeddings ? sql`key_mode = 'client'` : sql`(key_mode = 'client' and purpose <> 'embedding')`;
+/**
+ * The calls a day's real figure stands for: those paid by the client's own key. The rest keep their estimate.
+ * `source` is the day's: a pasted key's running total (`key_usage`) holds everything the key paid.
+ */
+export const coveredCalls = (includesEmbeddings: boolean, source: SQL): SQL =>
+  includesEmbeddings ? sql`key_mode = 'client'` : sql`(key_mode = 'client' and (purpose <> 'embedding' or ${source} = 'key_usage'))`;

@@ -438,6 +438,20 @@ describe("reconciliation of a pasted key", () => {
     expect(await actualsOf(clientId, YESTERDAY)).toEqual([{ model: "*", usageUsd: "2.500000000000", requests: null, promptTokens: null, completionTokens: null }]);
   });
 
+  it("covers its embeddings whatever /activity does: a key's total holds everything", async () => {
+    const { clientId, key } = await manual();
+    await seedCall(clientId, YESTERDAY, "0.1");
+    await seedCall(clientId, YESTERDAY, "0.4", { purpose: "embedding" });
+    const pending = await seedCall(clientId, YESTERDAY, null, { purpose: "embedding" });
+    await marker(clientId, YESTERDAY, "1");
+    fake.setKeyUsage(key, { usage: 2, usageDaily: 0.5 });
+
+    await reconcileClientDay(clientId, YESTERDAY, { now: NOW, includesEmbeddings: false });
+
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ estimateUsd: "0.500000000000", actualUsd: "0.500000000000" });
+    expect(await callOf(pending)).toMatchObject({ costState: "unavailable", errorCode: "superseded_by_activity" });
+  });
+
   it("fails a day without its markers, once", async () => {
     const { clientId, key } = await manual("2026-06-17T01:00:00Z");
     await marker(clientId, BEFORE_YESTERDAY, "1");

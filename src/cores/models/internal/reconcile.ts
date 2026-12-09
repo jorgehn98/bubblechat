@@ -193,7 +193,7 @@ async function knownSpend({ db, includesEmbeddings }: Context, clientId: string,
   const [row] = await db.execute<{ spent: boolean }>(sql`
     select exists (
       select 1 from mdl_calls
-      where client_id = ${clientId} and ${inDays(day, day)} and ${coveredCalls(includesEmbeddings)} and cost_state = 'known' and cost_usd > 0
+      where client_id = ${clientId} and ${inDays(day, day)} and ${coveredCalls(includesEmbeddings, sql`'activity'`)} and cost_state = 'known' and cost_usd > 0
     ) as spent
   `);
   return row?.spent === true;
@@ -250,7 +250,7 @@ async function writeReading(tx: Executor, { includesEmbeddings }: Context, { cli
       group by r.model
     `);
   }
-  const covered = sql`client_id = ${clientId} and ${inDays(day, day)} and ${coveredCalls(includesEmbeddings)}`;
+  const covered = sql`client_id = ${clientId} and ${inDays(day, day)} and ${coveredCalls(includesEmbeddings, sql`${reading.source}::text`)}`;
   const [figures] = await tx
     .update(mdlReconciledDays)
     .set({

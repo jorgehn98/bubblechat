@@ -53,19 +53,23 @@ export async function dailyCostByClient(
     with calls as (
       select client_id, (at at time zone 'utc')::date as day,
         coalesce(sum(cost_usd) filter (where cost_state = 'known'), 0) as estimate,
-        coalesce(sum(cost_usd) filter (where cost_state = 'known' and not ${coveredCalls(includesEmbeddings)}), 0) as uncovered,
+        coalesce(sum(cost_usd) filter (where cost_state = 'known' and not ${coveredCalls(includesEmbeddings, sql`'activity'`)}), 0) as uncovered_activity,
+        coalesce(sum(cost_usd) filter (where cost_state = 'known' and not ${coveredCalls(includesEmbeddings, sql`'key_usage'`)}), 0) as uncovered_key_usage,
         (count(*) filter (where cost_state = 'pending'))::int as pending,
         case when bool_and(key_mode = 'client') then 'client' when bool_and(key_mode = 'instance') then 'instance' else 'mixed' end as key_mode
       from mdl_calls
       where client_id in (${clients}) and ${inDays(from, to)}
       group by 1, 2
     ), figures as (
-      select client_id, day, actual_usd from mdl_reconciled_days
+      select client_id, day, actual_usd, source from mdl_reconciled_days
       where client_id in (${clients}) and day between ${from}::date and ${to}::date and status = 'ok'
     )
     select coalesce(c.client_id, f.client_id) as "clientId",
       coalesce(c.day, f.day)::text as day,
-      ${money(sql`case when f.actual_usd is null then c.estimate else f.actual_usd + coalesce(c.uncovered, 0) end`)} as "costUsd",
+      ${money(sql`case
+        when f.actual_usd is null then c.estimate
+        else f.actual_usd + coalesce(case f.source when 'key_usage' then c.uncovered_key_usage else c.uncovered_activity end, 0)
+      end`)} as "costUsd",
       f.actual_usd is not null as reconciled,
       ${money(sql`coalesce(c.estimate, 0)`)} as "estimateUsd",
       f.actual_usd::text as "actualUsd",
@@ -119,19 +123,20 @@ export async function costBreakdown(
   const model = sql`lower(coalesce(model_used, model_requested))`;
   const rows = await getDb().execute<{ dimension: keyof CostBreakdown; key: string | null; usd: string }>(sql`
     with days as (
-      select day, actual_usd as actual from mdl_reconciled_days
+      select day, actual_usd as actual, source from mdl_reconciled_days
       where client_id = ${clientId} and day between ${from}::date and ${to}::date and status = 'ok'
     ), pasted as (
       select d.day, d.actual from days d
       where exists (select 1 from mdl_daily_actuals a where a.client_id = ${clientId} and a.day = d.day and a.model = '*')
     ), calls as (
-      select (at at time zone 'utc')::date as day, bot_id, ${model} as model, purpose, ${coveredCalls(includesEmbeddings)} as is_covered, cost_usd as usd
+      select (at at time zone 'utc')::date as day, bot_id, ${model} as model, purpose, key_mode, cost_usd as usd
       from mdl_calls
       where client_id = ${clientId} and ${inDays(from, to)} and cost_state = 'known'
     ), estimated as (
-      select c.* from calls c where not c.is_covered or not exists (select 1 from days d where d.day = c.day)
+      select c.* from calls c left join days d on d.day = c.day where d.day is null or not ${coveredCalls(includesEmbeddings, sql`d.source`)}
     ), covered as (
-      select c.*, d.actual, sum(c.usd) over (partition by c.day) as total from calls c join days d on d.day = c.day where c.is_covered
+      select c.*, d.actual, sum(c.usd) over (partition by c.day) as total
+      from calls c join days d on d.day = c.day where ${coveredCalls(includesEmbeddings, sql`d.source`)}
     )
     select x.dimension, x.key, ${money(sql`x.usd`)} as usd from (
       ${dimension("byBot", sql`select bot_id as key, usd from estimated union all ${split(sql`b.bot_id`, sql`days`)}`)}

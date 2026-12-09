@@ -147,6 +147,25 @@ describe("the cost reads of billing", () => {
     expect(await dailyCostByClient({ ...march, clientIds: [clientId] })).toMatchObject([{ costUsd: usd(0.2) }]);
   });
 
+  it("never adds embeddings on top of a pasted key's total", async () => {
+    const clientId = "cli_cost_pasted_embeddings";
+    await call("2026-03-12", "0.1", { clientId });
+    await call("2026-03-12", "0.4", { clientId, purpose: "embedding", modelRequested: "qwen/embed" });
+    await figure(clientId, "2026-03-12", { "*": "1" }, "1");
+
+    const options = { includesEmbeddings: false };
+    expect(await dailyCostByClient({ ...march, clientIds: [clientId] }, options)).toMatchObject([{ costUsd: usd(1), actualUsd: usd(1) }]);
+    const breakdown = await costBreakdown({ clientId, ...march }, options);
+    expect(breakdown.byPurpose).toEqual([
+      { key: "embedding", usd: usd(0.8) },
+      { key: "chat", usd: usd(0.2) },
+    ]);
+    expect(breakdown.byModel).toEqual([
+      { key: "qwen/embed", usd: usd(0.8) },
+      { key: "openai/gpt-x", usd: usd(0.2) },
+    ]);
+  });
+
   it("refuses a reversed or too long range, a malformed id and too many clients", async () => {
     await expect(dailyCostByClient({ from: "2025-01-01", to: "2026-02-05", clientIds: [A] })).resolves.toEqual([]);
     const refused = [
