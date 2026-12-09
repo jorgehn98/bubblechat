@@ -48,6 +48,7 @@ const optionsSchema = z.strictObject({
   enabled: z.boolean(),
   personalData: z.boolean(),
   recordFields: z.array(z.string()).max(TOOL_LIMITS.maxProperties, "too_many"),
+  fingerprint: z.string().max(128).optional(),
 });
 
 export interface McpToolOptions {
@@ -55,6 +56,11 @@ export interface McpToolOptions {
   personalData: boolean;
   /** Top-level properties of the tool's input schema whose value the call log keeps. */
   recordFields: string[];
+  /**
+   * The fingerprint of the entry as the admin saw it (`getMcpServer`). Required to turn a tool on; a different one is
+   * `enabled: stale`. A tool that stays on may omit it, but a fingerprint that is sent must be the current one.
+   */
+  fingerprint?: string;
 }
 
 export const mcpSubject = (serverId: string, clientId: string) => ({ type: "mcp_server", id: serverId, clientId });
@@ -167,7 +173,8 @@ export async function deleteMcpServer(scope: Scope, id: string): Promise<void> {
  * the contact notice comes first) and which input values the call log keeps. Enabling an unsupported tool is
  * `enabled: unsupported`; `recordFields` must be top-level properties of the tool's schema, without repeats
  * (`recordFields: invalid`); enabling checks the bot's limit of 20 active tools across webhooks and MCP tools
- * (`enabled: too_many_active`) and clears `previous`: the admin approved the text now cached. An unknown tool is
+ * (`enabled: too_many_active`) and clears `previous`: the admin approved the text now cached, and the `fingerprint` they
+ * send proves it is the text they saw (missing: `fingerprint: required`; not the current one: `enabled: stale`, nothing changes). An unknown tool is
  * NotFoundError. Saving without a change writes nothing. Admin only.
  */
 export async function setMcpToolOptions(scope: Scope, serverId: string, remoteName: string, input: McpToolOptions): Promise<void> {
@@ -181,11 +188,14 @@ export async function setMcpToolOptions(scope: Scope, serverId: string, remoteNa
     if (!current || !entry) throw new NotFoundError();
     const errors: Record<string, string> = {};
     if (wanted.enabled && !entry.supported) errors.enabled = "unsupported";
+    // Turning a tool on approves what is cached: the admin must have seen this very text. Turning it off never needs proof.
+    if (wanted.enabled && !entry.enabled && wanted.fingerprint === undefined) errors.fingerprint = "required";
+    else if (wanted.enabled && wanted.fingerprint !== undefined && wanted.fingerprint !== entry.fingerprint) errors.enabled = "stale";
     const properties = Object.keys((entry.inputSchema["properties"] as Record<string, unknown> | undefined) ?? {});
     if (new Set(wanted.recordFields).size !== wanted.recordFields.length || wanted.recordFields.some((field) => !properties.includes(field))) {
       errors.recordFields = "invalid";
     }
-    if (wanted.enabled && !entry.enabled && !errors.enabled) {
+    if (wanted.enabled && !entry.enabled && !errors.enabled && !errors.fingerprint) {
       if ((await activeCount(tx, current.botId, { mcp: { serverId: current.id, remoteName } })) >= TOOL_LIMITS.maxActive) errors.enabled = "too_many_active";
     }
     if (Object.keys(errors).length > 0) throw new InvalidInputError(errors);
@@ -194,7 +204,8 @@ export async function setMcpToolOptions(scope: Scope, serverId: string, remoteNa
     if (changed.length === 0) return;
     const { previous: _previous, ...rest } = entry;
     // Enabling is the admin approving what is cached: the `previous` text has done its job.
-    const updated: McpToolEntry = { ...rest, ...wanted, ...(!wanted.enabled && entry.previous && { previous: entry.previous }) };
+    const { fingerprint: _proof, ...options } = wanted;
+    const updated: McpToolEntry = { ...rest, ...options, ...(!wanted.enabled && entry.previous && { previous: entry.previous }) };
     const tools = current.tools.map((tool) => (tool.remoteName === remoteName ? updated : tool));
     await tx.update(tolMcpServers).set({ tools, updatedBy: scope.userId, updatedAt: new Date() }).where(eq(tolMcpServers.id, current.id));
     await record(actorOf(scope), mcpSubject(current.id, current.clientId), { action: "tools.set_mcp_tool_options", fields: changed }, tx);
@@ -225,7 +236,7 @@ export async function mcpSummaries(botId: string): Promise<McpServerSummary[]> {
 /**
  * An MCP server for the admin's screen: the URL (the admin wrote it), the headers as a view (a secret is only
  * `configured`), what the last refresh negotiated and every cached tool with its options and, for a changed one, the
- * text it had before (`previous`). The fingerprint stays inside. Admin only.
+ * text it had before (`previous`), and each tool's `fingerprint`, which `setMcpToolOptions` asks back to turn it on. Admin only.
  */
 export async function getMcpServer(scope: Scope, id: string): Promise<McpServerConfig> {
   assertAdmin(scope);
@@ -244,7 +255,7 @@ export async function getMcpServer(scope: Scope, id: string): Promise<McpServerC
     refreshedAt: row.refreshedAt,
     lastErrorCode: row.lastErrorCode,
     lastErrorAt: row.lastErrorAt,
-    tools: row.tools.map(({ fingerprint: _fingerprint, ...tool }) => tool),
+    tools: row.tools,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

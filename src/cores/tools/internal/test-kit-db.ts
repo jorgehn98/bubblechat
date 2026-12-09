@@ -106,8 +106,11 @@ export async function listed(options: FakeOptions = { mode: "modern" }, over: Pa
   return { seeded, fake, id, result };
 }
 
-export const enable = (serverId: string, remoteName: string, over: Partial<McpToolOptions> = {}) =>
-  setMcpToolOptions(admin, serverId, remoteName, { enabled: true, personalData: false, recordFields: [], ...over });
+/** Turns a tool on as the panel does: with the fingerprint of the entry as it reads it now. */
+export const enable = async (serverId: string, remoteName: string, over: Partial<McpToolOptions> = {}) => {
+  const entry = (await getMcpServer(admin, serverId)).tools.find((tool) => tool.remoteName === remoteName);
+  return setMcpToolOptions(admin, serverId, remoteName, { enabled: true, personalData: false, recordFields: [], fingerprint: entry?.fingerprint, ...over });
+};
 export const toolsOf = async (serverId: string) => (await getMcpServer(admin, serverId)).tools;
 export const toolOf = async (serverId: string, remoteName: string) => (await toolsOf(serverId)).find((tool) => tool.remoteName === remoteName);
 export const rowOf = async (id: string) => [...(await getDb().execute<Record<string, unknown>>(sql`select * from tol_mcp_servers where id = ${id}`))][0] as Record<string, unknown>;

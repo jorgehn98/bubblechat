@@ -150,8 +150,8 @@ export interface McpServerConfig {
   refreshedAt: Date | null;
   lastErrorCode: string | null;
   lastErrorAt: Date | null;
-  /** In remoteName order. `fingerprint` is not part of the read. */
-  tools: Omit<McpToolEntry, "fingerprint">[];
+  /** In remoteName order. */
+  tools: McpToolEntry[];
   createdAt: Date;
   updatedAt: Date;
 }

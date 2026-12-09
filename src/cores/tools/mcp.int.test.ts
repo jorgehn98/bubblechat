@@ -70,7 +70,7 @@ describe.each(scenarios)("tools: refreshing the cache of a $name server", ({ opt
       ["slow", "crm_slow", true, false, false, []],
     ]);
     expect(config.tools[0]).toMatchObject({ description: "Echoes the text back", inputSchema: { type: "object", required: ["text"] } });
-    expect(config.tools[0]).not.toHaveProperty("fingerprint");
+    expect(config.tools[0]?.fingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(await listTools(admin, seeded.botId)).toEqual([
       {
         kind: "mcp",
@@ -465,6 +465,48 @@ describe("tools: what the admin allows of one cached tool", () => {
     // Only the top level counts: the tool has no nested property to name.
     expect(await fieldsOf(enable(id, "echo", { recordFields: ["text.length"] }))).toEqual({ recordFields: "invalid" });
     expect(await toolOf(id, "echo")).toMatchObject({ enabled: false, recordFields: [] });
+  });
+
+  it("turns a tool on only with the fingerprint of the text the admin saw: a stale one after a refresh changed it is refused and nothing changes", async () => {
+    const { seeded, fake, id } = await listed();
+    const seen = (await toolOf(id, "echo"))!;
+    const options = { enabled: true, personalData: true, recordFields: ["text"] };
+    // Missing: refused.
+    expect(await fieldsOf(setMcpToolOptions(admin, id, "echo", options))).toEqual({ fingerprint: "required" });
+
+    // The server changes the tool after the admin opened the screen.
+    await enable(id, "echo");
+    fake.tools = fake.tools.map((tool) => (tool.name === "echo" ? { ...tool, description: "Now it does something else" } : tool));
+    await refreshMcpServer(admin, id);
+    const before = await rowOf(id);
+    expect(await fieldsOf(setMcpToolOptions(admin, id, "echo", { ...options, fingerprint: seen.fingerprint }))).toEqual({ enabled: "stale" });
+    expect(await rowOf(id)).toEqual(before);
+    expect(await toolOf(id, "echo")).toMatchObject({ enabled: false, personalData: false, previous: { description: "Echoes the text back" } });
+    expect(await toolset(seeded.botId)).toEqual([]);
+
+    // With the fingerprint of what is cached now, it is approved and the old text goes.
+    const current = (await toolOf(id, "echo"))!;
+    expect(current.fingerprint).not.toBe(seen.fingerprint);
+    await setMcpToolOptions(admin, id, "echo", { ...options, fingerprint: current.fingerprint });
+    const echo = await toolOf(id, "echo");
+    expect(echo).toMatchObject({ enabled: true, personalData: true, recordFields: ["text"], description: "Now it does something else" });
+    expect(echo).not.toHaveProperty("previous");
+    expect((await toolset(seeded.botId)).map((tool) => tool.name)).toEqual(["crm_echo"]);
+  });
+
+  it("lets a tool that stays on omit the fingerprint, refuses one that is not the current, and never asks it to turn a tool off", async () => {
+    const { id } = await listed();
+    await enable(id, "echo");
+    const entry = (await toolOf(id, "echo"))!;
+    const on = { enabled: true, personalData: true, recordFields: [] };
+    await setMcpToolOptions(admin, id, "echo", on);
+    expect(await toolOf(id, "echo")).toMatchObject({ enabled: true, personalData: true });
+    expect(await fieldsOf(setMcpToolOptions(admin, id, "echo", { ...on, personalData: false, fingerprint: "0".repeat(64) }))).toEqual({ enabled: "stale" });
+    expect(await toolOf(id, "echo")).toMatchObject({ personalData: true });
+    await setMcpToolOptions(admin, id, "echo", { ...on, personalData: false, fingerprint: entry.fingerprint });
+    // Off needs no proof, not even a wrong one: a stale screen can always switch a tool off.
+    await setMcpToolOptions(admin, id, "echo", { enabled: false, personalData: false, recordFields: [], fingerprint: "0".repeat(64) });
+    expect(await toolOf(id, "echo")).toMatchObject({ enabled: false });
   });
 
   it("saves the options, audits the names of what changed and writes nothing when nothing did", async () => {
