@@ -82,6 +82,19 @@ describe("proxy", () => {
     }
   });
 
+  it("keeps conversation pages out of caches and out of referrers, on any answer", () => {
+    for (const path of ["/conversations", "/conversations?bot=b1", "/conversations/2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11"]) {
+      for (const response of [proxy(request(path)), proxy(request(path, session))]) {
+        expect(response.headers.get("cache-control")).toBe("private, no-store");
+        expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+      }
+    }
+    // Only that path: the rest of the panel and look-alike prefixes are left to Next.
+    for (const path of ["/clients", "/conversationsx", "/login"]) {
+      expect(proxy(request(path, session)).headers.get("cache-control")).toBeNull();
+    }
+  });
+
   it("uses a fresh nonce per request and hands the same one to the render", () => {
     const first = proxy(request("/clients", session));
     const second = proxy(request("/clients", session));

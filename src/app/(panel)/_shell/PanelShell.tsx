@@ -11,7 +11,7 @@ import { ThemeSelect } from "@/ui/theme/ThemeSelect";
 import type { Signed } from "../_auth/access";
 import { signOutAction } from "../_auth/actions";
 
-export type Section = "clients" | "settings" | "home";
+export type Section = "clients" | "conversations" | "settings" | "home";
 
 /**
  * The AppShell of a panel page. Each page renders it with its own `section` and `path`
@@ -45,14 +45,21 @@ export async function PanelShell({
   let role: string;
   if (signed.scope.kind === "admin") {
     scope = { kind: "instance", title: s.admin.scopeTitle, meta: s.admin.scopeMeta };
-    nav = [item("/clients", s.admin.nav.clients, "users", "clients"), item("/settings", s.admin.nav.settings, "gear", "settings")];
+    nav = [
+      item("/clients", s.admin.nav.clients, "users", "clients"),
+      item("/conversations", s.admin.nav.conversations, "chat", "conversations"),
+      item("/settings", s.admin.nav.settings, "gear", "settings"),
+    ];
     navLabel = s.admin.navLabel;
     role = s.admin.role;
   } else {
     // getScope only grants a client scope while its client is active, so it exists.
     const client = await getClient(signed.scope, signed.scope.clientId);
     scope = { kind: "client", title: client?.name ?? "", meta: s.client.scopeMeta };
-    nav = [item("/account", s.client.nav.home, "home", "home")];
+    nav = [
+      item("/account", s.client.nav.home, "home", "home"),
+      item("/conversations", s.client.nav.conversations, "chat", "conversations"),
+    ];
     navLabel = s.client.navLabel;
     role = s.client.role;
   }

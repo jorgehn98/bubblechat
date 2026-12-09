@@ -41,6 +41,11 @@ export function proxy(request: NextRequest): NextResponse {
   }
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (pathname === "/conversations" || pathname.startsWith("/conversations/")) {
+    // Conversation text is personal data: no cache keeps it, and no link out of these pages learns the URL.
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
+  }
   if (https) response.headers.set("Strict-Transport-Security", "max-age=31536000");
   return response;
 }

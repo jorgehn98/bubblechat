@@ -1,0 +1,88 @@
+import { notFound } from "next/navigation";
+
+import { getLocale } from "@/app/_chrome/chrome";
+import { transcript } from "@/cores/conversations";
+import { usageByConversation } from "@/cores/models";
+import { safeErrorCode } from "@/platform/db";
+import { dictionary, plural, type Locale } from "@/platform/i18n";
+import type { TranscriptItem } from "@/ui/templates/transcript/TranscriptTemplate";
+import { TranscriptTemplate } from "@/ui/templates/transcript/TranscriptTemplate";
+import { fill } from "@/ui/templates/fill";
+
+import { requireScope } from "../../_auth/access";
+import { PanelShell } from "../../_shell/PanelShell";
+import { appearanceLabel, botLabel } from "../_labels";
+import { costText } from "../_view";
+import { deleteConversationAction } from "./actions";
+
+/** The language's name in the panel's language; the code itself when it is not one Intl knows. */
+function languageName(locale: Locale, code: string): string {
+  try {
+    return new Intl.DisplayNames(locale, { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
+  const signed = await requireScope();
+  const { id } = await params;
+  const { scope } = signed;
+  // The same null for a malformed id, an unknown one, another client's and an empty conversation.
+  const found = await transcript(scope, id);
+  if (found === null) notFound();
+  const { conversation, messages, truncated } = found;
+  const locale = await getLocale();
+  const m = dictionary(locale);
+  const c = m.conversations;
+  const number = new Intl.NumberFormat(locale);
+
+  // The cost is the admin's alone: a client user's page never reads it.
+  let usage;
+  if (scope.kind === "admin") {
+    try {
+      usage = (await usageByConversation(scope, [conversation.id])).get(conversation.id);
+    } catch (error) {
+      console.error(`Reading conversation usage failed: ${safeErrorCode(error)}`);
+    }
+  }
+
+  const at = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
+  // Message text is untrusted: it only ever reaches the page as a plain string.
+  const items: TranscriptItem[] = messages.map((message) => ({
+    kind: "message",
+    id: String(message.id),
+    from: message.role === "user" ? "visitor" : "assistant",
+    text: message.text,
+    time: message.complete ? at.format(message.at) : `${at.format(message.at)} · ${c.detail.incomplete}`,
+  }));
+  const count = plural(locale, c.messages, conversation.messageCount);
+  const started = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(conversation.startedAt);
+  const texts = c.detail.texts;
+
+  return (
+    <PanelShell signed={signed} section="conversations" path={`/conversations/${conversation.id}`}>
+      <TranscriptTemplate
+        title={conversation.question ?? fill(c.detail.untitled, { date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(conversation.startedAt) })}
+        appearance={{ name: appearanceLabel(conversation.appearanceId), coat: "", domain: "" }}
+        language={languageName(locale, conversation.language)}
+        started={fill(c.detail.started, { date: started })}
+        bot={botLabel(conversation.botId)}
+        items={items}
+        counts={{ messages: number.format(conversation.messageCount), toolCalls: "0" }}
+        // Without usage rows the template hides the model, tokens and cost rows.
+        showCost={usage !== undefined}
+        usage={
+          usage && {
+            model: usage.models.join(", "),
+            tokens: `${number.format(usage.inputTokens)} / ${number.format(usage.outputTokens)}`,
+            cost: costText(locale, usage, c.atLeast) ?? "—",
+          }
+        }
+        backHref="/conversations"
+        deleteAction={deleteConversationAction.bind(null, conversation.id)}
+        texts={{ ...texts, thread: { ...texts.thread, meta: truncated ? `${count} · ${c.detail.truncated}` : count } }}
+      />
+    </PanelShell>
+  );
+}
