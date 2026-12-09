@@ -113,6 +113,7 @@
         "deliverLeadJob",
         "exportCsv",
         "formFields",
+        "formLabels",
         "getForm",
         "getLead",
         "LEAD_FORM_LIMITS",

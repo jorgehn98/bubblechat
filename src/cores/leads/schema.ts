@@ -51,6 +51,10 @@ export const ledLeads = pgTable(
     attempts: integer("attempts").notNull().default(0),
     lastErrorCode: text("last_error_code"),
     deliveredRevision: integer("delivered_revision").notNull().default(0),
+    /** When the current `delivered_revision` was accepted; null until something is delivered. */
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    /** When the webhook was last called, whatever the answer. */
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

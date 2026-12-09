@@ -8,7 +8,7 @@ import { getBot, listBots } from "@/cores/bots";
 import { getCatalogue, getRow, listRows, similarRows } from "@/cores/catalogue";
 import { getClient } from "@/cores/clients";
 import { listConversations, transcript } from "@/cores/conversations";
-import { getLead, listLeads } from "@/cores/leads";
+import { formLabels, getLead, listLeads } from "@/cores/leads";
 
 import type { Violation } from "./project";
 
@@ -398,6 +398,22 @@ export const scopedLookups: ScopedLookup[] = [
       return { a: await of(clientA), b: await of(clientB) };
     },
     lookup: (_db, scope, id) => getLead(clientScope(scope), id),
+  },
+  {
+    name: "leads.formLabels",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        const marker = `marker-${randomUUID()}`;
+        await db`
+          insert into led_forms (bot_id, client_id, enabled, fields)
+          values (${botId}, ${clientId}, false, ${db.json([{ key: "email", labels: { es: marker, en: marker }, type: "email", required: true }])})`;
+        return botId;
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    lookup: (_db, scope, id) => formLabels(clientScope(scope), id),
   },
   {
     name: "clients.getClient",

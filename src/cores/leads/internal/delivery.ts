@@ -90,7 +90,7 @@ export async function deliverLead(data: IdRecord, meta: JobMeta): Promise<void> 
   // Only a pending lead with something undelivered is worked, and the attempt is counted before any I/O.
   const [lead] = await db
     .update(ledLeads)
-    .set({ attempts: sql`${ledLeads.attempts} + 1` })
+    .set({ attempts: sql`${ledLeads.attempts} + 1`, lastAttemptAt: sql`now()` })
     .where(and(eq(ledLeads.id, leadId), eq(ledLeads.delivery, "pending"), lt(ledLeads.deliveredRevision, ledLeads.revision)))
     .returning({
       id: ledLeads.id,
@@ -162,6 +162,7 @@ export async function deliverLead(data: IdRecord, meta: JobMeta): Promise<void> 
       .set({
         delivery: sql`case when ${ledLeads.revision} = ${lead.revision} then 'delivered' else 'pending' end`,
         deliveredRevision: lead.revision,
+        deliveredAt: sql`now()`,
         lastErrorCode: null,
       })
       .where(and(eq(ledLeads.id, lead.id), lt(ledLeads.deliveredRevision, lead.revision)));

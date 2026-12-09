@@ -23,6 +23,7 @@ import {
   deliverLeadJob,
   exportCsv,
   formFields,
+  formLabels,
   getForm,
   getLead,
   listLeads,
@@ -503,6 +504,14 @@ describe("leads: delivery", () => {
     });
     expect(await row(lead.id)).toMatchObject({ delivery: "delivered", delivered_revision: 1, attempts: 1, last_error_code: null });
     expect(await eventsOf(seeded.clientId)).toEqual([]);
+
+    // The times of the delivery: the admin sees both, a client user only when it was delivered.
+    const asAdmin = await getLead(admin, lead.id);
+    expect(asAdmin?.deliveredAt).toBeInstanceOf(Date);
+    expect(asAdmin?.lastAttemptAt).toBeInstanceOf(Date);
+    const asOwner = await getLead(seeded.client, lead.id);
+    expect(asOwner?.deliveredAt).toEqual(asAdmin?.deliveredAt);
+    expect(Object.keys(asOwner ?? {})).not.toContain("lastAttemptAt");
   });
 
   it("never sends a revision that was already delivered, and sends only the current one as an update after a correction", async () => {
@@ -672,11 +681,12 @@ describe("leads: reads", () => {
     await deliver(lead.id);
 
     const asAdmin = await getLead(admin, lead.id);
-    expect(asAdmin).toMatchObject({ delivery: "failed", attempts: 1, lastErrorCode: "http_400" });
+    expect(asAdmin).toMatchObject({ delivery: "failed", attempts: 1, lastErrorCode: "http_400", deliveredAt: null });
+    expect(asAdmin?.lastAttemptAt).toBeInstanceOf(Date);
     const asOwner = await getLead(mine.client, lead.id);
     expect(asOwner).toMatchObject({ id: lead.id, delivery: "failed" });
     expect(Object.keys(asOwner ?? {})).not.toEqual(expect.arrayContaining(["lastErrorCode"]));
-    expect(JSON.stringify(await listLeads(mine.client, { limit: 10 }))).not.toMatch(/http_400|attempts|lastErrorCode/);
+    expect(JSON.stringify(await listLeads(mine.client, { limit: 10 }))).not.toMatch(/http_400|attempts|lastErrorCode|lastAttemptAt/);
     expect(JSON.stringify(await exportCsv(mine.client, {}, { locale: "en" }))).not.toContain("http_400");
 
     expect(await getLead(theirs.client, lead.id)).toBeNull();
@@ -688,6 +698,30 @@ describe("leads: reads", () => {
 });
 
 const lines = (csv: string) => csv.replace("\uFEFF", "").split("\r\n").filter(Boolean);
+
+describe("leads: formLabels", () => {
+  it("gives the admin and the owning client the keys and labels of a form, on or off, and nothing else", async () => {
+    const seeded = await seedBot({ webhook: { headers: [{ name: "Authorization", value: "Bearer abc", secret: true }] } });
+    const expected = form.fields.map(({ key, labels }) => ({ key, labels }));
+    expect(await formLabels(seeded.client, seeded.botId)).toEqual(expected);
+    expect(await formLabels(admin, seeded.botId)).toEqual(expected);
+    expect(JSON.stringify(await formLabels(seeded.client, seeded.botId))).not.toMatch(/required|type|webhook|127\.0\.0\.1|Bearer|v1:/);
+    // Switched off: the agent's channel answers null, this one still names the fields.
+    await defineForm(admin, seeded.botId, { ...form, enabled: false });
+    expect(await formFields(seeded.botId)).toBeNull();
+    expect(await formLabels(seeded.client, seeded.botId)).toEqual(expected);
+  });
+
+  it("is null for a bot the scope cannot see, an unknown one and a malformed id, and the email field for a bot without a form", async () => {
+    const mine = await seedBot({ webhook: false });
+    const theirs = await seedBot({ webhook: false });
+    expect(await formLabels(mine.client, theirs.botId)).toBeNull();
+    expect(await formLabels(mine.client, randomUUID())).toBeNull();
+    expect(await formLabels(admin, "not-a-uuid")).toBeNull();
+    const bare = await seedBot({ form: false });
+    expect(await formLabels(bare.client, bare.botId)).toEqual([{ key: "email", labels: { es: "Correo electrónico", en: "Email" } }]);
+  });
+});
 
 describe("leads: export", () => {
   it("writes a column per field with its label in the locale, then date, bot, conversation and delivery, with the locale's separator", async () => {

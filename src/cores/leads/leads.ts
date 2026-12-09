@@ -35,9 +35,12 @@ export interface Lead {
   delivery: DeliveryState;
   createdAt: Date;
   updatedAt: Date;
-  /** Only for the admin: a client user never gets the delivery's error code or attempt count (LED-D10). */
+  /** When the webhook accepted the latest delivered revision; null if none has been. */
+  deliveredAt: Date | null;
+  /** Only for the admin: a client user never gets the delivery's error code, attempt count or time of the last attempt (LED-D10). */
   attempts?: number;
   lastErrorCode?: string | null;
+  lastAttemptAt?: Date | null;
 }
 
 export type CaptureResult = { saved: true } | { saved: false; errors: Record<string, string> };
@@ -167,13 +170,16 @@ const baseColumns = {
   emailNorm: ledLeads.emailNorm,
   revision: ledLeads.revision,
   delivery: ledLeads.delivery,
+  deliveredAt: ledLeads.deliveredAt,
   createdAt: ledLeads.createdAt,
   updatedAt: ledLeads.updatedAt,
 };
 
-// The error code and the attempts are not selected for a client user, so the read model cannot leak them.
+// The error code, the attempts and the time of the last attempt are not selected for a client user, so the read model cannot leak them.
 const columnsFor = (scope: Scope) =>
-  scope.kind === "admin" ? { ...baseColumns, attempts: ledLeads.attempts, lastErrorCode: ledLeads.lastErrorCode } : baseColumns;
+  scope.kind === "admin"
+    ? { ...baseColumns, attempts: ledLeads.attempts, lastErrorCode: ledLeads.lastErrorCode, lastAttemptAt: ledLeads.lastAttemptAt }
+    : baseColumns;
 
 type LeadRow = Omit<Lead, "email"> & { emailNorm: string };
 
@@ -203,7 +209,7 @@ function whereOf(scope: Scope, filters: Filters): { where: SQL | undefined } | n
 
 /**
  * Leads, newest first: the admin sees all, a client user only its own. `delivery` also takes
- * `undelivered` (anything but delivered). Only the admin gets `attempts` and `lastErrorCode`.
+ * `undelivered` (anything but delivered). Only the admin gets `attempts`, `lastErrorCode` and `lastAttemptAt`.
  */
 export async function listLeads(scope: Scope, input: ListLeadsInput): Promise<Page<Lead>> {
   const { cursor, limit, ...filters } = parseInput(listSchema, input);

@@ -135,6 +135,19 @@ export async function getForm(scope: Scope, botId: string): Promise<FormConfig> 
   };
 }
 
+/**
+ * The keys and labels of a bot's form fields, for the screens that name a lead's data (the lists, the
+ * detail, the export): the admin and a client user see them for the bots their scope sees, whether
+ * the form is on or not. Nothing else of the form travels: no type, no webhook. A bot the scope cannot
+ * see, an unknown one and a malformed id are all null; a bot with no form yet has the email field.
+ */
+export async function formLabels(scope: Scope, botId: string): Promise<Array<Pick<FormField, "key" | "labels">> | null> {
+  const owner = await ownerOf(botId);
+  if (!owner || (scope.kind === "client" && scope.clientId !== owner.clientId)) return null;
+  const [form] = await getDb().select({ fields: ledForms.fields }).from(ledForms).where(eq(ledForms.botId, botId));
+  return (form?.fields ?? defaultFields).map(({ key, labels }) => ({ key, labels }));
+}
+
 /** The fields `agent` must ask for: null when the bot has no form or it is off. Read by bot id, with no scope. */
 export async function formFields(botId: string): Promise<FormField[] | null> {
   if (!isUuid(botId)) return null;
