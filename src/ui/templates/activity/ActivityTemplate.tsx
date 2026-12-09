@@ -81,6 +81,9 @@ export type ChangeRow = {
   subject?: ActivitySubject;
   /** The names of the fields that changed, never their values. Empty for an action that has none. */
   fields: string[];
+  /** Internal hosts the change added and removed: the one value the log keeps. */
+  hostsAdded?: string[];
+  hostsRemoved?: string[];
 };
 
 export type EventFilters = {
@@ -142,6 +145,9 @@ export type ActivityTexts = {
   changes: {
     title: string;
     columns: { time: string; actor: string; action: string; subject: string; fields: string };
+    /** Before the list of internal hosts a change added or removed. */
+    hostsAdded: string;
+    hostsRemoved: string;
     empty: string;
     noResults: string;
   };
@@ -482,6 +488,13 @@ function ChangesBody(props: Common & { rows: ChangeRow[] }) {
             {r.fields.map((field) => (
               <li key={field}>{field}</li>
             ))}
+            {(["hostsAdded", "hostsRemoved"] as const).map((key) =>
+              r[key] === undefined ? null : (
+                <li key={key}>
+                  {texts.changes[key]}: <span className={styles.value}>{r[key].join(", ")}</span>
+                </li>
+              ),
+            )}
           </ul>
         ),
     },

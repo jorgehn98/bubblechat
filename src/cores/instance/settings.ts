@@ -50,7 +50,10 @@ export async function getSettings(scope: Scope): Promise<InstanceSettings> {
   return row ?? { panelName: null, accent: null, sourceUrl: null, internalHosts: [], hasLogo: false };
 }
 
-/** Changes the given fields; null restores a field's default. Records the names of the fields that changed. */
+/**
+ * Changes the given fields; null restores a field's default. Records the names of the fields that
+ * changed and, for the internal hosts, which ones were added and removed: they open the SSRF policy.
+ */
 export async function updateSettings(scope: Scope, patch: SettingsPatch): Promise<void> {
   assertAdmin(scope);
   const values = parseInput(settingsPatchSchema, patch);
@@ -67,7 +70,18 @@ export async function updateSettings(scope: Scope, patch: SettingsPatch): Promis
         updatedAt: sql`now()`,
       })
       .where(ROW);
-    await record(actorOf(scope), SUBJECT, { action: "instance.settings_update", fields: changed }, tx);
+    const hosts = values.internalHosts ?? current.internalHosts;
+    await record(
+      actorOf(scope),
+      SUBJECT,
+      {
+        action: "instance.settings_update",
+        fields: changed,
+        hostsAdded: hosts.filter((host) => !current.internalHosts.includes(host)),
+        hostsRemoved: current.internalHosts.filter((host) => !hosts.includes(host)),
+      },
+      tx,
+    );
   });
 }
 

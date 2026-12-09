@@ -1231,6 +1231,8 @@ export const es: Messages = {
     changes: {
       title: "Cambios",
       columns: { time: "Hora (UTC)", actor: "Quién", action: "Acción", subject: "Sujeto", fields: "Campos cambiados" },
+      hostsAdded: "Hosts añadidos",
+      hostsRemoved: "Hosts quitados",
       empty: "Todavía no hay cambios registrados. Aparecen aquí cuando alguien edita un bot, un cliente o una herramienta.",
       noResults: "Ningún cambio coincide con estos filtros.",
     },

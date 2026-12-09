@@ -168,6 +168,22 @@ describe("/activity", () => {
   });
 });
 
+describe("a change of the internal hosts", () => {
+  it("lists which hosts were added and removed under the fields", async () => {
+    current = signedIn(admin.scope);
+    await getDb().execute(sql`delete from plt_audit_log`);
+    await audit(
+      { type: "admin", id: admin.id },
+      { type: "instance.settings", id: "1" },
+      { action: "instance.settings_update", fields: ["internalHosts"], hostsAdded: ["n8n_app", "fd00::1"], hostsRemoved: ["10.0.0.5"] },
+    );
+    // React splits adjacent texts with comments: they are not part of what is read.
+    const html = (await activity({ tab: "changes" })).replaceAll("<!-- -->", "").replaceAll(/<[^>]+>/g, "");
+    expect(html).toContain("Hosts added: n8n_app, fd00::1");
+    expect(html).toContain("Hosts removed: 10.0.0.5");
+  });
+});
+
 describe("the admin's home", () => {
   it("shows the errors of the last 24 hours with a link to the events of that level, and nothing without errors", async () => {
     current = signedIn(admin.scope);

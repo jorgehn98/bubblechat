@@ -21,6 +21,8 @@ describe("audit.record input", () => {
     ["free text as action", actor, subject, { action: "changed the prompt" }],
     ["a value instead of a field name", actor, subject, { action: "bot.update", fields: ["prompt=Be nice"] }],
     ["a values object", actor, subject, { action: "bot.update", values: { prompt: "Be nice" } }],
+    ["a URL as a host", actor, subject, { action: "instance.settings_update", hostsAdded: ["https://user:pw@n8n/x"] }],
+    ["free text as a host", actor, subject, { action: "instance.settings_update", hostsRemoved: ["the n8n box"] }],
   ])("rejects %s", async (_, who, what, how) => {
     await expect(
       record(who as AuditActor, what as AuditSubject, how as AuditChange, unreachable),

@@ -1229,6 +1229,8 @@ export const en = {
     changes: {
       title: "Changes",
       columns: { time: "Time (UTC)", actor: "Who", action: "Action", subject: "Subject", fields: "Fields changed" },
+      hostsAdded: "Hosts added",
+      hostsRemoved: "Hosts removed",
       empty: "No changes recorded yet. They show up here when someone edits a bot, a client or a tool.",
       noResults: "No change matches these filters.",
     },
