@@ -35,10 +35,22 @@
   overflow-wrap: anywhere;
 }
 
-.questions {
+/* The model's phrases, under their label: left-aligned, wrapped, never squeezed beside it. */
+.facts > .wide {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--bc-space-1);
+}
+
+.facts > .wide dd {
+  text-align: left;
+}
+
+.list {
   display: flex;
   flex-direction: column;
   gap: var(--bc-space-1);
+  text-wrap: pretty;
 }
 
 .mono {

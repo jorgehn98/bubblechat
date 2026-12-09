@@ -1,4 +1,3 @@
-import { MODELS_CATALOGUE_URL } from "@/cores/models";
 import { AnalyticsSettingsTemplate } from "@/ui/templates/settings/AnalyticsSettingsTemplate";
 import { BillingSettingsTemplate } from "@/ui/templates/settings/BillingSettingsTemplate";
 import { RailwaySettingsTemplate } from "@/ui/templates/settings/RailwaySettingsTemplate";
@@ -10,6 +9,7 @@ import type { SearchParams } from "../../_context";
 import { GalleryFrame } from "../../_frame";
 import { AdminShell, StateLinks } from "../_frame-a";
 import { pickState, stateHref } from "../_state";
+import { MODELS_URL } from "../bot/_sample";
 import { copy, SETTINGS_STATES } from "./_copy";
 import { billingValues, EFFECTIVE_FROM, fx, prices, projects, SYNCED, WORKSPACE_ID } from "./_sample";
 
@@ -66,7 +66,7 @@ export default async function SettingsGallery({ searchParams }: { searchParams: 
         hrefs={hrefs}
         values={values}
         errors={state === "analytics-error" ? { model: c.sample.modelInvalid, idleMinutes: c.sample.idleInvalid } : undefined}
-        modelsUrl={MODELS_CATALOGUE_URL}
+        modelsUrl={MODELS_URL}
         action={noop}
       />
     );

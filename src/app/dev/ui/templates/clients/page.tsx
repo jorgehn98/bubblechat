@@ -2,9 +2,8 @@ import { Button } from "@/ui/controls/Button";
 import { Finding } from "@/ui/feedback/Finding";
 import { ClientFormTemplate } from "@/ui/templates/clients/ClientFormTemplate";
 import { ClientsListTemplate } from "@/ui/templates/clients/ClientsListTemplate";
+import { ActionFinding } from "@/ui/templates/home/ActionFinding";
 import { ErrorsFinding } from "@/ui/templates/home/ErrorsFinding";
-import { SpendAnomalyFinding } from "@/ui/templates/home/SpendAnomalyFinding";
-import { UncappedBotsFinding } from "@/ui/templates/home/UncappedBotsFinding";
 
 import { noop } from "../../_actions";
 import { galleryContext } from "../../_context";
@@ -74,11 +73,11 @@ export default async function ClientsGallery({ searchParams }: { searchParams: S
         newClientHref={href("new")}
         finding={
           state === "billing" ? (
-            <SpendAnomalyFinding {...b.findings.anomaly} href={ctx.href({}, "/dev/ui/templates/bot")} />
+            <ActionFinding {...b.findings.anomaly} href={ctx.href({}, "/dev/ui/templates/bot")} />
           ) : state === "billing-errors" ? (
             <ErrorsFinding {...b.findings.errors} href={ctx.href({ state: "events-filtered" }, "/dev/ui/templates/activity")} />
           ) : state === "billing-uncapped" ? (
-            <UncappedBotsFinding {...b.findings.uncapped} href={ctx.href({ state: "spend-none" }, "/dev/ui/templates/bot")} />
+            <ActionFinding {...b.findings.uncapped} href={ctx.href({ state: "spend-none" }, "/dev/ui/templates/bot")} />
           ) : money !== undefined ? undefined : state === "errors" ? (
             <ErrorsFinding {...c.errorsFinding} href={ctx.href({ state: "events-filtered" }, "/dev/ui/templates/activity")} />
           ) : state === "default" ? (

@@ -12,7 +12,7 @@ import { spendView } from "@/app/(panel)/bots/[id]/_spend";
 import { galleryContext } from "../../_context";
 import { count, sample } from "../../_sample";
 import { ShellB } from "../_shell-b";
-import { pickState, stateHref } from "../_state";
+import { keptParams, pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
 import { agentValues, appearances, faroConversations, insightsMetricsOnly, insightsReady, manyAppearances, MODELS_URL, spendStates } from "./_sample";
@@ -51,7 +51,7 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
       : state === "insights-empty"
         ? { state: "empty", action: { href: stateHref(ctx, role, `${T}/appearance`), label: c.insightsEmptyAction } }
         : state === "insights-error"
-          ? { state: "error", retryHref: stateHref(ctx, state) }
+          ? { state: "error", retryHref: stateHref(ctx, state), last: insightsReady(ctx.lang, links, !client) }
           : state === "analytics-off" || state === "analytics-off-client"
             ? insightsMetricsOnly(ctx.lang, { state: "off", settingsHref: client ? undefined : settingsHref }, !client)
             : state === "analytics-waiting"
@@ -106,7 +106,7 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
             value: "2026-12",
             options: Object.entries(c.months).map(([value, label]) => ({ value, label })),
             action: `${T}/bot`,
-            hidden: { state },
+            hidden: { ...keptParams(ctx), state },
           },
           view: insightsView,
           showCost: !client,

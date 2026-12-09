@@ -48,11 +48,22 @@ describe("Gasto tab states", () => {
     expect(rowOf(doc, "IA a coste")[1]).toMatch(/^0,00\s€$/);
   });
 
-  it("does not invent AI or infrastructure without an exchange rate", () => {
+  it("shows neither total nor forecast, nor AI or infrastructure, without an exchange rate; the fee stays", () => {
     const doc = render("es", "spend-no-fx");
     expect(rowOf(doc, "IA a coste")[0]).toContain("Sin tipo de cambio");
     expect(rowOf(doc, "IA a coste")[1]).toMatch(/^—\D*$/);
-    expect(doc.body.textContent).toContain("Incompleto");
+    expect(rowOf(doc, "Infraestructura")[1]).toMatch(/^—\D*$/);
+    expect(rowOf(doc, "Cuota")[1]).toMatch(/^100,00\s€$/);
+    expect(rowOf(doc, "Total hasta hoy")[0]).toContain("Sin tipo de cambio");
+    expect(rowOf(doc, "Total hasta hoy")[1]).toMatch(/^—\D*$/);
+    // The forecast sits in the card's footer, not in the table.
+    expect(doc.body.textContent).toMatch(/Previsión a fin de mes—Sin dato/);
+  });
+
+  it("forecasts a client with no infrastructure source by the clients list's rule", () => {
+    // Lumbre Norte: 108,41 − (104,36 − 102,68) = 106,73 (the list's rule), not a hand-written figure.
+    const doc = render("es", "spend-no-source");
+    expect(doc.body.textContent).toMatch(/Previsión a fin de mes106,73\s€/);
   });
 
   it("offers the recompute only for closed months, and no forecast for them", () => {
@@ -71,7 +82,8 @@ describe("Gasto tab states", () => {
   it("points to Ajustes · Railway when Railway is disconnected", () => {
     const doc = render("es", "spend-railway-off");
     expect(doc.querySelector<HTMLAnchorElement>('a[href="#settings"]')?.textContent).toBe("Ajustes · Railway");
-    expect(doc.querySelector('option[value="railway"]')?.hasAttribute("disabled")).toBe(true);
+    // The chosen option stays enabled, or the select would not send its kind.
+    expect(doc.querySelector('option[value="railway"]')?.hasAttribute("disabled")).toBe(false);
   });
 
   it("disables what another client already holds, with the client's name", () => {

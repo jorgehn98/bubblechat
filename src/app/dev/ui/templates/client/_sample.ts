@@ -11,6 +11,7 @@ import type { RailwayProjectOption } from "@/ui/templates/client/spend";
 
 import type { Lang } from "../../_copy";
 import { euro, sample } from "../../_sample";
+import { withoutInfraSource } from "../clients/_billing-sample";
 import type { SpendState } from "./_copy";
 
 export const client = { name: sample.client.name, coat: sample.client.coat };
@@ -216,17 +217,19 @@ export function spendSample(
       view = november;
       splits = novemberSplits(e, lang);
       break;
-    case "spend-no-source":
-      // No source: infra is a dash with its mark, not a zero. 100 + 2,11 + 0,12 + 0,45 = 102,68.
+    case "spend-no-source": {
+      // No source: infra is a dash with its mark, not a zero. The rest comes from the rule of the clients list.
+      const without = withoutInfraSource("lumbre");
       view = {
         ...december,
-        lines: { ...december.lines, infra: null, margin: e(0.45) },
-        total: e(102.68),
-        forecast: e(106.12),
+        lines: { ...december.lines, infra: null, margin: e(without.margin) },
+        total: e(without.total),
+        forecast: e(without.forecast),
         flags: { ...december.flags, noInfraSource: true },
         freshness: { ...december.freshness, railway: null },
       };
       break;
+    }
     case "spend-manual":
       view = { ...december, freshness: { ...december.freshness, railway: null } };
       break;
@@ -234,11 +237,12 @@ export function spendSample(
       view = { ...december, freshness: { ...december.freshness, railway: t.fresh.railwayOld } };
       break;
     case "spend-no-fx": {
-      // Without an ECB rate AI and infra cannot be converted: nothing is invented, the total is the fee alone.
+      // Without an ECB rate AI and infra cannot be converted: nothing is invented, so neither the total nor the
+      // forecast is shown (the same rule as the clients list and the client's home); the fee is.
       view = {
         ...december,
         lines: { fee: e(100), infra: null, ai: null, commission: null, margin: null },
-        total: e(100),
+        total: null,
         forecast: null,
         flags: { ...december.flags, noFx: true },
         freshness: { ...december.freshness, fx: null },

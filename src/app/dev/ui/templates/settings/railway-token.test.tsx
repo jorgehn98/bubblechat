@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The Railway token is pasted once and never shown again: the field has no value, not even after a refusal,
-// and it is only offered while there is no working connection. Disconnecting asks first.
+// and it is only offered while there is no working connection.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";

@@ -8,6 +8,7 @@ import { InlineAlert } from "../../feedback/InlineAlert";
 import { Skeleton } from "../../feedback/Skeleton";
 import { StatusPill } from "../../feedback/StatusPill";
 import { fill } from "../fill";
+import { Missing } from "./Missing";
 import styles from "./spend.module.css";
 
 /** Every figure preformatted in the instance currency; null is a missing value (a dash), "0,00 €" a real zero. */
@@ -31,8 +32,9 @@ export type SpendMonthView = {
     revision: number | null;
   };
   lines: SpendLines;
-  total: string;
-  /** End-of-month forecast; null for a month that is over. */
+  /** Null without an exchange rate: the total is never made up (a dash). */
+  total: string | null;
+  /** End-of-month forecast; null for a month that is over, or without an exchange rate (a dash). */
   forecast: string | null;
   /** The rates the notes mention, preformatted ("5,5 %"). */
   rates: { commission: string; margin: string };
@@ -77,7 +79,6 @@ export type SpendBreakdownTexts = {
     instanceKey: string;
     noInfraSource: string;
     noFx: string;
-    totalIncomplete: string;
   };
   /** Each source says what it was last read, or that it has not been (`read` takes `{when}`). */
   freshness: {
@@ -224,10 +225,10 @@ export function SpendBreakdown({ texts, monthLabel, block }: SpendBreakdownProps
             </p>
           ) : (
             <>
-              {view.forecast !== null && (
+              {(view.forecast !== null || view.flags.noFx) && (
                 <p className={styles.forecast}>
                   <span>{texts.forecast}</span>
-                  <span className={styles.forecastValue}>{view.forecast}</span>
+                  <span className={styles.forecastValue}>{view.forecast ?? <Missing label={texts.missing} />}</span>
                 </p>
               )}
               <p className={styles.small}>{period.status === "provisional" ? texts.provisionalNote : texts.forecastNote}</p>
@@ -249,8 +250,8 @@ export function SpendBreakdown({ texts, monthLabel, block }: SpendBreakdownProps
         rowKey={(row) => row.key}
         missingLabel={texts.missing}
         total={{
-          concept: <Concept label={totalLabel} notes={view.flags.noFx ? [texts.notes.totalIncomplete] : []} />,
-          amount: view.total,
+          concept: <Concept label={totalLabel} notes={view.flags.noFx ? [texts.notes.noFx] : []} />,
+          amount: view.total ?? <Missing label={texts.missing} />,
         }}
       />
     </Card>

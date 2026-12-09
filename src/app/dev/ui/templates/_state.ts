@@ -14,6 +14,16 @@ export function stateHref(
   return ctx.href({ ...changes, state }, path);
 }
 
+/** The gallery's own parameters, for a GET form (a filter) to carry them through its submit. */
+export function keptParams(ctx: GalleryContext): Record<string, string> {
+  return Object.fromEntries(
+    (["lang", "theme", "accent"] as const).flatMap((key) => {
+      const value = ctx.param(key);
+      return value ? [[key, value]] : [];
+    }),
+  );
+}
+
 /** The current `?state=`, or the first allowed one. */
 export function pickState<S extends string>(ctx: GalleryContext, states: readonly S[]): S {
   const value = ctx.param("state");

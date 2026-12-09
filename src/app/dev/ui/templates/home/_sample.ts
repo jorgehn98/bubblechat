@@ -7,6 +7,7 @@ import type { MonthUsageData } from "@/ui/templates/home/MonthUsageCard";
 import type { Lang } from "../../_copy";
 import { count, euro, sample } from "../../_sample";
 import { appearances } from "../_sample-b";
+import { summary } from "../bot/_sample";
 import { copy } from "./_copy";
 import type { HomeState } from "./_copy";
 
@@ -16,7 +17,8 @@ const RETRY = "/dev/ui/templates/home";
 /** Lumbre Norte's total so far, forecast and closed months; the same figures as the admin's table. */
 export const usage = { total: 104.36, forecast: 108.41, previous: [112.48, 109.9, 106.15] } as const;
 
-const kpiValues = { conversations: 16, contacts: 3, resolvedPct: 81, unanswered: 2 } as const;
+/** The client's KPIs are Faro's summary: the home and the bot's page must agree. */
+const kpiValues = summary;
 
 /**
  * Props of the home template for one state. `href` turns a gallery path into a link that keeps lang, theme and

@@ -1,3 +1,10 @@
+/* The coat sits before the name, as on the client's detail. */
+.named {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
 /* Row link in ink: the accent never marks a row link (DESIGN.md §15). */
 .name {
   color: inherit;

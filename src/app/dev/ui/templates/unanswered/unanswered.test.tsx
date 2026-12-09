@@ -40,6 +40,28 @@ describe("UnansweredTemplate", () => {
     expect(html).not.toContain('href="https://example.com"');
   });
 
+  it("keeps the last good list under the error, and names it only then", () => {
+    const last: Extract<UnansweredView, { state: "ready" }> = { state: "ready", rows: rows("es", { conversation: "/t", add: "/a" }) };
+    const withLast = render({ state: "error", retryHref: "/retry", last });
+    expect(withLast).toContain(c.texts.errorLast);
+    expect(withLast).toContain("¿Hacéis envíos a Canarias?");
+    expect(withLast).toContain(c.texts.note);
+
+    const bare = render({ state: "error", retryHref: "/retry" });
+    expect(bare).toContain(c.texts.error);
+    expect(bare).not.toContain(c.texts.errorLast);
+    expect(bare).not.toContain(c.texts.note);
+  });
+
+  it("filters bot and month in one form with one button", () => {
+    const bots = { label: "Bot", name: "bot", value: "faro", options: [{ value: "faro", label: "Faro" }, { value: "otro", label: "Otro" }] };
+    const html = renderToStaticMarkup(<UnansweredTemplate {...props({ state: "ready", rows: [] })} bots={bots} />);
+    expect(html.match(/<form/g)).toHaveLength(1);
+    expect(html.match(/type="submit"/g)).toHaveLength(1);
+    expect(html).toContain('name="bot"');
+    expect(html).toContain('name="month"');
+  });
+
   it("says when questions will appear while there are none", () => {
     expect(render({ state: "ready", rows: [] })).toContain(c.texts.empty);
   });

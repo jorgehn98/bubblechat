@@ -50,6 +50,9 @@ const pct = (lang: Lang, n: number) => new Intl.NumberFormat(lang === "es" ? "es
 /** A share of `total` as the platform i18n will deliver it (a whole percent). */
 const share = (lang: Lang, n: number, total: number) => pct(lang, Math.round((n / total) * 100));
 
+/** The headline figures of Faro's December: the bot's summary and the client's home KPIs both read these. */
+export const summary = { conversations: 16, contacts: 4, resolvedPct: 75, unanswered: 5 } as const;
+
 /**
  * December 2026 of Faro as `metrics.botMetrics` and `analytics.botInsights` return it, already worded: 16
  * conversations (the canonical figure of the money sample), 14 of them analysed, 9 resolved, 3 unresolved and 2 unclear
@@ -72,21 +75,21 @@ export function insightsReady(lang: Lang, links: { flagged: string; unresolved: 
   return {
     state: "ready",
     metrics: {
-      conversations: count(lang, 16),
-      contacts: count(lang, 4),
+      conversations: count(lang, summary.conversations),
+      contacts: count(lang, summary.contacts),
       appearances: [
         { id: "lumbre", name: appearances[0].name, coat: appearances[0].coat, conversations: count(lang, 11), messages: count(lang, 64), contacts: count(lang, 3), tokens: tokens(lang, 61_300) },
         { id: "claraluz", name: appearances[1].name, coat: appearances[1].coat, conversations: count(lang, 3), messages: count(lang, 20), contacts: count(lang, 1), tokens: tokens(lang, 15_100) },
         { id: "contrata", name: appearances[2].name, coat: appearances[2].coat, conversations: count(lang, 2), messages: count(lang, 14), contacts: count(lang, 0), tokens: tokens(lang, 9_800) },
       ],
-      total: { conversations: count(lang, 16), messages: count(lang, 98), contacts: count(lang, 4), tokens: tokens(lang, 86_200) },
+      total: { conversations: count(lang, summary.conversations), messages: count(lang, 98), contacts: count(lang, summary.contacts), tokens: tokens(lang, 86_200) },
     },
     analysis: {
       state: "ready",
       analyzed: lang === "es" ? "14 de 16 conversaciones analizadas" : "14 of 16 conversations analysed",
-      resolvedPct: count(lang, 75),
+      resolvedPct: count(lang, summary.resolvedPct),
       unclear: count(lang, 2),
-      unanswered: count(lang, 5),
+      unanswered: count(lang, summary.unanswered),
       sentiment: {
         words: lang === "es" ? "Algo positivo" : "Slightly positive",
         figure: new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(0.21),
@@ -100,7 +103,7 @@ export function insightsReady(lang: Lang, links: { flagged: string; unresolved: 
       attention: {
         flagged: { count: count(lang, 3), href: links.flagged },
         unresolved: { count: count(lang, 3), href: links.unresolved },
-        unanswered: { count: count(lang, 5), href: links.unanswered },
+        unanswered: { count: count(lang, summary.unanswered), href: links.unanswered },
       },
     },
     // The AI cost of the bot with the OpenRouter fee: 2,11 € + 0,12 € of the canonical money sample.

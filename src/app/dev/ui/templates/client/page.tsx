@@ -7,7 +7,7 @@ import { galleryContext } from "../../_context";
 import type { SearchParams } from "../../_context";
 import { GalleryFrame } from "../../_frame";
 import { AdminShell, StateLinks } from "../_frame-a";
-import { pickState, stateHref } from "../_state";
+import { keptParams, pickState, stateHref } from "../_state";
 import { copy, OPENROUTER_STATES, SPEND_STATES } from "./_copy";
 import type { ClientState } from "./_copy";
 import { accounts, bots, client, oneTime, spendSample, users } from "./_sample";
@@ -27,13 +27,6 @@ export default async function ClientGallery({ searchParams }: { searchParams: Se
   const emptyUsers = state === "empty-users";
   const account = OPENROUTER_STATES.find((s) => s === state);
   const spendState = SPEND_STATES.find((s) => s === state);
-  // The month picker is a GET form: it must carry the gallery's own parameters.
-  const keptParams = Object.fromEntries(
-    (["lang", "theme", "accent"] as const).flatMap((key) => {
-      const value = ctx.param(key);
-      return value ? [[key, value]] : [];
-    }),
-  );
   const userRows = emptyUsers ? [] : users(ctx.lang);
   const botRows = emptyUsers ? [] : bots.map((b) => ({ ...b, href: ctx.href({}, b.href) }));
 
@@ -60,7 +53,8 @@ export default async function ClientGallery({ searchParams }: { searchParams: Se
               retry: stateHref(ctx, spendState),
               action: "/dev/ui/templates/client",
               settings: ctx.href({ state: "railway" }, "/dev/ui/templates/settings"),
-              hidden: { ...keptParams, state: spendState ?? "spend" },
+              // The month picker is a GET form: it must carry the gallery's own parameters.
+              hidden: { ...keptParams(ctx), state: spendState ?? "spend" },
             }),
             actions: { reclose: () => noop, savePricing: noop, saveSource: noop },
           }}

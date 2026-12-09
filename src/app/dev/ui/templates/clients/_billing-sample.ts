@@ -29,6 +29,15 @@ function figures(b: Base, infra: number | null) {
   return { margin: round2(margin), total: round2(total) };
 }
 
+/** A forecast to the 31st loses the infrastructure's share, as the total does, when the client has no source for it. */
+const forecastOf = (b: Base, infra: number | null) => round2(b.forecast - (figures(b, b.infra).total - figures(b, infra).total));
+
+/** One client's figures with no infrastructure source: the margin, the total and the forecast, by the same rule as the list. */
+export function withoutInfraSource(id: string) {
+  const b = base.find((x) => x.id === id)!;
+  return { ...figures(b, null), forecast: forecastOf(b, null) };
+}
+
 /** The states of the page that carry the money view; the others show the plain list. */
 export const BILLING_STATES = [
   "billing",
@@ -69,7 +78,7 @@ export function moneyById(lang: Lang, state: BillingState): Record<string, Clien
         margin: c.percent(b.marginPct),
         today: noRate ? null : euro(lang, f.total),
         // A missing infra source takes its share out of the forecast too.
-        forecast: noRate ? null : euro(lang, b.forecast - (figures(b, b.infra).total - f.total)),
+        forecast: noRate ? null : euro(lang, forecastOf(b, infra)),
         errors: { count: b.errors, text: b.errors > 0 ? c.errors(b.errors) : "0" },
         marks,
       };
@@ -86,7 +95,7 @@ export function billingFor(lang: Lang, state: BillingState, href: { retry: strin
   const rows = base.map((b) => {
     const noSource = MARKS[state]?.[b.id]?.includes("no-source") ?? false;
     const infra = noSource || noRate ? null : b.infra;
-    return { b, infra, ...figures(b, infra), forecast: b.forecast - (figures(b, b.infra).total - figures(b, infra).total) };
+    return { b, infra, ...figures(b, infra), forecast: forecastOf(b, infra) };
   });
   const sum = (pick: (r: (typeof rows)[number]) => number) => round2(rows.reduce((s, r) => s + pick(r), 0));
   const fee = sum((r) => r.b.fee);

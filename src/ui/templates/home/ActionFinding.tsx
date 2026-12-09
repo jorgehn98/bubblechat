@@ -1,7 +1,7 @@
 import { Button } from "../../controls/Button";
 import { Finding } from "../../feedback/Finding";
 
-export type SpendAnomalyFindingProps = {
+export type ActionFindingProps = {
   /** The whole sentence, preformatted by the caller: "El bot Faro de Lumbre Norte lleva 4,10 USD hoy, 6 veces su media". */
   text: string;
   /** Short label above the sentence. */
@@ -12,10 +12,10 @@ export type SpendAnomalyFindingProps = {
 };
 
 /**
- * The admin's finding for a bot whose spend today is far above its average. First in priority on the admin home and clients list:
- * anomaly, then `ErrorsFinding`, then `UncappedBotsFinding`. The page picks one and renders it only when there is something to say.
+ * A warning finding with one link as its primary action: a bot whose spend today is far above its average, or bots with their own key and no cap.
+ * One finding per screen: the page picks it by priority, next to `ErrorsFinding`, and renders it only when there is something to say.
  */
-export function SpendAnomalyFinding({ text, label, action, href }: SpendAnomalyFindingProps) {
+export function ActionFinding({ text, label, action, href }: ActionFindingProps) {
   return (
     <Finding
       tone="warn"

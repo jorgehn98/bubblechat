@@ -1,7 +1,5 @@
-import { Button } from "../../controls/Button";
-import { Field } from "../../controls/Field";
-import { Select } from "../../controls/Select";
 import type { FormAction } from "../form-action";
+import { MonthPicker } from "../MonthPicker";
 import styles from "./spend.module.css";
 import { SpendBreakdown } from "./SpendBreakdown";
 import type { SpendBreakdownTexts, SpendMonthView } from "./SpendBreakdown";
@@ -60,27 +58,11 @@ export type SpendTabProps = {
 export function SpendTab({ texts, month, block, pricing, source, actions }: SpendTabProps) {
   const state = block.status === "ready" ? ("ready" as const) : block.status;
   const split = (pick: keyof SpendTexts["splits"]) =>
-    block.status === "ready" ? { split: block.splits[pick] } : (block.status as "loading" | "error");
+    block.status === "ready" ? { split: block.splits[pick] } : block.status;
 
   return (
     <>
-      <form method="get" action={month.action} className={styles.picker}>
-        {Object.entries(month.hidden ?? {}).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} />
-        ))}
-        <Field label={texts.month.label}>
-          {(p) => (
-            <Select {...p} name="month" defaultValue={month.value}>
-              {month.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Button type="submit">{texts.month.submit}</Button>
-      </form>
+      <MonthPicker value={month.value} options={month.options} action={month.action} hidden={month.hidden} texts={{ month: texts.month.label, apply: texts.month.submit }} />
 
       <SpendBreakdown texts={texts.breakdown} monthLabel={month.label} block={block.status === "ready" ? { status: "ready", view: block.view } : block} />
 

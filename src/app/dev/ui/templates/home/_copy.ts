@@ -73,7 +73,7 @@ const es: HomeCopy = {
   },
   usageText: {
     day: "Día 8 de 31",
-    closes: "Cierre el 31 de diciembre",
+    closes: "Fin de mes: 31 de diciembre",
     empty: "Todavía no hay consumo este mes. El total aparecerá con la primera conversación de tu bot.",
     error: "No se ha podido actualizar el consumo. Último dato bueno: hoy, 09:40.",
     months: ["noviembre de 2026", "octubre de 2026", "septiembre de 2026"],
@@ -128,7 +128,7 @@ const en: HomeCopy = {
   },
   usageText: {
     day: "Day 8 of 31",
-    closes: "Closes on 31 December",
+    closes: "Month end: 31 December",
     empty: "There is no usage yet this month. The total will appear with your bot's first conversation.",
     error: "Usage could not be refreshed. Last good data: today, 09:40.",
     months: ["November 2026", "October 2026", "September 2026"],

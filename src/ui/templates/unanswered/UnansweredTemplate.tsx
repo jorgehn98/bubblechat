@@ -9,8 +9,8 @@ import type { Column } from "../../data/Table";
 import { EmptyState } from "../../feedback/EmptyState";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { ContentHeader } from "../content/ContentHeader";
-import type { ContentHeaderProps } from "../content/ContentHeader";
-import { Hidden } from "../Hidden";
+import type { BotSwitcher, ContentHeaderProps } from "../content/ContentHeader";
+import { MonthPicker } from "../MonthPicker";
 import styles from "./unanswered.module.css";
 
 export type UnansweredRow = {
@@ -41,7 +41,10 @@ export type UnansweredTexts = {
   add: string;
   /** No unanswered question in the month: when they will show up. */
   empty: string;
+  /** What failed, with no promise of older data. */
   error: string;
+  /** What failed and when the last good data was; only read when the view carries `last`. */
+  errorLast: string;
   retry: string;
   /** Client: one sentence. */
   off: string;
@@ -52,8 +55,8 @@ export type UnansweredTexts = {
 export type UnansweredView =
   | { state: "ready"; rows: UnansweredRow[] }
   | { state: "loading" }
-  /** The list failed to load: the card says so, in place, with a retry. */
-  | { state: "error"; retryHref: string }
+  /** The list failed to load: the card says so, in place, with a retry, above `last` (the last good list) when there is one. */
+  | { state: "error"; retryHref: string; last?: Extract<UnansweredView, { state: "ready" }> }
   /** No analytics model is set. `settingsHref` is for the admin; a client page does not pass it. */
   | { state: "off"; settingsHref?: string };
 
@@ -62,7 +65,8 @@ export type UnansweredTemplateProps = {
   title: string;
   /** The month and bot in words, e.g. "Diciembre de 2026 · Faro". */
   subtitle?: string;
-  bots?: ContentHeaderProps["bots"];
+  /** A client with several bots picks one in the same form as the month; rendered with two or more options. */
+  bots?: Pick<BotSwitcher, "label" | "name" | "options" | "value">;
   month: { value: string; options: Array<{ value: string; label: string }>; action: string; hidden?: Record<string, string> };
   view: UnansweredView;
   /** Preformatted, e.g. "5 preguntas"; beside the list's title. */
@@ -128,20 +132,51 @@ export function UnansweredTemplate({ back, title, subtitle, bots, month, view, l
     },
   ];
 
+  // The list's rows: the current ones, or the last good ones under an error.
+  const shown = view.state === "ready" ? view : view.state === "error" ? view.last : undefined;
+  const table = (
+    <Table
+      caption={texts.listTitle}
+      captionHidden
+      columns={columns}
+      rows={shown?.rows ?? []}
+      rowKey={(r) => r.id}
+      loading={view.state === "loading"}
+      loadingRows={4}
+      missingLabel={texts.missing}
+      empty={
+        <EmptyState
+          action={
+            emptyAction && (
+              <Button variant="ink" href={emptyAction.href} iconEnd="arrow">
+                {emptyAction.label}
+              </Button>
+            )
+          }
+        >
+          {texts.empty}
+        </EmptyState>
+      }
+    />
+  );
+
   let body;
   if (view.state === "error") {
     body = (
-      <div className={styles.pad}>
-        <InlineAlert
-          action={
-            <Button size="sm" href={view.retryHref} icon="refresh">
-              {texts.retry}
-            </Button>
-          }
-        >
-          {texts.error}
-        </InlineAlert>
-      </div>
+      <>
+        <div className={styles.pad}>
+          <InlineAlert
+            action={
+              <Button size="sm" href={view.retryHref} icon="refresh">
+                {texts.retry}
+              </Button>
+            }
+          >
+            {view.last ? texts.errorLast : texts.error}
+          </InlineAlert>
+        </div>
+        {view.last && table}
+      </>
     );
   } else if (view.state === "off") {
     body = (
@@ -160,53 +195,29 @@ export function UnansweredTemplate({ back, title, subtitle, bots, month, view, l
       </div>
     );
   } else {
-    body = (
-      <Table
-        caption={texts.listTitle}
-        captionHidden
-        columns={columns}
-        rows={view.state === "ready" ? view.rows : []}
-        rowKey={(r) => r.id}
-        loading={view.state === "loading"}
-        loadingRows={4}
-        missingLabel={texts.missing}
-        empty={
-          <EmptyState
-            action={
-              emptyAction && (
-                <Button variant="ink" href={emptyAction.href} iconEnd="arrow">
-                  {emptyAction.label}
-                </Button>
-              )
-            }
-          >
-            {texts.empty}
-          </EmptyState>
-        }
-      />
-    );
+    body = table;
   }
 
   return (
     <>
-      <ContentHeader back={back} title={title} subtitle={subtitle} bots={bots} />
-      <form action={month.action} method="get" className={styles.filter} aria-label={texts.filter.label}>
-        <Hidden values={month.hidden} />
-        <Field label={texts.filter.month}>
-          {(p) => (
-            <Select {...p} name="month" defaultValue={month.value}>
-              {month.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Button type="submit">{texts.filter.apply}</Button>
-      </form>
+      <ContentHeader back={back} title={title} subtitle={subtitle} />
+      <MonthPicker value={month.value} options={month.options} action={month.action} hidden={month.hidden} texts={texts.filter}>
+        {bots !== undefined && bots.options.length > 1 && (
+          <Field label={bots.label}>
+            {(p) => (
+              <Select {...p} name={bots.name} defaultValue={bots.value}>
+                {bots.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+      </MonthPicker>
       <Card title={texts.listTitle} aside={view.state === "ready" ? listMeta : undefined} flush busy={view.state === "loading" || undefined}>
-        <p className={styles.note}>{texts.note}</p>
+        {shown && <p className={styles.note}>{texts.note}</p>}
         {body}
       </Card>
     </>

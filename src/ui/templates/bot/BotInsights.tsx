@@ -2,8 +2,6 @@ import Link from "next/link";
 import { useId } from "react";
 
 import { Button } from "../../controls/Button";
-import { Field } from "../../controls/Field";
-import { Select } from "../../controls/Select";
 import { Card } from "../../data/Card";
 import { CoatTag } from "../../data/Coat";
 import { Kpi, KpiStrip } from "../../data/KpiStrip";
@@ -15,7 +13,7 @@ import { Skeleton } from "../../feedback/Skeleton";
 import { BlockHeader } from "../../layout/BlockHeader";
 import { Col, Grid } from "../../layout/Grid";
 import { fill } from "../fill";
-import { Hidden } from "../Hidden";
+import { MonthPicker } from "../MonthPicker";
 import styles from "./insights.module.css";
 
 /** One line of a breakdown (an intent, a sentiment): its count and share, both preformatted. */
@@ -70,8 +68,8 @@ export type InsightsAnalysis =
 
 export type BotInsightsView =
   | { state: "loading" }
-  /** The block failed to load: it says so, in place, with a retry. */
-  | { state: "error"; retryHref: string }
+  /** The block failed to load: it says so, in place, with a retry, above `last` (the last good view) when there is one. */
+  | { state: "error"; retryHref: string; last?: Extract<BotInsightsView, { state: "ready" }> }
   /** No conversation in the month. */
   | { state: "empty"; action?: { href: string; label: string } }
   | {
@@ -98,7 +96,10 @@ export type BotInsightsTexts = {
   /** Shown in place of the figures of a missing value. */
   missing: string;
   empty: string;
+  /** What failed, with no promise of older data. */
   error: string;
+  /** What failed and when the last good data was; only read when the view carries `last`. */
+  errorLast: string;
   retry: string;
   /** The client's sentence when analytics is off; the admin also gets the link. */
   off: string;
@@ -129,35 +130,24 @@ export function BotInsights({ title, meta, month, view, showCost = false, texts 
   return (
     <section className={styles.block} aria-labelledby={headingId} aria-busy={loading || undefined}>
       <BlockHeader id={headingId} title={title} meta={meta} />
-      <form action={month.action} method="get" className={styles.filter} aria-label={texts.filter.label}>
-        <Field label={texts.filter.month}>
-          {(p) => (
-            <Select {...p} name="month" defaultValue={month.value}>
-              {month.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Hidden values={month.hidden} />
-        <Button type="submit">{texts.filter.apply}</Button>
-      </form>
+      <MonthPicker value={month.value} options={month.options} action={month.action} hidden={month.hidden} texts={texts.filter} />
       {view.state === "loading" && <Loading />}
       {view.state === "error" && (
-        <InlineAlert
-          action={
-            <Button size="sm" href={view.retryHref} icon="refresh">
-              {texts.retry}
-            </Button>
-          }
-        >
-          {texts.error}
-        </InlineAlert>
+        <>
+          <InlineAlert
+            action={
+              <Button size="sm" href={view.retryHref} icon="refresh">
+                {texts.retry}
+              </Button>
+            }
+          >
+            {view.last ? texts.errorLast : texts.error}
+          </InlineAlert>
+          {view.last && <Ready view={view.last} showCost={showCost} texts={texts} />}
+        </>
       )}
       {view.state === "empty" && (
-        <Card title={title}>
+        <Card title={texts.kpis.conversations} headingLevel={3}>
           <EmptyState
             action={
               view.action && (
@@ -186,7 +176,7 @@ function Loading() {
       </KpiStrip>
       <Grid>
         <Col>
-          <Card title={<Skeleton width="12ch" />} busy>
+          <Card title={<Skeleton width="12ch" />} headingLevel={3} busy>
             <div className={styles.skRows}>
               {[0, 1, 2, 3].map((i) => (
                 <Skeleton key={i} width="90%" />
@@ -195,7 +185,7 @@ function Loading() {
           </Card>
         </Col>
         <Col>
-          <Card title={<Skeleton width="10ch" />} busy>
+          <Card title={<Skeleton width="10ch" />} headingLevel={3} busy>
             <div className={styles.skRows}>
               {[0, 1, 2].map((i) => (
                 <Skeleton key={i} width="80%" />
@@ -278,10 +268,10 @@ function Ready({ view, showCost, texts }: { view: Extract<BotInsightsView, { sta
       )}
       <Grid>
         <Col>
-          <Card title={texts.intents.title} aside={ready?.analyzed} flush>
+          <Card title={texts.intents.title} headingLevel={3} aside={ready?.analyzed} flush>
             {ready ? breakdown(ready.intents, { first: texts.intents.intent, conversations: texts.intents.conversations, share: texts.intents.share }, texts.intents.title) : noAnalysis}
           </Card>
-          <Card title={texts.appearances.title} aside={texts.appearances.meta} flush>
+          <Card title={texts.appearances.title} headingLevel={3} aside={texts.appearances.meta} flush>
             <Table
               caption={texts.appearances.title}
               captionHidden
@@ -300,7 +290,7 @@ function Ready({ view, showCost, texts }: { view: Extract<BotInsightsView, { sta
           </Card>
         </Col>
         <Col>
-          <Card title={texts.sentiment.title} flush>
+          <Card title={texts.sentiment.title} headingLevel={3} flush>
             {ready ? (
               breakdown(ready.sentiment.rows, { first: texts.sentiment.sentiment, conversations: texts.sentiment.conversations, share: texts.sentiment.share }, texts.sentiment.title)
             ) : (
@@ -308,7 +298,7 @@ function Ready({ view, showCost, texts }: { view: Extract<BotInsightsView, { sta
             )}
           </Card>
           {ready && (
-            <Card title={texts.attention.title} flush>
+            <Card title={texts.attention.title} headingLevel={3} flush>
               <ul className={styles.attention}>
                 {(
                   [
@@ -331,7 +321,7 @@ function Ready({ view, showCost, texts }: { view: Extract<BotInsightsView, { sta
             </Card>
           )}
           {showCost && view.cost !== undefined && (
-            <Card title={texts.cost.title}>
+            <Card title={texts.cost.title} headingLevel={3}>
               <dl className={styles.figure}>
                 <dt>{texts.cost.label}</dt>
                 <dd>{view.cost}</dd>

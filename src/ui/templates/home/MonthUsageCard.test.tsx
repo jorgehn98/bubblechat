@@ -18,7 +18,7 @@ const texts: MonthUsageTexts = {
 };
 
 const data: MonthUsageData = {
-  progress: { day: 8, days: 31, label: "Día 8 de 31", closes: "Cierre el 31 de diciembre" },
+  progress: { day: 8, days: 31, label: "Día 8 de 31", closes: "Fin de mes: 31 de diciembre" },
   total: "104,36 €",
   forecast: "108,41 €",
   previous: [{ id: "2026-11", month: "noviembre", total: "112,48 €", provisional: true }],
@@ -68,10 +68,5 @@ describe("MonthUsageCard", () => {
     expect(html).toContain("No se pudo actualizar");
     expect(html).toContain('href="/retry"');
     expect(html).toContain("104,36 €");
-  });
-
-  it("shows the client no breakdown: no fee, infrastructure, AI or margin label", () => {
-    const html = renderToStaticMarkup(<MonthUsageCard texts={texts} usage={{ status: "ready", data }} />);
-    expect(html).not.toMatch(/cuota|infra|\bIA\b|margen|comisi/i);
   });
 });

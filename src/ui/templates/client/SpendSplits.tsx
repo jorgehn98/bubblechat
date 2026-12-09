@@ -2,6 +2,7 @@ import { Card } from "../../data/Card";
 import { Table } from "../../data/Table";
 import type { Column } from "../../data/Table";
 import { EmptyState } from "../../feedback/EmptyState";
+import { Missing } from "./Missing";
 import styles from "./spend.module.css";
 
 /** The AI cost at cost price split along one dimension. What cannot be split is "unattributed". */
@@ -17,6 +18,8 @@ export type SpendSplitTexts = {
   amount: string;
   total: string;
   unattributed: string;
+  /** Read by screen readers for a dash, e.g. "Sin dato". */
+  missing: string;
   /** When the table fills up. */
   empty: string;
   /** Shown while the month's breakdown cannot be read. */
@@ -62,10 +65,11 @@ export function SpendSplitCard({ texts, state, mono = false, wide = false }: Spe
           columns={columns}
           rows={rows}
           rowKey={(row) => row.id}
+          missingLabel={texts.missing}
           loading={state === "loading"}
           loadingRows={3}
           empty={<EmptyState>{texts.empty}</EmptyState>}
-          total={split && rows.length > 0 ? { name: texts.total, amount: split.total ?? <span className={styles.muted}>—</span> } : undefined}
+          total={split && rows.length > 0 ? { name: texts.total, amount: split.total ?? <Missing label={texts.missing} /> } : undefined}
         />
       )}
     </Card>

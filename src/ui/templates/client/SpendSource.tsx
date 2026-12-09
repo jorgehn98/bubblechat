@@ -124,7 +124,7 @@ export function SpendSource({ texts, source, action }: SpendSourceProps) {
             {(p) => (
               <Select {...p} name="kind" defaultValue={source.kind}>
                 <option value="none">{texts.kind.none}</option>
-                <option value="railway" disabled={disconnected}>
+                <option value="railway" disabled={disconnected && source.kind !== "railway"}>
                   {texts.kind.railway}
                 </option>
                 <option value="manual">{texts.kind.manual}</option>

@@ -108,7 +108,7 @@ export function ConversationList({ rows, texts, showCost = false }: Conversation
                 {row.flag !== undefined && (
                   <span className={styles.flag}>
                     <Icon name="alert" size="sm" />
-                    <b>{texts.flagged}</b> {row.flag}
+                    {texts.flagged && <b>{texts.flagged}</b>} {row.flag}
                   </span>
                 )}
               </p>

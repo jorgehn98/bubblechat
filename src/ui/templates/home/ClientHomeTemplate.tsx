@@ -104,7 +104,15 @@ export function ClientHomeTemplate({ texts, name, coat, subtitle, finding, kpis,
 
   return (
     <>
-      <PageHeader title={name} subtitle={subtitle} aside={<Coat color={coat} size="lg" />} />
+      <PageHeader
+        title={
+          <span className={styles.named}>
+            <Coat color={coat} size="lg" />
+            {name}
+          </span>
+        }
+        subtitle={subtitle}
+      />
       {finding}
       <MonthKpis {...kpis} />
       <Grid>

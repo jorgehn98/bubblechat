@@ -4,13 +4,6 @@
   gap: var(--bc-space-4);
 }
 
-/* A month select and its button, at the field's height. */
-.filter {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--bc-space-3);
-}
-
 .skRows {
   display: flex;
   flex-direction: column;
@@ -78,9 +71,5 @@
   .row {
     min-height: var(--bc-touch);
     padding-inline: var(--bc-gutter-phone);
-  }
-
-  .filter > button {
-    min-height: var(--bc-touch);
   }
 }

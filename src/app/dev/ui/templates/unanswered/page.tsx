@@ -4,7 +4,7 @@ import type { UnansweredView } from "@/ui/templates/unanswered/UnansweredTemplat
 import type { SearchParams } from "../../_context";
 import { galleryContext } from "../../_context";
 import { ShellB } from "../_shell-b";
-import { pickState, stateHref } from "../_state";
+import { keptParams, pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { botOptions } from "../knowledge/_sample";
 import { copy } from "./_copy";
@@ -26,24 +26,20 @@ export default async function UnansweredGallery({ searchParams }: { searchParams
   const role = admin ? "admin" : "client";
   const month = months[0]!;
 
+  const listRows = rows(ctx.lang, {
+    conversation: stateHref(ctx, role, `${T}/transcript`),
+    // The knowledge form opens on the text tab with the question already written.
+    add: stateHref(ctx, admin ? "add-question" : "client-add-question", `${T}/knowledge`),
+  });
+
   const view: UnansweredView =
     state === "loading"
       ? { state: "loading" }
       : state === "error"
-        ? { state: "error", retryHref: stateHref(ctx, state) }
+        ? { state: "error", retryHref: stateHref(ctx, state), last: { state: "ready", rows: listRows } }
         : state === "analytics-off" || state === "admin-analytics-off"
           ? { state: "off", settingsHref: admin ? stateHref(ctx, "analytics-off", `${T}/settings`) : undefined }
-          : {
-              state: "ready",
-              rows:
-                state === "empty"
-                  ? []
-                  : rows(ctx.lang, {
-                      conversation: stateHref(ctx, role, `${T}/transcript`),
-                      // The knowledge form opens on the text tab with the question already written.
-                      add: stateHref(ctx, admin ? "add-question" : "client-add-question", `${T}/knowledge`),
-                    }),
-            };
+          : { state: "ready", rows: state === "empty" ? [] : listRows };
 
   return (
     <ShellB
@@ -60,13 +56,14 @@ export default async function UnansweredGallery({ searchParams }: { searchParams
         bots={
           admin
             ? undefined
-            : { label: c.bots.label, name: "bot", options: botOptions, value: "faro", action: path, submitLabel: c.bots.submit, hidden: { state, month: month.value } }
+            : { label: c.bots.label, name: "bot", options: botOptions, value: "faro" }
         }
         month={{
           value: month.value,
           options: months.map((m) => ({ value: m.value, label: m.label[ctx.lang] })),
           action: path,
-          hidden: { state, bot: "faro" },
+          // One GET form: the client's bot select travels with the month; the admin comes from one bot's page.
+          hidden: { ...keptParams(ctx), state, ...(admin ? { bot: "faro" } : {}) },
         }}
         view={view}
         listMeta={c.listMeta}

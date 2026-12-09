@@ -72,10 +72,27 @@ describe("BotInsights without analysis", () => {
   });
 });
 
+describe("BotInsights error", () => {
+  it("keeps the last good month under the alert, and names it only then", () => {
+    const withLast = renderToStaticMarkup(
+      <BotInsights {...props({ state: "error", retryHref: "/retry", last: insightsReady("es", links, false) }, false)} />,
+    );
+    expect(withLast).toContain(c.insights.errorLast);
+    expect(withLast).toContain('href="/retry"');
+    expect(withLast).toContain(c.insights.kpis.conversations);
+    expect(withLast).toContain("86.200");
+
+    const bare = renderToStaticMarkup(<BotInsights {...props({ state: "error", retryHref: "/retry" }, false)} />);
+    expect(bare).toContain(c.insights.error);
+    expect(bare).not.toContain(c.insights.errorLast);
+    expect(bare).not.toContain(c.insights.kpis.conversations);
+  });
+});
+
 describe("BotInsights resolved share", () => {
   it("arrives calculated: 9 resolved of the 12 that are not unclear, 75 %", () => {
     const html = renderToStaticMarkup(<BotInsights {...props(insightsReady("es", links, false), false)} />);
     expect(html).toContain("75");
-    expect(html).toContain("Sin contar las 2 que no está claro");
+    expect(html).toContain("Sin contar las 2 poco claras");
   });
 });

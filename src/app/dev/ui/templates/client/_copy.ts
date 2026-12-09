@@ -150,7 +150,6 @@ const es: ClientCopy = {
         instanceKey: "Clave de instancia: siempre estimación",
         noInfraSource: "Sin fuente de infraestructura: no es un 0",
         noFx: "Sin tipo de cambio",
-        totalIncomplete: "Incompleto: faltan la IA y la infraestructura",
       },
       freshness: {
         openrouter: { read: "OpenRouter cuadrado hasta el {when}", none: "OpenRouter: sin cuadrar todavía" },
@@ -167,6 +166,7 @@ const es: ClientCopy = {
         total: "Total IA",
         unattributed: "Sin atribuir",
         empty: "Aparecerá con la primera conversación de sus bots este mes.",
+        missing: "Sin dato",
         unavailable: "Se mostrará cuando el desglose del mes se calcule.",
       },
       byModel: {
@@ -176,6 +176,7 @@ const es: ClientCopy = {
         total: "Total IA",
         unattributed: "Sin atribuir",
         empty: "Aparecerá con la primera conversación de sus bots este mes.",
+        missing: "Sin dato",
         unavailable: "Se mostrará cuando el desglose del mes se calcule.",
       },
       byPurpose: {
@@ -185,6 +186,7 @@ const es: ClientCopy = {
         total: "Total IA",
         unattributed: "Sin atribuir",
         empty: "Aparecerá con la primera conversación de sus bots este mes.",
+        missing: "Sin dato",
         unavailable: "Se mostrará cuando el desglose del mes se calcule.",
       },
     },
@@ -362,7 +364,6 @@ const en: ClientCopy = {
         instanceKey: "Instance key: always an estimate",
         noInfraSource: "No infrastructure source: this is not a 0",
         noFx: "No exchange rate",
-        totalIncomplete: "Incomplete: AI and infrastructure are missing",
       },
       freshness: {
         openrouter: { read: "OpenRouter reconciled up to {when}", none: "OpenRouter: not reconciled yet" },
@@ -379,6 +380,7 @@ const en: ClientCopy = {
         total: "AI total",
         unattributed: "Unattributed",
         empty: "It fills up with the first conversation of its bots this month.",
+        missing: "No data",
         unavailable: "It shows once the month's breakdown is computed.",
       },
       byModel: {
@@ -388,6 +390,7 @@ const en: ClientCopy = {
         total: "AI total",
         unattributed: "Unattributed",
         empty: "It fills up with the first conversation of its bots this month.",
+        missing: "No data",
         unavailable: "It shows once the month's breakdown is computed.",
       },
       byPurpose: {
@@ -397,6 +400,7 @@ const en: ClientCopy = {
         total: "AI total",
         unattributed: "Unattributed",
         empty: "It fills up with the first conversation of its bots this month.",
+        missing: "No data",
         unavailable: "It shows once the month's breakdown is computed.",
       },
     },

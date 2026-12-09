@@ -60,6 +60,22 @@ export type TranscriptAnalysisProps = {
   texts: TranscriptAnalysisTexts;
 };
 
+/** A fact made of several phrases: a plain-text list at the full width under its label, not a right-aligned cell. */
+function WideFact({ label, items }: { label: string; items: string[] }) {
+  return (
+    <div className={styles.wide}>
+      <dt>{label}</dt>
+      <dd>
+        <ul className={styles.list}>
+          {items.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </dd>
+    </div>
+  );
+}
+
 /**
  * The analysis block of a transcript: summary, intent, topics, sentiment, resolution, flag and unanswered
  * questions. `showCost` is the admin's switch: only then the model and the settings link are rendered.
@@ -76,12 +92,13 @@ export function AnalysisCard({ view, settingsHref, texts, showCost = false }: Tr
             <dt>{l.intent}</dt>
             <dd>{view.intent}</dd>
           </div>
-          {view.topics.length > 0 && (
+          {view.topics.length === 1 && (
             <div>
               <dt>{l.topics}</dt>
-              <dd>{view.topics.join(", ")}</dd>
+              <dd>{view.topics[0]}</dd>
             </div>
           )}
+          {view.topics.length > 1 && <WideFact label={l.topics} items={view.topics} />}
           <div>
             <dt>{l.sentiment}</dt>
             <dd>{view.sentiment}</dd>
@@ -96,20 +113,14 @@ export function AnalysisCard({ view, settingsHref, texts, showCost = false }: Tr
               <dd>{view.flag}</dd>
             </div>
           )}
-          <div>
-            <dt>{l.unanswered}</dt>
-            <dd>
-              {view.unanswered.length === 0 ? (
-                texts.noUnanswered
-              ) : (
-                <ul className={styles.questions}>
-                  {view.unanswered.map((q) => (
-                    <li key={q}>{q}</li>
-                  ))}
-                </ul>
-              )}
-            </dd>
-          </div>
+          {view.unanswered.length === 0 ? (
+            <div>
+              <dt>{l.unanswered}</dt>
+              <dd>{texts.noUnanswered}</dd>
+            </div>
+          ) : (
+            <WideFact label={l.unanswered} items={view.unanswered} />
+          )}
           <div>
             <dt>{l.analyzedAt}</dt>
             <dd>{view.analyzedAt}</dd>
