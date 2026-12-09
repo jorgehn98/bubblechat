@@ -7,7 +7,7 @@ import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, InvalidCursorError, runMigrations, safeErrorCode } from "@/platform/db";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 
-import { createBot, getAgentSettings, getBot, listBots, ownerOf, setAdminStatus, updateAgentConfig, type ListBotsInput } from ".";
+import { agentConfig, botStatus, createBot, getAgentSettings, getBot, listBots, ownerOf, setAdminStatus, updateAgentConfig, type ListBotsInput } from ".";
 import { botBots } from "./schema";
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
@@ -215,5 +215,28 @@ describe("bots: listing", () => {
     const { encodeCursor } = await import("@/platform/db/cursor");
     const cursor = encodeCursor({ at: "2026-12-08T10:15:30.123456Z", id: "abc" });
     await expect(listBots(admin, { cursor, limit: 10 })).rejects.toThrow(InvalidCursorError);
+  });
+});
+
+describe("bots: reads by id for higher cores", () => {
+  it("agentConfig gives the owner, the status and the agent's settings, and follows a pause", async () => {
+    const clientId = await newClient();
+    const id = await newBot(clientId);
+    expect(await agentConfig(id)).toEqual({ clientId, status: "active", ...agent });
+    await setAdminStatus(admin, id, "paused");
+    expect(await agentConfig(id)).toEqual({ clientId, status: "paused", ...agent });
+  });
+
+  it("botStatus gives only the owner and the status", async () => {
+    const clientId = await newClient();
+    const id = await newBot(clientId);
+    expect(await botStatus(id)).toEqual({ clientId, status: "active" });
+    await setAdminStatus(admin, id, "paused");
+    expect(await botStatus(id)).toEqual({ clientId, status: "paused" });
+  });
+
+  it.each([["unknown", randomUUID()], ["malformed", "not-a-uuid"], ["empty", ""]])("answers null for a %s id", async (_, id) => {
+    expect(await agentConfig(id)).toBeNull();
+    expect(await botStatus(id)).toBeNull();
   });
 });

@@ -189,6 +189,27 @@ export async function getAgentSettings(scope: Scope, id: string): Promise<AgentS
   return settings ?? null;
 }
 
+/**
+ * What `agent` needs to run a turn, read by bot id alone (the widget has no scope): the owner, the
+ * status and the agent's settings. Null for a malformed or unknown id. Never for panel surfaces,
+ * which read the settings with `getAgentSettings` and its admin check (BOT-D8).
+ */
+export async function agentConfig(botId: string): Promise<(AgentSettings & { clientId: string; status: BotStatus }) | null> {
+  if (!isUuid(botId)) return null;
+  const [bot] = await getDb()
+    .select({ clientId: botBots.clientId, status: botBots.status, ...agentColumns })
+    .from(botBots)
+    .where(eq(botBots.id, botId));
+  return bot ?? null;
+}
+
+/** The owner and the administrative status of a bot, for `publication`; null for a malformed or unknown id. */
+export async function botStatus(botId: string): Promise<{ clientId: string; status: BotStatus } | null> {
+  if (!isUuid(botId)) return null;
+  const [bot] = await getDb().select({ clientId: botBots.clientId, status: botBots.status }).from(botBots).where(eq(botBots.id, botId));
+  return bot ?? null;
+}
+
 /** The client a bot belongs to, for higher cores that must copy it; null if the bot does not exist. */
 export async function ownerOf(botId: string): Promise<{ clientId: string } | null> {
   if (!isUuid(botId)) return null;

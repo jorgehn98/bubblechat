@@ -170,6 +170,8 @@
       "tablePrefix": "bot_",
       "publicSurface": "src/cores/bots/index.ts",
       "channels": [
+        "agentConfig",
+        "botStatus",
         "createBot",
         "updateAgentConfig",
         "setAdminStatus",

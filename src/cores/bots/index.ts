@@ -1,4 +1,6 @@
 export {
+  agentConfig,
+  botStatus,
   createBot,
   getAgentSettings,
   getBot,

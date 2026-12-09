@@ -1,6 +1,6 @@
 # Núcleo `bots`: registro de decisiones
 
-Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModelSlug`). Canales: `createBot`, `updateAgentConfig`, `setAdminStatus` (admin), `listBots` y `getBot` (admin y cliente), `getAgentSettings` (solo admin), `ownerOf` (núcleos superiores, como `appearances`) y `renderSystemPrompt` (`agent`, T05b).
+Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModelSlug`). Canales: `createBot`, `updateAgentConfig`, `setAdminStatus` (admin), `listBots` y `getBot` (admin y cliente), `getAgentSettings` (solo admin), `ownerOf` (núcleos superiores, como `appearances`), `renderSystemPrompt` y `agentConfig` (`agent`) y `botStatus` (`publication`).
 
 ## BOT-D1. `mdl_calls` no gana clave foránea hacia `bot_bots`
 
@@ -29,6 +29,10 @@ OpenRouter documenta 3 respaldos como máximo. Los errores son del campo `fallba
 ## BOT-D7. Auditoría y órdenes sin efecto
 
 Cada orden llama a `audit.record` en su transacción, con sujeto `{ type: "bot", id, clientId }` y acciones `bot.create`, `bot.update_agent` (campos cambiados), `bot.pause` y `bot.resume`. Una actualización que no cambia nada, o pausar un bot ya en pausa, no escribe ni audita. `updateAgentConfig` acepta un parche: las claves ausentes conservan su valor.
+
+## BOT-D8. Dos lecturas por id para los núcleos superiores, sin ámbito
+
+`agentConfig(botId)` devuelve `{ clientId, status, systemPrompt, model, fallbackModels, zdr }` y `botStatus(botId)` devuelve `{ clientId, status }`; las dos dan `null` para un id mal formado o desconocido. No reciben `Scope` porque su consumidor no tiene sesión de panel: el widget llega con un bot ya autorizado por el servidor (la apariencia y la sesión). **`agentConfig` es solo para `agent`** y `botStatus` solo para `publication`; ninguna pantalla del panel debe usarlas, porque esas leen el agente con `getAgentSettings`, que hace `assertAdmin`, y el prompt y el modelo nunca llegan a un usuario de cliente. Como no están acotadas por cliente, no se registran en el guardián 5 (no devuelven datos de un cliente a otro: quien llama ya tiene el id y es un núcleo de nivel superior). El estado que devuelven es el administrativo (activo o en pausa); el público lo decide `publication`.
 
 ## Fuera de alcance ahora
 
