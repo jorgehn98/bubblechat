@@ -39,6 +39,8 @@ export async function noticeFor(appearanceId: string, language: string): Promise
  * Built per turn, and only when some tool of the turn needs it.
  */
 export interface NoticeGate {
+  /** Whether the notice was shown in an earlier turn (read once, when the turn's tools were built). */
+  readonly shownBefore: boolean;
   /**
    * Whether the notice was shown before this turn and, if not, the text to add: only to the first caller of the
    * turn, which decides after the text is read and with no await between the check and the claim, so calls in
@@ -53,6 +55,7 @@ export function createNoticeGate({ appearanceId, language, shownBefore }: { appe
   let reading: Promise<string> | undefined;
   let appended: string | undefined;
   return {
+    shownBefore,
     async claim() {
       if (shownBefore) return { before: true };
       reading ??= noticeFor(appearanceId, language).catch((error: unknown) => {

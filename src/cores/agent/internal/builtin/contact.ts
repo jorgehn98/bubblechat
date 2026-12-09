@@ -60,9 +60,9 @@ const noInput = z.strictObject({});
 export function contactTools(
   turn: BuiltinTurn,
   form: readonly FormField[],
-  shownBefore: boolean,
   gate: NoticeGate,
 ): AgentTool[] {
+  const { shownBefore } = gate;
   const { conversationId, clientId, botId, appearanceId, language } = turn;
   const locale: Locale = isLocale(language) ? language : "en";
   const claimNotice = () => gate.claim();

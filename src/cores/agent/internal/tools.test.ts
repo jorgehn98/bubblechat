@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_OUTPUT_CHARS, wrapOutput } from "./tools";
+import { MAX_OUTPUT_CHARS, timeoutOf, wrapOutput } from "./tools";
 
 const size = (value: unknown) => JSON.stringify(value).length;
 
@@ -31,5 +31,17 @@ describe("wrapOutput", () => {
       expect(size(wrapped)).toBeLessThanOrEqual(MAX_OUTPUT_CHARS);
       expect(wrapped.data.isWellFormed()).toBe(true);
     }
+  });
+});
+
+describe("timeoutOf", () => {
+  it("gives a tool with its own time that time plus 1 s of grace, cut to 20 s first", () => {
+    expect(timeoutOf({ timeoutMs: 5000 }, 10_000)).toBe(6000);
+    expect(timeoutOf({ timeoutMs: 30_000 }, 10_000)).toBe(21_000);
+  });
+
+  it("gives a tool with no time of its own, or with one that is not a usable number, the turn's default", () => {
+    expect(timeoutOf({}, 10_000)).toBe(10_000);
+    for (const timeoutMs of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) expect(timeoutOf({ timeoutMs }, 10_000)).toBe(10_000);
   });
 });

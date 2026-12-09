@@ -62,7 +62,7 @@ describe("the input of save_contact, built from the form", () => {
 
 describe("the contact tools of a turn, by whether the notice was shown in an earlier turn", () => {
   const turn = { conversationId: "c", clientId: "cl", botId: "b", appearanceId: "a", language: "en" };
-  const named = (shownBefore: boolean, fields = form) => Object.fromEntries(contactTools(turn, fields, shownBefore, createNoticeGate({ appearanceId: turn.appearanceId, language: turn.language, shownBefore })).map((tool) => [tool.name, tool.description]));
+  const named = (shownBefore: boolean, fields = form) => Object.fromEntries(contactTools(turn, fields, createNoticeGate({ appearanceId: turn.appearanceId, language: turn.language, shownBefore })).map((tool) => [tool.name, tool.description]));
 
   it("offers begin_contact and a save_contact that sends the model to it while the notice has not been shown", () => {
     const tools = named(false);

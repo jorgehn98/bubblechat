@@ -9,7 +9,7 @@ import { record } from "@/platform/events";
 import type { AgentTool } from "../tools";
 import { catalogueTools } from "./catalogue";
 import { contactTools } from "./contact";
-import { externalTools, type DropReason, type ExternalTools } from "./external";
+import { BUILTIN_NAMES, externalTools, type DropReason, type ExternalTools } from "./external";
 import { knowledgeTools } from "./knowledge";
 import { createNoticeGate } from "./notice";
 import { toolRules } from "./prompt";
@@ -48,22 +48,26 @@ export function activeToolsWith(external: ExternalTools): (turn: BuiltinTurn) =>
         return status !== null && status.enabled && status.rowCount > 0 ? catalogueTools(turn, status.columns, status.language) : null;
       }),
       inactiveOnFailure(turn, "contact", () => formFields(turn.botId)),
-      inactiveOnFailure(turn, "external", async () => await external.toolset(turn.botId)),
+      inactiveOnFailure(turn, "external", async () => {
+        const offered = await external.toolset(turn.botId);
+        if (!Array.isArray(offered)) throw new Error("invalid_toolset");
+        return offered;
+      }),
       noticeRead(turn),
     ]);
 
-    const needsNotice = form !== null || (definitions ?? []).some((definition) => definition.personalData === true);
+    const needsNotice = form !== null || (definitions ?? []).some((definition) => definition?.personalData !== false);
     const gate = needsNotice ? createNoticeGate({ appearanceId: turn.appearanceId, language: turn.language, shownBefore: notice.shown }) : undefined;
     if (gate !== undefined && notice.failure !== undefined) await recordToolFailure(turn, form !== null ? "contact" : "external", notice.failure, "read as not shown");
 
     const contact =
       form === null || gate === undefined
         ? null
-        : await inactiveOnFailure(turn, "contact", async () => contactTools(turn, form, notice.shown, gate));
+        : await inactiveOnFailure(turn, "contact", async () => contactTools(turn, form, gate));
     const builtin: AgentTool[] = [...(knowledge ?? []), ...(catalogue ?? []), ...(contact ?? [])];
 
-    const { tools: externals, dropped } = externalTools(definitions ?? [], external.callTool, new Set(builtin.map((tool) => tool.name)));
-    for (const { key, reason } of dropped) await recordDropped(turn, key, reason);
+    const { tools: externals, dropped } = externalTools(definitions ?? [], external.callTool, BUILTIN_NAMES);
+    for (const { key, reason } of dropped) if (firstThisHour(turn.botId, key, reason)) await recordDropped(turn, key, reason);
 
     return {
       tools: [...builtin, ...externals],
@@ -113,6 +117,26 @@ async function recordToolFailure(turn: BuiltinTurn, tool: string, error: unknown
     subjectId: turn.conversationId,
     data: { tool, errorCode },
   }).catch(() => {});
+}
+
+/** How long a tool left out of a turn is reported once, and how many reports are remembered. */
+const REPORT_WINDOW_MS = 3_600_000;
+const MAX_REPORTS = 1000;
+/** (bot, tool key, reason) → when it was last reported. In memory, like the limits: there is a single replica. */
+const reported = new Map<string, number>();
+
+/**
+ * Whether this tool left out of the turn has not been reported in the last hour: a tool that stays broken is dropped
+ * in every turn, and would fill the events and the logs with the same line. The oldest report is forgotten past 1000.
+ */
+function firstThisHour(botId: string, key: string, reason: DropReason, now = Date.now()): boolean {
+  const id = `${botId}|${key}|${reason}`;
+  const last = reported.get(id);
+  if (last !== undefined && now - last < REPORT_WINDOW_MS) return false;
+  reported.delete(id);
+  reported.set(id, now);
+  if (reported.size > MAX_REPORTS) reported.delete(reported.keys().next().value as string);
+  return true;
 }
 
 /** A key is an id of the `tools` core (`http:<uuid>`); one that is not an identifier is left out of the event, never repaired. */

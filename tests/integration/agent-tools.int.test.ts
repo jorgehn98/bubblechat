@@ -6,13 +6,24 @@ import { z } from "zod";
 
 import { answerWith, answerWithToolCalls, freshIp, inOrder, ORIGIN, seed, startFakeModel, admin, type FakeModel, type FakeRequest } from "@/app/api/widget/_lib/test-kit";
 import { runTurnWith, type Timing, type TurnResult } from "@/cores/agent/internal/turn";
+import { createNoticeGate } from "@/cores/agent/internal/builtin/notice";
 import { toToolSpecs, type AgentTool } from "@/cores/agent/internal/tools";
-import { openSession, transcript } from "@/cores/conversations";
+import { admitToolCall, openSession, transcript } from "@/cores/conversations";
+import { resetLimits } from "@/cores/conversations/internal/limits";
+import type * as Conversations from "@/cores/conversations";
+import type { ToolSpec } from "@/cores/models";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
 // The tool loop of a turn against Postgres and the simulated OpenRouter, with fake tools: the built-in ones
 // arrive with the cores that own them. It lives outside src/ because it imports internals of the core.
+
+// Passes through to the real core; one test makes the limiter fail.
+const limiter = vi.hoisted(() => ({ fail: false }));
+vi.mock("@/cores/conversations", async (original) => {
+  const real = await original<typeof Conversations>();
+  return { ...real, admitToolCall: (...args: Parameters<typeof real.admitToolCall>) => (limiter.fail ? Promise.reject(new Error("limiter down")) : real.admitToolCall(...args)) };
+});
 
 const url = inject("testDatabaseUrl");
 const db = createDb(url, { max: 3 });
@@ -361,5 +372,70 @@ describe("a turn without tools", () => {
     expect(systemOf(withTools!).startsWith(`${systemOf(without!)}\n\n`)).toBe(true);
     expect(systemOf(withTools!)).toContain('"untrusted": true');
     expect(await bare.toolCalls()).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------- calls with effects, straight through the specs
+
+const exec = (spec: ToolSpec, id: string) => spec.execute({ q: "x" }, { abortSignal: new AbortController().signal, turnId: randomUUID(), toolCallId: id });
+
+async function limited() {
+  resetLimits({ now: () => Date.UTC(2026, 11, 9, 10, 0, 0) });
+  const seeded = await seed();
+  const { conversationId } = await openSession({ ...seeded, language: "en" });
+  const turn = { conversationId, clientId: seeded.clientId, botId: seeded.botId, appearanceId: seeded.appearanceId, language: "en" };
+  const calls = () =>
+    rows<{ name: string; status: string; code: string | null }>(sql`select name, status, code from cnv_tool_calls where conversation_id = ${conversationId} order by at, id`);
+  const room = async () => {
+    let admitted = 0;
+    while ((await admitToolCall({ clientId: seeded.clientId, botId: seeded.botId, conversationId, personalData: false })).ok) admitted += 1;
+    return admitted;
+  };
+  return { ...seeded, turn, calls, room };
+}
+
+describe("the order of the checks of a limited call", () => {
+  it("counts the call against the turn's 8 before the conversation's limit: the 9th reserves nothing", async () => {
+    const c = await limited();
+    const run = vi.fn<Run>(async () => ({ data: 1 }));
+    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: false } })], c.turn, 10_000);
+    for (let index = 0; index < 8; index++) await exec(spec!, `call_${index}`);
+    await expect(exec(spec!, "call_8")).rejects.toThrow("call_limit");
+    expect(run).toHaveBeenCalledTimes(8);
+    // 15 in all for the session: the 8 admitted leave 7.
+    expect(await c.room()).toBe(7);
+  });
+
+  it("reserves before it asks for the notice: the 6th personal call of a session is rate_limited, not notice_required", async () => {
+    const c = await limited();
+    const run = vi.fn<Run>(async () => ({ data: 1 }));
+    const gate = createNoticeGate({ appearanceId: c.appearanceId, language: "en", shownBefore: false });
+    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: true } })], c.turn, 10_000, gate);
+    for (let index = 0; index < 6; index++) await exec(spec!, `call_${index}`);
+    expect(run).not.toHaveBeenCalled();
+    expect((await c.calls()).map((call) => call.code)).toEqual(["notice_required", "notice_required", "notice_required", "notice_required", "notice_required", "rate_limited"]);
+  });
+
+  it("never runs a personal-data tool that has no notice to wait for, and the model hears only that it failed", async () => {
+    const c = await limited();
+    const run = vi.fn<Run>(async () => ({ data: 1 }));
+    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: true } })], c.turn, 10_000);
+    await expect(exec(spec!, "call_1")).rejects.toThrow("tool_failed");
+    expect(run).not.toHaveBeenCalled();
+    expect(await c.calls()).toEqual([{ name: "lookup", status: "error", code: "tool_failed" }]);
+  });
+
+  it("fails the call, with no run, when the limiter itself fails", async () => {
+    const c = await limited();
+    const run = vi.fn<Run>(async () => ({ data: 1 }));
+    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: false } })], c.turn, 10_000);
+    limiter.fail = true;
+    try {
+      await expect(exec(spec!, "call_1")).rejects.toThrow("tool_failed");
+    } finally {
+      limiter.fail = false;
+    }
+    expect(run).not.toHaveBeenCalled();
+    expect(await c.calls()).toEqual([{ name: "lookup", status: "error", code: "tool_failed" }]);
   });
 });

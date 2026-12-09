@@ -99,8 +99,8 @@ export class ToolFailure extends Error {
   }
 }
 
-/** The named codes `agent` writes; a call of an external tool may also carry the code its destination gave. */
-export type ToolCallCode = string;
+/** The codes `agent` writes; a call of an external tool may also carry the code its destination gave. */
+export type ToolCallCode = "timeout" | "call_limit" | "tool_failed" | "rate_limited" | "notice_required" | "tool_reported_error" | (string & {});
 /**
  * What the model reads of a tool's result, always marked as untrusted content. A result whose JSON
  * goes over `limit` becomes the start of that JSON as a string, so the whole stays within it.
@@ -169,7 +169,7 @@ interface CallRecord {
  * How long the turn waits for a tool: the turn's default for one with no time of its own (the built-ins), else its own
  * time, cut to `MAX_TOOL_TIMEOUT_MS`, plus the grace, so the core that runs the call is the one that times out first.
  */
-const timeoutOf = (tool: Pick<AgentTool, "timeoutMs">, defaultMs: number): number =>
+export const timeoutOf = (tool: Pick<AgentTool, "timeoutMs">, defaultMs: number): number =>
   typeof tool.timeoutMs === "number" && Number.isFinite(tool.timeoutMs) && tool.timeoutMs >= 1
     ? Math.min(tool.timeoutMs, MAX_TOOL_TIMEOUT_MS) + TOOL_TIMEOUT_GRACE_MS
     : defaultMs;
