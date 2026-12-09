@@ -30,6 +30,7 @@ import {
   retentionImpact as conversationsRetentionImpact,
   transcript,
 } from "@/cores/conversations";
+import { connection, lastSync, priceTable, projects, sources } from "@/cores/infra";
 import { getSettings } from "@/cores/instance";
 import { getDocument, getOverview, listDocuments } from "@/cores/knowledge";
 import {
@@ -812,6 +813,11 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "bots.agentModels", call: (scope) => agentModels(scope, { botIds: [randomUUID()] }) },
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
   { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },
+  { name: "infra.connection", call: (scope) => connection(scope) },
+  { name: "infra.lastSync", call: (scope) => lastSync(scope) },
+  { name: "infra.priceTable", call: (scope) => priceTable(scope) },
+  { name: "infra.projects", call: (scope) => projects(scope) },
+  { name: "infra.sources", call: (scope) => sources(scope) },
   { name: "instance.getSettings", call: (scope) => getSettings(scope) },
   { name: "conversations.erasePerson", call: (scope) => eraseConversations(scope, []) },
   { name: "conversations.exportPerson", call: (scope) => exportConversations(scope, []) },
@@ -934,6 +940,13 @@ export const scopedExempt: Record<string, string> = {
   "clients.restoreClient": "admin-only (assertAdmin): restores an archived client; returns nothing",
   "conversations.setRetention": "admin-only (assertAdmin): sets how long a bot's conversations are kept; returns nothing",
   "conversations.deleteConversation": `a client user may delete its own conversations; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignConversation)}; returns nothing`,
+  "infra.connectRailway": "admin-only (assertAdmin): checks and stores the Railway token pasted by the admin, encrypted, and queues the sync; returns nothing",
+  "infra.disconnectRailway": "admin-only (assertAdmin): deletes the Railway token; returns nothing",
+  "infra.linkClient": "admin-only (assertAdmin): replaces the Railway projects and services of a client; returns nothing",
+  "infra.refreshProjects": "admin-only (assertAdmin): reads the workspace's projects again into the cache; returns nothing",
+  "infra.setClientSource": "admin-only (assertAdmin): sets a client's infrastructure source, Railway or a manual amount; returns nothing",
+  "infra.setPrice": "admin-only (assertAdmin): sets a Railway usage price from a date; returns nothing",
+  "infra.syncNow": "admin-only (assertAdmin): queues the Railway sync; returns nothing",
   "instance.removePanelLogo": "admin-only (assertAdmin): removes the panel logo; returns nothing",
   "instance.setPanelLogo": "admin-only (assertAdmin): sets the panel logo; returns nothing",
   "instance.updateSettings": "admin-only (assertAdmin): changes the instance settings; returns nothing",

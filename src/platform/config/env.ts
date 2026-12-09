@@ -10,8 +10,9 @@ const postgresUrl = z.url({ protocol: /^postgres(ql)?$/ });
 
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-// A base URL the server calls (OpenRouter, which receives the instance's key; the ECB): plain http only to
-// this machine, and no credentials, query or fragment that could end up in logs or confuse paths.
+// A base URL the server calls (OpenRouter, which receives the instance's key; the Railway API, which receives
+// the workspace token; the ECB): plain http only to this machine, and no credentials, query or fragment that
+// could end up in logs or confuse paths.
 const apiBaseUrl = httpUrl.refine((value) => {
   const url = new URL(value);
   const secure = url.protocol === "https:" || loopbackHosts.has(url.hostname);
@@ -55,6 +56,8 @@ export const envSchema = z
     OPENROUTER_BASE_URL: z.preprocess(emptyAsUndefined, apiBaseUrl.optional()),
     // Another source of the ECB's USD/EUR reference rates (billing core): a mirror or a test server.
     ECB_API_URL: z.preprocess(emptyAsUndefined, apiBaseUrl.optional()),
+    // Another Railway GraphQL endpoint (a test server). The infra core owns the default.
+    RAILWAY_API_URL: z.preprocess(emptyAsUndefined, apiBaseUrl.optional()),
     // Turns off the in-process job worker (decision 0005); the web server keeps running.
     BUBBLECHAT_WORKER_ENABLED: z.preprocess(emptyAsUndefined, z.stringbool().default(true)),
     // A header with the client IP that the reverse proxy sets and overwrites (cf-connecting-ip...).
