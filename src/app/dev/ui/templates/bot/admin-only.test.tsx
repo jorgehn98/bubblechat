@@ -42,6 +42,12 @@ describe("BotDetailTemplate admin controls", () => {
     expect(html).toContain('href="/lf"');
   });
 
+  it("links the agent tab for the admin on the other tabs too, where the page reads no agent data", () => {
+    const html = renderToStaticMarkup(<BotDetailTemplate {...props(true)} tab="summary" agent={undefined} />);
+    expect(html).toContain('href="/a"');
+    expect(html).not.toContain('name="systemPrompt"');
+  });
+
   it("renders no agent tab, form or built-in tools for a client user, even with agent data", () => {
     const html = renderToStaticMarkup(<BotDetailTemplate {...props(false)} />);
     expect(html).not.toContain('name="systemPrompt"');

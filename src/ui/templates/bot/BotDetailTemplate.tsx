@@ -121,11 +121,12 @@ export function BotDetailTemplate({
   texts,
 }: BotDetailTemplateProps) {
   const kpisId = useId();
-  const showAgent = canEditAgent && agent !== undefined;
+  // The Agente tab is the admin's on every tab; its panel needs `agent`, which the page reads only on that tab.
+  const showAgent = canEditAgent;
   const settingsLink = links.settings;
   const settingsLabel = texts.tabs.settings;
   const showSettings = canEditAgent && settingsLink !== undefined && settingsLabel !== undefined;
-  const current: BotTab = tab === "agent" && showAgent ? "agent" : tab === "settings" && showSettings ? "settings" : "summary";
+  const current: BotTab = tab === "agent" && showAgent && agent !== undefined ? "agent" : tab === "settings" && showSettings ? "settings" : "summary";
   const tabs = [
     { href: links.summary, label: texts.tabs.summary, current: current === "summary" },
     ...(showAgent ? [{ href: links.agent, label: texts.tabs.agent, current: current === "agent" }] : []),
