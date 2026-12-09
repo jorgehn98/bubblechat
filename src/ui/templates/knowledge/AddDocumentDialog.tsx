@@ -5,8 +5,8 @@ import { Dialog } from "../../feedback/Dialog";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { Tabs } from "../../navigation/Tabs";
 import type { FormAction } from "../form-action";
-import { Hidden } from "../Hidden";
 import { SubmitButton } from "../SubmitButton";
+import { UploadForm } from "./UploadForm";
 import styles from "./knowledge.module.css";
 
 /** Why an upload was refused; nothing is stored (stage-02 §8). */
@@ -112,6 +112,14 @@ export function AddDocumentDialog({
       </InlineAlert>
     ) : undefined;
   const fields = error?.fields;
+  const fileFields = (
+    <>
+      {alert("file")}
+      <Field label={texts.file.label} help={texts.file.help} error={error?.mode === "file" ? fields?.file : undefined}>
+        {(p) => <Input {...p} type="file" name="file" accept={ACCEPT} required />}
+      </Field>
+    </>
+  );
   const submit = (
     <div className={styles.submit}>
       <SubmitButton pendingLabel={texts.submitting}>{texts.submit}</SubmitButton>
@@ -135,21 +143,17 @@ export function AddDocumentDialog({
             {
               id: "file",
               label: texts.modes.file,
-              panel: (
-                <form
-                  {...(upload === undefined
-                    ? { action: fileAction }
-                    : { action: upload.url, method: "post", encType: "multipart/form-data" })}
-                  className={styles.stack}
-                >
-                  <Hidden values={upload?.hidden} />
-                  {alert("file")}
-                  <Field label={texts.file.label} help={texts.file.help} error={error?.mode === "file" ? fields?.file : undefined}>
-                    {(p) => <Input {...p} type="file" name="file" accept={ACCEPT} required />}
-                  </Field>
-                  {submit}
-                </form>
-              ),
+              panel:
+                upload === undefined ? (
+                  <form action={fileAction} className={styles.stack}>
+                    {fileFields}
+                    {submit}
+                  </form>
+                ) : (
+                  <UploadForm url={upload.url} hidden={upload.hidden} submitLabel={texts.submit} pendingLabel={texts.submitting}>
+                    {fileFields}
+                  </UploadForm>
+                ),
             },
             {
               id: "text",
