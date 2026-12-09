@@ -6,6 +6,7 @@ import { DomainError, NotFoundError, type Scope } from "@/platform/domain";
 
 import { knoDocuments } from "../schema";
 import type { DocumentDetail, DocumentSummary, IngestErrorCode } from "./contract";
+import { PROCESSING_STALE_SECONDS } from "./limits";
 
 /**
  * Runs a command and lets only domain errors out as they are. Anything else (a driver error carries the
@@ -47,6 +48,15 @@ export async function readyChunks(tx: Executor, botId: string, except: string | 
 // Written out: Drizzle drops the table name from a column in a single-table query, and the subquery would read r.id.
 export const replacingSql = sql<boolean>`exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id and r.status = 'processing')`;
 
+/** Before this instant, a document that is still `processing` is stale. */
+export const staleBefore = sql`now() - make_interval(secs => ${PROCESSING_STALE_SECONDS})`;
+
+/** True for a document, or one whose new version, that has been processing for longer than PROCESSING_STALE_SECONDS. */
+export const staleSql = sql<boolean>`(
+  (kno_documents.status = 'processing' and kno_documents.updated_at < ${staleBefore})
+  or exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id and r.status = 'processing' and r.updated_at < ${staleBefore})
+)`;
+
 export const summaryColumns = {
   id: knoDocuments.id,
   botId: knoDocuments.botId,
@@ -79,9 +89,16 @@ type SummaryRow = {
   updatedAt: Date;
 };
 
-export function toSummary({ stored, errorCode, ...row }: SummaryRow, replacing: boolean): DocumentSummary {
+/** What a row does not say by itself: the derived status `replacing`, and whether a job was lost. */
+export interface Derived {
+  replacing: boolean;
+  stale: boolean;
+}
+
+export function toSummary({ stored, errorCode, ...row }: SummaryRow, { replacing, stale }: Derived): DocumentSummary {
   return {
     ...row,
+    stale,
     status: stored === "ready" && replacing ? "replacing" : stored,
     errorCode: errorCode as IngestErrorCode | null,
   };

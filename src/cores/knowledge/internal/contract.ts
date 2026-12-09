@@ -60,6 +60,11 @@ export interface DocumentSummary {
   errorCode: IngestErrorCode | null;
   /** Set when this row is a new version of a ready document still answering. */
   replacesId: string | null;
+  /**
+   * The document, or the new version that is replacing it, has been processing for hours: its job is lost
+   * and `retryDocument` will queue it again. Only then; a document that is merely slow is not stale.
+   */
+  stale: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

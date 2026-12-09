@@ -19,6 +19,14 @@ export const KNOWLEDGE_LIMITS = {
   previewChars: 5_000,
 } as const;
 
+/**
+ * A document still `processing` after this long has lost its job (a restart that dropped it, a database
+ * failure that stopped the last attempt from recording the failure). The longest a job can live is four
+ * attempts of its 30 minutes plus the backoff, a little over two hours, so three hours is past it.
+ * `retryDocument` accepts such a document, and `DocumentSummary.stale` says so.
+ */
+export const PROCESSING_STALE_SECONDS = 3 * 60 * 60;
+
 /** Fewer non-blank characters than this and a file has no text worth indexing (a scan, an empty export). */
 export const MIN_USEFUL_CHARS = 100;
 

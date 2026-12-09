@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { record as audit } from "@/platform/audit";
@@ -13,7 +13,7 @@ import { AddDocumentError, KNOWLEDGE_LIMITS, type DocumentSummary } from "./cont
 import { extractFile, prepareText, type ExtractedDocument } from "./extract/extract";
 import { ExtractionError } from "./extract/run";
 import { ingestJob, markFailed } from "./ingest";
-import { guarded, lockBot, readyChunks, summaryColumns, toSummary, visibleBot } from "./store";
+import { guarded, lockBot, readyChunks, staleBefore, summaryColumns, toSummary, visibleBot } from "./store";
 import { nameKeyOf, sanitizeName } from "./text";
 
 const nameSchema = z
@@ -138,17 +138,22 @@ async function create(
   await queue(created.id);
   // Re-read: queueing may have failed the document.
   const [row] = await getDb().select(summaryColumns).from(knoDocuments).where(eq(knoDocuments.id, created.id));
-  return toSummary(row ?? created, false);
+  return toSummary(row ?? created, { replacing: false, stale: false });
 }
 
-/** Sends the ingest job; if it cannot be queued the document fails at once, with its text kept, so it can be retried. */
+/**
+ * Sends the ingest job; if it cannot be queued the document fails at once, with its text kept, so it can be
+ * retried. A queue that answers with no job (it dropped the send, or a job with the same key is still
+ * there) is the same case: nobody would ingest the document.
+ */
 async function queue(documentId: string): Promise<void> {
   try {
-    await sendJob(ingestJob.name, { documentId }, { singletonKey: documentId });
+    if ((await sendJob(ingestJob.name, { documentId }, { singletonKey: documentId })) !== null) return;
+    console.error(`Knowledge ingest of ${documentId} was not queued: no job`);
   } catch (error) {
     console.error(`Knowledge ingest of ${documentId} could not be queued: ${safeErrorCode(error)}`);
-    await markFailed(getDb(), documentId, "ingest_not_queued");
   }
+  await markFailed(getDb(), documentId, "ingest_not_queued");
 }
 
 /** The document, if the scope sees it; the same NotFoundError as for a missing one. */
@@ -164,17 +169,24 @@ async function visibleDocument(scope: Scope, documentId: string) {
 
 async function retryDocumentCommand(scope: Scope, documentId: string): Promise<void> {
   const known = await visibleDocument(scope, documentId);
-  await getDb().transaction(async (tx) => {
+  const retried = await getDb().transaction(async (tx) => {
     await lockBot(tx, known.botId);
-    const [retried] = await tx
+    // The document itself, or the new version that is replacing it: failed, or processing for so long that its job is lost.
+    const [row] = await tx
       .update(knoDocuments)
       .set({ status: "processing", errorCode: null, ingestAttempts: 0, updatedAt: sql`now()` })
-      .where(and(eq(knoDocuments.id, documentId), eq(knoDocuments.status, "failed")))
+      .where(
+        and(
+          or(eq(knoDocuments.id, documentId), eq(knoDocuments.replacesId, documentId)),
+          or(eq(knoDocuments.status, "failed"), and(eq(knoDocuments.status, "processing"), lt(knoDocuments.updatedAt, staleBefore))),
+        ),
+      )
       .returning({ id: knoDocuments.id });
-    if (!retried) throw new ConflictError("not_failed");
-    await audit(actorOf(scope), subject(documentId, known.clientId), { action: "knowledge.retry_document", fields: ["status"] }, tx);
+    if (!row) throw new ConflictError("not_failed");
+    await audit(actorOf(scope), subject(row.id, known.clientId), { action: "knowledge.retry_document", fields: ["status"] }, tx);
+    return row.id;
   });
-  await queue(documentId);
+  await queue(retried);
 }
 
 async function deleteDocumentCommand(scope: Scope, documentId: string): Promise<void> {

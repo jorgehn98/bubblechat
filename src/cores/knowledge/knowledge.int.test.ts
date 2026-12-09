@@ -34,6 +34,8 @@ import { startFakeEmbeddings, type FakeEmbeddings } from "./internal/test-kit";
 const hoisted = vi.hoisted(() => ({
   sent: [] as { name: string; data: unknown; options: unknown }[],
   sendFails: false,
+  /** The queue answers with no job, as pg-boss does when it drops a send. */
+  sendNull: false,
   embedFailure: null as Error | null,
 }));
 
@@ -42,6 +44,7 @@ vi.mock("@/platform/jobs", async (original) => ({
   ...(await original<typeof Jobs>()),
   sendJob: async (name: string, data: unknown, options: unknown) => {
     if (hoisted.sendFails) throw new Error("queue down");
+    if (hoisted.sendNull) return null;
     hoisted.sent.push({ name, data, options });
     return "job";
   },
@@ -81,6 +84,7 @@ beforeEach(() => {
   fake.requests.length = 0;
   hoisted.sent.length = 0;
   hoisted.sendFails = false;
+  hoisted.sendNull = false;
   hoisted.embedFailure = null;
 });
 
@@ -393,6 +397,64 @@ describe("failures of the ingest job", () => {
       await db.execute(sql`drop trigger kno_test_boom on kno_documents`);
       await db.execute(sql`drop function kno_test_boom()`);
     }
+  });
+
+  it("fails a document the queue did not take, even when it answers instead of throwing", async () => {
+    const { botId } = await seed();
+    hoisted.sendNull = true;
+    expect(await addText(admin, { botId, name: "dropped", text: FAQ })).toMatchObject({ status: "failed", errorCode: "ingest_not_queued" });
+  });
+
+  it("keeps a document that is only slow out of the retry, and lets a lost job be retried once it is stale", async () => {
+    const { botId } = await seed();
+    const added = await addText(admin, { botId, name: "slow", text: FAQ });
+    expect((await getDocument(admin, added.id))?.stale).toBe(false);
+    await expect(retryDocument(admin, added.id)).rejects.toMatchObject({ code: "not_failed" });
+
+    await db.execute(sql`update kno_documents set updated_at = now() - interval '4 hours' where id = ${added.id}`);
+    expect(await getDocument(admin, added.id)).toMatchObject({ status: "processing", stale: true });
+    expect((await listDocuments(admin, { botId, limit: 10 })).items[0]?.stale).toBe(true);
+    hoisted.sent.length = 0;
+    await retryDocument(admin, added.id);
+    expect(hoisted.sent.map((job) => job.data)).toEqual([{ documentId: added.id }]);
+    expect(await getDocument(admin, added.id)).toMatchObject({ status: "processing", stale: false });
+    await run(added.id);
+    expect((await getDocument(admin, added.id))?.status).toBe("ready");
+  });
+
+  it("retries the new version that is stuck when asked for the document it replaces", async () => {
+    const seeded = await seed();
+    const original = await readyDocument(seeded, "Policy.txt", FAQ);
+    const replacement = await addText(admin, { botId: seeded.botId, name: "Policy.txt", text: FAQ_NEW });
+    await db.execute(sql`update kno_documents set updated_at = now() - interval '4 hours' where id = ${replacement.id}`);
+    expect(await getDocument(admin, original.id)).toMatchObject({ status: "replacing", stale: true });
+    hoisted.sent.length = 0;
+    await retryDocument(seeded.asClient, original.id);
+    expect(hoisted.sent.map((job) => job.data)).toEqual([{ documentId: replacement.id }]);
+    expect(await getDocument(admin, original.id)).toMatchObject({ status: "replacing", stale: false });
+    await run(replacement.id);
+    expect((await listDocuments(admin, { botId: seeded.botId, limit: 10 })).items.map((d) => [d.id, d.status])).toEqual([[replacement.id, "ready"]]);
+  });
+
+  it("does not lose a failure it cannot record: the job ends in error, the document stays processing and becomes retryable", async () => {
+    const { botId } = await seed();
+    const added = await addText(admin, { botId, name: "unlucky", text: FAQ });
+    hoisted.embedFailure = new Error("connection lost");
+    // markFailed is an UPDATE to status failed: make that one fail, as a database going away would.
+    await db.execute(sql`create or replace function kno_test_nofail() returns trigger language plpgsql as $$ begin raise exception 'no'; end $$`);
+    await db.execute(sql`create trigger kno_test_nofail before update on kno_documents for each row when (new.status = 'failed') execute function kno_test_nofail()`);
+    try {
+      for (let attempt = 1; attempt <= INGEST_ATTEMPTS; attempt++) await expect(run(added.id)).rejects.toThrow("connection lost");
+    } finally {
+      await db.execute(sql`drop trigger kno_test_nofail on kno_documents`);
+      await db.execute(sql`drop function kno_test_nofail()`);
+    }
+    expect((await getDocument(admin, added.id))?.status).toBe("processing");
+    await db.execute(sql`update kno_documents set updated_at = now() - interval '4 hours' where id = ${added.id}`);
+    hoisted.embedFailure = null;
+    await retryDocument(admin, added.id);
+    await run(added.id);
+    expect((await getDocument(admin, added.id))?.status).toBe("ready");
   });
 
   it("retries only failed documents", async () => {

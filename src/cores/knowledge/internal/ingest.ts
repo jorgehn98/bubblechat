@@ -107,7 +107,15 @@ export async function ingest(data: IdRecord, db: Db = getDb()): Promise<void> {
     if (!permanent && pending.attempts < INGEST_ATTEMPTS) throw error;
     // Logged by markFailed with ids and the code; never the error, which may carry text.
     console.error(`Knowledge ingest of ${documentId} failed: ${code} (${safeErrorCode(error)})`);
-    await markFailed(db, documentId, code);
+    try {
+      await markFailed(db, documentId, code);
+    } catch (markError) {
+      // The failure could not be recorded (the database is the likely cause). Do not swallow it: ending the
+      // job in error keeps the failure visible in the queue, and the document, still processing, becomes
+      // stale and can be retried from the panel.
+      console.error(`Knowledge ingest of ${documentId} could not record its failure: ${safeErrorCode(markError)}`);
+      throw error;
+    }
   }
 }
 

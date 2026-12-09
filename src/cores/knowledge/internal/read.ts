@@ -8,7 +8,7 @@ import { isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain
 import { knoDocuments, knoSettings } from "../schema";
 import type { DocumentDetail, DocumentSummary, KnowledgeOverview, ListDocumentsInput } from "./contract";
 import { KNOWLEDGE_LIMITS } from "./limits";
-import { replacingSql, summaryColumns, toSummary, visibleBot } from "./store";
+import { replacingSql, staleSql, summaryColumns, toSummary, visibleBot } from "./store";
 
 const listSchema = z.strictObject({
   botId: z.string().max(128),
@@ -39,14 +39,14 @@ export async function listDocuments(scope: Scope, input: ListDocumentsInput): Pr
   const db = getDb();
   const [rows, [totalRow]] = await Promise.all([
     db
-      .select({ ...summaryColumns, replacing: replacingSql, cursorAt: cursorAt(knoDocuments.createdAt) })
+      .select({ ...summaryColumns, replacing: replacingSql, stale: staleSql, cursorAt: cursorAt(knoDocuments.createdAt) })
       .from(knoDocuments)
       .where(and(filter, afterCursor(knoDocuments.createdAt, knoDocuments.id, cursor, scopeKey, isUuid)))
       .orderBy(desc(knoDocuments.createdAt), desc(knoDocuments.id))
       .limit(limit + 1),
     db.select({ total: count() }).from(knoDocuments).where(filter),
   ]);
-  return toPage(rows, limit, totalRow?.total ?? 0, ({ replacing, cursorAt: _cursor, ...row }) => toSummary(row, replacing), scopeKey);
+  return toPage(rows, limit, totalRow?.total ?? 0, ({ replacing, stale, cursorAt: _cursor, ...row }) => toSummary(row, { replacing, stale }), scopeKey);
 }
 
 /**
@@ -60,6 +60,7 @@ export async function getDocument(scope: Scope, documentId: string): Promise<Doc
     .select({
       ...summaryColumns,
       replacing: replacingSql,
+      stale: staleSql,
       warnings: knoDocuments.warnings,
       embeddingModel: knoDocuments.embeddingModel,
       embeddingDimensions: knoDocuments.embeddingDimensions,
@@ -68,9 +69,9 @@ export async function getDocument(scope: Scope, documentId: string): Promise<Doc
     .from(knoDocuments)
     .where(and(eq(knoDocuments.id, documentId), scope.kind === "client" ? eq(knoDocuments.clientId, scope.clientId) : undefined));
   if (!row) return null;
-  const { replacing, warnings, embeddingModel, embeddingDimensions, preview, ...summary } = row;
+  const { replacing, stale, warnings, embeddingModel, embeddingDimensions, preview, ...summary } = row;
   return {
-    ...toSummary(summary, replacing),
+    ...toSummary(summary, { replacing, stale }),
     warnings: warnings as DocumentDetail["warnings"],
     embeddingModel,
     embeddingDimensions,
