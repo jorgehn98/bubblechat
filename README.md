@@ -33,7 +33,7 @@ On start the server validates its configuration (and exits with the list of inva
 | `ADMIN_PASSWORD` | yes | Initial admin password, 12 to 128 characters. It only works until the first sign-in, which asks for a new one. |
 | `OPENROUTER_API_KEY` | no | A single OpenRouter key for the whole instance. |
 | `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible base URL, such as a proxy: `https` (`http` only for `localhost`, `127.0.0.1` or `::1`), without credentials, query or fragment. Default: OpenRouter's API. |
-| `BUBBLECHAT_TRUSTED_PROXIES` | no | Reverse proxies that append to `X-Forwarded-For`, as IPs or CIDR ranges separated by commas. Empty: the client IP is the TCP peer. See [In production](#in-production-behind-a-tls-reverse-proxy). |
+| `BUBBLECHAT_TRUSTED_PROXIES` | no | Reverse proxies that append to `X-Forwarded-For`, as IPs or CIDR ranges separated by commas. Empty: the client IP is the TCP peer. See [the deployment guide](docs/guides/deploy.md#1-forward-the-visitors-ip-and-tell-the-app-how-to-read-it). |
 | `BUBBLECHAT_CLIENT_IP_HEADER` | no | A header the reverse proxy sets and overwrites with the client IP (`cf-connecting-ip`, `x-real-ip`), instead of the TCP peer. |
 | `BUBBLECHAT_WORKER_ENABLED` | no | `false` runs the job queue (pg-boss) in send-only mode: this process queues jobs but runs none, and a separate worker process must run them, including the heartbeat and the daily log purge. Default `true`. A process without the worker answers 503 on `/healthz` unless a worker process keeps the heartbeat fresh. |
 | `POSTGRES_PASSWORD` | compose only | Password of the `bubblechat` role the app connects as (default `bubblechat`). URL-safe characters only, since it is part of `DATABASE_URL`. |
@@ -100,13 +100,10 @@ docker compose up --build
 
 The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged `node` user on port 3000; the code belongs to `root` and is read-only for that user, which only writes to `.next/cache`. The compose `app` service has a healthcheck on `/healthz`: Docker shows it as `healthy` after the first probe that gets a 200 and as `unhealthy` after 3 consecutive failures. It probes every 5 seconds during the first 60 seconds, where failures do not count while the app migrates and the worker has not beaten yet, and every 30 seconds afterwards. Nothing restarts the container because of it (`restart: unless-stopped` only covers the process exiting): it is a status for `docker compose ps` and for anything that waits on it, such as `docker compose up --wait`. Change `POSTGRES_PASSWORD` for any deployment reachable by others.
 
-### In production: behind a TLS reverse proxy
+### Deploying
 
-Compose publishes the app on `127.0.0.1` only. Put a reverse proxy with TLS (nginx, Caddy, Traefik) in front of it, set `BUBBLECHAT_PUBLIC_URL` and `BETTER_AUTH_URL` to the same `https://` origin, and tell the app how to find each visitor's IP for the sign-in rate limit (10 attempts per address every 5 minutes) and for the widget's rate limits (`/api/widget`; a request whose IP cannot be told fails with a 500 instead of sharing a limit):
+To run it for real, with published images, a TLS reverse proxy, backups and upgrades, follow [docs/guides/deploy.md](docs/guides/deploy.md) (Docker Compose) or [docs/guides/railway.md](docs/guides/railway.md) (Railway). Release tags publish `ghcr.io/<owner>/bubblechat:<version>`; there is no `latest`. Both guides cover how the app finds each visitor's IP behind a proxy (`BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER`), which sign-in and widget rate limits depend on.
 
-- **Proxy that appends to `X-Forwarded-For`** (nginx `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, Traefik, Caddy): set `BUBBLECHAT_TRUSTED_PROXIES` to the addresses the proxy connects from. A proxy on the Docker host reaches the container from the compose network's gateway, so `172.16.0.0/12` (Docker's default bridge ranges) works; narrow it to your network if you prefer. Without it every visitor shares the proxy's address, and ten failed sign-ins from anyone lock everyone out for five minutes.
-- **Proxy that sets its own header** (Cloudflare `CF-Connecting-IP`, `X-Real-IP`): set `BUBBLECHAT_CLIENT_IP_HEADER` to it, only if the app cannot be reached without going through that proxy.
-- **No proxy** (the app port reached directly): leave both empty. The image starts the server with a preload (`cli/client-ip-preload.mjs`) that rewrites `X-Forwarded-For` from the TCP connection, so a forged header changes nothing. Running the standalone server without it in production fails at start unless `BUBBLECHAT_CLIENT_IP_HEADER` is set.
 ### Recovering the admin
 
 If the admin password is lost, set a temporary one from inside the container:

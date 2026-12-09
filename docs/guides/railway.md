@@ -1,0 +1,191 @@
+# Deploying on Railway
+
+This guide runs BubbleChat as two services in one Railway project: the app, from the published image, and Postgres with pgvector, from its own pinned image with a volume. It assumes you have read the variable table in [deploy.md](deploy.md#configuration), which says what each variable means; this page says where each value goes on Railway. Everything specific to Railway was checked against its documentation on 2026-12-09; Railway changes, so re-check the linked pages if something differs.
+
+## Before you start
+
+- A Railway project, with the region of its services set to **EU West Metal** (Amsterdam, `europe-west4-drams3a`) if your data must stay in the EU. The region is chosen per service under Settings → Scale → Regions, and a volume follows its service: changing the region later migrates the volume with downtime. Set it before the first deploy. [Regions](https://docs.railway.com/deployments/regions)
+- A domain you control, for the public URL.
+- A password manager. You will store the database passwords and `BUBBLECHAT_SECRET_KEY` there.
+- The Railway CLI with an SSH key registered (`railway ssh` asks you to register one the first time). You need it once, to create the database role.
+- The image version you want to run, for example `0.3.0`. Release tags (`v*`) publish `ghcr.io/<owner>/bubblechat:<version>` (the `package.json` version without the `v`) and `:sha-<7 chars>`. There is no `latest`. If the package is private (GHCR creates it private on first publish), either make it public (GitHub → Packages → bubblechat → Package settings → Change visibility) or give Railway a GitHub token with `read:packages`; private registry credentials need Railway's **Pro** plan. [Private registries](https://docs.railway.com/builds/private-registries)
+
+Image auto-updates are opt-in on Railway (Settings → Source → Configure Auto Updates). Leave them off on both services: you decide when the version changes. [Image auto-updates](https://docs.railway.com/deployments/image-auto-updates)
+
+## 1. The database service
+
+1. Add a service from a Docker image and name it, for example, `db`. The name decides its private address (`db.railway.internal`) and cannot be left to chance, because `DATABASE_URL` uses it. Use the pinned image:
+
+   ```text
+   pgvector/pgvector:1.0.0-pg19@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
+   ```
+
+   This is the same reference as in `docker-compose.yml` and CI. Railway's documentation does not describe referencing an image by digest; the form works for this image in the deployment this guide comes from, and if Railway rejects it, use the tag `pgvector/pgvector:1.0.0-pg19` and accept that a tag can be rebuilt.
+2. Set its region to EU West Metal (Settings → Scale → Regions) if you have not set the project default.
+3. Add a volume to the service and mount it at **`/var/lib/postgresql`**. Railway's own Postgres template mounts `/var/lib/postgresql/data`, but Postgres 18 and newer images keep `PGDATA` in a versioned subdirectory of `/var/lib/postgresql` (the comment in `docker-compose.yml` says the same), so the volume must sit one level up.
+4. Variables of the database service (the image reads them only when it initialises an empty volume):
+
+   | Variable | Value |
+   | --- | --- |
+   | `POSTGRES_USER` | `postgres` |
+   | `POSTGRES_PASSWORD` | A random superuser password (`openssl rand -hex 32`). Secret. Store it in your password manager. |
+
+   You do not need `POSTGRES_DB`: the database comes from the SQL in step 2. Changing `POSTGRES_PASSWORD` later does not change the password already stored in the volume.
+5. Do not add a public domain and do not enable a TCP proxy. The database is reached only through the private network.
+6. Deploy it and wait for it to be running.
+
+The pgvector image does not run the repository's init script on Railway, so you create the role, database and extensions by hand.
+
+## 2. Create the role, the database and the extensions
+
+The compose setup runs `docker/postgres/init/10-bubblechat.sh` once. This is the same SQL, by hand. Generate a password for the application role (URL-safe, because it goes into `DATABASE_URL`) and keep it in the password manager:
+
+```sh
+openssl rand -hex 32
+```
+
+Open a shell in the database service and start `psql` as the superuser:
+
+```sh
+railway link          # the project and environment, once
+railway ssh --service db
+psql -U postgres -d postgres
+```
+
+(`--service`, `--project` and `--environment` select the target; `railway ssh -- <command>` runs one command instead of a shell. See the [CLI reference](https://docs.railway.com/cli/ssh).) The container's local socket accepts the superuser without a password. Paste, replacing `PASTE_THE_PASSWORD`:
+
+```sql
+\set ON_ERROR_STOP on
+\set app_password 'PASTE_THE_PASSWORD'
+
+\c template1
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+\c postgres
+CREATE ROLE bubblechat LOGIN NOSUPERUSER PASSWORD :'app_password';
+CREATE DATABASE bubblechat OWNER bubblechat;
+
+\c bubblechat
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+SELECT extname, extversion FROM pg_extension WHERE extname IN ('vector','pg_trgm');
+```
+
+The check must list both extensions (at the time of writing `vector` 1.0.0 and `pg_trgm` 1.6). Then `\q` and exit the shell. Why each piece:
+
+- The app connects as `bubblechat`, a role without superuser rights that owns the `bubblechat` database. It must not be the superuser.
+- `vector` is not a trusted extension, so a role without superuser rights cannot create it; the first migration only creates the extensions if they are missing, so it succeeds once they exist.
+- The init script also creates them in `template1`, so databases created later start with them. The app only needs `bubblechat`, so that step is optional here; it keeps both setups the same.
+- The init script gives the role `CREATEDB` for the integration tests. A production database does not run them, so it is left out.
+
+The password typed into `psql` stays in that session's terminal history; close the session and, if you share the machine, clear the history.
+
+## 3. The app service
+
+1. Add a service from the image `ghcr.io/<owner>/bubblechat:<version>`. Always a version tag; never `latest`. Set its region to EU West Metal. Add registry credentials only if the package is private.
+2. Variables of the app service. The last column marks what belongs in your password manager.
+
+   | Variable | Value | Secret |
+   | --- | --- | --- |
+   | `DATABASE_URL` | `postgres://bubblechat:<app password>@db.railway.internal:5432/bubblechat` | yes |
+   | `BUBBLECHAT_PUBLIC_URL` | `https://chat.example.com`: the real public origin | no |
+   | `BETTER_AUTH_URL` | The same value | no |
+   | `BUBBLECHAT_SECRET_KEY` | `openssl rand -base64 32` | yes |
+   | `BETTER_AUTH_SECRET` | `openssl rand -base64 32` | yes |
+   | `ADMIN_EMAIL` | The admin's email | no |
+   | `ADMIN_PASSWORD` | 12 to 128 characters; used for the first start only | yes |
+   | `OPENROUTER_API_KEY` | Optional | yes |
+   | `BUBBLECHAT_CLIENT_IP_HEADER` | Set after the check in [Client IP](#client-ip-and-its-verification) | no |
+
+   Notes:
+   - `BUBBLECHAT_PUBLIC_URL` must be exactly the origin people use (scheme, host, port). Otherwise every upload in the panel is refused with 403 (the `Origin` check) and redirects go to the wrong host. Set it to your custom domain before the first deploy; the healthcheck does not depend on it.
+   - `db` in the URL is the name you gave the database service. The private address works with the app's driver as written: the postgres.js driver connects without TLS by default, so do not add `?sslmode=require` (this image has no TLS) and there is no need for `sslmode=disable` either.
+   - Do not set `PORT` or `HOSTNAME`. Railway injects `PORT` and the image's server listens on it; the image sets `HOSTNAME=0.0.0.0`, so the server listens on every IPv4 interface. Railway's environments created after 2025-10-16 resolve `*.railway.internal` to IPv4 and IPv6; older ones resolve to IPv6 only, so use a recent environment. [Private networking](https://docs.railway.com/networking/private-networking)
+   - Do not set `BUBBLECHAT_WORKER_ENABLED`: the single app process runs the job queue and writes the heartbeat `/healthz` checks.
+3. Healthcheck: in the service settings set the path to `/healthz` and the timeout to at least **120 seconds** (`RAILWAY_HEALTHCHECK_TIMEOUT_SEC` does the same; Railway's default is 300 s). The first start applies the migrations, and `/healthz` answers 503 until they are done and the worker has beaten once. Railway uses the healthcheck only while a deploy goes live, not to monitor it afterwards: see [monitoring](#monitoring). [Healthchecks](https://docs.railway.com/deployments/healthchecks)
+4. Keep the CDN **off** for this service (it is off by default). The widget's answers are streamed; with the CDN on, cacheable responses are buffered and compressed. Railway never buffers or compresses `text/event-stream`, but this route's content type is `text/plain; charset=utf-8`, so the rule that protects it is "no CDN". The route also sends `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. HTTP requests may run up to 15 minutes while data flows and are closed after 5 minutes without data, far more than a chat turn needs. [Specs and limits](https://docs.railway.com/networking/public-networking/specs-and-limits)
+5. Deploy. Watch the logs: validation, migrations, queue start, admin creation. Then open the public URL, sign in as the admin and change the password when asked.
+
+## Custom domain
+
+In the app service: Settings → Networking → Custom Domain, enter `chat.example.com`. Railway shows a `CNAME` record and a `TXT` record; create **both** at your DNS provider. Without the `TXT` record the domain answers 404. Railway then issues a Let's Encrypt certificate automatically. If the domain sits behind Cloudflare's proxy, set Cloudflare's SSL mode to **Full**; Railway says Full (Strict) does not work as intended there. [Working with domains](https://docs.railway.com/networking/domains/working-with-domains)
+
+Railway always sends `X-Forwarded-Proto: https`. The app decides about HTTPS from `BUBBLECHAT_PUBLIC_URL`, not from that header: with an `https` public URL it sends `Strict-Transport-Security: max-age=31536000` (one year, no `preload`) on panel pages, uses `__Secure-` session cookies and marks the theme cookies `Secure`. API routes, static assets and `/healthz` do not carry HSTS from the app.
+
+## Client IP and its verification
+
+The sign-in limit (10 attempts per address every 5 minutes) and the widget limits need each visitor's real address. Behind Railway's edge, the TCP peer is the edge, not the visitor, so without further setup every visitor shares one counter: ten failed sign-ins from anyone lock out everyone for five minutes.
+
+Railway documents `X-Real-IP` as carrying the client address. It does not document `X-Forwarded-For`, and nothing in its documentation says that a client-sent `X-Real-IP` is overwritten. Trusting a header that a client can forge removes the limit entirely, so check it instead of assuming:
+
+1. Set `BUBBLECHAT_CLIENT_IP_HEADER=x-real-ip` on the app service and redeploy.
+2. From your machine, send 11 failed sign-ins, each with a different forged `X-Real-IP`:
+
+   ```sh
+   for i in $(seq 1 11); do
+     curl -s -o /dev/null -w "%{http_code}\n" -X POST https://chat.example.com/api/auth/sign-in/email \
+       -H 'Content-Type: application/json' -H 'Origin: https://chat.example.com' \
+       -H "X-Real-IP: 203.0.113.$i" \
+       -d '{"email":"nobody@example.com","password":"not-the-password"}'
+   done
+   ```
+
+   If Railway replaces the header with the real address, all eleven count against your own address and the **11th answers 429** (the first ten answer 401). If it never answers 429, each forged value counted as a different visitor: the header is spoofable.
+3. If the test passed, also check that the header does arrive on a request that does not forge it. A request without a usable address makes every `/api/widget` route fail with 500 and the app logs `widget.client_ip_missing`. Run:
+
+   ```sh
+   curl -s -o /dev/null -w "%{http_code}\n" -H 'Origin: https://chat.example.com' https://chat.example.com/api/widget/config
+   ```
+
+   A 403 means the address was resolved (the request fails later because no appearance is named). A 500, together with `widget.client_ip_missing` in the service logs, means the address did not arrive as a valid IP; the 429 of step 2 then only showed every visitor sharing one counter, so the header is not usable.
+4. The failed sign-ins count against your own address for 5 minutes (the counter is stored in the database), so you cannot sign in from it meanwhile, and a repeat of the test has to wait.
+
+If the test fails, remove `BUBBLECHAT_CLIENT_IP_HEADER`. The options left, from what the app supports:
+
+- `BUBBLECHAT_TRUSTED_PROXIES` only helps if the edge appends the client address to `X-Forwarded-For` **and** you know the address the edge connects from, so you can list it. Railway documents neither. Verify it the same way (forge an `X-Forwarded-For` value per request and expect the 11th to answer 429), and list the real peer address only; never a range that includes clients.
+- With neither variable, the app takes the TCP peer (rewritten into `X-Forwarded-For` by the preload the image starts with). Nothing can be forged, but every visitor shares the edge's address: the sign-in lock-out above applies, and the widget limits are shared by all visitors of the instance. That is safe but coarse, and fine for a small instance.
+
+## Monitoring
+
+Railway's healthcheck only gates a deploy. Add an external probe (UptimeRobot or similar) on `https://chat.example.com/healthz` with an alert to an address you read. `/healthz` answers 200 only when the database responds and the worker has beaten in the last 3 minutes.
+
+## Backups
+
+Volume backups protect against data mistakes; they do not protect against deleting the volume or the service, and Railway recommends a logical dump (`pg_dump`) as an extra layer. Daily backups are kept 6 days, weekly 27 days and monthly 89 days; manual backups and schedules need the **Pro** plan. A restore creates a new volume (named by the backup date), mounts it at the same path and leaves the previous one unmounted; it works only within the same project and environment. [Volume backups](https://docs.railway.com/volumes/backups), [Postgres backups and restores](https://docs.railway.com/guides/postgres-backups-restores)
+
+Take a dump too, from your machine:
+
+```sh
+railway ssh --service db -- pg_dump -U postgres -Fc bubblechat > bubblechat-$(date +%F).dump
+```
+
+Railway runs piped commands without a terminal, so the dump arrives clean. If it does not, write the dump to a file inside the container and copy it out with `scp` ([Railway's SSH page](https://docs.railway.com/cli/ssh) describes it).
+
+**Keep `BUBBLECHAT_SECRET_KEY` in a password manager, apart from any backup.** The secret headers of lead webhooks are encrypted with it; a restored volume without the same key cannot decrypt them, and there is no key rotation in v1.
+
+### Test a restore
+
+Do this before you rely on the backups, and again after changing the setup.
+
+1. Railway restores only within the same project and environment, so the test runs on the real database service: do it before launch, or in a quiet moment. From the service's Backups tab restore the latest backup. The restore mounts a new volume at the same path and leaves the previous one unmounted, so you can mount it back if something goes wrong.
+2. Redeploy the app so it reconnects, with the same `BUBBLECHAT_SECRET_KEY` it always had. It must become healthy.
+3. Prove a stored secret still decrypts: in the panel, open the contact form page of a bot whose webhook has a secret header, and use the test send. The destination must receive the sample lead with that header. A failure with `secret_unreadable` means the key does not match the data.
+4. Write down how long the restore took, and delete the unmounted volume you no longer need.
+
+After any restore, data you erased or purged after the backup date is back: repeat those erasures and let the scheduled purges run again, following [../legal/README.md](../legal/README.md). The only purge job in this version is the daily one for events and audit entries older than 12 months; the conversation and lead retention purge and the erasure of a person are still to come.
+
+## Upgrading and rolling back
+
+1. Take a manual backup (Pro) or a `pg_dump`.
+2. In the app service, change the image to the new version tag and deploy. The new container applies pending migrations under a Postgres advisory lock before it serves and the healthcheck holds the old deployment until it is healthy.
+3. Rollback: use Railway's rollback to the previous deployment, which restores the previous image and variables. The window depends on the plan: Free/Trial 24 hours, Hobby 72 hours, Pro 120 hours. After that, set the previous version tag by hand. Migrations follow expand and contract ([decision 0011](../decisions/0011-topologia-railway-por-cliente.md)), so the previous version starts against the newer schema; you do not restore the database to roll back. [Deployment actions](https://docs.railway.com/deployments/deployment-actions)
+
+## Recovering the admin
+
+```sh
+railway ssh --service <app-service> -- sh -c 'cd /app && node cli/reset-admin.mjs'
+```
+
+It prints a temporary password once, ends every admin session and the panel asks for a new password at the next sign-in. The command needs the service's variables in the shell; if they are missing, use an interactive `railway ssh` session instead.
