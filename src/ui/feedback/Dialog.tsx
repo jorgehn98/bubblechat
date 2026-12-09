@@ -22,8 +22,13 @@ type DialogProps = {
   closeLabel: string;
   /** The body: usually a form with its own submit. */
   children: ReactNode;
-  /** Opens on mount, e.g. when the server sent back errors for the form inside. */
-  defaultOpen?: boolean;
+  /**
+   * A new value opens the dialog (e.g. a token of the action result that has
+   * errors, or a constant to open it on load); undefined does nothing. Submitting
+   * a form inside closes the dialog, so a successful action leaves it closed and
+   * a failed one reopens it by sending a new key.
+   */
+  openKey?: string | number;
   /** Wider sheet for forms with two columns or a preview. */
   wide?: boolean;
 };
@@ -32,15 +37,16 @@ type DialogProps = {
  * Native modal `<dialog>` with a trigger: Escape and the close button close
  * it, focus returns to the trigger. For a yes/no question use ConfirmDialog.
  */
-export function Dialog({ trigger, title, description, closeLabel, children, defaultOpen = false, wide = false }: DialogProps) {
+export function Dialog({ trigger, title, description, closeLabel, children, openKey, wide = false }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const descriptionId = useId();
 
   useEffect(() => {
-    if (defaultOpen) dialogRef.current?.showModal();
-  }, [defaultOpen]);
+    const dialog = dialogRef.current;
+    if (openKey !== undefined && dialog !== null && !dialog.open) dialog.showModal();
+  }, [openKey]);
 
   return (
     <>
@@ -62,6 +68,8 @@ export function Dialog({ trigger, title, description, closeLabel, children, defa
         onClose={() => {
           if (triggerRef.current?.isConnected) triggerRef.current.focus();
         }}
+        // Only valid submissions get here: the browser validates before the event.
+        onSubmit={() => dialogRef.current?.close()}
       >
         <div className={styles.head}>
           <h2 id={titleId} className={styles.title}>

@@ -1,3 +1,7 @@
+"use client";
+
+import { useId, useState } from "react";
+
 import { Checkbox } from "../../controls/Checkbox";
 import { Input } from "../../controls/Input";
 import { Table } from "../../data/Table";
@@ -23,25 +27,36 @@ export type ColumnsDialogTexts = {
   reference: string;
   /** What each option means, and why the reference has none. Shown under the table. */
   help: string[];
+  /** Shown while a "Quitar" is checked: the values go in every row. */
+  removeWarning: string;
+  /** The required checkbox under that warning. */
+  confirmRemove: string;
   save: string;
   saving: string;
 };
 
 export type ColumnsForm = {
   /**
-   * Fields: `key` once per column in order, `label.<key>`, and the column
-   * keys checked in `agentVisible`, `searchable` and `remove`. The reference
-   * column sends only its key and label.
+   * Fields: `key` once per column in order, `label.<key>`, the column keys
+   * checked in `agentVisible`, `searchable` and `remove`, and
+   * `confirmRemove=on` when any is removed. The reference column sends only
+   * its key and label. The checkbox is required only in the browser: the
+   * server must also refuse a removal without `confirmRemove`.
    */
   action: FormAction;
-  /** Opens the dialog on load (`?columns`, or the server sent errors back). */
-  open?: boolean;
+  /** A new value opens the dialog (Dialog's `openKey`): `?columns`, or a token of each failed result. */
+  openKey?: string | number;
   /** By column key, shown under its label field. */
   errors?: Record<string, string>;
   formError?: string;
 };
 
 type ColumnsDialogProps = {
+  /**
+   * After a failed save, pass the submitted labels and flags back here: React
+   * resets the form after its action, so the fields show these values. The
+   * "Quitar" ticks are not kept: the user ticks them again.
+   */
   columns: CatalogueColumn[];
   refKey: string;
   form: ColumnsForm;
@@ -50,7 +65,9 @@ type ColumnsDialogProps = {
 
 /** "Columnas": label, agent visibility and search per column; the reference cannot be removed. */
 export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogProps) {
-  const open = form.open === true || form.errors !== undefined || form.formError !== undefined;
+  const errorIdBase = useId();
+  // Whether any "Quitar" is checked: removing is destructive and asks for one more tick.
+  const [removing, setRemoving] = useState(false);
   const h = texts.headers;
   const a = texts.a11y;
   const check = (name: "agentVisible" | "searchable" | "remove", label: string) => (column: CatalogueColumn) => {
@@ -69,8 +86,14 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
   };
 
   return (
-    <Dialog trigger={{ label: texts.open }} title={texts.title} description={texts.description} closeLabel={texts.close} defaultOpen={open} wide>
-      <form action={form.action} className={styles.dialogForm}>
+    <Dialog trigger={{ label: texts.open }} title={texts.title} description={texts.description} closeLabel={texts.close} openKey={form.openKey} wide>
+      <form
+        action={form.action}
+        className={styles.dialogForm}
+        onChange={(e) => setRemoving(new FormData(e.currentTarget).has("remove"))}
+        // React resets the form after its action: no "Quitar" is checked any more.
+        onReset={() => setRemoving(false)}
+      >
         {form.formError !== undefined && (
           <InlineAlert tone="danger" role="alert">
             {form.formError}
@@ -89,7 +112,8 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
                 header: h.label,
                 render: (column) => {
                   const error = form.errors?.[column.key];
-                  const errorId = `column-error-${column.key}`;
+                  // By position: a key comes from a CSV header and is not a safe id.
+                  const errorId = `${errorIdBase}-${columns.indexOf(column)}`;
                   return (
                     <span className={styles.columnLabel}>
                       <input type="hidden" name="key" value={column.key} />
@@ -125,6 +149,12 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
             <li key={line}>{line}</li>
           ))}
         </ul>
+        {removing && (
+          <div className={styles.confirm}>
+            <InlineAlert tone="warn">{texts.removeWarning}</InlineAlert>
+            <Checkbox name="confirmRemove" required label={texts.confirmRemove} />
+          </div>
+        )}
         <div className={styles.formActions}>
           <SubmitButton pendingLabel={texts.saving}>{texts.save}</SubmitButton>
         </div>

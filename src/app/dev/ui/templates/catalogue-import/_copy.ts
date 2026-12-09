@@ -12,6 +12,7 @@ const es = {
     "preview-errors": "Con errores",
     result: "Resultado",
     stale: "Desactualizada",
+    "stale-expired": "Caducada",
   },
   title: "Importar CSV",
   subtitle: "Catálogo de Faro · {rows} filas ahora",
@@ -22,7 +23,7 @@ const es = {
   deleteOffNote: "Marca «Borrar las filas que no aparecen» para quitarlas",
   percentNote: "El {percent} de las filas del catálogo",
   texts: {
-    steps: { label: "Pasos de la importación", file: "Fichero", preview: "Vista previa", result: "Resultado" },
+    steps: { label: "Pasos de la importación", file: "Fichero", preview: "Vista previa", result: "Resultado", done: "completado" },
     back: "Volver al catálogo",
     file: {
       title: "Fichero CSV",
@@ -38,6 +39,8 @@ const es = {
         bad_encoding: "No se reconoce la codificación del texto. Guárdalo como «CSV UTF-8» desde la hoja de cálculo.",
         no_header: "La primera fila no tiene nombres de columna. Añade una cabecera con la referencia y el resto de columnas.",
         empty_file: "El fichero está vacío.",
+        missing_ref_column:
+          "El fichero no tiene la columna de referencia del catálogo. Añádela a la cabecera, con el mismo nombre, y vuelve a subirlo.",
       },
       howTitle: "Cómo funciona",
       how: [
@@ -68,6 +71,7 @@ const es = {
         meta: "Al cambiarlas se recalcula la vista previa",
         refColumn: "Columna de referencia",
         refColumnHelp: "La que identifica cada fila. No puede repetirse en el fichero.",
+        refColumnChoose: "Elige la columna de referencia",
         newColumns: "Columnas nuevas",
         newColumnsHelp: "Se añaden al catálogo.",
         missingColumns: "Columnas que no vienen en el fichero",
@@ -104,8 +108,14 @@ const es = {
       back: "Volver al catálogo",
     },
     stale: {
-      label: "El catálogo cambió después de la vista previa",
-      text: "No se ha aplicado nada: alguien editó una fila o aplicó otra importación mientras tanto.",
+      changed: {
+        label: "El catálogo cambió después de la vista previa",
+        text: "No se ha aplicado nada: alguien editó una fila o aplicó otra importación mientras tanto.",
+      },
+      expired: {
+        label: "La vista previa ha caducado",
+        text: "No se ha aplicado nada: una vista previa dura una hora. Vuelve al primer paso y sube el fichero otra vez.",
+      },
       retry: "Volver a previsualizar",
       retrying: "Recalculando…",
       newFile: "Subir otro fichero",
@@ -123,6 +133,7 @@ const en: typeof es = {
     "preview-errors": "With errors",
     result: "Result",
     stale: "Out of date",
+    "stale-expired": "Expired",
   },
   title: "Import CSV",
   subtitle: "Faro's catalogue · {rows} rows now",
@@ -133,7 +144,7 @@ const en: typeof es = {
   deleteOffNote: "Tick “Delete the rows not in the file” to remove them",
   percentNote: "{percent} of the catalogue's rows",
   texts: {
-    steps: { label: "Import steps", file: "File", preview: "Preview", result: "Result" },
+    steps: { label: "Import steps", file: "File", preview: "Preview", result: "Result", done: "done" },
     back: "Back to the catalogue",
     file: {
       title: "CSV file",
@@ -149,6 +160,8 @@ const en: typeof es = {
         bad_encoding: "The text encoding is not recognised. Save it as “CSV UTF-8” from the spreadsheet.",
         no_header: "The first row has no column names. Add a header with the reference and the other columns.",
         empty_file: "The file is empty.",
+        missing_ref_column:
+          "The file does not have the catalogue's reference column. Add it to the header, with the same name, and upload it again.",
       },
       howTitle: "How it works",
       how: [
@@ -179,6 +192,7 @@ const en: typeof es = {
         meta: "Changing them recomputes the preview",
         refColumn: "Reference column",
         refColumnHelp: "The one that identifies each row. It cannot repeat in the file.",
+        refColumnChoose: "Choose the reference column",
         newColumns: "New columns",
         newColumnsHelp: "They are added to the catalogue.",
         missingColumns: "Columns not in the file",
@@ -215,8 +229,14 @@ const en: typeof es = {
       back: "Back to the catalogue",
     },
     stale: {
-      label: "The catalogue changed after the preview",
-      text: "Nothing was applied: someone edited a row or applied another import in the meantime.",
+      changed: {
+        label: "The catalogue changed after the preview",
+        text: "Nothing was applied: someone edited a row or applied another import in the meantime.",
+      },
+      expired: {
+        label: "The preview expired",
+        text: "Nothing was applied: a preview lasts one hour. Go back to the first step and upload the file again.",
+      },
       retry: "Preview again",
       retrying: "Recomputing…",
       newFile: "Upload another file",

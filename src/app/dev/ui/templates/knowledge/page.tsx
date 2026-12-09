@@ -79,8 +79,10 @@ export default async function KnowledgeGallery({ searchParams }: { searchParams:
         add={{
           fileAction: noop,
           textAction: noop,
-          open: state === "add",
+          // The real page sends a new key with each failed result.
+          openKey: state === "add" || state === "add-error" ? state : undefined,
           error: state === "add-error" ? { mode: "file", code: "no_text" } : undefined,
+          limits: { text: 200_000 },
         }}
         canEditAgent={!client}
         agent={client ? undefined : { enabled: true, inUse: rows.some((r) => r.status === "ready"), action: noop }}

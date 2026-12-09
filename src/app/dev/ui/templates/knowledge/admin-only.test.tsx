@@ -28,7 +28,7 @@ function props(canEditAgent: boolean): KnowledgeDocumentsTemplateProps {
         deleteAction: noop,
       },
     ],
-    add: { fileAction: noop, textAction: noop },
+    add: { fileAction: noop, textAction: noop, limits: { text: 200_000 } },
     canEditAgent,
     agent: { enabled: true, inUse: true, action: noop },
     texts: c.texts,

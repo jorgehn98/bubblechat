@@ -13,8 +13,8 @@ import { Col, Grid } from "../../layout/Grid";
 import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
+import { Hidden } from "../Hidden";
 import { SubmitButton } from "../SubmitButton";
-import { Hidden } from "./Hidden";
 import { ImportOptions } from "./ImportOptions";
 import type { ImportOptionsTexts } from "./ImportOptions";
 import styles from "./catalogue.module.css";
@@ -27,7 +27,9 @@ export type ImportFileError =
   | "cell_too_long"
   | "bad_encoding"
   | "no_header"
-  | "empty_file";
+  | "empty_file"
+  /** The catalogue's reference column is not in the file's header. */
+  | "missing_ref_column";
 
 /** A line that blocks applying. Texts may use `{ref}` and `{lines}`. */
 export type ImportLineError = "duplicate_ref" | "ref_too_long";
@@ -36,7 +38,8 @@ export type ImportCount = "inserted" | "updated" | "unchanged" | "deleted" | "ig
 const COUNTS: ImportCount[] = ["inserted", "updated", "unchanged", "deleted", "ignored"];
 
 export type CatalogueImportTexts = {
-  steps: { label: string; file: string; preview: string; result: string };
+  /** `done` is read after a completed step, e.g. "completado". */
+  steps: { label: string; file: string; preview: string; result: string; done: string };
   back: string;
   file: {
     title: string;
@@ -86,7 +89,15 @@ export type CatalogueImportTexts = {
     countsTitle: string;
     back: string;
   };
-  stale: { label: string; text: string; retry: string; retrying: string; newFile: string };
+  stale: {
+    /** The catalogue changed after the preview. */
+    changed: { label: string; text: string };
+    /** The prepared import expired: back to step 1. */
+    expired: { label: string; text: string };
+    retry: string;
+    retrying: string;
+    newFile: string;
+  };
 };
 
 type FileStep = {
@@ -122,7 +133,14 @@ type PreviewStep = {
   moreErrors?: string;
   /** The first rows of the file. */
   sample: { columns: string[]; rows: string[][] };
-  /** Fields `importId` and, with `largeDelete`, `confirmDelete`. */
+  /**
+   * Fields `importId`, the options the preview was computed with (`refColumn`,
+   * and `deleteAbsent` and `removeMissingColumns` as "on" when set) and, with
+   * `largeDelete`, `confirmDelete`. `applyImport` must refuse when the
+   * options differ from the prepared import's, or when `confirmDelete` is
+   * missing and the deletions pass 30 %: the counts the user saw would not be
+   * what is applied.
+   */
   applyAction: FormAction;
 };
 
@@ -132,11 +150,13 @@ type ResultStep = {
   duration: string;
 };
 
-/** `stale_import`: the catalogue changed after the preview; nothing was applied. */
+/** `stale_import`: nothing was applied. */
 type StaleStep = {
   step: "stale";
-  /** Recomputes the preview of the same prepared import (bound by the caller). */
-  retryAction: FormAction;
+  /** `changed`: the catalogue changed after the preview; `expired`: the prepared import is gone. */
+  reason: "changed" | "expired";
+  /** Recomputes the preview of the same prepared import (bound by the caller); only while it exists. */
+  retryAction?: FormAction;
 };
 
 export type CatalogueImportTemplateProps = {
@@ -163,6 +183,7 @@ function Steps({ current, texts }: { current: StepKey; texts: CatalogueImportTex
             {i < at ? <Icon name="check" size="sm" /> : i + 1}
           </span>
           {texts[key]}
+          {i < at && <span className="bc-sr-only">, {texts.done}</span>}
         </li>
       ))}
     </ol>
@@ -202,19 +223,22 @@ export function CatalogueImportTemplate({ title, subtitle, catalogueHref, fileHr
       {state.step === "stale" && (
         <Finding
           tone="warn"
-          label={texts.stale.label}
+          label={texts.stale[state.reason].label}
           action={
             <span className={styles.staleActions}>
-              <form action={state.retryAction}>
-                <SubmitButton pendingLabel={texts.stale.retrying}>{texts.stale.retry}</SubmitButton>
-              </form>
-              <Button variant="ink" href={fileHref}>
+              {state.retryAction !== undefined && (
+                <form action={state.retryAction}>
+                  <SubmitButton pendingLabel={texts.stale.retrying}>{texts.stale.retry}</SubmitButton>
+                </form>
+              )}
+              {/* Without a retry, starting over is the screen's primary. */}
+              <Button variant={state.retryAction === undefined ? "primary" : "ink"} href={fileHref}>
                 {texts.stale.newFile}
               </Button>
             </span>
           }
         >
-          {texts.stale.text}
+          {texts.stale[state.reason].text}
         </Finding>
       )}
     </>
@@ -284,6 +308,10 @@ function Counts({
 function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImportTexts["preview"] }) {
   const { importId, file, counts, notes, largeDelete, errors, moreErrors, sample, applyAction, fileHref, texts } = props;
   const blocked = errors.length > 0;
+  // What the counts were computed with: the server checks them against the prepared import.
+  const applied: Record<string, string> = { importId, refColumn: props.refColumn };
+  if (props.deleteAbsent) applied.deleteAbsent = "on";
+  if (props.removeMissingColumns) applied.removeMissingColumns = "on";
   return (
     <>
       <dl className={styles.fileFacts} aria-label={texts.fileTitle}>
@@ -350,7 +378,7 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
         />
       </Card>
       <form action={applyAction} className={styles.apply}>
-        <Hidden values={{ importId }} />
+        <Hidden values={applied} />
         {largeDelete && !blocked && (
           <div className={styles.confirm}>
             <InlineAlert tone="warn">{fill(texts.largeDelete, largeDelete)}</InlineAlert>

@@ -1,5 +1,6 @@
-// The embedding model is admin meta: a client user's markup never carries it,
-// even when the caller passes it by mistake. The template decides by `scope`.
+// The embedding model and the raw error code are admin meta: a client user's
+// markup never carries them, even when the caller passes them by mistake. The
+// template decides by `scope`.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -12,11 +13,13 @@ import { doc } from "./_sample";
 
 const c = copy.es;
 
-function props(scope: "admin" | "client"): DocumentDetailTemplateProps {
+const CODE = "models.call_failed";
+
+function props(scope: "admin" | "client", status: "ready" | "failed" = "ready"): DocumentDetailTemplateProps {
   return {
     document: {
       name: doc.name,
-      status: "ready",
+      status,
       type: "pdf",
       size: "2,3 MB · 36 páginas",
       characters: "61.204 caracteres",
@@ -25,6 +28,7 @@ function props(scope: "admin" | "client"): DocumentDetailTemplateProps {
       uploaded: "hoy a las 10:42",
       embedding: doc.embedding,
       warnings: [],
+      errorCode: status === "failed" ? CODE : undefined,
       preview: { text: "Texto de muestra", shown: "16", total: "16" },
     },
     scope,
@@ -45,5 +49,16 @@ describe("DocumentDetailTemplate admin meta", () => {
     expect(html).toContain(doc.name);
     expect(html).not.toContain(doc.embedding);
     expect(html).not.toContain("qwen/");
+  });
+
+  it("shows the admin the raw error code of a failed document", () => {
+    const html = renderToStaticMarkup(<DocumentDetailTemplate {...props("admin", "failed")} />);
+    expect(html).toContain(CODE);
+  });
+
+  it("explains a failed document to a client user without the raw error code", () => {
+    const html = renderToStaticMarkup(<DocumentDetailTemplate {...props("client", "failed")} />);
+    expect(html).toContain(c.texts.failed.codes[CODE]!);
+    expect(html).not.toContain(CODE);
   });
 });

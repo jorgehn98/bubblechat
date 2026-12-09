@@ -5,6 +5,7 @@ import { Field } from "../../controls/Field";
 import { Select } from "../../controls/Select";
 import { PageHeader } from "../../layout/PageHeader";
 import { LinkTabs } from "../../navigation/LinkTabs";
+import { Hidden } from "../Hidden";
 import styles from "./content.module.css";
 
 /** Picks the bot when a client has several: a GET form, so it works without script. */
@@ -39,9 +40,7 @@ export function ContentHeader({ title, status, subtitle, aside, bots, sections }
   const switcher =
     bots !== undefined && bots.options.length > 1 ? (
       <form action={bots.action} method="get" className={styles.switcher}>
-        {Object.entries(bots.hidden ?? {}).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} />
-        ))}
+        <Hidden values={bots.hidden} />
         <Field label={bots.label}>
           {(p) => (
             <Select {...p} name={bots.name} defaultValue={bots.value}>

@@ -9,7 +9,21 @@ import { SubmitButton } from "../SubmitButton";
 import styles from "./knowledge.module.css";
 
 /** Why an upload was refused; nothing is stored (stage-02 §8). */
-export type AddDocumentErrorCode = "too_large" | "too_many_pages" | "encrypted" | "no_text" | "too_much_text" | "unsupported_type";
+export type AddDocumentErrorCode =
+  | "too_large"
+  | "too_many_pages"
+  | "encrypted"
+  | "no_text"
+  | "too_much_text"
+  | "unsupported_type"
+  /** The bot already has 200 documents. */
+  | "too_many_documents"
+  /** The bot would pass 20,000 chunks. */
+  | "too_many_chunks"
+  /** The DOCX failed the zip central directory check (size, compression ratio, entries). */
+  | "docx_rejected"
+  | "extraction_failed"
+  | "extraction_timeout";
 
 export type AddDocumentTexts = {
   trigger: string;
@@ -42,11 +56,20 @@ export type AddDocumentProps = {
   fileAction: FormAction;
   /** Fields `name` and `text`. */
   textAction: FormAction;
-  /** Opens the dialog on load; an `error` opens it anyway. */
-  open?: boolean;
+  /**
+   * A new value opens the dialog (Dialog's `openKey`): send a new one with
+   * each failed result, or a constant to open it on load. An `error` alone
+   * does not open it.
+   */
+  openKey?: string | number;
   error?: AddDocumentError;
-  /** What the text form sent, to refill it after an error. */
+  /**
+   * What the text form sent, to refill it after an error: React resets a form
+   * after its action, so without them the fields come back empty.
+   */
   values?: { name?: string; text?: string };
+  /** `text`: the most characters of pasted text (stage-02 §8). */
+  limits: { text: number };
 };
 
 const ACCEPT = ".txt,.md,.pdf,.docx";
@@ -55,9 +78,10 @@ const ACCEPT = ".txt,.md,.pdf,.docx";
 export function AddDocumentDialog({
   fileAction,
   textAction,
-  open = false,
+  openKey,
   error,
   values,
+  limits,
   texts,
 }: AddDocumentProps & { texts: AddDocumentTexts }) {
   const alert = (mode: "file" | "text") =>
@@ -78,7 +102,7 @@ export function AddDocumentDialog({
       trigger={{ label: texts.trigger, icon: "plus", variant: "primary" }}
       title={texts.title}
       closeLabel={texts.close}
-      defaultOpen={open || error !== undefined}
+      openKey={openKey}
       wide
     >
       <div className={styles.stack}>
@@ -110,7 +134,7 @@ export function AddDocumentDialog({
                     {(p) => <Input {...p} name="name" defaultValue={values?.name} required />}
                   </Field>
                   <Field label={texts.text.label} help={texts.text.help} error={error?.mode === "text" ? fields?.text : undefined}>
-                    {(p) => <Textarea {...p} name="text" rows={10} defaultValue={values?.text} required />}
+                    {(p) => <Textarea {...p} name="text" rows={10} defaultValue={values?.text} maxLength={limits.text} required />}
                   </Field>
                   {submit}
                 </form>

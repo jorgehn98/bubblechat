@@ -6,6 +6,7 @@ import { Field } from "../../controls/Field";
 import { Select } from "../../controls/Select";
 import { Card } from "../../data/Card";
 import type { FormAction } from "../form-action";
+import { Hidden } from "../Hidden";
 import styles from "./catalogue.module.css";
 
 export type ImportOptionsTexts = {
@@ -14,6 +15,8 @@ export type ImportOptionsTexts = {
   meta: string;
   refColumn: string;
   refColumnHelp: string;
+  /** The empty option when the reference column is not in the file. */
+  refColumnChoose: string;
   newColumns: string;
   newColumnsHelp: string;
   missingColumns: string;
@@ -67,9 +70,11 @@ export function ImportOptions({
   action,
   texts,
 }: ImportOptionsProps) {
+  // Not in the file: ask for one rather than silently picking the first column.
+  const known = fileColumns.includes(refColumn);
   return (
     <form action={action} onChange={(e) => e.currentTarget.requestSubmit()}>
-      <input type="hidden" name="importId" value={importId} />
+      <Hidden values={{ importId }} />
       <Card
         title={texts.title}
         aside={texts.meta}
@@ -86,7 +91,8 @@ export function ImportOptions({
           <div className={styles.optionGroup}>
             <Field label={texts.refColumn} help={texts.refColumnHelp}>
               {(p) => (
-                <Select {...p} name="refColumn" defaultValue={refColumn}>
+                <Select {...p} name="refColumn" defaultValue={known ? refColumn : ""} required>
+                  {!known && <option value="">{texts.refColumnChoose}</option>}
                   {fileColumns.map((c) => (
                     <option key={c} value={c}>
                       {c}

@@ -14,12 +14,12 @@ import { ContentHeader } from "../content/ContentHeader";
 import type { ContentHeaderProps } from "../content/ContentHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
+import { Hidden } from "../Hidden";
 import type { CatalogueColumn } from "./column";
 import { ColumnsDialog } from "./ColumnsDialog";
 import type { ColumnsDialogTexts, ColumnsForm } from "./ColumnsDialog";
 import { RowEditor } from "./RowEditor";
 import type { RowEditorProps, RowEditorTexts } from "./RowEditor";
-import { Hidden } from "./Hidden";
 import styles from "./catalogue.module.css";
 
 export type { CatalogueColumn } from "./column";
@@ -189,17 +189,22 @@ export function CatalogueTemplate({
               ) : undefined
             }
           >
-            {/* No results outside the table: a wide table would scroll the message sideways on phones. */}
+            {/* No rows outside the table: a wide table would scroll the message sideways on phones. */}
             {!loading && rows.length === 0 ? (
-              <EmptyState
-                action={
-                  <Button variant="ink" href={search.clearHref} iconEnd="arrow">
-                    {texts.clearSearch}
-                  </Button>
-                }
-              >
-                {fill(texts.noResults, { query: search.value ?? "" })}
-              </EmptyState>
+              searching ? (
+                <EmptyState
+                  action={
+                    <Button variant="ink" href={search.clearHref} iconEnd="arrow">
+                      {texts.clearSearch}
+                    </Button>
+                  }
+                >
+                  {fill(texts.noResults, { query: search.value ?? "" })}
+                </EmptyState>
+              ) : (
+                // An empty catalogue with the editor open (`?row=new`): Importar CSV is in the toolbar.
+                <EmptyState>{texts.empty}</EmptyState>
+              )
             ) : (
               <Table
                 caption={texts.table.caption}

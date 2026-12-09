@@ -14,14 +14,17 @@ import { copy } from "./_copy";
 
 // Client users import too (stage-02 §3.2); the admin view is enough to show the steps.
 const ROLE = "admin" as const;
-const STATES = ["file", "file-error", "preview", "preview-delete", "preview-errors", "result", "stale"] as const;
+const STATES = ["file", "file-error", "preview", "preview-delete", "preview-errors", "result", "stale", "stale-expired"] as const;
 
 type Counts = Record<ImportCount, number>;
 // The current catalogue has 7,032 rows = updated + unchanged + rows absent from the file.
 const REIMPORT: Counts = { inserted: 182, updated: 1406, unchanged: 5573, deleted: 0, ignored: 3 };
 const PARTIAL: Counts = { inserted: 12, updated: 2110, unchanged: 2500, deleted: 2422, ignored: 0 };
 
-/** CatalogueImportTemplate: ?state=file | file-error | preview | preview-delete | preview-errors | result | stale. */
+/**
+ * CatalogueImportTemplate: ?state=file | file-error | preview | preview-delete |
+ * preview-errors | result | stale (the catalogue changed) | stale-expired.
+ */
 export default async function CatalogueImportGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, `${T}/catalogue-import`);
   const c = copy[ctx.lang];
@@ -75,8 +78,10 @@ export default async function CatalogueImportGallery({ searchParams }: { searchP
       : state === "result"
         ? { step: "result" as const, counts: fmt(REIMPORT), duration: c.duration }
         : state === "stale"
-          ? { step: "stale" as const, retryAction: noop }
-          : preview;
+          ? { step: "stale" as const, reason: "changed" as const, retryAction: noop }
+          : state === "stale-expired"
+            ? { step: "stale" as const, reason: "expired" as const }
+            : preview;
 
   return (
     <ShellB

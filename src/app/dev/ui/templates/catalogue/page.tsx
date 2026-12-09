@@ -97,7 +97,8 @@ export default async function CatalogueGallery({ searchParams }: { searchParams:
         }
         links={{ import: stateHref(ctx, undefined, `${T}/catalogue-import`), addRow: stateHref(ctx, "new-row") }}
         exportCsv={{ action: path, hidden: { bot: "faro" } }}
-        columnsForm={{ action: noop, open: state === "columns" }}
+        // The real page sends a new key with each failed save.
+        columnsForm={{ action: noop, openKey: state === "columns" ? state : undefined }}
         editor={editor}
         loading={state === "loading"}
         canEditAgent={!client}

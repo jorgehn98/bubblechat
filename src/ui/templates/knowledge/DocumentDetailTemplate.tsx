@@ -56,7 +56,7 @@ export type DocumentDetail = {
   /** Embedding model and dimensions; shown to the admin only. */
   embedding?: string;
   warnings: DocumentWarning[];
-  /** The code of a failed ingest. */
+  /** The code of a failed ingest. Its sentence is for everyone; the raw code, for the admin only. */
   errorCode?: string;
   /** The first characters of the extracted text. */
   preview: { text: string; shown: string; total: string };
@@ -64,7 +64,7 @@ export type DocumentDetail = {
 
 export type DocumentDetailTemplateProps = {
   document: DocumentDetail;
-  /** The embedding model is admin meta: never shown with "client". */
+  /** The embedding model and the raw error code are admin meta: never shown with "client". */
   scope: "admin" | "client";
   backHref: string;
   /** Rendered when the document failed. */
@@ -125,7 +125,7 @@ export function DocumentDetailTemplate({
           label={
             <>
               {t.failed.label}
-              {d.errorCode !== undefined && <code className={styles.code}>{d.errorCode}</code>}
+              {scope === "admin" && d.errorCode !== undefined && <code className={styles.code}>{d.errorCode}</code>}
             </>
           }
           action={
