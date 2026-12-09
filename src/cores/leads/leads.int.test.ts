@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { sql } from "drizzle-orm";
+import { sql, TransactionRollbackError } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { createAppearance } from "@/cores/appearances";
 import { createBot } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
+import { deleteConversation, openSession } from "@/cores/conversations";
 import { updateSettings } from "@/cores/instance";
 import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, InvalidCursorError, runMigrations } from "@/platform/db";
@@ -27,6 +28,7 @@ import {
   getForm,
   getLead,
   listLeads,
+  resendLead,
   setWebhook,
   testWebhook,
   type DefineFormInput,
@@ -105,8 +107,9 @@ type Seeded = Awaited<ReturnType<typeof seedBot>>;
 
 const textField = (key: string) => ({ key, labels: { es: key, en: key }, type: "text" as const, required: false });
 const visitor = { email: "Ana.Perez@Example.com", name: "Ana", phone: "+34 600 111 222" };
-const capture = (seeded: Seeded, fields: Record<string, unknown> = visitor, conversationId: string = randomUUID()) =>
-  captureLead({ botId: seeded.botId, conversationId, appearanceId: seeded.appearanceId, language: "es", fields });
+const openConversation = async ({ clientId, botId, appearanceId }: Seeded) => (await openSession({ clientId, botId, appearanceId, language: "es" })).conversationId;
+const capture = async (seeded: Seeded, fields: Record<string, unknown> = visitor, conversationId?: string) =>
+  captureLead({ botId: seeded.botId, conversationId: conversationId ?? (await openConversation(seeded)), appearanceId: seeded.appearanceId, language: "es", fields });
 
 async function leadOf(seeded: Seeded, scope: Scope = admin) {
   const [lead] = (await listLeads(scope, { botId: seeded.botId, limit: 1 })).items;
@@ -450,7 +453,7 @@ describe("leads: captureLead", () => {
 
   it("is one lead per conversation: the same data changes nothing, other data raises the revision", async () => {
     const seeded = await seedBot({ webhook: false });
-    const conversationId = randomUUID();
+    const conversationId = await openConversation(seeded);
     await capture(seeded, visitor, conversationId);
     const first = await leadOf(seeded);
     // The same data in another key order, with spaces, another way of writing the phone and an unknown key: nothing changed.
@@ -476,7 +479,7 @@ describe("leads: captureLead", () => {
 
   it("queues one delivery with the lead's id alone, after a delay, when the webhook is on", async () => {
     const seeded = await seedBot();
-    const conversationId = randomUUID();
+    const conversationId = await openConversation(seeded);
     await capture(seeded, visitor, conversationId);
     const lead = await leadOf(seeded);
     expect(lead.delivery).toBe("pending");
@@ -489,7 +492,7 @@ describe("leads: captureLead", () => {
   it("merges corrections made while the delivery is queued into one job that sends the latest revision", async () => {
     reset();
     const seeded = await seedBot();
-    const conversationId = randomUUID();
+    const conversationId = await openConversation(seeded);
     await capture(seeded, visitor, conversationId);
     const lead = await leadOf(seeded);
     await capture(seeded, { ...visitor, name: "Ana María" }, conversationId);
@@ -506,7 +509,7 @@ describe("leads: captureLead", () => {
   it("queues a new job for a correction that arrives while a delivery runs, and that job sends the new revision", async () => {
     reset();
     const seeded = await seedBot();
-    const conversationId = randomUUID();
+    const conversationId = await openConversation(seeded);
     await capture(seeded, visitor, conversationId);
     const lead = await leadOf(seeded);
     // The first job is picked up by a worker: it holds the active slot, and the queued one is free again.
@@ -532,22 +535,80 @@ describe("leads: captureLead", () => {
       language: "invalid",
     });
     const other = await seedBot({ webhook: false });
-    const conversationId = randomUUID();
+    const conversationId = await openConversation(seeded);
     await capture(seeded, visitor, conversationId);
     await expect(capture(other, visitor, conversationId)).rejects.toThrow(new ConflictError("conversation_taken"));
   });
 
   it("keeps the lead when its conversation goes away: it has no key to conversations", async () => {
     const seeded = await seedBot({ webhook: false });
-    const [conversation] = [
-      ...(await getDb().execute<{ id: string }>(sql`
-        insert into cnv_conversations (client_id, bot_id, appearance_id, token_hash, language, expires_at)
-        values (${seeded.clientId}, ${seeded.botId}, ${seeded.appearanceId}, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 'es', now() + interval '1 day')
-        returning id`)),
-    ];
-    if (!conversation) throw new Error("conversation not inserted");
-    await capture(seeded, visitor, conversation.id);
-    await getDb().execute(sql`delete from cnv_conversations where id = ${conversation.id}`);
+    const conversationId = await openConversation(seeded);
+    await capture(seeded, visitor, conversationId);
+    await deleteConversation(admin, conversationId);
+    expect((await listLeads(admin, { botId: seeded.botId, limit: 5 })).total).toBe(1);
+  });
+
+  it("is not found for a conversation that was deleted, and neither creates nor changes a lead", async () => {
+    const seeded = await seedBot({ webhook: false });
+    const gone = await openConversation(seeded);
+    await deleteConversation(admin, gone);
+    await expect(capture(seeded, visitor, gone)).rejects.toThrow(NotFoundError);
+    expect((await listLeads(admin, { botId: seeded.botId, limit: 5 })).total).toBe(0);
+
+    const captured = await openConversation(seeded);
+    await capture(seeded, visitor, captured);
+    await deleteConversation(admin, captured);
+    await expect(capture(seeded, { ...visitor, name: "Ana M." }, captured)).rejects.toThrow(NotFoundError);
+    expect(await leadOf(seeded)).toMatchObject({ revision: 1, data: { name: "Ana" } });
+  });
+});
+
+/** The connections of this database waiting for a lock: how a test knows the other side is blocked. */
+const waitingForLocks = async () =>
+  [...(await getDb().execute<{ n: number }>(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`))][0]?.n;
+const lockWaiters = (count: number) => vi.waitFor(async () => expect(await waitingForLocks()).toBe(count), { timeout: 5_000 });
+const conversationExists = async (id: string) => [...(await getDb().execute(sql`select 1 from cnv_conversations where id = ${id}`))].length === 1;
+
+describe("leads: a capture and a deletion of its conversation at the same time", () => {
+  it("refuses the capture that arrives while the conversation is being deleted", async () => {
+    const seeded = await seedBot({ webhook: false });
+    const conversationId = await openConversation(seeded);
+    let outcome: Promise<unknown> | undefined;
+    await getDb().transaction(async (tx) => {
+      await tx.execute(sql`delete from cnv_conversations where id = ${conversationId}`);
+      outcome = capture(seeded, visitor, conversationId).catch((error: unknown) => error);
+      await lockWaiters(1);
+    });
+    expect(await outcome).toBeInstanceOf(NotFoundError);
+    expect((await listLeads(admin, { botId: seeded.botId, limit: 5 })).total).toBe(0);
+  });
+
+  it("makes a deletion wait for a capture that has already seen the conversation, so the lead is there when it ends", async () => {
+    const seeded = await seedBot({ webhook: false });
+    const conversationId = await openConversation(seeded);
+    let captured: Promise<unknown> | undefined;
+    let deleted: Promise<unknown> | undefined;
+    let existedWhileHeld = false;
+    await getDb()
+      .transaction(async (tx) => {
+        // An uncommitted lead of the same conversation stops the capture at its insert, after its check.
+        await tx.execute(sql`
+          insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm)
+          values (${seeded.botId}, ${seeded.clientId}, ${conversationId}, ${seeded.appearanceId}, 'es', '{}'::jsonb, 'x@example.com')`);
+        captured = capture(seeded, visitor, conversationId);
+        await lockWaiters(1);
+        deleted = deleteConversation(admin, conversationId);
+        await lockWaiters(2);
+        existedWhileHeld = await conversationExists(conversationId);
+        tx.rollback();
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof TransactionRollbackError)) throw error;
+      });
+    expect(existedWhileHeld).toBe(true);
+    expect(await captured).toEqual({ saved: true });
+    await deleted;
+    expect(await conversationExists(conversationId)).toBe(false);
     expect((await listLeads(admin, { botId: seeded.botId, limit: 5 })).total).toBe(1);
   });
 });
@@ -635,7 +696,7 @@ describe("leads: delivery", () => {
     await defineForm(admin, seeded.botId, { enabled: true, fields: [form.fields[0]!, textField("event"), textField("revision"), textField("bc_event")] });
     await updateSettings(admin, { internalHosts: ["127.0.0.1"] });
     await setWebhook(admin, seeded.botId, { url: webhookUrl, headers: [], enabled: true, format: "flat" });
-    const conversationId = randomUUID();
+    const conversationId = await openConversation(seeded);
     await capture(seeded, { email: "ana@example.com", event: "wedding", revision: "B", bc_event: "mine" }, conversationId);
     const lead = await leadOf(seeded);
     await deliver(lead.id);
@@ -840,10 +901,71 @@ describe("leads: delivery", () => {
   }, 20_000);
 });
 
+/** A lead whose delivery failed for good, with the job that failed it gone from the queue. */
+async function failedLead() {
+  const { seeded, lead } = await pendingLead();
+  answer = status(400);
+  await deliver(lead.id);
+  await getDb().execute(sql`delete from pgboss.job where singleton_key = ${lead.id}`);
+  answer = status(200);
+  return { seeded, lead };
+}
+
+describe("leads: resend", () => {
+  it("queues a failed delivery again once, for the admin and for the lead's client user, and the same revision goes out", async () => {
+    for (const as of ["admin", "client"] as const) {
+      const { seeded, lead } = await failedLead();
+      const scope = as === "admin" ? admin : seeded.client;
+      expect((await getLead(scope, lead.id))?.deliveryFailed).toBe(true);
+      const both = await Promise.allSettled([resendLead(scope, lead.id), resendLead(scope, lead.id)]);
+      expect(both.map((result) => (result.status === "rejected" ? (result.reason as ConflictError).code : "queued")).toSorted()).toEqual(["not_failed", "queued"]);
+      expect(await row(lead.id)).toMatchObject({ delivery: "pending", attempts: 0, last_error_code: null, revision: 1 });
+      expect((await getLead(scope, lead.id))?.deliveryFailed).toBe(false);
+      expect(await jobsOf(lead.id)).toHaveLength(1);
+
+      const audited = (await auditFor({ type: "lead", id: lead.id }, { limit: 5 })).items.filter((entry) => entry.change.action === "leads.resend");
+      expect(audited).toMatchObject([{ actor: { id: scope.userId }, change: { fields: ["delivery"] }, subject: { clientId: seeded.clientId } }]);
+      expect(JSON.stringify(audited)).not.toContain("example.com");
+
+      await deliver(lead.id);
+      await deliver(lead.id);
+      expect(received.map((request) => request.headers["idempotency-key"])).toEqual([`${lead.id}:1`, `${lead.id}:1`]);
+      expect(await row(lead.id)).toMatchObject({ delivery: "delivered", delivered_revision: 1 });
+    }
+  });
+
+  it("refuses a lead that has not failed, and a failed one whose webhook is off, without queueing", async () => {
+    const pending = await pendingLead();
+    await getDb().execute(sql`delete from pgboss.job where singleton_key = ${pending.lead.id}`);
+    await expect(resendLead(admin, pending.lead.id)).rejects.toThrow(new ConflictError("not_failed"));
+    await deliver(pending.lead.id);
+    await expect(resendLead(admin, pending.lead.id)).rejects.toThrow(new ConflictError("not_failed"));
+    expect(await jobsOf(pending.lead.id)).toHaveLength(0);
+
+    const none = await seedBot({ webhook: false });
+    await capture(none);
+    await expect(resendLead(none.client, (await leadOf(none)).id)).rejects.toThrow(new ConflictError("not_failed"));
+
+    const off = await failedLead();
+    await setWebhook(admin, off.seeded.botId, { url: webhookUrl, headers: [], enabled: false });
+    await expect(resendLead(admin, off.lead.id)).rejects.toThrow(new ConflictError("webhook_disabled"));
+    expect(await row(off.lead.id)).toMatchObject({ delivery: "failed", last_error_code: "http_400" });
+    expect(await jobsOf(off.lead.id)).toHaveLength(0);
+  });
+
+  it("answers another client's, an unknown and a malformed id as not found, and queues nothing", async () => {
+    const mine = await seedBot({ webhook: false });
+    const { lead } = await failedLead();
+    for (const id of [lead.id, randomUUID(), "not-a-uuid"]) await expect(resendLead(mine.client, id)).rejects.toThrow(NotFoundError);
+    expect(await row(lead.id)).toMatchObject({ delivery: "failed", attempts: 1 });
+    expect(await jobsOf(lead.id)).toHaveLength(0);
+  });
+});
+
 describe("leads: captures at the same time", () => {
   it("make one lead of the conversation, at revision 2, with one delivery queued", async () => {
     const seeded = await seedBot();
-    const conversationId = randomUUID();
+    const conversationId = await openConversation(seeded);
     const results = await Promise.all([
       capture(seeded, { ...visitor, name: "Ana" }, conversationId),
       capture(seeded, { ...visitor, name: "Ana María" }, conversationId),
