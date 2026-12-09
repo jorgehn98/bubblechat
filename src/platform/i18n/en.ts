@@ -58,6 +58,7 @@ export const en = {
     /** Per field, where the general text of the code would not say how to fix it. */
     fields: {
       name: { too_long: "Use at most 120 characters." },
+      documentName: { too_long: "Use at most 200 characters." },
       email: { invalid: "Write an email such as name@example.com.", too_long: "Use at most 254 characters." },
       currentPassword: { invalid: "It does not match your current password." },
       newPassword: {

@@ -56,6 +56,7 @@ export const es: Messages = {
     },
     fields: {
       name: { too_long: "Usa como máximo 120 caracteres." },
+      documentName: { too_long: "Usa como máximo 200 caracteres." },
       email: { invalid: "Escribe un email como nombre@ejemplo.com.", too_long: "Usa como máximo 254 caracteres." },
       currentPassword: { invalid: "No coincide con tu contraseña actual." },
       newPassword: {

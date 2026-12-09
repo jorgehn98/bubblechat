@@ -10,7 +10,7 @@ import { dictionary } from "@/platform/i18n";
 import type { AddDocumentError as AddFailure } from "@/ui/templates/knowledge/AddDocumentDialog";
 
 import { requireAdmin, requireScope } from "../_auth/access";
-import { describeError } from "../_errors";
+import { describePathErrors } from "../_errors";
 
 export type AddTextState = {
   /** After a failed add: what to show, what was typed (React resets the form) and a new key that reopens the dialog. */
@@ -24,7 +24,8 @@ export type AgentState = { notice?: { tone: "success" | "danger"; text: string }
 /**
  * Adds pasted text to the bot the page bound. The id comes from the page but is still a
  * request value: the core checks it against the scope, and anything it cannot see is a
- * NotFoundError. A refusal comes back as state so the dialog reopens with its fields filled.
+ * NotFoundError. A refusal comes back as state so the dialog reopens with its fields filled. The core
+ * checks only the name as a field (`name`: required, too_long); a bad text is an AddDocumentError.
  */
 export async function addTextAction(botId: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState> {
   const { scope } = await requireScope();
@@ -39,7 +40,10 @@ export async function addTextAction(botId: unknown, previous: AddTextState, form
     if (error instanceof AddDocumentError) return refused({ mode: "text", code: error.code });
     if (error instanceof NotFoundError) notFound();
     if (error instanceof InvalidInputError) {
-      const described = describeError(dictionary(await getLocale()), error, ["name", "text"]);
+      // The wording of a client's name (120 characters) would be wrong for a document's (200).
+      const described = describePathErrors(dictionary(await getLocale()), error, (path) =>
+        path === "name" ? { key: "name", wording: "documentName" } : undefined,
+      );
       return refused({ mode: "text", fields: described?.fields, message: described?.form });
     }
     throw error;
