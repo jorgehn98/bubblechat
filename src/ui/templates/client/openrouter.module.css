@@ -1,0 +1,70 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--bc-space-3) var(--bc-space-4);
+}
+
+.facts dt {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.facts dd {
+  overflow-wrap: anywhere;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.mono,
+.code {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+}
+
+.code {
+  color: var(--bc-text-2);
+}
+
+.note {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+}
+
+/* A second form of the card: its own title and a rule above. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  padding-top: var(--bc-space-4);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.subtitle {
+  font-size: var(--bc-text-base);
+  font-weight: var(--bc-weight-strong);
+}
+
+.submit {
+  display: flex;
+  justify-content: flex-start;
+}
+
+@media (max-width: 1024px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

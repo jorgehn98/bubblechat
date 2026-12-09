@@ -1,3 +1,5 @@
+import { accountView } from "@/app/(panel)/clients/[id]/_openrouter";
+import { dictionary } from "@/platform/i18n";
 import { ClientDetailTemplate } from "@/ui/templates/client/ClientDetailTemplate";
 
 import { noop } from "../../_actions";
@@ -6,19 +8,23 @@ import type { SearchParams } from "../../_context";
 import { GalleryFrame } from "../../_frame";
 import { AdminShell, StateLinks } from "../_frame-a";
 import { pickState, stateHref } from "../_state";
-import { copy } from "./_copy";
+import { copy, OPENROUTER_STATES } from "./_copy";
 import type { ClientState } from "./_copy";
-import { bots, client, oneTime, users } from "./_sample";
+import { accounts, bots, client, oneTime, users } from "./_sample";
 
-const STATES: readonly ClientState[] = ["default", "bots", "archived", "created", "empty-users"];
+const STATES: readonly ClientState[] = ["default", "bots", "archived", "created", "empty-users", ...OPENROUTER_STATES];
 
-/** ClientDetailTemplate inside the admin shell: ?state=default|bots|archived|created|empty-users. */
+/**
+ * ClientDetailTemplate inside the admin shell: ?state=default|bots|archived|created|empty-users, and the
+ * OpenRouter tab's or-pending|or-ready|or-failed|or-enable-failed|or-disabled|or-manual|or-instance.
+ */
 export default async function ClientGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, "/dev/ui/templates/client");
   const state = pickState(ctx, STATES);
   const c = copy[ctx.lang];
   const query = state === "default" ? undefined : state;
   const emptyUsers = state === "empty-users";
+  const account = OPENROUTER_STATES.find((s) => s === state);
   const userRows = emptyUsers ? [] : users(ctx.lang);
   const botRows = emptyUsers ? [] : bots.map((b) => ({ ...b, href: ctx.href({}, b.href) }));
 
@@ -30,11 +36,15 @@ export default async function ClientGallery({ searchParams }: { searchParams: Se
           texts={c.texts}
           client={{
             ...client,
-            status: state === "archived" ? "archived" : "active",
+            status: state === "archived" || state === "or-disabled" || state === "or-enable-failed" ? "archived" : "active",
             subtitle: emptyUsers ? c.emptySubtitle : c.subtitle,
           }}
-          section={state === "bots" ? "bots" : "users"}
-          tabs={{ users: stateHref(ctx, undefined), bots: stateHref(ctx, "bots") }}
+          section={account !== undefined ? "openrouter" : state === "bots" ? "bots" : "users"}
+          tabs={{ users: stateHref(ctx, undefined), bots: stateHref(ctx, "bots"), openrouter: stateHref(ctx, "or-ready") }}
+          openrouter={{
+            ...accountView(dictionary(ctx.lang), accounts[account ?? "or-ready"]),
+            actions: { retry: noop, create: noop, enable: noop, useWorkspace: noop, pasteKey: noop },
+          }}
           meta={{ users: c.meta.users(userRows.length), bots: c.meta.bots(botRows.length) }}
           actions={{
             renameHref: "#rename",

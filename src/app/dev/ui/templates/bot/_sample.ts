@@ -1,3 +1,5 @@
+import type { BotSpendCap } from "@/cores/models";
+
 import { appearances, models } from "../_sample-b";
 
 export { appearances, faroConversations, models } from "../_sample-b";
@@ -19,3 +21,15 @@ export const agentValues = {
   fallbackModels: [models[1]!.id, models[2]!.id],
   zdr: false,
 };
+
+/**
+ * The Ajustes tab's spend card in each of its states, as the core's read returns it (decimal text), so the
+ * gallery goes through the same formatting as the panel.
+ */
+export const spendStates = {
+  "spend-none": { monthlyUsd: null, hourlyUsd: null, spentMonthUsd: "3.201200000000", spentHourUsd: "0.120000000000", pendingCalls: 0, state: "none" },
+  "spend-ok": { monthlyUsd: "25.0000", hourlyUsd: "2.5000", spentMonthUsd: "6.401200000000", spentHourUsd: "0.120000000000", pendingCalls: 0, state: "ok" },
+  "spend-near": { monthlyUsd: "25.0000", hourlyUsd: "2.5000", spentMonthUsd: "21.300000000000", spentHourUsd: "0.450000000000", pendingCalls: 0, state: "near" },
+  "spend-reached": { monthlyUsd: "25.0000", hourlyUsd: "2.5000", spentMonthUsd: "25.870000000000", spentHourUsd: "1.100000000000", pendingCalls: 0, state: "reached" },
+  "spend-pending": { monthlyUsd: "12.5000", hourlyUsd: "1.2500", spentMonthUsd: "4.800000000000", spentHourUsd: "0.200000000000", pendingCalls: 3, state: "ok" },
+} as const satisfies Record<string, BotSpendCap>;

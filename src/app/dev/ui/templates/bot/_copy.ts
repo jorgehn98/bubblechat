@@ -5,7 +5,19 @@ import type { Lang } from "../../_copy";
 import { listTextsEn, listTextsEs } from "../conversations/_copy";
 
 const es = {
-  states: { label: "Estados de la plantilla", admin: "Admin", agent: "Admin · Agente", client: "Cliente", paused: "En pausa", many: "Seis apariencias" },
+  states: {
+    label: "Estados de la plantilla",
+    admin: "Admin",
+    agent: "Admin · Agente",
+    client: "Cliente",
+    paused: "En pausa",
+    many: "Seis apariencias",
+    "spend-none": "Ajustes · sin tope",
+    "spend-ok": "Ajustes · dentro del tope",
+    "spend-near": "Ajustes · cerca del tope",
+    "spend-reached": "Ajustes · límite alcanzado",
+    "spend-pending": "Ajustes · llamadas sin coste",
+  },
   subtitle: "Asistente de Lumbre Norte en 3 webs",
   finding: {
     label: "Lo que pide atención esta semana",
@@ -31,6 +43,7 @@ const es = {
     tabs: {
       summary: "Resumen",
       agent: "Agente",
+      settings: "Ajustes",
       appearances: "Apariencias",
       conversations: "Conversaciones",
       knowledge: "Conocimiento",
@@ -100,7 +113,19 @@ const es = {
 };
 
 const en: typeof es = {
-  states: { label: "Template states", admin: "Admin", agent: "Admin · Agent", client: "Client", paused: "Paused", many: "Six appearances" },
+  states: {
+    label: "Template states",
+    admin: "Admin",
+    agent: "Admin · Agent",
+    client: "Client",
+    paused: "Paused",
+    many: "Six appearances",
+    "spend-none": "Settings · no cap",
+    "spend-ok": "Settings · within the cap",
+    "spend-near": "Settings · near the cap",
+    "spend-reached": "Settings · limit reached",
+    "spend-pending": "Settings · calls without a cost",
+  },
   subtitle: "Lumbre Norte's assistant on 3 sites",
   finding: {
     label: "What needs attention this week",
@@ -126,6 +151,7 @@ const en: typeof es = {
     tabs: {
       summary: "Summary",
       agent: "Agent",
+      settings: "Settings",
       appearances: "Appearances",
       conversations: "Conversations",
       knowledge: "Knowledge",

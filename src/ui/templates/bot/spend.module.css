@@ -1,0 +1,75 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+/* Month, hour, cap and ceiling: label above the figure, two per row. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--bc-space-3) var(--bc-space-4);
+}
+
+.figures dt {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.figures dd {
+  font-size: var(--bc-text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+.percent {
+  flex: none;
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--bc-text-2);
+}
+
+/* The fill takes the colour of the state; the track is the neutral soft. */
+.bar {
+  appearance: none;
+  flex: 1;
+  height: var(--bc-space-2);
+  border: 0;
+  border-radius: var(--bc-radius-pill);
+  overflow: hidden;
+  background: var(--bc-neutral-soft);
+  color: var(--bc-text-2);
+}
+
+.bar[data-tone="near"] {
+  color: var(--bc-warning);
+}
+
+.bar[data-tone="reached"] {
+  color: var(--bc-danger);
+}
+
+.bar::-webkit-progress-bar {
+  background: var(--bc-neutral-soft);
+}
+
+.bar::-webkit-progress-value {
+  background: currentColor;
+  border-radius: var(--bc-radius-pill);
+}
+
+.bar::-moz-progress-bar {
+  background: currentColor;
+  border-radius: var(--bc-radius-pill);
+}
+
+.note {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}

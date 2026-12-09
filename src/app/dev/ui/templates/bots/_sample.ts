@@ -24,6 +24,7 @@ export const bots: SampleBot[] = [
     client: otherClients.ribera,
     status: "active",
     model: "openai/gpt-5.5-mini",
+    cap: "near",
     appearances: [{ id: "Panadería Ribera", name: "Panadería Ribera", coat: otherClients.ribera.coat }],
     conversations30d: 31,
   },
@@ -54,6 +55,7 @@ export const bots: SampleBot[] = [
     client: otherClients.orbe,
     status: "active",
     model: "anthropic/claude-haiku-5-5",
+    cap: "reached",
     appearances: [
       { id: "Talleres Orbe", name: "Talleres Orbe", coat: otherClients.orbe.coat },
       { id: "Orbe Motos", name: "Orbe Motos", coat: "#1e1b4b" },

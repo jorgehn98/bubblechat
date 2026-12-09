@@ -8,6 +8,13 @@
   text-decoration: underline;
 }
 
+.states {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1-5);
+}
+
 .client {
   display: inline-flex;
   align-items: center;

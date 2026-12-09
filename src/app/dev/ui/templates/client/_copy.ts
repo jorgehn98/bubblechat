@@ -1,9 +1,12 @@
 // Texts of the client detail template page (es/en). Gallery only.
+import { dictionary } from "@/platform/i18n";
 import type { ClientDetailTexts } from "@/ui/templates/client/ClientDetailTemplate";
 
 import type { Lang } from "../../_copy";
 
-export type ClientState = "default" | "bots" | "archived" | "created" | "empty-users";
+/** The OpenRouter tab's states: the account as the core reads it. */
+export const OPENROUTER_STATES = ["or-pending", "or-ready", "or-failed", "or-enable-failed", "or-disabled", "or-manual", "or-instance"] as const;
+export type ClientState = "default" | "bots" | "archived" | "created" | "empty-users" | (typeof OPENROUTER_STATES)[number];
 
 type ClientCopy = {
   statesLabel: string;
@@ -22,6 +25,13 @@ const es: ClientCopy = {
     archived: "Archivado",
     created: "Usuario creado",
     "empty-users": "Sin usuarios",
+    "or-pending": "OpenRouter · pendiente",
+    "or-ready": "OpenRouter · lista",
+    "or-failed": "OpenRouter · fallida (403)",
+    "or-enable-failed": "OpenRouter · no se pudo reactivar",
+    "or-disabled": "OpenRouter · desactivada",
+    "or-manual": "OpenRouter · clave manual",
+    "or-instance": "OpenRouter · clave de instancia",
   },
   texts: {
     status: { active: "Activo", archived: "Archivado" },
@@ -38,7 +48,7 @@ const es: ClientCopy = {
       "Cliente archivado: sus usuarios no pueden entrar y sus bots muestran el aviso de cliente archivado en lugar del chat.",
     restore: "Restaurar",
     sectionsLabel: "Secciones del cliente",
-    tabs: { users: "Usuarios", bots: "Bots" },
+    tabs: { users: "Usuarios", bots: "Bots", openrouter: "OpenRouter" },
     users: {
       title: "Usuarios",
       columns: { name: "Nombre", email: "Email", status: "Estado", lastAccess: "Último acceso", actions: "Acciones" },
@@ -80,6 +90,7 @@ const es: ClientCopy = {
       status: { active: "Activo", paused: "En pausa" },
       empty: "Este cliente aún no tiene bots. Se crean desde Bots y se asignan a un cliente.",
     },
+    openrouter: dictionary("es").clients.detail.openrouter,
   },
   subtitle: "Alta el 12 de marzo de 2026 · 3 usuarios · 1 bot",
   emptySubtitle: "Alta hoy · sin usuarios · sin bots",
@@ -97,6 +108,13 @@ const en: ClientCopy = {
     archived: "Archived",
     created: "User created",
     "empty-users": "No users",
+    "or-pending": "OpenRouter · pending",
+    "or-ready": "OpenRouter · ready",
+    "or-failed": "OpenRouter · failed (403)",
+    "or-enable-failed": "OpenRouter · could not switch on",
+    "or-disabled": "OpenRouter · disabled",
+    "or-manual": "OpenRouter · pasted key",
+    "or-instance": "OpenRouter · instance key",
   },
   texts: {
     status: { active: "Active", archived: "Archived" },
@@ -112,7 +130,7 @@ const en: ClientCopy = {
     archived: "Archived client: its users cannot sign in and its bots show the archived-client notice instead of the chat.",
     restore: "Restore",
     sectionsLabel: "Client sections",
-    tabs: { users: "Users", bots: "Bots" },
+    tabs: { users: "Users", bots: "Bots", openrouter: "OpenRouter" },
     users: {
       title: "Users",
       columns: { name: "Name", email: "Email", status: "Status", lastAccess: "Last access", actions: "Actions" },
@@ -154,6 +172,7 @@ const en: ClientCopy = {
       status: { active: "Active", paused: "Paused" },
       empty: "This client has no bots yet. They are created from Bots and assigned to a client.",
     },
+    openrouter: dictionary("en").clients.detail.openrouter,
   },
   subtitle: "Created on 12 March 2026 · 3 users · 1 bot",
   emptySubtitle: "Created today · no users · no bots",

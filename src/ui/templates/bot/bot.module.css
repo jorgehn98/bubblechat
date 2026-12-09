@@ -78,6 +78,13 @@
   text-decoration: underline;
 }
 
+/* Ajustes tab: one card per setting, one under the other. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
 /* Agente tab */
 .form {
   display: flex;
