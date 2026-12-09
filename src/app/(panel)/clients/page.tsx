@@ -1,5 +1,5 @@
-import { listUsers } from "@/cores/access";
-import { listBots } from "@/cores/bots";
+import { countUsers } from "@/cores/access";
+import { botsOfClients } from "@/cores/bots";
 import { listClients, type Client, type ClientStatus } from "@/cores/clients";
 import { getLocale } from "@/app/_chrome/chrome";
 import { InvalidCursorError } from "@/platform/db";
@@ -46,13 +46,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
     throw error;
   });
   const total = (s: ClientStatus) => listClients(scope, { status: s, limit: 1 }).then((p) => p.total);
+  const clientIds = page.items.map((c) => c.id);
   const [active, archived, userCounts, bots, recent, locale] = await Promise.all([
     total("active"),
     total("archived"),
-    Promise.all(page.items.map((c) => listUsers(scope, { clientId: c.id, limit: 1 }).then((p) => p.total))),
+    countUsers(scope, { clientIds }),
     // The total is the figure; the page only has to hold the few names the cell shows.
-    Promise.all(page.items.map((c) => listBots(scope, { clientId: c.id, limit: BOT_NAMES }))),
-    conversationsLast30Days(scope, { by: "client", ids: page.items.map((c) => c.id) }),
+    botsOfClients(scope, { clientIds, perClient: BOT_NAMES }),
+    conversationsLast30Days(scope, { by: "client", ids: clientIds }),
     getLocale(),
   ]);
   const m = dictionary(locale);
@@ -62,16 +63,16 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
   /** A figure, or null (the cell shows the dash) when its count could not be read. */
   const count = (value: number | null) => (value === null ? null : number.format(value));
 
-  const rows: ClientRow[] = page.items.map((client: Client, i) => ({
+  const rows: ClientRow[] = page.items.map((client: Client) => ({
     id: client.id,
     name: client.name,
     // Clients have no coat of their own yet: the swatch stays neutral.
     coat: "",
     href: `/clients/${client.id}`,
     status: client.status,
-    bots: bots[i]?.items.map((bot) => bot.name) ?? [],
-    botsMore: Math.max(0, (bots[i]?.total ?? 0) - (bots[i]?.items.length ?? 0)),
-    users: number.format(userCounts[i] ?? 0),
+    bots: bots[client.id]?.items.map((bot) => bot.name) ?? [],
+    botsMore: Math.max(0, (bots[client.id]?.total ?? 0) - (bots[client.id]?.items.length ?? 0)),
+    users: number.format(userCounts[client.id] ?? 0),
     conversations30d: count(activityOf(recent, client.id)),
     created: date.format(client.createdAt),
   }));
