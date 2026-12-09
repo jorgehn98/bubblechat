@@ -1,5 +1,5 @@
 {
-  "id": "c535b6f8-d18a-438a-8d41-d55c2862ff16",
+  "id": "4b68a627-60ad-42d4-b6e7-94586f348655",
   "prevId": "92eba416-58be-46e9-8dc3-5f3147904cc0",
   "version": "7",
   "dialect": "postgresql",
@@ -520,6 +520,266 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.ana_analyses": {
+      "name": "ana_analyses",
+      "schema": "",
+      "columns": {
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "client_id": {
+          "name": "client_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bot_id": {
+          "name": "bot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "appearance_id": {
+          "name": "appearance_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "analyzed_until": {
+          "name": "analyzed_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "analyzed_at": {
+          "name": "analyzed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "runs": {
+          "name": "runs",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "summary_es": {
+          "name": "summary_es",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "summary_en": {
+          "name": "summary_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "intent": {
+          "name": "intent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "topics": {
+          "name": "topics",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "sentiment": {
+          "name": "sentiment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolution": {
+          "name": "resolution",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unanswered": {
+          "name": "unanswered",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "flag": {
+          "name": "flag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "ana_analyses_bot_analyzed_idx": {
+          "name": "ana_analyses_bot_analyzed_idx",
+          "columns": [
+            {
+              "expression": "bot_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "analyzed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ana_analyses_client_analyzed_idx": {
+          "name": "ana_analyses_client_analyzed_idx",
+          "columns": [
+            {
+              "expression": "client_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "analyzed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ana_analyses_runs_check": {
+          "name": "ana_analyses_runs_check",
+          "value": "\"ana_analyses\".\"runs\" between 1 and 3"
+        },
+        "ana_analyses_status_check": {
+          "name": "ana_analyses_status_check",
+          "value": "\"ana_analyses\".\"status\" in ('done', 'failed')"
+        },
+        "ana_analyses_result_check": {
+          "name": "ana_analyses_result_check",
+          "value": "(\"ana_analyses\".\"status\" = 'done' and \"ana_analyses\".\"error_code\" is null and \"ana_analyses\".\"summary_es\" is not null and \"ana_analyses\".\"summary_en\" is not null\n        and \"ana_analyses\".\"intent\" is not null and \"ana_analyses\".\"sentiment\" is not null and \"ana_analyses\".\"resolution\" is not null)\n        or (\"ana_analyses\".\"status\" = 'failed' and \"ana_analyses\".\"error_code\" ~ '^[a-z0-9_.-]{1,64}$' and \"ana_analyses\".\"summary_es\" is null and \"ana_analyses\".\"summary_en\" is null\n        and \"ana_analyses\".\"intent\" is null and \"ana_analyses\".\"sentiment\" is null and \"ana_analyses\".\"resolution\" is null and \"ana_analyses\".\"flag\" is null\n        and cardinality(\"ana_analyses\".\"topics\") = 0 and cardinality(\"ana_analyses\".\"unanswered\") = 0)"
+        },
+        "ana_analyses_summary_check": {
+          "name": "ana_analyses_summary_check",
+          "value": "char_length(\"ana_analyses\".\"summary_es\") <= 400 and char_length(\"ana_analyses\".\"summary_en\") <= 400"
+        },
+        "ana_analyses_intent_check": {
+          "name": "ana_analyses_intent_check",
+          "value": "\"ana_analyses\".\"intent\" in ('product_info', 'price', 'availability', 'order_status', 'technical', 'contact_request', 'complaint', 'other')"
+        },
+        "ana_analyses_sentiment_check": {
+          "name": "ana_analyses_sentiment_check",
+          "value": "\"ana_analyses\".\"sentiment\" in ('negative', 'neutral', 'positive')"
+        },
+        "ana_analyses_resolution_check": {
+          "name": "ana_analyses_resolution_check",
+          "value": "\"ana_analyses\".\"resolution\" in ('resolved', 'unresolved', 'unclear')"
+        },
+        "ana_analyses_flag_check": {
+          "name": "ana_analyses_flag_check",
+          "value": "\"ana_analyses\".\"flag\" in ('human_requested', 'complaint', 'abuse', 'bot_error', 'other')"
+        },
+        "ana_analyses_lists_check": {
+          "name": "ana_analyses_lists_check",
+          "value": "cardinality(\"ana_analyses\".\"topics\") <= 5 and cardinality(\"ana_analyses\".\"unanswered\") <= 5\n        and char_length(array_to_string(\"ana_analyses\".\"topics\", '')) <= 200\n        and char_length(array_to_string(\"ana_analyses\".\"unanswered\", '')) <= 1000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.ana_settings": {
+      "name": "ana_settings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "idle_minutes": {
+          "name": "idle_minutes",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 30
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ana_settings_single_row": {
+          "name": "ana_settings_single_row",
+          "value": "\"ana_settings\".\"id\" = 1"
+        },
+        "ana_settings_idle_check": {
+          "name": "ana_settings_idle_check",
+          "value": "\"ana_settings\".\"idle_minutes\" between 10 and 240"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.app_appearances": {
@@ -3635,12 +3895,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "appearance_id": {
-          "name": "appearance_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "purpose": {
           "name": "purpose",
           "type": "text",
@@ -3873,12 +4127,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "key_set_at": {
-          "name": "key_set_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -3945,267 +4193,6 @@
           "value": "\"mdl_client_accounts\".\"last_error_code\" is null or \"mdl_client_accounts\".\"last_error_code\" ~ '^[a-z][a-z0-9_.]{0,63}$'"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.mdl_daily_actuals": {
-      "name": "mdl_daily_actuals",
-      "schema": "",
-      "columns": {
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "usage_usd": {
-          "name": "usage_usd",
-          "type": "numeric(18, 12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requests": {
-          "name": "requests",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "prompt_tokens": {
-          "name": "prompt_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "completion_tokens": {
-          "name": "completion_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fetched_at": {
-          "name": "fetched_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "mdl_daily_actuals_pkey": {
-          "name": "mdl_daily_actuals_pkey",
-          "columns": [
-            "client_id",
-            "day",
-            "model"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "mdl_daily_actuals_usage_check": {
-          "name": "mdl_daily_actuals_usage_check",
-          "value": "\"mdl_daily_actuals\".\"usage_usd\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.mdl_reconciled_days": {
-      "name": "mdl_reconciled_days",
-      "schema": "",
-      "columns": {
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "estimate_usd": {
-          "name": "estimate_usd",
-          "type": "numeric(18, 12)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "actual_usd": {
-          "name": "actual_usd",
-          "type": "numeric(18, 12)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error_code": {
-          "name": "error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fetched_at": {
-          "name": "fetched_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cumulative_start_usd": {
-          "name": "cumulative_start_usd",
-          "type": "numeric(18, 12)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cumulative_at": {
-          "name": "cumulative_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "alerted_at": {
-          "name": "alerted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "mdl_reconciled_days_pkey": {
-          "name": "mdl_reconciled_days_pkey",
-          "columns": [
-            "client_id",
-            "day"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "mdl_reconciled_days_source_check": {
-          "name": "mdl_reconciled_days_source_check",
-          "value": "\"mdl_reconciled_days\".\"source\" in ('activity', 'key_usage')"
-        },
-        "mdl_reconciled_days_status_check": {
-          "name": "mdl_reconciled_days_status_check",
-          "value": "\"mdl_reconciled_days\".\"status\" in ('open', 'ok', 'failed')"
-        },
-        "mdl_reconciled_days_ok_check": {
-          "name": "mdl_reconciled_days_ok_check",
-          "value": "\"mdl_reconciled_days\".\"status\" <> 'ok' or \"mdl_reconciled_days\".\"actual_usd\" is not null"
-        },
-        "mdl_reconciled_days_error_code_check": {
-          "name": "mdl_reconciled_days_error_code_check",
-          "value": "\"mdl_reconciled_days\".\"error_code\" is null or \"mdl_reconciled_days\".\"error_code\" ~ '^[a-z][a-z0-9_.]{0,63}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.mdl_spend_anomalies": {
-      "name": "mdl_spend_anomalies",
-      "schema": "",
-      "columns": {
-        "bot_id": {
-          "name": "bot_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "spent_usd": {
-          "name": "spent_usd",
-          "type": "numeric(18, 12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "baseline_usd": {
-          "name": "baseline_usd",
-          "type": "numeric(18, 12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "detected_at": {
-          "name": "detected_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "mdl_spend_anomalies_updated_idx": {
-          "name": "mdl_spend_anomalies_updated_idx",
-          "columns": [
-            {
-              "expression": "updated_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "mdl_spend_anomalies_pkey": {
-          "name": "mdl_spend_anomalies_pkey",
-          "columns": [
-            "bot_id",
-            "day"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.tol_http_tools": {

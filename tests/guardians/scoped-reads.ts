@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Sql } from "postgres";
 
+import { analyticsSettings, botInsights, conversationAnalyses, listAnalyses } from "@/cores/analytics";
 import { countUsers, createClientUser, listUsers, setTemporaryPassword, userNames } from "@/cores/access";
 import { appearancesOfBots, getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
 import { clientPricing, instanceBilling } from "@/cores/billing";
@@ -125,6 +126,15 @@ async function seedConversation(db: Sql, clientId: string, minutesAgo: number): 
   return { id, markers };
 }
 
+/** An analysis that worked, whose two summaries hold the marker (the reads project them); `minutesAgo` orders the client's. */
+async function seedAnalysisRow(db: Sql, clientId: string, botId: string, marker: string, minutesAgo: number): Promise<string> {
+  const [row] = await db<{ conversation_id: string }[]>`
+    insert into ana_analyses (conversation_id, client_id, bot_id, appearance_id, analyzed_until, analyzed_at, status, summary_es, summary_en, intent, sentiment, resolution, model)
+    values (gen_random_uuid(), ${clientId}, ${botId}, 'app_guardian', now(), now() - make_interval(mins => ${minutesAgo}), 'done', ${marker}, ${marker}, 'price', 'neutral', 'resolved', 'vendor/model')
+    returning conversation_id`;
+  return (row as { conversation_id: string }).conversation_id;
+}
+
 /** A tool call of the conversation, named with a unique marker; returns the marker. */
 async function seedToolCall(db: Sql, conversationId: string): Promise<string> {
   const marker = `marker_${randomUUID().replaceAll("-", "")}`;
@@ -221,7 +231,27 @@ const catalogueBotOf = new Map<string, string>();
 /** The same for the knowledge documents case. */
 const knowledgeBotOf = new Map<string, string>();
 
+/** A wide period for the reads of analyses: they take a range, and the guardian only cares who sees the rows. */
+const anyTime = { from: new Date(Date.UTC(2000, 0, 1)), to: new Date(Date.UTC(2999, 0, 1)) };
+
 export const scopedReads: ScopedRead[] = [
+  {
+    name: "analytics.listAnalyses",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string): Promise<SeededClient> => {
+        const botId = `bot_${randomUUID()}`;
+        const markers = [`marker-${randomUUID()}`, `marker-${randomUUID()}`];
+        const ids = [];
+        for (const [index, marker] of markers.entries()) ids.push(await seedAnalysisRow(db, clientId, botId, marker, index + 1));
+        return { ids, total: ids.length, markers };
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    async read(_db, scope, { cursor, limit }) {
+      const page = await listAnalyses(clientScope(scope), { ...anyTime, cursor, limit });
+      return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
+    },
+  },
   {
     name: "appearances.listAppearances",
     async seed(db, clientA, clientB) {
@@ -435,6 +465,32 @@ export interface ScopedLookup {
 }
 
 export const scopedLookups: ScopedLookup[] = [
+  {
+    // The summary of a bot: another client's bot, an unknown one and a malformed id all answer the same empty summary.
+    name: "analytics.botInsights",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        const botId = `bot_${randomUUID()}`;
+        for (const minutesAgo of [1, 2]) await seedAnalysisRow(db, clientId, botId, `marker-${randomUUID()}`, minutesAgo);
+        return botId;
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    lookup: (_db, scope, id) => botInsights(clientScope(scope), { botId: id, ...anyTime }),
+  },
+  {
+    // The analysis of a conversation: another client's, an unknown one and a malformed id all answer an empty list.
+    name: "analytics.conversationAnalyses",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        const marker = `marker-${randomUUID()}`;
+        return { id: await seedAnalysisRow(db, clientId, `bot_${randomUUID()}`, marker, 1), marker };
+      };
+      const [a, b] = [await of(clientA), await of(clientB)];
+      return { a: a.id, b: b.id, markers: { a: [a.marker], b: [b.marker] } };
+    },
+    lookup: (_db, scope, id) => conversationAnalyses(clientScope(scope), [id]),
+  },
   {
     name: "appearances.getAppearance",
     async seed(db, clientA, clientB) {
@@ -838,6 +894,7 @@ export interface AdminOnlyRead {
 const placeholderUser = () => ({ clientId: randomUUID(), userId: randomUUID() });
 
 export const adminOnlyReads: AdminOnlyRead[] = [
+  { name: "analytics.analyticsSettings", call: (scope) => analyticsSettings(scope) },
   {
     name: "access.createClientUser",
     call: (scope) => createClientUser(scope, { clientId: randomUUID(), email: "guardian@example.test", name: "Guardian" }),
@@ -957,6 +1014,7 @@ const provedBy = ({ file, test }: { file: string; test: string }) => `proved by 
  * test that proves another client's id is NotFoundError and changes nothing.
  */
 export const scopedExempt: Record<string, string> = {
+  "analytics.setAnalyticsSettings": "admin-only (assertAdmin): sets the analysis model and the idle minutes; returns nothing",
   "access.disableUser": "admin-only (assertAdmin): blocks one client user and ends their sessions; returns nothing",
   "access.enableUser": "admin-only (assertAdmin): unblocks one client user; returns nothing",
   "access.revokeClientSessions": "admin-only (assertAdmin): ends every session of one client; returns nothing",

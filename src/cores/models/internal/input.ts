@@ -138,3 +138,26 @@ export const embedInputSchema = z.strictObject({
 });
 
 export type EmbedInput = z.input<typeof embedInputSchema>;
+
+// Ceilings of MDL-D17: generous for one analysis request, and well below the chat ones.
+export const MAX_OBJECT_SYSTEM_CHARS = 20_000;
+export const MAX_OBJECT_PROMPT_CHARS = 100_000;
+export const MAX_OBJECT_OUTPUT_TOKENS = 4000;
+
+export const objectInputSchema = z.strictObject({
+  clientId: idSchema,
+  botId: idSchema,
+  conversationId: idSchema.optional(),
+  appearanceId: idSchema.optional(),
+  purpose: z.literal("analytics"),
+  model: modelSlugSchema,
+  schema: z.instanceof(z.ZodObject),
+  system: z.string().min(1).max(MAX_OBJECT_SYSTEM_CHARS),
+  prompt: z.string().min(1).max(MAX_OBJECT_PROMPT_CHARS),
+  privacy: privacySchema.optional(),
+  maxOutputTokens: z.int().min(1).max(MAX_OBJECT_OUTPUT_TOKENS),
+  abortSignal: z.instanceof(AbortSignal).optional(),
+});
+
+/** What `generateObject` takes: the validated shape, with the caller's own Zod object so the result is typed from it. */
+export type ObjectInput<S extends z.ZodObject = z.ZodObject> = Omit<z.input<typeof objectInputSchema>, "schema"> & { schema: S };

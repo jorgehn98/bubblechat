@@ -27,6 +27,7 @@
         "detectAnomaliesJob",
         "embed",
         { "name": "forgetConversations", "consumers": ["privacy"] },
+        "generateObject",
         "MissingApiKeyError",
         "ModelCallError",
         "ModelsStoreError",
@@ -192,6 +193,7 @@
         "admitSession",
         "admitToolCall",
         "admitTurn",
+        { "name": "analysisInput", "consumers": ["analytics"] },
         "appendAssistantMessage",
         "appendVisitorMessage",
         "authenticate",
@@ -202,9 +204,11 @@
         "countToolCalls",
         "deleteConversation",
         "erasePerson",
+        { "name": "existingIds", "consumers": ["analytics"] },
         "exportPerson",
         "findPerson",
         "history",
+        { "name": "idleForAnalysis", "consumers": ["analytics"] },
         "InvalidMessageError",
         "listConversations",
         "markContactNotice",
@@ -250,6 +254,34 @@
         "setWebhook",
         "testWebhook",
         "WEBHOOK_FORMATS"
+      ]
+    },
+    "analytics": {
+      "kind": "core",
+      "level": 5,
+      "paths": [
+        "src/cores/analytics/**"
+      ],
+      "tablePrefix": "ana_",
+      "publicSurface": "src/cores/analytics/index.ts",
+      "channels": [
+        "analyticsSettings",
+        "analyzeIdle",
+        "analyzeIdleJob",
+        "AnalyticsStoreError",
+        "ANALYTICS_LIMITS",
+        "botInsights",
+        "conversationAnalyses",
+        { "name": "exportConversations", "consumers": ["privacy"] },
+        "FLAGS",
+        { "name": "forgetConversations", "consumers": ["privacy"] },
+        "INTENTS",
+        "listAnalyses",
+        "purgeOrphans",
+        "purgeOrphansJob",
+        "RESOLUTIONS",
+        "SENTIMENTS",
+        "setAnalyticsSettings"
       ]
     },
     "publication": {

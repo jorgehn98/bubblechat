@@ -45,7 +45,7 @@ describe("resultsView", () => {
 
 const report = (outside: Partial<ErasureReport["outside"]>): ErasureReport => ({
   erased: { leads: 2, conversations: 3 },
-  outside: { deliveredLeads: [], possiblyDeliveredLeads: [], externalToolCalls: [], providers: true, backups: true, backupDays: 27, idRecords: true, browserSession: true, ...outside },
+  outside: { deliveredLeads: [], possiblyDeliveredLeads: [], externalToolCalls: [], providers: true, analyticsProvider: false, backups: true, backupDays: 27, idRecords: true, browserSession: true, ...outside },
 });
 
 describe("reportView", () => {

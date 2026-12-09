@@ -1,3 +1,4 @@
+import { exportConversations as exportAnalyses, type AnalysisExport } from "@/cores/analytics";
 import { exportPerson as exportConversations, type PersonConversationExport } from "@/cores/conversations";
 import { exportPerson as exportLeads, type LeadExport } from "@/cores/leads";
 import { assertAdmin, parseInput, type Scope } from "@/platform/domain";
@@ -15,6 +16,8 @@ export interface SubjectExport {
   exportedAt: Date;
   leads: LeadExport[];
   conversations: PersonConversationExport[];
+  /** The analyses of those conversations (summary, intent, sentiment...), failed runs included (PRV-D8). */
+  analyses: AnalysisExport[];
   /** What the app cannot give or take back: it went to a receiver outside it. */
   external: ExternalReport;
 }
@@ -27,10 +30,10 @@ export interface SubjectExport {
 export async function exportSubject(scope: Scope, input: SubjectIds): Promise<SubjectExport> {
   assertAdmin(scope);
   const { leadIds, conversationIds } = parseInput(subjectIdsSchema, input);
-  const [leads, conversations] = await Promise.all([exportLeads(scope, leadIds), exportConversations(scope, conversationIds)]);
+  const [leads, conversations, analyses] = await Promise.all([exportLeads(scope, leadIds), exportConversations(scope, conversationIds), exportAnalyses(conversationIds)]);
   await auditSubjects(scope, "privacy.export", [
     ...leads.map((lead) => ({ type: "lead" as const, id: lead.id, clientId: lead.clientId })),
     ...conversations.map(({ conversation }) => ({ type: "conversation" as const, id: conversation.id, clientId: conversation.clientId })),
   ]);
-  return { format: 1, exportedAt: new Date(), leads, conversations, external: externalReport(leads, conversations) };
+  return { format: 1, exportedAt: new Date(), leads, conversations, analyses, external: externalReport(leads, conversations) };
 }

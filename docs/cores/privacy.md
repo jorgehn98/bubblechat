@@ -1,6 +1,6 @@
 # `privacy` (transversal): registro de decisiones
 
-Dueño de tipo `crosscut` (`src/crosscut/privacy`), sin tablas ni prefijo. Dirige a los núcleos `conversations`, `leads` y `models` a través de sus superficies públicas: la regla de importación ya impide que un núcleo lo importe, y la composición (`src/app`, `src/instrumentation.ts`) sí puede. No guarda nada: pasa ids a canales idempotentes. Superficie (`src/crosscut/privacy/index.ts`), todo solo admin (`ForbiddenError` para un ámbito de cliente, antes de leer o escribir nada) salvo `deleteConversation`:
+Dueño de tipo `crosscut` (`src/crosscut/privacy`), sin tablas ni prefijo. Dirige a los núcleos `conversations`, `leads`, `models` y `analytics` a través de sus superficies públicas: la regla de importación ya impide que un núcleo lo importe, y la composición (`src/app`, `src/instrumentation.ts`) sí puede. No guarda nada: pasa ids a canales idempotentes. Superficie (`src/crosscut/privacy/index.ts`), todo solo admin (`ForbiddenError` para un ámbito de cliente, antes de leer o escribir nada) salvo `deleteConversation`:
 
 - `findSubject(scope, { email } | { phone } | { conversationId })`.
 - `exportSubject(scope, { leadIds, conversationIds })`.
@@ -52,9 +52,10 @@ La auditoría de la plataforma solo admite acción y nombres de campo. Lo que se
 
 ## PRV-D5. Exportar y borrar a una persona
 
-**`exportSubject`** devuelve un objeto listo para `JSON.stringify`: `{ format: 1, exportedAt, leads, conversations, external }`.
+**`exportSubject`** devuelve un objeto listo para `JSON.stringify`: `{ format: 1, exportedAt, leads, conversations, analyses, external }`.
 
 - `leads`: los campos, el estado de envío y `deliveredAt` (LED-D18). `conversations`: cada una con todos sus mensajes y llamadas a herramientas (CNV-D14), sin salidas, que nunca se guardan.
+- `analyses`: lo que guarda `ana_analyses` de esas conversaciones, incluidos los intentos fallidos (PRV-D8).
 - `external`: `deliveredLeads` (`{ leadId, deliveredAt }` de los leads que el webhook aceptó) y `externalToolCalls` (`{ conversationId, name, at }`, sin la entrada). Una herramienta es **externa** si su nombre no es una de las integradas: `search_knowledge`, `search_catalogue`, `get_catalogue_item`, `begin_contact` y `save_contact`. `agent` no exporta esos nombres y `privacy` solo puede importar su superficie, así que la lista es una constante (`BUILTIN_TOOLS` en `internal/external.ts`) y un test lee el código de `agent/internal/builtin` y falla si la lista y las herramientas definidas dejan de coincidir.
 - El objeto se construye para quien llama y no se guarda. La ruta que lo descarga (comprobación de `Origin`, `Cache-Control: no-store`) es de la pantalla.
 
@@ -62,13 +63,13 @@ La auditoría de la plataforma solo admite acción y nombres de campo. Lo que se
 
 1. Lee los leads y las conversaciones que van a desaparecer y calcula el informe (leads entregados y llamadas externas).
 2. Audita `privacy.erase` por sujeto (PRV-D4).
-3. `models.forgetConversations`: suelta los punteros y conserva el coste (MDL-D11).
+3. `models.forgetConversations`: suelta los punteros y conserva el coste (MDL-D11), y `analytics.forgetConversations`: borra los análisis (PRV-D8).
 4. `conversations.erasePerson`.
-5. `leads.erasePerson`, **al final**.
+5. `leads.erasePerson`, **al final**, y otra vez `models.forgetConversations` y `analytics.forgetConversations` (lo que un turno o un análisis en vuelo escribió después).
 
 Antes de borrar nada se leen los leads que tienen esas conversaciones (`leads.findByConversations`, que no necesita que la conversación exista). Después de borrarlas se vuelve a leer y se borran solo los que no estaban ni entre esos ni entre los marcados: lo que apareció durante el borrado. Un lead de una conversación borrada que el admin **no marcó** estaba ya en la primera lectura y se queda, también en un reintento tras un corte, y los punteros de `mdl_calls` se sueltan otra vez al final. Un turno en vuelo cuando llegó la orden puede escribir después de la primera lectura: una herramienta `save_contact` puede capturar un lead de una conversación que ya no está, y un paso de modelo puede volver a poner el puntero. Esos leads se auditan (`privacy.erase`), cuentan en `erased.leads` y entran en el informe (lo entregado, lo posiblemente entregado). Pasar de 200 con ellos no es un problema: se borran en una llamada aparte.
 
-Cada paso es idempotente. Si el proceso se corta entre 3 y 5, se repite la orden: los leads siguen, y el informe de las entregas a webhooks sigue saliendo completo (test con un fallo simulado en el borrado de conversaciones y otro en el de leads). Una entrega aceptada entre la lectura y el borrado se suma al informe con lo que devuelve `leads.erasePerson`. Límite conocido: las llamadas a herramientas externas viven en las conversaciones, así que un reintento tras el borrado de estas ya no las puede listar. Cuando exista `analytics` (E4) se añade su canal y se tolera su ausencia.
+Cada paso es idempotente. Si el proceso se corta entre 3 y 5, se repite la orden: los leads siguen, y el informe de las entregas a webhooks sigue saliendo completo (test con un fallo simulado en el borrado de conversaciones y otro en el de leads). Una entrega aceptada entre la lectura y el borrado se suma al informe con lo que devuelve `leads.erasePerson`. Límite conocido: las llamadas a herramientas externas viven en las conversaciones, así que un reintento tras el borrado de estas ya no las puede listar. El informe de `analyticsProvider` se calcula con lo que había antes de borrar, así que un reintento tras el borrado ya no lo puede decir (PRV-D8).
 
 Devuelve:
 
@@ -80,6 +81,7 @@ Devuelve:
     possiblyDeliveredLeads: [{ leadId, lastAttemptAt }], // envío en curso al borrar: puede haber llegado
     externalToolCalls: [{ conversationId, name, at }], // lo que recibieron las herramientas externas
     providers: true, // los proveedores de modelos recibieron el texto (data_collection: "deny" por defecto, zdr opcional)
+    analyticsProvider: boolean, // alguna de esas conversaciones se había analizado: el proveedor del modelo de analítica recibió su transcripción (PRV-D8)
     backups: true, backupDays: 27, // las copias de seguridad de Railway conservan lo borrado hasta 27 días
     idRecords: true, // plt_events, plt_audit_log y mdl_calls solo llevan ids
     browserSession: true, // el sessionStorage del navegador del visitante
@@ -113,3 +115,13 @@ Guardián 5: `privacy` es un dueño `crosscut` y el guardián solo recorre las s
 - Comprobar dentro de `captureLead` que la conversación existe: repetir el borrado limpia lo que quedara, y un lead que llega tarde a una conversación borrada solo lo deja un turno en vuelo.
 - El reloj del servidor en «posiblemente entregado»: la comparación usa la hora de la aplicación contra `last_attempt_at` de la base de datos; con un desfase pequeño se puede errar por unos segundos, en un informe que es una advertencia.
 - Una pestaña en blanco si el formulario nativo de exportación recibe un 403 o un 400: el navegador muestra la respuesta vacía; el formulario no puede producirlos salvo manipulándolo.
+
+## PRV-D8. Los análisis de `analytics` siguen a su conversación
+
+Un análisis es un dato de su conversación (ANA-D5): misma exportación, mismo borrado y misma retención.
+
+- **Borrar.** `eraseSubject` y `deleteConversation` llaman a `analytics.forgetConversations` **antes** de borrar la conversación, justo después de `models.forgetConversations`. Si falla, no se sigue y se puede repetir la orden: `deleteConversation` lo registra con `privacy.forget_failed` (ids y código) y relanza el error, como con el puntero de `models` (PRV-D3); `eraseSubject` lo lanza sin más, como el resto de sus pasos. Los dos lo repiten **después** de borrar, porque un análisis puede terminar mientras se borra la conversación (solo guarda para una conversación que existía al preguntar). En `eraseSubject` un fallo de esa segunda llamada se lanza y la orden se repite entera. En `deleteConversation` la conversación ya no existe y repetir el id daría `NotFoundError`, así que el fallo se registra con `privacy.forget_failed` (ids y código) sin lanzar, y el barrido diario de `analytics` borra lo que quede.
+- **Exportar.** `exportSubject` añade `analyses` (`analytics.exportConversations`). `format` sigue en 1: el campo es nuevo y quien lee un export anterior no lo echa en falta.
+- **Retención.** `purgeDue` no cambia: borra conversaciones y los análisis de las conversaciones purgadas los borra el barrido de `analytics` (`analytics.purge-orphans`, 03:30 UTC), porque `purgeExpired` devuelve un recuento y no ids.
+- **Lo que queda fuera.** El informe de `eraseSubject` añade `outside.analyticsProvider`: `true` si alguna de las conversaciones se había analizado, es decir, si el proveedor del modelo de analítica (que puede no ser el del bot) recibió su transcripción, con `data_collection: "deny"` y la `zdr` del bot. Se lee antes de borrar, por lo que un reintento tras un corte que ya borró los análisis dice `false`, el mismo límite que las llamadas externas (PRV-D5). La pantalla lo redacta la T57 (hoy no se muestra).
+- **Tests** (`privacy.int.test.ts`): borrar una persona y una conversación borra sus análisis y deja los de otra; si el borrado de análisis falla (disparador de prueba), la conversación y los leads siguen y la orden repetida termina; la exportación los incluye; el informe dice `analyticsProvider`; un análisis que aparece justo después de borrar la conversación (disparador de prueba) también se borra, y si esa última liberación falla (otro disparador) el borrado no falla y queda `privacy.forget_failed`.

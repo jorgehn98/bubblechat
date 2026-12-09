@@ -198,7 +198,8 @@ const lookupKeys = async (lookup: ScopedLookup) =>
   [...new Set((await checkScopedLookups(db, [lookup])).map((v) => v.key))].toSorted();
 
 describe("guardian 5: scoped lookups by id", () => {
-  it("finds no leak in the registered lookups", async () => {
+  // Every core registers its lookups here and each one seeds and reads four times: the default 5 s no longer fits.
+  it("finds no leak in the registered lookups", { timeout: 60_000 }, async () => {
     expect(await checkScopedLookups(db, scopedLookups)).toEqual([]);
   });
 
