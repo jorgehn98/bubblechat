@@ -307,7 +307,7 @@ docker compose exec app node cli/reindex-knowledge.mjs --confirm
 They print counts, ids and error codes, never personal data or secrets, and exit with:
 
 - `0`: everything went well;
-- `1`: some step failed (the line says which, with a code);
+- `1`: some step failed. The lines on stderr say which, with a code and counts. `purge-now` prints `purge-now failed: purge_failed step=<conversations|leads> deleted conversations=N leads=N`: the first step that failed and what was deleted anyway (the other step still runs); the underlying error code is in the panel's activity log. `reconcile-now` prints one line per failure;
 - `2`: the command did not start: unknown or invalid arguments, invalid configuration, or the database or the job queue cannot be reached.
 
 They are safe to run while the app and its job worker are running. Outside Docker, run `pnpm build:cli` and then `node dist/cli/<command>.mjs` with the same environment as the server.

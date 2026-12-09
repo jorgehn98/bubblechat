@@ -130,7 +130,7 @@ describe("purge-now", () => {
     expect(await remaining("led_leads", [bot.botId])).toEqual([]);
   });
 
-  it("exits 1 with the code alone when a step fails, after purging the other", async () => {
+  it("exits 1 naming the step that failed, with the code and counts alone, after purging the other", async () => {
     const bot = await seedBot();
     const [id] = await conversations(bot, monthsAgo(30, "older"));
     await leads(bot, monthsAgo(30, "older"));
@@ -142,7 +142,7 @@ describe("purge-now", () => {
       await db().execute(sql.raw("drop trigger cli_test_block on cnv_conversations"));
       await db().execute(sql.raw("drop function cli_test_block()"));
     }
-    expect(err).toContain("purge-now failed: purge_failed");
+    expect(err).toBe("purge-now failed: purge_failed step=conversations deleted conversations=0 leads=1\n");
     expect(out + err).not.toContain("secret");
     expect(await remaining("cnv_conversations", [bot.botId])).toEqual([id]);
     expect(await remaining("led_leads", [bot.botId])).toEqual([]);

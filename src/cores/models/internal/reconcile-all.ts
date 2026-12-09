@@ -51,7 +51,8 @@ function assertAskable(day: string, today: string): void {
 export function daysToReconcile(day?: string, now = new Date()): string[] {
   const today = utcDay(now);
   if (day === undefined) return [addDays(today, -1), addDays(today, -2)];
-  assertAskable(parseInput(daySchema, day), today);
+  // Parsed as a field, so a refusal names `day`.
+  assertAskable(parseInput(z.object({ day: daySchema }), { day }).day, today);
   return [day];
 }
 

@@ -31,10 +31,13 @@ export interface PurgeDueResult {
   complete: boolean;
 }
 
-/** Thrown after the failure is recorded, so the job shows as failed. Carries the step only. */
-class PurgeFailedError extends Error {
+/** Thrown after the failure is recorded, so the job shows as failed. Carries the first step that failed and what was deleted: no rows, no cause. */
+export class PurgeFailedError extends Error {
   readonly code = "purge_failed";
-  constructor(readonly step: string) {
+  constructor(
+    readonly step: string,
+    readonly counts: PurgeDueResult,
+  ) {
     super(`Purge failed at ${step}`);
     this.name = "PurgeFailedError";
   }
@@ -91,7 +94,7 @@ export async function purgeDue({ budgetMs = DEFAULT_BUDGET_MS, dryRun = false }:
     }
     counts[step] = progress.deleted;
   }
-  if (failed !== undefined) throw new PurgeFailedError(failed);
+  if (failed !== undefined) throw new PurgeFailedError(failed, counts);
   await noteEvent({ level: "info", code: "privacy.purged", data: counts });
   return counts;
 }

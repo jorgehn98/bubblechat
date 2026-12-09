@@ -24,13 +24,15 @@ async function openRouter(clientId: string | undefined, days: string[]): Promise
 
 async function railway(): Promise<boolean> {
   const { days, failed } = await syncRailway();
-  print(`railway: days=${days}${failed === undefined ? "" : ` failed code=${failed}`}`);
+  if (failed === undefined) print(`railway: days=${days}`);
+  else console.error(`railway: days=${days} failed code=${failed}`);
   return failed === undefined;
 }
 
 async function ecb(): Promise<boolean> {
   const result = await fetchFxRates();
-  print("code" in result ? `ecb: failed code=${result.code}` : `ecb: inserted=${result.inserted}`);
+  if ("code" in result) console.error(`ecb: failed code=${result.code}`);
+  else print(`ecb: inserted=${result.inserted}`);
   return !("code" in result);
 }
 

@@ -131,7 +131,8 @@ describe("reconcile-now", () => {
     await connect();
     railway.answer({ status: 500, body: "secret body" });
     expect(await run([])).toBe(1);
-    expect(out).toMatch(/railway: days=0 failed code=\w+/);
+    expect(err).toMatch(/^railway: days=0 failed code=\w+$/m);
+    expect(out).not.toContain("failed code");
     expect(out).toContain("ecb: inserted=0");
 
     out = "";
@@ -139,7 +140,8 @@ describe("reconcile-now", () => {
     await getDb().execute(sql`delete from inf_connection`);
     ecb.reply(() => ({ status: 503, body: "secret body" }));
     expect(await run([])).toBe(1);
-    expect(out).toContain("ecb: failed code=http_503");
+    expect(err).toContain("ecb: failed code=http_503");
+    expect(out).not.toContain("ecb:");
     expect(out + err).not.toContain("secret body");
   });
 
@@ -149,6 +151,8 @@ describe("reconcile-now", () => {
       expect({ argv, exit: await run(argv) }).toEqual({ argv, exit: 2 });
     }
     expect(err).toContain("(day: out_of_window)");
+    expect(err).toContain("(day: invalid)");
+    expect(err).not.toContain("(input:");
     expect(err).toContain("(client: invalid)");
     expect(out).toBe("");
     expect(openrouter.requests).toEqual([]);
