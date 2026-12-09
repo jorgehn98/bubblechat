@@ -90,6 +90,11 @@ export type AddDocumentProps = FileSubmit & {
    * after its action, so without them the fields come back empty.
    */
   values?: { name?: string; text?: string };
+  /**
+   * The form the dialog opens on when there is no `error` to say it: `text` for "Añadir al conocimiento"
+   * from an unanswered question, whose `values` come already written.
+   */
+  initialMode?: "file" | "text";
   /** `text`: the most characters of pasted text (stage-02 §8). */
   limits: { text: number };
 };
@@ -104,6 +109,7 @@ export function AddDocumentDialog({
   openKey,
   error,
   values,
+  initialMode,
   limits,
   texts,
 }: AddDocumentProps & { texts: AddDocumentTexts }) {
@@ -140,7 +146,7 @@ export function AddDocumentDialog({
         <InlineAlert tone="info">{texts.note}</InlineAlert>
         <Tabs
           label={texts.modesLabel}
-          defaultTab={error?.mode}
+          defaultTab={error?.mode ?? initialMode}
           tabs={[
             {
               id: "file",

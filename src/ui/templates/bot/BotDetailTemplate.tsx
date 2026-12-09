@@ -19,6 +19,8 @@ import { ConversationList } from "../conversations/ConversationList";
 import type { ConversationListTexts, ConversationRow } from "../conversations/ConversationList";
 import { AgentPanel } from "./AgentPanel";
 import type { AgentPanelProps } from "./AgentPanel";
+import { BotInsights } from "./BotInsights";
+import type { BotInsightsProps } from "./BotInsights";
 import styles from "./bot.module.css";
 
 export type BotAppearance = {
@@ -102,6 +104,12 @@ export type BotDetailTemplateProps = {
    * is given; a client user's page gets neither.
    */
   settings?: ReactNode;
+  /**
+   * The month's analytics and metrics (stage 4), shown on the summary tab between the tabs and the cards.
+   * Without it the tab is the stage-3 one. A page that gives it usually drops the 7-day `kpis`, which the
+   * block's month figures replace.
+   */
+  insights?: BotInsightsProps;
   texts: BotDetailTexts;
 };
 
@@ -118,6 +126,7 @@ export function BotDetailTemplate({
   canEditAgent,
   agent,
   settings,
+  insights,
   texts,
 }: BotDetailTemplateProps) {
   const kpisId = useId();
@@ -188,6 +197,7 @@ export function BotDetailTemplate({
         </section>
       )}
       <LinkTabs label={texts.tabsLabel} tabs={tabs} />
+      {current === "summary" && insights && <BotInsights {...insights} />}
       {current === "agent" && agent ? (
         <AgentPanel {...agent} status={bot.status} />
       ) : current === "settings" ? (

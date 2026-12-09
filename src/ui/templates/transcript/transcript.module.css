@@ -363,8 +363,18 @@
 
 .cost {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--bc-space-2);
+  justify-content: flex-end;
+  gap: var(--bc-space-1) var(--bc-space-2);
+}
+
+/* The same spend in USD credits, after the instance-currency figure. */
+.credits {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--bc-text-3);
 }
 
 @media (max-width: 640px) {

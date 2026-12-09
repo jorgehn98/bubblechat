@@ -15,7 +15,10 @@ import { Skeleton } from "../../feedback/Skeleton";
 import { StatusPill } from "../../feedback/StatusPill";
 import { PageHeader } from "../../layout/PageHeader";
 import { LinkTabs } from "../../navigation/LinkTabs";
+import { MonthKpis } from "../home/MonthKpis";
 import styles from "./clients.module.css";
+import { BillingFooter, BillingNotices, billingColumns, billingTotal } from "./ClientsBilling";
+import type { ClientMoney, ClientsBilling } from "./ClientsBilling";
 
 export type ClientRow = {
   id: string;
@@ -33,6 +36,8 @@ export type ClientRow = {
   conversations30d: string | null;
   /** Preformatted by the platform i18n. */
   created: string;
+  /** The month's money; read only when the list has `billing`. Without it the row's money cells show the dash. */
+  money?: ClientMoney;
 };
 
 export type ClientsListTexts = {
@@ -79,6 +84,13 @@ export type ClientsListTemplateProps = {
   };
   pagination?: { label: string; status: string; previous: PageControl; next: PageControl };
   loading?: boolean;
+  /**
+   * The admin's money view of the month: a KPI strip above the list and, in the table, the fee, infrastructure,
+   * AI, margin, total so far and forecast of each client, with the formula and the freshness of each source in
+   * the footer. Optional, so the plain list keeps working as it is. It replaces the status, users and created
+   * columns, and the footer's pagination: a summary view has none (DESIGN §7).
+   */
+  billing?: ClientsBilling;
 };
 
 export function ClientsListTemplate({
@@ -92,30 +104,35 @@ export function ClientsListTemplate({
   filters,
   pagination,
   loading = false,
+  billing,
 }: ClientsListTemplateProps) {
   const searchId = useId();
-  const columns: Array<Column<ClientRow>> = [
-    {
-      key: "client",
-      header: texts.columns.client,
-      skeleton: "70%",
-      render: (c) => (
-        <span className={styles.who}>
-          <Coat color={c.coat} size="lg" />
-          <span className={styles.whoText}>
-            <Link href={c.href} className={styles.name}>
-              {c.name}
-            </Link>
-            {c.bots !== null && c.bots.length > 0 && (
-              <small>
-                {c.bots.join(" · ")}
-                {(c.botsMore ?? 0) > 0 && ` +${c.botsMore}`}
-              </small>
-            )}
-          </span>
+  const clientColumn: Column<ClientRow> = {
+    key: "client",
+    header: texts.columns.client,
+    skeleton: "70%",
+    render: (c) => (
+      <span className={styles.who}>
+        <Coat color={c.coat} size="lg" />
+        <span className={styles.whoText}>
+          <Link href={c.href} className={styles.name}>
+            {c.name}
+          </Link>
+          {c.bots !== null && c.bots.length > 0 && (
+            <small>
+              {c.bots.join(" · ")}
+              {(c.botsMore ?? 0) > 0 && ` +${c.botsMore}`}
+            </small>
+          )}
+          {billing && c.money !== undefined && c.money.marks.length > 0 && (
+            <small className={styles.marks}>{c.money.marks.map((m) => billing.texts.marks[m]).join(" · ")}</small>
+          )}
         </span>
-      ),
-    },
+      </span>
+    ),
+  };
+  const listColumns: Array<Column<ClientRow>> = [
+    clientColumn,
     {
       key: "status",
       header: texts.columns.status,
@@ -144,6 +161,8 @@ export function ClientsListTemplate({
       render: (c) => <span className={styles.date}>{c.created}</span>,
     },
   ];
+
+  const columns = billing ? [clientColumn, ...billingColumns(billing.texts)] : listColumns;
 
   const empty = hasClients ? (
     <EmptyState
@@ -183,6 +202,7 @@ export function ClientsListTemplate({
         }
       />
       {finding}
+      {billing && (hasClients || loading) && <MonthKpis {...billing.kpis} />}
       {(hasClients || loading) && (
         <div className={styles.filters}>
           <LinkTabs label={texts.filtersLabel} tabs={filters.statusTabs} />
@@ -212,7 +232,9 @@ export function ClientsListTemplate({
         flush
         busy={loading}
         footer={
-          pagination && !loading && rows.length > 0 ? (
+          billing ? (
+            hasClients ? <BillingFooter billing={billing} /> : undefined
+          ) : pagination && !loading && rows.length > 0 ? (
             <Pagination
               label={pagination.label}
               status={pagination.status}
@@ -222,6 +244,7 @@ export function ClientsListTemplate({
           ) : undefined
         }
       >
+        {billing?.notices && !loading && <BillingNotices notices={billing.notices} />}
         <Table
           caption={texts.tableTitle}
           captionHidden
@@ -232,6 +255,7 @@ export function ClientsListTemplate({
           loadingRows={4}
           empty={empty}
           missingLabel={texts.missing}
+          total={billing && !loading && rows.length > 0 ? billingTotal(billing) : undefined}
         />
       </Card>
     </>

@@ -12,7 +12,28 @@ export const conversation = {
     privacy:
       "Lumbre Norte S.L. (muestra) trata tus mensajes para atender tu consulta. Más información en la política de privacidad.",
   },
-  usage: { model: "anthropic/claude-haiku-5-5", tokens: { es: "4.812 / 618", en: "4,812 / 618" }, cost: { es: "0,034 €", en: "€0.034" } },
+  usage: {
+    model: "anthropic/claude-haiku-5-5",
+    tokens: { es: "4.812 / 618", en: "4,812 / 618" },
+    // The instance-currency estimate and, under it, the USD credits OpenRouter charged (1,0832 USD per EUR).
+    cost: { es: "0,034 €", en: "€0.034" },
+    credits: { es: "0,0368 USD en créditos", en: "0.0368 USD in credits" },
+  },
+};
+
+/**
+ * What the analysis said about the 09:15 conversation. The summary arrives in both panel languages; topics and
+ * questions are content, so they stay in Spanish. The resolution and flag match the list's c-0915 row.
+ */
+export const analysis = {
+  summary: {
+    es: "La persona busca un panel para un hueco rectangular de 620 x 300 mm. El catálogo no tiene esa medida y el bot propone los dos más cercanos. Pide que la llame el equipo, pero el registro del contacto falla y el bot le da un email.",
+    en: "The visitor is looking for a panel for a 620 x 300 mm rectangular opening. The catalogue has no such size and the bot offers the two closest ones. They ask the team to call them, but saving the contact fails and the bot gives them an email address.",
+  },
+  topics: ["Paneles a medida", "Hueco rectangular", "Contacto con el equipo"],
+  unanswered: ["¿Tenéis paneles para un hueco de 620 x 300 mm?"],
+  model: "deepseek/deepseek-v4.1-flash-1017",
+  analyzedAt: { es: "hoy 09:48", en: "today 09:48" },
 };
 
 /** The panel's one-line summary of each tool call, which the page builds with `toolSummary`; the client sees only this. */

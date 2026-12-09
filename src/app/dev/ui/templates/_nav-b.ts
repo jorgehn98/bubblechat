@@ -26,17 +26,17 @@ const ADMIN: Array<[AdminKey, IconName, string, string?]> = [
   ["privacy", "shield", `${T}/privacy`],
   ["billing", "receipt", "#billing"],
   ["tools", "plug", "#tools"],
-  ["settings", "gear", "#settings"],
+  ["settings", "gear", `${T}/settings`],
 ];
 
 const CLIENT: Array<[ClientKey, IconName, string, string?]> = [
-  ["home", "home", `${T}/bot`, "client"],
+  ["home", "home", `${T}/home`],
   ["conversations", "chat", `${T}/conversations`, "client"],
   ["contacts", "contact", `${T}/contacts`, "client"],
-  ["unanswered", "question", "#unanswered"],
+  ["unanswered", "question", `${T}/unanswered`, "client"],
   ["knowledge", "book", `${T}/knowledge`, "client"],
   ["appearances", "hanger", `${T}/appearance`, "client"],
-  ["billing", "receipt", "#billing"],
+  ["billing", "receipt", `${T}/home`],
 ];
 
 export function navFor(

@@ -1,6 +1,11 @@
 import type { BotSpendCap } from "@/cores/models";
+import type { BotInsightsView, InsightRow } from "@/ui/templates/bot/BotInsights";
 
+import type { Lang } from "../../_copy";
+import { count, euro } from "../../_sample";
 import { appearances } from "../_sample-b";
+import { analysisWords } from "../conversations/_copy";
+import type { IntentKey } from "../conversations/_copy";
 
 export { appearances, faroConversations } from "../_sample-b";
 
@@ -36,3 +41,78 @@ export const spendStates = {
   "spend-reached": { monthlyUsd: "25.0000", hourlyUsd: "2.5000", spentMonthUsd: "25.870000000000", spentHourUsd: "1.100000000000", pendingCalls: 0, state: "reached" },
   "spend-pending": { monthlyUsd: "12.5000", hourlyUsd: "1.2500", spentMonthUsd: "4.800000000000", spentHourUsd: "0.200000000000", pendingCalls: 3, state: "ok" },
 } as const satisfies Record<string, BotSpendCap>;
+
+/** Tokens in a column: always grouped, because es-ES leaves 4-digit numbers bare ("9800" next to "61.300"). */
+const tokens = (lang: Lang, n: number) => new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-GB", { useGrouping: "always" }).format(n);
+
+const pct = (lang: Lang, n: number) => new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-GB", { style: "percent" }).format(n / 100);
+
+/** A share of `total` as the platform i18n will deliver it (a whole percent). */
+const share = (lang: Lang, n: number, total: number) => pct(lang, Math.round((n / total) * 100));
+
+/** The headline figures of Faro's December: the bot's summary and the client's home KPIs both read these. */
+export const summary = { conversations: 16, contacts: 4, resolvedPct: 75, unanswered: 5 } as const;
+
+/**
+ * December 2026 of Faro as `metrics.botMetrics` and `analytics.botInsights` return it, already worded: 16
+ * conversations (the canonical figure of the money sample), 14 of them analysed, 9 resolved, 3 unresolved and 2 unclear
+ * (so 9 of 12 = 75 %), mean sentiment (5 − 2) / 14 = 0,21.
+ */
+export function insightsReady(lang: Lang, links: { flagged: string; unresolved: string; unanswered: string }, showCost: boolean): Extract<BotInsightsView, { state: "ready" }> {
+  const words = analysisWords[lang];
+  const analysed = 14;
+  const rows = (entries: Array<[string, string, number]>): InsightRow[] =>
+    entries.map(([key, label, n]) => ({ key, label, count: count(lang, n), share: share(lang, n, analysed) }));
+  const intents: Array<[IntentKey, number]> = [
+    ["product_info", 4],
+    ["price", 3],
+    ["availability", 2],
+    ["technical", 2],
+    ["contact_request", 1],
+    ["complaint", 1],
+    ["other", 1],
+  ];
+  return {
+    state: "ready",
+    metrics: {
+      conversations: count(lang, summary.conversations),
+      contacts: count(lang, summary.contacts),
+      appearances: [
+        { id: "lumbre", name: appearances[0].name, coat: appearances[0].coat, conversations: count(lang, 11), messages: count(lang, 64), contacts: count(lang, 3), tokens: tokens(lang, 61_300) },
+        { id: "claraluz", name: appearances[1].name, coat: appearances[1].coat, conversations: count(lang, 3), messages: count(lang, 20), contacts: count(lang, 1), tokens: tokens(lang, 15_100) },
+        { id: "contrata", name: appearances[2].name, coat: appearances[2].coat, conversations: count(lang, 2), messages: count(lang, 14), contacts: count(lang, 0), tokens: tokens(lang, 9_800) },
+      ],
+      total: { conversations: count(lang, summary.conversations), messages: count(lang, 98), contacts: count(lang, summary.contacts), tokens: tokens(lang, 86_200) },
+    },
+    analysis: {
+      state: "ready",
+      analyzed: lang === "es" ? "14 de 16 conversaciones analizadas" : "14 of 16 conversations analysed",
+      resolvedPct: count(lang, summary.resolvedPct),
+      unclear: count(lang, 2),
+      unanswered: count(lang, summary.unanswered),
+      sentiment: {
+        words: lang === "es" ? "Algo positivo" : "Slightly positive",
+        figure: new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(0.21),
+        rows: rows([
+          ["negative", words.sentiments.negative, 2],
+          ["neutral", words.sentiments.neutral, 7],
+          ["positive", words.sentiments.positive, 5],
+        ]),
+      },
+      intents: rows(intents.map(([key, n]) => [key, words.intents[key], n])),
+      attention: {
+        flagged: { count: count(lang, 3), href: links.flagged },
+        unresolved: { count: count(lang, 3), href: links.unresolved },
+        unanswered: { count: count(lang, summary.unanswered), href: links.unanswered },
+      },
+    },
+    // The AI cost of the bot with the OpenRouter fee: 2,11 € + 0,12 € of the canonical money sample.
+    cost: showCost ? euro(lang, 2.23) : undefined,
+  };
+}
+
+/** The metrics without analysis, for the two states in which analytics has nothing to say yet. */
+export function insightsMetricsOnly(lang: Lang, analysis: { state: "off"; settingsHref?: string } | { state: "waiting"; minutes: string }, showCost: boolean): Extract<BotInsightsView, { state: "ready" }> {
+  const ready = insightsReady(lang, { flagged: "", unresolved: "", unanswered: "" }, showCost);
+  return { ...ready, analysis };
+}
