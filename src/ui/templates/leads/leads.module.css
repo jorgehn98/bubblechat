@@ -177,11 +177,10 @@
   min-width: 0;
 }
 
+/* The form's children join the layout's column, so that the sticky save bar (order 1) comes after the
+   test card instead of sitting between two cards and leaving a gap. */
 .form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bc-gutter);
-  min-width: 0;
+  display: contents;
 }
 
 .plain {
@@ -339,6 +338,7 @@
 
 /* The only action that sticks to the bottom (DESIGN.md §6). */
 .footer {
+  order: 1;
   position: sticky;
   bottom: 0;
   z-index: var(--bc-z-sticky);
