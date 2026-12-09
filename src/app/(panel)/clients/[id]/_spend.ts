@@ -8,40 +8,22 @@ import type { LinkOwner } from "@/ui/templates/client/spend";
 import { fill } from "@/ui/templates/fill";
 
 import {
-  addMonths,
   ago,
-  capitalize,
   dayOfMonth,
   daysInMonth,
   mediumDate,
   money,
-  monthStart,
   monthYear,
+  pickMonth,
   own,
   percent,
   shortDay,
 } from "../../_billing/format";
 
-/** The current month and the 12 before it. */
-const PAST_MONTHS = 12;
-
-/**
- * The month of `?month=YYYY-MM`, one of the picker's; anything else is the current one. `month` is as `billing`
- * names it ("YYYY-MM-01").
- */
+/** The spend tab's month, from `?month=YYYY-MM`. `month` is as `billing` names it. */
 export function spendMonth(locale: Locale, value: string | undefined, today: string): { month: string; picker: Omit<SpendTabProps["month"], "action" | "hidden"> } {
-  const current = monthStart(today);
-  const months = Array.from({ length: PAST_MONTHS + 1 }, (_, i) => addMonths(current, -i));
-  const month = months.find((candidate) => candidate.slice(0, 7) === value) ?? current;
-  const label = (candidate: string) => capitalize(locale, monthYear(locale, candidate));
-  return {
-    month,
-    picker: {
-      value: month.slice(0, 7),
-      label: monthYear(locale, month),
-      options: months.map((candidate) => ({ value: candidate.slice(0, 7), label: label(candidate) })),
-    },
-  };
+  const { month, ...picker } = pickMonth(locale, value, today);
+  return { month, picker: { ...picker, label: monthYear(locale, month) } };
 }
 
 /** The month's breakdown, splits and ended months as the tab shows them: formatted, never added up. */

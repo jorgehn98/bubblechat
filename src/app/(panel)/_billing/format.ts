@@ -30,6 +30,24 @@ export const dayOfMonth = (day: string): number => Number(day.slice(8));
 const dateText = (locale: Locale, date: Date, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(date);
 
+/** How many months back the pickers of the money and metrics screens go. */
+const PAST_MONTHS = 12;
+
+/**
+ * The month of `?month=YYYY-MM`, one of the picker's (the current one and the 12 before it); anything else is the
+ * current one. `month` is the form the cores name it in; `value` and `options` are the picker's.
+ */
+export function pickMonth(locale: Locale, value: string | undefined, today: string): { month: string; value: string; options: Array<{ value: string; label: string }> } {
+  const current = monthStart(today);
+  const months = Array.from({ length: PAST_MONTHS + 1 }, (_, i) => addMonths(current, -i));
+  const month = months.find((candidate) => candidate.slice(0, 7) === value) ?? current;
+  return {
+    month,
+    value: month.slice(0, 7),
+    options: months.map((candidate) => ({ value: candidate.slice(0, 7), label: capitalize(locale, monthYear(locale, candidate)) })),
+  };
+}
+
 /** "diciembre de 2026", "December 2026". */
 export const monthYear = (locale: Locale, month: string): string => dateText(locale, at(month), { month: "long", year: "numeric" });
 

@@ -23,11 +23,18 @@ const analytics = vi.hoisted(() => ({
   analyticsSettings: vi.fn<Double>(),
   analyticsStatus: vi.fn<Double>(),
 }));
+const metrics = vi.hoisted(() => ({ botMetrics: vi.fn<Double>(), clientMetrics: vi.fn<Double>() }));
 const conversations = vi.hoisted(() => ({ listConversations: vi.fn<Double>() }));
 const auth = vi.hoisted(() => ({ scope: {} as { kind: "admin" | "client"; userId: string; clientId?: string } }));
 
 vi.mock("@/cores/billing", () => billing);
-vi.mock("@/cores/analytics", () => ({ ...analytics, ANALYTICS_LIMITS: { windowDays: 7 }, AnalyticsStoreError: class extends Error {} }));
+vi.mock("@/crosscut/metrics", () => metrics);
+vi.mock("@/cores/analytics", () => ({
+  ...analytics,
+  ANALYTICS_LIMITS: { windowDays: 7 },
+  SENTIMENTS: ["negative", "neutral", "positive"],
+  AnalyticsStoreError: class extends Error {},
+}));
 vi.mock("@/cores/infra", () => infra);
 vi.mock("./_auth/access", () => ({ requireScope: async () => ({ scope: auth.scope, account: { name: "Marta" } }) }));
 vi.mock("./_shell/PanelShell", () => ({ PanelShell: ({ children }: { children: ReactNode }) => children }));
@@ -85,8 +92,10 @@ vi.mock("./conversations/[id]/actions", () => ({ deleteConversationAction: async
 vi.mock("./bots/[id]/actions", () => ({ botAgentAction: async () => ({}) }));
 vi.mock("./bots/[id]/retention-actions", () => ({ retentionAction: async () => ({}) }));
 vi.mock("./bots/[id]/RetentionScreen", () => ({ RetentionScreen: () => null }));
-const botScreen = vi.hoisted(() => vi.fn<(props: { kpis: unknown[] }) => null>(() => null));
+const botScreen = vi.hoisted(() => vi.fn<(props: { kpis: unknown[]; insights?: unknown }) => null>(() => null));
 vi.mock("./bots/[id]/BotDetailScreen", () => ({ BotDetailScreen: botScreen }));
+
+import { BotInsights, type BotInsightsProps } from "@/ui/templates/bot/BotInsights";
 
 import BotPage from "./bots/[id]/page";
 import ConversationPage from "./conversations/[id]/page";
@@ -153,6 +162,32 @@ const total = {
   amounts: { fee: "100.00", infra: "1.40", ai: "2.11", commission: "0.12", margin: "0.73" },
 };
 
+/** A bot's month, with the money a core bug would add to it. */
+const month = {
+  month: "2026-12-01",
+  totals: { conversations: 16, messages: 98, contacts: 4, inputTokens: 80000, outputTokens: 6200, costUsd: "2.11" },
+  byBot: {},
+  byAppearance: {},
+  insights: {
+    analyzed: 14,
+    resolved: 9,
+    unresolved: 3,
+    unclear: 2,
+    resolvedPercent: 75,
+    sentiment: { negative: 2, neutral: 7, positive: 5 },
+    sentimentMean: 0.21,
+    topIntents: [{ intent: "price", count: 3 }],
+    flagged: 3,
+    withUnanswered: 5,
+  },
+};
+/** The bot's summary as the client component receives it (its RSC payload) and as the block paints it. */
+const botSummary = async () => {
+  await render(BotPage({ params: Promise.resolve({ id: "b1" }), searchParams: Promise.resolve({}) }));
+  const props = botScreen.mock.calls.at(-1)?.[0];
+  return { payload: JSON.stringify(props), html: renderToStaticMarkup(<BotInsights {...(props?.insights as BotInsightsProps)} />) };
+};
+
 const render = async (page: Promise<unknown>) => renderToStaticMarkup((await page) as ReactElement);
 
 beforeEach(() => {
@@ -166,6 +201,8 @@ beforeEach(() => {
   analytics.conversationAnalyses.mockResolvedValue([analysis]);
   analytics.listAnalyses.mockResolvedValue({ items: [analysis], total: 1, nextCursor: null });
   analytics.analyticsStatus.mockResolvedValue({ enabled: true, idleMinutes: 30 });
+  metrics.botMetrics.mockResolvedValue(month);
+  billing.clientBreakdown.mockResolvedValue({ currency: "EUR", missing: null, amounts: { ai: "2.11" }, splits: { byBot: [{ key: "b1", amount: "2.11" }] } });
 });
 
 describe("a client user's money", () => {
@@ -229,6 +266,19 @@ describe("a client user's money", () => {
   it("is there for the admin in the list", async () => {
     auth.scope = { kind: "admin", userId: "u0" };
     expect(await listPage()).toContain("0,0368\u00a0US$");
+  });
+
+  it("is not in a bot's month, neither painted nor sent to the page", async () => {
+    const { payload, html } = await botSummary();
+    expect(html).toContain("Intenciones principales");
+    for (const text of [payload, html]) expect(text).not.toMatch(/2,11|2\.11|€|IA a coste|Coste del mes|OpenRouter/);
+    for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("is there for the admin on the same bot", async () => {
+    auth.scope = { kind: "admin", userId: "u0" };
+    const { html } = await botSummary();
+    for (const text of ["Coste del mes", "IA a coste", "2,11\u00a0€"]) expect(html).toContain(text);
   });
 
   it("is there for the admin on the same transcript", async () => {
