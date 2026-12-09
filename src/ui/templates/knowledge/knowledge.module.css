@@ -53,6 +53,15 @@
   gap: var(--bc-space-3);
 }
 
+@media (max-width: 640px) {
+  /* The note and the pill do not fit beside the title: the pill stays at the title's line, the note goes under it. */
+  .agentAside {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: var(--bc-space-1);
+  }
+}
+
 .agentRow {
   display: flex;
   align-items: center;
@@ -64,7 +73,8 @@
 .sub {
   display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
+  /* The mono embedding line is smaller: baseline keeps it on the same line as the rest. */
+  align-items: baseline;
   gap: var(--bc-space-1) var(--bc-space-3);
   font-size: var(--bc-text-sm);
 }
@@ -101,14 +111,6 @@
   .toolbar {
     flex-direction: column;
     align-items: stretch;
-  }
-
-  /* The pinned first column keeps a readable width; the rest scrolls beside it. */
-  .name {
-    display: inline-flex;
-    align-items: center;
-    min-width: 16ch;
-    min-height: var(--bc-touch);
   }
 
   .submit,

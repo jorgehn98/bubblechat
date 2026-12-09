@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 
+import { getBot } from "@/cores/bots";
+
 import { requireScope } from "../_auth/access";
 import { type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
@@ -13,6 +15,8 @@ export default async function ContactsPage({ searchParams }: { searchParams: Sea
   const { scope } = signed;
   if (scope.kind === "admin") notFound();
   const query = readQuery(params, scope.kind);
+  // Unknown and another client's bot answer the same, as on every other screen.
+  if (query.bot !== undefined && (await getBot(scope, query.bot)) === null) notFound();
 
   return (
     <PanelShell signed={signed} section="contacts" path={contactsHref("/contacts", query)}>

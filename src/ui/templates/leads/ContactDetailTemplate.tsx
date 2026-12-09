@@ -31,7 +31,7 @@ export type ContactDetailTexts = {
     title: string;
     /** The client user's title: they may not know what a webhook is. */
     clientTitle: string;
-    /** Client user: "Entregado a vuestro sistema {date}". */
+    /** Client user: "Entregado a tu sistema {date}". */
     deliveredAt: string;
     /** Client user, not delivered yet. */
     undelivered: string;
@@ -139,7 +139,7 @@ export function ContactDetailTemplate({
         }
       />
       <Grid>
-        <Col>
+        <div className={styles.start}>
           <Card
             title={texts.data.title}
             aside={texts.data.meta}
@@ -160,7 +160,7 @@ export function ContactDetailTemplate({
               ))}
             </dl>
           </Card>
-        </Col>
+        </div>
         <Col>
           {showDelivery && (
             <Card title={admin ? d.title : d.clientTitle} aside={deliveryPill(delivery.status, scope, d.states)}>
@@ -183,12 +183,12 @@ export function ContactDetailTemplate({
                       <dd>{delivery.attempts ?? missing}</dd>
                     </div>
                     {delivery.lastError !== undefined && (
-                      <div className={styles.stacked}>
+                      <div className={styles.wraps}>
                         <dt>{d.lastError}</dt>
-                        <dd className={styles.error}>
+                        <dd>
                           <code className={styles.code}>{delivery.lastError}</code>
-                          <span>{errorCodeText(delivery.lastError, d.errors)}</span>
                         </dd>
+                        <dd>{errorCodeText(delivery.lastError, d.errors)}</dd>
                       </div>
                     )}
                     <div>

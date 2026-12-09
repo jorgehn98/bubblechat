@@ -77,7 +77,12 @@
 
 .select {
   appearance: none;
-  padding-right: calc(var(--bc-space-3) * 2 + var(--bc-icon-sm));
+  /* The chevron sits at space-3 from the edge; the text stops a space-2 before it. */
+  padding-right: calc(var(--bc-space-3) + var(--bc-icon-sm) + var(--bc-space-2));
+  /* A text that still does not fit ends in an ellipsis instead of running under the chevron. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 

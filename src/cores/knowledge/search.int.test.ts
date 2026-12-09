@@ -257,6 +257,64 @@ describe("search", () => {
     expect(events[0]).toEqual({ data: { errorCode: "http_500" }, subject_id: state.botId, level: "warn" });
   });
 
+  it("answers a natural question from full text alone when any of its words match, the chunk with the most of them first", async () => {
+    fake.mode = 500;
+    // No chunk holds every word of these questions ("many", "does", "cost", "cuanto"…), so an all-words match finds nothing.
+    const english = await search(state.botId, "How many working days does standard delivery take inside the country and what does it cost?", {});
+    expect(english[0]).toMatchObject({ documentName: "Shipping", section: ["Shipping", "Delivery times"] });
+    expect(english.length).toBeLessThanOrEqual(6);
+    const spanish = await search(state.botId, "¿Cuánto dura la garantía de los defectos de fabricación y qué cubre?", {});
+    expect(spanish[0]?.documentName).toBe("Garantía");
+    // Words that are punctuation for the query language ("or", quotes, minus signs) are never read as operators.
+    const hostile = await search(state.botId, 'warranty OR -returns "boots" | & ! (x) :* <-> delivery', {});
+    expect(hostile.length).toBeGreaterThan(0);
+    // "-returns" is a plain word here, not a negation: the returns chunk still answers.
+    expect(hostile.some((hit) => hit.documentName.includes("Returns") || (hit.section ?? "").includes("Returns"))).toBe(true);
+  });
+
+  it("does not wait for a query embedding that is too slow: full-text answers, the call is abandoned and recorded as aborted", async () => {
+    fake.mode = "hang";
+    fake.abandoned = 0;
+    const conversationId = `cnv_${randomUUID()}`;
+    const started = performance.now();
+    const hits = await search(state.botId, "ZX-4410 hinge", { conversationId, embedDeadlineMs: 150 });
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(hits[0]?.content).toContain("ZX-4410");
+    expect(
+      await rows(sql`select data from plt_events where code = 'knowledge.search_degraded' and subject_id = ${state.botId} and data = '{"errorCode":"timeout"}'::jsonb`),
+    ).not.toHaveLength(0);
+    await vi.waitFor(() => expect(fake.abandoned).toBe(1));
+    // The abandoned call closes its row on its own after search has answered.
+    await vi.waitFor(async () =>
+      expect(await rows(sql`select outcome, error_code from mdl_calls where conversation_id = ${conversationId} and purpose = 'embedding'`)).toEqual([
+        { outcome: "aborted", error_code: null },
+      ]),
+    );
+  });
+
+  it("answers nothing when the caller has already given up, without calling the model, and records why", async () => {
+    fake.mode = "ok";
+    const before = await rows(sql`select 1 from plt_events where code = 'knowledge.search_degraded' and subject_id = ${state.botId} and data = '{"errorCode":"aborted"}'::jsonb`);
+    expect(await search(state.botId, "ZX-4410 hinge", { abortSignal: AbortSignal.abort() })).toEqual([]);
+    expect(fake.requests).toHaveLength(0);
+    const after = await rows(sql`select 1 from plt_events where code = 'knowledge.search_degraded' and subject_id = ${state.botId} and data = '{"errorCode":"aborted"}'::jsonb`);
+    expect(after.length).toBe(before.length + 1);
+  });
+
+  it("answers nothing when the caller gives up while the embedding is pending", async () => {
+    fake.mode = "hang";
+    const caller = new AbortController();
+    setTimeout(() => caller.abort(), 100);
+    const conversationId = `cnv_${randomUUID()}`;
+    const started = performance.now();
+    expect(await search(state.botId, "ZX-4410 hinge", { abortSignal: caller.signal, conversationId })).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(2_000);
+    // Wait for the abandoned call to settle, so its request cannot land in the next test's fake.
+    await vi.waitFor(async () =>
+      expect(await rows(sql`select outcome from mdl_calls where conversation_id = ${conversationId} and purpose = 'embedding'`)).toEqual([{ outcome: "aborted" }]),
+    );
+  });
+
   it("trims and caps the query, answers nothing for an empty one, and attributes the embedding to the conversation", async () => {
     expect(await search(state.botId, "   \n ", {})).toEqual([]);
     expect(await search(state.botId, "!!!", {})).toBeDefined();

@@ -55,6 +55,7 @@
         "restoreClient",
         "listClients",
         "getClient",
+        "getClients",
         "clientStatus"
       ]
     },
@@ -79,7 +80,8 @@
         "enableUser",
         "changeOwnPassword",
         "revokeClientSessions",
-        "listUsers"
+        "listUsers",
+        "countUsers"
       ]
     },
     "knowledge": {
@@ -311,7 +313,9 @@
         "getBot",
         "getAgentSettings",
         "ownerOf",
-        "renderSystemPrompt"
+        "renderSystemPrompt",
+        "botsOfClients",
+        "agentModels"
       ]
     },
     "appearances": {
@@ -327,6 +331,7 @@
         "updateAppearance",
         "setAppearanceImage",
         "listAppearances",
+        "appearancesOfBots",
         "getAppearance",
         "getDefaultBranding",
         "setDefaultBranding",

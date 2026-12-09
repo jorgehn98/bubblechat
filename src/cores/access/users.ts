@@ -291,3 +291,33 @@ export async function listUsers(scope: Scope, input: ListUsersInput): Promise<Pa
   ]);
   return toPage(rows, limit, totalRow?.total ?? 0, ({ cursorAt: _cursor, ...user }) => user, clientId);
 }
+/** Most ids one grouped read may name: the pages of the panel have 100 rows at most. */
+const MAX_COUNT_IDS = 200;
+
+const countSchema = z.strictObject({ clientIds: z.array(z.string().max(64)).max(MAX_COUNT_IDS) });
+
+export type CountUsersInput = z.input<typeof countSchema>;
+
+/**
+ * How many users each named client has (the same users `listUsers` totals: never the admin), in one
+ * grouped read for a whole page of clients. A client user only counts its own client, whatever ids it
+ * names. A client with none is absent from the result (read it as 0); a malformed id counts nothing,
+ * like an unknown one or one the scope cannot see.
+ */
+export async function countUsers(scope: Scope, input: CountUsersInput): Promise<Record<string, number>> {
+  const { clientIds } = parseInput(countSchema, input);
+  const named = clientIds.filter(isUuid);
+  if (named.length === 0) return {};
+  const rows = await getDb()
+    .select({ clientId: accUser.clientId, total: count() })
+    .from(accUser)
+    .where(
+      and(
+        inArray(accUser.clientId, named),
+        eq(accUser.role, "user"),
+        scope.kind === "client" ? eq(accUser.clientId, scope.clientId) : undefined,
+      ),
+    )
+    .groupBy(accUser.clientId);
+  return Object.fromEntries(rows.flatMap((row) => (row.clientId === null ? [] : [[row.clientId, row.total]])));
+}

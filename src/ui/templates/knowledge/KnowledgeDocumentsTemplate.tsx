@@ -12,7 +12,7 @@ import { InlineAlert } from "../../feedback/InlineAlert";
 import { Skeleton } from "../../feedback/Skeleton";
 import { StatusPill } from "../../feedback/StatusPill";
 import { ContentHeader } from "../content/ContentHeader";
-import type { BotSwitcher } from "../content/ContentHeader";
+import type { BotSwitcher, ContentHeaderProps } from "../content/ContentHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { AddDocumentDialog } from "./AddDocumentDialog";
@@ -75,6 +75,8 @@ export type KnowledgeAgentSetting = {
 };
 
 export type KnowledgeDocumentsTemplateProps = {
+  /** The bot's page, for the admin who came from its tabs. */
+  back?: ContentHeaderProps["back"];
   /** The bot's name, or "Conocimiento". */
   title: string;
   subtitle?: string;
@@ -98,6 +100,7 @@ export type KnowledgeDocumentsTemplateProps = {
 
 /** A bot's knowledge: documents with their status, the add dialog and, for the admin, the agent switch. */
 export function KnowledgeDocumentsTemplate({
+  back,
   title,
   subtitle,
   bots,
@@ -120,6 +123,7 @@ export function KnowledgeDocumentsTemplate({
       key: "name",
       header: t.columns.name,
       emphasis: true,
+      phone: "title",
       skeleton: "24ch",
       render: (d) => (
         <Link href={d.href} className={styles.name}>
@@ -129,10 +133,12 @@ export function KnowledgeDocumentsTemplate({
     },
     { key: "type", header: t.columns.type, skeleton: "4ch", render: (d) => t.document.types[d.type] },
     { key: "size", header: t.columns.size, numeric: true, render: (d) => d.size },
-    { key: "chunks", header: t.columns.chunks, numeric: true, render: (d) => d.chunks },
+    // The chunk count is for the detail page on phones: there is no room to say what the figure is.
+    { key: "chunks", header: t.columns.chunks, numeric: true, phone: "hidden", render: (d) => d.chunks },
     {
       key: "status",
       header: t.columns.status,
+      phone: "side",
       skeleton: "10ch",
       render: (d) => <DocumentStatusPill status={d.status} texts={t.document} />,
     },
@@ -206,6 +212,7 @@ export function KnowledgeDocumentsTemplate({
   return (
     <>
       <ContentHeader
+        back={back}
         title={title}
         subtitle={subtitle}
         bots={bots}

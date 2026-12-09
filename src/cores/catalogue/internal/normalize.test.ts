@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cleanText, compactData, compactRef, contentHash, foldText, normalizeRef, searchTextOf, valueOf } from "./normalize";
+import { cleanText, compactData, compactRef, contentHash, foldText, normalizeRef, queryTerms, searchTextOf, valueOf } from "./normalize";
 
 describe("normalizeRef", () => {
   it("trims, lowercases, collapses spaces and keeps accents and punctuation", () => {
@@ -26,6 +26,31 @@ describe("compactRef", () => {
 describe("foldText", () => {
   it("lowercases, removes accents and collapses spaces", () => {
     expect(foldText("  Camión   ROJO  ")).toBe("camion rojo");
+  });
+});
+
+describe("queryTerms", () => {
+  it("gives a quantity both spellings, whether the query glued it or split it", () => {
+    expect(queryTerms("downlight 15w 3000k negro")).toEqual([
+      { joined: "downlight", split: "downlight" },
+      { joined: "15w", split: "15 w" },
+      { joined: "3000k", split: "3000 k" },
+      { joined: "negro", split: "negro" },
+    ]);
+    expect(queryTerms("15 w 1,5 mm")).toEqual([
+      { joined: "15w", split: "15 w" },
+      { joined: "1,5mm", split: "1,5 mm" },
+    ]);
+  });
+
+  it("leaves references, bare numbers and long words alone", () => {
+    expect(queryTerms("p6000n 20 modelo 12 lamparas")).toEqual([
+      { joined: "p6000n", split: "p6000n" },
+      { joined: "20", split: "20" },
+      { joined: "modelo", split: "modelo" },
+      { joined: "12", split: "12" },
+      { joined: "lamparas", split: "lamparas" },
+    ]);
   });
 });
 

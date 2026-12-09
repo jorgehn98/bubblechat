@@ -71,4 +71,18 @@ Every command resolves the bot with `bots.ownerOf` and checks it against the `Sc
 
 ## KNO-D10. Search degrades to full text instead of failing
 
-If the query embedding fails (no key, provider error, timeout) `search` still answers with the text branch alone and records `knowledge.search_degraded` with the error code. The query is trimmed and cut to 300 characters; an empty one answers nothing without calling the model.
+If the query embedding fails (no key, provider error) `search` still answers with the text branch alone and records `knowledge.search_degraded` with the error code.
+
+It does the same when the embedding is slow. The query embedding has its own deadline of 4 s (`EMBED_DEADLINE_MS` in `internal/search.ts`), well under the agent's 10 s per tool call (AGT-D8), because `models.embed` alone waits up to 60 s. In a run of 25 query embeddings through OpenRouter (qwen3-embedding-8b) the median was 1.2 s and the p90 9.3 s, and 2 took 13.6 and 15.5 s; without the deadline such a call would end the tool in `timeout` and the bot would answer with no knowledge at all.
+
+`search` gives `embed` an `abortSignal` (the deadline combined with the `abortSignal` option, which the agent's `search_knowledge` fills with its tool signal) and also races it, so the answer does not wait for a call that is slow to notice. The abandoned request is aborted and its `mdl_calls` row closes as `aborted` a moment after `search` has answered, with no error code and no `models.call_failed` event, like any call its caller gave up on.
+
+`knowledge.search_degraded` carries `errorCode: "timeout"` when the deadline fired and `"aborted"` when the caller gave up first. In the second case `search` returns `[]` without running the full-text query, since nobody will read it (with a signal that is already aborted nothing is called either).
+
+Cost: a query whose embedding takes more than 4 s loses the vector branch for that call, so the question is answered by keywords only; the 4 s is the trade against a tool timeout.
+
+Text-only mode matches any word, not all of them. `websearch_to_tsquery` requires every word (above), which suits the text branch of the hybrid query, whose vector branch carries the natural questions, but a natural question has no chunk with every one of its words: in the real run the one degraded query of 25 («¿cuánto tarda un envío a Canarias y cuánto cuesta?») returned nothing. Without a vector, `hybridQuery` builds the text branch from `anyWordQuery`: the normalized words joined with `or` and read by `websearch_to_tsquery('simple', …)`, ranked by `ts_rank` (more of the words, and more often, first) instead of `ts_rank_cd`, with the same `LIMIT 30`, bot and model filters. The words are cut to letters and digits, so nothing typed is a tsquery operator, and a word under 3 characters (unless it holds a digit), a stop word of a short Spanish and English list, and anything after the 12th distinct word are dropped; when none is left the all-words query stays. The text branch of a hybrid query (with a vector) is unchanged. `ts_rank` does not weigh a word by how rare it is, so the stop list is what keeps «how» and «de» from outranking the words the question is about.
+
+The search transaction sets a local `statement_timeout` of 3 s (`HYBRID_SETTINGS`): an any-word query can match many chunks of a large bot and ranks them all before keeping 30, and a cancelled statement fails like any other search error instead of holding the tool past its limit.
+
+The query is trimmed and cut to 300 characters; an empty one answers nothing without calling the model.

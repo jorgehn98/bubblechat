@@ -41,6 +41,7 @@ export async function PanelShell({
 
   let scope: AppShellProps["scope"];
   let nav: NavItem[];
+  let mobileTabs: NavItem[] | undefined;
   let navLabel: string;
   let role: string;
   if (signed.scope.kind === "admin") {
@@ -65,6 +66,8 @@ export async function PanelShell({
       item("/knowledge", s.client.nav.knowledge, "book", "knowledge"),
       item("/contacts", s.client.nav.contacts, "contact", "contacts"),
     ];
+    // DESIGN.md §13: home, chats and contacts are in the bar; the rest is under "More".
+    mobileTabs = [nav[0]!, { ...nav[2]!, label: s.client.tabConversations }, nav[4]!, nav[1]!];
     navLabel = s.client.navLabel;
     role = s.client.role;
   }
@@ -75,6 +78,7 @@ export async function PanelShell({
       scope={scope}
       navLabel={navLabel}
       nav={nav}
+      mobileTabs={mobileTabs}
       labels={s.labels}
       user={{
         name: signed.account.name,

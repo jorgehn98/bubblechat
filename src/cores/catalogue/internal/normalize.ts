@@ -18,6 +18,41 @@ export function compactRef(ref: string): string {
   return foldText(ref).replace(/[^\p{L}\p{N}]/gu, "");
 }
 
+/** A query word with its two spellings: a quantity may be stored as "15w" or as "15 w", and a plain word has just one. */
+export interface QueryTerm {
+  joined: string;
+  split: string;
+}
+
+const NUMBER = /^\d+(?:[.,]\d+)?$/u;
+const UNIT = /^\p{L}{1,4}$/u;
+const GLUED_QUANTITY = /^(\d+(?:[.,]\d+)?)(\p{L}{1,4})$/u;
+
+/**
+ * The words of a folded query. A number meeting a short run of letters ("15w", or "15 w" as two words) is
+ * one term that carries both spellings, because the stored text has no fixed form for it: "15 W" in one
+ * column and "15W" in a description are the same power. Queries are the only side that changes, so rows
+ * already stored keep working without being recomputed.
+ */
+export function queryTerms(folded: string): QueryTerm[] {
+  const words = folded.split(" ").filter((word) => word !== "");
+  const terms: QueryTerm[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]!;
+    const next = words[i + 1];
+    const glued = GLUED_QUANTITY.exec(word);
+    if (glued) {
+      terms.push({ joined: word, split: `${glued[1]} ${glued[2]}` });
+    } else if (NUMBER.test(word) && next !== undefined && UNIT.test(next)) {
+      terms.push({ joined: word + next, split: `${word} ${next}` });
+      i++;
+    } else {
+      terms.push({ joined: word, split: word });
+    }
+  }
+  return terms;
+}
+
 /** The text a row is searched through: the values of its searchable columns, folded, in column order. */
 export function searchTextOf(data: Record<string, string>, searchableKeys: readonly string[]): string {
   const parts: string[] = [];

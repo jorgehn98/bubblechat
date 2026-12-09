@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { cx } from "../cx";
@@ -10,11 +13,21 @@ type LinkTabsProps = {
   tabs: Array<{ href: string; label: ReactNode; current?: boolean }>;
 };
 
-/** Route tabs: links with `aria-current="page"`, styled like Tabs. */
+/** Route tabs: links with `aria-current="page"`, styled like Tabs. A row too long for the screen scrolls to the current tab. */
 export function LinkTabs({ label, tabs }: LinkTabsProps) {
+  const list = useRef<HTMLUListElement>(null);
+  const current = tabs.find((tab) => tab.current)?.href;
+  useEffect(() => {
+    const row = list.current;
+    const tab = current === undefined ? undefined : row?.querySelector<HTMLElement>(`[href="${CSS.escape(current)}"]`);
+    if (!row || !tab) return;
+    // Scrolls the row only: scrollIntoView could also move the page.
+    const before = tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+    row.scrollLeft = before - (row.clientWidth - tab.offsetWidth) / 2;
+  }, [current]);
   return (
     <nav aria-label={label}>
-      <ul className={styles.list}>
+      <ul ref={list} className={styles.list}>
         {tabs.map((tab) => (
           <li key={tab.href}>
             <Link

@@ -1,7 +1,8 @@
 import { Button } from "../../controls/Button";
 import { Checkbox } from "../../controls/Checkbox";
 import { Field } from "../../controls/Field";
-import { Input } from "../../controls/Input";
+import { FileInput } from "../../controls/FileInput";
+import type { FileInputTexts } from "../../controls/FileInput";
 import { Card } from "../../data/Card";
 import { Kpi, KpiStrip } from "../../data/KpiStrip";
 import { Table } from "../../data/Table";
@@ -10,7 +11,8 @@ import { InlineAlert } from "../../feedback/InlineAlert";
 import { Icon } from "../../icons/Icon";
 import { BlockHeader } from "../../layout/BlockHeader";
 import { Col, Grid } from "../../layout/Grid";
-import { PageHeader } from "../../layout/PageHeader";
+import { ContentHeader } from "../content/ContentHeader";
+import type { ContentHeaderProps } from "../content/ContentHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { Hidden } from "../Hidden";
@@ -49,6 +51,8 @@ export type CatalogueImportTexts = {
   file: {
     title: string;
     label: string;
+    /** The file field's button and its line before a file is chosen, in the panel's language. */
+    picker: FileInputTexts;
     /** The limits, e.g. "Hasta 20 MB, 50.000 filas…". */
     help: string;
     submit: string;
@@ -184,6 +188,8 @@ export type CatalogueImportTemplateProps = {
   subtitle?: string;
   /** The catalogue page. */
   catalogueHref: string;
+  /** The Documentos / Catálogo tabs, as on the catalogue itself. */
+  sections?: ContentHeaderProps["sections"];
   /** Step 1, to start over with another file. */
   fileHref: string;
   state: FileStep | PreviewStep | ResultStep | StaleStep;
@@ -213,19 +219,11 @@ function Steps({ current, texts }: { current: StepKey; texts: CatalogueImportTex
 }
 
 /** Importar CSV in three steps: file, preview with what will change, result. */
-export function CatalogueImportTemplate({ title, subtitle, catalogueHref, fileHref, state, notice, texts }: CatalogueImportTemplateProps) {
+export function CatalogueImportTemplate({ title, subtitle, catalogueHref, sections, fileHref, state, notice, texts }: CatalogueImportTemplateProps) {
   const current: StepKey = state.step === "stale" ? "preview" : state.step;
   return (
     <>
-      <PageHeader
-        title={title}
-        subtitle={subtitle}
-        aside={
-          <Button variant="ink" href={catalogueHref} icon="chevron-left">
-            {texts.back}
-          </Button>
-        }
-      />
+      <ContentHeader back={{ href: catalogueHref, label: texts.back }} title={title} subtitle={subtitle} sections={sections} />
       <Steps current={current} texts={texts.steps} />
       {notice && (
         // InlineAlert's role prop, not a DOM element that could be an <output>.
@@ -290,7 +288,7 @@ function FileForm({ action, upload, error, texts }: FileStep & { texts: Catalogu
               help={texts.help}
               error={error === undefined ? undefined : fill(texts.errors[error.code], { line: error.line ?? "" })}
             >
-              {(p) => <Input {...p} type="file" name="file" accept=".csv,text/csv" required />}
+              {(p) => <FileInput {...p} name="file" accept=".csv,text/csv" required texts={texts.picker} />}
             </Field>
             <div className={styles.formActions}>
               <SubmitButton pendingLabel={texts.pending}>{texts.submit}</SubmitButton>

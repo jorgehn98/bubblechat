@@ -28,6 +28,7 @@ const es = {
     file: {
       title: "Fichero CSV",
       label: "Fichero",
+      picker: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
       help: "Hasta 20 MB, 50.000 filas y 60 columnas; cada celda hasta 5.000 caracteres. Separado por comas, punto y coma o tabuladores, en UTF-8 o Windows-1252.",
       submit: "Ver la vista previa",
       pending: "Leyendo el fichero…",
@@ -116,8 +117,8 @@ const es = {
         text: "No se ha aplicado nada: alguien editó una fila o aplicó otra importación mientras tanto.",
       },
       expired: {
-        label: "La vista previa ha caducado",
-        text: "No se ha aplicado nada: una vista previa dura una hora. Vuelve al primer paso y sube el fichero otra vez.",
+        label: "La vista previa ya no está vigente",
+        text: "No se ha aplicado nada: una vista previa dura una hora y deja de valer si subes otro fichero. Vuelve al primer paso y sube el fichero otra vez.",
       },
       retry: "Volver a previsualizar",
       retrying: "Recalculando…",
@@ -152,6 +153,7 @@ const en: typeof es = {
     file: {
       title: "CSV file",
       label: "File",
+      picker: { choose: "Choose file", none: "No file chosen" },
       help: "Up to 20 MB, 50,000 rows and 60 columns; each cell up to 5,000 characters. Separated by commas, semicolons or tabs, in UTF-8 or Windows-1252.",
       submit: "See the preview",
       pending: "Reading the file…",
@@ -240,8 +242,8 @@ const en: typeof es = {
         text: "Nothing was applied: someone edited a row or applied another import in the meantime.",
       },
       expired: {
-        label: "The preview expired",
-        text: "Nothing was applied: a preview lasts one hour. Go back to the first step and upload the file again.",
+        label: "The preview is no longer current",
+        text: "Nothing was applied: a preview lasts one hour and stops being valid when you upload another file. Go back to the first step and upload the file again.",
       },
       retry: "Preview again",
       retrying: "Recomputing…",

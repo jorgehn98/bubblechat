@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { ownerOf } from "@/cores/bots";
@@ -285,6 +285,43 @@ export async function listAppearances(scope: Scope, input: ListAppearancesInput)
     db.select({ total: count() }).from(appAppearances).where(filter),
   ]);
   return toPage(rows, limit, totalRow?.total ?? 0, ({ cursorAt: _cursor, ...summary }) => summary, scopeKey);
+}
+
+const ofBotsSchema = z.strictObject({
+  botIds: z.array(z.string().max(128)).max(200),
+  perBot: pageLimitSchema,
+});
+
+export type AppearancesOfBotsInput = z.input<typeof ofBotsSchema>;
+
+/**
+ * The newest appearances of each named bot (up to `perBot`, in the order of `listAppearances`), in one
+ * read for a whole page of bots. A client user only gets its own bots', whatever ids it names. A bot
+ * with none is absent (read it as an empty list); a malformed id gets nothing, like an unknown one or
+ * one the scope cannot see.
+ */
+export async function appearancesOfBots(scope: Scope, input: AppearancesOfBotsInput): Promise<Record<string, AppearanceSummary[]>> {
+  const { botIds, perBot } = parseInput(ofBotsSchema, input);
+  const named = botIds.filter(isUuid);
+  if (named.length === 0) return {};
+  const db = getDb();
+  const ranked = db
+    .select({
+      id: appAppearances.id,
+      botId: appAppearances.botId,
+      name: appAppearances.name,
+      domains: appAppearances.domains,
+      accent: appAppearances.accent,
+      createdAt: appAppearances.createdAt,
+      position: sql<number>`(row_number() over (partition by ${appAppearances.botId} order by ${appAppearances.createdAt} desc, ${appAppearances.id} desc))::int`.as("position"),
+    })
+    .from(appAppearances)
+    .where(and(inArray(appAppearances.botId, named), scope.kind === "client" ? eq(appAppearances.clientId, scope.clientId) : undefined))
+    .as("ranked");
+  const rows = await db.select().from(ranked).where(lte(ranked.position, perBot)).orderBy(ranked.botId, ranked.position);
+  const found: Record<string, AppearanceSummary[]> = {};
+  for (const { position: _position, ...summary } of rows) (found[summary.botId] ??= []).push(summary);
+  return found;
 }
 
 /** One appearance with everything the editor needs; null for a malformed, unknown or another client's id. */

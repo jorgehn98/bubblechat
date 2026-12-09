@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { record } from "@/platform/audit";
@@ -147,4 +147,22 @@ export async function clientStatus(clientId: string): Promise<ClientStatus | nul
   if (!isUuid(clientId)) return null;
   const [client] = await getDb().select({ status: cliClients.status }).from(cliClients).where(eq(cliClients.id, clientId));
   return client?.status ?? null;
+}
+/** Most ids one grouped read may name: the pages of the panel have 100 rows at most. */
+const MAX_GET_IDS = 200;
+
+const getManySchema = z.strictObject({ ids: z.array(z.string().max(64)).max(MAX_GET_IDS) });
+
+/**
+ * The clients named, by id, in one read for a whole page of rows: the same as `getClient` for each. A
+ * client user only gets its own; a malformed or unknown id, or one the scope cannot see, is absent.
+ */
+export async function getClients(scope: Scope, input: z.input<typeof getManySchema>): Promise<Record<string, Client>> {
+  const named = parseInput(getManySchema, input).ids.filter(isUuid);
+  if (named.length === 0) return {};
+  const rows = await getDb()
+    .select(columns)
+    .from(cliClients)
+    .where(and(inArray(cliClients.id, named), scope.kind === "client" ? eq(cliClients.id, scope.clientId) : undefined));
+  return Object.fromEntries(rows.map((client) => [client.id, client]));
 }

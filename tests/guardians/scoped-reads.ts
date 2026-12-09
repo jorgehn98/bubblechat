@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 
 import type { Sql } from "postgres";
 
-import { createClientUser, listUsers, setTemporaryPassword } from "@/cores/access";
-import { getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
-import { getAgentSettings, getBot, listBots } from "@/cores/bots";
+import { countUsers, createClientUser, listUsers, setTemporaryPassword } from "@/cores/access";
+import { appearancesOfBots, getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
+import { agentModels, botsOfClients, getAgentSettings, getBot, listBots } from "@/cores/bots";
 import {
   applyImport,
   exportCsv,
@@ -17,7 +17,7 @@ import {
   similarRows,
   type ImportOptions,
 } from "@/cores/catalogue";
-import { getClient, listClients } from "@/cores/clients";
+import { getClient, getClients, listClients } from "@/cores/clients";
 import {
   conversationClient,
   countConversations,
@@ -633,6 +633,58 @@ export const scopedLookups: ScopedLookup[] = [
     lookup: (_db, scope, id) => getClient(clientScope(scope), id),
   },
   {
+    // Grouped read of a page of clients: the result is keyed by client id, so a client's own id is its marker.
+    name: "clients.getClients",
+    async seed(db, clientA, clientB) {
+      await seedClient(db, clientA, `guardian-${clientA}`);
+      await seedClient(db, clientB, `guardian-${clientB}`);
+      return { a: clientA, b: clientB, markers: { a: [`guardian-${clientA}`], b: [`guardian-${clientB}`] } };
+    },
+    lookup: (_db, scope, id) => getClients(clientScope(scope), { ids: [id] }),
+  },
+  {
+    name: "access.countUsers",
+    async seed(db, clientA, clientB) {
+      for (const clientId of [clientA, clientB]) {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        await db`insert into acc_user (name, email, role, client_id) values ('guardian', ${`${clientId}@example.test`}, 'user', ${clientId})`;
+      }
+      return { a: clientA, b: clientB, markers: { a: [clientA], b: [clientB] } };
+    },
+    lookup: (_db, scope, id) => countUsers(clientScope(scope), { clientIds: [id] }),
+  },
+  {
+    // By the client's id: the bots' names are the markers; another client's id answers as an unknown one ({}).
+    name: "bots.botsOfClients",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const marker = `marker-${randomUUID()}`;
+        await seedBot(db, clientId, marker);
+        return marker;
+      };
+      const [a, b] = [await of(clientA), await of(clientB)];
+      return { a: clientA, b: clientB, markers: { a: [a], b: [b] } };
+    },
+    lookup: (_db, scope, id) => botsOfClients(clientScope(scope), { clientIds: [id], perClient: 3 }),
+  },
+  {
+    // By the bot's id: the appearances' names are the markers; another client's bot answers as an unknown one ({}).
+    name: "appearances.appearancesOfBots",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        const marker = `marker-${randomUUID()}`;
+        await seedAppearance(db, clientId, botId, marker);
+        return { botId, marker };
+      };
+      const [a, b] = [await of(clientA), await of(clientB)];
+      return { a: a.botId, b: b.botId, markers: { a: [a.marker], b: [b.marker] } };
+    },
+    lookup: (_db, scope, id) => appearancesOfBots(clientScope(scope), { botIds: [id], perBot: 3 }),
+  },
+  {
     // The conversation's bot and appearance ids are the client's id, so one id names the same
     // client's group in the three counts and a foreign id must come back empty in all of them.
     // The calls without `ids` and with `botId` return whole results: each client's holds its own id
@@ -752,6 +804,7 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   },
   { name: "access.setTemporaryPassword", call: (scope) => setTemporaryPassword(scope, placeholderUser()) },
   { name: "appearances.getDefaultBranding", call: (scope) => getDefaultBranding(scope) },
+  { name: "bots.agentModels", call: (scope) => agentModels(scope, { botIds: [randomUUID()] }) },
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
   { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },
   { name: "instance.getSettings", call: (scope) => getSettings(scope) },

@@ -321,7 +321,7 @@
     gap: var(--bc-space-0-5);
     min-width: 0;
     min-height: var(--bc-touch);
-    padding: 0;
+    padding: 0 var(--bc-space-1);
     border: 0;
     background: none;
     color: var(--bc-text-3);

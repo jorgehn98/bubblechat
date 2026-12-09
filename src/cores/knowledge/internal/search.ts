@@ -17,6 +17,11 @@ export const BRANCH_LIMIT = 30;
 export const RESULT_LIMIT = 6;
 /** Reciprocal rank fusion constant (KNO-D1). */
 export const RRF_K = 60;
+/**
+ * Longest the query embedding may take before full-text search answers alone (KNO-D10). It has to stay well
+ * under the agent's 10 s limit per tool call (AGT-D8), or a slow provider turns into a tool timeout.
+ */
+export const EMBED_DEADLINE_MS = 4_000;
 
 interface HybridInput {
   botId: string;
@@ -35,10 +40,37 @@ type HitRow = {
   score: number | string;
 };
 
+/** Terms of the any-word query; a longer question keeps its first ones. */
+const MAX_ANY_TERMS = 12;
+/** Words every question has and no chunk is about, in the two languages of the product. They only add noise to an any-word match. */
+const STOP_WORDS = new Set(
+  `the and for are with that this from you your how can does what when where who was will not but has have there their which about into than then them they
+  los las una uno unos unas del por para con que como cual cuales cuanto cuanta cuantos cuantas cuando donde quien quienes mas pero sus mis tus muy sin sobre entre hay son fue ser esta este estos estas eso esa ese`.split(/\s+/),
+);
+
+/**
+ * The query as "a or b or c" for `websearch_to_tsquery`, from the words of the normalized text: any one of them
+ * matches. Only letters and digits survive, so nothing the user typed can be a tsquery operator, and "or", the
+ * one word that is, is under 3 characters. Words shorter than 3 characters (unless they hold a digit) and stop
+ * words are dropped, the rest are deduplicated and cut to 12. Null when nothing is left: the caller keeps the
+ * all-words query then.
+ */
+export function anyWordQuery(text: string): string | null {
+  const words = (text.match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => (word.length >= 3 || /\p{N}/u.test(word)) && !STOP_WORDS.has(word));
+  const terms = [...new Set(words)].slice(0, MAX_ANY_TERMS);
+  return terms.length > 0 ? terms.join(" or ") : null;
+}
+
 const halfvecOf = (vector: number[]) => `[${vector.join(",")}]`;
 
 /** The settings the hybrid query needs, applied with SET LOCAL: run them in the transaction that runs it. */
-export const HYBRID_SETTINGS = ["set local hnsw.iterative_scan = strict_order", "set local hnsw.ef_search = 100"] as const;
+// The statement timeout bounds the text-only mode, whose any-word query can match many chunks of a large
+// bot and ranks them all before keeping 30; a cancelled statement fails like any other search error.
+export const HYBRID_SETTINGS = [
+  "set local hnsw.iterative_scan = strict_order",
+  "set local hnsw.ef_search = 100",
+  "set local statement_timeout = 3000",
+] as const;
 
 /**
  * The SQL of the hybrid query: nearest chunks by cosine distance and best full-text matches, each limited
@@ -47,6 +79,11 @@ export const HYBRID_SETTINGS = ["set local hnsw.iterative_scan = strict_order", 
  * statement the app runs, not a copy of it.
  */
 export function hybridQuery({ botId, text, vector }: HybridInput) {
+  // Without a vector the text branch is all there is, and a natural question has no chunk with every one of its
+  // words: any word matches then and the chunk with most of them ranks first. With one, the branch stays strict.
+  const anyWord = vector ? null : anyWordQuery(text);
+  const tsquery = sql`websearch_to_tsquery('simple', ${anyWord ?? text})`;
+  const rank = anyWord ? sql`ts_rank(c.search_tsv, q.query)` : sql`ts_rank_cd(c.search_tsv, q.query)`;
   const vec = vector
     ? sql`
         select id, row_number() over (order by distance, id) as rnk from (
@@ -61,8 +98,8 @@ export function hybridQuery({ botId, text, vector }: HybridInput) {
     with vec as (${vec}),
     fts as (
       select id, row_number() over (order by rank desc, id) as rnk from (
-        select c.id, ts_rank_cd(c.search_tsv, q.query) as rank
-        from kno_chunks c, websearch_to_tsquery('simple', ${text}) as q(query)
+        select c.id, ${rank} as rank
+        from kno_chunks c, ${tsquery} as q(query)
         where c.bot_id = ${botId} and c.embedding_model = ${EMBEDDING_MODEL} and c.search_tsv @@ q.query
         order by rank desc, c.id
         limit ${BRANCH_LIMIT}
@@ -98,12 +135,21 @@ export async function hybridSearch(tx: Executor, input: HybridInput): Promise<Kn
 const errorCodeOf = (error: unknown): string =>
   error instanceof MissingApiKeyError || error instanceof ModelCallError ? error.code : safeErrorCode(error);
 
+interface SearchOptions {
+  conversationId?: string;
+  /** The caller's own limit (the agent's tool call): when it fires, the embedding is abandoned like one past its deadline. */
+  abortSignal?: AbortSignal;
+  /** Replaces `EMBED_DEADLINE_MS`; tests shorten it. */
+  embedDeadlineMs?: number;
+}
+
 /**
  * The chunks of a bot that answer a question: hybrid search, at most 6. The query embedding is attributed
- * to the conversation. If it cannot be made, full-text search answers alone and `knowledge.search_degraded`
- * is recorded with the error code only.
+ * to the conversation. If it cannot be made, or is not back within `EMBED_DEADLINE_MS` (or the caller gives
+ * up first), full-text search answers alone and `knowledge.search_degraded` is recorded with the error code
+ * only; the embedding request is aborted and its `mdl_calls` row closes as `aborted`.
  */
-export async function search(botId: string, query: string, { conversationId }: { conversationId?: string } = {}): Promise<KnowledgeHit[]> {
+export async function search(botId: string, query: string, { conversationId, abortSignal, embedDeadlineMs = EMBED_DEADLINE_MS }: SearchOptions = {}): Promise<KnowledgeHit[]> {
   const trimmed = query.trim().slice(0, MAX_QUERY_CHARS).trim();
   const text = normalizeSearchText(trimmed);
   if (text === "" || !isUuid(botId)) return [];
@@ -116,15 +162,29 @@ export async function search(botId: string, query: string, { conversationId }: {
 
   let vector: number[] | null = null;
   try {
-    const { embeddings } = await embed({
-      clientId: config.clientId,
-      botId,
-      ...(conversationId ? { conversationId } : {}),
-      model: EMBEDDING_MODEL,
-      dimensions: EMBEDDING_DIMENSIONS,
-      values: [trimmed],
-      privacy: { zdr: config.zdr },
+    const deadline = AbortSignal.timeout(embedDeadlineMs);
+    const signal = abortSignal ? AbortSignal.any([abortSignal, deadline]) : deadline;
+    // Raced as well as passed on, so the deadline holds even if the call is slow to notice it was aborted.
+    const abandoned = new Promise<never>((_resolve, reject) => {
+      const giveUp = () => reject(new ModelCallError(deadline.aborted ? "timeout" : "aborted"));
+      if (signal.aborted) giveUp();
+      else signal.addEventListener("abort", giveUp, { once: true });
     });
+    const { embeddings } = await Promise.race([
+      signal.aborted
+        ? abandoned
+        : embed({
+            clientId: config.clientId,
+            botId,
+            ...(conversationId ? { conversationId } : {}),
+            model: EMBEDDING_MODEL,
+            dimensions: EMBEDDING_DIMENSIONS,
+            values: [trimmed],
+            privacy: { zdr: config.zdr },
+            abortSignal: signal,
+          }),
+      abandoned,
+    ]);
     vector = embeddings[0] ?? null;
   } catch (error) {
     await record({
@@ -136,6 +196,8 @@ export async function search(botId: string, query: string, { conversationId }: {
       data: { errorCode: errorCodeOf(error) },
     });
   }
+  // Nobody will read what the text branch finds once the caller has given up.
+  if (abortSignal?.aborted) return [];
   // A failure leaves as a code: the driver's error would carry the visitor's question.
   return guarded(() => getDb().transaction((tx) => hybridSearch(tx, { botId, text, vector })));
 }

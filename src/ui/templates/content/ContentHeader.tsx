@@ -23,6 +23,8 @@ export type BotSwitcher = {
 };
 
 export type ContentHeaderProps = {
+  /** Above the title: the parent screen, like the other detail screens' «‹ Parent». */
+  back?: { href: string; label: string };
   /** The object's name (the bot, or "Contactos"), never a greeting. */
   title: ReactNode;
   status?: ReactNode;
@@ -36,7 +38,7 @@ export type ContentHeaderProps = {
 };
 
 /** Header of the content pages (knowledge, catalogue, contacts): title, bot switcher and section tabs. */
-export function ContentHeader({ title, status, subtitle, aside, bots, sections }: ContentHeaderProps) {
+export function ContentHeader({ back, title, status, subtitle, aside, bots, sections }: ContentHeaderProps) {
   const switcher =
     bots !== undefined && bots.options.length > 1 ? (
       <form action={bots.action} method="get" className={styles.switcher}>
@@ -60,6 +62,13 @@ export function ContentHeader({ title, status, subtitle, aside, bots, sections }
 
   return (
     <>
+      {back !== undefined && (
+        <div>
+          <Button variant="ink" href={back.href} icon="chevron-left">
+            {back.label}
+          </Button>
+        </div>
+      )}
       <PageHeader
         title={title}
         status={status}

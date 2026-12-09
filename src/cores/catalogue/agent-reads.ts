@@ -1,11 +1,11 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 
-import { containsPattern, getDb } from "@/platform/db";
+import { containsPattern, getDb, safeErrorCode } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
 import { ownerOf } from "@/cores/bots";
 
-import { MIN_FUZZY_CHARS, SIMILARITY, WORD_SIMILARITY } from "./internal/limits";
-import { cleanText, compactRef, foldText, normalizeRef } from "./internal/normalize";
+import { MIN_FUZZY_CHARS, SEARCH_STATEMENT_TIMEOUT_MS, SIMILARITY, WORD_SIMILARITY } from "./internal/limits";
+import { cleanText, compactRef, foldText, normalizeRef, queryTerms } from "./internal/normalize";
 import { countRows, readCatalogueRecord } from "./internal/store";
 import type { CatalogueColumn } from "./internal/types";
 import { catRows } from "./schema";
@@ -70,7 +70,9 @@ interface Tier {
 }
 
 /**
- * The candidates of a tier, as a CTE. A tier only runs when the tiers before it found fewer than `limit`
+ * The candidates of a tier, as a CTE. `where` goes inside its own parentheses: `sql.join` adds none, so a tier
+ * whose predicate has an `or` would otherwise escape the bot filter and the guard (it is what leaked a bot's
+ * rows to another). A tier only runs when the tiers before it found fewer than `limit`
  * rows between them: the guard is a one-time filter, so the scan of a later tier is skipped, not just emptied.
  */
 function candidatesOf(index: number, { where, score, order }: Tier, botId: string, limit: number): SQL {
@@ -80,7 +82,7 @@ function candidatesOf(index: number, { where, score, order }: Tier, botId: strin
     select ${catRows.id} as id, ${catRows.ref} as ref, ${catRows.refNorm} as ref_norm, ${catRows.data} as data,
       ${sql.raw(String(index + 1))}::int as tier, (${score})::real as score
     from ${catRows}
-    where ${guard} and ${catRows.botId} = ${botId}::uuid and ${where}
+    where ${guard} and ${catRows.botId} = ${botId}::uuid and (${where})
     order by ${order}
     limit ${sql.raw(String(CANDIDATES))})`;
 }
@@ -88,13 +90,18 @@ function candidatesOf(index: number, { where, score, order }: Tier, botId: strin
 /**
  * Tiered search (stage-02 §8) in one query: the tiers are in order, a row counts once at its best tier, and
  * every tier is capped. 1 reference equals the query, 2 its letters and digits equal, 3 the reference starts
- * with them, 4 it contains them, 5 a word of the searchable text is trigram-close (word similarity ≥ 0.4,
- * which forgives a typo or two), 6 the searchable text contains every word. A tier only runs while the ones
+ * with them, 4 it contains them, 5 the searchable text contains every word, 6 the searchable text is
+ * trigram-close to the query (word similarity ≥ 0.4, which forgives a typo or two). A row with every word is a
+ * better answer than a fuzzy one, so 5 comes before 6; both rank by that similarity. A tier only runs while the ones
  * before it have found fewer than `limit` rows, so an exact reference never pays for the fuzzy tiers. A query
  * under 3 characters only uses tiers 1 to 3. At most `limit` rows (8 at most) and how many candidates the
  * tiers that ran brought (a lower bound).
  */
-export async function search(botId: string, query: string, options: { limit?: number } = {}): Promise<{ total: number; rows: AgentCatalogueRow[] }> {
+export async function search(
+  botId: string,
+  query: string,
+  options: { limit?: number; /** Replaces `SEARCH_STATEMENT_TIMEOUT_MS`; tests shorten it. */ statementTimeoutMs?: number } = {},
+): Promise<{ total: number; rows: AgentCatalogueRow[] }> {
   const none = { total: 0, rows: [] };
   if (!isUuid(botId)) return none;
   const text = cleanText(query).slice(0, MAX_QUERY_CHARS);
@@ -117,30 +124,50 @@ export async function search(botId: string, query: string, options: { limit?: nu
     tiers.push({ where: sql`${catRows.refCompact} like ${containsPattern(compact)}`, score: sql`0`, order: byLength });
   }
   if (fuzzy) {
-    const score = sql`word_similarity(${folded}, ${catRows.searchText})`;
-    tiers.push({ where: sql`${folded} <% ${catRows.searchText}`, score, order: sql`${score} desc, ${catRows.refNorm}` });
-    const words = folded.split(" ").filter((word) => word !== "").slice(0, MAX_WORDS);
-    const contains = sql.join(words.map((word) => sql`${catRows.searchText} like ${containsPattern(word)}`), sql` and `);
-    tiers.push({ where: contains, score: sql`0`, order: sql`${catRows.refNorm}` });
+    // A quantity is stored as "15w" or as "15 w": both spellings of the whole query are tried and the better one scores.
+    const terms = queryTerms(folded);
+    const spellings = [...new Set([terms.map((term) => term.joined).join(" "), terms.map((term) => term.split).join(" ")])];
+    const closeTo = sql`(${sql.join(spellings.map((spelling) => sql`${spelling} <% ${catRows.searchText}`), sql` or `)})`;
+    const score = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${catRows.searchText})`), sql`, `)})`;
+    // Only the LIKEs are capped: each is an extra condition to scan with, while the similarity compares the whole query once.
+    const contains = sql.join(
+      terms.slice(0, MAX_WORDS).map(({ joined, split }) =>
+        joined === split
+          ? sql`${catRows.searchText} like ${containsPattern(joined)}`
+          : sql`(${catRows.searchText} like ${containsPattern(joined)} or ${catRows.searchText} like ${containsPattern(split)})`,
+      ),
+      sql` and `,
+    );
+    // A row with every word is a better answer than one that is merely close, so it comes first; the fuzzy tier
+    // then fills what is left, and a query with a typo (no row has every word) is answered by it alone.
+    tiers.push({ where: contains, score, order: sql`${score} desc, ${catRows.refNorm}` });
+    tiers.push({ where: closeTo, score, order: sql`${score} desc, ${catRows.refNorm}` });
   }
 
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
   if (!stored) return none;
-  const rows = await db.transaction(async (tx) => {
-    // Local to this transaction, so the pooled connection does not keep it.
-    await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', ${WORD_SIMILARITY}, true)`);
-    const found = sql.join(tiers.map((_, index) => sql`select * from ${sql.raw(`t${index + 1}`)}`), sql` union all `);
-    return tx.execute<{ ref: string; data: unknown; total: string | number }>(sql`
-      with ${sql.join(tiers.map((tier, index) => candidatesOf(index, tier, botId, limit)), sql`, `)}
-      select ref, data, count(*) over () as total from (
-        select distinct on (id) id, ref, ref_norm, data, tier, score
-        from (${found}) as found
-        order by id, tier, score desc
-      ) as best
-      order by tier, score desc, ref_norm
-      limit ${sql.raw(String(limit))}`);
-  });
+  const timeoutMs = String(options.statementTimeoutMs ?? SEARCH_STATEMENT_TIMEOUT_MS);
+  const rows = await db
+    .transaction(async (tx) => {
+      // Local to this transaction, so the pooled connection does not keep them.
+      await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', ${WORD_SIMILARITY}, true), set_config('statement_timeout', ${timeoutMs}, true)`);
+      const found = sql.join(tiers.map((_, index) => sql`select * from ${sql.raw(`t${index + 1}`)}`), sql` union all `);
+      return tx.execute<{ ref: string; data: unknown; total: string | number }>(sql`
+        with ${sql.join(tiers.map((tier, index) => candidatesOf(index, tier, botId, limit)), sql`, `)}
+        select ref, data, count(*) over () as total from (
+          select distinct on (id) id, ref, ref_norm, data, tier, score
+          from (${found}) as found
+          order by id, tier, score desc
+        ) as best
+        order by tier, score desc, ref_norm
+        limit ${sql.raw(String(limit))}`);
+    })
+    .catch((error: unknown) => {
+      // The driver's error carries the query and its parameters, which are the visitor's words: only the code leaves (57014 is a cancelled query).
+      // oxlint-disable-next-line eslint/preserve-caught-error
+      throw new Error(`Catalogue search failed: ${safeErrorCode(error)}`);
+    });
   const visible = visibleColumns(stored.columns);
   return { total: Number(rows[0]?.total ?? 0), rows: rows.map((row) => toAgentRow(row, visible)) };
 }

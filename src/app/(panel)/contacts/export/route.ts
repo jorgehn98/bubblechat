@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { getLocale } from "@/app/_chrome/chrome";
+import { getBot } from "@/cores/bots";
 import { exportCsv } from "@/cores/leads";
 
 import { requireScope } from "../../_auth/access";
@@ -9,7 +10,7 @@ import { filtersOf, readQuery } from "../_query";
 /**
  * The CSV of what the contacts list shows with the same filters. A GET the list submits as a form (a
  * link could be prefetched, and this is personal data). Whoever can list a lead can export it and no
- * one else: the core scopes the query, so a client user naming another client's bot gets no rows.
+ * one else: the core scopes the query, and a bot the scope cannot see is a 404 as on every other screen.
  * The panel is one origin, so a request the browser says comes from another site (or even the same
  * registrable domain) is refused: a page there must not be able to make the admin's browser export.
  * No header at all (curl, an old browser) is allowed, as nothing can be asked of them; the session
@@ -20,8 +21,12 @@ export async function GET(request: NextRequest): Promise<Response> {
   const { scope } = await requireScope();
   const site = request.headers.get("sec-fetch-site");
   if (site === "cross-site" || site === "same-site") return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
-  const locale = await getLocale();
   const query = readQuery(Object.fromEntries(request.nextUrl.searchParams), scope.kind);
+  // Unknown and another client's bot answer the same.
+  if (query.bot !== undefined && (await getBot(scope, query.bot)) === null) {
+    return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
+  const locale = await getLocale();
   const { chunks, truncated } = await exportCsv(scope, filtersOf(query), { locale });
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({

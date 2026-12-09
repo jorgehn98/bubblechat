@@ -117,4 +117,107 @@ td.numeric {
   .table td:last-child {
     padding-right: var(--bc-gutter-phone);
   }
+
+  /* A table that scrolls shows a shade at its right edge while there is more to see (the scrolling shadows of
+     tabs.module.css): the sheet-coloured cover moves with the content and hides the fixed shade at the end, and
+     when nothing overflows the cover sits on it all the time. The first column is pinned, so the left edge needs
+     none. The rows are transparent so the shade shows through them; the pinned column keeps the sheet colour,
+     and the hover and current rows (opaque) have their own colours, which the pinned column then inherits. */
+  .frame:not(.list) .scroll {
+    background:
+      linear-gradient(to left, var(--bc-bg) 30%, transparent) right center / var(--bc-space-5) 100% no-repeat local,
+      linear-gradient(to left, var(--bc-border-strong), transparent) right center / var(--bc-space-3) 100% no-repeat scroll;
+  }
+
+  .frame:not(.list) .table tr:not(:hover, [aria-current="true"]) {
+    background: transparent;
+  }
+
+  .frame:not(.list) .table tr:not(:hover, [aria-current="true"]) > :first-child {
+    background: var(--bc-bg);
+  }
+
+  /* Two-line rows (the conversations list's pattern): identity and side on top, the rest below. */
+  .list .table,
+  .list tbody {
+    display: block;
+  }
+
+  /* The header stays for screen readers, clipped away. */
+  .list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .list tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--bc-space-3);
+    padding: var(--bc-space-3) var(--bc-gutter-phone);
+    border-top: var(--bc-border-width) solid var(--bc-border);
+  }
+
+  /* The line break between the first line and the rest. */
+  .list tbody tr::after {
+    content: "";
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .list .table td {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    order: 4;
+    margin-top: var(--bc-space-1);
+  }
+
+  .list .table td:first-child {
+    position: static;
+    padding: 0;
+  }
+
+  .list .table td.phoneTitle {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+    margin-top: 0;
+  }
+
+  /* A long email or name is cut, not allowed to push the side column out. The cell stays unclipped: a field in it keeps its focus ring. */
+  .list .table td.phoneTitle > a {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .list .table td.phoneSide {
+    order: 2;
+    margin-top: 0;
+  }
+
+  .list .table td.phoneHidden,
+  .list .table td:has(> .missing):not(.phoneTitle, .phoneSide) {
+    display: none;
+  }
+
+  /* Actions sit at the end of the second line. */
+  .list .table td.end:not(.numeric) {
+    margin-left: auto;
+  }
+
+  .list .table td.emptyCell {
+    margin: 0;
+  }
+
+  .list tbody tr:has(td.emptyCell) {
+    display: block;
+    padding: 0;
+    border-top: 0;
+  }
 }

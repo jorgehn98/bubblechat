@@ -1,5 +1,6 @@
 export {
   appearanceImage,
+  appearancesOfBots,
   authorizeOrigin,
   brandFor,
   contactNotice,
@@ -15,6 +16,7 @@ export {
   updateAppearance,
   type Appearance,
   type AppearanceSummary,
+  type AppearancesOfBotsInput,
   type ContactNotice,
   type ListAppearancesInput,
   type PoweredBy,

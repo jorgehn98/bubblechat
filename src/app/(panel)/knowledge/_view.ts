@@ -12,6 +12,17 @@ export function documentsHref(botId: string, extra?: Record<string, string>): st
   return `/knowledge?${new URLSearchParams({ bot: botId, ...extra })}`;
 }
 
+/** The Documentos / Catálogo tabs of the knowledge pages, with `current` marked. */
+export function sectionTabs(botId: string, t: Texts["texts"], current: "documents" | "catalogue") {
+  return {
+    label: t.sectionsLabel,
+    items: [
+      { href: documentsHref(botId), label: t.sections.documents, current: current === "documents" },
+      { href: `/knowledge/catalogue?${new URLSearchParams({ bot: botId })}`, label: t.sections.catalogue, current: current === "catalogue" },
+    ],
+  };
+}
+
 export const documentHref = (documentId: string): string => `/knowledge/documents/${documentId}`;
 
 /** Where the file form posts: a route handler, since a Server Action caps its body at 1 MB. */

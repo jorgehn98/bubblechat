@@ -213,6 +213,7 @@ export const en = {
       navLabel: "Your client",
       role: "Client user",
       nav: { home: "Home", bots: "Bots", conversations: "Conversations", knowledge: "Knowledge", contacts: "Contacts" },
+      tabConversations: "Chats",
     },
     menu: { password: "Change password", source: "Source code (AGPL-3.0)" },
     signOut: "Sign out",
@@ -741,7 +742,7 @@ export const en = {
       status: { active: "Active", paused: "Paused" },
       tools: {
         title: "Built-in tools",
-        meta: "Switched on in their own screen",
+        meta: "On their own screen",
         names: { knowledge: "Knowledge", catalogue: "Catalogue", leads: "Contacts" },
         states: { active: "Active", off: "Off", empty: "No content" },
       },
@@ -953,7 +954,7 @@ export const en = {
     agentDescription: "The agent searches {rows} and reads {visible} of {columns}.",
     agentEmpty: "The agent does not look it up while the catalogue is empty.",
     agentOff: "Off: the agent does not look the catalogue up. Switch it on with \"Use in the agent\".",
-    pageStatus: "{count} of {total}",
+    pageStatus: "{from}–{to} of {total}",
     formError: "Not saved: check the fields marked in red.",
     saved: {
       row_saved: "Row saved.",
@@ -1064,6 +1065,7 @@ export const en = {
         file: {
           title: "CSV file",
           label: "File",
+          picker: { choose: "Choose file", none: "No file chosen" },
           help: "Up to 20 MB, 50,000 rows and 60 columns; each cell up to 5,000 characters. Separated by commas, semicolons or tabs, in UTF-8 or Windows-1252.",
           submit: "See the preview",
           pending: "Reading the file…",
@@ -1151,8 +1153,8 @@ export const en = {
             text: "Nothing was applied: someone edited a row or applied another import in the meantime.",
           },
           expired: {
-            label: "The preview expired",
-            text: "Nothing was applied: a preview lasts one hour. Go back to the first step and upload the file again.",
+            label: "The preview is no longer current",
+            text: "Nothing was applied: a preview lasts one hour and stops being valid when you upload another file. Go back to the first step and upload the file again.",
           },
           retry: "Preview again",
           retrying: "Recomputing…",

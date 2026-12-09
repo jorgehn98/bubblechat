@@ -12,6 +12,7 @@ import {
   clientStatus,
   createClient,
   getClient,
+  getClients,
   listClients,
   renameClient,
   restoreClient,
@@ -122,5 +123,31 @@ describe("clients", () => {
 
     expect(await getClient(client, own.id)).toMatchObject({ id: own.id });
     expect(await getClient(client, other.id)).toBeNull();
+  });
+});
+describe("getClients", () => {
+  it("gives the clients named, the same as getClient, leaving out unknown and malformed ids", async () => {
+    const a = (await createClient(admin, { name: `A ${tag()}` })).id;
+    const b = (await createClient(admin, { name: `B ${tag()}` })).id;
+    await archiveClient(admin, b);
+
+    const found = await getClients(admin, { ids: [a, b, randomUUID(), "not-a-uuid"] });
+    expect(Object.keys(found).toSorted()).toEqual([a, b].toSorted());
+    expect(found[a]).toEqual(await getClient(admin, a));
+    expect(found[b]).toEqual(await getClient(admin, b));
+    expect(found[b]).toMatchObject({ status: "archived" });
+  });
+
+  it("gives a client user only its own client, whatever ids it names", async () => {
+    const own = (await createClient(admin, { name: `Own ${tag()}` })).id;
+    const other = (await createClient(admin, { name: `Other ${tag()}` })).id;
+    const client: Scope = { kind: "client", userId: randomUUID(), clientId: own };
+    expect(Object.keys(await getClients(client, { ids: [own, other] }))).toEqual([own]);
+    expect(await getClients(client, { ids: [other] })).toEqual({});
+  });
+
+  it("answers nothing for no ids, and refuses more ids than a page holds", async () => {
+    expect(await getClients(admin, { ids: [] })).toEqual({});
+    await expect(getClients(admin, { ids: Array.from({ length: 201 }, () => randomUUID()) })).rejects.toThrow(InvalidInputError);
   });
 });

@@ -21,6 +21,8 @@
   font-size: var(--bc-text-2xl);
   line-height: var(--bc-leading-tight);
   letter-spacing: var(--bc-tracking-title);
+  /* A title with no break opportunity wraps anywhere it must instead of widening the page. */
+  overflow-wrap: anywhere;
 }
 
 .sub {

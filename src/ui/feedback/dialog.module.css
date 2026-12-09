@@ -1,4 +1,6 @@
+/* A dialog is mounted where its trigger is (a table cell aligns right): it must not inherit that. */
 .dialog {
+  text-align: start;
   width: min(var(--bc-dialog-w), calc(100% - 2 * var(--bc-gutter-phone)));
   padding: var(--bc-space-5);
   border: var(--bc-border-width) solid var(--bc-border);

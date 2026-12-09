@@ -211,6 +211,8 @@ export const es: Messages = {
       navLabel: "Tu cliente",
       role: "Usuario del cliente",
       nav: { home: "Inicio", bots: "Bots", conversations: "Conversaciones", knowledge: "Conocimiento", contacts: "Contactos" },
+      // The phone bar's short name, so five labels fit at 390 px (DESIGN.md §13).
+      tabConversations: "Charlas",
     },
     menu: { password: "Cambiar contraseña", source: "Código fuente (AGPL-3.0)" },
     signOut: "Cerrar sesión",
@@ -741,7 +743,7 @@ export const es: Messages = {
       status: { active: "Activo", paused: "En pausa" },
       tools: {
         title: "Herramientas integradas",
-        meta: "Se activan en su pantalla",
+        meta: "En su pantalla",
         names: { knowledge: "Conocimiento", catalogue: "Catálogo", leads: "Contactos" },
         states: { active: "Activa", off: "Desactivada", empty: "Sin contenido" },
       },
@@ -954,7 +956,7 @@ export const es: Messages = {
     agentDescription: "El agente busca en {rows} y lee {visible} de {columns}.",
     agentEmpty: "El agente no lo consulta mientras el catálogo esté vacío.",
     agentOff: "Desactivado: el agente no consulta el catálogo. Se activa con «Usar en el agente».",
-    pageStatus: "{count} de {total}",
+    pageStatus: "{from}–{to} de {total}",
     formError: "No se ha guardado: revisa los campos marcados.",
     saved: {
       row_saved: "Fila guardada.",
@@ -1065,6 +1067,7 @@ export const es: Messages = {
         file: {
           title: "Fichero CSV",
           label: "Fichero",
+          picker: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
           help: "Hasta 20 MB, 50.000 filas y 60 columnas; cada celda hasta 5.000 caracteres. Separado por comas, punto y coma o tabuladores, en UTF-8 o Windows-1252.",
           submit: "Ver la vista previa",
           pending: "Leyendo el fichero…",
@@ -1152,8 +1155,8 @@ export const es: Messages = {
             text: "No se ha aplicado nada: alguien editó una fila o aplicó otra importación mientras tanto.",
           },
           expired: {
-            label: "La vista previa ha caducado",
-            text: "No se ha aplicado nada: una vista previa dura una hora. Vuelve al primer paso y sube el fichero otra vez.",
+            label: "La vista previa ya no está vigente",
+            text: "No se ha aplicado nada: una vista previa dura una hora y deja de valer si subes otro fichero. Vuelve al primer paso y sube el fichero otra vez.",
           },
           retry: "Volver a previsualizar",
           retrying: "Recalculando…",
@@ -1480,9 +1483,9 @@ export const es: Messages = {
       data: { title: "Datos del contacto", meta: "Los campos del formulario", conversation: "Ver la conversación" },
       delivery: {
         title: "Envío al webhook",
-        clientTitle: "Envío a vuestro sistema",
-        deliveredAt: "Entregado a vuestro sistema {date}.",
-        undelivered: "Todavía no ha llegado a vuestro sistema. Si tarda, avisa al administrador.",
+        clientTitle: "Envío a tu sistema",
+        deliveredAt: "Entregado a tu sistema {date}.",
+        undelivered: "Todavía no ha llegado a tu sistema. Si tarda, avisa a tu administrador.",
         attempts: "Intentos",
         lastError: "Último error",
         lastAttempt: "Último intento",

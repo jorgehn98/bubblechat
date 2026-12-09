@@ -17,7 +17,8 @@ import { PanelShell } from "../../_shell/PanelShell";
 import { CatalogueScreen } from "./CatalogueScreen";
 import { deleteRowAction, saveColumnsAction, saveRowAction, setAgentAction } from "./actions";
 import { loadRows } from "./_rows";
-import { CATALOGUE_PATH, IMPORT_PATH, catalogueHref, cursorParam, problemParam, rowParam, searchParam } from "./_query";
+import { sectionTabs } from "../_view";
+import { CATALOGUE_PATH, IMPORT_PATH, catalogueHref, cursorParam, offsetParam, problemParam, rowParam, searchParam } from "./_query";
 
 /** The bots a client user can switch between; the core's page limit. */
 const BOTS_LIMIT = 100;
@@ -57,6 +58,8 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
   if (catalogue === null) notFound();
   const { page } = loaded;
   const cursor = loaded.cursor;
+  // Rows before this page; without a cursor it is the first page, whatever the URL says.
+  const offset = cursor === undefined ? 0 : offsetParam(first(params.offset));
 
   // A row of another bot, an unknown one and a deleted one are all missing.
   let editing: CatalogueRow | undefined;
@@ -69,7 +72,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
 
   const number = new Intl.NumberFormat(locale);
   const list = { bot: bot.id, q: query.q };
-  const here = { ...list, cursor };
+  const here = { ...list, cursor, offset };
   const doneKey = first(params.done);
   const problem = problemParam(first(params.problem));
   const notice =
@@ -89,6 +92,8 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
       <CatalogueScreen
         key={[catalogue.version, bot.id, query.q, cursor, editorOpen ? query.row : "", doneKey, problem].join("|")}
         header={{
+          back: admin ? { href: `/bots/${bot.id}`, label: bot.name } : undefined,
+          sections: sectionTabs(bot.id, m.knowledge.texts, "catalogue"),
           title: bot.name,
           subtitle: catalogue.columns.length === 0 && catalogue.rowCount === 0 ? c.emptySubtitle : fill(c.subtitle, { rows, columns: columnCount }),
           // A client user with several bots picks one; the admin arrives from the bot's page.
@@ -112,10 +117,14 @@ export default async function CataloguePage({ searchParams }: { searchParams: Se
         pagination={
           cursor || page.nextCursor
             ? {
-                status: fill(c.pageStatus, { count: number.format(page.items.length), total: number.format(page.total) }),
+                status: fill(c.pageStatus, {
+                  from: number.format(Math.min(offset + 1, page.total)),
+                  to: number.format(Math.min(offset + page.items.length, page.total)),
+                  total: number.format(page.total),
+                }),
                 // Cursors only go forward: back is the first page of the search.
                 previous: cursor ? catalogueHref(list) : undefined,
-                next: page.nextCursor ? catalogueHref({ ...list, cursor: page.nextCursor }) : undefined,
+                next: page.nextCursor ? catalogueHref({ ...list, cursor: page.nextCursor, offset: offset + page.items.length }) : undefined,
               }
             : undefined
         }

@@ -6,6 +6,7 @@ import { ConfirmDialog } from "../../feedback/ConfirmDialog";
 import { EmptyState } from "../../feedback/EmptyState";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
+import { Icon } from "../../icons/Icon";
 import { Col, Grid } from "../../layout/Grid";
 import type { FormAction } from "../form-action";
 import type { BotStatus } from "../bots/BotsListTemplate";
@@ -189,7 +190,11 @@ export function AgentPanel({
                     <Link href={tool.href} className={styles.link}>
                       {texts.tools.names[tool.key]}
                     </Link>
-                    <StatusPill tone={TOOL_TONE[tool.state]}>{texts.tools.states[tool.state]}</StatusPill>
+                    <span className={styles.toolEnd}>
+                      <StatusPill tone={TOOL_TONE[tool.state]}>{texts.tools.states[tool.state]}</StatusPill>
+                      {/* The row is a link (its name's box covers it): the chevron says so. */}
+                      <Icon name="chevron-right" size="sm" className={styles.go} />
+                    </span>
                   </span>
                   <span className={styles.reason}>{tool.reason}</span>
                 </li>

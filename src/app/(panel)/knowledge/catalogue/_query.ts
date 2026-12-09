@@ -10,12 +10,20 @@ const SEARCH_MAX = 200;
 const CURSOR_MAX = 512;
 
 /** What the catalogue page keeps in its URL. */
-export type CatalogueQuery = { bot: string; q?: string; cursor?: string; row?: string };
+export type CatalogueQuery = { bot: string; q?: string; cursor?: string; row?: string; offset?: number };
 
 const clean = (value: string | undefined, max: number): string | undefined => value?.trim().slice(0, max) || undefined;
 
 export const searchParam = (value: string | undefined) => clean(value, SEARCH_MAX);
 export const cursorParam = (value: string | undefined) => clean(value, CURSOR_MAX);
+
+/**
+ * How many rows come before the page of `cursor`: cursors only go forward, so the page carries its own
+ * position for the "51–100 of 300" line. Only the line reads it; a made-up number shows a wrong range, not data.
+ */
+export function offsetParam(value: string | undefined): number {
+  return value !== undefined && /^[1-9]\d{0,8}$/.test(value) ? Number(value) : 0;
+}
 
 /** `new`, a row id, or undefined (absent or malformed: a malformed id is a missing one). */
 export function rowParam(value: string | undefined): "new" | string | undefined {
@@ -30,6 +38,7 @@ export function catalogueHref(query: CatalogueQuery): string {
     const value = query[key];
     if (value) params.set(key, value);
   }
+  if (query.offset) params.set("offset", String(query.offset));
   return `${CATALOGUE_PATH}?${params}`;
 }
 

@@ -1115,6 +1115,15 @@ describe("usageByConversation", () => {
     expect(usage?.models).toEqual(["anthropic/claude-x", "google/gemini-x", "openai/gpt-x"]);
   });
 
+  it("lists a model once when providers spell it with different case", async () => {
+    await seed("cnv_usage_case", [
+      { costUsd: "0.1", modelUsed: "Qwen/Qwen3-Embedding-8B", purpose: "embedding" },
+      { costUsd: "0.1", modelUsed: "qwen/qwen3-embedding-8b", purpose: "embedding" },
+      { costUsd: "0.1", modelUsed: "openai/gpt-x" },
+    ]);
+    expect((await usageByConversation(admin, ["cnv_usage_case"])).get("cnv_usage_case")?.models).toEqual(["openai/gpt-x", "qwen/qwen3-embedding-8b"]);
+  });
+
   it("has no cost when no row is known, and zero tokens when none were reported", async () => {
     await seed("cnv_usage_none", [{ costUsd: null, costState: "pending", inputTokens: null, outputTokens: null }]);
     expect((await usageByConversation(admin, ["cnv_usage_none"])).get("cnv_usage_none")).toMatchObject({

@@ -35,3 +35,7 @@ El formulario de acceso es una Server Function, y `auth.api.signInEmail` no pasa
 ## ACC-D10. Las órdenes sobre un usuario nombran también su cliente (2026-12-09)
 `setTemporaryPassword`, `disableUser` y `enableUser` reciben `{ clientId, userId }`: un usuario de otro cliente responde `NotFoundError`, igual que uno que no existe, aunque el ámbito admin pueda verlo. Así una página de cliente no puede actuar sobre usuarios de otro por un id cambiado en el formulario. `createClientUser` y `setTemporaryPassword` devuelven el email guardado (recortado y en minúsculas), que es el que muestra el aviso de un solo uso.
 `signIn` copia además el `user-agent` entrante (la sesión lo guarda), y si Better Auth no responde ok al cerrar sesión, caduca igualmente la cookie de sesión en la respuesta y lanza el error.
+
+## ACC-D11. `countUsers` para la lista de clientes
+
+`countUsers(scope, { clientIds })` devuelve `{ [clientId]: n }` con los usuarios (rol `user`, nunca el admin; los desactivados cuentan, igual que el total de `listUsers`) de cada cliente nombrado, en un `group by` en lugar de una `listUsers` con `limit: 1` por fila. El usuario de cliente solo cuenta su propio cliente, aunque nombre otros ids (a diferencia de `listUsers`, que ignora el id pedido, aquí el ajeno da `{}`, como en CNV-D11). Un cliente sin usuarios no aparece (se lee como 0). Hasta 200 ids (más lanza `InvalidInputError`); sin ids o con ids mal formados devuelve `{}` sin consultar. Guardián 5: registrada en `scopedLookups`.

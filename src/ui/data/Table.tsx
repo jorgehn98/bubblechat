@@ -18,6 +18,12 @@ export type Column<Row> = {
   emphasis?: boolean;
   /** Width of the loading bar for this column. */
   skeleton?: SkeletonWidth;
+  /**
+   * Phones only. As soon as one column has it the table becomes a list of rows (header hidden): `title`
+   * is the first line's identity, `side` sits at its right, columns without it follow on the second line
+   * and `hidden` ones are left out. Without it the table scrolls with its first column pinned.
+   */
+  phone?: "title" | "side" | "hidden";
 };
 
 type TableProps<Row> = {
@@ -44,7 +50,9 @@ type TableProps<Row> = {
 
 /**
  * Data table. On narrow screens it scrolls inside its own box with the first
- * column pinned: the page never scrolls sideways.
+ * column pinned (a fade at the right edge says there is more), or, with
+ * `phone` columns, becomes two-line rows like the conversations list: the
+ * page never scrolls sideways.
  */
 export function Table<Row>({
   caption,
@@ -66,7 +74,11 @@ export function Table<Row>({
       (column.numeric || column.align === "end") && styles.end,
       column.numeric && styles.numeric,
       column.emphasis && styles.emphasis,
+      column.phone === "title" && styles.phoneTitle,
+      column.phone === "side" && styles.phoneSide,
+      column.phone === "hidden" && styles.phoneHidden,
     );
+  const list = columns.some((column) => column.phone !== undefined);
   const missing = (
     <span className={styles.missing}>
       <span aria-hidden="true">—</span>
@@ -112,35 +124,37 @@ export function Table<Row>({
   }
 
   return (
-    // A named region, focusable so keyboard users can scroll it when it overflows.
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-    <section className={styles.scroll} aria-labelledby={captionId} tabIndex={0} aria-busy={loading || undefined}>
-      <table className={styles.table}>
-        <caption id={captionId} className={captionHidden ? "bc-sr-only" : styles.caption}>
-          {caption}
-        </caption>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column.key} scope="col" className={cellClass(column)}>
-                {column.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>{body}</tbody>
-        {total && !loading && rows.length > 0 && (
-          <tfoot>
+    <div className={cx(styles.frame, list && styles.list)}>
+      {/* A named region, focusable so keyboard users can scroll it when it overflows. */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+      <section className={styles.scroll} aria-labelledby={captionId} tabIndex={0} aria-busy={loading || undefined}>
+        <table className={styles.table}>
+          <caption id={captionId} className={captionHidden ? "bc-sr-only" : styles.caption}>
+            {caption}
+          </caption>
+          <thead>
             <tr>
               {columns.map((column) => (
-                <td key={column.key} className={cellClass(column)}>
-                  {total[column.key]}
-                </td>
+                <th key={column.key} scope="col" className={cellClass(column)}>
+                  {column.header}
+                </th>
               ))}
             </tr>
-          </tfoot>
-        )}
-      </table>
-    </section>
+          </thead>
+          <tbody>{body}</tbody>
+          {total && !loading && rows.length > 0 && (
+            <tfoot>
+              <tr>
+                {columns.map((column) => (
+                  <td key={column.key} className={cellClass(column)}>
+                    {total[column.key]}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </section>
+    </div>
   );
 }
