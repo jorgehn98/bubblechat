@@ -99,6 +99,16 @@ export async function priceTable(scope: Scope): Promise<PriceView[]> {
   return getDb().select().from(infPrices).orderBy(asc(infPrices.measurement), asc(infPrices.effectiveFrom));
 }
 
+/**
+ * The last UTC day a sync stored, for `billing` alone and without a `Scope`, like `dailyCost`; null when Railway is
+ * not connected or never synced. A pass asks again for the day before it (INF-D6), so every day before the one
+ * returned has been read after it ended.
+ */
+export async function syncedThrough(): Promise<string | null> {
+  const [row] = await getDb().select({ day: infConnection.syncedThrough }).from(infConnection).where(eq(infConnection.id, CONNECTION_ID));
+  return row?.day ?? null;
+}
+
 // ---------------------------------------------------------------- dailyCost
 
 const MAX_CLIENTS = 500;

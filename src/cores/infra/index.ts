@@ -2,7 +2,7 @@ export { connectRailway, disconnectRailway, refreshProjects, syncNow } from "./c
 export type { ConnectRailwayInput } from "./connection";
 export { setPrice } from "./prices";
 export type { SetPriceInput } from "./prices";
-export { connection, dailyCost, lastSync, priceTable, projects, sources } from "./reads";
+export { connection, dailyCost, lastSync, priceTable, projects, sources, syncedThrough } from "./reads";
 export type { ClientInfraCost, ClientSourceView, ConnectionView, DailyCostInput, LastSync, PriceView, ProjectView } from "./reads";
 export { linkClient, setClientSource } from "./sources";
 export type { ClientLinksInput, ClientSourceInput } from "./sources";

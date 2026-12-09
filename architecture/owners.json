@@ -83,6 +83,7 @@
         "setClientSource",
         "setPrice",
         "sources",
+        { "name": "syncedThrough", "consumers": ["billing"] },
         "syncJob",
         "syncNow",
         "syncRailway"
