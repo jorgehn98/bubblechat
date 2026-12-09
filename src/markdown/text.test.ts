@@ -13,6 +13,10 @@ describe("markdownText", () => {
     expect(markdownText("<b>x</b> & <script>alert(1)</script>")).toBe("<b>x</b> & <script>alert(1)</script>");
   });
 
+  it("is empty when nothing readable is left", () => {
+    expect(markdownText("```\n```")).toBe("");
+  });
+
   it("copes with an excerpt cut in the middle of the markup", () => {
     expect(markdownText("Las **brocas para horm")).toBe("Las **brocas para horm");
   });

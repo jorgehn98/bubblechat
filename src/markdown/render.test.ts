@@ -135,4 +135,21 @@ describe("renderMarkdown performance", () => {
       expectSafeDom(html);
     },
   );
+
+  it("rejects many link attempts before one distant ')' quickly", () => {
+    // Each "[a](" used to copy and unescape the whole rest of the line: seconds of CPU on
+    // the panel's server for one stored answer.
+    const input = "[a](".repeat(6_000) + "&".repeat(30_000) + ")";
+    const start = performance.now();
+    const html = renderMarkdown(input);
+    expect(performance.now() - start).toBeLessThan(1500);
+    expect(html).not.toContain("<a ");
+    expectSafeDom(html);
+  });
+
+  it("keeps links up to the length limit and leaves longer ones as text", () => {
+    const path = "a".repeat(2_000);
+    expect(renderMarkdown(`[x](https://example.com/${path})`)).toContain("<a ");
+    expect(renderMarkdown(`[x](https://example.com/${path}${path})`)).not.toContain("<a ");
+  });
 });

@@ -30,7 +30,13 @@ export async function loadNames(scope: Scope): Promise<Names> {
 
 type Option = { value: string; label: string };
 
-const byLabel = (a: Option, b: Option) => a.label.localeCompare(b.label);
+/** The select's fixed texts and the panel's language, which orders the names. */
+export type OptionTexts = { all: string; unknown: string; locale: string };
+
+const sorted = (options: Option[], locale: string): Option[] => {
+  const collator = new Intl.Collator(locale);
+  return options.toSorted((a, b) => collator.compare(a.label, b.label));
+};
 
 /**
  * Keeps a filter the URL already applies selectable: an id with no name here (past the
@@ -42,8 +48,8 @@ function withSelected(options: Option[], selected: string | undefined, unknown: 
 }
 
 /** "All bots", then every visible bot by name. */
-export function botOptions(names: Names, all: string, selected?: string, unknown = ""): Option[] {
-  const options = [...names.bots.values()].map((bot) => ({ value: bot.id, label: bot.name })).toSorted(byLabel);
+export function botOptions(names: Names, { all, unknown, locale }: OptionTexts, selected?: string): Option[] {
+  const options = sorted([...names.bots.values()].map((bot) => ({ value: bot.id, label: bot.name })), locale);
   return [{ value: "", label: all }, ...withSelected(options, selected, unknown)];
 }
 
@@ -51,7 +57,12 @@ export function botOptions(names: Names, all: string, selected?: string, unknown
  * "All appearances", then the selected bot's appearances, or every visible one when no bot
  * is selected. Two appearances with the same name under different bots read "Name · Bot".
  */
-export function appearanceOptions(names: Names, all: string, botId: string | undefined, selected?: string, unknown = ""): Option[] {
+export function appearanceOptions(
+  names: Names,
+  { all, unknown, locale }: OptionTexts,
+  botId: string | undefined,
+  selected?: string,
+): Option[] {
   const shown = [...names.appearances.values()].filter((appearance) => botId === undefined || appearance.botId === botId);
   const counts = new Map<string, number>();
   for (const { name } of shown) counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -62,5 +73,5 @@ export function appearanceOptions(names: Names, all: string, botId: string | und
         ? `${appearance.name} · ${names.bots.get(appearance.botId)!.name}`
         : appearance.name,
   }));
-  return [{ value: "", label: all }, ...withSelected(options.toSorted(byLabel), selected, unknown)];
+  return [{ value: "", label: all }, ...withSelected(sorted(options, locale), selected, unknown)];
 }

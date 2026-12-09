@@ -12,7 +12,7 @@ import { conversation } from "./_sample";
 const c = copy.es;
 const UNTRUSTED = "**bold** <script>alert(1)</script> [l](javascript:alert(1)) <img src=x onerror=alert(1)>";
 
-function render(items: TranscriptItem[]): string {
+function render(items: TranscriptItem[], notices?: { aiNotice: string; privacy: string }): string {
   return renderToStaticMarkup(
     <TranscriptTemplate
       title={conversation.title}
@@ -21,6 +21,7 @@ function render(items: TranscriptItem[]): string {
       started={c.started}
       bot="Faro"
       items={items}
+      notices={notices}
       counts={c.counts}
       texts={c.texts}
     />,
@@ -36,6 +37,18 @@ describe("TranscriptTemplate messages", () => {
     expect(html).not.toContain("<script");
     expect(html).not.toContain("<img");
     expect(html).not.toMatch(/href="javascript:/i);
+  });
+
+  it("shows the appearance's notices with their labels, as plain text", () => {
+    const html = render([], { aiNotice: "<b>ai</b> **x**", privacy: "privacy text" });
+    expect(html).toContain(c.texts.system.aiNotice);
+    expect(html).toContain(c.texts.system.privacy);
+    expect(html).toContain("&lt;b&gt;ai&lt;/b&gt; **x**");
+    expect(html).toContain("privacy text");
+  });
+
+  it("shows no notice lines without notices", () => {
+    expect(render([])).not.toContain(c.texts.system.privacy);
   });
 
   it("keeps the visitor's text literal", () => {

@@ -27,6 +27,16 @@ function languageName(locale: Locale, code: string): string {
   }
 }
 
+/** Names only decorate the transcript: a failed lookup reads as unknown, it does not fail the page. */
+async function named<T>(lookup: Promise<T | null>): Promise<T | null> {
+  try {
+    return await lookup;
+  } catch (error) {
+    console.error(`Reading a bot or appearance name failed: ${safeErrorCode(error)}`);
+    return null;
+  }
+}
+
 export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
   const signed = await requireScope();
   const { id } = await params;
@@ -44,8 +54,8 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   if (found === null) notFound();
   const { conversation, messages, truncated } = found;
   const [bot, appearance, locale] = await Promise.all([
-    getBot(scope, conversation.botId),
-    getAppearance(scope, conversation.appearanceId),
+    named(getBot(scope, conversation.botId)),
+    named(getAppearance(scope, conversation.appearanceId)),
     getLocale(),
   ]);
   const m = dictionary(locale);
@@ -63,7 +73,8 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   }
 
   const at = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
-  // Message text is untrusted: it only ever reaches the page as a plain string.
+  // Message text is untrusted: the visitor's is rendered as plain text, the assistant's only
+  // through renderMarkdown (in the template), the transcript's single HTML gate.
   const items: TranscriptItem[] = messages.map((message) => ({
     kind: "message",
     id: String(message.id),

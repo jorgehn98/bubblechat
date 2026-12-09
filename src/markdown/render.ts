@@ -6,10 +6,17 @@
 // Scans are linear: each lookup either advances the cursor or is cached.
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-/** Undoes escapeHtml: the five entities it writes, in one pass. */
+const UNESCAPES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
+/**
+ * Undoes escapeHtml: the five entities it writes, in one pass. Its result is raw text again:
+ * only for checks (isSafeUrl) and for plain-text output (markdownText), never for HTML.
+ */
 export const unescapeHtml = (escaped: string): string =>
   escaped.replace(/&(amp|lt|gt|quot|#39);/g, (_, name: string) => UNESCAPES[name]!);
-const UNESCAPES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
+
+const HTTPS = "https://";
+// Longest href accepted; longer ones stay as text.
+const MAX_URL = 2048;
 
 const FENCE = /^ {0,3}```/;
 const FENCE_END = /^ {0,3}```\s*$/;
@@ -94,8 +101,9 @@ function finder(text: string, char: string): (from: number) => number {
 }
 
 function isSafeUrl(escaped: string): boolean {
+  if (escaped.length > MAX_URL || !escaped.startsWith(HTTPS)) return false;
   const url = unescapeHtml(escaped);
-  if (!url.startsWith("https://") || /[\s\p{Cc}"'<>`\\]/u.test(url)) return false;
+  if (!url.startsWith(HTTPS) || /[\s\p{Cc}"'<>`\\]/u.test(url)) return false;
   try {
     // Credentials disguise the host: https://bank.example@evil.co goes to evil.co.
     const parsed = new URL(url);
@@ -149,12 +157,22 @@ function renderInline(s: string): string {
         if (end > i + 1 && end < to && s[end + 1] === "(") {
           const inner = nextOpen(i + 1);
           const paren = nextParen(end + 2);
-          const href = s.slice(end + 2, paren);
-          // A "[" inside the text means a nested link: only the innermost counts.
-          if ((inner < 0 || inner > end) && paren > 0 && paren < to && isSafeUrl(href)) {
-            out += `<a href="${href}" rel="noopener noreferrer" target="_blank">${span(i + 1, end, false)}</a>`;
-            i = paren + 1;
-            continue;
+          // A "[" inside the text means a nested link: only the innermost counts. The
+          // constant-time checks come before copying the href, so a line of failed
+          // "[x](" attempts before one distant ")" stays linear.
+          if (
+            (inner < 0 || inner > end) &&
+            paren > 0 &&
+            paren < to &&
+            paren - (end + 2) <= MAX_URL &&
+            s.startsWith(HTTPS, end + 2)
+          ) {
+            const href = s.slice(end + 2, paren);
+            if (isSafeUrl(href)) {
+              out += `<a href="${href}" rel="noopener noreferrer" target="_blank">${span(i + 1, end, false)}</a>`;
+              i = paren + 1;
+              continue;
+            }
           }
         }
       } else if (c === "*" || c === "_") {

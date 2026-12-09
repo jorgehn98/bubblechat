@@ -107,7 +107,8 @@ export default async function ConversationsPage({ searchParams }: { searchParams
       bot: names.bots.get(item.botId)?.name ?? c.unknownBot,
       question: item.question ?? c.noQuestion,
       // The answer is the assistant's Markdown: the excerpt shows its text without the markers.
-      answer: item.answer === null ? undefined : markdownText(item.answer),
+      // An answer with nothing to read once rendered (an empty code block) has no excerpt.
+      answer: (item.answer === null ? "" : markdownText(item.answer)) || undefined,
       messages: plural(locale, c.messages, item.messageCount),
       // A client user's rows never carry a cost.
       cost: admin ? costText(locale, usage.get(item.id), c) : undefined,
@@ -126,9 +127,9 @@ export default async function ConversationsPage({ searchParams }: { searchParams
         error={loaded === null ? { retryHref: path } : undefined}
         filterAction="/conversations"
         filters={{
-          bot: admin ? { options: botOptions(names, c.allBots, query.bot, c.unknownBot), value: query.bot ?? "" } : undefined,
+          bot: admin ? { options: botOptions(names, { all: c.allBots, unknown: c.unknownBot, locale }, query.bot), value: query.bot ?? "" } : undefined,
           appearance: {
-            options: appearanceOptions(names, c.allAppearances, query.bot, query.appearance, c.unknownAppearance),
+            options: appearanceOptions(names, { all: c.allAppearances, unknown: c.unknownAppearance, locale }, query.bot, query.appearance),
             value: query.appearance ?? "",
           },
           from: query.from,
