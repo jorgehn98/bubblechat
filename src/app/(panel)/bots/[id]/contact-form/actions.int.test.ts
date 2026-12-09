@@ -153,6 +153,7 @@ describe("saveLeadFormAction", () => {
     expect(saved.webhook).toStrictEqual({
       url: "https://hooks.example.com/lead",
       enabled: true,
+      format: "envelope",
       headers: [
         { name: "Authorization", secret: true, configured: true },
         { name: "X-Source", secret: false, value: "bubblechat" },
@@ -212,7 +213,7 @@ describe("saveLeadFormAction", () => {
     expect(state.values).toStrictEqual({
       enabled: true,
       fields: expect.arrayContaining([expect.objectContaining({ key: "Empresa ", type: "text" })]),
-      webhook: { url: "http://insecure.example.com/lead", enabled: true, headers: [{ name: "Host", secret: true, pending: true }] },
+      webhook: { url: "http://insecure.example.com/lead", enabled: true, format: "envelope", headers: [{ name: "Host", secret: true, pending: true }] },
     });
     expect(JSON.stringify(state)).not.toContain("typed-secret");
     const unchanged = await getForm(admin, botId);
@@ -235,6 +236,7 @@ describe("saveLeadFormAction", () => {
     expect(first.values?.webhook).toStrictEqual({
       url: "https://hooks.example.com/lead",
       enabled: true,
+      format: "envelope",
       headers: [
         { name: "Authorization", secret: true },
         { name: "X-Source", secret: false, value: "bubblechat" },
@@ -262,6 +264,46 @@ describe("saveLeadFormAction", () => {
       { name: "X-Source", secret: false, value: "bubblechat" },
     ]);
     expect(JSON.stringify(await storedHeaders(botId))).not.toContain("typed-secret");
+  });
+
+  it("saves the body format and rebuilds the editor from it, keeps the stored one when none is posted, and takes a tampered one as none", async () => {
+    const { botId } = await seedBot();
+    const save = (format?: string) =>
+      saveLeadFormAction(botId, {}, form([...fields(), ["webhook.url", "https://hooks.example.com/lead"], ...(format === undefined ? [] : [["webhook.format", format] as [string, string]])]));
+
+    expect((await getForm(admin, botId)).webhook.format).toBe("envelope");
+    const flat = await save("flat");
+    expect(flat.notice?.tone).toBe("success");
+    expect(flat.values?.webhook.format).toBe("flat");
+    expect((await getForm(admin, botId)).webhook.format).toBe("flat");
+    expect(editorHtml(flat.values!)).toMatch(/<option value="flat" selected/);
+
+    // A post with no format, or one the editor does not offer, is not a change.
+    expect((await save()).values?.webhook.format).toBe("flat");
+    expect((await save("xml")).notice?.tone).toBe("success");
+    expect((await getForm(admin, botId)).webhook.format).toBe("flat");
+
+    const back = await save("envelope");
+    expect(back.values?.webhook.format).toBe("envelope");
+    expect((await getForm(admin, botId)).webhook.format).toBe("envelope");
+    expect(editorHtml(back.values!)).toMatch(/<option value="envelope" selected/);
+  });
+
+  it("brings back the format as saved when only the form part is refused, and as typed when the webhook is", async () => {
+    const { botId } = await seedBot();
+
+    // The webhook part is saved, flat, and the form part refused (a key with a capital).
+    const formRefused = await saveLeadFormAction(botId, {}, form([...typed("Telefono"), ["webhook.format", "flat"]]));
+    expect(formRefused.errors).toStrictEqual({ "fields.2.key": expect.any(String) });
+    expect(formRefused.values?.webhook.format).toBe("flat");
+    expect((await getForm(admin, botId)).webhook.format).toBe("flat");
+
+    // Now the webhook part is refused (an http URL) with the other format typed: nothing is saved, and the editor shows what was typed.
+    const webhookRefused = await saveLeadFormAction(botId, formRefused, form([...fields(), ["webhook.url", "http://insecure.example.com/lead"], ["webhook.format", "envelope"]]));
+    expect(webhookRefused.errors).toStrictEqual({ "webhook.url": expect.any(String) });
+    expect(webhookRefused.values?.webhook).toMatchObject({ url: "http://insecure.example.com/lead", format: "envelope" });
+    expect((await getForm(admin, botId)).webhook).toMatchObject({ url: "https://hooks.example.com/lead", format: "flat" });
+    expect(editorHtml(webhookRefused.values!)).toMatch(/<option value="envelope" selected/);
   });
 
   it("brings back a secret that was typed in a refused webhook as pending, still a secret, to be typed again", async () => {
@@ -344,6 +386,13 @@ describe("testWebhookAction", () => {
   it("says there is no webhook to test before one is saved", async () => {
     const { botId } = await seedBot();
     expect(await testWebhookAction(botId, {}, new FormData())).toStrictEqual({ test: { ok: false, code: "no_webhook", duration: undefined } });
+  });
+
+  it("sends the example in the flat shape when the saved webhook is flat", async () => {
+    const { botId } = await seedBot();
+    await setWebhook(admin, botId, { url: local, enabled: false, headers: [], format: "flat" });
+    expect((await testWebhookAction(botId, {}, new FormData())).test).toMatchObject({ ok: true, status: "200" });
+    expect(received).toHaveLength(1);
   });
 
   it("sends the example to the saved URL with its secret header, and tells the status and the duration, never the body", async () => {

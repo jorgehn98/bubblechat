@@ -1552,6 +1552,10 @@ export const es: Messages = {
           enabled: "Activado",
           enabledHelp:
             "Cada contacto se envía un minuto después de captarse, con Idempotency-Key, y se reintenta durante unas 2 horas si falla.",
+          format: "Formato del cuerpo",
+          formatHelp:
+            "Sobre: el contacto con el bot y la marca alrededor (recomendado). Plano: solo los campos en la raíz, para flujos como n8n, sin id del lead, bot, marca ni idioma; si la clave de un campo choca con una del sistema (visitor_id, conversation_id, event, revision), el valor del sistema va en la clave con prefijo bc_ y hay que leerlo ahí.",
+          formats: { envelope: "Sobre (recomendado)", flat: "Plano: campos en la raíz" },
           headers: "Cabeceras",
           headersHelp: "Un secreto se guarda cifrado y no se vuelve a mostrar: para cambiarlo, reemplázalo.",
           headersEmpty: "Sin cabeceras.",

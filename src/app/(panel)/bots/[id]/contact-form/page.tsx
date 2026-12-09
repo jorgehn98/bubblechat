@@ -34,7 +34,7 @@ export default async function ContactFormPage({ params }: { params: Promise<{ id
           enabled: form.enabled,
           fields: form.fields,
           // The core already reads a secret as only "configured"; this keeps its value out of the page's props whatever it is passed.
-          webhook: { url: form.webhook.url, enabled: form.webhook.enabled, headers: safeWebhookHeaders(form.webhook.headers) },
+          webhook: { url: form.webhook.url, enabled: form.webhook.enabled, format: form.webhook.format, headers: safeWebhookHeaders(form.webhook.headers) },
         }}
         locales={locales.map((code) => ({ code, label: code.toUpperCase() }))}
         maxFields={LEAD_FORM_LIMITS.maxFields}

@@ -56,6 +56,10 @@ const es = {
       enabled: "Activado",
       enabledHelp:
         "Cada contacto se envía un minuto después de captarse, con Idempotency-Key, y se reintenta durante unas 2 horas si falla.",
+      format: "Formato del cuerpo",
+      formatHelp:
+        "Sobre: el contacto con el bot y la marca alrededor (recomendado). Plano: solo los campos en la raíz, para flujos como n8n, sin id del lead, bot, marca ni idioma; si la clave de un campo choca con una del sistema (visitor_id, conversation_id, event, revision), el valor del sistema va en la clave con prefijo bc_ y hay que leerlo ahí.",
+      formats: { envelope: "Sobre (recomendado)", flat: "Plano: campos en la raíz" },
       headers: "Cabeceras",
       headersHelp: "Un secreto se guarda cifrado y no se vuelve a mostrar: para cambiarlo, reemplázalo.",
       headersEmpty: "Sin cabeceras.",
@@ -136,6 +140,10 @@ const en: typeof es = {
       enabled: "On",
       enabledHelp:
         "Each contact is sent a minute after it is captured, with an Idempotency-Key, and retried for about 2 hours if it fails.",
+      format: "Body format",
+      formatHelp:
+        "Envelope: the lead with the bot and brand around it (recommended). Flat: only the fields at the root, for flows like n8n, without the lead id, bot, brand or language; if a field's key clashes with a system one (visitor_id, conversation_id, event, revision), the system value goes under the bc_-prefixed key and must be read there.",
+      formats: { envelope: "Envelope (recommended)", flat: "Flat: fields at the root" },
       headers: "Headers",
       headersHelp: "A secret is stored encrypted and never shown again: to change it, replace it.",
       headersEmpty: "No headers.",

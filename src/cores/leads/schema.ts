@@ -3,6 +3,7 @@ import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, unique
 
 import type { StoredHeader } from "@/platform/outbound";
 
+import { WEBHOOK_FORMATS } from "./internal/body";
 import type { FormField } from "./internal/fields";
 
 export const DELIVERY_STATES = ["none", "pending", "delivered", "failed"] as const;
@@ -24,12 +25,14 @@ export const ledForms = pgTable(
     webhookUrl: text("webhook_url"),
     headers: jsonb("headers").$type<StoredHeader[]>().notNull().default(sql`'[]'::jsonb`),
     webhookEnabled: boolean("webhook_enabled").notNull().default(false),
+    webhookFormat: text("webhook_format", { enum: WEBHOOK_FORMATS }).notNull().default("envelope"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("led_forms_retention_check", sql`${table.retentionMonths} between 1 and 120`),
     check("led_forms_webhook_check", sql`not ${table.webhookEnabled} or ${table.webhookUrl} is not null`),
+    check("led_forms_webhook_format_check", sql`${table.webhookFormat} in ('envelope', 'flat')`),
   ],
 );
 

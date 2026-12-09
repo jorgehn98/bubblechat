@@ -11,3 +11,5 @@ export type { HeaderInput, HeaderView } from "@/platform/outbound";
 export { LeadsStoreError } from "./internal/errors";
 export { LEAD_FORM_LIMITS } from "./internal/limits";
 export type { DeliveryState } from "./schema";
+export { WEBHOOK_FORMATS } from "./internal/body";
+export type { WebhookFormat } from "./internal/body";

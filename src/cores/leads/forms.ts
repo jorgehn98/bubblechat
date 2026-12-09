@@ -13,7 +13,8 @@ import { headersInputSchema, OutboundError, toStoredHeaders, validateTargetUrl, 
 import { defaultFields, defineFormSchema, type DefineFormInput, type FormField } from "./internal/fields";
 import { headerAad } from "./internal/headers";
 import { LEAD_FORM_LIMITS } from "./internal/limits";
-import { sendWebhook, type WebhookBody } from "./internal/send";
+import { shapeBody, WEBHOOK_FORMATS, type WebhookBody, type WebhookFormat } from "./internal/body";
+import { sendWebhook } from "./internal/send";
 import { monthsSchema } from "./retention";
 import { DEFAULT_RETENTION_MONTHS, ledForms } from "./schema";
 
@@ -27,6 +28,8 @@ export interface FormConfig {
     url: string;
     enabled: boolean;
     headers: HeaderView[];
+    /** How the body is shaped; `envelope` when the bot has no form row. */
+    format: WebhookFormat;
   };
 }
 
@@ -35,6 +38,8 @@ export interface SetWebhookInput {
   url: string;
   headers: HeaderInput[];
   enabled: boolean;
+  /** Absent keeps the stored one. */
+  format?: WebhookFormat;
 }
 
 export type TestWebhookResult = { ok: true; status: number; durationMs: number } | { ok: false; code: string; durationMs?: number };
@@ -45,6 +50,7 @@ const setWebhookSchema = z.strictObject({
   url: z.string().trim().max(MAX_URL_CHARS, "too_long"),
   headers: headersInputSchema,
   enabled: z.boolean(),
+  format: z.enum(WEBHOOK_FORMATS).optional(),
 });
 
 const subject = (botId: string, clientId: string) => ({ type: "bot", id: botId, clientId });
@@ -113,8 +119,9 @@ function checkUrl(url: string, hosts: readonly string[]): string {
 
 /**
  * Sets the webhook: its URL (checked against the SSRF policy and the instance's internal hosts), its
- * headers and whether it is on. A secret header's value is encrypted and never read back; one sent
- * without a value keeps the stored one. An empty URL clears the webhook and needs it off. Admin only.
+ * headers, whether it is on and the shape of its body (`format`, which stays as it is when not sent).
+ * A secret header's value is encrypted and never read back; one sent without a value keeps the stored
+ * one. An empty URL clears the webhook and needs it off. Admin only.
  */
 export async function setWebhook(scope: Scope, botId: string, input: SetWebhookInput): Promise<void> {
   assertAdmin(scope);
@@ -123,13 +130,15 @@ export async function setWebhook(scope: Scope, botId: string, input: SetWebhookI
   const url = wanted.url === "" ? null : checkUrl(wanted.url, await internalHosts());
   await withForm(scope, botId, async (tx, form) => {
     const headers = toStoredHeaders(wanted.headers, form.headers, headerAad(botId));
+    const format = wanted.format ?? form.webhookFormat;
     const changed = [
       ...(url === form.webhookUrl ? [] : ["webhookUrl"]),
       ...(isDeepStrictEqual(headers, form.headers) ? [] : ["headers"]),
       ...(wanted.enabled === form.webhookEnabled ? [] : ["webhookEnabled"]),
+      ...(format === form.webhookFormat ? [] : ["webhookFormat"]),
     ];
     if (changed.length === 0) return;
-    await tx.update(ledForms).set({ webhookUrl: url, headers, webhookEnabled: wanted.enabled, updatedAt: new Date() }).where(eq(ledForms.botId, botId));
+    await tx.update(ledForms).set({ webhookUrl: url, headers, webhookEnabled: wanted.enabled, webhookFormat: format, updatedAt: new Date() }).where(eq(ledForms.botId, botId));
     await record(actorOf(scope), subject(botId, form.clientId), { action: "leads.set_webhook", fields: changed }, tx);
   });
 }
@@ -147,7 +156,7 @@ export async function getForm(scope: Scope, botId: string): Promise<FormConfig> 
     enabled: form?.enabled ?? false,
     fields: form?.fields ?? [...defaultFields],
     retentionMonths: form?.retentionMonths ?? DEFAULT_RETENTION_MONTHS,
-    webhook: { url: form?.webhookUrl ?? "", enabled: form?.webhookEnabled ?? false, headers: viewHeaders(form?.headers ?? []) },
+    webhook: { url: form?.webhookUrl ?? "", enabled: form?.webhookEnabled ?? false, headers: viewHeaders(form?.headers ?? []), format: form?.webhookFormat ?? "envelope" },
   };
 }
 
@@ -178,9 +187,9 @@ const EXAMPLE_VALUES = { text: "Example text", email: "test@example.com", phone:
 const EXAMPLE_ID = "00000000-0000-0000-0000-000000000000";
 
 /**
- * Sends an example lead (`test: true`) to the saved URL, even if the webhook is off, with the headers
- * and the body of a real delivery. The answer is the status or a code and the duration, never the
- * response body. Admin only.
+ * Sends an example lead (`test: true`) to the saved URL, even if the webhook is off, with the headers,
+ * the body and the format of a real delivery. The answer is the status or a code and the duration,
+ * never the response body. Admin only.
  */
 export async function testWebhook(scope: Scope, botId: string): Promise<TestWebhookResult> {
   assertAdmin(scope);
@@ -214,7 +223,7 @@ export async function testWebhook(scope: Scope, botId: string): Promise<TestWebh
     headers: saved.headers,
     // Revision 1, like the example's body says.
     idempotencyKey: `${EXAMPLE_ID}:1`,
-    body,
+    body: shapeBody(body, saved.webhookFormat),
     internalHosts: hosts,
   });
   await record(actorOf(scope), subject(botId, clientId), { action: "leads.test_webhook", fields: [] });

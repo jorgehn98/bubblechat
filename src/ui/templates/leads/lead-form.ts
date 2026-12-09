@@ -2,6 +2,9 @@
 import type { FormAction } from "../form-action";
 import type { ErrorCodeTexts } from "./delivery";
 
+/** What the webhook sends: the envelope around the lead, or the form's fields at the root. */
+export type LeadWebhookFormat = "envelope" | "flat";
+
 export type LeadFieldType = "text" | "email" | "phone" | "textarea";
 
 /** A form field as stored; `email` is always there, first and required. */
@@ -72,6 +75,10 @@ export type LeadFormTexts = {
     urlHelp: string;
     enabled: string;
     enabledHelp: string;
+    format: string;
+    /** What each format sends, and that on a name clash the system field gets the `bc_` prefix. */
+    formatHelp: string;
+    formats: Record<LeadWebhookFormat, string>;
     headers: string;
     headersHelp: string;
     headersEmpty: string;
@@ -118,7 +125,7 @@ export type LeadFormTemplateProps = {
   initial: {
     enabled: boolean;
     fields: LeadField[];
-    webhook: { url: string; enabled: boolean; headers: WebhookHeaderInput[] };
+    webhook: { url: string; enabled: boolean; format: LeadWebhookFormat; headers: WebhookHeaderInput[] };
   };
   /**
    * How long the contacts are kept, shown and not edited here: the period is changed in one place, the
@@ -131,7 +138,7 @@ export type LeadFormTemplateProps = {
   maxFields: number;
   /**
    * Saves everything. Fields: enabled, fields.<i>.{key,type,required,labels.<code>},
-   * webhook.{url,enabled}, webhook.headers.<i>.{name,value,secret,keep}.
+   * webhook.{url,enabled,format}, webhook.headers.<i>.{name,value,secret,keep}.
    * A saved secret left as it is posts `keep=1` and no value: keep the stored
    * one. Its name cannot change (it is part of the encryption's AAD): to
    * rename it, remove it and add it again.

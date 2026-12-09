@@ -37,13 +37,14 @@ export default async function LeadFormGallery({ searchParams }: { searchParams: 
       : formFields;
 
   const initial: LeadFormTemplateProps["initial"] = empty
-    ? { enabled: false, fields: [formFields[0]!], webhook: { url: "", enabled: false, headers: [] } }
+    ? { enabled: false, fields: [formFields[0]!], webhook: { url: "", enabled: false, format: "envelope", headers: [] } }
     : {
         enabled: true,
         fields,
         webhook: {
           url: state === "errors" ? webhookUrl.replace("https:", "http:") : webhookUrl,
           enabled: true,
+          format: "envelope",
           headers: withSecret ? [savedSecret, plainHeader] : [plainHeader],
         },
       };

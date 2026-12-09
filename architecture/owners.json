@@ -196,7 +196,8 @@
         "retentionImpact",
         "setRetention",
         "setWebhook",
-        "testWebhook"
+        "testWebhook",
+        "WEBHOOK_FORMATS"
       ]
     },
     "publication": {

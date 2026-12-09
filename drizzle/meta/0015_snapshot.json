@@ -1,5 +1,5 @@
 {
-  "id": "f075e90a-5428-435c-9ea6-8ebd535181f0",
+  "id": "61ef70db-3757-4328-a4f7-f835a688c54f",
   "prevId": "d29252cb-901e-494e-a705-41fc42ef2895",
   "version": "7",
   "dialect": "postgresql",
@@ -2484,6 +2484,13 @@
           "notNull": true,
           "default": false
         },
+        "webhook_format": {
+          "name": "webhook_format",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'envelope'"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2512,6 +2519,10 @@
         "led_forms_webhook_check": {
           "name": "led_forms_webhook_check",
           "value": "not \"led_forms\".\"webhook_enabled\" or \"led_forms\".\"webhook_url\" is not null"
+        },
+        "led_forms_webhook_format_check": {
+          "name": "led_forms_webhook_format_check",
+          "value": "\"led_forms\".\"webhook_format\" in ('envelope', 'flat')"
         }
       },
       "isRLSEnabled": false
@@ -2757,88 +2768,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.mdl_bot_caps": {
-      "name": "mdl_bot_caps",
-      "schema": "",
-      "columns": {
-        "bot_id": {
-          "name": "bot_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "monthly_usd": {
-          "name": "monthly_usd",
-          "type": "numeric(12, 4)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notified_level": {
-          "name": "notified_level",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "notified_month": {
-          "name": "notified_month",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "mdl_bot_caps_client_idx": {
-          "name": "mdl_bot_caps_client_idx",
-          "columns": [
-            {
-              "expression": "client_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "mdl_bot_caps_monthly_check": {
-          "name": "mdl_bot_caps_monthly_check",
-          "value": "\"mdl_bot_caps\".\"monthly_usd\" > 0"
-        },
-        "mdl_bot_caps_level_check": {
-          "name": "mdl_bot_caps_level_check",
-          "value": "\"mdl_bot_caps\".\"notified_level\" in ('0', '80', '100')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.mdl_calls": {
       "name": "mdl_calls",
       "schema": "",
@@ -3069,120 +2998,6 @@
         "mdl_calls_cost_check": {
           "name": "mdl_calls_cost_check",
           "value": "(\"mdl_calls\".\"cost_usd\" is null or \"mdl_calls\".\"cost_usd\" >= 0) and (\"mdl_calls\".\"cost_state\" <> 'known' or \"mdl_calls\".\"cost_usd\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.mdl_client_accounts": {
-      "name": "mdl_client_accounts",
-      "schema": "",
-      "columns": {
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "workspace_slug": {
-          "name": "workspace_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "key_hash": {
-          "name": "key_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "key_label": {
-          "name": "key_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "key_enc": {
-          "name": "key_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_error_code": {
-          "name": "last_error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "mdl_client_accounts_workspace_slug_key": {
-          "name": "mdl_client_accounts_workspace_slug_key",
-          "columns": [
-            {
-              "expression": "workspace_slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "mdl_client_accounts_source_check": {
-          "name": "mdl_client_accounts_source_check",
-          "value": "\"mdl_client_accounts\".\"source\" in ('managed', 'manual')"
-        },
-        "mdl_client_accounts_status_check": {
-          "name": "mdl_client_accounts_status_check",
-          "value": "\"mdl_client_accounts\".\"status\" in ('pending', 'ready', 'failed', 'disabled')"
-        },
-        "mdl_client_accounts_ready_check": {
-          "name": "mdl_client_accounts_ready_check",
-          "value": "\"mdl_client_accounts\".\"status\" <> 'ready' or \"mdl_client_accounts\".\"key_enc\" is not null"
-        },
-        "mdl_client_accounts_error_code_check": {
-          "name": "mdl_client_accounts_error_code_check",
-          "value": "\"mdl_client_accounts\".\"last_error_code\" is null or \"mdl_client_accounts\".\"last_error_code\" ~ '^[a-z][a-z0-9_.]{0,63}$'"
         }
       },
       "isRLSEnabled": false

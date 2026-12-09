@@ -40,7 +40,7 @@ describe("LeadFormTemplate saved secrets", () => {
       <LeadFormTemplate
         title={c.title}
         retention={{ text: "24 meses", href: "/b?tab=settings" }}
-        initial={{ enabled: true, fields: formFields, webhook: { url: webhookUrl, enabled: true, headers } }}
+        initial={{ enabled: true, fields: formFields, webhook: { url: webhookUrl, enabled: true, format: "envelope", headers } }}
         locales={[{ code: "es", label: "ES" }]}
         maxFields={12}
         action={noop}
