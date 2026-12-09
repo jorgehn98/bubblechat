@@ -136,7 +136,6 @@
   display: flex;
   align-items: center;
   gap: var(--bc-space-3);
-  min-height: var(--bc-logo-preview);
 }
 
 .thumb {
@@ -213,16 +212,17 @@
   overflow-wrap: anywhere;
 }
 
-/* The only action that sticks to the bottom (DESIGN.md §6). */
+/* The save bar sticks to the bottom of the screen. It is a recessed bar with a strong rule, so what scrolls
+   under it reads as hidden by the bar and not as a card that ends there. */
 .footer {
   position: sticky;
   bottom: 0;
   z-index: var(--bc-z-sticky);
   display: flex;
   justify-content: flex-end;
-  padding: var(--bc-space-3) 0;
-  border-top: var(--bc-border-width) solid var(--bc-border);
-  background: var(--bc-bg);
+  padding: var(--bc-space-3) var(--bc-space-4);
+  border-top: var(--bc-border-width) solid var(--bc-border-strong);
+  background: var(--bc-surface-2);
 }
 
 @media (max-width: 1024px) {

@@ -13,8 +13,9 @@
   height: var(--bc-swatch-lg);
 }
 
+/* No colour yet: a solid grey bubble, not an empty ring that reads as a missing image. */
 .neutral {
-  background: var(--bc-surface-2);
+  background: var(--bc-border-strong);
 }
 
 .tag {

@@ -85,6 +85,7 @@
 .signOut {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
   gap: var(--bc-space-2) var(--bc-space-5);
   padding-top: var(--bc-space-4);
