@@ -56,6 +56,13 @@ La consulta calcula una suma acumulada y un número de fila del más reciente ha
 
 `admitRead` y `admitSession`/`admitTurn` usan contadores separados: agotar las lecturas no consume sesiones ni turnos.
 
+`admitToolCall({ clientId, botId, conversationId, personalData })` frena las llamadas que pueden tener efectos fuera: las herramientas externas (webhook y MCP) y `save_contact`; las lecturas integradas (conocimiento y catálogo) no cuentan, ya las acotan las 8 llamadas por turno de `agent` (AGT-D8). Mismas ventanas fijas y mismo limitador en memoria; los valores son constantes del código:
+
+- 15 llamadas por hora y sesión (conversación) y, de ellas, como mucho 5 con `personalData: true` por hora y sesión: una herramienta de datos personales podría usarse para enviar emails a direcciones arbitrarias a través del flujo del cliente;
+- 300 llamadas por hora y bot y, de ellas, como mucho 60 con `personalData: true` por hora y bot (`"bot_personal"`): sin este tope, muchas sesiones con sus 5 cada una podrían retransmitir datos personales a destinos externos a través del bot sin freno.
+
+Se comprueban todos los contadores aplicables antes de consumir ninguno (una llamada rechazada no consume nada) y la reserva no se devuelve, ni aunque la herramienta falle: el límite acota intentos, no éxitos. Devuelve `{ ok: true }` o `{ ok: false, limit }` con `"session"`, `"personal"`, `"bot"` o `"bot_personal"` (el primer contador que no cabe, en ese orden). El primer rechazo de cada ventana registra `conversations.tool_rate_limited` (aviso, sujeto `bot`, `data: { limit }`), marcado antes de cualquier `await` como en el resto. Quien llama (`agent`) decide cómo lo cuenta al modelo.
+
 Primero se comprueban todos los límites y solo si todos pasan se consumen, así que una petición rechazada no consume nada. `retryAfterSeconds` son los segundos, redondeados hacia arriba y como mínimo 1, hasta el final de la ventana bloqueante que termina más tarde, y `limit` es el de esa ventana.
 
 La clave de IP es la IPv4 tal cual; la IPv6 se agrupa por /64, y una IPv4 mapeada (`::ffff:a.b.c.d`) cuenta como la IPv4. Una IP vacía o inválida va a un único cubo compartido, `unknown`. Las IPv6 tienen además un segundo nivel por /48 (rechazo `limit: "ip"`), porque quien tiene una IPv6 suele tener una /48 entera: sin él, rotando /64 conseguiría 10 sesiones por cada una y llenaría el mapa de /64 para todos los clientes. Como el /48 se comprueba junto con el resto, un /48 agotado no crea claves /64 nuevas. IPv4 y `unknown` no tienen ese nivel. Las IPs no se escriben nunca en la base de datos ni en eventos.

@@ -1,4 +1,5 @@
-import { tool, type ToolSet } from "ai";
+import { jsonSchema, tool, type JSONSchema7, type ToolSet } from "ai";
+import { z } from "zod";
 
 import { isRecord } from "./errors";
 import type { ToolSpec } from "./input";
@@ -34,7 +35,8 @@ export function createToolRuntime(specs: readonly ToolSpec[], turnId: string, ca
   for (const spec of specs) {
     sdkTools[spec.name] = tool({
       description: spec.description,
-      inputSchema: spec.inputSchema,
+      // A JSON Schema goes without `validate`: the SDK then hands the model's arguments to `execute` as they came.
+      inputSchema: spec.inputSchema instanceof z.ZodType ? spec.inputSchema : jsonSchema<unknown>(spec.inputSchema.jsonSchema as JSONSchema7),
       execute: async (input: unknown, { toolCallId, abortSignal }) => {
         started.add(toolCallId);
         let outcome: unknown;

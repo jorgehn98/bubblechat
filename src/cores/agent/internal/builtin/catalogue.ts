@@ -39,8 +39,8 @@ export function catalogueTools(turn: BuiltinTurn, columns: ReadonlyArray<{ label
         queryLanguage +
         " Returns the best matches, at most 8, and how many were found. Use it before telling the visitor that an item exists, what it costs or whether it is available. If the visitor gave an exact reference, prefer get_catalogue_item.",
       inputSchema: searchInput,
-      async run({ query }) {
-        const { total, rows } = await search(turn.botId, query);
+      async run({ query }, { signal }) {
+        const { total, rows } = await search(turn.botId, query, { abortSignal: signal });
         return { data: { total, rows }, resultCount: rows.length };
       },
       recordInput: ({ query }) => ({ query }),
@@ -50,8 +50,8 @@ export function catalogueTools(turn: BuiltinTurn, columns: ReadonlyArray<{ label
       description:
         "Look up one catalogue item by its exact reference code. Returns the item. If that reference does not exist, it returns found false and otherReferences: similar references that are NOT the one asked for, so never present any of them as the requested item. Use search_catalogue when the visitor gave a name or keywords instead of a reference.",
       inputSchema: itemInput,
-      async run({ reference }) {
-        const result = await getByRef(turn.botId, reference);
+      async run({ reference }, { signal }) {
+        const result = await getByRef(turn.botId, reference, { abortSignal: signal });
         if (result.found) return { data: { found: true, row: result.row }, resultCount: 1 };
         return {
           data: { found: false, note: "The reference asked for does not exist. otherReferences are different, similar references.", otherReferences: result.suggestions },
