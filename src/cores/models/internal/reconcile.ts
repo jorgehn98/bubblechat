@@ -171,24 +171,27 @@ type Reading =
 type Failure = { source: (typeof RECONCILE_SOURCES)[number]; code: string };
 
 /** Nothing to compare yet: the day is left as it is, without a failure or an alert. */
-type Skip = { skipped: "near_midnight" | "no_marker_history" };
+type Skip = { skipped: "near_midnight" | "no_marker_history" | "disabled" };
 
 /**
  * A pasted key's day is the marker of the next day minus its own. Only markers read after the current key was
  * stored count: an earlier one belongs to another key.
  */
-async function readByMarkers({ db, today }: Context, { clientId }: Account, day: string, markerError: string | null): Promise<Reading | Failure | Skip> {
+async function readByMarkers({ db, today }: Context, { clientId, offSince }: Account, day: string, markerError: string | null): Promise<Reading | Failure | Skip> {
   const next = addDays(day, 1);
-  // A row only if the day's own marker is valid; `actual` is null if the next day's is not.
-  const [diff] = await db.execute<{ actual: string | null; decreased: boolean | null }>(sql`
-    select (e.cumulative_start_usd - s.cumulative_start_usd)::text as actual,
+  // Which of the two markers are valid, and the difference when both are.
+  const [markers] = await db.execute<{ starts: boolean; ends: boolean; actual: string | null; decreased: boolean | null }>(sql`
+    select s.day is not null as starts, e.day is not null as ends,
+      (e.cumulative_start_usd - s.cumulative_start_usd)::text as actual,
       e.cumulative_start_usd < s.cumulative_start_usd as decreased
-    from mdl_reconciled_days s
-    join mdl_client_accounts a on a.client_id = s.client_id
-    left join mdl_reconciled_days e on e.client_id = s.client_id and e.day = ${next}::date and e.cumulative_at >= a.key_set_at
-    where s.client_id = ${clientId} and s.day = ${day}::date and s.cumulative_at >= a.key_set_at
+    from mdl_client_accounts a
+    left join mdl_reconciled_days s on s.client_id = a.client_id and s.day = ${day}::date and s.cumulative_at >= a.key_set_at
+    left join mdl_reconciled_days e on e.client_id = a.client_id and e.day = ${next}::date and e.cumulative_at >= a.key_set_at
+    where a.client_id = ${clientId}
   `);
-  if (!diff) {
+  // Switched off before the total that closes the day was read: it never will be, and nothing is wrong.
+  if (!markers?.ends && offSince !== null && next >= offSince) return { skipped: "disabled" };
+  if (!markers?.starts) {
     const [earlier] = await db.execute(sql`
       select 1 from mdl_reconciled_days s join mdl_client_accounts a on a.client_id = s.client_id
       where s.client_id = ${clientId} and s.day < ${day}::date and s.cumulative_at >= a.key_set_at limit 1
@@ -199,11 +202,11 @@ async function readByMarkers({ db, today }: Context, { clientId }: Account, day:
   }
   // Only the next day's marker is missing. If it is today's, it can still be taken: near midnight the daily run will,
   // and a read that just failed explains the day better than `no_marker`.
-  if (diff.actual === null && next === today && markerError === "near_midnight") return { skipped: "near_midnight" };
-  if (diff.actual === null) return { source: "key_usage", code: (next === today && markerError) || "no_marker" };
+  if (!markers.ends && next === today && markerError === "near_midnight") return { skipped: "near_midnight" };
+  if (!markers.ends) return { source: "key_usage", code: (next === today && markerError) || "no_marker" };
   // A total that goes down is another key under the same account.
-  if (diff.decreased) return { source: "key_usage", code: "cumulative_decreased" };
-  return { source: "key_usage", actualUsd: diff.actual };
+  if (markers.decreased) return { source: "key_usage", code: "cumulative_decreased" };
+  return { source: "key_usage", actualUsd: markers.actual as string };
 }
 
 /** Whether we know the client's key spent something on the day. */
@@ -374,7 +377,8 @@ async function alertStale({ db, now, today }: Context, { clientId, keyHash, keyS
         gte(mdlReconciledDays.day, keySince),
         // The key day of a pasted key may keep the previous key's marker row: it is not this key's to reconcile.
         keyHash === null ? ne(mdlReconciledDays.day, keySince) : undefined,
-        offSince === null ? undefined : lt(mdlReconciledDays.day, offSince),
+        // The day before it was switched off may never get its closing total either.
+        offSince === null ? undefined : lt(mdlReconciledDays.day, addDays(offSince, -1)),
         // A row left only by the alert of an unreadable key: no marker and never attempted, so not a day to close.
         sql`not (status = 'open' and cumulative_at is null)`,
         // An earlier alert is the one of the first failure; one from this age on is this one.

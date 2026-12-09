@@ -529,6 +529,23 @@ describe("reconciliation of a pasted key", () => {
     expect(await codesOf(clientId)).not.toContain("models.reconcile_stale");
   });
 
+  it("skips the day before it was switched off when the total after it was never read", async () => {
+    // Switched off before the run of the 18th could read the total that closes the 17th.
+    const marked = await account({ source: "manual", status: "disabled", disabledAt: "2026-06-18T01:00:00Z" });
+    await marker(marked.clientId, "2026-06-16", "1");
+    await marker(marked.clientId, "2026-06-17", "2");
+    // The same, and the 17th has no marker of its own either.
+    const unmarked = await account({ source: "manual", status: "disabled", disabledAt: "2026-06-18T01:00:00Z" });
+    await marker(unmarked.clientId, "2026-06-16", "1");
+
+    for (const { clientId } of [marked, unmarked]) {
+      expect(await reconcileClientDay(clientId, "2026-06-17", { now: NOW })).toEqual({ status: "skipped", code: "disabled" });
+      // Twenty days later, still neither a failure nor a stale error for it.
+      await reconcileClient({ clientId, day: "2026-06-17" }, { now: at("2026-07-07") });
+      expect((await eventsOf(clientId)).filter((event) => event.data.day === "2026-06-17")).toEqual([]);
+    }
+  });
+
   it("does not trust a total that went down, or a marker older than the key", async () => {
     const lower = await manual();
     await marker(lower.clientId, YESTERDAY, "50");
