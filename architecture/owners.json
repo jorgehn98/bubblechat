@@ -318,6 +318,12 @@
         "src/crosscut/privacy/**"
       ]
     },
+    "metrics": {
+      "kind": "crosscut",
+      "paths": [
+        "src/crosscut/metrics/**"
+      ]
+    },
     "app": {
       "kind": "composition",
       "paths": [
