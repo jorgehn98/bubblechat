@@ -8,6 +8,7 @@ import { Coat } from "../../data/Coat";
 import { Kpi, KpiStrip } from "../../data/KpiStrip";
 import { EmptyState } from "../../feedback/EmptyState";
 import { Finding } from "../../feedback/Finding";
+import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
 import { BlockHeader } from "../../layout/BlockHeader";
 import { Col, Grid } from "../../layout/Grid";
@@ -60,7 +61,8 @@ export type BotDetailTexts = {
     contacts: string;
   };
   kpis: { title: string; meta?: string };
-  recent: { title: string; meta?: string; all: string; empty: string };
+  /** `error` and `retry`: shown in place of the list when it could not be read. */
+  recent: { title: string; meta?: string; all: string; empty: string; error: string; retry: string };
   /** `empty`: shown when the bot has no appearance yet. */
   appearances: { title: string; meta?: string; add: string; empty?: string };
   conversation: ConversationListTexts;
@@ -74,6 +76,8 @@ export type BotDetailTemplateProps = {
   /** The first is the figure that answers the screen. */
   kpis: BotKpi[];
   recent: ConversationRow[];
+  /** The latest conversations could not be read: the card says so, with a retry link, and not "none yet". */
+  recentError?: { retryHref: string };
   tab: BotTab;
   links: {
     summary: string;
@@ -99,6 +103,7 @@ export function BotDetailTemplate({
   finding,
   kpis,
   recent,
+  recentError,
   tab,
   links,
   canEditAgent,
@@ -178,14 +183,26 @@ export function BotDetailTemplate({
               aside={texts.recent.meta}
               flush
               footer={
-                recent.length > 0 ? (
+                recent.length > 0 && !recentError ? (
                   <Button variant="ink" href={links.conversations} iconEnd="arrow">
                     {texts.recent.all}
                   </Button>
                 ) : undefined
               }
             >
-              {recent.length > 0 ? (
+              {recentError ? (
+                <div className={styles.pad}>
+                  <InlineAlert
+                    action={
+                      <Button size="sm" href={recentError.retryHref} icon="refresh">
+                        {texts.recent.retry}
+                      </Button>
+                    }
+                  >
+                    {texts.recent.error}
+                  </InlineAlert>
+                </div>
+              ) : recent.length > 0 ? (
                 <ConversationList rows={recent} texts={texts.conversation} />
               ) : (
                 <EmptyState>{texts.recent.empty}</EmptyState>

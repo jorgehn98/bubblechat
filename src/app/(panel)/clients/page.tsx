@@ -8,12 +8,14 @@ import type { ClientRow } from "@/ui/templates/clients/ClientsListTemplate";
 import { ClientsListTemplate } from "@/ui/templates/clients/ClientsListTemplate";
 import { fill } from "@/ui/templates/fill";
 
-import { conversationsLast30Days } from "../_activity";
+import { activityOf, conversationsLast30Days } from "../_activity";
 import { requireAdmin } from "../_auth/access";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
 
 const PAGE_SIZE = 25;
+/** Bots named under a client; the rest are counted as "+N". */
+const BOT_NAMES = 3;
 const STATUSES = ["active", "archived", "all"] as const;
 type Tab = (typeof STATUSES)[number];
 
@@ -48,9 +50,9 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
     total("active"),
     total("archived"),
     Promise.all(page.items.map((c) => listUsers(scope, { clientId: c.id, limit: 1 }).then((p) => p.total))),
-    // The client's bots by name: the core's first page, of at most 100.
-    Promise.all(page.items.map((c) => listBots(scope, { clientId: c.id, limit: 100 }))),
-    Promise.all(page.items.map((c) => conversationsLast30Days(scope, { clientId: c.id }))),
+    // The total is the figure; the page only has to hold the few names the cell shows.
+    Promise.all(page.items.map((c) => listBots(scope, { clientId: c.id, limit: BOT_NAMES }))),
+    conversationsLast30Days(scope, { by: "client", ids: page.items.map((c) => c.id) }),
     getLocale(),
   ]);
   const m = dictionary(locale);
@@ -58,7 +60,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
   const number = new Intl.NumberFormat(locale);
   /** A figure, or null (the cell shows the dash) when its count could not be read. */
-  const count = (value: number | null | undefined) => (typeof value === "number" ? number.format(value) : null);
+  const count = (value: number | null) => (value === null ? null : number.format(value));
 
   const rows: ClientRow[] = page.items.map((client: Client, i) => ({
     id: client.id,
@@ -68,8 +70,9 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
     href: `/clients/${client.id}`,
     status: client.status,
     bots: bots[i]?.items.map((bot) => bot.name) ?? [],
+    botsMore: Math.max(0, (bots[i]?.total ?? 0) - (bots[i]?.items.length ?? 0)),
     users: number.format(userCounts[i] ?? 0),
-    conversations30d: count(recent[i]),
+    conversations30d: count(activityOf(recent, client.id)),
     created: date.format(client.createdAt),
   }));
   const tabLabel = c.tabs[status];

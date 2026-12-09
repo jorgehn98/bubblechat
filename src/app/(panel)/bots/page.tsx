@@ -6,7 +6,7 @@ import { dictionary, plural } from "@/platform/i18n";
 import { BotsListTemplate, type AdminBotRow, type BotRow } from "@/ui/templates/bots/BotsListTemplate";
 import { fill } from "@/ui/templates/fill";
 
-import { conversationsLast30Days } from "../_activity";
+import { activityOf, conversationsLast30Days } from "../_activity";
 import { requireScope } from "../_auth/access";
 import { PanelShell } from "../_shell/PanelShell";
 
@@ -24,17 +24,30 @@ export default async function BotsPage() {
   const b = m.bots;
   const number = new Intl.NumberFormat(locale);
 
-  const appearances = await Promise.all(
-    page.items.map((bot) => listAppearances(scope, { botId: bot.id, limit: LIST_LIMIT }).then((p) => p.items.map((a) => ({ id: a.id, name: a.name, coat: a.accent })))),
-  );
-  const recent = await Promise.all(page.items.map((bot) => conversationsLast30Days(scope, { botId: bot.id })));
+  // Everything the rows need is read at once: the appearances of each bot, the counts in one grouped
+  // read, and for the admin each bot's model and client (once per client).
+  const admin = scope.kind === "admin";
+  const clientIds = admin ? [...new Set(page.items.map((bot) => bot.clientId))] : [];
+  const [appearances, recent, settings, clients, ownClient] = await Promise.all([
+    Promise.all(
+      page.items.map((bot) => listAppearances(scope, { botId: bot.id, limit: LIST_LIMIT }).then((p) => p.items.map((a) => ({ id: a.id, name: a.name, coat: a.accent })))),
+    ),
+    conversationsLast30Days(scope, { by: "bot", ids: page.items.map((bot) => bot.id) }),
+    admin ? Promise.all(page.items.map((bot) => getAgentSettings(scope, bot.id))) : [],
+    Promise.all(clientIds.map((id) => getClient(scope, id))),
+    scope.kind === "client" ? getClient(scope, scope.clientId) : null,
+  ]);
+  const figure = (id: string) => {
+    const found = activityOf(recent, id);
+    return found === null ? null : number.format(found);
+  };
   const row = (bot: Bot, i: number): BotRow => ({
     id: bot.id,
     name: bot.name,
     href: `/bots/${bot.id}`,
     status: bot.status,
     appearances: appearances[i] ?? [],
-    conversations30d: typeof recent[i] === "number" ? number.format(recent[i]) : null,
+    conversations30d: figure(bot.id),
   });
   const meta =
     page.items.length >= page.total
@@ -42,7 +55,7 @@ export default async function BotsPage() {
       : fill(b.showing, { count: number.format(page.items.length), total: number.format(page.total) });
 
   if (scope.kind === "client") {
-    const client = await getClient(scope, scope.clientId);
+    const client = ownClient;
     return (
       <PanelShell signed={signed} section="bots" path="/bots">
         <BotsListTemplate
@@ -60,12 +73,6 @@ export default async function BotsPage() {
     );
   }
 
-  // The admin also sees each bot's client and model, read once per client and per bot.
-  const clientIds = [...new Set(page.items.map((bot) => bot.clientId))];
-  const [clients, settings] = await Promise.all([
-    Promise.all(clientIds.map((id) => getClient(scope, id))),
-    Promise.all(page.items.map((bot) => getAgentSettings(scope, bot.id))),
-  ]);
   const clientNames = new Map(clientIds.map((id, i) => [id, clients[i]?.name ?? ""]));
   const rows: AdminBotRow[] = page.items.map((bot, i) => ({
     ...row(bot, i),

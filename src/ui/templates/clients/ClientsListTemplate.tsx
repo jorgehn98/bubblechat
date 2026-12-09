@@ -24,8 +24,10 @@ export type ClientRow = {
   coat: string;
   href: string;
   status: "active" | "archived";
-  /** null while there is no data (the cell shows the missing-value dash). */
+  /** The names of some of the client's bots (at most a few); null while there is no data (the cell shows the missing-value dash). */
   bots: string[] | null;
+  /** Bots beyond the names listed: shown as "+N" after them and added to the count. */
+  botsMore?: number;
   /** Counts arrive preformatted by the platform i18n; null while there is no data. */
   users: string | null;
   conversations30d: string | null;
@@ -104,7 +106,12 @@ export function ClientsListTemplate({
             <Link href={c.href} className={styles.name}>
               {c.name}
             </Link>
-            {c.bots !== null && c.bots.length > 0 && <small>{c.bots.join(" · ")}</small>}
+            {c.bots !== null && c.bots.length > 0 && (
+              <small>
+                {c.bots.join(" · ")}
+                {(c.botsMore ?? 0) > 0 && ` +${c.botsMore}`}
+              </small>
+            )}
           </span>
         </span>
       ),
@@ -120,7 +127,7 @@ export function ClientsListTemplate({
           <StatusPill tone="neutral">{texts.status.archived}</StatusPill>
         ),
     },
-    { key: "bots", header: texts.columns.bots, numeric: true, skeleton: "2ch", render: (c) => c.bots?.length },
+    { key: "bots", header: texts.columns.bots, numeric: true, skeleton: "2ch", render: (c) => (c.bots === null ? null : c.bots.length + (c.botsMore ?? 0)) },
     { key: "users", header: texts.columns.users, numeric: true, skeleton: "2ch", render: (c) => c.users },
     {
       key: "conversations",

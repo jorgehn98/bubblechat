@@ -1,22 +1,25 @@
-import { ConversationsStoreError, listConversations } from "@/cores/conversations";
+import { ConversationsStoreError, countConversations, type CountConversationsInput } from "@/cores/conversations";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 30;
 
-/** What the lists count the conversations of: one client, one bot or one appearance. */
-export type ActivityFilter = { clientId: string } | { botId: string } | { appearanceId: string };
+export type Activity = Record<string, number>;
 
 /**
- * How many conversations had a message in the last 30 days, for the lists' "30 días" column.
- * The count is the core's own `total`, so the scope still decides what is counted. A failed
- * read is null, which the cell shows as the missing-value dash instead of a false zero.
+ * Conversations with a message in the last 30 days (the instant itself, not its day) per client,
+ * bot or appearance, for the lists' "30 días" column: one grouped read per page. A failed read is
+ * null, which the cells show as the missing-value dash instead of a false zero. `count` and `now`
+ * are the seams of the test.
  */
-export async function conversationsLast30Days(scope: Scope, filter: ActivityFilter, now = new Date()): Promise<number | null> {
-  const from = new Date(now.getTime() - WINDOW_DAYS * DAY_MS).toISOString().slice(0, 10);
+export async function conversationsLast30Days(
+  scope: Scope,
+  input: Omit<CountConversationsInput, "since">,
+  { count = countConversations, now = new Date() }: { count?: typeof countConversations; now?: Date } = {},
+): Promise<Activity | null> {
   try {
-    return (await listConversations(scope, { ...filter, from, limit: 1 })).total;
+    return await count(scope, { ...input, since: new Date(now.getTime() - WINDOW_DAYS * DAY_MS) });
   } catch (error) {
     if (error instanceof ConversationsStoreError || error instanceof InvalidInputError) {
       console.error(`Counting recent conversations failed: ${safeErrorCode(error)}`);
@@ -25,3 +28,6 @@ export async function conversationsLast30Days(scope: Scope, filter: ActivityFilt
     throw error;
   }
 }
+
+/** One group's figure: its count (0 when the read found none), or null when the read failed. */
+export const activityOf = (activity: Activity | null, id: string): number | null => (activity === null ? null : Object.hasOwn(activity, id) ? (activity[id] as number) : 0);

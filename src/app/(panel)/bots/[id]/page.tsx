@@ -4,12 +4,14 @@ import { getLocale } from "@/app/_chrome/chrome";
 import { listAppearances } from "@/cores/appearances";
 import { getAgentSettings, getBot } from "@/cores/bots";
 import { getClient } from "@/cores/clients";
-import { listConversations } from "@/cores/conversations";
+import { ConversationsStoreError, listConversations, type ConversationSummary } from "@/cores/conversations";
 import { getForm } from "@/cores/leads";
+import { safeErrorCode } from "@/platform/db";
+import { InvalidInputError, type Scope } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 
-import { conversationsLast30Days } from "../../_activity";
+import { activityOf, conversationsLast30Days } from "../../_activity";
 import { requireScope } from "../../_auth/access";
 import type { Names } from "../../conversations/_labels";
 import { conversationRows } from "../../conversations/_rows";
@@ -22,6 +24,19 @@ import { BotDetailScreen } from "./BotDetailScreen";
 /** How many conversations the summary lists; the rest are one click away. */
 const RECENT = 5;
 
+/** The bot's latest conversations; null when the read failed, which the card says instead of "none yet". */
+async function latestConversations(scope: Scope, botId: string): Promise<ConversationSummary[] | null> {
+  try {
+    return (await listConversations(scope, { botId, limit: RECENT })).items;
+  } catch (error) {
+    if (error instanceof ConversationsStoreError || error instanceof InvalidInputError) {
+      console.error(`Listing the latest conversations of a bot failed: ${safeErrorCode(error)}`);
+      return null;
+    }
+    throw error;
+  }
+}
+
 export default async function BotPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   const signed = await requireScope();
   const [{ id }, query] = await Promise.all([params, searchParams]);
@@ -33,26 +48,27 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   // Only the admin has an Agente tab: a client user asking for it gets the summary, and its data is never read.
   const tab = admin && first(query.tab) === "agent" ? "agent" : "summary";
   const base = `/bots/${bot.id}`;
-  const [client, appearances, settings, leadForm, locale] = await Promise.all([
+  // The summary also reads its latest conversations and each appearance's last-30-days count (one grouped
+  // read); the Agente tab needs neither.
+  const summary = tab === "summary";
+  const [client, appearances, settings, leadForm, latest, recent, locale] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
     // The contact form's summary for the tools card, on the admin's Agente tab only.
     tab === "agent" ? getForm(scope, bot.id) : null,
+    summary ? latestConversations(scope, bot.id) : [],
+    summary ? conversationsLast30Days(scope, { by: "appearance", botId: bot.id }) : null,
     getLocale(),
   ]);
   const m = dictionary(locale);
   const b = m.bots;
   const d = b.detail;
   const number = new Intl.NumberFormat(locale);
-  // The summary's latest conversations and each appearance's last-30-days count; the Agente tab needs neither.
-  const [latest, recent] =
-    tab === "summary"
-      ? await Promise.all([
-          listConversations(scope, { botId: bot.id, limit: RECENT }),
-          Promise.all(appearances.items.map((a) => conversationsLast30Days(scope, { appearanceId: a.id }))),
-        ])
-      : [null, []];
+  const figure = (appearanceId: string) => {
+    const found = activityOf(recent, appearanceId);
+    return found === null ? null : number.format(found);
+  };
   const names: Names = { bots: new Map([[bot.id, bot]]), appearances: new Map(appearances.items.map((a) => [a.id, a])) };
 
   return (
@@ -63,17 +79,18 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           status: bot.status,
           subtitle: fill(d.subtitle, { client: client?.name ?? "", appearances: plural(locale, d.appearancesCount, appearances.total) }),
         }}
-        appearances={appearances.items.map((a, i) => ({
+        appearances={appearances.items.map((a) => ({
           id: a.id,
           name: a.name,
           domain: a.domains.length > 1 ? `${a.domains[0]} +${a.domains.length - 1}` : (a.domains[0] ?? ""),
           coat: a.accent,
-          conversations30d: typeof recent[i] === "number" ? number.format(recent[i]) : null,
+          conversations30d: figure(a.id),
           href: `${base}/appearances/${a.id}`,
         }))}
         // Findings and KPIs wait for the analytics of a later stage.
         kpis={[]}
-        recent={latest === null ? [] : conversationRows(latest.items, names, locale, m.conversations)}
+        recent={latest === null ? [] : conversationRows(latest, names, locale, m.conversations)}
+        recentError={latest === null ? { retryHref: base } : undefined}
         tab={tab}
         links={{
           summary: base,
@@ -117,7 +134,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           tabsLabel: d.tabsLabel,
           tabs: d.tabs,
           kpis: { title: d.kpisTitle },
-          recent: d.recent,
+          recent: { ...d.recent, error: m.conversations.list.error, retry: m.conversations.list.retry },
           appearances: d.appearances,
           conversation: d.conversation,
         }}
