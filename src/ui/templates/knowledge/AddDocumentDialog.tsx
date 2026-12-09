@@ -5,6 +5,7 @@ import { Dialog } from "../../feedback/Dialog";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { Tabs } from "../../navigation/Tabs";
 import type { FormAction } from "../form-action";
+import { Hidden } from "../Hidden";
 import { SubmitButton } from "../SubmitButton";
 import styles from "./knowledge.module.css";
 
@@ -23,7 +24,9 @@ export type AddDocumentErrorCode =
   /** The DOCX failed the zip central directory check (size, compression ratio, entries). */
   | "docx_rejected"
   | "extraction_failed"
-  | "extraction_timeout";
+  | "extraction_timeout"
+  /** Another extraction is running and the queue is full. */
+  | "extraction_busy";
 
 export type AddDocumentTexts = {
   trigger: string;
@@ -47,13 +50,30 @@ export type AddDocumentError = {
   /** The form that failed, which the dialog opens on. */
   mode: "file" | "text";
   code?: AddDocumentErrorCode;
+  /** An already worded sentence, for a failure that has no code of its own. */
+  message?: string;
   /** Server-side errors by field name. */
   fields?: { file?: string; name?: string; text?: string };
 };
 
-export type AddDocumentProps = {
-  /** Field `file`. */
-  fileAction: FormAction;
+/**
+ * How the file form submits. A Server Action caps its body at 1 MB, so the real
+ * page posts the file to a route handler instead (`upload`): a plain multipart
+ * POST that works without script. `fileAction` stays for the gallery.
+ */
+export type FileSubmit =
+  | {
+      /** Field `file`. */
+      fileAction: FormAction;
+      upload?: never;
+    }
+  | {
+      fileAction?: never;
+      /** The route that receives field `file`; `hidden` adds fields to the form. */
+      upload: { url: string; hidden?: Record<string, string> };
+    };
+
+export type AddDocumentProps = FileSubmit & {
   /** Fields `name` and `text`. */
   textAction: FormAction;
   /**
@@ -77,6 +97,7 @@ const ACCEPT = ".txt,.md,.pdf,.docx";
 /** "Añadir", the screen's primary: a dialog with two forms, a file or pasted text. */
 export function AddDocumentDialog({
   fileAction,
+  upload,
   textAction,
   openKey,
   error,
@@ -85,9 +106,9 @@ export function AddDocumentDialog({
   texts,
 }: AddDocumentProps & { texts: AddDocumentTexts }) {
   const alert = (mode: "file" | "text") =>
-    error?.mode === mode && error.code !== undefined ? (
+    error?.mode === mode && (error.code !== undefined || error.message !== undefined) ? (
       <InlineAlert tone="danger" role="alert">
-        {texts.errors[error.code]}
+        {error.code === undefined ? error.message : texts.errors[error.code]}
       </InlineAlert>
     ) : undefined;
   const fields = error?.fields;
@@ -115,7 +136,13 @@ export function AddDocumentDialog({
               id: "file",
               label: texts.modes.file,
               panel: (
-                <form action={fileAction} className={styles.stack}>
+                <form
+                  {...(upload === undefined
+                    ? { action: fileAction }
+                    : { action: upload.url, method: "post", encType: "multipart/form-data" })}
+                  className={styles.stack}
+                >
+                  <Hidden values={upload?.hidden} />
                   {alert("file")}
                   <Field label={texts.file.label} help={texts.file.help} error={error?.mode === "file" ? fields?.file : undefined}>
                     {(p) => <Input {...p} type="file" name="file" accept={ACCEPT} required />}
