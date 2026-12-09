@@ -150,15 +150,15 @@ function matches(url: string, headers?: Record<string, string>): boolean {
 }
 
 describe("proxy matcher", () => {
-  // The last four only share a prefix with an excluded path.
-  it.each(["/", "/clients", "/clients/abc?tab=users", "/login", "/source", "/healthzz", "/widget.json", "/brandnew", "/apis"])(
+  // The last five only share a prefix with an excluded path.
+  it.each(["/", "/clients", "/clients/abc?tab=users", "/login", "/source", "/healthzz", "/widget.json", "/brandnew", "/apis", "/appearance-imagesx"])(
     "runs on the panel page %s",
     (url) => {
       expect(matches(url)).toBe(true);
     },
   );
 
-  // The API, framework and public assets, the health check, the widget and the logo route.
+  // The API, framework and public assets, the health check, the widget, the logo route and the appearance images.
   it.each([
     "/api/auth/sign-in/email",
     "/api/widget/abc/chat",
@@ -168,6 +168,7 @@ describe("proxy matcher", () => {
     "/healthz",
     "/brand/bubblechat-mark.svg",
     "/branding/logo",
+    "/appearance-images/0b1f6f1e-5d56-4c1c-9a53-1c5f2f6a9a10/logo?v=2",
     "/favicon.ico",
   ])("skips %s", (url) => {
     expect(matches(url)).toBe(false);

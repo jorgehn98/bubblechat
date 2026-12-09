@@ -54,8 +54,9 @@ export const config = {
   matcher: [
     {
       // Not the API (route handlers set their own headers), framework or public assets, the
-      // health check, the widget script or the white-label logo route.
-      source: "/((?!api/|_next/|brand/|branding/|healthz(?:/|$)|widget\\.js$|favicon\\.ico$).*)",
+      // health check, the widget script, the white-label logo route or the appearance images
+      // (public: the widget shows them on the client's site).
+      source: "/((?!api/|_next/|brand/|branding/|appearance-images/|healthz(?:/|$)|widget\\.js$|favicon\\.ico$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },
