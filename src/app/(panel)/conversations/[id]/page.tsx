@@ -62,7 +62,8 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
     }
   }
 
-  const at = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
+  // Same style as the list: a short numeric date reads as another day in the other language (12/8/26).
+  const at = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   // Message text is untrusted: the visitor's is rendered as plain text, the assistant's only
   // through renderMarkdown (in the template), the transcript's single HTML gate.
   const spoken: Timed[] = messages.map((message) => ({
