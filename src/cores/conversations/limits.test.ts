@@ -123,6 +123,34 @@ describe("turns", () => {
   });
 });
 
+describe("reads", () => {
+  const read = (ip: string) => limiter.admitRead({ ip });
+
+  it("admits 600 reads per hour and IP, then rejects until the window ends", async () => {
+    expect(allOk(await repeat(600, () => read("192.0.2.1")))).toBe(true);
+    expect(await read("192.0.2.1")).toEqual({ ok: false, limit: "ip", retryAfterSeconds: 3600 });
+    expect((await read("192.0.2.2")).ok).toBe(true);
+
+    clock += HOUR;
+    expect((await read("192.0.2.1")).ok).toBe(true);
+  });
+
+  it("admits 3000 reads per hour and IPv6 /48, however its /64s rotate", async () => {
+    // 500 reads in each of 6 /64s: no /64 reaches 600.
+    expect(allOk(await repeat(3000, (i) => read(v6(Math.floor(i / 500)))))).toBe(true);
+    expect(await read(v6(7))).toEqual({ ok: false, limit: "ip", retryAfterSeconds: 3600 });
+    expect((await read("2001:db8:2::1")).ok).toBe(true);
+  });
+
+  it("consumes nothing when it rejects, records no event, and shares no counter with sessions or turns", async () => {
+    await repeat(600, () => read("192.0.2.1"));
+    await repeat(50, () => read("192.0.2.1"));
+    expect(events).toEqual([]);
+    expect(allOk(await repeat(10, () => session("192.0.2.1")))).toBe(true);
+    expect((await finishedTurn("192.0.2.1", randomUUID())).ok).toBe(true);
+  });
+});
+
 describe("turns per IPv6 /48", () => {
   it("admits 600 turns per hour and /48", async () => {
     // 10 turns in each of 60 /64s and 600 sessions: no /64 or session limit is reached.

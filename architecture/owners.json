@@ -79,6 +79,7 @@
       "tablePrefix": "cnv_",
       "publicSurface": "src/cores/conversations/index.ts",
       "channels": [
+        "admitRead",
         "admitSession",
         "admitTurn",
         "appendAssistantMessage",

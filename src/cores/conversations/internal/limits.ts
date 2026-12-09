@@ -29,6 +29,9 @@ const TURNS_PER_IP = { max: 120, windowMs: HOUR };
 const TURNS_PER_NET48 = { max: 600, windowMs: HOUR };
 const TURNS_PER_SESSION = { max: 20, windowMs: 10 * MINUTE };
 const TURNS_PER_BOT = { max: 1000, windowMs: HOUR };
+// Cheap reads (config, history) carry no client attribution, so they get their own IP tiers.
+const READS_PER_IP = { max: 600, windowMs: HOUR };
+const READS_PER_NET48 = { max: 3000, windowMs: HOUR };
 
 // A second turn of a session while one is running gets this retry-after.
 const IN_FLIGHT_RETRY_MS = 2_000;
@@ -146,6 +149,7 @@ function ipv6Groups(ip: string): number[] {
   return groups.map((group) => Number.parseInt(group, 16));
 }
 
+const readInputSchema = z.strictObject({ ip: z.string() });
 const sessionInputSchema = z.strictObject({ ip: z.string(), clientId: clientIdSchema, botId: idSchema });
 const turnInputSchema = sessionInputSchema.extend({ conversationId: z.uuid() });
 
@@ -157,6 +161,11 @@ export interface Limiter {
    * one turn in flight per session. Call `release()` when the turn ends, in a `finally`.
    */
   admitTurn(input: { ip: string; clientId: string; botId: string; conversationId: string }): Promise<Admission>;
+  /**
+   * Before a cheap read (the widget's config and history): reads per IP and per IPv6 /48.
+   * There is no client attribution, so a rejection records no event, and nothing to release.
+   */
+  admitRead(input: { ip: string }): Promise<Admission>;
 }
 
 /** Test only: the number of keys each map holds. */
@@ -201,7 +210,19 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
   const turnsPerNet48 = newCounter("turns_per_net48", "ip", TURNS_PER_NET48);
   const turnsPerSession = newCounter("turns_per_session", "session", TURNS_PER_SESSION);
   const turnsPerBot = newCounter("turns_per_bot", "bot", TURNS_PER_BOT);
-  const counters = [sessionsPerIp, sessionsPerNet48, sessionsPerBot, turnsPerIp, turnsPerNet48, turnsPerSession, turnsPerBot];
+  const readsPerIp = newCounter("reads_per_ip", "ip", READS_PER_IP);
+  const readsPerNet48 = newCounter("reads_per_net48", "ip", READS_PER_NET48);
+  const counters = [
+    sessionsPerIp,
+    sessionsPerNet48,
+    sessionsPerBot,
+    turnsPerIp,
+    turnsPerNet48,
+    turnsPerSession,
+    turnsPerBot,
+    readsPerIp,
+    readsPerNet48,
+  ];
 
   // Conversation id -> when its lock stops counting. Expired locks are swept
   // every minute, so it holds about the turns admitted in the last few minutes.
@@ -272,6 +293,15 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
       };
     },
 
+    async admitRead(input) {
+      const { ip } = parseRecord(readInputSchema, input, "read admission");
+      const at = now();
+      const blocks = admit(ipHits(ip, readsPerIp, readsPerNet48), [], at);
+      if (blocks.length === 0) return { ok: true, release: noop };
+      const latest = blocks.reduce((a, b) => (b.resetAt > a.resetAt ? b : a));
+      return { ok: false, limit: latest.limit, retryAfterSeconds: Math.max(1, Math.ceil((latest.resetAt - at) / 1000)) };
+    },
+
     sizes() {
       return { ...Object.fromEntries(counters.map((c) => [c.name, c.size])), in_flight: inFlight.size };
     },
@@ -282,6 +312,7 @@ let shared: Limiter = createLimiter();
 
 export const admitSession: Limiter["admitSession"] = (input) => shared.admitSession(input);
 export const admitTurn: Limiter["admitTurn"] = (input) => shared.admitTurn(input);
+export const admitRead: Limiter["admitRead"] = (input) => shared.admitRead(input);
 
 /** Test only: replaces the process-wide limiter, dropping every counter. */
 export function resetLimits(options?: LimiterOptions): void {

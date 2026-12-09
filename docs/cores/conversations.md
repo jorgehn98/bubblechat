@@ -2,7 +2,7 @@
 
 Nivel 4, prefijo `cnv_`. Solo importa `@/platform/*`. Canales y quién los usa:
 
-- `openSession`, `admitSession`: API del widget.
+- `openSession`, `admitSession`, `admitRead`: API del widget.
 - `authenticate`: API del widget y `agent`.
 - `appendVisitorMessage`, `appendAssistantMessage`, `admitTurn`: `agent`.
 - `history`: `agent` y API del widget.
@@ -48,7 +48,10 @@ La consulta calcula una suma acumulada y un número de fila del más reciente ha
 
 - sesiones: 10 por hora e IP, 50 por hora e IPv6 /48 y 300 por hora y bot (rechazo `limit: "bot"`);
 - turnos: 120 por hora e IP, 600 por hora e IPv6 /48, 20 cada 10 minutos por sesión y 1000 por hora y bot;
+- lecturas baratas (`GET /config` y `GET /history`, canal `admitRead`): 600 por hora e IP y 3000 por hora e IPv6 /48, con los mismos cubos de IP que arriba. No tienen atribución a un cliente ni a un bot, así que un rechazo no registra evento y no hay nada que liberar;
 - un solo turno en curso por sesión; un segundo turno simultáneo recibe `limit: "session"` y `retryAfterSeconds: 2`. `release()` libera el turno, es idempotente y solo libera el suyo. Un turno que no se libera deja de contar a los 5 minutos, para que un fallo del llamante no bloquee la sesión para siempre, y los bloqueos caducados se barren cada minuto.
+
+`admitRead` y `admitSession`/`admitTurn` usan contadores separados: agotar las lecturas no consume sesiones ni turnos.
 
 Primero se comprueban todos los límites y solo si todos pasan se consumen, así que una petición rechazada no consume nada. `retryAfterSeconds` son los segundos, redondeados hacia arriba y como mínimo 1, hasta el final de la ventana bloqueante que termina más tarde, y `limit` es el de esa ventana.
 
@@ -98,6 +101,6 @@ Un turno que sigue haciendo streaming cuando se borra su conversación falla al 
 ## Limitaciones conocidas
 
 - Los límites se reinician al reiniciar el proceso y no se comparten entre réplicas.
-- La ruta debe obtener la IP del cliente de una cabecera de un proxy de confianza (T05b). Si pasa la IP del proxy o una cabecera que controla el visitante, los límites por IP no sirven.
-- Las rutas del turno y del historial deben comprobar apariencia y bot de la sesión como dice CNV-D2 (T05b); el núcleo no puede hacerlo por ellas.
+- La ruta debe obtener la IP del cliente de una cabecera de un proxy de confianza: lo hace `clientIp` de `platform/http` (`BUBBLECHAT_CLIENT_IP_HEADER` o el extremo derecho de `x-forwarded-for` sin los proxies de `BUBBLECHAT_TRUSTED_PROXIES`) y las rutas fallan cerradas si da `null`. Si se configura mal y llega la IP del proxy, los límites por IP no sirven.
+- Las rutas del turno y del historial comprueban apariencia y bot de la sesión como dice CNV-D2 en `agent.bindSession` (AGT-D1); el núcleo no puede hacerlo por ellas.
 - Hasta que haya un cierre de sesión del visitante, la sesión solo se revoca borrando la conversación (CNV-D9).
