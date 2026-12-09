@@ -34,14 +34,22 @@ vi.mock("../_shell/PanelShell", () => ({ PanelShell: ({ children }: { children: 
 
 const signedIn = (scope: Scope): ScopeResult => ({ status: "ok", scope, account: { name: "Test", email: "test@example.test" } });
 
-// acc_user holds one admin only: every test is that admin.
-let admin: { id: string; scope: Scope };
+// acc_user holds one admin only, and the files of a run share the database: this is the admin that is there, or one
+// this file adds and takes away again (another file bootstraps its own, and expects to be the one that did).
+let admin: { id: string; name: string; scope: Scope };
+let added = false;
 
 beforeAll(async () => {
   await runMigrations(inject("testDatabaseUrl"));
-  admin = await adminUser("Ana Pérez");
+  const [existing] = await getDb().execute<{ id: string; name: string }>(sql`select id, name from acc_user where role = 'admin'`);
+  added = existing === undefined;
+  const found = existing ?? (await insertAdmin("Ana Pérez"));
+  admin = { ...found, scope: { kind: "admin", userId: found.id } };
 });
-afterAll(() => closeDb());
+afterAll(async () => {
+  if (added) await getDb().execute(sql`delete from acc_user where id = ${admin.id}`);
+  await closeDb();
+});
 beforeEach(async () => {
   await getDb().execute(sql`delete from plt_events`);
   await getDb().execute(sql`delete from plt_audit_log`);
@@ -50,12 +58,11 @@ beforeEach(async () => {
 const activity = async (query: Record<string, string> = {}) => renderToStaticMarkup(await ActivityPage({ searchParams: Promise.resolve(query) }));
 const clients = async () => renderToStaticMarkup(await ClientsPage({ searchParams: Promise.resolve({}) }));
 
-async function adminUser(name: string): Promise<{ id: string; scope: Scope }> {
-  const [row] = await getDb().execute<{ id: string }>(
-    sql`insert into acc_user (name, email, role) values (${name}, ${`${randomUUID()}@example.test`}, 'admin') returning id`,
+async function insertAdmin(name: string): Promise<{ id: string; name: string }> {
+  const [row] = await getDb().execute<{ id: string; name: string }>(
+    sql`insert into acc_user (name, email, role) values (${name}, ${`${randomUUID()}@example.test`}, 'admin') returning id, name`,
   );
-  const id = (row as { id: string }).id;
-  return { id, scope: { kind: "admin", userId: id } };
+  return row as { id: string; name: string };
 }
 
 describe("/activity", () => {
@@ -101,13 +108,13 @@ describe("/activity", () => {
     await audit({ type: "user", id: gone }, bot, { action: "bot.resume" });
 
     const all = await activity({ tab: "changes" });
-    for (const text of ["Ana Pérez", "Bot paused", "bot.pause", "System", "Deleted user", gone, "Lumbre Sur", "3 changes", `href="/bots/${bot.id}"`]) {
+    for (const text of [admin.name, "Bot paused", "bot.pause", "System", "Deleted user", gone, "Lumbre Sur", "3 changes", `href="/bots/${bot.id}"`]) {
       expect(all).toContain(text);
     }
     expect(all).toContain(`actor=${id}`);
 
     const mine = await activity({ tab: "changes", actor: id });
-    expect(mine).toContain("Actor: Ana Pérez");
+    expect(mine).toContain(`Actor: ${admin.name}`);
     expect(mine).toContain("1 change");
     expect(mine).not.toContain("Contact captured");
     expect(await activity({ tab: "changes", actorType: "system" })).not.toContain("Bot paused");
