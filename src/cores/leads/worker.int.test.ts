@@ -67,14 +67,17 @@ describe("leads: delivery through the pg-boss worker", () => {
       update pgboss.job set start_after = now(), retry_delay = 0, retry_backoff = false
       where name = ${deliverLeadJob.name} and singleton_key = ${lead.id}`);
 
-    await waitFor(async () => (await getLead(admin, lead.id))?.delivery === "failed", 80_000);
+    // The job completes only after the handler returned, that is after the lead is marked failed
+    // and its event recorded (in that order), so waiting on the lead alone would race the event.
+    const jobStates = async () =>
+      [...(await getDb().execute<{ state: string }>(sql`select state from pgboss.job where name = ${deliverLeadJob.name} and singleton_key = ${lead.id}`))].map((job) => job.state);
+    await waitFor(async () => (await jobStates()).join() === "completed", 80_000);
     expect(keys).toEqual(Array.from({ length: 7 }, () => `${lead.id}:1`));
     expect(await getLead(admin, lead.id)).toMatchObject({ delivery: "failed", attempts: 7, lastErrorCode: "http_503" });
     expect((await listEvents({ clientId, limit: 5 })).items.map(({ code, data }) => [code, data])).toEqual([
       ["leads.delivery_failed", { botId, code: "http_503", attempts: 7 }],
     ]);
     // The last run returned instead of throwing, so pg-boss has nothing left to retry.
-    const jobs = [...(await getDb().execute<{ state: string }>(sql`select state from pgboss.job where name = ${deliverLeadJob.name} and singleton_key = ${lead.id}`))];
-    expect(jobs.map((job) => job.state)).toEqual(["completed"]);
+    expect(await jobStates()).toEqual(["completed"]);
   });
 });
