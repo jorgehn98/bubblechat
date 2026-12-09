@@ -40,6 +40,10 @@ export interface FakeOptions {
   serverInfo?: { name: string; version: string };
   /** A JSON-RPC method answered only after this many milliseconds. */
   delay?: Record<string, number>;
+  /** The DELETE that ends a legacy session is never answered. */
+  hangDelete?: boolean;
+  /** Modern mode only: the JSON text of the `tools` array of `tools/list`, sent as is (for what JSON.stringify cannot write). */
+  rawTools?: string;
   /** JSON-RPC methods answered with a 200 whose body is not JSON-RPC at all. */
   garbage?: string[];
   /** A JSON-RPC method answered with this plain HTTP status and no JSON-RPC body (a broken gateway, say). */
@@ -84,6 +88,8 @@ export async function startFake(options: FakeOptions) {
   const info = options.serverInfo ?? { name: "fake-mcp", version: "1.2.3" };
   let hangClosed!: () => void;
   const slowClosed = new Promise<void>((resolve) => (hangClosed = resolve));
+  let deleteClosed!: () => void;
+  const deleteGone = new Promise<void>((resolve) => (deleteClosed = resolve));
 
   const server: Server = createServer(async (req, res) => {
     const body = await readBody(req);
@@ -95,7 +101,11 @@ export async function startFake(options: FakeOptions) {
       return void res.end();
     }
     if (req.method === "GET") return void res.writeHead(405).end();
-    if (req.method === "DELETE") return void res.writeHead(204).end();
+    if (req.method === "DELETE") {
+      if (!options.hangDelete) return void res.writeHead(204).end();
+      res.on("close", () => deleteClosed());
+      return;
+    }
     if (!message) return void res.writeHead(400).end();
     if (message.method === options.hangOn) return;
     const wait = options.delay?.[message.method];
@@ -128,6 +138,10 @@ export async function startFake(options: FakeOptions) {
     if (message.method === "notifications/initialized") return void res.writeHead(202).end();
 
     let result: object | undefined;
+    if (message.method === "tools/list" && options.rawTools !== undefined) {
+      res.writeHead(200, { "content-type": "application/json" });
+      return void res.end(`{"jsonrpc":"2.0","id":${message.id},"result":{"resultType":"complete","tools":${options.rawTools}}}`);
+    }
     if (message.method === "tools/list") {
       const extra = options.bigList ? Array.from({ length: 40 }, (_, i) => ({ name: `bulk${i}`, description: "d".repeat(250), inputSchema: { type: "object" } })) : [];
       const all = [...state.tools, ...extra];
@@ -171,6 +185,8 @@ export async function startFake(options: FakeOptions) {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`,
     log,
     slowClosed,
+    /** Resolves when the client gives up on a DELETE that `hangDelete` never answered. */
+    deleteGone,
     /** The tools the server lists now: replace them to simulate a server that changes. */
     get tools() {
       return state.tools;

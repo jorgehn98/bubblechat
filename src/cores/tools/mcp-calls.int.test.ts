@@ -258,6 +258,101 @@ describe("tools: a call the caller cuts short", () => {
   });
 });
 
+// --------------------------------------------------------------------------- input, deadline and concurrency
+
+describe("tools: the input has to fit the schema the admin approved", () => {
+  it("refuses a key the schema does not declare and a required one that is missing, sending nothing; types are the server's to judge", async () => {
+    const made = await ready();
+    made.fake.log.length = 0;
+    const refused = await Promise.all([
+      call(made, "echo", { text: "x", admin: true }),
+      call(made, "echo", { text: "x", __proto__x: 1, ["constructor"]: 1 }),
+      call(made, "echo", {}),
+      call(made, "echo", { region: "eu" }),
+    ]);
+    expect(refused).toEqual(refused.map(() => ({ ok: false, code: "invalid_input" })));
+    expect(made.fake.log).toEqual([]);
+    expect(await call(made, "echo", { text: "x", region: "eu" })).toMatchObject({ ok: true });
+    // No type check here: the server decides what a number in a string field means.
+    expect(await call(made, "echo", { text: 5 })).toMatchObject({ ok: true });
+    // A schema without properties or required restricts nothing.
+    const open = await listed({ mode: "modern", tools: [{ name: "free", inputSchema: { type: "object" } }] });
+    await enable(open.id, "free");
+    open.fake.log.length = 0;
+    // It goes to the server, which does not know the tool: its own JSON-RPC error.
+    expect(await call(open, "free", { anything: 1 })).toEqual({ ok: false, code: "mcp_error" });
+    expect(open.fake.posts()).toContain("tools/call");
+    expect(await eventsOf(made.seeded.clientId)).toEqual([]);
+  });
+
+  it("applies the same rule to a test", async () => {
+    const made = await listed();
+    made.fake.log.length = 0;
+    expect(await testMcpTool(admin, made.id, "echo", { text: "x", admin: true })).toEqual({ ok: false, code: "invalid_input", durationMs: 0 });
+    expect(await testMcpTool(admin, made.id, "echo", {})).toEqual({ ok: false, code: "invalid_input", durationMs: 0 });
+    expect(made.fake.log).toEqual([]);
+    expect((await testMcpTool(admin, made.id, "echo", { text: "x" })).ok).toBe(true);
+  });
+});
+
+describe("tools: the deadline of a call is the server's timeoutMs, for the whole call", () => {
+  it("cuts a call whose steps are each fast enough but add up to more, as a timeout that counts against the server", async () => {
+    // discover and tools/call each take 700 ms (under the 1,000 ms of a request); together they pass the deadline.
+    const made = await ready({ mode: "modern", delay: { "server/discover": 700, "tools/call": 700 } }, { timeoutMs: 1000 });
+    const started = performance.now();
+    expect(await call(made, "echo")).toEqual({ ok: false, code: "timeout" });
+    expect(performance.now() - started).toBeLessThan(3500);
+    expect(await getMcpServer(admin, made.id)).toMatchObject({ lastErrorCode: "timeout" });
+    expect((await eventsOf(made.seeded.clientId)).map((event) => event.data)).toEqual([{ botId: made.seeded.botId, code: "timeout" }]);
+  });
+
+  it("gives the test the same deadline", async () => {
+    const made = await listed({ mode: "modern", delay: { "server/discover": 700, "tools/call": 700 } }, { timeoutMs: 1000 });
+    const started = performance.now();
+    expect(await testMcpTool(admin, made.id, "echo", { text: "x" })).toEqual({ ok: false, code: "timeout", durationMs: expect.any(Number) });
+    expect(performance.now() - started).toBeLessThan(3500);
+  });
+
+  it("treats the caller's own deadline expiring (the agent's per-tool timeout) as a timeout: it counts, leaves the last error and opens the switch", async () => {
+    const made = await ready({ mode: "modern" }, { timeoutMs: 20_000 });
+    await enable(made.id, "slow");
+    for (let index = 0; index < 3; index++) {
+      expect(await call(made, "slow", {}, { signal: AbortSignal.timeout(300) })).toEqual({ ok: false, code: "timeout" });
+    }
+    expect(await getMcpServer(admin, made.id)).toMatchObject({ lastErrorCode: "timeout" });
+    expect(breaker.isOpen(made.id)).toBe(true);
+    expect((await eventsOf(made.seeded.clientId, "tools.mcp_down")).map((event) => event.data)).toEqual([{ botId: made.seeded.botId }]);
+    expect(await toolset(made.seeded.botId)).toEqual([]);
+  });
+});
+
+describe("tools: at most 8 calls at once to one server from this process", () => {
+  it("answers the ninth unavailable without a request, and gives the slots back", async () => {
+    const made = await ready({ mode: "modern" }, { timeoutMs: 1000 });
+    await enable(made.id, "slow");
+    made.fake.log.length = 0;
+    const results = await Promise.all(Array.from({ length: 9 }, () => call(made, "slow", {})));
+    expect(results.filter((result) => !result.ok && result.code === "timeout")).toHaveLength(8);
+    expect(results.filter((result) => !result.ok && result.code === "unavailable")).toHaveLength(1);
+    expect(made.fake.posts().filter((rpc) => rpc === "tools/call")).toHaveLength(8);
+    // The 8 timeouts opened the switch; once it is closed, the slots are free again.
+    breaker.states.clear();
+    expect(await call(made, "echo")).toMatchObject({ ok: true });
+  });
+});
+
+describe("tools: ending a legacy session never holds the answer", () => {
+  it("lets the DELETE go on for the grace period only, not for the server's timeout", async () => {
+    const made = await ready({ mode: "legacy", discoverStatus: 400, hangDelete: true }, { timeoutMs: 20_000 });
+    const started = performance.now();
+    expect(await call(made, "echo")).toMatchObject({ ok: true });
+    expect(performance.now() - started).toBeLessThan(4000);
+    // The client gave up on the DELETE by itself: with the server's 20 s this would not resolve in time.
+    await made.fake.deleteGone;
+    expect(performance.now() - started).toBeLessThan(6000);
+  });
+});
+
 // --------------------------------------------------------------------------- the switch
 
 /** A server that is listed and enabled, and then gone: its address refuses connections. */
@@ -378,7 +473,7 @@ describe("tools: testing an MCP tool", () => {
 
 describe("tools: nothing of the server, the visitor or the answer reaches an event, the audit log or a log", () => {
   it("keeps the URL, the secrets, the input, the answer and the tool names out of every record, whatever the outcome", async () => {
-    const made = await listed({ mode: "modern", tools: [{ name: "secretive_tool", description: "d", inputSchema: schemaOf({ text: { type: "string" } }) }, { name: "fail", inputSchema: schemaOf() }] }, {
+    const made = await listed({ mode: "modern", tools: [{ name: "secretive_tool", description: "d", inputSchema: schemaOf({ text: { type: "string" } }) }, { name: "fail", inputSchema: schemaOf({ text: { type: "string" } }) }] }, {
       headers: [{ name: "Authorization", value: "Bearer SECRET-TOKEN-xyz", secret: true }],
     });
     await enable(made.id, "secretive_tool", { recordFields: ["text"] });

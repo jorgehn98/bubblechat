@@ -43,14 +43,33 @@ export function depthOf(value: unknown, cap: number): number {
   return deepest + 1;
 }
 
-/** Text a jsonb column accepts (no NUL, no lone surrogate), cut at `max` code units without leaving half a pair, and trimmed. */
+// Characters a reader cannot see: controls (but a newline and a tab are text) and format characters (zero-width, bidi
+// controls, the Unicode tag block that hides instructions in plain sight).
+const INVISIBLE = /(?![\n\t])[\p{Cc}\p{Cf}]/u;
+const INVISIBLE_ALL = new RegExp(INVISIBLE.source, "gu");
+
+/**
+ * Text the admin reads is text the model reads (TOL-D13): no invisible characters, no NUL (jsonb refuses it), no lone
+ * surrogate. Cut at `max` code units without leaving half a pair, and trimmed. Always before the fingerprint.
+ */
 function clean(text: string, max: number): string {
-  const whole = text.replaceAll("\0", "").toWellFormed();
+  const whole = text.toWellFormed().replace(INVISIBLE_ALL, "");
   return (whole.length > max ? whole.slice(0, max).replace(/[\uD800-\uDBFF]$/, "") : whole).trim();
 }
 
-/** A server's own name for a tool must be storable and short; anything else is left out of the cache. */
-export const usableRemoteName = (name: string) => name.length >= 1 && name.length <= 128 && name.isWellFormed() && !name.includes("\0");
+/** A server's own name for a tool must be storable, short and visible; anything else is left out of the cache. */
+export const usableRemoteName = (name: string) => name.length >= 1 && name.length <= 128 && name.isWellFormed() && !INVISIBLE.test(name);
+
+/**
+ * Whether any string of a JSON value, a key or a value, has an invisible character or a lone surrogate. It walks the
+ * values, not the escaped text. The caller has bounded the depth.
+ */
+function hasHiddenText(value: unknown): boolean {
+  if (typeof value === "string") return !value.isWellFormed() || INVISIBLE.test(value);
+  if (value === null || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some(hasHiddenText);
+  return Object.entries(value).some(([key, item]) => hasHiddenText(key) || hasHiddenText(item));
+}
 
 /** The name the model sees: `<prefix>_<remote name lowercased, anything outside [a-z0-9_] as _>`, 64 characters at most. */
 export const exposedNameOf = (prefix: string, remoteName: string): string =>
@@ -73,24 +92,22 @@ export interface ReadTool {
   reason?: McpUnsupportedReason;
 }
 
-// What JSON.stringify writes for a NUL, and for a lone surrogate (a pair it writes as the character itself): jsonb refuses both.
-const UNSTORABLE = /\\u0000|\\ud[89a-f][0-9a-f]{2}/;
-
 /**
- * One remote tool as the cache keeps it (TOL-D13): the description cut, the schema kept only if its root is an
- * object and it is within the limits. An unsupported tool keeps `{ type: "object" }` instead of a schema nobody reads.
+ * One remote tool as the cache keeps it (TOL-D13): the description and title without invisible characters and cut, the
+ * schema kept only if its root is an object, no string of it is hidden text and it is within the limits. An unsupported tool keeps `{ type: "object" }` instead of a schema nobody reads.
  */
 export function readTool(remote: RemoteTool): ReadTool {
   const title = remote.title === undefined ? undefined : clean(remote.title, 200) || undefined;
-  const description = clean(remote.description?.trim() || remote.title?.trim() || remote.name, TOOL_LIMITS.descriptionMax) || remote.name;
+  const max = TOOL_LIMITS.descriptionMax;
+  const description = clean(remote.description ?? "", max) || clean(remote.title ?? "", max) || remote.name;
   const schema = remote.inputSchema;
   const tooDeep = depthOf(schema, TOOL_LIMITS.maxMcpSchemaDepth) > TOOL_LIMITS.maxMcpSchemaDepth;
   // A schema nested beyond any limit is not walked again: its fingerprint stands for "too deep" and the description.
   const fingerprint = tooDeep ? sha256(canonicalJson({ description, tooDeep })) : fingerprintOf(description, schema);
-  const text = tooDeep ? "" : JSON.stringify(schema);
   let reason: McpUnsupportedReason | undefined;
-  if (schema["type"] !== "object" || UNSTORABLE.test(text)) reason = "invalid_schema";
-  else if (tooDeep || Buffer.byteLength(text) > TOOL_LIMITS.maxMcpSchemaBytes) reason = "schema_too_large";
+  // The model reads every string of the schema: one the admin could not see makes it unsupported.
+  if (schema["type"] !== "object" || (!tooDeep && hasHiddenText(schema))) reason = "invalid_schema";
+  else if (tooDeep || Buffer.byteLength(JSON.stringify(schema)) > TOOL_LIMITS.maxMcpSchemaBytes) reason = "schema_too_large";
   const base = { remoteName: remote.name, ...(title !== undefined && { title }), description, fingerprint };
   return reason ? { ...base, inputSchema: { type: "object" }, supported: false, reason } : { ...base, inputSchema: schema, supported: true };
 }

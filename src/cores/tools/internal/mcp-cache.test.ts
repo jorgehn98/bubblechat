@@ -54,6 +54,47 @@ describe("printable", () => {
   });
 });
 
+describe("readTool: text a reader cannot see", () => {
+  const tag = String.fromCodePoint(0xe0041, 0xe0042);
+  const hidden = `${tag}\u200b\u202e\u0007`;
+
+  it("strips controls (but not a newline or a tab) and format characters from the description and the title, before cutting and fingerprinting", () => {
+    const read = readTool({ name: "n", description: `Look up${hidden} the order\n\tnow${tag}`, title: `Orders${hidden}`, inputSchema: objectSchema });
+    expect(read.description).toBe("Look up the order\n\tnow");
+    expect(read.title).toBe("Orders");
+    // What was approved is what the model reads: the same visible text is the same tool.
+    expect(read.fingerprint).toBe(readTool({ name: "n", description: "Look up the order\n\tnow", inputSchema: objectSchema }).fingerprint);
+    // The cut counts visible characters only.
+    expect(readTool({ name: "n", description: `${"a\u200b".repeat(1500)}`, inputSchema: objectSchema }).description).toHaveLength(1500);
+  });
+
+  it("falls to the title, then to the name, when the description is only hidden text", () => {
+    expect(readTool({ name: "n", description: hidden, title: "Title", inputSchema: objectSchema }).description).toBe("Title");
+    expect(readTool({ name: "n", description: hidden, title: hidden, inputSchema: objectSchema }).description).toBe("n");
+  });
+
+  it.each([
+    ["a tag character in a value", { type: "object", description: `Look up${tag}` }],
+    ["a zero-width character in a property name", { type: "object", properties: { [`na\u200bme`]: { type: "string" } } }],
+    ["a bidi control in an enum", { type: "object", properties: { kind: { enum: ["a", "b\u202e"] } } }],
+    ["a control character in a nested value", { type: "object", properties: { x: { type: "string", default: "a\u0007" } } }],
+    ["a NUL in a value", { type: "object", description: "a\0b" }],
+    ["a lone surrogate in a value", { type: "object", description: "a\ud800b" }],
+    ["a lone surrogate in a key", { type: "object", properties: { "a\ud800": {} } }],
+  ])("leaves a tool whose schema has %s unsupported", (_, inputSchema) => {
+    expect(readTool({ name: "n", description: "d", inputSchema })).toMatchObject({ supported: false, reason: "invalid_schema", inputSchema: { type: "object" } });
+  });
+
+  it("accepts visible text that only looks like an escape, and newlines and tabs in a schema", () => {
+    const schema = { type: "object", description: "Write \\u0000 and \\ud800 literally\n\tdone", properties: { "ñandú": { type: "string" } } };
+    expect(readTool({ name: "n", description: "d", inputSchema: schema })).toMatchObject({ supported: true, inputSchema: schema });
+  });
+
+  it("leaves a tool whose remote name has invisible characters out of the cache", () => {
+    expect([usableRemoteName("look\u200bup"), usableRemoteName(`a${tag}`), usableRemoteName("look_up")]).toEqual([false, false, true]);
+  });
+});
+
 describe("readTool", () => {
   it("takes the description, else the title, else the name, and trims it", () => {
     expect(readTool({ name: "n", description: "  d  ", title: "t", inputSchema: objectSchema }).description).toBe("d");

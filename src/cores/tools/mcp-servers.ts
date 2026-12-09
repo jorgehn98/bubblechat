@@ -97,9 +97,9 @@ function renamed(tools: readonly McpToolEntry[], prefix: string, taken: Readonly
  * Creates or updates an MCP server of a bot. The URL is checked against the SSRF policy and the instance's internal
  * hosts, and the prefix, the limit of 5 servers per bot and the headers are checked under the bot's lock. A secret
  * header's value is encrypted and never read back; if the URL's scheme, host or port changes, the stored secrets are
- * dropped and each must be typed again (`headers.<i>.value: secrets_reentry_required`). Any change of URL disables every
- * cached tool: a different endpoint is a different server until it is listed and approved again. A new prefix renames
- * the tools. Saving without a change writes nothing. Returns the server's id. Admin only.
+ * dropped and each must be typed again (`headers.<i>.value: secrets_reentry_required`). Any change of URL empties the cache
+ * (the tools, what the last refresh negotiated and the last error) and resets the server's switch: a different endpoint
+ * is a different server until it is listed and approved again. A new prefix renames the tools. Saving without a change writes nothing. Returns the server's id. Admin only.
  */
 export async function upsertMcpServer(scope: Scope, botId: string, input: McpServerInput): Promise<{ id: string }> {
   assertAdmin(scope);
@@ -126,15 +126,18 @@ export async function upsertMcpServer(scope: Scope, botId: string, input: McpSer
       const [servers] = await tx.select({ total: count() }).from(tolMcpServers).where(eq(tolMcpServers.botId, botId));
       if ((servers?.total ?? 0) >= TOOL_LIMITS.maxServers) errors.servers = "too_many";
     }
-    const moved = existing !== undefined && url !== undefined && originOf(existing.url) !== originOf(url);
+    const newOrigin = existing !== undefined && url !== undefined && originOf(existing.url) !== originOf(url);
     const headers = attempt(errors, () =>
-      toStoredHeaders(wanted.headers, moved ? [] : (existing?.headers ?? []), mcpHeaderAad(serverId), moved ? "secrets_reentry_required" : "required"),
+      toStoredHeaders(wanted.headers, newOrigin ? [] : (existing?.headers ?? []), mcpHeaderAad(serverId), newOrigin ? "secrets_reentry_required" : "required"),
     );
     if (Object.keys(errors).length > 0 || url === undefined || !headers) throw new InvalidInputError(errors);
 
     let tools = existing?.tools ?? [];
-    if (existing && existing.url !== url) tools = tools.map((tool) => ({ ...tool, enabled: false }));
-    if (existing && existing.prefix !== wanted.prefix) tools = renamed(tools, wanted.prefix, await takenNames(tx, botId));
+    // A different endpoint is a different server: what was cached and learned about the old one goes, and the admin lists
+    // and approves again. (The switch of the old one goes too: it was about that server.)
+    const moved = existing !== undefined && existing.url !== url;
+    if (existing && !moved && existing.prefix !== wanted.prefix) tools = renamed(tools, wanted.prefix, await takenNames(tx, botId));
+    if (moved) tools = [];
     const next = {
       prefix: wanted.prefix,
       url,
@@ -149,8 +152,19 @@ export async function upsertMcpServer(scope: Scope, botId: string, input: McpSer
     }
     const changed = (Object.keys(next) as (keyof typeof next)[]).filter((field) => !isDeepStrictEqual(next[field], existing[field]));
     if (changed.length === 0) return { id: serverId };
-    await tx.update(tolMcpServers).set({ ...next, tools, updatedBy: scope.userId, updatedAt: new Date() }).where(eq(tolMcpServers.id, serverId));
+    await tx
+      .update(tolMcpServers)
+      .set({
+        ...next,
+        tools,
+        ...(moved && { protocolVersion: null, serverName: null, serverVersion: null, refreshedAt: null, lastErrorCode: null, lastErrorAt: null }),
+        updatedBy: scope.userId,
+        updatedAt: new Date(),
+      })
+      .where(eq(tolMcpServers.id, serverId));
     await record(actorOf(scope), mcpSubject(serverId, clientId), { action: "tools.update_mcp_server", fields: changed }, tx);
+    // What the switch learned was about the old address.
+    if (moved) breaker.forget(serverId);
     return { id: serverId };
   });
 }

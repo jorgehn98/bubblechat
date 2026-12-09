@@ -1,4 +1,6 @@
-import { asc, eq } from "drizzle-orm";
+import { isDeepStrictEqual } from "node:util";
+
+import { and, asc, eq } from "drizzle-orm";
 
 import { record as recordEvent } from "@/platform/events";
 import { record as recordAudit } from "@/platform/audit";
@@ -6,7 +8,7 @@ import { getDb, safeErrorCode } from "@/platform/db";
 import { actorOf, assertAdmin, type Scope } from "@/platform/domain";
 import type { JobOptions } from "@/platform/jobs";
 
-import { LIST_RESPONSE_BYTES, classifyMcpError, withMcpClient } from "./internal/mcp-client";
+import { LIST_RESPONSE_BYTES, classifyMcpError, prepareTarget, withMcpClient, type McpTarget } from "./internal/mcp-client";
 import { mergeTools, printable, readTool, usableRemoteName, type RemoteTool } from "./internal/mcp-cache";
 import { TOOL_LIMITS } from "./internal/limits";
 import { takenNames } from "./internal/names";
@@ -30,6 +32,7 @@ export type RefreshMcpResult =
 export const refreshMcpJob = {
   name: "tools.refresh-mcp",
   // Daily at 04:00 UTC. No retries: the next day takes up what is left.
+  // Expires after an hour; the run stops starting servers at 50 minutes (MAX_RUN_MS).
   options: { cron: "0 4 * * *", retryLimit: 0, expireInSeconds: 3600 },
 } as const satisfies { name: string; options: JobOptions };
 
@@ -54,16 +57,21 @@ interface Listing {
 }
 
 /** Asks the server for its tools, page after page, within the limits of the listing. Never inside a transaction. */
-async function fetchListing(server: McpServerRow): Promise<Listing> {
+async function fetchListing(target: McpTarget, server: McpServerRow): Promise<Listing> {
   const signal = AbortSignal.timeout(overallMs(server.timeoutMs));
-  return withMcpClient(server, { maxResponseBytes: LIST_RESPONSE_BYTES, signal }, async (client) => {
+  return withMcpClient(target, { maxResponseBytes: LIST_RESPONSE_BYTES, signal }, async (client) => {
     const tools: RemoteTool[] = [];
     let bytes = 0;
     let cursor: string | undefined;
     for (let page = 0; ; page++) {
       if (page === MAX_PAGES) throw new RefreshFailure("listing_too_large");
       const result = await client.listTools({ ...(cursor && { params: { cursor } }), options: { signal, timeout: server.timeoutMs } });
-      bytes += Buffer.byteLength(JSON.stringify(result.tools));
+      try {
+        bytes += Buffer.byteLength(JSON.stringify(result.tools));
+      } catch {
+        // A page nested beyond what JSON.stringify can walk is too much, not a protocol error.
+        throw new RefreshFailure("listing_too_large");
+      }
       if (bytes > TOOL_LIMITS.maxListingBytes) throw new RefreshFailure("listing_too_large");
       for (const tool of result.tools) {
         tools.push({
@@ -86,14 +94,22 @@ async function fetchListing(server: McpServerRow): Promise<Listing> {
   });
 }
 
-/** A failed refresh keeps the cache, remembers the code and records the event. Never throws. */
+/**
+ * A failed refresh keeps the cache, remembers the code and records the event, but only if the row is still the one that
+ * was listed (same URL): an error about an address the admin has replaced says nothing about the new one. Never throws.
+ */
 async function failed(server: McpServerRow, code: string): Promise<RefreshMcpResult> {
   const ids = logServerIds(server.id, server.botId);
-  await quietly(
-    () => getDb().update(tolMcpServers).set({ lastErrorCode: code, lastErrorAt: new Date() }).where(eq(tolMcpServers.id, server.id)),
-    "set the last error of an MCP server",
-    ids,
-  );
+  let current = false;
+  await quietly(async () => {
+    const rows = await getDb()
+      .update(tolMcpServers)
+      .set({ lastErrorCode: code, lastErrorAt: new Date() })
+      .where(and(eq(tolMcpServers.id, server.id), eq(tolMcpServers.url, server.url)))
+      .returning({ id: tolMcpServers.id });
+    current = rows.length > 0;
+  }, "set the last error of an MCP server", ids);
+  if (!current) return { ok: false, code };
   await quietly(
     () =>
       recordEvent({
@@ -116,9 +132,18 @@ async function failed(server: McpServerRow, code: string): Promise<RefreshMcpRes
  * whose URL changed meanwhile is not merged with the listing of the old one (`server_changed`).
  */
 export async function refresh(server: McpServerRow): Promise<RefreshMcpResult> {
+  let prepared;
+  try {
+    prepared = await prepareTarget(server);
+  } catch (error) {
+    // Ours, not the server's (the database, say): neither its last error nor an event.
+    console.error(`Could not prepare the refresh of an MCP server (${logServerIds(server.id, server.botId)}): ${safeErrorCode(error)}`);
+    return { ok: false, code: "internal" };
+  }
+  if (!prepared.ok) return failed(server, prepared.code);
   let listing: Listing;
   try {
-    listing = await fetchListing(server);
+    listing = await fetchListing(prepared.target, server);
   } catch (error) {
     return failed(server, error instanceof RefreshFailure ? error.code : classifyMcpError(error));
   }
@@ -130,7 +155,10 @@ export async function refresh(server: McpServerRow): Promise<RefreshMcpResult> {
       await lockBot(tx, server.botId);
       const [current] = await tx.select().from(tolMcpServers).where(eq(tolMcpServers.id, server.id)).for("update");
       if (!current) return { ok: false, code: "not_found" };
-      if (current.url !== server.url) return { ok: false, code: "server_changed" };
+      // What was listed came from this address, with these credentials and this deadline: if any changed, it is not this server's.
+      if (current.url !== server.url || current.timeoutMs !== server.timeoutMs || !isDeepStrictEqual(current.headers, server.headers)) {
+        return { ok: false, code: "server_changed" };
+      }
       const merged = mergeTools(current.tools, [...reads.values()], current.prefix, await takenNames(tx, current.botId));
       await tx
         .update(tolMcpServers)
@@ -175,22 +203,50 @@ export async function refreshMcpServer(scope: Scope, id: string): Promise<Refres
   assertAdmin(scope);
   const server = await loadServer(scope, id);
   const result = await refresh(server);
-  await recordAudit(actorOf(scope), mcpSubject(server.id, server.clientId), { action: "tools.refresh_mcp_server", fields: [] });
+  // The refresh is done: a failure of the audit must not turn it into an error the admin retries.
+  await quietly(
+    () => recordAudit(actorOf(scope), mcpSubject(server.id, server.clientId), { action: "tools.refresh_mcp_server", fields: [] }),
+    "audit a refresh of an MCP server",
+    logServerIds(server.id, server.botId),
+  );
   return result;
 }
 
-/** The job `tools.refresh-mcp`: refreshes every enabled server, one after the other; a failure never stops the rest. */
-export async function refreshMcpServers(): Promise<{ servers: number; failed: number }> {
-  const servers = await getDb().select().from(tolMcpServers).where(eq(tolMcpServers.enabled, true)).orderBy(asc(tolMcpServers.createdAt), asc(tolMcpServers.id));
+/** The most a run of the job may go on starting servers: 50 of the 60 minutes the queue gives it, so that it ends before it expires. */
+const MAX_RUN_MS = 50 * 60_000;
+
+/**
+ * The job `tools.refresh-mcp`: refreshes the enabled servers one after the other. Each is read again right before its
+ * turn and skipped if it is gone or has been switched off since the run began, so a server the admin has just changed is
+ * never contacted with what it was. A failure never stops the rest. A server takes at most `min(3 × timeoutMs, 60 s)`,
+ * and no new one is started after `maxMs` (50 minutes): what is left is counted in the result and in one log line and
+ * waits for the next day. Returns how many servers were enabled, how many refreshes failed and how many were left.
+ */
+export async function refreshMcpServers(maxMs: number = MAX_RUN_MS): Promise<{ servers: number; failed: number; left: number }> {
+  const started = performance.now();
+  const queue = await getDb()
+    .select({ id: tolMcpServers.id })
+    .from(tolMcpServers)
+    .where(eq(tolMcpServers.enabled, true))
+    .orderBy(asc(tolMcpServers.createdAt), asc(tolMcpServers.id));
   let failures = 0;
-  for (const server of servers) {
+  let left = 0;
+  for (const [index, { id }] of queue.entries()) {
+    if (performance.now() - started >= maxMs) {
+      left = queue.length - index;
+      console.error(`The refresh of MCP servers stopped at its time limit, ${left} server(s) left for the next run`);
+      break;
+    }
+    let server: McpServerRow | undefined;
     try {
+      [server] = await getDb().select().from(tolMcpServers).where(eq(tolMcpServers.id, id));
+      if (!server?.enabled) continue;
       const result = await refresh(server);
       if (!result.ok) failures++;
     } catch (error) {
       failures++;
-      console.error(`Refreshing an MCP server failed (${logServerIds(server.id, server.botId)}): ${safeErrorCode(error)}`);
+      console.error(`Refreshing an MCP server failed (${logServerIds(server?.id ?? id, server?.botId ?? "")}): ${safeErrorCode(error)}`);
     }
   }
-  return { servers: servers.length, failed: failures };
+  return { servers: queue.length, failed: failures, left };
 }

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { updateSettings } from "@/cores/instance";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
+import { breaker } from "./internal/breaker";
 import { ForbiddenError, NotFoundError, type InvalidInputError } from "@/platform/domain";
 
 import {
@@ -23,7 +24,7 @@ import {
   type McpServerInput,
 } from ".";
 import type { FakeOptions } from "./internal/test-kit";
-import { admin, asClient, auditOf, enable, eventsOf, fieldsOf, listed, many, rowOf, saveServer, schemaOf, seedBot, toolOf, toolsOf, useFake, useMcpTestHooks, webhook } from "./internal/test-kit-db";
+import { admin, asClient, auditOf, capturingLogs, enable, eventsOf, fieldsOf, listed, many, rowOf, saveServer, schemaOf, seedBot, toolOf, toolsOf, useFake, useMcpTestHooks, webhook } from "./internal/test-kit-db";
 
 const url = inject("testDatabaseUrl");
 
@@ -225,6 +226,64 @@ describe("tools: how a refresh merges the listing into the cache", () => {
     await upsertHttpTool(admin, seeded.botId, webhook("search_catalogue_x"));
   });
 
+  it("lists a tool whose schema is nested beyond any limit as unsupported, and every other tool as usual", async () => {
+    const seeded = await seedBot();
+    // About 220 KB of brackets: it fits the 256 KiB of a response, and no one should have to walk it.
+    const deep = `${"[".repeat(110_000)}${"]".repeat(110_000)}`;
+    const raw = `[{"name":"deep","description":"d","inputSchema":{"type":"object","x":${deep}}},{"name":"fine","description":"f","inputSchema":{"type":"object"}}]`;
+    const fake = await useFake({ mode: "modern", rawTools: raw });
+    const { id } = await saveServer(seeded, fake);
+    expect(await refreshMcpServer(admin, id)).toMatchObject({ ok: true, added: ["deep", "fine"] });
+    expect((await toolsOf(id)).map((tool) => [tool.remoteName, tool.supported, tool.reason])).toEqual([
+      ["deep", false, "schema_too_large"],
+      ["fine", true, undefined],
+    ]);
+    expect(await getMcpServer(admin, id)).toMatchObject({ lastErrorCode: null });
+  });
+
+  it("leaves a tool with hidden text in its schema unsupported, strips it from the description, and logs once for a server that raises an error per tool", async () => {
+    const seeded = await seedBot();
+    const tag = String.fromCodePoint(0xe0041);
+    const bad = Array.from({ length: 40 }, (_, index) => ({
+      name: `bad${index}`,
+      inputSchema: { type: "object", properties: { a: { type: "string", "x-mcp-header": "not a token" } } },
+    }));
+    const fake = await useFake({
+      mode: "modern",
+      tools: [
+        { name: "tagged", description: `Looks up orders${tag}\u200b`, inputSchema: { type: "object", description: `Orders${tag}` } },
+        { name: "clean", description: `Looks up orders${tag}\u200b`, inputSchema: schemaOf() },
+        ...bad,
+      ],
+    });
+    const { id } = await saveServer(seeded, fake);
+    const { value, logged } = await capturingLogs(() => refreshMcpServer(admin, id));
+    expect(value).toMatchObject({ ok: true });
+    expect(await toolOf(id, "tagged")).toMatchObject({ supported: false, reason: "invalid_schema", description: "Looks up orders" });
+    expect(await toolOf(id, "clean")).toMatchObject({ supported: true, description: "Looks up orders" });
+    // The SDK drops each tool with a bad annotation and reports each one: one line, with ids and a code.
+    expect(logged.match(/MCP transport error/g)).toHaveLength(1);
+    expect(logged).toContain(`server=${id}`);
+    expect(logged).not.toContain("not a token");
+  });
+
+  it("keeps the first definition of a name that comes twice, even across pages", async () => {
+    const seeded = await seedBot();
+    const fake = await useFake({
+      mode: "modern",
+      pageSize: 1,
+      tools: [
+        { name: "twin", description: "first", inputSchema: schemaOf() },
+        { name: "other", description: "other", inputSchema: schemaOf() },
+        { name: "twin", description: "second", inputSchema: schemaOf() },
+      ],
+    });
+    const { id } = await saveServer(seeded, fake);
+    await refreshMcpServer(admin, id);
+    expect(await toolsOf(id)).toHaveLength(2);
+    expect(await toolOf(id, "twin")).toMatchObject({ description: "first" });
+  });
+
   it("cuts a description to 2,000 characters", async () => {
     const seeded = await seedBot();
     const fake = await useFake({ mode: "modern", tools: [{ name: "long", description: "d".repeat(5000), inputSchema: schemaOf() }] });
@@ -395,25 +454,52 @@ describe("tools: saving an MCP server", () => {
     expect(fake.log).toEqual([]);
   });
 
-  it("disables every cached tool when the URL changes, and renames them (and re-checks their names) when the prefix changes", async () => {
+  it("empties the cache and what was learned when the URL changes, so the admin lists and approves again, and the server's switch starts over", async () => {
+    const { seeded, fake, id } = await listed();
+    await enable(id, "echo");
+    await getDb().execute(sql`update tol_mcp_servers set last_error_code = 'network', last_error_at = now() where id = ${id}`);
+    breaker.failure(id, "network");
+    breaker.failure(id, "network");
+    breaker.failure(id, "network");
+    expect(breaker.isOpen(id)).toBe(true);
+
+    await saveServer(seeded, fake, { id, url: `${fake.url}?other=1` });
+    expect(await getMcpServer(admin, id)).toMatchObject({
+      tools: [],
+      protocolVersion: null,
+      serverName: null,
+      serverVersion: null,
+      refreshedAt: null,
+      lastErrorCode: null,
+      lastErrorAt: null,
+      url: `${fake.url}?other=1`,
+    });
+    expect(breaker.isOpen(id)).toBe(false);
+    expect(await toolset(seeded.botId)).toEqual([]);
+    // Nothing is left to approve until it is listed again.
+    await expect(enable(id, "echo")).rejects.toBeInstanceOf(NotFoundError);
+    await refreshMcpServer(admin, id);
+    expect((await toolOf(id, "echo"))?.enabled).toBe(false);
+    // A change of anything but the URL keeps the cache.
+    await enable(id, "echo");
+    await saveServer(seeded, fake, { id, url: `${fake.url}?other=1`, timeoutMs: 3000 });
+    expect(await toolOf(id, "echo")).toMatchObject({ enabled: true });
+  });
+
+  it("renames the tools (and re-checks their names) when the prefix changes", async () => {
     const seeded = await seedBot();
     const fake = await useFake({ mode: "modern", tools: [{ name: "knowledge", inputSchema: schemaOf() }, { name: "echo", inputSchema: schemaOf() }] });
     const { id } = await saveServer(seeded, fake);
     await refreshMcpServer(admin, id);
     await enable(id, "echo");
     await enable(id, "knowledge");
-    await saveServer(seeded, fake, { id, url: `${fake.url}?other=1` });
-    expect((await toolsOf(id)).map((tool) => tool.enabled)).toEqual([false, false]);
-
-    await enable(id, "echo");
-    await enable(id, "knowledge");
-    await saveServer(seeded, fake, { id, url: `${fake.url}?other=1`, prefix: "search" });
+    await saveServer(seeded, fake, { id, prefix: "search" });
     expect((await toolsOf(id)).map((tool) => [tool.exposedName, tool.supported, tool.reason, tool.enabled])).toEqual([
       ["search_echo", true, undefined, true],
       ["search_knowledge", false, "name_conflict", false],
     ]);
     // Back to a free prefix: the tool that collided is supported again, but it stays off until the admin enables it.
-    await saveServer(seeded, fake, { id, url: `${fake.url}?other=1`, prefix: "crm" });
+    await saveServer(seeded, fake, { id, prefix: "crm" });
     expect((await toolsOf(id)).map((tool) => [tool.exposedName, tool.supported, tool.enabled])).toEqual([
       ["crm_echo", true, true],
       ["crm_knowledge", true, false],
@@ -583,6 +669,65 @@ describe("tools: the limit of 20 active tools counts webhooks and MCP tools toge
   });
 });
 
+describe("tools: a refresh that overlaps other changes", () => {
+  it("is merged under the bot's lock with what the admin did meanwhile: a tool enabled during the listing is disabled if the listing changed it", async () => {
+    const { seeded, fake, id } = await listed({ mode: "modern", delay: { "tools/list": 500 } });
+    fake.tools = fake.tools.map((tool) => (tool.name === "echo" ? { ...tool, description: "Changed while the admin was approving" } : tool));
+    const pending = refreshMcpServer(admin, id);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    // The admin approves the text they saw, before the merge.
+    await enable(id, "echo");
+    expect(await pending).toMatchObject({ ok: true, changed: ["echo"] });
+    expect(await toolOf(id, "echo")).toMatchObject({
+      enabled: false,
+      description: "Changed while the admin was approving",
+      previous: { description: "Echoes the text back" },
+    });
+    expect(await toolset(seeded.botId)).toEqual([]);
+    expect((await eventsOf(seeded.clientId, "tools.mcp_tool_changed")).map((event) => event.data)).toEqual([{ botId: seeded.botId, count: 1 }]);
+  });
+
+  it("answers not_found for a server deleted while it was being listed", async () => {
+    const seeded = await seedBot();
+    const fake = await useFake({ mode: "modern", delay: { "tools/list": 500 } });
+    const { id } = await saveServer(seeded, fake);
+    const pending = refreshMcpServer(admin, id);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await deleteMcpServer(admin, id);
+    expect(await pending).toEqual({ ok: false, code: "not_found" });
+    expect(await eventsOf(seeded.clientId)).toEqual([]);
+  });
+
+  it("does not merge a listing taken with credentials the admin has since replaced", async () => {
+    const seeded = await seedBot();
+    const fake = await useFake({ mode: "modern", delay: { "tools/list": 500 } });
+    const { id } = await saveServer(seeded, fake, { headers: [{ name: "Authorization", value: "Bearer one", secret: true }] });
+    const pending = refreshMcpServer(admin, id);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await saveServer(seeded, fake, { id, headers: [{ name: "Authorization", value: "Bearer two", secret: true }] });
+    expect(await pending).toEqual({ ok: false, code: "server_changed" });
+    expect(await toolsOf(id)).toEqual([]);
+    // A different deadline is a different call too.
+    const second = refreshMcpServer(admin, id);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await saveServer(seeded, fake, { id, headers: [{ name: "Authorization", secret: true }], timeoutMs: 4000 });
+    expect(await second).toEqual({ ok: false, code: "server_changed" });
+  });
+
+  it("leaves no error on a server whose address changed while the old one failed", async () => {
+    const seeded = await seedBot();
+    const hung = await useFake({ mode: "modern", hangOn: "tools/list" });
+    const next = await useFake({ mode: "modern" });
+    const { id } = await saveServer(seeded, hung, { timeoutMs: 1000 });
+    const pending = refreshMcpServer(admin, id);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await saveServer(seeded, next, { id, timeoutMs: 1000 });
+    expect(await pending).toEqual({ ok: false, code: "timeout" });
+    expect(await getMcpServer(admin, id)).toMatchObject({ lastErrorCode: null, lastErrorAt: null });
+    expect(await eventsOf(seeded.clientId)).toEqual([]);
+  });
+});
+
 describe("tools: names are serialized across kinds", () => {
   it("never lets a webhook and an MCP tool of one bot end up with the same name, whichever of the two saves first", async () => {
     for (let round = 0; round < 3; round++) {
@@ -646,6 +791,52 @@ describe("tools: the daily refresh", () => {
     expect(refreshMcpJob).toMatchObject({ name: "tools.refresh-mcp", options: { cron: "0 4 * * *", retryLimit: 0 } });
   });
 
+  it("reads each server again before its turn: one switched off or deleted since the run began is not contacted, and a changed one is contacted at its new address", async () => {
+    await getDb().execute(sql`delete from tol_mcp_servers`);
+    const first = await seedBot();
+    const slow = await useFake({ mode: "modern", tools: many(2), delay: { "tools/list": 500 } });
+    const { id: firstId } = await saveServer(first, slow);
+    const switchedOff = await seedBot();
+    const offFake = await useFake({ mode: "modern", tools: many(2) });
+    const { id: offId } = await saveServer(switchedOff, offFake);
+    const deleted = await seedBot();
+    const goneFake = await useFake({ mode: "modern", tools: many(2) });
+    const { id: goneId } = await saveServer(deleted, goneFake);
+    const moved = await seedBot();
+    const oldAddress = await useFake({ mode: "modern", tools: many(2) });
+    const newAddress = await useFake({ mode: "modern", tools: many(3) });
+    const { id: movedId } = await saveServer(moved, oldAddress);
+
+    const run = refreshMcpServers();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await saveServer(switchedOff, offFake, { id: offId, enabled: false });
+    await deleteMcpServer(admin, goneId);
+    await saveServer(moved, newAddress, { id: movedId });
+    expect(await run).toEqual({ servers: 4, failed: 0, left: 0 });
+    expect(await toolsOf(firstId)).toHaveLength(2);
+    expect(offFake.log).toEqual([]);
+    expect(goneFake.log).toEqual([]);
+    expect(oldAddress.log).toEqual([]);
+    expect(await toolsOf(movedId)).toHaveLength(3);
+  });
+
+  it("stops starting servers when its time is up, and says only how many were left", async () => {
+    await getDb().execute(sql`delete from tol_mcp_servers`);
+    const fakes = [];
+    for (let index = 0; index < 3; index++) {
+      const seeded = await seedBot();
+      const fake = await useFake({ mode: "modern", tools: many(1) });
+      fakes.push(fake);
+      await saveServer(seeded, fake);
+    }
+    const { value, logged } = await capturingLogs(() => refreshMcpServers(0));
+    expect(value).toEqual({ servers: 3, failed: 0, left: 3 });
+    expect(logged).toContain("3 server(s) left");
+    expect(logged).not.toContain("127.0.0.1");
+    expect(fakes.every((fake) => fake.log.length === 0)).toBe(true);
+    expect(await refreshMcpServers()).toEqual({ servers: 3, failed: 0, left: 0 });
+  });
+
   it("refreshes the enabled servers only, one after the other, and a failing one neither stops the rest nor loses its cache", async () => {
     await getDb().execute(sql`delete from tol_mcp_servers`);
     const down = await listed();
@@ -658,7 +849,7 @@ describe("tools: the daily refresh", () => {
     await enable(down.id, "echo");
     await down.fake.close();
 
-    expect(await refreshMcpServers()).toEqual({ servers: 2, failed: 1 });
+    expect(await refreshMcpServers()).toEqual({ servers: 2, failed: 1, left: 0 });
     expect(await getMcpServer(admin, down.id)).toMatchObject({ lastErrorCode: "network" });
     expect(await toolsOf(down.id)).toHaveLength(5);
     expect(await toolOf(down.id, "echo")).toMatchObject({ enabled: true });

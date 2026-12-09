@@ -3,6 +3,8 @@ const DOWN_CODES: ReadonlySet<string> = new Set(["network", "timeout", "dns_fail
 
 const FAILURES_TO_OPEN = 3;
 const OPEN_MS = 60_000;
+/** Calls in flight to one server from this process; one more is `unavailable` without a request. */
+export const MAX_CONCURRENT_CALLS = 8;
 
 interface State {
   failures: number;
@@ -13,11 +15,27 @@ interface State {
 /**
  * The switch of each MCP server (TOL-D19), in memory: there is one replica. Three failures in a row with a
  * network, timeout or DNS code open it for 60 s; a success resets the count; when the time passes it closes with
- * the count at 0. `now` is replaced by tests.
+ * the count at 0. It also keeps how many calls are in flight to each server (`acquire`/`release`), so that visitors in
+ * parallel cannot hold open a connection each against a server that does not answer. `now` is replaced by tests.
  */
 export const breaker = {
   now: (): number => Date.now(),
   states: new Map<string, State>(),
+  inFlight: new Map<string, number>(),
+
+  /** Takes one of the server's slots; false when all `MAX_CONCURRENT_CALLS` are taken. */
+  acquire(serverId: string): boolean {
+    const running = this.inFlight.get(serverId) ?? 0;
+    if (running >= MAX_CONCURRENT_CALLS) return false;
+    this.inFlight.set(serverId, running + 1);
+    return true;
+  },
+
+  release(serverId: string): void {
+    const running = (this.inFlight.get(serverId) ?? 1) - 1;
+    if (running <= 0) this.inFlight.delete(serverId);
+    else this.inFlight.set(serverId, running);
+  },
 
   isOpen(serverId: string): boolean {
     const state = this.states.get(serverId);
@@ -44,6 +62,7 @@ export const breaker = {
     return true;
   },
 
+  /** The server is gone or points elsewhere: what was learned about the old one does not apply. */
   forget(serverId: string): void {
     this.states.delete(serverId);
   },
