@@ -1,0 +1,114 @@
+/* Activity: the events and change logs of the admin. */
+
+/* Equal filter fields, the button at its own width (as the contacts list). */
+.filterForm {
+  display: flex;
+  gap: var(--bc-space-4);
+  align-items: flex-end;
+}
+
+.filter {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.time {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+/* A label over its raw code, or a subject's type over its id. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-0-5);
+}
+
+.code,
+.id,
+.idLink,
+.pairs {
+  font-family: var(--bc-font-mono);
+}
+
+.code {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+.subjectType {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+}
+
+/* An id is one word to copy: the table scrolls before it breaks. */
+.id,
+.idLink {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-1);
+  white-space: nowrap;
+}
+
+/* The row's link to its subject: ink, underlined on hover, like the lists' row links. */
+.idLink {
+  text-decoration: none;
+}
+
+.idLink:hover {
+  text-decoration: underline;
+}
+
+/* Key: value pairs, as many per line as fit. */
+.pairs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-0-5) var(--bc-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+}
+
+.pairs li {
+  overflow-wrap: anywhere;
+}
+
+.value {
+  color: var(--bc-text-1);
+}
+
+.actor {
+  color: var(--bc-text-1);
+}
+
+.muted {
+  color: var(--bc-text-2);
+}
+
+@media (max-width: 1024px) {
+  .filterForm {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+  }
+}
+
+@media (max-width: 640px) {
+  /* The row's link is its touch target. */
+  .idLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--bc-touch);
+  }
+
+  .filterForm {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .apply {
+    grid-column: 1 / -1;
+  }
+}
