@@ -1,0 +1,38 @@
+/* The look of a file field: a secondary button and the chosen name beside it. */
+.file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+  min-width: 0;
+}
+
+/* The hidden input is the control: its focus shows on the button that stands for it. */
+.native:focus-visible + .choose {
+  outline: var(--bc-focus-width) solid var(--bc-focus-color);
+  outline-offset: var(--bc-focus-offset);
+}
+
+.native:disabled + .choose {
+  background: var(--bc-surface-2);
+  color: var(--bc-text-3);
+  border-color: var(--bc-border);
+  cursor: not-allowed;
+}
+
+.choose {
+  flex: none;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--bc-text-md);
+  color: var(--bc-text-1);
+}
+
+.none {
+  color: var(--bc-text-3);
+}

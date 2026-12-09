@@ -44,7 +44,7 @@ export default async function NewAppearancePage({ params }: { params: Promise<{ 
         locales={editorLocales(Object.keys(texts), m.common.languages)}
         assistantName={bot.name}
         instanceName={brand.name}
-        texts={{ ...a.editor, back: bot.name, save: a.create.save, saving: a.create.saving }}
+        texts={{ ...a.editor, images: { ...a.editor.images, file: m.common.file }, back: bot.name, save: a.create.save, saving: a.create.saving }}
         tooLarge={m.errors.codes.too_large}
         refused={m.appearances.saveError}
         action={createAppearanceAction.bind(null, bot.id)}

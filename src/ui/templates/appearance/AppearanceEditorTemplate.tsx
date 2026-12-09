@@ -9,6 +9,8 @@ import { Button } from "../../controls/Button";
 import { Checkbox } from "../../controls/Checkbox";
 import { CopyButton } from "../../controls/CopyButton";
 import { Field } from "../../controls/Field";
+import { FileInput } from "../../controls/FileInput";
+import type { FileInputTexts } from "../../controls/FileInput";
 import { IconButton } from "../../controls/IconButton";
 import { Input } from "../../controls/Input";
 import { Select } from "../../controls/Select";
@@ -99,6 +101,8 @@ export type AppearanceEditorTexts = {
     title: string;
     /** One line for both: formats, size limit, no SVG. */
     help: string;
+    /** The words of both file fields. */
+    file: FileInputTexts;
     logo: AppearanceImageTexts;
     avatar: AppearanceImageTexts;
   };
@@ -217,8 +221,11 @@ function keepControlledFields(event: FormEvent<HTMLFormElement>) {
   event.preventDefault();
   for (const field of event.currentTarget.elements) {
     if (!(field instanceof HTMLInputElement)) continue;
-    if (field.type === "file") field.value = "";
-    else if (field.type === "checkbox") field.checked = false;
+    if (field.type === "file") {
+      field.value = "";
+      // Programmatic clears fire no event: the file field's chosen name listens for this one.
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    } else if (field.type === "checkbox") field.checked = false;
   }
 }
 
@@ -532,7 +539,7 @@ function Images({
       <div className={styles.stack}>
         <p className={styles.help}>{texts.help}</p>
         {(["logo", "avatar"] as const).map((kind) => (
-          <ImageField key={kind} kind={kind} src={current[kind]} error={errors?.[kind]} texts={texts[kind]} />
+          <ImageField key={kind} kind={kind} src={current[kind]} error={errors?.[kind]} texts={texts[kind]} file={texts.file} />
         ))}
       </div>
     </Card>
@@ -544,11 +551,13 @@ function ImageField({
   src,
   error,
   texts,
+  file,
 }: {
   kind: "logo" | "avatar";
   src?: string;
   error?: string;
   texts: AppearanceImageTexts;
+  file: FileInputTexts;
 }) {
   return (
     <div className={styles.image}>
@@ -565,7 +574,7 @@ function ImageField({
         )}
       </div>
       <Field label={texts.label} error={error}>
-        {(f) => <Input {...f} type="file" name={kind} accept="image/png,image/jpeg,image/webp" />}
+        {(f) => <FileInput {...f} name={kind} accept="image/png,image/jpeg,image/webp" texts={file} />}
       </Field>
       {src !== undefined && <Checkbox name={`${kind}.remove`} value="on" label={texts.remove} />}
     </div>

@@ -53,6 +53,7 @@ const es = {
     images: {
       title: "Imágenes",
       help: "PNG, JPEG o WebP, de hasta 256 KB. No se admite SVG.",
+      file: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
       logo: {
         label: "Logo",
         current: "Logo actual",
@@ -175,6 +176,7 @@ const en: typeof es = {
     images: {
       title: "Images",
       help: "PNG, JPEG or WebP, up to 256 KB. SVG is not accepted.",
+      file: { choose: "Choose file", none: "No file chosen" },
       logo: {
         label: "Logo",
         current: "Current logo",

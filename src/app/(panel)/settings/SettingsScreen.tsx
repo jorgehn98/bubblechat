@@ -3,6 +3,8 @@
 import { useActionState, useState } from "react";
 
 import { Field } from "@/ui/controls/Field";
+import { FileInput } from "@/ui/controls/FileInput";
+import type { FileInputTexts } from "@/ui/controls/FileInput";
 import { Input } from "@/ui/controls/Input";
 import { Textarea } from "@/ui/controls/Textarea";
 import { Card } from "@/ui/data/Card";
@@ -24,6 +26,7 @@ type SettingsScreenProps = {
   texts: Messages["settings"];
   /** Text of the too_large error, for the check before upload. */
   tooLarge: string;
+  fileTexts: FileInputTexts;
   values: SettingsValues;
   logoUrl?: string;
   /** Set when the saved accent reads like the error red (DESIGN §9). */
@@ -42,6 +45,7 @@ type SettingsScreenProps = {
 export function SettingsScreen({
   texts,
   tooLarge,
+  fileTexts,
   values,
   logoUrl,
   accentWarning,
@@ -140,7 +144,7 @@ export function SettingsScreen({
               >
                 <input type="hidden" name="intent" value="upload" />
                 <Field label={texts.logo.file} error={logoError}>
-                  {(p) => <Input {...p} type="file" name="logo" accept="image/png,image/jpeg,image/webp" required />}
+                  {(p) => <FileInput {...p} name="logo" accept="image/png,image/jpeg,image/webp" required texts={fileTexts} />}
                 </Field>
                 <span className={styles.actions}>
                   <SubmitButton variant="secondary" icon="plus" pendingLabel={texts.logo.uploading}>

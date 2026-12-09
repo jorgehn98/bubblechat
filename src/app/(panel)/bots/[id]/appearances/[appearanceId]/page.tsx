@@ -46,7 +46,7 @@ export default async function AppearancePage({ params }: { params: Promise<{ id:
         instanceName={instanceName}
         snippet={embedSnippet(appearance.id)}
         images={{ logo: image("logo"), avatar: image("avatar") }}
-        texts={{ ...m.appearances.editor, back: bot.name }}
+        texts={{ ...m.appearances.editor, images: { ...m.appearances.editor.images, file: m.common.file }, back: bot.name }}
         tooLarge={m.errors.codes.too_large}
         refused={m.appearances.saveError}
         action={saveAppearanceAction.bind(null, appearance.id)}

@@ -127,6 +127,7 @@ export const es: Messages = {
     languages: { es: "Español", en: "English" },
     source: "Código fuente (AGPL-3.0)",
     missing: "Sin dato",
+    file: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
   },
   source: {
     title: "Código fuente",

@@ -23,6 +23,7 @@ export default async function SettingsPage() {
       <SettingsScreen
         texts={m.settings}
         tooLarge={m.errors.codes.too_large}
+        fileTexts={m.common.file}
         values={{
           panelName: settings.panelName ?? "",
           accent: settings.accent ?? "",
