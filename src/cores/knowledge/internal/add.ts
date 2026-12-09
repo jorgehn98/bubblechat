@@ -173,7 +173,7 @@ async function retryDocumentCommand(scope: Scope, documentId: string): Promise<v
       )
       .for("update");
     // Both can be, after a failed reindex: the new version goes first, since it is what will stay.
-    const row = candidates.find((candidate) => candidate.id !== documentId) ?? candidates[0];
+    const row = candidates.find((candidate) => candidate.id !== documentId.toLowerCase()) ?? candidates[0];
     if (!row) throw new ConflictError("not_failed");
     await tx
       .update(knoDocuments)
