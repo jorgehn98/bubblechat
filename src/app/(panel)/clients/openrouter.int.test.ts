@@ -67,9 +67,11 @@ afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await closeDb();
 });
-beforeEach(() => {
+beforeEach(async () => {
   asked.length = 0;
   accepts = false;
+  // A key belongs to one client: every test starts with the pasted one free.
+  await getDb().execute(sql`delete from mdl_client_accounts where source = 'manual'`);
 });
 
 const form = (entries: Array<[string, string]>) => {
@@ -123,6 +125,16 @@ describe("clientAction · pasted key", () => {
     expect(JSON.stringify(state)).not.toContain("pasted-secret");
     expect(await clientAccount(admin, id)).toMatchObject({ source: "instance", status: null });
     expect(asked).toEqual([`Bearer ${PASTED_KEY}`]);
+  });
+
+  it("says that a key another client already has is in use, without asking OpenRouter", async () => {
+    accepts = true;
+    await act(await newClient(), "or-key", [["key", PASTED_KEY]]);
+    asked.length = 0;
+    const state = await act(await newClient(), "or-key", [["key", PASTED_KEY]]);
+    expect(state.openrouter?.errors.key).toMatch(/^That key is already in use/);
+    expect(JSON.stringify(state)).not.toContain("pasted-secret");
+    expect(asked).toEqual([]);
   });
 
   it("says what is wrong with a key that is too short before asking OpenRouter", async () => {
