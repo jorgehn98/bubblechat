@@ -103,14 +103,6 @@
     align-items: stretch;
   }
 
-  /* The pinned first column keeps a readable width; the rest scrolls beside it. */
-  .name {
-    display: inline-flex;
-    align-items: center;
-    min-width: 16ch;
-    min-height: var(--bc-touch);
-  }
-
   .submit,
   .agentRow {
     flex-direction: column;

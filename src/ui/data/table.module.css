@@ -1,3 +1,8 @@
+/* Holds the scroll box so a fade can sit over its right edge on phones. */
+.frame {
+  position: relative;
+}
+
 .scroll {
   /* The containing block of the visually hidden labels in the cells (.bc-sr-only is
      absolutely positioned): without it they escape this box and widen the page on phones. */
@@ -116,5 +121,95 @@ td.numeric {
   .table th:last-child,
   .table td:last-child {
     padding-right: var(--bc-gutter-phone);
+  }
+
+  /* A table that scrolls says so: its right edge fades into the sheet. */
+  .frame:not(.list)::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: var(--bc-space-5);
+    background: linear-gradient(to right, transparent, var(--bc-bg));
+    pointer-events: none;
+  }
+
+  /* Two-line rows (the conversations list's pattern): identity and side on top, the rest below. */
+  .list .table,
+  .list tbody {
+    display: block;
+  }
+
+  /* The header stays for screen readers, clipped away. */
+  .list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .list tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--bc-space-3);
+    padding: var(--bc-space-3) var(--bc-gutter-phone);
+    border-top: var(--bc-border-width) solid var(--bc-border);
+  }
+
+  /* The line break between the first line and the rest. */
+  .list tbody tr::after {
+    content: "";
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .list .table td {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    order: 4;
+    margin-top: var(--bc-space-1);
+  }
+
+  .list .table td:first-child {
+    position: static;
+    padding: 0;
+  }
+
+  .list .table td.phoneTitle {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+    margin-top: 0;
+    /* A long email or name is cut, not allowed to push the side column out. */
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .list .table td.phoneSide {
+    order: 2;
+    margin-top: 0;
+  }
+
+  .list .table td.phoneHidden,
+  .list .table td:has(> .missing):not(.phoneTitle, .phoneSide) {
+    display: none;
+  }
+
+  /* Actions sit at the end of the second line. */
+  .list .table td.end:not(.numeric) {
+    margin-left: auto;
+  }
+
+  .list .table td.emptyCell {
+    margin: 0;
+  }
+
+  .list tbody tr:has(td.emptyCell) {
+    display: block;
+    padding: 0;
+    border-top: 0;
   }
 }

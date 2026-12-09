@@ -309,6 +309,13 @@
 }
 
 @media (max-width: 640px) {
+  /* The pinned reference column is the row's way in: a touch-sized link. */
+  .ref {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--bc-touch);
+  }
+
   .agent {
     flex-direction: column;
     align-items: stretch;

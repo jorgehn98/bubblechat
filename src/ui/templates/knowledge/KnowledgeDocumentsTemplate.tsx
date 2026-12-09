@@ -123,6 +123,7 @@ export function KnowledgeDocumentsTemplate({
       key: "name",
       header: t.columns.name,
       emphasis: true,
+      phone: "title",
       skeleton: "24ch",
       render: (d) => (
         <Link href={d.href} className={styles.name}>
@@ -132,10 +133,12 @@ export function KnowledgeDocumentsTemplate({
     },
     { key: "type", header: t.columns.type, skeleton: "4ch", render: (d) => t.document.types[d.type] },
     { key: "size", header: t.columns.size, numeric: true, render: (d) => d.size },
-    { key: "chunks", header: t.columns.chunks, numeric: true, render: (d) => d.chunks },
+    // The chunk count is for the detail page on phones: there is no room to say what the figure is.
+    { key: "chunks", header: t.columns.chunks, numeric: true, phone: "hidden", render: (d) => d.chunks },
     {
       key: "status",
       header: t.columns.status,
+      phone: "side",
       skeleton: "10ch",
       render: (d) => <DocumentStatusPill status={d.status} texts={t.document} />,
     },

@@ -163,6 +163,7 @@ export function ContactsListTemplate({
       key: "email",
       header: texts.columns.email,
       emphasis: true,
+      phone: "title",
       render: (r) => (
         <Link href={r.href} className={styles.email}>
           {r.email}
@@ -173,6 +174,7 @@ export function ContactsListTemplate({
     {
       key: "delivery",
       header: texts.columns.delivery,
+      phone: "side",
       render: (r) => {
         const pill = deliveryPill(r.delivery, scope, texts.delivery);
         if (!admin || r.delivery !== "failed" || r.deliveryError === undefined) return pill;
