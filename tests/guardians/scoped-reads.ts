@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "postgres";
 
 import { listUsers } from "@/cores/access";
+import { getBot, listBots } from "@/cores/bots";
 import { getClient } from "@/cores/clients";
 import { listConversations, transcript } from "@/cores/conversations";
 
@@ -71,9 +72,33 @@ async function seedConversation(db: Sql, clientId: string, minutesAgo: number): 
   return { id, markers };
 }
 
+/** Inserts a bot of a client already seeded (the prompt and model are placeholders: no read may return them). */
+async function seedBot(db: Sql, clientId: string, name: string): Promise<string> {
+  const [row] = await db<{ id: string }[]>`
+    insert into bot_bots (client_id, name, system_prompt, model) values (${clientId}, ${name}, 'prompt', 'openai/gpt-5.5') returning id`;
+  return (row as { id: string }).id;
+}
+
 const clientScope = (scope: ClientScope) => ({ kind: "client" as const, userId: randomUUID(), clientId: scope.clientId });
 
 export const scopedReads: ScopedRead[] = [
+  {
+    name: "bots.listBots",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string): Promise<SeededClient> => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const markers = [`marker-${randomUUID()}`, `marker-${randomUUID()}`];
+        const ids = [];
+        for (const marker of markers) ids.push(await seedBot(db, clientId, marker));
+        return { ids, total: ids.length, markers };
+      };
+      return { a: await of(clientA), b: await of(clientB) };
+    },
+    async read(_db, scope, { cursor, limit }) {
+      const page = await listBots(clientScope(scope), { cursor, limit });
+      return { rows: page.items, total: page.total, nextCursor: page.nextCursor };
+    },
+  },
   {
     name: "access.listUsers",
     async seed(db, clientA, clientB) {
@@ -183,6 +208,15 @@ export interface ScopedLookup {
 }
 
 export const scopedLookups: ScopedLookup[] = [
+  {
+    name: "bots.getBot",
+    async seed(db, clientA, clientB) {
+      await seedClient(db, clientA, `guardian-${clientA}`);
+      await seedClient(db, clientB, `guardian-${clientB}`);
+      return { a: await seedBot(db, clientA, "guardian bot"), b: await seedBot(db, clientB, "guardian bot") };
+    },
+    lookup: (_db, scope, id) => getBot(clientScope(scope), id),
+  },
   {
     name: "clients.getClient",
     async seed(db, clientA, clientB) {
