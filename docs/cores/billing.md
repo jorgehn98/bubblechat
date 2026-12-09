@@ -41,7 +41,7 @@ La cuota fija y el importe manual de infraestructura cuentan **enteros** desde e
 
 ## BIL-D7. Ajustes y precios: validación en el servidor, auditoría solo con nombres
 
-`setInstanceBilling` es un parche (cualquier campo ausente no cambia; no hay `null` porque los ajustes siempre tienen valor). Comisión de OpenRouter 0–100, margen −100–1000 y cuota 0–1 000 000, todos con como mucho 2 decimales; moneda `EUR|USD`; impuestos `excluded|included`. Un error es `InvalidInputError` en el campo, con `invalid` (no es un decimal de hasta 2 decimales, o no es texto) o `out_of_range`. `setClientPricing` recibe `monthlyFee` y `marginPct` (texto o `null`: `null` sigue al valor por defecto de la instancia; si los dos son `null` se borra la fila). El cliente debe existir (`clientStatus` de `clients`): un id desconocido o mal formado es `NotFoundError`, como en los demás núcleos. Sin fila de ajustes las lecturas devuelven los valores por defecto (EUR, 5,50 %, cuota 0, margen 0, impuestos excluidos), como `instance`. La auditoría (`billing.settings_update`, `billing.pricing_update`) lista solo los nombres de campo que cambiaron, nunca importes; un valor igual al guardado no registra nada.
+`setInstanceBilling` es un parche (cualquier campo ausente no cambia; no hay `null` porque los ajustes siempre tienen valor). Comisión de OpenRouter 0–100, margen −100–1000 y cuota 0–1 000 000, todos con como mucho 2 decimales; moneda `EUR|USD`; impuestos `excluded|included`. Un error es `InvalidInputError` en el campo, con `invalid` (no es un decimal de hasta 2 decimales, o no es texto) o `out_of_range`. `setClientPricing` recibe `monthlyFee` y `marginPct` (texto o `null`: `null` sigue al valor por defecto de la instancia; si los dos son `null` se borra la fila). El cliente debe existir (`clientStatus` de `clients`): un id desconocido o mal formado es `NotFoundError`, como en los demás núcleos. Sin fila de ajustes las lecturas devuelven los valores por defecto (EUR, 5,50 %, cuota 0, margen 0, impuestos excluidos), como `instance`. La auditoría (`billing.settings_update`, `billing.pricing_update`) lista solo los nombres de campo que cambiaron, nunca importes; un valor igual al guardado no registra nada, y un parche que no cambia nada no crea ni la fila de ajustes (`updatedAt` sigue nulo en una base nueva).
 
 ## BIL-D8. Cierre de mes: instantánea con revisiones y entradas congeladas
 
@@ -79,6 +79,8 @@ Sale de `index.ts` solo lo que ya tiene consumidor: las lecturas y órdenes de a
 ## BIL-D11. `clients.clientIdsForBilling({ month })` no recibe ámbito
 
 El trabajo de cierre no tiene ámbito y no debe fabricar uno. `clientIdsForBilling` (en `clients`, canal con consumidores: solo `billing` puede importarlo) devuelve los ids, ordenados, de los clientes creados antes del final del mes UTC dado (`YYYY-MM-01`) que están activos o se archivaron en el primer instante del mes o después: un cliente archivado a mitad de mes se factura ese mes. Devuelve solo ids. Un mes que no sea el día 1 de un mes real es `InvalidInputError`.
+
+**Limitación.** `clients` no guarda el historial de archivados: un cliente que se archivó y luego se restauró cuenta como activo en los meses pasados (su `archived_at` vuelve a nulo), de modo que un mes antiguo puede incluir a un cliente que entonces estaba archivado. Para el cierre del mes recién terminado no afecta, y la corrección del admin puede revisar el caso.
 
 ## BIL-D12. Los ids de cliente son texto sin claves foráneas
 
