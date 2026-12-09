@@ -13,6 +13,11 @@ import { clientIdSchema } from "./rules";
 
 export type RateLimit = "ip" | "session" | "bot";
 
+/** What `admitToolCall` can refuse on: the session's calls, its personal-data calls, the bot's calls, or the bot's personal-data calls. */
+export type ToolRateLimit = "session" | "personal" | "bot" | "bot_personal";
+
+export type ToolAdmission = { ok: true } | { ok: false; limit: ToolRateLimit };
+
 export type Admission =
   | { ok: true; release(): void }
   | { ok: false; retryAfterSeconds: number; limit: RateLimit };
@@ -32,6 +37,13 @@ const TURNS_PER_BOT = { max: 1000, windowMs: HOUR };
 // Cheap reads (config, history) carry no client attribution, so they get their own IP tiers.
 const READS_PER_IP = { max: 600, windowMs: HOUR };
 const READS_PER_NET48 = { max: 3000, windowMs: HOUR };
+// Calls that can have effects outside (external tools and save_contact). Personal-data tools could be used to send
+// emails to arbitrary addresses through the client's own flow, so they get a tighter sub-limit of the session's.
+const TOOL_CALLS_PER_SESSION = { max: 15, windowMs: HOUR };
+const PERSONAL_TOOL_CALLS_PER_SESSION = { max: 5, windowMs: HOUR };
+// Many sessions could each spend their 5: this bounds what the whole bot can relay as personal data.
+const PERSONAL_TOOL_CALLS_PER_BOT = { max: 60, windowMs: HOUR };
+const TOOL_CALLS_PER_BOT = { max: 300, windowMs: HOUR };
 
 // A second turn of a session while one is running gets this retry-after.
 const IN_FLIGHT_RETRY_MS = 2_000;
@@ -51,22 +63,22 @@ interface Window {
   notified: boolean;
 }
 
-interface Block {
-  limit: RateLimit;
+interface Block<L extends string = RateLimit> {
+  limit: L;
   resetAt: number;
   /** The window that is exhausted; absent for a turn in flight or a full map, which record no event. */
   window?: Window;
 }
 
 /** Fixed windows per key, starting at the key's first hit. */
-class Counter {
+class Counter<L extends string = RateLimit> {
   private readonly windows = new Map<string, Window>();
   private lastSweep: number;
   private lastFullWarning = -Infinity;
 
   constructor(
     readonly name: string,
-    private readonly limit: RateLimit,
+    private readonly limit: L,
     private readonly rule: { max: number; windowMs: number },
     private readonly maxKeys: number,
     now: number,
@@ -89,7 +101,7 @@ class Counter {
   }
 
   /** Why one more hit on the key would be rejected, or undefined if it fits. */
-  check(key: string, now: number): Block | undefined {
+  check(key: string, now: number): Block<L> | undefined {
     const window = this.live(key, now);
     if (window) return window.count >= this.rule.max ? { limit: this.limit, resetAt: window.resetAt, window } : undefined;
     // An expired window of the same key reuses its slot; only a new key needs room.
@@ -152,6 +164,7 @@ function ipv6Groups(ip: string): number[] {
 const readInputSchema = z.strictObject({ ip: z.string() });
 const sessionInputSchema = z.strictObject({ ip: z.string(), clientId: clientIdSchema, botId: idSchema });
 const turnInputSchema = sessionInputSchema.extend({ conversationId: z.uuid() });
+const toolCallInputSchema = turnInputSchema.omit({ ip: true }).extend({ personalData: z.boolean() });
 
 export interface Limiter {
   /** Before opening a session: sessions per IP, per IPv6 /48 and per bot. A rejected request consumes nothing. */
@@ -166,6 +179,13 @@ export interface Limiter {
    * There is no client attribution, so a rejection records no event, and nothing to release.
    */
   admitRead(input: { ip: string }): Promise<Admission>;
+  /**
+   * Before a tool call that may have effects outside (an external tool or `save_contact`): calls per session
+   * and hour, of them the personal-data ones, and calls per bot and hour. Every counter is checked first and
+   * all are hit only if all fit; the reservation is never given back. The first refusal of each window records
+   * `conversations.tool_rate_limited`.
+   */
+  admitToolCall(input: { clientId: string; botId: string; conversationId: string; personalData: boolean }): Promise<ToolAdmission>;
 }
 
 /** Test only: the number of keys each map holds. */
@@ -182,7 +202,7 @@ export interface LimiterOptions {
 
 const noop = () => {};
 
-type Hit = [Counter, string];
+type Hit<L extends string = RateLimit> = [Counter<L>, string];
 
 const ipHits = (ip: string, perIp: Counter, perNet48: Counter): Hit[] => {
   const buckets = ipBuckets(ip);
@@ -193,7 +213,7 @@ const ipHits = (ip: string, perIp: Counter, perNet48: Counter): Hit[] => {
  * Checks every counter first and hits them all only if every one fits. So an
  * exhausted /48 or bot never adds keys to the narrower maps.
  */
-function admit(hits: Hit[], extra: Block[], at: number): Block[] {
+function admit<L extends string>(hits: Hit<L>[], extra: Block<L>[], at: number): Block<L>[] {
   const blocks = [...hits.flatMap(([counter, key]) => counter.check(key, at) ?? []), ...extra];
   if (blocks.length === 0) for (const [counter, key] of hits) counter.hit(key, at);
   return blocks;
@@ -201,8 +221,8 @@ function admit(hits: Hit[], extra: Block[], at: number): Block[] {
 
 export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = MAX_KEYS }: LimiterOptions = {}): TestLimiter {
   const start = now();
-  const newCounter = (name: string, limit: RateLimit, rule: { max: number; windowMs: number }) =>
-    new Counter(name, limit, rule, maxKeys, start);
+  const newCounter = <L extends string>(name: string, limit: L, rule: { max: number; windowMs: number }) =>
+    new Counter<L>(name, limit, rule, maxKeys, start);
   const sessionsPerIp = newCounter("sessions_per_ip", "ip", SESSIONS_PER_IP);
   const sessionsPerNet48 = newCounter("sessions_per_net48", "ip", SESSIONS_PER_NET48);
   const sessionsPerBot = newCounter("sessions_per_bot", "bot", SESSIONS_PER_BOT);
@@ -212,7 +232,11 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
   const turnsPerBot = newCounter("turns_per_bot", "bot", TURNS_PER_BOT);
   const readsPerIp = newCounter("reads_per_ip", "ip", READS_PER_IP);
   const readsPerNet48 = newCounter("reads_per_net48", "ip", READS_PER_NET48);
-  const counters = [
+  const toolCallsPerSession = newCounter("tool_calls_per_session", "session", TOOL_CALLS_PER_SESSION);
+  const personalToolCallsPerSession = newCounter("personal_tool_calls_per_session", "personal", PERSONAL_TOOL_CALLS_PER_SESSION);
+  const toolCallsPerBot = newCounter("tool_calls_per_bot", "bot", TOOL_CALLS_PER_BOT);
+  const personalToolCallsPerBot = newCounter("personal_tool_calls_per_bot", "bot_personal", PERSONAL_TOOL_CALLS_PER_BOT);
+  const counters: Counter<string>[] = [
     sessionsPerIp,
     sessionsPerNet48,
     sessionsPerBot,
@@ -222,6 +246,10 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
     turnsPerBot,
     readsPerIp,
     readsPerNet48,
+    toolCallsPerSession,
+    personalToolCallsPerSession,
+    toolCallsPerBot,
+    personalToolCallsPerBot,
   ];
 
   // Conversation id -> when its lock stops counting. Expired locks are swept
@@ -234,15 +262,15 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
     lastInFlightSweep = at;
   };
 
-  async function reject(blocks: Block[], at: number, attribution: { clientId: string; botId: string }): Promise<Admission> {
-    const latest = blocks.reduce((a, b) => (b.resetAt > a.resetAt ? b : a));
+  /** Records one event per window that has none yet for its rejections. */
+  async function notify(blocks: Block<string>[], attribution: { clientId: string; botId: string }, code: "conversations.rate_limited" | "conversations.tool_rate_limited"): Promise<void> {
     // Marked before any await, so concurrent rejections record each window once.
     const fresh = blocks.flatMap(({ window, limit }) => (window && !window.notified ? [{ window, limit }] : []));
     for (const { window } of fresh) window.notified = true;
     for (const { limit } of fresh) {
       const event = {
         level: "warn",
-        code: "conversations.rate_limited",
+        code,
         clientId: attribution.clientId,
         subjectType: "bot",
         subjectId: attribution.botId,
@@ -255,6 +283,11 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
         console.error(`Event ${event.code} for bot ${attribution.botId} was invalid: ${safeErrorCode(error)}`);
       }
     }
+  }
+
+  async function reject(blocks: Block[], at: number, attribution: { clientId: string; botId: string }): Promise<Admission> {
+    const latest = blocks.reduce((a, b) => (b.resetAt > a.resetAt ? b : a));
+    await notify(blocks, attribution, "conversations.rate_limited");
     return { ok: false, limit: latest.limit, retryAfterSeconds: Math.max(1, Math.ceil((latest.resetAt - at) / 1000)) };
   }
 
@@ -302,6 +335,22 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
       return { ok: false, limit: latest.limit, retryAfterSeconds: Math.max(1, Math.ceil((latest.resetAt - at) / 1000)) };
     },
 
+    async admitToolCall(input) {
+      const { clientId, botId, conversationId, personalData } = parseRecord(toolCallInputSchema, input, "tool call admission");
+      const at = now();
+      const hits: Hit<ToolRateLimit>[] = [
+        [toolCallsPerSession, conversationId],
+        ...(personalData ? [[personalToolCallsPerSession, conversationId] as Hit<ToolRateLimit>] : []),
+        [toolCallsPerBot, botId],
+        ...(personalData ? [[personalToolCallsPerBot, botId] as Hit<ToolRateLimit>] : []),
+      ];
+      const blocks = admit(hits, [], at);
+      const [first] = blocks;
+      if (first === undefined) return { ok: true };
+      await notify(blocks, { clientId, botId }, "conversations.tool_rate_limited");
+      return { ok: false, limit: first.limit };
+    },
+
     sizes() {
       return { ...Object.fromEntries(counters.map((c) => [c.name, c.size])), in_flight: inFlight.size };
     },
@@ -313,6 +362,7 @@ let shared: Limiter = createLimiter();
 export const admitSession: Limiter["admitSession"] = (input) => shared.admitSession(input);
 export const admitTurn: Limiter["admitTurn"] = (input) => shared.admitTurn(input);
 export const admitRead: Limiter["admitRead"] = (input) => shared.admitRead(input);
+export const admitToolCall: Limiter["admitToolCall"] = (input) => shared.admitToolCall(input);
 
 /** Test only: replaces the process-wide limiter, dropping every counter. */
 export function resetLimits(options?: LimiterOptions): void {

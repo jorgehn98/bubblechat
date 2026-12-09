@@ -130,10 +130,16 @@ function candidatesOf(index: number, { where, score, order }: Tier, botId: strin
 export async function search(
   botId: string,
   query: string,
-  options: { limit?: number; /** Replaces `SEARCH_STATEMENT_TIMEOUT_MS`; tests shorten it. */ statementTimeoutMs?: number } = {},
+  options: {
+    limit?: number;
+    /** Replaces `SEARCH_STATEMENT_TIMEOUT_MS`; tests shorten it. */
+    statementTimeoutMs?: number;
+    /** The caller's own limit (the agent's tool call): once it fires nothing is read, and the answer is empty. */
+    abortSignal?: AbortSignal;
+  } = {},
 ): Promise<{ total: number; rows: AgentCatalogueRow[] }> {
   const none = { total: 0, rows: [] };
-  if (!isUuid(botId)) return none;
+  if (!isUuid(botId) || options.abortSignal?.aborted) return none;
   const text = cleanText(query).slice(0, MAX_QUERY_CHARS);
   const norm = normalizeRef(text);
   const compact = compactRef(text);
@@ -176,7 +182,9 @@ export async function search(
 
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
-  if (!stored) return none;
+  // Nobody will read the answer once the caller has given up, so the query does not start. One already running is
+  // bounded by its statement timeout: the driver's `cancel()` is not reachable through drizzle.
+  if (!stored || options.abortSignal?.aborted) return none;
   const timeoutMs = String(options.statementTimeoutMs ?? SEARCH_STATEMENT_TIMEOUT_MS);
   const rows = await db
     .transaction(async (tx) => {
@@ -206,15 +214,16 @@ export async function search(
 export async function getByRef(
   botId: string,
   reference: string,
+  { abortSignal }: { /** Like `search`'s: once it fires nothing more is read, and the answer is "not found". */ abortSignal?: AbortSignal } = {},
 ): Promise<{ found: true; row: AgentCatalogueRow } | { found: false; suggestions: string[] }> {
   const missing = { found: false as const, suggestions: [] as string[] };
-  if (!isUuid(botId)) return missing;
+  if (!isUuid(botId) || abortSignal?.aborted) return missing;
   const text = cleanText(reference).slice(0, MAX_QUERY_CHARS);
   const norm = normalizeRef(text);
   if (norm === "" || foldText(text) === "") return missing;
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
-  if (!stored) return missing;
+  if (!stored || abortSignal?.aborted) return missing;
   const [row] = await db
     .select({ ref: catRows.ref, data: catRows.data })
     .from(catRows)
@@ -222,7 +231,7 @@ export async function getByRef(
   if (row) return { found: true, row: toAgentRow(row, visibleColumns(stored.columns)) };
 
   const compact = compactRef(text);
-  if (compact.length < MIN_FUZZY_CHARS) return missing;
+  if (compact.length < MIN_FUZZY_CHARS || abortSignal?.aborted) return missing;
   const similar = await db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('pg_trgm.similarity_threshold', ${SIMILARITY}, true)`);
     return tx.execute<{ ref: string }>(sql`

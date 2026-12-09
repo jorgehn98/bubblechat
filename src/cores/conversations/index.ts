@@ -1,4 +1,4 @@
-export { admitRead, admitSession, admitTurn, type Admission, type RateLimit } from "./internal/limits";
+export { admitRead, admitSession, admitToolCall, admitTurn, type Admission, type RateLimit, type ToolAdmission, type ToolRateLimit } from "./internal/limits";
 export {
   appendAssistantMessage,
   appendVisitorMessage,

@@ -6,7 +6,7 @@ import { isLocale, type Locale } from "@/platform/i18n";
 import { record } from "@/platform/events";
 
 import type { AgentTool } from "../tools";
-import { noticeFor } from "./notice";
+import type { NoticeGate } from "./notice";
 import { quoted } from "./quote";
 import type { BuiltinTurn } from "./types";
 
@@ -48,41 +48,24 @@ export function contactSchema(fields: readonly FormField[], locale: Locale) {
 const noInput = z.strictObject({});
 
 /**
- * The contact tools of a turn: `begin_contact` and `save_contact`, closed over the session, and the notice they
- * added to the answer, if any. A lead is saved only if the notice was marked as shown by an EARLIER turn
- * (`shownBefore`, which the caller read once with `contactNoticeShown`): the visitor must have seen it before the
- * data is kept (LED-D4). The tools never mark it: a notice is shown once it is in the stored answer, and `agent`
- * marks it then (AGT-D13), so a call that is cut, a turn that aborts or an answer that is not stored leaves it
- * unmarked and it is shown again. When it was shown before, `begin_contact` is not offered (it would only repeat
+ * The contact tools of a turn: `begin_contact` and `save_contact`, closed over the session and the turn's notice
+ * `gate` (shared with the other tools that need the notice). A lead is saved only if the notice was marked as shown
+ * by an EARLIER turn (`shownBefore`, which the caller read once with `contactNoticeShown`): the visitor must have
+ * seen it before the data is kept (LED-D4). The tools never mark it: a notice is shown once it is in the stored
+ * answer, and `agent` marks it then (AGT-D13), so a call that is cut, a turn that aborts or an answer that is not
+ * stored leaves it unmarked and it is shown again. When it was shown before, `begin_contact` is not offered (it would only repeat
  * itself every turn) and `save_contact` carries the phone hint `begin_contact` would have given. Built per turn;
  * its state is the turn's.
  */
 export function contactTools(
   turn: BuiltinTurn,
   form: readonly FormField[],
-  shownBefore: boolean,
-): { tools: AgentTool[]; appendedNotice: () => string | undefined } {
+  gate: NoticeGate,
+): AgentTool[] {
+  const { shownBefore } = gate;
   const { conversationId, clientId, botId, appearanceId, language } = turn;
   const locale: Locale = isLocale(language) ? language : "en";
-
-  let reading: Promise<string> | undefined;
-  let appended: string | undefined;
-  /**
-   * Whether the notice was shown before this turn and, if not, the text to add: only to the first caller of the
-   * turn, which decides after the text is read and with no await between the check and the claim, so calls in
-   * parallel add it once. The text is read before claiming, so a notice that cannot be read is never claimed.
-   */
-  const claimNotice = async (): Promise<{ before: boolean; appendText?: string }> => {
-    if (shownBefore) return { before: true };
-    reading ??= noticeFor(appearanceId, language).catch((error: unknown) => {
-      reading = undefined;
-      throw error;
-    });
-    const text = await reading;
-    if (appended !== undefined) return { before: false };
-    appended = text;
-    return { before: false, appendText: text };
-  };
+  const claimNotice = () => gate.claim();
 
   let earlier: Promise<number> | undefined;
   let reached = 0;
@@ -111,6 +94,9 @@ export function contactTools(
         : "Call begin_contact first: nothing is saved until the visitor has seen the privacy notice in an earlier message, and then you will be told to ask the visitor to confirm the details and to call save_contact again after they reply. ") +
       "Pass only values the visitor wrote; never invent or guess one. Returns saved true, or saved false with the code (required, invalid, too_long) of each field that failed, or with _form: limit (too many attempts: do not retry) or _form: disabled (the form is off).",
     inputSchema: saveInput,
+    // Counted with the other calls that may have effects (conversations.admitToolCall). Its own capture limits
+    // (AGT-D14) stay; the personal-data window is for external tools that send the visitor's data on.
+    limited: { personalData: false },
     async run({ fields }) {
       const { before, appendText } = await claimNotice();
       if (!before) {
@@ -146,5 +132,5 @@ export function contactTools(
     // Only which fields were given: their values are the visitor's personal data and the client reads this log.
     recordInput: ({ fields }) => ({ fields: Object.keys(fields) }),
   };
-  return { tools: shownBefore ? [save] : [begin, save], appendedNotice: () => appended };
+  return shownBefore ? [save] : [begin, save];
 }

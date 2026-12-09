@@ -43,12 +43,28 @@ export interface ToolOutcome {
   appendText?: string;
 }
 
-export interface ToolSpec<S extends z.ZodType = z.ZodType> {
+/**
+ * A JSON Schema passed to the model as is, with no validation in this process: the tool's own server validates
+ * (MCP). It is never converted to Zod, which would run a third party's `pattern` regular expressions here.
+ */
+export interface JsonSchemaInput {
+  jsonSchema: Record<string, unknown>;
+}
+
+export interface ToolSpec<S extends z.ZodType | JsonSchemaInput = z.ZodType | JsonSchemaInput> {
   name: string;
   description: string;
   inputSchema: S;
-  execute(input: z.output<S>, context: ToolContext): Promise<ToolOutcome>;
+  /** `input` is what the schema parsed (Zod), or what the model sent, unchecked (JSON Schema). */
+  execute(input: S extends z.ZodType ? z.output<S> : unknown, context: ToolContext): Promise<ToolOutcome>;
 }
+
+/** A plain object whose root is an object schema: what the model APIs require of a tool's parameters. */
+const isJsonSchemaInput = (value: unknown): value is JsonSchemaInput => {
+  if (typeof value !== "object" || value === null || !("jsonSchema" in value)) return false;
+  const { jsonSchema } = value;
+  return typeof jsonSchema === "object" && jsonSchema !== null && !Array.isArray(jsonSchema) && (jsonSchema as { type?: unknown }).type === "object";
+};
 
 function isToolSpec(value: unknown): value is ToolSpec {
   if (typeof value !== "object" || value === null) return false;
@@ -59,14 +75,14 @@ function isToolSpec(value: unknown): value is ToolSpec {
     typeof description === "string" &&
     description.length >= 1 &&
     description.length <= MAX_TOOL_DESCRIPTION_CHARS &&
-    inputSchema instanceof z.ZodType &&
+    (inputSchema instanceof z.ZodType || isJsonSchemaInput(inputSchema)) &&
     typeof execute === "function"
   );
 }
 
 const toolSpecSchema = z.custom<ToolSpec>(
   isToolSpec,
-  "must be a tool with a valid name, a description of 1 to 2000 characters, a Zod input schema and execute",
+  "must be a tool with a valid name, a description of 1 to 2000 characters, a Zod or JSON Schema input and execute",
 );
 
 export const privacySchema = z.strictObject({

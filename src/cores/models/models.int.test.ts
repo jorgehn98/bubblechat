@@ -543,6 +543,22 @@ describe("streamChat with tools", () => {
     expect(JSON.stringify(second?.body.messages)).toContain("10 EUR");
   });
 
+  it("offers a JSON Schema tool as it is and runs it with the model's arguments, unvalidated", async () => {
+    answerInOrder([
+      answerWithTools({ id: "gen-json-1", calls: [{ id: "call_j", name: "lookup", args: { reference: "X-1", extra: 7 } }] }),
+      answerWith({ id: "gen-json-2", model: "openai/gpt-x", text: ["Listo"], usage: { cost: 0.002 } }),
+    ]);
+    const schema = { type: "object", properties: { reference: { type: "string", pattern: "^[A-Z]-\\d$" } }, required: ["reference"] };
+    const execute = vi.fn<ToolSpec["execute"]>(async () => ({ output: { stock: 3 } }));
+    const call = await startChat(toolPrompt([{ name: "lookup", description: "Look a reference up", inputSchema: { jsonSchema: schema }, execute }]), { db, transport });
+
+    expect(await readAll(call.textStream)).toEqual(["Listo"]);
+    const [first] = chatRequests.slice(-2);
+    expect(first?.body.tools).toMatchObject([{ type: "function", function: { name: "lookup", parameters: schema } }]);
+    // The undeclared `extra` argument is not stripped or refused here: the tool's own server validates.
+    expect(execute).toHaveBeenCalledWith({ reference: "X-1", extra: 7 }, expect.objectContaining({ toolCallId: "call_j" }));
+  });
+
   it("puts each tool's text after the step in call order, whichever finishes first, and drops text that does not fit", async () => {
     answerInOrder([
       answerWithTools({

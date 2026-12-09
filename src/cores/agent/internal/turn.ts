@@ -17,6 +17,7 @@ import { record } from "@/platform/events";
 
 import { bindSession } from "./bind";
 import { activeTools, type BuiltinTurn, type TurnTools } from "./builtin";
+import type { NoticeGate } from "./builtin/notice";
 import { MAX_STEPS, toToolSpecs, type AgentTool } from "./tools";
 
 // Limits of a turn (AGT-D4). Without tools a turn is one model call.
@@ -108,17 +109,18 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     }
 
     let chat: Awaited<ReturnType<typeof streamChat>>;
-    let noticeAppended: TurnTools["appendedNotice"];
+    let notice: TurnTools["notice"];
     try {
       const messages = (await history({ conversationId, maxMessages: HISTORY_MAX_MESSAGES, maxChars: HISTORY_MAX_CHARS })).map(
         ({ role, text: content }) => ({ role, content }),
       );
       // Every id of the tools is the session's, and the language the one fitted to the appearance (LED-D16).
-      const { tools, rules, appendedNotice }: TurnTools =
+      const toolsOfTurn: TurnTools =
         typeof source === "function"
           ? await source({ conversationId, clientId, botId, appearanceId, language: brand.language })
           : { tools: source, rules: [] };
-      noticeAppended = appendedNotice;
+      const { tools, rules } = toolsOfTurn;
+      notice = toolsOfTurn.notice;
       chat = await streamChat({
         clientId,
         botId,
@@ -132,7 +134,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
         ].join("\n\n"),
         messages,
         maxOutputTokens: MAX_OUTPUT_TOKENS,
-        ...(tools.length > 0 ? { tools: toToolSpecs(tools, { conversationId, clientId, botId }, timing.toolTimeoutMs), maxSteps: MAX_STEPS } : {}),
+        ...(tools.length > 0 ? { tools: toToolSpecs(tools, { conversationId, clientId, botId, appearanceId, language: brand.language }, timing.toolTimeoutMs, notice), maxSteps: MAX_STEPS } : {}),
         abortSignal: AbortSignal.any([AbortSignal.timeout(timing.turnTimeoutMs), ...(input.signal ? [input.signal] : [])]),
       });
     } catch (error) {
@@ -140,7 +142,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     }
 
     handedOver = true;
-    return await openAnswer(chat, { conversationId, clientId, release: admission.release, noticeAppended }, timing.deliveryDeadlineMs);
+    return await openAnswer(chat, { conversationId, clientId, release: admission.release, noticeAppended: notice?.appended }, timing.deliveryDeadlineMs);
   } finally {
     if (!handedOver) admission.release();
   }
@@ -175,7 +177,7 @@ function fail(conversationId: string, code: string): TurnResult {
  */
 async function openAnswer(
   chat: Awaited<ReturnType<typeof streamChat>>,
-  turn: { conversationId: string; clientId: string; release: () => void; noticeAppended: TurnTools["appendedNotice"] },
+  turn: { conversationId: string; clientId: string; release: () => void; noticeAppended: NoticeGate["appended"] | undefined },
   deliveryDeadlineMs: number,
 ): Promise<TurnResult> {
   const { conversationId, clientId } = turn;

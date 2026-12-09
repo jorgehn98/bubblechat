@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { FormField } from "@/cores/leads";
 
 import { contactSchema, contactTools } from "./contact";
+import { createNoticeGate } from "./notice";
 import { toolRules } from "./prompt";
 
 const form: FormField[] = [
@@ -61,7 +62,7 @@ describe("the input of save_contact, built from the form", () => {
 
 describe("the contact tools of a turn, by whether the notice was shown in an earlier turn", () => {
   const turn = { conversationId: "c", clientId: "cl", botId: "b", appearanceId: "a", language: "en" };
-  const named = (shownBefore: boolean, fields = form) => Object.fromEntries(contactTools(turn, fields, shownBefore).tools.map((tool) => [tool.name, tool.description]));
+  const named = (shownBefore: boolean, fields = form) => Object.fromEntries(contactTools(turn, fields, createNoticeGate({ appearanceId: turn.appearanceId, language: turn.language, shownBefore })).map((tool) => [tool.name, tool.description]));
 
   it("offers begin_contact and a save_contact that sends the model to it while the notice has not been shown", () => {
     const tools = named(false);
@@ -78,12 +79,12 @@ describe("the contact tools of a turn, by whether the notice was shown in an ear
   });
 
   it("gives the prompt a rule that does not mention begin_contact or the notice's text once it was shown, and the usual one before", () => {
-    const [before] = toolRules({ knowledge: false, catalogue: false, contact: true, contactNoticeShown: false });
+    const [before] = toolRules({ knowledge: false, catalogue: false, contact: true, external: false, externalPersonalData: false, contactNoticeShown: false });
     expect(before).toMatch(/Call begin_contact before you ask/);
-    const [after] = toolRules({ knowledge: false, catalogue: false, contact: true, contactNoticeShown: true });
+    const [after] = toolRules({ knowledge: false, catalogue: false, contact: true, external: false, externalPersonalData: false, contactNoticeShown: true });
     expect(after).toMatch(/already shown.*do not show it again.*only for the fields of save_contact/);
     expect(after).not.toMatch(/begin_contact/);
     expect(after).toMatch(/international prefix/);
-    expect(toolRules({ knowledge: false, catalogue: false, contact: false, contactNoticeShown: true })).toEqual([]);
+    expect(toolRules({ knowledge: false, catalogue: false, contact: false, external: false, externalPersonalData: false, contactNoticeShown: true })).toEqual([]);
   });
 });

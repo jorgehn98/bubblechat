@@ -123,6 +123,16 @@ describe("chat input with tools", () => {
     expect(accepts({ tools: many, maxSteps: 3 })).toBe(true);
   });
 
+  it.each([
+    ["an object schema", { type: "object", properties: { reference: { type: "string" } } }, true],
+    ["a schema whose root is a string", { type: "string" }, false],
+    ["an empty schema", {}, false],
+    ["a list", [], false],
+    ["null", null, false],
+  ])("takes a JSON Schema input as %s: %s", (_, jsonSchema, expected) => {
+    expect(accepts({ tools: [{ ...spec(), inputSchema: { jsonSchema } }], maxSteps: 3 })).toBe(expected);
+  });
+
   it("needs no step limit without tools, and an empty list counts as none", () => {
     expect(accepts({})).toBe(true);
     expect(accepts({ tools: [] })).toBe(true);

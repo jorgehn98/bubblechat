@@ -809,6 +809,14 @@ describe("catalogue: agent reads", () => {
     expect(await getByRef(botId, "")).toEqual({ found: false, suggestions: [] });
     expect(await getByRef(randomUUID(), "ABC-1001")).toEqual({ found: false, suggestions: [] });
   });
+
+  it("reads nothing once the caller's signal has fired", async () => {
+    const botId = await seeded();
+    expect((await search(botId, "ABC-1001")).total).toBeGreaterThan(0);
+    expect(await search(botId, "ABC-1001", { abortSignal: AbortSignal.abort() })).toEqual({ total: 0, rows: [] });
+    expect(await getByRef(botId, "ABC-1001")).toMatchObject({ found: true });
+    expect(await getByRef(botId, "ABC-1001", { abortSignal: AbortSignal.abort() })).toEqual({ found: false, suggestions: [] });
+  });
 });
 
 /** Lighting rows with the number and the unit written both ways: "15 W" in a column, "15W" in a description. */
