@@ -90,6 +90,8 @@ describe("the cost reads of billing", () => {
       day("2026-03-03", 0.9, 0.3, 0.9, 0, "client"),
       day("2026-03-04", 0.4, 0, 0.4, 0, "client"),
       day("2026-03-05", 0.25, 0, 0.25, 0, "client"),
+      // A reconciled day without spend is listed too: billing counts the reconciled days.
+      day("2026-03-06", 0, 0, 0, 0, "client"),
       { clientId: B, day: "2026-03-02", costUsd: usd(7), reconciled: false, estimateUsd: usd(7), actualUsd: null, pendingCalls: 0, keyMode: "instance" },
     ]);
     expect((await dailyCostByClient({ from: "2026-03-02", to: "2026-03-02", clientIds: [A] })).map((entry) => entry.day)).toEqual(["2026-03-02"]);

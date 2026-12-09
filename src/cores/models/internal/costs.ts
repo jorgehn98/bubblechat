@@ -41,7 +41,7 @@ export interface DailyCost {
   keyMode: "instance" | "client" | "mixed";
 }
 
-/** The cost of each client and UTC day with calls or with a real figure above zero, by client and day. */
+/** The cost of each client and UTC day with calls or reconciled, even at zero, by client and day. */
 export async function dailyCostByClient(
   input: { from: string; to: string; clientIds: readonly string[] },
   { includesEmbeddings = ACTIVITY_INCLUDES_EMBEDDINGS }: { includesEmbeddings?: boolean } = {},
@@ -73,7 +73,6 @@ export async function dailyCostByClient(
       coalesce(c.key_mode, 'client') as "keyMode"
     from calls c
     full join figures f on f.client_id = c.client_id and f.day = c.day
-    where c.client_id is not null or f.actual_usd > 0
     order by 1, 2
   `);
   return [...rows] as unknown as DailyCost[];
