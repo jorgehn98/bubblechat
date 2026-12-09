@@ -408,6 +408,9 @@ describe("reconciliation of a managed account", () => {
 
 const manual = (keySetAt?: string) => account({ source: "manual", keySetAt });
 
+/** Stores a key behind the back of `setManualKey`. */
+const store = (clientId: string, key: string) => db.update(mdlClientAccounts).set({ keyEnc: encrypt(key, keyAad(clientId)) }).where(eq(mdlClientAccounts.clientId, clientId));
+
 describe("a day that first fails when it is already old", () => {
   it("is an error at once, and only once", async () => {
     const { clientId } = await account();
@@ -607,6 +610,27 @@ describe("reconciliation of a pasted key", () => {
 
     expect((await eventsOf(stored.clientId)).map((event) => [event.code, event.data])).toEqual([["models.reconcile_failed", { day: TODAY, code: "invalid_response" }]]);
     expect(await eventsOf(recent.clientId)).toEqual([]);
+  });
+
+  it("takes no marker of a key that is also the instance's or another client's, and says it without naming either", async () => {
+    // Stored without the check of `setManualKey`: before it existed, or with another instance key then.
+    const owner = await manual();
+    const copy = await manual();
+    const shared = await manual();
+    const instanceKey = process.env.OPENROUTER_API_KEY as string;
+    await store(copy.clientId, owner.key);
+    await store(shared.clientId, instanceKey);
+    for (const key of [owner.key, instanceKey]) fake.setKeyUsage(key, { usage: 9, usageDaily: 1 });
+    await marker(copy.clientId, YESTERDAY, "1");
+
+    for (const { clientId } of [copy, shared]) await reconcileClient({ clientId }, { now: NOW });
+
+    expect(fake.requests).toEqual([]);
+    expect(await dayOf(copy.clientId, YESTERDAY)).toMatchObject({ status: "failed", errorCode: "key_in_use" });
+    expect((await dayOf(shared.clientId, TODAY))?.cumulativeStartUsd).toBeNull();
+    expect((await eventsOf(shared.clientId)).map((event) => [event.code, event.data])).toEqual([["models.reconcile_failed", { day: TODAY, code: "key_in_use" }]]);
+    const said = JSON.stringify([logs, await eventsOf(copy.clientId), await eventsOf(shared.clientId)]);
+    for (const secret of [owner.key, instanceKey, owner.clientId]) expect(said).not.toContain(secret);
   });
 
   it("retries when today's total could not be read", async () => {

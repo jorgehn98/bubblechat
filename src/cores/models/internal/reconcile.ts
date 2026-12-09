@@ -10,7 +10,7 @@ import { safeRecord } from "./calls";
 import { ACTIVITY_INCLUDES_EMBEDDINGS, addDays, coveredCalls, daySchema, inDays, utcDay } from "./days";
 import { MissingApiKeyError } from "./errors";
 import { fetchActivity, isRetryable, keyUsage, ManagementError, type ActivityRow } from "./management";
-import { transportForMode } from "./transport";
+import { keyInUse, transportForMode } from "./transport";
 import { proposed } from "./upsert";
 
 export const reconcileJob = {
@@ -133,6 +133,19 @@ async function hasMarkerBefore(db: Db, clientId: string, day: string): Promise<b
   return rows.length > 0;
 }
 
+/** The running total of the client's pasted key, or the code of why it cannot be taken. */
+async function readTotal(db: Db, clientId: string): Promise<Awaited<ReturnType<typeof keyUsage>> | { code: string }> {
+  try {
+    const { apiKey } = await transportForMode("client", clientId, db);
+    // Checked again on every run: a key stored before `setManualKey` refused it, or an instance key changed since,
+    // would bill this client with what others spend.
+    if (await keyInUse(db, clientId, apiKey as string)) return { code: "key_in_use" };
+    return await keyUsage(apiKey as string);
+  } catch (error) {
+    return { code: failureCode(error) };
+  }
+}
+
 /**
  * Stores today's marker of a pasted key: `usage - usage_daily` is what it had spent in total at 00:00 UTC.
  * Returns why it was not taken (the code of a failed read, or `near_midnight`), or null.
@@ -144,12 +157,9 @@ async function takeMarker(ctx: Context, account: Account): Promise<string | null
   if (today === keySince) return null;
   const intoDay = now.getTime() % DAY_MS;
   if (intoDay < MIDNIGHT_MARGIN_MS || DAY_MS - intoDay < MIDNIGHT_MARGIN_MS) return "near_midnight";
-  let usage: Awaited<ReturnType<typeof keyUsage>>;
-  try {
-    const { apiKey } = await transportForMode("client", clientId, db);
-    usage = await keyUsage(apiKey as string);
-  } catch (error) {
-    const code = failureCode(error);
+  const usage = await readTotal(db, clientId);
+  if ("code" in usage) {
+    const { code } = usage;
     console.error(`The usage of the key of client ${clientId} could not be read: ${code}`);
     // A failure that may pass by waiting is only retried, unless the key is days old and never gave a marker: every
     // day is then skipped, and nothing else would ever say that it is not being reconciled.

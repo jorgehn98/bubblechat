@@ -1,4 +1,6 @@
-import { eq } from "drizzle-orm";
+import { timingSafeEqual } from "node:crypto";
+
+import { and, eq, isNotNull, ne } from "drizzle-orm";
 
 import { getEnv } from "@/platform/config/env";
 import { decrypt, DecryptError } from "@/platform/crypto";
@@ -67,4 +69,31 @@ export async function transportForMode(keyMode: Transport["keyMode"], clientId: 
     .from(mdlClientAccounts)
     .where(eq(mdlClientAccounts.clientId, clientId));
   return clientTransport(account?.keyEnc ?? null, clientId);
+}
+
+const sameKey = (one: string, other: string): boolean => {
+  const [a, b] = [Buffer.from(one), Buffer.from(other)];
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+/**
+ * Whether the key is the instance's or another client's. Reconciliation takes a pasted key's whole spend as the
+ * client's (MDL-D19), so a shared one would bill each with the others'. There are few accounts: each stored key is
+ * decrypted and compared; one that does not decrypt takes no part.
+ */
+export async function keyInUse(db: Executor, clientId: string, key: string): Promise<boolean> {
+  const rows = await db
+    .select({ clientId: mdlClientAccounts.clientId, keyEnc: mdlClientAccounts.keyEnc })
+    .from(mdlClientAccounts)
+    .where(and(ne(mdlClientAccounts.clientId, clientId), isNotNull(mdlClientAccounts.keyEnc)));
+  const stored = rows.flatMap((row) => {
+    try {
+      return [decrypt(row.keyEnc as string, keyAad(row.clientId))];
+    } catch (error) {
+      if (!(error instanceof DecryptError)) throw error;
+      return [];
+    }
+  });
+  const instance = getEnv().OPENROUTER_API_KEY?.trim();
+  return [...stored, ...(instance ? [instance] : [])].some((other) => sameKey(other, key));
 }
