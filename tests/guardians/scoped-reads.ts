@@ -45,7 +45,7 @@ import {
   testWebhook,
 } from "@/cores/leads";
 import { botSpendCap, capStates, clientAccount, provisionClientAccount, setClientKeyEnabled, usageByConversation } from "@/cores/models";
-import { getHttpTool, listTools, testHttpTool } from "@/cores/tools";
+import { getHttpTool, getMcpServer, listTools, refreshMcpServer, testHttpTool, testMcpTool } from "@/cores/tools";
 import type { Scope } from "@/platform/domain";
 
 import type { Violation } from "./project";
@@ -830,9 +830,13 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "models.setClientKeyEnabled", call: (scope) => setClientKeyEnabled(scope, { clientId: `cli_${randomUUID()}`, enabled: false }) },
   { name: "models.usageByConversation", call: (scope) => usageByConversation(scope, [`cnv_${randomUUID()}`]) },
   { name: "tools.getHttpTool", call: (scope) => getHttpTool(scope, randomUUID()) },
+  { name: "tools.getMcpServer", call: (scope) => getMcpServer(scope, randomUUID()) },
   { name: "tools.listTools", call: (scope) => listTools(scope, randomUUID()) },
+  // The placeholder server does not exist, so the call ends in NotFoundError before any request leaves.
+  { name: "tools.refreshMcpServer", call: (scope) => refreshMcpServer(scope, randomUUID()) },
   // The placeholder tool does not exist, so the call ends in NotFoundError before any request leaves.
   { name: "tools.testHttpTool", call: (scope) => testHttpTool(scope, randomUUID(), {}) },
+  { name: "tools.testMcpTool", call: (scope) => testMcpTool(scope, randomUUID(), "echo", {}) },
 ];
 
 /** A client scope must get ForbiddenError from each call. Needs no database. */
@@ -936,7 +940,10 @@ export const scopedExempt: Record<string, string> = {
   "models.setBotSpendCap": "admin-only (assertAdmin): sets or removes the monthly spend cap of a bot; returns nothing",
   "models.setManualKey": "admin-only (assertAdmin): checks and stores the OpenRouter key pasted for a client, encrypted; returns nothing",
   "tools.deleteHttpTool": "admin-only (assertAdmin): deletes a webhook tool; returns nothing",
+  "tools.deleteMcpServer": "admin-only (assertAdmin): deletes an MCP server and its cached tools; returns nothing",
+  "tools.setMcpToolOptions": "admin-only (assertAdmin): sets what is allowed of one cached MCP tool; returns nothing",
   "tools.upsertHttpTool": "admin-only (assertAdmin): creates or updates a webhook tool of a bot; returns only its id",
+  "tools.upsertMcpServer": "admin-only (assertAdmin): creates or updates an MCP server of a bot; returns only its id",
 };
 
 /** Result or error kind of a read, comparable as a string. */

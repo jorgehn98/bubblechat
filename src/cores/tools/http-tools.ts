@@ -1,20 +1,23 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { z, type ZodError } from "zod";
 
 import { internalHosts } from "@/cores/instance";
 import { record } from "@/platform/audit";
 import { getDb } from "@/platform/db";
 import { actorOf, assertAdmin, InvalidInputError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
-import { headersInputSchema, OutboundError, toStoredHeaders, validateTargetUrl, viewHeaders, type HeaderInput } from "@/platform/outbound";
+import { headersInputSchema, toStoredHeaders, viewHeaders, type HeaderInput } from "@/platform/outbound";
 
 import { headerAad, previewOf, sendWebhook, wasSent } from "./internal/call";
 import { CONTEXT_SOURCES, type HttpToolConfig, type TestToolResult, type ToolSummary } from "./internal/contract";
 import { inputToZod, isPropertyName, normalizeInputSchema, readableSchema } from "./internal/input-schema";
 import { NAME_PATTERN, RESERVED_NAMES, TOOL_LIMITS } from "./internal/limits";
+import { mcpNames, activeCount } from "./internal/names";
 import { contextValues, lockBot, visibleBot } from "./internal/store";
+import { attempt, checkUrl, originOf } from "./internal/validation";
+import { mcpSummaries } from "./mcp-servers";
 import { tolHttpTools } from "./schema";
 
 type ToolRow = typeof tolHttpTools.$inferSelect;
@@ -67,29 +70,6 @@ const upsertSchema = z.strictObject({
 
 const subject = (toolId: string, clientId: string) => ({ type: "tool", id: toolId, clientId });
 
-/** Runs a check and keeps its field errors instead of throwing them, so one save reports every field that is wrong. */
-function attempt<T>(errors: Record<string, string>, check: () => T): T | undefined {
-  try {
-    return check();
-  } catch (error) {
-    if (!(error instanceof InvalidInputError)) throw error;
-    Object.assign(errors, error.fields);
-    return undefined;
-  }
-}
-
-function checkUrl(url: string, hosts: readonly string[]): string {
-  try {
-    return validateTargetUrl(url, hosts).href;
-  } catch (error) {
-    if (!(error instanceof OutboundError)) throw error;
-    throw new InvalidInputError({ url: error.code === "blocked_address" ? "blocked_address" : "invalid" });
-  }
-}
-
-/** Scheme, host and port: what a secret is tied to (TOL-D6). */
-const originOf = (url: string) => new URL(url).origin;
-
 /**
  * Creates or updates a webhook tool of a bot. The URL is checked against the SSRF policy and the instance's
  * internal hosts, the input schema is normalized (TOL-D3), and the name, the active limit and the headers
@@ -126,14 +106,9 @@ export async function upsertHttpTool(scope: Scope, botId: string, input: HttpToo
       .select({ id: tolHttpTools.id })
       .from(tolHttpTools)
       .where(and(eq(tolHttpTools.botId, botId), eq(tolHttpTools.name, wanted.name), ne(tolHttpTools.id, toolId)));
-    if (sameName.length > 0) errors.name = "duplicate";
-    if (wanted.enabled) {
-      const [active] = await tx
-        .select({ total: sql<number>`count(*)::int` })
-        .from(tolHttpTools)
-        .where(and(eq(tolHttpTools.botId, botId), eq(tolHttpTools.enabled, true), ne(tolHttpTools.id, toolId)));
-      if ((active?.total ?? 0) >= TOOL_LIMITS.maxActive) errors.enabled = "too_many_active";
-    }
+    // A name the model already sees from one of the bot's MCP servers is taken too (TOL-D14).
+    if (sameName.length > 0 || (await mcpNames(tx, botId)).has(wanted.name)) errors.name = "duplicate";
+    if (wanted.enabled && (await activeCount(tx, botId, { httpId: toolId })) >= TOOL_LIMITS.maxActive) errors.enabled = "too_many_active";
     // A secret never reaches a host other than the one it was stored for: a new origin drops what was stored.
     const moved = existing !== undefined && url !== undefined && originOf(existing.url) !== originOf(url);
     const headers = attempt(errors, () =>
@@ -187,12 +162,12 @@ export async function deleteHttpTool(scope: Scope, id: string): Promise<void> {
   });
 }
 
-/** A bot's tools, oldest first, for the list in the Agent tab. Admin only. */
+/** A bot's tools for the list in the Agent tab: the webhooks, oldest first, then the MCP servers, oldest first. Admin only. */
 export async function listTools(scope: Scope, botId: string): Promise<ToolSummary[]> {
   assertAdmin(scope);
   await visibleBot(scope, botId);
   const rows = await getDb().select().from(tolHttpTools).where(eq(tolHttpTools.botId, botId)).orderBy(asc(tolHttpTools.createdAt), asc(tolHttpTools.id));
-  return rows.map((row) => ({
+  const webhooks = rows.map((row): ToolSummary => ({
     kind: "http",
     id: row.id,
     name: row.name,
@@ -204,6 +179,7 @@ export async function listTools(scope: Scope, botId: string): Promise<ToolSummar
     lastErrorAt: row.lastErrorAt,
     updatedAt: row.updatedAt,
   }));
+  return [...webhooks, ...(await mcpSummaries(botId))];
 }
 
 /** A webhook tool for the editor. Secret headers are only `configured`: neither their value nor their ciphertext is read out. Admin only. */

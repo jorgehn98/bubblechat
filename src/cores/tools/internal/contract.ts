@@ -70,6 +70,12 @@ export type TestToolResult =
   /** The input does not fit the schema: nothing was sent. `issues` maps a property to a Zod issue code. */
   | { ok: false; code: "invalid_input"; durationMs: 0; issues: Record<string, string> };
 
+/** A test of an MCP tool: the call went through (`ok`, with `isError` if the server reported a failure of the tool) or ended in a code. */
+export type TestMcpToolResult =
+  | { ok: boolean; code?: string; isError?: true; durationMs: number; preview?: string }
+  /** The input is not a plain object of at most 16 KiB of JSON: nothing was sent. */
+  | { ok: false; code: "invalid_input"; durationMs: 0 };
+
 /** A webhook in a bot's tool list: enough for the list, never the URL path, query or headers. */
 export interface HttpToolSummary {
   kind: "http";

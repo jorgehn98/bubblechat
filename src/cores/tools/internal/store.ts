@@ -33,6 +33,9 @@ export function contextValues(fields: ContextFields, botId: string, context: Pic
 /** The ids a log line names: a uuid, or `-` for anything else (a caller's text never reaches a log). */
 export const logIds = (toolId: string, botId: string) => `tool=${isUuid(toolId) ? toolId : "-"} bot=${isUuid(botId) ? botId : "-"}`;
 
+/** The same for an MCP server's log lines. */
+export const logServerIds = (serverId: string, botId: string) => `server=${isUuid(serverId) ? serverId : "-"} bot=${isUuid(botId) ? botId : "-"}`;
+
 /** Failing to write an event or a status must never change what a call answers: the code is logged and the call goes on. */
 export async function quietly(run: () => Promise<unknown>, what: string, ids: string): Promise<void> {
   try {

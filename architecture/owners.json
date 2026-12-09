@@ -120,12 +120,20 @@
       "channels": [
         "callTool",
         "deleteHttpTool",
+        "deleteMcpServer",
         "getHttpTool",
+        "getMcpServer",
         "listTools",
+        "refreshMcpJob",
+        "refreshMcpServer",
+        "refreshMcpServers",
+        "setMcpToolOptions",
         "TOOL_LIMITS",
         "testHttpTool",
+        "testMcpTool",
         "toolset",
-        "upsertHttpTool"
+        "upsertHttpTool",
+        "upsertMcpServer"
       ]
     },
     "conversations": {

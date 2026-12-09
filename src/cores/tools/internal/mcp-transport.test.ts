@@ -1,10 +1,9 @@
 import { createMCPClient, MCPClientError, type MCPClient } from "@ai-sdk/mcp";
-import { once } from "node:events";
-import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OutboundError, outboundFetch } from "@/platform/outbound";
+
+import { outboundCode, rejection, SESSION, startFake, type Fake, type FakeOptions } from "./test-kit";
 
 // Spike of T33: does the MCP client of the AI SDK work when its only way out is
 // outboundFetch? A fake server on 127.0.0.1 (an internal host) speaks the two
@@ -20,147 +19,6 @@ import { OutboundError, outboundFetch } from "@/platform/outbound";
 //   MCPClientError "Request timed out after Nms". Neither is an OutboundError.
 // - The SDK has no default timeout of its own: only outboundFetch's deadline and
 //   the options above bound a call.
-
-type Mode = "modern" | "legacy";
-
-interface Recorded {
-  http: string;
-  rpc?: string;
-  headers: IncomingHttpHeaders;
-  params?: Record<string, unknown>;
-}
-
-interface FakeOptions {
-  mode: Mode;
-  /** How a legacy server refuses `server/discover`: JSON-RPC error with this HTTP status. */
-  discoverStatus?: 200 | 400;
-  /** The server reads this JSON-RPC method and never answers it. */
-  hangOn?: string;
-  /** Every POST answers 302. */
-  redirect?: boolean;
-  /** `tools/list` carries 40 more tools, about 10 KB. */
-  bigList?: boolean;
-}
-
-const SESSION = "session-1";
-
-const TOOLS = [
-  {
-    name: "echo",
-    description: "Echoes the text back",
-    inputSchema: {
-      type: "object",
-      properties: { text: { type: "string" }, region: { type: "string", "x-mcp-header": "Region" } },
-      required: ["text"],
-    },
-  },
-  { name: "fail", description: "Always reports an error", inputSchema: { type: "object", properties: {} } },
-  { name: "slow", description: "Never answers", inputSchema: { type: "object", properties: {} } },
-];
-
-function readBody(req: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  return new Promise((resolve) => {
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", () => resolve(Buffer.concat(chunks).toString()));
-  });
-}
-
-function json(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
-  res.writeHead(status, { "content-type": "application/json", ...headers });
-  res.end(JSON.stringify(body));
-}
-
-async function startFake(options: FakeOptions) {
-  const modern = options.mode === "modern";
-  const log: Recorded[] = [];
-  let hangClosed!: () => void;
-  const slowClosed = new Promise<void>((resolve) => (hangClosed = resolve));
-
-  const server: Server = createServer(async (req, res) => {
-    const body = await readBody(req);
-    const message = body ? (JSON.parse(body) as { id?: number; method: string; params?: Record<string, unknown> }) : undefined;
-    log.push({ http: req.method ?? "", rpc: message?.method, headers: req.headers, params: message?.params });
-
-    if (options.redirect) {
-      res.writeHead(302, { location: "http://169.254.169.254/" });
-      return void res.end();
-    }
-    if (req.method === "GET") return void res.writeHead(405).end();
-    if (req.method === "DELETE") return void res.writeHead(204).end();
-    if (!message) return void res.writeHead(400).end();
-    if (message.method === options.hangOn) return;
-
-    const answer = (result: object) => ({ jsonrpc: "2.0", id: message.id, result: modern ? { resultType: "complete", ...result } : result });
-    const fail = (status: number, code: number, text: string) =>
-      json(res, status, { jsonrpc: "2.0", id: message.id, error: { code, message: text } });
-
-    if (message.method === "server/discover") {
-      if (!modern) return fail(options.discoverStatus ?? 400, -32601, "Method not found");
-      return json(
-        res,
-        200,
-        answer({
-          supportedVersions: ["2026-07-28"],
-          capabilities: { tools: {} },
-          _meta: { "io.modelcontextprotocol/serverInfo": { name: "fake-mcp", version: "1.2.3" } },
-        }),
-      );
-    }
-    if (message.method === "initialize") {
-      return json(
-        res,
-        200,
-        answer({ protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "fake-mcp", version: "1.2.3" } }),
-        { "mcp-session-id": SESSION },
-      );
-    }
-    if (!modern && req.headers["mcp-session-id"] !== SESSION) return fail(400, -32000, "Missing session");
-    if (message.method === "notifications/initialized") return void res.writeHead(202).end();
-
-    let result: object | undefined;
-    if (message.method === "tools/list") {
-      const extra = options.bigList ? Array.from({ length: 40 }, (_, i) => ({ name: `bulk${i}`, description: "d".repeat(250), inputSchema: { type: "object" } })) : [];
-      result = { tools: [...TOOLS, ...extra] };
-    } else if (message.method === "tools/call") {
-      const args = (message.params?.arguments ?? {}) as { text?: string };
-      switch (message.params?.name) {
-        case "echo":
-          result = { content: [{ type: "text", text: `echo: ${args.text}` }], structuredContent: { echoed: args.text } };
-          break;
-        case "fail":
-          result = { content: [{ type: "text", text: "the reference does not exist" }], isError: true };
-          break;
-        case "slow":
-          res.on("close", () => hangClosed());
-          return;
-        default:
-          return fail(200, -32602, "Unknown tool");
-      }
-    }
-    if (!result) return fail(200, -32601, "Method not found");
-    if (modern) return json(res, 200, answer(result));
-    // Legacy servers answer a POST with an SSE stream: one message event, then the stream ends.
-    res.writeHead(200, { "content-type": "text/event-stream" });
-    res.end(`event: message\ndata: ${JSON.stringify(answer(result))}\n\n`);
-  });
-
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  return {
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`,
-    log,
-    slowClosed,
-    posts: () => log.filter((entry) => entry.http === "POST").map((entry) => entry.rpc),
-    async close() {
-      server.closeAllConnections();
-      server.close();
-      await once(server, "close");
-    },
-  };
-}
-
-type Fake = Awaited<ReturnType<typeof startFake>>;
 
 let fake: Fake | undefined;
 const clients: MCPClient[] = [];
@@ -213,26 +71,6 @@ async function connectTo(url: string, { timeoutMs = 2000, maxResponseBytes = 64 
   return client;
 }
 
-async function rejection(promise: Promise<unknown>): Promise<unknown> {
-  return promise.then(
-    () => {
-      throw new Error("expected a rejection");
-    },
-    (caught: unknown) => caught,
-  );
-}
-
-/** The error and every `cause` below it, outermost first. */
-function chain(error: unknown): unknown[] {
-  const links: unknown[] = [];
-  for (let link = error; link !== undefined && links.length < 10; link = (link as { cause?: unknown }).cause) links.push(link);
-  return links;
-}
-
-function outboundCode(error: unknown): string | undefined {
-  return chain(error).find((link): link is OutboundError => link instanceof OutboundError)?.code;
-}
-
 const scenarios: { name: string; options: FakeOptions; version: string }[] = [
   { name: "modern 2026-07-28", options: { mode: "modern" }, version: "2026-07-28" },
   { name: "legacy 2025-11-25 (discover refused with HTTP 400)", options: { mode: "legacy", discoverStatus: 400 }, version: "2025-11-25" },
@@ -260,7 +98,7 @@ describe.each(scenarios)("MCP client over outboundFetch: $name", ({ options, ver
   it("lists the tools with their JSON schemas", async () => {
     const client = await connect(options);
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name)).toEqual(["echo", "fail", "slow"]);
+    expect(tools.map((tool) => tool.name)).toEqual(["echo", "fail", "slow", "huge", "explode"]);
     expect(tools[0]).toMatchObject({
       description: "Echoes the text back",
       inputSchema: { type: "object", required: ["text"], properties: { text: { type: "string" } } },

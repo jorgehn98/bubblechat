@@ -465,7 +465,7 @@ describe("tools: toolset", () => {
         recordFields: ["stock_ref"],
       },
     ]);
-    const zod = (set[0]?.inputSchema as { zod: z.ZodType }).zod;
+    const zod = (set[0] as { inputSchema: { zod: z.ZodType } }).inputSchema.zod;
     expect(zod.safeParse({ stock_ref: "x" }).success).toBe(true);
     expect(zod.safeParse({}).success).toBe(false);
     expect(z.toJSONSchema(zod)).toMatchObject({ properties: { stock_ref: { type: "string", description: "Product reference" } }, required: ["stock_ref"] });
@@ -687,6 +687,23 @@ describe("tools: callTool", () => {
     expect(await callTool({ botId: seeded.botId, key: `http:${id}`, input: { stock_ref: "x" }, context: undefined as unknown as ToolCallContext })).toEqual({ ok: false, code: "invalid_input" });
     expect(received).toHaveLength(0);
     expect(await call(seeded, id, { stock_ref: "x" }, { language: "es-ES", turnId: "turn_1.a-b" })).toMatchObject({ ok: true });
+  });
+
+  it("cuts a call in flight when the signal aborts, and leaves neither a last error nor an event", async () => {
+    resetServer();
+    const seeded = await seedBot();
+    const id = await create(seeded, { timeoutMs: 20_000 });
+    // The server takes the request and never answers it.
+    answer = () => {};
+    const controller = new AbortController();
+    const started = performance.now();
+    const pending = callTool({ botId: seeded.botId, key: `http:${id}`, input: { stock_ref: "AB-1" }, context: context(), signal: controller.signal });
+    await vi.waitFor(() => expect(received).toHaveLength(1));
+    controller.abort();
+    expect(await pending).toEqual({ ok: false, code: "aborted" });
+    expect(performance.now() - started).toBeLessThan(5000);
+    expect((await rowOf(id)).last_error_code).toBeNull();
+    expect(await eventsOf(seeded.clientId)).toEqual([]);
   });
 
   it("never throws: an aborted signal and a failing store answer a code", async () => {

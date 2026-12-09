@@ -44,6 +44,7 @@ export async function sendWebhook(
   values: Record<string, unknown>,
   idempotencyKey: string,
   internalHosts: readonly string[],
+  signal?: AbortSignal,
 ): Promise<WebhookOutcome> {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
@@ -67,6 +68,7 @@ export async function sendWebhook(
       timeoutMs: tool.timeoutMs,
       maxResponseBytes: TOOL_LIMITS.maxResponseBytes,
       internalHosts,
+      signal,
     });
     const body = response.body ?? new Uint8Array();
     if (response.status >= 200 && response.status < 300) return { ok: true, status: response.status, durationMs: response.durationMs, body };
@@ -80,8 +82,11 @@ export async function sendWebhook(
 // Failures before a request reaches the target: a test that ends in one of them sent nothing (TOL-D9).
 const NOT_SENT = new Set(["secret_unreadable", "invalid_url", "invalid_request", "blocked_address", "dns_failed"]);
 
+/** Whether a failure code means nothing reached the target. */
+export const notSent = (code: string) => NOT_SENT.has(code);
+
 /** Whether a request reached the target, so that it may have had effects. */
-export const wasSent = (outcome: WebhookOutcome) => outcome.ok || !NOT_SENT.has(outcome.code);
+export const wasSent = (outcome: WebhookOutcome) => outcome.ok || !notSent(outcome.code);
 
 /** A 2xx body: JSON if it parses, else the text. */
 export function dataOf(body: Uint8Array): unknown {
