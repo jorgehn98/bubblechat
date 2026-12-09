@@ -350,6 +350,19 @@ describe("reconciliation of a managed account", () => {
 
 const manual = (keySetAt?: string) => account({ source: "manual", keySetAt });
 
+describe("a day that first fails when it is already old", () => {
+  it("is an error at once, and only once", async () => {
+    const { clientId } = await account();
+    fake.answer("GET /activity", { status: 400 });
+
+    for (let run = 0; run < 2; run++) await reconcileClient({ clientId, day: "2026-05-31" }, { now: NOW });
+
+    expect(await eventsOf(clientId)).toEqual([
+      { level: "error", code: "models.reconcile_stale", subjectType: "client", subjectId: clientId, data: { day: "2026-05-31" } },
+    ]);
+  });
+});
+
 describe("reconciliation of a pasted key", () => {
   it("takes the total at the start of each day and subtracts consecutive ones", async () => {
     const { clientId, key } = await manual("2026-06-19T01:00:00Z");

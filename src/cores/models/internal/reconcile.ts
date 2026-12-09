@@ -231,7 +231,7 @@ async function writeReading(tx: Executor, { includesEmbeddings }: Context, { cli
 }
 
 /** A real figure is never lost because reading it again failed. */
-async function writeFailure(tx: Executor, { now }: Context, { clientId }: Account, day: string, { source, code }: Failure): Promise<void> {
+async function writeFailure(tx: Executor, { now, today }: Context, { clientId }: Account, day: string, { source, code }: Failure): Promise<void> {
   const before = await lockDay(tx, clientId, day, source);
   if (before.status === "ok") {
     console.error(`Day ${day} of client ${clientId} could not be reconciled again: ${code}`);
@@ -241,9 +241,15 @@ async function writeFailure(tx: Executor, { now }: Context, { clientId }: Accoun
     .update(mdlReconciledDays)
     .set({ source, status: "failed", errorCode: code, alertedAt: before.alertedAt ?? now })
     .where(dayRow(clientId, day));
-  if (before.alertedAt === null) {
-    await safeRecord({ level: "warn", code: "models.reconcile_failed", ...clientSubject(clientId), data: { day, code } }, tx);
-  }
+  if (before.alertedAt !== null) return;
+  // A day that first fails when it is already old gets the error at once: its `alerted_at` would keep it from ever getting one.
+  const stale = day <= addDays(today, -STALE_DAYS);
+  await safeRecord(
+    stale
+      ? { level: "error", code: "models.reconcile_stale", ...clientSubject(clientId), data: { day } }
+      : { level: "warn", code: "models.reconcile_failed", ...clientSubject(clientId), data: { day, code } },
+    tx,
+  );
 }
 
 /** Reads OpenRouter outside any transaction, then writes the day in a short one. */
