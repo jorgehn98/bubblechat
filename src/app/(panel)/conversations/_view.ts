@@ -1,4 +1,5 @@
 import { idSchema } from "@/platform/events/codes";
+import type { Appearance, Language } from "@/cores/appearances";
 import type { ConversationUsage } from "@/cores/models";
 import type { Locale } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
@@ -53,4 +54,20 @@ export function costText(
   // A positive cost under half a millionth would read as free: say it is below the smallest amount shown.
   const rounded = !/[1-9]/.test(text) && /[1-9]/.test(usage.costUsd);
   return rounded ? fill(patterns.below, { min: money.format("0.000001") }) : text;
+}
+
+/**
+ * The AI notice and privacy layer of the appearance, in the conversation's language when the
+ * appearance has it (`en-GB` counts as `en`), else in its first one. These are the
+ * appearance's current texts: if they were edited after the conversation, the visitor saw an
+ * earlier version.
+ */
+export function noticesOf(
+  appearance: Pick<Appearance, "languages" | "texts">,
+  language: string,
+): { aiNotice: string; privacy: string } | undefined {
+  const primary = language.split("-")[0]?.toLowerCase();
+  const lang = (appearance.languages.find((l) => l === primary) ?? appearance.languages[0]) as Language | undefined;
+  const texts = lang === undefined ? undefined : appearance.texts[lang];
+  return texts && { aiNotice: texts.aiNotice, privacy: texts.privacy };
 }

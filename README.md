@@ -129,6 +129,7 @@ The code is organised by domain ("cores") with guarded boundaries:
 - `src/app/` — Next.js: panel, widget API and other surfaces; composition only.
 - `src/ui/` — panel UI components.
 - `src/styles/` — design tokens (`tokens.css`, the single source of design values) and fonts.
+- `src/markdown/` — the safe Markdown renderer shared by the widget and the panel (escapes first, imports nothing).
 - `widget/` — the embeddable widget (Preact, built to `public/widget.js`).
 - `docs/decisions/` — architecture decision records (in Spanish).
 

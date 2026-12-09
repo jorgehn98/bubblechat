@@ -30,6 +30,12 @@ describe("conversation filter options", () => {
     expect(appearanceOptions(names, "All", undefined).map((o) => o.label)).toEqual(["All", "Tienda", "Web · Soporte", "Web · Ventas"]);
   });
 
+  it("keeps a selected filter it cannot name, as unknown", () => {
+    expect(botOptions(names, "All", "zz", "?").at(-1)).toEqual({ value: "zz", label: "?" });
+    expect(botOptions(names, "All", "b1", "?")).toHaveLength(3);
+    expect(appearanceOptions(names, "All", "b1", "a3", "?").map((o) => o.value)).toEqual(["", "a1", "a3"]);
+  });
+
   it("keeps only the selected bot's appearances", () => {
     expect(appearanceOptions(names, "All", "b2")).toEqual([
       { value: "", label: "All" },

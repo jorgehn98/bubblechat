@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ConversationUsage } from "@/cores/models";
 
-import { conversationsHref, costText, dayParam, idParam } from "./_view";
+import { conversationsHref, costText, dayParam, idParam, noticesOf } from "./_view";
 
 const patterns = { atLeast: "≥ {cost}", below: "< {min}" };
 
@@ -64,5 +64,26 @@ describe("dayParam", () => {
     for (const bad of ["2026-02-30", "2025-02-29", "2026-13-01", "1969-12-31", "3000-01-01", "2026-1-1", "2026-12-09T10:00:00Z", "", undefined]) {
       expect(dayParam(bad)).toBeUndefined();
     }
+  });
+});
+
+const lang = (code: string) => ({ aiNotice: `ai-${code}`, privacy: `privacy-${code}` });
+
+describe("noticesOf", () => {
+  // Only the fields noticesOf reads; the rest of LangTexts is irrelevant here.
+  const texts = { es: lang("es"), en: lang("en") } as unknown as Parameters<typeof noticesOf>[0]["texts"];
+
+  it("uses the conversation's language, matched by its primary subtag", () => {
+    expect(noticesOf({ languages: ["es", "en"], texts }, "en")).toEqual(lang("en"));
+    expect(noticesOf({ languages: ["es", "en"], texts }, "en-GB")).toEqual(lang("en"));
+  });
+
+  it("falls back to the appearance's first language", () => {
+    expect(noticesOf({ languages: ["en", "es"], texts }, "fr")).toEqual(lang("en"));
+    expect(noticesOf({ languages: ["es"], texts }, "en")).toEqual(lang("es"));
+  });
+
+  it("has none without languages", () => {
+    expect(noticesOf({ languages: [], texts }, "es")).toBeUndefined();
   });
 });

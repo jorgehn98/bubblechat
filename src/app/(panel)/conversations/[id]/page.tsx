@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
-import { getAppearance, type Appearance, type Language } from "@/cores/appearances";
+import { getAppearance } from "@/cores/appearances";
 import { getBot } from "@/cores/bots";
 import { ConversationsStoreError, transcript, type ConversationTranscript } from "@/cores/conversations";
 import { usageByConversation } from "@/cores/models";
@@ -13,7 +13,7 @@ import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../../_auth/access";
 import { PanelShell } from "../../_shell/PanelShell";
-import { costText } from "../_view";
+import { costText, noticesOf } from "../_view";
 import { deleteConversationAction } from "./actions";
 
 /** The language's name in the panel's language; the code itself when it is not one Intl knows. */
@@ -25,17 +25,6 @@ function languageName(locale: Locale, code: string): string {
   } catch {
     return code;
   }
-}
-
-/**
- * The AI notice and privacy layer of the appearance, in the conversation's language when the
- * appearance has it, else in its first one. These are the appearance's current texts: if they
- * were edited after the conversation, the visitor saw an earlier version.
- */
-function noticesOf(appearance: Appearance, language: string): { aiNotice: string; privacy: string } | undefined {
-  const lang = (appearance.languages.find((l) => l === language) ?? appearance.languages[0]) as Language | undefined;
-  const texts = lang === undefined ? undefined : appearance.texts[lang];
-  return texts && { aiNotice: texts.aiNotice, privacy: texts.privacy };
 }
 
 export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {

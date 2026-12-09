@@ -108,6 +108,11 @@
   overflow-wrap: anywhere;
 }
 
+/* base.css does not reset <pre>: every rendered block starts at 0, then the rhythm below. */
+.md :where(p, ul, ol, pre) {
+  margin: 0;
+}
+
 .md > * + * {
   margin-top: var(--bc-space-2);
 }

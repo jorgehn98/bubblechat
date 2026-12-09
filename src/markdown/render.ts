@@ -6,6 +6,9 @@
 // Scans are linear: each lookup either advances the cursor or is cached.
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+/** Undoes escapeHtml: the five entities it writes, in one pass. */
+export const unescapeHtml = (escaped: string): string =>
+  escaped.replace(/&(amp|lt|gt|quot|#39);/g, (_, name: string) => UNESCAPES[name]!);
 const UNESCAPES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
 
 const FENCE = /^ {0,3}```/;
@@ -91,7 +94,7 @@ function finder(text: string, char: string): (from: number) => number {
 }
 
 function isSafeUrl(escaped: string): boolean {
-  const url = escaped.replace(/&(amp|lt|gt|quot|#39);/g, (_, name: string) => UNESCAPES[name]!);
+  const url = unescapeHtml(escaped);
   if (!url.startsWith("https://") || /[\s\p{Cc}"'<>`\\]/u.test(url)) return false;
   try {
     // Credentials disguise the host: https://bank.example@evil.co goes to evil.co.

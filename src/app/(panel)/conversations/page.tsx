@@ -126,8 +126,11 @@ export default async function ConversationsPage({ searchParams }: { searchParams
         error={loaded === null ? { retryHref: path } : undefined}
         filterAction="/conversations"
         filters={{
-          bot: admin ? { options: botOptions(names, c.allBots), value: query.bot ?? "" } : undefined,
-          appearance: { options: appearanceOptions(names, c.allAppearances, query.bot), value: query.appearance ?? "" },
+          bot: admin ? { options: botOptions(names, c.allBots, query.bot, c.unknownBot), value: query.bot ?? "" } : undefined,
+          appearance: {
+            options: appearanceOptions(names, c.allAppearances, query.bot, query.appearance, c.unknownAppearance),
+            value: query.appearance ?? "",
+          },
           from: query.from,
           to: query.to,
         }}
