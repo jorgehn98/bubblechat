@@ -109,14 +109,16 @@ export async function provisionClientAccount(
         const slug = await freeSlug(tx, clientId, base);
         const rows = await tx
           .insert(mdlClientAccounts)
-          .values({ clientId, source: "managed", status: "pending", workspaceSlug: slug, workspaceId: workspaceId ?? null })
+          // With a workspace given by hand the slug is not the workspace's: it is only how the job finds or
+          // creates one by name, so there is none to keep.
+          .values({ clientId, source: "managed", status: "pending", workspaceSlug: workspaceId === undefined ? slug : null, workspaceId: workspaceId ?? null })
           .onConflictDoUpdate({
             target: mdlClientAccounts.clientId,
             set: {
               source: "managed",
               status: "pending",
               lastErrorCode: null,
-              workspaceSlug: sql`coalesce(${existing(mdlClientAccounts.workspaceSlug)}, ${proposed(mdlClientAccounts.workspaceSlug)})`,
+              workspaceSlug: sql`case when ${proposed(mdlClientAccounts.workspaceId)} is not null or (${existing(mdlClientAccounts.workspaceId)} is not null and ${existing(mdlClientAccounts.workspaceSlug)} is null) then null else coalesce(${existing(mdlClientAccounts.workspaceSlug)}, ${proposed(mdlClientAccounts.workspaceSlug)}) end`,
               workspaceId: sql`coalesce(${proposed(mdlClientAccounts.workspaceId)}, ${existing(mdlClientAccounts.workspaceId)})`,
               updatedAt: sql`now()`,
             },

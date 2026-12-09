@@ -126,7 +126,7 @@ describe("provisionClientAccount", () => {
     expect(slugs).toEqual(["bc-nandu-co", "bc-nandu-co-2", "bc-nandu-co-3"]);
   });
 
-  it("keeps the slug of a client when it is retried, and stores a workspace id given by hand (plan B)", async () => {
+  it("keeps the slug of a client when it is retried, and a workspace id given by hand (plan B) replaces it: the slug is not that workspace's", async () => {
     const client = newClient();
     await provisionClientAccount(admin, client);
     await db.update(mdlClientAccounts).set({ status: "failed", lastErrorCode: "workspace_forbidden" }).where(eq(mdlClientAccounts.clientId, client.clientId));
@@ -134,9 +134,13 @@ describe("provisionClientAccount", () => {
     expect(await accountOf(client.clientId)).toMatchObject({
       status: "pending",
       lastErrorCode: null,
-      workspaceSlug: `bc-acme-bikes-${counter}`,
+      workspaceSlug: null,
       workspaceId: "ws_by_hand-1",
     });
+    // A later retry without an id does not bring a computed slug back.
+    await db.update(mdlClientAccounts).set({ status: "failed" }).where(eq(mdlClientAccounts.clientId, client.clientId));
+    await provisionClientAccount(admin, client);
+    expect(await accountOf(client.clientId)).toMatchObject({ status: "pending", workspaceSlug: null, workspaceId: "ws_by_hand-1" });
   });
 
   it("refuses an account that already has a key and leaves it untouched", async () => {
@@ -201,6 +205,7 @@ describe("the models.provision-account job", () => {
   it("uses the workspace id given by hand without looking for or creating a workspace", async () => {
     const client = newClient();
     await provisionClientAccount(admin, { ...client, workspaceId: "ws_by_hand" });
+    expect((await accountOf(client.clientId))?.workspaceSlug).toBeNull();
     await provisionAccount({ clientId: client.clientId }, first);
     expect(fake.to("GET /workspaces/:id")).toEqual([]);
     expect(fake.to("POST /workspaces")).toEqual([]);
