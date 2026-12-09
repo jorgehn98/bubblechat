@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Sql } from "postgres";
 
-import { analyticsSettings, botInsights, conversationAnalyses, listAnalyses } from "@/cores/analytics";
+import { analyticsSettings, analyticsStatus, botInsights, clientInsights, conversationAnalyses, listAnalyses } from "@/cores/analytics";
 import { countUsers, createClientUser, listUsers, setTemporaryPassword, userNames } from "@/cores/access";
 import { appearancesOfBots, getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
 import {
@@ -31,6 +31,7 @@ import { getClient, getClients, listClients } from "@/cores/clients";
 import {
   conversationClient,
   countConversations,
+  countMessages,
   erasePerson as eraseConversations,
   exportPerson as exportConversations,
   findPerson as findConversations,
@@ -44,6 +45,7 @@ import { getSettings } from "@/cores/instance";
 import { getDocument, getOverview, listDocuments } from "@/cores/knowledge";
 import {
   contactRetention,
+  countLeads,
   erasePerson as eraseLeads,
   exportCsv as exportLeadsCsv,
   exportPerson as exportLeads,
@@ -151,6 +153,17 @@ async function seedToolCall(db: Sql, conversationId: string): Promise<string> {
     insert into cnv_tool_calls (conversation_id, turn_id, name, status, duration_ms, input)
     values (${conversationId}, ${randomUUID()}, ${marker}, 'ok', 5, ${db.json({ note: marker })})`;
   return marker;
+}
+
+/** A client with one conversation whose bot and appearance ids are the client's id, and a question and an answer: for the grouped counts. */
+async function seedGroupedConversation(db: Sql, clientId: string): Promise<void> {
+  await seedClient(db, clientId, `guardian-${clientId}`);
+  const [row] = await db<{ id: string }[]>`
+    insert into cnv_conversations (client_id, bot_id, appearance_id, token_hash, language, expires_at, last_message_at)
+    values (${clientId}, ${clientId}, ${clientId}, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 'es',
+      now() + interval '1 day', now())
+    returning id`;
+  await db`insert into cnv_messages (conversation_id, role, text) values (${(row as { id: string }).id}, 'user', 'guardian'), (${(row as { id: string }).id}, 'assistant', 'guardian')`;
 }
 
 /** Inserts a bot of a client already seeded (the prompt and model are placeholders: no read may return them). */
@@ -509,6 +522,28 @@ export const scopedLookups: ScopedLookup[] = [
     lookup: (_db, scope, id) => botInsights(clientScope(scope), { botId: id, ...anyTime }),
   },
   {
+    // The summary of every bot of a client, by the client's id: another client's, an unknown one and a malformed id
+    // all answer the same empty summary.
+    name: "analytics.clientInsights",
+    async seed(db, clientA, clientB) {
+      for (const [clientId, analyses] of [[clientA, 2], [clientB, 3]] as const) {
+        for (let minutesAgo = 1; minutesAgo <= analyses; minutesAgo++) await seedAnalysisRow(db, clientId, `bot_${randomUUID()}`, `marker-${randomUUID()}`, minutesAgo);
+      }
+      // The summary holds no id or text of the rows: how many each client has is what tells them apart.
+      return { a: clientA, b: clientB, markers: { a: ['"analyzed":2'], b: ['"analyzed":3'] } };
+    },
+    lookup: (_db, scope, id) => clientInsights(clientScope(scope), { clientId: id, ...anyTime }),
+  },
+  {
+    // Takes a Scope and holds nothing of any client: the instance's switch and idle minutes, the same for everyone
+    // (ANA-D10). Registered so the static half sees it; there is no id it could cross.
+    name: "analytics.analyticsStatus",
+    async seed(_db, clientA, clientB) {
+      return { a: clientA, b: clientB };
+    },
+    lookup: (_db, scope) => analyticsStatus(clientScope(scope)),
+  },
+  {
     // The analysis of a conversation: another client's, an unknown one and a malformed id all answer an empty list.
     name: "analytics.conversationAnalyses",
     async seed(db, clientA, clientB) {
@@ -806,13 +841,7 @@ export const scopedLookups: ScopedLookup[] = [
     // and a leak of the other's shows as that id (the marker).
     name: "conversations.countConversations",
     async seed(db, clientA, clientB) {
-      for (const clientId of [clientA, clientB]) {
-        await seedClient(db, clientId, `guardian-${clientId}`);
-        await db`
-          insert into cnv_conversations (client_id, bot_id, appearance_id, token_hash, language, expires_at, last_message_at)
-          values (${clientId}, ${clientId}, ${clientId}, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 'es',
-            now() + interval '1 day', now())`;
-      }
+      for (const clientId of [clientA, clientB]) await seedGroupedConversation(db, clientId);
       return { a: clientA, b: clientB, markers: { a: [clientA], b: [clientB] } };
     },
     async lookup(_db, scope, id) {
@@ -830,8 +859,78 @@ export const scopedLookups: ScopedLookup[] = [
         everyAppearance: await every("appearance"),
         // The bot's page asks like this: appearances of one bot, no ids.
         ofBot: await countConversations(as, { by: "appearance", since, botId: id }),
+        // And `metrics` like this: by creation, of one client.
+        created: await countConversations(as, { by: "bot", since, date: "created" }),
+        ofClient: await countConversations(as, { by: "bot", since, date: "created", clientId: id }),
       };
     },
+  },
+  {
+    // As conversations.countConversations, over the messages: one visitor message and one answer per client.
+    name: "conversations.countMessages",
+    async seed(db, clientA, clientB) {
+      for (const clientId of [clientA, clientB]) await seedGroupedConversation(db, clientId);
+      return { a: clientA, b: clientB, markers: { a: [clientA], b: [clientB] } };
+    },
+    async lookup(_db, scope, id) {
+      const since = new Date(Date.now() - 86_400_000);
+      const as = clientScope(scope);
+      const named = (by: "client" | "bot" | "appearance") => countMessages(as, { by, since, ids: [id] });
+      const every = (by: "client" | "bot" | "appearance") => countMessages(as, { by, since });
+      return {
+        client: await named("client"),
+        bot: await named("bot"),
+        appearance: await named("appearance"),
+        everyClient: await every("client"),
+        everyBot: await every("bot"),
+        everyAppearance: await every("appearance"),
+        ofBot: await countMessages(as, { by: "appearance", since, botId: id }),
+        ofClient: await countMessages(as, { by: "bot", since, clientId: id }),
+      };
+    },
+  },
+  {
+    // The bot (a real one, for the foreign key) and the appearance of each lead are the client's id too.
+    name: "leads.countLeads",
+    async seed(db, clientA, clientB) {
+      for (const clientId of [clientA, clientB]) {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        await db`insert into bot_bots (id, client_id, name, system_prompt, model) values (${clientId}, ${clientId}, 'guardian', 'prompt', 'openai/gpt-5.5')`;
+        await db`
+          insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm)
+          values (${clientId}, ${clientId}, gen_random_uuid(), ${clientId}, 'es', '{"email":"guardian@example.test"}'::jsonb, 'guardian@example.test')`;
+      }
+      return { a: clientA, b: clientB, markers: { a: [clientA], b: [clientB] } };
+    },
+    async lookup(_db, scope, id) {
+      const since = new Date(Date.now() - 86_400_000);
+      const as = clientScope(scope);
+      const named = (by: "client" | "bot" | "appearance") => countLeads(as, { by, since, ids: [id] });
+      const every = (by: "client" | "bot" | "appearance") => countLeads(as, { by, since });
+      return {
+        client: await named("client"),
+        bot: await named("bot"),
+        appearance: await named("appearance"),
+        everyClient: await every("client"),
+        everyBot: await every("bot"),
+        everyAppearance: await every("appearance"),
+        ofBot: await countLeads(as, { by: "appearance", since, botId: id }),
+        ofClient: await countLeads(as, { by: "bot", since, clientId: id }),
+      };
+    },
+  },
+  {
+    // The analysis tabs list by ids: another client's conversation is absent, like an unknown or a malformed id.
+    name: "conversations.listConversations",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        return seedConversation(db, clientId, 1);
+      };
+      const [a, b] = [await of(clientA), await of(clientB)];
+      return { a: a.id, b: b.id, markers: { a: a.markers, b: b.markers } };
+    },
+    lookup: (_db, scope, id) => listConversations(clientScope(scope), { ids: [id], limit: 25 }),
   },
   {
     // As conversations.countConversations: each client's whole results hold its own id, and a leak shows as the other's.
@@ -858,6 +957,7 @@ export const scopedLookups: ScopedLookup[] = [
         everyBot: await every("bot"),
         everyAppearance: await every("appearance"),
         ofBot: await tokenUsage(as, { by: "appearance", since, botId: id }),
+        ofClient: await tokenUsage(as, { by: "bot", since, clientId: id }),
       };
     },
   },

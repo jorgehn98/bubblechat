@@ -7,8 +7,8 @@ import styles from "./settings.module.css";
 
 export type SettingsSection = "general" | "billing" | "railway" | "analytics" | "mcp";
 
-/** Route of each tab; the analytics and MCP ones only once their page exists. */
-export type SettingsHrefs = Record<Exclude<SettingsSection, "analytics" | "mcp">, string> & { analytics?: string; mcp?: string };
+/** Route of each tab; the MCP one only once its page exists. */
+export type SettingsHrefs = Record<Exclude<SettingsSection, "mcp">, string> & { mcp?: string };
 
 export type SettingsFrameTexts = {
   title: string;

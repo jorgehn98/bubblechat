@@ -62,9 +62,13 @@ const worked = eq(anaAnalyses.status, "done");
 
 const insightsSchema = z.strictObject({ botId: z.string().max(128), from: z.date("invalid"), to: z.date("invalid") });
 
+/** The summary of the analysed conversations of one bot, or of every bot of one client. */
 export interface BotInsights {
   /** Conversations with an analysis that worked in the period. */
   analyzed: number;
+  resolved: number;
+  unresolved: number;
+  unclear: number;
   /** Share of resolved among resolved and unresolved, 0 to 100 with one decimal; null when there are none (the unclear ones do not count). */
   resolvedPercent: number | null;
   sentiment: Record<Sentiment, number>;
@@ -80,6 +84,9 @@ export interface BotInsights {
 
 const emptyInsights = (): BotInsights => ({
   analyzed: 0,
+  resolved: 0,
+  unresolved: 0,
+  unclear: 0,
   resolvedPercent: null,
   sentiment: { negative: 0, neutral: 0, positive: 0 },
   sentimentMean: null,
@@ -97,7 +104,25 @@ export async function botInsights(scope: Scope, input: { botId: string; from: Da
   if (unusable(scope)) return emptyInsights();
   const { botId, from, to } = parseInput(insightsSchema, input);
   if (!idSchema.safeParse(botId).success) return emptyInsights();
-  const where = and(worked, eq(anaAnalyses.botId, botId), gte(anaAnalyses.analyzedAt, from), lt(anaAnalyses.analyzedAt, to), ownedBy(scope));
+  return summarize(scope, eq(anaAnalyses.botId, botId), from, to);
+}
+
+const clientInsightsSchema = z.strictObject({ clientId: z.string().max(128), from: z.date("invalid"), to: z.date("invalid") });
+
+/**
+ * The same summary over every bot of one client (ANA-D9). A client user only gets its own client's: another
+ * client's id, an unknown one and a malformed one all answer the empty summary.
+ */
+export async function clientInsights(scope: Scope, input: { clientId: string; from: Date; to: Date }): Promise<BotInsights> {
+  if (unusable(scope)) return emptyInsights();
+  const { clientId, from, to } = parseInput(clientInsightsSchema, input);
+  if (!isUuid(clientId)) return emptyInsights();
+  return summarize(scope, eq(anaAnalyses.clientId, clientId), from, to);
+}
+
+/** The summary of what `subject` names, within what the scope can see. */
+async function summarize(scope: Scope, subject: SQL, from: Date, to: Date): Promise<BotInsights> {
+  const where = and(worked, subject, gte(anaAnalyses.analyzedAt, from), lt(anaAnalyses.analyzedAt, to), ownedBy(scope));
   const [[totals], intents] = await guarded(() =>
     Promise.all([
       getDb()
@@ -105,6 +130,7 @@ export async function botInsights(scope: Scope, input: { botId: string; from: Da
           analyzed: count(),
           resolved: sql<number>`(count(*) filter (where ${anaAnalyses.resolution} = 'resolved'))::int`,
           unresolved: sql<number>`(count(*) filter (where ${anaAnalyses.resolution} = 'unresolved'))::int`,
+          unclear: sql<number>`(count(*) filter (where ${anaAnalyses.resolution} = 'unclear'))::int`,
           negative: sql<number>`(count(*) filter (where ${anaAnalyses.sentiment} = 'negative'))::int`,
           neutral: sql<number>`(count(*) filter (where ${anaAnalyses.sentiment} = 'neutral'))::int`,
           positive: sql<number>`(count(*) filter (where ${anaAnalyses.sentiment} = 'positive'))::int`,
@@ -126,6 +152,9 @@ export async function botInsights(scope: Scope, input: { botId: string; from: Da
   const judged = totals.resolved + totals.unresolved;
   return {
     analyzed: totals.analyzed,
+    resolved: totals.resolved,
+    unresolved: totals.unresolved,
+    unclear: totals.unclear,
     resolvedPercent: judged === 0 ? null : Math.round((totals.resolved / judged) * 1000) / 10,
     sentiment: { negative: totals.negative, neutral: totals.neutral, positive: totals.positive },
     sentimentMean: Math.round(((totals.positive - totals.negative) / totals.analyzed) * 100) / 100,

@@ -38,7 +38,7 @@
   transition: background-color var(--bc-dur-micro) var(--bc-ease);
 }
 
-.row:hover {
+a.row:hover {
   background: var(--bc-surface-2);
 }
 

@@ -82,6 +82,7 @@ const tokenSchema = z.strictObject({
   until: z.date().optional(),
   ids: z.array(z.string().max(128)).max(MAX_TOKEN_IDS).optional(),
   botId: z.string().max(128).optional(),
+  clientId: z.string().max(128).optional(),
 });
 
 export interface TokenCount {
@@ -94,14 +95,14 @@ const groupColumn = { client: mdlCalls.clientId, bot: mdlCalls.botId, appearance
 /**
  * Input and output tokens of every purpose from `since` (included) up to `until` (excluded), per client, bot or
  * appearance, and never a cost: the one usage read a client may make (MDL-D22). A client only counts its own,
- * whatever ids it names. `ids` keeps the named groups and `botId` the calls of that bot; a group with no call is
- * absent, and a malformed id counts nothing. By appearance without `ids`, the calls that have none (embeddings,
- * analyses) come under the empty key, which no id can be.
+ * whatever ids it names. `ids` keeps the named groups, `botId` the calls of that bot and `clientId` those of that
+ * client; a group with no call is absent, and a malformed id counts nothing. By appearance without `ids`, the calls
+ * that have none (embeddings, and rows older than the column) come under the empty key, which no id can be.
  */
 export async function tokenUsage(scope: Scope, input: z.input<typeof tokenSchema>): Promise<Record<string, TokenCount>> {
-  const { by, since, until, ids, botId } = parseInput(tokenSchema, input);
+  const { by, since, until, ids, botId, clientId } = parseInput(tokenSchema, input);
   const named = ids?.filter(isId);
-  if (named?.length === 0 || (botId !== undefined && !isId(botId))) return {};
+  if (named?.length === 0 || [botId, clientId].some((id) => id !== undefined && !isId(id))) return {};
 
   const column = groupColumn[by];
   const rows = await getDb()
@@ -116,6 +117,7 @@ export async function tokenUsage(scope: Scope, input: z.input<typeof tokenSchema
         gte(mdlCalls.at, since),
         until === undefined ? undefined : lt(mdlCalls.at, until),
         scope.kind === "client" ? eq(mdlCalls.clientId, scope.clientId) : undefined,
+        clientId === undefined ? undefined : eq(mdlCalls.clientId, clientId),
         named === undefined ? undefined : inArray(column, named),
         botId === undefined ? undefined : eq(mdlCalls.botId, botId),
       ),

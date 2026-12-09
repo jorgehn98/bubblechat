@@ -202,6 +202,7 @@
         "conversationClient",
         "ConversationsStoreError",
         "countConversations",
+        "countMessages",
         "countToolCalls",
         "deleteConversation",
         "erasePerson",
@@ -235,6 +236,7 @@
       "channels": [
         "captureLead",
         "contactRetention",
+        "countLeads",
         "defineForm",
         "deleteLead",
         "deliverLead",
@@ -270,11 +272,13 @@
       "publicSurface": "src/cores/analytics/index.ts",
       "channels": [
         "analyticsSettings",
+        "analyticsStatus",
         "analyzeIdle",
         "analyzeIdleJob",
         "AnalyticsStoreError",
         "ANALYTICS_LIMITS",
         "botInsights",
+        "clientInsights",
         "conversationAnalyses",
         { "name": "exportConversations", "consumers": ["privacy"] },
         "FLAGS",
@@ -315,6 +319,12 @@
       "kind": "crosscut",
       "paths": [
         "src/crosscut/privacy/**"
+      ]
+    },
+    "metrics": {
+      "kind": "crosscut",
+      "paths": [
+        "src/crosscut/metrics/**"
       ]
     },
     "app": {

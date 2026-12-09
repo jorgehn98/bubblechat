@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { closeDb, createDb, InvalidCursorError, runMigrations } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 
-import { botInsights, conversationAnalyses, listAnalyses } from "./index";
+import { analyticsStatus, botInsights, clientInsights, conversationAnalyses, listAnalyses, setAnalyticsSettings } from "./index";
 import { newClient, seedAnalysis, tag } from "./internal/test-kit";
 
 const url = inject("testDatabaseUrl");
@@ -44,6 +44,9 @@ describe("botInsights", () => {
 
     expect(await botInsights(admin, { botId: a.botId, ...period })).toEqual({
       analyzed: 4,
+      resolved: 2,
+      unresolved: 1,
+      unclear: 1,
       // 2 resolved of 3 judged (the unclear one is out of the share).
       resolvedPercent: 66.7,
       sentiment: { negative: 1, neutral: 1, positive: 2 },
@@ -65,6 +68,9 @@ describe("botInsights", () => {
     expect(await botInsights(admin, { botId: a.botId, ...period })).toMatchObject({ analyzed: 1, resolvedPercent: null, sentimentMean: -1 });
     expect(await botInsights(admin, { botId: tag(), ...period })).toEqual({
       analyzed: 0,
+      resolved: 0,
+      unresolved: 0,
+      unclear: 0,
       resolvedPercent: null,
       sentiment: { negative: 0, neutral: 0, positive: 0 },
       sentimentMean: null,
@@ -87,6 +93,41 @@ describe("botInsights", () => {
     expect(foreign).toEqual(await botInsights(asClient(a.clientId), { botId: "not a bot id!", ...period }));
     expect(foreign.analyzed).toBe(0);
     expect(await botInsights(asClient("nope"), { botId: a.botId, ...period })).toMatchObject({ analyzed: 0 });
+  });
+});
+
+describe("clientInsights", () => {
+  it("adds up every bot of one client in the period, and no other client's", async () => {
+    const { a, b } = await twoClients();
+    await seedAnalysis(db, { ...a, analyzedAt: day(1), resolution: "resolved", intent: "price" });
+    await seedAnalysis(db, { clientId: a.clientId, botId: tag(), analyzedAt: day(2), resolution: "unresolved", intent: "price", flag: "abuse" });
+    await seedAnalysis(db, { ...a, analyzedAt: day(10) });
+    await seedAnalysis(db, { ...a, analyzedAt: day(1), status: "failed" });
+    await seedAnalysis(db, { ...b, analyzedAt: day(1) });
+
+    const own = await clientInsights(asClient(a.clientId), { clientId: a.clientId, ...period });
+    expect(own).toMatchObject({ analyzed: 2, resolved: 1, unresolved: 1, unclear: 0, resolvedPercent: 50, flagged: 1, topIntents: [{ intent: "price", count: 2 }] });
+    expect(await clientInsights(admin, { clientId: a.clientId, ...period })).toEqual(own);
+
+    const asA = asClient(a.clientId);
+    const foreign = await clientInsights(asA, { clientId: b.clientId, ...period });
+    expect(foreign).toEqual(await botInsights(asA, { botId: tag(), ...period }));
+    expect(foreign).toEqual(await clientInsights(asA, { clientId: randomUUID(), ...period }));
+    expect(foreign).toEqual(await clientInsights(asA, { clientId: "not-a-uuid", ...period }));
+    expect(await clientInsights(asClient("nope"), { clientId: a.clientId, ...period })).toEqual(foreign);
+  });
+});
+
+describe("analyticsStatus", () => {
+  it("says to the admin and to a client user whether the analysis is on and the idle minutes, and nothing else", async () => {
+    const client = asClient(await newClient(db));
+    await setAnalyticsSettings(admin, { model: null, idleMinutes: 30 });
+    expect(await analyticsStatus(client)).toEqual({ enabled: false, idleMinutes: 30 });
+    await setAnalyticsSettings(admin, { model: "vendor/secret-model", idleMinutes: 45 });
+    expect(await analyticsStatus(client)).toEqual({ enabled: true, idleMinutes: 45 });
+    expect(await analyticsStatus(admin)).toEqual({ enabled: true, idleMinutes: 45 });
+    // Leave the shared settings off, as the other files of the run expect.
+    await setAnalyticsSettings(admin, { model: null, idleMinutes: 30 });
   });
 });
 
