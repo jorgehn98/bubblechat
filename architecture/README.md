@@ -76,7 +76,7 @@ Known exceptions, `[{ "guardian": "imports", "key": "<violation key>", "reason":
 
 ## Public widget config (guardian 7)
 
-Each producer of the widget's public configuration registers a `{ name, produce }` in `tests/guardians/public-config.ts`; public URL keys are allowlisted in `publicUrlKeys`.
+Each producer of the widget's public configuration registers a `{ name, produce }` in `tests/guardians/public-config.ts`; public URL keys are allowlisted by name in `publicUrlKeys` (`privacyUrl`, `legalUrl`, `logoUrl`, `avatarUrl`) and URLs under generic keys by path in `publicUrlPaths` (`poweredBy.url`, `texts.buttons[].value`).
 
 ## Panel authorization (guardian 10)
 

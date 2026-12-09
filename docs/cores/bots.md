@@ -1,0 +1,35 @@
+# Núcleo `bots`: registro de decisiones
+
+Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModelSlug`). Canales: `createBot`, `updateAgentConfig`, `setAdminStatus` (admin), `listBots` y `getBot` (admin y cliente), `getAgentSettings` (solo admin), `ownerOf` (núcleos superiores, como `appearances`) y `renderSystemPrompt` (`agent`, T05b).
+
+## BOT-D1. `mdl_calls` no gana clave foránea hacia `bot_bots`
+
+`models` es de nivel 1 y `bots` de nivel 2: una FK haría que el núcleo inferior dependiera de la tabla de uno superior. Además las filas de coste deben sobrevivir a cualquier cosa que haya por encima de ellas, como ya se decidió en MDL-D1. `mdl_calls.bot_id` sigue siendo texto sin FK; la atribución se comprueba al escribir (el `agent` solo llama con el bot que ha cargado).
+
+## BOT-D2. El agente solo se carga para el admin
+
+`Bot` (la lectura de listas y detalle) es `{ id, clientId, name, status, createdAt }` y nunca lleva el prompt, el modelo, los respaldos ni ZDR. Esos cuatro campos salen solo de `getAgentSettings`, que hace `assertAdmin` antes de consultar: la capa de datos no los carga para un usuario de cliente, por mucho que la pantalla los oculte. `getBot` y `listBots` filtran por cliente en la consulta; un id ajeno, desconocido o mal formado da `null`, y un filtro `clientId` de otro cliente da la misma página vacía (total 0) que un cliente sin bots. El cursor de un usuario de cliente va ligado a su cliente (guardián 5).
+
+## BOT-D3. Modelo: cualquier id válido de OpenRouter; la lista es solo una ayuda
+
+`model` y cada respaldo se validan con el patrón de ids de `models` (`isModelSlug`, que admite `~alias` y sufijos `:free`, `:nitro`…). No se comprueba que el modelo exista en OpenRouter: si no existe, la llamada falla y queda registrada por `models`. `suggestedModels` (en `models`) alimenta el selector del panel y se verificó contra la lista pública de OpenRouter el 2026-12-09.
+
+## BOT-D4. Respaldos: de 0 a 3, distintos y distintos del modelo
+
+OpenRouter documenta 3 respaldos como máximo. Los errores son del campo `fallbackModels` con código `too_many`, `duplicate` o `same_as_model`. En una actualización la regla se aplica sobre el valor final (el modelo nuevo contra los respaldos guardados y al revés), no sobre cada campo suelto. La base de datos repite el tope y la regla del modelo con una restricción `CHECK`.
+
+## BOT-D5. Prompt con variables cerradas y la regla de «soy una IA» siempre al final
+
+`renderSystemPrompt(plantilla, { brandName, language })` sustituye exactamente `{{brand_name}}` y `{{language}}` en una sola pasada (un valor que contiene `{{language}}` no se expande otra vez, y `$&` o `$1` en un valor se copian tal cual), deja intacto cualquier otro `{{…}}` y añade siempre al final un bloque fijo en inglés: es una IA, nunca afirma ni insinúa ser una persona, y lo dice si se le pregunta. Ninguna plantilla puede quitarlo ni anularlo, porque va después del texto del cliente y se declara prioritario. El idioma se escribe como nombre inglés y código (`Spanish (es)`) con `Intl.DisplayNames`; si no lo conoce, se queda el código.
+
+## BOT-D6. Cliente archivado
+
+`createBot` rechaza un cliente desconocido o mal formado con `NotFoundError` y uno archivado con `ConflictError("client_archived")`. Un bot ya existente de un cliente archivado se puede seguir editando y pausando: el estado público lo decide `publication`, no este núcleo. La comprobación del cliente está fuera de la transacción de la inserción (otro núcleo no se puede bloquear desde aquí): un archivado concurrente podría dejar pasar un bot, que `publication` mostraría igualmente como no disponible.
+
+## BOT-D7. Auditoría y órdenes sin efecto
+
+Cada orden llama a `audit.record` en su transacción, con sujeto `{ type: "bot", id, clientId }` y acciones `bot.create`, `bot.update_agent` (campos cambiados), `bot.pause` y `bot.resume`. Una actualización que no cambia nada, o pausar un bot ya en pausa, no escribe ni audita. `updateAgentConfig` acepta un parche: las claves ausentes conservan su valor.
+
+## Fuera de alcance ahora
+
+Renombrar, reasignar a otro cliente y borrar un bot. Un bot no cambia de cliente nunca (`appearances` copia `client_id` al crearse).
