@@ -50,7 +50,7 @@ export type RetentionCardProps = {
 
 /**
  * The Ajustes tab's retention card: how long conversations and contacts are kept, in months. Each
- * period saves on its own; lowering one asks first, with the number the next daily purge would delete.
+ * period saves on its own; lowering one that would delete something asks first, with the number the next daily purge would delete.
  */
 export function RetentionCard({ values, action, result, texts }: RetentionCardProps) {
   return (

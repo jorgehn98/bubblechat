@@ -109,6 +109,17 @@ describe("retentionAction", () => {
     expect(await retentionFor(admin, botId)).toBe(12);
   });
 
+  it("saves a lower period at once when the next purge would delete nothing with it", async () => {
+    const { clientId, botId } = await seedBot();
+    await oldConversations(clientId, botId, 2, 3);
+    await oldLeads(clientId, botId, 10, 4);
+
+    expect((await run(botId, { kind: "conversations", months: "6" })).notice?.tone).toBe("success");
+    expect((await run(botId, { kind: "contacts", months: "12" })).notice?.tone).toBe("success");
+    expect(await retentionFor(admin, botId)).toBe(6);
+    expect(await contactMonths(botId)).toBe(12);
+  });
+
   it("refuses an empty, non-numeric or out-of-range value with its own text, and changes nothing", async () => {
     const { botId } = await seedBot();
     const errors = [];
