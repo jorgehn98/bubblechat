@@ -1,0 +1,90 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { notFound } from "next/navigation";
+
+import { getLocale } from "@/app/_chrome/chrome";
+import { addText, AddDocumentError, deleteDocument, retryDocument, setAgentEnabled } from "@/cores/knowledge";
+import { ConflictError, InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
+import { dictionary } from "@/platform/i18n";
+import type { AddDocumentError as AddFailure } from "@/ui/templates/knowledge/AddDocumentDialog";
+
+import { requireAdmin, requireScope } from "../_auth/access";
+import { describeError } from "../_errors";
+
+export type AddTextState = {
+  /** After a failed add: what to show, what was typed (React resets the form) and a new key that reopens the dialog. */
+  error?: AddFailure;
+  values?: { name: string; text: string };
+  openKey?: number;
+};
+
+export type AgentState = { notice?: { tone: "success" | "danger"; text: string } };
+
+/**
+ * Adds pasted text to the bot the page bound. The id comes from the page but is still a
+ * request value: the core checks it against the scope, and anything it cannot see is a
+ * NotFoundError. A refusal comes back as state so the dialog reopens with its fields filled.
+ */
+export async function addTextAction(botId: unknown, previous: AddTextState, formData: FormData): Promise<AddTextState> {
+  const { scope } = await requireScope();
+  const id = String(botId);
+  if (!isUuid(id)) notFound();
+  const values = { name: String(formData.get("name") ?? ""), text: String(formData.get("text") ?? "") };
+  const refused = (error: AddFailure): AddTextState => ({ error, values, openKey: (previous.openKey ?? 0) + 1 });
+
+  try {
+    await addText(scope, { botId: id, ...values });
+  } catch (error) {
+    if (error instanceof AddDocumentError) return refused({ mode: "text", code: error.code });
+    if (error instanceof NotFoundError) notFound();
+    if (error instanceof InvalidInputError) {
+      const described = describeError(dictionary(await getLocale()), error, ["name", "text"]);
+      return refused({ mode: "text", fields: described?.fields, message: described?.form });
+    }
+    throw error;
+  }
+  refresh();
+  return {};
+}
+
+/** Retries the failed document the row bound. One that is gone, or no longer failed, leaves the list as the page shows it. */
+export async function retryDocumentAction(documentId: unknown, _formData: FormData): Promise<void> {
+  const { scope } = await requireScope();
+  const id = String(documentId);
+  if (!isUuid(id)) notFound();
+  try {
+    await retryDocument(scope, id);
+  } catch (error) {
+    if (!(error instanceof NotFoundError || error instanceof ConflictError)) throw error;
+  }
+  refresh();
+}
+
+/** Deletes the document the row bound; one that is already gone is the same result. */
+export async function deleteDocumentAction(documentId: unknown, _formData: FormData): Promise<void> {
+  const { scope } = await requireScope();
+  const id = String(documentId);
+  if (!isUuid(id)) notFound();
+  try {
+    await deleteDocument(scope, id);
+  } catch (error) {
+    if (!(error instanceof NotFoundError)) throw error;
+  }
+  refresh();
+}
+
+/** The admin's "use in the agent" switch for the bot the page bound. The checkbox posts "on" only while it is on. */
+export async function agentAction(botId: unknown, _previous: AgentState, formData: FormData): Promise<AgentState> {
+  const { scope } = await requireAdmin();
+  const id = String(botId);
+  if (!isUuid(id)) notFound();
+  try {
+    await setAgentEnabled(scope, id, formData.get("agentEnabled") === "on");
+  } catch (error) {
+    if (error instanceof NotFoundError) notFound();
+    throw error;
+  }
+  refresh();
+  return { notice: { tone: "success", text: dictionary(await getLocale()).knowledge.agentSaved } };
+}

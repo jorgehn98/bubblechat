@@ -61,7 +61,7 @@ export async function PanelShell({
       item("/account", s.client.nav.home, "home", "home"),
       item("/bots", s.client.nav.bots, "bot", "bots"),
       item("/conversations", s.client.nav.conversations, "chat", "conversations"),
-      item("/knowledge/catalogue", s.client.nav.knowledge, "book", "knowledge"),
+      item("/knowledge", s.client.nav.knowledge, "book", "knowledge"),
       item("/contacts", s.client.nav.contacts, "contact", "contacts"),
     ];
     navLabel = s.client.navLabel;

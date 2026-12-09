@@ -131,7 +131,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           // The appearances live in the summary's card; the hash keeps the tab's link distinct.
           appearances: `${base}#appearances`,
           conversations: `/conversations?bot=${bot.id}`,
-          knowledge: `/knowledge/catalogue?bot=${bot.id}`,
+          knowledge: `/knowledge?bot=${bot.id}`,
           // The admin reads contacts per bot; a client user in its list, filtered to this bot.
           contacts: admin ? `${base}/contacts` : `/contacts?bot=${bot.id}`,
           newAppearance: admin ? `${base}/appearances/new` : undefined,
