@@ -1,0 +1,147 @@
+/* Layout glue of the MCP server screen; the generic blocks (form, stack, code, footer…) are the webhook editor's. */
+
+/* What heads the tools card: flush, so it brings its own padding. */
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  padding: 0 var(--bc-gutter) var(--bc-space-4);
+}
+
+/* One cached tool: its heading, its text, the compare and its form. */
+.tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-4) var(--bc-gutter);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.toolHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bc-space-2) var(--bc-space-3);
+}
+
+.names {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-0-5);
+  min-width: 0;
+}
+
+.exposed {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-md);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+}
+
+.remote {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+  overflow-wrap: anywhere;
+}
+
+.pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+}
+
+/* Third-party text: shown as it came, with its line breaks, and clamped until the admin asks for more. */
+.description {
+  margin: 0;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.reason {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-3);
+}
+
+.compare summary {
+  cursor: pointer;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+/* Before and now side by side. */
+.sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--bc-space-4);
+  margin-top: var(--bc-space-3);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+  min-width: 0;
+}
+
+.rowForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2) var(--bc-space-5);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-1) var(--bc-space-5);
+}
+
+.errors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+}
+
+/* The names a listing added, changed or removed: text, one line each. */
+.listing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+}
+
+.listing p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .tool {
+    padding-inline: var(--bc-gutter-phone);
+  }
+
+  .sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

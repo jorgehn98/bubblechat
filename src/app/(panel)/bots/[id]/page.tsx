@@ -9,7 +9,7 @@ import { ConversationsStoreError, listConversations, retentionFor, type Conversa
 import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
 import { botSpendCap } from "@/cores/models";
-import { listTools } from "@/cores/tools";
+import { listTools, TOOL_LIMITS } from "@/cores/tools";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
@@ -23,6 +23,7 @@ import { conversationRows } from "../../conversations/_rows";
 import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
 import { modelOptions } from "../_models";
+import { canAddServer, mcpRows } from "./mcp/_list";
 import { webhookRows } from "./tools/_list";
 import { botAgentAction } from "./actions";
 import { spendView } from "./_spend";
@@ -71,7 +72,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     tab === "agent" ? getCatalogue(scope, bot.id) : null,
     // Scoped as well: the knowledge core's `agentStatus` is for the agent's turns only.
     tab === "agent" ? getOverview(scope, bot.id) : null,
-    // The bot's webhooks: the admin's Agente tab alone, and `listTools` refuses any other scope.
+    // The bot's webhooks and MCP servers: the admin's Agente tab alone, and `listTools` refuses any other scope.
     tab === "agent" ? listTools(scope, bot.id) : null,
     tab === "settings" ? botSpendCap(scope, bot.id) : null,
     summary ? latestConversations(scope, bot.id) : [],
@@ -171,9 +172,13 @@ export default async function BotPage({ params, searchParams }: { params: Promis
             : {
                 values: settings,
                 models: modelOptions([settings.model, ...settings.fallbackModels]),
-                texts: { ...b.fields, ...b.agent, webhooks: m.tools.list },
+                texts: { ...b.fields, ...b.agent, webhooks: m.tools.list, mcp: { ...m.tools.mcp.list, full: fill(m.tools.mcp.list.full, { max: String(TOOL_LIMITS.maxServers) }) } },
                 tools: builtinTools,
                 webhooks: webhooks === null ? undefined : { items: webhookRows(m, locale, bot.id, webhooks), addHref: `${base}/tools/new` },
+                mcpServers:
+                  webhooks === null
+                    ? undefined
+                    : { items: mcpRows(m, locale, bot.id, webhooks), addHref: canAddServer(webhooks) ? `${base}/mcp/new` : undefined },
               }
         }
         settings={

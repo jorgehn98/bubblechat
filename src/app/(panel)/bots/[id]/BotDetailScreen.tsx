@@ -12,7 +12,7 @@ import type { BotAgentIntent, BotAgentState } from "./actions";
 
 type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent" | "settings"> & {
   /** Only for the admin: a client user's page never receives the agent's data. */
-  agent?: { values: AgentPanelProps["values"]; models: AgentPanelProps["models"]; texts: AgentPanelTexts; tools?: AgentPanelProps["tools"]; webhooks?: AgentPanelProps["webhooks"] };
+  agent?: { values: AgentPanelProps["values"]; models: AgentPanelProps["models"]; texts: AgentPanelTexts; tools?: AgentPanelProps["tools"]; webhooks?: AgentPanelProps["webhooks"]; mcpServers?: AgentPanelProps["mcpServers"] };
   /**
    * Only for the admin, like the agent: the cards of the Ajustes tab. The spend card goes first, without the parts
    * this screen's action fills in; `after` is what follows it (the retention card, which has its own action).

@@ -11,7 +11,7 @@ import { callCodeText } from "./_form";
  */
 export function webhookRows(m: Messages, locale: Locale, botId: string, tools: readonly ToolSummary[]): WebhookToolRow[] {
   const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
-  // The MCP servers have their own rows, wired with their screens.
+  // The MCP servers have their own rows (`mcpRows`).
   return tools.filter((tool): tool is HttpToolSummary => tool.kind === "http").map((tool) => ({
     id: tool.id,
     name: tool.name,

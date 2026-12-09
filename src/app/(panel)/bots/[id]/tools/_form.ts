@@ -1,4 +1,4 @@
-import { TOOL_LIMITS, type HeaderInput, type HttpToolConfig, type HttpToolInput, type TestToolResult } from "@/cores/tools";
+import { TOOL_LIMITS, type HeaderInput, type HeaderView, type HttpToolConfig, type HttpToolInput, type TestToolResult } from "@/cores/tools";
 import { InvalidInputError } from "@/platform/domain";
 import type { Locale, Messages } from "@/platform/i18n";
 import { MAX_HEADERS } from "@/platform/outbound";
@@ -22,7 +22,7 @@ const on = (formData: FormData, name: string): boolean => formData.get(name) ===
  * without one so the core keeps the stored secret; a replaced or new one posts its value. One more than
  * the limit is read so the core answers `too_many` without a request making us loop over thousands.
  */
-function readHeaders(formData: FormData): HeaderInput[] {
+export function readHeaders(formData: FormData): HeaderInput[] {
   const headers: HeaderInput[] = [];
   for (let i = 0; i <= MAX_HEADERS && formData.has(`headers.${i}.name`); i++) {
     const at = `headers.${i}`;
@@ -79,7 +79,34 @@ export function readToolForm(formData: FormData): PostedTool {
   };
 }
 
-const seconds = (ms: number) => String(ms / 1000);
+export const seconds = (ms: number) => String(ms / 1000);
+
+/** The editor's header rows from stored ones: a secret is only `configured`, so it comes as a saved one with no value. */
+export function headerValues(headers: readonly HeaderView[]): WebhookHeader[] {
+  return headers.map((h): WebhookHeader => (h.secret ? { name: h.name, secret: true } : { name: h.name, secret: false, value: h.value }));
+}
+
+/**
+ * The header rows from what was posted, after a refusal: secrets' values never come back. A secret left as it is stays
+ * a saved one; one with a typed value was not stored, and one the host change dropped (`reentry`) has to be typed again:
+ * both come back as pending, still secrets.
+ */
+export function echoHeaders(headers: readonly HeaderInput[], reentry: ReadonlySet<number>): WebhookHeader[] {
+  return headers.map((h, i): WebhookHeader => {
+    if (!h.secret) return { name: h.name, secret: false, value: h.value ?? "" };
+    return h.value === undefined && !reentry.has(i) ? { name: h.name, secret: true } : { name: h.name, secret: true, pending: true };
+  });
+}
+
+/** The header rows whose stored secret the host change dropped, from a core refusal's `headers.<i>.value` codes. */
+export function reentryRows(codes: Readonly<Record<string, string>>): Set<number> {
+  const rows = new Set<number>();
+  for (const [field, code] of Object.entries(codes)) {
+    const index = /^headers\.(\d+)\.value$/.exec(field)?.[1];
+    if (code === "secrets_reentry_required" && index !== undefined) rows.add(Number(index));
+  }
+  return rows;
+}
 
 /** The editor from a stored tool; its secrets are only `configured`, so they come as saved ones with no value. */
 export function valuesOf(tool: HttpToolConfig): ToolEditorValues {
@@ -88,7 +115,7 @@ export function valuesOf(tool: HttpToolConfig): ToolEditorValues {
     description: tool.description,
     method: tool.method,
     url: tool.url,
-    headers: tool.headers.map((h): WebhookHeader => (h.secret ? { name: h.name, secret: true } : { name: h.name, secret: false, value: h.value })),
+    headers: headerValues(tool.headers),
     inputSchema: tool.inputSchema,
     context: Object.entries(tool.contextFields).map(([key, source]) => ({ key, source })),
     timeoutSeconds: seconds(tool.timeoutMs),
@@ -98,11 +125,7 @@ export function valuesOf(tool: HttpToolConfig): ToolEditorValues {
   };
 }
 
-/**
- * The editor from what was posted, after a refusal: everything as typed except the secrets' values, which
- * never come back. A secret left as it is stays a saved one; one with a typed value was not stored, and one
- * the host change dropped (`reentry`) has to be typed again: both come back as pending, still secrets.
- */
+/** The editor from what was posted, after a refusal: everything as typed except the secrets' values (see `echoHeaders`). */
 export function echoOf(posted: PostedTool, reentry: ReadonlySet<number>): ToolEditorValues {
   const { input } = posted;
   return {
@@ -110,10 +133,7 @@ export function echoOf(posted: PostedTool, reentry: ReadonlySet<number>): ToolEd
     description: input.description,
     method: input.method,
     url: input.url,
-    headers: input.headers.map((h, i): WebhookHeader => {
-      if (!h.secret) return { name: h.name, secret: false, value: h.value ?? "" };
-      return h.value === undefined && !reentry.has(i) ? { name: h.name, secret: true } : { name: h.name, secret: true, pending: true };
-    }),
+    headers: echoHeaders(input.headers, reentry),
     inputSchema: input.inputSchema,
     context: posted.context,
     timeoutSeconds: posted.timeoutSeconds,
@@ -170,11 +190,7 @@ export type ToolRefusal = {
 export function describeToolRefusal(m: Messages, error: unknown, posted: PostedTool): ToolRefusal | null {
   if (!(error instanceof InvalidInputError)) return null;
   const { "inputSchema.path": path, ...codes } = error.fields;
-  const reentry = new Set<number>();
-  for (const [field, code] of Object.entries(codes)) {
-    const index = /^headers\.(\d+)\.value$/.exec(field)?.[1];
-    if (code === "secrets_reentry_required" && index !== undefined) reentry.add(Number(index));
-  }
+  const reentry = reentryRows(codes);
   const described = describePathErrors(m, new InvalidInputError(codes), toolTarget(posted));
   if (described === null) return null;
   return { errors: described.fields, form: described.form, schemaPath: path === undefined || path === "" ? undefined : path, reentry };
