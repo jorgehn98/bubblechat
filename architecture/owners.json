@@ -92,6 +92,7 @@
         "listConversations",
         "MAX_VISITOR_TEXT_LENGTH",
         "openSession",
+        "recordToolCall",
         "transcript"
       ]
     },

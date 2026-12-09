@@ -7,9 +7,9 @@ import { afterCursor, cursorAt, pageLimitSchema, toPage } from "@/platform/db/cu
 import { actorOf, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
 import { idSchema } from "@/platform/events/codes";
 
-import { cnvConversations, cnvMessages } from "../schema";
+import { cnvConversations, cnvMessages, cnvToolCalls } from "../schema";
 import { guarded } from "./errors";
-import { MAX_TRANSCRIPT_CHARS, MAX_TRANSCRIPT_MESSAGES } from "./rules";
+import { MAX_TRANSCRIPT_CHARS, MAX_TRANSCRIPT_MESSAGES, MAX_TRANSCRIPT_TOOL_CALLS } from "./rules";
 import { EXCERPT_LENGTH, excerpt } from "./text";
 
 /** A conversation as the panel lists it. */
@@ -36,12 +36,32 @@ export interface TranscriptMessage {
   complete: boolean;
 }
 
+export interface TranscriptToolCall {
+  id: string;
+  turnId: string;
+  name: string;
+  status: "ok" | "error";
+  code: string | null;
+  durationMs: number;
+  /** The input as the caller redacted and recorded it; null when there was none. */
+  input: unknown | null;
+  resultCount: number | null;
+  at: Date;
+}
+
 export interface ConversationTranscript {
   conversation: ConversationSummary;
   /** Oldest first: the most recent messages within MAX_TRANSCRIPT_MESSAGES and MAX_TRANSCRIPT_CHARS. */
   messages: TranscriptMessage[];
   /** True when the conversation has older messages than the ones returned. */
   truncated: boolean;
+  /**
+   * Oldest first, by `at` and then id: the most recent calls, at most MAX_TRANSCRIPT_TOOL_CALLS, of the
+   * window the messages cover (when `truncated`, only those at or after the oldest message returned).
+   */
+  toolCalls: TranscriptToolCall[];
+  /** Every tool call of the conversation, whether returned or not. */
+  toolCallCount: number;
 }
 
 // Years the date filters accept. Postgres rejects years outside its own range
@@ -188,11 +208,12 @@ const ownedBy = (scope: Scope, id: string): SQL | undefined =>
   and(eq(cnvConversations.id, id), scope.kind === "client" ? eq(cnvConversations.clientId, scope.clientId) : undefined);
 
 /**
- * One conversation with its messages, oldest first: the most recent ones that
+ * One conversation with its messages and tool calls, oldest first: the most recent ones that
  * fit both bounds, at most 1000 messages and 200 000 characters (code points)
  * in total, the newest always included. `truncated` says whether older
- * messages were left out. Summary, messages and `truncated` come from one
- * snapshot. Null for a malformed id, an unknown one, another client's, or a
+ * messages were left out. `toolCalls` are the calls of that same window (the
+ * newest 1000 at most) and `toolCallCount` all of the conversation's. Summary,
+ * messages, calls and `truncated` come from one snapshot. Null for a malformed id, an unknown one, another client's, or a
  * conversation without messages: all get the same answer. The admin sees every
  * client's.
  */
@@ -236,7 +257,28 @@ export async function transcript(scope: Scope, conversationId: string): Promise<
               .where(and(eq(cnvMessages.conversationId, conversationId), lt(cnvMessages.id, oldest.id)))
               .limit(1)
           : [];
-        return { conversation: summaryOf(row), messages, truncated: older !== undefined };
+        const truncated = older !== undefined;
+        const inWindow = and(eq(cnvToolCalls.conversationId, conversationId), truncated && oldest ? gte(cnvToolCalls.at, oldest.at) : undefined);
+        const [newest, [total]] = await Promise.all([
+          tx
+            .select({
+              id: cnvToolCalls.id,
+              turnId: cnvToolCalls.turnId,
+              name: cnvToolCalls.name,
+              status: cnvToolCalls.status,
+              code: cnvToolCalls.code,
+              durationMs: cnvToolCalls.durationMs,
+              input: cnvToolCalls.input,
+              resultCount: cnvToolCalls.resultCount,
+              at: cnvToolCalls.at,
+            })
+            .from(cnvToolCalls)
+            .where(inWindow)
+            .orderBy(desc(cnvToolCalls.at), desc(cnvToolCalls.id))
+            .limit(MAX_TRANSCRIPT_TOOL_CALLS),
+          tx.select({ total: count() }).from(cnvToolCalls).where(eq(cnvToolCalls.conversationId, conversationId)),
+        ]);
+        return { conversation: summaryOf(row), messages, truncated, toolCalls: newest.toReversed(), toolCallCount: total?.total ?? 0 };
       },
       { isolationLevel: "repeatable read" },
     ),
