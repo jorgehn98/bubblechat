@@ -202,6 +202,7 @@ beforeEach(() => {
   analytics.listAnalyses.mockResolvedValue({ items: [analysis], total: 1, nextCursor: null });
   analytics.analyticsStatus.mockResolvedValue({ enabled: true, idleMinutes: 30 });
   metrics.botMetrics.mockResolvedValue(month);
+  metrics.clientMetrics.mockResolvedValue({ ...month, byBot: { b1: month.totals } });
   billing.clientBreakdown.mockResolvedValue({ currency: "EUR", missing: null, amounts: { ai: "2.11" }, splits: { byBot: [{ key: "b1", amount: "2.11" }] } });
 });
 
@@ -213,7 +214,20 @@ describe("a client user's money", () => {
     for (const amount of ["100,00", "1,40", "2,11", "0,12", "0,73"]) expect(html).not.toContain(amount);
     expect(html).not.toMatch(/cuota|infraestructura|\bIA\b|margen|comisi[oó]n/i);
     expect(billing.clientTotal).toHaveBeenCalledWith(auth.scope, { clientId: "c1" });
+    // The month's figures, of its own client, in one call.
+    expect(metrics.clientMetrics.mock.calls).toEqual([[auth.scope, { clientId: "c1", month: expect.stringMatching(/^\d{4}-\d{2}-01$/) }]]);
+    expect(html).toContain("Con preguntas sin respuesta");
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("keeps the money card and the bots when the month's figures cannot be read", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    metrics.clientMetrics.mockRejectedValue(new Error("boom"));
+    const html = await render(Home());
+    expect(html).toContain("No se han podido leer las cifras del mes.");
+    expect(html).toContain("104,36");
+    expect(html).toContain("Faro");
+    log.mockRestore();
   });
 
   it("says a total it cannot compute with a dash and a reason that names no part of the cost", async () => {
