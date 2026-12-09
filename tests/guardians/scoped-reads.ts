@@ -20,7 +20,7 @@ import {
 import { getClient, listClients } from "@/cores/clients";
 import { countConversations, listConversations, transcript } from "@/cores/conversations";
 import { getSettings } from "@/cores/instance";
-import { formLabels, getLead, listLeads } from "@/cores/leads";
+import { exportCsv as exportLeadsCsv, formLabels, getForm, getLead, listLeads, testWebhook } from "@/cores/leads";
 import { usageByConversation } from "@/cores/models";
 import type { Scope } from "@/platform/domain";
 
@@ -516,6 +516,32 @@ export const scopedLookups: ScopedLookup[] = [
     lookup: (_db, scope, id) => formLabels(clientScope(scope), id),
   },
   {
+    // By the bot id, as the leads page filters: the CSV holds the caller's own email marker, and another client's
+    // bot answers as a missing one (no rows, only the header). The call with no filter must hold the scope on
+    // its own: the other client's marker must not come back.
+    name: "leads.exportCsv",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        const marker = `marker-${randomUUID()}`;
+        await seedLead(db, clientId, botId, marker, 1);
+        return { botId, marker };
+      };
+      const [a, b] = [await of(clientA), await of(clientB)];
+      return { a: a.botId, b: b.botId, markers: { a: [a.marker], b: [b.marker] } };
+    },
+    async lookup(_db, scope, id) {
+      const read = async (filters: { botId?: string }) => {
+        const exported = await exportLeadsCsv(clientScope(scope), filters, { locale: "en" });
+        let csv = "";
+        for await (const piece of exported.chunks) csv += piece;
+        return { rowCount: exported.rowCount, truncated: exported.truncated, csv };
+      };
+      return { ofBot: await read({ botId: id }), every: await read({}) };
+    },
+  },
+  {
     name: "clients.getClient",
     async seed(db, clientA, clientB) {
       await seedClient(db, clientA, `guardian-${clientA}`);
@@ -636,6 +662,9 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
   { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },
   { name: "instance.getSettings", call: (scope) => getSettings(scope) },
+  { name: "leads.getForm", call: (scope) => getForm(scope, randomUUID()) },
+  // The placeholder bot does not exist, so the call ends in NotFoundError before the webhook is read or any request leaves.
+  { name: "leads.testWebhook", call: (scope) => testWebhook(scope, randomUUID()) },
   { name: "models.usageByConversation", call: (scope) => usageByConversation(scope, [`cnv_${randomUUID()}`]) },
 ];
 
@@ -687,7 +716,11 @@ const foreignCatalogue = {
   file: "src/cores/catalogue/catalogue.int.test.ts",
   test: "answers a client user of another client exactly as it answers a missing bot",
 };
-export const citedTests = [foreignAppearance, foreignConversation, foreignCatalogue];
+const foreignLead = {
+  file: "src/cores/leads/leads.int.test.ts",
+  test: "deletes a lead the scope can see, audits ids only, and answers a foreign or malformed id as not found",
+};
+export const citedTests = [foreignAppearance, foreignConversation, foreignCatalogue, foreignLead];
 const provedBy = ({ file, test }: { file: string; test: string }) => `proved by ${file} › "${test}"`;
 
 /**
@@ -719,6 +752,9 @@ export const scopedExempt: Record<string, string> = {
   "instance.removePanelLogo": "admin-only (assertAdmin): removes the panel logo; returns nothing",
   "instance.setPanelLogo": "admin-only (assertAdmin): sets the panel logo; returns nothing",
   "instance.updateSettings": "admin-only (assertAdmin): changes the instance settings; returns nothing",
+  "leads.defineForm": "admin-only (assertAdmin): turns the contact form on or off and sets its fields; returns nothing",
+  "leads.deleteLead": `a client user may delete its own leads; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignLead)}; returns nothing`,
+  "leads.setWebhook": "admin-only (assertAdmin): sets the webhook's URL, headers and switch; returns nothing",
 };
 
 /** Result or error kind of a read, comparable as a string. */
