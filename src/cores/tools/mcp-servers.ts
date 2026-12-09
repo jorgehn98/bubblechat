@@ -8,7 +8,7 @@ import { internalHosts } from "@/cores/instance";
 import { record } from "@/platform/audit";
 import { getDb } from "@/platform/db";
 import { actorOf, assertAdmin, InvalidInputError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
-import { headersInputSchema, toStoredHeaders, viewHeaders, type HeaderInput } from "@/platform/outbound";
+import { headersInputSchema, toStoredHeadersFor, viewHeaders, type HeaderInput } from "@/platform/outbound";
 
 import type { McpServerConfig, McpServerSummary, McpToolEntry } from "./internal/contract";
 import { breaker } from "./internal/breaker";
@@ -17,7 +17,7 @@ import { mcpHeaderAad } from "./internal/mcp-client";
 import { activeCount, takenNames } from "./internal/names";
 import { TOOL_LIMITS } from "./internal/limits";
 import { lockBot, visibleBot } from "./internal/store";
-import { attempt, checkUrl, originOf } from "./internal/validation";
+import { attempt, checkUrl } from "./internal/validation";
 import { tolMcpServers } from "./schema";
 
 export type McpServerRow = typeof tolMcpServers.$inferSelect;
@@ -126,10 +126,7 @@ export async function upsertMcpServer(scope: Scope, botId: string, input: McpSer
       const [servers] = await tx.select({ total: count() }).from(tolMcpServers).where(eq(tolMcpServers.botId, botId));
       if ((servers?.total ?? 0) >= TOOL_LIMITS.maxServers) errors.servers = "too_many";
     }
-    const newOrigin = existing !== undefined && url !== undefined && originOf(existing.url) !== originOf(url);
-    const headers = attempt(errors, () =>
-      toStoredHeaders(wanted.headers, newOrigin ? [] : (existing?.headers ?? []), mcpHeaderAad(serverId), newOrigin ? "secrets_reentry_required" : "required"),
-    );
+    const headers = attempt(errors, () => toStoredHeadersFor(url ?? null, wanted.headers, existing, mcpHeaderAad(serverId)));
     if (Object.keys(errors).length > 0 || url === undefined || !headers) throw new InvalidInputError(errors);
 
     let tools = existing?.tools ?? [];

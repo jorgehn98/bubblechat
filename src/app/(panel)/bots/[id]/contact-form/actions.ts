@@ -5,12 +5,13 @@ import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { defineForm, getForm, setWebhook, testWebhook } from "@/cores/leads";
-import { NotFoundError } from "@/platform/domain";
+import { InvalidInputError, NotFoundError } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 import type { WebhookTestResult } from "@/ui/templates/leads/LeadFormTemplate";
 
 import { requireAdmin } from "../../../_auth/access";
 import { describePathErrors } from "../../../_errors";
+import { reentryRows } from "../tools/_form";
 import { editorStateOf, leadFormTarget, readLeadForm, testResultOf, type Accepted } from "./_form";
 
 export type LeadFormState = {
@@ -38,6 +39,7 @@ export async function saveLeadFormAction(botId: unknown, _previous: LeadFormStat
   const posted = readLeadForm(formData);
 
   const refusals: unknown[] = [];
+  let reentry = new Set<number>();
   const accepted: Accepted = { form: false, webhook: false };
   for (const [part, save] of [
     ["form", () => defineForm(scope, id, posted.form)],
@@ -49,11 +51,12 @@ export async function saveLeadFormAction(botId: unknown, _previous: LeadFormStat
     } catch (error) {
       if (error instanceof NotFoundError) notFound();
       refusals.push(error);
+      if (part === "webhook" && error instanceof InvalidInputError) reentry = reentryRows(error.fields);
     }
   }
   // What was saved shows even when the other part was refused.
   refresh();
-  const values = editorStateOf(posted, await getForm(scope, id), accepted);
+  const values = editorStateOf(posted, await getForm(scope, id), accepted, reentry);
   if (refusals.length === 0) return { notice: { tone: "success", text: t.saved }, values };
 
   const errors: Partial<Record<string, string>> = {};

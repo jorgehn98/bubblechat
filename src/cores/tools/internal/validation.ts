@@ -21,6 +21,3 @@ export function checkUrl(url: string, hosts: readonly string[]): string {
     throw new InvalidInputError({ url: error.code === "blocked_address" ? "blocked_address" : "invalid" });
   }
 }
-
-/** Scheme, host and port: what a secret is tied to (TOL-D6). */
-export const originOf = (url: string) => new URL(url).origin;

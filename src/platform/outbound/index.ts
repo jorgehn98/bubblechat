@@ -7,7 +7,7 @@ export {
   MAX_HEADER_VALUE_CHARS,
   MAX_HEADERS,
   revealHeaders,
-  toStoredHeaders,
+  toStoredHeadersFor,
   viewHeaders,
   type HeaderAad,
   type HeaderInput,

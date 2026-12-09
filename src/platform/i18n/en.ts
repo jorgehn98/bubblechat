@@ -138,6 +138,7 @@ export const en = {
         required: "Enter the value.",
         too_long: "Use at most 1000 characters.",
         invalid: "Visible ASCII characters only, with no line breaks.",
+        secrets_reentry_required: "You changed the URL's host: this secret cannot be sent to another server. Type its value again.",
       },
       toolName: {
         required: "Enter the tool's name.",
@@ -178,12 +179,6 @@ export const en = {
         duplicate: "Another MCP server of this bot already uses this prefix: choose another.",
       },
       mcpServers: { too_many: "A bot can have up to 5 MCP servers: delete one first." },
-      toolHeaderValue: {
-        required: "Enter the value.",
-        too_long: "Use at most 1000 characters.",
-        invalid: "Visible ASCII characters only, with no line breaks.",
-        secrets_reentry_required: "You changed the URL's host: this secret cannot be sent to another server. Type its value again.",
-      },
     },
   },
   common: {
