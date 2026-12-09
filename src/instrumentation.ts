@@ -6,10 +6,13 @@ export async function register() {
     let stage = "loading";
     try {
       const { registerJob } = await import("./platform/jobs");
-      const { provisionAccount, provisionAccountJob, resolveCall, settleCallJob } = await import("./cores/models");
+      const { provisionAccount, provisionAccountJob, reconcileAll, reconcileAllJob, reconcileClient, reconcileJob, resolveCall, settleCallJob } =
+        await import("./cores/models");
       // Core jobs are registered here, before the queue starts: the platform cannot import cores.
       registerJob(settleCallJob.name, resolveCall, settleCallJob.options);
       registerJob(provisionAccountJob.name, provisionAccount, provisionAccountJob.options);
+      registerJob(reconcileAllJob.name, () => reconcileAll(), reconcileAllJob.options);
+      registerJob(reconcileJob.name, (data) => reconcileClient(data), reconcileJob.options);
       const { deliverLead, deliverLeadJob } = await import("./cores/leads");
       registerJob(deliverLeadJob.name, deliverLead, deliverLeadJob.options);
       const { ingest, ingestJob } = await import("./cores/knowledge");

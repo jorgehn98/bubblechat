@@ -1,0 +1,329 @@
+import { and, eq, gte, lte, ne, sql } from "drizzle-orm";
+import { z } from "zod";
+
+import { getDb, type Db, type Executor } from "@/platform/db";
+import { idSchema, parseRecord, type IdRecord } from "@/platform/events/codes";
+import type { JobOptions } from "@/platform/jobs";
+
+import { mdlClientAccounts, mdlDailyActuals, mdlReconciledDays, type RECONCILE_SOURCES } from "../schema";
+import { safeRecord } from "./calls";
+import { ACTIVITY_INCLUDES_EMBEDDINGS, addDays, coveredCalls, daySchema, onDay, utcDay } from "./days";
+import { MissingApiKeyError } from "./errors";
+import { fetchActivity, isRetryable, keyUsage, ManagementError, type ActivityRow } from "./management";
+import { transportForMode } from "./transport";
+import { proposed } from "./upsert";
+
+export const reconcileJob = {
+  name: "models.reconcile",
+  // `stately` with the client as singleton key: one reconciliation of a client queued at a time. 900 s cover 30
+  // days of a 10 s request each with margin.
+  options: { policy: "stately", retryLimit: 5, retryDelay: 60, retryBackoff: true, expireInSeconds: 900 },
+} as const satisfies { name: string; options: JobOptions };
+
+/** OpenRouter's `/activity` serves the last 30 complete UTC days. */
+export const WINDOW_DAYS = 30;
+// A day still unreconciled at this age is about to leave the window: it is worth an error.
+const STALE_DAYS = 20;
+// A real figure this far from the estimate, in both ways at once, is worth a look.
+const DRIFT_SHARE = "0.10";
+const DRIFT_MINIMUM_USD = "0.50";
+
+/** Never an amount or a key: callers that want figures read them. */
+export type ReconcileResult = { status: "ok" } | { status: "failed" | "skipped"; code: string };
+
+interface Options {
+  now?: Date;
+  /** Test seam over `ACTIVITY_INCLUDES_EMBEDDINGS`. */
+  includesEmbeddings?: boolean;
+}
+
+interface Context {
+  db: Db;
+  now: Date;
+  today: string;
+  includesEmbeddings: boolean;
+}
+
+const context = ({ now = new Date(), includesEmbeddings = ACTIVITY_INCLUDES_EMBEDDINGS }: Options): Context => ({
+  db: getDb(),
+  now,
+  today: utcDay(now),
+  includesEmbeddings,
+});
+
+/** A client account that can be reconciled, as it was when it was read. */
+interface Account {
+  clientId: string;
+  /** Null for a pasted key, which is reconciled with its own cumulative usage. */
+  keyHash: string | null;
+  /** The UTC day the current key was stored: earlier days were paid by another key. */
+  keySince: string;
+  /** The database's time of this read: a marker taken for a key replaced meanwhile is older than the new one. */
+  readAt: string;
+}
+
+/** The instance key is never reconciled: no account, or one without a usable key, has nothing to compare. */
+async function loadAccount(db: Db, clientId: string): Promise<Account | null> {
+  const [row] = await db
+    .select({
+      status: mdlClientAccounts.status,
+      keyHash: mdlClientAccounts.keyHash,
+      keySince: sql<string | null>`to_char(${mdlClientAccounts.keySetAt} at time zone 'utc', 'YYYY-MM-DD')`,
+      readAt: sql<string>`now()::text`,
+    })
+    .from(mdlClientAccounts)
+    .where(eq(mdlClientAccounts.clientId, clientId));
+  if (!row || row.keySince === null || (row.status !== "ready" && row.status !== "disabled")) return null;
+  return { clientId, keyHash: row.keyHash, keySince: row.keySince, readAt: row.readAt };
+}
+
+/** Only complete days within OpenRouter's window, and only those the current key paid for. */
+function skipCode(account: Account, day: string, today: string): "out_of_window" | "before_key" | null {
+  if (day >= today || day < addDays(today, -WINDOW_DAYS)) return "out_of_window";
+  return day < account.keySince ? "before_key" : null;
+}
+
+/** The code of a failure to read OpenRouter; anything else is a bug or the database, and is thrown. */
+function failureCode(error: unknown): string {
+  if (error instanceof ManagementError) return error.code;
+  if (error instanceof MissingApiKeyError) return "key_unreadable";
+  throw error;
+}
+
+const dayRow = (clientId: string, day: string) => and(eq(mdlReconciledDays.clientId, clientId), eq(mdlReconciledDays.day, day));
+
+/**
+ * Stores today's marker of a pasted key: `usage - usage_daily` is what it had spent in total at 00:00 UTC.
+ * Returns the code of a failed read, or null.
+ */
+async function takeMarker({ db, today }: Context, account: Account): Promise<string | null> {
+  const { clientId, readAt } = account;
+  let usage: Awaited<ReturnType<typeof keyUsage>>;
+  try {
+    const { apiKey } = await transportForMode("client", clientId, db);
+    usage = await keyUsage(apiKey as string);
+  } catch (error) {
+    const code = failureCode(error);
+    console.error(`The usage of the key of client ${clientId} could not be read: ${code}`);
+    return code;
+  }
+  const { cumulativeStartUsd, cumulativeAt } = mdlReconciledDays;
+  await db
+    .insert(mdlReconciledDays)
+    .values({
+      clientId,
+      day: today,
+      source: "key_usage",
+      status: "open",
+      cumulativeStartUsd: sql`${usage.usageUsd}::numeric - ${usage.usageDailyUsd}::numeric`,
+      cumulativeAt: sql`${readAt}::timestamptz`,
+    })
+    .onConflictDoUpdate({
+      target: [mdlReconciledDays.clientId, mdlReconciledDays.day],
+      set: { source: "key_usage", cumulativeStartUsd: proposed(cumulativeStartUsd), cumulativeAt: proposed(cumulativeAt) },
+    });
+  return null;
+}
+
+type Reading =
+  | { source: "activity"; rows: ActivityRow[] }
+  | { source: "key_usage"; actualUsd: string };
+
+type Failure = { source: (typeof RECONCILE_SOURCES)[number]; code: string };
+
+/**
+ * A pasted key's day is the marker of the next day minus its own. Only markers read after the current key was
+ * stored count: an earlier one belongs to another key.
+ */
+async function readByMarkers({ db, today }: Context, { clientId }: Account, day: string, markerError: string | null): Promise<Reading | Failure> {
+  const next = addDays(day, 1);
+  const [diff] = await db.execute<{ actual: string; decreased: boolean }>(sql`
+    select (e.cumulative_start_usd - s.cumulative_start_usd)::text as actual,
+      e.cumulative_start_usd < s.cumulative_start_usd as decreased
+    from mdl_reconciled_days s
+    join mdl_reconciled_days e on e.client_id = s.client_id and e.day = ${next}::date
+    join mdl_client_accounts a on a.client_id = s.client_id
+    where s.client_id = ${clientId} and s.day = ${day}::date
+      and s.cumulative_at >= a.key_set_at and e.cumulative_at >= a.key_set_at
+  `);
+  // The call that just failed can only have been today's marker; any other missing one is lost for good.
+  if (!diff) return { source: "key_usage", code: (next === today && markerError) || "no_marker" };
+  // A total that goes down is another key under the same account.
+  if (diff.decreased) return { source: "key_usage", code: "cumulative_decreased" };
+  return { source: "key_usage", actualUsd: diff.actual };
+}
+
+async function readDay(ctx: Context, account: Account, day: string, markerError: string | null): Promise<Reading | Failure> {
+  if (account.keyHash === null) return readByMarkers(ctx, account, day, markerError);
+  try {
+    return { source: "activity", rows: await fetchActivity(account.keyHash, day) };
+  } catch (error) {
+    return { source: "activity", code: failureCode(error) };
+  }
+}
+
+/**
+ * Creates the day's row if it is missing and locks it, so reconciliations of the same day write one after the
+ * other. Returns what the row said before.
+ */
+async function lockDay(tx: Executor, clientId: string, day: string, source: Failure["source"]) {
+  await tx.insert(mdlReconciledDays).values({ clientId, day, source, status: "open" }).onConflictDoNothing();
+  const [row] = await tx
+    .select({ status: mdlReconciledDays.status, alertedAt: mdlReconciledDays.alertedAt })
+    .from(mdlReconciledDays)
+    .where(dayRow(clientId, day))
+    .for("update");
+  return row as NonNullable<typeof row>;
+}
+
+const clientSubject = (clientId: string) => ({ clientId, subjectType: "client", subjectId: clientId }) as const;
+
+/** Replaces the day's real figures, closes the calls they stand for and records a first, large deviation. */
+async function writeReading(tx: Executor, { includesEmbeddings }: Context, { clientId }: Account, day: string, reading: Reading): Promise<void> {
+  const before = await lockDay(tx, clientId, day, reading.source);
+  await tx.delete(mdlDailyActuals).where(and(eq(mdlDailyActuals.clientId, clientId), eq(mdlDailyActuals.day, day)));
+  if (reading.source === "key_usage") {
+    await tx.insert(mdlDailyActuals).values({ clientId, day, model: "*", usageUsd: reading.actualUsd });
+  } else if (reading.rows.length > 0) {
+    // One row per model and endpoint comes in; the sums are `numeric`, never floats.
+    await tx.execute(sql`
+      insert into mdl_daily_actuals (client_id, day, model, usage_usd, requests, prompt_tokens, completion_tokens)
+      select ${clientId}, ${day}::date, r.model, sum(r."usageUsd"), sum(r.requests), sum(r."promptTokens"), sum(r."completionTokens")
+      from jsonb_to_recordset(${JSON.stringify(reading.rows)}::text::jsonb)
+        as r(model text, "usageUsd" numeric, requests bigint, "promptTokens" bigint, "completionTokens" bigint)
+      group by r.model
+    `);
+  }
+  const covered = sql`client_id = ${clientId} and ${onDay(day)} and ${coveredCalls(includesEmbeddings)}`;
+  const [figures] = await tx
+    .update(mdlReconciledDays)
+    .set({
+      source: reading.source,
+      status: "ok",
+      estimateUsd: sql`(select coalesce(sum(cost_usd), 0) from mdl_calls where ${covered} and cost_state = 'known')`,
+      actualUsd: sql`(select coalesce(sum(usage_usd), 0) from mdl_daily_actuals where client_id = ${clientId} and day = ${day}::date)`,
+      errorCode: null,
+      fetchedAt: sql`now()`,
+      alertedAt: null,
+    })
+    .where(dayRow(clientId, day))
+    .returning({
+      estimateUsd: sql<string>`estimate_usd::text`,
+      actualUsd: sql<string>`actual_usd::text`,
+      drifted: sql<boolean>`abs(actual_usd - estimate_usd) > estimate_usd * ${sql.raw(DRIFT_SHARE)} and abs(actual_usd - estimate_usd) > ${sql.raw(DRIFT_MINIMUM_USD)}`,
+    });
+  // The day is paid and counted: a cost still being looked up will not change what is billed.
+  await tx.execute(sql`
+    update mdl_calls set cost_state = 'unavailable', error_code = coalesce(error_code, 'superseded_by_activity')
+    where ${covered} and cost_state = 'pending'
+  `);
+  // Only on the way to `ok`: repeating a day does not repeat the event.
+  if (before.status !== "ok" && figures?.drifted) {
+    const { estimateUsd, actualUsd } = figures;
+    await safeRecord({ level: "info", code: "models.reconcile_drift", ...clientSubject(clientId), data: { day, estimateUsd, actualUsd } }, tx);
+  }
+}
+
+/** A real figure is never lost because reading it again failed. */
+async function writeFailure(tx: Executor, { now }: Context, { clientId }: Account, day: string, { source, code }: Failure): Promise<void> {
+  const before = await lockDay(tx, clientId, day, source);
+  if (before.status === "ok") {
+    console.error(`Day ${day} of client ${clientId} could not be reconciled again: ${code}`);
+    return;
+  }
+  await tx
+    .update(mdlReconciledDays)
+    .set({ source, status: "failed", errorCode: code, alertedAt: before.alertedAt ?? now })
+    .where(dayRow(clientId, day));
+  if (before.alertedAt === null) {
+    await safeRecord({ level: "warn", code: "models.reconcile_failed", ...clientSubject(clientId), data: { day, code } }, tx);
+  }
+}
+
+/** Reads OpenRouter outside any transaction, then writes the day in a short one. */
+async function reconcileDay(ctx: Context, account: Account, day: string, markerError: string | null): Promise<ReconcileResult> {
+  const reading = await readDay(ctx, account, day, markerError);
+  await ctx.db.transaction((tx) => ("code" in reading ? writeFailure(tx, ctx, account, day, reading) : writeReading(tx, ctx, account, day, reading)));
+  return "code" in reading ? { status: "failed", code: reading.code } : { status: "ok" };
+}
+
+/** Reconciles one complete UTC day of a client with its own OpenRouter account (MDL-D19). Takes no Scope: jobs and the CLI. */
+export async function reconcileClientDay(clientId: string, day: string, options: Options = {}): Promise<ReconcileResult> {
+  parseRecord(z.strictObject({ clientId: idSchema, day: daySchema }), { clientId, day }, "reconciliation");
+  const ctx = context(options);
+  const account = await loadAccount(ctx.db, clientId);
+  if (!account) return { status: "skipped", code: "no_account" };
+  const skipped = skipCode(account, day, ctx.today);
+  if (skipped) return { status: "skipped", code: skipped };
+  const markerError = account.keyHash === null ? await takeMarker(ctx, account) : null;
+  return reconcileDay(ctx, account, day, markerError);
+}
+
+/** Yesterday and the day before always (figures settle late), plus every day of the window not reconciled yet. */
+async function dueDays({ db, today }: Context, { clientId, keySince }: Account): Promise<string[]> {
+  const windowStart = addDays(today, -WINDOW_DAYS);
+  const from = keySince > windowStart ? keySince : windowStart;
+  const rows = await db
+    .select({ day: mdlReconciledDays.day })
+    .from(mdlReconciledDays)
+    .where(and(eq(mdlReconciledDays.clientId, clientId), eq(mdlReconciledDays.status, "ok"), gte(mdlReconciledDays.day, from)));
+  const done = new Set(rows.map((row) => row.day));
+  const days: string[] = [];
+  for (let day = from; day < today; day = addDays(day, 1)) {
+    if (day >= addDays(today, -2) || !done.has(day)) days.push(day);
+  }
+  return days;
+}
+
+/** Records `models.reconcile_stale` once for each day about to leave the window unreconciled. */
+async function alertStale({ db, now, today }: Context, clientId: string): Promise<void> {
+  const rows = await db
+    .update(mdlReconciledDays)
+    .set({ alertedAt: now })
+    .where(
+      and(
+        eq(mdlReconciledDays.clientId, clientId),
+        ne(mdlReconciledDays.status, "ok"),
+        lte(mdlReconciledDays.day, addDays(today, -STALE_DAYS)),
+        gte(mdlReconciledDays.day, addDays(today, -WINDOW_DAYS)),
+        // An earlier alert is the one of the first failure; one from this age on is this one.
+        sql`(alerted_at is null or alerted_at < (day + ${sql.raw(String(STALE_DAYS))})::timestamp at time zone 'utc')`,
+      ),
+    )
+    .returning({ day: mdlReconciledDays.day });
+  for (const { day } of rows) {
+    await safeRecord({ level: "error", code: "models.reconcile_stale", ...clientSubject(clientId), data: { day } }, db);
+  }
+}
+
+/** Thrown to make pg-boss retry; the message is the code alone. */
+class ReconcileRetry extends Error {
+  constructor(readonly code: string) {
+    super(code);
+    this.name = "ReconcileRetry";
+  }
+}
+
+/**
+ * Handler of the `models.reconcile` job, `{ clientId, day? }`: that day, or all that is due. The days that worked
+ * stay written; if any failure may pass by waiting, it throws at the end so the job runs again.
+ */
+export async function reconcileClient(data: IdRecord, options: Options = {}): Promise<void> {
+  const parsed = z.object({ clientId: idSchema, day: daySchema.optional() }).safeParse(data);
+  if (!parsed.success) return;
+  const { clientId, day: forced } = parsed.data;
+  const ctx = context(options);
+  const account = await loadAccount(ctx.db, clientId);
+  if (!account) return;
+
+  // Once per run, even with no day to reconcile: tomorrow needs today's.
+  const markerError = account.keyHash === null ? await takeMarker(ctx, account) : null;
+  let retry = markerError !== null && isRetryable(markerError) ? markerError : undefined;
+  const days = forced === undefined ? await dueDays(ctx, account) : skipCode(account, forced, ctx.today) ? [] : [forced];
+  for (const day of days) {
+    const result = await reconcileDay(ctx, account, day, markerError);
+    if (result.status === "failed" && isRetryable(result.code)) retry ??= result.code;
+  }
+  await alertStale(ctx, clientId);
+  if (retry !== undefined) throw new ReconcileRetry(retry);
+}

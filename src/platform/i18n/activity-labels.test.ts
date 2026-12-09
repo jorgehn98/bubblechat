@@ -47,6 +47,7 @@ const NOT_CODES = new Map([
   ["models.missing_key", "a failure code of the document ingestion, shown by the knowledge screen"],
   ["knowledge.ingest", "the name of a job"],
   ["leads.deliver", "the name of a job"],
+  ["models.reconcile", "the name of a job"],
 ]);
 
 const CORE_CODE = /"([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)"/g;

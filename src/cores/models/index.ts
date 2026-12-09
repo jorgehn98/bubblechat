@@ -9,5 +9,7 @@ export { streamChat, type CallOutcome, type CallResult, type ChatStream } from "
 export { MissingApiKeyError, ModelCallError, ModelsStoreError } from "./internal/errors";
 export { isModelSlug, type ChatInput, type EmbedInput, type JsonSchemaInput, type ToolContext, type ToolOutcome, type ToolSpec } from "./internal/input";
 export { resolveCall } from "./internal/resolve";
+export { reconcileClient, reconcileClientDay, reconcileJob, type ReconcileResult } from "./internal/reconcile";
+export { reconcileAll, reconcileAllJob, reconcileNow } from "./internal/reconcile-all";
 export type { CapState } from "./internal/spend";
 export { usageByConversation, type ConversationUsage } from "./internal/usage";

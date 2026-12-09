@@ -45,7 +45,7 @@ import {
   retentionImpact as leadsRetentionImpact,
   testWebhook,
 } from "@/cores/leads";
-import { botSpendCap, capStates, clientAccount, provisionClientAccount, setClientKeyEnabled, usageByConversation } from "@/cores/models";
+import { botSpendCap, capStates, clientAccount, provisionClientAccount, reconcileNow, setClientKeyEnabled, usageByConversation } from "@/cores/models";
 import { getHttpTool, getMcpServer, listTools, refreshMcpServer, testHttpTool, testMcpTool } from "@/cores/tools";
 import type { Scope } from "@/platform/domain";
 
@@ -831,6 +831,8 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "models.clientAccount", call: (scope) => clientAccount(scope, `cli_${randomUUID()}`) },
   // An empty name fails its validation after the scope check, so nothing is written and no job is queued, with or without a management key.
   { name: "models.provisionClientAccount", call: (scope) => provisionClientAccount(scope, { clientId: `cli_${randomUUID()}`, clientName: "" }) },
+  // A day without a client fails its validation after the scope check, so no job is queued.
+  { name: "models.reconcileNow", call: (scope) => reconcileNow(scope, { day: "2026-01-01" }) },
   // The placeholder client has no account, so the call ends as a no-op before any request leaves.
   { name: "models.setClientKeyEnabled", call: (scope) => setClientKeyEnabled(scope, { clientId: `cli_${randomUUID()}`, enabled: false }) },
   { name: "models.usageByConversation", call: (scope) => usageByConversation(scope, [`cnv_${randomUUID()}`]) },

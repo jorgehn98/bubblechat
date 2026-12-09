@@ -14,6 +14,8 @@ export interface FakeRequest {
   path: string;
   authorization: string | undefined;
   body: unknown;
+  /** The query parameters of the URL. */
+  query: Record<string, string>;
 }
 
 export interface FakeAnswer {
@@ -43,7 +45,13 @@ export interface FakeManagement {
   before(route: string, run: () => Promise<void> | void): void;
   /** The cost the chat answer reports; `null` leaves it out, so the cost stays to be looked up. Default 0.001. */
   chatCost: number | null;
-  /** Forgets requests, workspaces, keys and replaced answers. */
+  /** The only key `GET /activity` answers to. */
+  managementKey: string | undefined;
+  /** The rows `GET /activity` returns for a key hash and a UTC day; none by default. */
+  setActivity(keyHash: string, date: string, rows: unknown[]): void;
+  /** What `GET /key` reports as spent by a key, which also makes a key the fake never created a known one. */
+  setKeyUsage(key: string, usage: { usage: number; usageDaily: number }): void;
+  /** Forgets requests, workspaces, keys, activity, usage and replaced answers. */
   reset(): void;
   close(): Promise<void>;
 }
@@ -57,10 +65,12 @@ export async function startFakeManagement(): Promise<FakeManagement> {
   const keys = new Map<string, FakeKey>();
   const answers = new Map<string, { answer: FakeAnswer | ((request: FakeRequest) => FakeAnswer); times: number }>();
   const hooks = new Map<string, () => Promise<void> | void>();
-  const options = { chatCost: 0.001 as number | null };
+  const options = { chatCost: 0.001 as number | null, managementKey: undefined as string | undefined };
+  const activity = new Map<string, unknown[]>();
+  const usages = new Map<string, { usage: number; usageDaily: number }>();
   let counter = 0;
 
-  function route(method: string, path: string, bearer: string | undefined, body: Record<string, unknown>): FakeAnswer {
+  function route(method: string, path: string, bearer: string | undefined, body: Record<string, unknown>, query: Record<string, string>): FakeAnswer {
     const workspace = /^\/workspaces\/([^/]+)$/.exec(path);
     const key = /^\/keys\/([^/]+)$/.exec(path);
     if (method === "GET" && workspace) {
@@ -91,8 +101,13 @@ export async function startFakeManagement(): Promise<FakeManagement> {
     }
     if (method === "GET" && path === "/key") {
       const made = [...keys.values()].find((candidate) => `Bearer ${candidate.key}` === bearer);
-      if (made) return json(200, { data: { label: "sk-or-v1-abc...xyz", is_management_key: false, is_provisioning_key: false, workspace_id: made.workspaceId, limit: null, usage: 0 } });
+      const usage = usages.get(bearer ?? "");
+      if (made || usage) return json(200, { data: { label: "sk-or-v1-abc...xyz", is_management_key: false, is_provisioning_key: false, workspace_id: made?.workspaceId, limit: null, usage: usage?.usage ?? 0, usage_daily: usage?.usageDaily ?? 0 } });
       return json(401, { error: { code: 401, message: "No auth credentials found" } });
+    }
+    if (method === "GET" && path === "/activity") {
+      if (!options.managementKey || bearer !== `Bearer ${options.managementKey}`) return json(401, { error: { code: 401, message: "No auth credentials found" } });
+      return json(200, { data: activity.get(`${query.api_key_hash} ${query.date}`) ?? [] });
     }
     return json(404, {});
   }
@@ -116,7 +131,8 @@ export async function startFakeManagement(): Promise<FakeManagement> {
     const path = url.pathname.replace(/^\/api\/v1/, "");
     const method = req.method ?? "GET";
     const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-    requests.push({ method, path, authorization: req.headers.authorization, body: raw ? body : undefined });
+    const query = Object.fromEntries(url.searchParams);
+    requests.push({ method, path, authorization: req.headers.authorization, body: raw ? body : undefined, query });
 
     const routeName = `${method} ${path.replace(/^(\/(?:workspaces|keys))\/.+$/, "$1/:id")}`;
     await hooks.get(routeName)?.();
@@ -138,7 +154,7 @@ export async function startFakeManagement(): Promise<FakeManagement> {
       replaced.times -= 1;
       answer = typeof replaced.answer === "function" ? replaced.answer(requests.at(-1) as FakeRequest) : replaced.answer;
     } else {
-      answer = route(method, path, req.headers.authorization, body);
+      answer = route(method, path, req.headers.authorization, body, query);
     }
     const payload = typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body ?? {});
     res.writeHead(answer.status, { "content-type": "application/json", ...answer.headers }).end(payload);
@@ -158,6 +174,14 @@ export async function startFakeManagement(): Promise<FakeManagement> {
     set chatCost(value) {
       options.chatCost = value;
     },
+    get managementKey() {
+      return options.managementKey;
+    },
+    set managementKey(value) {
+      options.managementKey = value;
+    },
+    setActivity: (keyHash, date, rows) => void activity.set(`${keyHash} ${date}`, rows),
+    setKeyUsage: (key, usage) => void usages.set(`Bearer ${key}`, usage),
     to: (routeName) =>
       requests.filter((request) => `${request.method} ${request.path.replace(/^(\/(?:workspaces|keys))\/.+$/, "$1/:id")}` === routeName),
     reset() {
@@ -166,7 +190,10 @@ export async function startFakeManagement(): Promise<FakeManagement> {
       keys.clear();
       answers.clear();
       hooks.clear();
+      activity.clear();
+      usages.clear();
       options.chatCost = 0.001;
+      options.managementKey = undefined;
     },
     close: () => {
       server.closeAllConnections();

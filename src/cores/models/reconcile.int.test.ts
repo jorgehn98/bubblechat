@@ -1,0 +1,506 @@
+import { randomUUID } from "node:crypto";
+
+import { and, asc, eq, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
+
+import { encrypt } from "@/platform/crypto";
+import { closeDb, createDb } from "@/platform/db/client";
+import { runMigrations } from "@/platform/db/migrate";
+import { ForbiddenError, InvalidInputError, type Scope } from "@/platform/domain";
+import { listEvents } from "@/platform/events";
+import { registerJob, startSender, stopWorker } from "@/platform/jobs";
+
+import {
+  checkBudget,
+  provisionAccount,
+  provisionAccountJob,
+  provisionClientAccount,
+  reconcileAll,
+  reconcileAllJob,
+  reconcileClient,
+  reconcileClientDay,
+  reconcileJob,
+  reconcileNow,
+  setBotSpendCap,
+  setManualKey,
+} from "./index";
+import { resetBudgetCache } from "./internal/budget-cache";
+import { upsertCalls } from "./internal/calls";
+import { addDays, utcDay } from "./internal/days";
+import { startFakeManagement, type FakeManagement } from "./internal/test-kit";
+import { keyAad } from "./internal/transport";
+import { mdlCalls, mdlClientAccounts, mdlDailyActuals, mdlReconciledDays } from "./schema";
+
+// The environment is read once, on first use: set it before anything asks for it.
+const MANAGEMENT_KEY = "sk-or-v1-management-secret-0123456789abcdef";
+
+const url = inject("testDatabaseUrl");
+const db = createDb(url, { max: 2 });
+const admin: Scope = { kind: "admin", userId: randomUUID() };
+let fake: FakeManagement;
+
+// A fixed clock: "yesterday" is the 19th and the 30-day window starts on 21 May.
+const NOW = new Date("2026-06-20T03:00:00Z");
+const TODAY = "2026-06-20";
+const YESTERDAY = "2026-06-19";
+const BEFORE_YESTERDAY = "2026-06-18";
+const at = (day: string) => new Date(`${day}T03:00:00Z`);
+
+const logs: unknown[][] = [];
+
+beforeAll(async () => {
+  fake = await startFakeManagement();
+  Object.assign(process.env, { OPENROUTER_MANAGEMENT_KEY: MANAGEMENT_KEY, OPENROUTER_API_KEY: "sk-or-v1-instance-secret-0123456789abcdef", OPENROUTER_BASE_URL: fake.baseURL });
+  await runMigrations(url);
+  for (const job of [reconcileAllJob, reconcileJob, provisionAccountJob]) registerJob(job.name, async () => {}, job.options);
+  await startSender({ url });
+});
+
+afterAll(async () => {
+  await stopWorker({ timeoutMs: 5_000 });
+  await fake.close();
+  await closeDb();
+  await db.$client.end({ timeout: 5 });
+});
+
+beforeEach(() => {
+  fake.reset();
+  fake.managementKey = MANAGEMENT_KEY;
+  resetBudgetCache();
+  logs.length = 0;
+  // Failures log a code on purpose; the leak test reads what they logged.
+  for (const method of ["error", "warn"] as const) vi.spyOn(console, method).mockImplementation((...args) => void logs.push(args));
+});
+afterEach(() => vi.restoreAllMocks());
+
+let counter = 0;
+async function account({ source = "managed" as "managed" | "manual", status = "ready" as "ready" | "disabled" | "pending", keySetAt = "2026-01-01T10:00:00Z" } = {}) {
+  counter += 1;
+  const clientId = `cli_rec_${counter}`;
+  const key = `sk-or-v1-client-secret-${counter}-0123456789abcdef`;
+  const hash = `secret_hash_${counter}`;
+  await db.insert(mdlClientAccounts).values({
+    clientId,
+    source,
+    status,
+    keyEnc: encrypt(key, keyAad(clientId)),
+    keyHash: source === "managed" ? hash : null,
+    keySetAt: new Date(keySetAt),
+  });
+  return { clientId, key, hash };
+}
+
+async function seedCall(
+  clientId: string,
+  day: string,
+  costUsd: string | null,
+  options: Partial<Pick<typeof mdlCalls.$inferInsert, "keyMode" | "purpose" | "outcome" | "costState" | "botId" | "at">> = {},
+) {
+  const turnId = randomUUID();
+  await db.insert(mdlCalls).values({
+    turnId,
+    step: 0,
+    at: new Date(`${day}T12:00:00Z`),
+    clientId,
+    botId: `bot_of_${clientId}`,
+    purpose: "chat",
+    keyMode: "client",
+    modelRequested: "openai/gpt-x",
+    outcome: "completed",
+    costState: costUsd === null ? "pending" : "known",
+    costUsd,
+    ...options,
+  });
+  return turnId;
+}
+
+const callOf = async (turnId: string) => (await db.select().from(mdlCalls).where(eq(mdlCalls.turnId, turnId)))[0];
+
+const activity = (day: string, model: string, usage: number, endpoint = "ep_1") => ({
+  date: day,
+  model,
+  model_permaslug: `${model}-2026`,
+  endpoint_id: endpoint,
+  provider_name: "Fake",
+  usage,
+  byok_usage_inference: 0,
+  requests: 2,
+  prompt_tokens: 10,
+  completion_tokens: 20,
+  reasoning_tokens: 0,
+  cached_tokens: 0,
+});
+
+const dayOf = async (clientId: string, day: string) =>
+  (await db.select().from(mdlReconciledDays).where(and(eq(mdlReconciledDays.clientId, clientId), eq(mdlReconciledDays.day, day))))[0];
+
+const actualsOf = async (clientId: string, day: string) =>
+  (
+    await db
+      .select()
+      .from(mdlDailyActuals)
+      .where(and(eq(mdlDailyActuals.clientId, clientId), eq(mdlDailyActuals.day, day)))
+      .orderBy(asc(mdlDailyActuals.model))
+  ).map(({ model, usageUsd, requests, promptTokens, completionTokens }) => ({ model, usageUsd, requests, promptTokens, completionTokens }));
+
+const eventsOf = async (clientId: string) =>
+  (await listEvents({ clientId, codePrefix: "models", limit: 100 }, db)).items
+    .map(({ level, code, subjectType, subjectId, data }) => ({ level, code, subjectType, subjectId, data }))
+    .toReversed();
+
+const codesOf = async (clientId: string) => (await eventsOf(clientId)).map((event) => event.code);
+
+const askedDays = () => fake.to("GET /activity").map((request) => request.query.date);
+
+const marker = (clientId: string, day: string, cumulative: string, readAt = new Date()) =>
+  db.insert(mdlReconciledDays).values({ clientId, day, source: "key_usage", status: "open", cumulativeStartUsd: cumulative, cumulativeAt: readAt });
+
+describe("reconciliation of a managed account", () => {
+  it("adds up /activity by model, keeps the estimate of the calls it covers and closes their pending ones", async () => {
+    const { clientId, hash } = await account();
+    await seedCall(clientId, YESTERDAY, "0.01");
+    await seedCall(clientId, YESTERDAY, "0.02", { purpose: "embedding" });
+    await seedCall(clientId, YESTERDAY, "0.5", { keyMode: "instance" });
+    const pending = await seedCall(clientId, YESTERDAY, null);
+    const instancePending = await seedCall(clientId, YESTERDAY, null, { keyMode: "instance" });
+    fake.setActivity(hash, YESTERDAY, [
+      activity(YESTERDAY, "openai/gpt-x", 0.015),
+      activity(YESTERDAY, "openai/gpt-x", 1e-7, "ep_2"),
+      activity(YESTERDAY, "qwen/embedding", 0.2),
+    ]);
+
+    expect(await reconcileClientDay(clientId, YESTERDAY, { now: NOW })).toEqual({ status: "ok" });
+
+    expect(fake.to("GET /activity")).toMatchObject([{ authorization: `Bearer ${MANAGEMENT_KEY}`, query: { date: YESTERDAY, api_key_hash: hash } }]);
+    const actuals = [
+      { model: "openai/gpt-x", usageUsd: "0.015000100000", requests: 4, promptTokens: 20, completionTokens: 40 },
+      { model: "qwen/embedding", usageUsd: "0.200000000000", requests: 2, promptTokens: 10, completionTokens: 20 },
+    ];
+    expect(await actualsOf(clientId, YESTERDAY)).toEqual(actuals);
+    const written = { source: "activity", status: "ok", estimateUsd: "0.030000000000", actualUsd: "0.215000100000", errorCode: null, alertedAt: null };
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject(written);
+    expect(await callOf(pending)).toMatchObject({ costState: "unavailable", errorCode: "superseded_by_activity" });
+    expect(await callOf(instancePending)).toMatchObject({ costState: "pending", errorCode: null });
+
+    expect(await reconcileClientDay(clientId, YESTERDAY, { now: NOW })).toEqual({ status: "ok" });
+    expect(await actualsOf(clientId, YESTERDAY)).toEqual(actuals);
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject(written);
+    // 0.185 USD away: more than 10 % but not more than 0.50 USD.
+    expect(await eventsOf(clientId)).toEqual([]);
+  });
+
+  it("leaves embeddings out of the real figure when /activity does not report them", async () => {
+    const { clientId, hash } = await account();
+    await seedCall(clientId, YESTERDAY, "0.1");
+    await seedCall(clientId, YESTERDAY, "0.4", { purpose: "embedding" });
+    const chat = await seedCall(clientId, YESTERDAY, null);
+    const embedding = await seedCall(clientId, YESTERDAY, null, { purpose: "embedding" });
+    fake.setActivity(hash, YESTERDAY, [activity(YESTERDAY, "openai/gpt-x", 0.1)]);
+
+    await reconcileClientDay(clientId, YESTERDAY, { now: NOW, includesEmbeddings: false });
+
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ estimateUsd: "0.100000000000", actualUsd: "0.100000000000" });
+    expect(await callOf(chat)).toMatchObject({ costState: "unavailable" });
+    expect(await callOf(embedding)).toMatchObject({ costState: "pending" });
+  });
+
+  it("recovers the last 30 complete days and no more, then only repeats the last two", async () => {
+    const { clientId } = await account();
+
+    await reconcileClient({ clientId }, { now: NOW });
+    expect(askedDays()).toEqual(Array.from({ length: 30 }, (_, index) => addDays("2026-05-21", index)));
+    expect(await dayOf(clientId, "2026-05-21")).toMatchObject({ status: "ok", actualUsd: "0.000000000000" });
+    expect(await dayOf(clientId, "2026-05-20")).toBeUndefined();
+
+    fake.requests.length = 0;
+    await reconcileClient({ clientId }, { now: NOW });
+    expect(askedDays()).toEqual([BEFORE_YESTERDAY, YESTERDAY]);
+
+    fake.requests.length = 0;
+    expect(await reconcileClientDay(clientId, "2026-05-20", { now: NOW })).toEqual({ status: "skipped", code: "out_of_window" });
+    expect(await reconcileClientDay(clientId, TODAY, { now: NOW })).toEqual({ status: "skipped", code: "out_of_window" });
+    expect(fake.requests).toEqual([]);
+  });
+
+  it("never asks about days before the current key, or about a client without a usable one", async () => {
+    const fresh = await account({ keySetAt: "2026-06-18T23:00:00Z" });
+    expect(await reconcileClientDay(fresh.clientId, "2026-06-17", { now: NOW })).toEqual({ status: "skipped", code: "before_key" });
+    await reconcileClient({ clientId: fresh.clientId }, { now: NOW });
+    expect(askedDays()).toEqual([BEFORE_YESTERDAY, YESTERDAY]);
+
+    fake.requests.length = 0;
+    const pending = await account({ status: "pending" });
+    for (const clientId of [pending.clientId, "cli_rec_instance"]) {
+      expect(await reconcileClientDay(clientId, YESTERDAY, { now: NOW })).toEqual({ status: "skipped", code: "no_account" });
+      await reconcileClient({ clientId }, { now: NOW });
+    }
+    expect(fake.requests).toEqual([]);
+
+    // A disabled key was still paying on the days before.
+    const disabled = await account({ status: "disabled" });
+    expect(await reconcileClientDay(disabled.clientId, YESTERDAY, { now: NOW })).toEqual({ status: "ok" });
+  });
+
+  it("records one event for a failed day, asks the job to retry, and clears it when it works", async () => {
+    const { clientId, hash } = await account();
+    fake.answer("GET /activity", { status: 500 }, 2);
+
+    for (let run = 0; run < 2; run++) {
+      await expect(reconcileClient({ clientId, day: YESTERDAY }, { now: NOW })).rejects.toMatchObject({ message: "http_500" });
+    }
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ status: "failed", errorCode: "http_500", actualUsd: null, alertedAt: NOW });
+    expect(await eventsOf(clientId)).toEqual([
+      { level: "warn", code: "models.reconcile_failed", subjectType: "client", subjectId: clientId, data: { day: YESTERDAY, code: "http_500" } },
+    ]);
+
+    fake.setActivity(hash, YESTERDAY, [activity(YESTERDAY, "openai/gpt-x", 0.2)]);
+    await reconcileClient({ clientId, day: YESTERDAY }, { now: NOW });
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ status: "ok", errorCode: null, alertedAt: null, actualUsd: "0.200000000000" });
+  });
+
+  it("keeps a real figure when reading it again fails", async () => {
+    const { clientId, hash } = await account();
+    fake.setActivity(hash, BEFORE_YESTERDAY, [activity(BEFORE_YESTERDAY, "openai/gpt-x", 0.3)]);
+    await reconcileClientDay(clientId, BEFORE_YESTERDAY, { now: NOW });
+    const figure = await dayOf(clientId, BEFORE_YESTERDAY);
+
+    fake.answer("GET /activity", { status: 503 });
+    expect(await reconcileClientDay(clientId, BEFORE_YESTERDAY, { now: NOW })).toEqual({ status: "failed", code: "http_503" });
+
+    expect(await dayOf(clientId, BEFORE_YESTERDAY)).toEqual(figure);
+    expect(await actualsOf(clientId, BEFORE_YESTERDAY)).toHaveLength(1);
+    expect(await eventsOf(clientId)).toEqual([]);
+  });
+
+  it("refuses an answer about another day or with an impossible amount, and does not retry a refused key", async () => {
+    const { clientId, hash } = await account();
+    const good = activity(YESTERDAY, "openai/gpt-x", 1);
+    for (const row of [{ ...good, date: BEFORE_YESTERDAY }, { ...good, usage: -1 }, { ...good, usage: 1_000_000 }, { ...good, usage: undefined }]) {
+      fake.setActivity(hash, YESTERDAY, [good, row]);
+      expect(await reconcileClientDay(clientId, YESTERDAY, { now: NOW })).toEqual({ status: "failed", code: "invalid_response" });
+    }
+    expect(await actualsOf(clientId, YESTERDAY)).toEqual([]);
+
+    fake.managementKey = "another";
+    await reconcileClient({ clientId, day: YESTERDAY }, { now: NOW });
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ status: "failed", errorCode: "http_401" });
+  });
+
+  it("records a large deviation once, when the day becomes real", async () => {
+    const { clientId, hash } = await account();
+    await seedCall(clientId, YESTERDAY, "2");
+    fake.setActivity(hash, YESTERDAY, [activity(YESTERDAY, "openai/gpt-x", 2.75)]);
+
+    await reconcileClientDay(clientId, YESTERDAY, { now: NOW });
+    await reconcileClientDay(clientId, YESTERDAY, { now: NOW });
+
+    expect(await eventsOf(clientId)).toEqual([
+      {
+        level: "info",
+        code: "models.reconcile_drift",
+        subjectType: "client",
+        subjectId: clientId,
+        data: { day: YESTERDAY, estimateUsd: "2.000000000000", actualUsd: "2.750000000000" },
+      },
+    ]);
+
+    // 0.60 USD over 10 USD is above the amount but not above 10 %.
+    const close = await account();
+    await seedCall(close.clientId, YESTERDAY, "10");
+    fake.setActivity(close.hash, YESTERDAY, [activity(YESTERDAY, "openai/gpt-x", 10.6)]);
+    await reconcileClientDay(close.clientId, YESTERDAY, { now: NOW });
+    expect(await eventsOf(close.clientId)).toEqual([]);
+  });
+
+  it("orders two reconciliations of the same day, leaving one figure and one event", async () => {
+    const { clientId, hash } = await account();
+    fake.setActivity(hash, YESTERDAY, [activity(YESTERDAY, "openai/gpt-x", 1.5), activity(YESTERDAY, "openai/gpt-y", 0.5)]);
+    // The row exists, so only its lock orders the two writes; both are reading OpenRouter before either does.
+    await db.insert(mdlReconciledDays).values({ clientId, day: YESTERDAY, source: "activity", status: "open" });
+    let waiting = 0;
+    let release = () => {};
+    const both = new Promise<void>((resolve) => (release = resolve));
+    fake.before("GET /activity", () => {
+      if (++waiting === 2) release();
+      return both;
+    });
+
+    const results = await Promise.all([1, 2].map(() => reconcileClientDay(clientId, YESTERDAY, { now: NOW })));
+
+    expect(results).toEqual([{ status: "ok" }, { status: "ok" }]);
+    expect((await actualsOf(clientId, YESTERDAY)).map((row) => row.usageUsd)).toEqual(["1.500000000000", "0.500000000000"]);
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ actualUsd: "2.000000000000" });
+    expect(await codesOf(clientId)).toEqual(["models.reconcile_drift"]);
+  });
+
+  it("raises an error once for a day still unreconciled after 20 days", async () => {
+    const { clientId } = await account();
+    const day = "2026-06-01";
+    fake.answer("GET /activity", { status: 400 });
+
+    for (const today of ["2026-06-02", "2026-06-20", "2026-06-21", "2026-06-21", "2026-06-22"]) {
+      await reconcileClient({ clientId, day }, { now: at(today) });
+    }
+
+    expect(await eventsOf(clientId)).toEqual([
+      { level: "warn", code: "models.reconcile_failed", subjectType: "client", subjectId: clientId, data: { day, code: "http_400" } },
+      { level: "error", code: "models.reconcile_stale", subjectType: "client", subjectId: clientId, data: { day } },
+    ]);
+  });
+});
+
+const manual = (keySetAt?: string) => account({ source: "manual", keySetAt });
+
+describe("reconciliation of a pasted key", () => {
+  it("takes the total at the start of each day and subtracts consecutive ones", async () => {
+    const { clientId, key } = await manual("2026-06-19T01:00:00Z");
+    fake.setKeyUsage(key, { usage: 10.5, usageDaily: 0.5 });
+    await reconcileClient({ clientId }, { now: at(YESTERDAY) });
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ source: "key_usage", status: "open", cumulativeStartUsd: "10.000000000000" });
+
+    fake.requests.length = 0;
+    fake.setKeyUsage(key, { usage: 12.75, usageDaily: 0.25 });
+    await reconcileClient({ clientId }, { now: NOW });
+
+    expect(fake.requests).toMatchObject([{ method: "GET", path: "/key", authorization: `Bearer ${key}` }]);
+    expect(await dayOf(clientId, TODAY)).toMatchObject({ status: "open", cumulativeStartUsd: "12.500000000000" });
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ status: "ok", actualUsd: "2.500000000000", cumulativeStartUsd: "10.000000000000" });
+    expect(await actualsOf(clientId, YESTERDAY)).toEqual([{ model: "*", usageUsd: "2.500000000000", requests: null, promptTokens: null, completionTokens: null }]);
+  });
+
+  it("fails a day without its markers, once", async () => {
+    const { clientId, key } = await manual("2026-06-18T01:00:00Z");
+    fake.setKeyUsage(key, { usage: 5, usageDaily: 1 });
+
+    await reconcileClient({ clientId }, { now: NOW });
+    await reconcileClient({ clientId }, { now: NOW });
+
+    for (const day of [BEFORE_YESTERDAY, YESTERDAY]) expect(await dayOf(clientId, day)).toMatchObject({ status: "failed", errorCode: "no_marker" });
+    expect(await codesOf(clientId)).toEqual(["models.reconcile_failed", "models.reconcile_failed"]);
+  });
+
+  it("does not trust a total that went down, or a marker older than the key", async () => {
+    const lower = await manual();
+    await marker(lower.clientId, YESTERDAY, "50");
+    fake.setKeyUsage(lower.key, { usage: 3, usageDaily: 1 });
+    expect(await reconcileClientDay(lower.clientId, YESTERDAY, { now: NOW })).toEqual({ status: "failed", code: "cumulative_decreased" });
+
+    const old = await manual("2026-05-01T00:00:00Z");
+    await marker(old.clientId, YESTERDAY, "1", new Date("2026-04-01T00:00:00Z"));
+    fake.setKeyUsage(old.key, { usage: 3, usageDaily: 1 });
+    expect(await reconcileClientDay(old.clientId, YESTERDAY, { now: NOW })).toEqual({ status: "failed", code: "no_marker" });
+  });
+
+  it("retries when today's total could not be read", async () => {
+    const { clientId } = await manual();
+    await marker(clientId, YESTERDAY, "1");
+    fake.answer("GET /key", { status: 503 });
+
+    await expect(reconcileClient({ clientId, day: YESTERDAY }, { now: NOW })).rejects.toMatchObject({ message: "http_503" });
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ status: "failed", errorCode: "http_503" });
+  });
+});
+
+const keySetAt = async (clientId: string) =>
+  (await db.select().from(mdlClientAccounts).where(eq(mdlClientAccounts.clientId, clientId)))[0]?.keySetAt;
+
+describe("when a key was stored", () => {
+  it("is written with a provisioned key and with a pasted one", async () => {
+    const clientId = "cli_rec_provisioned";
+    await provisionClientAccount(admin, { clientId, clientName: "Reconciled provisioned" });
+    expect(await keySetAt(clientId)).toBeNull();
+    await provisionAccount({ clientId }, { retryCount: 0, retryLimit: 5 });
+    const provisioned = await keySetAt(clientId);
+    expect(provisioned).toBeInstanceOf(Date);
+
+    const key = "sk-or-v1-pasted-secret-0123456789abcdef";
+    fake.setKeyUsage(key, { usage: 0, usageDaily: 0 });
+    await setManualKey(admin, { clientId, key });
+    expect((await keySetAt(clientId))?.getTime()).toBeGreaterThan((provisioned as Date).getTime());
+  });
+});
+
+const hoursBefore = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000);
+
+const queued = async (clientId: string) =>
+  [...(await db.execute(sql`select 1 from pgboss.job where name = ${reconcileJob.name} and singleton_key = ${clientId}`))].length;
+
+describe("the daily run", () => {
+  it("closes abandoned and exhausted calls without changing the budget, and queues each client with a key", async () => {
+    const [ready, disabled, pending] = [await account(), await account({ status: "disabled" }), await account({ status: "pending" })];
+    const target = { clientId: "cli_rec_swept", botId: "bot_rec_swept" };
+    const call = (hours: number, costUsd: string | null, outcome: "started" | "completed") =>
+      seedCall(target.clientId, TODAY, costUsd, { botId: target.botId, keyMode: "instance", outcome, at: hoursBefore(hours) });
+    const abandoned = await call(2, null, "started");
+    const running = await call(0.5, null, "started");
+    const exhausted = await call(7, null, "completed");
+    const waiting = await call(5, null, "completed");
+    const paid = await call(7, "0.4", "completed");
+
+    await setBotSpendCap(admin, { ...target, monthlyUsd: "10" });
+    resetBudgetCache(() => NOW.getTime());
+    const budget = await checkBudget(target);
+
+    await reconcileAll({ now: NOW });
+
+    expect(await callOf(abandoned)).toMatchObject({ outcome: "failed", errorCode: "abandoned", costState: "pending" });
+    expect(await callOf(running)).toMatchObject({ outcome: "started", errorCode: null, costState: "pending" });
+    expect(await callOf(exhausted)).toMatchObject({ outcome: "completed", errorCode: "settle_exhausted", costState: "unavailable" });
+    expect(await callOf(waiting)).toMatchObject({ costState: "pending", errorCode: null });
+    expect(await callOf(paid)).toMatchObject({ costState: "known", errorCode: null });
+    resetBudgetCache(() => NOW.getTime());
+    expect(await checkBudget(target)).toEqual(budget);
+    expect([await queued(ready.clientId), await queued(disabled.clientId), await queued(pending.clientId)]).toEqual([1, 1, 0]);
+
+    // A settlement that arrives late still gives the call its cost.
+    const swept = await callOf(exhausted);
+    await upsertCalls(db, [{ ...(swept as typeof mdlCalls.$inferSelect), costUsd: "0.1", costState: "known" }]);
+    expect(await callOf(exhausted)).toMatchObject({ costState: "known", costUsd: "0.100000000000" });
+  });
+});
+
+describe("reconcileNow", () => {
+  const today = utcDay(new Date());
+
+  it("queues a client's reconciliation, once, or the daily run, for the admin only", async () => {
+    const { clientId } = await account();
+    expect(await reconcileNow(admin, { clientId, day: addDays(today, -1) })).toEqual({ queued: true });
+    // One already waits for this client.
+    expect(await reconcileNow(admin, { clientId })).toEqual({ queued: false });
+    expect(await reconcileNow(admin)).toEqual({ queued: true });
+    await expect(reconcileNow({ kind: "client", userId: randomUUID(), clientId }, { clientId })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("refuses a day outside the window or without a client", async () => {
+    const clientId = "cli_rec_now";
+    for (const input of [{ clientId, day: today }, { clientId, day: addDays(today, -31) }, { clientId, day: "2026-02-30" }, { day: addDays(today, -1) }]) {
+      await expect(reconcileNow(admin, input)).rejects.toBeInstanceOf(InvalidInputError);
+    }
+  });
+});
+
+describe("secrets", () => {
+  it("never puts a key or a key hash in events, errors, stored rows or logs", async () => {
+    const managed = await account();
+    const pasted = await account({ source: "manual" });
+    // OpenRouter echoes everything back in its errors.
+    const echo = { status: 500, body: { error: { message: `${MANAGEMENT_KEY} ${managed.key} ${managed.hash} ${pasted.key}` } } };
+    fake.answer("GET /activity", echo);
+    fake.answer("GET /key", echo);
+
+    const failures: unknown[] = [];
+    for (const { clientId } of [managed, pasted]) {
+      failures.push(await reconcileClient({ clientId, day: YESTERDAY }, { now: NOW }).catch((error: unknown) => error));
+      failures.push(await reconcileClientDay(clientId, YESTERDAY, { now: NOW }));
+    }
+
+    expect(logs.length).toBeGreaterThan(0);
+    const surfaces = JSON.stringify([
+      failures.map((failure) => (failure instanceof Error ? [failure.message, failure.stack] : failure)),
+      logs,
+      [...(await db.execute(sql`select * from plt_events`))],
+      [...(await db.execute(sql`select * from mdl_reconciled_days`))],
+    ]);
+    for (const secret of [MANAGEMENT_KEY, managed.key, managed.hash, pasted.key]) expect(surfaces).not.toContain(secret);
+  });
+});
