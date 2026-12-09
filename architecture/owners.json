@@ -71,6 +71,29 @@
         "listUsers"
       ]
     },
+    "knowledge": {
+      "kind": "core",
+      "level": 3,
+      "paths": [
+        "src/cores/knowledge/**"
+      ],
+      "tablePrefix": "kno_",
+      "publicSurface": "src/cores/knowledge/index.ts",
+      "channels": [
+        "addText",
+        "addFile",
+        "retryDocument",
+        "deleteDocument",
+        "setAgentEnabled",
+        "listDocuments",
+        "getDocument",
+        "getOverview",
+        "agentStatus",
+        "search",
+        "AddDocumentError",
+        "KNOWLEDGE_LIMITS"
+      ]
+    },
     "conversations": {
       "kind": "core",
       "level": 4,
