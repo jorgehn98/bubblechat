@@ -1,0 +1,193 @@
+import { isDeepStrictEqual } from "node:util";
+
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+
+import { getBot, ownerOf } from "@/cores/bots";
+import { internalHosts } from "@/cores/instance";
+import { record } from "@/platform/audit";
+import { getDb, type Executor } from "@/platform/db";
+import { actorOf, assertAdmin, InvalidInputError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
+import { OutboundError, validateTargetUrl } from "@/platform/outbound";
+
+import { defaultFields, defineFormSchema, type DefineFormInput, type FormField } from "./internal/fields";
+import { headersInputSchema, toStoredHeaders, viewHeaders, type HeaderInput, type HeaderView } from "./internal/headers";
+import { sendWebhook, type WebhookBody } from "./internal/send";
+import { DEFAULT_RETENTION_MONTHS, ledForms } from "./schema";
+
+export interface FormConfig {
+  botId: string;
+  enabled: boolean;
+  fields: FormField[];
+  retentionMonths: number;
+  webhook: {
+    /** Empty when none is set. */
+    url: string;
+    enabled: boolean;
+    headers: HeaderView[];
+  };
+}
+
+export interface SetWebhookInput {
+  /** Empty clears the webhook, which then cannot be enabled. */
+  url: string;
+  headers: HeaderInput[];
+  enabled: boolean;
+}
+
+export type TestWebhookResult = { ok: true; status: number; durationMs: number } | { ok: false; code: string; durationMs?: number };
+
+const MAX_URL_CHARS = 2048;
+
+const setWebhookSchema = z.strictObject({
+  url: z.string().trim().max(MAX_URL_CHARS, "too_long"),
+  headers: headersInputSchema,
+  enabled: z.boolean(),
+});
+
+const subject = (botId: string, clientId: string) => ({ type: "bot", id: botId, clientId });
+
+/** The owner of a bot the scope can see; anything else, a malformed id included, is NotFoundError. */
+async function visibleBot(scope: Scope, botId: string): Promise<{ clientId: string }> {
+  const owner = await ownerOf(botId);
+  if (!owner || (scope.kind === "client" && scope.clientId !== owner.clientId)) throw new NotFoundError();
+  return owner;
+}
+
+type FormRow = typeof ledForms.$inferSelect;
+
+/** Runs a command on a bot's form, locked; the form is created with its defaults if the bot has none yet. */
+async function withForm<T>(scope: AdminScope, botId: string, run: (tx: Executor, form: FormRow) => Promise<T>): Promise<T> {
+  const { clientId } = await visibleBot(scope, botId);
+  return getDb().transaction(async (tx) => {
+    await tx.insert(ledForms).values({ botId, clientId, fields: [...defaultFields] }).onConflictDoNothing();
+    const [form] = await tx.select().from(ledForms).where(eq(ledForms.botId, botId)).for("update");
+    if (!form) throw new Error("led_forms row missing after insert");
+    return run(tx, form);
+  });
+}
+
+/**
+ * Sets whether the contact form is on and which fields it asks. The first field is the email,
+ * fixed: a form without it, or with it changed, is refused rather than completed. Admin only.
+ */
+export async function defineForm(scope: Scope, botId: string, input: DefineFormInput): Promise<void> {
+  assertAdmin(scope);
+  const wanted = parseInput(defineFormSchema, input);
+  await withForm(scope, botId, async (tx, form) => {
+    const changed = [
+      ...(wanted.enabled === form.enabled ? [] : ["enabled"]),
+      ...(isDeepStrictEqual(wanted.fields, form.fields) ? [] : ["fields"]),
+    ];
+    if (changed.length === 0) return;
+    await tx.update(ledForms).set({ enabled: wanted.enabled, fields: wanted.fields, updatedAt: new Date() }).where(eq(ledForms.botId, botId));
+    await record(actorOf(scope), subject(botId, form.clientId), { action: "leads.define_form", fields: changed }, tx);
+  });
+}
+
+function checkUrl(url: string, hosts: readonly string[]): string {
+  try {
+    return validateTargetUrl(url, hosts).href;
+  } catch (error) {
+    if (!(error instanceof OutboundError)) throw error;
+    throw new InvalidInputError({ url: error.code === "blocked_address" ? "blocked_address" : "invalid" });
+  }
+}
+
+/**
+ * Sets the webhook: its URL (checked against the SSRF policy and the instance's internal hosts), its
+ * headers and whether it is on. A secret header's value is encrypted and never read back; one sent
+ * without a value keeps the stored one. An empty URL clears the webhook and needs it off. Admin only.
+ */
+export async function setWebhook(scope: Scope, botId: string, input: SetWebhookInput): Promise<void> {
+  assertAdmin(scope);
+  const wanted = parseInput(setWebhookSchema, input);
+  if (wanted.url === "" && wanted.enabled) throw new InvalidInputError({ url: "required" });
+  const url = wanted.url === "" ? null : checkUrl(wanted.url, await internalHosts());
+  await withForm(scope, botId, async (tx, form) => {
+    const headers = toStoredHeaders(botId, wanted.headers, form.headers);
+    const changed = [
+      ...(url === form.webhookUrl ? [] : ["webhookUrl"]),
+      ...(isDeepStrictEqual(headers, form.headers) ? [] : ["headers"]),
+      ...(wanted.enabled === form.webhookEnabled ? [] : ["webhookEnabled"]),
+    ];
+    if (changed.length === 0) return;
+    await tx.update(ledForms).set({ webhookUrl: url, headers, webhookEnabled: wanted.enabled, updatedAt: new Date() }).where(eq(ledForms.botId, botId));
+    await record(actorOf(scope), subject(botId, form.clientId), { action: "leads.set_webhook", fields: changed }, tx);
+  });
+}
+
+/**
+ * A bot's form and webhook for the admin's editor. A bot without a row gets the defaults (the email
+ * field, off, no webhook). Secret headers are only `configured`: neither their value nor their ciphertext is read out.
+ */
+export async function getForm(scope: Scope, botId: string): Promise<FormConfig> {
+  assertAdmin(scope);
+  await visibleBot(scope, botId);
+  const [form] = await getDb().select().from(ledForms).where(eq(ledForms.botId, botId));
+  return {
+    botId,
+    enabled: form?.enabled ?? false,
+    fields: form?.fields ?? [...defaultFields],
+    retentionMonths: form?.retentionMonths ?? DEFAULT_RETENTION_MONTHS,
+    webhook: { url: form?.webhookUrl ?? "", enabled: form?.webhookEnabled ?? false, headers: viewHeaders(form?.headers ?? []) },
+  };
+}
+
+/** The fields `agent` must ask for: null when the bot has no form or it is off. Read by bot id, with no scope. */
+export async function formFields(botId: string): Promise<FormField[] | null> {
+  if (!isUuid(botId)) return null;
+  const [form] = await getDb()
+    .select({ fields: ledForms.fields })
+    .from(ledForms)
+    .where(and(eq(ledForms.botId, botId), eq(ledForms.enabled, true)));
+  return form?.fields ?? null;
+}
+
+const EXAMPLE_VALUES = { text: "Example text", email: "test@example.com", phone: "+34600000000", textarea: "Example message" } as const;
+const EXAMPLE_ID = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * Sends an example lead (`test: true`) to the saved URL, even if the webhook is off, with the headers
+ * and the body of a real delivery. The answer is the status or a code and the duration, never the
+ * response body. Admin only.
+ */
+export async function testWebhook(scope: Scope, botId: string): Promise<TestWebhookResult> {
+  assertAdmin(scope);
+  const { clientId } = await visibleBot(scope, botId);
+  const [form, bot, hosts] = await Promise.all([
+    getDb().select().from(ledForms).where(eq(ledForms.botId, botId)),
+    getBot(scope, botId),
+    internalHosts(),
+  ]);
+  const saved = form[0];
+  if (!saved?.webhookUrl) return { ok: false, code: "no_webhook" };
+  const now = new Date().toISOString();
+  const body: WebhookBody = {
+    event: "lead.created",
+    test: true,
+    lead: {
+      id: EXAMPLE_ID,
+      revision: 1,
+      createdAt: now,
+      updatedAt: now,
+      language: "en",
+      fields: Object.fromEntries(saved.fields.map((field) => [field.key, EXAMPLE_VALUES[field.type]])),
+    },
+    bot: { id: botId, name: bot?.name ?? "" },
+    brand: { appearanceId: EXAMPLE_ID, name: bot?.name ?? "" },
+    conversationId: EXAMPLE_ID,
+  };
+  const result = await sendWebhook({
+    botId,
+    url: saved.webhookUrl,
+    headers: saved.headers,
+    idempotencyKey: `${EXAMPLE_ID}:0`,
+    body,
+    internalHosts: hosts,
+  });
+  await record(actorOf(scope), subject(botId, clientId), { action: "leads.test_webhook", fields: [] });
+  return result.ok
+    ? { ok: true, status: result.status, durationMs: result.durationMs }
+    : { ok: false, code: result.code, durationMs: result.durationMs };
+}

@@ -9,6 +9,8 @@ export async function register() {
       const { resolveCall, settleCallJob } = await import("./cores/models");
       // Core jobs are registered here, before the queue starts: the platform cannot import cores.
       registerJob(settleCallJob.name, resolveCall, settleCallJob.options);
+      const { deliverLead, deliverLeadJob } = await import("./cores/leads");
+      registerJob(deliverLeadJob.name, deliverLead, deliverLeadJob.options);
 
       const { startNodeServer } = await import("./platform/config/startup");
       await startNodeServer();

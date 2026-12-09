@@ -97,6 +97,29 @@
         "transcript"
       ]
     },
+    "leads": {
+      "kind": "core",
+      "level": 5,
+      "paths": [
+        "src/cores/leads/**"
+      ],
+      "tablePrefix": "led_",
+      "publicSurface": "src/cores/leads/index.ts",
+      "channels": [
+        "captureLead",
+        "defineForm",
+        "deleteLead",
+        "deliverLead",
+        "deliverLeadJob",
+        "exportCsv",
+        "formFields",
+        "getForm",
+        "getLead",
+        "listLeads",
+        "setWebhook",
+        "testWebhook"
+      ]
+    },
     "publication": {
       "kind": "core",
       "level": 5,

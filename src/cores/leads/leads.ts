@@ -1,0 +1,306 @@
+import { isDeepStrictEqual } from "node:util";
+
+import { and, count, desc, eq, gte, inArray, like, lt, ne, type SQL } from "drizzle-orm";
+import { z } from "zod";
+
+import { getBot, ownerOf } from "@/cores/bots";
+import { record } from "@/platform/audit";
+import { toCsv } from "@/platform/csv";
+import { containsPattern, getDb } from "@/platform/db";
+import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import { actorOf, ConflictError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
+import type { Locale } from "@/platform/i18n";
+
+import { queueDelivery } from "./internal/delivery";
+import { exportLabels } from "./internal/export-labels";
+import { validateLeadData } from "./internal/lead-data";
+import { DELIVERY_STATES, ledForms, ledLeads, type DeliveryState } from "./schema";
+
+/** The most rows an export writes; a larger result is cut here and says so. */
+const MAX_EXPORT_ROWS = 50_000;
+
+export type LeadFilter = "undelivered" | DeliveryState;
+
+export interface Lead {
+  id: string;
+  botId: string;
+  appearanceId: string;
+  conversationId: string;
+  language: string;
+  /** The form's fields by key, as stored. */
+  data: Record<string, string>;
+  /** The email as the visitor typed it. */
+  email: string;
+  revision: number;
+  delivery: DeliveryState;
+  createdAt: Date;
+  updatedAt: Date;
+  /** Only for the admin: a client user never gets the delivery's error code or attempt count (LED-D10). */
+  attempts?: number;
+  lastErrorCode?: string | null;
+}
+
+export type CaptureResult = { saved: true } | { saved: false; errors: Record<string, string> };
+
+/** The key of a refusal that is not about a field: not a valid field key, so it can never collide with one. */
+const FORM_ERROR_KEY = "_form";
+
+const languageSchema = z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/, "invalid").max(35, "too_long");
+const idSchema = z.string().refine(isUuid, "invalid");
+
+const captureSchema = z.strictObject({
+  // Not shape-checked beyond a bound: ownerOf answers a malformed id as an unknown one.
+  botId: z.string().max(128),
+  conversationId: idSchema,
+  appearanceId: idSchema,
+  language: languageSchema,
+  fields: z.record(z.string(), z.unknown()),
+});
+
+export type CaptureLeadInput = z.input<typeof captureSchema>;
+
+/**
+ * Saves what the visitor gave, for `agent` (which has no scope and has shown the contact notice).
+ * One lead per conversation: the first call creates it, a later one with other data updates it and
+ * raises its revision, and the same data does nothing. Only the form's fields are kept. Errors are
+ * codes by field key, never values; a bot whose form is off answers `_form: "disabled"`.
+ * A change queues one delivery when the webhook is on; otherwise delivery stays `none`.
+ */
+export async function captureLead(input: CaptureLeadInput): Promise<CaptureResult> {
+  const { botId, conversationId, appearanceId, language, fields } = parseInput(captureSchema, input);
+  const owner = await ownerOf(botId);
+  if (!owner) throw new NotFoundError();
+
+  const outcome = await getDb().transaction(async (tx) => {
+    const [form] = await tx.select().from(ledForms).where(eq(ledForms.botId, botId));
+    if (!form?.enabled) return { saved: false, errors: { [FORM_ERROR_KEY]: "disabled" } } as const;
+    const checked = validateLeadData(form.fields, fields);
+    if (!checked.ok) return { saved: false, errors: checked.errors } as const;
+
+    const webhookOn = form.webhookEnabled && form.webhookUrl !== null;
+    const system = { type: "system", id: "leads" } as const;
+    const values = {
+      botId,
+      clientId: owner.clientId,
+      conversationId,
+      appearanceId,
+      language,
+      data: checked.data,
+      emailNorm: checked.emailNorm,
+      phoneNorm: checked.phoneNorm,
+      delivery: webhookOn ? ("pending" as const) : ("none" as const),
+    };
+    const [created] = await tx
+      .insert(ledLeads)
+      .values(values)
+      .onConflictDoNothing({ target: ledLeads.conversationId })
+      .returning({ id: ledLeads.id });
+    if (created) {
+      await record(system, { type: "lead", id: created.id, clientId: owner.clientId }, { action: "leads.capture", fields: Object.keys(checked.data) }, tx);
+      return { saved: true, queue: webhookOn ? { id: created.id, botId, clientId: owner.clientId, revision: 1 } : null } as const;
+    }
+
+    const [existing] = await tx.select().from(ledLeads).where(eq(ledLeads.conversationId, conversationId)).for("update");
+    if (!existing || existing.botId !== botId) throw new ConflictError("conversation_taken");
+    if (isDeepStrictEqual(existing.data, checked.data)) return { saved: true, queue: null } as const;
+
+    const revision = existing.revision + 1;
+    await tx
+      .update(ledLeads)
+      .set({
+        data: checked.data,
+        emailNorm: checked.emailNorm,
+        phoneNorm: checked.phoneNorm,
+        revision,
+        delivery: values.delivery,
+        attempts: 0,
+        lastErrorCode: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(ledLeads.id, existing.id));
+    const changed = [...new Set([...Object.keys(existing.data), ...Object.keys(checked.data)])].filter(
+      (key) => existing.data[key] !== checked.data[key],
+    );
+    await record(system, { type: "lead", id: existing.id, clientId: owner.clientId }, { action: "leads.update", fields: changed }, tx);
+    return { saved: true, queue: webhookOn ? { id: existing.id, botId, clientId: owner.clientId, revision } : null } as const;
+  });
+
+  if (!outcome.saved) return outcome;
+  // After the commit: the job must find the row, and a queue failure must not undo the lead.
+  if (outcome.queue) await queueDelivery(outcome.queue);
+  return { saved: true };
+}
+
+// ------------------------------------------------------------------------------------------------ reads
+
+const dateSchema = z
+  .union([z.date(), z.string().max(40)])
+  .transform((value) => (value instanceof Date ? value : new Date(value)))
+  .refine((date) => !Number.isNaN(date.getTime()), "invalid");
+
+const filterShape = {
+  // Not shape-checked here: a malformed id gets the empty page of an unknown one.
+  botId: z.string().max(128).optional(),
+  appearanceId: z.string().max(128).optional(),
+  delivery: z.enum([...DELIVERY_STATES, "undelivered"]).optional(),
+  /** Inclusive. */
+  from: dateSchema.optional(),
+  /** Exclusive. */
+  to: dateSchema.optional(),
+  /** Part of the email, in any case. */
+  q: z.string().trim().max(254, "too_long").optional(),
+};
+
+const listSchema = z.strictObject({ ...filterShape, cursor: z.string().max(512).optional(), limit: pageLimitSchema });
+const exportSchema = z.strictObject(filterShape);
+
+export type ListLeadsInput = z.input<typeof listSchema>;
+export type LeadFilters = z.input<typeof exportSchema>;
+
+const baseColumns = {
+  id: ledLeads.id,
+  botId: ledLeads.botId,
+  appearanceId: ledLeads.appearanceId,
+  conversationId: ledLeads.conversationId,
+  language: ledLeads.language,
+  data: ledLeads.data,
+  emailNorm: ledLeads.emailNorm,
+  revision: ledLeads.revision,
+  delivery: ledLeads.delivery,
+  createdAt: ledLeads.createdAt,
+  updatedAt: ledLeads.updatedAt,
+};
+
+// The error code and the attempts are not selected for a client user, so the read model cannot leak them.
+const columnsFor = (scope: Scope) =>
+  scope.kind === "admin" ? { ...baseColumns, attempts: ledLeads.attempts, lastErrorCode: ledLeads.lastErrorCode } : baseColumns;
+
+type LeadRow = Omit<Lead, "email"> & { emailNorm: string };
+
+function toLead({ emailNorm, ...row }: LeadRow): Lead {
+  return { ...row, email: row.data.email ?? emailNorm };
+}
+
+type Filters = z.infer<typeof exportSchema>;
+
+/** The WHERE of a read, or null when a filter names an id that cannot exist (the answer is then empty). */
+function whereOf(scope: Scope, filters: Filters): { where: SQL | undefined } | null {
+  const { botId, appearanceId, delivery, from, to, q } = filters;
+  if ((botId !== undefined && !isUuid(botId)) || (appearanceId !== undefined && !isUuid(appearanceId))) return null;
+  const search = q?.toLowerCase();
+  return {
+    where: and(
+      scope.kind === "client" ? eq(ledLeads.clientId, scope.clientId) : undefined,
+      botId === undefined ? undefined : eq(ledLeads.botId, botId),
+      appearanceId === undefined ? undefined : eq(ledLeads.appearanceId, appearanceId),
+      delivery === undefined ? undefined : delivery === "undelivered" ? ne(ledLeads.delivery, "delivered") : eq(ledLeads.delivery, delivery),
+      from === undefined ? undefined : gte(ledLeads.createdAt, from),
+      to === undefined ? undefined : lt(ledLeads.createdAt, to),
+      search ? like(ledLeads.emailNorm, containsPattern(search)) : undefined,
+    ),
+  };
+}
+
+/**
+ * Leads, newest first: the admin sees all, a client user only its own. `delivery` also takes
+ * `undelivered` (anything but delivered). Only the admin gets `attempts` and `lastErrorCode`.
+ */
+export async function listLeads(scope: Scope, input: ListLeadsInput): Promise<Page<Lead>> {
+  const { cursor, limit, ...filters } = parseInput(listSchema, input);
+  const filter = whereOf(scope, filters);
+  if (!filter) return { items: [], nextCursor: null, total: 0 };
+  // A client user's cursor names its client, so another one cannot replay it.
+  const scopeKey = scope.kind === "client" ? scope.clientId : undefined;
+  const db = getDb();
+  const [rows, [totalRow]] = await Promise.all([
+    db
+      .select({ ...columnsFor(scope), cursorAt: cursorAt(ledLeads.createdAt) })
+      .from(ledLeads)
+      .where(and(filter.where, afterCursor(ledLeads.createdAt, ledLeads.id, cursor, scopeKey, isUuid)))
+      .orderBy(desc(ledLeads.createdAt), desc(ledLeads.id))
+      .limit(limit + 1),
+    db.select({ total: count() }).from(ledLeads).where(filter.where),
+  ]);
+  return toPage(rows, limit, totalRow?.total ?? 0, ({ cursorAt: _cursor, ...row }) => toLead(row), scopeKey);
+}
+
+/** One lead: the admin sees any, a client user only its own; anything else is null, like a missing id. */
+export async function getLead(scope: Scope, id: string): Promise<Lead | null> {
+  if (!isUuid(id)) return null;
+  const [row] = await getDb()
+    .select(columnsFor(scope))
+    .from(ledLeads)
+    .where(and(eq(ledLeads.id, id), scope.kind === "client" ? eq(ledLeads.clientId, scope.clientId) : undefined));
+  return row ? toLead(row) : null;
+}
+
+/** Deletes a lead the scope can see. Anything else, a malformed id included, is NotFoundError. */
+export async function deleteLead(scope: Scope, id: string): Promise<void> {
+  if (!isUuid(id)) throw new NotFoundError();
+  await getDb().transaction(async (tx) => {
+    const [deleted] = await tx
+      .delete(ledLeads)
+      .where(and(eq(ledLeads.id, id), scope.kind === "client" ? eq(ledLeads.clientId, scope.clientId) : undefined))
+      .returning({ clientId: ledLeads.clientId });
+    if (!deleted) throw new NotFoundError();
+    await record(actorOf(scope), { type: "lead", id, clientId: deleted.clientId }, { action: "leads.delete", fields: [] }, tx);
+  });
+}
+
+export interface LeadsExport {
+  /** UTF-8 with BOM, CRLF, formulas neutralised and the separator of the locale. */
+  csv: string;
+  rowCount: number;
+  /** True when more than `MAX_EXPORT_ROWS` leads matched and the oldest were left out. */
+  truncated: boolean;
+}
+
+/**
+ * The leads a listing with the same filters would show, as a CSV for spreadsheets: a column per form
+ * field (its label in the panel locale, the key if the form no longer has it), then date, bot,
+ * conversation and delivery. Someone who can list a lead can export it, and no one else.
+ */
+export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { locale: Locale }): Promise<LeadsExport> {
+  const filters = parseInput(exportSchema, input);
+  const labels = exportLabels[locale];
+  const filter = whereOf(scope, filters);
+  const rows = filter
+    ? await getDb()
+        .select({ ...baseColumns })
+        .from(ledLeads)
+        .where(filter.where)
+        .orderBy(desc(ledLeads.createdAt), desc(ledLeads.id))
+        .limit(MAX_EXPORT_ROWS + 1)
+    : [];
+  const truncated = rows.length > MAX_EXPORT_ROWS;
+  const exported = rows.slice(0, MAX_EXPORT_ROWS);
+
+  const botIds = [...new Set(exported.map((row) => row.botId))].toSorted();
+  const [forms, bots] = await Promise.all([
+    botIds.length === 0 ? [] : getDb().select({ fields: ledForms.fields }).from(ledForms).where(inArray(ledForms.botId, botIds)).orderBy(ledForms.botId),
+    Promise.all(botIds.map(async (botId) => [botId, (await getBot(scope, botId))?.name ?? ""] as const)),
+  ]);
+  const botNames = new Map(bots);
+  // The union of the forms' fields, the first form's order first: every form starts with the email.
+  const columns = new Map<string, string>();
+  for (const form of forms) for (const field of form.fields) if (!columns.has(field.key)) columns.set(field.key, field.labels[locale] || field.key);
+
+  const header = [...columns.values(), labels.date, labels.bot, labels.conversation, labels.delivery];
+  const body = exported.map((row) => [
+    ...[...columns.keys()].map((key) => row.data[key] ?? ""),
+    row.createdAt.toISOString(),
+    botNames.get(row.botId) ?? "",
+    row.conversationId,
+    labels.states[row.delivery],
+  ]);
+  const csv = toCsv(header, body, { delimiter: locale === "es" ? ";" : "," });
+
+  await record(
+    actorOf(scope),
+    scope.kind === "client"
+      ? { type: "leads", id: scope.clientId, clientId: scope.clientId }
+      : { type: "leads", id: filters.botId && isUuid(filters.botId) ? filters.botId : "all" },
+    { action: "leads.export", fields: Object.entries(filters).filter(([, value]) => value !== undefined).map(([name]) => name) },
+  );
+  return { csv, rowCount: exported.length, truncated };
+}
