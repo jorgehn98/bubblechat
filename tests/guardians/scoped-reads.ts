@@ -5,7 +5,18 @@ import type { Sql } from "postgres";
 import { createClientUser, listUsers, setTemporaryPassword } from "@/cores/access";
 import { getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
 import { getAgentSettings, getBot, listBots } from "@/cores/bots";
-import { getCatalogue, getRow, listRows, similarRows } from "@/cores/catalogue";
+import {
+  applyImport,
+  exportCsv,
+  getCatalogue,
+  getImport,
+  getRow,
+  listRows,
+  previewImport,
+  reviewImport,
+  similarRows,
+  type ImportOptions,
+} from "@/cores/catalogue";
 import { getClient, listClients } from "@/cores/clients";
 import { countConversations, listConversations, transcript } from "@/cores/conversations";
 import { getSettings } from "@/cores/instance";
@@ -129,6 +140,32 @@ async function seedLead(db: Sql, clientId: string, botId: string, marker: string
       now() - make_interval(mins => ${minutesAgo}))
     returning id`;
   return (row as { id: string }).id;
+}
+
+/** A one-column CSV with one row, whose reference is the marker. */
+const csvOf = (marker: string) => ({ name: "guardian.csv", bytes: new TextEncoder().encode(`sku\n${marker}\n`) });
+
+/** The bot and the options of each prepared import the import cases seeded: a read of an import names both. */
+const importsById = new Map<string, { botId: string; options: ImportOptions }>();
+
+/** What a call about an import id with no seeded import (unknown, malformed or the other client's) asks for: nothing the scope can see. */
+const importTarget = (importId: string) =>
+  importsById.get(importId) ?? { botId: randomUUID(), options: { refColumn: "sku", deleteMissingRows: false, removeMissingColumns: false } };
+
+/** Seeds a client, its bot and one prepared import (made by the admin) whose file holds a marker; returns the import id. */
+async function seedImport(db: Sql, clientId: string): Promise<{ id: string; marker: string }> {
+  await seedClient(db, clientId, `guardian-${clientId}`);
+  const botId = await seedBot(db, clientId, "guardian bot");
+  const marker = `marker-${clientId}`;
+  const prepared = await previewImport({ kind: "admin", userId: randomUUID() }, { botId, file: csvOf(marker) });
+  importsById.set(prepared.importId, { botId, options: prepared.options });
+  return { id: prepared.importId, marker };
+}
+
+/** The import cases look the same from outside: one prepared import per client, read by its id. */
+async function seedImports(db: Sql, clientA: string, clientB: string) {
+  const [a, b] = [await seedImport(db, clientA), await seedImport(db, clientB)];
+  return { a: a.id, b: b.id, markers: { a: [a.marker], b: [b.marker] } };
 }
 
 const clientScope = (scope: ClientScope) => ({ kind: "client" as const, userId: randomUUID(), clientId: scope.clientId });
@@ -383,6 +420,66 @@ export const scopedLookups: ScopedLookup[] = [
     lookup: (_db, scope, id) => getRow(clientScope(scope), id),
   },
   {
+    // A client may export its own catalogue only: the CSV holds the seeded references, and another client's bot
+    // answers as a missing one (null).
+    name: "catalogue.exportCsv",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        const marker = `marker-${randomUUID()}`;
+        await seedCatalogue(db, clientId, botId, [marker]);
+        return { botId, marker };
+      };
+      const [a, b] = [await of(clientA), await of(clientB)];
+      return { a: a.botId, b: b.botId, markers: { a: [a.marker], b: [b.marker] } };
+    },
+    lookup: (_db, scope, id) => exportCsv(clientScope(scope), id, { delimiter: "," }),
+  },
+  {
+    // By the bot id: the preview shows the file's first rows, which hold the caller's own marker; another client's
+    // bot must answer as a missing one (NotFoundError).
+    name: "catalogue.previewImport",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        return seedBot(db, clientId, "guardian bot");
+      };
+      return { a: await of(clientA), b: await of(clientB), markers: { a: [`marker-${clientA}`], b: [`marker-${clientB}`] } };
+    },
+    lookup: (_db, scope, id) => previewImport(clientScope(scope), { botId: id, file: csvOf(`marker-${scope.clientId}`) }),
+  },
+  {
+    // By the import id: another client's prepared import, named with its bot, must answer as an unknown one.
+    name: "catalogue.getImport",
+    seed: seedImports,
+    lookup(_db, scope, id) {
+      const { botId } = importTarget(id);
+      return getImport(clientScope(scope), { botId, importId: id });
+    },
+  },
+  {
+    name: "catalogue.reviewImport",
+    seed: seedImports,
+    lookup(_db, scope, id) {
+      const { botId, options } = importTarget(id);
+      return reviewImport(clientScope(scope), { botId, importId: id, options });
+    },
+  },
+  {
+    // Applying writes: a foreign import must neither be applied nor answer differently from an unknown one. Its
+    // result has no text of the file, so there is no marker to look for.
+    name: "catalogue.applyImport",
+    async seed(db, clientA, clientB) {
+      const seeded = await seedImports(db, clientA, clientB);
+      return { a: seeded.a, b: seeded.b };
+    },
+    lookup(_db, scope, id) {
+      const { botId, options } = importTarget(id);
+      return applyImport(clientScope(scope), { botId, importId: id, options, confirmLargeDelete: false });
+    },
+  },
+  {
     name: "bots.getBot",
     async seed(db, clientA, clientB) {
       await seedClient(db, clientA, `guardian-${clientA}`);
@@ -586,7 +683,11 @@ const foreignConversation = {
   file: "src/cores/conversations/panel.int.test.ts",
   test: "answers NotFoundError and deletes nothing for a malformed, unknown or another client's id",
 };
-export const citedTests = [foreignAppearance, foreignConversation];
+const foreignCatalogue = {
+  file: "src/cores/catalogue/catalogue.int.test.ts",
+  test: "answers a client user of another client exactly as it answers a missing bot",
+};
+export const citedTests = [foreignAppearance, foreignConversation, foreignCatalogue];
 const provedBy = ({ file, test }: { file: string; test: string }) => `proved by ${file} › "${test}"`;
 
 /**
@@ -606,6 +707,10 @@ export const scopedExempt: Record<string, string> = {
   "bots.createBot": "admin-only (assertAdmin): creates a bot for a client; returns only its id",
   "bots.setAdminStatus": "admin-only (assertAdmin): pauses or reactivates a bot; returns nothing",
   "bots.updateAgentConfig": "admin-only (assertAdmin): changes a bot's prompt and models; returns nothing",
+  "catalogue.deleteRow": `a client user may delete rows of its own catalogue; another client's bot is NotFoundError and nothing is deleted, ${provedBy(foreignCatalogue)}; returns nothing`,
+  "catalogue.setAgentEnabled": "admin-only (assertAdmin): switches the agent's use of the catalogue; returns nothing",
+  "catalogue.updateColumns": `a client user may edit the columns of its own catalogue; another client's bot is NotFoundError, ${provedBy(foreignCatalogue)}; returns nothing`,
+  "catalogue.upsertRow": `a client user may write rows of its own catalogue; another client's bot is NotFoundError, ${provedBy(foreignCatalogue)}; returns only the row's id`,
   "clients.archiveClient": "admin-only (assertAdmin): archives a client; returns nothing",
   "clients.createClient": "admin-only (assertAdmin): creates a client; returns only its id",
   "clients.renameClient": "admin-only (assertAdmin): renames a client; returns nothing",
