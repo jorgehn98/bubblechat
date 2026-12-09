@@ -61,10 +61,10 @@ async function conversation(bot: Bot, turns: Turn[], { minutesAgo = 1 }: { minut
   return id;
 }
 
-async function toolCall(conversationId: string, name: string, input: unknown = null): Promise<void> {
+async function toolCall(conversationId: string, name: string, input: unknown = null, code: string | null = null): Promise<void> {
   await db().execute(sql`
-    insert into cnv_tool_calls (conversation_id, turn_id, name, status, duration_ms, input, result_count)
-    values (${conversationId}, ${randomUUID()}, ${name}, 'ok', 7, ${input === null ? null : JSON.stringify(input)}::jsonb, 2)`);
+    insert into cnv_tool_calls (conversation_id, turn_id, name, status, code, duration_ms, input, result_count)
+    values (${conversationId}, ${randomUUID()}, ${name}, ${code === null ? "ok" : "error"}, ${code}, 7, ${input === null ? null : JSON.stringify(input)}::jsonb, 2)`);
 }
 
 /** A model call of the conversation with a known cost. */
@@ -237,6 +237,25 @@ describe("exportSubject", () => {
     for (const secret of [email, reply, ask, "+34600111222"]) expect(registered).not.toContain(secret);
   });
 
+  it("does not count as sent outside a call that never left, in the export or in the erasure's report", async () => {
+    const bot = await seedBot();
+    const id = await conversation(bot, [["user", "hola"]]);
+    // Stopped before any request: by the agent, by tools or by the outbound checks.
+    const stayed = ["notice_required", "rate_limited", "call_limit", "not_found", "unavailable", "invalid_input", "secret_unreadable", "invalid_url", "invalid_request", "blocked_address", "dns_failed"];
+    // These reached the receiver, or may have: a redirect is its answer to a request it got.
+    const left = ["timeout", "network", "http_500", "redirect_refused", "response_too_large", "tool_reported_error", "tool_failed", "aborted", "internal", "mcp_error", "mcp_protocol"];
+    for (const code of stayed) await toolCall(id, `stayed_${code}`, null, code);
+    for (const code of left) await toolCall(id, `left_${code}`, null, code);
+    await toolCall(id, "left_ok");
+    const expected = [...left.map((code) => `left_${code}`), "left_ok"];
+
+    const exported = await exportSubject(admin, { leadIds: [], conversationIds: [id] });
+    expect(names(exported.external.externalToolCalls)).toEqual(expected);
+    // The conversation's own log keeps every call.
+    expect(exported.conversations[0]?.toolCalls).toHaveLength(stayed.length + expected.length);
+    expect(names((await eraseSubject(admin, { leadIds: [], conversationIds: [id] })).outside.externalToolCalls)).toEqual(expected);
+  });
+
   it("returns an empty export for nothing, and refuses malformed ids", async () => {
     const empty = await exportSubject(admin, { leadIds: [], conversationIds: [] });
     expect(empty).toMatchObject({ format: 1, leads: [], conversations: [], external: { deliveredLeads: [], externalToolCalls: [] } });
@@ -244,6 +263,8 @@ describe("exportSubject", () => {
     expect(await errorOf(() => exportSubject(admin, { leadIds: [], conversationIds: Array.from({ length: 201 }, () => randomUUID()) }))).toBeInstanceOf(InvalidInputError);
   });
 });
+
+const names = (calls: Array<{ name: string }>) => calls.map((call) => call.name);
 
 async function person() {
   const bot = await seedBot();

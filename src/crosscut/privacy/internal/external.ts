@@ -7,6 +7,26 @@
  */
 export const BUILTIN_TOOLS: readonly string[] = ["search_knowledge", "search_catalogue", "get_catalogue_item", "begin_contact", "save_contact"];
 
+/**
+ * The codes of a recorded call that say for certain that no request carrying it reached anybody: `agent` stopped it
+ * before running it (the first three), `tools` refused it before sending, or `outbound` never opened the connection.
+ * Any other code stays in the report, `timeout`, `network` and `redirect_refused` (an answer to a request that
+ * arrived) included: a warning too many is better than a receiver left out.
+ */
+const NEVER_SENT: ReadonlySet<string> = new Set([
+  "notice_required",
+  "rate_limited",
+  "call_limit",
+  "not_found",
+  "unavailable",
+  "invalid_input",
+  "secret_unreadable",
+  "invalid_url",
+  "invalid_request",
+  "blocked_address",
+  "dns_failed",
+]);
+
 /** A lead the receiver of the webhook has: erasing it here does not remove it there. */
 export interface DeliveredLead {
   leadId: string;
@@ -38,7 +58,7 @@ interface LeadLike {
 
 interface ConversationLike {
   conversation: { id: string };
-  toolCalls: Array<{ name: string; at: Date }>;
+  toolCalls: Array<{ name: string; code: string | null; at: Date }>;
 }
 
 /** What the given leads and conversations sent outside the app. Pure: it reads what the cores already returned. */
@@ -46,7 +66,9 @@ export function externalReport(leads: readonly LeadLike[], conversations: readon
   return {
     deliveredLeads: leads.flatMap((lead) => (lead.deliveredAt === null ? [] : [{ leadId: lead.id, deliveredAt: lead.deliveredAt }])),
     externalToolCalls: conversations.flatMap(({ conversation, toolCalls }) =>
-      toolCalls.filter((call) => !BUILTIN_TOOLS.includes(call.name)).map((call) => ({ conversationId: conversation.id, name: call.name, at: call.at })),
+      toolCalls
+        .filter((call) => !BUILTIN_TOOLS.includes(call.name) && !NEVER_SENT.has(call.code ?? ""))
+        .map((call) => ({ conversationId: conversation.id, name: call.name, at: call.at })),
     ),
   };
 }
