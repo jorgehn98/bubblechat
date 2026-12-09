@@ -48,7 +48,7 @@ h) Pone a disposición del CLIENTE la información necesaria para demostrar el c
 
 ## 4. Medidas de seguridad (art. 32 RGPD)
 
-Esta lista describe las medidas de seguridad del producto. Las marcadas dependen de la versión instalada y deben confirmarse antes de firmar. El OPERADOR no promete medidas que no estén en esta lista:
+Esta lista describe las medidas de seguridad del producto en la versión instalada; si se instala otra, confírmalas antes de firmar. El OPERADOR no promete medidas que no estén en esta lista:
 
 - Cifrado en tránsito con TLS en el borde público (HTTPS en el panel y en la API del widget, con HSTS en las páginas del panel) y en las llamadas salientes a proveedores de modelos, webhooks y servidores de herramientas, salvo los destinos que el OPERADOR declare como hosts internos, que pueden usar HTTP. La conexión de la aplicación con la base de datos va por la red privada del proveedor de alojamiento, sin TLS propio.
 - Claves de OpenRouter por cliente y valores de las cabeceras marcadas como secretas (webhooks de contactos, herramientas y servidores MCP) cifrados en la base de datos con AES-256-GCM, con la clave de cifrado fuera de ella. Las claves de la instancia viven en variables de entorno. Las contraseñas se guardan como hash. Las URL de los destinos no se cifran, así que no deben llevar credenciales.
@@ -99,7 +99,7 @@ El OPERADOR notifica al CLIENTE **sin dilación indebida** y, como objetivo inte
 
 ## 9. Fin del servicio
 
-A elección del CLIENTE, el OPERADOR le devuelve los datos y/o los borra. La aplicación exporta los contactos en CSV (por tramos si son muchos) y, en JSON, las conversaciones y contactos que se seleccionen en la página de privacidad (hasta 200 de cada tipo por vez). **No tiene una exportación ni un borrado completos de un cliente en un solo paso**: el OPERADOR los realiza directamente sobre la base de datos [DESCRIBIR EL MÉTODO] en [30] días y lo confirma por escrito. Archivar el cliente desactiva el servicio, pero no borra sus datos. Las copias de seguridad programadas caducan en un máximo de 27 días y los volcados del OPERADOR rotan en el mismo máximo (cláusula 4.1); durante ese tiempo no se usan salvo restauración tras un incidente.
+A elección del CLIENTE, el OPERADOR le devuelve los datos y/o los borra. La aplicación exporta los contactos en CSV (por tramos si son muchos) y, en JSON, las conversaciones y contactos que se seleccionen en la página de privacidad (hasta 200 de cada tipo por vez). **No tiene una exportación ni un borrado completos de un cliente en un solo paso**: el OPERADOR los realiza directamente sobre la base de datos [DESCRIBIR EL MÉTODO] en [30] días y lo confirma por escrito, y borra las copias existentes salvo obligación legal de conservarlas. Archivar el cliente desactiva el servicio, pero no borra sus datos. Las copias de seguridad programadas caducan en un máximo de 27 días y los volcados del OPERADOR rotan en el mismo máximo (cláusula 4.1); durante ese tiempo no se usan salvo restauración tras un incidente.
 
 ## 10. Auditorías
 

@@ -29,7 +29,7 @@ BubbleChat is run by an **operator** (an agency or freelancer) for its **clients
 
 ## Features these templates assume
 
-The templates describe the product as designed for stage 3 (and 4 for analytics). Several of these features may not exist in the version you run. **A client must never sign a promise the running version cannot keep:** confirm each one is in your running version before signing, and delete or rewrite the sentences that depend on a missing one. Every such sentence carries a visible marker, `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]` (or `ETAPA 4`). Stage 3 features are implemented as of this version; the remaining `ETAPA 4` markers are not.
+The templates describe the product as of stage 3, plus the analytics that arrive in stage 4. The stage 3 features in the table below are implemented in this version. The stage 4 ones are not yet: the sentences that depend on them carry a visible marker, `[REQUIERE ETAPA 4 — CONFIRMAR EN LA VERSIÓN EN USO]`. **A client must never sign a promise the running version cannot keep:** if you run an older version, or a stage 4 feature is still missing, delete or rewrite the sentences that depend on it before signing.
 
 | Feature | Arrives in | Where the templates rely on it |
 |---|---|---|
