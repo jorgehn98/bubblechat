@@ -13,6 +13,7 @@ import { openSession, recordToolCall } from "@/cores/conversations";
 import { defineForm, type DefineFormInput } from "@/cores/leads";
 import { addText, ingest, setAgentEnabled as setKnowledgeEnabled } from "@/cores/knowledge";
 import { vectorOf } from "@/cores/knowledge/internal/test-kit";
+import type * as Conversations from "@/cores/conversations";
 import type * as Models from "@/cores/models";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 import type { AdminScope } from "@/platform/domain";
@@ -27,6 +28,12 @@ import type * as Jobs from "@/platform/jobs";
 vi.mock("@/platform/jobs", async (original) => ({ ...(await original<typeof Jobs>()), sendJob: async () => "job" }));
 const embed = vi.hoisted(() => vi.fn<(input: { values: string[]; dimensions?: number }) => Promise<{ turnId: string; embeddings: number[][] }>>());
 vi.mock("@/cores/models", async (original) => ({ ...(await original<typeof Models>()), embed }));
+// Passes through to the real core; one test makes the read of the contact notice fail.
+const noticeRead = vi.hoisted(() => ({ fail: false }));
+vi.mock("@/cores/conversations", async (original) => {
+  const real = await original<typeof Conversations>();
+  return { ...real, contactNoticeShown: (...args: Parameters<typeof real.contactNoticeShown>) => (noticeRead.fail ? Promise.reject(new Error("notice read refused")) : real.contactNoticeShown(...args)) };
+});
 
 const url = inject("testDatabaseUrl");
 const db = createDb(url, { max: 3 });
@@ -618,6 +625,28 @@ describe("the contact tools once the notice was shown", () => {
     const { requests } = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Saved."])]);
     expect(toolResults(requests[1]!)[0]!.data).toEqual({ saved: true });
     expect((await c.toolCalls()).map((entry) => entry.name)).toEqual(["begin_contact", "save_contact"]);
+  });
+});
+
+describe("a contact notice whose read fails", () => {
+  it("counts as not shown: the turn answers, begin_contact is offered, nothing is saved and the failure is recorded", async () => {
+    const c = await bot({ form: true });
+    // Shown in an earlier turn, so a working read would save: only the failed read keeps the lead from being saved.
+    await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    expect(await c.noticeAt()).not.toBeNull();
+
+    noticeRead.fail = true;
+    try {
+      const { text, requests } = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Confirm?"])]);
+      expect(text).toContain("Confirm?");
+      expect(toolNames(requests[0]!)).toEqual(["begin_contact", "save_contact"]);
+      expect(toolResults(requests[1]!)[0]!.data).toMatchObject({ saved: false, noticeShown: true });
+    } finally {
+      noticeRead.fail = false;
+    }
+
+    expect(await c.leads()).toEqual([]);
+    expect(await c.events("agent.tool_status_failed")).toEqual([{ subject_id: c.conversationId, level: "warn", data: { tool: "contact", errorCode: expect.any(String) } }]);
   });
 });
 

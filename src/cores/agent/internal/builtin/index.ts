@@ -18,7 +18,7 @@ export type { BuiltinTurn, TurnTools } from "./types";
  * The built-in tools this turn offers, each only if the core that owns it says the bot uses it: the
  * knowledge when it is on for the agent and has a ready document, the catalogue when it is on for the agent and
  * has rows, the contact tools when the form is on (without `begin_contact` once its notice was shown in an earlier
- * turn). The reads run
+ * turn; if that read fails the notice counts as not shown). The reads run
  * together; a tool that is not active never reaches the model, and with none the turn is a plain one. A read
  * (or a stored form or catalogue that cannot be turned into a tool) that fails leaves that tool out of the turn
  * with an event, so a plain chat still answers.
@@ -31,10 +31,10 @@ export async function activeTools(turn: BuiltinTurn): Promise<TurnTools> {
       return status !== null && status.enabled && status.rowCount > 0 ? catalogueTools(turn, status.columns, status.language) : null;
     }),
     inactiveOnFailure(turn, "contact", async () => {
-      const form = await formFields(turn.botId);
+      // Read once per turn: it decides which contact tools are offered and which rule the prompt gets. Both reads
+      // start together; the notice read is discarded when the form is off.
+      const [form, shownBefore] = await Promise.all([formFields(turn.botId), shownBeforeThisTurn(turn)]);
       if (form === null) return null;
-      // Read once per turn: it decides which contact tools are offered and which rule the prompt gets.
-      const shownBefore = (await contactNoticeShown(turn.conversationId)) !== null;
       return { ...contactTools(turn, form, shownBefore), shownBefore };
     }),
   ]);
@@ -46,20 +46,37 @@ export async function activeTools(turn: BuiltinTurn): Promise<TurnTools> {
   };
 }
 
+/**
+ * Whether the contact notice was shown in an earlier turn. A read that fails reads as "not shown": the turn still
+ * offers `begin_contact`, and `save_contact` saves nothing and shows the notice again, the safe side of AGT-D13.
+ */
+async function shownBeforeThisTurn(turn: BuiltinTurn): Promise<boolean> {
+  try {
+    return (await contactNoticeShown(turn.conversationId)) !== null;
+  } catch (error) {
+    await recordToolFailure(turn, "contact", error, "read as not shown");
+    return false;
+  }
+}
+
 async function inactiveOnFailure<T>(turn: BuiltinTurn, tool: string, build: () => Promise<T | null>): Promise<T | null> {
   try {
     return await build();
   } catch (error) {
-    const errorCode = safeErrorCode(error);
-    console.error(`Tool ${tool} of conversation ${turn.conversationId} left out of the turn: ${errorCode}`);
-    await record({
-      level: "warn",
-      code: "agent.tool_status_failed",
-      clientId: turn.clientId,
-      subjectType: "conversation",
-      subjectId: turn.conversationId,
-      data: { tool, errorCode },
-    }).catch(() => {});
+    await recordToolFailure(turn, tool, error, "left out of the turn");
     return null;
   }
+}
+
+async function recordToolFailure(turn: BuiltinTurn, tool: string, error: unknown, outcome: string): Promise<void> {
+  const errorCode = safeErrorCode(error);
+  console.error(`Tool ${tool} of conversation ${turn.conversationId} ${outcome}: ${errorCode}`);
+  await record({
+    level: "warn",
+    code: "agent.tool_status_failed",
+    clientId: turn.clientId,
+    subjectType: "conversation",
+    subjectId: turn.conversationId,
+    data: { tool, errorCode },
+  }).catch(() => {});
 }
