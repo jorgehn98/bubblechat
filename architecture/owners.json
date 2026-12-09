@@ -451,6 +451,8 @@
         "getRow",
         "listRows",
         "previewImport",
+        "purgeStaleImports",
+        "purgeStaleImportsJob",
         "reviewImport",
         "search",
         "setAgentEnabled",

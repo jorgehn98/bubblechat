@@ -26,6 +26,8 @@ export async function register() {
       registerJob(fetchFxJob.name, async () => void (await fetchFxRates()), fetchFxJob.options);
       const { syncJob, syncRailway } = await import("./cores/infra");
       registerJob(syncJob.name, async () => void (await syncRailway()), syncJob.options);
+      const { purgeStaleImports, purgeStaleImportsJob } = await import("./cores/catalogue");
+      registerJob(purgeStaleImportsJob.name, async () => void (await purgeStaleImports()), purgeStaleImportsJob.options);
       const { analyzeIdle, analyzeIdleJob, purgeOrphans, purgeOrphansJob } = await import("./cores/analytics");
       registerJob(analyzeIdleJob.name, async () => void (await analyzeIdle()), analyzeIdleJob.options);
       registerJob(purgeOrphansJob.name, async () => void (await purgeOrphans()), purgeOrphansJob.options);

@@ -12,7 +12,7 @@ import type { Catalogue, CatalogueColumn, CatalogueRow } from "./types";
 import { catCatalogues, catRows } from "../schema";
 
 /** First key of the advisory lock every write of a bot's catalogue takes ("catalogue"). */
-const LOCK_NAMESPACE = 24_001;
+export const LOCK_NAMESPACE = 24_001;
 
 export type CatalogueRecord = typeof catCatalogues.$inferSelect;
 

@@ -35,13 +35,13 @@ Las claves de columna son el texto de la cabecera recortado. Una cabecera vacía
 
 ## CAT-D4. Importación preparada, caducidad y obsolescencia
 
-`previewImport` lee el fichero con `platform/csv` (`unescapeFormulas`), calcula la diferencia y guarda **una** importación preparada por bot (`cat_imports.bot_id` es la clave primaria; la siguiente vista previa la sustituye, aplicada o no, y el `id` propio cambia). Guarda las filas ya parseadas, las opciones, la vista previa (que es lo que devuelve `getImport`), la versión base y `expires_at` (una hora, con el reloj de la base de datos). No hay trabajo de purga.
+`previewImport` lee el fichero con `platform/csv` (`unescapeFormulas`), calcula la diferencia y guarda **una** importación preparada por bot (`cat_imports.bot_id` es la clave primaria; la siguiente vista previa la sustituye, aplicada o no, y el `id` propio cambia). Guarda las filas ya parseadas, las opciones, la vista previa (que es lo que devuelve `getImport`), la versión base y `expires_at` (una hora, con el reloj de la base de datos). Las preparadas que caducan sin aplicarse las borra un barrido diario (CAT-D14).
 
 - Las lecturas que solo pintan la vista previa (`getImport` y las relecturas tras `previewImport` o `reviewImport`) no cargan `rows` (hasta 20 MB de celdas): solo lo hacen `reviewImport` y `applyImport`, que recalculan. Los `lines` de un `duplicate_ref` se acotan a 20 en la vista previa.
 - `stale` se calcula al leer: `expired` si pasó la hora, `changed` si `version` del catálogo ya no es la base, `null` si está aplicada.
 - `reviewImport` recalcula con otras opciones contra el catálogo de ahora y mueve la base a la versión actual (es también el «reintentar» tras `changed`). No alarga la hora.
 - `applyImport` comprueba, en este orden: `import_expired`, `stale_import`, `options_changed`, `import_blocked`, `too_many_rows` y la confirmación del borrado grande (`InvalidInputError({ confirmLargeDelete: "required" })`). Las tres últimas salen de la vista previa guardada; después vuelve a derivar la diferencia de las filas guardadas (la versión no se movió, así que es la misma) y, por si acaso, si los recuentos no coinciden falla con `stale_import` sin escribir nada.
-- Aplicada, la fila de `cat_imports` se queda con `status = applied` y el `result`, y vacía `rows`: aplicarla otra vez devuelve el resultado y no cambia nada (aunque lleguen dos aplicaciones a la vez: la segunda espera al bloqueo y encuentra el resultado). Una importación sin aplicar y caducada sigue ocupando su tamaño hasta que la sustituya otra: es el precio de no tener purga.
+- Aplicada, la fila de `cat_imports` se queda con `status = applied` y el `result`, y vacía `rows`: aplicarla otra vez devuelve el resultado y no cambia nada (aunque lleguen dos aplicaciones a la vez: la segunda espera al bloqueo y encuentra el resultado).
 - Además del contrato: `ImportPreview.exceedsRowLimit` avisa en la vista previa de que el catálogo pasaría de 50.000 filas, y `reviewImport` de una importación ya aplicada es `ConflictError("import_applied")`.
 
 ## CAT-D5. Bloqueo por bot y versión
@@ -99,6 +99,14 @@ Cada orden que cambia algo llama a `audit.record` en su transacción, con sujeto
 
 Qué columnas del catálogo ve el agente lo decide el usuario del cliente, con «Visible para el agente» en el diálogo de columnas (`agentVisible`); confirmado por el dueño el 2026-12-09 (T41, hallazgo H-27 del recorrido de T28). El cliente conoce su catálogo y sabe qué columnas son útiles o sensibles (costes, notas internas); el agente solo lee lo que se le deja ver y no propone ni cambia columnas, y si el catálogo se ofrece o no al agente lo decide el admin con `setAgentEnabled`. Por eso el sistema no oculta ni muestra columnas por su cuenta (ni por el nombre ni por el contenido): la única columna siempre visible es la de referencia (CAT-D2).
 
+## CAT-D14. Barrido de las importaciones caducadas
+
+El trabajo `catalogue.purge-stale-imports` (`purgeStaleImports`, cron `45 3 * * *` UTC, sin reintentos) borra las importaciones **preparadas** cuyo `expires_at` ya pasó, con la fecha calculada por la base (`now()`), y con ellas el fichero parseado (hasta 20 MB). Solo registra cuántas borró. Es un canal de trabajo: sin ámbito, devuelve `{ deleted }`.
+
+- **Las aplicadas se quedan**, aunque hayan caducado (el diseño de etapa decía «las filas cuyo `expires_at` ya pasó»). Ya tienen `rows` vacío, hay como mucho una por bot y la siguiente vista previa la sustituye; sin ella, la página de su resultado diría que no se aplicó nada, porque para el panel una importación que no está es una caducada.
+- **Una preparada borrada se comporta como caducada:** `getImport` devuelve `null` y revisar o aplicar es `import_expired`; la pantalla ya pinta las dos cosas igual y manda a subir el fichero otra vez.
+- **No espera a nadie ni pisa trabajo en curso.** Vista previa, revisión y aplicación toman el bloqueo del bot (CAT-D5) y solo bloquean la fila de la importación en su última escritura: el barrido intenta ese mismo bloqueo (`pg_try_advisory_xact_lock`) y salta el bot si está ocupado, además de saltar las filas bloqueadas (`FOR UPDATE SKIP LOCKED`). Lo saltado se borra al día siguiente.
+
 ## Códigos que debe tratar quien llama
 
 - `ImportFileError(code, line)`: `too_large`, `too_many_rows`, `too_many_columns`, `cell_too_long`, `bad_encoding`, `empty_file`, `bad_header`, `unterminated_quote`, `missing_ref_column`.
@@ -115,5 +123,5 @@ Con 7.000 filas (CSV con `;`, saltos de línea y acentos): vista previa de 150 a
 - Los niveles 5 (todas las palabras) y 6 (difuso) calculan la similitud de todos los candidatos del nivel. Con 50.000 filas casi idénticas (todas con las mismas palabras) tardó de 1 a 2 s; con 7.000, unos 150 a 400 ms. Una referencia exacta o parcial tarda unos 5 ms. La herramienta del agente tiene 10 s.
 - `total` de `search` es un mínimo cuando un nivel llega a 100 candidatos.
 - La ruta de subida del panel procesa como mucho 2 ficheros a la vez por proceso: el resto se redirigen sin leer su cuerpo con `error=busy` (un código de la página, no del núcleo).
-- Una importación preparada y caducada conserva sus filas hasta que otra vista previa la sustituya.
+- Una importación preparada y caducada conserva sus filas hasta el barrido diario (CAT-D14) o hasta que otra vista previa la sustituya.
 - Cambiar la columna de referencia exige vaciar antes el catálogo (la referencia es la identidad de las filas).
