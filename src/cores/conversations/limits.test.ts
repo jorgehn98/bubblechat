@@ -277,6 +277,64 @@ describe("memory bound", () => {
   });
 });
 
+describe("tool calls", () => {
+  const call = (conversationId: string, personalData = false, ids = bot) => limiter.admitToolCall({ conversationId, personalData, ...ids });
+  const toolEvents = () => events.filter((event) => event.code === "conversations.tool_rate_limited");
+
+  it("admits 15 calls per session and hour, refuses the 16th and admits again when the window ends", async () => {
+    const conversation = randomUUID();
+    expect(allOk(await repeat(15, () => call(conversation)))).toBe(true);
+    expect(await call(conversation)).toEqual({ ok: false, limit: "session" });
+    expect((await call(randomUUID())).ok).toBe(true);
+
+    clock += HOUR;
+    expect((await call(conversation)).ok).toBe(true);
+  });
+
+  it("admits 5 personal-data calls per session and hour, and still admits others while the session is under 15", async () => {
+    const conversation = randomUUID();
+    expect(allOk(await repeat(5, () => call(conversation, true)))).toBe(true);
+    expect(await call(conversation, true)).toEqual({ ok: false, limit: "personal" });
+    expect(allOk(await repeat(10, () => call(conversation)))).toBe(true);
+    expect(await call(conversation)).toEqual({ ok: false, limit: "session" });
+  });
+
+  it("counts a refused personal call nowhere: the session keeps its room", async () => {
+    const conversation = randomUUID();
+    await repeat(5, () => call(conversation, true));
+    await repeat(3, () => call(conversation, true));
+    expect(allOk(await repeat(10, () => call(conversation)))).toBe(true);
+  });
+
+  it("admits 300 calls per bot and hour whatever the session, and refuses the 301st", async () => {
+    expect(allOk(await repeat(300, () => call(randomUUID())))).toBe(true);
+    expect(await call(randomUUID())).toEqual({ ok: false, limit: "bot" });
+    expect((await call(randomUUID(), false, { clientId: client, botId: "bot_2" })).ok).toBe(true);
+    clock += HOUR;
+    expect((await call(randomUUID())).ok).toBe(true);
+  });
+
+  it("records one event per window, with ids only", async () => {
+    const conversation = randomUUID();
+    await repeat(15, () => call(conversation));
+    await repeat(3, () => call(conversation));
+    expect(toolEvents()).toEqual([
+      { level: "warn", code: "conversations.tool_rate_limited", clientId: client, subjectType: "bot", subjectId: "bot_1", data: { limit: "session" } },
+    ]);
+    expect(JSON.stringify(events)).not.toContain(conversation);
+
+    clock += HOUR;
+    await repeat(16, () => call(conversation));
+    expect(toolEvents()).toHaveLength(2);
+  });
+
+  it("records the personal window apart from the session's", async () => {
+    const conversation = randomUUID();
+    await repeat(6, () => call(conversation, true));
+    expect(toolEvents().map((event) => event.data)).toEqual([{ limit: "personal" }]);
+  });
+});
+
 describe("events", () => {
   it("records the first rejection of each key and window, with ids only", async () => {
     await repeat(10, () => session("192.0.2.1"));
