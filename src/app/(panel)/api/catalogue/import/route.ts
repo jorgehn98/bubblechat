@@ -4,7 +4,7 @@ import { InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
 import { requireScope } from "../../../_auth/access";
 import { importHref } from "../../../knowledge/catalogue/_query";
 import { uploadSlots } from "../../_slots";
-import { publicOrigin, uploadVerdict } from "../../_upload";
+import { BODY_DEADLINE_MS, publicOrigin, readFormData, UploadTimeout, uploadVerdict } from "../../_upload";
 
 /** The multipart envelope around the file: boundaries and the other fields. */
 const ENVELOPE_BYTES = 64 * 1024;
@@ -38,13 +38,16 @@ export async function POST(request: Request): Promise<Response> {
 
   // Reading and parsing a file is what costs memory: only a few at a time, and the rest are told to
   // come back without their body being read.
-  const release = uploadSlots.tryAcquire();
+  // One place per user, so that one account cannot hold them all.
+  const release = uploadSlots.tryAcquire(scope.userId);
   if (release === null) return see(importHref({ bot, error: "busy" }));
   try {
     let file: FormDataEntryValue | null;
     try {
-      file = (await request.formData()).get("file");
-    } catch {
+      file = (await readFormData(request, BODY_DEADLINE_MS)).get("file");
+    } catch (error) {
+      // A body that stalls frees the place and is told to try again ("busy", the code of this step with that wording).
+      if (error instanceof UploadTimeout) return see(importHref({ bot, error: "busy" }));
       // Not a multipart body.
       return refuse(400);
     }

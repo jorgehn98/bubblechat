@@ -5,7 +5,7 @@ import type { AddDocumentErrorCode } from "@/ui/templates/knowledge/AddDocumentD
 import { requireScope } from "../../../_auth/access";
 import { documentsHref, INVALID_UPLOAD } from "../../../knowledge/_view";
 import { uploadSlots } from "../../_slots";
-import { publicOrigin, uploadVerdict } from "../../_upload";
+import { BODY_DEADLINE_MS, publicOrigin, readFormData, UploadTimeout, uploadVerdict } from "../../_upload";
 
 /** The multipart envelope around the largest file: boundaries, the name and the bot field. */
 const ENVELOPE_BYTES = 64 * 1024;
@@ -37,13 +37,16 @@ export async function POST(request: Request): Promise<Response> {
 
   // Reading a body of up to 20 MB and extracting it is what costs memory: only a few uploads at a time, in
   // the whole panel, and the rest are told to come back without their body being read.
-  const release = uploadSlots.tryAcquire();
+  // One place per user, so that one account cannot hold them all.
+  const release = uploadSlots.tryAcquire(scope.userId);
   if (release === null) return back(botId, "extraction_busy");
   try {
     let form: FormData;
     try {
-      form = await request.formData();
-    } catch {
+      form = await readFormData(request, BODY_DEADLINE_MS);
+    } catch (error) {
+      // A body that stalls frees the place and is told it took too long (the closest text the dialog has).
+      if (error instanceof UploadTimeout) return back(botId, "extraction_timeout");
       // Not a multipart body.
       return refuse(400);
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { publicOrigin, uploadVerdict } from "./_upload";
+import { publicOrigin, readFormData, UploadTimeout, uploadVerdict } from "./_upload";
 
 const limits = { publicOrigin: "https://panel.example.com", maxBytes: 1000 };
 const request = { origin: "https://panel.example.com", contentLength: "500" };
@@ -46,5 +46,38 @@ describe("publicOrigin", () => {
 
   it.each([undefined, "", "not a url", "data:text/plain,x"])("is undefined for %j", (value) => {
     expect(publicOrigin({ BUBBLECHAT_PUBLIC_URL: value })).toBeUndefined();
+  });
+});
+
+describe("readFormData", () => {
+  it("reads a multipart body that arrives in time", async () => {
+    const data = new FormData();
+    data.append("file", new File(["hello"], "a.txt"));
+    const encoded = new Response(data);
+    const req = new Request("http://x/up", { method: "POST", headers: { "content-type": encoded.headers.get("content-type") ?? "" }, body: await encoded.arrayBuffer() });
+    const form = await readFormData(req, 5_000);
+    expect(await (form.get("file") as File).text()).toBe("hello");
+  });
+
+  it("gives up on a body that never ends, and reads no more of the socket", async () => {
+    let cancelled = false;
+    const never = new ReadableStream<Uint8Array>({
+      start: (controller) => controller.enqueue(new TextEncoder().encode('--x\r\ncontent-disposition: form-data; name="file"; filename="a.txt"\r\n\r\nabc')),
+      cancel: () => {
+        cancelled = true;
+      },
+    });
+    const req = new Request("http://x/up", { method: "POST", headers: { "content-type": "multipart/form-data; boundary=x" }, body: never, duplex: "half" } as RequestInit);
+    const started = Date.now();
+    await expect(readFormData(req, 100)).rejects.toBeInstanceOf(UploadTimeout);
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(cancelled).toBe(true);
+  });
+
+  it("is not a timeout when the body is not a form", async () => {
+    const req = new Request("http://x/up", { method: "POST", headers: { "content-type": "text/plain" }, body: "plain" });
+    const error = await readFormData(req, 5_000).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(UploadTimeout);
   });
 });

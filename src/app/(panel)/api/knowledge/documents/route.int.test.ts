@@ -22,6 +22,9 @@ vi.mock("@/platform/jobs", async (original) => ({
   },
 }));
 
+// A short deadline for the body, so that a body that never ends is cut in a moment.
+vi.mock("../../_upload", async (original) => ({ ...(await original<object>()), BODY_DEADLINE_MS: 150 }));
+
 // Needs the real knowledge core: the route only needs who is asking.
 let current: Scope;
 vi.mock("../../../_auth/access", () => ({ requireScope: async () => ({ scope: current }) }));
@@ -139,7 +142,7 @@ describe("POST /api/knowledge/documents", () => {
 
   it("tells an upload to come back, without reading it, when every place is taken; and frees the place after each upload", async () => {
     const { botId } = await seedBot(admin);
-    const taken = Array.from({ length: MAX_PARALLEL_UPLOADS }, () => uploadSlots.tryAcquire());
+    const taken = Array.from({ length: MAX_PARALLEL_UPLOADS }, (_unused, index) => uploadSlots.tryAcquire(`holder-${index}`));
     expect(taken.every((release) => release !== null)).toBe(true);
     const busy = await upload(botId, markdown(GUIDE));
     expect(busy.status).toBe(303);
@@ -151,9 +154,49 @@ describe("POST /api/knowledge/documents", () => {
     // A refused file, and a body that is not a form, free their place too: all the places are free again.
     await upload(botId, new File(["x"], "notes.exe"));
     await POST(new Request(`${ORIGIN}/api/knowledge/documents?bot=${botId}`, { method: "POST", headers: { origin: ORIGIN, "content-type": "text/plain", "content-length": "1" }, body: "x" }));
-    const again = Array.from({ length: MAX_PARALLEL_UPLOADS }, () => uploadSlots.tryAcquire());
+    const again = Array.from({ length: MAX_PARALLEL_UPLOADS }, (_unused, index) => uploadSlots.tryAcquire(`holder-${index}`));
     expect(again.every((release) => release !== null)).toBe(true);
     for (const release of again) release?.();
+  });
+
+  it("cuts a body that never ends, frees the place and answers with a code", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    // Declares 5 MB, sends the start of a multipart body and then nothing, as a client at a byte a second would.
+    const never = new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new TextEncoder().encode("--x\r\ncontent-disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\n\r\nabc")) });
+    const started = Date.now();
+    const response = await POST(
+      new Request(`${ORIGIN}/api/knowledge/documents?bot=${botId}`, {
+        method: "POST",
+        headers: { "content-type": "multipart/form-data; boundary=x", origin: ORIGIN, "content-length": "5000000" },
+        body: never,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`/knowledge?bot=${botId}&add=file&error=extraction_timeout`);
+    // The place is free again: every place can be taken.
+    const again = Array.from({ length: MAX_PARALLEL_UPLOADS }, (_unused, index) => uploadSlots.tryAcquire(`after-${index}`));
+    expect(again.every((release) => release !== null)).toBe(true);
+    for (const release of again) release?.();
+  });
+
+  it("gives a user one place: a second upload of the same account is told to come back, another account is not", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    const held = uploadSlots.tryAcquire(admin.userId);
+    expect(held).not.toBeNull();
+    try {
+      const refused = await upload(botId, markdown(GUIDE));
+      expect(refused.status).toBe(303);
+      expect(refused.headers.get("location")).toBe(`/knowledge?bot=${botId}&add=file&error=extraction_busy`);
+      current = { kind: "admin", userId: randomUUID() };
+      expect((await upload(botId, markdown(GUIDE))).headers.get("location")).toContain(`/knowledge?bot=${botId}`);
+    } finally {
+      held?.();
+      current = admin;
+    }
   });
 
   it("answers 400 to a body that is not multipart or has no file", async () => {

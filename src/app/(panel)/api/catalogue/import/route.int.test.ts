@@ -10,6 +10,9 @@ import { importCsv, seedBot } from "../../../knowledge/catalogue/_seed.int";
 import { POST } from "./route";
 import { MAX_PARALLEL_UPLOADS, uploadSlots } from "../../_slots";
 
+// A short deadline for the body, so that a body that never ends is cut in a moment.
+vi.mock("../../_upload", async (original) => ({ ...(await original<object>()), BODY_DEADLINE_MS: 150 }));
+
 // Needs the real catalogue core: the route only needs who is asking.
 let current: Scope;
 vi.mock("../../../_auth/access", () => ({ requireScope: async () => ({ scope: current }) }));
@@ -107,7 +110,7 @@ describe("POST /api/catalogue/import", () => {
   it("tells an upload to come back, without reading it, when the places for parsing are taken; and frees them after each upload", async () => {
     current = admin;
     const { botId } = await seedBot(admin);
-    const taken = Array.from({ length: MAX_PARALLEL_UPLOADS }, () => uploadSlots.tryAcquire());
+    const taken = Array.from({ length: MAX_PARALLEL_UPLOADS }, (_unused, index) => uploadSlots.tryAcquire(`holder-${index}`));
     expect(taken.every((release) => release !== null)).toBe(true);
     const busy = await upload(botId, csv("referencia\nA-1\n"));
     expect(busy.status).toBe(303);
@@ -116,9 +119,49 @@ describe("POST /api/catalogue/import", () => {
     expect((await upload(botId, csv("referencia\nA-1\n"))).headers.get("location")).toContain("&import=");
     // A refused file also frees its place: all the places are free again.
     await upload(botId, csv(""));
-    const again = Array.from({ length: MAX_PARALLEL_UPLOADS }, () => uploadSlots.tryAcquire());
+    const again = Array.from({ length: MAX_PARALLEL_UPLOADS }, (_unused, index) => uploadSlots.tryAcquire(`holder-${index}`));
     expect(again.every((release) => release !== null)).toBe(true);
     for (const release of again) release?.();
+  });
+
+  it("cuts a body that never ends, frees the place and sends the user back to try again", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    // Declares 5 MB, sends the start of a multipart body and then nothing, as a client at a byte a second would.
+    const never = new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new TextEncoder().encode('--x\r\ncontent-disposition: form-data; name="file"; filename="a.csv"\r\n\r\nsku')) });
+    const started = Date.now();
+    const response = await POST(
+      new Request(`${ORIGIN}/api/catalogue/import?bot=${botId}`, {
+        method: "POST",
+        headers: { "content-type": "multipart/form-data; boundary=x", origin: ORIGIN, "content-length": "5000000" },
+        body: never,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=busy`);
+    // The place is free again: every place can be taken.
+    const again = Array.from({ length: MAX_PARALLEL_UPLOADS }, (_unused, index) => uploadSlots.tryAcquire(`after-${index}`));
+    expect(again.every((release) => release !== null)).toBe(true);
+    for (const release of again) release?.();
+  });
+
+  it("gives a user one place: a second upload of the same account is told to come back, another account is not", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    const held = uploadSlots.tryAcquire(admin.userId);
+    expect(held).not.toBeNull();
+    try {
+      const refused = await upload(botId, csv("referencia\nA-1\n"));
+      expect(refused.status).toBe(303);
+      expect(refused.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=busy`);
+      current = { kind: "admin", userId: randomUUID() };
+      expect((await upload(botId, csv("referencia\nA-1\n"))).headers.get("location")).toContain("&import=");
+    } finally {
+      held?.();
+      current = admin;
+    }
   });
 
   it("answers a bot of another client like a missing one and stores nothing", async () => {
