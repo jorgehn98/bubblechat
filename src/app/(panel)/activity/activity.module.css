@@ -1,0 +1,93 @@
+/* Layout glue for the activity screen; everything else comes from the kit. It follows the conversations list. */
+
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+
+/* Equal fields that wrap, the button at its own width. */
+.filterForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-4);
+  align-items: flex-end;
+}
+
+.filterForm > * {
+  flex: 1 1 var(--bc-side-col);
+  min-width: 0;
+}
+
+.filterForm > button {
+  flex: none;
+}
+
+.help {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+/* The actor filter set from the table: its name and the way to remove it. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--bc-space-2);
+  padding-left: var(--bc-space-3);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  border-radius: var(--bc-radius-pill);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-1);
+}
+
+.pad {
+  padding: 0 var(--bc-gutter) var(--bc-space-4);
+}
+
+/* Ids and codes read in mono; they wrap, since an id is longer than any column. */
+.code {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+  overflow-wrap: anywhere;
+}
+
+.time {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-0-5);
+}
+
+.name {
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+/* A link in ink, never the accent; underlined on hover like the client names. */
+.link {
+  color: var(--bc-text-1);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.data {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-1) var(--bc-space-2);
+}
+
+@media (max-width: 640px) {
+  .pad {
+    padding-inline: var(--bc-gutter-phone);
+  }
+}

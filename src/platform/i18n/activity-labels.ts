@@ -1,5 +1,3 @@
-import type { Locale } from "./index";
-
 // Labels of the codes the platform records, for the admin's activity panel (/activity). They live here and not in
 // es.ts and en.ts because the keys are codes with dots, and t() splits its keys by dots.
 //
@@ -8,8 +6,12 @@ import type { Locale } from "./index";
 // type of subject (the `type` of an audit subject and the `subjectType` of an event). The test next to this file
 // searches src/ for them and fails by name when one is missing: a task that records a new code adds its entry here.
 
-/** The same text in each language of the panel. */
-export type Label = Readonly<Record<Locale, string>>;
+/**
+ * The same text in each language of the panel. It does not import `Locale` from the dictionary's index, which
+ * re-exports this module: adding a language there fails to compile where a label is looked up with it.
+ */
+export type Label = Readonly<Record<"es" | "en", string>>;
+type Locale = keyof Label;
 
 const own = (table: Readonly<Record<string, Label>>, key: string): Label | undefined =>
   Object.hasOwn(table, key) ? table[key] : undefined;
