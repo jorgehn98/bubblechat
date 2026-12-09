@@ -20,6 +20,7 @@ afterAll(async () => {
   await closeDb();
 });
 
+const numbered = (n: number) => `pregunta ${String(n).padStart(2, "0")}`;
 const day = (offset: number) => new Date(Date.UTC(2026, 5, 10 + offset, 12));
 const period = { from: day(0), to: day(10) };
 
@@ -95,14 +96,13 @@ describe("unansweredQuestions: grouping", () => {
 
   it("returns at most 50, or the limit asked for, keeping the first ones", async () => {
     const bot = await newSubject();
-    const question = (n: number) => `pregunta ${String(n).padStart(2, "0")}`;
-    for (let first = 0; first < 55; first += 5) await ask(bot, Array.from({ length: 5 }, (_, i) => question(first + i)));
-    await ask(bot, [question(54)]);
+    for (let first = 0; first < 55; first += 5) await ask(bot, Array.from({ length: 5 }, (_, i) => numbered(first + i)));
+    await ask(bot, [numbered(54)]);
 
     const all = await list(bot.botId);
     expect(all).toHaveLength(50);
-    expect(all[0]?.question).toBe(question(54));
-    expect(all.at(-1)?.question).toBe(question(48));
+    expect(all[0]?.question).toBe(numbered(54));
+    expect(all.at(-1)?.question).toBe(numbered(48));
     expect(await list(bot.botId, admin, 50)).toEqual(all);
     expect(await list(bot.botId, admin, 2)).toEqual(all.slice(0, 2));
     await expect(list(bot.botId, admin, 0)).rejects.toThrow(InvalidInputError);

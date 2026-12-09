@@ -267,9 +267,11 @@ export async function unansweredQuestions(scope: Scope, input: UnansweredQuestio
   const where = and(worked, eq(anaAnalyses.botId, botId), gte(anaAnalyses.analyzedAt, from), lt(anaAnalyses.analyzedAt, to), ownedBy(scope));
   const rows = await guarded(() =>
     getDb().execute<{ question: string; conversations: number; last_asked_at: Date | string; conversation_id: string; index: number }>(sql`
-      with asked as (
+      -- Materialized so the regular expressions run once per question, and grouped in "C", where equality is the same
+      -- and sorting every row by the locale is not paid (ANA-D11).
+      with asked as materialized (
         select ${anaAnalyses.conversationId} as conversation_id, ${anaAnalyses.analyzedUntil} as analyzed_until, u.question, u.ord,
-          regexp_replace(regexp_replace(lower(regexp_replace(u.question, ${SPACES}, ' ', 'g')), ${OPENING}, ''), ${CLOSING}, '') as key
+          regexp_replace(regexp_replace(lower(regexp_replace(u.question, ${SPACES}, ' ', 'g')), ${OPENING}, ''), ${CLOSING}, '') collate "C" as key
         from ${anaAnalyses} cross join lateral unnest(${anaAnalyses.unanswered}) with ordinality as u(question, ord)
         where ${where}
       )
@@ -282,7 +284,7 @@ export async function unansweredQuestions(scope: Scope, input: UnansweredQuestio
       from asked
       where key <> ''
       group by key
-      order by conversations desc, last_asked_at desc, key
+      order by conversations desc, last_asked_at desc, key collate "default"
       limit ${limit}
     `),
   );
