@@ -18,6 +18,9 @@ export async function register() {
       const { refreshMcpJob, refreshMcpServers } = await import("./cores/tools");
       registerJob(refreshMcpJob.name, async () => void (await refreshMcpServers()), refreshMcpJob.options);
 
+      const { syncJob, syncRailway } = await import("./cores/infra");
+      registerJob(syncJob.name, async () => void (await syncRailway()), syncJob.options);
+
       const { purgeDue, purgeDueJob } = await import("./crosscut/privacy");
       registerJob(purgeDueJob.name, () => purgeDue(), purgeDueJob.options);
 
