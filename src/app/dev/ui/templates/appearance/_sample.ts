@@ -9,6 +9,7 @@ export const appearance: AppearanceValues = {
   coat: "#002d44",
   theme: "light",
   position: "right",
+  radius: "md",
   texts: {
     es: {
       welcome: "Hola, soy Faro. ¿En qué te ayudo?",
@@ -44,6 +45,9 @@ export const appearance: AppearanceValues = {
   },
   poweredBy: { mode: "inherit", name: "", url: "" },
 };
+
+/** Same-origin sample files; the gallery serves one logo for both. */
+export const images = { logo: "/dev/ui/sample-logo.svg", avatar: "/dev/ui/sample-logo.svg" };
 
 export const snippet =
   '<script src="https://chat.example.com/widget.js" data-appearance="ap_7f3k2q" async></script>';

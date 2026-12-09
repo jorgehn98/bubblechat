@@ -3,13 +3,25 @@ import type { AppearanceEditorTexts } from "@/ui/templates/appearance/Appearance
 import type { Lang } from "../../_copy";
 
 const es = {
-  states: { label: "Estados de la plantilla", admin: "Admin", client: "Cliente", error: "Error" },
+  states: {
+    label: "Estados de la plantilla",
+    admin: "Admin",
+    client: "Cliente",
+    error: "Error",
+    noImages: "Sin imágenes",
+    create: "Crear",
+  },
+  create: { title: "Nueva apariencia", subtitle: "Apariencia de Faro para una web nueva", save: "Crear apariencia", saving: "Creando…" },
+  imageErrors: {
+    logo: "El logo pesa 412 KB: el máximo son 256 KB. Reduce la imagen o expórtala en WebP.",
+    avatar: "El avatar es un SVG: sube un PNG, JPEG o WebP.",
+  },
   subtitle: "Apariencia de Faro en lumbrenorte.example",
   locales: [
     { code: "es", label: "Español" },
     { code: "en", label: "Inglés" },
   ],
-  saveError: "No se ha guardado: revisa los 2 campos marcados en rojo.",
+  saveError: "No se ha guardado: revisa los 4 campos marcados en rojo.",
   domainError: "«lumbre norte.example» no es un dominio: escribe solo el host, sin espacios, como lumbrenorte.example.",
   texts: {
     back: "Faro",
@@ -35,6 +47,24 @@ const es = {
       themes: { light: "Claro", dark: "Oscuro", visitor: "Según el visitante" },
       position: "Posición del lanzador",
       positions: { left: "Izquierda", right: "Derecha" },
+      radius: "Redondeo de las esquinas",
+      radii: { sm: "Pequeño", md: "Medio", lg: "Grande" },
+    },
+    images: {
+      title: "Imágenes",
+      help: "PNG, JPEG o WebP, de hasta 256 KB. No se admite SVG.",
+      logo: {
+        label: "Logo",
+        current: "Logo actual",
+        none: "Todavía no hay logo: el widget muestra solo el nombre.",
+        remove: "Quitar el logo actual",
+      },
+      avatar: {
+        label: "Avatar del asistente",
+        current: "Avatar actual",
+        none: "Todavía no hay avatar: el widget muestra la inicial del asistente.",
+        remove: "Quitar el avatar actual",
+      },
     },
     copy: {
       title: "Textos por idioma",
@@ -95,13 +125,25 @@ const es = {
 };
 
 const en: typeof es = {
-  states: { label: "Template states", admin: "Admin", client: "Client", error: "Error" },
+  states: {
+    label: "Template states",
+    admin: "Admin",
+    client: "Client",
+    error: "Error",
+    noImages: "No images",
+    create: "Create",
+  },
+  create: { title: "New appearance", subtitle: "A Faro appearance for a new site", save: "Create appearance", saving: "Creating…" },
+  imageErrors: {
+    logo: "The logo is 412 KB: the limit is 256 KB. Shrink the image or export it as WebP.",
+    avatar: "The avatar is an SVG: upload a PNG, JPEG or WebP.",
+  },
   subtitle: "Faro's appearance on lumbrenorte.example",
   locales: [
     { code: "es", label: "Spanish" },
     { code: "en", label: "English" },
   ],
-  saveError: "Not saved: check the 2 fields marked in red.",
+  saveError: "Not saved: check the 4 fields marked in red.",
   domainError: "«lumbre norte.example» is not a domain: write only the host, without spaces, like lumbrenorte.example.",
   texts: {
     back: "Faro",
@@ -126,6 +168,24 @@ const en: typeof es = {
       themes: { light: "Light", dark: "Dark", visitor: "Visitor's choice" },
       position: "Launcher position",
       positions: { left: "Left", right: "Right" },
+      radius: "Corner rounding",
+      radii: { sm: "Small", md: "Medium", lg: "Large" },
+    },
+    images: {
+      title: "Images",
+      help: "PNG, JPEG or WebP, up to 256 KB. SVG is not accepted.",
+      logo: {
+        label: "Logo",
+        current: "Current logo",
+        none: "No logo yet: the widget shows only the name.",
+        remove: "Remove the current logo",
+      },
+      avatar: {
+        label: "Assistant avatar",
+        current: "Current avatar",
+        none: "No avatar yet: the widget shows the assistant's initial.",
+        remove: "Remove the current avatar",
+      },
     },
     copy: {
       title: "Texts by language",

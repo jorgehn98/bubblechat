@@ -77,7 +77,7 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
           // The knowledge gallery opens on its empty state; "ready" matches the tools card.
           knowledge: stateHref(ctx, client ? "client" : "ready", `${T}/knowledge`),
           contacts: stateHref(ctx, role, `${T}/contacts`),
-          newAppearance: client ? undefined : "#new-appearance",
+          newAppearance: client ? undefined : stateHref(ctx, "create", `${T}/appearance`),
         }}
         canEditAgent={!client}
         agent={

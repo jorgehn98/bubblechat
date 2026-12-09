@@ -6,6 +6,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 
 import { parseHexColor } from "../../brand/accent";
 import { Button } from "../../controls/Button";
+import { Checkbox } from "../../controls/Checkbox";
 import { CopyButton } from "../../controls/CopyButton";
 import { Field } from "../../controls/Field";
 import { IconButton } from "../../controls/IconButton";
@@ -25,6 +26,7 @@ import { SubmitButton } from "../SubmitButton";
 import styles from "./appearance.module.css";
 
 export type WidgetTheme = "light" | "dark" | "visitor";
+export type WidgetRadius = "sm" | "md" | "lg";
 export type WelcomeButton = { label: string; kind: "message" | "link"; value: string };
 
 /** What the widget says in one language. */
@@ -48,9 +50,21 @@ export type AppearanceValues = {
   coat: string;
   theme: WidgetTheme;
   position: "left" | "right";
+  radius: WidgetRadius;
   /** By locale code, e.g. { es: …, en: … }. */
   texts: Record<string, AppearanceLocaleTexts>;
   poweredBy: { mode: "inherit" | "override" | "hide"; name: string; url: string };
+};
+
+export type AppearanceImageTexts = {
+  /** The file field's label. */
+  label: string;
+  /** Next to the current image. */
+  current: string;
+  /** Shown instead of the image when there is none. */
+  none: string;
+  /** The "remove the current one" checkbox. */
+  remove: string;
 };
 
 export type AppearanceEditorTexts = {
@@ -77,6 +91,15 @@ export type AppearanceEditorTexts = {
     themes: Record<WidgetTheme, string>;
     position: string;
     positions: { left: string; right: string };
+    radius: string;
+    radii: Record<WidgetRadius, string>;
+  };
+  images: {
+    title: string;
+    /** One line for both: formats, size limit, no SVG. */
+    help: string;
+    logo: AppearanceImageTexts;
+    avatar: AppearanceImageTexts;
   };
   copy: {
     title: string;
@@ -142,17 +165,32 @@ export type AppearanceEditorTemplateProps = {
   assistantName: string;
   /** The instance's signature, used when the appearance inherits it. */
   instanceName: string;
-  /** The embed code, ready to copy. */
-  snippet: string;
   /**
-   * Saves everything. Fields: name, domains[], coat, theme, position,
-   * texts.<code>.<key>, texts.<code>.buttons.<i>.{label,kind,value}, poweredBy.{mode,name,url}.
-   * With `canEditStyle=false` those fieldsets are disabled and do not submit
-   * name, domains, coat, theme, position or poweredBy.*: the server must
-   * ignore their absence (keep the stored values), never read it as "cleared".
+   * The embed code, ready to copy. Omit it while creating: an appearance with
+   * no id yet has no snippet, and its card is not rendered.
+   */
+  snippet?: string;
+  /**
+   * The Images card: the current logo and avatar (same-origin URLs, absent
+   * when there is none). Omit it while creating: images need the appearance's
+   * id, so the card is not rendered. Client users can edit it.
+   */
+  images?: { logo?: string; avatar?: string };
+  /**
+   * Saves everything. Fields: name, domains[], coat, theme, position, radius,
+   * texts.<code>.<key>, texts.<code>.buttons.<i>.{label,kind,value},
+   * poweredBy.{mode,name,url}, and the Images card: logo and avatar (files:
+   * PNG, JPEG or WebP), logo.remove and avatar.remove ("on" when checked,
+   * absent otherwise, and only present while there is a current image).
+   * A file replaces the image and wins over its remove checkbox; an empty file
+   * input (no file chosen) means "keep it".
+   * With `canEditStyle=false` the identity, style and signature fieldsets are
+   * disabled and do not submit name, domains, coat, theme, position, radius or
+   * poweredBy.*: the server must ignore their absence (keep the stored
+   * values), never read it as "cleared". Texts and images stay editable.
    */
   action: FormAction;
-  /** Server-side errors by field name (the names above). */
+  /** Server-side errors by field name (the names above, e.g. `logo`, `avatar`, `radius`). */
   errors?: Partial<Record<string, string>>;
   /** Result of the last save. */
   notice?: { tone: "success" | "danger"; text: string };
@@ -173,6 +211,7 @@ export function AppearanceEditorTemplate({
   assistantName,
   instanceName,
   snippet,
+  images,
   action,
   errors,
   notice,
@@ -318,8 +357,17 @@ export function AppearanceEditorTemplate({
                 options={(["left", "right"] as const).map((v) => ({ value: v, label: s.positions[v] }))}
                 onChange={(v) => set("position", v)}
               />
+              <Choice
+                legend={s.radius}
+                name="radius"
+                value={values.radius}
+                options={(["sm", "md", "lg"] as const).map((v) => ({ value: v, label: s.radii[v] }))}
+                onChange={(v) => set("radius", v)}
+              />
             </fieldset>
           </Card>
+
+          {images !== undefined && <Images current={images} errors={errors} texts={texts.images} />}
 
           <Card title={texts.copy.title}>
             <p className={cx(styles.help, styles.lead)}>{texts.copy.meta}</p>
@@ -385,7 +433,7 @@ export function AppearanceEditorTemplate({
             </fieldset>
           </Card>
 
-          <Snippet code={snippet} texts={texts.snippet} />
+          {snippet !== undefined && <Snippet code={snippet} texts={texts.snippet} />}
 
           <div className={styles.footer}>
             <SubmitButton pendingLabel={texts.saving}>{texts.save}</SubmitButton>
@@ -430,6 +478,60 @@ function Choice<T extends string>({
         ))}
       </span>
     </fieldset>
+  );
+}
+
+function Images({
+  current,
+  errors,
+  texts,
+}: {
+  current: { logo?: string; avatar?: string };
+  errors?: Partial<Record<string, string>>;
+  texts: AppearanceEditorTexts["images"];
+}) {
+  return (
+    <Card title={texts.title}>
+      <div className={styles.stack}>
+        <p className={styles.help}>{texts.help}</p>
+        {(["logo", "avatar"] as const).map((kind) => (
+          <ImageField key={kind} kind={kind} src={current[kind]} error={errors?.[kind]} texts={texts[kind]} />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function ImageField({
+  kind,
+  src,
+  error,
+  texts,
+}: {
+  kind: "logo" | "avatar";
+  src?: string;
+  error?: string;
+  texts: AppearanceImageTexts;
+}) {
+  return (
+    <div className={styles.image}>
+      <div className={styles.current}>
+        {src === undefined ? (
+          <p className={styles.help}>{texts.none}</p>
+        ) : (
+          <>
+            {/* A same-origin file served by the appearance image route, not a build asset. */}
+            {/* oxlint-disable-next-line nextjs/no-img-element */}
+            <img src={src} alt="" className={styles.thumb} />
+            <span className={styles.help}>{texts.current}</span>
+          </>
+        )}
+      </div>
+      <Field label={texts.label} error={error}>
+        {(f) => <Input {...f} type="file" name={kind} accept="image/png,image/jpeg,image/webp" />}
+      </Field>
+      {src !== undefined && <Checkbox name={`${kind}.remove`} value="on" label={texts.remove} />}
+    </div>
   );
 }
 
