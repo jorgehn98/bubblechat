@@ -1,10 +1,10 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 
-import { containsPattern, getDb } from "@/platform/db";
+import { containsPattern, getDb, safeErrorCode } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
 import { ownerOf } from "@/cores/bots";
 
-import { MIN_FUZZY_CHARS, SIMILARITY, WORD_SIMILARITY } from "./internal/limits";
+import { MIN_FUZZY_CHARS, SEARCH_STATEMENT_TIMEOUT_MS, SIMILARITY, WORD_SIMILARITY } from "./internal/limits";
 import { cleanText, compactRef, foldText, normalizeRef, queryTerms } from "./internal/normalize";
 import { countRows, readCatalogueRecord } from "./internal/store";
 import type { CatalogueColumn } from "./internal/types";
@@ -96,7 +96,11 @@ function candidatesOf(index: number, { where, score, order }: Tier, botId: strin
  * under 3 characters only uses tiers 1 to 3. At most `limit` rows (8 at most) and how many candidates the
  * tiers that ran brought (a lower bound).
  */
-export async function search(botId: string, query: string, options: { limit?: number } = {}): Promise<{ total: number; rows: AgentCatalogueRow[] }> {
+export async function search(
+  botId: string,
+  query: string,
+  options: { limit?: number; /** Replaces `SEARCH_STATEMENT_TIMEOUT_MS`; tests shorten it. */ statementTimeoutMs?: number } = {},
+): Promise<{ total: number; rows: AgentCatalogueRow[] }> {
   const none = { total: 0, rows: [] };
   if (!isUuid(botId)) return none;
   const text = cleanText(query).slice(0, MAX_QUERY_CHARS);
@@ -139,20 +143,27 @@ export async function search(botId: string, query: string, options: { limit?: nu
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
   if (!stored) return none;
-  const rows = await db.transaction(async (tx) => {
-    // Local to this transaction, so the pooled connection does not keep it.
-    await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', ${WORD_SIMILARITY}, true)`);
-    const found = sql.join(tiers.map((_, index) => sql`select * from ${sql.raw(`t${index + 1}`)}`), sql` union all `);
-    return tx.execute<{ ref: string; data: unknown; total: string | number }>(sql`
-      with ${sql.join(tiers.map((tier, index) => candidatesOf(index, tier, botId, limit)), sql`, `)}
-      select ref, data, count(*) over () as total from (
-        select distinct on (id) id, ref, ref_norm, data, tier, score
-        from (${found}) as found
-        order by id, tier, score desc
-      ) as best
-      order by tier, score desc, ref_norm
-      limit ${sql.raw(String(limit))}`);
-  });
+  const timeoutMs = String(options.statementTimeoutMs ?? SEARCH_STATEMENT_TIMEOUT_MS);
+  const rows = await db
+    .transaction(async (tx) => {
+      // Local to this transaction, so the pooled connection does not keep them.
+      await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', ${WORD_SIMILARITY}, true), set_config('statement_timeout', ${timeoutMs}, true)`);
+      const found = sql.join(tiers.map((_, index) => sql`select * from ${sql.raw(`t${index + 1}`)}`), sql` union all `);
+      return tx.execute<{ ref: string; data: unknown; total: string | number }>(sql`
+        with ${sql.join(tiers.map((tier, index) => candidatesOf(index, tier, botId, limit)), sql`, `)}
+        select ref, data, count(*) over () as total from (
+          select distinct on (id) id, ref, ref_norm, data, tier, score
+          from (${found}) as found
+          order by id, tier, score desc
+        ) as best
+        order by tier, score desc, ref_norm
+        limit ${sql.raw(String(limit))}`);
+    })
+    .catch((error: unknown) => {
+      // The driver's error carries the query and its parameters, which are the visitor's words: only the code leaves (57014 is a cancelled query).
+      // oxlint-disable-next-line eslint/preserve-caught-error
+      throw new Error(`Catalogue search failed: ${safeErrorCode(error)}`);
+    });
   const visible = visibleColumns(stored.columns);
   return { total: Number(rows[0]?.total ?? 0), rows: rows.map((row) => toAgentRow(row, visible)) };
 }

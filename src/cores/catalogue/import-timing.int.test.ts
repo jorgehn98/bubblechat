@@ -61,6 +61,11 @@ it("previews and applies a 7,000-row file well within 30 s, and the second impor
   const [found, searchMs] = await measure(() => search(botId, "taladr modelo 1234"));
   // Row 1234 is a "taladro"; the query misses a letter, and thousands of rows share the words.
   expect(found.rows.slice(0, 3).map((row) => row.ref)).toContain("PRT-01234");
+  // A query that runs too long is cancelled by Postgres (57014, query_canceled) and surfaces as a coded error that carries no query text.
+  const cancelled = await search(botId, "taladr modelo 1234", { statementTimeoutMs: 1 }).catch((error: unknown) => error as Error);
+  expect(cancelled).toBeInstanceOf(Error);
+  expect((cancelled as Error).message).toBe("Catalogue search failed: 57014");
+  expect((cancelled as Error).cause).toBeUndefined();
   const [byRef, byRefMs] = await measure(() => getByRef(botId, "PRT-0123"));
   expect(byRef).toMatchObject({ found: false });
 

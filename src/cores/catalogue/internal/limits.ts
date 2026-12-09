@@ -19,6 +19,11 @@ export const WORD_SIMILARITY = "0.4";
 export const SIMILARITY = "0.3";
 /** Below this many characters a query only looks for a reference that equals or starts with it. */
 export const MIN_FUZZY_CHARS = 3;
+/**
+ * Longest a search of the agent may run in Postgres. A query shaped to match many rows scans up to 50,000 of them
+ * in the fuzzy tiers, and the agent's own 10 s limit per tool call only stops waiting: it does not cancel the query.
+ */
+export const SEARCH_STATEMENT_TIMEOUT_MS = 3_000;
 /** Rows of the panel's "similar rows". */
 export const SIMILAR_ROWS = 20;
 
