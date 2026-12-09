@@ -1041,8 +1041,8 @@ export const en = {
             text: "Nothing was applied: someone edited a row or applied another import in the meantime.",
           },
           expired: {
-            label: "The preview expired",
-            text: "Nothing was applied: a preview lasts one hour. Go back to the first step and upload the file again.",
+            label: "The preview is no longer current",
+            text: "Nothing was applied: a preview lasts one hour and stops being valid when you upload another file. Go back to the first step and upload the file again.",
           },
           retry: "Preview again",
           retrying: "Recomputing…",

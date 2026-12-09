@@ -1043,8 +1043,8 @@ export const es: Messages = {
             text: "No se ha aplicado nada: alguien editó una fila o aplicó otra importación mientras tanto.",
           },
           expired: {
-            label: "La vista previa ha caducado",
-            text: "No se ha aplicado nada: una vista previa dura una hora. Vuelve al primer paso y sube el fichero otra vez.",
+            label: "La vista previa ya no está vigente",
+            text: "No se ha aplicado nada: una vista previa dura una hora y deja de valer si subes otro fichero. Vuelve al primer paso y sube el fichero otra vez.",
           },
           retry: "Volver a previsualizar",
           retrying: "Recalculando…",
