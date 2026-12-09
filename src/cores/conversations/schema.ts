@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, index, pgTable, smallint, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, integer, jsonb, pgTable, smallint, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
-import { MAX_STORED_TEXT_LENGTH, MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";
+import { MAX_STORED_TEXT_LENGTH, MAX_TOOL_INPUT_BYTES, MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";
 
 export const ROLES = ["user", "assistant"] as const;
+export const TOOL_STATUSES = ["ok", "error"] as const;
 
 /** Retention of a bot's conversations when it has no cnv_bot_settings row (CNV-D7). */
 export const DEFAULT_RETENTION_MONTHS = 12;
@@ -67,6 +68,42 @@ export const cnvMessages = pgTable(
       sql`${table.role} <> 'user' or char_length(${table.text}) <= ${sql.raw(String(MAX_VISITOR_TEXT_LENGTH))}`,
     ),
     index("cnv_messages_conversation_idx").on(table.conversationId, table.id),
+  ],
+);
+
+/**
+ * One call the model made to a tool during a turn (CNV-D10). The caller redacts
+ * `input` before it reaches this core; the output of the tool is never stored,
+ * only how many results it had. Deleting a conversation deletes its calls.
+ */
+export const cnvToolCalls = pgTable(
+  "cnv_tool_calls",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => cnvConversations.id, { onDelete: "cascade" }),
+    // The turn_id of the mdl_calls rows of the same turn; models owns that table, so no FK.
+    turnId: uuid("turn_id").notNull(),
+    name: text("name").notNull(),
+    status: text("status", { enum: TOOL_STATUSES }).notNull(),
+    code: text("code"),
+    durationMs: integer("duration_ms").notNull(),
+    input: jsonb("input"),
+    resultCount: integer("result_count"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("cnv_tool_calls_name_check", sql`${table.name} ~ '^[a-z][a-z0-9_]{0,63}$'`),
+    check("cnv_tool_calls_status_check", sql`${table.status} in ('ok', 'error')`),
+    check("cnv_tool_calls_code_check", sql`${table.code} is null or ${table.code} ~ '^[a-z0-9_.-]{1,64}$'`),
+    // An error always says why; a call that worked has no code.
+    check("cnv_tool_calls_error_code_check", sql`(${table.status} = 'error') = (${table.code} is not null)`),
+    check("cnv_tool_calls_duration_check", sql`${table.durationMs} >= 0`),
+    // The app caps the JSON at 4000 characters; four bytes each is the most UTF-8 can take.
+    check("cnv_tool_calls_input_check", sql`${table.input} is null or octet_length(${table.input}::text) <= ${sql.raw(String(MAX_TOOL_INPUT_BYTES))}`),
+    check("cnv_tool_calls_result_count_check", sql`${table.resultCount} is null or ${table.resultCount} >= 0`),
+    index("cnv_tool_calls_conversation_idx").on(table.conversationId, table.at, table.id),
   ],
 );
 

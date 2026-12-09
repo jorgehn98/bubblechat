@@ -14,7 +14,9 @@ export {
   type ConversationTranscript,
   type ListConversationsInput,
   type TranscriptMessage,
+  type TranscriptToolCall,
 } from "./internal/panel";
+export { recordToolCall } from "./internal/tool-calls";
 export { authenticate, openSession, type OpenedSession, type SessionInfo } from "./internal/session";
 export { ConversationsStoreError } from "./internal/errors";
 export { MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";

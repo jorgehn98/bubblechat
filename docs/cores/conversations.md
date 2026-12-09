@@ -4,13 +4,13 @@ Nivel 4, prefijo `cnv_`. Solo importa `@/platform/*`. Canales y quién los usa:
 
 - `openSession`, `admitSession`, `admitRead`: API del widget.
 - `authenticate`: API del widget y `agent`.
-- `appendVisitorMessage`, `appendAssistantMessage`, `admitTurn`: `agent`.
+- `appendVisitorMessage`, `appendAssistantMessage`, `admitTurn`, `recordToolCall`: `agent`.
 - `history`: `agent` y API del widget.
 - `listConversations`, `transcript`: admin, cliente y MCP del admin (A, C, M).
 - `deleteConversation`: admin y cliente (A, C).
 - `InvalidMessageError`, `ConversationsStoreError` y `MAX_VISITOR_TEXT_LENGTH`.
 
-La purga, `setRetention`, el registro de llamadas a herramientas y las lecturas de analítica llegan más adelante.
+La purga, `setRetention` y las lecturas de analítica llegan más adelante.
 
 ## CNV-D1. El cliente tiene clave foránea; bot y apariencia, no
 
@@ -97,6 +97,17 @@ Se añade el índice `(last_message_at, id)` para el listado del admin sin filtr
 Un turno que sigue haciendo streaming cuando se borra su conversación falla al guardar la respuesta con `ConversationsStoreError` (`code: "23503"`, violación de la FK). T05b debe tratarlo como esperado y no como un error del servidor. `mdl_calls.conversation_id` conserva el id huérfano hasta el trabajo de privacidad de la etapa 3: `models` todavía no tiene un canal para borrarlo.
 
 `ConversationsStoreError` envuelve también los errores de base de datos de estas tres funciones, sin texto ni causa. `NotFoundError` e `InvalidInputError` pasan tal cual, y un cursor inválido sigue siendo `InvalidCursorError`.
+
+## CNV-D10. Llamadas a herramientas
+
+`cnv_tool_calls` guarda una fila por cada llamada que el modelo hace a una herramienta durante un turno: conversación, `turn_id` (el de las filas de `mdl_calls` del mismo turno, sin FK porque la tabla es de `models`), nombre, estado (`ok` o `error`), código, duración en milisegundos, `input`, número de resultados y fecha. **Nunca guarda la salida de la herramienta**, solo cuántos resultados tuvo. `recordToolCall` es el canal de `agent`; no toca `last_message_at`, porque una llamada no es un mensaje.
+
+- **Quién redacta.** `input` llega ya redactado por quien llama (`agent` oculta, por ejemplo, los campos de `save_contact`): este núcleo no sabe qué herramienta es ni qué campos son personales, así que lo guarda tal cual. Debe ser JSON y su `JSON.stringify` no puede pasar de 4000 caracteres, ni contener U+0000 ni un sustituto suelto (jsonb los rechaza). En cualquiera de esos casos, o con un nombre fuera de `^[a-z][a-z0-9_]{0,63}$`, un código fuera de `^[a-z0-9_.-]{1,64}$`, una duración o un recuento negativos o que no quepan en un `int4`, se lanza el error de validación del núcleo (`InvalidRecordError`, que nombra la regla y nunca el valor) y no se escribe nada. El código es obligatorio con `status = "error"` y no puede darse con `ok`.
+- **Escritura propia.** Una inserción corta sobre el pool, como los mensajes (CNV-D3): nunca dentro de una transacción del llamante. Un fallo es `ConversationsStoreError`; `23503` si la conversación ya se borró mientras el turno seguía, que es esperado (CNV-D9).
+- **Defensa en profundidad.** La base de datos repite las reglas con `CHECK`: patrones de nombre y código, `status`, error ⇔ código, duración y recuento no negativos, y `octet_length(input::text) <= 16000`. Ese tope en bytes cubre las 4000 unidades UTF-16 del límite de la aplicación (a lo sumo 3 bytes cada una) más los espacios que jsonb añade tras `:` y `,`. Un número como `1e300` se amplía al guardarse como jsonb y puede pasar el tope aunque su JSON sea corto: falla con `ConversationsStoreError` `23514`.
+- **Transcripción.** `transcript` devuelve además `toolCalls` y `toolCallCount`, en la misma transacción `repeatable read`. Las llamadas son las de la misma ventana que los mensajes: si la transcripción está truncada, solo las que tienen `at` igual o posterior al del mensaje más antiguo devuelto; en cualquier caso, las 1000 más recientes como mucho, ordenadas por `at` y por `id`. `toolCallCount` es el total de la conversación, devuelto o no. El ámbito es el de la conversación (CNV-D8): una conversación que no se ve no devuelve ni llamadas. Admin y cliente ven lo mismo, porque las llamadas no son coste.
+- **Cascada.** `conversation_id` tiene FK a `cnv_conversations(id)` con `ON DELETE CASCADE`: borrar una conversación (CNV-D9) borra sus llamadas. El borrado por retención de la etapa 3 hará lo mismo sin trabajo extra.
+- **Guardián 5.** El caso `conversations.transcript` siembra una llamada con un marcador en cada conversación y el arnés comprueba que la lectura de cada cliente trae sus marcadores y ninguno del otro.
 
 ## Limitaciones conocidas
 

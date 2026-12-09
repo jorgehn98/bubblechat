@@ -151,6 +151,10 @@ interface LookupBugs {
   forbidsForeign?: boolean;
   unvalidated?: boolean;
   blind?: boolean;
+  /** The record's children (seeded markers) of both clients come with it. */
+  leaksChildren?: boolean;
+  /** The record comes without its children. */
+  dropsChildren?: boolean;
 }
 
 class FixtureForbiddenError extends Error {
@@ -158,14 +162,20 @@ class FixtureForbiddenError extends Error {
 }
 
 function fixtureLookup(name: string, bugs: LookupBugs = {}): ScopedLookup {
+  const children = new Map<string, string[]>();
   return {
     name,
     async seed(sql, clientA, clientB) {
+      for (const clientId of [clientA, clientB]) children.set(clientId, [`child-${crypto.randomUUID()}`]);
       const rows = await sql<{ id: string; client_id: string }[]>`
         insert into guardian_fixture_records ${sql([clientA, clientB].map((clientId) => ({ client_id: clientId })))}
         returning id, client_id`;
       const idOf = (clientId: string) => rows.find((row) => row.client_id === clientId)?.id as string;
-      return { a: idOf(clientA), b: idOf(clientB) };
+      return {
+        a: idOf(clientA),
+        b: idOf(clientB),
+        markers: { a: children.get(clientA) as string[], b: children.get(clientB) as string[] },
+      };
     },
     async lookup(sql, scope, id) {
       if (bugs.blind) return null;
@@ -176,7 +186,8 @@ function fixtureLookup(name: string, bugs: LookupBugs = {}): ScopedLookup {
         if (bugs.forbidsForeign) throw new FixtureForbiddenError();
         return null;
       }
-      return row;
+      const own = bugs.dropsChildren ? [] : (children.get(scope.clientId) ?? []);
+      return { ...row, children: bugs.leaksChildren ? [...children.values()].flat() : own };
     },
   };
 }
@@ -207,5 +218,13 @@ describe("guardian 5: scoped lookups by id", () => {
 
   it("reports a lookup that cannot find even the client's own record", async () => {
     expect(await lookupKeys(fixtureLookup("blind", { blind: true }))).toEqual(["blind [own-missing]"]);
+  });
+
+  it("reports a lookup that returns the other client's children with its own record", async () => {
+    expect(await lookupKeys(fixtureLookup("children", { leaksChildren: true }))).toEqual(["children [row-leak]"]);
+  });
+
+  it("reports a lookup whose record comes without the seeded children", async () => {
+    expect(await lookupKeys(fixtureLookup("dropped", { dropsChildren: true }))).toEqual(["dropped [own-incomplete]"]);
   });
 });

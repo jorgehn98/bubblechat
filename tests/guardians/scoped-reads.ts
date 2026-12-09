@@ -73,6 +73,15 @@ async function seedConversation(db: Sql, clientId: string, minutesAgo: number): 
   return { id, markers };
 }
 
+/** A tool call of the conversation, named with a unique marker; returns the marker. */
+async function seedToolCall(db: Sql, conversationId: string): Promise<string> {
+  const marker = `marker_${randomUUID().replaceAll("-", "")}`;
+  await db`
+    insert into cnv_tool_calls (conversation_id, turn_id, name, status, duration_ms, input)
+    values (${conversationId}, ${randomUUID()}, ${marker}, 'ok', 5, ${db.json({ note: marker })})`;
+  return marker;
+}
+
 /** Inserts a bot of a client already seeded (the prompt and model are placeholders: no read may return them). */
 async function seedBot(db: Sql, clientId: string, name: string): Promise<string> {
   const [row] = await db<{ id: string }[]>`
@@ -234,8 +243,15 @@ export async function checkScopedReads(db: Sql, reads: readonly ScopedRead[]): P
  */
 export interface ScopedLookup {
   name: string;
-  /** Seeds one record per client and returns their ids. */
-  seed(db: Sql, clientA: string, clientB: string): Promise<{ a: string; b: string }>;
+  /**
+   * Seeds one record per client and returns their ids. `markers` are unique strings seeded into the
+   * records' children (messages, tool calls): a read must show its own and never the other client's.
+   */
+  seed(
+    db: Sql,
+    clientA: string,
+    clientB: string,
+  ): Promise<{ a: string; b: string; markers?: { a: readonly string[]; b: readonly string[] } }>;
   /** Runs the read by id as the client in `scope`. */
   lookup(db: Sql, scope: ClientScope, id: string): Promise<unknown>;
 }
@@ -275,7 +291,12 @@ export const scopedLookups: ScopedLookup[] = [
     async seed(db, clientA, clientB) {
       await seedClient(db, clientA, `guardian-${clientA}`);
       await seedClient(db, clientB, `guardian-${clientB}`);
-      return { a: (await seedConversation(db, clientA, 1)).id, b: (await seedConversation(db, clientB, 1)).id };
+      const of = async (clientId: string) => {
+        const { id, markers } = await seedConversation(db, clientId, 1);
+        return { id, markers: [...markers, await seedToolCall(db, id)] };
+      };
+      const [a, b] = [await of(clientA), await of(clientB)];
+      return { a: a.id, b: b.id, markers: { a: a.markers, b: b.markers } };
     },
     lookup: (_db, scope, id) => transcript(clientScope(scope), id),
   },
@@ -292,15 +313,21 @@ export async function checkScopedLookups(db: Sql, lookups: readonly ScopedLookup
     const clientA = randomUUID();
     const clientB = randomUUID();
     const ids = await lookup.seed(db, clientA, clientB);
-    for (const [clientId, own, foreign] of [
-      [clientA, ids.a, ids.b],
-      [clientB, ids.b, ids.a],
+    for (const [clientId, own, foreign, ownMarkers, foreignMarkers] of [
+      [clientA, ids.a, ids.b, ids.markers?.a ?? [], ids.markers?.b ?? []],
+      [clientB, ids.b, ids.a, ids.markers?.b ?? [], ids.markers?.a ?? []],
     ] as const) {
       const scope: ClientScope = { kind: "client", clientId };
       const read = (id: string) => outcome(() => lookup.lookup(db, scope, id));
       const ownResult = await read(own);
-      if (ownResult.startsWith("error") || ownResult === "result null" || ownResult === "result undefined") {
-        report("own-missing", `${clientId} cannot read its own record ${own}: ${ownResult}`);
+      const ownMissing = ownResult.startsWith("error") || ownResult === "result null" || ownResult === "result undefined";
+      if (ownMissing) report("own-missing", `${clientId} cannot read its own record ${own}: ${ownResult}`);
+      // A weak seed hides a leak: the read must return its own children, and none of the other client's.
+      for (const marker of ownMarkers) {
+        if (!ownMissing && !ownResult.includes(marker)) report("own-incomplete", `${clientId} reading ${own} does not return the seeded ${marker}`);
+      }
+      for (const marker of foreignMarkers) {
+        if (ownResult.includes(marker)) report("row-leak", `${clientId} reading ${own} returns ${marker} of the other client`);
       }
       // A random uuid stands for an id that exists nowhere.
       const missing = await read(randomUUID());

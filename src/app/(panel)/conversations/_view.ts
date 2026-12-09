@@ -1,5 +1,6 @@
 import { idSchema } from "@/platform/events/codes";
 import type { Appearance, Language } from "@/cores/appearances";
+import type { TranscriptToolCall } from "@/cores/conversations";
 import type { ConversationUsage } from "@/cores/models";
 import type { Locale } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
@@ -70,4 +71,42 @@ export function noticesOf(
   const lang = (appearance.languages.find((l) => l === primary) ?? appearance.languages[0]) as Language | undefined;
   const texts = lang === undefined ? undefined : appearance.texts[lang];
   return texts && { aiNotice: texts.aiNotice, privacy: texts.privacy };
+}
+
+
+/** A tool call's time in seconds with one decimal, in the panel's language ("1,2 s", "1.2 s"). */
+export function durationText(locale: Locale, ms: number): string {
+  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(ms / 1000)} s`;
+}
+
+/**
+ * What the transcript shows when a tool call is opened: its input, how many results it had and the
+ * error code, as indented JSON and only the ones it has. Plain text for a `<pre>`, which React escapes.
+ */
+export function toolDetails(call: Pick<TranscriptToolCall, "input" | "resultCount" | "code">): string | undefined {
+  const details = {
+    ...(call.input !== null && { input: call.input }),
+    ...(call.resultCount !== null && { results: call.resultCount }),
+    ...(call.code !== null && { error: call.code }),
+  };
+  return Object.keys(details).length === 0 ? undefined : JSON.stringify(details, null, 2);
+}
+
+/** Merges two lists that are each in time order into one; at the same instant, `first` comes first. */
+export function mergeByTime<T extends { at: Date }>(first: readonly T[], second: readonly T[]): T[] {
+  const merged: T[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < first.length || j < second.length) {
+    const a = first[i];
+    const b = second[j];
+    if (a !== undefined && (b === undefined || a.at <= b.at)) {
+      merged.push(a);
+      i++;
+    } else if (b !== undefined) {
+      merged.push(b);
+      j++;
+    }
+  }
+  return merged;
 }
