@@ -16,4 +16,6 @@ export {
 } from "./internal/contract";
 export { ingest, ingestJob } from "./internal/ingest";
 export { agentStatus, getDocument, getOverview, listDocuments } from "./internal/read";
+export { countOutdatedEmbeddings, requeueOutdatedEmbeddings } from "./internal/reindex";
 export { search } from "./internal/search";
+export { requeueStuck, requeueStuckJob } from "./internal/sweep";
