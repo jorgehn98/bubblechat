@@ -17,21 +17,22 @@
   color: var(--bc-text-3);
 }
 
+/* A failed read of the latest conversations, inside the flush card. */
+.pad {
+  padding: 0 var(--bc-gutter) var(--bc-space-4);
+}
+
 .dom {
   font-family: var(--bc-font-mono);
   font-size: var(--bc-text-xs);
   color: var(--bc-text-3);
 }
 
+/* A figure inside a sentence is set like the sentence (tabular so columns of them line up). */
 .n {
   font-size: var(--bc-text-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--bc-text-2);
-}
-
-.n strong {
-  font-family: var(--bc-font-mono);
-  font-weight: var(--bc-weight-medium);
-  color: var(--bc-text-1);
 }
 
 /* Appearances card: one row per appearance. */
@@ -211,6 +212,10 @@
 }
 
 @media (max-width: 640px) {
+  .pad {
+    padding-inline: var(--bc-gutter-phone);
+  }
+
   .tools li {
     padding-inline: var(--bc-gutter-phone);
   }

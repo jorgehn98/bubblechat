@@ -241,7 +241,7 @@ export function BotDetailTemplate({
                       <span className={styles.dom}>{a.domain}</span>
                       {a.conversations30d !== null && (
                         <span className={styles.n}>
-                          <strong>{a.conversations30d}</strong> {texts.in30d}
+                          {a.conversations30d} {texts.in30d}
                         </span>
                       )}
                     </span>

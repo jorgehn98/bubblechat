@@ -133,7 +133,6 @@ export function ClientsListTemplate({
       key: "conversations",
       header: texts.columns.conversations30d,
       numeric: true,
-      emphasis: true,
       skeleton: "3ch",
       render: (c) => c.conversations30d,
     },
