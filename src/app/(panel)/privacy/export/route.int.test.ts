@@ -37,7 +37,7 @@ const post = (fields: Array<[string, string]>, headers: Record<string, string> =
   route.POST(
     new NextRequest("http://localhost/privacy/export", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+      headers: { "content-type": "application/x-www-form-urlencoded", "content-length": String(Buffer.byteLength(raw ?? body(fields))), ...headers },
       body: raw ?? body(fields),
     }),
   );
@@ -98,8 +98,18 @@ describe("POST /privacy/export", () => {
       expect(response.status).toBe(400);
       expect(response.headers.get("cache-control")).toBe("no-store");
     }
-    const json = await route.POST(new NextRequest("http://localhost/privacy/export", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }));
+    const json = await route.POST(new NextRequest("http://localhost/privacy/export", { method: "POST", headers: { "content-type": "application/json", "content-length": "2" }, body: "{}" }));
     expect(json.status).toBe(400);
+    expect(await exports()).toBe(before);
+  });
+
+  it("refuses a body that does not say how long it is with a 411, and one with a length that is not a number with a 413", async () => {
+    const p = await person(`export.${randomUUID().slice(0, 8)}@example.test`);
+    const before = await exports();
+    const request = (headers: Record<string, string>) =>
+      new NextRequest("http://localhost/privacy/export", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body: `leadIds=${p.leadId}` });
+    expect((await route.POST(request({}))).status).toBe(411);
+    expect((await route.POST(request({ "content-length": "abc" }))).status).toBe(413);
     expect(await exports()).toBe(before);
   });
 

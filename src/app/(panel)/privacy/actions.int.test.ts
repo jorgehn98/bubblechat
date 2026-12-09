@@ -144,7 +144,10 @@ describe("privacyAction: erase", () => {
     for (const [ids, word, message] of cases) {
       const state = await erase(found, ids, word);
       expect(state.formError).toBe(message);
-      expect(state.results).toBe(found.results);
+      // The same candidates of the same search, which the screen keys its selection on.
+      expect(state.results).toEqual(found.results);
+      expect(state.searchId).toBe(found.searchId);
+      expect(found.searchId).toMatch(/^[0-9a-f-]{36}$/);
       expect(state.report).toBeUndefined();
     }
     expect(await count("led_leads", p.leadId)).toBe(1);

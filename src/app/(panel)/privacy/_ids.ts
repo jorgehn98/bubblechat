@@ -1,19 +1,16 @@
-import { isUuid } from "@/platform/domain";
+import { uuidListSchema } from "@/platform/domain";
 
 /** The most ids of each kind one request carries: the cores' own bound for a person's data. */
 export const MAX_IDS = 200;
 
 export type SubjectSelection = { leadIds: string[]; conversationIds: string[] };
 
+const idsSchema = uuidListSchema(MAX_IDS);
+
+/** The ids posted under `name`, without repeats; null when one is not a uuid (or a file) or there are too many. */
 const idsOf = (formData: FormData, name: string): string[] | null => {
-  const values = formData.getAll(name);
-  if (values.length > MAX_IDS) return null;
-  const ids: string[] = [];
-  for (const value of values) {
-    if (typeof value !== "string" || !isUuid(value)) return null;
-    ids.push(value.toLowerCase());
-  }
-  return [...new Set(ids)];
+  const parsed = idsSchema.safeParse(formData.getAll(name));
+  return parsed.success ? parsed.data : null;
 };
 
 /**

@@ -50,15 +50,16 @@ const submit = (form: Element | null | undefined) =>
   act(async () => {
     form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
-const search = async (found: PrivacyState) => {
-  next = () => found;
+// What the screen gets from a real action is a copy that went through the network, never the object the server built.
+const search = async (found: PrivacyState, searchId = "search-1") => {
+  next = () => structuredClone({ searchId, ...found });
   const value = host.querySelector<HTMLInputElement>("input[name=value]")!;
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(value, "ana@example.test");
   await submit(value.closest("form"));
 };
 const boxes = () => [...host.querySelectorAll<HTMLInputElement>("tbody input[type=checkbox]")];
 const click = (box: HTMLInputElement) => act(async () => box.click());
-const eraseButton = () => [...host.querySelectorAll("button")].find((b) => b.textContent === t.actions.erase.confirm) as HTMLButtonElement;
+const eraseButton = () => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(t.actions.erase.confirm)) as HTMLButtonElement;
 const type = (value: string) =>
   act(async () => {
     const input = host.querySelector<HTMLInputElement>("input[name=confirm]")!;
@@ -78,6 +79,18 @@ describe("PrivacyScreen", () => {
     ]);
     expect(host.textContent).toContain(t.actions.none);
     expect(host.querySelector("form[action='/privacy/export']")).toBeNull();
+  });
+
+  it("gives each row's checkbox a name of its own: the bot, the date and why it matches", async () => {
+    const same = { ...row("11111111-1111-4111-8111-111111111111", "/contacts/a"), date: "1 may 2026, 10:00" };
+    const other = { ...row("33333333-3333-4333-8333-333333333333", "/contacts/b"), date: "2 may 2026, 09:00", reasons: [t.results.reasons.phone] };
+    const quiet = { ...row("44444444-4444-4444-8444-444444444444", "/conversations/c"), bot: t.unknown, date: undefined };
+    await search({ results: { leads: [same, other], conversations: [quiet], truncated: false } });
+    const names = boxes().map((box) => box.closest("label")?.textContent);
+    expect(new Set(names).size).toBe(3);
+    expect(names[0]).toContain("Faro · 1 may 2026, 10:00 · El email");
+    expect(names[1]).toContain("2 may 2026, 09:00 · El teléfono");
+    expect(names[2]).toContain(`${t.unknown} · ${t.results.conversations.noMessages}`);
   });
 
   it("feeds the ticked ids, and only them, to the export form (a POST) and to the erase form", async () => {
@@ -121,12 +134,12 @@ describe("PrivacyScreen", () => {
     const found = { values: { kind: "email" as const, value: "x" }, results: results() };
     await search(found);
     await click(boxes()[0] as HTMLInputElement);
-    next = () => ({ ...found, formError: t.actions.erase.mismatch });
+    next = () => structuredClone({ searchId: "search-1", ...found, formError: t.actions.erase.mismatch });
     await submit(host.querySelector<HTMLInputElement>("input[name=confirm]")!.closest("form"));
     expect(host.textContent).toContain(t.actions.erase.mismatch);
     expect(boxes().map((box) => box.checked)).toEqual([true, false]);
 
-    await search({ results: results(["44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"]) });
+    await search({ results: results(["44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"]) }, "search-2");
     expect(boxes().every((box) => !box.checked)).toBe(true);
   });
 

@@ -25,10 +25,6 @@
   margin-top: calc(var(--bc-text-sm) * var(--bc-leading-body) + var(--bc-space-1-5));
 }
 
-.mono {
-  font-family: var(--bc-font-mono);
-}
-
 .note {
   color: var(--bc-text-2);
 }

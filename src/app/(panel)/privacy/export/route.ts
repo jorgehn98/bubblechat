@@ -17,13 +17,16 @@ const refuse = (status: number) => new Response(null, { status, headers: { "Cach
  * kind of user gets the 404 of a page that does not exist. The panel is one origin, so a request the
  * browser says comes from another site, or even the same registrable domain, is refused before anything is read or
  * audited, as the contacts export does; no header at all (curl, an old browser) is allowed. The file is
- * built for this response and stored nowhere.
+ * built for this response and stored nowhere. The body must declare its length (411) and stay within 64 KB (413).
  */
 export async function POST(request: NextRequest): Promise<Response> {
   const { scope } = await requireAdmin();
   const site = request.headers.get("sec-fetch-site");
   if (site === "cross-site" || site === "same-site") return refuse(403);
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return refuse(413);
+  // A form post always says how long it is: one that does not is refused, and one that says too much is not read.
+  const length = request.headers.get("content-length");
+  if (length === null) return refuse(411);
+  if (!/^\d+$/.test(length) || Number(length) > MAX_BODY_BYTES) return refuse(413);
   const selection = await request.formData().then(readSelection, () => null);
   if (selection === null) return refuse(400);
 

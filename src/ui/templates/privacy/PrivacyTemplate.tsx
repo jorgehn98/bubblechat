@@ -86,6 +86,8 @@ type PrivacyTexts = {
       label: string;
       help: string;
       confirm: string;
+      /** While the erasure runs. */
+      pending: string;
       disabled: string;
       close: string;
     };
@@ -306,7 +308,8 @@ function CandidateTable({
       ),
       render: (row) => (
         <Checkbox
-          label={<span className="bc-sr-only">{`${texts.select}: ${row.bot}`}</span>}
+          // Two rows of one bot differ by their date and reasons: the name says which is which.
+          label={<span className="bc-sr-only">{[texts.select, row.bot, row.date ?? texts.noMessages, row.reasons.join(", ")].filter(Boolean).join(" · ")}</span>}
           checked={chosen.has(row.id)}
           onChange={(event) => toggle(row.id, event.target.checked)}
         />
@@ -377,9 +380,9 @@ function EraseDialog({
             {(p) => <Input {...p} name="confirm" autoComplete="off" spellCheck={false} value={typed} onChange={(event) => setTyped(event.target.value)} />}
           </Field>
           <div className={styles.dialogActions}>
-            <Button type="submit" variant="danger" disabled={!matches} disabledReason={texts.disabled}>
+            <SubmitButton variant="danger" pendingLabel={texts.pending} disabled={!matches} disabledReason={texts.disabled}>
               {texts.confirm}
-            </Button>
+            </SubmitButton>
           </div>
         </form>
       </Dialog>

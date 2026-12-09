@@ -15,8 +15,8 @@ type PrivacyScreenProps = Omit<PrivacyTemplateProps, "action" | "values" | "erro
 export function PrivacyScreen({ action, ...template }: PrivacyScreenProps) {
   const [state, dispatch] = useActionState(action, {});
   const [formKey] = useAttempts(state);
-  // A refused erasure answers with the same candidates: the selection is kept; only new candidates empty it.
-  const [resultsKey] = useAttempts(state.results, (results) => results !== undefined);
+  // A refused erasure answers with the same candidates and the same `searchId`: the selection is kept; a new search empties it.
+  const [resultsKey] = useAttempts(state.searchId, (searchId) => searchId !== undefined);
   return (
     <PrivacyTemplate
       {...template}

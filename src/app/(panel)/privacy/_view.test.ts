@@ -19,7 +19,7 @@ describe("resultsView", () => {
   };
 
   it("names the bot and client, words each reason, links each row to where it is checked, and passes the cut on", () => {
-    const view = resultsView(search, names, "es", t);
+    const view = resultsView(search, names, "es", t, "Desconocido");
     expect(view.truncated).toBe(true);
     expect(view.leads).toEqual([
       expect.objectContaining({
@@ -36,10 +36,10 @@ describe("resultsView", () => {
     ]);
   });
 
-  it("leaves a name that could not be read empty and a conversation without messages without a date", () => {
-    const [, second] = resultsView(search, names, "es", t).conversations;
-    expect(second).toMatchObject({ bot: "", client: "", date: undefined });
-    expect(resultsView(search, names, "es", t).leads[0]?.date).toMatch(/2026/);
+  it("says a name that could not be read is unknown, and gives a conversation without messages no date", () => {
+    const [, second] = resultsView(search, names, "es", t, "Desconocido").conversations;
+    expect(second).toMatchObject({ bot: "Desconocido", client: "Desconocido", date: undefined });
+    expect(resultsView(search, names, "es", t, "Desconocido").leads[0]?.date).toMatch(/2026/);
   });
 });
 

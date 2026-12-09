@@ -21,6 +21,8 @@ export type RetentionCardTexts = {
   saving: string;
   confirmSave: string;
   confirmCancel: string;
+  /** While the question is being dropped. */
+  confirmCancelling: string;
 };
 
 /** What the last action said about one of the two periods; the other keeps its stored value and says nothing. */
@@ -102,7 +104,7 @@ export function RetentionCard({ values, action, result, texts }: RetentionCardPr
                     </form>
                     <form action={action}>
                       <Hidden values={{ kind, intent: "cancel" }} />
-                      <SubmitButton variant="secondary" size="sm" pendingLabel={texts.saving}>
+                      <SubmitButton variant="secondary" size="sm" pendingLabel={texts.confirmCancelling}>
                         {texts.confirmCancel}
                       </SubmitButton>
                     </form>

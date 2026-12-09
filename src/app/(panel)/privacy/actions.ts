@@ -1,5 +1,7 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot } from "@/cores/bots";
 import { getClient } from "@/cores/clients";
@@ -23,6 +25,11 @@ export type PrivacyState = {
   formError?: string;
   /** The candidates of the last search, as text: the value searched is not in them. */
   results?: PrivacyResults;
+  /**
+   * Which search the candidates are of. A refusal keeps it with them, so the screen can tell "the same candidates
+   * again" from "new ones" by this and not by the identity of an object, which a round trip to the server never keeps.
+   */
+  searchId?: string;
   /** After an erasure: what was erased and what stays outside; the candidates are gone. */
   report?: ErasureView;
 };
@@ -91,7 +98,7 @@ export async function privacyAction(previous: PrivacyState, formData: FormData):
       new Set([...found.leads, ...found.conversations].map((row) => row.botId)),
       new Set([...found.leads, ...found.conversations].map((row) => row.clientId)),
     );
-    return { values, results: resultsView(found, names, locale, m.privacy.results) };
+    return { values, searchId: randomUUID(), results: resultsView(found, names, locale, m.privacy.results, m.privacy.unknown) };
   }
 
   if (intent === "erase") {
@@ -101,7 +108,8 @@ export async function privacyAction(previous: PrivacyState, formData: FormData):
     if (selection === null) return { ...previous, formError: t.none };
     if (String(formData.get("confirm") ?? "").trim() !== t.word) return { ...previous, formError: t.mismatch };
     try {
-      return { values: previous.values, report: reportView(await eraseSubject(scope, selection), locale) };
+      // Only the report: what was searched is the erased person's email or phone, and must not stay in the form.
+      return { report: reportView(await eraseSubject(scope, selection), locale) };
     } catch (error) {
       if (error instanceof InvalidInputError) return { ...previous, formError: errorText(m, "invalid") };
       return failed(error);

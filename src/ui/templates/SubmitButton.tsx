@@ -14,13 +14,16 @@ type SubmitButtonProps = {
   variant?: "primary" | "secondary" | "danger";
   size?: "md" | "sm";
   className?: string;
+  /** Not submittable yet, with the reason (read out, as Button's). */
+  disabled?: boolean;
+  disabledReason?: ReactNode;
 };
 
 /** A form's submit (the screen's primary by default): shows the spinner and `pendingLabel` while its form is submitting. */
-export function SubmitButton({ children, pendingLabel, icon, variant = "primary", size, className }: SubmitButtonProps) {
+export function SubmitButton({ children, pendingLabel, icon, variant = "primary", size, className, disabled, disabledReason }: SubmitButtonProps) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" variant={variant} size={size} icon={icon} className={className} loading={pending} loadingLabel={pendingLabel}>
+    <Button type="submit" variant={variant} size={size} icon={icon} className={className} loading={pending} loadingLabel={pendingLabel} disabled={disabled} disabledReason={disabledReason}>
       {children}
     </Button>
   );

@@ -23,6 +23,7 @@ const texts: RetentionCardTexts = {
   saving: "Guardando…",
   confirmSave: "Confirmar y guardar",
   confirmCancel: "Cancelar",
+  confirmCancelling: "Cancelando…",
 };
 
 let root: Root;

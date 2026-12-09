@@ -43,7 +43,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
         delivery={deliveryDetails(scope.kind, lead, locale)}
         formHref={admin ? `/bots/${lead.botId}/contact-form` : undefined}
         deleteOn={
-          retention === null ? undefined : new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(deleteOn(lead.createdAt, retention.retentionMonths))
+          retention === null ? undefined : new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(deleteOn(lead.createdAt, retention.retentionMonths))
         }
         deleteAction={deleteContactAction.bind(null, lead.id)}
         backHref={admin ? `/bots/${lead.botId}/contacts` : "/contacts"}

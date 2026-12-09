@@ -8,8 +8,9 @@ export type SubjectNames = { bots: ReadonlyMap<string, string>; clients: Readonl
 const when = (locale: Locale, date: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date);
 
 /** The candidates of a search as the template's rows: names, dates and reasons as text, and where to check each one. */
-export function resultsView(search: SubjectSearch, names: SubjectNames, locale: Locale, t: Messages["privacy"]["results"]): PrivacyResults {
-  const named = (botId: string, clientId: string) => ({ bot: names.bots.get(botId) ?? "", client: names.clients.get(clientId) ?? "" });
+export function resultsView(search: SubjectSearch, names: SubjectNames, locale: Locale, t: Messages["privacy"]["results"], unknown: string): PrivacyResults {
+  // A name that could not be read is said so: an empty cell would leave the row without a name for a screen reader.
+  const named = (botId: string, clientId: string) => ({ bot: names.bots.get(botId) ?? unknown, client: names.clients.get(clientId) ?? unknown });
   const leads = search.leads.map(
     (lead): Candidate => ({
       id: lead.id,
