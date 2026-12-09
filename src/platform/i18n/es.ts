@@ -1331,7 +1331,7 @@ export const es: Messages = {
         urlHelp: "Solo https; los hosts internos que permite la instancia también admiten http. Si cambias el host, el esquema o el puerto, hay que volver a escribir los secretos.",
         timeout: "Tiempo máximo, en segundos",
         timeoutHelp: "De {min} a {max} s. Pasado ese tiempo la llamada falla con «timeout».",
-        reentry: "Has cambiado el host de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",
+        reentry: "Has cambiado el esquema, el host o el puerto de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",
       },
       headers: {
         headers: "Cabeceras",
@@ -1490,7 +1490,7 @@ export const es: Messages = {
             timeoutHelp: "De {min} a {max} s. Es lo máximo que puede durar una llamada completa, conexión incluida. Pasado ese tiempo falla con «timeout».",
             enabled: "Servidor encendido",
             enabledHelp: "Las herramientas de un servidor apagado no se ofrecen nunca al modelo, y el refresco diario solo lista los servidores encendidos.",
-            reentry: "Has cambiado el host de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",
+            reentry: "Has cambiado el esquema, el host o el puerto de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",
           },
           connection: {
             title: "Conexión",

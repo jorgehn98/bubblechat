@@ -1328,7 +1328,7 @@ export const en = {
         urlHelp: "https only; the internal hosts the instance allows also accept http. If you change the host, the scheme or the port, the secrets must be typed again.",
         timeout: "Maximum time, in seconds",
         timeoutHelp: "From {min} to {max} s. After that the call fails with “timeout”.",
-        reentry: "You changed the URL's host: saving discards the saved secrets and you have to type them again.",
+        reentry: "You changed the URL's scheme, host or port: saving discards the saved secrets and you have to type them again.",
       },
       headers: {
         headers: "Headers",
@@ -1487,7 +1487,7 @@ export const en = {
             timeoutHelp: "From {min} to {max} s. The most a whole call may take, connection included. After that it fails with “timeout”.",
             enabled: "Server on",
             enabledHelp: "The tools of a server that is off are never offered to the model, and the daily refresh only lists the servers that are on.",
-            reentry: "You changed the URL's host: saving discards the saved secrets and you have to type them again.",
+            reentry: "You changed the URL's scheme, host or port: saving discards the saved secrets and you have to type them again.",
           },
           connection: {
             title: "Connection",
