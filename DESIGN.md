@@ -44,7 +44,7 @@ Todos en `tokens.css`, sección 3, con una versión por tema (`[data-theme="ligh
 | Hover | `--bc-hover` | Fondo de fila de navegación y botón secundario al pasar |
 | Bordes | `--bc-border`, `--bc-border-strong` | Reglas de 1 px; el fuerte para controles y el marco del ámbito |
 | Texto | `--bc-text-1`, `--bc-text-2`, `--bc-text-3` | Identidad y cifras clave; cuerpo; meta y etiquetas. Los tres pasan 4,5:1 sobre hoja, marco y superficie 2 |
-| Estados | `--bc-success`, `--bc-warning`, `--bc-danger` y sus `-soft` | Píldoras, contadores, icono del hallazgo |
+| Estados | `--bc-success`, `--bc-warning`, `--bc-danger` y sus `-soft` | Píldoras, contadores, icono del hallazgo. El `-soft` de aviso en claro sale del ámbar `--bc-amber` (`--bc-warning-wash`, 16 %) y no del marrón del texto, para que no se confunda con el de error; en oscuro sale del propio `--bc-warning` |
 | Esqueleto | `--bc-skeleton` | Barras de carga |
 | Aro de muestra | `--bc-swatch-ring` | Aro de 1 px de las muestras de abrigo |
 | Sombra | `--bc-shadow-float` | Solo lo que flota: widget y lanzador |

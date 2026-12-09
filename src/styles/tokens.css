@@ -117,6 +117,9 @@
   --bc-radius-bubble: var(--bc-radius-pill) var(--bc-radius-pill) var(--bc-radius-pill) var(--bc-radius-tail);
   --bc-radius-msg: 14px;
 
+  /* Raw colour primitives that are not a role by themselves */
+  --bc-amber: #f59e0b;   /* base of the light warning wash */
+
   /* Borders */
   --bc-border-width: 1px;
 
@@ -178,6 +181,10 @@
   --bc-success: #047857;
   --bc-warning: #92400e;
   --bc-danger: #b91c1c;
+  /* Warning wash: amber, not the text colour, so it stays apart from the
+     danger wash (a brown mixed at 13 % read salmon). 6.3:1 with --bc-warning. */
+  --bc-warning-wash: var(--bc-amber);
+  --bc-warning-wash-pct: 16%;
   --bc-swatch-ring: rgb(16 17 19 / 0.22);
   --bc-shadow-float: 0 18px 42px rgb(16 17 19 / 0.16);
   --bc-skeleton: #e6e8eb;
@@ -204,6 +211,8 @@
   --bc-success: #34d399;
   --bc-warning: #fbbf24;
   --bc-danger: #f87171;
+  --bc-warning-wash: var(--bc-warning);
+  --bc-warning-wash-pct: 13%;
   --bc-swatch-ring: rgb(243 244 246 / 0.34);
   --bc-shadow-float: 0 18px 42px rgb(0 0 0 / 0.45);
   --bc-skeleton: #2a2c33;
@@ -247,7 +256,7 @@
   --bc-focus-color: var(--bc-accent-text);
 
   --bc-success-soft: color-mix(in oklab, var(--bc-success) 12%, var(--bc-bg));
-  --bc-warning-soft: color-mix(in oklab, var(--bc-warning) 13%, var(--bc-bg));
+  --bc-warning-soft: color-mix(in oklab, var(--bc-warning-wash) var(--bc-warning-wash-pct), var(--bc-bg));
   --bc-danger-soft: color-mix(in oklab, var(--bc-danger) 11%, var(--bc-bg));
   --bc-neutral-soft: var(--bc-surface-2);
 
