@@ -115,7 +115,8 @@
         "src/ui/**"
       ],
       "mayImport": [
-        "styles"
+        "styles",
+        "markdown"
       ]
     },
     "styles": {
@@ -130,7 +131,14 @@
         "widget/**"
       ],
       "mayImport": [
-        "styles"
+        "styles",
+        "markdown"
+      ]
+    },
+    "markdown": {
+      "kind": "presentation",
+      "paths": [
+        "src/markdown/**"
       ]
     },
     "instance": {

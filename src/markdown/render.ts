@@ -1,7 +1,8 @@
-// Minimal Markdown renderer for assistant messages. Its output is injected with
-// innerHTML, so it is the widget's only HTML gate: the whole input is escaped
-// first and every tag below is produced here, never copied from the input. It
-// runs on every streaming chunk, so partial input must still yield closed tags.
+// Minimal Markdown renderer for assistant messages, shared by the widget and the
+// panel's transcript. Both inject its output as HTML, so it is their only HTML
+// gate: the whole input is escaped first and every tag below is produced here,
+// never copied from the input. It runs on every streaming chunk, so partial
+// input must still yield closed tags. It imports nothing: the widget bundles it.
 // Scans are linear: each lookup either advances the cursor or is cached.
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };

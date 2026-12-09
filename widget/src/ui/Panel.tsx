@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { MAX_TURN_CHARS, type PublicConfig } from "../api/types";
 import type { Chat, ChatItem } from "../chat/use-chat";
 import { type Messages, statusMessage } from "../i18n/messages";
-import { renderMarkdown } from "../markdown/render";
+import { renderMarkdown } from "../../../src/markdown/render";
 import { httpsUrl, imageUrl } from "./appearance";
 import { Icon, Mark } from "./icons";
 
