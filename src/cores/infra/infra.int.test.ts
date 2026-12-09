@@ -8,7 +8,8 @@ import { auditFor } from "@/platform/audit";
 import { decrypt } from "@/platform/crypto";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
-import { listEvents } from "@/platform/events";
+import { listEvents, record as recordEvent } from "@/platform/events";
+import type * as Events from "@/platform/events";
 import { sendJob } from "@/platform/jobs";
 import type * as Jobs from "@/platform/jobs";
 
@@ -33,6 +34,12 @@ import { startFakeRailway, type FakeRailway, type FakeUsage } from "./internal/t
 
 // Nothing here runs a queue: the sends are recorded, and each test runs the sync itself.
 vi.mock("@/platform/jobs", async (importOriginal) => ({ ...(await importOriginal<typeof Jobs>()), sendJob: vi.fn<typeof Jobs.sendJob>(async () => "job") }));
+
+// The real record, except where a test makes the event fail.
+vi.mock("@/platform/events", async (importOriginal) => {
+  const actual = await importOriginal<typeof Events>();
+  return { ...actual, record: vi.fn<typeof Events.record>(actual.record) };
+});
 
 const url = inject("testDatabaseUrl");
 const admin: Scope = { kind: "admin", userId: randomUUID() };
@@ -215,6 +222,53 @@ describe("infra: connecting Railway", () => {
     expect((await projects(admin)).map((project) => project.projectId)).toEqual(["proj-z"]);
     // What the old workspace left stays, linked to no one.
     expect(await usageRows(TODAY)).toEqual([["proj-a", "svc-a-web", "CPU_USAGE", "6.00000000"]]);
+  });
+
+  it("after a disconnect, refuses another workspace while a link would hang, and takes the same one back with its links", async () => {
+    await connect();
+    const client = await newClient();
+    await setClientSource(admin, { clientId: client, kind: "railway" });
+    await linkClient(admin, { clientId: client, links: [{ projectId: "proj-a" }] });
+    await disconnectRailway(admin);
+
+    fake.projects.splice(0, fake.projects.length, shop("proj-z", "Other workspace", []));
+    expect(await fieldsOf(connectRailway(admin, { token: fake.token, workspaceId: "ws-other" }))).toEqual({ workspaceId: "workspace_has_links" });
+    expect(await connection(admin)).toMatchObject({ connected: false });
+    expect((await projects(admin)).map((project) => project.projectId)).toContain("proj-a");
+    expect((await sources(admin))[0]?.links).toEqual([{ projectId: "proj-a", serviceId: "" }]);
+
+    fake.projects.splice(0, fake.projects.length, ...SHOPS);
+    await connect();
+    expect(await connection(admin)).toMatchObject({ connected: true, workspaceId: WORKSPACE });
+    expect((await sources(admin))[0]?.links).toEqual([{ projectId: "proj-a", serviceId: "" }]);
+
+    // Without links, any workspace is welcome after a disconnect.
+    await linkClient(admin, { clientId: client, links: [] });
+    await disconnectRailway(admin);
+    fake.projects.splice(0, fake.projects.length, shop("proj-z", "Other workspace", []));
+    await connect("ws-other");
+    expect(await connection(admin)).toMatchObject({ workspaceId: "ws-other" });
+  });
+
+  it("orders a link and a new connection even with no connection row: one wins, and no link is left hanging", async () => {
+    await connect();
+    const client = await newClient();
+    await setClientSource(admin, { clientId: client, kind: "railway" });
+    await disconnectRailway(admin);
+    fake.projects.splice(0, fake.projects.length, shop("proj-z", "Other workspace", []));
+
+    const [link, reconnect] = await Promise.allSettled([
+      linkClient(admin, { clientId: client, links: [{ projectId: "proj-a" }] }),
+      connectRailway(admin, { token: fake.token, workspaceId: "ws-other" }),
+    ]);
+
+    // The link first: the connection is refused, as the link is to a project the workspace lacks. Or the connection first:
+    // the cache is replaced and the link finds no such project.
+    expect([link.status, reconnect.status].toSorted()).toEqual(["fulfilled", "rejected"]);
+    expect(((link.status === "rejected" ? link.reason : reconnect.status === "rejected" ? reconnect.reason : undefined) as InvalidInputError).fields).toEqual(
+      link.status === "rejected" ? { "links.0.projectId": "unknown_project" } : { workspaceId: "workspace_has_links" },
+    );
+    expect((await sources(admin))[0]?.links).toEqual(link.status === "fulfilled" ? [{ projectId: "proj-a", serviceId: "" }] : []);
   });
 
   it("disconnects by deleting the token, and keeps the usage and the prices", async () => {
@@ -412,6 +466,20 @@ describe("infra: the usage sync", { timeout: 30_000 }, () => {
     // The next pass tells nothing again.
     expect(await pass()).toEqual({ days: 2 });
     expect(await eventsOf()).toHaveLength(3);
+  });
+
+  it("does not leave a measurement marked as told when its event could not be written", async () => {
+    await connect();
+    await resumeAt("2026-12-09");
+    use(TODAY, ["proj-a", "svc-a-web", "NEW_MEASURE", 1]);
+    vi.mocked(recordEvent).mockResolvedValueOnce(false);
+
+    expect(await pass()).toEqual({ days: 3 });
+    expect(await eventsOf()).toEqual([]);
+    expect(await pass()).toEqual({ days: 2 });
+    expect((await eventsOf()).map((event) => event.data)).toEqual([{ measurement: "NEW_MEASURE" }]);
+    expect(await pass()).toEqual({ days: 2 });
+    expect(await eventsOf()).toHaveLength(1);
   });
 
   it("tells of at most 10 unknown measurements a pass, and of the rest on the next", async () => {

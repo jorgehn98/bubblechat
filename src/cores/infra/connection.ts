@@ -37,7 +37,8 @@ async function replaceProjects(tx: Executor, projects: readonly RailwayProject[]
  * code of the failure (`graphql_unauthorized`, `http_401`, `timeout`...) and nothing is stored. If it works, the token
  * is stored encrypted, the cache of projects is filled and `infra.sync` is queued, which backfills the usage from the
  * first day of the previous month. Connecting again with the same workspace keeps the point the sync had reached; with
- * another, the sync starts over, unless a client is still linked to a project (`workspaceId: workspace_has_links`, INF-D2). The token is never read back. Admin only.
+ * another (or with none stored), the sync starts over, unless a client is linked to a project the workspace does not have
+ * (`workspaceId: workspace_has_links`, INF-D2). The token is never read back. Admin only.
  */
 export async function connectRailway(scope: Scope, input: ConnectRailwayInput): Promise<void> {
   assertAdmin(scope);
@@ -54,10 +55,18 @@ export async function connectRailway(scope: Scope, input: ConnectRailwayInput): 
   const tokenEnc = encrypt(wanted.token, TOKEN_AAD);
   await getDb().transaction(async (tx) => {
     const [previous] = await tx.select({ workspaceId: infConnection.workspaceId }).from(infConnection).where(eq(infConnection.id, CONNECTION_ID)).for("update");
+    // The same order as `linkClient` (the connection, then the projects by id), taken whether or not there is a connection
+    // row to lock: without one, the project rows are what a `linkClient` in flight holds, so this waits for it and then
+    // sees its links; and one that starts later finds the cache replaced.
+    await tx.select({ projectId: infProjects.projectId }).from(infProjects).orderBy(infProjects.projectId).for("update");
     // Another workspace is another history, and the links are to the projects of the old one: they would price nothing.
-    // The admin unlinks first; the usage already stored stays, linked to no one (INF-D2).
-    if (previous && previous.workspaceId !== wanted.workspaceId && (await tx.select({ clientId: infClientLinks.clientId }).from(infClientLinks).limit(1)).length > 0) {
-      throw new InvalidInputError({ workspaceId: "workspace_has_links" });
+    // So a connection that is new or to another workspace is refused while a link points to a project the workspace just
+    // read does not have, even after a disconnect (which keeps the links). The admin unlinks first; the usage already
+    // stored stays, linked to no one (INF-D2).
+    if (!previous || previous.workspaceId !== wanted.workspaceId) {
+      const known = new Set(projects.map((project) => project.id));
+      const linked = await tx.selectDistinct({ projectId: infClientLinks.projectId }).from(infClientLinks);
+      if (linked.some((link) => !known.has(link.projectId))) throw new InvalidInputError({ workspaceId: "workspace_has_links" });
     }
     await tx
       .insert(infConnection)

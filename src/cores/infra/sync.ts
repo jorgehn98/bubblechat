@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { TransactionRollbackError } from "drizzle-orm/errors";
 
 import { record as recordEvent } from "@/platform/events";
 import { getDb, safeErrorCode } from "@/platform/db";
@@ -57,24 +58,35 @@ function rowsOfDay(day: string, usage: readonly UsageRow[]) {
  * Every measurement of odd shape shares one key and one event (INF-D3). True if the event was recorded.
  */
 async function reportUnknown(workspaceId: string, key: string): Promise<boolean> {
-  const claimed = await getDb()
-    .update(infConnection)
-    .set({ reportedMeasurements: sql`array_append(${infConnection.reportedMeasurements}, ${key})` })
-    .where(
-      sql`${infConnection.id} = ${CONNECTION_ID} and ${infConnection.workspaceId} = ${workspaceId}
-        and not (${key} = any(${infConnection.reportedMeasurements})) and cardinality(${infConnection.reportedMeasurements}) < ${MAX_REPORTED}`,
-    )
-    .returning({ id: infConnection.id });
-  if (claimed.length === 0) return false;
-  // Only a name of the shape of one is recorded: it is the third party's text.
-  await recordEvent({
-    level: "warn",
-    code: "infra.unknown_measurement",
-    subjectType: connectionSubject.type,
-    subjectId: connectionSubject.id,
-    data: key === OTHER_MEASUREMENT ? {} : { measurement: key },
+  // One transaction: if the event cannot be written, the measurement is not left marked as told.
+  return getDb().transaction(async (tx) => {
+    const claimed = await tx
+      .update(infConnection)
+      .set({ reportedMeasurements: sql`array_append(${infConnection.reportedMeasurements}, ${key})` })
+      .where(
+        sql`${infConnection.id} = ${CONNECTION_ID} and ${infConnection.workspaceId} = ${workspaceId}
+          and not (${key} = any(${infConnection.reportedMeasurements})) and cardinality(${infConnection.reportedMeasurements}) < ${MAX_REPORTED}`,
+      )
+      .returning({ id: infConnection.id });
+    if (claimed.length === 0) return false;
+    const recorded = await recordEvent(
+      {
+        level: "warn",
+        code: "infra.unknown_measurement",
+        subjectType: connectionSubject.type,
+        subjectId: connectionSubject.id,
+        // Only a name of the shape of one is recorded: it is the third party's text.
+        data: key === OTHER_MEASUREMENT ? {} : { measurement: key },
+      },
+      tx,
+    );
+    // recordEvent swallows its own failure and answers false: that undoes the claim, and the next pass tries again.
+    if (!recorded) tx.rollback();
+    return true;
+  }).catch((error: unknown) => {
+    if (error instanceof TransactionRollbackError) return false;
+    throw error;
   });
-  return true;
 }
 
 /** Rewrites one day. False if the connection is gone or points to another workspace than the one read: then nothing is written. */
