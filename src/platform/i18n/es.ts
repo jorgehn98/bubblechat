@@ -751,7 +751,7 @@ export const es: Messages = {
       missing: "Sin dato",
       open: "Ver una conversación",
       add: "Añadir al conocimiento",
-      empty: "No hay preguntas sin respuesta este mes. Cuando {bot} no sepa responder algo, la pregunta aparecerá aquí con en cuántas conversaciones se ha preguntado.",
+      empty: "No hay preguntas sin respuesta este mes. Cuando {bot} no sepa responder algo, la pregunta aparecerá aquí y verás en cuántas conversaciones se ha preguntado.",
       error: "No se pudieron cargar las preguntas.",
       retry: "Reintentar",
       off: "El análisis de las conversaciones está apagado, así que no hay preguntas que listar.",

@@ -751,7 +751,7 @@ export const en = {
       missing: "No data",
       open: "See a conversation",
       add: "Add to knowledge",
-      empty: "No unanswered questions this month. When {bot} cannot answer something, the question shows up here with how many conversations asked it.",
+      empty: "No unanswered questions this month. When {bot} cannot answer something, the question shows up here and you will see how many conversations asked it.",
       error: "The questions could not be loaded.",
       retry: "Retry",
       off: "Conversation analysis is switched off, so there are no questions to list.",
