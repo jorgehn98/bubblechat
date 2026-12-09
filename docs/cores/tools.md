@@ -145,6 +145,8 @@ Todas: `assertAdmin` (el ámbito de cliente es `ForbiddenError`), `visibleBot`, 
 5. un `MCPClientError` con `code` numérico (un error JSON-RPC del servidor, con o sin estado HTTP) → `mcp_error`; con solo `statusCode` → `http_<n>`; sin ninguno de los dos y con «timed out after» en el mensaje (el plazo del SDK, que se construye sin código) → `timeout`. Un servidor cuyo texto diga «timed out after» tiene `code` o `statusCode` y no llega a esa rama;
 6. cualquier otra cosa → `mcp_protocol`.
 
+**Una segunda ronda que no sale (`callTool` y `testMcpTool`).** Cuando el servidor contesta `input_required`, el SDK vuelve a enviar el mismo `tools/call` con sus argumentos. Si alguna ronda ya obtuvo respuesta, el servidor tiene la entrada, así que un fallo posterior con un código que diría «no se envió nada» (`dns_failed`, `blocked_address`, `invalid_url`, `invalid_request`, `secret_unreadable`) se devuelve como `network`: así el informe de privacidad no pierde al destinatario (PRV-D5).
+
 Un test unitario (`internal/mcp-client.test.ts`) fija este orden con errores construidos. Cómo llega cada fallo (medido en el spike, `internal/mcp-transport.test.ts`): `createMCPClient`, `listTools` y, con un servidor antiguo, `callTool` rechazan con el `OutboundError` tal cual; `callTool` en un servidor moderno lo envuelve en `MCPClientError("Failed to process server response")` con el `OutboundError` como `cause`; un aborto por `options.signal` es `MCPClientError("Request was aborted")` con la razón de la señal como `cause`.
 
 ## TOL-D18. `toolset` y `callTool` con herramientas MCP
