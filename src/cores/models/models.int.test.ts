@@ -711,6 +711,15 @@ function answerEmbeddings(options: { count: number; dimensions: number; usage?: 
   };
 }
 
+const answerListed = (data: unknown[]) => {
+  answerEmbed = (res) => {
+    res.writeHead(200, { "content-type": "application/json" }).end(
+      JSON.stringify({ id: "embd-abc123", object: "list", data, model: "qwen/qwen3-embedding-8b", usage: { prompt_tokens: 12, total_tokens: 12, cost: 0.000002 } }),
+    );
+  };
+};
+const item = (index: number | undefined, vector: number[]) => ({ object: "embedding", embedding: vector, ...(index === undefined ? {} : { index }) });
+
 describe("embed", () => {
   let embeds = 0;
   function embedInput(overrides: Partial<EmbedInput> = {}): EmbedInput {
@@ -811,6 +820,34 @@ describe("embed", () => {
     const input = embedInput();
     await expect(startEmbed(input, { db, transport })).rejects.toBeInstanceOf(ModelCallError);
     expect(await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, input.clientId))).toMatchObject([{ outcome: "failed", errorCode: "AI_InvalidResponseDataError" }]);
+  });
+
+  it("returns the vectors in the order of the values when the response lists them in another order", async () => {
+    answerListed([item(2, [2, 2]), item(0, [0, 0]), item(1, [1, 1])]);
+    const result = await startEmbed(embedInput({ dimensions: 2, values: ["a", "b", "c"] }), { db, transport });
+    expect(result.embeddings).toEqual([[0, 0], [1, 1], [2, 2]]);
+  });
+
+  it.each([
+    ["has no index", [item(undefined, [0, 0]), item(undefined, [1, 1])]],
+    ["repeats an index", [item(0, [0, 0]), item(0, [1, 1])]],
+    ["has an index out of range", [item(0, [0, 0]), item(5, [1, 1])]],
+  ])("fails with order_mismatch, keeping the cost, when the response %s", async (_label, data) => {
+    answerListed(data);
+    const input = embedInput({ dimensions: 2, values: ["a", "b"] });
+    const failure = await startEmbed(input, { db, transport }).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: "order_mismatch" });
+    expect(await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, input.clientId))).toMatchObject([
+      { outcome: "failed", errorCode: "order_mismatch", costState: "known", inputTokens: 12 },
+    ]);
+  });
+
+  it("gives up after its time limit and records the call as failed with timeout", async () => {
+    answerEmbed = () => {};
+    const input = embedInput();
+    const failure = await startEmbed(input, { db, transport, timeoutMs: 200 }).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: "timeout" });
+    expect(await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, input.clientId))).toMatchObject([{ outcome: "failed", errorCode: "timeout" }]);
   });
 
   it("rejects more than 128 values, empty ones and bad dimensions without writing or calling", async () => {

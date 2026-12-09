@@ -22,7 +22,11 @@ export interface EmbedResult {
 interface Deps {
   db: Db;
   transport: Transport;
+  /** Longest an embedding request may take; tests shorten it. */
+  timeoutMs?: number;
 }
+
+const EMBED_TIMEOUT_MS = 60_000;
 
 /**
  * Embeds up to 128 values in one OpenRouter request and records it as one
@@ -33,7 +37,7 @@ export function embed(input: EmbedInput, db?: Db): Promise<EmbedResult> {
   return startEmbed(input, { db: db ?? getDb(), transport: envTransport() });
 }
 
-export async function startEmbed(rawInput: EmbedInput, { db, transport }: Deps): Promise<EmbedResult> {
+export async function startEmbed(rawInput: EmbedInput, { db, transport, timeoutMs = EMBED_TIMEOUT_MS }: Deps): Promise<EmbedResult> {
   const input = parseRecord(embedInputSchema, rawInput, "embed input");
   const { apiKey } = transport;
   if (!apiKey) throw new MissingApiKeyError();
@@ -57,6 +61,7 @@ export async function startEmbed(rawInput: EmbedInput, { db, transport }: Deps):
   let row: CallRow;
   let embeddings: number[][] | undefined;
   let failure: ModelCallError | undefined;
+  const timeout = AbortSignal.timeout(timeoutMs);
   try {
     const openrouter = createOpenRouter({ apiKey, baseURL: transport.baseURL, compatibility: "strict" });
     const result = await embedMany({
@@ -69,17 +74,18 @@ export async function startEmbed(rawInput: EmbedInput, { db, transport }: Deps):
       }),
       values: input.values,
       maxRetries: 0,
-      ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
+      abortSignal: input.abortSignal ? AbortSignal.any([input.abortSignal, timeout]) : timeout,
     });
 
     const metadata = result.providerMetadata?.openrouter;
     const body = result.responses?.[0]?.body;
     const costUsd = isRecord(metadata) && isRecord(metadata.usage) ? boundedCost(metadata.usage.cost) : null;
     // embedMany already fails on a different number of vectors than values.
-    const complete = result.embeddings.every((vector) => isVector(vector, dimensions));
+    const ordered = inValueOrder(result.embeddings, body);
+    const failedWith = ordered === null ? "order_mismatch" : ordered.every((vector) => isVector(vector, dimensions)) ? null : "dimensions_mismatch";
     row = {
       ...call,
-      outcome: complete ? "completed" : "failed",
+      outcome: failedWith === null ? "completed" : "failed",
       // The `embd-…` id of an embedding is not valid for /generation, so there is none to keep.
       modelUsed: isRecord(body) ? boundedName(body.model) : null,
       providerName: isRecord(metadata) ? boundedName(metadata.provider) : null,
@@ -87,14 +93,14 @@ export async function startEmbed(rawInput: EmbedInput, { db, transport }: Deps):
       outputTokens: 0,
       costUsd,
       costState: costUsd !== null ? "known" : "unavailable",
-      errorCode: complete ? null : "dimensions_mismatch",
+      errorCode: failedWith,
       settledAt: new Date(),
     };
-    if (complete) embeddings = result.embeddings;
-    else failure = new ModelCallError("dimensions_mismatch");
+    if (failedWith === null && ordered !== null) embeddings = ordered;
+    else failure = new ModelCallError(failedWith ?? "order_mismatch");
   } catch (error) {
     const aborted = input.abortSignal?.aborted === true;
-    const errorCode = aborted ? "aborted" : modelErrorCode(error);
+    const errorCode = aborted ? "aborted" : timeout.aborted ? "timeout" : modelErrorCode(error);
     row = { ...call, outcome: aborted ? "aborted" : "failed", costState: "unavailable", errorCode: aborted ? null : errorCode, settledAt: new Date() };
     failure = new ModelCallError(errorCode);
   }
@@ -115,6 +121,23 @@ export async function startEmbed(rawInput: EmbedInput, { db, transport }: Deps):
   }
   if (!embeddings) throw failure;
   return { turnId, embeddings };
+}
+
+/**
+ * The vectors in the order of the values. The API says which value each one answers (`data[].index`) and
+ * may list them in any order; a response that does not say, or says it twice, cannot be trusted: null.
+ */
+function inValueOrder(vectors: number[][], body: unknown): number[][] | null {
+  const data = isRecord(body) && Array.isArray(body.data) ? body.data : undefined;
+  if (data?.length !== vectors.length) return null;
+  const ordered: number[][] = [];
+  for (const [position, item] of data.entries()) {
+    const index = isRecord(item) ? item.index : undefined;
+    const vector = vectors[position];
+    if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= vectors.length || ordered[index] !== undefined || vector === undefined) return null;
+    ordered[index] = vector;
+  }
+  return ordered;
 }
 
 const isVector = (vector: unknown, dimensions: number): boolean =>
