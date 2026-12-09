@@ -10,9 +10,9 @@ Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModel
 
 `Bot` (la lectura de listas y detalle) es `{ id, clientId, name, status, createdAt }` y nunca lleva el prompt, el modelo, los respaldos ni ZDR. Esos cuatro campos salen solo de `getAgentSettings`, que hace `assertAdmin` antes de consultar: la capa de datos no los carga para un usuario de cliente, por mucho que la pantalla los oculte. `getBot` y `listBots` filtran por cliente en la consulta; un id ajeno, desconocido o mal formado da `null`, y un filtro `clientId` de otro cliente da la misma página vacía (total 0) que un cliente sin bots. El cursor de un usuario de cliente va ligado a su cliente (guardián 5).
 
-## BOT-D3. Modelo: cualquier id válido de OpenRouter; la lista es solo una ayuda
+## BOT-D3. Modelo: cualquier id válido de OpenRouter, escrito en un campo de texto
 
-`model` y cada respaldo se validan con el patrón de ids de `models` (`isModelSlug`, que admite `~alias` y sufijos `:free`, `:nitro`…). No se comprueba que el modelo exista en OpenRouter: si no existe, la llamada falla y queda registrada por `models`. `suggestedModels` (en `models`) alimenta el selector del panel y se verificó contra la lista pública de OpenRouter el 2026-12-09.
+`model` y cada respaldo se validan con el patrón de ids de `models` (`isModelSlug`, que admite `~alias` y sufijos `:free`, `:nitro`…). No se comprueba que el modelo exista en OpenRouter: si no existe, la llamada falla y queda registrada por `models`. El panel no ofrece una lista: el admin escribe o pega el id en un campo de texto (también los respaldos, en tres campos; los vacíos no cuentan), con un enlace a la lista de OpenRouter (`MODELS_CATALOGUE_URL`) para buscarlo, y el servidor quita los espacios de alrededor antes de validarlo. Decisión del 2026-12-09: los ids de OpenRouter cambian cada semana y ninguna lista mantenida en el código sigue ese ritmo (la anterior se quedaba vieja en días). El cambio rige desde el siguiente turno del widget: `agent` lee `agentConfig` de la base de datos en cada turno, sin caché. Test: `tests/integration/model-change.int.test.ts`.
 
 ## BOT-D4. Respaldos: de 0 a 3, distintos y distintos del modelo
 
