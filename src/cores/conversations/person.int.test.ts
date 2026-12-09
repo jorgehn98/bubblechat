@@ -143,7 +143,7 @@ describe("findPerson", () => {
     const id = await conversation(clientId, [["user", email]]);
     expect(idsOf(await findPerson(admin, { email }))).toEqual([id]);
 
-    for (const input of [{}, { email: "no-at-sign" }, { email: "a@" }, { conversationId: "not-an-id" }, { email, extra: true }]) {
+    for (const input of [{}, { email: "ana\0@example.com" }, { phone: "600123456\0" }, { email: "no-at-sign" }, { email: "a@" }, { conversationId: "not-an-id" }, { email, extra: true }]) {
       expect(await findPerson(admin, input as never).catch((error: unknown) => error)).toBeInstanceOf(InvalidInputError);
     }
     expect(await findPerson(asClient(clientId), { email }).catch((error: unknown) => error)).toBeInstanceOf(ForbiddenError);

@@ -18,10 +18,11 @@ const phoneDigits = (phone: string) => phone.replace(/\D/g, "").length;
  */
 const querySchema = z
   .strictObject({
-    email: z.string().trim().min(3, "invalid").max(254, "too_long").includes("@", "invalid").optional(),
+    email: z.string().trim().min(3, "invalid").max(254, "too_long").includes("@", "invalid").refine((value) => !value.includes("\0"), "invalid").optional(),
     phone: z
       .string()
       .max(40, "too_long")
+      .refine((phone) => !phone.includes("\0"), "invalid")
       .refine((phone) => phoneDigits(phone) >= 7 && phoneDigits(phone) <= 20, "invalid")
       .optional(),
     conversationId: z.string().max(64, "too_long").refine(isUuid, "invalid").optional(),

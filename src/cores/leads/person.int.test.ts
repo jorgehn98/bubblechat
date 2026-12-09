@@ -139,6 +139,9 @@ describe("findPerson", () => {
     expect(await exportPerson(as, []).catch((error: unknown) => error)).toBeInstanceOf(ForbiddenError);
     expect(await erasePerson(as, []).catch((error: unknown) => error)).toBeInstanceOf(ForbiddenError);
     expect(await findPerson(admin, {}).catch((error: unknown) => error)).toBeInstanceOf(InvalidInputError);
+    for (const input of [{ email: "ana\0@example.com" }, { phone: "+34600\u0000111222" }]) {
+      expect(await findPerson(admin, input).catch((error: unknown) => error)).toBeInstanceOf(InvalidInputError);
+    }
   });
 });
 

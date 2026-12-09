@@ -186,7 +186,7 @@ describe("findSubject", () => {
 
   it("refuses what the cores would refuse before auditing the search, so a refused search leaves no entry", async () => {
     const before = await searches();
-    const refused: Array<Parameters<typeof findSubject>[1]> = [{ email: "ana" }, { email: "a@" }, { email: "x".repeat(255) + "@a.b" }, { phone: "123456" }, { phone: "1".repeat(21) }, { conversationId: "nope" }, { email: "ana@example.com", phone: "123456789" } as never];
+    const refused: Array<Parameters<typeof findSubject>[1]> = [{ email: "ana\0@example.com" }, { phone: "600123456\0" }, { email: "ana" }, { email: "a@" }, { email: "x".repeat(255) + "@a.b" }, { phone: "123456" }, { phone: "1".repeat(21) }, { conversationId: "nope" }, { email: "ana@example.com", phone: "123456789" } as never];
     for (const query of refused) expect(await errorOf(() => findSubject(admin, query))).toBeInstanceOf(InvalidInputError);
     expect(await searches()).toBe(before);
     await findSubject(admin, { email: "  nobody@example.com " });
@@ -373,6 +373,19 @@ describe("eraseSubject", () => {
     // And the pointer the step set again was released by the last pass.
     const [pointer] = await db().execute<{ conversation_id: string | null }>(sql`select conversation_id from mdl_calls where error_code = 'inflight' and bot_id = ${p.bot.botId}`);
     expect(pointer?.conversation_id).toBeNull();
+  });
+
+  it("keeps a lead of an erased conversation that the admin did not tick, also when the erasure is repeated", async () => {
+    const p = await person();
+    const bystanderOfConversation = await lead(p.bot, p.other, { email: `kept.${tag()}@example.com` });
+    const ids = { leadIds: [p.leadId], conversationIds: [p.withLead, p.other] };
+
+    const first = await eraseSubject(admin, ids);
+    expect(first.erased).toEqual({ leads: 1, conversations: 2 });
+    expect(await count("led_leads", [bystanderOfConversation])).toBe(1);
+    // Repeating it, with the conversations already gone, does not sweep it either.
+    expect((await eraseSubject(admin, ids)).erased).toEqual({ leads: 0, conversations: 0 });
+    expect(await count("led_leads", [bystanderOfConversation])).toBe(1);
   });
 
   it("reports as possibly delivered only the erased leads whose delivery job worked them within its expiry window and that are not already delivered", async () => {

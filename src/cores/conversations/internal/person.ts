@@ -56,8 +56,9 @@ export interface FindPersonOptions {
 
 const findSchema = z
   .strictObject({
-    email: z.string().trim().min(3, "invalid").max(254, "too_long").includes("@", "invalid").optional(),
-    phone: z.string().max(40, "too_long").optional(),
+    // A NUL cannot be in a Postgres text: it is an invalid value, not a store failure.
+    email: z.string().trim().min(3, "invalid").max(254, "too_long").includes("@", "invalid").refine((value) => !value.includes("\0"), "invalid").optional(),
+    phone: z.string().max(40, "too_long").refine((value) => !value.includes("\0"), "invalid").optional(),
     conversationId: z.string().refine(isUuid, "invalid").optional(),
   })
   .refine((input) => input.email !== undefined || input.phone !== undefined || input.conversationId !== undefined, { message: "required", path: ["email"] });

@@ -58,14 +58,20 @@ function inFlight(erased: readonly ErasedLead[], now: number): PossiblyDelivered
  * A turn that was in flight when the request came can still write after the first read (PRV-D5): a
  * `save_contact` can capture a lead for a conversation that is already gone, and a model step can set the
  * cost pointer again. So after the conversations are deleted the leads of those conversations are looked up
- * again and erased too (audited, and counted in the report), and the pointers are released once more at the very end.
+ * again and the ones that were not there before (nor ticked) are erased too (audited, and counted in the report); a lead of
+ * these conversations that the admin did not tick stays. The pointers are released once more at the very end.
  * The audit is written before the deletions, so a cut cannot lose it; a retry writes it again (PRV-D4).
  */
 export async function eraseSubject(scope: Scope, input: SubjectIds): Promise<ErasureReport> {
   assertAdmin(scope);
   const { leadIds, conversationIds } = parseInput(subjectIdsSchema, input);
 
-  const [leads, conversations] = await Promise.all([exportLeads(scope, leadIds), exportConversations(scope, conversationIds)]);
+  const [leads, conversations, before] = await Promise.all([
+    exportLeads(scope, leadIds),
+    exportConversations(scope, conversationIds),
+    // Every lead the conversations had before anything was deleted: the admin ticked some of them and not others.
+    findByConversations(scope, conversationIds),
+  ]);
   const report = externalReport(leads, conversations);
   await auditSubjects(scope, "privacy.erase", [
     ...subjectsOf(leads),
@@ -74,16 +80,17 @@ export async function eraseSubject(scope: Scope, input: SubjectIds): Promise<Era
 
   await forgetConversations(conversationIds);
   const erasedConversations = await eraseConversations(scope, conversationIds);
-  // A lead captured by a turn in flight after the first read: found by its conversation, which no longer has to exist.
-  const named = new Set(leadIds.map((id) => id.toLowerCase()));
-  const late = (await findByConversations(scope, conversationIds)).filter((lead) => !named.has(lead.id));
+  // Only a lead that was not there before, nor ticked: one captured by a turn in flight, found by its conversation, which no longer has to exist.
+  // A lead of these conversations that the admin did not tick was in `before` and stays, also when this is a retry after a cut.
+  const known = new Set([...leadIds.map((id) => id.toLowerCase()), ...before.map((lead) => lead.id)]);
+  const late = (await findByConversations(scope, conversationIds)).filter((lead) => !known.has(lead.id));
   await auditSubjects(scope, "privacy.erase", subjectsOf(late));
   const erasedLeads = [...(await eraseLeads(scope, leadIds)), ...(late.length === 0 ? [] : await eraseLeads(scope, late.map((lead) => lead.id)))];
   await forgetConversations(conversationIds);
 
   // A delivery accepted after the first read and before the delete is in what the delete returned, as is every lead found late.
-  const known = new Set(report.deliveredLeads.map((lead) => lead.leadId));
-  const accepted = erasedLeads.flatMap((lead) => (lead.deliveredAt === null || known.has(lead.id) ? [] : [{ leadId: lead.id, deliveredAt: lead.deliveredAt }]));
+  const reported = new Set(report.deliveredLeads.map((lead) => lead.leadId));
+  const accepted = erasedLeads.flatMap((lead) => (lead.deliveredAt === null || reported.has(lead.id) ? [] : [{ leadId: lead.id, deliveredAt: lead.deliveredAt }]));
   const delivered = [...report.deliveredLeads, ...accepted];
   const deliveredIds = new Set(delivered.map((lead) => lead.leadId));
   return {
