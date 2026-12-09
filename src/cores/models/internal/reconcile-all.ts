@@ -30,6 +30,31 @@ async function sweep(db: Db, due: SQL, set: SQL): Promise<number> {
   }
 }
 
+/** The clients with an account of their own to reconcile: the instance key is never reconciled. */
+export async function reconcilableClients(): Promise<string[]> {
+  const accounts = await getDb()
+    .select({ clientId: mdlClientAccounts.clientId })
+    .from(mdlClientAccounts)
+    .where(inArray(mdlClientAccounts.status, ["ready", "disabled"]));
+  return accounts.map((account) => account.clientId);
+}
+
+/** A day asked for by hand: a valid date among the last 30 complete UTC days. InvalidInputError otherwise. */
+function assertAskable(day: string, today: string): void {
+  if (day >= today || day < addDays(today, -WINDOW_DAYS)) throw new InvalidInputError({ day: "out_of_window" });
+}
+
+/**
+ * The days a reconciliation by hand covers (the CLI's, without a Scope): the one asked for, or else yesterday and the
+ * day before, whose figures settle late. InvalidInputError for a day that is not a date or is outside the window.
+ */
+export function daysToReconcile(day?: string, now = new Date()): string[] {
+  const today = utcDay(now);
+  if (day === undefined) return [addDays(today, -1), addDays(today, -2)];
+  assertAskable(parseInput(daySchema, day), today);
+  return [day];
+}
+
 /**
  * Handler of the daily job (MDL-D20): closes the rows nothing will close any more, of every client, and queues the
  * reconciliation of each one with its own account. A late settlement can still give a swept call its known cost.
@@ -49,11 +74,7 @@ export async function reconcileAll({ now = new Date() }: { now?: Date } = {}): P
   );
   if (abandoned > 0 || exhausted > 0) console.warn(`Model call sweep: ${abandoned} abandoned, ${exhausted} left without a cost`);
 
-  const accounts = await db
-    .select({ clientId: mdlClientAccounts.clientId })
-    .from(mdlClientAccounts)
-    .where(inArray(mdlClientAccounts.status, ["ready", "disabled"]));
-  for (const { clientId } of accounts) await sendJob(reconcileJob.name, { clientId }, { singletonKey: clientId });
+  for (const clientId of await reconcilableClients()) await sendJob(reconcileJob.name, { clientId }, { singletonKey: clientId });
 }
 
 const reconcileNowSchema = z.strictObject({ clientId: idSchema.optional(), day: daySchema.optional() });
@@ -67,8 +88,7 @@ export async function reconcileNow(scope: Scope, input: { clientId?: string; day
   const { clientId, day } = parseInput(reconcileNowSchema, input);
   if (day !== undefined) {
     if (clientId === undefined) throw new InvalidInputError({ day: "client_required" });
-    const today = utcDay(new Date());
-    if (day >= today || day < addDays(today, -WINDOW_DAYS)) throw new InvalidInputError({ day: "out_of_window" });
+    assertAskable(day, utcDay(new Date()));
   }
   try {
     if (clientId === undefined) return { queued: (await sendJob(reconcileAllJob.name)) !== null };

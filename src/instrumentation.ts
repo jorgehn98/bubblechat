@@ -33,7 +33,7 @@ export async function register() {
       registerJob(purgeOrphansJob.name, async () => void (await purgeOrphans()), purgeOrphansJob.options);
 
       const { purgeDue, purgeDueJob } = await import("./crosscut/privacy");
-      registerJob(purgeDueJob.name, () => purgeDue(), purgeDueJob.options);
+      registerJob(purgeDueJob.name, async () => void (await purgeDue()), purgeDueJob.options);
 
       const { startNodeServer } = await import("./platform/config/startup");
       await startNodeServer();

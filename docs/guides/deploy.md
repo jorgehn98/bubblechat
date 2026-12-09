@@ -276,6 +276,29 @@ BubbleChat can read each client's Railway usage and price it per client. It is o
 
 The token and the usage data are the only things this feature stores. To stop, use Disconnect in the panel: it deletes the token and keeps the usage and the prices already stored.
 
+## Operation commands
+
+The image carries a few commands for what the scheduled jobs do on their own, to run them now. Run them in the app container, which has the configuration:
+
+```sh
+docker compose exec app node cli/purge-now.mjs --dry-run
+```
+
+| Command | What it does |
+| --- | --- |
+| `purge-now [--dry-run]` | The daily retention purge (03:15 UTC) now: deletes the conversations and contacts past their bot's retention period, and the abandoned empty chat sessions. It keeps going until nothing is due or five minutes per kind pass; then it prints `complete=false` and you run it again. `--dry-run` only counts what would be deleted now. **A real run cannot be undone**: run the dry run first. |
+| `reconcile-now [--client <uuid>] [--day YYYY-MM-DD]` | In this order: reconciles the spend of each client that has its own OpenRouter key (without `--day`, yesterday and the day before, UTC; `--day` is one of the last 30 complete UTC days), reads the Railway usage and fetches the missing ECB exchange rates. Without `--client`, every such client. A step that fails does not stop the next ones. A `skipped` line is not an error: it says why there was nothing to compare (for example `no_account`). |
+
+<!-- reindex-knowledge is documented here by its own change. -->
+
+They print counts, ids and error codes, never personal data or secrets, and exit with:
+
+- `0`: everything went well;
+- `1`: some step failed (the line says which, with a code);
+- `2`: the command did not start: unknown or invalid arguments, invalid configuration or the database cannot be reached.
+
+They are safe to run while the app and its job worker are running. Outside Docker, run `pnpm build:cli` and then `node dist/cli/<command>.mjs` with the same environment as the server.
+
 ## Recovering the admin
 
 ```sh

@@ -245,6 +245,10 @@ What the app expects from where it runs:
 
 To run it for real, with published images, a TLS reverse proxy, backups and upgrades, follow [docs/guides/deploy.md](docs/guides/deploy.md) (Docker Compose) or [docs/guides/railway.md](docs/guides/railway.md) (Railway). Release tags publish `ghcr.io/<owner>/bubblechat:<version>`; there is no `latest`. Both guides cover how the app finds each visitor's IP behind a proxy (`BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER`), which sign-in and widget rate limits depend on.
 
+### Operation commands
+
+`cli/purge-now.mjs` and `cli/reconcile-now.mjs` run the retention purge and the spend reconciliation on demand, inside the container: see [the deploy guide](docs/guides/deploy.md#operation-commands).
+
 ### Recovering the admin
 
 If the admin password is lost, set a temporary one from inside the container:

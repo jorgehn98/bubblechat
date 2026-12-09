@@ -29,7 +29,7 @@ COPY --from=builder /app/.next/static ./.next/static
 # Migrations run at startup from drizzle/ under the working directory; the
 # standalone output does not trace SQL files, so they are copied here.
 COPY --from=builder /app/drizzle ./drizzle
-# Self-contained commands (pnpm build:cli): docker compose exec app node cli/reset-admin.mjs,
+# Self-contained commands (pnpm build:cli): docker compose exec app node cli/reset-admin.mjs (or purge-now, reconcile-now),
 # the preload that takes the client IP from the TCP peer (src/platform/http/client-ip.ts) and the
 # knowledge core's extraction child (cli/knowledge-extract.mjs, with the PDF engine chunk in cli/assets/):
 # the app starts it with node, an empty environment and a 256 MB heap to read PDF and DOCX files.
