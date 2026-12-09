@@ -157,7 +157,7 @@ describe("two reindex-knowledge processes at once", () => {
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "bubblechat-cli-"));
     await build({ configFile: fileURLToPath(new URL("../../vite.cli.config.ts", import.meta.url)), logLevel: "silent", build: { outDir: dir } });
-  });
+  }, 60_000);
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
   const command = () => promisify(execFile)(process.execPath, [join(dir, "reindex-knowledge.mjs"), "--confirm"], { timeout: 45_000 });
