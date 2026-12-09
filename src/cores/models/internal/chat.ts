@@ -128,7 +128,14 @@ export async function startChat(rawInput: ChatInput, { db, transport }: Deps): P
       instructions: input.instructions,
       messages: input.messages,
       maxOutputTokens: input.maxOutputTokens,
-      ...(toolRuntime && input.maxSteps ? { tools: toolRuntime.sdkTools, stopWhen: stepCountIs(input.maxSteps) } : {}),
+      ...(toolRuntime && input.maxSteps
+        ? {
+            tools: toolRuntime.sdkTools,
+            stopWhen: stepCountIs(input.maxSteps),
+            // The last step the budget allows must answer with text: another tool call would end the call with none.
+            prepareStep: ({ stepNumber }: { stepNumber: number }) => (stepNumber === input.maxSteps! - 1 ? { toolChoice: "none" as const } : undefined),
+          }
+        : {}),
       abortSignal: signal,
       // OpenRouter already falls back across models and providers; SDK retries would only delay the error.
       maxRetries: 0,

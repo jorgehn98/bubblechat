@@ -104,6 +104,16 @@ function answerWithTools(options: { id: string; text?: string; calls: ToolCallCh
   };
 }
 
+/** A model that keeps asking for the tool, until the request forbids it (tool_choice "none") and it has to answer in text. */
+function keepsAskingForTools(id: string, args: unknown) {
+  answerChat = (res) => {
+    const forbidden = chatRequests.at(-1)?.body.tool_choice === "none";
+    return forbidden
+      ? answerWith({ id: `${id}-final`, model: "openai/gpt-x", provider: "OpenAI", text: ["Sin más datos."], usage: { cost: 0.001 } })(res)
+      : answerWithTools({ id, calls: [{ id: "call_loop", name: "lookup", args }] })(res);
+  };
+}
+
 /** Answers the chat requests one after the other with the given answers; the last one repeats. */
 function answerInOrder(answers: ((res: ServerResponse) => void)[]) {
   let next = 0;
@@ -587,13 +597,14 @@ describe("streamChat with tools", () => {
     expect(await callRows(call.turnId)).toHaveLength(2);
   });
 
-  it("stops after maxSteps requests while the model keeps asking for tools", async () => {
-    answerChat = answerWithTools({ id: "gen-loop-1", calls: [{ id: "call_loop", name: "lookup", args: { q: "again" } }] });
+  it("stops after maxSteps requests, the last one without tool calls so the model has to answer in text", async () => {
+    keepsAskingForTools("gen-loop-1", { q: "again" });
     const execute = vi.fn<ToolSpec["execute"]>(async () => ({ output: "ok" }));
     const before = chatRequests.length;
-    const call = await startChat(toolPrompt([lookupSpec(execute)], 2), { db, transport });
-    expect(await call.done).toMatchObject({ outcome: "completed", text: "" });
-    expect(chatRequests.length - before).toBe(2);
+    const call = await startChat(toolPrompt([lookupSpec(execute)], 3), { db, transport });
+    expect(await call.done).toMatchObject({ outcome: "completed", text: "Sin más datos." });
+    const bodies = chatRequests.slice(before).map(({ body }) => body.tool_choice);
+    expect(bodies).toEqual(["auto", "auto", "none"]);
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
