@@ -69,8 +69,14 @@ export function defineCommand<const O extends ParseArgsOptionsConfig, A>({ name,
         return EXIT_FAILED;
       }
     } finally {
-      await stopWorker();
-      await closeDb();
+      // The exit code is already decided: a teardown that fails is logged and neither changes it nor stops the next.
+      for (const close of [stopWorker, closeDb]) {
+        try {
+          await close();
+        } catch (error) {
+          console.error(`${name} teardown failed: ${safeErrorCode(error)}`);
+        }
+      }
     }
   };
 }
