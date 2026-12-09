@@ -1,7 +1,9 @@
 // Texts of the Ajustes template page (es/en). Gallery only.
 import type { AnalyticsSettingsTexts } from "@/ui/templates/settings/AnalyticsSettingsTemplate";
 import type { BillingSettingsTexts } from "@/ui/templates/settings/BillingSettingsTemplate";
+import type { McpAccessTexts } from "@/ui/templates/settings/McpAccessTemplate";
 import type { RailwaySettingsTexts } from "@/ui/templates/settings/RailwaySettingsTemplate";
+import type { SettingsFrameTexts } from "@/ui/templates/settings/SettingsFrame";
 
 import type { Lang } from "../../_copy";
 
@@ -16,6 +18,13 @@ export const SETTINGS_STATES = [
   "analytics-on",
   "analytics-off",
   "analytics-error",
+  "mcp",
+  "mcp-empty",
+  "mcp-created",
+  "mcp-limit",
+  "mcp-error",
+  "brand",
+  "brand-near-red",
 ] as const;
 export type SettingsState = (typeof SETTINGS_STATES)[number];
 
@@ -25,6 +34,17 @@ type SettingsCopy = {
   billing: BillingSettingsTexts;
   railway: RailwaySettingsTexts;
   analytics: AnalyticsSettingsTexts;
+  mcp: McpAccessTexts;
+  /** The brand card, composed by the gallery: the real settings screen is not a template yet. */
+  brand: {
+    subtitle: string;
+    title: string;
+    panelName: string;
+    panelNameHelp: string;
+    accent: string;
+    accentHelp: string;
+    accentWarning: string;
+  };
   /** The sentences the page's mock results use. */
   sample: {
     railwayError: { text: string; code: string };
@@ -32,9 +52,24 @@ type SettingsCopy = {
     feeInvalid: string;
     modelInvalid: string;
     idleInvalid: string;
+    nameInvalid: string;
     measurements: Array<{ value: string; label: string }>;
     fromStart: string;
   };
+};
+
+const frameEs: SettingsFrameTexts = {
+  title: "Ajustes",
+  subtitle: "Facturación, Railway, analítica y acceso MCP de la instancia",
+  tabsLabel: "Secciones de ajustes",
+  tabs: { billing: "Facturación", railway: "Railway", analytics: "Analítica", mcp: "Acceso MCP" },
+};
+
+const frameEn: SettingsFrameTexts = {
+  title: "Settings",
+  subtitle: "Billing, Railway, analytics and MCP access of the instance",
+  tabsLabel: "Settings sections",
+  tabs: { billing: "Billing", railway: "Railway", analytics: "Analytics", mcp: "MCP access" },
 };
 
 const es: SettingsCopy = {
@@ -50,14 +85,16 @@ const es: SettingsCopy = {
     "analytics-on": "Analítica · encendida",
     "analytics-off": "Analítica · apagada",
     "analytics-error": "Analítica · error de validación",
+    mcp: "MCP · tokens",
+    "mcp-empty": "MCP · sin tokens",
+    "mcp-created": "MCP · token creado",
+    "mcp-limit": "MCP · límite de tokens",
+    "mcp-error": "MCP · error de validación",
+    brand: "Marca",
+    "brand-near-red": "Marca · acento cerca del rojo",
   },
   billing: {
-    frame: {
-      title: "Ajustes",
-      subtitle: "Facturación, Railway y analítica de la instancia",
-      tabsLabel: "Secciones de ajustes",
-      tabs: { billing: "Facturación", railway: "Railway", analytics: "Analítica" },
-    },
+    frame: frameEs,
     form: {
       title: "Precio y moneda",
       currency: {
@@ -88,12 +125,7 @@ const es: SettingsCopy = {
     },
   },
   railway: {
-    frame: {
-      title: "Ajustes",
-      subtitle: "Facturación, Railway y analítica de la instancia",
-      tabsLabel: "Secciones de ajustes",
-      tabs: { billing: "Facturación", railway: "Railway", analytics: "Analítica" },
-    },
+    frame: frameEs,
     connection: {
       title: "Conexión con Railway",
       status: { connected: "Conectado", failed: "Fallo", disconnected: "Desconectado" },
@@ -155,12 +187,7 @@ const es: SettingsCopy = {
     },
   },
   analytics: {
-    frame: {
-      title: "Ajustes",
-      subtitle: "Facturación, Railway y analítica de la instancia",
-      tabsLabel: "Secciones de ajustes",
-      tabs: { billing: "Facturación", railway: "Railway", analytics: "Analítica" },
-    },
+    frame: frameEs,
     title: "Analítica con IA",
     status: { on: "Encendida", off: "Apagada" },
     explain: {
@@ -181,7 +208,78 @@ const es: SettingsCopy = {
     submit: "Guardar",
     submitting: "Guardando…",
   },
+  mcp: {
+    frame: frameEs,
+    tokens: {
+      title: "Tokens",
+      columns: {
+        name: "Nombre",
+        prefix: "Prefijo",
+        personalData: "Datos personales",
+        created: "Creado",
+        lastUsed: "Último uso",
+        expires: "Caduca",
+        status: "Estado",
+        actions: "Acciones",
+      },
+      personalData: { yes: "Sí", no: "No" },
+      status: { active: "Activo", revoked: "Revocado", expired: "Caducado" },
+      missing: "Sin dato",
+      empty: "Aún no hay tokens. Crea uno para consultar la instancia desde un cliente MCP.",
+      revoke: {
+        trigger: "Revocar",
+        title: "¿Revocar «{name}»?",
+        description: "Los clientes que usan este token dejan de funcionar al momento. No se puede deshacer.",
+        confirm: "Revocar",
+        cancel: "Cancelar",
+      },
+    },
+    create: {
+      title: "Crear token",
+      name: { label: "Nombre", help: "Para reconocer dónde se usa. De 1 a 60 caracteres." },
+      personalData: {
+        label: "Incluir datos personales",
+        warning:
+          "Con la casilla marcada, el texto de las conversaciones y los campos de los contactos salen de la instancia hacia tu cliente MCP y, a través de él, hacia el proveedor del modelo que use ese cliente.",
+      },
+      expiry: { label: "Caducidad", none: "Sin caducidad", days: "{days} días" },
+      submit: "Crear token",
+      submitting: "Creando…",
+      limit: "Ya hay 10 tokens activos, el máximo. Revoca uno para crear otro.",
+    },
+    created: {
+      title: "Token «{name}» creado",
+      open: "Ver el token creado",
+      close: "Cerrar",
+      once: "Cópialo ahora: solo se muestra esta vez, porque BubbleChat guarda únicamente su hash.",
+      personalData: "Este token devuelve datos personales: conversaciones y contactos pueden llegar al proveedor del modelo de tu cliente MCP.",
+      token: "Token",
+      endpoint: "URL del servidor MCP",
+      copy: "Copiar",
+      copied: "Copiado",
+    },
+    connect: {
+      title: "Cómo conectar",
+      url: "URL del servidor MCP",
+      scope: { label: "Alcance", text: "Solo lectura: ningún token puede cambiar nada de la instancia." },
+      limit: { label: "Límite", text: "60 peticiones por minuto y token." },
+      lifetime: {
+        label: "Contraseña y reset-admin",
+        text: "Cambiar la contraseña o ejecutar reset-admin no revoca los tokens: revócalos aquí.",
+      },
+    },
+  },
+  brand: {
+    subtitle: "Marca de la instancia",
+    title: "Marca",
+    panelName: "Nombre del panel",
+    panelNameHelp: "Se ve en la barra lateral, en el acceso y en la pestaña del navegador. Vacío: BubbleChat.",
+    accent: "Color de acento",
+    accentHelp: "En formato #RRGGBB. Vacío: el acento por defecto.",
+    accentWarning: "Este acento se parece al rojo de error: los botones principales y los errores se confundirán. Elige otro tono si puedes.",
+  },
   sample: {
+    nameInvalid: "Escribe un nombre de entre 1 y 60 caracteres.",
     railwayError: { text: "Railway rechazó el token: ya no es válido o no tiene acceso al workspace.", code: "graphql_unauthorized" },
     tokenRefused: "Railway no acepta este token. Comprueba que es un token de workspace y que el id del workspace es el suyo.",
     feeInvalid: "Escribe un número entre 0 y 100.",
@@ -211,14 +309,16 @@ const en: SettingsCopy = {
     "analytics-on": "Analytics · on",
     "analytics-off": "Analytics · off",
     "analytics-error": "Analytics · validation error",
+    mcp: "MCP · tokens",
+    "mcp-empty": "MCP · no tokens",
+    "mcp-created": "MCP · token created",
+    "mcp-limit": "MCP · token limit",
+    "mcp-error": "MCP · validation error",
+    brand: "Brand",
+    "brand-near-red": "Brand · accent near the red",
   },
   billing: {
-    frame: {
-      title: "Settings",
-      subtitle: "Billing, Railway and analytics of the instance",
-      tabsLabel: "Settings sections",
-      tabs: { billing: "Billing", railway: "Railway", analytics: "Analytics" },
-    },
+    frame: frameEn,
     form: {
       title: "Price and currency",
       currency: {
@@ -249,12 +349,7 @@ const en: SettingsCopy = {
     },
   },
   railway: {
-    frame: {
-      title: "Settings",
-      subtitle: "Billing, Railway and analytics of the instance",
-      tabsLabel: "Settings sections",
-      tabs: { billing: "Billing", railway: "Railway", analytics: "Analytics" },
-    },
+    frame: frameEn,
     connection: {
       title: "Railway connection",
       status: { connected: "Connected", failed: "Failed", disconnected: "Disconnected" },
@@ -316,12 +411,7 @@ const en: SettingsCopy = {
     },
   },
   analytics: {
-    frame: {
-      title: "Settings",
-      subtitle: "Billing, Railway and analytics of the instance",
-      tabsLabel: "Settings sections",
-      tabs: { billing: "Billing", railway: "Railway", analytics: "Analytics" },
-    },
+    frame: frameEn,
     title: "AI analytics",
     status: { on: "On", off: "Off" },
     explain: {
@@ -342,7 +432,78 @@ const en: SettingsCopy = {
     submit: "Save",
     submitting: "Saving…",
   },
+  mcp: {
+    frame: frameEn,
+    tokens: {
+      title: "Tokens",
+      columns: {
+        name: "Name",
+        prefix: "Prefix",
+        personalData: "Personal data",
+        created: "Created",
+        lastUsed: "Last used",
+        expires: "Expires",
+        status: "Status",
+        actions: "Actions",
+      },
+      personalData: { yes: "Yes", no: "No" },
+      status: { active: "Active", revoked: "Revoked", expired: "Expired" },
+      missing: "No data",
+      empty: "No tokens yet. Create one to query the instance from an MCP client.",
+      revoke: {
+        trigger: "Revoke",
+        title: "Revoke “{name}”?",
+        description: "Clients using this token stop working at once. This cannot be undone.",
+        confirm: "Revoke",
+        cancel: "Cancel",
+      },
+    },
+    create: {
+      title: "Create token",
+      name: { label: "Name", help: "To recognise where it is used. 1 to 60 characters." },
+      personalData: {
+        label: "Include personal data",
+        warning:
+          "With this ticked, conversation text and contact fields leave the instance for your MCP client and, through it, for the provider of the model that client uses.",
+      },
+      expiry: { label: "Expiry", none: "No expiry", days: "{days} days" },
+      submit: "Create token",
+      submitting: "Creating…",
+      limit: "There are already 10 active tokens, the maximum. Revoke one to create another.",
+    },
+    created: {
+      title: "Token “{name}” created",
+      open: "See the new token",
+      close: "Close",
+      once: "Copy it now: it is shown only this once, because BubbleChat stores nothing but its hash.",
+      personalData: "This token returns personal data: conversations and contacts can reach the model provider of your MCP client.",
+      token: "Token",
+      endpoint: "MCP server URL",
+      copy: "Copy",
+      copied: "Copied",
+    },
+    connect: {
+      title: "How to connect",
+      url: "MCP server URL",
+      scope: { label: "Scope", text: "Read-only: no token can change anything in the instance." },
+      limit: { label: "Limit", text: "60 requests per minute per token." },
+      lifetime: {
+        label: "Password and reset-admin",
+        text: "Changing the password or running reset-admin does not revoke tokens: revoke them here.",
+      },
+    },
+  },
+  brand: {
+    subtitle: "The instance's brand",
+    title: "Brand",
+    panelName: "Panel name",
+    panelNameHelp: "Shown in the sidebar, on the sign-in page and in the browser tab. Empty: BubbleChat.",
+    accent: "Accent colour",
+    accentHelp: "As #RRGGBB. Empty: the default accent.",
+    accentWarning: "This accent looks like the error red: primary buttons and errors will be confused. Choose another hue if you can.",
+  },
   sample: {
+    nameInvalid: "Enter a name of 1 to 60 characters.",
     railwayError: { text: "Railway rejected the token: it is no longer valid or has no access to the workspace.", code: "graphql_unauthorized" },
     tokenRefused: "Railway does not accept this token. Check that it is a workspace token and that the workspace id is its own.",
     feeInvalid: "Enter a number between 0 and 100.",

@@ -140,6 +140,10 @@
   color: var(--bc-text-2);
 }
 
+.notice {
+  margin-bottom: var(--bc-space-3);
+}
+
 .stack {
   display: flex;
   flex-direction: column;

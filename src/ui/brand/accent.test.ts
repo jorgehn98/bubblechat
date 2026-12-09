@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { accentStyle, isNearDangerHue, parseHexColor } from "./accent";
+import { accentStyle, DANGER_REFERENCE, isNearDangerHue, parseHexColor } from "./accent";
+import { hexToOklch, oklchToHex } from "./contrast";
 
 describe("parseHexColor", () => {
   it.each([
@@ -63,5 +64,40 @@ describe("isNearDangerHue", () => {
     ["not-a-colour", false],
   ])("%s → %s", (hex, expected) => {
     expect(isNearDangerHue(hex)).toBe(expected);
+  });
+});
+describe("isNearDangerHue at its limits", () => {
+  const danger = hexToOklch(DANGER_REFERENCE).h;
+  const at = (offset: number, c: number) => oklchToHex({ l: 0.6, c, h: (danger + offset + 360) % 360 });
+  /** Degrees from the danger hue, signed, the short way round. */
+  const offsetOf = (h: number) => ((h - danger + 540) % 360) - 180;
+
+  // The window is 25° and the chroma threshold 0.10: each case keeps over 1° or 0.005 from the edge it
+  // probes, checked on the rounded hex so that rounding cannot move it across.
+  it.each([
+    [23, 0.13, true],
+    [-23, 0.13, true],
+    [27, 0.13, false],
+    [-27, 0.13, false],
+    [0, 0.107, true],
+    [0, 0.093, false],
+  ])("%d° from the error hue at chroma %d → %s", (offset, chroma, expected) => {
+    const hex = at(offset, chroma);
+    const built = hexToOklch(hex);
+    expect(Math.abs(offsetOf(built.h) - offset)).toBeLessThan(1);
+    expect(Math.abs(built.c - chroma)).toBeLessThan(0.002);
+    expect(isNearDangerHue(hex)).toBe(expected);
+  });
+
+  it("measures across 0°/360° the short way round", () => {
+    const hex = at(-33, 0.15);
+    expect(hexToOklch(hex).h).toBeGreaterThan(180);
+    expect(isNearDangerHue(hex)).toBe(false);
+  });
+
+  it("never warns for a grey", () => {
+    const hex = at(0, 0);
+    expect(hexToOklch(hex).c).toBeLessThan(0.005);
+    expect(isNearDangerHue(hex)).toBe(false);
   });
 });

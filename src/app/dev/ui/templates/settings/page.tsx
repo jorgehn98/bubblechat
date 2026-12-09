@@ -1,24 +1,46 @@
+import { Field } from "@/ui/controls/Field";
+import { Input } from "@/ui/controls/Input";
+import { Card } from "@/ui/data/Card";
+import { PageHeader } from "@/ui/layout/PageHeader";
+import { AccentField } from "@/ui/templates/settings/AccentField";
 import { AnalyticsSettingsTemplate } from "@/ui/templates/settings/AnalyticsSettingsTemplate";
 import { BillingSettingsTemplate } from "@/ui/templates/settings/BillingSettingsTemplate";
+import { McpAccessTemplate } from "@/ui/templates/settings/McpAccessTemplate";
 import { RailwaySettingsTemplate } from "@/ui/templates/settings/RailwaySettingsTemplate";
 import type { RailwaySettingsTemplateProps } from "@/ui/templates/settings/RailwaySettingsTemplate";
+import styles from "@/ui/templates/settings/settings.module.css";
 
 import { noop } from "../../_actions";
 import { galleryContext } from "../../_context";
 import type { SearchParams } from "../../_context";
+import { sample } from "../../_sample";
 import { GalleryFrame } from "../../_frame";
 import { AdminShell, StateLinks } from "../_frame-a";
 import { pickState, stateHref } from "../_state";
 import { MODELS_URL } from "../bot/_sample";
 import { copy, SETTINGS_STATES } from "./_copy";
-import { billingValues, EFFECTIVE_FROM, fx, prices, projects, SYNCED, WORKSPACE_ID } from "./_sample";
+import {
+  billingValues,
+  EFFECTIVE_FROM,
+  fx,
+  MCP_ENDPOINT,
+  MCP_EXAMPLES,
+  MCP_SAMPLE,
+  mcpTokens,
+  mcpTokensAtLimit,
+  prices,
+  projects,
+  SYNCED,
+  WORKSPACE_ID,
+} from "./_sample";
 
 /** "Ajustes" is the last item of the admin navigation. */
 const NAV_SETTINGS = 6;
 
 /**
- * Ajustes (admin): ?state=billing|billing-no-fx|billing-error, railway|railway-failed|railway-off|railway-refused
- * and analytics-on|analytics-off|analytics-error.
+ * Ajustes (admin): ?state=billing|billing-no-fx|billing-error, railway|railway-failed|railway-off|railway-refused,
+ * analytics-on|analytics-off|analytics-error, mcp|mcp-empty|mcp-created|mcp-limit|mcp-error and
+ * brand|brand-near-red.
  */
 export default async function SettingsGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, "/dev/ui/templates/settings");
@@ -29,11 +51,56 @@ export default async function SettingsGallery({ searchParams }: { searchParams: 
     billing: stateHref(ctx, undefined),
     railway: stateHref(ctx, "railway"),
     analytics: stateHref(ctx, "analytics-on"),
+    mcp: stateHref(ctx, "mcp"),
   };
   const synced = SYNCED[ctx.lang];
 
   let page;
-  if (state.startsWith("railway")) {
+  if (state.startsWith("mcp")) {
+    page = (
+      <McpAccessTemplate
+        // Keyed by state: the form's fields are uncontrolled and would keep the previous state's values.
+        key={state}
+        texts={c.mcp}
+        hrefs={hrefs}
+        tokens={state === "mcp-empty" ? [] : state === "mcp-limit" ? mcpTokensAtLimit(ctx.lang) : mcpTokens(ctx.lang)}
+        endpoint={MCP_ENDPOINT}
+        examples={MCP_EXAMPLES}
+        created={state === "mcp-created" ? { name: mcpTokens(ctx.lang)[1]!.name, token: MCP_SAMPLE, personalData: true } : undefined}
+        createForm={
+          state === "mcp-error"
+            ? { values: { name: "", personalData: true, expiresInDays: "90" }, errors: { name: c.sample.nameInvalid } }
+            : undefined
+        }
+        limitReached={state === "mcp-limit"}
+        actions={{ create: noop, revoke: () => noop }}
+      />
+    );
+  } else if (state.startsWith("brand")) {
+    const b = c.brand;
+    page = (
+      <>
+        <PageHeader title={c.mcp.frame.title} subtitle={b.subtitle} />
+        <Card title={b.title}>
+          <div className={styles.stack}>
+            <Field label={b.panelName} help={b.panelNameHelp}>
+              {(p) => <Input {...p} name="panelName" maxLength={60} autoComplete="off" defaultValue={sample.instance} />}
+            </Field>
+            {/* Keyed by state: the field keeps what was typed. */}
+            <AccentField
+              key={state}
+              label={b.accent}
+              help={b.accentHelp}
+              warning={b.accentWarning}
+              name="accent"
+              placeholder="#RRGGBB"
+              defaultValue={state === "brand" ? "#0891b2" : "#e11d48"}
+            />
+          </div>
+        </Card>
+      </>
+    );
+  } else if (state.startsWith("railway")) {
     const off = state === "railway-off" || state === "railway-refused";
     const connection: RailwaySettingsTemplateProps["connection"] = off
       ? { status: "disconnected", workspaceId: null, lastSync: null, error: null }
