@@ -12,6 +12,7 @@ import { Table } from "../../data/Table";
 import type { Column } from "../../data/Table";
 import { EmptyState } from "../../feedback/EmptyState";
 import { ContentHeader } from "../content/ContentHeader";
+import { Hidden } from "../Hidden";
 import { deliveryPill } from "./delivery";
 import type { DeliveryTexts, LeadDelivery, LeadScope } from "./delivery";
 import styles from "./leads.module.css";
@@ -95,11 +96,15 @@ export type ContactsListTemplateProps = {
   /** A filter is applied: the empty table says "no results" and offers to clear them. */
   filtered?: boolean;
   clearFiltersHref?: string;
-  /** The CSV export of what the filters show. */
-  exportHref?: string;
+  /**
+   * The CSV export of what the filters show, as a GET form and not a link: a
+   * link could be prefetched and export personal data. `hidden` carries the
+   * filters (and the bot).
+   */
+  exportCsv?: { action: string; hidden?: Record<string, string> };
   /** The bot page, for the admin who came from it. */
   backHref?: string;
-  /** First action of the empty state (admin: the form editor). */
+  /** First action of the empty state: the form editor. Rendered for the admin only. */
   emptyAction?: { href: string; label: string };
   pagination?: { label: string; status: string; previous: PageControl; next: PageControl };
   loading?: boolean;
@@ -115,7 +120,7 @@ export function ContactsListTemplate({
   filterAction,
   filtered = false,
   clearFiltersHref,
-  exportHref,
+  exportCsv,
   backHref,
   emptyAction,
   pagination,
@@ -196,6 +201,7 @@ export function ContactsListTemplate({
   ) : (
     <EmptyState
       action={
+        admin &&
         emptyAction && (
           <Button variant="ink" href={emptyAction.href} iconEnd="arrow">
             {emptyAction.label}
@@ -219,7 +225,14 @@ export function ContactsListTemplate({
       <ContentHeader
         title={texts.title}
         subtitle={texts.subtitle}
-        aside={exportHref === undefined ? undefined : <Button href={exportHref}>{texts.export}</Button>}
+        aside={
+          exportCsv === undefined ? undefined : (
+            <form action={exportCsv.action} method="get">
+              <Hidden values={exportCsv.hidden} />
+              <Button type="submit">{texts.export}</Button>
+            </form>
+          )
+        }
       />
       <form action={filterAction} method="get" className={styles.filterForm} aria-label={f.label}>
         {filters.bot && (
@@ -259,9 +272,7 @@ export function ContactsListTemplate({
             </Select>
           )}
         </Field>
-        {Object.entries(filters.hidden ?? {}).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} />
-        ))}
+        <Hidden values={filters.hidden} />
         <Button type="submit" className={styles.apply}>
           {f.apply}
         </Button>

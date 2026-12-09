@@ -1,6 +1,6 @@
-// Attempts, error codes and revisions are the admin's: a client user sees
-// only whether the contact reached their system, even when the caller passes
-// the admin's delivery data.
+// Attempts, error codes, revisions and the form editor are the admin's: a
+// client user sees only whether the contact reached their system, even when
+// the caller passes the admin's delivery data or the editor's link.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -45,5 +45,17 @@ describe("ContactDetailTemplate delivery details", () => {
     expect(html).not.toContain(c.delivery.failed.attempts);
     expect(html).not.toContain(c.texts.delivery.revision);
     expect(html).not.toContain(c.texts.delivery.states.admin.failed);
+  });
+
+  it("offers the admin the form editor when there is no webhook", () => {
+    const html = renderToStaticMarkup(<ContactDetailTemplate {...props("admin")} delivery={{ status: "none" }} formHref="/lead-form" />);
+    expect(html).toContain(c.texts.delivery.configure);
+    expect(html).toContain('href="/lead-form"');
+  });
+
+  it("never offers a client user the form editor, even with its link", () => {
+    const html = renderToStaticMarkup(<ContactDetailTemplate {...props("client")} delivery={{ status: "none" }} formHref="/lead-form" />);
+    expect(html).not.toContain(c.texts.delivery.configure);
+    expect(html).not.toContain('href="/lead-form"');
   });
 });

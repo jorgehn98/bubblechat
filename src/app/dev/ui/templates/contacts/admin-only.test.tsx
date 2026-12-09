@@ -1,6 +1,7 @@
-// The delivery details are the admin's: a client user's list shows only
-// "delivered or not", without the failed state or its error code, even when
-// the rows carry them. The template decides by `scope`.
+// The delivery details and the form editor are the admin's: a client user's
+// list shows only "delivered or not", without the failed state or its error
+// code, even when the rows carry them, and no link to set up the form. The
+// template decides by `scope`.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -40,5 +41,21 @@ describe("ContactsListTemplate delivery details", () => {
     expect(html).not.toContain(">Pendiente<");
     expect(html).not.toContain("http_502");
     expect(html).not.toContain('value="failed"');
+  });
+
+  // No contacts yet: setting up the form is the admin's job.
+  const emptyAction = { href: "/lead-form", label: c.emptyAction };
+
+  it("offers the admin the form editor when there are no contacts", () => {
+    const html = renderToStaticMarkup(<ContactsListTemplate {...props("admin")} rows={[]} emptyAction={emptyAction} />);
+    expect(html).toContain(c.emptyAction);
+    expect(html).toContain('href="/lead-form"');
+  });
+
+  it("never offers a client user the form editor, even with the empty action", () => {
+    const html = renderToStaticMarkup(<ContactsListTemplate {...props("client")} rows={[]} emptyAction={emptyAction} />);
+    expect(html).toContain(c.texts.empty);
+    expect(html).not.toContain(c.emptyAction);
+    expect(html).not.toContain('href="/lead-form"');
   });
 });

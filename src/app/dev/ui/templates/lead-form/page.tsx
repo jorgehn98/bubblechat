@@ -67,6 +67,7 @@ export default async function LeadFormGallery({ searchParams }: { searchParams: 
           { code: "es", label: "ES" },
           { code: "en", label: "EN" },
         ]}
+        maxFields={12}
         action={noop}
         testAction={noop}
         canTest={!empty}

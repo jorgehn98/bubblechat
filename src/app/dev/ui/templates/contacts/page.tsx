@@ -47,7 +47,8 @@ export default async function ContactsGallery({ searchParams }: { searchParams: 
         }}
         filtered={state === "no-results"}
         clearFiltersHref={here}
-        exportHref={state === "empty" ? undefined : `${here}#export.csv`}
+        // The real export keeps the filters; the gallery keeps its ?state=.
+        exportCsv={state === "empty" ? undefined : { action: path, hidden: { state } }}
         backHref={scope === "admin" ? stateHref(ctx, "admin", `${T}/bot`) : undefined}
         emptyAction={state === "empty" ? { href: stateHref(ctx, "empty", `${T}/lead-form`), label: c.emptyAction } : undefined}
         pagination={{

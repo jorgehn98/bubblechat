@@ -1,11 +1,13 @@
-// A saved webhook secret never reaches the markup. The header type has no
-// value for a secret; this guards the template against a caller that sends
-// one anyway (an object with an extra field type-checks when not a literal).
+// A saved webhook secret never reaches the browser. LeadFormTemplate is a
+// Server Component that hands its client editor only `safeWebhookHeaders`'
+// output, so whatever the caller holds (a plain `value`, the stored
+// `valueEnc`) stays on the server: the first test guards that mapping, which
+// is what keeps it out of the RSC payload; the second, the rendered markup.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { LeadFormTemplate } from "@/ui/templates/leads/LeadFormTemplate";
-import type { WebhookHeader } from "@/ui/templates/leads/LeadFormTemplate";
+import { LeadFormTemplate, safeWebhookHeaders } from "@/ui/templates/leads/LeadFormTemplate";
+import type { WebhookHeaderInput } from "@/ui/templates/leads/LeadFormTemplate";
 
 import { noop } from "../../_actions";
 import { formFields, webhookUrl } from "../contacts/_sample";
@@ -14,15 +16,26 @@ import { copy } from "./_copy";
 const c = copy.es;
 const SECRET = "Bearer s3cr3t-do-not-render";
 
+// As a `led_forms` row may hold them: a secret with its value, plain and encrypted.
+const stored = { name: "Authorization", secret: true, value: SECRET, valueEnc: "v1:aes-gcm:c2VjcmV0" };
+const plain = { name: "X-Source", secret: false, value: "bubblechat" };
+const headers: WebhookHeaderInput[] = [stored, plain];
+
 describe("LeadFormTemplate saved secrets", () => {
+  it("passes a secret on with its name only, and a plain header with its value", () => {
+    expect(safeWebhookHeaders(headers)).toEqual([
+      { name: "Authorization", secret: true },
+      { name: "X-Source", secret: false, value: "bubblechat" },
+    ]);
+  });
+
   it("renders a saved secret as saved, with no value, even if a value is passed", () => {
-    const leaked = { name: "Authorization", secret: true as const, value: SECRET };
-    const headers: WebhookHeader[] = [leaked];
     const html = renderToStaticMarkup(
       <LeadFormTemplate
         title={c.title}
         initial={{ enabled: true, fields: formFields, retentionMonths: 24, webhook: { url: webhookUrl, enabled: true, headers } }}
         locales={[{ code: "es", label: "ES" }]}
+        maxFields={12}
         action={noop}
         testAction={noop}
         canTest
@@ -30,6 +43,7 @@ describe("LeadFormTemplate saved secrets", () => {
       />,
     );
     expect(html).not.toContain("s3cr3t");
+    expect(html).not.toContain("c2VjcmV0");
     expect(html).toContain(c.texts.webhook.saved);
     expect(html).toContain('name="webhook.headers.0.keep"');
     expect(html).not.toContain('name="webhook.headers.0.value"');

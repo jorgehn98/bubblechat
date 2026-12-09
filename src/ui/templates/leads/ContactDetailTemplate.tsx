@@ -48,7 +48,7 @@ export type ContactDetailTexts = {
   };
   privacy: {
     title: string;
-    /** "Se borrará automáticamente el {date}…". */
+    /** "Se borrará automáticamente el {date}…", shown only with `deleteOn`. */
     retention: string;
     remove: { trigger: string; title: string; description: string; confirm: string; cancel: string };
   };
@@ -71,8 +71,11 @@ export type ContactDetailTemplateProps = {
   delivery: { status: LeadDelivery; deliveredAt?: string } & DeliveryDetails;
   /** Admin: link to the form and webhook editor (shown when there is no webhook). */
   formHref?: string;
-  /** Preformatted date of the automatic deletion (`retention_months`). */
-  deleteOn: string;
+  /**
+   * Preformatted date of the automatic deletion (`retention_months`). Only
+   * once the purge exists (E3): without it, no retention sentence.
+   */
+  deleteOn?: string;
   deleteAction: FormAction;
   backHref?: string;
   texts: ContactDetailTexts;
@@ -104,6 +107,17 @@ export function ContactDetailTemplate({
   );
   // A client user sees no delivery card when the bot has no webhook: there is nothing to deliver.
   const showDelivery = admin || delivery.status !== "none";
+  const remove = (
+    <ConfirmDialog
+      trigger={{ label: texts.privacy.remove.trigger, variant: "danger" }}
+      title={texts.privacy.remove.title}
+      description={texts.privacy.remove.description}
+      confirmLabel={texts.privacy.remove.confirm}
+      cancelLabel={texts.privacy.remove.cancel}
+      destructive
+      action={deleteAction}
+    />
+  );
 
   return (
     <>
@@ -197,21 +211,9 @@ export function ContactDetailTemplate({
               )}
             </Card>
           )}
-          <Card
-            title={texts.privacy.title}
-            footer={
-              <ConfirmDialog
-                trigger={{ label: texts.privacy.remove.trigger, variant: "danger" }}
-                title={texts.privacy.remove.title}
-                description={texts.privacy.remove.description}
-                confirmLabel={texts.privacy.remove.confirm}
-                cancelLabel={texts.privacy.remove.cancel}
-                destructive
-                action={deleteAction}
-              />
-            }
-          >
-            <p className={styles.note}>{fill(texts.privacy.retention, { date: deleteOn })}</p>
+          {/* Without the retention sentence, the delete button is the card's only content. */}
+          <Card title={texts.privacy.title} footer={deleteOn === undefined ? undefined : remove}>
+            {deleteOn === undefined ? remove : <p className={styles.note}>{fill(texts.privacy.retention, { date: deleteOn })}</p>}
           </Card>
         </Col>
       </Grid>
