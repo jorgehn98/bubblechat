@@ -136,8 +136,8 @@ td.numeric {
     padding-right: var(--bc-gutter-phone);
   }
 
-  /* A table that scrolls shows a shade at its right edge while there is more to see (the scrolling shadows of
-     tabs.module.css): the sheet-coloured cover moves with the content and hides the fixed shade at the end, and
+  /* A table that scrolls shows a shade at its right edge while there is more to see (Lea Verou's scrolling
+     shadows): the sheet-coloured cover moves with the content and hides the fixed shade at the end, and
      when nothing overflows the cover sits on it all the time. The first column is pinned, so the left edge needs
      none. The rows are transparent so the shade shows through them; the pinned column keeps the sheet colour,
      and the hover and current rows (opaque) have their own colours, which the pinned column then inherits. */
