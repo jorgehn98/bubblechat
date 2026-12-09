@@ -25,6 +25,9 @@ export const eventLabels: Readonly<Record<string, Label>> = {
   "agent.tool_call_not_recorded": { es: "Llamada a herramienta sin registrar", en: "Tool call not recorded" },
   "agent.tool_status_failed": { es: "Herramienta fuera del turno por un fallo", en: "Tool left out of the turn after a failure" },
   "billing.fx_failed": { es: "No se pudieron obtener los tipos de cambio del BCE", en: "ECB exchange rates could not be fetched" },
+  "analytics.analysis_failed": { es: "Análisis de una conversación fallido", en: "Conversation analysis failed" },
+  "analytics.orphans_purged": { es: "Análisis de conversaciones borradas eliminados", en: "Analyses of deleted conversations removed" },
+  "analytics.purge_failed": { es: "Fallo al limpiar análisis de conversaciones borradas", en: "Cleaning analyses of deleted conversations failed" },
   "catalogue.import_applied": { es: "Importación de catálogo aplicada", en: "Catalogue import applied" },
   "conversations.rate_limited": { es: "Límite de uso alcanzado", en: "Usage limit reached" },
   "conversations.tool_rate_limited": { es: "Límite de llamadas a herramientas alcanzado", en: "Tool call limit reached" },
@@ -66,6 +69,7 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
   "access.user_disable": { es: "Usuario bloqueado", en: "User blocked" },
   "access.user_enable": { es: "Usuario desbloqueado", en: "User unblocked" },
   "access.user_password_reset": { es: "Contraseña temporal de usuario emitida", en: "User temporary password issued" },
+  "analytics.set_settings": { es: "Ajustes de analítica cambiados", en: "Analytics settings changed" },
   "appearance.create": { es: "Apariencia creada", en: "Appearance created" },
   "appearance.image_remove": { es: "Imagen de apariencia quitada", en: "Appearance image removed" },
   "appearance.image_set": { es: "Imagen de apariencia cambiada", en: "Appearance image changed" },
@@ -133,6 +137,7 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
 
 /** What a change or an event is about: the `type` of an audit subject and the `subjectType` of an event. */
 export const subjectTypeLabels: Readonly<Record<string, Label>> = {
+  "analytics.settings": { es: "Ajustes de analítica", en: "Analytics settings" },
   appearance: { es: "Apariencia", en: "Appearance" },
   "appearances.defaults": { es: "«Powered by» por defecto", en: "Default “Powered by”" },
   "billing.client_pricing": { es: "Cuota y margen del cliente", en: "Client's fee and margin" },
@@ -165,6 +170,7 @@ export const subjectTypeLabels: Readonly<Record<string, Label>> = {
 export const coreLabels: Readonly<Record<string, Label>> = {
   agent: { es: "Agente", en: "Agent" },
   billing: { es: "Facturación", en: "Billing" },
+  analytics: { es: "Analítica", en: "Analytics" },
   catalogue: { es: "Catálogo", en: "Catalogue" },
   conversations: { es: "Conversaciones", en: "Conversations" },
   infra: { es: "Infraestructura", en: "Infrastructure" },

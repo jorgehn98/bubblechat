@@ -31,6 +31,10 @@ El proveedor que respondió realmente cada vez queda registrado en la aplicació
 - Si algún día se cambia este valor por defecto en una instancia, hay que actualizar esta lista y avisar al CLIENTE.
 - La cuenta de OpenRouter es del OPERADOR; cada cliente puede tener un espacio de trabajo y una clave propios [OPCIONAL, SI SE USA EL MODO DE CLAVE POR CLIENTE] `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]`, lo que separa el consumo, no la responsabilidad de privacidad.
 
+### Analítica de conversaciones `[REQUIERE ETAPA 4 — CONFIRMAR EN LA VERSIÓN EN USO]`
+
+Si el administrador de la instancia configura un modelo de analítica, cada conversación inactiva se envía **una vez** a ese modelo (los últimos 30 mensajes, hasta 12.000 caracteres, sin salidas de herramientas) para obtener un resumen, la intención, el sentimiento y si quedó resuelta. Es una transferencia más a OpenRouter y al proveedor del modelo elegido, con las mismas medidas que arriba (`data_collection: "deny"` y ZDR si el bot la tiene activada). El modelo de analítica es un ajuste de la instancia y puede ser distinto del de los bots: [MODELO DE ANALÍTICA Y PROVEEDOR]. Sin modelo configurado, no se envía nada. Los resultados son datos personales y se conservan, exportan y borran con su conversación.
+
 ## Fuera de esta lista
 
 Los destinos que el CLIENTE conecte (webhooks de contactos, n8n, servidores MCP `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]` para los servidores MCP, CRM) son **encargados o destinatarios propios del CLIENTE**. El OPERADOR no responde de ellos ni los puede borrar: lo que se envía allí sale del control de la aplicación. El CLIENTE debe tener con ellos su propio contrato del art. 28 y su propia base para la transferencia.

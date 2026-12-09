@@ -1,3 +1,4 @@
+import { exportConversations as exportAnalyses, forgetConversations as forgetAnalyses } from "@/cores/analytics";
 import { erasePerson as eraseConversations, exportPerson as exportConversations } from "@/cores/conversations";
 import { deliverLeadJob, erasePerson as eraseLeads, exportPerson as exportLeads, findByConversations, type ErasedLead } from "@/cores/leads";
 import { forgetConversations } from "@/cores/models";
@@ -22,6 +23,12 @@ export interface ErasureReport {
     externalToolCalls: ExternalToolCall[];
     /** The model providers received the text of the messages; their retention is theirs (`data_collection: "deny"` by default, `zdr` optional). */
     providers: true;
+    /**
+     * True when any of the conversations had been analysed: the provider of the analytics model received its
+     * transcript, with `data_collection: "deny"`, and keeps what its own policy says (PRV-D8). Read before the
+     * erasure, so a retry after a cut that already deleted the analyses reports false.
+     */
+    analyticsProvider: boolean;
     /** The volume backups still hold what was deleted until they expire. */
     backups: true;
     backupDays: 27;
@@ -50,8 +57,8 @@ function inFlight(erased: readonly ErasedLead[], now: number): PossiblyDelivered
  * Erases the leads and conversations the admin confirmed, and reports what stays outside. Admin only.
  *
  * Every attempt first reads what is about to go (the delivered leads, the external tool calls) and audits
- * each subject, then releases the cost pointers (`models`), deletes the conversations, deletes the
- * leads **last** and releases the pointers once more. Each step is idempotent, so a retry after a cut runs the same
+ * each subject, then releases the cost pointers (`models`) and deletes the analyses (`analytics`), deletes the conversations, deletes the
+ * leads **last** and releases the pointers and deletes the analyses once more. Each step is idempotent, so a retry after a cut runs the same
  * sequence: the leads are still there, and the report of the webhook deliveries is still complete. The
  * external tool calls live in the conversations, so a retry after the conversations went reports none of them (PRV-D5).
  *
@@ -66,9 +73,10 @@ export async function eraseSubject(scope: Scope, input: SubjectIds): Promise<Era
   assertAdmin(scope);
   const { leadIds, conversationIds } = parseInput(subjectIdsSchema, input);
 
-  const [leads, conversations, before] = await Promise.all([
+  const [leads, conversations, analyses, before] = await Promise.all([
     exportLeads(scope, leadIds),
     exportConversations(scope, conversationIds),
+    exportAnalyses(conversationIds),
     // Every lead the conversations had before anything was deleted: the admin ticked some of them and not others.
     findByConversations(scope, conversationIds),
   ]);
@@ -78,7 +86,9 @@ export async function eraseSubject(scope: Scope, input: SubjectIds): Promise<Era
     ...conversations.map(({ conversation }) => ({ type: "conversation" as const, id: conversation.id, clientId: conversation.clientId })),
   ]);
 
+  // Both release what refers to the conversations before they go; if one fails the erasure stops here and a retry runs it again.
   await forgetConversations(conversationIds);
+  await forgetAnalyses(conversationIds);
   const erasedConversations = await eraseConversations(scope, conversationIds);
   // Only a lead that was not there before, nor ticked: one captured by a turn in flight, found by its conversation, which no longer has to exist.
   // A lead of these conversations that the admin did not tick was in `before` and stays, also when this is a retry after a cut.
@@ -87,6 +97,8 @@ export async function eraseSubject(scope: Scope, input: SubjectIds): Promise<Era
   await auditSubjects(scope, "privacy.erase", subjectsOf(late));
   const erasedLeads = [...(await eraseLeads(scope, leadIds)), ...(late.length === 0 ? [] : await eraseLeads(scope, late.map((lead) => lead.id)))];
   await forgetConversations(conversationIds);
+  // An analysis that finished while the conversations were being deleted was saved after the first call (it only saves for a conversation that still existed).
+  await forgetAnalyses(conversationIds);
 
   // A delivery accepted after the first read and before the delete is in what the delete returned, as is every lead found late.
   const reported = new Set(report.deliveredLeads.map((lead) => lead.leadId));
@@ -100,6 +112,7 @@ export async function eraseSubject(scope: Scope, input: SubjectIds): Promise<Era
       possiblyDeliveredLeads: inFlight(erasedLeads, Date.now()).filter((lead) => !deliveredIds.has(lead.leadId)),
       externalToolCalls: report.externalToolCalls,
       providers: true,
+      analyticsProvider: analyses.length > 0,
       backups: true,
       backupDays: 27,
       idRecords: true,

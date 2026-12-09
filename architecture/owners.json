@@ -181,6 +181,7 @@
         "admitSession",
         "admitToolCall",
         "admitTurn",
+        "analysisInput",
         "appendAssistantMessage",
         "appendVisitorMessage",
         "authenticate",
@@ -191,9 +192,11 @@
         "countToolCalls",
         "deleteConversation",
         "erasePerson",
+        "existingIds",
         "exportPerson",
         "findPerson",
         "history",
+        "idleForAnalysis",
         "InvalidMessageError",
         "listConversations",
         "markContactNotice",
@@ -239,6 +242,34 @@
         "setWebhook",
         "testWebhook",
         "WEBHOOK_FORMATS"
+      ]
+    },
+    "analytics": {
+      "kind": "core",
+      "level": 5,
+      "paths": [
+        "src/cores/analytics/**"
+      ],
+      "tablePrefix": "ana_",
+      "publicSurface": "src/cores/analytics/index.ts",
+      "channels": [
+        "analyticsSettings",
+        "analyzeIdle",
+        "analyzeIdleJob",
+        "AnalyticsStoreError",
+        "ANALYTICS_LIMITS",
+        "botInsights",
+        "conversationAnalyses",
+        "exportConversations",
+        "FLAGS",
+        "forgetConversations",
+        "INTENTS",
+        "listAnalyses",
+        "purgeOrphans",
+        "purgeOrphansJob",
+        "RESOLUTIONS",
+        "SENTIMENTS",
+        "setAnalyticsSettings"
       ]
     },
     "publication": {
