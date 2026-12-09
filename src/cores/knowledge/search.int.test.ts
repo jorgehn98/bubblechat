@@ -277,11 +277,22 @@ describe("search", () => {
     );
   });
 
-  it("degrades at once when the caller has already given up, without calling the model", async () => {
+  it("answers nothing when the caller has already given up, without calling the model, and records why", async () => {
     fake.mode = "ok";
-    const hits = await search(state.botId, "ZX-4410 hinge", { abortSignal: AbortSignal.abort() });
-    expect(hits[0]?.content).toContain("ZX-4410");
+    const before = await rows(sql`select 1 from plt_events where code = 'knowledge.search_degraded' and subject_id = ${state.botId} and data = '{"errorCode":"aborted"}'::jsonb`);
+    expect(await search(state.botId, "ZX-4410 hinge", { abortSignal: AbortSignal.abort() })).toEqual([]);
     expect(fake.requests).toHaveLength(0);
+    const after = await rows(sql`select 1 from plt_events where code = 'knowledge.search_degraded' and subject_id = ${state.botId} and data = '{"errorCode":"aborted"}'::jsonb`);
+    expect(after.length).toBe(before.length + 1);
+  });
+
+  it("answers nothing when the caller gives up while the embedding is pending", async () => {
+    fake.mode = "hang";
+    const caller = new AbortController();
+    setTimeout(() => caller.abort(), 100);
+    const started = performance.now();
+    expect(await search(state.botId, "ZX-4410 hinge", { abortSignal: caller.signal })).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 
   it("trims and caps the query, answers nothing for an empty one, and attributes the embedding to the conversation", async () => {

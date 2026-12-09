@@ -164,6 +164,8 @@ export async function search(botId: string, query: string, { conversationId, abo
       data: { errorCode: errorCodeOf(error) },
     });
   }
+  // Nobody will read what the text branch finds once the caller has given up.
+  if (abortSignal?.aborted) return [];
   // A failure leaves as a code: the driver's error would carry the visitor's question.
   return guarded(() => getDb().transaction((tx) => hybridSearch(tx, { botId, text, vector })));
 }
