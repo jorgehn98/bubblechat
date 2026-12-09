@@ -227,7 +227,7 @@ export const es: Messages = {
     tabs: { active: "Activos", archived: "Archivados", all: "Todos" },
     noResults: "No hay clientes en {tab}.",
     noResultsQuery: "Ningún cliente coincide con «{query}» en {tab}.",
-    subtitle: "{active} activos · {archived} archivados",
+    subtitle: "Activos: {active} · Archivados: {archived}",
     emptySubtitle: "Sin clientes todavía",
     count: { one: "1 cliente", other: "{count} clientes" },
     pages: { label: "Páginas de clientes", status: "{count} de {total}", previous: "Primera página", next: "Siguiente" },
