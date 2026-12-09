@@ -11,6 +11,7 @@ import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
 import { botSpendCap, MODELS_CATALOGUE_URL } from "@/cores/models";
 import { listTools, TOOL_LIMITS } from "@/cores/tools";
+import { botMetrics, type BotMetrics } from "@/crosscut/metrics";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
@@ -19,7 +20,8 @@ import { fill } from "@/ui/templates/fill";
 
 import { activityOf, conversationsLast30Days } from "../../_activity";
 import { requireScope } from "../../_auth/access";
-import { monthStart, utcDay } from "../../_billing/format";
+import { pickMonth, utcDay } from "../../_billing/format";
+import { readStatus } from "../../conversations/_analysis";
 import type { Names } from "../../conversations/_labels";
 import { conversationRows } from "../../conversations/_rows";
 import { first, type SearchParams } from "../../_params";
@@ -28,6 +30,7 @@ import { canAddServer, mcpRows } from "./mcp/_list";
 import { webhookRows } from "./tools/_list";
 import { botAgentAction } from "./actions";
 import { botMonthCost } from "./_cost";
+import { botInsightsBlock } from "./_insights";
 import { spendView } from "./_spend";
 import { BotDetailScreen } from "./BotDetailScreen";
 import { retentionAction } from "./retention-actions";
@@ -46,6 +49,16 @@ async function latestConversations(scope: Scope, botId: string): Promise<Convers
       return null;
     }
     throw error;
+  }
+}
+
+/** The bot's month for the summary; null when it could not be read, which the block says with a retry. */
+async function monthMetrics(scope: Scope, botId: string, month: string): Promise<BotMetrics | null> {
+  try {
+    return await botMetrics(scope, { botId, month });
+  } catch (error) {
+    console.error(`Reading a bot's month figures failed: ${safeErrorCode(error)}`);
+    return null;
   }
 }
 
@@ -74,8 +87,12 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   // The summary also reads its latest conversations and each appearance's last-30-days count (one grouped
   // read); the Agente tab needs neither.
   const summary = tab === "summary";
-  const month = monthStart(utcDay());
-  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, recent, conversationRetention, monthCost, locale] = await Promise.all([
+  const today = utcDay();
+  const requestedMonth = first(query.month);
+  const locale = await getLocale();
+  // Only the picker's months: anything else in `?month=` is the current one.
+  const { month } = pickMonth(locale, requestedMonth, today);
+  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, recent, conversationRetention, monthCost, metrics, status] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
@@ -93,10 +110,24 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     tab === "settings" ? retentionFor(scope, bot.id) : null,
     // The AI cost is the admin's alone: a client user's page never reads it.
     admin && summary ? monthBreakdown(scope, bot.clientId, month) : undefined,
-    getLocale(),
+    summary ? monthMetrics(scope, bot.id, month) : null,
+    summary ? readStatus(scope) : null,
   ]);
   const m = dictionary(locale);
-  const cost = monthCost === undefined ? undefined : botMonthCost(locale, m, { botId: bot.id, month, data: monthCost });
+  const insights = summary
+    ? botInsightsBlock({
+        locale,
+        m,
+        admin,
+        botId: bot.id,
+        requestedMonth,
+        today,
+        appearances: appearances.items,
+        metrics,
+        status,
+        cost: monthCost === undefined ? undefined : botMonthCost(locale, m, { botId: bot.id, data: monthCost }),
+      })
+    : undefined;
   // A tool's own screen is gone once it is deleted, so the tab it returns to says so. Only these two words count.
   const deleted = first(query.deleted);
   const deletedText = deleted === "webhook" ? m.tools.list.deleted : deleted === "mcp" ? m.tools.mcp.list.deleted : undefined;
@@ -165,8 +196,9 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           conversations30d: figure(a.id),
           href: `${base}/appearances/${a.id}`,
         }))}
-        // Findings and the analytics figures wait for a later task; the admin's month cost is the one figure today.
-        kpis={cost?.kpis ?? []}
+        // The month block's figures stand in for the strip of KPIs.
+        kpis={[]}
+        insights={insights}
         recent={latest === null ? [] : conversationRows(latest, names, locale, m.conversations)}
         recentError={latest === null ? { retryHref: base } : undefined}
         tab={tab}
@@ -221,7 +253,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           appearancesLabel: d.appearancesLabel,
           tabsLabel: d.tabsLabel,
           tabs: d.tabs,
-          kpis: { title: cost?.title ?? d.kpisTitle },
+          kpis: { title: d.kpisTitle },
           recent: { ...d.recent, error: m.conversations.list.error, retry: m.conversations.list.retry },
           appearances: d.appearances,
           conversation: d.conversation,

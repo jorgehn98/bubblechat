@@ -12,6 +12,7 @@ import { InlineAlert } from "../../feedback/InlineAlert";
 import { Skeleton } from "../../feedback/Skeleton";
 import { BlockHeader } from "../../layout/BlockHeader";
 import { Col, Grid } from "../../layout/Grid";
+import { Missing } from "../client/Missing";
 import { fill } from "../fill";
 import { MonthPicker } from "../MonthPicker";
 import styles from "./insights.module.css";
@@ -42,13 +43,13 @@ export type InsightsMetrics = {
 export type InsightsAnalysis =
   | {
       state: "ready";
-      /** Preformatted, e.g. "14 de 16 conversaciones analizadas". */
+      /** Preformatted, e.g. "14 conversaciones analizadas". */
       analyzed: string;
-      /** Resolved over resolved + unresolved: the "unclear" ones are left out of the denominator. */
-      resolvedPct: string;
+      /** Resolved over resolved + unresolved: the "unclear" ones are left out of the denominator. Null when all are unclear. */
+      resolvedPct: string | null;
       /** How many were left out, for the note under the figure. */
       unclear: string;
-      /** Distinct questions the bot could not answer. */
+      /** Conversations with some question the bot could not answer. */
       unanswered: string;
       /** The mean from −1 to 1, in words and as a figure ("Algo positivo", "0,21"). */
       sentiment: { words: string; figure: string; rows: InsightRow[] };
@@ -243,7 +244,12 @@ function Ready({ view, showCost, texts }: { view: Extract<BotInsightsView, { sta
         <Kpi label={texts.kpis.contacts} value={metrics.contacts} />
         {ready && (
           <>
-            <Kpi label={texts.kpis.resolved} value={ready.resolvedPct} unit="%" delta={fill(texts.resolvedNote, { n: ready.unclear })} />
+            <Kpi
+              label={texts.kpis.resolved}
+              value={ready.resolvedPct ?? <Missing label={texts.missing} />}
+              unit={ready.resolvedPct === null ? undefined : "%"}
+              delta={fill(texts.resolvedNote, { n: ready.unclear })}
+            />
             <Kpi label={texts.kpis.unanswered} value={ready.unanswered} delta={texts.unansweredNote} />
             <Kpi
               label={texts.kpis.sentiment}

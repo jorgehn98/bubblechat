@@ -53,7 +53,16 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   const m = dictionary(locale);
   const c = m.conversations;
   const number = new Intl.NumberFormat(locale);
-  const analysis = await transcriptAnalysis(scope, conversation.id, locale, c.analysis);
+  const analysis = await transcriptAnalysis(
+    scope,
+    {
+      id: conversation.id,
+      lastMessageAt: conversation.lastMessageAt,
+      answered: messages.some((message) => message.role === "user") && messages.some((message) => message.role === "assistant"),
+    },
+    locale,
+    c.analysis,
+  );
 
   // The cost is the admin's alone: a client user's page never reads it.
   let usage;

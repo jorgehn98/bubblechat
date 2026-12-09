@@ -19,7 +19,8 @@ type Option = { value: string; label: string };
 export type ConversationFilters = {
   /** Admin only: the bot select. Omit it for client users. */
   bot?: { options: Option[]; value: string };
-  appearance: { options: Option[]; value: string };
+  /** Left out where the list cannot be filtered by appearance (the analysis tabs). */
+  appearance?: { options: Option[]; value: string };
   /** Kept by the filter form, e.g. the status tab, as hidden inputs. */
   hidden?: Record<string, string>;
   /** `YYYY-MM-DD`, the date inputs' own format. */
@@ -136,17 +137,19 @@ export function ConversationsListTemplate({
               )}
             </Field>
           )}
-          <Field label={texts.filters.appearance}>
-            {(p) => (
-              <Select {...p} name="appearance" defaultValue={filters.appearance.value}>
-                {filters.appearance.options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
+          {filters.appearance && (
+            <Field label={texts.filters.appearance}>
+              {(p) => (
+                <Select {...p} name="appearance" defaultValue={filters.appearance!.value}>
+                  {filters.appearance!.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
           <Field label={texts.filters.from}>
             {(p) => <Input {...p} type="date" name="from" defaultValue={filters.from} />}
           </Field>
