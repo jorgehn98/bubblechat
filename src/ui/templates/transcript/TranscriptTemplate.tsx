@@ -6,6 +6,7 @@ import { StatusPill } from "../../feedback/StatusPill";
 import { Icon } from "../../icons/Icon";
 import { Col, Grid } from "../../layout/Grid";
 import { PageHeader } from "../../layout/PageHeader";
+import { renderMarkdown } from "../../../markdown/render";
 import type { FormAction } from "../form-action";
 import type { ConversationStatus } from "../conversations/ConversationList";
 import styles from "./transcript.module.css";
@@ -141,7 +142,13 @@ export function TranscriptTemplate({
                       <b>{item.from === "assistant" ? bot : texts.thread.visitor}</b>
                       {item.time !== undefined && <span>{item.time}</span>}
                     </p>
-                    <p className={styles.msg}>{item.text}</p>
+                    {item.from === "assistant" ? (
+                      // renderMarkdown escapes the whole text first and builds every tag itself:
+                      // it is the transcript's only HTML injection, as in the widget.
+                      <div className={`${styles.msg} ${styles.md}`} dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text) }} />
+                    ) : (
+                      <p className={styles.msg}>{item.text}</p>
+                    )}
                   </li>
                 ) : (
                   <li key={item.id} className={styles.tool}>
@@ -186,12 +193,16 @@ export function TranscriptTemplate({
             <dl className={styles.meta}>
               <div>
                 <dt>{texts.meta.bot}</dt>
-                <dd>{bot}</dd>
+                <dd className={styles.clip} title={bot}>
+                  {bot}
+                </dd>
               </div>
               <div>
                 <dt>{texts.meta.appearance}</dt>
-                <dd>
-                  <CoatTag color={appearance.coat}>{appearance.name}</CoatTag>
+                <dd className={styles.clip} title={appearance.name}>
+                  <CoatTag color={appearance.coat}>
+                    <span className={styles.clipText}>{appearance.name}</span>
+                  </CoatTag>
                 </dd>
               </div>
               <div>
