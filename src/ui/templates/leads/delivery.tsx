@@ -30,14 +30,18 @@ export type ErrorCodeTexts = {
   other: string;
 };
 
-const NAMED = ["blocked_address", "dns_failed", "timeout", "redirect_refused"] as const;
+/** Any table of code → sentence with the two templates `ErrorCodeTexts` has: the tools' editor has more codes than leads. */
+export type CodeTexts = { http: string; other: string } & Readonly<Record<string, string>>;
 
-/** One sentence for an outbound error code; the code itself is shown beside it. */
-export function errorCodeText(code: string, texts: ErrorCodeTexts): string {
+/**
+ * One sentence for an error code (an outbound one, or any other the table words); the code itself is shown beside it.
+ * `http` and `other` are the templates, not codes.
+ */
+export function errorCodeText(code: string, texts: CodeTexts): string {
   const http = /^http_(\d{3})$/.exec(code);
   if (http) return fill(texts.http, { status: http[1]! });
-  const named = NAMED.find((n) => n === code);
-  return named ? texts[named] : fill(texts.other, { code });
+  const named = code !== "http" && code !== "other" && Object.hasOwn(texts, code) ? texts[code] : undefined;
+  return named ?? fill(texts.other, { code });
 }
 
 /**
