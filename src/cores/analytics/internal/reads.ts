@@ -247,11 +247,12 @@ export interface UnansweredQuestion {
   index: number;
 }
 
-// Applied in this order: blank runs to one space, lower case, opening ¿ ¡ and spaces, then closing punctuation and spaces.
+// Applied in this order: blank runs to one space, lower case, opening ¿ ¡ and spaces, then closing sentence marks and spaces.
 // Passed as parameters, so no backslash goes through the SQL text.
 const SPACES = String.raw`\s+`;
 const OPENING = String.raw`^[\s¿¡]+`;
-const CLOSING = String.raw`[\s[:punct:]¿¡…]+$`;
+// Sentence marks only: `[:punct:]` would also take symbols and merge «C», «C++» and «C#».
+const CLOSING = String.raw`[\s.,;:!?¿¡…。？！؟]+$`;
 
 /**
  * The questions a bot's analyses left unanswered in a period (`from` included, `to` excluded, by the moment each
