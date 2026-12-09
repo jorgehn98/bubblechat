@@ -64,7 +64,13 @@ export function anyWordQuery(text: string): string | null {
 const halfvecOf = (vector: number[]) => `[${vector.join(",")}]`;
 
 /** The settings the hybrid query needs, applied with SET LOCAL: run them in the transaction that runs it. */
-export const HYBRID_SETTINGS = ["set local hnsw.iterative_scan = strict_order", "set local hnsw.ef_search = 100"] as const;
+// The statement timeout bounds the text-only mode, whose any-word query can match many chunks of a large
+// bot and ranks them all before keeping 30; a cancelled statement fails like any other search error.
+export const HYBRID_SETTINGS = [
+  "set local hnsw.iterative_scan = strict_order",
+  "set local hnsw.ef_search = 100",
+  "set local statement_timeout = 3000",
+] as const;
 
 /**
  * The SQL of the hybrid query: nearest chunks by cosine distance and best full-text matches, each limited

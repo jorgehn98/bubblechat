@@ -104,7 +104,7 @@ Con 7.000 filas (CSV con `;`, saltos de línea y acentos): vista previa de 150 a
 ## Limitaciones conocidas
 
 - La exportación y la comparación cargan el catálogo entero en memoria (hasta 50.000 filas): cabe, pero no es en flujo.
-- La búsqueda difusa (niveles 5 y 6) calcula la similitud de todos los candidatos del nivel. Con 50.000 filas casi idénticas (todas con las mismas palabras) tardó de 1 a 2 s; con 7.000, unos 150 a 400 ms. Una referencia exacta o parcial tarda unos 5 ms. La herramienta del agente tiene 10 s.
+- Los niveles 5 (todas las palabras) y 6 (difuso) calculan la similitud de todos los candidatos del nivel. Con 50.000 filas casi idénticas (todas con las mismas palabras) tardó de 1 a 2 s; con 7.000, unos 150 a 400 ms. Una referencia exacta o parcial tarda unos 5 ms. La herramienta del agente tiene 10 s.
 - `total` de `search` es un mínimo cuando un nivel llega a 100 candidatos.
 - La ruta de subida del panel procesa como mucho 2 ficheros a la vez por proceso: el resto se redirigen sin leer su cuerpo con `error=busy` (un código de la página, no del núcleo).
 - Una importación preparada y caducada conserva sus filas hasta que otra vista previa la sustituya.

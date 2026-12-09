@@ -268,6 +268,8 @@ describe("search", () => {
     // Words that are punctuation for the query language ("or", quotes, minus signs) are never read as operators.
     const hostile = await search(state.botId, 'warranty OR -returns "boots" | & ! (x) :* <-> delivery', {});
     expect(hostile.length).toBeGreaterThan(0);
+    // "-returns" is a plain word here, not a negation: the returns chunk still answers.
+    expect(hostile.some((hit) => hit.documentName.includes("Returns") || (hit.section ?? "").includes("Returns"))).toBe(true);
   });
 
   it("does not wait for a query embedding that is too slow: full-text answers, the call is abandoned and recorded as aborted", async () => {
