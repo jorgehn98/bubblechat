@@ -115,6 +115,7 @@
         "formFields",
         "getForm",
         "getLead",
+        "LEAD_FORM_LIMITS",
         "listLeads",
         "setWebhook",
         "testWebhook"
@@ -219,6 +220,7 @@
       "publicSurface": "src/cores/bots/index.ts",
       "channels": [
         "agentConfig",
+        "botName",
         "botStatus",
         "createBot",
         "updateAgentConfig",

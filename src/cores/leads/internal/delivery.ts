@@ -1,12 +1,12 @@
 import { and, eq, lt, sql } from "drizzle-orm";
 
 import { brandFor } from "@/cores/appearances";
-import { getBot } from "@/cores/bots";
+import { botName } from "@/cores/bots";
 import { internalHosts } from "@/cores/instance";
 import { getDb, safeErrorCode } from "@/platform/db";
-import { isUuid, type Scope } from "@/platform/domain";
+import { isUuid } from "@/platform/domain";
 import { record as recordEvent, type IdRecord } from "@/platform/events";
-import { sendJob, type JobOptions } from "@/platform/jobs";
+import { sendJob, type JobMeta, type JobOptions } from "@/platform/jobs";
 
 import { ledForms, ledLeads } from "../schema";
 import { SLOW_DELIVERY_MS, sendWebhook, type WebhookBody } from "./send";
@@ -15,11 +15,10 @@ export const deliverLeadJob = {
   name: "leads.deliver",
   // pg-boss waits retryDelay * 2^n seconds, n = 0..5, times a random factor between 1 and 2: 75 s gives
   // 79 to 158 minutes over the six retries, about two hours on average (LED-D8).
-  options: { retryLimit: 6, retryDelay: 75, retryBackoff: true, expireInSeconds: 60 },
+  // `stately`: one job per state per singletonKey, so a visitor's corrections while a delivery is
+  // queued or waiting to retry merge into it (that job always sends the current revision).
+  options: { retryLimit: 6, retryDelay: 75, retryBackoff: true, expireInSeconds: 60, policy: "stately" },
 } as const satisfies { name: string; options: JobOptions };
-
-/** The first run plus its retries: the job knows its place in them by the attempts it records. */
-export const MAX_ATTEMPTS = deliverLeadJob.options.retryLimit + 1;
 
 /** The visitor corrects the data within this long and only the last version is sent. */
 const DELIVERY_DELAY_SECONDS = 60;
@@ -60,6 +59,8 @@ async function markFailed(lead: LeadRef, code: string, attempts: number): Promis
 /**
  * Queues the delivery of a revision. Outside the lead's transaction, so a queue failure cannot
  * undo the lead: it ends `failed` with `enqueue_failed` instead of staying `pending` forever.
+ * A null answer means a job for this lead is already queued or waiting to retry, and it will send
+ * the current revision, so nothing else is needed.
  */
 export async function queueDelivery(lead: LeadRef): Promise<void> {
   try {
@@ -70,19 +71,18 @@ export async function queueDelivery(lead: LeadRef): Promise<void> {
   }
 }
 
-// A job has no session. The lead's own client is the narrowest scope that can read its bot's name.
-const scopeOf = (clientId: string): Scope => ({ kind: "client", userId: "system:leads", clientId });
-
 /**
  * The `leads.deliver` job: sends the lead's current revision to its bot's webhook. At least once:
- * a retry or a second job for a revision that was already delivered does nothing, but one that
- * overlaps another in flight may send the same `Idempotency-Key` twice.
+ * a retry or another job for a revision that was already delivered does nothing. The queue keeps one
+ * job per lead per state, so only a correction that lands while a delivery runs queues a second job,
+ * which waits for the first to end; the `Idempotency-Key` still covers a crash between the send and
+ * the write that records it.
  *
- * 2xx marks it delivered. A 408, 429, 5xx, timeout or network error throws so pg-boss retries (the
- * handler only receives the payload, so the attempt count lives in the lead); once the attempts are
- * spent, or on any other failure, the lead ends `failed` and the job completes without a retry.
+ * 2xx marks it delivered. A 408, 429, 5xx, timeout or network error throws so pg-boss retries; on
+ * the last attempt (`retryCount` has reached `retryLimit`), or on any other failure, the lead ends
+ * `failed` and the job completes without a retry.
  */
-export async function deliverLead(data: IdRecord): Promise<void> {
+export async function deliverLead(data: IdRecord, meta: JobMeta): Promise<void> {
   const { leadId } = data;
   if (typeof leadId !== "string" || !isUuid(leadId)) return;
   const db = getDb();
@@ -115,8 +115,8 @@ export async function deliverLead(data: IdRecord): Promise<void> {
   // The admin turned the webhook off or cleared it after the lead was queued: nothing is sent.
   if (!form?.enabled || !form.url) return markFailed(lead, "webhook_disabled", lead.attempts);
 
-  const [bot, brand, hosts] = await Promise.all([
-    getBot(scopeOf(lead.clientId), lead.botId),
+  const [name, brand, hosts] = await Promise.all([
+    botName(lead.botId),
     brandFor(lead.appearanceId, lead.language),
     internalHosts(),
   ]);
@@ -131,7 +131,7 @@ export async function deliverLead(data: IdRecord): Promise<void> {
       language: lead.language,
       fields: lead.data,
     },
-    bot: { id: lead.botId, name: bot?.name ?? "" },
+    bot: { id: lead.botId, name: name ?? "" },
     brand: { appearanceId: lead.appearanceId, name: brand?.brandName ?? "" },
     conversationId: lead.conversationId,
   };
@@ -167,7 +167,7 @@ export async function deliverLead(data: IdRecord): Promise<void> {
       .where(and(eq(ledLeads.id, lead.id), lt(ledLeads.deliveredRevision, lead.revision)));
     return;
   }
-  if (result.retry && lead.attempts < MAX_ATTEMPTS) {
+  if (result.retry && meta.retryCount < meta.retryLimit) {
     await db.update(ledLeads).set({ lastErrorCode: result.code }).where(eq(ledLeads.id, lead.id));
     throw new DeliveryError(result.code);
   }

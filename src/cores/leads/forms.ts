@@ -12,6 +12,7 @@ import { OutboundError, validateTargetUrl } from "@/platform/outbound";
 
 import { defaultFields, defineFormSchema, type DefineFormInput, type FormField } from "./internal/fields";
 import { headersInputSchema, toStoredHeaders, viewHeaders, type HeaderInput, type HeaderView } from "./internal/headers";
+import { LEAD_FORM_LIMITS } from "./internal/limits";
 import { sendWebhook, type WebhookBody } from "./internal/send";
 import { DEFAULT_RETENTION_MONTHS, ledForms } from "./schema";
 
@@ -37,7 +38,7 @@ export interface SetWebhookInput {
 
 export type TestWebhookResult = { ok: true; status: number; durationMs: number } | { ok: false; code: string; durationMs?: number };
 
-const MAX_URL_CHARS = 2048;
+const MAX_URL_CHARS = LEAD_FORM_LIMITS.urlMax;
 
 const setWebhookSchema = z.strictObject({
   url: z.string().trim().max(MAX_URL_CHARS, "too_long"),

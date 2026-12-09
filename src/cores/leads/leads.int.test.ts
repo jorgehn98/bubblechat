@@ -391,10 +391,43 @@ describe("leads: captureLead", () => {
     expect(rest).toEqual([]);
     expect(job?.data).toEqual({ leadId: lead.id });
     expect(Number(job?.delay_seconds)).toBeGreaterThanOrEqual(59);
-    // A correction queues another job for the new revision (the platform's standard queue does not merge them); the first to run delivers it.
+  });
+
+  it("merges corrections made while the delivery is queued into one job that sends the latest revision", async () => {
+    reset();
+    const seeded = await seedBot();
+    const conversationId = randomUUID();
+    await capture(seeded, visitor, conversationId);
+    const lead = await leadOf(seeded);
     await capture(seeded, { ...visitor, name: "Ana María" }, conversationId);
-    expect(await row(lead.id)).toMatchObject({ revision: 2, delivery: "pending", attempts: 0 });
-    expect((await jobsOf(lead.id)).length).toBeGreaterThanOrEqual(1);
+    await capture(seeded, { ...visitor, name: "Ana M." }, conversationId);
+    expect(await row(lead.id)).toMatchObject({ revision: 3, delivery: "pending" });
+    expect(await jobsOf(lead.id)).toHaveLength(1);
+
+    await deliverLead({ leadId: lead.id }, { retryCount: 0, retryLimit });
+    expect(received).toHaveLength(1);
+    expect(received[0]?.headers["idempotency-key"]).toBe(`${lead.id}:3`);
+    expect(received[0]?.body).toMatchObject({ event: "lead.created", lead: { revision: 3, fields: { name: "Ana M." } } });
+  });
+
+  it("queues a new job for a correction that arrives while a delivery runs, and that job sends the new revision", async () => {
+    reset();
+    const seeded = await seedBot();
+    const conversationId = randomUUID();
+    await capture(seeded, visitor, conversationId);
+    const lead = await leadOf(seeded);
+    // The first job is picked up by a worker: it holds the active slot, and the queued one is free again.
+    await getDb().execute(sql`update pgboss.job set state = 'active', started_on = now() where name = ${deliverLeadJob.name} and singleton_key = ${lead.id}`);
+    await capture(seeded, { ...visitor, name: "Ana María" }, conversationId);
+    await capture(seeded, { ...visitor, name: "Ana M." }, conversationId);
+    const states = [...(await getDb().execute<{ state: string }>(sql`select state from pgboss.job where name = ${deliverLeadJob.name} and singleton_key = ${lead.id} order by state`))];
+    expect(states.map((job) => job.state).toSorted()).toEqual(["active", "created"]);
+
+    // Both corrections merged into the one new job; when it runs it sends the latest revision.
+    await deliver(lead.id);
+    expect(received).toHaveLength(1);
+    expect(received[0]?.headers["idempotency-key"]).toBe(`${lead.id}:3`);
+    expect(await row(lead.id)).toMatchObject({ delivery: "delivered", delivered_revision: 3 });
   });
 
   it("is not found for an unknown bot and conflicts when a conversation belongs to another bot", async () => {
@@ -432,7 +465,9 @@ async function pendingLead(headers: SetWebhookInput["headers"] = []) {
   await capture(seeded);
   return { seeded, lead: await leadOf(seeded) };
 }
-const deliver = (leadId: string) => deliverLead({ leadId });
+// `retryCount` is the run's place in pg-boss's retries: 0 the first, 6 (the limit) the last.
+const retryLimit = deliverLeadJob.options.retryLimit;
+const deliver = (leadId: string, retryCount = 0) => deliverLead({ leadId }, { retryCount, retryLimit });
 
 describe("leads: delivery", () => {
   it("sends the body, the idempotency key and the configured headers with the secrets decrypted, and marks it delivered", async () => {
@@ -490,8 +525,8 @@ describe("leads: delivery", () => {
   it("does nothing for a lead that is gone, malformed or not pending", async () => {
     reset();
     await deliver(randomUUID());
-    await deliverLead({ leadId: "x" });
-    await deliverLead({});
+    await deliverLead({ leadId: "x" }, { retryCount: 0, retryLimit });
+    await deliverLead({}, { retryCount: 0, retryLimit });
     const seeded = await seedBot({ webhook: false });
     await capture(seeded);
     await deliver((await leadOf(seeded)).id);
@@ -502,13 +537,13 @@ describe("leads: delivery", () => {
     const { lead } = await pendingLead();
     for (const [index, code] of [503, 408, 429].entries()) {
       answer = status(code);
-      await expect(deliver(lead.id)).rejects.toMatchObject({ code: `http_${code}`, message: `http_${code}` });
+      await expect(deliver(lead.id, index)).rejects.toMatchObject({ code: `http_${code}`, message: `http_${code}` });
       expect(await row(lead.id)).toMatchObject({ delivery: "pending", attempts: index + 1, last_error_code: `http_${code}` });
     }
     answer = (res) => void res.destroy();
-    await expect(deliver(lead.id)).rejects.toMatchObject({ code: "network" });
+    await expect(deliver(lead.id, 3)).rejects.toMatchObject({ code: "network" });
     answer = status(200);
-    await deliver(lead.id);
+    await deliver(lead.id, 4);
     expect(await row(lead.id)).toMatchObject({ delivery: "delivered", attempts: 5, last_error_code: null });
   });
 
@@ -516,9 +551,10 @@ describe("leads: delivery", () => {
     const { seeded, lead } = await pendingLead();
     answer = status(502);
     const { logged } = await capturingLogs(async () => {
-      for (let attempt = 1; attempt <= 6; attempt++) await expect(deliver(lead.id)).rejects.toMatchObject({ code: "http_502" });
+      for (let retryCount = 0; retryCount < retryLimit; retryCount++) await expect(deliver(lead.id, retryCount)).rejects.toMatchObject({ code: "http_502" });
+      expect(await row(lead.id)).toMatchObject({ delivery: "pending" });
       expect(await eventsOf(seeded.clientId)).toEqual([]);
-      await deliver(lead.id);
+      await deliver(lead.id, retryLimit);
     });
     expect(await row(lead.id)).toMatchObject({ delivery: "failed", attempts: 7, last_error_code: "http_502" });
     expect(await eventsOf(seeded.clientId)).toEqual([
@@ -527,7 +563,7 @@ describe("leads: delivery", () => {
     expect(logged).not.toMatch(/Ana|example\.com|127\.0\.0\.1/);
     // A job that fires again for a lead that has failed sends nothing.
     const sent = received.length;
-    await deliver(lead.id);
+    await deliver(lead.id, retryLimit);
     expect(received).toHaveLength(sent);
   });
 
@@ -633,7 +669,7 @@ describe("leads: reads", () => {
     await capture(theirs);
     const lead = await leadOf(mine);
     answer = status(400);
-    await deliverLead({ leadId: lead.id });
+    await deliver(lead.id);
 
     const asAdmin = await getLead(admin, lead.id);
     expect(asAdmin).toMatchObject({ delivery: "failed", attempts: 1, lastErrorCode: "http_400" });
