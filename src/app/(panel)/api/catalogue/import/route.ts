@@ -1,0 +1,53 @@
+import { CATALOGUE_LIMITS, ImportFileError, previewImport } from "@/cores/catalogue";
+import { isUuid, NotFoundError } from "@/platform/domain";
+
+import { requireScope } from "../../../_auth/access";
+import { importHref } from "../../../knowledge/catalogue/_query";
+import { publicOrigin, uploadVerdict } from "./_upload";
+
+/** The multipart envelope around the file: boundaries and the other fields. */
+const ENVELOPE_BYTES = 64 * 1024;
+
+const headers = { "Cache-Control": "no-store" };
+const refuse = (status: number) => new Response(null, { status, headers });
+// A relative Location: the Host header is the client's to choose, the path is ours.
+const see = (location: string) => new Response(null, { status: 303, headers: { ...headers, Location: location } });
+
+/**
+ * `POST /api/catalogue/import?bot=<id>`, the CSV upload of the import's first step. It is a route
+ * handler and not a Server Action because actions cap their body at 1 MB; the `api/` prefix keeps
+ * it outside the proxy, which buffers bodies. The answer is always a redirect to the import page:
+ * the preview, or the file step with the reason the file was refused. The bot is in the query so
+ * that the checks that come before the body can answer with it.
+ */
+export async function POST(request: Request): Promise<Response> {
+  const { scope } = await requireScope();
+  const verdict = uploadVerdict(
+    { origin: request.headers.get("origin"), contentLength: request.headers.get("content-length") },
+    { publicOrigin: publicOrigin(), maxBytes: CATALOGUE_LIMITS.maxBytes + ENVELOPE_BYTES },
+  );
+  if (verdict === "forbidden") return refuse(403);
+  const bot = new URL(request.url).searchParams.get("bot");
+  if (!isUuid(bot)) return refuse(404);
+  if (verdict === "length_required") return refuse(411);
+  if (verdict === "too_large") return see(importHref({ bot, error: "too_large" }));
+
+  let file: FormDataEntryValue | null;
+  try {
+    file = (await request.formData()).get("file");
+  } catch {
+    // Not a multipart body.
+    return refuse(400);
+  }
+  if (!(file instanceof File)) return see(importHref({ bot, error: "empty_file" }));
+  if (file.size > CATALOGUE_LIMITS.maxBytes) return see(importHref({ bot, error: "too_large" }));
+
+  try {
+    const preview = await previewImport(scope, { botId: bot, file: { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } });
+    return see(importHref({ bot, importId: preview.importId }));
+  } catch (error) {
+    if (error instanceof ImportFileError) return see(importHref({ bot, error: error.code, line: error.line }));
+    if (error instanceof NotFoundError) return refuse(404);
+    throw error;
+  }
+}

@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+
+import type { ImportPreview } from "@/cores/catalogue";
+import { dictionary } from "@/platform/i18n";
+import type { FormAction } from "@/ui/templates/form-action";
+
+import { importState, importTexts } from "./_view";
+
+const options: FormAction = () => {};
+const apply: FormAction = () => {};
+const retry: FormAction = () => {};
+const actions = { options, apply, retry };
+
+/** A re-import of a catalogue of 7,032 rows: 1,406 changed, 5,573 as they were, 53 not in the file. */
+function preview(over: Partial<ImportPreview> = {}): ImportPreview {
+  return {
+    importId: "imp-1",
+    botId: "bot-1",
+    status: "prepared",
+    stale: null,
+    file: { name: "catalogo.csv", encoding: "windows-1252", delimiter: ";", lines: 7_164, columns: 8 },
+    fileColumns: ["referencia", "nombre"],
+    options: { refColumn: "referencia", deleteMissingRows: false, removeMissingColumns: false },
+    refColumnLocked: true,
+    counts: { inserted: 182, updated: 1_406, unchanged: 5_573, deleted: 0, ignored: 3 },
+    ignoredLines: [14, 208],
+    newColumns: ["garantia"],
+    missingColumns: ["precio_coste"],
+    currentRows: 7_032,
+    largeDelete: null,
+    errors: [],
+    errorCount: 0,
+    sample: { columns: ["referencia"], rows: [["A-1"]] },
+    result: null,
+    ...over,
+  };
+}
+
+const en = dictionary("en");
+const es = dictionary("es");
+const state = (p: ImportPreview | null, m = en, locale: "en" | "es" = "en") => importState(p, locale, m, actions);
+
+describe("importState: which step the import in the URL is in", () => {
+  it("is an expired preview, without a retry, when the import is gone or older than an hour", () => {
+    expect(state(null)).toEqual({ step: "stale", reason: "expired" });
+    expect(state(preview({ stale: "expired" }))).toEqual({ step: "stale", reason: "expired" });
+  });
+
+  it("offers to recompute a preview the catalogue moved away from", () => {
+    expect(state(preview({ stale: "changed" }))).toEqual({ step: "stale", reason: "changed", retryAction: retry });
+  });
+
+  it("shows the result of an applied import with its counts and how long it took", () => {
+    const applied = preview({
+      status: "applied",
+      result: { counts: { inserted: 1, updated: 2, unchanged: 3, deleted: 4, ignored: 5 }, durationMs: 4_200, appliedAt: new Date(0) },
+    });
+    expect(state(applied)).toEqual({
+      step: "result",
+      counts: { inserted: "1", updated: "2", unchanged: "3", deleted: "4", ignored: "5" },
+      duration: "4.2 sec",
+    });
+  });
+
+  it("does not show a result that the core did not give", () => {
+    expect(state(preview({ status: "applied", result: null }))).toEqual({ step: "stale", reason: "expired" });
+  });
+});
+
+describe("importState: the preview", () => {
+  it("formats the file and the counts, and says how many catalogue rows the file leaves out", () => {
+    const shown = state(preview());
+    expect(shown).toMatchObject({
+      step: "preview",
+      importId: "imp-1",
+      file: { name: "catalogo.csv", encoding: "Windows-1252", separator: "Semicolon (;)", lines: "7,164", columns: "8" },
+      counts: { inserted: "182", updated: "1,406", unchanged: "5,573", deleted: "0", ignored: "3" },
+      refColumn: "referencia",
+      deleteAbsent: false,
+      removeMissingColumns: false,
+      newColumns: ["garantia"],
+      missingColumns: ["precio_coste"],
+      optionsAction: options,
+      applyAction: apply,
+    });
+    // 7,032 − 1,406 − 5,573 = 53 rows of the catalogue that the file does not have.
+    expect(shown).toMatchObject({
+      notes: {
+        deleted: "53 catalogue rows are not in the file. Tick “Delete the rows not in the file” to remove them",
+        ignored: "Lines 14, 208 and 1 more",
+      },
+    });
+    expect(shown).toHaveProperty("largeDelete", undefined);
+  });
+
+  it("lists every ignored line when the core gave them all, in the language's way", () => {
+    const shown = state(preview({ counts: { ...preview().counts, ignored: 3 }, ignoredLines: [14, 208, 3_311] }), es, "es");
+    expect(shown).toMatchObject({ notes: { ignored: "Líneas 14, 208 y 3311" } });
+  });
+
+  it("says nothing about absent rows when they are being deleted anyway, or when there are none", () => {
+    const deleting = state(preview({ options: { ...preview().options, deleteMissingRows: true }, counts: { ...preview().counts, deleted: 53 } }));
+    expect(deleting).not.toHaveProperty("notes.deleted");
+    const complete = state(preview({ counts: { ...preview().counts, updated: 1_459, unchanged: 5_573 } }));
+    expect(complete).not.toHaveProperty("notes.deleted");
+  });
+
+  it("asks for the confirmation above 30 % of deletions, with the share as the language writes it", () => {
+    const large = preview({
+      options: { refColumn: "referencia", deleteMissingRows: true, removeMissingColumns: false },
+      counts: { inserted: 12, updated: 2_110, unchanged: 2_500, deleted: 2_422, ignored: 0 },
+      ignoredLines: [],
+      largeDelete: { count: 2_422, percent: 34 },
+    });
+    expect(state(large)).toMatchObject({
+      deleteAbsent: true,
+      largeDelete: { count: "2,422", percent: "34%" },
+      notes: { deleted: "34% of the catalogue's rows" },
+    });
+    expect(state(large, es, "es")).toMatchObject({ largeDelete: { count: "2422", percent: "34\u00a0%" } });
+  });
+
+  it("lists the lines that block, with the other lines of a repeated reference, and how many are not shown", () => {
+    const blocked = preview({
+      errors: [
+        { line: 412, code: "duplicate_ref", ref: "TIRA-24V-IP65", lines: [3_120, 5_007] },
+        { line: 6_250, code: "ref_too_long" },
+        { line: 6_300, code: "column_count" },
+      ],
+      errorCount: 7,
+    });
+    expect(state(blocked)).toMatchObject({
+      errors: [
+        { line: "412", code: "duplicate_ref", ref: "TIRA-24V-IP65", lines: "3,120 and 5,007" },
+        { line: "6,250", code: "ref_too_long" },
+        { line: "6,300", code: "column_count" },
+      ],
+      moreErrors: "4",
+    });
+    expect(state(preview())).toMatchObject({ errors: [] });
+    expect(state(preview())).toHaveProperty("moreErrors", undefined);
+  });
+});
+
+describe("importTexts", () => {
+  it("says how many of the file's rows the sample shows", () => {
+    expect(importTexts(en, "en", preview()).preview.sampleMeta).toBe("1 of 7,164");
+  });
+
+  it("leaves the texts as they are without a preview", () => {
+    expect(importTexts(en, "en", null)).toBe(en.catalogue.import.texts);
+  });
+});

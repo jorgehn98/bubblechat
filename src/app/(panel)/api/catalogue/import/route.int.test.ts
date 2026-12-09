@@ -1,0 +1,106 @@
+import { randomUUID } from "node:crypto";
+
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
+
+import { getImport, listRows } from "@/cores/catalogue";
+import { closeDb, runMigrations } from "@/platform/db";
+import type { Scope } from "@/platform/domain";
+
+import { importCsv, seedBot } from "../../../knowledge/catalogue/_seed.int";
+import { POST } from "./route";
+
+// Needs the real catalogue core: the route only needs who is asking.
+let current: Scope;
+vi.mock("../../../_auth/access", () => ({ requireScope: async () => ({ scope: current }) }));
+
+const admin: Scope = { kind: "admin", userId: randomUUID() };
+// tests/integration/setup-env.ts sets BUBBLECHAT_PUBLIC_URL to this origin.
+const ORIGIN = "http://localhost:3000";
+
+beforeAll(() => runMigrations(inject("testDatabaseUrl")));
+afterAll(() => closeDb());
+
+/** A multipart upload as a browser sends it: with its length and the page's origin. */
+async function upload(botId: string | null, file: File | null, headers: Record<string, string | null> = {}): Promise<Response> {
+  const data = new FormData();
+  if (file) data.append("file", file);
+  const encoded = new Response(data);
+  const body = await encoded.arrayBuffer();
+  const sent: Record<string, string> = { "content-type": encoded.headers.get("content-type") ?? "", origin: ORIGIN, "content-length": String(body.byteLength) };
+  for (const [name, value] of Object.entries(headers)) {
+    if (value === null) delete sent[name];
+    else sent[name] = value;
+  }
+  const query = botId === null ? "" : `?bot=${botId}`;
+  return POST(new Request(`${ORIGIN}/api/catalogue/import${query}`, { method: "POST", headers: sent, body }));
+}
+const csv = (text: string, name = "catalogo.csv") => new File([text], name, { type: "text/csv" });
+
+describe("POST /api/catalogue/import", () => {
+  it("stores the preview and redirects to it with a relative Location", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    const response = await upload(botId, csv("referencia,nombre\nA-1,Uno\n"));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const location = response.headers.get("location") ?? "";
+    expect(location).toMatch(new RegExp(`^/knowledge/catalogue/import\\?bot=${botId}&import=[0-9a-f-]{36}$`));
+    const importId = new URL(location, ORIGIN).searchParams.get("import") ?? "";
+    expect((await getImport(admin, { botId, importId }))?.counts.inserted).toBe(1);
+    // A preview is not an import: the catalogue is still empty.
+    expect((await listRows(admin, { botId, limit: 10 })).total).toBe(0);
+  });
+
+  it("reads a Windows-1252 file with semicolons", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    const bytes = Uint8Array.from([...new TextEncoder().encode("referencia;nombre\nA-1;Ca"), 0xf1, ...new TextEncoder().encode("a\n")]);
+    const response = await upload(botId, new File([bytes], "excel.csv"));
+    const importId = new URL(response.headers.get("location") ?? "", ORIGIN).searchParams.get("import") ?? "";
+    expect((await getImport(admin, { botId, importId }))?.file).toMatchObject({ encoding: "windows-1252", delimiter: ";" });
+  });
+
+  it("goes back to the file step with the reason when the file cannot be read", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    const empty = await upload(botId, csv(""));
+    expect(empty.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=empty_file`);
+    const header = await upload(botId, csv("referencia,referencia\nA,B\n"));
+    expect(header.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=bad_header`);
+    const missing = await upload(botId, null);
+    expect(missing.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=empty_file`);
+  });
+
+  it("redirects to the file step with too_large when the declared length is over the limit, without reading the body", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    const response = await upload(botId, csv("referencia\nA\n"), { "content-length": String(21 * 1024 * 1024) });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=too_large`);
+  });
+
+  it("refuses a post that does not come from the panel's origin, or has no origin", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    expect((await upload(botId, csv("referencia\nA\n"), { origin: "https://evil.example" })).status).toBe(403);
+    expect((await upload(botId, csv("referencia\nA\n"), { origin: null })).status).toBe(403);
+  });
+
+  it("asks for the length of the body, and for a bot that is a uuid", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    expect((await upload(botId, csv("referencia\nA\n"), { "content-length": null })).status).toBe(411);
+    expect((await upload("not-a-uuid", csv("referencia\nA\n"))).status).toBe(404);
+    expect((await upload(null, csv("referencia\nA\n"))).status).toBe(404);
+  });
+
+  it("answers a bot of another client like a missing one and stores nothing", async () => {
+    const { botId } = await seedBot(admin);
+    await importCsv(admin, botId, "referencia\nA-1\n");
+    const other = await seedBot(admin);
+    current = { kind: "client", userId: randomUUID(), clientId: other.clientId };
+    const response = await upload(botId, csv("referencia\nZ-9\n"));
+    expect(response.status).toBe(404);
+    expect((await listRows(admin, { botId, limit: 10 })).total).toBe(1);
+  });
+});
