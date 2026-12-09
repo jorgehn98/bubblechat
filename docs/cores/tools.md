@@ -93,7 +93,7 @@ Solo admin (`requireAdmin`: un usuario de cliente recibe 404, como en el formula
 
 ## TOL-D13. Servidores MCP: tabla, caché y fusión
 
-`tol_mcp_servers` guarda `bot_id` y `client_id` (claves foráneas `ON DELETE RESTRICT` escritas a mano en la migración 0016, como en TOL-D1), `prefix` (`CHECK ^[a-z][a-z0-9]{0,11}$`, único por bot), `url`, `headers` (`StoredHeader[]`), `timeout_ms` (1.000 a 20.000, 10.000 por defecto), `enabled` (falso por defecto), lo que negoció el último refresco (`protocol_version`, `server_name`, `server_version`, `refreshed_at`), el último error (`last_error_code`, `last_error_at`), `created_by`/`updated_by` y las fechas. `tools` es la **caché y los permisos juntos**: una lista `McpToolEntry[]` en orden de `remoteName` (comparación por unidades de código, sin locale):
+`tol_mcp_servers` guarda `bot_id` y `client_id` (claves foráneas `ON DELETE RESTRICT` escritas a mano en la migración 0017, como en TOL-D1), `prefix` (`CHECK ^[a-z][a-z0-9]{0,11}$`, único por bot), `url`, `headers` (`StoredHeader[]`), `timeout_ms` (1.000 a 20.000, 10.000 por defecto), `enabled` (falso por defecto), lo que negoció el último refresco (`protocol_version`, `server_name`, `server_version`, `refreshed_at`), el último error (`last_error_code`, `last_error_at`), `created_by`/`updated_by` y las fechas. `tools` es la **caché y los permisos juntos**: una lista `McpToolEntry[]` en orden de `remoteName` (comparación por unidades de código, sin locale):
 
 ```
 { remoteName, exposedName, title?, description, inputSchema, fingerprint,
