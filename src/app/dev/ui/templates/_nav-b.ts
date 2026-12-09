@@ -2,7 +2,7 @@
 // conversations, transcript). Copied from shell/page.tsx, plus a
 // "Conversaciones" entry for the admin, which stage 1 needs. Stage 2 adds
 // the client's "Contactos" and "Conocimiento" pages; the admin reaches them
-// from the bot's tabs.
+// from the bot's tabs. Stage 3 adds the admin's "Actividad" and "Privacidad".
 import type { IconName } from "@/ui/icons/Icon";
 import type { NavItem } from "@/ui/shell/AppShell";
 
@@ -10,7 +10,7 @@ import { copy } from "../_copy";
 import type { Lang } from "../_copy";
 
 export type Role = "admin" | "client";
-export type AdminKey = "clients" | "bots" | "conversations" | "errors" | "billing" | "tools" | "settings";
+export type AdminKey = "clients" | "bots" | "conversations" | "activity" | "privacy" | "billing" | "tools" | "settings";
 export type ClientKey = "home" | "conversations" | "contacts" | "unanswered" | "knowledge" | "appearances" | "billing";
 
 const T = "/dev/ui/templates";
@@ -22,7 +22,8 @@ const ADMIN: Array<[AdminKey, IconName, string, string?]> = [
   ["clients", "users", `${T}/clients`],
   ["bots", "bot", `${T}/bots`, "admin"],
   ["conversations", "chat", `${T}/conversations`, "admin"],
-  ["errors", "alert", "#errors"],
+  ["activity", "alert", `${T}/activity`],
+  ["privacy", "shield", `${T}/privacy`],
   ["billing", "receipt", "#billing"],
   ["tools", "plug", "#tools"],
   ["settings", "gear", "#settings"],
@@ -47,17 +48,17 @@ export function navFor(
   const s = copy[lang].shell;
   const link = (path: string, state?: string) => (path.startsWith("#") ? path : href(path, state));
   if (role === "admin") {
-    const [clients, bots, errors, billing, tools, settings] = s.admin.nav;
-    const labels = [clients, bots, conversationsLabel[lang], errors, billing, tools, settings];
+    const [clients, bots, activity, privacy, billing, tools, settings] = s.admin.nav;
+    const labels = [clients, bots, conversationsLabel[lang], activity, privacy, billing, tools, settings];
     const nav = ADMIN.map(([key, icon, path, state], i): NavItem => ({
       href: link(path, state),
       label: labels[i]!,
       icon,
       current: key === current,
-      count: key === "errors" ? { value: 3, tone: "danger", label: s.admin.errors(3) } : undefined,
+      count: key === "activity" ? { value: 3, tone: "danger", label: s.admin.errors(3) } : undefined,
     }));
-    const [tClients, tBots, tErrors] = s.admin.tabs;
-    const short = [tClients, tBots, conversationsTab[lang], tErrors];
+    const [tClients, tBots, tActivity] = s.admin.tabs;
+    const short = [tClients, tBots, conversationsTab[lang], tActivity];
     return { nav, mobileTabs: [0, 1, 2, 3].map((i) => ({ ...nav[i]!, label: short[i]! })) };
   }
   const nav = CLIENT.map(([key, icon, path, state], i): NavItem => ({
