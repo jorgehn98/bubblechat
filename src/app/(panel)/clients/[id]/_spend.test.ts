@@ -1,7 +1,10 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { ClientBreakdown } from "@/cores/billing";
 import { dictionary } from "@/platform/i18n";
+import { SpendBreakdown } from "@/ui/templates/client/SpendBreakdown";
 
 import { linksFrom, spendBlock, spendMonth, spendSourceView } from "./_spend";
 
@@ -87,6 +90,15 @@ describe("the Gasto tab's view", () => {
     const unknown = { ...data.amounts, infra: null, total: null };
     expect(view({ ...open, missing: "no_rate", amounts: unknown }).flags).toMatchObject({ noFx: true, unpriced: false });
     expect(view({ ...open, missing: "infra_unpriced", amounts: unknown }).flags).toMatchObject({ noFx: false, unpriced: true });
+  });
+
+  it.each(["open", "provisional"] as const)("says an %s month is not billed instead of its status and forecast, and keeps the amounts", (status) => {
+    const month = view({ status, close: null, billable: false, forecast: "150.00" });
+    expect(month.forecast).toBeNull();
+    const html = renderToStaticMarkup(createElement(SpendBreakdown, { texts: m.spend.breakdown, monthLabel: "noviembre", block: { status: "ready", view: month } }));
+    expect(html).toContain("Este mes no se factura a este cliente");
+    for (const text of ["En curso", "Provisional", "Previsión a fin de mes", "Estimación de consumo"]) expect(html).not.toContain(text);
+    expect(html).toContain(eur("112,48"));
   });
 
   it("reads a Railway source with nothing linked as none, and asks to confirm only when there are links to lose", () => {

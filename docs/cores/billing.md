@@ -147,7 +147,7 @@ No se congela un mes incompleto. El trabajo salta al cliente y `recloseMonth` la
 ## Limitaciones conocidas
 
 - Los costes de IA son un hueco hasta que se integre la T53 (BIL-D13).
-- El trabajo de cierre solo mira el mes anterior: si la instancia no corre ningún día entre el 3 y el fin de mes, ese mes no se cierra solo y deja de listarse al pasar al siguiente; el admin lo cierra con `recloseMonth`.
+- El trabajo de cierre solo mira el mes anterior: si la instancia no corre ningún día entre el 3 y el fin de mes, ese mes no se cierra solo y deja de listarse al pasar al siguiente. Un mes atascado lo cierra el admin en la pestaña Gasto del cliente, con «Cerrar ahora» en su fila provisional (`recloseMonth`), mientras siga siendo el mes anterior; después el panel ya no tiene esa acción.
 - `infra_stale` solo mira hasta dónde llegó la sincronización: un mes anterior a la primera (Railway conectado después) o un hueco de más de 62 días (INF-D6) se cierran sin ese uso.
 - Un cliente archivado antes de un mes y restaurado después del día 3 pasa a contar como facturado en él (BIL-D11), y la pasada siguiente lo cierra con la cuota de ese momento.
 - `fx_last_day` es el día del último *tipo* usado, no el último día con datos.

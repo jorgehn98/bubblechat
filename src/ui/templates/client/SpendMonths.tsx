@@ -29,6 +29,8 @@ export type SpendMonthsTexts = {
   empty: string;
   /** `title` takes `{month}`. */
   reclose: { trigger: string; title: string; description: string; confirm: string };
+  /** The same action on a month that was never closed. `title` takes `{month}`. */
+  closeNow: { trigger: string; title: string; description: string; confirm: string };
   cancel: string;
   missing: string;
 };
@@ -39,11 +41,14 @@ type SpendMonthsProps = {
   months: ClosedMonth[] | null;
   state: "loading" | "error" | "ready";
   unavailable: string;
-  /** Per month: a Server Function bound to its id. */
+  /** Per month: a Server Function bound to its id. Closes it again, or for the first time. */
   reclose: (month: string) => FormAction;
 };
 
-/** Closed months with their total, close date and revision, and the way to compute one again. */
+/**
+ * Closed months with their total, close date and revision, and the way to compute one again. A month before that is
+ * still provisional can be closed by hand, for when the automatic close could not.
+ */
 export function SpendMonths({ texts, months, state, unavailable, reclose }: SpendMonthsProps) {
   const columns: Array<Column<ClosedMonth>> = [
     { key: "month", header: texts.columns.month, phone: "title", skeleton: "60%", render: (row) => <span className={styles.label}>{row.label}</span> },
@@ -67,17 +72,20 @@ export function SpendMonths({ texts, months, state, unavailable, reclose }: Spen
       header: <span className="bc-sr-only">{texts.columns.actions}</span>,
       align: "end",
       skeleton: "8ch",
-      render: (row) =>
-        row.status === "provisional" ? "" : (
+      render: (row) => {
+        const provisional = row.status === "provisional";
+        const action = provisional ? texts.closeNow : texts.reclose;
+        return (
           <ConfirmDialog
-            trigger={{ label: texts.reclose.trigger, icon: "refresh", size: "sm" }}
-            title={fill(texts.reclose.title, { month: row.label })}
-            description={texts.reclose.description}
-            confirmLabel={texts.reclose.confirm}
+            trigger={{ label: action.trigger, icon: provisional ? "check" : "refresh", size: "sm" }}
+            title={fill(action.title, { month: row.label })}
+            description={action.description}
+            confirmLabel={action.confirm}
             cancelLabel={texts.cancel}
             action={reclose(row.id)}
           />
-        ),
+        );
+      },
     },
   ];
 

@@ -28,6 +28,8 @@ export type SpendMonthView = {
     label: string;
     /** E.g. "día 8 de 31"; only the month in course. */
     progress: string | null;
+    /** False: the client is not billed that month. The figures are what it would cost, charged to nobody. */
+    billable?: boolean;
     closedAt: string | null;
     revision: number | null;
   };
@@ -69,6 +71,8 @@ export type SpendBreakdownTexts = {
   /** Takes `{date}` and `{revision}`. */
   closedOn: string;
   provisionalNote: string;
+  /** In place of the status and its note on a month the client is not billed. */
+  notBilled: string;
   missing: string;
   notes: {
     defaultFee: string;
@@ -202,6 +206,7 @@ export function SpendBreakdown({ texts, monthLabel, block, refresh }: SpendBreak
 
   const { view } = block;
   const { period } = view;
+  const billed = period.billable !== false;
   const list = rows(view, texts);
   const totalLabel = period.status === "open" ? texts.totalToDate : texts.totalMonth;
   const sources = [
@@ -217,9 +222,11 @@ export function SpendBreakdown({ texts, monthLabel, block, refresh }: SpendBreak
       aside={
         <span className={styles.pillAside}>
           {period.progress !== null && <span>{period.progress}</span>}
-          <StatusPill tone={period.status === "closed" ? "ok" : period.status === "provisional" ? "warn" : "neutral"}>
-            {texts.status[period.status]}
-          </StatusPill>
+          {billed && (
+            <StatusPill tone={period.status === "closed" ? "ok" : period.status === "provisional" ? "warn" : "neutral"}>
+              {texts.status[period.status]}
+            </StatusPill>
+          )}
         </span>
       }
       footer={
@@ -230,13 +237,13 @@ export function SpendBreakdown({ texts, monthLabel, block, refresh }: SpendBreak
             </p>
           ) : (
             <>
-              {(period.status === "open" || view.forecast !== null) && (
+              {billed && (period.status === "open" || view.forecast !== null) && (
                 <p className={styles.forecast}>
                   <span>{texts.forecast}</span>
                   <span className={styles.forecastValue}>{view.forecast ?? <Missing label={texts.missing} />}</span>
                 </p>
               )}
-              <p className={styles.small}>{period.status === "provisional" ? texts.provisionalNote : texts.forecastNote}</p>
+              <p className={styles.small}>{!billed ? texts.notBilled : period.status === "provisional" ? texts.provisionalNote : texts.forecastNote}</p>
               <ul className={styles.freshness}>
                 {sources.map(([key, text, when]) => (
                   <li key={key}>{when === null ? text.none : fill(text.read, { when })}</li>

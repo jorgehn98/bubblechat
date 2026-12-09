@@ -89,6 +89,16 @@ describe("the other Gasto commands", () => {
     expect(state.notice).toMatchObject({ tone: "danger", text: expect.stringContaining(text) });
   });
 
+  it("tells a first close, of a month the job could not close, from a recomputed one", async () => {
+    for (const [revision, text] of [
+      [1, "noviembre de 2026 cerrado: revisión 1."],
+      [2, "noviembre de 2026 recalculado: revisión 2."],
+    ] as const) {
+      billing.recloseMonth.mockResolvedValue({ status: "closed", revision });
+      expect((await run({ intent: "reclose", month: "2026-11" })).notice).toEqual({ tone: "success", text });
+    }
+  });
+
   it("says when a month could not be closed again for lack of a rate", async () => {
     billing.recloseMonth.mockResolvedValue({ status: "no_rate" });
     const state = await run({ intent: "reclose", month: "2026-11" });

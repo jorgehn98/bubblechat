@@ -66,13 +66,16 @@ describe("Gasto tab states", () => {
     expect(doc.body.textContent).toMatch(/Previsión a fin de mes106,73\s€/);
   });
 
-  it("offers the recompute only for closed months, and no forecast for them", () => {
+  it("offers to recompute closed months and to close a provisional one, with no forecast for a closed one", () => {
     const provisional = render("es", "spend-provisional");
     expect(provisional.body.textContent).toContain("Provisional: se calcula en vivo");
     const closes = [...provisional.querySelectorAll("tr")].filter((tr) => tr.textContent?.includes("de 2026"));
     const nov = closes.find((tr) => tr.textContent?.startsWith("noviembre"));
+    expect(nov?.textContent).toContain("Cerrar ahora");
     expect(nov?.textContent).not.toContain("Recalcular");
-    expect(closes.find((tr) => tr.textContent?.startsWith("octubre"))?.textContent).toContain("Recalcular");
+    const october = closes.find((tr) => tr.textContent?.startsWith("octubre"));
+    expect(october?.textContent).toContain("Recalcular");
+    expect(october?.textContent).not.toContain("Cerrar ahora");
 
     const closed = render("es", "spend-closed");
     expect(closed.body.textContent).toContain("Cerrado el 3 dic 2026 · revisión 2");

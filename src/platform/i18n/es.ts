@@ -42,7 +42,7 @@ export const es: Messages = {
       not_connected: "Railway no está conectado.",
       infra_unpriced: "Falta un precio de Railway para algún día del mes: fíjalo en Ajustes · Railway.",
       infra_stale: "Railway no ha sincronizado el mes entero: sincroniza en Ajustes · Railway y vuelve a intentarlo.",
-      not_billed: "Ese mes no se factura a este cliente y nunca se cerró: no hay nada que recalcular.",
+      not_billed: "Ese mes no se factura a este cliente y nunca se cerró: no hay nada que cerrar.",
       same_as_current: "Es igual que la actual: elige otra distinta.",
       unsupported_type: "Usa una imagen PNG, JPEG o WebP.",
       too_large: "La imagen pasa de 256 KB: usa una más ligera.",
@@ -838,7 +838,8 @@ export const es: Messages = {
     deletedBot: "Bot eliminado",
     notices: {
       reclosed: "{month} recalculado: revisión {revision}.",
-      recloseNoRate: "No se ha podido recalcular {month}: falta el tipo de cambio del BCE para convertir sus costes. Sigue la revisión anterior.",
+      closed: "{month} cerrado: revisión {revision}.",
+      recloseNoRate: "No se ha podido cerrar {month}: falta el tipo de cambio del BCE para convertir sus costes.",
       priceSaved: "Precio guardado.",
       sourceSaved: "Fuente de infraestructura guardada.",
       refreshQueued: "Actualización pedida: las cifras cambian en unos minutos.",
@@ -855,6 +856,7 @@ export const es: Messages = {
       status: { open: "En curso", provisional: "Provisional", closed: "Cerrado" },
       closedOn: "Cerrado el {date} · revisión {revision}",
       provisionalNote: "Provisional: se calcula en vivo hasta que el cierre del día 3 guarde el mes.",
+      notBilled: "Este mes no se factura a este cliente",
       missing: "Sin dato",
       notes: {
         defaultFee: "Valor por defecto de la instancia",
@@ -917,6 +919,13 @@ export const es: Messages = {
         description:
           "Añade una revisión nueva con los datos de hoy, por ejemplo tras un cuadre tardío o un precio corregido. Las revisiones anteriores se conservan. Hazlo antes de que el día más antiguo del mes salga de los 30 días que guarda OpenRouter.",
         confirm: "Recalcular",
+      },
+      closeNow: {
+        trigger: "Cerrar ahora",
+        title: "¿Cerrar {month} ahora?",
+        description:
+          "Guarda el mes con los datos de hoy: desde entonces su importe no cambia aunque cambien la cuota, el margen, un precio o un tipo. El cierre automático empieza el día 3, cuando el último día ya está cuadrado; antes puede no estarlo.",
+        confirm: "Cerrar",
       },
       cancel: "Cancelar",
       missing: "Sin dato",

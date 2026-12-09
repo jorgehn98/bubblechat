@@ -107,14 +107,18 @@ export async function spendAction(clientId: unknown, _previous: SpendState, form
   let state: SpendState;
   try {
     switch (intent) {
+      // Also the first close of a month the job could not close: the core gives it revision 1.
       case "reclose": {
         // The core rejects anything that is not the first day of an ended month.
         const month = `${String(formData.get("month") ?? "")}-01`;
         const result = await recloseMonth(scope, { clientId: id, month });
-        state =
-          result.status === "closed"
-            ? success(fill(m.spend.notices.reclosed, { month: monthYear(locale, month), revision: String(result.revision) }))
-            : danger(fill(m.spend.notices.recloseNoRate, { month: monthYear(locale, month) }));
+        const name = monthYear(locale, month);
+        if (result.status !== "closed") {
+          state = danger(fill(m.spend.notices.recloseNoRate, { month: name }));
+        } else {
+          const text = result.revision === 1 ? m.spend.notices.closed : m.spend.notices.reclosed;
+          state = success(fill(text, { month: name, revision: String(result.revision) }));
+        }
         break;
       }
       case "pricing": {

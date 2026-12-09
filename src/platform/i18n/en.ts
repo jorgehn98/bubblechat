@@ -43,7 +43,7 @@ export const en = {
       not_connected: "Railway is not connected.",
       infra_unpriced: "A Railway price is missing for some day of the month: set it in Settings · Railway.",
       infra_stale: "Railway has not synced the whole month: sync in Settings · Railway and try again.",
-      not_billed: "This client is not billed for that month and it was never closed: there is nothing to recompute.",
+      not_billed: "This client is not billed for that month and it was never closed: there is nothing to close.",
       same_as_current: "It is the same as the current one: choose a different one.",
       unsupported_type: "Use a PNG, JPEG or WebP image.",
       too_large: "The image is over 256 KB: use a smaller one.",
@@ -837,7 +837,8 @@ export const en = {
     deletedBot: "Deleted bot",
     notices: {
       reclosed: "{month} recomputed: revision {revision}.",
-      recloseNoRate: "{month} could not be recomputed: there is no ECB exchange rate to convert its costs. The earlier revision stays.",
+      closed: "{month} closed: revision {revision}.",
+      recloseNoRate: "{month} could not be closed: there is no ECB exchange rate to convert its costs.",
       priceSaved: "Price saved.",
       sourceSaved: "Infrastructure source saved.",
       refreshQueued: "Update requested: the figures change in a few minutes.",
@@ -854,6 +855,7 @@ export const en = {
       status: { open: "In progress", provisional: "Provisional", closed: "Closed" },
       closedOn: "Closed on {date} · revision {revision}",
       provisionalNote: "Provisional: computed live until the close on day 3 saves the month.",
+      notBilled: "This month is not billed to this client",
       missing: "No data",
       notes: {
         defaultFee: "Instance default",
@@ -916,6 +918,13 @@ export const en = {
         description:
           "Adds a new revision with today's data, for example after a late reconciliation or a corrected price. Earlier revisions are kept. Do it before the oldest day of the month falls out of the 30 days OpenRouter keeps.",
         confirm: "Recompute",
+      },
+      closeNow: {
+        trigger: "Close now",
+        title: "Close {month} now?",
+        description:
+          "Saves the month with today's data: from then on its amount does not change even if the fee, the margin, a price or a rate does. The automatic close starts on day 3, once the last day is reconciled; before that it may not be.",
+        confirm: "Close",
       },
       cancel: "Cancel",
       missing: "No data",

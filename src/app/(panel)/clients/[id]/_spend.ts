@@ -85,6 +85,7 @@ export function spendBlock({
         progress: data.status === "open" ? fill(t.progress, { day: String(dayOfMonth(today)), days: String(daysInMonth(data.month)) }) : null,
         closedAt: close ? mediumDate(locale, close.closedAt) : null,
         revision: close?.revision ?? null,
+        billable: data.billable,
       },
       lines: {
         fee: amount(amounts.fee),
@@ -94,7 +95,8 @@ export function spendBlock({
         margin: amount(amounts.margin),
       },
       total: amount(amounts.total),
-      forecast: amount(data.forecast),
+      // Nothing is forecast of a month that is charged to nobody.
+      forecast: data.billable ? amount(data.forecast) : null,
       rates: { commission: percent(locale, data.feePct), margin: percent(locale, data.marginPct) },
       flags: {
         estimatedDays: flags.estimatedDays,
