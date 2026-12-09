@@ -267,6 +267,7 @@ export const en = {
       role: "Client user",
       nav: { home: "Home", account: "Your account", bots: "Bots", conversations: "Conversations", unanswered: "Unanswered", knowledge: "Knowledge", contacts: "Contacts" },
       tabConversations: "Chats",
+      tabUnanswered: "Unanswered",
     },
     menu: { password: "Change password", source: "Source code (AGPL-3.0)" },
     signOut: "Sign out",

@@ -69,8 +69,9 @@ export async function PanelShell({
       item("/contacts", s.client.nav.contacts, "contact", "contacts"),
       item("/account", s.client.nav.account, "users", "account"),
     ];
-    // DESIGN.md §13: home, chats and contacts are in the bar; the rest is under "More".
-    mobileTabs = [nav[0]!, { ...nav[2]!, label: s.client.tabConversations }, nav[5]!, nav[1]!];
+    // DESIGN.md §13: home, chats, contacts and unanswered are in the bar; the rest is under "More". Without the
+    // unanswered counter, which would take a read on every page.
+    mobileTabs = [nav[0]!, { ...nav[2]!, label: s.client.tabConversations }, nav[5]!, { ...nav[3]!, label: s.client.tabUnanswered }];
     navLabel = s.client.navLabel;
     role = s.client.role;
   }

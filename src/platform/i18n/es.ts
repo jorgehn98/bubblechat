@@ -266,6 +266,7 @@ export const es: Messages = {
       nav: { home: "Inicio", account: "Tu cuenta", bots: "Bots", conversations: "Conversaciones", unanswered: "Sin respuesta", knowledge: "Conocimiento", contacts: "Contactos" },
       // The phone bar's short name, so five labels fit at 390 px (DESIGN.md §13).
       tabConversations: "Charlas",
+      tabUnanswered: "Sin resp.",
     },
     menu: { password: "Cambiar contraseña", source: "Código fuente (AGPL-3.0)" },
     signOut: "Cerrar sesión",
