@@ -374,7 +374,7 @@ describe("a day that first fails when it is already old", () => {
 
 describe("reconciliation of a pasted key", () => {
   it("takes the total at the start of each day and subtracts consecutive ones", async () => {
-    const { clientId, key } = await manual("2026-06-19T01:00:00Z");
+    const { clientId, key } = await manual("2026-06-18T01:00:00Z");
     fake.setKeyUsage(key, { usage: 10.5, usageDaily: 0.5 });
     await reconcileClient({ clientId }, { now: at(YESTERDAY) });
     expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ source: "key_usage", status: "open", cumulativeStartUsd: "10.000000000000" });
@@ -400,17 +400,22 @@ describe("reconciliation of a pasted key", () => {
     expect(await codesOf(clientId)).toEqual(["models.reconcile_failed", "models.reconcile_failed"]);
   });
 
-  it("skips the day the key was stored when nobody read its total, without ever alerting", async () => {
-    const { clientId, key } = await manual("2026-06-01T10:00:00Z");
-    // A marker the previous key left that same day does not count for this one.
-    await marker(clientId, "2026-06-01", "99", new Date("2026-06-01T02:30:00Z"));
+  it("never reconciles the day the key was pasted, and takes no marker on it", async () => {
+    const { clientId, key } = await manual("2026-06-01T01:00:00Z");
     fake.setKeyUsage(key, { usage: 5, usageDaily: 1 });
+    await reconcileClient({ clientId }, { now: at("2026-06-01") });
+    expect(fake.requests).toEqual([]);
+    expect(await dayOf(clientId, "2026-06-01")).toBeUndefined();
 
-    expect(await reconcileClientDay(clientId, "2026-06-01", { now: at("2026-06-02") })).toEqual({ status: "skipped", code: "no_marker_key_day" });
+    // Not even with both of its markers: the total of that day holds what the key spent before it was pasted.
+    await marker(clientId, "2026-06-01", "1");
+    await marker(clientId, "2026-06-02", "3");
+    expect(await reconcileClientDay(clientId, "2026-06-01", { now: at("2026-06-02") })).toEqual({ status: "skipped", code: "key_day" });
     // Twenty days later, the age at which any other unreconciled day is an error.
     await reconcileClient({ clientId, day: "2026-06-01" }, { now: at("2026-06-21") });
 
-    expect(await dayOf(clientId, "2026-06-01")).toMatchObject({ status: "open", errorCode: null, alertedAt: null });
+    expect(await dayOf(clientId, "2026-06-01")).toMatchObject({ status: "open", actualUsd: null, alertedAt: null });
+    expect(await actualsOf(clientId, "2026-06-01")).toEqual([]);
     expect(await eventsOf(clientId)).toEqual([]);
   });
 
@@ -472,8 +477,6 @@ describe("when a key was stored", () => {
     fake.setKeyUsage(key, { usage: 0, usageDaily: 0 });
     await setManualKey(admin, { clientId, key });
     expect((await keySetAt(clientId))?.getTime()).toBeGreaterThan((provisioned as Date).getTime());
-    // Pasting a key queues the run that takes its first marker.
-    expect(await queued(clientId)).toBe(1);
   });
 });
 

@@ -13,7 +13,6 @@ import { sendJob, type JobMeta, type JobOptions } from "@/platform/jobs";
 import { mdlClientAccounts } from "../schema";
 import { invalidateClient } from "./budget-cache";
 import { createKey, createWorkspace, deleteKey, findWorkspace, inspectKey, isRetryable, ManagementError, setKeyDisabled } from "./management";
-import { reconcileJob } from "./reconcile";
 import { keyAad } from "./transport";
 import { current, proposed } from "./upsert";
 
@@ -332,14 +331,6 @@ export async function setManualKey(scope: Scope, input: { clientId: string; key:
     throw new DomainError("key_store_failed");
   }
   invalidateClient(clientId);
-
-  // A pasted key is reconciled from its running total (MDL-D19): the run takes today's marker. Best effort,
-  // the daily run does it anyway.
-  try {
-    await sendJob(reconcileJob.name, { clientId }, { singletonKey: clientId });
-  } catch (error) {
-    console.error(`Reconciliation of client ${clientId} could not be queued: ${safeErrorCode(error)}`);
-  }
 
   // The key the app made for the account it replaces would stay valid in OpenRouter with nobody using it:
   // switch it off. Best effort, and never a reason to fail a key that is already stored.

@@ -21,7 +21,6 @@ import {
   provisionAccount,
   provisionAccountJob,
   provisionClientAccount,
-  reconcileJob,
   setClientKeyEnabled,
   setManualKey,
   settleCallJob,
@@ -58,7 +57,6 @@ beforeAll(async () => {
   await runMigrations(url);
   registerJob(provisionAccountJob.name, async () => {}, provisionAccountJob.options);
   registerJob(settleCallJob.name, async () => {}, settleCallJob.options);
-  registerJob(reconcileJob.name, async () => {}, reconcileJob.options);
   await startSender({ url });
 });
 
@@ -716,19 +714,6 @@ describe("hardening", () => {
       quiet.mockRestore();
     }
     expect(await accountOf(replaced.clientId)).toMatchObject({ source: "manual", status: "ready", lastErrorCode: null });
-  });
-
-  it("stores a pasted key even if its reconciliation cannot be queued", async () => {
-    const target = hardClient("unqueued");
-    vi.mocked(sendJob).mockRejectedValueOnce(new Error("queue down"));
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      await expect(setManualKey(admin, { clientId: target.clientId, key: pasted() })).resolves.toBeUndefined();
-      expect(logged.mock.calls).toEqual([[expect.stringContaining(`Reconciliation of client ${target.clientId} could not be queued`)]]);
-    } finally {
-      logged.mockRestore();
-    }
-    expect(await accountOf(target.clientId)).toMatchObject({ source: "manual", status: "ready" });
   });
 
   it("fails a pasted key's write with a domain error that carries a code and nothing else (B6)", async () => {

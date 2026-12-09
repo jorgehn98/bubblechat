@@ -81,10 +81,14 @@ async function loadAccount(db: Db, clientId: string): Promise<Account | null> {
   return { clientId, keyHash: row.keyHash, keySince: row.keySince, readAt: row.readAt };
 }
 
-/** Only complete days within OpenRouter's window, and only those the current key paid for. */
-function skipCode(account: Account, day: string, today: string): "out_of_window" | "before_key" | null {
+/**
+ * Only complete days within OpenRouter's window, and only those the current key paid for. The day a key was pasted is
+ * never reconciled: its total would include what the key had spent elsewhere before. A key the app created has no past.
+ */
+function skipCode(account: Account, day: string, today: string): "out_of_window" | "before_key" | "key_day" | null {
   if (day >= today || day < addDays(today, -WINDOW_DAYS)) return "out_of_window";
-  return day < account.keySince ? "before_key" : null;
+  if (day < account.keySince) return "before_key";
+  return account.keyHash === null && day === account.keySince ? "key_day" : null;
 }
 
 /** The code of a failure to read OpenRouter; anything else is a bug or the database, and is thrown. */
@@ -101,7 +105,9 @@ const dayRow = (clientId: string, day: string) => and(eq(mdlReconciledDays.clien
  * Returns why it was not taken (the code of a failed read, or `near_midnight`), or null.
  */
 async function takeMarker({ db, now, today }: Context, account: Account): Promise<string | null> {
-  const { clientId, readAt } = account;
+  const { clientId, readAt, keySince } = account;
+  // The key day's marker would serve no day: neither that one nor the one before is ever reconciled with this key.
+  if (today === keySince) return null;
   const intoDay = now.getTime() % DAY_MS;
   if (intoDay < MIDNIGHT_MARGIN_MS || DAY_MS - intoDay < MIDNIGHT_MARGIN_MS) return "near_midnight";
   let usage: Awaited<ReturnType<typeof keyUsage>>;
@@ -137,14 +143,14 @@ type Reading =
 
 type Failure = { source: (typeof RECONCILE_SOURCES)[number]; code: string };
 
-/** Nothing to compare and nothing anyone can fix: the day is left as it is, without a failure or an alert. */
-type Skip = { skipped: "no_marker_key_day" | "near_midnight" };
+/** Nothing to compare yet: the day is left as it is, without a failure or an alert. */
+type Skip = { skipped: "near_midnight" };
 
 /**
  * A pasted key's day is the marker of the next day minus its own. Only markers read after the current key was
  * stored count: an earlier one belongs to another key.
  */
-async function readByMarkers({ db, today }: Context, { clientId, keySince }: Account, day: string, markerError: string | null): Promise<Reading | Failure | Skip> {
+async function readByMarkers({ db, today }: Context, { clientId }: Account, day: string, markerError: string | null): Promise<Reading | Failure | Skip> {
   const next = addDays(day, 1);
   // A row only if the day's own marker is valid; `actual` is null if the next day's is not.
   const [diff] = await db.execute<{ actual: string | null; decreased: boolean | null }>(sql`
@@ -155,8 +161,6 @@ async function readByMarkers({ db, today }: Context, { clientId, keySince }: Acc
     left join mdl_reconciled_days e on e.client_id = s.client_id and e.day = ${next}::date and e.cumulative_at >= a.key_set_at
     where s.client_id = ${clientId} and s.day = ${day}::date and s.cumulative_at >= a.key_set_at
   `);
-  // The day a key was stored usually has no marker: nobody read its total before the day was over.
-  if (!diff && day === keySince) return { skipped: "no_marker_key_day" };
   // The call that just failed can only have been today's marker; any other missing one is lost for good.
   if (!diff) return { source: "key_usage", code: "no_marker" };
   // Yesterday needs today's marker, which the daily run will take.
@@ -307,8 +311,8 @@ async function alertStale({ db, now, today }: Context, { clientId, keyHash, keyS
         ne(mdlReconciledDays.status, "ok"),
         lte(mdlReconciledDays.day, addDays(today, -STALE_DAYS)),
         gte(mdlReconciledDays.day, addDays(today, -WINDOW_DAYS)),
-        // The skipped first day of a pasted key stays `open`: nothing is wrong with it.
-        keyHash === null ? sql`not (day = ${keySince}::date and status = 'open')` : undefined,
+        // The key day of a pasted key may keep the previous key's marker row: it is not this key's to reconcile.
+        keyHash === null ? ne(mdlReconciledDays.day, keySince) : undefined,
         // An earlier alert is the one of the first failure; one from this age on is this one.
         sql`(alerted_at is null or alerted_at < (day + ${sql.raw(String(STALE_DAYS))})::timestamp at time zone 'utc')`,
       ),
@@ -342,8 +346,8 @@ export async function reconcileClient(data: IdRecord, options: Options = {}): Pr
   // Once per run, even with no day to reconcile: tomorrow needs today's.
   const markerError = account.keyHash === null ? await takeMarker(ctx, account) : null;
   let retry = markerError !== null && isRetryable(markerError) ? markerError : undefined;
-  const days = forced === undefined ? await dueDays(ctx, account) : skipCode(account, forced, ctx.today) ? [] : [forced];
-  for (const day of days) {
+  const days = forced === undefined ? await dueDays(ctx, account) : [forced];
+  for (const day of days.filter((candidate) => skipCode(account, candidate, ctx.today) === null)) {
     const result = await reconcileDay(ctx, account, day, markerError);
     if (result.status === "failed" && isRetryable(result.code)) retry ??= result.code;
   }
