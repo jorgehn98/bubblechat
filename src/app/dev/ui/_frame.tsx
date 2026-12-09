@@ -19,7 +19,12 @@ export function GalleryFrame({ ctx, children }: { ctx: GalleryContext; children:
   const { t } = ctx;
   return (
     // Keyed so a forced ?theme= remounts it with the new preference.
-    <ThemeController key={ctx.theme.preference} preference={ctx.theme.preference} resolved={ctx.theme.resolved}>
+    <ThemeController
+      key={ctx.theme.preference}
+      preference={ctx.theme.preference}
+      resolved={ctx.theme.resolved}
+      secureCookies={URL.parse(process.env.BUBBLECHAT_PUBLIC_URL ?? "")?.protocol === "https:"}
+    >
       <ThemeScope accent={ctx.accent} lang={ctx.lang} className={styles.frame}>
         <Toaster closeLabel={t.toast.close}>
           <header className={styles.toolbar}>

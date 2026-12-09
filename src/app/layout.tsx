@@ -34,10 +34,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const [locale, store] = await Promise.all([getLocale(), cookies()]);
   // The server paints the theme the cookies remember; ThemeController keeps it in sync after.
   const theme = themeFromCookies((name) => store.get(name)?.value);
+  const secureCookies = URL.parse(process.env.BUBBLECHAT_PUBLIC_URL ?? "")?.protocol === "https:";
   return (
     <html lang={locale} data-theme={theme.resolved}>
       <body>
-        <ThemeController preference={theme.preference} resolved={theme.resolved}>
+        <ThemeController preference={theme.preference} resolved={theme.resolved} secureCookies={secureCookies}>
           <LocaleProvider locale={locale}>{children}</LocaleProvider>
         </ThemeController>
       </body>

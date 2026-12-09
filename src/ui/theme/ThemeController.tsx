@@ -3,7 +3,7 @@
 import { createContext, use, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
-import { resolveTheme, THEME_COOKIE, THEME_COOKIE_ATTRIBUTES, THEME_RESOLVED_COOKIE } from "./theme";
+import { resolveTheme, THEME_COOKIE, THEME_RESOLVED_COOKIE, themeCookie } from "./theme";
 import type { ResolvedTheme, ThemePreference } from "./theme";
 
 type ThemeState = {
@@ -18,6 +18,8 @@ type ThemeControllerProps = {
   /** From `themeFromCookies` on the server. */
   preference: ThemePreference;
   resolved: ResolvedTheme;
+  /** Whether the public URL is https: the theme cookies then carry `Secure`. */
+  secureCookies: boolean;
   children: ReactNode;
 };
 
@@ -26,7 +28,12 @@ type ThemeControllerProps = {
  * preference is "system", and remembers both values in cookies so the next
  * server render paints the right theme first.
  */
-export function ThemeController({ preference: initial, resolved: initialResolved, children }: ThemeControllerProps) {
+export function ThemeController({
+  preference: initial,
+  resolved: initialResolved,
+  secureCookies,
+  children,
+}: ThemeControllerProps) {
   const [preference, setPreference] = useState(initial);
   const [resolved, setResolved] = useState(initialResolved);
 
@@ -36,21 +43,21 @@ export function ThemeController({ preference: initial, resolved: initialResolved
       const next = resolveTheme(preference, media.matches);
       setResolved(next);
       document.documentElement.dataset.theme = next;
-      writeCookie(THEME_COOKIE, preference);
-      writeCookie(THEME_RESOLVED_COOKIE, next);
+      writeCookie(themeCookie(THEME_COOKIE, preference, { secure: secureCookies }));
+      writeCookie(themeCookie(THEME_RESOLVED_COOKIE, next, { secure: secureCookies }));
     };
     apply();
     if (preference !== "system") return;
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
-  }, [preference]);
+  }, [preference, secureCookies]);
 
   return <ThemeContext value={{ preference, resolved, setPreference }}>{children}</ThemeContext>;
 }
 
-function writeCookie(name: string, value: string) {
+function writeCookie(cookie: string) {
   // oxlint-disable-next-line unicorn/no-document-cookie -- a non-sensitive UI preference; cookieStore is not in Safari/Firefox.
-  document.cookie = `${name}=${value}; ${THEME_COOKIE_ATTRIBUTES}`;
+  document.cookie = cookie;
 }
 
 export function useTheme(): ThemeState {

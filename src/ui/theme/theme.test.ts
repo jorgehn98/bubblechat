@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { themeFromCookies } from "./theme";
+import { themeCookie, themeFromCookies } from "./theme";
 
 const jar = (values: Record<string, string>) => (name: string) => values[name];
+
+describe("themeCookie", () => {
+  it("adds Secure when the public URL is https and keeps the other attributes", () => {
+    expect(themeCookie("bc-theme", "dark", { secure: true })).toBe(
+      "bc-theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure",
+    );
+  });
+
+  it("leaves Secure out over http", () => {
+    expect(themeCookie("bc-theme", "dark", { secure: false })).toBe("bc-theme=dark; Path=/; Max-Age=31536000; SameSite=Lax");
+  });
+});
 
 describe("themeFromCookies", () => {
   it.each([

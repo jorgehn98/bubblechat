@@ -5,9 +5,14 @@ export type ResolvedTheme = "light" | "dark";
 export const THEME_COOKIE = "bc-theme";
 /** What the client last resolved "system" to, so the server can paint it first. */
 export const THEME_RESOLVED_COOKIE = "bc-theme-resolved";
-export const THEME_COOKIE_ATTRIBUTES = "Path=/; Max-Age=31536000; SameSite=Lax";
+const THEME_COOKIE_ATTRIBUTES = "Path=/; Max-Age=31536000; SameSite=Lax";
 /** DESIGN.md §2: the client enters in light by default. */
 export const DEFAULT_THEME_PREFERENCE: ThemePreference = "light";
+
+/** The `document.cookie` string of a theme cookie. `secure` when the public URL is https, so the cookie never travels over http. */
+export function themeCookie(name: string, value: string, { secure }: { secure: boolean }): string {
+  return `${name}=${value}; ${THEME_COOKIE_ATTRIBUTES}${secure ? "; Secure" : ""}`;
+}
 
 export function parseThemePreference(value: unknown): ThemePreference | null {
   return value === "light" || value === "dark" || value === "system" ? value : null;
