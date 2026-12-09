@@ -21,9 +21,15 @@ const admin: AdminScope = { kind: "admin", userId: randomUUID() };
 // The planner starts to prefer the HNSW index to the btree and a sort somewhere past 4,000 chunks in the table
 // (measured: 4,000 chose the btree, 5,000 the index); 8,000 leaves a margin.
 const PER_BOT = 4_000;
+/** The bots this file seeded: its thousands of random vectors must not stay in the shared database. */
+const seededBots: string[] = [];
 
 beforeAll(() => runMigrations(url));
 afterAll(async () => {
+  // Other test files search the same table: take out what was seeded, and rebuild the table and its HNSW
+  // index (VACUUM FULL) so that the dead entries of the deleted vectors do not stay in the graph.
+  await db.execute(sql`delete from kno_documents where bot_id in ${seededBots}`);
+  await db.execute(sql.raw("vacuum full kno_chunks"));
   await db.$client.end({ timeout: 5 });
   await closeDb();
 });
@@ -32,6 +38,7 @@ afterAll(async () => {
 async function seedTwoBots(): Promise<string> {
   const clientId = (await createClient(admin, { name: `Client ${randomUUID().slice(0, 8)}` })).id;
   const bots = await Promise.all(["A", "B"].map(async (name) => (await createBot(admin, { clientId, name, systemPrompt: "p", model: "openai/gpt-x" })).id));
+  seededBots.push(...bots);
   for (const botId of bots) {
     const [doc] = await db.execute<{ id: string }>(sql`
       insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions, chunk_count)
