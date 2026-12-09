@@ -70,6 +70,8 @@
   align-items: center;
   gap: var(--bc-space-1) var(--bc-space-3);
   font-size: var(--bc-text-sm);
+  /* The appearance reads at the size of the facts beside it. */
+  --coat-tag-size: var(--bc-text-sm);
 }
 
 /* The data card's column: its height is its content's, not the delivery column's. */

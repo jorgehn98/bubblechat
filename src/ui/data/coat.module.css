@@ -22,7 +22,12 @@
   display: inline-flex;
   align-items: center;
   gap: var(--bc-space-1-5);
-  font-size: var(--bc-text-xs);
+  font-size: var(--coat-tag-size, var(--bc-text-xs));
   color: var(--bc-text-2);
   white-space: nowrap;
+}
+
+/* Centred on the line box, the bubble (14px against ~9px capitals) reads ~1px high: drop it by that much. */
+.tag > .coat {
+  translate: 0 calc(var(--bc-space-0-5) / 2);
 }
