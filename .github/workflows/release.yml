@@ -24,6 +24,8 @@ jobs:
       # Only for the GitHub artifact attestation (Sigstore signature and attestations API).
       id-token: write
       attestations: write
+      # Reads the check runs of the commit for the CI gate.
+      checks: read
     env:
       PUBLISH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     steps:
@@ -31,16 +33,42 @@ jobs:
         with:
           persist-credentials: false
       # /source shows the package.json version, so the tag must be exactly v<that version>.
+      # The version must also be strict semver, or metadata-action emits no version tag and
+      # only sha-<short> would be published.
       - name: Tag matches package.json
         if: env.PUBLISH == 'true'
         env:
           TAG: ${{ github.ref_name }}
         run: |
           version="$(jq -r .version package.json)"
+          semver='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          if [[ ! "$version" =~ $semver ]]; then
+            echo "::error::The package.json version \"$version\" is not strict semver (MAJOR.MINOR.PATCH, optionally -prerelease)"
+            exit 1
+          fi
           if [ "$TAG" != "v$version" ]; then
             echo "::error::Tag $TAG does not match package.json version $version (expected v$version)"
             exit 1
           fi
+      # Only a commit whose CI passed is published. A tag push does not run CI by itself
+      # (the CI workflow has no tag trigger), so the commit must have been pushed to a branch first.
+      # Every latest run of the check on this commit must have succeeded; the first one that
+      # did not (or is still pending) is the one reported. The check names are the job ids of ci.yml.
+      - name: CI passed for this commit
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          failed=0
+          for check in validate secrets; do
+            conclusion="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=$check&filter=latest" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions") | .conclusion // "pending"] | if length == 0 then "missing" else (map(select(. != "success")) | first // "success") end')"
+            if [ "$conclusion" != success ]; then
+              echo "::error::CI check '$check' is '$conclusion' for $GITHUB_SHA. Push the commit to a branch, wait for CI to pass, then re-run the release."
+              failed=1
+            fi
+          done
+          exit "$failed"
       # GHCR needs a lower-case name; the owner may have upper-case letters.
       - id: image
         env:
@@ -53,6 +81,24 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # A published version is never overwritten. Authenticated, GHCR answers "not found" both for a
+      # missing tag and for a package that was never published; any other failure (auth, network)
+      # stops the release instead of being read as "free".
+      - name: Version not published yet
+        if: env.PUBLISH == 'true'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ref="$IMAGE:${TAG#v}"
+          if output="$(docker buildx imagetools inspect "$ref" 2>&1)"; then
+            echo "::error::$ref already exists. Published versions are immutable: bump the version and tag again."
+            exit 1
+          fi
+          if [[ "$output" != *"not found"* ]]; then
+            echo "::error::Could not tell whether $ref exists: $output"
+            exit 1
+          fi
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
