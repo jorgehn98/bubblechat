@@ -48,6 +48,7 @@ export default async function AppearancePage({ params }: { params: Promise<{ id:
         images={{ logo: image("logo"), avatar: image("avatar") }}
         texts={{ ...m.appearances.editor, back: bot.name }}
         tooLarge={m.errors.codes.too_large}
+        refused={m.appearances.saveError}
         action={saveAppearanceAction.bind(null, appearance.id)}
       />
     </PanelShell>

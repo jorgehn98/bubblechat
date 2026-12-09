@@ -5,6 +5,9 @@ import type { ErrorTarget } from "../../../_errors";
 /** The languages every appearance has in this stage (the core fixes them). */
 const LANGUAGES = ["es", "en"] as const satisfies readonly Language[];
 
+/** The core allows 6 buttons; reading one more lets it answer `too_many` without a request being able to make us loop over thousands. */
+const MAX_BUTTONS_READ = 7;
+
 const TEXT_FIELDS = [
   "welcome",
   "aiNotice",
@@ -43,7 +46,7 @@ export function readTexts(formData: FormData): TextsPatch | undefined {
       if (value !== undefined) fields[field] = value;
     }
     const buttons: NonNullable<typeof fields.buttons> = [];
-    for (let i = 0; formData.has(`texts.${code}.buttons.${i}.label`); i++) {
+    for (let i = 0; i < MAX_BUTTONS_READ && formData.has(`texts.${code}.buttons.${i}.label`); i++) {
       const at = `texts.${code}.buttons.${i}`;
       buttons.push({
         label: text(formData, `${at}.label`) ?? "",

@@ -14,10 +14,12 @@ type AppearanceScreenProps = Omit<AppearanceEditorTemplateProps, "action" | "err
   action: (previous: AppearanceFormState, formData: FormData) => Promise<AppearanceFormState>;
   /** The text of the too_large error. */
   tooLarge: string;
+  /** The notice of a save that was refused: shown when a file is too big, in place of the last result. */
+  refused: string;
 };
 
 /** Creates or saves an appearance (the same editor, the page picks the action). */
-export function AppearanceScreen({ action, tooLarge, ...template }: AppearanceScreenProps) {
+export function AppearanceScreen({ action, tooLarge, refused, ...template }: AppearanceScreenProps) {
   const [state, dispatch] = useActionState(action, {});
   const [oversized, setOversized] = useState<Partial<Record<(typeof KINDS)[number], string>>>({});
 
@@ -32,5 +34,7 @@ export function AppearanceScreen({ action, tooLarge, ...template }: AppearanceSc
     if (Object.keys(large).length === 0) dispatch(formData);
   };
 
-  return <AppearanceEditorTemplate {...template} action={submit} errors={{ ...state.errors, ...oversized }} notice={state.notice} />;
+  // The last result ("saved") is no longer true of a form that was just refused.
+  const notice = Object.keys(oversized).length > 0 ? ({ tone: "danger", text: refused } as const) : state.notice;
+  return <AppearanceEditorTemplate {...template} action={submit} errors={{ ...state.errors, ...oversized }} notice={notice} />;
 }

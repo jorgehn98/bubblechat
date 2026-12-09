@@ -85,6 +85,11 @@ describe("readTexts", () => {
     expect(patch).not.toHaveProperty("en");
   });
 
+  it("reads one button more than the core allows, so the core answers too_many, and no more", () => {
+    const many = Array.from({ length: 50 }, (_, i): Array<[string, string]> => [[`texts.es.buttons.${i}.label`, "B"]]).flat();
+    expect(readTexts(form([...texts, ...many]))?.es?.buttons).toHaveLength(7);
+  });
+
   it("clears the buttons of a language that posted none, and nothing of one that was not on the form", () => {
     expect(readTexts(form(texts))?.es?.buttons).toEqual([]);
     expect(readTexts(form([["texts.es.welcome", "Hola"]]))).toBeUndefined();

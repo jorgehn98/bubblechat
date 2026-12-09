@@ -46,6 +46,7 @@ export default async function NewAppearancePage({ params }: { params: Promise<{ 
         instanceName={brand.name}
         texts={{ ...a.editor, back: bot.name, save: a.create.save, saving: a.create.saving }}
         tooLarge={m.errors.codes.too_large}
+        refused={m.appearances.saveError}
         action={createAppearanceAction.bind(null, bot.id)}
       />
     </PanelShell>
