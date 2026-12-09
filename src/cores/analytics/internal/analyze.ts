@@ -232,7 +232,17 @@ async function analyzeOne(conversation: IdleConversation, model: string, deps: D
     if (error instanceof MissingApiKeyError) return { result: "skipped", denyBot: true };
     result = { errorCode: codeOf(error) };
   }
-  const saved = await save({ conversation, lastMessageAt: input.lastMessageAt, model, result });
+  let saved: Awaited<ReturnType<typeof save>>;
+  try {
+    saved = await save({ conversation, lastMessageAt: input.lastMessageAt, model, result });
+  } catch (error) {
+    // The call was paid for and its answer cannot be stored. Without a row no run would be counted and every pass would pay again:
+    // a failed row, with the same guarded write, brings the cap of 3 runs and the 30-minute wait back. If that fails too the error
+    // goes up and the pass records it (`analytics.analysis_error`).
+    if (!("object" in result)) throw error;
+    result = { errorCode: "store_failed" };
+    saved = await save({ conversation, lastMessageAt: input.lastMessageAt, model, result });
+  }
   if (saved.result === "failed" && "errorCode" in result) {
     await record({
       level: "warn",
@@ -308,12 +318,14 @@ export async function analyzeIdle(given: Partial<Deps> = {}): Promise<PassResult
         try {
           return await analyzeOne(conversation, model, deps, deniedBots);
         } catch (error) {
-          await record({ level: "warn", code: "analytics.analysis_error", clientId: conversation.clientId, subjectType: "conversation", subjectId: conversation.id, data: { errorCode: codeOf(error) } });
+          // Most likely the database is what failed, and the event is written there too: it must not take the worker down.
+          await record({ level: "warn", code: "analytics.analysis_error", clientId: conversation.clientId, subjectType: "conversation", subjectId: conversation.id, data: { errorCode: codeOf(error) } }).catch(() => false);
           return { result: "skipped" };
         }
       });
-      for (const [index, outcome] of outcomes.entries()) {
+      for (const index of candidates.keys()) {
         const conversation = candidates[index] as IdleConversation;
+        const outcome = outcomes[index] ?? { result: "skipped" as const };
         // Whatever happened, it is not asked for again in this pass: its row is saved, or it waits for a later one.
         skip.add(conversation.id);
         if (outcome.denyBot) deniedBots.add(conversation.botId);

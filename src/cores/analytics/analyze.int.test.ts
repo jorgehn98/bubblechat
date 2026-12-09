@@ -226,6 +226,71 @@ describe("analyzeIdle", () => {
     expect(JSON.stringify(events)).not.toContain("ana@example.com");
   });
 
+  it("goes on when the event of an error cannot be written either, and counts the conversation as left for a later pass", async () => {
+    const { clientId, botId } = await setup();
+    const [broken, fine] = [await newConversation(db, { clientId, botId, minutesAgo: 120 }), await newConversation(db, { clientId, botId })];
+    // plt_events refuses every insert, as when the database is half there.
+    await db.execute(sql.raw(`create function analytics_test_no_events() returns trigger language plpgsql as $$ begin raise exception 'no events'; end $$`));
+    await db.execute(sql.raw("create trigger analytics_test_no_events before insert on plt_events for each row execute function analytics_test_no_events()"));
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const pass = await analyzeIdle({
+        generateObject: fakeModel().generateObject,
+        analysisInput: async (conversationId) => {
+          if (conversationId === broken) throw new Error("the database is failing");
+          return analysisInput(conversationId);
+        },
+      });
+      expect(pass).toEqual({ done: 1, failed: 0, skipped: 1 });
+    } finally {
+      quiet.mockRestore();
+      await db.execute(sql.raw("drop trigger analytics_test_no_events on plt_events"));
+      await db.execute(sql.raw("drop function analytics_test_no_events()"));
+    }
+    expect((await analysisRow(db, fine))?.status).toBe("done");
+    expect(await analysisRow(db, broken)).toBeUndefined();
+  });
+
+  it("stores a failed row with store_failed when the answer it paid for cannot be saved, so the cap and the wait bound the spend", async () => {
+    const { clientId, botId } = await setup();
+    const id = await newConversation(db, { clientId, botId });
+    const model = fakeModel();
+    // Only a run that worked is refused: the failed row that replaces it goes in.
+    await db.execute(sql.raw(`create function analytics_test_refuse_done() returns trigger language plpgsql as $$ begin if new.status = 'done' then raise exception 'cannot store'; end if; return new; end $$`));
+    await db.execute(sql.raw("create trigger analytics_test_refuse_done before insert or update on ana_analyses for each row execute function analytics_test_refuse_done()"));
+    try {
+      expect(await analyzeIdle({ generateObject: model.generateObject })).toEqual({ done: 0, failed: 1, skipped: 0 });
+      expect(await analysisRow(db, id)).toMatchObject({ status: "failed", errorCode: "store_failed", runs: 1, summaryEs: null });
+      // The next passes do not pay again before the wait, and the event says which run it was.
+      await analyzeIdle({ generateObject: model.generateObject });
+      expect(model.of(botId)).toHaveLength(1);
+    } finally {
+      await db.execute(sql.raw("drop trigger analytics_test_refuse_done on ana_analyses"));
+      await db.execute(sql.raw("drop function analytics_test_refuse_done()"));
+    }
+    expect((await listEvents({ clientId, code: "analytics.analysis_failed", limit: 5 })).items.map((event) => event.data)).toEqual([{ errorCode: "store_failed", run: 1 }]);
+
+    // With the store back, after its 30 minutes, the conversation is analysed again (run 2).
+    await ageAnalysis(db, id, 31);
+    await analyzeIdle({ generateObject: model.generateObject });
+    expect(await analysisRow(db, id)).toMatchObject({ status: "done", errorCode: null, runs: 2 });
+  });
+
+  it("when even the failed row cannot be stored, records the error and leaves the conversation without a run", async () => {
+    const { clientId, botId } = await setup();
+    const id = await newConversation(db, { clientId, botId });
+    await db.execute(sql.raw(`create function analytics_test_refuse_all() returns trigger language plpgsql as $$ begin raise exception 'cannot store'; end $$`));
+    await db.execute(sql.raw("create trigger analytics_test_refuse_all before insert or update on ana_analyses for each row execute function analytics_test_refuse_all()"));
+    try {
+      expect(await analyzeIdle({ generateObject: fakeModel().generateObject })).toEqual({ done: 0, failed: 0, skipped: 1 });
+    } finally {
+      await db.execute(sql.raw("drop trigger analytics_test_refuse_all on ana_analyses"));
+      await db.execute(sql.raw("drop function analytics_test_refuse_all()"));
+    }
+    expect(await analysisRow(db, id)).toBeUndefined();
+    expect((await listEvents({ clientId, code: "analytics.analysis_error", limit: 5 })).items).toHaveLength(1);
+  });
+
   it("analyses a paused bot's conversations, and leaves alone one whose client is not the bot's owner", async () => {
     const { clientId, botId } = await setup();
     const other = await newClient(db);

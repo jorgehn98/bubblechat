@@ -33,7 +33,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   fake.baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
   // Before the first getEnv(), which the core reads from the process.
-  Object.assign(process.env, { OPENROUTER_BASE_URL: fake.baseUrl, OPENROUTER_API_KEY: "sk-or-v1-instance-secret-0123456789abcdef" });
+  Object.assign(process.env, { OPENROUTER_BASE_URL: fake.baseUrl, OPENROUTER_API_KEY: "test-key" });
   await runMigrations(url);
 });
 afterAll(async () => {
