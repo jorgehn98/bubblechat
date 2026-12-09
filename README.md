@@ -52,7 +52,7 @@ On start the server validates its configuration (and exits with the list of inva
 | `pnpm build` | Production build of the app (`.next/standalone`). |
 | `pnpm build:cli` | Bundles the CLI commands (`src/cli/`) into self-contained files under `dist/cli/`. |
 | `pnpm build:widget` | Builds `public/widget.js` and fails if it exceeds 40 KB gzip. |
-| `node --env-file=.env scripts/measure-memory.mjs` | Starts the built server with its worker (after `pnpm build` and `pnpm build:cli`), idles for two minutes and fails when its resident memory exceeds 400 MB. Options: `--idle-seconds`, `--limit-mb`, `--port`. Linux only. |
+| `node --env-file=.env scripts/measure-memory.mjs` | Starts the built server with its worker (after `pnpm build` and `pnpm build:cli`), requests `/login`, `/widget.js`, `/api/widget/config` and `/source` to warm it up, then idles for two minutes and fails when its resident memory exceeds 400 MB: it measures a warm server at rest, not a cold one. The server migrates the database in `DATABASE_URL` and runs its worker there, so point it at a throwaway database. Options: `--idle-seconds`, `--limit-mb`, `--port`. Linux only. |
 | `pnpm validate` | Everything CI runs: typecheck, lint, tests, build and widget build with its budget. |
 | `pnpm db:generate --name <owner>_<description>` | Generates the next migration from the `schema.ts` files (see below). |
 | `pnpm db:up` | Start the compose Postgres. Every checkout of the repository shares it (compose project `bubblechat`); stop it with `docker compose stop db` only when nobody else is using it. |
@@ -98,7 +98,7 @@ cp .env.example .env     # fill in the secrets
 docker compose up --build
 ```
 
-The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged `node` user on port 3000; the code belongs to `root` and is read-only for that user, which only writes to `.next/cache`. The compose `app` service reports `healthy` once `/healthz` answers 200 (it has 60 seconds from the start to get there). Change `POSTGRES_PASSWORD` for any deployment reachable by others.
+The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged `node` user on port 3000; the code belongs to `root` and is read-only for that user, which only writes to `.next/cache`. The compose `app` service has a healthcheck on `/healthz`: Docker shows it as `healthy` after the first probe that gets a 200 and as `unhealthy` after 3 consecutive failures. It probes every 5 seconds during the first 60 seconds, where failures do not count while the app migrates and the worker has not beaten yet, and every 30 seconds afterwards. Nothing restarts the container because of it (`restart: unless-stopped` only covers the process exiting): it is a status for `docker compose ps` and for anything that waits on it, such as `docker compose up --wait`. Change `POSTGRES_PASSWORD` for any deployment reachable by others.
 
 ### In production: behind a TLS reverse proxy
 
