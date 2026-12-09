@@ -33,6 +33,8 @@ export type SpendMonthView = {
     closedAt: string | null;
     revision: number | null;
   };
+  /** The month to close by hand, as the action takes it: an ended month the client is billed that was never closed. */
+  closeNow?: string | null;
   lines: SpendLines;
   /** Null without an exchange rate: the total is never made up (a dash). */
   total: string | null;
@@ -158,10 +160,12 @@ type SpendBreakdownProps = {
     | { status: "ready"; view: SpendMonthView };
   /** "Actualizar ahora": asks the sources to be read again. Beside how fresh they are. */
   refresh?: ReactNode;
+  /** "Cerrar ahora", for a month with `closeNow`. */
+  close?: ReactNode;
 };
 
 /** The month's amounts for one client, as the admin sees them: fee, infra, AI at cost, commission, margin and the total. */
-export function SpendBreakdown({ texts, monthLabel, block, refresh }: SpendBreakdownProps) {
+export function SpendBreakdown({ texts, monthLabel, block, refresh, close }: SpendBreakdownProps) {
   const title = fill(texts.title, { month: monthLabel });
   if (block.status === "error") {
     return (
@@ -251,7 +255,12 @@ export function SpendBreakdown({ texts, monthLabel, block, refresh }: SpendBreak
               </ul>
             </>
           )}
-          {refresh}
+          {(close || refresh) && (
+            <div className={styles.actions}>
+              {close}
+              {refresh}
+            </div>
+          )}
         </div>
       }
     >

@@ -45,6 +45,20 @@ type SpendMonthsProps = {
   reclose: (month: string) => FormAction;
 };
 
+/** The confirmed close of a month that never was: on its provisional row, and on its own breakdown. */
+export function CloseNowDialog({ texts, label, action }: { texts: SpendMonthsTexts; /** The month, as people read it. */ label: string; action: FormAction }) {
+  return (
+    <ConfirmDialog
+      trigger={{ label: texts.closeNow.trigger, icon: "check", size: "sm" }}
+      title={fill(texts.closeNow.title, { month: label })}
+      description={texts.closeNow.description}
+      confirmLabel={texts.closeNow.confirm}
+      cancelLabel={texts.cancel}
+      action={action}
+    />
+  );
+}
+
 /**
  * Closed months with their total, close date and revision, and the way to compute one again. A month before that is
  * still provisional can be closed by hand, for when the automatic close could not.
@@ -72,20 +86,19 @@ export function SpendMonths({ texts, months, state, unavailable, reclose }: Spen
       header: <span className="bc-sr-only">{texts.columns.actions}</span>,
       align: "end",
       skeleton: "8ch",
-      render: (row) => {
-        const provisional = row.status === "provisional";
-        const action = provisional ? texts.closeNow : texts.reclose;
-        return (
+      render: (row) =>
+        row.status === "provisional" ? (
+          <CloseNowDialog texts={texts} label={row.label} action={reclose(row.id)} />
+        ) : (
           <ConfirmDialog
-            trigger={{ label: action.trigger, icon: provisional ? "check" : "refresh", size: "sm" }}
-            title={fill(action.title, { month: row.label })}
-            description={action.description}
-            confirmLabel={action.confirm}
+            trigger={{ label: texts.reclose.trigger, icon: "refresh", size: "sm" }}
+            title={fill(texts.reclose.title, { month: row.label })}
+            description={texts.reclose.description}
+            confirmLabel={texts.reclose.confirm}
             cancelLabel={texts.cancel}
             action={reclose(row.id)}
           />
-        );
-      },
+        ),
     },
   ];
 

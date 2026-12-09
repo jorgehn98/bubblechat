@@ -101,6 +101,14 @@ describe("the Gasto tab's view", () => {
     expect(html).toContain(eur("112,48"));
   });
 
+  it("offers to close by hand only an ended month the client is billed that was never closed", () => {
+    const unclosed = { close: null } as const;
+    expect(view({ ...unclosed, month: "2026-08-01", status: "provisional", billable: true }).closeNow).toBe("2026-08");
+    expect(view({ ...unclosed, status: "provisional", billable: false }).closeNow).toBeNull();
+    expect(view({ ...unclosed, status: "open", billable: true }).closeNow).toBeNull();
+    expect(view({ status: "closed", billable: true }).closeNow).toBeNull();
+  });
+
   it("reads a Railway source with nothing linked as none, and asks to confirm only when there are links to lose", () => {
     expect(source([])).toMatchObject({ kind: "none", confirmUnlink: false });
     const linked = source([{ projectId: "p", serviceId: "other" }]);

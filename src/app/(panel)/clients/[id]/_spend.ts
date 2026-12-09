@@ -79,6 +79,8 @@ export function spendBlock({
   return {
     status: "ready",
     view: {
+      // The list only has the month before; an older one the job could not close is closed from here.
+      closeNow: data.status === "provisional" && data.billable ? data.month.slice(0, 7) : null,
       period: {
         status: data.status,
         label: monthYear(locale, data.month),

@@ -4,7 +4,7 @@ import { SubmitButton } from "../SubmitButton";
 import styles from "./spend.module.css";
 import { SpendBreakdown } from "./SpendBreakdown";
 import type { SpendBreakdownTexts, SpendMonthView } from "./SpendBreakdown";
-import { SpendMonths } from "./SpendMonths";
+import { CloseNowDialog, SpendMonths } from "./SpendMonths";
 import type { ClosedMonth, SpendMonthsTexts } from "./SpendMonths";
 import { SpendPricing } from "./SpendPricing";
 import type { SpendPricingField, SpendPricingTexts } from "./SpendPricing";
@@ -62,6 +62,7 @@ export function SpendTab({ texts, month, block, pricing, source, actions }: Spen
   const state = block.status === "ready" ? ("ready" as const) : block.status;
   const split = (pick: keyof SpendTexts["splits"]) =>
     block.status === "ready" ? { split: block.splits[pick] } : block.status;
+  const stuck = block.status === "ready" ? block.view.closeNow : null;
 
   return (
     <>
@@ -71,6 +72,7 @@ export function SpendTab({ texts, month, block, pricing, source, actions }: Spen
         texts={texts.breakdown}
         monthLabel={month.label}
         block={block.status === "ready" ? { status: "ready", view: block.view } : block}
+        close={stuck ? <CloseNowDialog texts={texts.months} label={month.label} action={actions.reclose(stuck)} /> : undefined}
         refresh={
           actions.refresh && (
             <form action={actions.refresh}>

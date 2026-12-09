@@ -28,6 +28,9 @@ function rowOf(doc: Document, label: string): string[] {
   return [...(row?.querySelectorAll("td") ?? [])].map((td) => td.textContent ?? "");
 }
 
+/** The text of the month's breakdown card, the first of the tab. */
+const breakdown = (doc: Document) => doc.querySelector("h2")?.closest("section")?.textContent ?? "";
+
 describe("Gasto tab states", () => {
   it.each(SPEND_STATES.flatMap((state) => [["es", state] as const, ["en", state] as const]))("%s %s renders", (lang, state) => {
     const doc = render(lang, state);
@@ -77,7 +80,11 @@ describe("Gasto tab states", () => {
     expect(october?.textContent).toContain("Recalcular");
     expect(october?.textContent).not.toContain("Cerrar ahora");
 
+    // The same action sits on the month's own breakdown, for one the list no longer has.
+    expect(breakdown(provisional)).toContain("Cerrar ahora");
+
     const closed = render("es", "spend-closed");
+    expect(breakdown(closed)).not.toContain("Cerrar ahora");
     expect(closed.body.textContent).toContain("Cerrado el 3 dic 2026 · revisión 2");
     expect(closed.body.textContent).not.toContain("Previsión a fin de mes");
   });
