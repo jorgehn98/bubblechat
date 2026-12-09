@@ -19,18 +19,18 @@
 
 | Concepto | Contenido |
 |---|---|
-| Naturaleza | Recogida, almacenamiento, consulta, envío a modelos de IA para generar respuestas, exportación y supresión |
+| Naturaleza | Recogida, almacenamiento, consulta, envío a modelos de IA para generar respuestas, exportación y supresión a petición `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]` |
 | Finalidad | Atender consultas de los visitantes de la web del CLIENTE, informar sobre su catálogo y, si el CLIENTE lo activa, recoger datos de contacto de personas interesadas |
 | Interesados | Visitantes de la web del CLIENTE que usan el chat |
 | Datos | Mensajes de la conversación (texto libre, que el visitante puede llenar de lo que quiera), datos de contacto que el visitante deje (por ejemplo email, teléfono, nombre), registros técnicos que solo llevan identificadores |
 | Categorías especiales | No se buscan ni se solicitan. El visitante puede escribirlas por su cuenta; el aviso de privacidad le pide que no lo haga |
-| Conservación | La que el CLIENTE configure por bot. Valores por defecto: conversaciones 12 meses, contactos 24 meses |
+| Conservación | La que el CLIENTE configure por bot, con purga automática. Valores por defecto: conversaciones 12 meses, contactos 24 meses `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]` |
 
 ## 3. Obligaciones del OPERADOR
 
 El OPERADOR:
 
-a) Trata los datos solo siguiendo instrucciones documentadas del CLIENTE, incluidas las de este contrato y las que el CLIENTE configure en el panel. Si cree que una instrucción infringe la normativa, se lo comunica.
+a) Trata los datos solo siguiendo instrucciones documentadas del CLIENTE, incluidas las de este contrato y las que el CLIENTE configure en el panel, **también respecto de las transferencias de datos a un tercer país o a una organización internacional**, salvo que lo exija el Derecho de la Unión o de un Estado miembro aplicable al OPERADOR; en ese caso, le informa de esa exigencia legal antes del tratamiento, salvo que la ley lo prohíba por razones importantes de interés público (art. 28.3.a RGPD). Si cree que una instrucción infringe la normativa, se lo comunica.
 
 b) **No usa los datos para fines propios** (art. 28.10 RGPD): ni para entrenar modelos, ni para estadísticas propias, ni para otro cliente.
 
@@ -48,18 +48,20 @@ h) Pone a disposición del CLIENTE la información necesaria para demostrar el c
 
 ## 4. Medidas de seguridad (art. 32 RGPD)
 
-Son las que el producto aplica hoy. El OPERADOR no promete medidas que no estén en esta lista:
+Esta lista describe las medidas de seguridad del producto. Las marcadas dependen de la versión instalada y deben confirmarse antes de firmar. El OPERADOR no promete medidas que no estén en esta lista:
 
-- Cifrado en tránsito con TLS y HSTS.
-- Secretos (claves de modelos, tokens, cabeceras de webhooks y de servidores MCP) cifrados en reposo con AES-GCM; la clave de cifrado se guarda fuera de la base de datos.
+- Cifrado en tránsito con TLS en el borde público (HTTPS en el panel y en la API del widget, con HSTS en las páginas del panel) y en las llamadas salientes a proveedores de modelos y a webhooks. La conexión de la aplicación con la base de datos va por la red privada del proveedor de alojamiento, sin TLS propio.
+- Secretos (claves de modelos, tokens, cabeceras de webhooks y de servidores MCP `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]` para los servidores MCP) cifrados en reposo con AES-GCM; la clave de cifrado se guarda fuera de la base de datos.
 - Aislamiento de los datos de cada cliente: toda consulta lleva el identificador del cliente y hay pruebas de autorización por ruta.
 - Separación de roles entre administrador del OPERADOR y usuario del CLIENTE.
-- Límites de peticiones por IP y por sesión, y tope de gasto por bot opcional.
-- Protección frente a SSRF en las llamadas salientes (webhooks y servidores MCP).
+- Límites de peticiones por IP y por sesión, y tope de gasto mensual por bot, opcional `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]`.
+- Protección frente a SSRF en las llamadas salientes (webhooks y servidores MCP `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]` para los servidores MCP).
 - Contenido del modelo saneado antes de mostrarse (prevención de XSS) y política de seguridad de contenido (CSP) en el panel.
 - Registro de cambios de configuración (sin texto libre) y de eventos (solo identificadores), conservados 12 meses.
-- Copias de seguridad diarias (se guardan 6 días) y semanales (27 días) en el proveedor de alojamiento; objetivos de recuperación RPO 24 h y RTO 4 h. No hay copia fuera de ese proveedor.
-- Purga automática diaria según los plazos de conservación.
+- Copias de seguridad programadas del proveedor de alojamiento: diarias (se guardan 6 días) y semanales (se guardan 27 días); las mensuales están desactivadas. Objetivos de recuperación RPO 24 h y RTO 4 h. Reglas de las copias adicionales en la cláusula 4.1.
+- Purga automática diaria según los plazos de conservación `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]`.
+
+4.1. **Copias de seguridad.** Las copias son las programadas del proveedor de alojamiento (diarias, 6 días; semanales, 27 días; mensuales desactivadas). Si el OPERADOR hace volcados adicionales de la base de datos, los guarda **cifrados**, con acceso restringido a las personas que los necesiten, y los rota en **un máximo de 27 días**. Los volcados quedan cubiertos por el mismo procedimiento de supresión (cláusulas 7 y 9). El OPERADOR no mantiene copias fuera de estas reglas. [NOTA PARA EL OPERADOR: si eliges una rotación más larga, actualiza todos los «27 días» de estas plantillas: contrato, registro de actividades, procedimiento y textos de privacidad.]
 
 Estas medidas no cubren los sistemas propios del CLIENTE (su web, su n8n, su CRM, sus servidores de herramientas), que son responsabilidad del CLIENTE.
 
@@ -71,11 +73,11 @@ Estas medidas no cubren los sistemas propios del CLIENTE (su web, su n8n, su CRM
 
 5.3. El OPERADOR impone a cada subencargado obligaciones equivalentes a estas y responde ante el CLIENTE de su cumplimiento (art. 28.4 RGPD). Las transferencias fuera del EEE se apoyan en el mecanismo indicado en esa lista.
 
-5.4. Los encargados propios del CLIENTE (por ejemplo, los destinos de sus webhooks, su n8n o sus servidores MCP) no son subencargados del OPERADOR. Cuando el CLIENTE los conecta, él decide el envío de datos y responde de ese destino.
+5.4. Los encargados propios del CLIENTE (por ejemplo, los destinos de sus webhooks, su n8n o sus servidores MCP `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]` para los servidores MCP) no son subencargados del OPERADOR. Cuando el CLIENTE los conecta, él decide el envío de datos y responde de ese destino.
 
 ## 6. Modelos de IA: términos de uso y reventa
 
-6.1. Las respuestas del bot las genera un modelo de terceros a través de OpenRouter, con una cuenta de OpenRouter del OPERADOR y, por defecto, un espacio de trabajo y una clave propios del CLIENTE dentro de ella. El CLIENTE **acepta los términos de OpenRouter y los de los proveedores de modelos** que se usen (en su versión vigente) en lo que le sea aplicable como usuario final del servicio, y el OPERADOR le informa de los modelos elegidos.
+6.1. Las respuestas del bot las genera un modelo de terceros a través de OpenRouter, con una cuenta de OpenRouter del OPERADOR y, [SI SE USA EL MODO DE CLAVE POR CLIENTE, OPCIONAL: un espacio de trabajo y una clave propios del CLIENTE dentro de ella `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]`]; si no, con una clave de la instancia y reparto del gasto con los registros propios del OPERADOR. El CLIENTE **acepta los términos de OpenRouter y los de los proveedores de modelos** que se usen (en su versión vigente) en lo que le sea aplicable como usuario final del servicio, y el OPERADOR le informa de los modelos elegidos.
 
 6.2. Por defecto solo se usan proveedores que declaran no recoger datos (`data_collection: "deny"` en cada petición). El CLIENTE puede pedir retención cero (ZDR) por bot, lo que puede reducir los modelos disponibles. El OPERADOR registra qué proveedor respondió cada vez.
 
@@ -87,9 +89,9 @@ Estas medidas no cubren los sistemas propios del CLIENTE (su web, su n8n, su CRM
 
 7.1. El CLIENTE responde a las personas; el OPERADOR le asiste. Si una persona se dirige al OPERADOR, este se lo traslada al CLIENTE en [3] días hábiles sin responder por su cuenta.
 
-7.2. El OPERADOR localiza, exporta y borra los datos de una persona según el procedimiento de `procedimiento-derechos-y-brechas.md`, en [5] días hábiles desde la petición del CLIENTE, para que este cumpla el plazo de un mes del art. 12.3 RGPD.
+7.2. El OPERADOR localiza, exporta y borra los datos de una persona según el procedimiento de `procedimiento-derechos-y-brechas.md`, en [5] días hábiles desde la petición del CLIENTE, para que este cumpla el plazo de un mes del art. 12.3 RGPD. `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]` Este plazo y la búsqueda, exportación y borrado en el panel dependen de la página de privacidad (`/privacy`); sin ella, el OPERADOR no puede prometer este plazo.
 
-7.3. El OPERADOR informa de lo que **queda fuera de su control**: datos ya enviados a destinos del CLIENTE, datos que recibieron los proveedores de modelos, y copias de seguridad hasta que caduquen (hasta 27 días).
+7.3. El OPERADOR informa de lo que **queda fuera de su control**: datos ya enviados a destinos del CLIENTE, datos que recibieron los proveedores de modelos, y copias de seguridad hasta que caduquen (hasta 27 días, incluidos los volcados del OPERADOR, cláusula 4.1).
 
 ## 8. Violaciones de seguridad
 
@@ -97,7 +99,7 @@ El OPERADOR notifica al CLIENTE **sin dilación indebida** y, como objetivo inte
 
 ## 9. Fin del servicio
 
-A elección del CLIENTE, el OPERADOR le devuelve los datos (exportación en JSON) y/o los borra, y borra las copias existentes salvo obligación legal de conservarlas. Las copias de seguridad del proveedor de alojamiento caducan solas en un máximo de 27 días; durante ese tiempo no se usan salvo restauración tras un incidente. El OPERADOR confirma por escrito el borrado en [30] días.
+A elección del CLIENTE, el OPERADOR le devuelve los datos (exportación en JSON `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]`) y/o los borra, y borra las copias existentes salvo obligación legal de conservarlas. Las copias de seguridad programadas del proveedor de alojamiento caducan solas en un máximo de 27 días y los volcados del OPERADOR rotan en el mismo máximo (cláusula 4.1); durante ese tiempo no se usan salvo restauración tras un incidente. El OPERADOR confirma por escrito el borrado en [30] días.
 
 ## 10. Auditorías
 

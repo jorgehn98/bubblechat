@@ -10,7 +10,7 @@ Anexo del contrato de encargo. Lista vigente a [FECHA]. Cambios: aviso al client
 |---|---|---|---|---|
 | Railway [RAZÓN SOCIAL: VERIFICAR] | Alojamiento de la aplicación y de la base de datos, copias de seguridad | Región UE Oeste; empresa con sede en EE. UU. | Marco de Privacidad UE-EE. UU. (Data Privacy Framework). El ADR 0014 lo recoge como válido «hasta el 17-08-2027» [VERIFICAR el estado actual]. Cláusulas contractuales tipo (CCT) como respaldo | Todos los datos del servicio |
 | OpenRouter [RAZÓN SOCIAL: VERIFICAR] | Intermediario de acceso a los modelos de IA | EE. UU. | Cláusulas contractuales tipo [VERIFICAR el contrato vigente] | Mensajes del visitante y contexto que se envía al modelo (instrucciones del bot, fragmentos de la base de conocimiento, resultados de herramientas) |
-| Proveedores de modelos elegidos por bot (tabla siguiente) | Generación de la respuesta, análisis y vectores de la base de conocimiento | [PAÍS] | Cláusulas contractuales tipo [VERIFICAR] | Lo mismo que OpenRouter |
+| Proveedores de modelos elegidos por bot (tabla siguiente) | Generación de la respuesta, vectores de la base de conocimiento y, si se activa, análisis de conversaciones `[REQUIERE ETAPA 4 — CONFIRMAR EN LA VERSIÓN EN USO]` | [PAÍS] | Cláusulas contractuales tipo [VERIFICAR] | Lo mismo que OpenRouter |
 
 El Marco de Privacidad está bajo presión (recurso *Latombe*, T-553/23, y carta del CEPD del 31-07-2026, según el ADR 0014). Por eso Railway puede apoyarse también en cláusulas contractuales tipo. [Un profesional debe confirmar el mecanismo vigente.]
 
@@ -29,11 +29,11 @@ El proveedor que respondió realmente cada vez queda registrado en la aplicació
 - Todas las peticiones llevan `data_collection: "deny"` por defecto: solo se enrutan a proveedores que declaran no recoger datos.
 - **Retención cero (ZDR)** opcional por bot (ADR 0014, punto 6). Si se activa, solo responden proveedores compatibles.
 - Si algún día se cambia este valor por defecto en una instancia, hay que actualizar esta lista y avisar al CLIENTE.
-- La cuenta de OpenRouter es del OPERADOR; cada cliente tiene un espacio de trabajo y una clave propios [SI SE USA EL MODO DE CLAVE POR CLIENTE], lo que separa el consumo, no la responsabilidad de privacidad.
+- La cuenta de OpenRouter es del OPERADOR; cada cliente puede tener un espacio de trabajo y una clave propios [OPCIONAL, SI SE USA EL MODO DE CLAVE POR CLIENTE] `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]`, lo que separa el consumo, no la responsabilidad de privacidad.
 
 ## Fuera de esta lista
 
-Los destinos que el CLIENTE conecte (webhooks de contactos, n8n, servidores MCP, CRM) son **encargados o destinatarios propios del CLIENTE**. El OPERADOR no responde de ellos ni los puede borrar: lo que se envía allí sale del control de la aplicación. El CLIENTE debe tener con ellos su propio contrato del art. 28 y su propia base para la transferencia.
+Los destinos que el CLIENTE conecte (webhooks de contactos, n8n, servidores MCP `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]` para los servidores MCP, CRM) son **encargados o destinatarios propios del CLIENTE**. El OPERADOR no responde de ellos ni los puede borrar: lo que se envía allí sale del control de la aplicación. El CLIENTE debe tener con ellos su propio contrato del art. 28 y su propia base para la transferencia.
 
 ## Histórico de cambios
 

@@ -40,7 +40,7 @@ El texto por defecto no identifica al responsable ni los derechos. Se propone am
 
 **English.** "Controller: [CLIENT NAME]. We use an artificial intelligence assistant to answer your request. Your messages are sent to an AI service to generate the answer and are kept for [12 months] so the conversation can continue; technology providers acting on our behalf process them, some outside the EU with safeguards. Please do not share sensitive data. You can exercise your rights of access, erasure and others at [EMAIL]. More information in our privacy policy."
 
-Ajustar los plazos al valor real configurado en el bot. Los enlaces a política de privacidad y aviso legal salen de `privacyUrl` y `legalUrl`, no del texto.
+Ajustar los plazos al valor real configurado en el bot. La frase sobre conservación y la posibilidad de ejercer la supresión solo son ciertas si existen la purga automática y la página de privacidad `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]`. Los enlaces a política de privacidad y aviso legal salen de `privacyUrl` y `legalUrl`, no del texto.
 
 ## 3. Aviso antes de recoger datos de contacto (campo `contactNotice`)
 
@@ -58,7 +58,7 @@ Añadir a la política de privacidad de la web del CLIENTE, completando los corc
 
 **Finalidades y base jurídica.** (a) Atender las consultas que escribas en el chat y facilitarte información sobre nuestros productos o servicios: [medidas precontractuales o interés legítimo, art. 6.1.b o 6.1.f RGPD: ELEGIR]. (b) Si nos dejas datos de contacto, gestionar tu solicitud y contactar contigo: [art. 6.1.b o 6.1.a: ELEGIR]. (c) [Otros usos, p. ej. mejora del servicio mediante análisis estadístico: ELEGIR Y JUSTIFICAR].
 
-**Decisiones automatizadas.** El asistente genera respuestas con inteligencia artificial, pero no toma decisiones que produzcan efectos jurídicos sobre ti ni te afecten de modo significativo (art. 22 RGPD). Los análisis de la conversación (por ejemplo sentimiento o tema) son informativos y se obtienen del texto; no se usan para reconocer emociones por datos biométricos.
+**Decisiones automatizadas.** El asistente genera respuestas con inteligencia artificial, pero no toma decisiones que produzcan efectos jurídicos sobre ti ni te afecten de modo significativo (art. 22 RGPD). Los análisis de la conversación (por ejemplo sentimiento o tema) son informativos y se obtienen del texto; no se usan para reconocer emociones por datos biométricos. `[REQUIERE ETAPA 4 — CONFIRMAR EN LA VERSIÓN EN USO]` [BORRAR la frase si no hay analítica.]
 
 **Datos tratados.** El contenido de tus mensajes, los datos de contacto que nos dejes y registros técnicos con identificadores, sin texto.
 
@@ -66,7 +66,7 @@ Añadir a la política de privacidad de la web del CLIENTE, completando los corc
 
 **Transferencias internacionales.** Algunos proveedores están en EE. UU. Las transferencias se apoyan en el Marco de Privacidad UE-EE. UU. o en cláusulas contractuales tipo.
 
-**Conservación.** Las conversaciones se conservan [12 meses] y los datos de contacto [24 meses] desde su recogida, salvo que antes pidas su supresión; después se borran automáticamente. Puede quedar copia de seguridad hasta 27 días más.
+**Conservación.** Las conversaciones se conservan [12 meses] y los datos de contacto [24 meses] desde su recogida, salvo que antes pidas su supresión; después se borran automáticamente `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]`. Puede quedar copia de seguridad hasta 27 días más.
 
 **Derechos.** Puedes ejercer los derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a [EMAIL]. Si no estás de acuerdo, puedes reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).
 

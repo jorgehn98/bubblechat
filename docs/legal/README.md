@@ -27,6 +27,23 @@ BubbleChat is run by an **operator** (an agency or freelancer) for its **clients
 | [`registro-actividades.md`](registro-actividades.md) | Operator | Record of processing as processor (GDPR art. 30.2) |
 | [`procedimiento-derechos-y-brechas.md`](procedimiento-derechos-y-brechas.md) | Operator | Admin procedure for data subject rights and personal data breaches |
 
+## Features these templates assume
+
+The templates describe the product as designed for stage 3 (and 4 for analytics). Several of these features may not exist in the version you run. **A client must never sign a promise the running version cannot keep:** confirm each one is in your running version before signing, and delete or rewrite the sentences that depend on a missing one. Every such sentence carries a visible marker, `[REQUIERE ETAPA 3 — CONFIRMAR EN LA VERSIÓN EN USO]` (or `ETAPA 4`).
+
+| Feature | Arrives in | Where the templates rely on it |
+|---|---|---|
+| Automatic daily retention purge of conversations and leads (defaults 12 and 24 months, per bot) | Stage 3 | contract (retention, security measures), privacy texts, record of processing, rights procedure |
+| Admin Privacy page `/privacy` to search, export and erase a person | Stage 3 | contract (erasure deadline, end of service), privacy texts, record of processing, rights procedure |
+| Optional monthly spend cap per bot | Stage 3 | contract (security measures), record of processing |
+| MCP servers as bot tools | Stage 3 | contract (secrets, SSRF, client's own processors), subprocessors, record of processing, rights procedure |
+| Per-client OpenRouter workspace and key (optional mode) | Stage 3 | contract (clause 6.1), subprocessors, breach procedure |
+| Informative analytics (sentiment, topic) | Stage 4 | privacy texts, purpose and prohibited uses, subprocessors, record of processing |
+
+## Backups
+
+The templates assume one model, from the deployment decisions: Railway scheduled backups daily (kept 6 days) and weekly (kept 27 days), monthly disabled. Any extra dump the operator keeps is encrypted, access-restricted and rotates within 27 days. That is why the templates say "up to 27 days". **If you choose a longer rotation, update every "27 días" in these templates.**
+
 ## Placeholders
 
 - `[LIKE THIS]` (square brackets, usually upper case) is a value to fill in, or a choice (`[ELEGIR: A / B]`) to make, or a block to delete.
@@ -35,4 +52,4 @@ BubbleChat is run by an **operator** (an agency or freelancer) for its **clients
 
 ## Keeping them true
 
-The templates describe what the product does today (retention defaults, backups, security measures, the Privacy page). Features that arrive later are marked in the text. When the product changes, update the affected template and the matching decision record.
+The templates describe what the product does today (retention defaults, backups, security measures, the Privacy page). Sentences that depend on a feature that may be missing are marked in the text (see "Features these templates assume"); remove a marker only after you confirm the feature in the running version. When the product changes, update the affected template and the matching decision record.
