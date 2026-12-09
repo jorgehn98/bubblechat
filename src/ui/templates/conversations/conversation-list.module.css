@@ -86,6 +86,34 @@
   color: var(--bc-text-3);
 }
 
+/* What the analysis says about the row: the intent, then why it was flagged. Text, not a second pill. */
+.analysis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-0-5) var(--bc-space-3);
+  margin-top: var(--bc-space-1);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1);
+  color: var(--bc-text-2);
+}
+
+.flag svg {
+  flex: none;
+  color: var(--bc-warning);
+}
+
+.flag b {
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
 .side,
 .cost {
   display: flex;
