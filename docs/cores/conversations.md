@@ -124,11 +124,11 @@ Un turno que sigue haciendo streaming cuando se borra su conversación falla al 
 
 `cnv_conversations.contact_notice_at` (`timestamptz`, nula) guarda cuándo se mostró por primera vez el aviso de contacto del visitante en esa conversación (T26; la columna nace con la migración 0012 y las conversaciones anteriores quedan en `null`).
 
-- `markContactNotice(conversationId)` → `{ firstTime }`: `UPDATE … SET contact_notice_at = now() WHERE id = $1 AND contact_notice_at IS NULL RETURNING`, atómico. De varias llamadas concurrentes exactamente una recibe `firstTime: true`, la que debe mostrar el aviso; las demás reciben `false` y no mueven la fecha. Una conversación inexistente (o borrada durante el turno, CNV-D9) es `NotFoundError` y no `false`, para que no se lea como «ya mostrado»; un id mal formado es el error de validación del núcleo.
-- `contactNoticeShown(conversationId)` → `Date | null`: la fecha, o `null` si no se mostró o la conversación no existe.
+- `markContactNotice(conversationId)` → `{ firstTime }`: `UPDATE … SET contact_notice_at = now() WHERE id = $1 AND contact_notice_at IS NULL RETURNING`, atómico. De varias llamadas concurrentes exactamente una recibe `firstTime: true`; las demás reciben `false` y no mueven la fecha. Una conversación inexistente (o borrada durante el turno, CNV-D9) es `NotFoundError` y no `false`, para que no se lea como «ya mostrado»; un id mal formado es el error de validación del núcleo.
+- `contactNoticeShown(conversationId)` → `Date | null`: la fecha, o `null` si no se mostró o la conversación no existe. `agent` la lee una vez por turno: solo con una fecha previa a ese turno puede guardar un lead.
 - `countToolCalls({ conversationId, name, status?, withResults? })` → número de llamadas registradas de esa herramienta en la conversación, opcionalmente solo las de un estado y solo las que dejaron `result_count >= 1` (`withResults`). Cuenta las filas ya escritas: una llamada en curso no está.
 
-Los tres toman ids y no un `Scope`, como `recordToolCall`: su consumidor es `agent`, que sabe a qué conversación pertenece la sesión. Qué significa «mostrado» y quién puede guardar un lead (AGT-D13) es de `agent`; este núcleo solo guarda la marca. Tests: `contact-notice.int.test.ts`.
+Los tres toman ids y no un `Scope`, como `recordToolCall`: su consumidor es `agent`, que sabe a qué conversación pertenece la sesión. Qué significa «mostrado» y quién puede guardar un lead (AGT-D13) es de `agent`; este núcleo solo guarda la marca. `agent` llama a `markContactNotice` al terminar el turno, solo después de guardar la respuesta que contiene el aviso, nunca desde una herramienta: una marca escrita antes de que el aviso llegue al visitante dejaría guardar leads sin aviso si la llamada se corta. Tests: `contact-notice.int.test.ts`.
 
 ## Limitaciones conocidas
 
