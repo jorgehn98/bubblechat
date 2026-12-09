@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { catalogueHref, cursorParam, fileErrorParam, importHref, lineParam, problemParam, rowParam, searchParam, withNotice } from "./_query";
+import { catalogueHref, cursorParam, fileErrorParam, importHref, lineParam, offsetParam, problemParam, rowParam, searchParam, withNotice } from "./_query";
 
 const BOT = "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e";
 const ROW = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -39,6 +39,17 @@ describe("parameters from the URL", () => {
     expect(searchParam("   ")).toBeUndefined();
     expect(cursorParam("y".repeat(900))).toHaveLength(512);
     expect(cursorParam(undefined)).toBeUndefined();
+  });
+
+  it("takes a count of rows as the offset of a page, and nothing else", () => {
+    expect(offsetParam("50")).toBe(50);
+    expect(offsetParam("0")).toBe(0);
+    for (const bad of [undefined, "", "-50", "1.5", "5e3", "05", "1234567890", "abc"]) expect(offsetParam(bad)).toBe(0);
+  });
+
+  it("keeps the offset in the link of a later page and leaves it out of the first", () => {
+    expect(catalogueHref({ bot: BOT, cursor: "abc", offset: 50 })).toBe(`/knowledge/catalogue?bot=${BOT}&cursor=abc&offset=50`);
+    expect(catalogueHref({ bot: BOT, offset: 0 })).toBe(`/knowledge/catalogue?bot=${BOT}`);
   });
 
   it("takes only `new` or a uuid as a row", () => {

@@ -844,7 +844,7 @@ export const es: Messages = {
     agentDescription: "El agente busca en {rows} y lee {visible} de {columns}.",
     agentEmpty: "El agente no lo consulta mientras el catálogo esté vacío.",
     agentOff: "Desactivado: el agente no consulta el catálogo. Se activa con «Usar en el agente».",
-    pageStatus: "{count} de {total}",
+    pageStatus: "{from}–{to} de {total}",
     formError: "No se ha guardado: revisa los campos marcados.",
     saved: {
       row_saved: "Fila guardada.",
