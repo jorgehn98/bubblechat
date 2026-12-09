@@ -128,3 +128,15 @@
     min-width: var(--bc-measure-name);
   }
 }
+
+/* Same proposal: eight columns, so tighter cells let the whole table fit at 1024px with the name at its width.
+   The first and last cells keep the card's gutter. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  :global([data-bc-tablet]) .tokens :is(th, td):not(:first-child) {
+    padding-left: var(--bc-space-2);
+  }
+
+  :global([data-bc-tablet]) .tokens :is(th, td):not(:last-child) {
+    padding-right: var(--bc-space-2);
+  }
+}

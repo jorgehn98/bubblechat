@@ -233,7 +233,7 @@ export function McpAccessTemplate({
         </div>
       )}
 
-      <Card title={t.title} flush>
+      <Card title={t.title} flush className={styles.tokens}>
         <Table
           caption={t.title}
           captionHidden
