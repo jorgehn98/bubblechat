@@ -426,6 +426,22 @@ describe("reconciliation of a pasted key", () => {
     expect(await reconcileClientDay(old.clientId, YESTERDAY, { now: NOW })).toEqual({ status: "failed", code: "no_marker" });
   });
 
+  it("takes no marker within five minutes of midnight UTC, and fails nothing for it", async () => {
+    const { clientId, key } = await manual();
+    await marker(clientId, YESTERDAY, "1");
+    fake.setKeyUsage(key, { usage: 3, usageDaily: 1 });
+
+    for (const time of ["2026-06-20T00:04:59Z", "2026-06-20T23:55:01Z"]) await reconcileClient({ clientId, day: YESTERDAY }, { now: new Date(time) });
+    expect(await reconcileClientDay(clientId, YESTERDAY, { now: new Date("2026-06-20T00:00:00Z") })).toEqual({ status: "skipped", code: "near_midnight" });
+    expect(fake.requests).toEqual([]);
+    expect(await dayOf(clientId, TODAY)).toBeUndefined();
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ status: "open", errorCode: null });
+    expect(await eventsOf(clientId)).toEqual([]);
+
+    await reconcileClient({ clientId, day: YESTERDAY }, { now: new Date("2026-06-20T00:05:00Z") });
+    expect(await dayOf(clientId, YESTERDAY)).toMatchObject({ status: "ok", actualUsd: "1.000000000000" });
+  });
+
   it("retries when today's total could not be read", async () => {
     const { clientId } = await manual();
     await marker(clientId, YESTERDAY, "1");

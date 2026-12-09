@@ -24,6 +24,10 @@ export const reconcileJob = {
 export const WINDOW_DAYS = 30;
 // A day still unreconciled at this age is about to leave the window: it is worth an error.
 const STALE_DAYS = 20;
+// `usage - usage_daily` read this close to 00:00 UTC may belong to the day on either side of it (clocks differ, and
+// the answer may be computed after the boundary), so no marker is taken. The daily run is at 02:30.
+const MIDNIGHT_MARGIN_MS = 5 * 60_000;
+const DAY_MS = 86_400_000;
 // A real figure this far from the estimate, in both ways at once, is worth a look.
 const DRIFT_SHARE = "0.10";
 const DRIFT_MINIMUM_USD = "0.50";
@@ -94,10 +98,12 @@ const dayRow = (clientId: string, day: string) => and(eq(mdlReconciledDays.clien
 
 /**
  * Stores today's marker of a pasted key: `usage - usage_daily` is what it had spent in total at 00:00 UTC.
- * Returns the code of a failed read, or null.
+ * Returns why it was not taken (the code of a failed read, or `near_midnight`), or null.
  */
-async function takeMarker({ db, today }: Context, account: Account): Promise<string | null> {
+async function takeMarker({ db, now, today }: Context, account: Account): Promise<string | null> {
   const { clientId, readAt } = account;
+  const intoDay = now.getTime() % DAY_MS;
+  if (intoDay < MIDNIGHT_MARGIN_MS || DAY_MS - intoDay < MIDNIGHT_MARGIN_MS) return "near_midnight";
   let usage: Awaited<ReturnType<typeof keyUsage>>;
   try {
     const { apiKey } = await transportForMode("client", clientId, db);
@@ -132,7 +138,7 @@ type Reading =
 type Failure = { source: (typeof RECONCILE_SOURCES)[number]; code: string };
 
 /** Nothing to compare and nothing anyone can fix: the day is left as it is, without a failure or an alert. */
-type Skip = { skipped: "no_marker_key_day" };
+type Skip = { skipped: "no_marker_key_day" | "near_midnight" };
 
 /**
  * A pasted key's day is the marker of the next day minus its own. Only markers read after the current key was
@@ -153,6 +159,8 @@ async function readByMarkers({ db, today }: Context, { clientId, keySince }: Acc
   if (!diff && day === keySince) return { skipped: "no_marker_key_day" };
   // The call that just failed can only have been today's marker; any other missing one is lost for good.
   if (!diff) return { source: "key_usage", code: "no_marker" };
+  // Yesterday needs today's marker, which the daily run will take.
+  if (diff.actual === null && next === today && markerError === "near_midnight") return { skipped: "near_midnight" };
   if (diff.actual === null) return { source: "key_usage", code: (next === today && markerError) || "no_marker" };
   // A total that goes down is another key under the same account.
   if (diff.decreased) return { source: "key_usage", code: "cumulative_decreased" };
