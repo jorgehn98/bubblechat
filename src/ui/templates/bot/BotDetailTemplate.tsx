@@ -31,6 +31,9 @@ export type BotAppearance = {
   href?: string;
 };
 
+/** The header shows this many appearances and counts the rest: the Appearances card lists them all. */
+const MAX_HEADER_COATS = 3;
+
 export type BotKpi = {
   label: string;
   /** Preformatted by the platform i18n. */
@@ -125,7 +128,7 @@ export function BotDetailTemplate({
         aside={
           appearances.length > 0 ? (
             <ul className={styles.coats} aria-label={texts.appearancesLabel}>
-              {appearances.map((a) => (
+              {appearances.slice(0, MAX_HEADER_COATS).map((a) => (
                 <li key={a.id}>
                   <Coat color={a.coat} size="lg" />
                   <b>{a.name}</b>
@@ -137,6 +140,12 @@ export function BotDetailTemplate({
                   )}
                 </li>
               ))}
+              {appearances.length > MAX_HEADER_COATS && (
+                <li className={styles.more}>
+                  <span aria-hidden="true">+{appearances.length - MAX_HEADER_COATS}</span>
+                  <span className="bc-sr-only">{appearances.slice(MAX_HEADER_COATS).map((a) => a.name).join(", ")}</span>
+                </li>
+              )}
             </ul>
           ) : undefined
         }

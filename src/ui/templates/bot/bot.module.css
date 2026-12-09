@@ -1,11 +1,15 @@
 /* The coats list in the header (port of .coats in system.html). */
 .coats {
   display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--bc-space-3);
 }
 
 .coats li {
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
   column-gap: var(--bc-space-2-5);
   align-items: center;
   padding: 0 var(--bc-gutter);
@@ -24,6 +28,15 @@
 
 .coats b {
   font-weight: var(--bc-weight-bold);
+}
+
+/* "+N" after the coats the header shows. */
+.coats li.more {
+  display: flex;
+  align-items: center;
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
 }
 
 .dom {

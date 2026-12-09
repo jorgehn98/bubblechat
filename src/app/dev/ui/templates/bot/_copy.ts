@@ -5,7 +5,7 @@ import type { Lang } from "../../_copy";
 import { listTextsEn, listTextsEs } from "../conversations/_copy";
 
 const es = {
-  states: { label: "Estados de la plantilla", admin: "Admin", agent: "Admin · Agente", client: "Cliente", paused: "En pausa" },
+  states: { label: "Estados de la plantilla", admin: "Admin", agent: "Admin · Agente", client: "Cliente", paused: "En pausa", many: "Seis apariencias" },
   subtitle: "Asistente de Lumbre Norte en 3 webs",
   finding: {
     label: "Lo que pide atención esta semana",
@@ -98,7 +98,7 @@ const es = {
 };
 
 const en: typeof es = {
-  states: { label: "Template states", admin: "Admin", agent: "Admin · Agent", client: "Client", paused: "Paused" },
+  states: { label: "Template states", admin: "Admin", agent: "Admin · Agent", client: "Client", paused: "Paused", many: "Six appearances" },
   subtitle: "Lumbre Norte's assistant on 3 sites",
   finding: {
     label: "What needs attention this week",

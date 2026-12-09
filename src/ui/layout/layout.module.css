@@ -1,6 +1,7 @@
 .head {
   display: grid;
-  grid-template-columns: 1fr auto;
+  /* The title keeps room for its subtitle; an aside wider than the rest wraps instead of pushing it. */
+  grid-template-columns: minmax(min(100%, 20rem), 1fr) auto;
   gap: var(--bc-space-6);
   align-items: end;
   padding-bottom: var(--bc-gutter);
@@ -78,7 +79,7 @@
 
 @media (max-width: 640px) {
   .head {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--bc-space-4);
     padding-bottom: var(--bc-space-5);
   }

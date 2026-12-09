@@ -9,11 +9,11 @@ import { ShellB } from "../_shell-b";
 import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
-import { agentValues, appearances, faroConversations, kpiValues, models } from "./_sample";
+import { agentValues, appearances, faroConversations, kpiValues, manyAppearances, models } from "./_sample";
 
-const STATES = ["admin", "agent", "client", "paused"] as const;
+const STATES = ["admin", "agent", "client", "paused", "many"] as const;
 
-/** BotDetailTemplate: ?state=admin (Resumen) | agent (Agente tab) | client (no Agente tab) | paused. */
+/** BotDetailTemplate: ?state=admin (Resumen) | agent (Agente tab) | client (no Agente tab) | paused | many (six appearances). */
 export default async function BotGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, `${T}/bot`);
   const c = copy[ctx.lang];
@@ -57,7 +57,7 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
     >
       <BotDetailTemplate
         bot={{ name: sample.bot, status, subtitle: c.subtitle }}
-        appearances={appearances.map((a) => ({
+        appearances={(state === "many" ? manyAppearances : appearances).map((a) => ({
           ...a,
           conversations30d: count(ctx.lang, a.conversations30d),
           href: stateHref(ctx, role, `${T}/appearance`),

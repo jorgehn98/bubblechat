@@ -1,6 +1,14 @@
-import { models } from "../_sample-b";
+import { appearances, models } from "../_sample-b";
 
 export { appearances, faroConversations, models } from "../_sample-b";
+
+/** Six appearances, to see the header with more than it can show. */
+export const manyAppearances = [
+  ...appearances,
+  { id: "norte-tienda", name: "Lumbre Norte Tienda", domain: "tienda.lumbrenorte.example", coat: "#0f766e", conversations30d: 12 },
+  { id: "norte-pro", name: "Lumbre Norte Profesionales", domain: "profesionales.lumbrenorte.example", coat: "#b45309", conversations30d: 5 },
+  { id: "norte-blog", name: "Lumbre Norte Blog", domain: "blog.lumbrenorte.example", coat: "#4338ca", conversations30d: 2 },
+] as const;
 
 export const kpiValues: Array<{ value: number; unit?: string }> = [{ value: 14 }, { value: 79, unit: "%" }, { value: 2 }, { value: 23 }];
 
