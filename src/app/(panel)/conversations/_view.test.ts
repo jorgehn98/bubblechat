@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ConversationUsage } from "@/cores/models";
 import { dictionary } from "@/platform/i18n";
 
-import { conversationsHref, costText, dayParam, durationText, idParam, mergeByTime, noticesOf, toolDetails, toolItem, toolSummary } from "./_view";
+import { conversationsHref, costText, dayParam, durationText, idParam, mergeByTime, noticesOf, toolDetails, toolItem, toolSummary, usageCost } from "./_view";
 
 const patterns = { atLeast: "≥ {cost}", below: "< {min}" };
 
@@ -44,6 +44,27 @@ describe("costText", () => {
     expect(costText("en", usage("0.5", false), patterns)).toBe("≥ $0.50");
     expect(costText("en", usage(null, false), patterns)).toBeUndefined();
     expect(costText("en", undefined, patterns)).toBeUndefined();
+  });
+});
+
+const converted = (amount: string) => ({ kind: "ok" as const, amount, currency: "EUR" as const });
+
+describe("usageCost", () => {
+  const texts = { ...patterns, detail: { credits: "{amount} en créditos", noRate: "Sin tipo de cambio" } };
+
+  it("gives the instance currency with the USD credits under it, and a small cost is not shown as 0", () => {
+    expect(usageCost("es", usage("0.036800000000"), converted("0.033973412112"), texts)).toEqual({
+      cost: "0,033973\u00a0€",
+      credits: "0,0368\u00a0US$ en créditos",
+    });
+    expect(usageCost("es", usage("0.000000200000"), converted("0.000000184638"), texts).cost).toBe("< 0,000001\u00a0€");
+  });
+
+  it("keeps the USD figure alone in a USD instance or without a conversion, and says a missing rate", () => {
+    expect(usageCost("en", usage("0.5"), { kind: "ok", amount: "0.5", currency: "USD" }, texts)).toEqual({ cost: "$0.50" });
+    expect(usageCost("en", usage("0.5"), undefined, texts)).toEqual({ cost: "$0.50" });
+    expect(usageCost("en", usage("0.5"), { kind: "no_rate", currency: "EUR" }, texts)).toEqual({ cost: "Sin tipo de cambio", credits: "$0.50 en créditos" });
+    expect(usageCost("en", usage(null), undefined, texts)).toEqual({ cost: "—" });
   });
 });
 

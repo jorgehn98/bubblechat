@@ -14,7 +14,7 @@ import { PanelShell } from "../_shell/PanelShell";
 import { shownOf, userStatus, USER_TONE, type UserRow } from "../_users";
 
 /**
- * A client user's home in this stage: its client and the client's users, read only.
+ * A client user's account page: its client and the client's users, read only.
  * ClientDetailTemplate is the admin's screen (rename, archive, row actions), so this
  * composes its pieces instead.
  */
@@ -42,7 +42,7 @@ export default async function AccountPage() {
   ];
 
   return (
-    <PanelShell signed={signed} section="home" path="/account">
+    <PanelShell signed={signed} section="account" path="/account">
       <PageHeader title={client.name} subtitle={m.account.subtitle} />
       <Card title={m.account.usersTitle} aside={shownOf(locale, m.clients, users.items.length, users.total)} flush>
         <Table caption={m.account.usersTitle} captionHidden columns={columns} rows={rows} rowKey={(row) => row.id} />

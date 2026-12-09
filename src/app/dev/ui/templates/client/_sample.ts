@@ -194,6 +194,7 @@ export function spendSample(
     freshness: { openrouter: t.fresh.openrouter, railway: t.fresh.railway, fx: t.fresh.fx },
   };
   const november: SpendMonthView = {
+    closeNow: state === "spend-provisional" ? "2026-11" : null,
     period: {
       status: state === "spend-provisional" ? "provisional" : "closed",
       label: t.months["2026-11"],

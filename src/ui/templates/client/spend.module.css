@@ -41,6 +41,12 @@
   width: 100%;
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+}
+
 .forecast {
   display: flex;
   align-items: baseline;

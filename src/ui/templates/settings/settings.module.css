@@ -79,6 +79,8 @@
 .source {
   display: flex;
   flex-direction: column;
+  /* A pill under the name keeps its own width instead of stretching to the column's. */
+  align-items: flex-start;
   gap: var(--bc-space-0-5);
 }
 

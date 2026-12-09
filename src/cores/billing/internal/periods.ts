@@ -6,9 +6,9 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const at = (day: string) => new Date(`${day}T00:00:00Z`);
 const textOf = (date: Date) => date.toISOString().slice(0, 10);
 
-/** Whether `value` is a real calendar day written as "YYYY-MM-DD" (2026-02-30 is not). */
+/** Whether `value` is a real calendar day written as "YYYY-MM-DD" (2026-02-30 is not, nor any of the year 0, which Postgres has not). */
 export function isDay(value: unknown): value is string {
-  if (typeof value !== "string" || !DAY.test(value)) return false;
+  if (typeof value !== "string" || !DAY.test(value) || value.startsWith("0000")) return false;
   const date = at(value);
   return !Number.isNaN(date.getTime()) && textOf(date) === value;
 }
@@ -46,6 +46,13 @@ export function previousMonth(day: string): string {
   const date = at(monthOf(day));
   date.setUTCMonth(date.getUTCMonth() - 1);
   return textOf(date);
+}
+
+/** The `count` months before the one `day` belongs to, newest first. */
+export function monthsBefore(day: string, count: number): string[] {
+  const months: string[] = [];
+  for (let month = monthOf(day); months.length < count; ) months.push((month = previousMonth(month)));
+  return months;
 }
 
 /** How many days the month of `day` has: 28 to 31. */

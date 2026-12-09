@@ -28,6 +28,9 @@ function rowOf(doc: Document, label: string): string[] {
   return [...(row?.querySelectorAll("td") ?? [])].map((td) => td.textContent ?? "");
 }
 
+/** The text of the month's breakdown card, the first of the tab. */
+const breakdown = (doc: Document) => doc.querySelector("h2")?.closest("section")?.textContent ?? "";
+
 describe("Gasto tab states", () => {
   it.each(SPEND_STATES.flatMap((state) => [["es", state] as const, ["en", state] as const]))("%s %s renders", (lang, state) => {
     const doc = render(lang, state);
@@ -66,15 +69,22 @@ describe("Gasto tab states", () => {
     expect(doc.body.textContent).toMatch(/Previsión a fin de mes106,73\s€/);
   });
 
-  it("offers the recompute only for closed months, and no forecast for them", () => {
+  it("offers to recompute closed months and to close a provisional one, with no forecast for a closed one", () => {
     const provisional = render("es", "spend-provisional");
     expect(provisional.body.textContent).toContain("Provisional: se calcula en vivo");
     const closes = [...provisional.querySelectorAll("tr")].filter((tr) => tr.textContent?.includes("de 2026"));
     const nov = closes.find((tr) => tr.textContent?.startsWith("noviembre"));
+    expect(nov?.textContent).toContain("Cerrar ahora");
     expect(nov?.textContent).not.toContain("Recalcular");
-    expect(closes.find((tr) => tr.textContent?.startsWith("octubre"))?.textContent).toContain("Recalcular");
+    const october = closes.find((tr) => tr.textContent?.startsWith("octubre"));
+    expect(october?.textContent).toContain("Recalcular");
+    expect(october?.textContent).not.toContain("Cerrar ahora");
+
+    // The same action sits on the month's own breakdown, for one the list no longer has.
+    expect(breakdown(provisional)).toContain("Cerrar ahora");
 
     const closed = render("es", "spend-closed");
+    expect(breakdown(closed)).not.toContain("Cerrar ahora");
     expect(closed.body.textContent).toContain("Cerrado el 3 dic 2026 · revisión 2");
     expect(closed.body.textContent).not.toContain("Previsión a fin de mes");
   });

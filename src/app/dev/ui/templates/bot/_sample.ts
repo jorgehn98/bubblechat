@@ -106,8 +106,8 @@ export function insightsReady(lang: Lang, links: { flagged: string; unresolved: 
         unanswered: { count: count(lang, summary.unanswered), href: links.unanswered },
       },
     },
-    // The AI cost of the bot with the OpenRouter fee: 2,11 € + 0,12 € of the canonical money sample.
-    cost: showCost ? euro(lang, 2.23) : undefined,
+    // The bot's AI at cost, without the OpenRouter fee: the canonical money sample's.
+    cost: showCost ? euro(lang, 2.11) : undefined,
   };
 }
 

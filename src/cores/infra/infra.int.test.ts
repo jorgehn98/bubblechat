@@ -26,6 +26,7 @@ import {
   setClientSource,
   setPrice,
   sources,
+  syncedThrough,
   syncNow,
   syncRailway,
 } from ".";
@@ -759,6 +760,18 @@ describe("infra: the price table", () => {
     expect(await fieldsOf(setPrice(admin, { ...price, effectiveFrom: month, usdPerUnit: "0.0000000000001" }))).toEqual({ usdPerUnit: "invalid" });
     expect(await fieldsOf(setPrice(admin, { ...price, effectiveFrom: month, usdPerUnit: "-1" }))).toEqual({ usdPerUnit: "invalid" });
     expect(await fieldsOf(setPrice(admin, { measurement: "CPU_LIMIT" as "CPU_USAGE", usdPerUnit: "1", effectiveFrom: month }))).toEqual({ measurement: "invalid" });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------- syncedThrough
+
+describe("infra.syncedThrough: what billing reads before closing a month", () => {
+  it("is the last day a sync stored, and null before any", async () => {
+    expect(await syncedThrough()).toBeNull();
+    await connect();
+    expect(await syncedThrough()).toBeNull();
+    await pass();
+    expect(await syncedThrough()).toBe(TODAY);
   });
 });
 

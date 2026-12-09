@@ -1,4 +1,4 @@
-import { and, desc, eq, lte, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lte, max, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { record } from "@/platform/audit";
@@ -14,7 +14,7 @@ import { breakdownSchema, type Breakdown } from "./breakdown";
 import { buildClose, type BuiltClose, type MonthSnapshot } from "./close";
 import { isDay, isMonth, lastDayOfMonth, monthOf } from "./periods";
 
-// Storage of closed months (BIL-D8). Internal until the close job and the panel use it. The caller gives only what it
+// Storage of closed months (BIL-D8), for the close job and `recloseMonth`. The caller gives only what it
 // measured: the cost of each day, the manual amount and the breakdown. What sets the price (the currency, the fee,
 // the margin, the commission and the exchange rates) is read here, inside the transaction that writes the close, so
 // nothing that decides an amount can come from a request.
@@ -41,22 +41,27 @@ const costsSchema = z.strictObject({
 
 export type CloseCosts = z.input<typeof costsSchema>;
 
+/** The breakdown, or how to build it from the `ai` the snapshot freezes, so its parts add up to that figure. */
+export type BreakdownSource = Breakdown | ((ai: string) => Breakdown);
+
+/** What a correction measures of the month, read once it holds the month's lock. */
+export type MeasureMonth = () => Promise<{ costs: CloseCosts; breakdown: BreakdownSource }>;
+
 export interface CloseRequest {
   clientId: string;
   /** The first day of a UTC month that has already ended. */
   month: string;
   costs: CloseCosts;
-  breakdown: Breakdown;
+  breakdown: BreakdownSource;
   /** The clock, for tests only: production callers must not pass it. The month must be before the one this instant is in. */
   now?: Date;
 }
 
-const requestSchema = z.strictObject({
-  clientId: idSchema,
-  month: z.string("invalid").refine(isMonth, "invalid"),
-  costs: costsSchema,
-  breakdown: breakdownSchema,
-});
+const keyShape = { clientId: idSchema, month: z.string("invalid").refine(isMonth, "invalid") };
+const requestSchema = z.strictObject({ ...keyShape, costs: costsSchema });
+
+const checkedBreakdown = (source: BreakdownSource, ai: string): Breakdown =>
+  parseInput(z.strictObject({ breakdown: breakdownSchema }), { breakdown: typeof source === "function" ? source(ai) : source }).breakdown;
 
 const rowColumns = {
   clientId: bilMonthCloses.clientId,
@@ -97,12 +102,9 @@ const snapshotValues = (snapshot: MonthSnapshot) => ({
   fxLastDay: snapshot.fxLastDay,
 });
 
-function parseRequest(request: CloseRequest & { by?: "job" }) {
-  const { now = new Date(), by: _by, ...rest } = request;
-  const parsed = parseInput(requestSchema, rest);
-  // Closing freezes a month; one still running has nothing final to freeze.
-  if (parsed.month >= monthOf(now.toISOString().slice(0, 10))) throw new InvalidInputError({ month: "not_ended" });
-  return parsed;
+// Closing freezes a month; one still running has nothing final to freeze.
+function assertEnded(month: string, now: Date): void {
+  if (month >= monthOf(now.toISOString().slice(0, 10))) throw new InvalidInputError({ month: "not_ended" });
 }
 
 // numeric(14, 2): 12 integer digits.
@@ -158,7 +160,9 @@ const lockMonth = (tx: Executor, clientId: string, month: string) =>
  * month's lock and the primary key (client, month, revision) is the backstop. For the close job, which has no scope.
  */
 export async function closeMonth(request: CloseRequest & { by: "job" }): Promise<CloseOutcome> {
-  const { clientId, month, costs, breakdown } = parseRequest(request);
+  const { now = new Date(), by: _by, breakdown, ...rest } = request;
+  const { clientId, month, costs } = parseInput(requestSchema, rest);
+  assertEnded(month, now);
   return getDb().transaction(async (tx) => {
     await lockMonth(tx, clientId, month);
     const [existing] = await tx
@@ -169,53 +173,70 @@ export async function closeMonth(request: CloseRequest & { by: "job" }): Promise
     if (existing) return { status: "exists" } as const;
     const built = await snapshotIn(tx, { clientId, month, costs });
     if (built.kind === "no_rate") return { status: "no_rate" } as const;
-    await tx.insert(bilMonthCloses).values({ clientId, month, revision: 1, ...snapshotValues(built.snapshot), breakdown, closedBy: "job" });
+    await tx.insert(bilMonthCloses).values({
+      clientId,
+      month,
+      revision: 1,
+      ...snapshotValues(built.snapshot),
+      breakdown: checkedBreakdown(breakdown, built.snapshot.ai),
+      closedBy: "job",
+    });
     return { status: "closed", revision: 1 } as const;
   });
+}
+
+// A correction reads through the pool while its transaction holds one of its connections. One at a time in this
+// process: otherwise enough of them waiting for the lock would leave the one that holds it without a connection to
+// read with, and none would ever finish.
+let corrections: Promise<unknown> = Promise.resolve();
+
+function oneAtATime<T>(run: () => Promise<T>): Promise<T> {
+  const result = corrections.then(run);
+  corrections = result.catch(() => {});
+  return result;
 }
 
 /**
  * The admin's correction of a closed month: appends `revision = max + 1` and keeps every earlier revision. A
  * month never closed gets its revision 1 from the admin. Concurrent calls, the close job's included, take turns
- * on the month's transaction-scoped advisory lock, so each gets its own revision. Audited with the field name,
- * never an amount.
+ * on the month's transaction-scoped advisory lock, so each gets its own revision, and `measure` runs once the lock
+ * is held, so a later revision never has older costs. Audited with the field name, never an amount.
  */
 export async function recloseMonthWith(
   scope: Scope,
   key: { clientId: string; month: string },
-  costs: CloseCosts,
-  breakdown: Breakdown,
-  now?: Date,
+  measure: MeasureMonth,
+  now: Date = new Date(),
 ): Promise<CloseOutcome> {
   assertAdmin(scope);
-  const request = parseRequest({ ...key, costs, breakdown, now });
-  await existingClient(request.clientId);
-  return getDb().transaction(async (tx) => {
-    await lockMonth(tx, request.clientId, request.month);
-    const built = await snapshotIn(tx, request);
-    if (built.kind === "no_rate") return { status: "no_rate" } as const;
-    const [latest] = await tx
-      .select({ revision: max(bilMonthCloses.revision) })
-      .from(bilMonthCloses)
-      .where(and(eq(bilMonthCloses.clientId, request.clientId), eq(bilMonthCloses.month, request.month)));
-    const revision = (latest?.revision ?? 0) + 1;
-    await tx.insert(bilMonthCloses).values({
-      clientId: request.clientId,
-      month: request.month,
-      revision,
-      ...snapshotValues(built.snapshot),
-      breakdown: request.breakdown,
-      closedBy: "admin",
-      closedByUser: scope.userId,
-    });
-    await record(
-      actorOf(scope),
-      { type: "billing.month_close", id: request.month, clientId: request.clientId },
-      { action: "billing.month_reclose", fields: ["revision"] },
-      tx,
-    );
-    return { status: "closed", revision } as const;
-  });
+  const { clientId, month } = parseInput(z.strictObject(keyShape), key);
+  assertEnded(month, now);
+  await existingClient(clientId);
+  return oneAtATime(() =>
+    getDb().transaction(async (tx) => {
+      await lockMonth(tx, clientId, month);
+      const measured = await measure();
+      const { costs } = parseInput(z.strictObject({ costs: costsSchema }), { costs: measured.costs });
+      const built = await snapshotIn(tx, { clientId, month, costs });
+      if (built.kind === "no_rate") return { status: "no_rate" } as const;
+      const [latest] = await tx
+        .select({ revision: max(bilMonthCloses.revision) })
+        .from(bilMonthCloses)
+        .where(and(eq(bilMonthCloses.clientId, clientId), eq(bilMonthCloses.month, month)));
+      const revision = (latest?.revision ?? 0) + 1;
+      await tx.insert(bilMonthCloses).values({
+        clientId,
+        month,
+        revision,
+        ...snapshotValues(built.snapshot),
+        breakdown: checkedBreakdown(measured.breakdown, built.snapshot.ai),
+        closedBy: "admin",
+        closedByUser: scope.userId,
+      });
+      await record(actorOf(scope), { type: "billing.month_close", id: month, clientId }, { action: "billing.month_reclose", fields: ["revision"] }, tx);
+      return { status: "closed", revision } as const;
+    }),
+  );
 }
 
 /** The latest revision of a client's month, or null if it was never closed. */
@@ -227,4 +248,24 @@ export async function latestClose(clientId: string, month: string): Promise<Mont
     .orderBy(desc(bilMonthCloses.revision))
     .limit(1);
   return row ?? null;
+}
+
+/** The latest revision of each of these months of these clients that was closed, in one read. */
+export async function latestCloses(clientIds: readonly string[], months: readonly string[]): Promise<MonthClose[]> {
+  if (clientIds.length === 0 || months.length === 0) return [];
+  return getDb()
+    .selectDistinctOn([bilMonthCloses.clientId, bilMonthCloses.month], rowColumns)
+    .from(bilMonthCloses)
+    .where(and(inArray(bilMonthCloses.clientId, [...clientIds]), inArray(bilMonthCloses.month, [...months])))
+    .orderBy(bilMonthCloses.clientId, bilMonthCloses.month, desc(bilMonthCloses.revision));
+}
+
+/** Which of these clients already have a close of the month. */
+export async function closedClients(clientIds: readonly string[], month: string): Promise<Set<string>> {
+  if (clientIds.length === 0) return new Set();
+  const rows = await getDb()
+    .selectDistinct({ clientId: bilMonthCloses.clientId })
+    .from(bilMonthCloses)
+    .where(and(inArray(bilMonthCloses.clientId, [...clientIds]), eq(bilMonthCloses.month, month)));
+  return new Set(rows.map((row) => row.clientId));
 }

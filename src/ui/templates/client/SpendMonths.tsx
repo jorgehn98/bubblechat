@@ -12,7 +12,8 @@ export type ClosedMonth = {
   /** The month as the reclose action takes it, e.g. "2026-11". */
   id: string;
   label: string;
-  total: string;
+  /** null: it cannot be computed (the dash). */
+  total: string | null;
   /** closed: a frozen photo. provisional: the month before, still computed live. */
   status: "closed" | "provisional";
   closedAt: string | null;
@@ -28,6 +29,8 @@ export type SpendMonthsTexts = {
   empty: string;
   /** `title` takes `{month}`. */
   reclose: { trigger: string; title: string; description: string; confirm: string };
+  /** The same action on a month that was never closed. `title` takes `{month}`. */
+  closeNow: { trigger: string; title: string; description: string; confirm: string };
   cancel: string;
   missing: string;
 };
@@ -38,11 +41,28 @@ type SpendMonthsProps = {
   months: ClosedMonth[] | null;
   state: "loading" | "error" | "ready";
   unavailable: string;
-  /** Per month: a Server Function bound to its id. */
+  /** Per month: a Server Function bound to its id. Closes it again, or for the first time. */
   reclose: (month: string) => FormAction;
 };
 
-/** Closed months with their total, close date and revision, and the way to compute one again. */
+/** The confirmed close of a month that never was: on its provisional row, and on its own breakdown. */
+export function CloseNowDialog({ texts, label, action }: { texts: SpendMonthsTexts; /** The month, as people read it. */ label: string; action: FormAction }) {
+  return (
+    <ConfirmDialog
+      trigger={{ label: texts.closeNow.trigger, icon: "check", size: "sm" }}
+      title={fill(texts.closeNow.title, { month: label })}
+      description={texts.closeNow.description}
+      confirmLabel={texts.closeNow.confirm}
+      cancelLabel={texts.cancel}
+      action={action}
+    />
+  );
+}
+
+/**
+ * Closed months with their total, close date and revision, and the way to compute one again. A month before that is
+ * still provisional can be closed by hand, for when the automatic close could not.
+ */
 export function SpendMonths({ texts, months, state, unavailable, reclose }: SpendMonthsProps) {
   const columns: Array<Column<ClosedMonth>> = [
     { key: "month", header: texts.columns.month, phone: "title", skeleton: "60%", render: (row) => <span className={styles.label}>{row.label}</span> },
@@ -67,7 +87,9 @@ export function SpendMonths({ texts, months, state, unavailable, reclose }: Spen
       align: "end",
       skeleton: "8ch",
       render: (row) =>
-        row.status === "provisional" ? "" : (
+        row.status === "provisional" ? (
+          <CloseNowDialog texts={texts} label={row.label} action={reclose(row.id)} />
+        ) : (
           <ConfirmDialog
             trigger={{ label: texts.reclose.trigger, icon: "refresh", size: "sm" }}
             title={fill(texts.reclose.title, { month: row.label })}

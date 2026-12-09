@@ -13,13 +13,22 @@ export type Activity = Record<string, number>;
  * null, which the cells show as the missing-value dash instead of a false zero. `count` and `now`
  * are the seams of the test.
  */
-export async function conversationsLast30Days(
+export function conversationsLast30Days(
   scope: Scope,
   input: Omit<CountConversationsInput, "since">,
   { count = countConversations, now = new Date() }: { count?: typeof countConversations; now?: Date } = {},
 ): Promise<Activity | null> {
+  return countedConversations(scope, { ...input, since: new Date(now.getTime() - WINDOW_DAYS * DAY_MS) }, { count });
+}
+
+/** The same read since any instant (the money screens count the month's), with the same null when it fails. */
+export async function countedConversations(
+  scope: Scope,
+  input: CountConversationsInput,
+  { count = countConversations }: { count?: typeof countConversations } = {},
+): Promise<Activity | null> {
   try {
-    return await count(scope, { ...input, since: new Date(now.getTime() - WINDOW_DAYS * DAY_MS) });
+    return await count(scope, input);
   } catch (error) {
     if (error instanceof ConversationsStoreError || error instanceof InvalidInputError) {
       console.error(`Counting recent conversations failed: ${safeErrorCode(error)}`);
