@@ -81,6 +81,8 @@ El cliente debe tener la fuente `railway` (`source: not_railway`): vincular sin 
 
 Un vínculo de proyecto entero cuenta todas las filas del proyecto (las de `service_id = ''` incluidas); uno de servicio, solo las de ese servicio. El rango es de 1 a 366 días UTC, ambos incluidos. El dinero nunca pasa por `Number`.
 
+El coste de cada día sale redondeado a 12 decimales (`cantidad numeric(20,8) × precio numeric(16,12)` da 20, y `platform/money` no admite más de 12).
+
 **Solo `billing` lo importa:** `owners.json` lo declara `{ "name": "dailyCost", "consumers": ["billing"] }`, y el guardián de importaciones (T52) falla si otro dueño, la composición o un transversal lo importa.
 
 ## INF-D9. Ámbito, auditoría y eventos

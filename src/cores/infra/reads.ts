@@ -130,7 +130,7 @@ export type ClientInfraCost =
       /** The days with usage, oldest first; a day without any is not listed and costs 0. */
       days: Array<{
         day: string;
-        /** USD, a decimal text; null when a measurement used that day has no price in force: the day is "unpriced", never 0. */
+        /** USD, a decimal text with 12 decimals (what `platform/money` takes); null when a measurement used that day has no price in force: the day is "unpriced", never 0. */
         usd: string | null;
       }>;
     };
@@ -152,7 +152,7 @@ export async function dailyCost(input: DailyCostInput): Promise<ClientInfraCost[
     db.selectDistinct({ clientId: infClientLinks.clientId }).from(infClientLinks).where(inArray(infClientLinks.clientId, clientIds)),
     db.execute<{ client_id: string; day: string; usd: string | null }>(sql`
       select l.client_id, u.day::text as day,
-        case when bool_or(p.usd_per_unit is null) then null else sum(u.quantity * p.usd_per_unit)::text end as usd
+        case when bool_or(p.usd_per_unit is null) then null else round(sum(u.quantity * p.usd_per_unit), 12)::text end as usd
       from inf_client_sources s
       join inf_client_links l on l.client_id = s.client_id
       join inf_usage_daily u on u.project_id = l.project_id and (l.service_id = '' or l.service_id = u.service_id)
