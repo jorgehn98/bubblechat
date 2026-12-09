@@ -1,29 +1,13 @@
 import { DecryptError } from "@/platform/crypto";
 import { OutboundError, request, revealHeaders, type StoredHeader } from "@/platform/outbound";
 
+import type { FlatWebhookBody, WebhookBody } from "./body";
 import { headerAad } from "./headers";
 
 /** One deadline for the whole call, DNS and reading the status included. */
 export const DELIVERY_TIMEOUT_MS = 10_000;
 /** A delivery slower than this is worth an event even when it succeeds. */
 export const SLOW_DELIVERY_MS = 5_000;
-
-export interface WebhookBody {
-  event: "lead.created" | "lead.updated";
-  /** Present, and true, only on the example sent by `testWebhook`. */
-  test?: true;
-  lead: {
-    id: string;
-    revision: number;
-    createdAt: string;
-    updatedAt: string;
-    language: string;
-    fields: Record<string, string>;
-  };
-  bot: { id: string; name: string };
-  brand: { appearanceId: string; name: string };
-  conversationId: string;
-}
 
 export type SendResult =
   | { ok: true; status: number; durationMs: number }
@@ -47,7 +31,7 @@ export async function sendWebhook(input: {
   url: string;
   headers: readonly StoredHeader[];
   idempotencyKey: string;
-  body: WebhookBody;
+  body: WebhookBody | FlatWebhookBody;
   internalHosts: readonly string[];
 }): Promise<SendResult> {
   const started = performance.now();

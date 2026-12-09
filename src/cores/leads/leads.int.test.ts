@@ -103,6 +103,7 @@ async function seedBot(options: { form?: boolean; webhook?: Partial<SetWebhookIn
 }
 type Seeded = Awaited<ReturnType<typeof seedBot>>;
 
+const textField = (key: string) => ({ key, labels: { es: key, en: key }, type: "text" as const, required: false });
 const visitor = { email: "Ana.Perez@Example.com", name: "Ana", phone: "+34 600 111 222" };
 const capture = (seeded: Seeded, fields: Record<string, unknown> = visitor, conversationId: string = randomUUID()) =>
   captureLead({ botId: seeded.botId, conversationId, appearanceId: seeded.appearanceId, language: "es", fields });
@@ -158,7 +159,7 @@ describe("leads: the form", () => {
       enabled: false,
       fields: [{ key: "email", labels: { es: "Correo electrónico", en: "Email" }, type: "email", required: true }],
       retentionMonths: 24,
-      webhook: { url: "", enabled: false, headers: [] },
+      webhook: { url: "", enabled: false, format: "envelope", headers: [] },
     });
     expect(await formFields(seeded.botId)).toBeNull();
 
@@ -214,7 +215,34 @@ describe("leads: the webhook", () => {
     await set(webhookUrl);
     expect((await getForm(admin, seeded.botId)).webhook).toMatchObject({ url: webhookUrl, enabled: true });
     await set("", false);
-    expect((await getForm(admin, seeded.botId)).webhook).toEqual({ url: "", enabled: false, headers: [] });
+    expect((await getForm(admin, seeded.botId)).webhook).toEqual({ url: "", enabled: false, format: "envelope", headers: [] });
+  });
+
+  it("sets the body format, audits its name only, and keeps the stored one when a caller sends none", async () => {
+    const seeded = await seedBot({ webhook: false });
+    const set = (format?: SetWebhookInput["format"]) => setWebhook(admin, seeded.botId, { url: webhookUrl, headers: [], enabled: true, ...(format === undefined ? {} : { format }) });
+    expect((await getForm(admin, seeded.botId)).webhook.format).toBe("envelope");
+
+    await set();
+    expect((await getForm(admin, seeded.botId)).webhook.format).toBe("envelope");
+    await set("flat");
+    expect((await getForm(admin, seeded.botId)).webhook.format).toBe("flat");
+    // Sending nothing is not sending the default.
+    await set();
+    expect((await getForm(admin, seeded.botId)).webhook.format).toBe("flat");
+    // The same format again changes nothing and writes nothing.
+    await set("flat");
+    await set("envelope");
+    expect((await getForm(admin, seeded.botId)).webhook.format).toBe("envelope");
+    expect(await fieldsOf(setWebhook(admin, seeded.botId, { url: webhookUrl, headers: [], enabled: true, format: "xml" as never }))).toEqual({ format: expect.any(String) });
+
+    const entries = await leadsAuditOf(seeded.botId);
+    expect(entries.map((entry) => [entry.change.action, entry.change.fields])).toEqual([
+      ["leads.define_form", ["enabled", "fields"]],
+      ["leads.set_webhook", ["webhookUrl", "webhookEnabled"]],
+      ["leads.set_webhook", ["webhookFormat"]],
+      ["leads.set_webhook", ["webhookFormat"]],
+    ]);
   });
 
   it("refuses bad header names and values with their codes", async () => {
@@ -311,6 +339,29 @@ describe("leads: testWebhook", () => {
       bot: { id: seeded.botId },
     });
     expect((await auditFor({ type: "bot", id: seeded.botId }, { limit: 10 })).items.map((entry) => entry.change.action)).toContain("leads.test_webhook");
+  });
+
+  it("sends the example in the flat shape, with the system keys and test, when the webhook is set to it", async () => {
+    reset();
+    const seeded = await seedBot({ webhook: { format: "flat", headers: [{ name: "X-Env", value: "prod", secret: false }] } });
+    expect(await testWebhook(admin, seeded.botId)).toMatchObject({ ok: true, status: 200 });
+    expect(received).toHaveLength(1);
+    expect(received[0]?.headers).toMatchObject({
+      "content-type": "application/json",
+      "idempotency-key": "00000000-0000-0000-0000-000000000000:1",
+      "x-env": "prod",
+    });
+    expect(received[0]?.body).toEqual({
+      email: "test@example.com",
+      name: "Example text",
+      phone: "+34600000000",
+      note: "Example message",
+      visitor_id: "00000000-0000-0000-0000-000000000000",
+      conversation_id: "00000000-0000-0000-0000-000000000000",
+      event: "lead.created",
+      revision: 1,
+      test: true,
+    });
   });
 
   it("answers with a code for a failure, for a webhook that was never set, and for one that is off", async () => {
@@ -519,6 +570,58 @@ describe("leads: delivery", () => {
     const asOwner = await getLead(seeded.client, lead.id);
     expect(asOwner?.deliveredAt).toEqual(asAdmin?.deliveredAt);
     expect(Object.keys(asOwner ?? {})).not.toContain("lastAttemptAt");
+  });
+
+  it("sends the flat body, with the same headers and key, when the webhook is set to it, and the current format wins at send time", async () => {
+    const { seeded, lead } = await pendingLead([{ name: "X-Env", value: "prod", secret: false }]);
+    await setWebhook(admin, seeded.botId, { url: webhookUrl, headers: [{ name: "X-Env", value: "prod", secret: false }], enabled: true, format: "flat" });
+    await deliver(lead.id);
+    expect(received).toHaveLength(1);
+    expect(received[0]?.headers).toMatchObject({ "content-type": "application/json", "idempotency-key": `${lead.id}:1`, "x-env": "prod" });
+    expect(received[0]?.body).toEqual({
+      email: "Ana.Perez@Example.com",
+      name: "Ana",
+      phone: "+34600111222",
+      visitor_id: lead.conversationId,
+      conversation_id: lead.conversationId,
+      event: "lead.created",
+      revision: 1,
+    });
+    expect(await row(lead.id)).toMatchObject({ delivery: "delivered", delivered_revision: 1 });
+
+    // The update is flat too, with the same rule for the event and the lead's revision.
+    await captureLead({ botId: seeded.botId, conversationId: lead.conversationId, appearanceId: seeded.appearanceId, language: "es", fields: { ...visitor, name: "Ana M." } });
+    await deliver(lead.id);
+    expect(received[1]?.body).toMatchObject({ name: "Ana M.", event: "lead.updated", revision: 2 });
+  });
+
+  it("keeps a visitor's value when a field is named like a system key, and sends the system key as bc_…", async () => {
+    reset();
+    const seeded = await seedBot({ form: false });
+    await defineForm(admin, seeded.botId, { enabled: true, fields: [form.fields[0]!, textField("event"), textField("revision"), textField("bc_event")] });
+    await updateSettings(admin, { internalHosts: ["127.0.0.1"] });
+    await setWebhook(admin, seeded.botId, { url: webhookUrl, headers: [], enabled: true, format: "flat" });
+    const conversationId = randomUUID();
+    await capture(seeded, { email: "ana@example.com", event: "wedding", revision: "B", bc_event: "mine" }, conversationId);
+    const lead = await leadOf(seeded);
+    await deliver(lead.id);
+    expect(received[0]?.body).toEqual({
+      email: "ana@example.com",
+      event: "wedding",
+      revision: "B",
+      bc_event: "mine",
+      visitor_id: conversationId,
+      conversation_id: conversationId,
+      bc_bc_event: "lead.created",
+      bc_revision: 1,
+    });
+  });
+
+  it("sends the envelope, as before, for a bot that never chose a format", async () => {
+    const { lead } = await pendingLead();
+    await deliver(lead.id);
+    expect(received[0]?.body).toHaveProperty("lead.fields.email", "Ana.Perez@Example.com");
+    expect(received[0]?.body).not.toHaveProperty("visitor_id");
   });
 
   it("never sends a revision that was already delivered, and sends only the current one as an update after a correction", async () => {

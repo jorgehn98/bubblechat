@@ -24,6 +24,9 @@ const company: Array<[string, string]> = [
   ["fields.1.labels.en", "Company"],
 ];
 
+const formatPosted = (value?: string) =>
+  readLeadForm(form([...email, ...(value === undefined ? [] : [["webhook.format", value] as [string, string]])])).webhook.format;
+
 describe("readLeadForm", () => {
   it("reads the switches, the fields in the editor's order and the webhook, and nothing else", () => {
     const posted = form([
@@ -41,8 +44,15 @@ describe("readLeadForm", () => {
           { key: "company", type: "textarea", required: false, labels: { es: "Empresa", en: "Company" } },
         ],
       },
-      webhook: { url: "https://hooks.example.com/lead", headers: [], enabled: false },
+      webhook: { url: "https://hooks.example.com/lead", headers: [], enabled: false, format: undefined },
     });
+  });
+
+  it("reads the body format the editor offers, and takes anything else as not sent so the stored one stays", () => {
+    expect(formatPosted("flat")).toBe("flat");
+    expect(formatPosted("envelope")).toBe("envelope");
+    expect(formatPosted("xml")).toBeUndefined();
+    expect(formatPosted()).toBeUndefined();
   });
 
   it("takes a type the editor does not offer as the plainest one, and a missing label as empty so the core refuses it", () => {
@@ -99,7 +109,7 @@ describe("editorStateOf", () => {
     enabled: false,
     fields: [{ key: "email", labels: { es: "Correo", en: "Email" }, type: "email", required: true }],
     retentionMonths: 24,
-    webhook: { url: "https://saved.example.com/x", enabled: false, headers: [{ name: "Authorization", secret: true, configured: true }, { name: "X-Env", secret: false, value: "prod" }] },
+    webhook: { url: "https://saved.example.com/x", enabled: false, format: "envelope", headers: [{ name: "Authorization", secret: true, configured: true }, { name: "X-Env", secret: false, value: "prod" }] },
   };
   const posted = readLeadForm(
     form([
@@ -116,6 +126,7 @@ describe("editorStateOf", () => {
       ["fields.1.labels.en", "Company"],
       ["webhook.url", "https://typed.example.com/x"],
       ["webhook.enabled", "on"],
+      ["webhook.format", "flat"],
       ["webhook.headers.0.name", "Authorization"],
       ["webhook.headers.0.secret", "on"],
       ["webhook.headers.0.keep", "1"],
@@ -134,6 +145,8 @@ describe("editorStateOf", () => {
     expect(state.webhook).toStrictEqual({
       url: "https://typed.example.com/x",
       enabled: true,
+      // What was typed, like the rest of a refused part.
+      format: "flat",
       headers: [
         // A stored secret left as it is stays stored.
         { name: "Authorization", secret: true },
@@ -145,12 +158,19 @@ describe("editorStateOf", () => {
     expect(JSON.stringify(state)).not.toContain("typed-secret");
   });
 
+  it("keeps the stored format for a refused webhook posted without one", () => {
+    const withoutFormat = readLeadForm(form([["webhook.url", "https://typed.example.com/x"]]));
+    expect(editorStateOf(withoutFormat, { ...saved, webhook: { ...saved.webhook, format: "flat" } }, { form: false, webhook: false }).webhook.format).toBe("flat");
+  });
+
   it("takes an accepted part from what the core holds, so a secret that was just stored comes back as saved", () => {
     const state = editorStateOf(posted, saved, { form: false, webhook: true });
     expect(state.fields[1]?.key).toBe("Empresa");
     expect(state.webhook).toStrictEqual({
       url: "https://saved.example.com/x",
       enabled: false,
+      // What the core holds, not what was typed.
+      format: "envelope",
       headers: [{ name: "Authorization", secret: true }, { name: "X-Env", secret: false, value: "prod" }],
     });
     expect(editorStateOf(posted, saved, { form: true, webhook: false })).toMatchObject({ enabled: false, fields: saved.fields, webhook: { url: "https://typed.example.com/x" } });

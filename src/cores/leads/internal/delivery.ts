@@ -9,7 +9,8 @@ import { record as recordEvent, type IdRecord } from "@/platform/events";
 import { sendJob, type JobMeta, type JobOptions } from "@/platform/jobs";
 
 import { ledForms, ledLeads } from "../schema";
-import { SLOW_DELIVERY_MS, sendWebhook, type WebhookBody } from "./send";
+import { shapeBody, type WebhookBody } from "./body";
+import { SLOW_DELIVERY_MS, sendWebhook } from "./send";
 
 export const deliverLeadJob = {
   name: "leads.deliver",
@@ -141,7 +142,7 @@ async function work(leadId: string, meta: JobMeta): Promise<void> {
   if (!lead) return;
 
   const [form] = await db
-    .select({ url: ledForms.webhookUrl, enabled: ledForms.webhookEnabled, headers: ledForms.headers })
+    .select({ url: ledForms.webhookUrl, enabled: ledForms.webhookEnabled, headers: ledForms.headers, format: ledForms.webhookFormat })
     .from(ledForms)
     .where(eq(ledForms.botId, lead.botId));
   // The admin turned the webhook off or cleared it after the lead was queued: nothing is sent.
@@ -172,7 +173,7 @@ async function work(leadId: string, meta: JobMeta): Promise<void> {
     url: form.url,
     headers: form.headers,
     idempotencyKey: `${lead.id}:${lead.revision}`,
-    body,
+    body: shapeBody(body, form.format),
     internalHosts: hosts,
   });
 

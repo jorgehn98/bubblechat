@@ -18,7 +18,7 @@ const company = { key: "Empresa", labels: { es: "Empresa", en: "Company" }, type
 const initial: LeadFormTemplateProps["initial"] = {
   enabled: false,
   fields: [email, company],
-  webhook: { url: "", enabled: false, headers: [] },
+  webhook: { url: "", enabled: false, format: "envelope", headers: [] },
 };
 
 let root: Root | undefined;
@@ -50,7 +50,7 @@ describe("LeadFormScreen after a refused save", () => {
       values: {
         enabled: true,
         fields: [email, { ...company, type: "phone", required: true }],
-        webhook: { url: "https://hooks.example.com/x", enabled: true, headers: [{ name: "Authorization", secret: true, pending: true }] },
+        webhook: { url: "https://hooks.example.com/x", enabled: true, format: "flat", headers: [{ name: "Authorization", secret: true, pending: true }] },
       },
     };
     host = document.createElement("div");
@@ -73,6 +73,8 @@ describe("LeadFormScreen after a refused save", () => {
     expect(q<HTMLSelectElement>('select[name="fields.1.type"]').value).toBe("phone");
     expect(q<HTMLInputElement>('input[name="fields.1.required"]').checked).toBe(true);
     expect(q<HTMLInputElement>('input[name="enabled"]').checked).toBe(true);
+    // The body format typed is the one back, not the stored envelope the editor started from.
+    expect(q<HTMLSelectElement>('select[name="webhook.format"]').value).toBe("flat");
     // The secret stays a secret, with its value to be typed again: a password input and the box checked.
     expect(q<HTMLInputElement>('input[name="webhook.headers.0.value"]').type).toBe("password");
     expect(q<HTMLInputElement>('input[name="webhook.headers.0.secret"]').checked).toBe(true);

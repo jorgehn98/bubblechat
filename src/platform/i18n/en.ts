@@ -1436,6 +1436,10 @@ export const en = {
           enabled: "On",
           enabledHelp:
             "Each contact is sent a minute after it is captured, with an Idempotency-Key, and retried for about 2 hours if it fails.",
+          format: "Body format",
+          formatHelp:
+            "Envelope: the lead with the bot and brand around it (recommended). Flat: the fields at the root of the JSON, for flows like n8n. If a field's key clashes with a system one (visitor_id, conversation_id, event, revision), the system one is sent as bc_ plus its name.",
+          formats: { envelope: "Envelope (recommended)", flat: "Flat: fields at the root" },
           headers: "Headers",
           headersHelp: "A secret is stored encrypted and never shown again: to change it, replace it.",
           headersEmpty: "No headers.",

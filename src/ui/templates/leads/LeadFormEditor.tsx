@@ -18,18 +18,18 @@ import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
 import { SubmitButton } from "../SubmitButton";
 import { errorCodeText } from "./delivery";
-import type { LeadField, LeadFieldType, LeadFormTemplateProps, LeadFormTexts, WebhookHeader } from "./lead-form";
+import type { LeadField, LeadFieldType, LeadFormTemplateProps, LeadFormTexts, LeadWebhookFormat, WebhookHeader } from "./lead-form";
 import styles from "./leads.module.css";
 
 /** LeadFormTemplate's props once its headers are safe: everything here reaches the browser. */
 type LeadFormEditorProps = Omit<LeadFormTemplateProps, "initial"> & {
   initial: Omit<LeadFormTemplateProps["initial"], "webhook"> & {
-    webhook: { url: string; enabled: boolean; headers: WebhookHeader[] };
+    webhook: { url: string; enabled: boolean; format: LeadWebhookFormat; headers: WebhookHeader[] };
   };
 };
 
 /** The texts of the header rows: the webhook texts without the ones about its URL and switch. */
-export type HeadersTexts = Omit<LeadFormTexts["webhook"], "title" | "meta" | "url" | "urlHelp" | "enabled" | "enabledHelp">;
+export type HeadersTexts = Omit<LeadFormTexts["webhook"], "title" | "meta" | "url" | "urlHelp" | "enabled" | "enabledHelp" | "format" | "formatHelp" | "formats">;
 
 type FieldRow = LeadField & { id: number };
 type HeaderRow = { id: number; name: string; value: string; secret: boolean; saved: boolean; wasSaved: boolean };
@@ -120,6 +120,17 @@ export function LeadFormEditor({
                 description={texts.webhook.enabledHelp}
                 defaultChecked={initial.webhook.enabled}
               />
+              <Field label={texts.webhook.format} help={texts.webhook.formatHelp} error={errors?.["webhook.format"]}>
+                {(p) => (
+                  <Select {...p} name="webhook.format" defaultValue={initial.webhook.format}>
+                    {(["envelope", "flat"] as const).map((format) => (
+                      <option key={format} value={format}>
+                        {texts.webhook.formats[format]}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
               <Headers initial={initial.webhook.headers} errors={errors} texts={texts.webhook} />
             </div>
           </Card>

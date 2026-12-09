@@ -1,0 +1,2 @@
+ALTER TABLE "led_forms" ADD COLUMN "webhook_format" text DEFAULT 'envelope' NOT NULL;--> statement-breakpoint
+ALTER TABLE "led_forms" ADD CONSTRAINT "led_forms_webhook_format_check" CHECK ("led_forms"."webhook_format" in ('envelope', 'flat'));

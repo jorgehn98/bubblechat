@@ -6,6 +6,7 @@ import {
   type HeaderInput,
   type SetWebhookInput,
   type TestWebhookResult,
+  type WebhookFormat,
 } from "@/cores/leads";
 import type { Locale } from "@/platform/i18n";
 import type { LeadFormTemplateProps, WebhookHeaderInput, WebhookTestResult } from "@/ui/templates/leads/LeadFormTemplate";
@@ -13,6 +14,8 @@ import type { LeadFormTemplateProps, WebhookHeaderInput, WebhookTestResult } fro
 import type { ErrorTarget } from "../../../_errors";
 
 const FIELD_TYPES = ["text", "email", "phone", "textarea"] as const satisfies readonly FieldType[];
+
+const WEBHOOK_FORMATS = ["envelope", "flat"] as const satisfies readonly WebhookFormat[];
 
 const text = (formData: FormData, name: string): string | undefined => {
   const value = formData.get(name);
@@ -64,7 +67,13 @@ function readHeaders(formData: FormData): HeaderInput[] {
 export function readLeadForm(formData: FormData): { form: DefineFormInput; webhook: SetWebhookInput } {
   return {
     form: { enabled: on(formData, "enabled"), fields: readFields(formData) },
-    webhook: { url: text(formData, "webhook.url") ?? "", headers: readHeaders(formData), enabled: on(formData, "webhook.enabled") },
+    webhook: {
+      url: text(formData, "webhook.url") ?? "",
+      headers: readHeaders(formData),
+      enabled: on(formData, "webhook.enabled"),
+      // A tampered or missing format is not one the editor offers: the stored one stays, as for any caller that sends none.
+      format: WEBHOOK_FORMATS.find((candidate) => candidate === text(formData, "webhook.format")),
+    },
   };
 }
 
@@ -97,9 +106,16 @@ export function editorStateOf(
       ? {
           url: current.webhook.url,
           enabled: current.webhook.enabled,
+          format: current.webhook.format,
           headers: current.webhook.headers.map((h): WebhookHeaderInput => (h.secret ? { name: h.name, secret: true } : { name: h.name, secret: false, value: h.value })),
         }
-      : { url: posted.webhook.url, enabled: posted.webhook.enabled, headers: posted.webhook.headers.map(echoHeader) },
+      : {
+          url: posted.webhook.url,
+          enabled: posted.webhook.enabled,
+          // What was typed; the stored one when none was posted (nothing was saved to disagree with it).
+          format: posted.webhook.format ?? current.webhook.format,
+          headers: posted.webhook.headers.map(echoHeader),
+        },
   };
 }
 
