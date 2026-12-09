@@ -252,6 +252,7 @@ describe("the labels of the activity panel", () => {
   it("offer the cores and the subject types as options, by their labels and in the locale's order", () => {
     expect(eventCores("en").map((core) => core.label)).toEqual([
       "Agent",
+      "Billing",
       "Catalogue",
       "Contacts",
       "Conversations",

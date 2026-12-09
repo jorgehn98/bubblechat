@@ -56,7 +56,8 @@
         "listClients",
         "getClient",
         "getClients",
-        "clientStatus"
+        "clientStatus",
+        { "name": "clientIdsForBilling", "consumers": ["billing"] }
       ]
     },
     "access": {
@@ -384,6 +385,24 @@
         "similarRows",
         "updateColumns",
         "upsertRow"
+      ]
+    },
+    "billing": {
+      "kind": "core",
+      "level": 6,
+      "paths": [
+        "src/cores/billing/**"
+      ],
+      "tablePrefix": "bil_",
+      "publicSurface": "src/cores/billing/index.ts",
+      "channels": [
+        "clientPricing",
+        "ensureFxRates",
+        "fetchFxJob",
+        "fetchFxRates",
+        "instanceBilling",
+        "setClientPricing",
+        "setInstanceBilling"
       ]
     }
   }

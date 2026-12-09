@@ -23,6 +23,7 @@ export const eventLabels: Readonly<Record<string, Label>> = {
   "agent.contact_notice_not_marked": { es: "Aviso de contacto sin marcar como mostrado", en: "Contact notice not marked as shown" },
   "agent.tool_call_not_recorded": { es: "Llamada a herramienta sin registrar", en: "Tool call not recorded" },
   "agent.tool_status_failed": { es: "Herramienta fuera del turno por un fallo", en: "Tool left out of the turn after a failure" },
+  "billing.fx_failed": { es: "No se pudieron obtener los tipos de cambio del BCE", en: "ECB exchange rates could not be fetched" },
   "catalogue.import_applied": { es: "Importación de catálogo aplicada", en: "Catalogue import applied" },
   "conversations.rate_limited": { es: "Límite de uso alcanzado", en: "Usage limit reached" },
   "knowledge.extraction_failed": { es: "No se pudo extraer el texto de un documento", en: "Document text could not be extracted" },
@@ -66,6 +67,9 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
   "appearance.image_set": { es: "Imagen de apariencia cambiada", en: "Appearance image changed" },
   "appearance.update": { es: "Apariencia editada", en: "Appearance edited" },
   "appearances.default_branding": { es: "«Powered by» por defecto cambiado", en: "Default “Powered by” changed" },
+  "billing.month_reclose": { es: "Mes de un cliente cerrado de nuevo", en: "Client's month closed again" },
+  "billing.pricing_update": { es: "Cuota y margen del cliente cambiados", en: "Client's fee and margin changed" },
+  "billing.settings_update": { es: "Ajustes de facturación cambiados", en: "Billing settings changed" },
   "bot.create": { es: "Bot creado", en: "Bot created" },
   "bot.pause": { es: "Bot pausado", en: "Bot paused" },
   "bot.resume": { es: "Bot reactivado", en: "Bot resumed" },
@@ -122,6 +126,9 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
 export const subjectTypeLabels: Readonly<Record<string, Label>> = {
   appearance: { es: "Apariencia", en: "Appearance" },
   "appearances.defaults": { es: "«Powered by» por defecto", en: "Default “Powered by”" },
+  "billing.client_pricing": { es: "Cuota y margen del cliente", en: "Client's fee and margin" },
+  "billing.month_close": { es: "Cierre de mes del cliente", en: "Client's month close" },
+  "billing.settings": { es: "Ajustes de facturación", en: "Billing settings" },
   bot: { es: "Bot", en: "Bot" },
   bot_spend_cap: { es: "Tope de gasto del bot", en: "Bot spend cap" },
   catalogue: { es: "Catálogo", en: "Catalogue" },
@@ -145,6 +152,7 @@ export const subjectTypeLabels: Readonly<Record<string, Label>> = {
  */
 export const coreLabels: Readonly<Record<string, Label>> = {
   agent: { es: "Agente", en: "Agent" },
+  billing: { es: "Facturación", en: "Billing" },
   catalogue: { es: "Catálogo", en: "Catalogue" },
   conversations: { es: "Conversaciones", en: "Conversations" },
   knowledge: { es: "Conocimiento", en: "Knowledge" },

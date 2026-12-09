@@ -1,10 +1,10 @@
-import { and, count, desc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { record } from "@/platform/audit";
 import { containsPattern, getDb, isUniqueViolation, type Executor } from "@/platform/db";
 import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
-import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
+import { actorOf, assertAdmin, ConflictError, InvalidInputError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
 
 import { cliClients } from "./schema";
 
@@ -148,6 +148,30 @@ export async function clientStatus(clientId: string): Promise<ClientStatus | nul
   const [client] = await getDb().select({ status: cliClients.status }).from(cliClients).where(eq(cliClients.id, clientId));
   return client?.status ?? null;
 }
+const billingMonthSchema = z.strictObject({
+  month: z.string("invalid").regex(/^\d{4}-\d{2}-01$/, "invalid"),
+});
+
+/**
+ * The ids of the clients to close the books for in a UTC month (`YYYY-MM-01`), sorted: created before the end
+ * of the month and either active now or archived on or after the first instant of the month, so a client
+ * archived mid-month is still billed for it. No scope, for `billing`'s close job, which has none and must
+ * not fabricate one; it returns ids only.
+ */
+export async function clientIdsForBilling(input: z.input<typeof billingMonthSchema>): Promise<string[]> {
+  const { month } = parseInput(billingMonthSchema, input);
+  const start = new Date(`${month}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== month) throw new InvalidInputError({ month: "invalid" });
+  const end = new Date(start);
+  end.setUTCMonth(end.getUTCMonth() + 1);
+  const rows = await getDb()
+    .select({ id: cliClients.id })
+    .from(cliClients)
+    .where(and(lt(cliClients.createdAt, end), or(eq(cliClients.status, "active"), gte(cliClients.archivedAt, start))))
+    .orderBy(cliClients.id);
+  return rows.map((row) => row.id);
+}
+
 /** Most ids one grouped read may name: the pages of the panel have 100 rows at most. */
 const MAX_GET_IDS = 200;
 

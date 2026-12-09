@@ -4,6 +4,7 @@ import type { Sql } from "postgres";
 
 import { countUsers, createClientUser, listUsers, setTemporaryPassword, userNames } from "@/cores/access";
 import { appearancesOfBots, getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
+import { clientPricing, instanceBilling } from "@/cores/billing";
 import { agentModels, botsOfClients, getAgentSettings, getBot, listBots } from "@/cores/bots";
 import {
   applyImport,
@@ -805,6 +806,9 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "access.setTemporaryPassword", call: (scope) => setTemporaryPassword(scope, placeholderUser()) },
   { name: "access.userNames", call: (scope) => userNames(scope, [randomUUID()]) },
   { name: "appearances.getDefaultBranding", call: (scope) => getDefaultBranding(scope) },
+  { name: "billing.instanceBilling", call: (scope) => instanceBilling(scope) },
+  // The placeholder client does not exist, so the call ends in NotFoundError after the scope check.
+  { name: "billing.clientPricing", call: (scope) => clientPricing(scope, { clientId: randomUUID() }) },
   { name: "bots.agentModels", call: (scope) => agentModels(scope, { botIds: [randomUUID()] }) },
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
   { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },
@@ -913,6 +917,8 @@ export const scopedExempt: Record<string, string> = {
   "appearances.setAppearanceImage": `a client user may change the images of its own appearance; another client's id is NotFoundError, ${provedBy(foreignAppearance)}; returns nothing`,
   "appearances.setDefaultBranding": "admin-only (assertAdmin): sets the instance's default Powered by; returns nothing",
   "appearances.updateAppearance": `a client user may edit the texts of its own appearance; another client's id is NotFoundError, ${provedBy(foreignAppearance)}; returns nothing`,
+  "billing.setClientPricing": "admin-only (assertAdmin): sets the monthly fee and the margin of one client, or the instance defaults with null; returns nothing",
+  "billing.setInstanceBilling": "admin-only (assertAdmin): sets the instance's billing currency, OpenRouter commission, default fee and margin and tax display; returns nothing",
   "bots.createBot": "admin-only (assertAdmin): creates a bot for a client; returns only its id",
   "bots.setAdminStatus": "admin-only (assertAdmin): pauses or reactivates a bot; returns nothing",
   "bots.updateAgentConfig": "admin-only (assertAdmin): changes a bot's prompt and models; returns nothing",
