@@ -22,7 +22,7 @@ export {
   type PoweredBy,
   type StatusMessages,
 } from "./appearances";
-export { isSharedHostingSuffix, SHARED_HOSTING_SUFFIXES } from "./internal/domains";
+export { SHARED_HOSTING_SUFFIXES } from "./internal/domains";
 export type { AppearancePublicConfig, ImageKind, PoweredByMode } from "./internal/public-config";
 export type { AppearancePatch, CreateAppearanceInput, DefaultBrandingInput } from "./internal/rules";
 export { initialTexts as defaultTexts } from "./internal/texts";

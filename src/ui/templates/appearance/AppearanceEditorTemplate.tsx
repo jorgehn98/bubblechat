@@ -28,6 +28,7 @@ import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import styles from "./appearance.module.css";
+import { coveredSharedSuffix } from "./shared-suffix";
 
 export type WidgetTheme = "light" | "dark" | "visitor";
 export type WidgetRadius = "sm" | "md" | "lg";
@@ -650,15 +651,16 @@ function Domains({
           ))}
         </ul>
       )}
-      {domains
-        .filter((domain) => sharedSuffixes.includes(domain))
-        .map((domain) => (
+      {domains.map((domain) => {
+        const suffix = coveredSharedSuffix(domain, sharedSuffixes);
+        return suffix === undefined ? null : (
           // InlineAlert's role prop, not a DOM element that could be an <output>.
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
           <InlineAlert key={domain} tone="warn" role="status">
-            {fill(texts.domainShared, { domain })}
+            {fill(texts.domainShared, { domain, suffix })}
           </InlineAlert>
-        ))}
+        );
+      })}
       <Field label={texts.domainAdd} error={error}>
         {(f) => (
           <span className={styles.addRow}>

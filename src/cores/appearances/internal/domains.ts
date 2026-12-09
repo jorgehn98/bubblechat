@@ -44,9 +44,6 @@ export const SHARED_HOSTING_SUFFIXES: readonly string[] = [
   "azurewebsites.net",
 ];
 
-/** Whether a normalized domain is exactly one of those suffixes; a site's own subdomain of one is not. */
-export const isSharedHostingSuffix = (domain: string): boolean => SHARED_HOSTING_SUFFIXES.includes(domain);
-
 /** A domain list as the editor sends it: each entry normalized, duplicates dropped, 1 to 20 entries. */
 export const domainsSchema = z
   .array(

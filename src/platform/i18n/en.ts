@@ -888,7 +888,7 @@ export const en = {
         domainAddButton: "Add",
         domainRemove: "Remove",
         domainShared:
-          "{domain} is shared hosting: any site published on one of its subdomains, other people's included, will be able to load the widget. Replace it with your full address, such as your-site.{domain}.",
+          "{domain} is shared hosting: any site published on one of its subdomains, other people's included, will be able to load the widget. Replace it with your full address, such as your-site.{suffix}.",
       },
       style: {
         title: "Style",

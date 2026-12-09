@@ -431,7 +431,6 @@
         "publicConfig",
         "embedSnippet",
         "defaultTexts",
-        "isSharedHostingSuffix",
         "SHARED_HOSTING_SUFFIXES"
       ]
     },
