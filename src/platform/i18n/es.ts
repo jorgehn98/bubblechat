@@ -955,6 +955,7 @@ export const es: Messages = {
         file: {
           title: "Fichero CSV",
           label: "Fichero",
+          picker: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
           help: "Hasta 20 MB, 50.000 filas y 60 columnas; cada celda hasta 5.000 caracteres. Separado por comas, punto y coma o tabuladores, en UTF-8 o Windows-1252.",
           submit: "Ver la vista previa",
           pending: "Leyendo el fichero…",

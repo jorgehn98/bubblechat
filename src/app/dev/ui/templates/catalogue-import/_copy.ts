@@ -28,6 +28,7 @@ const es = {
     file: {
       title: "Fichero CSV",
       label: "Fichero",
+      picker: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
       help: "Hasta 20 MB, 50.000 filas y 60 columnas; cada celda hasta 5.000 caracteres. Separado por comas, punto y coma o tabuladores, en UTF-8 o Windows-1252.",
       submit: "Ver la vista previa",
       pending: "Leyendo el fichero…",
@@ -152,6 +153,7 @@ const en: typeof es = {
     file: {
       title: "CSV file",
       label: "File",
+      picker: { choose: "Choose file", none: "No file chosen" },
       help: "Up to 20 MB, 50,000 rows and 60 columns; each cell up to 5,000 characters. Separated by commas, semicolons or tabs, in UTF-8 or Windows-1252.",
       submit: "See the preview",
       pending: "Reading the file…",

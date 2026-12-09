@@ -953,6 +953,7 @@ export const en = {
         file: {
           title: "CSV file",
           label: "File",
+          picker: { choose: "Choose file", none: "No file chosen" },
           help: "Up to 20 MB, 50,000 rows and 60 columns; each cell up to 5,000 characters. Separated by commas, semicolons or tabs, in UTF-8 or Windows-1252.",
           submit: "See the preview",
           pending: "Reading the file…",

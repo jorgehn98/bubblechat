@@ -1,7 +1,8 @@
 import { Button } from "../../controls/Button";
 import { Checkbox } from "../../controls/Checkbox";
 import { Field } from "../../controls/Field";
-import { Input } from "../../controls/Input";
+import { FileInput } from "../../controls/FileInput";
+import type { FileInputTexts } from "../../controls/FileInput";
 import { Card } from "../../data/Card";
 import { Kpi, KpiStrip } from "../../data/KpiStrip";
 import { Table } from "../../data/Table";
@@ -50,6 +51,8 @@ export type CatalogueImportTexts = {
   file: {
     title: string;
     label: string;
+    /** The file field's button and its line before a file is chosen, in the panel's language. */
+    picker: FileInputTexts;
     /** The limits, e.g. "Hasta 20 MB, 50.000 filas…". */
     help: string;
     submit: string;
@@ -285,7 +288,7 @@ function FileForm({ action, upload, error, texts }: FileStep & { texts: Catalogu
               help={texts.help}
               error={error === undefined ? undefined : fill(texts.errors[error.code], { line: error.line ?? "" })}
             >
-              {(p) => <Input {...p} type="file" name="file" accept=".csv,text/csv" required />}
+              {(p) => <FileInput {...p} name="file" accept=".csv,text/csv" required texts={texts.picker} />}
             </Field>
             <div className={styles.formActions}>
               <SubmitButton pendingLabel={texts.pending}>{texts.submit}</SubmitButton>
