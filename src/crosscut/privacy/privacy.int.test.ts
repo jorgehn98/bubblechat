@@ -76,6 +76,15 @@ async function modelCall(bot: Bot, conversationId: string, costUsd: string): Pro
   return (rows[0] as { id: string }).id;
 }
 
+/** An analysis of the conversation, written straight to the table with a summary that is a unique text. */
+async function analysis(bot: Bot, conversationId: string, summary: string): Promise<void> {
+  await db().execute(sql`
+    insert into ana_analyses (conversation_id, client_id, bot_id, appearance_id, analyzed_until, status, summary_es, summary_en, intent, sentiment, resolution, model)
+    values (${conversationId}, ${bot.clientId}, ${bot.botId}, ${bot.appearanceId}, now(), 'done', ${summary}, ${summary}, 'price', 'neutral', 'resolved', 'vendor/model')`);
+}
+const analysesOf = async (ids: string[]) =>
+  ((await db().execute<{ total: number }>(sql`select count(*)::int as total from ana_analyses where conversation_id = any(${sql.raw(`array['${ids.join("','")}']::uuid[]`)})`))[0] as { total: number }).total;
+
 /** A lead through the core, in its conversation; `delivered` marks it as accepted by the webhook at that time. */
 async function lead(bot: Bot, conversationId: string, fields: Record<string, string>, delivered?: string): Promise<string> {
   await captureLead({ botId: bot.botId, conversationId, appearanceId: bot.appearanceId, language: "es", fields });
@@ -210,7 +219,7 @@ describe("exportSubject", () => {
     const exported = await exportSubject(admin, { leadIds: [leadId, notDelivered, randomUUID()], conversationIds: [first, second, randomUUID()] });
     const json = JSON.parse(JSON.stringify(exported)) as ExportedJson;
 
-    expect(Object.keys(json).toSorted()).toEqual(["conversations", "exportedAt", "external", "format", "leads"]);
+    expect(Object.keys(json).toSorted()).toEqual(["analyses", "conversations", "exportedAt", "external", "format", "leads"]);
     expect(json.format).toBe(1);
     expect(new Date(json.exportedAt as string).getTime()).toBeGreaterThan(Date.now() - 60_000);
     expect(json.leads.map((l) => l.id).toSorted()).toEqual([leadId, notDelivered].toSorted());
@@ -256,9 +265,20 @@ describe("exportSubject", () => {
     expect(names((await eraseSubject(admin, { leadIds: [], conversationIds: [id] })).outside.externalToolCalls)).toEqual(expected);
   });
 
+  it("includes the analyses of the conversations it exports, and only theirs", async () => {
+    const bot = await seedBot();
+    const [asked, other] = [await conversation(bot, [["user", "hola"], ["assistant", "hola"]]), await conversation(bot, [["user", "adiós"], ["assistant", "adiós"]])];
+    const summary = `resumen-${tag()}`;
+    await analysis(bot, asked, summary);
+    await analysis(bot, other, `otro-${tag()}`);
+    const exported = JSON.parse(JSON.stringify(await exportSubject(admin, { leadIds: [], conversationIds: [asked] }))) as { analyses: Array<{ conversationId: string; summaryEs: string; clientId: string }> };
+    expect(exported.analyses).toEqual([expect.objectContaining({ conversationId: asked, summaryEs: summary, clientId: bot.clientId })]);
+    expect(await registers()).not.toContain(summary);
+  });
+
   it("returns an empty export for nothing, and refuses malformed ids", async () => {
     const empty = await exportSubject(admin, { leadIds: [], conversationIds: [] });
-    expect(empty).toMatchObject({ format: 1, leads: [], conversations: [], external: { deliveredLeads: [], externalToolCalls: [] } });
+    expect(empty).toMatchObject({ format: 1, leads: [], conversations: [], analyses: [], external: { deliveredLeads: [], externalToolCalls: [] } });
     expect(await errorOf(() => exportSubject(admin, { leadIds: ["nope"], conversationIds: [] }))).toBeInstanceOf(InvalidInputError);
     expect(await errorOf(() => exportSubject(admin, { leadIds: [], conversationIds: Array.from({ length: 201 }, () => randomUUID()) }))).toBeInstanceOf(InvalidInputError);
   });
@@ -291,6 +311,7 @@ describe("eraseSubject", () => {
       possiblyDeliveredLeads: [],
       externalToolCalls: [{ conversationId: p.withLead, name: "stock_check", at: expect.any(Date) }],
       providers: true,
+      analyticsProvider: false,
       backups: true,
       backupDays: 27,
       idRecords: true,
@@ -311,6 +332,40 @@ describe("eraseSubject", () => {
     expect(audited.map((row) => `${row.subject_type}:${row.subject_id}`).toSorted()).toEqual([`lead:${p.leadId}`, `conversation:${p.withLead}`, `conversation:${p.other}`].toSorted());
     const registered = await registers();
     for (const secret of [p.email, p.marker]) expect(registered).not.toContain(secret);
+  });
+
+  it("deletes the analyses of the erased conversations and keeps the bystander's, and says the analytics provider got the transcript", async () => {
+    const p = await person();
+    const summary = `resumen-${tag()}`;
+    await analysis(p.bot, p.withLead, summary);
+    await analysis(p.bot, p.bystander, `ajeno-${tag()}`);
+    const report = await eraseSubject(admin, { leadIds: [], conversationIds: [p.withLead, p.other] });
+    expect(report.outside.analyticsProvider).toBe(true);
+    expect(await analysesOf([p.withLead])).toBe(0);
+    expect(await analysesOf([p.bystander])).toBe(1);
+    expect(await registers()).not.toContain(summary);
+    // The conversations had no more analyses: nothing for the provider to report on a repeat.
+    expect((await eraseSubject(admin, { leadIds: [], conversationIds: [p.withLead, p.other] })).outside.analyticsProvider).toBe(false);
+  });
+
+  it("stops before deleting the conversations when the analyses cannot be deleted, and finishes when it is repeated", async () => {
+    const p = await person();
+    await analysis(p.bot, p.withLead, `resumen-${tag()}`);
+    await db().execute(sql.raw(`create function privacy_test_block_analyses() returns trigger language plpgsql as $$ begin raise exception 'cannot forget'; end $$`));
+    await db().execute(sql.raw(`create trigger privacy_test_block_analyses before delete on ana_analyses for each row execute function privacy_test_block_analyses()`));
+    try {
+      expect(await errorOf(() => eraseSubject(admin, { leadIds: [p.leadId], conversationIds: [p.withLead, p.other] }))).toBeInstanceOf(Error);
+    } finally {
+      await db().execute(sql.raw("drop trigger privacy_test_block_analyses on ana_analyses"));
+      await db().execute(sql.raw("drop function privacy_test_block_analyses()"));
+    }
+    expect(await count("cnv_conversations", [p.withLead, p.other])).toBe(2);
+    expect(await count("led_leads", [p.leadId])).toBe(1);
+    expect(await analysesOf([p.withLead])).toBe(1);
+
+    await eraseSubject(admin, { leadIds: [p.leadId], conversationIds: [p.withLead, p.other] });
+    expect(await count("cnv_conversations", [p.withLead, p.other])).toBe(0);
+    expect(await analysesOf([p.withLead])).toBe(0);
   });
 
   it("is idempotent: asking again erases nothing and does not fail", async () => {
@@ -454,6 +509,60 @@ describe("deleteConversation", () => {
     const [cost] = await db().execute<{ cost_usd: string }>(sql`select cost_usd::text from mdl_calls where id = ${call}`);
     expect(Number(cost?.cost_usd)).toBe(0.5);
     expect((await auditFor({ type: "conversation", id: written }, { limit: 5 })).items[0]?.change.action).toBe("conversation.delete");
+  });
+
+  it("deletes the conversation's analysis with it, and keeps the conversation and records privacy.forget_failed when the analysis cannot be deleted", async () => {
+    const bot = await seedBot();
+    const [done, stuck] = [await conversation(bot, [["user", "hola"]]), await conversation(bot, [["user", "hola"]])];
+    await analysis(bot, done, `resumen-${tag()}`);
+    await analysis(bot, stuck, `resumen-${tag()}`);
+    await deleteConversation(asClient(bot.clientId), done);
+    expect(await analysesOf([done])).toBe(0);
+
+    await db().execute(sql.raw(`create function privacy_test_block_analyses() returns trigger language plpgsql as $$ begin raise exception 'cannot forget'; end $$`));
+    await db().execute(sql.raw(`create trigger privacy_test_block_analyses before delete on ana_analyses for each row execute function privacy_test_block_analyses()`));
+    try {
+      expect(await errorOf(() => deleteConversation(asClient(bot.clientId), stuck))).toBeInstanceOf(Error);
+    } finally {
+      await db().execute(sql.raw("drop trigger privacy_test_block_analyses on ana_analyses"));
+      await db().execute(sql.raw("drop function privacy_test_block_analyses()"));
+    }
+    expect(await count("cnv_conversations", [stuck])).toBe(1);
+    expect(await analysesOf([stuck])).toBe(1);
+    expect((await listEvents({ clientId: bot.clientId, code: "privacy.forget_failed", limit: 5 })).items.map(({ subjectId, data }) => ({ subjectId, data }))).toEqual([{ subjectId: stuck, data: { code: "P0001" } }]);
+    await deleteConversation(asClient(bot.clientId), stuck);
+    expect(await count("cnv_conversations", [stuck])).toBe(0);
+    expect(await analysesOf([stuck])).toBe(0);
+  });
+
+  it("deletes an analysis that was saved while the conversation was being deleted, and records without failing when that last release cannot be done", async () => {
+    const bot = await seedBot();
+    const [late, stuck] = [await conversation(bot, [["user", "hola"]]), await conversation(bot, [["user", "hola"]])];
+    // An analysis in flight: the row appears right after the conversation is deleted, as when a save lands between the two steps.
+    await db().execute(sql.raw(`create function privacy_test_late_analysis() returns trigger language plpgsql as $$ begin
+      insert into ana_analyses (conversation_id, client_id, bot_id, appearance_id, analyzed_until, status, summary_es, summary_en, intent, sentiment, resolution, model)
+      values (old.id, old.client_id, old.bot_id, old.appearance_id, now(), 'done', 'tarde', 'late', 'price', 'neutral', 'resolved', 'vendor/model'); return old; end $$`));
+    await db().execute(sql.raw(`create trigger privacy_test_late after delete on cnv_conversations for each row execute function privacy_test_late_analysis()`));
+    try {
+      await deleteConversation(asClient(bot.clientId), late);
+      expect(await count("cnv_conversations", [late])).toBe(0);
+      expect(await analysesOf([late])).toBe(0);
+
+      // The conversation is gone and the last release fails: no error for the user, a recorded event, and the sweep takes the row.
+      await db().execute(sql.raw(`create function privacy_test_block_late() returns trigger language plpgsql as $$ begin
+        if not exists (select 1 from cnv_conversations where id = old.conversation_id) then raise exception 'cannot forget'; end if; return old; end $$`));
+      await db().execute(sql.raw(`create trigger privacy_test_block_late before delete on ana_analyses for each row execute function privacy_test_block_late()`));
+      await analysis(bot, stuck, `resumen-${tag()}`);
+      await deleteConversation(asClient(bot.clientId), stuck);
+    } finally {
+      await db().execute(sql.raw("drop trigger if exists privacy_test_block_late on ana_analyses"));
+      await db().execute(sql.raw("drop function if exists privacy_test_block_late()"));
+      await db().execute(sql.raw("drop trigger privacy_test_late on cnv_conversations"));
+      await db().execute(sql.raw("drop function privacy_test_late_analysis()"));
+    }
+    expect(await count("cnv_conversations", [stuck])).toBe(0);
+    expect((await listEvents({ clientId: bot.clientId, code: "privacy.forget_failed", limit: 5 })).items.map(({ subjectId, data }) => ({ subjectId, data }))).toEqual([{ subjectId: stuck, data: { code: "P0001" } }]);
+    expect(await analysesOf([stuck])).toBe(1);
   });
 
   it("answers NotFoundError and changes nothing for another client's, an unknown or a malformed id", async () => {

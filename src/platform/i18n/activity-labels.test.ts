@@ -254,6 +254,7 @@ describe("the labels of the activity panel", () => {
     expect(eventCores("en").map((core) => core.label)).toEqual([
       "Access",
       "Agent",
+      "Analytics",
       "Billing",
       "Catalogue",
       "Contacts",

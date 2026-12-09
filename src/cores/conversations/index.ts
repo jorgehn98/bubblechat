@@ -18,6 +18,15 @@ export {
   type TranscriptToolCall,
 } from "./internal/panel";
 export { contactNoticeShown, markContactNotice } from "./internal/contact-notice";
+export {
+  analysisInput,
+  existingIds,
+  idleForAnalysis,
+  type AnalysisInput,
+  type AnalysisMessage,
+  type IdleConversation,
+  type IdleForAnalysisInput,
+} from "./internal/analysis";
 export { countConversations, type CountConversationsInput } from "./internal/counts";
 export { countToolCalls, recordToolCall } from "./internal/tool-calls";
 export { authenticate, openSession, type OpenedSession, type SessionInfo } from "./internal/session";

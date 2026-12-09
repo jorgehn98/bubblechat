@@ -13,7 +13,7 @@ Nivel 4, prefijo `cnv_`. Importa `bots` (`ownerOf`, para comprobar que el bot ex
 - `findPerson`, `exportPerson` y `erasePerson`: admin, dirigidos por `privacy` (CNV-D14).
 - `InvalidMessageError`, `ConversationsStoreError` y `MAX_VISITOR_TEXT_LENGTH`.
 
-Las lecturas de analítica llegan más adelante.
+- `idleForAnalysis`, `analysisInput` y `existingIds`: el trabajo de `analytics`, sin ámbito (CNV-D15).
 
 ## CNV-D1. El cliente tiene clave foránea; bot y apariencia, no
 
@@ -165,3 +165,14 @@ Los canales son de admin (`ForbiddenError` para un cliente, antes de leer nada) 
 - La ruta debe obtener la IP del cliente de una cabecera de un proxy de confianza: lo hace `clientIp` de `platform/http` (`BUBBLECHAT_CLIENT_IP_HEADER` o el extremo derecho de `x-forwarded-for` sin los proxies de `BUBBLECHAT_TRUSTED_PROXIES`) y las rutas fallan cerradas si da `null`. Si se configura mal y llega la IP del proxy, los límites por IP no sirven.
 - Las rutas del turno y del historial comprueban apariencia y bot de la sesión como dice CNV-D2 en `agent.bindSession` (AGT-D1); el núcleo no puede hacerlo por ellas.
 - Hasta que haya un cierre de sesión del visitante, la sesión solo se revoca borrando la conversación (CNV-D9).
+
+## CNV-D15. Canales de trabajo para `analytics`: inactivas, texto de una y existencia
+
+Tres canales sin ámbito y sin cliente, para el único consumidor que los usa, el trabajo de `analytics` (stage-04 §3.7). Devuelven ids, fechas y recuentos; solo `analysisInput` devuelve texto, el de una conversación, y solo lo lee el trabajo de análisis. Tests: `analysis.int.test.ts`.
+
+- **`existingIds(ids)`** → de hasta 500 ids (uuid; uno mal formado es `InvalidInputError`), los que existen, en minúsculas. Lo usan el barrido de huérfanos y la comprobación de `analyze-idle` justo antes de guardar: `purgeExpired` devuelve un recuento y no ids.
+- **`idleForAnalysis({ idleMinutes, since, limit, analyzed, maxRuns, skip?, skipBots? })`** → las conversaciones listas para analizar, la de último mensaje más antiguo primero: `last_message_at >= since`, con al menos `idleMinutes` de inactividad medidos con el `now()` de la base de datos, y con al menos un mensaje del visitante y una respuesta del asistente. Devuelve `id`, `clientId`, `botId`, `appearanceId`, `lastMessageAt` y los recuentos de mensajes del visitante y del asistente; nunca texto. `analyzed` es la lista `{ id, analyzedUntil, runs }` que ya tiene `analytics` (hasta 10.000): se excluyen las que tienen `analyzedUntil >= lastMessageAt` o `runs >= maxRuns`, así este núcleo no lee `ana_*`. `limit` es de 1 a 100 e `idleMinutes` de 1 a 1440.
+  - **Tres añadidos al contrato de §3.7**, pequeños: `maxRuns` (obligatorio) para que el 3 sea de `analytics` y no esté escrito en dos sitios; `skip` (opcional, hasta 500 ids) para que una pasada pida la página siguiente sin repetir las conversaciones que ya vio; y `skipBots` (opcional, hasta 200 ids de bot) para dejar fuera **todas** las conversaciones de un bot que `analytics` no puede analizar en esa pasada (presupuesto denegado, sin clave, inexistente), de modo que cientos de ellas no llenen la página y escondan las de los demás bots.
+  - **Milisegundos.** Una fecha de JavaScript no guarda los microsegundos de `last_message_at`. Por eso las fechas que salen de aquí (`lastMessageAt` de `idleForAnalysis` y de `analysisInput`) son milisegundos enteros (`date_trunc('milliseconds', …)`, que trunca igual que `Date`), y la comparación con `analyzedUntil` se hace con `last_message_at` truncado: lo que `analytics` guarda es igual a la fila y no hace parecer nueva a una conversación ya analizada.
+  - Cuenta los mensajes con una subconsulta lateral por conversación candidata y recorre por `last_message_at` (índice `cnv_conversations_last_message_idx`); sin índice nuevo, y la T59 lo mide con volumen.
+- **`analysisInput(conversationId)`** → `{ lastMessageAt, messages: [{ role, text }] }` o `null` (id desconocido, mal formado o sin mensajes): los **30** mensajes más recientes que caben en **12.000** caracteres (puntos de código, como `history`), el más antiguo primero. El mensaje más reciente siempre entra, recortado a 12.000 si él solo los supera. Una conversación solo guarda mensajes del visitante y del asistente: las salidas de las herramientas no se guardan nunca (CNV-D10), así que no pueden aparecer. La fecha y los mensajes salen de una sola transacción `repeatable read`, así que `lastMessageAt` es el último mensaje que incluye el texto.
