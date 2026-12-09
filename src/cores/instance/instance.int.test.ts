@@ -71,10 +71,31 @@ describe("instance settings", () => {
     expect((await getSettings(admin)).internalHosts).toEqual([]);
     expect(await internalHosts()).toEqual([]);
 
+    const hosts = ["n8n", "10.0.0.5", "api.internal.example"];
     expect(await instanceAudit()).toEqual([
-      { actor: admin.userId, action: "instance.settings_update", fields: ["panelName", "accent", "sourceUrl", "internalHosts"] },
+      { actor: admin.userId, action: "instance.settings_update", fields: ["panelName", "accent", "sourceUrl", "internalHosts"], hostsAdded: hosts },
       { actor: admin.userId, action: "instance.settings_update", fields: ["accent"] },
-      { actor: admin.userId, action: "instance.settings_update", fields: ["sourceUrl", "internalHosts"] },
+      { actor: admin.userId, action: "instance.settings_update", fields: ["sourceUrl", "internalHosts"], hostsRemoved: hosts },
+    ]);
+  });
+
+  it("records which internal hosts each change added and removed, underscores included", async () => {
+    await updateSettings(admin, { internalHosts: ["N8N_App", "10.0.0.5"] });
+    expect(await internalHosts()).toEqual(["n8n_app", "10.0.0.5"]);
+    await updateSettings(admin, { internalHosts: ["10.0.0.5", "FD00:0:0::1"] });
+    // The same hosts in another order: a change, with nothing added or removed.
+    await updateSettings(admin, { internalHosts: ["fd00::1", "10.0.0.5"] });
+    // A change of something else says nothing about the hosts.
+    await updateSettings(admin, { panelName: "Acme" });
+    // A refused list changes and records nothing.
+    await expect(updateSettings(admin, { internalHosts: ["db_1", "169.254.169.254"] })).rejects.toThrow(InvalidInputError);
+
+    const entry = { actor: admin.userId, action: "instance.settings_update" };
+    expect(await instanceAudit()).toEqual([
+      { ...entry, fields: ["internalHosts"], hostsAdded: ["n8n_app", "10.0.0.5"] },
+      { ...entry, fields: ["internalHosts"], hostsAdded: ["fd00::1"], hostsRemoved: ["n8n_app"] },
+      { ...entry, fields: ["internalHosts"] },
+      { ...entry, fields: ["panelName"] },
     ]);
   });
 

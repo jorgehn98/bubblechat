@@ -60,6 +60,7 @@ export const en = {
       confirm_delete: "Tick the box that confirms the deletion. Nothing was applied.",
       import_blocked: "The import has lines with errors and was not applied. Fix the file and upload it again.",
       too_many_rows: "With this import the catalogue would pass 50,000 rows, so it was not applied. Split the file or delete rows.",
+      catalogue_too_large: "With this change the catalogue's data would pass 80 MB, so it was not saved. Delete rows, remove columns or shorten texts.",
       missing_ref_column: "The file no longer has the catalogue's reference column (the catalogue has rows now). Upload a file that includes it.",
       too_many_columns: "With the new columns the catalogue would pass 60 columns. Remove the ones you do not need or tick “Remove these columns from the catalogue” in the preview.",
     },
@@ -218,6 +219,18 @@ export const en = {
     title: "Source code",
     version: "BubbleChat version {version}.",
     description: "This instance runs free software under the GNU AGPL v3. Its source code is available at",
+  },
+  uploadRefused: {
+    title: "The file was not uploaded",
+    reasons: {
+      badRequest: "The request did not carry a file in the expected format. Go back to the form and upload it again.",
+      forbidden:
+        "The panel refused the upload because it does not come from its public address. The public URL configured for the panel must match the address in your browser (protocol, domain and port). If it does not, tell whoever runs this installation.",
+      notFound: "That bot does not exist or you do not have access to it. Go back to the panel and choose a bot.",
+      lengthRequired:
+        "The request did not say how big the file is, so it was not read. Upload it again from the form; if it keeps happening, tell whoever runs this installation.",
+    },
+    back: { catalogue: "Back to the catalogue", knowledge: "Back to Knowledge" },
   },
   notFound: {
     title: "Page not found",
@@ -1297,6 +1310,8 @@ export const en = {
         domainAdd: "Add a domain",
         domainAddButton: "Add",
         domainRemove: "Remove",
+        domainShared:
+          "{domain} is shared hosting: any site published on one of its subdomains, other people's included, will be able to load the widget. Replace it with your full address, such as your-site.{suffix}.",
       },
       style: {
         title: "Style",
@@ -1488,6 +1503,7 @@ export const en = {
       title: "Import CSV",
       subtitle: "{bot}'s catalogue · {rows} now",
       rowLimit: "With this import the catalogue would pass 50,000 rows, so it cannot be applied. Split the file or delete catalogue rows first.",
+      sizeLimit: "With this import the catalogue's data would pass 80 MB, so it cannot be applied. Remove columns from the file, upload fewer rows or delete catalogue rows first.",
       separators: {
         comma: "Comma (,)",
         semicolon: "Semicolon (;)",
@@ -1650,6 +1666,8 @@ export const en = {
     changes: {
       title: "Changes",
       columns: { time: "Time (UTC)", actor: "Who", action: "Action", subject: "Subject", fields: "Fields changed" },
+      hostsAdded: "Hosts added",
+      hostsRemoved: "Hosts removed",
       empty: "No changes recorded yet. They show up here when someone edits a bot, a client or a tool.",
       noResults: "No change matches these filters.",
     },
@@ -2158,6 +2176,8 @@ export const en = {
         revision: "Revision",
         none: "This bot has no webhook switched on: the contact is only kept in the panel.",
         configure: "Set up the webhook",
+        resend: "Resend",
+        resending: "Resending…",
       },
       privacy: {
         title: "Personal data",
@@ -2172,6 +2192,12 @@ export const en = {
         },
       },
       missing: "No data",
+    },
+    resend: {
+      queued: "Resend queued: it goes out in about a minute.",
+      not_failed: "Not resent: this contact has no failed delivery.",
+      webhook_disabled: "Not resent: delivery is switched off for this bot.",
+      enqueue_failed: "It could not be queued. Try again in a few minutes.",
     },
     tool: {
       off: "The form is off: the bot does not ask for contact details.",

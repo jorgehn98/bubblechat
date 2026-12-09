@@ -275,6 +275,18 @@ describe("request", () => {
     expect(resolvers).toHaveLength(1);
   });
 
+  it("treats a listed underscore host as internal, and judges the address of one that is not listed", async () => {
+    fakeDns.set("n8n_app", [{ address: "127.0.0.1", family: 4 }]);
+    fakeDns.set("other_app", [{ address: "127.0.0.1", family: 4 }]);
+    expect((await failure(call({ url: `https://other_app:${port}/ok`, internalHosts: ["n8n_app"] }))).code).toBe("blocked_address");
+    expect(resolvers).toHaveLength(1);
+
+    // Internal: plain http, and the system lookup instead of the pinned resolver.
+    const listed = await call({ url: `http://n8n_app:${port}/ok`, internalHosts: ["n8n_app"] });
+    expect(listed.status).toBe(200);
+    expect(resolvers).toHaveLength(1);
+  });
+
   it.each<[string, Answer]>([
     ["a private address", [{ address: "10.0.0.5", family: 4 }]],
     ["cloud metadata", [{ address: "169.254.169.254", family: 4 }]],

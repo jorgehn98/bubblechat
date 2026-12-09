@@ -5,6 +5,7 @@ import type { ScopeResult } from "@/cores/access";
 import { createAppearance } from "@/cores/appearances";
 import { createBot } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
+import { openSession } from "@/cores/conversations";
 import { captureLead, defineForm, listLeads } from "@/cores/leads";
 import type { Scope } from "@/platform/domain";
 
@@ -35,7 +36,7 @@ export async function seedClient(email: string) {
       { key: "phone", labels: { es: "Teléfono", en: "Phone" }, type: "phone", required: false },
     ],
   });
-  const conversationId = randomUUID();
+  const { conversationId } = await openSession({ clientId: seeded.clientId, botId, appearanceId, language: "es" });
   await captureLead({ botId, conversationId, appearanceId, language: "es", fields: { email, name: "Ana", phone: "+34 600 111 222" } });
   const [lead] = (await listLeads(admin, { botId, limit: 1 })).items;
   if (!lead) throw new Error("no lead");

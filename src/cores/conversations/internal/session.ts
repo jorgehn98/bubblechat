@@ -3,7 +3,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { getDb, type Db } from "@/platform/db";
+import { getDb, type Db, type Executor } from "@/platform/db";
+import { isUuid } from "@/platform/domain";
 import { idSchema, parseRecord } from "@/platform/events/codes";
 
 import { cnvConversations } from "../schema";
@@ -44,6 +45,21 @@ export interface SessionInfo {
 }
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/**
+ * True when the conversation exists, and it then keeps existing until `tx` ends: the row is locked
+ * `FOR KEY SHARE`, which every delete of it (the panel's, an erasure's, the purge's, which skips it)
+ * waits for, and which does not hold up the messages or the updates of a live turn (CNV-D16). One that
+ * is being deleted is waited for and answers false. A channel for a higher core that writes a row
+ * about a conversation in its own transaction; no scope, so the id must come from the session.
+ */
+export async function holdConversation(tx: Executor, conversationId: string): Promise<boolean> {
+  if (!isUuid(conversationId)) return false;
+  const rows = await guarded(() =>
+    tx.select({ id: cnvConversations.id }).from(cnvConversations).where(eq(cnvConversations.id, conversationId)).for("key share"),
+  );
+  return rows.length > 0;
+}
 
 /**
  * Opens a widget session and its conversation, valid for 24 hours from now

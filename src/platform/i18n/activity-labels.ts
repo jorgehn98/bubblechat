@@ -122,6 +122,7 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
   "leads.define_form": { es: "Formulario de contacto editado", en: "Contact form edited" },
   "leads.delete": { es: "Contacto borrado", en: "Contact deleted" },
   "leads.export": { es: "Contactos exportados", en: "Contacts exported" },
+  "leads.resend": { es: "Contacto reenviado", en: "Contact resent" },
   "leads.set_retention": { es: "Retención de contactos cambiada", en: "Contact retention changed" },
   "leads.set_webhook": { es: "Webhook de contactos editado", en: "Contacts webhook edited" },
   "leads.test_webhook": { es: "Webhook de contactos probado", en: "Contacts webhook tested" },

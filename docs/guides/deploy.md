@@ -119,7 +119,7 @@ docker compose up -d
 
 Use `\password postgres` for the superuser (then update `POSTGRES_SUPERUSER_PASSWORD` too). Recreating the database container is harmless: it only reads these variables on an empty volume. The `bubblechat` password must stay URL-safe (`openssl rand -hex 32`).
 
-> **`BUBBLECHAT_PUBLIC_URL` must equal the origin people really use.** Panel uploads (knowledge documents, the catalogue CSV, images) are checked against it through the `Origin` header; with a different scheme, host or port every upload is refused with 403, and redirects (the sign-in redirect included) go to the wrong host. Outside `localhost`, `127.0.0.1` and `[::1]` it must be `https`.
+> **`BUBBLECHAT_PUBLIC_URL` must equal the origin people really use.** Panel uploads (knowledge documents, the catalogue CSV, images) are checked against it through the `Origin` header; with a different scheme, host or port every upload is refused with 403 (a knowledge document or a catalogue CSV shows a page saying that the public URL must match the address in the browser), and redirects (the sign-in redirect included) go to the wrong host. Outside `localhost`, `127.0.0.1` and `[::1]` it must be `https`.
 
 After the first `docker compose up -d`, the app migrates the database, starts the job queue and creates the admin. If any of those fails it exits instead of serving, so `docker compose logs app` is the first place to look.
 

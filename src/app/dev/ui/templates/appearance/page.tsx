@@ -52,6 +52,7 @@ export default async function AppearanceGallery({ searchParams }: { searchParams
         backHref={stateHref(ctx, role, `${T}/bot`)}
         canEditStyle={role === "admin"}
         initial={{ ...initial, radius }}
+        sharedSuffixes={["github.io"]}
         locales={c.locales}
         assistantName={sample.bot}
         instanceName={sample.instance}

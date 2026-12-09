@@ -40,8 +40,8 @@ Las claves de columna son el texto de la cabecera recortado. Una cabecera vacía
 - Las lecturas que solo pintan la vista previa (`getImport` y las relecturas tras `previewImport` o `reviewImport`) no cargan `rows` (hasta 20 MB de celdas): solo lo hacen `reviewImport` y `applyImport`, que recalculan. Los `lines` de un `duplicate_ref` se acotan a 20 en la vista previa.
 - `stale` se calcula al leer: `expired` si pasó la hora, `changed` si `version` del catálogo ya no es la base, `null` si está aplicada.
 - `reviewImport` recalcula con otras opciones contra el catálogo de ahora y mueve la base a la versión actual (es también el «reintentar» tras `changed`). No alarga la hora.
-- `applyImport` comprueba, en este orden: `import_expired`, `stale_import`, `options_changed`, `import_blocked`, `too_many_rows` y la confirmación del borrado grande (`InvalidInputError({ confirmLargeDelete: "required" })`). Las tres últimas salen de la vista previa guardada; después vuelve a derivar la diferencia de las filas guardadas (la versión no se movió, así que es la misma) y, por si acaso, si los recuentos no coinciden falla con `stale_import` sin escribir nada.
-- Aplicada, la fila de `cat_imports` se queda con `status = applied` y el `result`, y vacía `rows`: aplicarla otra vez devuelve el resultado y no cambia nada (aunque lleguen dos aplicaciones a la vez: la segunda espera al bloqueo y encuentra el resultado).
+- `applyImport` comprueba, en este orden: `import_expired`, `stale_import`, `options_changed`, `import_blocked`, `too_many_rows`, `catalogue_too_large` y la confirmación del borrado grande (`InvalidInputError({ confirmLargeDelete: "required" })`). Desde `import_blocked` salen de la vista previa guardada; después vuelve a derivar la diferencia de las filas guardadas (la versión no se movió, así que es la misma) y, por si acaso, si los recuentos no coinciden falla con `stale_import` sin escribir nada.
+- Aplicada, la fila de `cat_imports` se queda con `status = applied` y el `result`, y vacía `rows`: aplicarla otra vez devuelve el resultado y no cambia nada (aunque lleguen dos aplicaciones a la vez: la segunda espera al bloqueo y encuentra el resultado). Una importación sin aplicar y caducada la borra el barrido diario (CAT-D14).
 - Además del contrato: `ImportPreview.exceedsRowLimit` avisa en la vista previa de que el catálogo pasaría de 50.000 filas, y `reviewImport` de una importación ya aplicada es `ConflictError("import_applied")`.
 
 ## CAT-D5. Bloqueo por bot y versión
@@ -60,11 +60,11 @@ El registro `cat_catalogues` nace vacío (versión 0) con la primera escritura o
 
 ## CAT-D7. Límites
 
-`CATALOGUE_LIMITS`: 20 MB, 50.000 filas, 60 columnas, celdas de 5.000 caracteres, referencias de 200 y etiquetas de 120. Los cuatro primeros los aplica `parseCsv` (el que llama debe además acotar el cuerpo antes de leerlo entero) y salen como `ImportFileError` (`too_large`, `too_many_rows`, `too_many_columns`, `cell_too_long`); `CsvError` `empty` es `empty_file` y `unsupported_encoding`, `bad_encoding`. `upsertRow` y `applyImport` rechazan pasar de 50.000 (`too_many_rows`); la base repite el tamaño de la referencia con un `CHECK`. La vista previa de una cabecera nueva que llevaría el catálogo por encima de 60 columnas es `too_many_columns`.
+`CATALOGUE_LIMITS`: 20 MB, 50.000 filas, 60 columnas, celdas de 5.000 caracteres, referencias de 200, etiquetas de 120 y 80 MB de datos por catálogo (CAT-D16). Los cuatro primeros los aplica `parseCsv` (el que llama debe además acotar el cuerpo antes de leerlo entero) y salen como `ImportFileError` (`too_large`, `too_many_rows`, `too_many_columns`, `cell_too_long`); `CsvError` `empty` es `empty_file` y `unsupported_encoding`, `bad_encoding`. `upsertRow` y `applyImport` rechazan pasar de 50.000 (`too_many_rows`); la base repite el tamaño de la referencia con un `CHECK`. La vista previa de una cabecera nueva que llevaría el catálogo por encima de 60 columnas es `too_many_columns`.
 
 ## CAT-D8. Exportar y volver a importar da todo «igual»
 
-`exportCsv` escribe con `toCsv` (BOM, CRLF, comillas y neutralización de fórmulas con un `'`; los números como `-5` no se tocan) las claves de columna como cabecera, la referencia primero, y las filas por `ref_norm`. La importación deshace ese único `'`. Un test hace la ida y vuelta con `=HYPERLINK(…)`, `-5`, `'=…`, `;`, `,`, tabuladores, saltos de línea y acentos en los tres separadores. Antes de la primera importación no hay columnas y `exportCsv` lanza `ConflictError("no_columns")` (para un bot que el ámbito no ve devuelve `null`). El nombre es `catalogue-<bot>.csv` en ASCII.
+`exportCsv` escribe con `toCsvRecords` (BOM, CRLF, comillas y neutralización de fórmulas con un `'`; los números como `-5` no se tocan) las claves de columna como cabecera, la referencia primero, y las filas por `ref_norm`. La importación deshace ese único `'`. Un test hace la ida y vuelta con `=HYPERLINK(…)`, `-5`, `'=…`, `;`, `,`, tabuladores, saltos de línea y acentos en los tres separadores. Antes de la primera importación no hay columnas y `exportCsv` lanza `ConflictError("no_columns")` (para un bot que el ámbito no ve devuelve `null`). El nombre es `catalogue-<bot>.csv` en ASCII.
 
 ## CAT-D9. Búsqueda del agente por niveles
 
@@ -107,10 +107,24 @@ El trabajo `catalogue.purge-stale-imports` (`purgeStaleImports`, cron `45 3 * * 
 - **Una preparada borrada se comporta como caducada:** `getImport` devuelve `null` y revisar o aplicar es `import_expired`; la pantalla ya pinta las dos cosas igual y manda a subir el fichero otra vez.
 - **No espera a nadie ni pisa trabajo en curso.** Vista previa, revisión y aplicación toman el bloqueo del bot (CAT-D5) y solo bloquean la fila de la importación en su última escritura: el barrido intenta ese mismo bloqueo (`pg_try_advisory_xact_lock`) y salta el bot si está ocupado, además de saltar las filas bloqueadas (`FOR UPDATE SKIP LOCKED`). Lo saltado se borra al día siguiente.
 
+## CAT-D15. La exportación va por lotes y es de una sola versión
+
+`exportCsv` devuelve el nombre y un generador: primero el BOM y la cabecera y después lotes de 1.000 filas por `ref_norm` (única por bot, así que basta como cursor y usa su índice). El permiso, la visibilidad del bot y `no_columns` se deciden antes de devolverlo, de modo que la ruta responde 404 o redirige antes de empezar el fichero; en memoria hay como mucho un lote.
+
+Entre lotes no se mantiene ninguna transacción. Una `REPEATABLE READ` daría una foto fija, pero retendría una de las 10 conexiones del proceso mientras el navegador descarga, y un cliente lento podría agotarlas. En su lugar, después de leer cada lote se comprueba que `version` no se ha movido: si hubo una escritura (una edición, una importación, un cambio de columnas), el generador lanza, el stream falla y el navegador marca la descarga como fallida. Nunca sale un fichero que mezcle dos estados, que reimportado con «borrar las filas que no aparecen» podría borrar filas; el precio es repetir la descarga. Como la respuesta ya empezó, el fallo no puede llevar un texto: queda en el log del servidor.
+
+## CAT-D16. Tope de bytes por catálogo
+
+Los `data` de un catálogo suman como mucho 80 MB (`maxDataBytes`), medidos como `sum(octet_length(data::text))`. El valor es cuatro veces el fichero máximo: `data` repite la clave de cada columna en cada fila, y un fichero de 20 MB ocupa guardado entre 1,5 y 3 veces eso. Una tabla de 60 columnas con valores muy cortos puede pasarse aunque el fichero quepa: la vista previa lo dice.
+
+- **Solo se rechaza lo que crece:** una escritura se niega si deja más del tope **y** más de lo que había (`exceedsDataLimit`). Un catálogo que ya pasaba el tope se sigue leyendo, buscando, exportando y borrando, y admite ediciones e importaciones que lo dejen igual o más pequeño.
+- **Dónde:** `upsertRow` (solo suma el catálogo si la fila crece) y la importación, cuya diferencia calcula el tamaño resultante: `ImportPreview.exceedsSizeLimit` bloquea en la vista previa, donde todavía se puede marcar «borrar ausentes» o «quitar columnas», y `applyImport` responde `catalogue_too_large`. No es un `ImportFileError` porque depende de las opciones. `updateColumns` no comprueba nada: solo quita claves de `data`.
+- **Sin contador:** el agregado no carga filas en la aplicación y con 50.000 filas y 70 MB tarda unos 90 ms, así que no hace falta mantener un total ni una migración. `storedBytes` calcula lo mismo en la aplicación para las filas que aún no están escritas (un test lo compara con Postgres).
+
 ## Códigos que debe tratar quien llama
 
 - `ImportFileError(code, line)`: `too_large`, `too_many_rows`, `too_many_columns`, `cell_too_long`, `bad_encoding`, `empty_file`, `bad_header`, `unterminated_quote`, `missing_ref_column`.
-- `ConflictError`: `no_columns`, `columns_changed`, `import_expired`, `import_applied`, `stale_import`, `options_changed`, `import_blocked`, `too_many_rows`.
+- `ConflictError`: `no_columns`, `columns_changed`, `import_expired`, `import_applied`, `stale_import`, `options_changed`, `import_blocked`, `too_many_rows`, `catalogue_too_large`.
 - `InvalidInputError.fields`: por clave de columna (`required`, `too_long`, `duplicate_ref`, `unknown_column`), `label.<clave>` (`required`, `too_long`), `remove` (`confirm_required`, `ref_column`, `invalid`), `refColumn` (`invalid`, `locked`), `confirmLargeDelete` (`required`), `search` (`too_long`).
 
 ## Medidas (local, Postgres 127.0.0.1:55432, datos sintéticos de 8 columnas)
@@ -119,7 +133,7 @@ Con 7.000 filas (CSV con `;`, saltos de línea y acentos): vista previa de 150 a
 
 ## Limitaciones conocidas
 
-- La exportación y la comparación cargan el catálogo entero en memoria (hasta 50.000 filas): cabe, pero no es en flujo.
+- La comparación de una importación carga en memoria las filas actuales (hasta 50.000 y, si el fichero no trae todas las columnas, con sus `data`, acotados por CAT-D16). La exportación va por lotes.
 - Los niveles 5 (todas las palabras) y 6 (difuso) calculan la similitud de todos los candidatos del nivel. Con 50.000 filas casi idénticas (todas con las mismas palabras) tardó de 1 a 2 s; con 7.000, unos 150 a 400 ms. Una referencia exacta o parcial tarda unos 5 ms. La herramienta del agente tiene 10 s.
 - `total` de `search` es un mínimo cuando un nivel llega a 100 candidatos.
 - La ruta de subida del panel procesa como mucho 2 ficheros a la vez por proceso: el resto se redirigen sin leer su cuerpo con `error=busy` (un código de la página, no del núcleo).

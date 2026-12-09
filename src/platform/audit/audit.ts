@@ -9,8 +9,16 @@ import { pltAuditLog } from "./schema";
 
 const actorSchema = z.strictObject({ type: z.enum(["admin", "user", "system"]), id: idSchema });
 const subjectSchema = z.strictObject({ type: codeSchema, id: idSchema, clientId: idSchema.optional() });
-// Field names only: the values may be personal data or secrets.
-const changeSchema = z.strictObject({ action: codeSchema, fields: z.array(fieldNameSchema).max(64).optional() });
+// Host names and IP addresses: lowercase, with no scheme, path, port or credentials.
+const hostsSchema = z.array(z.string().regex(/^[a-z0-9_.:-]{1,253}$/, "must be a host")).max(64).optional();
+// Field names only: the values may be personal data or secrets. The one exception are the hosts the instance
+// lets calls reach despite the SSRF policy: configuration, not a secret, and the trail is useless without them.
+const changeSchema = z.strictObject({
+  action: codeSchema,
+  fields: z.array(fieldNameSchema).max(64).optional(),
+  hostsAdded: hostsSchema,
+  hostsRemoved: hostsSchema,
+});
 
 export type AuditActor = z.input<typeof actorSchema>;
 export type AuditSubject = z.input<typeof subjectSchema>;
@@ -36,7 +44,8 @@ export interface AuditEntry {
   at: Date;
   actor: { type: AuditActor["type"]; id: string };
   subject: { type: string; id: string; clientId: string | null };
-  change: { action: string; fields: string[] };
+  /** `hostsAdded` and `hostsRemoved` are there only when the change added or removed some. */
+  change: { action: string; fields: string[]; hostsAdded?: string[]; hostsRemoved?: string[] };
 }
 
 /**
@@ -61,6 +70,8 @@ export async function record(
     clientId: what.clientId ?? null,
     action: how.action,
     fields: how.fields ?? [],
+    hostsAdded: how.hostsAdded ?? [],
+    hostsRemoved: how.hostsRemoved ?? [],
   });
 }
 
@@ -113,6 +124,8 @@ async function listWhere(
         clientId: pltAuditLog.clientId,
         action: pltAuditLog.action,
         fields: pltAuditLog.fields,
+        hostsAdded: pltAuditLog.hostsAdded,
+        hostsRemoved: pltAuditLog.hostsRemoved,
         cursorAt: cursorAt(pltAuditLog.at),
       })
       .from(pltAuditLog)
@@ -126,7 +139,12 @@ async function listWhere(
     at: row.at,
     actor: { type: row.actorType, id: row.actorId },
     subject: { type: row.subjectType, id: row.subjectId, clientId: row.clientId },
-    change: { action: row.action, fields: row.fields },
+    change: {
+      action: row.action,
+      fields: row.fields,
+      ...(row.hostsAdded.length > 0 && { hostsAdded: row.hostsAdded }),
+      ...(row.hostsRemoved.length > 0 && { hostsRemoved: row.hostsRemoved }),
+    },
   }));
 }
 

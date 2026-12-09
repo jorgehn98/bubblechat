@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
-import { embedSnippet, getAppearance, getDefaultBranding, publicConfig, type ImageKind } from "@/cores/appearances";
+import { embedSnippet, getAppearance, getDefaultBranding, publicConfig, SHARED_HOSTING_SUFFIXES, type ImageKind } from "@/cores/appearances";
 import { getBot } from "@/cores/bots";
 import { dictionary } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
@@ -41,6 +41,7 @@ export default async function AppearancePage({ params }: { params: Promise<{ id:
         backHref={`/bots/${bot.id}`}
         canEditStyle={scope.kind === "admin"}
         initial={editorValues(appearance)}
+        sharedSuffixes={SHARED_HOSTING_SUFFIXES}
         locales={editorLocales(appearance.languages, m.common.languages)}
         assistantName={bot.name}
         instanceName={instanceName}

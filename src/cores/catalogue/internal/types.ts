@@ -111,6 +111,8 @@ export interface ImportPreview {
   sample: { columns: string[]; rows: string[][] };
   /** Applying would leave the catalogue above the row limit (it is refused with `too_many_rows`). Not in the original contract. */
   exceedsRowLimit: boolean;
+  /** Applying would grow the catalogue's data past `maxDataBytes` (it is refused with `catalogue_too_large`). */
+  exceedsSizeLimit: boolean;
   /** Set once applied. */
   result: { counts: ImportCounts; durationMs: number; appliedAt: Date } | null;
 }

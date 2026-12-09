@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { domainsSchema, normalizeDomain, originMatches } from "./domains";
+import { domainsSchema, normalizeDomain, originMatches, SHARED_HOSTING_SUFFIXES } from "./domains";
 
 describe("normalizeDomain", () => {
   it.each([
@@ -67,6 +67,25 @@ describe("domainsSchema", () => {
     const twentyOne = Array.from({ length: 21 }, (_, i) => `d${i}.example.com`);
     expect(domainsSchema.safeParse(twentyOne).error?.issues[0]?.message).toBe("too_many");
     expect(domainsSchema.safeParse(twentyOne.slice(0, 20)).success).toBe(true);
+  });
+});
+
+describe("SHARED_HOSTING_SUFFIXES", () => {
+  it("holds the short list, each entry in the form a saved domain has", () => {
+    expect(SHARED_HOSTING_SUFFIXES).toEqual([
+      "github.io",
+      "vercel.app",
+      "netlify.app",
+      "pages.dev",
+      "web.app",
+      "firebaseapp.com",
+      "herokuapp.com",
+      "up.railway.app",
+      "onrender.com",
+      "fly.dev",
+      "azurewebsites.net",
+    ]);
+    for (const suffix of SHARED_HOSTING_SUFFIXES) expect(normalizeDomain(suffix)).toBe(suffix);
   });
 });
 

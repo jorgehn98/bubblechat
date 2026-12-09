@@ -2,10 +2,12 @@ import { Button } from "../../controls/Button";
 import { Card } from "../../data/Card";
 import { CoatTag } from "../../data/Coat";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
+import { InlineAlert } from "../../feedback/InlineAlert";
 import { Col, Grid } from "../../layout/Grid";
 import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
+import { SubmitButton } from "../SubmitButton";
 import { deliveryPill, errorCodeText } from "./delivery";
 import type { ClientDelivery, DeliveryTexts, ErrorCodeTexts, LeadDelivery, LeadScope } from "./delivery";
 import styles from "./leads.module.css";
@@ -43,6 +45,8 @@ export type ContactDetailTexts = {
     none: string;
     /** Admin: the form and webhook editor. */
     configure: string;
+    resend: string;
+    resending: string;
     states: DeliveryTexts;
     errors: ErrorCodeTexts;
   };
@@ -71,9 +75,13 @@ export type ContactDetailTemplateProps = {
   delivery: { status: LeadDelivery | ClientDelivery; deliveredAt?: string } & DeliveryDetails;
   /** Admin: link to the form and webhook editor (shown when there is no webhook). */
   formHref?: string;
+  /** Queues a failed delivery again; given only when it failed. */
+  resendAction?: FormAction;
+  /** What came of the last resend. */
+  resendNotice?: { tone: "success" | "danger"; text: string };
   /**
    * Preformatted date from which the daily purge deletes it (its creation plus the bot's retention).
-   * Without it, no retention sentence: a client user is not given the bot's period.
+   * Without it, no retention sentence.
    */
   deleteOn?: string;
   deleteAction: FormAction;
@@ -92,6 +100,8 @@ export function ContactDetailTemplate({
   scope,
   delivery,
   formHref,
+  resendAction,
+  resendNotice,
   deleteOn,
   deleteAction,
   backHref,
@@ -163,52 +173,71 @@ export function ContactDetailTemplate({
         </div>
         <Col>
           {showDelivery && (
-            <Card title={admin ? d.title : d.clientTitle} aside={deliveryPill(delivery.status, scope, d.states)}>
-              {admin ? (
-                delivery.status === "none" ? (
-                  <div className={styles.stack}>
-                    <p className={styles.note}>{d.none}</p>
-                    {formHref !== undefined && (
+            <Card
+              title={admin ? d.title : d.clientTitle}
+              aside={deliveryPill(delivery.status, scope, d.states)}
+              footer={
+                resendAction === undefined ? undefined : (
+                  <form action={resendAction}>
+                    <SubmitButton variant="secondary" pendingLabel={d.resending}>
+                      {d.resend}
+                    </SubmitButton>
+                  </form>
+                )
+              }
+            >
+              <div className={styles.stack}>
+                {resendNotice !== undefined && (
+                  <InlineAlert tone={resendNotice.tone} role={resendNotice.tone === "danger" ? "alert" : "status"}>
+                    {resendNotice.text}
+                  </InlineAlert>
+                )}
+                {admin ? (
+                  delivery.status === "none" ? (
+                    <div className={styles.stack}>
+                      <p className={styles.note}>{d.none}</p>
+                      {formHref !== undefined && (
+                        <div>
+                          <Button variant="ink" href={formHref} iconEnd="arrow">
+                            {d.configure}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <dl className={styles.meta}>
                       <div>
-                        <Button variant="ink" href={formHref} iconEnd="arrow">
-                          {d.configure}
-                        </Button>
+                        <dt>{d.attempts}</dt>
+                        <dd>{delivery.attempts ?? missing}</dd>
                       </div>
-                    )}
-                  </div>
+                      {delivery.lastError !== undefined && (
+                        <div className={styles.wraps}>
+                          <dt>{d.lastError}</dt>
+                          <dd>
+                            <code className={styles.code}>{delivery.lastError}</code>
+                          </dd>
+                          <dd>{errorCodeText(delivery.lastError, d.errors)}</dd>
+                        </div>
+                      )}
+                      <div>
+                        <dt>{d.lastAttempt}</dt>
+                        <dd>{delivery.lastAttempt ?? missing}</dd>
+                      </div>
+                      <div>
+                        <dt>{d.revision}</dt>
+                        <dd className={styles.num}>{delivery.revision ?? missing}</dd>
+                      </div>
+                    </dl>
+                  )
+                ) : delivery.status !== "delivered" ? (
+                  <p className={styles.note}>{d.undelivered}</p>
                 ) : (
-                  <dl className={styles.meta}>
-                    <div>
-                      <dt>{d.attempts}</dt>
-                      <dd>{delivery.attempts ?? missing}</dd>
-                    </div>
-                    {delivery.lastError !== undefined && (
-                      <div className={styles.wraps}>
-                        <dt>{d.lastError}</dt>
-                        <dd>
-                          <code className={styles.code}>{delivery.lastError}</code>
-                        </dd>
-                        <dd>{errorCodeText(delivery.lastError, d.errors)}</dd>
-                      </div>
-                    )}
-                    <div>
-                      <dt>{d.lastAttempt}</dt>
-                      <dd>{delivery.lastAttempt ?? missing}</dd>
-                    </div>
-                    <div>
-                      <dt>{d.revision}</dt>
-                      <dd className={styles.num}>{delivery.revision ?? missing}</dd>
-                    </div>
-                  </dl>
-                )
-              ) : delivery.status !== "delivered" ? (
-                <p className={styles.note}>{d.undelivered}</p>
-              ) : (
-                // Delivered: the pill says it; the sentence adds when, if known.
-                delivery.deliveredAt !== undefined && (
-                  <p className={styles.note}>{fill(d.deliveredAt, { date: delivery.deliveredAt })}</p>
-                )
-              )}
+                  // Delivered: the pill says it; the sentence adds when, if known.
+                  delivery.deliveredAt !== undefined && (
+                    <p className={styles.note}>{fill(d.deliveredAt, { date: delivery.deliveredAt })}</p>
+                  )
+                )}
+              </div>
             </Card>
           )}
           {/* Without the retention sentence, the delete button is the card's only content. */}

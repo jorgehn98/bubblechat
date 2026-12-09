@@ -1,21 +1,23 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { and, asc, eq, like, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, like, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getBot } from "@/cores/bots";
 import { record } from "@/platform/audit";
-import { toCsv, type CsvDelimiter } from "@/platform/csv";
+import { CSV_BOM, toCsvRecords, type CsvDelimiter } from "@/platform/csv";
 import { containsPattern, getDb } from "@/platform/db";
 import { pageLimitSchema, type Page } from "@/platform/db/cursor";
 import { actorOf, assertAdmin, ConflictError, InvalidInputError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
 
 import { decodeRowCursor, encodeRowCursor, scopeKeyOf } from "./internal/cursor";
-import { CATALOGUE_LIMITS, SIMILAR_ROWS, SIMILARITY, WORD_SIMILARITY, MIN_FUZZY_CHARS } from "./internal/limits";
-import { cleanText, compactRef, contentHash, foldText, normalizeRef, searchTextOf, valueOf } from "./internal/normalize";
-import { applyColumnsUpdate, checkRowValues, sameKeys, searchKeys } from "./internal/rules";
+import { CATALOGUE_LIMITS, SIMILAR_ROWS, SIMILARITY, WORD_SIMILARITY, MIN_FUZZY_CHARS, WRITE_BATCH } from "./internal/limits";
+import { cleanText, compactRef, contentHash, foldText, normalizeRef, searchTextOf, storedBytes, valueOf } from "./internal/normalize";
+import { applyColumnsUpdate, checkRowValues, exceedsDataLimit, sameKeys, searchKeys } from "./internal/rules";
 import {
+  catalogueBytes,
   countRows,
+  dataBytesColumn,
   ensureCatalogue,
   lockBot,
   readCatalogueRecord,
@@ -142,32 +144,52 @@ function slug(name: string, fallback: string): string {
 }
 
 /**
- * The whole catalogue as CSV (headers are the column keys, reference first, then display order) with
- * `toCsv`; re-importing it gives everything "unchanged". Null when the scope cannot see the bot;
- * ConflictError("no_columns") before the first import.
+ * The whole catalogue as CSV (headers are the column keys, reference first, then display order), in
+ * pieces: the BOM and header, then batches of rows read by reference as they are asked for, so no more
+ * than one batch is in memory. Re-importing it gives everything "unchanged". Who may export is decided
+ * here, before the first piece: null when the scope cannot see the bot, ConflictError("no_columns")
+ * before the first import.
+ *
+ * An export is the catalogue at one version: if a write lands while it runs, reading `chunks` throws and
+ * the download fails, instead of handing out a file that mixes two states. No transaction or connection is
+ * held between batches, so a slow download costs the pool nothing (CAT-D15).
  */
 export async function exportCsv(
   scope: Scope,
   botId: string,
   options: { delimiter: CsvDelimiter },
-): Promise<{ filename: string; csv: string } | null> {
+): Promise<{ filename: string; chunks: AsyncGenerator<string, void, void> } | null> {
   const bot = await getBot(scope, botId);
   if (bot === null) return null;
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
   if (!stored || stored.refKey === null) throw new ConflictError("no_columns");
-  const keys = [stored.refKey, ...stored.columns.map((column) => column.key).filter((key) => key !== stored.refKey)];
-  const rows = await db
-    .select({ data: catRows.data })
-    .from(catRows)
-    .where(eq(catRows.botId, botId))
-    .orderBy(asc(catRows.refNorm), asc(catRows.id));
-  const csv = toCsv(
-    keys,
-    rows.map(({ data }) => keys.map((key) => valueOf(data, key))),
-    options,
-  );
-  return { filename: `catalogue-${slug(bot.name, botId.slice(0, 8))}.csv`, csv };
+  const { refKey, columns, version } = stored;
+  const keys = [refKey, ...columns.map((column) => column.key).filter((key) => key !== refKey)];
+
+  async function* chunks(): AsyncGenerator<string, void, void> {
+    yield CSV_BOM + toCsvRecords([keys], options);
+    let after: string | undefined;
+    for (;;) {
+      // The normalised reference is unique per bot: it is the whole keyset.
+      const batch = await db
+        .select({ refNorm: catRows.refNorm, data: catRows.data })
+        .from(catRows)
+        .where(and(eq(catRows.botId, botId), after === undefined ? undefined : gt(catRows.refNorm, after)))
+        .orderBy(asc(catRows.refNorm))
+        .limit(WRITE_BATCH);
+      // After the read: a write that the batch could see has already raised the version.
+      if ((await readCatalogueRecord(db, botId))?.version !== version) throw new Error(`catalogue of bot ${botId} changed during the export`);
+      yield toCsvRecords(
+        batch.map(({ data }) => keys.map((key) => valueOf(data, key))),
+        options,
+      );
+      if (batch.length < WRITE_BATCH) return;
+      after = batch.at(-1)?.refNorm;
+    }
+  }
+
+  return { filename: `catalogue-${slug(bot.name, botId.slice(0, 8))}.csv`, chunks: chunks() };
 }
 
 /* ---------- Commands for the panel ---------- */
@@ -182,7 +204,8 @@ const upsertSchema = z.strictObject({
  * Creates (`rowId` absent) or replaces a row. `values` by column key; unknown keys are InvalidInputError
  * (`unknown_column`). Field errors are keyed by column key: `required` (empty reference), `too_long`
  * (ref > 200 or cell > 5,000), `duplicate_ref` (another row has the same normalised reference).
- * ConflictError("no_columns") before the first import, ConflictError("too_many_rows") past 50,000.
+ * ConflictError("no_columns") before the first import, ConflictError("too_many_rows") past 50,000 and
+ * ConflictError("catalogue_too_large") for a save that grows the data past `maxDataBytes`.
  * NotFoundError for an unknown bot or a row of another bot. Saving what is already stored changes and records nothing.
  */
 export async function upsertRow(scope: Scope, input: { botId: string; rowId?: string; values: Record<string, string> }): Promise<{ id: string }> {
@@ -196,7 +219,7 @@ export async function upsertRow(scope: Scope, input: { botId: string; rowId?: st
     const existing =
       rowId === undefined
         ? undefined
-        : (await tx.select({ id: catRows.id, ref: catRows.ref, contentHash: catRows.contentHash }).from(catRows).where(and(eq(catRows.id, rowId), eq(catRows.botId, botId))))[0];
+        : (await tx.select({ id: catRows.id, ref: catRows.ref, contentHash: catRows.contentHash, bytes: dataBytesColumn }).from(catRows).where(and(eq(catRows.id, rowId), eq(catRows.botId, botId))))[0];
     if (rowId !== undefined && !existing) throw new NotFoundError();
 
     const { data, errors } = checkRowValues(catalogue.columns, catalogue.refKey, values);
@@ -221,12 +244,18 @@ export async function upsertRow(scope: Scope, input: { botId: string; rowId?: st
       contentHash: hash,
       searchText: searchTextOf(data, searchKeys(catalogue.columns)),
     };
+    if (!existing && (await countRows(tx, botId)) >= CATALOGUE_LIMITS.maxRows) throw new ConflictError("too_many_rows");
+    // Only a save that grows the row can be refused, so the others do not add up the catalogue.
+    const growth = storedBytes(data) - (existing?.bytes ?? 0);
+    if (growth > 0) {
+      const total = await catalogueBytes(tx, botId);
+      if (exceedsDataLimit(total, total + growth)) throw new ConflictError("catalogue_too_large");
+    }
     let id: string;
     if (existing) {
       await updateRows(tx, botId, [{ id: existing.id, ...write }]);
       id = existing.id;
     } else {
-      if ((await countRows(tx, botId)) >= CATALOGUE_LIMITS.maxRows) throw new ConflictError("too_many_rows");
       const [created] = await tx.insert(catRows).values({ botId, ...write }).returning({ id: catRows.id });
       if (!created) throw new Error("insert returned no row");
       id = created.id;

@@ -16,7 +16,20 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const file = await exportCsv(scope, bot, { delimiter: delimiterFor(await getLocale()) });
     if (file === null) return missing();
-    return new Response(file.csv, { headers: csvDownloadHeaders(file.filename) });
+    // Written as it is read; a cancelled download stops the reads, and a failed read fails the download.
+    const { chunks } = file;
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const next = await chunks.next();
+        if (next.done) controller.close();
+        else controller.enqueue(encoder.encode(next.value));
+      },
+      async cancel() {
+        await chunks.return();
+      },
+    });
+    return new Response(body, { headers: csvDownloadHeaders(file.filename) });
   } catch (error) {
     // Before the first import there are no columns to write: back to the page, which says so (a relative Location).
     if (error instanceof ConflictError && error.code === "no_columns") {

@@ -9,6 +9,7 @@ import { createAppearance } from "@/cores/appearances";
 import type * as bots from "@/cores/bots";
 import { createBot } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
+import { openSession } from "@/cores/conversations";
 import { updateSettings } from "@/cores/instance";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
@@ -75,7 +76,7 @@ async function pendingLead() {
   await defineForm(admin, botId, { enabled: true, fields: [{ key: "email", labels: { es: "Correo", en: "Email" }, type: "email", required: true }] });
   await updateSettings(admin, { internalHosts: ["127.0.0.1"] });
   await setWebhook(admin, botId, { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/hook`, headers: [], enabled: true });
-  await captureLead({ botId, conversationId: randomUUID(), appearanceId, language: "es", fields: { email: "ana@example.com" } });
+  await captureLead({ botId, conversationId: (await openSession({ clientId, botId, appearanceId, language: "es" })).conversationId, appearanceId, language: "es", fields: { email: "ana@example.com" } });
   const [lead] = [...(await getDb().execute<{ id: string }>(sql`select id from led_leads where bot_id = ${botId}`))];
   if (!lead) throw new Error("no lead");
   return { clientId, botId, leadId: lead.id };

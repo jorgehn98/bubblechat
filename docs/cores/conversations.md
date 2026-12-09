@@ -14,6 +14,7 @@ Nivel 4, prefijo `cnv_`. Importa `bots` (`ownerOf`, para comprobar que el bot ex
 - `InvalidMessageError`, `ConversationsStoreError` y `MAX_VISITOR_TEXT_LENGTH`.
 
 - `idleForAnalysis`, `analysisInput` y `existingIds`: el trabajo de `analytics`, sin ámbito (CNV-D15).
+- `holdConversation`: `leads`, dentro de su transacción y sin ámbito (CNV-D16).
 
 ## CNV-D1. El cliente tiene clave foránea; bot y apariencia, no
 
@@ -177,3 +178,7 @@ Tres canales sin ámbito y sin cliente, para el único consumidor que los usa, e
   - **Milisegundos.** Una fecha de JavaScript no guarda los microsegundos de `last_message_at`. Por eso las fechas que salen de aquí (`lastMessageAt` de `idleForAnalysis` y de `analysisInput`) son milisegundos enteros (`date_trunc('milliseconds', …)`, que trunca igual que `Date`), y la comparación con `analyzedUntil` se hace con `last_message_at` truncado: lo que `analytics` guarda es igual a la fila y no hace parecer nueva a una conversación ya analizada.
   - Cuenta los mensajes con una subconsulta lateral por conversación candidata y recorre por `last_message_at` (índice `cnv_conversations_last_message_idx`); sin índice nuevo, y la T59 lo mide con volumen.
 - **`analysisInput(conversationId)`** → `{ lastMessageAt, messages: [{ role, text }] }` o `null` (id desconocido, mal formado o sin mensajes): los **30** mensajes más recientes que caben en **12.000** caracteres (puntos de código, como `history`), el más antiguo primero. El mensaje más reciente siempre entra, recortado a 12.000 si él solo los supera. Una conversación solo guarda mensajes del visitante y del asistente: las salidas de las herramientas no se guardan nunca (CNV-D10), así que no pueden aparecer. La fecha y los mensajes salen de una sola transacción `repeatable read`, así que `lastMessageAt` es el último mensaje que incluye el texto.
+
+## CNV-D16. `holdConversation`: escribir sobre una conversación sin carrera con su borrado
+
+`holdConversation(tx, id)` → `true` si la conversación existe, y la mantiene existiendo hasta que termine `tx`: `SELECT … FOR KEY SHARE` sobre su fila. Todo borrado (`deleteConversation`, `erasePerson` y la purga, que usa `SKIP LOCKED`) necesita `FOR UPDATE` y por tanto espera; los mensajes nuevos y las actualizaciones de un turno vivo no se bloquean. Si otra transacción la está borrando, espera y responde `false`, como a un id desconocido o mal formado. Es para un núcleo superior que guarda una fila sobre una conversación sin clave foránea (`leads`, LED-D19); no lleva ámbito, así que el id tiene que salir de la sesión autenticada. `existingIds` no sirve para esto: lee fuera de la transacción del que escribe.

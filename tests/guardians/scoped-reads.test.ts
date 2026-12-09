@@ -56,7 +56,7 @@ describe("guardian 5: every channel that takes a Scope is registered", { timeout
     for (const { file, test } of citedTests) {
       expect(readFileSync(path.join(repoRoot, file), "utf8"), `${file} › ${test}`).toContain(`it("${test}"`);
     }
-    expect(Object.values(scopedExempt).filter((reason) => reason.includes("proved by"))).toHaveLength(11);
+    expect(Object.values(scopedExempt).filter((reason) => reason.includes("proved by"))).toHaveLength(12);
   });
 });
 

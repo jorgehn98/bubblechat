@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { coversColumns, diffImport, refTarget, targetKeys, type CurrentRow, type DiffInput } from "./diff";
-import { compactData, contentHash, normalizeRef } from "./normalize";
+import { compactData, contentHash, normalizeRef, storedBytes } from "./normalize";
 import type { CatalogueColumn } from "./types";
 
 const column = (key: string, flags: Partial<CatalogueColumn> = {}): CatalogueColumn => ({
@@ -16,6 +16,7 @@ const stored = (id: string, data: Record<string, string>, refKey = "sku"): Curre
   id,
   refNorm: normalizeRef(data[refKey] as string),
   contentHash: contentHash(data),
+  bytes: storedBytes(compactData(data)),
   data: compactData(data),
 });
 
@@ -223,5 +224,22 @@ describe("diffImport: columns", () => {
     const diff = run({ columns, ...file(["sku", "code"], ["A1", "X"]), options: { ...options, refColumn: "code" } });
     expect(diff.refKey).toBe("code");
     expect(diff.columns).toEqual([column("sku"), column("code")]);
+  });
+});
+
+describe("diffImport: the size of the data", () => {
+  const columns = [column("sku"), column("name"), column("note")];
+  // As jsonb writes them: {"sku": "A1", "name": "Mug", "note": "keep"} is 44 bytes and {"sku": "B2"} is 13.
+  const kept = [stored("1", { sku: "A1", name: "Mug", note: "keep" }), stored("2", { sku: "B2" })];
+
+  it("counts what is kept, rewritten, inserted and deleted", () => {
+    const diff = run({ columns, current: kept, ...file(["sku", "name", "note"], ["A1", "Mugs", "keep"], ["C3", "", ""]), options: { ...options, deleteMissingRows: true } });
+    expect(diff).toMatchObject({ bytesBefore: 57, bytesAfter: 45 + 13 });
+  });
+
+  it("takes a removed column out of the rows the file does not bring", () => {
+    const diff = run({ columns, current: kept, ...file(["sku", "name"], ["B2", ""]), options: { ...options, removeMissingColumns: true } });
+    // Row A1 keeps {"sku": "A1", "name": "Mug"}: 28 bytes.
+    expect(diff).toMatchObject({ bytesBefore: 57, bytesAfter: 28 + 13 });
   });
 });

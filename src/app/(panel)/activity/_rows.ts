@@ -82,6 +82,8 @@ export function changeRows(
       code: entry.change.action,
       subject: subjectOf(ctx, entry.subject.type, entry.subject.id, undefined, !isDeletion(entry.change.action)),
       fields: entry.change.fields,
+      hostsAdded: entry.change.hostsAdded,
+      hostsRemoved: entry.change.hostsRemoved,
     };
   });
 }

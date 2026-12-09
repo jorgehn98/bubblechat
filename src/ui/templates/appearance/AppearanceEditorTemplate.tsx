@@ -24,9 +24,11 @@ import { Icon } from "../../icons/Icon";
 import { PageHeader } from "../../layout/PageHeader";
 import { Tabs } from "../../navigation/Tabs";
 import { WidgetPreview } from "../../widget-preview/WidgetPreview";
+import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import styles from "./appearance.module.css";
+import { coveredSharedSuffix } from "./shared-suffix";
 
 export type WidgetTheme = "light" | "dark" | "visitor";
 export type WidgetRadius = "sm" | "md" | "lg";
@@ -84,6 +86,8 @@ export type AppearanceEditorTexts = {
     domainAddButton: string;
     /** Prefix of each remove button's name. */
     domainRemove: string;
+    /** The warning of a domain that is a shared hosting suffix; `{domain}` is the entry. */
+    domainShared: string;
   };
   style: {
     title: string;
@@ -167,6 +171,8 @@ export type AppearanceEditorTemplateProps = {
   /** Client users edit only the texts: identity, style and signature are read-only. */
   canEditStyle: boolean;
   initial: AppearanceValues;
+  /** Domains that would authorise other people's sites: listing one warns, and still saves. */
+  sharedSuffixes: readonly string[];
   locales: Array<{ code: string; label: string }>;
   /** Shown in the preview header. */
   assistantName: string;
@@ -236,6 +242,7 @@ export function AppearanceEditorTemplate({
   backHref,
   canEditStyle,
   initial,
+  sharedSuffixes,
   locales,
   assistantName,
   instanceName,
@@ -352,6 +359,8 @@ export function AppearanceEditorTemplate({
                 domains={values.domains}
                 onChange={(domains) => set("domains", domains)}
                 error={errors?.domains}
+                // Only whoever can change the domains is told about them.
+                sharedSuffixes={canEditStyle ? sharedSuffixes : []}
                 texts={texts.identity}
               />
             </fieldset>
@@ -582,11 +591,13 @@ function Domains({
   domains,
   onChange,
   error,
+  sharedSuffixes,
   texts,
 }: {
   domains: string[];
   onChange: (domains: string[]) => void;
   error?: string;
+  sharedSuffixes: readonly string[];
   texts: AppearanceEditorTexts["identity"];
 }) {
   const [draft, setDraft] = useState("");
@@ -640,6 +651,16 @@ function Domains({
           ))}
         </ul>
       )}
+      {domains.map((domain) => {
+        const suffix = coveredSharedSuffix(domain, sharedSuffixes);
+        return suffix === undefined ? null : (
+          // InlineAlert's role prop, not a DOM element that could be an <output>.
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+          <InlineAlert key={domain} tone="warn" role="status">
+            {fill(texts.domainShared, { domain, suffix })}
+          </InlineAlert>
+        );
+      })}
       <Field label={texts.domainAdd} error={error}>
         {(f) => (
           <span className={styles.addRow}>
