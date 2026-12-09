@@ -121,8 +121,8 @@ export function botInsightsBlock({
       attention: {
         flagged: { count: number.format(insights.flagged), href: queue("flagged") },
         unresolved: { count: number.format(insights.unresolved), href: queue("unresolved") },
-        // The unanswered questions get their own page in T58; until then this opens the unresolved conversations.
-        unanswered: { count: number.format(insights.withUnanswered), href: queue("unresolved") },
+        // No link: the unresolved tab is a different set. T58 builds the page of unanswered questions and links it.
+        unanswered: { count: number.format(insights.withUnanswered) },
       },
     };
   };
@@ -154,10 +154,13 @@ export function botInsightsBlock({
     title: capitalize(locale, monthYear(locale, month)),
     meta: current ? fill(m.metrics.soFar, { date: longDay(locale, today) }) : m.metrics.utcMonth,
     month: { value, options, action: base },
-    view: metrics === null ? { state: "error", retryHref: `${base}?month=${value}` } : ready(metrics),
+    // The cost is read apart from the figures: their failure does not take it away.
+    view: metrics === null ? { state: "error", retryHref: `${base}?month=${value}`, ...(shown && { cost: shown.value }) } : ready(metrics),
     showCost: admin,
     texts: {
       ...t.block,
+      // The link to the settings is the admin's: a client user's page does not get its words either.
+      offSettings: admin ? t.block.offSettings : "",
       // A client user's page does not even get the words of the cost card.
       cost: shown ? { title: t.block.cost.title, label: m.bots.detail.monthCost.label, note: shown.note } : { title: "", label: "", note: "" },
       // "Not analysed yet" is only true of the running month: an ended one gets no more analyses.

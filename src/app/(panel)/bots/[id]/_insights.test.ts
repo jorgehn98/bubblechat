@@ -1,8 +1,11 @@
 // The month block of a bot's summary: its states, the table that adds up to the total and where the queues lead.
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { BotMetrics, Figures } from "@/crosscut/metrics";
 import { dictionary } from "@/platform/i18n";
+import { BotInsights } from "@/ui/templates/bot/BotInsights";
 
 import { botInsightsBlock } from "./_insights";
 
@@ -54,6 +57,9 @@ const ready = (over?: Parameters<typeof block>[0]) => {
   return view;
 };
 
+/** The block of a month whose figures could not be read. */
+const painted = (admin: boolean) => renderToStaticMarkup(createElement(BotInsights, block({ admin, metrics: null })));
+
 describe("a bot's month", () => {
   it("shows every appearance, with what has no listed one, so the rows add up to the total", () => {
     const { metrics: shown } = ready();
@@ -66,15 +72,17 @@ describe("a bot's month", () => {
     expect(shown.total).toEqual({ conversations: "3", messages: "9", contacts: "1", tokens: "2000" });
   });
 
-  it("opens each queue on the tab of that bot and month, the unanswered on the unresolved until T58", () => {
+  it("opens the flagged and unresolved queues on their tab of that bot and month, and the unanswered nowhere until T58", () => {
     const { analysis } = ready();
     if (analysis.state !== "ready") throw new Error(analysis.state);
-    const unresolved = "/conversations?tab=unresolved&bot=b1&from=2026-11-01&to=2026-11-30";
     expect(analysis.attention).toEqual({
       flagged: { count: "1", href: "/conversations?tab=flagged&bot=b1&from=2026-11-01&to=2026-11-30" },
-      unresolved: { count: "1", href: unresolved },
-      unanswered: { count: "2", href: unresolved },
+      unresolved: { count: "1", href: "/conversations?tab=unresolved&bot=b1&from=2026-11-01&to=2026-11-30" },
+      unanswered: { count: "2" },
     });
+    const html = renderToStaticMarkup(createElement(BotInsights, block()));
+    expect(html).toContain("Con preguntas sin respuesta");
+    expect(html.match(/href="\/conversations\?/g)).toHaveLength(2);
     expect(analysis.resolvedPct).toBe("66,7");
     expect(analysis.sentiment.words).toBe("Algo positivo");
     expect(analysis.intents).toEqual([{ key: "price", label: "Precio", count: "3", share: expect.stringContaining("75") }]);
@@ -83,7 +91,14 @@ describe("a bot's month", () => {
   it("gives the cost to the admin only", () => {
     expect(ready({ admin: true }).cost).toBe("2,11 €");
     const client = block();
-    expect(JSON.stringify(client)).not.toMatch(/2,11|OpenRouter|IA a coste/);
+    expect(JSON.stringify(client)).not.toMatch(/2,11|OpenRouter|IA a coste|Ajustes · Analítica/);
+    expect(block({ admin: true }).texts.offSettings).toBe("Encenderlo en Ajustes · Analítica");
+  });
+
+  it("keeps the admin's cost when the month's figures cannot be read", () => {
+    expect(painted(true)).toContain("2,11 €");
+    expect(painted(true)).toContain("No se ha podido leer el resumen del mes.");
+    expect(painted(false)).not.toMatch(/2,11|Coste del mes/);
   });
 
   it("says off, or that nothing is analysed yet only while the month is running", () => {
@@ -99,7 +114,7 @@ describe("a bot's month", () => {
 
   it("is empty without activity, and an error with a retry of the same month when it could not be read", () => {
     expect(block({ metrics: { ...metrics, totals: figures(), byAppearance: {}, insights: none } }).view.state).toBe("empty");
-    expect(block({ metrics: null }).view).toEqual({ state: "error", retryHref: "/bots/b1?month=2026-11" });
+    expect(block({ metrics: null, cost: undefined }).view).toEqual({ state: "error", retryHref: "/bots/b1?month=2026-11" });
   });
 
   it("takes only a month of the picker", () => {

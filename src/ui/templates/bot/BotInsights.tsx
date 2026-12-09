@@ -59,7 +59,8 @@ export type InsightsAnalysis =
       attention: {
         flagged: { count: string; href: string };
         unresolved: { count: string; href: string };
-        unanswered: { count: string; href: string };
+        /** Without `href` the row is a figure and not a link: there is no page of its own yet (T58). */
+        unanswered: { count: string; href?: string };
       };
     }
   /** No analytics model is set. The admin gets the link to Ajustes · Analítica; the client only a sentence. */
@@ -69,8 +70,11 @@ export type InsightsAnalysis =
 
 export type BotInsightsView =
   | { state: "loading" }
-  /** The block failed to load: it says so, in place, with a retry, above `last` (the last good view) when there is one. */
-  | { state: "error"; retryHref: string; last?: Extract<BotInsightsView, { state: "ready" }> }
+  /**
+   * The block failed to load: it says so, in place, with a retry, above `last` (the last good view) when there is one.
+   * `cost` is the admin's, which is read apart, for when there is no `last`.
+   */
+  | { state: "error"; retryHref: string; last?: Extract<BotInsightsView, { state: "ready" }>; cost?: string }
   /** No conversation in the month. */
   | { state: "empty"; action?: { href: string; label: string } }
   | {
@@ -145,6 +149,7 @@ export function BotInsights({ title, meta, month, view, showCost = false, texts 
             {view.last ? texts.errorLast : texts.error}
           </InlineAlert>
           {view.last && <Ready view={view.last} showCost={showCost} texts={texts} />}
+          {!view.last && showCost && view.cost !== undefined && <CostCard cost={view.cost} texts={texts.cost} />}
         </>
       )}
       {view.state === "empty" && (
@@ -164,6 +169,19 @@ export function BotInsights({ title, meta, month, view, showCost = false, texts 
       )}
       {view.state === "ready" && <Ready view={view} showCost={showCost} texts={texts} />}
     </section>
+  );
+}
+
+/** The admin's month cost: only rendered with `showCost`. */
+function CostCard({ cost, texts }: { cost: string; texts: BotInsightsTexts["cost"] }) {
+  return (
+    <Card title={texts.title} headingLevel={3}>
+      <dl className={styles.figure}>
+        <dt>{texts.label}</dt>
+        <dd>{cost}</dd>
+      </dl>
+      <p className={styles.note}>{texts.note}</p>
+    </Card>
   );
 }
 
@@ -314,27 +332,26 @@ function Ready({ view, showCost, texts }: { view: Extract<BotInsightsView, { sta
                   ] as const
                 ).map(([key, item]) => (
                   <li key={key}>
-                    <Link href={item.href} className={styles.row}>
-                      <span>
-                        {texts.attention[key]}
-                        <span className="bc-sr-only"> · {texts.attention.open}</span>
-                      </span>
-                      <span className={styles.count}>{item.count}</span>
-                    </Link>
+                    {item.href === undefined ? (
+                      <div className={styles.row}>
+                        <span>{texts.attention[key]}</span>
+                        <span className={styles.count}>{item.count}</span>
+                      </div>
+                    ) : (
+                      <Link href={item.href} className={styles.row}>
+                        <span>
+                          {texts.attention[key]}
+                          <span className="bc-sr-only"> · {texts.attention.open}</span>
+                        </span>
+                        <span className={styles.count}>{item.count}</span>
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
             </Card>
           )}
-          {showCost && view.cost !== undefined && (
-            <Card title={texts.cost.title} headingLevel={3}>
-              <dl className={styles.figure}>
-                <dt>{texts.cost.label}</dt>
-                <dd>{view.cost}</dd>
-              </dl>
-              <p className={styles.note}>{texts.cost.note}</p>
-            </Card>
-          )}
+          {showCost && view.cost !== undefined && <CostCard cost={view.cost} texts={texts.cost} />}
         </Col>
       </Grid>
     </>
