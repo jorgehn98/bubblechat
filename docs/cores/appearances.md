@@ -1,6 +1,6 @@
 # Núcleo `appearances`: registro de decisiones
 
-Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget) y `embedSnippet`.
+Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `embedSnippet` y `defaultTexts` (textos iniciales, para la pantalla de nueva apariencia).
 
 ## APP-D1. Idiomas fijos: `es` y `en`
 
@@ -12,7 +12,7 @@ Cada entrada es un nombre de host en minúsculas, normalizado con el analizador 
 
 ## APP-D3. Validación del origen
 
-`authorizeOrigin(appearanceId, origin)` exige que `origin` sea exactamente la serialización de un origen (`url.origin === origin`): sin ruta, credenciales, consulta ni mayúsculas, y `null` o ausente se deniegan. El esquema es `https`; el puerto se ignora. `http` solo se acepta si `NODE_ENV !== "production"`, con host `localhost`, `127.0.0.1` o `[::1]` y únicamente si la apariencia tiene la entrada `localhost`. Una apariencia desconocida o con id mal formado devuelve `null`, igual que un origen no autorizado, para que no se puedan enumerar ids (contrato del widget). `NODE_ENV` se lee en cada llamada. La tabla de casos está en `internal/domains.test.ts`.
+`authorizeOrigin(appearanceId, origin)` exige que `origin` sea exactamente la serialización de un origen (`url.origin === origin`): sin ruta, credenciales, consulta ni mayúsculas, y `null` o ausente se deniegan. El esquema es `https`; el puerto se ignora, salvo un puerto explícito no estándar (`https://example.com:443` escrito así no coincide, porque `url.origin` lo omite; los navegadores nunca lo envían). `https://example.com:8443` sí autoriza a `example.com`. `http` solo se acepta si `NODE_ENV !== "production"`, con host `localhost`, `127.0.0.1` o `[::1]` y únicamente si la apariencia tiene la entrada `localhost`. Una apariencia desconocida o con id mal formado devuelve `null`, igual que un origen no autorizado, para que no se puedan enumerar ids (contrato del widget). `NODE_ENV` se lee en cada llamada. La tabla de casos está en `internal/domains.test.ts`. `authorizeOrigin` devuelve el `appearanceId` guardado (`row.id`), no el recibido: un uuid en mayúsculas no produce otra clave para la misma apariencia, y los consumidores pueden usar el valor como clave (límites, sesiones, caché).
 
 ## APP-D4. El usuario del cliente solo edita textos (y falla cerrado)
 
@@ -28,7 +28,7 @@ Logo y avatar se validan como el logo de la instancia (PNG, JPEG o WebP por firm
 
 ## APP-D7. Powered by
 
-Modos `inherit` (nombre y enlace por defecto de la instancia), `override` (nombre y enlace propios, https) y `hide`. Fuera de `override` el nombre y el enlace se guardan nulos. El valor por defecto vive en `app_defaults` (una fila, como `ins_settings`): sin configurar es `BubbleChat` y el repositorio del proyecto; `setDefaultBranding` acepta `name` y `url` (https), las claves ausentes se conservan y `null` restaura el valor de fábrica.
+Modos `inherit` (nombre y enlace por defecto de la instancia), `override` (nombre y enlace propios, https) y `hide`. Fuera de `override` el nombre y el enlace se guardan nulos. El valor por defecto vive en `app_defaults` (una fila, como `ins_settings`): sin configurar es `BubbleChat` y el repositorio del proyecto. `setDefaultBranding({ name, url })` va **siempre en pareja**: los dos con valor (https el enlace) o los dos `null` para restaurar el valor de fábrica; uno solo es `required` en el campo que falta. Así nunca se muestra un nombre que enlaza a otro sitio, y no hay un `null` que restaure un campo sin que se note.
 
 ## APP-D8. La configuración pública sale de una función pura que elige campo a campo
 
@@ -36,7 +36,7 @@ Modos `inherit` (nombre y enlace por defecto de la instancia), `override` (nombr
 
 ## APP-D9. Claves foráneas escritas a mano y `client_id` copiado
 
-`bot_id` y `client_id` apuntan a `bot_bots` y `cli_clients` con `ON DELETE restrict`, escritas a mano en la migración porque un núcleo no puede importar el esquema de otro. `client_id` se copia de `bots.ownerOf` al crear (un bot nunca cambia de cliente) y permite filtrar por cliente sin unir tablas. No se comprueba que el cliente esté activo al crear una apariencia: eso lo decide `publication`.
+`bot_id` y `client_id` apuntan a `bot_bots` y `cli_clients` con `ON DELETE restrict`, escritas a mano en la migración porque un núcleo no puede importar el esquema de otro. `client_id` se copia de `bots.ownerOf` al crear (un bot nunca cambia de cliente) y permite filtrar por cliente sin unir tablas. Crear una apariencia exige un cliente activo (APP-D12); el estado público de las ya creadas lo decide `publication`.
 
 ## APP-D10. Radio por defecto `lg`
 
@@ -45,6 +45,14 @@ Es el radio por defecto del widget real (`--w-radius`), y el que recibe una apar
 ## APP-D11. Validadores compartidos en `platform/validation`
 
 El color `#rrggbb`, la URL https pública y la validación de imágenes viven en `src/platform/validation/` y `instance` los usa sin cambiar de comportamiento. `src/ui/` conserva sus propias comprobaciones, porque no puede importar la plataforma.
+
+## APP-D12. Decisiones aceptadas tras la revisión de seguridad
+
+- **El usuario del cliente puede reescribir el aviso de IA y la primera capa de privacidad** (solo se exige que no queden vacíos). Es parte de que el cliente edite sus textos. Queda mitigado porque el widget muestra siempre la etiqueta «IA» fija de la cabecera, que no sale de la configuración.
+- **No hay lista de sufijos públicos.** Una entrada como `co.uk` autoriza todo ese sufijo. Solo la escribe el admin, así que es un riesgo de configuración y no de seguridad frente a terceros.
+- **`http://localhost` se acepta cuando `NODE_ENV !== "production"`**, y solo con la entrada `localhost`. Next fija `NODE_ENV=production` en `next start` y en el build standalone, por lo que no se activa en un despliegue; en desarrollo y en tests sí.
+- **`createAppearance` rechaza un bot cuyo cliente está archivado** (`ConflictError("client_archived")`), como `createBot`. La comprobación está fuera de la transacción de la inserción (BOT-D6).
+- **`defaultTexts()`** devuelve copias nuevas de los textos iniciales de cada idioma (`Record<"es" | "en", LangTexts>`). La pantalla de nueva apariencia los muestra, y la acción crea la apariencia (que nace con esos mismos textos) y después aplica con `updateAppearance` los que haya cambiado el admin.
 
 ## Fuera de alcance ahora
 
