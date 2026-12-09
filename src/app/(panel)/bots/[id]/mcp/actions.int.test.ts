@@ -161,6 +161,19 @@ describe("saveServerAction", () => {
     expect((await getMcpServer(admin, id)).url).toBe(fake.url);
   });
 
+  it("says the list was emptied when the URL changed, and plainly saved when it did not", async () => {
+    const { botId, id } = await listed();
+    const elsewhere = await useFake();
+
+    const same = await saveServerAction(botId, id, {}, form(server((await getMcpServer(admin, id)).url, [["timeoutSeconds", "7"]])));
+    expect(same.notice).toStrictEqual({ tone: "success", text: "Server saved." });
+    expect((await getMcpServer(admin, id)).tools).toHaveLength(5);
+
+    const moved = await saveServerAction(botId, id, {}, form(server(elsewhere.url, [["timeoutSeconds", "7"]])));
+    expect(moved.notice?.text).toBe("Server saved. The URL changed, so the tool list was emptied: connect to list the tools and approve them again.");
+    expect((await getMcpServer(admin, id)).tools).toStrictEqual([]);
+  });
+
   it("is a 404 for a server of another bot, and changes nothing", async () => {
     const mine = await seedBot();
     const other = await seedBot();
@@ -210,7 +223,7 @@ describe("toolOptionsAction", () => {
 
     const state = await toolOptionsAction(botId, id, {}, options("echo", echo?.fingerprint ?? "", [["enabled", "on"], ["personalData", "on"], ["recordFields", "text"]]));
 
-    expect(state).toStrictEqual({ remoteName: "echo", saved: true });
+    expect(state).toStrictEqual({ remoteName: "echo", fingerprint: echo?.fingerprint, saved: true });
     expect(await toolOf(id, "echo")).toMatchObject({ enabled: true, personalData: true, recordFields: ["text"] });
   });
 
@@ -219,7 +232,8 @@ describe("toolOptionsAction", () => {
 
     const state = await toolOptionsAction(botId, id, {}, options("echo", "not-what-the-admin-saw", [["enabled", "on"]]));
 
-    expect(state).toStrictEqual({ remoteName: "echo", errors: ["The tool changed since you loaded this page; review it again."] });
+    // The answer says which text it is about: the one the cache holds, not the one the page showed.
+    expect(state).toStrictEqual({ remoteName: "echo", fingerprint: (await toolOf(id, "echo"))?.fingerprint, errors: ["The tool changed since you loaded this page; review it again."] });
     expect((await toolOf(id, "echo"))?.enabled).toBe(false);
   });
 
@@ -234,10 +248,16 @@ describe("toolOptionsAction", () => {
     expect(changed).toMatchObject({ enabled: false, previous: { description: "Echoes the text back" } });
 
     // A page opened before the change still carries the old fingerprint.
-    expect((await toolOptionsAction(botId, id, {}, options("echo", seen, [["enabled", "on"]]))).errors).toHaveLength(1);
+    const refused = await toolOptionsAction(botId, id, {}, options("echo", seen, [["enabled", "on"]]));
+    expect(refused.errors).toHaveLength(1);
+    expect(refused.fingerprint).toBe(changed?.fingerprint);
     expect((await toolOf(id, "echo"))?.enabled).toBe(false);
 
-    expect(await toolOptionsAction(botId, id, {}, options("echo", changed?.fingerprint ?? "", [["enabled", "on"]]))).toStrictEqual({ remoteName: "echo", saved: true });
+    expect(await toolOptionsAction(botId, id, {}, options("echo", changed?.fingerprint ?? "", [["enabled", "on"]]))).toStrictEqual({
+      remoteName: "echo",
+      fingerprint: changed?.fingerprint,
+      saved: true,
+    });
     expect(await toolOf(id, "echo")).toMatchObject({ enabled: true, description: "Echoes the text back, and now also logs it" });
     expect((await toolOf(id, "echo"))?.previous).toBeUndefined();
   });
@@ -246,7 +266,7 @@ describe("toolOptionsAction", () => {
     const { botId, id } = await listed();
     await enable(id, "echo");
 
-    expect(await toolOptionsAction(botId, id, {}, options("echo", "an-old-page", []))).toStrictEqual({ remoteName: "echo", saved: true });
+    expect(await toolOptionsAction(botId, id, {}, options("echo", "an-old-page", []))).toMatchObject({ remoteName: "echo", saved: true });
     expect((await toolOf(id, "echo"))?.enabled).toBe(false);
   });
 
@@ -304,6 +324,27 @@ describe("testToolAction", () => {
     expect((await testToolAction(botId, id, {}, form([["tool", "echo"], ["input", "[1]"]]))).inputError).toBe("The input must be a valid JSON object.");
     expect((await testToolAction(botId, id, {}, form([["tool", "vanished"], ["input", "{}"]]))).toolError).toBe("That tool is no longer in the list: reload the page.");
     expect(toolCalls(fake)).toHaveLength(0);
+  });
+
+  it("sends nothing and says what was wrong when the input is an object the schema does not take: a key it does not declare, or a required one missing", async () => {
+    const { botId, id, fake } = await listed();
+
+    for (const input of ['{"text":"hi","bogus":1}', "{}"]) {
+      expect((await testToolAction(botId, id, {}, form([["tool", "echo"], ["input", input]]))).result).toMatchObject({
+        ok: false,
+        code: "invalid_input",
+        codeText: expect.stringContaining("does not fit the schema (a key it does not declare, or a required one that is missing)"),
+      });
+    }
+    expect(toolCalls(fake)).toHaveLength(0);
+  });
+
+  it("shows the result without the characters that hide or reorder text", async () => {
+    const { botId, id } = await listed();
+
+    const state = await testToolAction(botId, id, {}, form([["tool", "echo"], ["input", JSON.stringify({ text: "a\u202eb\u200bc" })]]));
+
+    expect(state.result?.preview).toBe("echo: abc");
   });
 
   it("is a 404 for a server of another bot", async () => {

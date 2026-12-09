@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { useActionState, useId, useState, useTransition } from "react";
 
 import type { Messages } from "@/platform/i18n";
 import { Button } from "@/ui/controls/Button";
@@ -35,6 +35,8 @@ export type McpServerScreenProps = {
   backHref: string;
   backLabel: string;
   initial: ServerEditorValues;
+  /** The URL as it is stored, when the server is saved: the form warns as soon as it is typed over. */
+  savedUrl?: string;
   /** The notice a page opens with (a created server). */
   notice?: Notice;
   /** The limits the texts quote, already formatted. */
@@ -58,7 +60,7 @@ export type McpServerScreenProps = {
 };
 
 /** The MCP server screen of a bot: its configuration, its tools with the admin's approvals, the test and the delete. Admin only. */
-export function McpServerScreen({ title, subtitle, backHref, backLabel, initial, notice, limits, texts, headerTexts, action, saved }: McpServerScreenProps) {
+export function McpServerScreen({ title, subtitle, backHref, backLabel, initial, savedUrl, notice, limits, texts, headerTexts, action, saved }: McpServerScreenProps) {
   const [state, save] = useActionState(action, {});
   // Every save result remounts the form from the state the action sends back (as the webhook editor does).
   const [attempt] = useAttempts(state);
@@ -76,6 +78,7 @@ export function McpServerScreen({ title, subtitle, backHref, backLabel, initial,
           <ServerForm
             key={attempt}
             initial={state.values ?? initial}
+            savedUrl={savedUrl}
             errors={state.errors}
             notice={state.notice ?? notice}
             limits={limits}
@@ -136,8 +139,18 @@ function Refusal({ children }: { children: string | undefined }) {
   );
 }
 
+/** Whether two URLs are the same address, as the core stores it: the parsed form when both parse, the text if not. */
+function sameUrl(a: string, b: string): boolean {
+  try {
+    return new URL(a.trim()).href === new URL(b.trim()).href;
+  } catch {
+    return a.trim() === b.trim();
+  }
+}
+
 function ServerForm({
   initial,
+  savedUrl,
   errors,
   notice,
   limits,
@@ -146,6 +159,7 @@ function ServerForm({
   action,
 }: {
   initial: ServerEditorValues;
+  savedUrl?: string;
   errors?: Partial<Record<string, string>>;
   notice?: Notice;
   limits: McpServerScreenProps["limits"];
@@ -155,8 +169,11 @@ function ServerForm({
 }) {
   const t = texts.server;
   const [url, setUrl] = useState(initial.url);
-  // The origin the secrets were saved for: a different one drops them on save, and the admin is told before.
-  const [savedOrigin] = useState(() => originOf(initial.url));
+  // The address the server is saved with: a different one empties its tool list, and a different origin also drops its
+  // secrets. The admin is told before saving, not after.
+  const stored = savedUrl ?? initial.url;
+  const [savedOrigin] = useState(() => originOf(stored));
+  const changed = savedUrl !== undefined && !sameUrl(url, savedUrl);
   const hasSecrets = initial.headers.some((h) => h.secret && h.pending !== true);
   const origin = originOf(url);
   const moved = hasSecrets && savedOrigin !== null && origin !== null && origin !== savedOrigin;
@@ -196,6 +213,13 @@ function ServerForm({
               />
             )}
           </Field>
+          {changed && (
+            // InlineAlert's role prop, not a DOM element that could be an <output>.
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+            <InlineAlert tone="warn" role="status">
+              {t.urlChanged}
+            </InlineAlert>
+          )}
           {moved && (
             // InlineAlert's role prop, not a DOM element that could be an <output>.
             // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
@@ -323,15 +347,38 @@ function ToolsCard({
   );
 }
 
-/** A server's description longer than this is clamped to a few lines until the admin asks for the rest. */
+/** The description of a tool that is on, when longer than this, is clamped to a few lines until the admin asks for the rest. */
 const CLAMP_FROM = 240;
+
+/** A block of text that scrolls: it has to be reachable from the keyboard, and has to have a name. */
+function CodeBlock({ label, children }: { label: string; children: string }) {
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <section aria-label={label} className={shared.preview} tabIndex={0}>
+      <pre className={shared.code}>{children}</pre>
+    </section>
+  );
+}
 
 function ToolRow({ tool, texts, state, action }: { tool: McpToolView; texts: Texts; state?: ToolOptionsState; action: (formData: FormData) => void }) {
   const t = texts.tools;
+  const [pending, send] = useTransition();
   const [open, setOpen] = useState(false);
+  // What the admin has marked is kept in the row, and the form is sent from `onSubmit` rather than as a form action: React
+  // resets a form once its action ends, and a controlled checkbox goes back to what it had when it mounted. A refused save
+  // must leave the controls as marked, and a saved one must not look off until the server's new data arrives.
+  const [enabled, setEnabled] = useState(tool.enabled);
+  const [personalData, setPersonalData] = useState(tool.personalData);
   const [recorded, setRecorded] = useState(() => new Set(tool.recordFields));
+  const [touched, setTouched] = useState(false);
   const descriptionId = useId();
-  const long = tool.description.length > CLAMP_FROM;
+  const errorsId = useId();
+  // The answer of the last save belongs to the text it was about, and to the controls as they were left: a new listing
+  // that changes the tool, or the admin marking something else, takes it away.
+  const answer = !touched && state !== undefined && (state.fingerprint === undefined || state.fingerprint === tool.fingerprint) ? state : undefined;
+  const failed = answer?.errors !== undefined;
+  // A tool that is not on yet, or changed, is being approved: all of its text is shown. Only a tool already on is clamped.
+  const long = tool.enabled && tool.changed === undefined && tool.description.length > CLAMP_FROM;
   const clamped = long && !open;
 
   return (
@@ -345,7 +392,8 @@ function ToolRow({ tool, texts, state, action }: { tool: McpToolView; texts: Tex
         </span>
         <span className={styles.pills}>
           {tool.changed !== undefined && <StatusPill tone="warn">{t.changed}</StatusPill>}
-          <StatusPill tone={tool.supported ? "ok" : "neutral"}>{tool.supported ? t.available : t.unavailable}</StatusPill>
+          {!tool.supported && <StatusPill tone="neutral">{t.unavailable}</StatusPill>}
+          <StatusPill tone={tool.enabled ? "ok" : "neutral"}>{tool.enabled ? t.on : t.off}</StatusPill>
         </span>
       </div>
       <p id={descriptionId} className={clamped ? `${styles.description} ${styles.clamped}` : styles.description}>
@@ -359,26 +407,61 @@ function ToolRow({ tool, texts, state, action }: { tool: McpToolView; texts: Tex
         </div>
       )}
       {!tool.supported && tool.reason !== undefined && <p className={styles.reason}>{t.reasons[tool.reason]}</p>}
-      {tool.changed !== undefined && (
+      {tool.changed === undefined ? (
+        // Open while the tool is off: that is when the admin approves it, and the model reads all of this.
+        <details className={styles.compare} open={!tool.enabled}>
+          <summary>{t.schema}</summary>
+          <CodeBlock label={t.schema}>{tool.schema}</CodeBlock>
+        </details>
+      ) : (
         <details className={styles.compare} open>
           <summary>{t.compare}</summary>
           <div className={styles.sides}>
             <Side title={t.before} description={tool.changed.before.description} schema={tool.changed.before.schema} texts={t} />
-            <Side title={t.after} description={tool.description} schema={tool.changed.schema} texts={t} />
+            <Side title={t.after} description={tool.description} schema={tool.schema} texts={t} />
           </div>
         </details>
       )}
-      <form action={action} className={styles.rowForm}>
+      <form
+        className={styles.rowForm}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          // The answer is about the controls as they are sent.
+          setTouched(false);
+          send(() => action(data));
+        }}
+      >
         <input type="hidden" name="remoteName" value={tool.remoteName} />
         {/* What the admin sees is what they approve: the core refuses to turn the tool on if this is no longer its text. */}
         <input type="hidden" name="fingerprint" value={tool.fingerprint} />
         <fieldset className={styles.rowForm} disabled={!tool.supported}>
           <legend className="bc-sr-only">{tool.exposedName}</legend>
           <div className={styles.options}>
-            <Switch name="enabled" label={t.enabled} description={t.enabledHelp} defaultChecked={tool.enabled} />
-            <Checkbox name="personalData" label={t.personalData} description={t.personalDataHelp} defaultChecked={tool.personalData} />
+            <Switch
+              name="enabled"
+              label={t.enabled}
+              description={t.enabledHelp}
+              checked={enabled}
+              onChange={(e) => {
+                setEnabled(e.target.checked);
+                setTouched(true);
+              }}
+              aria-invalid={failed || undefined}
+              aria-describedby={failed ? errorsId : undefined}
+            />
+            <Checkbox
+              name="personalData"
+              label={t.personalData}
+              description={t.personalDataHelp}
+              checked={personalData}
+              onChange={(e) => {
+                setPersonalData(e.target.checked);
+                setTouched(true);
+              }}
+            />
           </div>
-          <fieldset className={shared.plain}>
+          <fieldset className={shared.plain} aria-describedby={failed ? errorsId : undefined}>
             <legend className={shared.legend}>{t.record}</legend>
             {tool.properties.length === 0 ? (
               <span className={shared.help}>{t.recordEmpty}</span>
@@ -391,30 +474,29 @@ function ToolRow({ tool, texts, state, action }: { tool: McpToolView; texts: Tex
                     value={name}
                     label={<span className={shared.mono}>{name}</span>}
                     checked={recorded.has(name)}
-                    onChange={(e) =>
-                      setRecorded((current) => {
-                        const next = new Set(current);
-                        if (e.target.checked) next.add(name);
-                        else next.delete(name);
-                        return next;
-                      })
-                    }
+                    onChange={(e) => {
+                      const next = new Set(recorded);
+                      if (e.target.checked) next.add(name);
+                      else next.delete(name);
+                      setRecorded(next);
+                      setTouched(true);
+                    }}
                   />
                 ))}
               </div>
             )}
           </fieldset>
         </fieldset>
-        {state?.errors !== undefined && (
-          <div className={styles.errors}>
-            {state.errors.map((error) => (
+        {answer?.errors !== undefined && (
+          <div id={errorsId} className={styles.errors}>
+            {answer.errors.map((error) => (
               <InlineAlert key={error} tone="danger" role="alert">
                 {error}
               </InlineAlert>
             ))}
           </div>
         )}
-        {state?.saved && (
+        {answer?.saved && (
           // InlineAlert's role prop, not a DOM element that could be an <output>.
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
           <InlineAlert tone="success" role="status">
@@ -423,9 +505,9 @@ function ToolRow({ tool, texts, state, action }: { tool: McpToolView; texts: Tex
         )}
         {tool.supported && (
           <div>
-            <SubmitButton variant="secondary" size="sm" pendingLabel={t.saving}>
+            <Button type="submit" variant="secondary" size="sm" loading={pending} loadingLabel={t.saving}>
               {t.save}
-            </SubmitButton>
+            </Button>
           </div>
         )}
       </form>
@@ -440,7 +522,7 @@ function Side({ title, description, schema, texts: t }: { title: string; descrip
       <span className={shared.help}>{t.description}</span>
       <p className={styles.description}>{description}</p>
       <span className={shared.help}>{t.schema}</span>
-      <pre className={shared.code}>{schema}</pre>
+      <CodeBlock label={`${title}: ${t.schema}`}>{schema}</CodeBlock>
     </div>
   );
 }

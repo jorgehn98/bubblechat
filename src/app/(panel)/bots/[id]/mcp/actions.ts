@@ -40,8 +40,11 @@ export type ServerFormState = {
 
 export type RefreshState = { result?: RefreshView };
 
-/** What a tool row's save answered: which tool it was about, and either "saved" or what refused it. */
-export type ToolOptionsState = { remoteName?: string; saved?: true; errors?: string[] };
+/**
+ * What a tool row's save answered: which tool it was about, and either "saved" or what refused it. `fingerprint` is the
+ * text of the tool as the cache holds it after the attempt: a row shows the answer only while it shows that same text.
+ */
+export type ToolOptionsState = { remoteName?: string; fingerprint?: string; saved?: true; errors?: string[] };
 
 export type McpTestState = {
   result?: McpTestView;
@@ -85,11 +88,15 @@ export async function createServerAction(botId: unknown, _previous: ServerFormSt
 /** Saves a server. `botId` and `serverId` are bound by the page and are only ids: the core answers a server of another bot as an unknown one. */
 export async function saveServerAction(botId: unknown, serverId: unknown, _previous: ServerFormState, formData: FormData): Promise<ServerFormState> {
   const { scope } = await requireAdmin();
-  const saved = await save(scope, String(botId), String(serverId), readServerForm(formData));
+  const before = await ownServer(scope, String(botId), String(serverId));
+  const saved = await save(scope, before.botId, before.id, readServerForm(formData));
   if (!("id" in saved)) return saved;
   refresh();
-  const m = dictionary(await getLocale());
-  return { notice: { tone: "success", text: m.tools.mcp.editor.saved }, values: valuesOf(await getMcpServer(scope, saved.id)) };
+  const t = dictionary(await getLocale()).tools.mcp.editor;
+  const stored = await getMcpServer(scope, saved.id);
+  // A different URL empties the list (TOL-D15): the admin is told it happened, not only that it may.
+  const emptied = before.tools.length > 0 && stored.tools.length === 0;
+  return { notice: { tone: "success", text: emptied ? t.savedEmptied : t.saved }, values: valuesOf(stored) };
 }
 
 /** The stored server, only when it is of this bot: any other is as missing as one that does not exist. */
@@ -143,18 +150,21 @@ export async function toolOptionsAction(botId: unknown, serverId: unknown, _prev
   const m = dictionary(await getLocale());
   const server = await ownServer(scope, String(botId), String(serverId));
   const { remoteName, options } = readOptionsForm(formData);
+  const answer = async (rest: Omit<ToolOptionsState, "remoteName" | "fingerprint">): Promise<ToolOptionsState> => {
+    // The cache may be what changed: the page is shown as it is now, whatever the answer, and the answer says which text it is about.
+    refresh();
+    const current = (await getMcpServer(scope, server.id)).tools.find((tool) => tool.remoteName === remoteName);
+    return { remoteName, fingerprint: current?.fingerprint, ...rest };
+  };
+  let errors: string[] | undefined;
   try {
     await setMcpToolOptions(scope, server.id, remoteName, options);
-    refresh();
-    return { remoteName, saved: true };
   } catch (error) {
-    // The cache may be what changed: show the page as it is now, whatever the refusal.
-    refresh();
-    if (error instanceof NotFoundError) return { remoteName, errors: [m.tools.mcp.editor.tools.errors.gone] };
-    const errors = describeOptionsRefusal(m, error);
-    if (errors === null) throw error;
-    return { remoteName, errors };
+    if (error instanceof NotFoundError) errors = [m.tools.mcp.editor.tools.errors.gone];
+    else errors = describeOptionsRefusal(m, error) ?? undefined;
+    if (errors === undefined) throw error;
   }
+  return answer(errors === undefined ? { saved: true } : { errors });
 }
 
 /**

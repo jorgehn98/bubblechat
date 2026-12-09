@@ -165,6 +165,7 @@ export function AgentPanel({
   texts,
 }: AgentPanelProps) {
   const s = texts.state;
+  const mcp = texts.mcp;
   return (
     <Grid>
       <Col>
@@ -272,23 +273,23 @@ export function AgentPanel({
             )}
           </Card>
         )}
-        {mcpServers !== undefined && texts.mcp !== undefined && (
+        {mcpServers !== undefined && mcp !== undefined && (
           <Card
-            title={texts.mcp.title}
-            aside={texts.mcp.meta}
+            title={mcp.title}
+            aside={mcp.meta}
             flush
             footer={
               mcpServers.addHref === undefined ? (
-                <span className={styles.reason}>{texts.mcp.full}</span>
+                <span className={styles.reason}>{mcp.full}</span>
               ) : (
                 <Button variant="ink" href={mcpServers.addHref} icon="plus">
-                  {texts.mcp.add}
+                  {mcp.add}
                 </Button>
               )
             }
           >
             {mcpServers.items.length === 0 ? (
-              <EmptyState>{texts.mcp.empty}</EmptyState>
+              <EmptyState>{mcp.empty}</EmptyState>
             ) : (
               <ul className={styles.tools}>
                 {mcpServers.items.map((server) => (
@@ -298,7 +299,7 @@ export function AgentPanel({
                         {server.prefix}
                       </Link>
                       <StatusPill tone={MCP_TONE[server.state]}>
-                        {fill(texts.mcp?.states[server.state] ?? "", { count: String(server.changedCount) })}
+                        {fill(mcp.states[server.state], { count: String(server.changedCount) })}
                       </StatusPill>
                     </span>
                     <span className={styles.reason}>{server.summary}</span>

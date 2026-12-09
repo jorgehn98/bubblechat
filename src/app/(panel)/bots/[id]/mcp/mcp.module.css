@@ -131,11 +131,6 @@
   gap: var(--bc-space-1);
 }
 
-.listing p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 640px) {
   .tool {
     padding-inline: var(--bc-gutter-phone);

@@ -161,6 +161,9 @@ export function refreshViewOf(m: Messages, result: RefreshMcpResult): RefreshVie
   };
 }
 
+/** Control and format characters (bidi marks, zero-width, tags) hide or reorder text; line breaks and tabs stay. */
+const INVISIBLE = /(?![\n\t])[\p{Cc}\p{Cf}]/gu;
+
 /** A test's answer as the screen shows it, already worded. */
 export function testViewOf(m: Messages, locale: Locale, result: TestMcpToolResult): McpTestView {
   return {
@@ -169,15 +172,31 @@ export function testViewOf(m: Messages, locale: Locale, result: TestMcpToolResul
     code: result.code,
     codeText: result.code === undefined ? undefined : mcpCodeText(result.code, m),
     duration: durationText(locale, result.durationMs),
-    preview: "preview" in result ? result.preview : undefined,
+    // The result is text a third party wrote: what the admin reads must not be something other than what is there.
+    preview: "preview" in result ? result.preview?.replace(INVISIBLE, "") : undefined,
   };
 }
 
-/** The top-level properties of a tool's schema, the first ones the log may keep. */
-function topLevelProperties(schema: Record<string, unknown>): Array<[string, unknown]> {
+/** The declared properties of a tool's schema, as the schema holds them. */
+function declaredProperties(schema: Record<string, unknown>): Record<string, unknown> {
   const properties = schema["properties"];
-  if (typeof properties !== "object" || properties === null || Array.isArray(properties)) return [];
-  return Object.entries(properties).slice(0, TOOL_LIMITS.maxProperties);
+  return typeof properties === "object" && properties !== null && !Array.isArray(properties) ? (properties as Record<string, unknown>) : {};
+}
+
+/** The first top-level properties of a tool's schema: the ones the log may keep (the core's limit). */
+function topLevelProperties(schema: Record<string, unknown>): Array<[string, unknown]> {
+  return Object.entries(declaredProperties(schema)).slice(0, TOOL_LIMITS.maxProperties);
+}
+
+/**
+ * The properties of the test's example: every required key (the core refuses a call without them, however many there
+ * are) and then the others in the schema's order, up to the most properties a schema is read for.
+ */
+function exampleProperties(schema: Record<string, unknown>): Array<[string, unknown]> {
+  const declared = declaredProperties(schema);
+  const required = Array.isArray(schema["required"]) ? [...new Set(schema["required"].filter((key): key is string => typeof key === "string"))] : [];
+  const others = Object.entries(declared).filter(([name]) => !required.includes(name));
+  return [...required.map((name): [string, unknown] => [name, declared[name]]), ...others.slice(0, Math.max(0, TOOL_LIMITS.maxProperties - required.length))];
 }
 
 /** An empty value of a property's declared type, which the server will probably refuse but shows the shape. */
@@ -217,11 +236,9 @@ export function toolViews(tools: readonly McpToolEntry[]): McpToolView[] {
       personalData: tool.personalData,
       recordFields: tool.recordFields,
       properties: properties.map(([name]) => name),
-      example: pretty(Object.fromEntries(properties.map(([name, property]) => [name, emptyValue(property)]))),
-      changed:
-        tool.previous === undefined
-          ? undefined
-          : { before: { description: tool.previous.description, schema: pretty(tool.previous.inputSchema) }, schema: pretty(tool.inputSchema) },
+      schema: pretty(tool.inputSchema),
+      example: pretty(Object.fromEntries(exampleProperties(tool.inputSchema).map(([name, property]) => [name, emptyValue(property)]))),
+      changed: tool.previous === undefined ? undefined : { before: { description: tool.previous.description, schema: pretty(tool.previous.inputSchema) } },
     };
   });
 }

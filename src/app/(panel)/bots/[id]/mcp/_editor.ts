@@ -30,10 +30,12 @@ export type McpToolView = {
   recordFields: string[];
   /** The top-level properties of the schema the call log may keep (at most the core's 20). */
   properties: string[];
-  /** A sample object of the schema for the test: every top-level property with an empty value. */
+  /** The whole input schema as indented JSON: what the model reads, so what the admin approves is shown in full. */
+  schema: string;
+  /** A sample object of the schema for the test: the required properties and an empty value for each. */
   example: string;
-  /** Only for a tool that changed since the admin approved it: what it was, and the schema it has now, as indented JSON. */
-  changed?: { before: { description: string; schema: string }; schema: string };
+  /** Only for a tool that changed since the admin approved it: what it was before. */
+  changed?: { before: { description: string; schema: string } };
 };
 
 /** A list of remote names, cut to what fits in a notice. */

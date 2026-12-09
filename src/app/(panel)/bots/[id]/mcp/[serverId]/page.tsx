@@ -38,6 +38,7 @@ export default async function McpServerPage({ params, searchParams }: { params: 
         backHref={`/bots/${bot.id}?tab=agent`}
         backLabel={bot.name}
         initial={valuesOf(server)}
+        savedUrl={server.url}
         notice={first(query.created) === "1" ? { tone: "success", text: t.created } : undefined}
         limits={serverLimits()}
         texts={t}

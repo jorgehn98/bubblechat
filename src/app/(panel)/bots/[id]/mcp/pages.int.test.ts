@@ -97,6 +97,9 @@ describe("the MCP server page", () => {
     const echo = await toolOf(id, "echo");
     expect(html).toContain(`name="fingerprint" value="${echo?.fingerprint}"`);
     expect(html).toContain("&quot;text&quot;: &quot;&quot;");
+    // The whole input schema is on the page, as text, in a disclosure that is open while the tool is off.
+    expect(html).toMatch(/<details[^>]*\bopen=""[^>]*><summary>Input schema<\/summary>[\s\S]*?&quot;required&quot;: \[/);
+    expect(html).toContain("Off</span>");
   });
 
   it("flags a tool that changed, shows what it was, and says so above the list", async () => {

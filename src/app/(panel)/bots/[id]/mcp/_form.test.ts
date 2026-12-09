@@ -4,7 +4,7 @@ import type { McpToolEntry } from "@/cores/tools";
 import { InvalidInputError } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 
-import { describeOptionsRefusal, describeServerRefusal, echoOf, mcpCodeText, readOptionsForm, readServerForm, refreshViewOf, toolViews } from "./_form";
+import { describeOptionsRefusal, describeServerRefusal, echoOf, mcpCodeText, readOptionsForm, readServerForm, refreshViewOf, testViewOf, toolViews } from "./_form";
 
 const en = dictionary("en");
 const form = (entries: Array<[string, string]>): FormData => {
@@ -141,6 +141,8 @@ const entry = (over: Partial<McpToolEntry> = {}): McpToolEntry => ({
   ...over,
 });
 
+const exampleKeys = (schema: Record<string, unknown>) => Object.keys(JSON.parse(toolViews([entry({ inputSchema: schema })])[0]?.example ?? "{}") as object);
+
 describe("toolViews", () => {
   it("builds the test's example from the top-level properties with an empty value of each type, and offers them for the log", () => {
     const [view] = toolViews([entry()]);
@@ -154,14 +156,30 @@ describe("toolViews", () => {
     expect(toolViews([entry({ inputSchema: { type: "object" } })])[0]).toMatchObject({ properties: [], example: "{}" });
   });
 
-  it("carries the before and now of a changed tool, and the schema only then", () => {
+  it("carries the whole schema of every tool as indented JSON, and the text a changed tool had before only for that one", () => {
     const [plain, changed] = toolViews([
       entry(),
       entry({ remoteName: "other", previous: { description: "Old text", inputSchema: { type: "object", properties: { id: { type: "string" } } } } }),
     ]);
+    expect(plain?.schema).toBe(JSON.stringify(entry().inputSchema, null, 2));
     expect(plain?.changed).toBeUndefined();
-    expect(changed?.changed?.before).toStrictEqual({ description: "Old text", schema: '{\n  "type": "object",\n  "properties": {\n    "id": {\n      "type": "string"\n    }\n  }\n}' });
-    expect(changed?.changed?.schema).toContain('"integer"');
+    expect(changed?.changed).toStrictEqual({
+      before: { description: "Old text", schema: '{\n  "type": "object",\n  "properties": {\n    "id": {\n      "type": "string"\n    }\n  }\n}' },
+    });
+  });
+
+  it("puts every required key in the test's example, even past the 20 the log may keep, and then the other properties up to 20", () => {
+    const properties = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`p${String(i).padStart(2, "0")}`, { type: "string" }]));
+
+    // One required key beyond the 20th, and one the schema never declared: both are in, and the rest fill up to 20.
+    const some = exampleKeys({ type: "object", properties, required: ["p29", "ghost"] });
+    expect(some).toHaveLength(20);
+    expect(some.slice(0, 2)).toStrictEqual(["p29", "ghost"]);
+    expect(some.slice(2)).toStrictEqual(Array.from({ length: 18 }, (_, i) => `p${String(i).padStart(2, "0")}`));
+
+    // More required keys than the cap: all of them, and nothing else.
+    const required = Array.from({ length: 22 }, (_, i) => `p${String(i).padStart(2, "0")}`);
+    expect(exampleKeys({ type: "object", properties, required })).toStrictEqual(required);
   });
 });
 
@@ -179,5 +197,14 @@ describe("codes", () => {
     const view = refreshViewOf(en, { ok: true, protocolVersion: "2026-07-28", serverName: "fake", serverVersion: "1.0", added: names, changed: [], removed: ["gone"] });
     expect(view).toMatchObject({ ok: true, server: "fake 1.0", added: { more: 3, names: names.slice(0, 10) }, removed: { more: 0, names: ["gone"] } });
     expect(refreshViewOf(en, { ok: false, code: "http_502" })).toStrictEqual({ ok: false, code: "http_502", text: "The server answered with status 502." });
+  });
+});
+
+describe("testViewOf", () => {
+  it("shows a result's text without the control and format characters that hide or reorder it, and keeps its line breaks and tabs", () => {
+    const hidden = "ok\u202e gnirts\u200b\u0000\u0007 \u{E0041}end\r\n\tdone";
+    expect(testViewOf(en, "en", { ok: true, durationMs: 5, preview: hidden }).preview).toBe("ok gnirts end\n\tdone");
+    expect(testViewOf(en, "en", { ok: true, durationMs: 5, preview: "" }).preview).toBe("");
+    expect(testViewOf(en, "en", { ok: false, code: "invalid_input", durationMs: 0 })).toMatchObject({ ok: false, preview: undefined, codeText: expect.stringContaining("does not fit the schema") });
   });
 });
