@@ -333,7 +333,7 @@ describe("a tool call whose signal is already aborted", () => {
     process.on("unhandledRejection", onUnhandled);
     try {
       const run = vi.fn<Run>(() => Promise.reject(new Error("late failure")));
-      const [spec] = toToolSpecs([lookup(run)], { conversationId: randomUUID(), clientId: "cli_x", botId: "bot_x" }, 10_000);
+      const [spec] = toToolSpecs([lookup(run)], { conversationId: randomUUID(), clientId: "cli_x", botId: "bot_x", appearanceId: randomUUID(), language: "en" }, 10_000);
       const aborted = AbortSignal.abort();
       await expect(spec!.execute({ q: "x" }, { abortSignal: aborted, turnId: randomUUID(), toolCallId: "call_1" })).rejects.toThrow("tool_failed");
       await new Promise((resolve) => setTimeout(resolve, 50));

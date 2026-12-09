@@ -277,10 +277,10 @@ describe("memory bound", () => {
   });
 });
 
-describe("tool calls", () => {
-  const call = (conversationId: string, personalData = false, ids = bot) => limiter.admitToolCall({ conversationId, personalData, ...ids });
-  const toolEvents = () => events.filter((event) => event.code === "conversations.tool_rate_limited");
+const call = (conversationId: string, personalData = false, ids = bot) => limiter.admitToolCall({ conversationId, personalData, ...ids });
+const toolEvents = () => events.filter((event) => event.code === "conversations.tool_rate_limited");
 
+describe("tool calls", () => {
   it("admits 15 calls per session and hour, refuses the 16th and admits again when the window ends", async () => {
     const conversation = randomUUID();
     expect(allOk(await repeat(15, () => call(conversation)))).toBe(true);

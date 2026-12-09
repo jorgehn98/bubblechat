@@ -123,13 +123,14 @@ describe("chat input with tools", () => {
     expect(accepts({ tools: many, maxSteps: 3 })).toBe(true);
   });
 
-  it("accepts a JSON Schema input whose root is an object, and nothing else that is not Zod", () => {
-    const withSchema = (inputSchema: unknown) => accepts({ tools: [{ ...spec(), inputSchema }], maxSteps: 3 });
-    expect(withSchema({ jsonSchema: { type: "object", properties: { reference: { type: "string" } } } })).toBe(true);
-    expect(withSchema({ jsonSchema: { type: "string" } })).toBe(false);
-    expect(withSchema({ jsonSchema: {} })).toBe(false);
-    expect(withSchema({ jsonSchema: [] })).toBe(false);
-    expect(withSchema({ jsonSchema: null })).toBe(false);
+  it.each([
+    ["an object schema", { type: "object", properties: { reference: { type: "string" } } }, true],
+    ["a schema whose root is a string", { type: "string" }, false],
+    ["an empty schema", {}, false],
+    ["a list", [], false],
+    ["null", null, false],
+  ])("takes a JSON Schema input as %s: %s", (_, jsonSchema, expected) => {
+    expect(accepts({ tools: [{ ...spec(), inputSchema: { jsonSchema } }], maxSteps: 3 })).toBe(expected);
   });
 
   it("needs no step limit without tools, and an empty list counts as none", () => {

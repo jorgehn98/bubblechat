@@ -1,4 +1,5 @@
 import type { AgentTool } from "../tools";
+import type { NoticeGate } from "./notice";
 
 /**
  * What a turn of a bound session knows, and what the built-in tools close over. Every id comes from the
@@ -19,8 +20,8 @@ export interface TurnTools {
   tools: readonly AgentTool[];
   rules: readonly string[];
   /**
-   * The exact contact notice a tool of this turn added to the answer, if one did. `agent` marks the conversation
-   * as having shown it only once the stored answer holds that text (AGT-D13).
+   * The contact notice of the turn, present when a tool needs it (save_contact, an external tool with personal data).
+   * agent marks the conversation as having shown it only once the stored answer holds notice.appended() (AGT-D13).
    */
-  appendedNotice?: () => string | undefined;
+  notice?: NoticeGate;
 }

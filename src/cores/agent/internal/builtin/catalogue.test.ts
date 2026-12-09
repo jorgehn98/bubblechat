@@ -13,7 +13,7 @@ const hostile = (index: number) => `${index}${'"\\'.repeat(40)}`;
 
 const searchOf = (language: Parameters<typeof catalogueTools>[2]) => {
   const tool = catalogueTools(turn, [{ label: "Nombre" }], language).find((entry) => entry.name === "search_catalogue")!;
-  const query = (z.toJSONSchema(tool.inputSchema) as unknown as { properties: { query: { description: string } } }).properties.query.description;
+  const query = (z.toJSONSchema(tool.inputSchema as z.ZodType) as unknown as { properties: { query: { description: string } } }).properties.query.description;
   return { description: tool.description, query };
 };
 
