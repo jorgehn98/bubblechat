@@ -3,7 +3,7 @@ import { InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
 import type { AddDocumentErrorCode } from "@/ui/templates/knowledge/AddDocumentDialog";
 
 import { requireScope } from "../../../_auth/access";
-import { documentsHref, INVALID_UPLOAD } from "../../../knowledge/_view";
+import { documentsHref, INVALID_UPLOAD, NO_FILE } from "../../../knowledge/_view";
 import { uploadSlots } from "../../_slots";
 import { BODY_DEADLINE_MS, publicOrigin, readFormData, UploadTimeout, uploadVerdict } from "../../_upload";
 
@@ -52,6 +52,8 @@ export async function POST(request: Request): Promise<Response> {
     }
     const file = form.get("file");
     if (!(file instanceof File)) return refuse(400);
+    // The form is not validated by the browser: with no file chosen it posts an empty part with no name.
+    if (file.name === "") return back(botId, NO_FILE);
 
     try {
       await addFile(scope, { botId, file: { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } });

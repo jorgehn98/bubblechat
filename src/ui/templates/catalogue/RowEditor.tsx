@@ -73,7 +73,7 @@ export function RowEditor({ columns, refKey, rowId, values, action, deleteAction
         ) : undefined
       }
     >
-      <form action={action} className={styles.editor}>
+      <form action={action} noValidate className={styles.editor}>
         {editing && <input type="hidden" name="rowId" value={rowId} />}
         {formError !== undefined && (
           <InlineAlert tone="danger" role="alert" className={styles.wideField}>

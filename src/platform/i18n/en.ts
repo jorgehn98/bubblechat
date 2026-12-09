@@ -101,6 +101,7 @@ export const en = {
       },
       httpsUrl: { invalid: "Use a public https address without a user or password.", too_long: "Use at most 2048 characters." },
       logo: { required: "Choose an image." },
+      file: { required: "Choose a file." },
       subjectEmail: { invalid: "Enter a whole email, like name@example.com.", too_long: "Use at most 254 characters." },
       subjectPhone: { invalid: "Enter at least 7 digits of the phone, with the country prefix if it has one.", too_long: "Use at most 40 characters." },
       subjectConversation: { invalid: "Enter the conversation id, a uuid like 2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11.", too_long: "Use at most 64 characters." },

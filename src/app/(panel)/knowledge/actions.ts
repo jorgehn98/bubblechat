@@ -10,7 +10,7 @@ import { dictionary } from "@/platform/i18n";
 import type { AddDocumentError as AddFailure } from "@/ui/templates/knowledge/AddDocumentDialog";
 
 import { requireAdmin, requireScope } from "../_auth/access";
-import { describePathErrors } from "../_errors";
+import { describePathErrors, errorText } from "../_errors";
 
 export type AddTextState = {
   /** After a failed add: what to show, what was typed (React resets the form) and a new key that reopens the dialog. */
@@ -37,7 +37,13 @@ export async function addTextAction(botId: unknown, previous: AddTextState, form
   try {
     await addText(scope, { botId: id, ...values });
   } catch (error) {
-    if (error instanceof AddDocumentError) return refused({ mode: "text", code: error.code });
+    if (error instanceof AddDocumentError) {
+      // An empty box is not a scanned document: it gets the field's own "fill in this field".
+      if (error.code === "no_text" && values.text.trim() === "") {
+        return refused({ mode: "text", fields: { text: errorText(dictionary(await getLocale()), "required", "text") } });
+      }
+      return refused({ mode: "text", code: error.code });
+    }
     if (error instanceof NotFoundError) notFound();
     if (error instanceof InvalidInputError) {
       // The wording of a client's name (120 characters) would be wrong for a document's (200).

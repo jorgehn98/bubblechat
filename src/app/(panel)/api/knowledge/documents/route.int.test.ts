@@ -99,6 +99,17 @@ describe("POST /api/knowledge/documents", () => {
     expect(await documentsOf(admin, botId)).toEqual([]);
   });
 
+  it("points at the file field when the browser posts the form with no file chosen (an empty part with no name)", async () => {
+    const { botId } = await seedBot(admin);
+    // Written by hand: FormData's own encoder leaves out the empty filename a browser sends.
+    const body = '--X\r\nContent-Disposition: form-data; name="file"; filename=""\r\nContent-Type: application/octet-stream\r\n\r\n\r\n--X--\r\n';
+    const headers = { "content-type": "multipart/form-data; boundary=X", origin: ORIGIN, "content-length": String(body.length) };
+    const response = await POST(new Request(`${ORIGIN}/api/knowledge/documents?bot=${botId}`, { method: "POST", headers, body }));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`/knowledge?bot=${botId}&add=file&error=no_file`);
+    expect(await documentsOf(admin, botId)).toEqual([]);
+  });
+
   it("replaces a document of the same name instead of adding a second one", async () => {
     const { botId } = await seedBot(admin);
     await upload(botId, markdown(GUIDE));

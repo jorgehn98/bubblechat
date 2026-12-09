@@ -99,6 +99,7 @@ export const es: Messages = {
       },
       httpsUrl: { invalid: "Usa una dirección https pública, sin usuario ni contraseña.", too_long: "Usa como máximo 2048 caracteres." },
       logo: { required: "Elige una imagen." },
+      file: { required: "Elige un fichero." },
       subjectEmail: { invalid: "Escribe un email completo, como nombre@ejemplo.com.", too_long: "Usa como máximo 254 caracteres." },
       subjectPhone: { invalid: "Escribe al menos 7 dígitos del teléfono, con el prefijo del país si lo tiene.", too_long: "Usa como máximo 40 caracteres." },
       subjectConversation: { invalid: "Escribe el id de la conversación, un uuid como 2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11.", too_long: "Usa como máximo 64 caracteres." },
