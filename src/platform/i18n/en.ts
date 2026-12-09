@@ -1234,7 +1234,7 @@ export const en = {
       label: "What fails today",
       errors: { one: "1 error in the last 24 h", other: "{count} errors in the last 24 h" },
       more: "More than {count} errors in the last 24 h",
-      action: "See in Activity",
+      action: "See since yesterday in Activity",
     },
   },
   settings: {

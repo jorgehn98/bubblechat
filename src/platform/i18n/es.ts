@@ -1236,7 +1236,7 @@ export const es: Messages = {
       label: "Lo que falla hoy",
       errors: { one: "1 error en las últimas 24 h", other: "{count} errores en las últimas 24 h" },
       more: "Más de {count} errores en las últimas 24 h",
-      action: "Ver en Actividad",
+      action: "Ver desde ayer en Actividad",
     },
   },
   settings: {

@@ -10,8 +10,7 @@ import { fill } from "@/ui/templates/fill";
 import { ErrorsFinding } from "@/ui/templates/home/ErrorsFinding";
 
 import { activityOf, conversationsLast30Days } from "../_activity";
-import { activityHref } from "../activity/_query";
-import { recentErrors, recentErrorsText } from "../activity/_recent-errors";
+import { recentErrors, recentErrorsHref, recentErrorsText } from "../activity/_recent-errors";
 import { requireAdmin } from "../_auth/access";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
@@ -104,7 +103,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Sear
               text={recentErrorsText(locale, m.activity.finding, errors)}
               label={m.activity.finding.label}
               action={m.activity.finding.action}
-              href={activityHref({ tab: "events", level: "error" })}
+              href={recentErrorsHref()}
             />
           ) : undefined
         }
