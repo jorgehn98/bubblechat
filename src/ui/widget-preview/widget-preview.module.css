@@ -3,6 +3,8 @@
    Colours come from the --w-* of tokens.css section 5, so the coat reaches
    only --bc-widget-accent. */
 .root {
+  /* Same as the real widget: the window's corners; lg is the default. */
+  --w-radius: var(--bc-radius-lg);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -12,6 +14,14 @@
   font-family: var(--bc-font-body);
   font-size: var(--bc-text-md);
   line-height: var(--bc-leading-body);
+}
+
+.root[data-radius="sm"] {
+  --w-radius: var(--bc-radius-sm);
+}
+
+.root[data-radius="md"] {
+  --w-radius: var(--bc-radius-md);
 }
 
 .left {
@@ -26,7 +36,7 @@
   max-height: var(--bc-widget-h);
   overflow: hidden;
   border: var(--bc-border-width) solid var(--w-border);
-  border-radius: var(--bc-radius-lg);
+  border-radius: var(--w-radius);
   background: var(--w-bg);
   box-shadow: var(--bc-shadow-float);
 }

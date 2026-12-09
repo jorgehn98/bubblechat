@@ -14,6 +14,8 @@ export type WidgetPreviewProps = {
   /** The widget's own theme; omit it to follow the surrounding one ("según el visitante"). */
   theme?: "light" | "dark";
   position?: "left" | "right";
+  /** Corners of the window, as the widget's `style.radius`; lg keeps the preview as it was. */
+  radius?: "sm" | "md" | "lg";
   /** Show the open window above the launcher. */
   open?: boolean;
   /** Language of the texts shown. */
@@ -40,6 +42,7 @@ export function WidgetPreview({
   coat,
   theme,
   position = "right",
+  radius = "lg",
   open = true,
   lang,
   assistantName,
@@ -58,6 +61,7 @@ export function WidgetPreview({
       className={cx("bc-widget", styles.root, position === "left" && styles.left)}
       data-bc-coat={hex === null ? undefined : ""}
       data-theme={theme}
+      data-radius={radius}
       style={hex === null ? undefined : ({ "--bc-widget-accent": hex } as CSSProperties)}
       aria-label={label}
       lang={lang}

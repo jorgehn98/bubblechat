@@ -287,6 +287,7 @@ export function AppearanceEditorTemplate({
               coat={values.coat}
               theme={values.theme === "visitor" ? undefined : values.theme}
               position={values.position}
+              radius={values.radius}
               lang={previewCode}
               assistantName={assistantName}
               siteName={values.name}

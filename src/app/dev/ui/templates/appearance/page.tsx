@@ -25,6 +25,8 @@ export default async function AppearanceGallery({ searchParams }: { searchParams
   const error = state === "error";
   const create = state === "create";
   const es = appearance.texts.es!;
+  // ?radius=sm|md|lg overrides the sample's radius, to see the preview's corners.
+  const radius = (["sm", "md", "lg"] as const).find((r) => r === ctx.param("radius")) ?? appearance.radius;
   const initial: AppearanceValues = create
     ? { ...appearance, name: "", domains: [], poweredBy: { mode: "inherit", name: "", url: "" } }
     : error
@@ -49,7 +51,7 @@ export default async function AppearanceGallery({ searchParams }: { searchParams
         subtitle={create ? c.create.subtitle : c.subtitle}
         backHref={stateHref(ctx, role, `${T}/bot`)}
         canEditStyle={role === "admin"}
-        initial={initial}
+        initial={{ ...initial, radius }}
         locales={c.locales}
         assistantName={sample.bot}
         instanceName={sample.instance}
