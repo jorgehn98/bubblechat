@@ -108,6 +108,7 @@ export function externalTools(
         inputSchema,
         timeoutMs: definition.timeoutMs,
         limited: { personalData: definition.personalData !== false },
+        external: true,
         async run(input, { botId, conversationId, turnId, toolCallId, language, appearanceId, signal }) {
           const result = await callTool({ botId, key, input, context: { conversationId, turnId, toolCallId, language, appearanceId }, signal });
           if (!result.ok) throw new ToolFailure(result.code);

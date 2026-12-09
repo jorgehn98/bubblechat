@@ -105,6 +105,7 @@ async function bot({ form = false }: { form?: boolean } = {}) {
 }
 
 const call = (id: string, name: string, args: unknown): FakeToolCall => ({ id, name, args });
+const asking = (id: string, name: string) => answerWithToolCalls([call(id, name, { reference: "A-1" })]);
 const asks = (from: number, count: number) => Array.from({ length: count }, (_, index) => call(`call_${from + index}`, "check_stock", { reference: `A-${from + index}` }));
 const send = (id = "call_1") => call(id, "check_stock", { reference: "A-1", email: "ana@example.com" });
 const toolNames = (request: FakeRequest) => (request.body.tools ?? []).map((tool) => (tool as { function: { name: string } }).function.name).toSorted();
@@ -124,6 +125,7 @@ describe("which external tools a turn offers", () => {
     expect(byName.check_stock).toMatchObject({ type: "object", properties: { reference: { type: "string" } }, additionalProperties: false });
     expect(byName.crm_echo).toEqual({ type: "object", properties: { text: { type: "string", pattern: "^[a-z]+$" } }, required: ["text"] });
     expect(systemOf(requests[0]!)).toMatch(/Never invent an argument a tool asks for/);
+    expect(systemOf(requests[0]!)).toMatch(/If one of them fails or does not answer, do not call it again in this reply/);
   });
 
   it("asks to check the catalogue before passing a reference on only when both exist, and mentions the notice only for personal-data tools", async () => {
@@ -302,6 +304,45 @@ describe("running an external tool", () => {
     );
     expect(text).toBe("No luck.");
     expect(await c.toolCalls()).toMatchObject([{ status: "error", code: "timeout" }]);
+  });
+});
+
+describe("a tool that did not answer is not run again in the turn", () => {
+  it.each(["timeout", "network"])("after %s, answers the next call of that tool at once, without running it or counting it, and the next turn tries again", async (code) => {
+    resetLimits({ now: () => Date.UTC(2026, 11, 9, 10, 0, 0) });
+    const c = await bot();
+    const deps = toolsOf([webhook(), webhook({ name: "other_tool" })], async () => ({ ok: false, code }));
+
+    const { text, requests } = await c.turn([asking("call_1", "check_stock"), asking("call_2", "check_stock"), asking("call_3", "other_tool"), answerWith(["Not now."])], deps);
+
+    expect(text).toBe("Not now.");
+    // The second call of the one that failed never left; another tool still runs.
+    expect(deps.callTool.mock.calls.map(([given]) => given.context.toolCallId)).toEqual(["call_1", "call_3"]);
+    expect(toolMessages(requests[2]!).at(-1)).toBe("Error: Tool execution failed");
+    expect((await c.toolCalls()).map((row) => [row.name, row.code])).toEqual([["check_stock", code], ["check_stock", "not_retried"], ["other_tool", code]]);
+    // Two of the session's 15 calls an hour were spent, not three.
+    const admit = () => admitToolCall({ clientId: c.clientId, botId: c.botId, conversationId: c.conversationId, personalData: false });
+    for (let index = 0; index < 13; index++) expect(await admit()).toEqual({ ok: true });
+    expect(await admit()).toMatchObject({ ok: false });
+
+    resetLimits();
+    await c.turn([asking("call_4", "check_stock"), answerWith(["Again."])], deps);
+    expect(deps.callTool).toHaveBeenCalledTimes(3);
+  });
+
+  it("covers the agent's own cut of a tool that hangs", async () => {
+    const c = await bot();
+    const deps = toolsOf([webhook({ timeoutMs: 50 })], () => new Promise<never>(() => {}));
+    await c.turn([asking("call_1", "check_stock"), asking("call_2", "check_stock"), answerWith(["No luck."])], deps);
+    expect(deps.callTool).toHaveBeenCalledOnce();
+    expect((await c.toolCalls()).map((row) => row.code)).toEqual(["timeout", "not_retried"]);
+  });
+
+  it("lets a tool that answered with an error be called again", async () => {
+    const c = await bot();
+    const deps = toolsOf([webhook()], { ok: false, code: "http_500" });
+    await c.turn([asking("call_1", "check_stock"), asking("call_2", "check_stock"), answerWith(["Sorry."])], deps);
+    expect(deps.callTool).toHaveBeenCalledTimes(2);
   });
 });
 

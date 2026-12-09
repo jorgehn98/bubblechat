@@ -9,7 +9,7 @@ export const BUILTIN_TOOLS: readonly string[] = ["search_knowledge", "search_cat
 
 /**
  * The codes of a recorded call that say for certain that no request carrying it reached anybody: `agent` stopped it
- * before running it (the first three), `tools` refused it before sending, or `outbound` never opened the connection.
+ * before running it (the first four), `tools` refused it before sending, or `outbound` never opened the connection.
  * Any other code stays in the report, `timeout`, `network` and `redirect_refused` (an answer to a request that
  * arrived) included: a warning too many is better than a receiver left out.
  */
@@ -17,6 +17,7 @@ const NEVER_SENT: ReadonlySet<string> = new Set([
   "notice_required",
   "rate_limited",
   "call_limit",
+  "not_retried",
   "not_found",
   "unavailable",
   "invalid_input",
