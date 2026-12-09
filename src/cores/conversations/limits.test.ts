@@ -314,6 +314,30 @@ describe("tool calls", () => {
     expect((await call(randomUUID())).ok).toBe(true);
   });
 
+  it("admits 60 personal-data calls per bot and hour across sessions, refuses the 61st and still admits a call without personal data", async () => {
+    // 12 sessions of 5: each is within its own window.
+    for (let sessions = 0; sessions < 12; sessions++) {
+      const conversation = randomUUID();
+      expect(allOk(await repeat(5, () => call(conversation, true)))).toBe(true);
+    }
+    expect(await call(randomUUID(), true)).toEqual({ ok: false, limit: "bot_personal" });
+    expect((await call(randomUUID())).ok).toBe(true);
+    expect(toolEvents().map((event) => event.data)).toEqual([{ limit: "bot_personal" }]);
+
+    clock += HOUR;
+    expect((await call(randomUUID(), true)).ok).toBe(true);
+  });
+
+  it("consumes nothing of the session when the bot's window refuses", async () => {
+    await repeat(300, () => call(randomUUID()));
+    const conversation = randomUUID();
+    expect(await call(conversation)).toEqual({ ok: false, limit: "bot" });
+    expect(limiter.sizes().tool_calls_per_session).toBe(300);
+    expect(limiter.sizes().personal_tool_calls_per_session).toBe(0);
+    // The refused call left no counter for its session: it can still spend its 15 once the bot's window is over.
+    clock += HOUR;
+    expect(allOk(await repeat(15, () => call(conversation)))).toBe(true);
+  });
   it("records one event per window, with ids only", async () => {
     const conversation = randomUUID();
     await repeat(15, () => call(conversation));

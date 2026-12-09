@@ -13,8 +13,8 @@ import { clientIdSchema } from "./rules";
 
 export type RateLimit = "ip" | "session" | "bot";
 
-/** What `admitToolCall` can refuse on: the session's calls, its personal-data calls, or the bot's calls. */
-export type ToolRateLimit = "session" | "personal" | "bot";
+/** What `admitToolCall` can refuse on: the session's calls, its personal-data calls, the bot's calls, or the bot's personal-data calls. */
+export type ToolRateLimit = "session" | "personal" | "bot" | "bot_personal";
 
 export type ToolAdmission = { ok: true } | { ok: false; limit: ToolRateLimit };
 
@@ -41,6 +41,8 @@ const READS_PER_NET48 = { max: 3000, windowMs: HOUR };
 // emails to arbitrary addresses through the client's own flow, so they get a tighter sub-limit of the session's.
 const TOOL_CALLS_PER_SESSION = { max: 15, windowMs: HOUR };
 const PERSONAL_TOOL_CALLS_PER_SESSION = { max: 5, windowMs: HOUR };
+// Many sessions could each spend their 5: this bounds what the whole bot can relay as personal data.
+const PERSONAL_TOOL_CALLS_PER_BOT = { max: 60, windowMs: HOUR };
 const TOOL_CALLS_PER_BOT = { max: 300, windowMs: HOUR };
 
 // A second turn of a session while one is running gets this retry-after.
@@ -233,6 +235,7 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
   const toolCallsPerSession = newCounter("tool_calls_per_session", "session", TOOL_CALLS_PER_SESSION);
   const personalToolCallsPerSession = newCounter("personal_tool_calls_per_session", "personal", PERSONAL_TOOL_CALLS_PER_SESSION);
   const toolCallsPerBot = newCounter("tool_calls_per_bot", "bot", TOOL_CALLS_PER_BOT);
+  const personalToolCallsPerBot = newCounter("personal_tool_calls_per_bot", "bot_personal", PERSONAL_TOOL_CALLS_PER_BOT);
   const counters: Counter<string>[] = [
     sessionsPerIp,
     sessionsPerNet48,
@@ -246,6 +249,7 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
     toolCallsPerSession,
     personalToolCallsPerSession,
     toolCallsPerBot,
+    personalToolCallsPerBot,
   ];
 
   // Conversation id -> when its lock stops counting. Expired locks are swept
@@ -334,7 +338,12 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
     async admitToolCall(input) {
       const { clientId, botId, conversationId, personalData } = parseRecord(toolCallInputSchema, input, "tool call admission");
       const at = now();
-      const hits: Hit<ToolRateLimit>[] = [[toolCallsPerSession, conversationId], ...(personalData ? [[personalToolCallsPerSession, conversationId] as Hit<ToolRateLimit>] : []), [toolCallsPerBot, botId]];
+      const hits: Hit<ToolRateLimit>[] = [
+        [toolCallsPerSession, conversationId],
+        ...(personalData ? [[personalToolCallsPerSession, conversationId] as Hit<ToolRateLimit>] : []),
+        [toolCallsPerBot, botId],
+        ...(personalData ? [[personalToolCallsPerBot, botId] as Hit<ToolRateLimit>] : []),
+      ];
       const blocks = admit(hits, [], at);
       const [first] = blocks;
       if (first === undefined) return { ok: true };
