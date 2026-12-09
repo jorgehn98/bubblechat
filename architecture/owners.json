@@ -95,6 +95,17 @@
         "transcript"
       ]
     },
+    "publication": {
+      "kind": "core",
+      "level": 5,
+      "paths": [
+        "src/cores/publication/**"
+      ],
+      "publicSurface": "src/cores/publication/index.ts",
+      "channels": [
+        "publicStatus"
+      ]
+    },
     "app": {
       "kind": "composition",
       "paths": [

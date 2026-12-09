@@ -1,5 +1,6 @@
 import { toPublicConfig, type PublicSource } from "@/cores/appearances/internal/public-config";
 import { initialTexts } from "@/cores/appearances/internal/texts";
+import type { PublicStatus } from "@/cores/publication";
 
 import type { Violation } from "./project";
 
@@ -40,12 +41,17 @@ function fullAppearance(): PublicSource {
   };
 }
 
+const publicConfig = () =>
+  toPublicConfig(fullAppearance(), { name: "BubbleChat", url: "https://github.com/jorgehn98/bubblechat" }, "en", "https://chat.example.net");
+
+/** What publication.publicStatus gives for a non-active appearance: the state and the text the client wrote for it. */
+const pausedStatus = (): PublicStatus => ({ state: "paused", message: initialTexts().en.statusPaused });
+
 export const publicConfigProducers: PublicConfigProducer[] = [
-  {
-    name: "appearances.publicConfig",
-    produce: () =>
-      toPublicConfig(fullAppearance(), { name: "BubbleChat", url: "https://github.com/jorgehn98/bubblechat" }, "en", "https://chat.example.net"),
-  },
+  { name: "appearances.publicConfig", produce: publicConfig },
+  { name: "publication.publicStatus", produce: pausedStatus },
+  // The body of GET /api/widget/config, which is what the widget actually receives.
+  { name: "widget.config", produce: () => ({ ...publicConfig(), status: pausedStatus() }) },
 ];
 
 /** URL keys that are public by design wherever they appear. Any other URL, by key or by value, is rejected. */

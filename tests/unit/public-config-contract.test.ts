@@ -3,8 +3,9 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import type { publicConfig } from "@/cores/appearances";
 import { toPublicConfig } from "@/cores/appearances/internal/public-config";
 import { initialTexts } from "@/cores/appearances/internal/texts";
+import type { publicStatus } from "@/cores/publication";
 
-import type { PublicConfig } from "../../widget/src/api/types";
+import type { PublicConfig, PublicStatus } from "../../widget/src/api/types";
 
 /**
  * The widget's contract (docs/widget-api.md) against what appearances produces. The core cannot
@@ -14,6 +15,11 @@ import type { PublicConfig } from "../../widget/src/api/types";
 describe("appearances.publicConfig against the widget contract", () => {
   it("returns exactly the widget's PublicConfig without status, or null", () => {
     expectTypeOf<Awaited<ReturnType<typeof publicConfig>>>().toEqualTypeOf<Omit<PublicConfig, "status"> | null>();
+  });
+
+  it("returns exactly the widget's PublicStatus from publication", () => {
+    expectTypeOf<Awaited<ReturnType<typeof publicStatus>>>().toEqualTypeOf<PublicStatus>();
+    expectTypeOf<PublicStatus>().toEqualTypeOf<Awaited<ReturnType<typeof publicStatus>>>();
   });
 
   it("produces the keys the contract names, no more", () => {

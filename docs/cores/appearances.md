@@ -36,7 +36,7 @@ Modos `inherit` (nombre y enlace por defecto de la instancia), `override` (nombr
 
 ## APP-D9. Claves foráneas escritas a mano y `client_id` copiado
 
-`bot_id` y `client_id` apuntan a `bot_bots` y `cli_clients` con `ON DELETE restrict`, escritas a mano en la migración porque un núcleo no puede importar el esquema de otro. `client_id` se copia de `bots.ownerOf` al crear (un bot nunca cambia de cliente) y permite filtrar por cliente sin unir tablas. Crear una apariencia exige un cliente activo (APP-D12); el estado público de las ya creadas lo decide `publication`.
+`bot_id` y `client_id` apuntan a `bot_bots` y `cli_clients` con `ON DELETE restrict`, escritas a mano en la migración porque un núcleo no puede importar el esquema de otro. `client_id` se copia de `bots.ownerOf` al crear (un bot nunca cambia de cliente) y permite filtrar por cliente sin unir tablas. Crear una apariencia exige un cliente activo (APP-D12); el estado público de las ya creadas lo decide `publication` (PUB-D1).
 
 ## APP-D10. Radio por defecto `lg`
 

@@ -1,0 +1,31 @@
+# Núcleo `publication`: registro de decisiones
+
+Nivel 5, sin tablas. Importa `appearances` (`statusMessages`, `defaultTexts`), `clients` (`clientStatus`), `bots` (`botStatus`) y `models` (`checkBudget`). Canal: `publicStatus`, que usan la API del widget (`/config`, `/session` y `/history`) y `agent`.
+
+## PUB-D1. Una sola decisión del estado público, calculada al leer
+
+`publicStatus({ appearanceId, language })` devuelve `{ state, message? }` con `state` en `active`, `paused`, `unavailable` o `limit_reached`. No hay tabla ni caché: cada llamada lee el estado actual de `clients`, `bots` y `models`, de modo que archivar un cliente, pausar un bot o agotar el tope se nota en la siguiente petición. Es el único sitio que decide qué ve el visitante; el widget y `agent` no repiten la regla.
+
+## PUB-D2. Orden de precedencia
+
+El primero que se cumple gana:
+
+1. La apariencia no existe (id desconocido o mal formado) → `unavailable`, con el texto `statusUnavailable` por defecto del idioma más cercano (`es` o `en`).
+2. El cliente no está activo (archivado, o no existe) → `unavailable` con el texto `statusUnavailable` de la apariencia.
+3. El bot no existe → `unavailable`; el bot está en pausa → `paused` con `statusPaused`.
+4. `models.checkBudget` no permite llamar → `limit_reached` con `statusLimit`.
+5. Si no, `{ state: "active" }`, sin mensaje.
+
+Un cliente archivado gana a un bot en pausa y este gana al tope, y las consultas posteriores no se hacen cuando una anterior ya decide. En la etapa 1 `checkBudget` siempre permite (los topes llegan en la etapa 3), así que `limit_reached` solo se ve en el test, donde esa única respuesta se simula.
+
+## PUB-D3. Nunca el motivo interno
+
+El visitante recibe el estado y un texto en su idioma, nunca la causa. Un cliente archivado, un cliente inexistente, un bot inexistente y una apariencia desconocida dan exactamente la misma respuesta (`unavailable` y el mismo texto), así que desde fuera no se distingue por qué no está disponible ni si un id existe. Los textos son los de la apariencia (`statusPaused`, `statusUnavailable`, `statusLimit`), con el texto por defecto de ese idioma cuando el guardado queda vacío tras `trim()` (APP-D13): el mensaje nunca está vacío en un estado no activo.
+
+## PUB-D4. Tipo duplicado con un test que lo ata
+
+`PublicStatus` replica el de `widget/src/api/types.ts`, que un núcleo no puede importar. `tests/unit/public-config-contract.test.ts` lo compara en los dos sentidos con `expectTypeOf`. El guardián 7 (`tests/guardians/public-config.ts`) escanea un estado no activo con su mensaje (`publication.publicStatus`) y el cuerpo completo de `GET /config`, que es `{ ...publicConfig, status }`, para cubrir lo que el widget recibe de verdad.
+
+## PUB-D5. Concurrencia entre lecturas
+
+Las cuatro lecturas no comparten transacción: entre dos de ellas puede cambiar el estado (se archiva un cliente justo después de leerlo, por ejemplo). El efecto es de milisegundos, el mismo que ya tiene cualquier petición que llegue un instante antes del cambio, y `agent` vuelve a consultar el estado en cada turno.
