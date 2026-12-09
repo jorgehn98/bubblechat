@@ -198,7 +198,7 @@
 
 .what {
   display: flex;
-  flex: 1 1 14rem;
+  flex: 1 1 var(--bc-measure-what);
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--bc-space-2);

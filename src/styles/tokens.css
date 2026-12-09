@@ -116,6 +116,7 @@
   --bc-measure-hex: 14ch;         /* a #RRGGBB field */
   --bc-measure-name: 9em;         /* a pinned name column, so it stays readable when its table scrolls */
   --bc-measure-title: 20rem;      /* the room a page title keeps for its subtitle before the aside wraps */
+  --bc-measure-what: 14rem;       /* the room a tool call's description keeps in the transcript before its detail wraps below it */
   --bc-skeleton-h: 0.9em;         /* a loading bar: a little under the line it stands for */
 
   /* JorgeX radii: 8 controls, 12 small surfaces, 16 panels, pill */
