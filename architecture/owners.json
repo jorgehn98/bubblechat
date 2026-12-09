@@ -23,7 +23,9 @@
         "resolveCall",
         "settleCallJob",
         "streamChat",
-        "usageByConversation"
+        "usageByConversation",
+        "isModelSlug",
+        "suggestedModels"
       ]
     },
     "clients": {

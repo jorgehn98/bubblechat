@@ -6,8 +6,10 @@ import {
   MAX_MESSAGE_CHARS,
   MAX_MESSAGES,
   MAX_OUTPUT_TOKENS,
+  isModelSlug,
   modelSlugSchema,
 } from "./internal/input";
+import { suggestedModels } from "./internal/suggested";
 
 describe("model ids", () => {
   it.each([
@@ -18,6 +20,9 @@ describe("model ids", () => {
     "~anthropic/claude-sonnet-latest",
     "openrouter/auto",
     "x-ai/grok-4",
+    "deepseek/deepseek-v4.1-flash-1017",
+    "qwen/qwen4-35b-a3b",
+    "meta/muse-ember-1.1:free",
   ])("accepts %s", (id) => {
     expect(modelSlugSchema.safeParse(id).success).toBe(true);
   });
@@ -36,6 +41,18 @@ describe("model ids", () => {
     "../../generation",
   ])("rejects %j", (id) => {
     expect(modelSlugSchema.safeParse(id).success).toBe(false);
+  });
+});
+
+describe("suggested models", () => {
+  it("are all valid ids, without repeats", () => {
+    expect(suggestedModels.every(isModelSlug)).toBe(true);
+    expect(new Set(suggestedModels).size).toBe(suggestedModels.length);
+  });
+
+  it("isModelSlug rejects non-strings", () => {
+    expect(isModelSlug(undefined)).toBe(false);
+    expect(isModelSlug(42)).toBe(false);
   });
 });
 

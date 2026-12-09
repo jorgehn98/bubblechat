@@ -12,6 +12,8 @@ export const modelSlugSchema = z
   .string()
   .regex(/^~?[a-z0-9][a-z0-9._-]{0,63}\/[a-z0-9][a-z0-9._-]{0,127}(?::[a-z0-9-]{1,32}){0,3}$/, "must be an OpenRouter model id");
 
+export const isModelSlug = (value: unknown): value is string => modelSlugSchema.safeParse(value).success;
+
 // OpenRouter documents at most 3 fallback models; longer lists are rejected with a 400.
 export const MAX_FALLBACKS = 3;
 
