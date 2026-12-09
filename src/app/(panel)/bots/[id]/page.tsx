@@ -8,6 +8,7 @@ import { getClient } from "@/cores/clients";
 import { ConversationsStoreError, listConversations, type ConversationSummary } from "@/cores/conversations";
 import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
+import { botSpendCap } from "@/cores/models";
 import { listTools } from "@/cores/tools";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
@@ -24,6 +25,7 @@ import { PanelShell } from "../../_shell/PanelShell";
 import { modelOptions } from "../_models";
 import { webhookRows } from "./tools/_list";
 import { botAgentAction } from "./actions";
+import { spendView } from "./_spend";
 import { BotDetailScreen } from "./BotDetailScreen";
 
 /** How many conversations the summary lists; the rest are one click away. */
@@ -50,13 +52,14 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   const bot = await getBot(scope, id);
   if (bot === null) notFound();
   const admin = scope.kind === "admin";
-  // Only the admin has an Agente tab: a client user asking for it gets the summary, and its data is never read.
-  const tab = admin && first(query.tab) === "agent" ? "agent" : "summary";
+  // Only the admin has an Agente and an Ajustes tab: a client user asking for either gets the summary, and its data is never read.
+  const requested = admin ? first(query.tab) : undefined;
+  const tab = requested === "agent" || requested === "settings" ? requested : "summary";
   const base = `/bots/${bot.id}`;
   // The summary also reads its latest conversations and each appearance's last-30-days count (one grouped
   // read); the Agente tab needs neither.
   const summary = tab === "summary";
-  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, latest, recent, locale] = await Promise.all([
+  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, recent, locale] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
@@ -68,6 +71,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     tab === "agent" ? getOverview(scope, bot.id) : null,
     // The bot's webhooks: the admin's Agente tab alone, and `listTools` refuses any other scope.
     tab === "agent" ? listTools(scope, bot.id) : null,
+    tab === "settings" ? botSpendCap(scope, bot.id) : null,
     summary ? latestConversations(scope, bot.id) : [],
     summary ? conversationsLast30Days(scope, { by: "appearance", botId: bot.id }) : null,
     getLocale(),
@@ -124,7 +128,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   }
 
   return (
-    <PanelShell signed={signed} section="bots" path={tab === "agent" ? `${base}?tab=agent` : base}>
+    <PanelShell signed={signed} section="bots" path={tab === "summary" ? base : `${base}?tab=${tab}`}>
       <BotDetailScreen
         bot={{
           name: bot.name,
@@ -147,6 +151,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
         links={{
           summary: base,
           agent: `${base}?tab=agent`,
+          settings: admin ? `${base}?tab=settings` : undefined,
           // The appearances live in the summary's card; the hash keeps the tab's link distinct.
           appearances: `${base}#appearances`,
           conversations: `/conversations?bot=${bot.id}`,
@@ -167,6 +172,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
                 webhooks: webhooks === null ? undefined : { items: webhookRows(m, locale, bot.id, webhooks), addHref: `${base}/tools/new` },
               }
         }
+        settings={spend === null ? undefined : { spend: { ...spendView(locale, m, spend), texts: m.bots.settings.spend } }}
         texts={{
           status: d.status,
           appearancesLabel: d.appearancesLabel,

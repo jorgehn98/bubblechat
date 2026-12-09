@@ -10,13 +10,26 @@ import {
   revokeClientSessions,
   setTemporaryPassword,
 } from "@/cores/access";
-import { archiveClient, restoreClient } from "@/cores/clients";
+import { archiveClient, getClient, restoreClient } from "@/cores/clients";
+import { provisionClientAccount, setClientKeyEnabled, setManualKey } from "@/cores/models";
+import { safeErrorCode } from "@/platform/db";
+import type { Scope } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 
 import { requireAdmin } from "../../_auth/access";
 import { describeError } from "../../_errors";
 
-export type ClientIntent = "archive" | "restore" | "create" | "reset" | "deactivate" | "activate";
+export type ClientIntent =
+  | "archive"
+  | "restore"
+  | "create"
+  | "reset"
+  | "deactivate"
+  | "activate"
+  | "or-retry"
+  | "or-workspace"
+  | "or-key"
+  | "or-enable";
 
 export type ClientState = {
   notice?: { tone: "success" | "danger"; text: string };
@@ -26,9 +39,27 @@ export type ClientState = {
    */
   oneTime?: { kind: "created" | "reset"; email: string; password: string };
   newUser?: { values: { email: string; name: string }; errors: { email?: string; name?: string }; formError?: string };
+  /**
+   * After a refused OpenRouter command: the field to fix and, for the workspace, what was typed. The pasted
+   * key is never here: it is not echoed back, so the field comes back empty.
+   */
+  openrouter?: { errors: { workspaceId?: string; key?: string }; workspaceId?: string };
 };
 
 const success = (text: string): ClientState => ({ notice: { tone: "success", text } });
+
+/**
+ * Switches the client's OpenRouter key off or on after the client was archived or restored. It never throws for
+ * what OpenRouter does; this also keeps a database failure from hiding that the client itself already changed.
+ */
+async function keyEnabled(scope: Scope, clientId: string, enabled: boolean): Promise<boolean> {
+  try {
+    return (await setClientKeyEnabled(scope, { clientId, enabled })).ok;
+  } catch (error) {
+    console.error(`The OpenRouter key of a client could not be switched ${enabled ? "on" : "off"}: ${safeErrorCode(error)}`);
+    return false;
+  }
+}
 
 /**
  * Every command of the client page. `clientId` is bound by the page and `userId` comes
@@ -51,13 +82,17 @@ export async function clientAction(clientId: unknown, _previous: ClientState, fo
         await archiveClient(scope, id);
         // Decision 0006: getScope already denies its users; this also ends their sessions now.
         await revokeClientSessions(scope, id);
-        state = success(m.clients.notices.archived);
+        state = success(
+          (await keyEnabled(scope, id, false)) ? m.clients.notices.archived : `${m.clients.notices.archived} ${m.clients.notices.keyNotSwitchedOff}`,
+        );
         break;
       case "restore":
         await restoreClient(scope, id);
         // Sessions opened while it was archived must not come back to life.
         await revokeClientSessions(scope, id);
-        state = success(m.clients.notices.restored);
+        state = success(
+          (await keyEnabled(scope, id, true)) ? m.clients.notices.restored : `${m.clients.notices.restored} ${m.clients.notices.keyNotSwitchedOn}`,
+        );
         break;
       case "deactivate":
         await disableUser(scope, user);
@@ -77,10 +112,46 @@ export async function clientAction(clientId: unknown, _previous: ClientState, fo
         state = { oneTime: { kind: "created", email: created.email, password: created.temporaryPassword } };
         break;
       }
+      case "or-retry":
+      case "or-workspace": {
+        const client = await getClient(scope, id);
+        if (client === null) {
+          state = { notice: { tone: "danger", text: m.errors.notFound } };
+          break;
+        }
+        // The retry is also the first creation of a client that has no account: the same command.
+        const { queued } = await provisionClientAccount(scope, {
+          clientId: id,
+          clientName: client.name,
+          ...(intent === "or-workspace" ? { workspaceId: String(formData.get("workspaceId") ?? "") } : {}),
+        });
+        state = queued ? success(m.clients.openrouter.notices.queued) : { notice: { tone: "danger", text: m.clients.openrouter.notices.notQueued } };
+        break;
+      }
+      case "or-key":
+        await setManualKey(scope, { clientId: id, key: String(formData.get("key") ?? "") });
+        state = success(m.clients.openrouter.notices.keySaved);
+        break;
+      case "or-enable":
+        state = (await keyEnabled(scope, id, true))
+          ? success(m.clients.openrouter.notices.enabled)
+          : { notice: { tone: "danger", text: m.clients.openrouter.notices.enableFailed } };
+        break;
       default:
         return {};
     }
   } catch (error) {
+    if (intent === "or-workspace" || intent === "or-key") {
+      const described = describeError(m, error, ["workspaceId", "key"]);
+      if (described === null) throw error;
+      return {
+        ...(described.form === undefined ? {} : { notice: { tone: "danger" as const, text: described.form } }),
+        openrouter: {
+          errors: { workspaceId: described.fields.workspaceId, key: described.fields.key },
+          ...(intent === "or-workspace" ? { workspaceId: String(formData.get("workspaceId") ?? "") } : {}),
+        },
+      };
+    }
     const creating = intent === "create";
     const described = describeError(m, error, creating ? ["email", "name"] : [], { email_taken: "email" });
     if (described === null) throw error;
