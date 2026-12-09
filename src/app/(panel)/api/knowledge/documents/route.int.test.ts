@@ -25,6 +25,8 @@ vi.mock("@/platform/jobs", async (original) => ({
 // A short deadline for the body, so that a body that never ends is cut in a moment.
 vi.mock("../../_upload", async (original) => ({ ...(await original<object>()), BODY_DEADLINE_MS: 150 }));
 
+vi.mock("@/app/_chrome/chrome", () => ({ getLocale: async () => "es" }));
+
 // Needs the real knowledge core: the route only needs who is asking.
 let current: Scope;
 vi.mock("../../../_auth/access", () => ({ requireScope: async () => ({ scope: current }) }));
@@ -215,5 +217,35 @@ describe("POST /api/knowledge/documents", () => {
     const text = await POST(new Request(`${ORIGIN}/api/knowledge/documents?bot=${botId}`, { method: "POST", headers: { origin: ORIGIN, "content-type": "text/plain", "content-length": "1" }, body: "x" }));
     expect(text.status).toBe(400);
     expect((await upload(botId, null)).status).toBe(400);
+  });
+});
+
+describe("POST /api/knowledge/documents: the page of a refusal", () => {
+  const MARK = "<script>reflected-mark</script>";
+  const post = (query: string, headers: Record<string, string>, body = MARK) =>
+    POST(new Request(`${ORIGIN}/api/knowledge/documents?${query}`, { method: "POST", headers: { "content-type": "text/plain", origin: ORIGIN, "content-length": String(body.length), ...headers }, body }));
+  const mark = encodeURIComponent(MARK);
+
+  it("answers 400, 403, 404 and 411 with a page that says why, links back and reflects nothing of the request", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    const cases: Array<[number, string, () => Promise<Response>]> = [
+      [400, "formato esperado", () => post(`bot=${botId}&x=${mark}`, { "x-mark": MARK })],
+      [403, "tiene que coincidir con la dirección", () => post(`bot=${botId}&x=${mark}`, { origin: "https://reflected-mark.example" })],
+      [404, "no existe o no tienes acceso", () => post(`bot=${mark}`, {})],
+      [411, "no indicaba el tamaño", () => post(`bot=${botId}`, { "content-length": MARK })],
+    ];
+    for (const [status, reason, send] of cases) {
+      const response = await send();
+      expect(response.status).toBe(status);
+      expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      const html = await response.text();
+      expect(html).toContain(reason);
+      expect(html).toContain('<a href="/knowledge">Volver a Conocimiento</a>');
+      expect(html).not.toContain("reflected-mark");
+      expect(html).not.toContain(botId);
+      expect(html).not.toContain("localhost");
+    }
   });
 });

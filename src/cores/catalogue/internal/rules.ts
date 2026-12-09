@@ -2,6 +2,12 @@ import { CATALOGUE_LIMITS } from "./limits";
 import { cleanText, compactData, normalizeRef, valueOf } from "./normalize";
 import type { CatalogueColumn } from "./types";
 
+/**
+ * Whether a write is refused for the catalogue's size: it leaves more than the limit **and** more than
+ * there was. A catalogue already over the limit can still be edited into the same size or a smaller one.
+ */
+export const exceedsDataLimit = (before: number, after: number): boolean => after > before && after > CATALOGUE_LIMITS.maxDataBytes;
+
 /** Field errors by field name, in the order found. */
 export type FieldErrors = Map<string, string>;
 

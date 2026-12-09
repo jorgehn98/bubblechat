@@ -53,6 +53,7 @@ export const es: Messages = {
       confirm_delete: "Marca la casilla que confirma el borrado. No se ha aplicado nada.",
       import_blocked: "La importación tiene líneas con errores y no se ha aplicado. Corrige el fichero y vuelve a subirlo.",
       too_many_rows: "Con esta importación el catálogo pasaría de 50.000 filas, así que no se ha aplicado. Divide el fichero o borra filas.",
+      catalogue_too_large: "Con este cambio los datos del catálogo pasarían de 80 MB, así que no se ha guardado. Borra filas, quita columnas o acorta textos.",
       missing_ref_column: "El fichero ya no tiene la columna de referencia del catálogo (el catálogo tiene filas ahora). Sube un fichero que la incluya.",
       too_many_columns: "Con las columnas nuevas, el catálogo pasaría de 60 columnas. Quita las que no necesites o marca «Quitar estas columnas del catálogo» en la vista previa.",
     },
@@ -193,6 +194,18 @@ export const es: Messages = {
     title: "Código fuente",
     version: "BubbleChat, versión {version}.",
     description: "Esta instancia ejecuta software libre bajo la GNU AGPL v3. Su código fuente está disponible en",
+  },
+  uploadRefused: {
+    title: "No se ha subido el fichero",
+    reasons: {
+      badRequest: "La petición no traía un fichero en el formato esperado. Vuelve al formulario y súbelo de nuevo.",
+      forbidden:
+        "El panel ha rechazado la subida porque no viene de su dirección pública. La URL pública configurada en el panel tiene que coincidir con la dirección que ves en el navegador (protocolo, dominio y puerto). Si no coincide, avisa a quien administra la instalación.",
+      notFound: "Ese bot no existe o no tienes acceso a él. Vuelve al panel y elige un bot.",
+      lengthRequired:
+        "La petición no indicaba el tamaño del fichero, así que no se ha leído. Vuelve a subirlo desde el formulario; si se repite, avisa a quien administra la instalación.",
+    },
+    back: { catalogue: "Volver al catálogo", knowledge: "Volver a Conocimiento" },
   },
   notFound: {
     title: "Página no encontrada",
@@ -1069,6 +1082,7 @@ export const es: Messages = {
       title: "Importar CSV",
       subtitle: "Catálogo de {bot} · {rows} ahora",
       rowLimit: "Con esta importación el catálogo pasaría de 50.000 filas y no se puede aplicar. Divide el fichero o borra filas del catálogo antes.",
+      sizeLimit: "Con esta importación los datos del catálogo pasarían de 80 MB y no se puede aplicar. Quita columnas del fichero, súbelo con menos filas o borra filas del catálogo antes.",
       separators: {
         comma: "Coma (,)",
         semicolon: "Punto y coma (;)",

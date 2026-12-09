@@ -558,7 +558,13 @@ export const scopedLookups: ScopedLookup[] = [
       const [a, b] = [await of(clientA), await of(clientB)];
       return { a: a.botId, b: b.botId, markers: { a: [a.marker], b: [b.marker] } };
     },
-    lookup: (_db, scope, id) => exportCsv(clientScope(scope), id, { delimiter: "," }),
+    async lookup(_db, scope, id) {
+      const exported = await exportCsv(clientScope(scope), id, { delimiter: "," });
+      if (exported === null) return null;
+      let csv = "";
+      for await (const piece of exported.chunks) csv += piece;
+      return { filename: exported.filename, csv };
+    },
   },
   {
     // By the bot id: the preview shows the file's first rows, which hold the caller's own marker; another client's

@@ -1,9 +1,11 @@
+import { getLocale } from "@/app/_chrome/chrome";
 import { AddDocumentError, addFile, KNOWLEDGE_LIMITS } from "@/cores/knowledge";
 import { InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
 import type { AddDocumentErrorCode } from "@/ui/templates/knowledge/AddDocumentDialog";
 
 import { requireScope } from "../../../_auth/access";
 import { documentsHref, INVALID_UPLOAD, NO_FILE } from "../../../knowledge/_view";
+import { refusalPage } from "../../_refusal";
 import { uploadSlots } from "../../_slots";
 import { BODY_DEADLINE_MS, publicOrigin, readFormData, UploadTimeout, uploadVerdict } from "../../_upload";
 
@@ -16,7 +18,7 @@ function back(botId: string, error?: string): Response {
   return new Response(null, { status: 303, headers: { Location: documentsHref(botId, extra), "Cache-Control": "no-store" } });
 }
 
-const refuse = (status: number): Response => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
+const refuse = async (status: 400 | 403 | 404 | 411): Promise<Response> => refusalPage(status, "knowledge", await getLocale());
 
 /**
  * Adds a file to a bot's knowledge. It is a route handler and not a Server Action because an

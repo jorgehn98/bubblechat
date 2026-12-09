@@ -6,6 +6,12 @@ export const CATALOGUE_LIMITS = {
   maxCellChars: 5_000,
   maxRefChars: 200,
   maxLabelChars: 120,
+  /**
+   * Total of the rows' `data` as Postgres writes it. `data` repeats every column key in every row, so a
+   * file of the largest size stores as 1.5 to 3 times it (8 columns of text, or 30 of short values):
+   * four times the file's limit leaves room for that and bounds what a comparison loads at once.
+   */
+  maxDataBytes: 80 * 1024 * 1024,
 } as const;
 
 /** Deletions above this share of the current rows need a second confirmation. */

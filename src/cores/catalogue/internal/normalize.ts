@@ -72,6 +72,15 @@ export function cleanText(text: string): string {
 }
 
 /** A stable SHA-256 of a row's values: keys sorted, empty values left out. */
+/**
+ * Bytes of `data` as Postgres writes it (`octet_length(data::text)`), which is the unit of the catalogue's
+ * size limit: jsonb puts a space after every colon and comma that `JSON.stringify` does not.
+ */
+export function storedBytes(data: Readonly<Record<string, string>>): number {
+  const entries = Object.keys(data).length;
+  return Buffer.byteLength(JSON.stringify(data), "utf8") + Math.max(0, 2 * entries - 1);
+}
+
 export function contentHash(data: Record<string, string>): string {
   const sorted = Object.keys(data)
     .filter((key) => data[key] !== "")
