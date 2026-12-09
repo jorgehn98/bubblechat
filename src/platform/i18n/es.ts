@@ -289,7 +289,7 @@ export const es: Messages = {
     sourceUrlHelp: "El enlace público de /source (AGPL). Solo https. Vacío: el repositorio de BubbleChat.",
     internalHosts: "Hosts internos",
     internalHostsHelp:
-      "Uno por línea: nombre de host o IP, sin esquema ni puerto. Son los únicos hosts de una red privada a los que pueden llegar las herramientas de los bots.",
+      "Uno por línea: nombre de host o IP, sin esquema ni puerto. Son los únicos hosts de una red privada a los que pueden llegar las herramientas de los bots: un host de la lista se salta toda comprobación de direcciones y admite http en cualquier puerto, así que incluye solo hosts de confianza.",
     submit: "Guardar ajustes",
     submitting: "Guardando…",
     saved: "Ajustes guardados.",

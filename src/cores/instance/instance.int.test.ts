@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "v
 import { listAudit } from "@/platform/audit";
 import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { ForbiddenError, InvalidInputError, type Scope } from "@/platform/domain";
+import { validateTargetUrl } from "@/platform/outbound";
 
 import {
   getSettings,
@@ -75,6 +76,41 @@ describe("instance settings", () => {
       { actor: admin.userId, action: "instance.settings_update", fields: ["accent"] },
       { actor: admin.userId, action: "instance.settings_update", fields: ["sourceUrl", "internalHosts"] },
     ]);
+  });
+
+  // The stored canonical forms are the ones platform/outbound matches against a URL's host.
+  it("stores hosts in the form outbound matches", async () => {
+    await updateSettings(admin, { internalHosts: ["N8N", "10.0.0.5", "FD00:0:0::1"] });
+    const hosts = await internalHosts();
+    const outcome = (target: string) => {
+      try {
+        validateTargetUrl(target, hosts);
+        return "allowed";
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    expect(
+      Object.fromEntries(
+        [
+          "http://n8n:5678/webhook/x",
+          "http://N8N/x",
+          "http://10.0.0.5/",
+          "http://[fd00::1]:8080/",
+          "http://n8n.example.com/",
+          "http://n8n./",
+          "http://10.0.0.6/",
+        ].map((target) => [target, outcome(target)]),
+      ),
+    ).toEqual({
+      "http://n8n:5678/webhook/x": "allowed",
+      "http://N8N/x": "allowed",
+      "http://10.0.0.5/": "allowed",
+      "http://[fd00::1]:8080/": "allowed",
+      "http://n8n.example.com/": "invalid_url",
+      "http://n8n./": "invalid_url",
+      "http://10.0.0.6/": "invalid_url",
+    });
   });
 
   it("records nothing when restoring hosts that are already the default", async () => {

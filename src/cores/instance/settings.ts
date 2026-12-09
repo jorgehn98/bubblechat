@@ -138,6 +138,6 @@ export async function sourceUrl(): Promise<string> {
  */
 export async function internalHosts(): Promise<string[]> {
   const [row] = await getDb().select({ hosts: insSettings.internalHosts }).from(insSettings).where(ROW);
-  // Already canonical when saved; lowercased again so a row written any other way still matches.
+  // Already canonical when saved; lowercase only here, `platform/outbound` normalises the rest.
   return (row?.hosts ?? []).map((host) => host.toLowerCase());
 }

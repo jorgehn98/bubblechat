@@ -289,7 +289,7 @@ export const en = {
     sourceUrlHelp: "The public link of /source (AGPL). https only. Empty: the BubbleChat repository.",
     internalHosts: "Internal hosts",
     internalHostsHelp:
-      "One per line: a host name or IP, without scheme or port. The only hosts the bots' tools may reach on a private network.",
+      "One per line: a host name or IP, without scheme or port. The only hosts the bots' tools may reach on a private network: a listed host skips every address check and may use http on any port, so list only hosts you trust.",
     submit: "Save settings",
     submitting: "Saving…",
     saved: "Settings saved.",
