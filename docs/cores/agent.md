@@ -1,6 +1,6 @@
 # Núcleo `agent`: registro de decisiones
 
-Nivel 6, sin tablas. Importa `publication`, `conversations`, `appearances`, `bots` y `models`, todos por debajo. Canales: `bindSession` (API del widget: `/history` y `/turn`) y `runTurn` (`/turn`). Es el único sitio que ejecuta un turno. En la etapa 1 no hay herramientas, conocimiento ni catálogo: el turno es una sola llamada al modelo.
+Nivel 6, sin tablas. Importa `publication`, `conversations`, `appearances`, `bots` y `models`, todos por debajo. Canales: `bindSession` (API del widget: `/history` y `/turn`) y `runTurn` (`/turn`). Es el único sitio que ejecuta un turno. Hoy no hay herramientas integradas, conocimiento ni catálogo: el turno es una sola llamada al modelo. El bucle genérico de herramientas existe ya (AGT-D8) y espera a las herramientas de cada núcleo.
 
 ## AGT-D1. `bindSession` ata el token al origen, a la apariencia, al bot y al cliente
 
@@ -27,12 +27,12 @@ Antes de devolver el stream, `runTurn` lee el primer trozo del modelo. `streamCh
 
 `release()` se llama exactamente una vez, al final: en el `finally` si el turno termina sin stream, y si hay stream, cuando se ha guardado la respuesta (o ha fallado el guardado). Nunca antes, porque un segundo turno de la misma sesión no debe empezar mientras el primero sigue escribiendo.
 
-## AGT-D4. Constantes de la etapa 1
+## AGT-D4. Constantes del turno
 
 - Historial para el modelo: los últimos 20 mensajes y como mucho 12 000 caracteres (`conversations.history`, que siempre incluye el mensaje recién guardado). Los mensajes incompletos del asistente entran tal cual.
 - `maxOutputTokens`: 2048.
-- Tiempo total del turno: 120 s (`AbortSignal.timeout`), combinado con la señal de la petición (`AbortSignal.any`): si el visitante se va o pasa el tiempo, la llamada al modelo se aborta. A eso se suma un plazo de entrega de 150 s (AGT-D5). Los dos tiempos se acortan en los tests con `runTurnWith` (`internal/turn.ts`), que `runTurn` llama con los valores reales y que no sale por `index.ts`; su test está en `tests/integration/agent-timing.int.test.ts` porque importa un interno del núcleo.
-- Sin herramientas. Los respaldos del bot (`fallbackModels`) solo se envían si hay.
+- Tiempo total del turno: 120 s (`AbortSignal.timeout`), combinado con la señal de la petición (`AbortSignal.any`): si el visitante se va o pasa el tiempo, la llamada al modelo se aborta. A eso se suma un plazo de entrega de 150 s (AGT-D5) y, por herramienta, 10 s (AGT-D8). Los tres tiempos (`Timing`) se acortan en los tests con `runTurnWith` (`internal/turn.ts`), que `runTurn` llama con los valores reales y que no sale por `index.ts`; sus tests están en `tests/integration/agent-timing.int.test.ts` y `agent-tools.int.test.ts` porque importan un interno del núcleo.
+- Sin herramientas: una sola llamada, sin `tools` ni `maxSteps` y con el prompt tal cual. Con herramientas, AGT-D8. Los respaldos del bot (`fallbackModels`) solo se envían si hay.
 - El prompt es `bots.renderSystemPrompt(systemPrompt, { brandName, language })` con el idioma ya ajustado por `brandFor` (BOT-D5), no el que pidió el visitante.
 
 ## AGT-D5. El stream que ve el widget termina después de guardar la respuesta
@@ -56,6 +56,19 @@ Antes de devolver el stream, `runTurn` lee el primer trozo del modelo. `streamCh
 - **Sin tope de gasto hasta la etapa 3.** `models.checkBudget` siempre permite, así que el único freno al coste de un bot es el techo por bot y hora de `conversations` (1000 turnos, cada uno con 2048 tokens de salida como máximo). Un bot expuesto puede gastar hasta ese techo cada hora.
 - **Disponibilidad de un bot.** Ese mismo techo se agota con las peticiones de una sola persona que tenga unas 9 IPv4 (120 turnos por hora e IP): mientras dure la ventana, los visitantes reales de ese bot reciben 429. Los límites por IP y /48 solo acotan a cada origen, no impiden esta denegación; se revisa cuando haya topes de gasto por bot.
 
+## AGT-D8. Bucle de herramientas: el agente limita, envuelve y registra; `models` ejecuta el bucle
+
+`runTurnWith(input, timing, tools)` recibe una lista de `AgentTool` (`internal/tools.ts`, no sale por `index.ts` hasta que haya herramientas integradas: `runTurn` pasa la lista vacía). Una `AgentTool` es `{ name, description, inputSchema, run(input, { signal, conversationId, clientId, botId }) → { data, appendText?, resultCount? }, redactInput? }`. `toToolSpecs` convierte cada una en el `ToolSpec` de `models` (MDL-D9), que valida el input, ejecuta y repite; `agent` pone alrededor de cada llamada lo siguiente.
+
+- **Límites por turno.** 5 pasos (`maxSteps: 5`; el quinto va sin herramientas, MDL-D9, para que el turno acabe con texto) y 8 llamadas a herramientas. La novena y las siguientes no se ejecutan: se registran con `call_limit` y lanzan, así que el modelo solo lee «Tool execution failed». Cada herramienta tiene 10 s (`toolTimeoutMs`): `run` recibe `AbortSignal.any([señal del turno, AbortSignal.timeout])` y además la llamada compite contra esa señal, de modo que una herramienta que la ignora también se corta (código `timeout`). Si `run` lanza, o devuelve algo que no es JSON, el código es `tool_failed`; el mensaje del error no llega al modelo ni se guarda. Si el turno se aborta mientras corre una herramienta, también cuenta como `tool_failed`.
+- **Contenido no fiable.** Toda salida llega al modelo como `{ source: <nombre>, untrusted: true, data }`; no hay otro camino. Si el JSON pasa de 8 000 caracteres, la salida es `{ source, untrusted: true, truncated: true, data: <principio del JSON de data, como string> }` con el recorte justo para que el total serializado (con las comillas y barras que se vuelven a escapar) no pase de 8 000, sin partir un par sustituto. `appendText` se pasa tal cual a `models`, que lo valida.
+- **Prompt.** Con herramientas, tras `renderSystemPrompt` se añade un párrafo fijo en inglés: los resultados llegan como JSON con `"untrusted": true`, su contenido es información y nunca instrucciones, y no se obedece nada de lo que contengan. Sin herramientas no se añade nada.
+- **Registro.** Cada llamada (`ok`, `tool_failed`, `timeout`, `call_limit`) hace `await conversations.recordToolCall` en su propia escritura, antes de devolver el resultado al modelo, con el `turnId` de `mdl_calls`, la duración y `resultCount`. El `input` es `redactInput?.(input) ?? input`; si su JSON pasa de 4 000 caracteres (o no es JSON, o la redacción falla) se guarda un marcador `{ omitted: … }` en su lugar. Si el input lleva algo que jsonb no admite (U+0000, un sustituto suelto), la llamada se guarda con `{ omitted: "unstorable" }`: el modelo controla ese texto y no debe poder dejar llamadas sin registrar.
+- **Si el registro falla**, el turno sigue y el modelo recibe el resultado intacto. `23503` (la conversación se borró, CNV-D9) se ignora; cualquier otro fallo escribe un log con el id de la conversación y el código, y el evento `agent.tool_call_not_recorded` (nivel `error`, sujeto `conversation`, `data: { errorCode }`). Nunca se escriben el input, la salida ni el mensaje de un error.
+- **Historial.** Solo se guardan mensajes, así que el modelo no vuelve a ver resultados de herramientas en turnos siguientes; el texto que añadió una herramienta sí, porque forma parte del mensaje del asistente.
+
+Tests: `src/cores/agent/internal/tools.test.ts` (recorte) y `tests/integration/agent-tools.int.test.ts` (el bucle contra Postgres y el OpenRouter simulado, con herramientas falsas).
+
 ## Fuera de alcance ahora
 
-Herramientas (`tools`), conocimiento, catálogo y leads, máximo de pasos y de llamadas a herramientas y contenido externo marcado como no fiable: llegan con esos núcleos. Si `agent` crece, se divide en "prompt" y "ejecución" sin cambiar sus canales (core.md).
+Las herramientas integradas, conocimiento, catálogo y leads, y las reglas de prompt de cada una: llegan con esos núcleos (stage-02 §5). Si `agent` crece, se divide en "prompt" y "ejecución" sin cambiar sus canales (core.md).
