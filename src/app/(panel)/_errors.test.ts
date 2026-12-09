@@ -29,6 +29,16 @@ describe("describeError", () => {
     });
   });
 
+  it("words a reserved internal host on its field", () => {
+    const error = new InvalidInputError({ "internalHosts.1": "reserved" });
+    expect(describeError(es, error, ["internalHosts"])).toEqual({
+      fields: {
+        internalHosts:
+          "No se puede usar 0.0.0.0, ::, 169.254.x.x ni metadata.google.internal como host interno: apuntan a esta máquina o al servicio de metadatos de la nube. Quita esa línea.",
+      },
+    });
+  });
+
   it("translates other domain errors by code, a conflict on its field when one is named", () => {
     expect(describeError(es, new ConflictError("name_taken"), ["name"], { name_taken: "name" })).toEqual({
       fields: { name: "Ya hay un cliente con ese nombre: elige otro." },

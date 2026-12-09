@@ -58,8 +58,8 @@ export const en = {
       internalHosts: {
         invalid: "One host per line, without scheme, port or path: n8n, tools.internal or 10.0.0.5.",
         too_many: "Up to 32 hosts.",
-        forbidden:
-          "0.0.0.0, ::, 169.254.x.x addresses and metadata.google.internal are not allowed: they are this machine or the cloud metadata service, and must never be open to tools.",
+        reserved:
+          "0.0.0.0, ::, 169.254.x.x and metadata.google.internal cannot be internal hosts: they point to this machine or to the cloud metadata service. Remove that line.",
       },
     },
   },

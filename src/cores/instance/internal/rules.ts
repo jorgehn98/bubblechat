@@ -65,7 +65,7 @@ const hostSchema = z
   .transform((value, context) => {
     const host = canonicalHost(value);
     if (host === null) context.addIssue({ code: "custom", message: "invalid" });
-    else if (isForbiddenInternalHost(host)) context.addIssue({ code: "custom", message: "forbidden" });
+    else if (isForbiddenInternalHost(host)) context.addIssue({ code: "custom", message: "reserved" });
     return host ?? value;
   });
 

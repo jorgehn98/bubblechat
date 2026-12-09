@@ -56,8 +56,8 @@ export const es: Messages = {
       internalHosts: {
         invalid: "Un host por línea, sin esquema, puerto ni ruta: n8n, tools.internal o 10.0.0.5.",
         too_many: "Hasta 32 hosts.",
-        forbidden:
-          "No se admiten 0.0.0.0, ::, las direcciones 169.254.x.x ni metadata.google.internal: son esta misma máquina o los metadatos de la nube, y nunca deben quedar abiertos a las herramientas.",
+        reserved:
+          "No se puede usar 0.0.0.0, ::, 169.254.x.x ni metadata.google.internal como host interno: apuntan a esta máquina o al servicio de metadatos de la nube. Quita esa línea.",
       },
     },
   },
