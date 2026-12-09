@@ -8,7 +8,7 @@ import type { Scope } from "@/platform/domain";
 
 import { importCsv, seedBot } from "../../../knowledge/catalogue/_seed.int";
 import { POST } from "./route";
-import { MAX_PARALLEL_UPLOADS, uploadSlots } from "./_slots";
+import { MAX_PARALLEL_UPLOADS, uploadSlots } from "../../_slots";
 
 // Needs the real catalogue core: the route only needs who is asking.
 let current: Scope;

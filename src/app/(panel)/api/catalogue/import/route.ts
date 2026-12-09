@@ -3,7 +3,7 @@ import { InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
 
 import { requireScope } from "../../../_auth/access";
 import { importHref } from "../../../knowledge/catalogue/_query";
-import { uploadSlots } from "./_slots";
+import { uploadSlots } from "../../_slots";
 import { publicOrigin, uploadVerdict } from "../../_upload";
 
 /** The multipart envelope around the file: boundaries and the other fields. */

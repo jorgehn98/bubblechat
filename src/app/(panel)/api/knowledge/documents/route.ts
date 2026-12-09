@@ -4,6 +4,7 @@ import type { AddDocumentErrorCode } from "@/ui/templates/knowledge/AddDocumentD
 
 import { requireScope } from "../../../_auth/access";
 import { documentsHref, INVALID_UPLOAD } from "../../../knowledge/_view";
+import { uploadSlots } from "../../_slots";
 import { publicOrigin, uploadVerdict } from "../../_upload";
 
 /** The multipart envelope around the largest file: boundaries, the name and the bot field. */
@@ -34,24 +35,32 @@ export async function POST(request: Request): Promise<Response> {
   if (verdict === "length_required") return refuse(411);
   if (verdict === "too_large") return back(botId, "too_large");
 
-  let form: FormData;
+  // Reading a body of up to 20 MB and extracting it is what costs memory: only a few uploads at a time, in
+  // the whole panel, and the rest are told to come back without their body being read.
+  const release = uploadSlots.tryAcquire();
+  if (release === null) return back(botId, "extraction_busy");
   try {
-    form = await request.formData();
-  } catch {
-    // Not a multipart body.
-    return refuse(400);
-  }
-  const file = form.get("file");
-  if (!(file instanceof File)) return refuse(400);
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      // Not a multipart body.
+      return refuse(400);
+    }
+    const file = form.get("file");
+    if (!(file instanceof File)) return refuse(400);
 
-  try {
-    await addFile(scope, { botId, file: { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } });
-  } catch (error) {
-    if (error instanceof NotFoundError) return refuse(404);
-    // Typed against the template's codes: a code the core adds that the dialog has no text for fails the build.
-    if (error instanceof AddDocumentError) return back(botId, error.code satisfies AddDocumentErrorCode);
-    if (error instanceof InvalidInputError) return back(botId, INVALID_UPLOAD);
-    throw error;
+    try {
+      await addFile(scope, { botId, file: { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } });
+    } catch (error) {
+      if (error instanceof NotFoundError) return refuse(404);
+      // Typed against the template's codes: a code the core adds that the dialog has no text for fails the build.
+      if (error instanceof AddDocumentError) return back(botId, error.code satisfies AddDocumentErrorCode);
+      if (error instanceof InvalidInputError) return back(botId, INVALID_UPLOAD);
+      throw error;
+    }
+    return back(botId);
+  } finally {
+    release();
   }
-  return back(botId);
 }

@@ -8,6 +8,7 @@ import type { Scope } from "@/platform/domain";
 import type * as Jobs from "@/platform/jobs";
 
 import { clientUser, documentsOf, seedBot } from "../../../knowledge/_seed.int";
+import { MAX_PARALLEL_UPLOADS, uploadSlots } from "../../_slots";
 import { POST } from "./route";
 
 const hoisted = vi.hoisted(() => ({ sent: [] as { name: string; data: unknown }[] }));
@@ -134,6 +135,25 @@ describe("POST /api/knowledge/documents", () => {
     const response = await upload(botId, markdown(GUIDE), { "content-length": String(21 * 1024 * 1024) });
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(`/knowledge?bot=${botId}&add=file&error=too_large`);
+  });
+
+  it("tells an upload to come back, without reading it, when every place is taken; and frees the place after each upload", async () => {
+    const { botId } = await seedBot(admin);
+    const taken = Array.from({ length: MAX_PARALLEL_UPLOADS }, () => uploadSlots.tryAcquire());
+    expect(taken.every((release) => release !== null)).toBe(true);
+    const busy = await upload(botId, markdown(GUIDE));
+    expect(busy.status).toBe(303);
+    expect(busy.headers.get("location")).toBe(`/knowledge?bot=${botId}&add=file&error=extraction_busy`);
+    expect(await documentsOf(admin, botId)).toEqual([]);
+    for (const release of taken) release?.();
+
+    expect((await upload(botId, markdown(GUIDE))).headers.get("location")).toBe(`/knowledge?bot=${botId}`);
+    // A refused file, and a body that is not a form, free their place too: all the places are free again.
+    await upload(botId, new File(["x"], "notes.exe"));
+    await POST(new Request(`${ORIGIN}/api/knowledge/documents?bot=${botId}`, { method: "POST", headers: { origin: ORIGIN, "content-type": "text/plain", "content-length": "1" }, body: "x" }));
+    const again = Array.from({ length: MAX_PARALLEL_UPLOADS }, () => uploadSlots.tryAcquire());
+    expect(again.every((release) => release !== null)).toBe(true);
+    for (const release of again) release?.();
   });
 
   it("answers 400 to a body that is not multipart or has no file", async () => {
