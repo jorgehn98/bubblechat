@@ -72,13 +72,13 @@ describe("a bot's month", () => {
     expect(shown.total).toEqual({ conversations: "3", messages: "9", contacts: "1", tokens: "2000" });
   });
 
-  it("opens the flagged and unresolved queues on their tab of that bot and month, and the unanswered nowhere until T58", () => {
+  it("opens the flagged and unresolved queues on their tab, and the unanswered questions on their page, of that bot and month", () => {
     const { analysis } = ready();
     if (analysis.state !== "ready") throw new Error(analysis.state);
     expect(analysis.attention).toEqual({
       flagged: { count: "1", href: "/conversations?tab=flagged&bot=b1&from=2026-11-01&to=2026-11-30" },
       unresolved: { count: "1", href: "/conversations?tab=unresolved&bot=b1&from=2026-11-01&to=2026-11-30" },
-      unanswered: { count: "2" },
+      unanswered: { count: "2", href: "/unanswered?bot=b1&month=2026-11" },
     });
     const html = renderToStaticMarkup(createElement(BotInsights, block()));
     expect(html).toContain("Con preguntas sin respuesta");

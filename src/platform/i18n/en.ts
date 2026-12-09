@@ -265,7 +265,7 @@ export const en = {
       scopeMeta: "Client",
       navLabel: "Your client",
       role: "Client user",
-      nav: { home: "Home", account: "Your account", bots: "Bots", conversations: "Conversations", knowledge: "Knowledge", contacts: "Contacts" },
+      nav: { home: "Home", account: "Your account", bots: "Bots", conversations: "Conversations", unanswered: "Unanswered", knowledge: "Knowledge", contacts: "Contacts" },
       tabConversations: "Chats",
     },
     menu: { password: "Change password", source: "Source code (AGPL-3.0)" },
@@ -735,6 +735,29 @@ export const en = {
       },
     },
   },
+  unanswered: {
+    title: "Unanswered questions",
+    bot: "Bot",
+    noBots: "You have no bots yet, so there are no questions to show. When your administrator creates one, the ones it cannot answer will show up here.",
+    questions: { one: "1 question", other: "{count} questions" },
+    conversations: { one: "1 conversation", other: "{count} conversations" },
+    emptyAction: "See {bot}'s knowledge",
+    texts: {
+      listTitle: "Questions this month",
+      note: "These are the ones {bot} could not answer. “Add to knowledge” opens a text with the question already written: you write the answer.",
+      filter: { label: "Choose the month", month: "Month", apply: "View" },
+      columns: { question: "Question", conversations: "Conversations", lastAsked: "Last asked", actions: "Actions" },
+      missing: "No data",
+      open: "See a conversation",
+      add: "Add to knowledge",
+      empty: "No unanswered questions this month. When {bot} cannot answer something, the question shows up here with how many times it was asked.",
+      error: "The questions could not be loaded.",
+      retry: "Retry",
+      off: "Conversation analysis is switched off, so there are no questions to list.",
+      offSettings: "Switch it on in Settings · Analytics",
+    },
+  },
+
   knowledge: {
     title: "Knowledge",
     subtitle: {

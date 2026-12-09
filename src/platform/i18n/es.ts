@@ -263,7 +263,7 @@ export const es: Messages = {
       scopeMeta: "Cliente",
       navLabel: "Tu cliente",
       role: "Usuario del cliente",
-      nav: { home: "Inicio", account: "Tu cuenta", bots: "Bots", conversations: "Conversaciones", knowledge: "Conocimiento", contacts: "Contactos" },
+      nav: { home: "Inicio", account: "Tu cuenta", bots: "Bots", conversations: "Conversaciones", unanswered: "Sin respuesta", knowledge: "Conocimiento", contacts: "Contactos" },
       // The phone bar's short name, so five labels fit at 390 px (DESIGN.md §13).
       tabConversations: "Charlas",
     },
@@ -735,6 +735,29 @@ export const es: Messages = {
       },
     },
   },
+  unanswered: {
+    title: "Preguntas sin respuesta",
+    bot: "Bot",
+    noBots: "Todavía no tienes bots, así que no hay preguntas que mostrar. Cuando tu administrador cree uno, aparecerán aquí las que no sepa responder.",
+    questions: { one: "1 pregunta", other: "{count} preguntas" },
+    conversations: { one: "1 conversación", other: "{count} conversaciones" },
+    emptyAction: "Ver el conocimiento de {bot}",
+    texts: {
+      listTitle: "Preguntas del mes",
+      note: "Son las que {bot} no supo responder. «Añadir al conocimiento» abre un texto con la pregunta ya escrita: la respuesta la escribes tú.",
+      filter: { label: "Elegir el mes", month: "Mes", apply: "Ver" },
+      columns: { question: "Pregunta", conversations: "Conversaciones", lastAsked: "Última vez", actions: "Acciones" },
+      missing: "Sin dato",
+      open: "Ver una conversación",
+      add: "Añadir al conocimiento",
+      empty: "No hay preguntas sin respuesta este mes. Cuando {bot} no sepa responder algo, la pregunta aparecerá aquí con las veces que se ha repetido.",
+      error: "No se pudieron cargar las preguntas.",
+      retry: "Reintentar",
+      off: "El análisis de las conversaciones está apagado, así que no hay preguntas que listar.",
+      offSettings: "Encenderlo en Ajustes · Analítica",
+    },
+  },
+
   knowledge: {
     title: "Conocimiento",
     subtitle: {

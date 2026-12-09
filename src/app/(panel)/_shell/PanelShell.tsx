@@ -11,7 +11,7 @@ import { ThemeSelect } from "@/ui/theme/ThemeSelect";
 import type { Signed } from "../_auth/access";
 import { signOutAction } from "../_auth/actions";
 
-export type Section = "clients" | "bots" | "conversations" | "knowledge" | "contacts" | "activity" | "privacy" | "settings" | "home" | "account";
+export type Section = "clients" | "bots" | "conversations" | "unanswered" | "knowledge" | "contacts" | "activity" | "privacy" | "settings" | "home" | "account";
 
 /**
  * The AppShell of a panel page. Each page renders it with its own `section` and `path`
@@ -64,12 +64,13 @@ export async function PanelShell({
       item("/", s.client.nav.home, "home", "home"),
       item("/bots", s.client.nav.bots, "bot", "bots"),
       item("/conversations", s.client.nav.conversations, "chat", "conversations"),
+      item("/unanswered", s.client.nav.unanswered, "question", "unanswered"),
       item("/knowledge", s.client.nav.knowledge, "book", "knowledge"),
       item("/contacts", s.client.nav.contacts, "contact", "contacts"),
       item("/account", s.client.nav.account, "users", "account"),
     ];
     // DESIGN.md §13: home, chats and contacts are in the bar; the rest is under "More".
-    mobileTabs = [nav[0]!, { ...nav[2]!, label: s.client.tabConversations }, nav[4]!, nav[1]!];
+    mobileTabs = [nav[0]!, { ...nav[2]!, label: s.client.tabConversations }, nav[5]!, nav[1]!];
     navLabel = s.client.navLabel;
     role = s.client.role;
   }
