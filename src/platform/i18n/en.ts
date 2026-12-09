@@ -642,7 +642,6 @@ export const en = {
         off: "Conversation analysis is switched off.",
         offSettings: "Switch it on in Settings · Analytics",
       },
-      pendingNoMinutes: "Not analysed yet: it is analysed once it has had no messages for a while.",
     },
     list: {
       title: "Conversations",

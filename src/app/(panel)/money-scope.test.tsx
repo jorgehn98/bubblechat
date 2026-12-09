@@ -17,12 +17,16 @@ const billing = vi.hoisted(() => ({
 }));
 const models = vi.hoisted(() => ({ usageByConversation: vi.fn<Double>(), botSpendCap: vi.fn<Double>() }));
 const infra = vi.hoisted(() => ({ connection: vi.fn<Double>(), projects: vi.fn<Double>(), sources: vi.fn<Double>(), priceTable: vi.fn<Double>() }));
-const analytics = vi.hoisted(() => ({ conversationAnalyses: vi.fn<Double>(), analyticsSettings: vi.fn<Double>() }));
+const analytics = vi.hoisted(() => ({
+  conversationAnalyses: vi.fn<Double>(),
+  analyticsSettings: vi.fn<Double>(),
+  analyticsStatus: vi.fn<Double>(),
+}));
 const conversations = vi.hoisted(() => ({ listConversations: vi.fn<Double>() }));
 const auth = vi.hoisted(() => ({ scope: {} as { kind: "admin" | "client"; userId: string; clientId?: string } }));
 
 vi.mock("@/cores/billing", () => billing);
-vi.mock("@/cores/analytics", () => analytics);
+vi.mock("@/cores/analytics", () => ({ ...analytics, ANALYTICS_LIMITS: { windowDays: 7 } }));
 vi.mock("@/cores/infra", () => infra);
 vi.mock("./_auth/access", () => ({ requireScope: async () => ({ scope: auth.scope, account: { name: "Marta" } }) }));
 vi.mock("./_shell/PanelShell", () => ({ PanelShell: ({ children }: { children: ReactNode }) => children }));
@@ -53,7 +57,16 @@ vi.mock("@/cores/conversations", () => ({
   retentionFor: vi.fn<Double>(),
   deleteConversation: vi.fn<Double>(),
   transcript: async () => ({
-    conversation: { id: "v1", botId: "b1", appearanceId: "a1", question: "Hola", startedAt: new Date("2026-12-08T09:00:00Z"), language: "es", messageCount: 0 },
+    conversation: {
+      id: "v1",
+      botId: "b1",
+      appearanceId: "a1",
+      question: "Hola",
+      startedAt: new Date("2026-12-08T09:00:00Z"),
+      lastMessageAt: new Date("2026-12-08T09:00:00Z"),
+      language: "es",
+      messageCount: 0,
+    },
     messages: [],
     truncated: false,
     toolCalls: [],
@@ -150,7 +163,7 @@ beforeEach(() => {
   models.usageByConversation.mockResolvedValue(new Map([["v1", usage]]));
   conversations.listConversations.mockResolvedValue({ items: [summary("v1"), summary("v2")], total: 2, nextCursor: null });
   analytics.conversationAnalyses.mockResolvedValue([analysis]);
-  analytics.analyticsSettings.mockResolvedValue({ model: "vendor/secret-analysis-model", idleMinutes: 30 });
+  analytics.analyticsStatus.mockResolvedValue({ enabled: true, idleMinutes: 30 });
 });
 
 describe("a client user's money", () => {

@@ -642,7 +642,6 @@ export const es: Messages = {
         off: "El análisis de las conversaciones está apagado.",
         offSettings: "Activarlo en Ajustes · Analítica",
       },
-      pendingNoMinutes: "Todavía no está analizada: se analiza cuando lleva un rato sin mensajes.",
     },
     list: {
       title: "Conversaciones",

@@ -8,19 +8,22 @@ import type { Scope } from "@/platform/domain";
 /** A core function replaced in this test. */
 type Double = (...args: unknown[]) => unknown;
 
-const analytics = vi.hoisted(() => ({ conversationAnalyses: vi.fn<Double>(), analyticsSettings: vi.fn<Double>() }));
-vi.mock("@/cores/analytics", () => analytics);
+const analytics = vi.hoisted(() => ({ conversationAnalyses: vi.fn<Double>(), analyticsStatus: vi.fn<Double>() }));
+vi.mock("@/cores/analytics", () => ({ ...analytics, ANALYTICS_LIMITS: { windowDays: 7 } }));
 
 import { transcriptAnalysis } from "./_analysis";
 
 const admin: Scope = { kind: "admin", userId: "u0" };
 const client: Scope = { kind: "client", userId: "u1", clientId: "c1" };
-const read = (scope: Scope, locale: "es" | "en" = "es") => transcriptAnalysis(scope, "v1", locale, dictionary(locale).conversations.analysis);
+const now = new Date("2026-12-09T12:00:00Z");
+const recent = { id: "v1", lastMessageAt: new Date("2026-12-08T10:00:00Z"), answered: true };
+const read = (scope: Scope, locale: "es" | "en" = "es", subject = recent) =>
+  transcriptAnalysis(scope, subject, locale, dictionary(locale).conversations.analysis, now);
 
 beforeEach(() => {
   vi.clearAllMocks();
   analytics.conversationAnalyses.mockResolvedValue([]);
-  analytics.analyticsSettings.mockResolvedValue({ model: "vendor/model", idleMinutes: 45 });
+  analytics.analyticsStatus.mockResolvedValue({ enabled: true, idleMinutes: 45 });
 });
 
 describe("a conversation's analysis", () => {
@@ -54,20 +57,23 @@ describe("a conversation's analysis", () => {
     expect((await read(client)).block?.view).toMatchObject({ summary: "Preguntó por el precio.", intent: "Precio" });
   });
 
-  it("is pending until analysed, and off for the admin while there is no model", async () => {
-    expect((await read(admin)).block?.view).toEqual({ state: "pending", minutes: "45" });
-    analytics.analyticsSettings.mockResolvedValue({ model: null, idleMinutes: 45 });
+  it("is pending until analysed, and off while there is no model, with the settings link for the admin only", async () => {
+    for (const scope of [admin, client]) expect((await read(scope)).block?.view).toEqual({ state: "pending", minutes: "45" });
+    analytics.analyticsStatus.mockResolvedValue({ enabled: false, idleMinutes: 45 });
     expect((await read(admin)).block).toMatchObject({ view: { state: "off" }, settingsHref: "/settings/analytics" });
-  });
-
-  it("is pending for a client user, who cannot read the settings", async () => {
     const { block } = await read(client);
-    expect(block?.view.state).toBe("pending");
-    expect(block?.texts.pending).toBe("Todavía no está analizada: se analiza cuando lleva un rato sin mensajes.");
-    expect(analytics.analyticsSettings).not.toHaveBeenCalled();
+    expect(block?.view).toEqual({ state: "off" });
+    expect(block).not.toHaveProperty("settingsHref");
   });
 
-  it.each(["conversationAnalyses", "analyticsSettings"] as const)("goes without the block when %s fails, logging only the code", async (name) => {
+  it("promises nothing of a conversation the job will not take: quiet for more than the window, or unanswered", async () => {
+    const edge = new Date("2026-12-02T12:00:00Z");
+    expect((await read(client, "es", { ...recent, lastMessageAt: edge })).block?.view.state).toBe("pending");
+    expect((await read(client, "es", { ...recent, lastMessageAt: new Date(edge.getTime() - 1) })).block).toBeUndefined();
+    expect((await read(client, "es", { ...recent, answered: false })).block).toBeUndefined();
+  });
+
+  it.each(["conversationAnalyses", "analyticsStatus"] as const)("goes without the block when %s fails, logging only the code", async (name) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     analytics[name].mockRejectedValue(Object.assign(new Error("a visitor's text"), { code: "08006" }));
     expect((await read(admin)).block).toBeUndefined();
