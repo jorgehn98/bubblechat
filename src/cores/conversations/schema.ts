@@ -28,7 +28,7 @@ export const cnvConversations = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
-    /** When the contact notice was first shown to the visitor; null until then (CNV-D11). */
+    /** When the contact notice was first shown to the visitor; null until then (CNV-D12). */
     contactNoticeAt: timestamp("contact_notice_at", { withTimezone: true }),
   },
   (table) => [
