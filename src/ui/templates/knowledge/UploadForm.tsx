@@ -39,6 +39,7 @@ export function UploadForm({ url, hidden, submitLabel, pendingLabel, children }:
       action={url}
       method="post"
       encType="multipart/form-data"
+      noValidate
       className={styles.stack}
       onSubmit={(event) => {
         // The dialog closes on any submit inside it; this one stays open to show the wait. The native post goes on.

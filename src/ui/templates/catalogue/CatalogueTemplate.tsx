@@ -18,6 +18,7 @@ import { Hidden } from "../Hidden";
 import type { CatalogueColumn } from "./column";
 import { ColumnsDialog } from "./ColumnsDialog";
 import type { ColumnsDialogTexts, ColumnsForm } from "./ColumnsDialog";
+import { isNumericColumn } from "./numeric";
 import { RowEditor } from "./RowEditor";
 import type { RowEditorProps, RowEditorTexts } from "./RowEditor";
 import styles from "./catalogue.module.css";
@@ -107,22 +108,28 @@ export function CatalogueTemplate({
   const searching = search.value !== undefined && search.value !== "";
   const empty = !loading && !searching && rows.length === 0 && editor === undefined;
 
-  const tableColumns: Array<Column<CatalogueRow>> = ordered.map((column) => ({
-    key: column.key,
-    header: column.label,
-    skeleton: column.key === refKey ? "16ch" : "60%",
-    render: (row) => {
-      const value = row.cells[column.key];
-      if (value === undefined || value === "") return undefined;
-      return column.key === refKey ? (
-        <Link href={row.href} className={styles.ref}>
-          {value}
-        </Link>
-      ) : (
-        <span className={styles.cell}>{value}</span>
-      );
-    },
-  }));
+  const tableColumns: Array<Column<CatalogueRow>> = ordered.map((column) => {
+    // The catalogue has no column types: the page's own values decide (DESIGN.md §7, figures right in mono).
+    const numeric = column.key !== refKey && isNumericColumn(rows.map((row) => row.cells[column.key]));
+    return {
+      key: column.key,
+      header: column.label,
+      numeric,
+      skeleton: column.key === refKey ? "16ch" : "60%",
+      render: (row) => {
+        const value = row.cells[column.key];
+        if (value === undefined || value === "") return undefined;
+        if (numeric) return value;
+        return column.key === refKey ? (
+          <Link href={row.href} className={styles.ref}>
+            {value}
+          </Link>
+        ) : (
+          <span className={styles.cell}>{value}</span>
+        );
+      },
+    };
+  });
 
   return (
     <>

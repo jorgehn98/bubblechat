@@ -85,7 +85,7 @@ export const en = {
         required: "The system prompt cannot be empty: describe what the assistant does and how it answers.",
         too_long: "Use at most 20000 characters.",
       },
-      model: { required: "Choose a model.", invalid: "Use an OpenRouter model id in the form provider/model." },
+      model: { required: "Enter a model id.", invalid: "Use an OpenRouter model id in the form provider/model." },
       clientId: { required: "Choose a client.", invalid: "Choose a client from the list." },
       domains: {
         required: "Add at least one domain: without one, the widget will not load on any site.",
@@ -101,6 +101,7 @@ export const en = {
       },
       httpsUrl: { invalid: "Use a public https address without a user or password.", too_long: "Use at most 2048 characters." },
       logo: { required: "Choose an image." },
+      file: { required: "Choose a file." },
       subjectEmail: { invalid: "Enter a whole email, like name@example.com.", too_long: "Use at most 254 characters." },
       subjectPhone: { invalid: "Enter at least 7 digits of the phone, with the country prefix if it has one.", too_long: "Use at most 40 characters." },
       subjectConversation: { invalid: "Enter the conversation id, a uuid like 2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11.", too_long: "Use at most 64 characters." },
@@ -506,6 +507,19 @@ export const en = {
       started: "Started {date}",
       truncated: "only the latest",
       incomplete: "incomplete answer",
+      // What a client user reads of a tool call: no internal name, no JSON (the admin gets both).
+      tools: {
+        withValue: "{action}: “{value}”",
+        searchKnowledge: { done: "Looked up the knowledge", failed: "Could not look up the knowledge" },
+        searchCatalogue: { done: "Searched the catalogue", failed: "Could not search the catalogue" },
+        getCatalogueItem: { done: "Looked up a catalogue reference", failed: "Could not look up the catalogue reference" },
+        beginContact: {
+          done: "Showed the privacy notice and asked for contact details",
+          failed: "Could not show the privacy notice or ask for contact details",
+        },
+        saveContact: { done: "Saved a contact", notSaved: "The contact was not saved", failed: "Could not save the contact" },
+        external: { done: "Used an external tool", failed: "Could not use an external tool" },
+      },
       texts: {
         back: "Conversations",
         thread: { title: "Conversation", visitor: "Visitor" },
@@ -717,14 +731,16 @@ export const en = {
         label: "System prompt",
         help: "You can use {{brand_name}} (the appearance's brand) and {{language}} (the visitor's language). The rule of never claiming to be human is always added.",
       },
-      model: { label: "Model", help: "The OpenRouter model that answers first." },
+      model: {
+        label: "Model",
+        help: "The id of the OpenRouter model that answers first, in the form provider/model (for example deepseek/deepseek-v4.1-flash-1017). Paste it here: the change applies from the widget's next message.",
+        link: "Browse the models on OpenRouter",
+        newTab: "(opens in a new tab)",
+      },
       fallback: {
         label: "Fallback models",
-        help: "Tried in this order if the main model fails or does not answer.",
-        pick: "Fallback model to add",
-        add: "Add",
-        remove: "Remove",
-        empty: "No fallback models: if the main one fails, the widget shows the unavailable message.",
+        help: "OpenRouter ids, up to three. Tried in this order if the main model fails or does not answer; leave the ones you do not use empty.",
+        slot: "Fallback",
       },
       zdr: {
         label: "Zero data retention (ZDR)",

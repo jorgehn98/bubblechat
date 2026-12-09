@@ -9,19 +9,15 @@ export const clients = [
   { id: "cli_orbe", name: otherClients.orbe.name },
 ];
 
-/** The curated suggestions (the server accepts any valid slug). */
-export const models = [
-  { id: "deepseek/deepseek-v4.1-flash-1017", label: "deepseek/deepseek-v4.1-flash-1017" },
-  { id: "qwen/qwen4-35b-a3b", label: "qwen/qwen4-35b-a3b" },
-  { id: "meta/muse-ember-1.1:free", label: "meta/muse-ember-1.1:free" },
-];
+/** The gallery links nowhere real: the panel passes the models core's own URL. */
+export const MODELS_URL = "https://example.com/models";
 
 /** What the admin typed before the server answered with the errors. */
 export const attempt = {
   name: "",
   clientId: "cli_ribera",
   systemPrompt: "",
-  model: models[1]!.id,
-  fallbackModels: [models[0]!.id, models[1]!.id],
+  model: "qwen/qwen4-35b-a3b",
+  fallbackModels: ["deepseek/deepseek-v4.1-flash-1017", "qwen/qwen4-35b-a3b"],
   zdr: true,
 };

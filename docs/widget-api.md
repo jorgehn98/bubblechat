@@ -132,6 +132,7 @@ The server limits are fixed and kept in memory, per IP address (an IPv6 address 
 - **Requests.** Every call uses `credentials: "omit"` (the token travels in `Authorization`, cookies are never sent) and `referrerPolicy: "no-referrer"`, so the API never learns the URL of the page the visitor is on. Authorization relies on `Origin`, which the browser still sends.
 - **Browser storage.** Nothing is stored in the browser before the visitor opens the chat. The session token goes in `sessionStorage` under `bubblechat:<appearanceId>:session`, so it lives only as long as the tab. No cookies.
 - **AI notice.** `texts.aiNotice` is never empty: the visitor must always know they are talking to an AI.
+- **Markdown.** Answers support paragraphs, bold, italics, inline code, fenced code blocks, bulleted and numbered lists, `https:` links and GFM tables (a header row, a `|---|:-:|--:|` delimiter row with the same number of cells, up to 20 columns, optional outer pipes, `\|` for a literal pipe). Short body rows are padded and extra cells dropped. A table ends at the first line without a `|` (a blank line, a code fence or a list item also end it) and has at most 200 body rows; the lines after that go on as ordinary text. A table whose delimiter row has not arrived yet shows as text until it does. A table indented under a list item (`1. Option` followed by indented rows) stays inside that item, so the numbering goes on. The table scrolls sideways inside the message; code and right-aligned columns do not wrap. Headings, images, quotes and nested lists are shown as text.
 - **Links.** Only `https:` links are rendered as links, in Markdown answers, welcome buttons of kind `link`, `privacyUrl`, `legalUrl` and `poweredBy.url`. Raw HTML in answers is shown as text, never parsed.
 - **Language.** The widget asks for `document.documentElement.lang`, then `navigator.language`, and the server fits it to the appearance's languages as described in `/config`.
 
@@ -170,7 +171,7 @@ Every mock appearance supports `es` and `en`. Turn texts that trigger specific b
 | `/500` | `500 internal`. |
 | `/401` | `401 unauthorized`; the session is dropped, as if it had expired. |
 | `/fail` | Starts streaming and drops the connection halfway. |
-| `/xss` | Streams Markdown with injection attempts (raw HTML, `javascript:` and `data:` links, an `http:` link) next to legitimate formatting. |
-| anything else | A Markdown answer in the turn's language that echoes the question, with bold, italics, a list, an https link and inline code. |
+| `/xss` | Streams Markdown with injection attempts (raw HTML, `javascript:` and `data:` links, an `http:` link, and a table whose header and cells hold raw HTML and a `javascript:` link) next to legitimate formatting. |
+| anything else | A Markdown answer in the turn's language that echoes the question, with bold, italics, a list, an https link, inline code and a table with code references and right-aligned numbers (to try the narrow-widget scroll). |
 
 Sessions last two hours and disappear when the server stops.

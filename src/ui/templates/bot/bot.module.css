@@ -100,6 +100,30 @@
   font-size: var(--bc-text-sm);
 }
 
+/* An OpenRouter model id is typed or pasted: set like code so its characters stay distinguishable. */
+.modelInput {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+}
+
+/* The model field and its link to OpenRouter's list stay together inside the fields' stack. */
+.modelGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1-5);
+}
+
+.modelLink {
+  margin: 0;
+  font-size: var(--bc-text-xs);
+}
+
+.helpLink {
+  color: var(--bc-text-1);
+  font-weight: var(--bc-weight-strong);
+  text-decoration: underline;
+}
+
 .help code,
 .helpText code {
   font-family: var(--bc-font-mono);
@@ -107,12 +131,17 @@
 }
 
 .fallback {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
   display: flex;
   flex-direction: column;
   gap: var(--bc-space-1-5);
 }
 
 .label {
+  padding: 0;
   font-size: var(--bc-text-sm);
   font-weight: var(--bc-weight-strong);
 }
@@ -128,50 +157,6 @@
   gap: var(--bc-space-1-5);
   font-size: var(--bc-text-xs);
   color: var(--bc-danger);
-}
-
-.models {
-  display: flex;
-  flex-direction: column;
-  border: var(--bc-border-width) solid var(--bc-border);
-  border-radius: var(--bc-radius-sm);
-}
-
-.models li {
-  display: flex;
-  align-items: center;
-  gap: var(--bc-space-3);
-  min-height: var(--bc-row-h);
-  padding: var(--bc-space-0-5) var(--bc-space-1) var(--bc-space-0-5) var(--bc-space-3);
-  border-top: var(--bc-border-width) solid var(--bc-border);
-}
-
-.models li:first-child {
-  border-top: 0;
-}
-
-.order {
-  font-family: var(--bc-font-mono);
-  font-size: var(--bc-text-xs);
-  color: var(--bc-text-3);
-}
-
-.modelId {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--bc-font-mono);
-  font-size: var(--bc-text-sm);
-  overflow-wrap: anywhere;
-}
-
-.addRow {
-  display: flex;
-  gap: var(--bc-space-2);
-  align-items: center;
-}
-
-.addRow > :first-child + * {
-  flex: 1;
 }
 
 .state {
@@ -239,10 +224,5 @@
   .appearances li {
     padding-inline: var(--bc-gutter-phone);
     min-height: var(--bc-touch);
-  }
-
-  .addRow {
-    flex-direction: column;
-    align-items: stretch;
   }
 }

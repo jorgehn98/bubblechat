@@ -112,6 +112,10 @@ Para las filas con `key_mode = 'client'` el trabajo `models.settle-call` hace, e
 
 La mayoría de los pasos de chat no necesitan la consulta, porque el chunk de uso del stream ya trae el coste (`usage.cost`); el trabajo es para los que no lo traen (pasos cortados, respuestas sin coste). Una fila `pending` no cuenta para el tope hasta que se cierra (MDL-D12, «Hasta dónde se puede pasar el tope»). Si se agotan los reintentos, quien cierra el coste real del día es el cuadre diario de la E4 (`GET /api/v1/activity` filtrado por `api_key_hash`, por día y modelo): ese endpoint no cierra una fila suelta, y `/activity` por fila queda fuera de alcance.
 
+## MDL-D16. Sin catálogo de modelos en el código
+
+`models` valida la forma del id (`isModelSlug`) y nada más: no guarda ni exporta una lista de modelos, porque los ids de OpenRouter cambian cada semana; solo exporta `MODELS_CATALOGUE_URL`, la dirección de la lista pública de OpenRouter, porque el guardián 6 deja nombrar su host únicamente a este núcleo. Quien configura un bot los escribe en el panel (BOT-D3) y la llamada a un id inexistente falla y queda registrada como cualquier otra.
+
 ## Limitaciones conocidas
 
 - Un fallo entre `POST /keys` y la escritura de la fila (el proceso muere, o un tiempo agotado tras crear la clave) deja en OpenRouter una clave que nada de aquí conoce (MDL-D13); el admin la ve en OpenRouter por su nombre `bubblechat <clientId>`.

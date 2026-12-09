@@ -147,7 +147,7 @@ export function AddDocumentDialog({
               label: texts.modes.file,
               panel:
                 upload === undefined ? (
-                  <form action={fileAction} className={styles.stack}>
+                  <form action={fileAction} noValidate className={styles.stack}>
                     {fileFields}
                     {submit}
                   </form>
@@ -161,7 +161,7 @@ export function AddDocumentDialog({
               id: "text",
               label: texts.modes.text,
               panel: (
-                <form action={textAction} className={styles.stack}>
+                <form action={textAction} noValidate className={styles.stack}>
                   {alert("text")}
                   <Field label={texts.name.label} help={texts.name.help} error={error?.mode === "text" ? fields?.name : undefined}>
                     {(p) => <Input {...p} name="name" defaultValue={values?.name} required />}

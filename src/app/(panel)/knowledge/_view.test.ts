@@ -146,13 +146,19 @@ describe("isWorking", () => {
 });
 
 describe("addErrorFromQuery", () => {
+  const texts = { generic: "Algo falló", noFile: "Elige un fichero" };
+
   it("turns a known code of the file form into its error", () => {
-    expect(addErrorFromQuery("file", "no_text", "x")).toEqual({ mode: "file", code: "no_text" });
-    expect(addErrorFromQuery("file", "extraction_busy", "x")).toEqual({ mode: "file", code: "extraction_busy" });
+    expect(addErrorFromQuery("file", "no_text", texts)).toEqual({ mode: "file", code: "no_text" });
+    expect(addErrorFromQuery("file", "extraction_busy", texts)).toEqual({ mode: "file", code: "extraction_busy" });
   });
 
   it("words the upload route's own refusal with the generic text", () => {
-    expect(addErrorFromQuery("file", "invalid", "Algo falló")).toEqual({ mode: "file", message: "Algo falló" });
+    expect(addErrorFromQuery("file", "invalid", texts)).toEqual({ mode: "file", message: "Algo falló" });
+  });
+
+  it("puts a missing file under the file field", () => {
+    expect(addErrorFromQuery("file", "no_file", texts)).toEqual({ mode: "file", fields: { file: "Elige un fichero" } });
   });
 
   it.each([
@@ -163,7 +169,7 @@ describe("addErrorFromQuery", () => {
     ["a code without the file form", undefined, "no_text"],
     ["a code for another form", "text", "no_text"],
   ])("ignores %s", (_, add, error) => {
-    expect(addErrorFromQuery(add, error, "x")).toBeUndefined();
+    expect(addErrorFromQuery(add, error, texts)).toBeUndefined();
   });
 });
 

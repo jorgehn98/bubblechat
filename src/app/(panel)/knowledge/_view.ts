@@ -30,6 +30,8 @@ export const uploadUrl = (botId: string): string => `/api/knowledge/documents?${
 
 /** What the upload route puts in `error` when the core rejects the request itself, not the document. */
 export const INVALID_UPLOAD = "invalid";
+/** What it puts there when the form arrives without a file chosen (the browser still posts an empty part). */
+export const NO_FILE = "no_file";
 
 const ADD_ERROR_CODES: Record<AddDocumentErrorCode, true> = {
   too_large: true,
@@ -50,9 +52,14 @@ const ADD_ERROR_CODES: Record<AddDocumentErrorCode, true> = {
  * The file form's error, from the query the upload route redirects with
  * (`add=file&error=<code>`). Anything that is not a known code is dropped, never echoed.
  */
-export function addErrorFromQuery(add: string | undefined, error: string | undefined, generic: string): AddDocumentError | undefined {
+export function addErrorFromQuery(
+  add: string | undefined,
+  error: string | undefined,
+  texts: { generic: string; noFile: string },
+): AddDocumentError | undefined {
   if (add !== "file" || error === undefined) return undefined;
-  if (error === INVALID_UPLOAD) return { mode: "file", message: generic };
+  if (error === INVALID_UPLOAD) return { mode: "file", message: texts.generic };
+  if (error === NO_FILE) return { mode: "file", fields: { file: texts.noFile } };
   return Object.hasOwn(ADD_ERROR_CODES, error) ? { mode: "file", code: error as AddDocumentErrorCode } : undefined;
 }
 

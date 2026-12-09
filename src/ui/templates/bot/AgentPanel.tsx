@@ -172,7 +172,8 @@ export type AgentPanelTexts = AgentFieldsTexts & {
 
 export type AgentPanelProps = {
   values: AgentValues;
-  models: Array<{ id: string; label: string }>;
+  /** The list of models the admin looks an id up in; opens in a new tab. */
+  modelsUrl: string;
   status: BotStatus;
   /** Saves prompt, model, fallbacks and ZDR (fields systemPrompt, model, fallbackModels[], zdr). */
   action: FormAction;
@@ -197,7 +198,7 @@ export type AgentPanelProps = {
 /** The Agente tab: prompt, models and data policy; the status lives beside it. */
 export function AgentPanel({
   values,
-  models,
+  modelsUrl,
   status,
   action,
   pauseAction,
@@ -238,7 +239,7 @@ export function AgentPanel({
                   {formError}
                 </InlineAlert>
               )}
-              <AgentFields values={values} models={models} errors={errors} texts={texts} />
+              <AgentFields values={values} modelsUrl={modelsUrl} errors={errors} texts={texts} />
             </div>
           </Card>
         </form>

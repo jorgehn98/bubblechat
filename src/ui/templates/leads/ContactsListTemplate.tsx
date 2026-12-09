@@ -4,6 +4,7 @@ import { Button } from "../../controls/Button";
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Select } from "../../controls/Select";
+import { cx } from "../../cx";
 import { Card } from "../../data/Card";
 import { CoatTag } from "../../data/Coat";
 import { Pagination } from "../../data/Pagination";
@@ -262,8 +263,12 @@ export function ContactsListTemplate({
             </Select>
           )}
         </Field>
-        <Field className={styles.filter} label={f.from}>{(p) => <Input {...p} type="date" name="from" defaultValue={filters.from} />}</Field>
-        <Field className={styles.filter} label={f.to}>{(p) => <Input {...p} type="date" name="to" defaultValue={filters.to} />}</Field>
+        <Field className={cx(styles.filter, styles.filterDate)} label={f.from}>
+          {(p) => <Input {...p} type="date" name="from" defaultValue={filters.from} />}
+        </Field>
+        <Field className={cx(styles.filter, styles.filterDate)} label={f.to}>
+          {(p) => <Input {...p} type="date" name="to" defaultValue={filters.to} />}
+        </Field>
         <Field className={styles.filter} label={f.delivery}>
           {(p) => (
             <Select {...p} name="delivery" defaultValue={filters.delivery}>
@@ -302,6 +307,7 @@ export function ContactsListTemplate({
           columns={table}
           rows={rows}
           rowKey={(r) => r.id}
+          rowClassName={() => styles.contactRow}
           loading={loading}
           loadingRows={5}
           empty={empty}

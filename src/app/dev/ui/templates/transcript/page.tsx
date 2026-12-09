@@ -8,11 +8,11 @@ import { ShellB } from "../_shell-b";
 import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
-import { conversation, items } from "./_sample";
+import { conversation, itemsFor } from "./_sample";
 
 const STATES = ["admin", "client"] as const;
 
-/** TranscriptTemplate: ?state=admin (with model, tokens and cost) | client. */
+/** TranscriptTemplate: ?state=admin (model, tokens, cost, tool names and details) | client (tool calls as a summary only). */
 export default async function TranscriptGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, `${T}/transcript`);
   const c = copy[ctx.lang];
@@ -35,7 +35,7 @@ export default async function TranscriptGallery({ searchParams }: { searchParams
         started={c.started}
         bot={sample.bot}
         notices={conversation.notices}
-        items={items}
+        items={itemsFor(ctx.lang, admin)}
         counts={c.counts}
         showCost={admin}
         usage={admin ? { model: usage.model, tokens: usage.tokens[ctx.lang], cost: usage.cost[ctx.lang] } : undefined}

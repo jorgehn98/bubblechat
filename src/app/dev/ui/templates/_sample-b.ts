@@ -23,13 +23,6 @@ export const otherClients = {
   orbe: { name: "Talleres Orbe (muestra)", coat: "#4338ca" },
 } as const;
 
-export const models = [
-  { id: "anthropic/claude-haiku-5-5", label: "anthropic/claude-haiku-5-5" },
-  { id: "openai/gpt-5.5-mini", label: "openai/gpt-5.5-mini" },
-  { id: "google/gemini-3-flash", label: "google/gemini-3-flash" },
-  { id: "mistralai/mistral-medium-4", label: "mistralai/mistral-medium-4" },
-];
-
 type Conv = {
   id: string;
   time: ByLang;

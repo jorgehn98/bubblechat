@@ -28,7 +28,8 @@ export async function createBotAction(_previous: BotFormState, formData: FormDat
     clientId: text(formData, "clientId"),
     systemPrompt: text(formData, "systemPrompt"),
     model: text(formData, "model"),
-    fallbackModels: formData.getAll("fallbackModels").map(String),
+    // The inputs left empty are not models.
+    fallbackModels: formData.getAll("fallbackModels").map(String).filter((model) => model.trim() !== ""),
     // The switch posts "on" only while it is on.
     zdr: formData.get("zdr") === "on",
   };

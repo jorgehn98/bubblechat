@@ -1,8 +1,8 @@
 import type { BotSpendCap } from "@/cores/models";
 
-import { appearances, models } from "../_sample-b";
+import { appearances } from "../_sample-b";
 
-export { appearances, faroConversations, models } from "../_sample-b";
+export { appearances, faroConversations } from "../_sample-b";
 
 /** Six appearances, to see the header with more than it can show. */
 export const manyAppearances = [
@@ -14,11 +14,14 @@ export const manyAppearances = [
 
 export const kpiValues: Array<{ value: number; unit?: string }> = [{ value: 14 }, { value: 79, unit: "%" }, { value: 2 }, { value: 23 }];
 
+/** The gallery links nowhere real: the panel passes the models core's own URL. */
+export const MODELS_URL = "https://example.com/models";
+
 export const agentValues = {
   systemPrompt:
     "Eres Faro, el asistente de {{brand_name}}. Respondes en {{language}} a instaladores y particulares sobre iluminación LED: stock, precios sin IVA, manuales y cortes a medida.\n\nUsa las herramientas para consultar el catálogo (por ejemplo BOMB-E27-RGB-9W o TIRA-24V-IP65) y no inventes referencias. Si no sabes algo, ofrece pasar la consulta al equipo.",
-  model: models[0]!.id,
-  fallbackModels: [models[1]!.id, models[2]!.id],
+  model: "deepseek/deepseek-v4.1-flash-1017",
+  fallbackModels: ["qwen/qwen4-35b-a3b", "meta/muse-ember-1.1:free"],
   zdr: false,
 };
 

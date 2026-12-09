@@ -11,7 +11,7 @@ import { SpendCard } from "@/ui/templates/bot/SpendCard";
 
 import { noop } from "../../_actions";
 import { copy } from "./_copy";
-import { agentValues, appearances, models, spendStates } from "./_sample";
+import { agentValues, appearances, MODELS_URL, spendStates } from "./_sample";
 
 const c = copy.es;
 
@@ -27,7 +27,7 @@ function props(canEditAgent: boolean): BotDetailTemplateProps {
     settings: <SpendCard {...spendView("es", dictionary("es"), spendStates["spend-near"])} save={noop} remove={noop} texts={dictionary("es").bots.settings.spend} />,
     agent: {
       values: agentValues,
-      models,
+      modelsUrl: MODELS_URL,
       action: noop,
       pauseAction: noop,
       resumeAction: noop,

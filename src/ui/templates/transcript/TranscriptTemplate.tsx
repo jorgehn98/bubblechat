@@ -16,12 +16,14 @@ export type TranscriptItem =
   | {
       kind: "tool";
       id: string;
-      /** Tool name, e.g. "consultar_stock". */
-      name: string;
+      /** What the call did, as one translated line, e.g. "Buscó en el catálogo: “downlight negro”". Plain text. */
+      summary: string;
+      /** Admin only: the tool's internal name, e.g. "search_catalogue". A client user's item must not carry it. */
+      name?: string;
       /** Preformatted, e.g. "1,2 s". */
       duration: string;
       ok: boolean;
-      /** Input and result as preformatted text (JSON). */
+      /** Admin only: input and result as preformatted text (JSON). A client user's item must not carry it. */
       details?: string;
     };
 
@@ -70,6 +72,29 @@ export type TranscriptTemplateProps = {
   deleteAction?: FormAction;
   texts: TranscriptTexts;
 };
+
+/** The head of a tool row: the summary (and, for the admin, the name) first, then the time and the outcome, which wrap together. */
+function toolRow(item: Extract<TranscriptItem, { kind: "tool" }>, texts: TranscriptTexts, expandable: boolean) {
+  return (
+    <>
+      <Icon name="plug" size="sm" />
+      <span className={styles.what}>
+        <span className={styles.summary}>{item.summary}</span>
+        {item.name !== undefined && <span className={styles.mono}>{item.name}</span>}
+      </span>
+      <span className={styles.outcome}>
+        <span className={styles.duration}>{item.duration}</span>
+        <StatusPill tone={item.ok ? "ok" : "danger"}>{item.ok ? texts.tool.ok : texts.tool.error}</StatusPill>
+        {expandable && (
+          <span className={styles.more}>
+            {texts.tool.details}
+            <Icon name="down" size="sm" />
+          </span>
+        )}
+      </span>
+    </>
+  );
+}
 
 /** One conversation: the thread, its tool calls and its metadata. */
 export function TranscriptTemplate({
@@ -152,21 +177,16 @@ export function TranscriptTemplate({
                   </li>
                 ) : (
                   <li key={item.id} className={styles.tool}>
-                    <details>
-                      <summary>
-                        <Icon name="plug" size="sm" />
-                        <span className={styles.mono}>{item.name}</span>
-                        <span className={styles.duration}>{item.duration}</span>
-                        <StatusPill tone={item.ok ? "ok" : "danger"}>{item.ok ? texts.tool.ok : texts.tool.error}</StatusPill>
-                        {item.details !== undefined && (
-                          <span className={styles.more}>
-                            {texts.tool.details}
-                            <Icon name="down" size="sm" />
-                          </span>
-                        )}
-                      </summary>
-                      {item.details !== undefined && <pre className={styles.details}>{item.details}</pre>}
-                    </details>
+                    {item.details === undefined ? (
+                      <div className={styles.row}>{toolRow(item, texts, false)}</div>
+                    ) : (
+                      <details>
+                        <summary className={`${styles.row} ${styles.expand}`}>
+                          {toolRow(item, texts, true)}
+                        </summary>
+                        <pre className={styles.details}>{item.details}</pre>
+                      </details>
+                    )}
                   </li>
                 ),
               )}

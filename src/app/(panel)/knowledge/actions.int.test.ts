@@ -98,7 +98,7 @@ describe("addTextAction", () => {
     const { botId } = await seedBot(admin);
     const posted = form([["name", "Empty"], ["text", "   "]]);
     const first = await addTextAction(botId, {}, posted);
-    expect(first).toEqual({ error: { mode: "text", code: "no_text" }, values: { name: "Empty", text: "   " }, openKey: 1 });
+    expect(first).toEqual({ error: { mode: "text", fields: { text: "Fill in this field." } }, values: { name: "Empty", text: "   " }, openKey: 1 });
     const second = await addTextAction(botId, first, posted);
     expect(second.openKey).toBe(2);
     expect(await documentsOf(admin, botId)).toEqual([]);

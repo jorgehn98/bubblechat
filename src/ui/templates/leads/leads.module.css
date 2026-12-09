@@ -177,11 +177,12 @@
   min-width: 0;
 }
 
+/* The form's children join the layout's column, so that the sticky save bar (order 1) comes after the
+   test card instead of sitting between two cards and leaving a gap. Accepted mismatch: `order` moves only the
+   drawing, so Tab reaches Save before «Probar envío» while the bar is drawn after it; the bar is sticky at the
+   viewport edge, so it is always in reach. */
 .form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bc-gutter);
-  min-width: 0;
+  display: contents;
 }
 
 .plain {
@@ -339,6 +340,7 @@
 
 /* The only action that sticks to the bottom (DESIGN.md §6). */
 .footer {
+  order: 1;
   position: sticky;
   bottom: 0;
   z-index: var(--bc-z-sticky);
@@ -357,9 +359,32 @@
     min-height: var(--bc-touch);
   }
 
+  /* Selects take the full width so their text fits (half of 390 px cut «Todas las apariencias»);
+     the two dates, which are short, stay side by side. */
   .filterForm {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .filter {
+    grid-column: 1 / -1;
+  }
+
+  .filterDate {
+    grid-column: auto;
+  }
+
+  /* Two-line rows with a fixed height: the second line (date, bot or appearance, fields) never wraps.
+     Each item grows up to its own width and, when they do not all fit, shares the line equally, so the
+     long ones are cut with an ellipsis and the short ones keep all their text. */
+  /* The email (phone title) and the delivery (phone side) are the first line. */
+  .contactRow > td:not([data-phone="title"], [data-phone="side"]) {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: max-content;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .apply {

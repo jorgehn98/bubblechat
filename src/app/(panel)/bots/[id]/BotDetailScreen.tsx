@@ -12,7 +12,7 @@ import type { BotAgentIntent, BotAgentState } from "./actions";
 
 type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent" | "settings"> & {
   /** Only for the admin: a client user's page never receives the agent's data. */
-  agent?: { values: AgentPanelProps["values"]; models: AgentPanelProps["models"]; texts: AgentPanelTexts; tools?: AgentPanelProps["tools"]; webhooks?: AgentPanelProps["webhooks"]; mcpServers?: AgentPanelProps["mcpServers"] };
+  agent?: { values: AgentPanelProps["values"]; modelsUrl: AgentPanelProps["modelsUrl"]; texts: AgentPanelTexts; tools?: AgentPanelProps["tools"]; webhooks?: AgentPanelProps["webhooks"]; mcpServers?: AgentPanelProps["mcpServers"] };
   /**
    * Only for the admin, like the agent: the cards of the Ajustes tab. The spend card goes first, without the parts
    * this screen's action fills in; `after` is what follows it (the retention card, which has its own action).
@@ -23,8 +23,8 @@ type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent" | "settings"> &
 
 export function BotDetailScreen({ agent, settings, action, ...template }: BotDetailScreenProps) {
   const [state, dispatch] = useActionState(action, {});
-  // Only a save resets the Agente form, and an uncontrolled select then needs a fresh mount to show
-  // the right model. Pausing or resuming leaves what is typed there, unsaved, as it is. The cap field
+  // Only a save resets the Agente form, and its uncontrolled fields then need a fresh mount to show
+  // the saved values. Pausing or resuming leaves what is typed there, unsaved, as it is. The cap field
   // is remounted the same way, to show the typed amount after a refusal and the saved one after a save.
   const [attempt] = useAttempts(state, (result) => result.intent === "save" || result.intent === "cap-save" || result.intent === "cap-remove");
   // The forms of the Agente and Ajustes tabs submit through the one action, tagged with their intent.

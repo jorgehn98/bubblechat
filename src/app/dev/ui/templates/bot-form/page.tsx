@@ -7,7 +7,7 @@ import { ShellB } from "../_shell-b";
 import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
-import { attempt, clients, models } from "./_sample";
+import { attempt, clients, MODELS_URL } from "./_sample";
 
 const STATES = ["default", "error"] as const;
 
@@ -32,7 +32,7 @@ export default async function BotFormGallery({ searchParams }: { searchParams: S
         action={noop}
         backHref={stateHref(ctx, "admin", `${T}/bots`)}
         clients={clients.map((client) => ({ id: client.id, label: client.name }))}
-        models={models}
+        modelsUrl={MODELS_URL}
         values={error ? attempt : undefined}
         errors={
           error

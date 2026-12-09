@@ -150,6 +150,56 @@
   background: var(--bc-bg);
 }
 
+/* A table scrolls sideways inside the bubble, so it is what overflows at 390 px and not the page.
+   The renderer's class is plain text, so it needs :global. While there is more to see on the right a
+   shade shows at that edge (the scrolling shadows of ui/data/table.module.css): the bubble-coloured
+   cover moves with the content and hides the fixed shade once the end is reached. */
+.md > :global(.md-table) {
+  overflow-x: auto;
+  background:
+    linear-gradient(to left, var(--bc-surface-2) 30%, transparent) right center / var(--bc-space-5) 100% no-repeat local,
+    linear-gradient(to left, var(--bc-scroll-shade), transparent) right center / var(--bc-space-3) 100% no-repeat scroll;
+}
+
+/* A table under a list item sits inside it, below the item's text. */
+.md li > :global(.md-table) {
+  margin-top: var(--bc-space-2);
+}
+
+.md table {
+  border-collapse: collapse;
+  font-size: var(--bc-text-xs);
+}
+
+.md th,
+.md td {
+  padding: var(--bc-space-1) var(--bc-space-2);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.md th {
+  font-weight: var(--bc-weight-strong);
+}
+
+/* References (code) and numbers (right-aligned columns) never break: the table scrolls instead.
+   Free-text cells keep wrapping. */
+.md td code,
+.md th code {
+  white-space: nowrap;
+}
+
+.md [data-align="center"] {
+  text-align: center;
+}
+
+.md [data-align="right"] {
+  text-align: end;
+  white-space: nowrap;
+}
+
 /* Colour and focus ring come from base.css; links in text stay underlined. */
 .md a {
   text-decoration: underline;
@@ -161,36 +211,65 @@
   border-bottom-right-radius: var(--bc-radius-tail);
 }
 
-.tool summary {
+/* A tool row: icon, what it did, then the time and outcome. The text takes the free width and the
+   outcome group wraps as a whole, so on a phone it drops to its own line instead of leaving one
+   word alone there. */
+.row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--bc-space-2);
+  gap: var(--bc-space-1) var(--bc-space-2);
   min-height: var(--bc-row-h);
-  padding: 0 var(--bc-space-3);
+  padding: var(--bc-space-1) var(--bc-space-3);
   border: var(--bc-border-width) solid var(--bc-border);
   border-radius: var(--bc-radius-sm);
   font-size: var(--bc-text-sm);
   color: var(--bc-text-2);
+}
+
+/* Only the admin's row opens: the client's has nothing behind it. */
+.expand {
   list-style: none;
   cursor: pointer;
 }
 
-.tool summary::-webkit-details-marker {
+.expand::-webkit-details-marker {
   display: none;
 }
 
-.tool summary:hover {
+.expand:hover {
   background: var(--bc-surface-2);
 }
 
-.tool summary > svg {
+.row > svg {
+  flex: none;
   color: var(--bc-text-3);
 }
 
-.tool .mono {
-  font-size: var(--bc-text-sm);
+.what {
+  display: flex;
+  flex: 1 1 var(--bc-measure-what);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--bc-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.summary {
   color: var(--bc-text-1);
+}
+
+.what .mono {
+  color: var(--bc-text-3);
+}
+
+.outcome {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--bc-space-2);
+  margin-left: auto;
 }
 
 .duration {
@@ -204,7 +283,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--bc-space-1);
-  margin-left: auto;
   font-size: var(--bc-text-xs);
   color: var(--bc-text-2);
 }
@@ -295,7 +373,7 @@
     max-width: 100%;
   }
 
-  .tool summary {
+  .expand {
     min-height: var(--bc-touch);
   }
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { createBot } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
@@ -541,7 +541,7 @@ describe("catalogue: rows and columns", () => {
     ]);
     expect((await listRows(admin, { botId, search: "0.35", limit: 5 })).total).toBe(0);
     expect((await listRows(admin, { botId, search: "hexagonal", limit: 5 })).total).toBe(2);
-    expect(await agentStatus(botId)).toEqual({ enabled: true, rowCount: 5, columns: [{ key: "sku", label: "sku" }, { key: "name", label: "Nombre" }] });
+    expect(await agentStatus(botId)).toEqual({ enabled: true, rowCount: 5, columns: [{ key: "sku", label: "sku" }, { key: "name", label: "Nombre" }], language: "es" });
 
     await update({ columns: after.columns, remove: ["price"], confirmRemove: true });
     expect((await getCatalogue(admin, botId))?.columns.map((c) => c.key)).toEqual(["sku", "name"]);
@@ -580,7 +580,7 @@ describe("catalogue: rows and columns", () => {
     await setAgentEnabled(admin, botId, false);
     // Not a write of rows or columns: the version stays.
     expect((await getCatalogue(admin, botId))).toMatchObject({ agentEnabled: false, version: 0 });
-    expect(await agentStatus(botId)).toEqual({ enabled: false, rowCount: 0, columns: [] });
+    expect(await agentStatus(botId)).toEqual({ enabled: false, rowCount: 0, columns: [], language: null });
     await setAgentEnabled(admin, botId, true);
     expect(await auditActions(botId)).toEqual([
       { action: "catalogue.agent_disable", fields: ["agentEnabled"] },
@@ -681,10 +681,64 @@ describe("catalogue: agent reads", () => {
       enabled: true,
       rowCount: 6,
       columns: [{ key: "sku", label: "sku" }, { key: "name", label: "Nombre" }, { key: "description", label: "description" }],
+      language: "es",
     });
     expect(await agentStatus(randomUUID())).toBeNull();
     expect(await agentStatus("nope")).toBeNull();
-    expect(await agentStatus((await newBot()).botId)).toEqual({ enabled: true, rowCount: 0, columns: [] });
+    expect(await agentStatus((await newBot()).botId)).toEqual({ enabled: true, rowCount: 0, columns: [], language: null });
+  });
+
+  it("guesses the language of the catalogue from what the agent sees, and only while the agent uses it", async () => {
+    const { botId } = await newBot();
+    await importFile(
+      admin,
+      botId,
+      csvFile(["sku", "name"], [
+        ["A-1", "Black bolt with the washer"],
+        ["A-2", "Steel nut for the frame"],
+      ]),
+    );
+    expect((await agentStatus(botId))?.language).toBe("en");
+    await setAgentEnabled(admin, botId, false);
+    expect((await agentStatus(botId))?.language).toBeNull();
+  });
+
+  it("gives a null language, and no error, when the sample of rows cannot be read, with only the code logged", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", "Black bolt with the washer"], ["A-2", "Steel nut for the frame"]]));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    // The sample is the only read of agentStatus that runs in a transaction: 57014 is a cancelled statement.
+    const failing = vi.spyOn(getDb(), "transaction").mockRejectedValueOnce(Object.assign(new Error("select data where secret"), { code: "57014" }));
+    try {
+      expect(await agentStatus(botId)).toMatchObject({ enabled: true, rowCount: 2, language: null });
+      expect(failing).toHaveBeenCalledTimes(1);
+      expect(logged).toHaveBeenCalledTimes(1);
+      expect(String(logged.mock.calls[0]![0])).toContain("57014");
+      expect(String(logged.mock.calls[0]![0])).not.toContain("secret");
+    } finally {
+      failing.mockRestore();
+      logged.mockRestore();
+    }
+    // The read works again.
+    expect((await agentStatus(botId))?.language).toBe("en");
+  });
+
+  it("does not read a French catalogue as Spanish, and still reads a Spanish one with accents", async () => {
+    const { botId } = await newBot();
+    await importFile(
+      admin,
+      botId,
+      csvFile(["sku", "name"], [
+        ["F-1", "Écrou hexagonal inoxydable"],
+        ["F-2", "Vis à tête cylindrique"],
+        ["F-3", "Rondelle électrolytique"],
+      ]),
+    );
+    expect((await agentStatus(botId))?.language).toBeNull();
+
+    const spanish = (await newBot()).botId;
+    await importFile(admin, spanish, csvFile(["sku", "name"], [["S-1", "Lámpara colgante con pantalla para el salón"], ["S-2", "Tuerca de acero"]]));
+    expect((await agentStatus(spanish))?.language).toBe("es");
   });
 
   it("finds by tier: exact, letters and digits, prefix, contains", async () => {

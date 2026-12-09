@@ -64,7 +64,8 @@ export async function botAgentAction(botId: unknown, _previous: BotAgentState, f
   const values: AgentFormValues = {
     systemPrompt: String(formData.get("systemPrompt") ?? ""),
     model: String(formData.get("model") ?? ""),
-    fallbackModels: formData.getAll("fallbackModels").map(String),
+    // The inputs left empty are not models.
+    fallbackModels: formData.getAll("fallbackModels").map(String).filter((model) => model.trim() !== ""),
     // The switch posts "on" only while it is on.
     zdr: formData.get("zdr") === "on",
   };

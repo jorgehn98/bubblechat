@@ -13,6 +13,7 @@ import { openSession, recordToolCall } from "@/cores/conversations";
 import { defineForm, type DefineFormInput } from "@/cores/leads";
 import { addText, ingest, setAgentEnabled as setKnowledgeEnabled } from "@/cores/knowledge";
 import { vectorOf } from "@/cores/knowledge/internal/test-kit";
+import type * as Conversations from "@/cores/conversations";
 import type * as Models from "@/cores/models";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 import type { AdminScope } from "@/platform/domain";
@@ -27,6 +28,12 @@ import type * as Jobs from "@/platform/jobs";
 vi.mock("@/platform/jobs", async (original) => ({ ...(await original<typeof Jobs>()), sendJob: async () => "job" }));
 const embed = vi.hoisted(() => vi.fn<(input: { values: string[]; dimensions?: number }) => Promise<{ turnId: string; embeddings: number[][] }>>());
 vi.mock("@/cores/models", async (original) => ({ ...(await original<typeof Models>()), embed }));
+// Passes through to the real core; one test makes the read of the contact notice fail.
+const noticeRead = vi.hoisted(() => ({ fail: false }));
+vi.mock("@/cores/conversations", async (original) => {
+  const real = await original<typeof Conversations>();
+  return { ...real, contactNoticeShown: (...args: Parameters<typeof real.contactNoticeShown>) => (noticeRead.fail ? Promise.reject(new Error("notice read refused")) : real.contactNoticeShown(...args)) };
+});
 
 const url = inject("testDatabaseUrl");
 const db = createDb(url, { max: 3 });
@@ -78,17 +85,19 @@ interface Options {
   /** The fields of the form; the default has an email, a name and a phone. */
   fields?: DefineFormInput["fields"];
   language?: "en" | "es";
+  /** The catalogue's file, when the default one (English instructions in a row, Spanish names) is not what the test needs. */
+  csv?: string;
 }
 
 /** A bot with the cores it asks for set up, and one open conversation with it. */
-async function bot({ catalogue = false, form = false, fields, knowledge, language = "en" }: Options = {}) {
+async function bot({ catalogue = false, form = false, fields, knowledge, language = "en", csv = CATALOGUE }: Options = {}) {
   const seeded = await seed();
   for (const [name, text] of Object.entries(knowledge ?? {})) {
     const added = await addText(knowledgeAdmin, { botId: seeded.botId, name, text });
     await ingest({ documentId: added.id });
   }
   if (catalogue) {
-    const preview = await previewImport(admin, { botId: seeded.botId, file: { name: "catalogue.csv", bytes: new TextEncoder().encode(CATALOGUE) } });
+    const preview = await previewImport(admin, { botId: seeded.botId, file: { name: "catalogue.csv", bytes: new TextEncoder().encode(csv) } });
     await applyImport(admin, { botId: seeded.botId, importId: preview.importId, options: preview.options, confirmLargeDelete: false });
     if (catalogue === "off") await setAgentEnabled(admin, seeded.botId, false);
   }
@@ -127,6 +136,8 @@ const systemOf = (request: FakeRequest): string => {
 /** What the model was told by the tools in the latest request, parsed. */
 const toolMessages = (request: FakeRequest) => request.body.messages.filter((message) => message.role === "tool").map((message) => String(message.content));
 const toolResults = (request: FakeRequest) => toolMessages(request).map((content) => JSON.parse(content) as Record<string, unknown>);
+const descriptionOf = (request: FakeRequest, name: string): string =>
+  (request.body.tools as Array<{ function: { name: string; description: string } }>).find((tool) => tool.function.name === name)!.function.description;
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 const NOTICE_EN = "We only use it to reply.";
@@ -263,9 +274,12 @@ describe("begin_contact", () => {
     });
     expect(JSON.stringify(result)).not.toContain(NOTICE_EN);
 
-    const second = await c.turn([answerWithToolCalls([call("b2", "begin_contact", {})]), answerWith(["Go ahead."])]);
+    // Shown in an earlier turn: begin_contact is not offered again and the prompt says the notice was already shown.
+    const second = await c.turn([answerWith(["Go ahead."])]);
     expect(second.text).toBe("Go ahead.");
-    expect(toolResults(second.requests[1]!)[0]!.data).toMatchObject({ noticeShown: true });
+    expect(toolNames(second.requests[0]!)).toEqual(["save_contact"]);
+    expect(systemOf(second.requests[0]!)).toMatch(/already shown to the visitor.*do not show it again/);
+    expect(systemOf(second.requests[0]!)).not.toMatch(/begin_contact/);
     expect((await c.messages()).map(([, text]) => text).join("\n")).toContain(NOTICE_EN);
     expect(count((await c.messages()).map(([, text]) => text).join("\n"), NOTICE_EN)).toBe(1);
   });
@@ -451,6 +465,8 @@ describe("when the notice does not reach the visitor, the conversation is not ma
     expect(await c.noticeAt()).toBeNull();
 
     const later = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Please confirm."])]);
+    // Not marked, so the notice still has to be shown: begin_contact is offered again.
+    expect(toolNames(later.requests[0]!)).toEqual(["begin_contact", "save_contact"]);
     expect(await c.leads()).toEqual([]);
     expect(later.text).toBe(`*${NOTICE_EN}*\n\nPlease confirm.`);
     expect(await c.noticeAt()).not.toBeNull();
@@ -585,6 +601,97 @@ describe("the phone hint of begin_contact", () => {
     const b = await withoutPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
     expect(JSON.stringify(toolResults(b.requests[1]!)[0]!.data)).not.toMatch(/prefix|phone/i);
     expect(JSON.stringify(b.requests[0]!.body.tools)).not.toMatch(/international prefix/);
+  });
+});
+
+describe("the contact tools once the notice was shown", () => {
+  it("keep the phone hint in save_contact only when the form has a phone field, since begin_contact is gone", async () => {
+    const withPhone = await bot({ form: true });
+    await withPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    const { requests } = await withPhone.turn([answerWith(["Anything else?"])]);
+    expect(toolNames(requests[0]!)).toEqual(["save_contact"]);
+    expect(descriptionOf(requests[0]!, "save_contact")).toMatch(/international prefix/);
+    expect(descriptionOf(requests[0]!, "save_contact")).not.toMatch(/Call begin_contact first/);
+
+    const withoutPhone = await bot({ form: true, fields: [FORM.fields[0]!, FORM.fields[1]!] });
+    await withoutPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    const { requests: later } = await withoutPhone.turn([answerWith(["Anything else?"])]);
+    expect(descriptionOf(later[0]!, "save_contact")).not.toMatch(/prefix/);
+  });
+
+  it("still save the lead, in the turn after the one that showed the notice and without calling begin_contact", async () => {
+    const c = await bot({ form: true });
+    await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    const { requests } = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Saved."])]);
+    expect(toolResults(requests[1]!)[0]!.data).toEqual({ saved: true });
+    expect((await c.toolCalls()).map((entry) => entry.name)).toEqual(["begin_contact", "save_contact"]);
+  });
+});
+
+/** Runs `run` with the read of the contact notice failing, and restores it. */
+const failing = async <T,>(run: () => Promise<T>): Promise<T> => {
+  noticeRead.fail = true;
+  try {
+    return await run();
+  } finally {
+    noticeRead.fail = false;
+  }
+};
+
+describe("a contact notice whose read fails", () => {
+  it("counts as not shown: the notice goes out with the answer and is marked, nothing is saved, the failure is recorded, and the next turn saves", async () => {
+    const c = await bot({ form: true });
+    await updateAppearance(admin, c.appearanceId, { texts: { en: { contactNotice: NOTICE_EN, privacyUrl: PRIVACY } } });
+
+    const { text, requests } = await failing(() => c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Confirm?"])]));
+    expect(toolNames(requests[0]!)).toEqual(["begin_contact", "save_contact"]);
+    expect(toolResults(requests[1]!)[0]!.data).toMatchObject({ saved: false, noticeShown: true });
+    expect(text).toContain(NOTICE_EN);
+    expect(text).toContain("Confirm?");
+    expect(await c.noticeAt()).not.toBeNull();
+    expect(await c.leads()).toEqual([]);
+    expect(await c.events("agent.tool_status_failed")).toEqual([{ subject_id: c.conversationId, level: "warn", data: { tool: "contact", errorCode: expect.any(String) } }]);
+
+    // The read works again and the mark is there: the visitor has seen the notice, so the save goes through.
+    const later = await c.turn([answerWithToolCalls([save("s2", { email: "ana@example.com" })]), answerWith(["Saved."])]);
+    expect(toolResults(later.requests[1]!)[0]!.data).toEqual({ saved: true });
+  });
+
+  it("shows the notice again when it had been shown before, and saves nothing in that turn", async () => {
+    const c = await bot({ form: true });
+    await updateAppearance(admin, c.appearanceId, { texts: { en: { contactNotice: NOTICE_EN } } });
+    await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+    const marked = await c.noticeAt();
+    expect(marked).not.toBeNull();
+
+    const { text } = await failing(() => c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Confirm?"])]));
+    expect(text).toContain(NOTICE_EN);
+    expect(await c.noticeAt()).toBe(marked);
+    expect(await c.leads()).toEqual([]);
+  });
+
+  it("is ignored, with no event, when the bot has no contact form", async () => {
+    const c = await bot({ form: "off" });
+    const { text, requests } = await failing(() => c.turn([answerWith(["Hello!"])]));
+    expect(text).toBe("Hello!");
+    expect(requests[0]!.body).not.toHaveProperty("tools");
+    expect(await c.events("agent.tool_status_failed")).toEqual([]);
+  });
+});
+
+describe("the language search_catalogue tells the model to query in", () => {
+  it("is the catalogue's, guessed from its rows, and a generic one when they do not say", async () => {
+    const spanish = await bot({
+      catalogue: true,
+      csv: ["sku,name", "D-1,Downlight empotrable negro 15W 3000K con driver", "D-2,Panel de aluminio para techo"].join("\n"),
+    });
+    const { requests } = await spanish.turn([answerWith(["Hi."])]);
+    expect(descriptionOf(requests[0]!, "search_catalogue")).toMatch(/written in Spanish: write the query in Spanish, translating the visitor's words/);
+
+    // Two rows with nothing to read: the language is unclear.
+    const unclear = await bot({ catalogue: true, csv: ["sku,name", "A-1,Tornillo M8", "A-2,Tuerca M8"].join("\n") });
+    const { requests: generic } = await unclear.turn([answerWith(["Hi."])]);
+    expect(descriptionOf(generic[0]!, "search_catalogue")).toMatch(/column labels show: write the query in that language/);
   });
 });
 

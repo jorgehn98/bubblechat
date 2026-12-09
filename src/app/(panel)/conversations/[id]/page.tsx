@@ -13,7 +13,7 @@ import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../../_auth/access";
 import { PanelShell } from "../../_shell/PanelShell";
-import { costText, durationText, languageName, mergeByTime, noticesOf, toolDetails } from "../_view";
+import { costText, languageName, mergeByTime, noticesOf, toolItem } from "../_view";
 import { deleteConversationAction } from "./actions";
 
 type Timed = { at: Date; item: TranscriptItem };
@@ -76,18 +76,12 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
       time: message.complete ? at.format(message.at) : `${at.format(message.at)} · ${c.detail.incomplete}`,
     },
   }));
-  // A tool call's input was redacted by the agent when it was recorded, and the details go into a
-  // <pre> as plain text; admin and client see the same, since the calls are not a cost.
+  // Everyone sees each call as a translated summary; the internal name and the JSON details (the input
+  // as the agent redacted it, in a <pre> as plain text) are built for the admin only, so a client
+  // user's page carries neither in its HTML nor in its RSC payload.
   const called: Timed[] = toolCalls.map((call) => ({
     at: call.at,
-    item: {
-      kind: "tool",
-      id: call.id,
-      name: call.name,
-      duration: durationText(locale, call.durationMs),
-      ok: call.status === "ok",
-      details: toolDetails(call),
-    },
+    item: toolItem(call, { admin: scope.kind === "admin", locale, texts: c.detail.tools }),
   }));
   const items = mergeByTime(spoken, called).map((entry) => entry.item);
   const count = plural(locale, c.messages, conversation.messageCount);

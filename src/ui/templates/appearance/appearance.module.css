@@ -121,7 +121,7 @@
 }
 
 .hex {
-  max-width: 14ch;
+  max-width: var(--bc-measure-hex);
   font-family: var(--bc-font-mono);
 }
 

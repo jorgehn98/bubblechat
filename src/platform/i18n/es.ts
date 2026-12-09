@@ -83,7 +83,7 @@ export const es: Messages = {
         required: "El prompt de sistema no puede quedar vacío: describe qué hace el asistente y cómo responde.",
         too_long: "Usa como máximo 20000 caracteres.",
       },
-      model: { required: "Elige un modelo.", invalid: "Usa el id de un modelo de OpenRouter con la forma proveedor/modelo." },
+      model: { required: "Escribe el id de un modelo.", invalid: "Usa el id de un modelo de OpenRouter con la forma proveedor/modelo." },
       clientId: { required: "Elige un cliente.", invalid: "Elige un cliente de la lista." },
       domains: {
         required: "Añade al menos un dominio: sin él, el widget no cargará en ninguna web.",
@@ -99,6 +99,7 @@ export const es: Messages = {
       },
       httpsUrl: { invalid: "Usa una dirección https pública, sin usuario ni contraseña.", too_long: "Usa como máximo 2048 caracteres." },
       logo: { required: "Elige una imagen." },
+      file: { required: "Elige un fichero." },
       subjectEmail: { invalid: "Escribe un email completo, como nombre@ejemplo.com.", too_long: "Usa como máximo 254 caracteres." },
       subjectPhone: { invalid: "Escribe al menos 7 dígitos del teléfono, con el prefijo del país si lo tiene.", too_long: "Usa como máximo 40 caracteres." },
       subjectConversation: { invalid: "Escribe el id de la conversación, un uuid como 2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11.", too_long: "Usa como máximo 64 caracteres." },
@@ -506,6 +507,19 @@ export const es: Messages = {
       started: "Empezó el {date}",
       truncated: "solo las últimas",
       incomplete: "respuesta incompleta",
+      // What a client user reads of a tool call: no internal name, no JSON (the admin gets both).
+      tools: {
+        withValue: "{action}: “{value}”",
+        searchKnowledge: { done: "Consultó el conocimiento", failed: "No pudo consultar el conocimiento" },
+        searchCatalogue: { done: "Buscó en el catálogo", failed: "No pudo buscar en el catálogo" },
+        getCatalogueItem: { done: "Consultó una referencia del catálogo", failed: "No pudo consultar la referencia del catálogo" },
+        beginContact: {
+          done: "Mostró el aviso de privacidad y pidió los datos de contacto",
+          failed: "No pudo mostrar el aviso de privacidad ni pedir los datos de contacto",
+        },
+        saveContact: { done: "Registró un contacto", notSaved: "No se guardó el contacto", failed: "No pudo registrar el contacto" },
+        external: { done: "Usó una herramienta externa", failed: "No pudo usar una herramienta externa" },
+      },
       texts: {
         back: "Conversaciones",
         thread: { title: "Conversación", visitor: "Visitante" },
@@ -718,14 +732,16 @@ export const es: Messages = {
         label: "Prompt de sistema",
         help: "Puedes usar {{brand_name}} (la marca de la apariencia) y {{language}} (el idioma del visitante). Siempre se añade la regla de no decir que es humano.",
       },
-      model: { label: "Modelo", help: "Modelo de OpenRouter que responde primero." },
+      model: {
+        label: "Modelo",
+        help: "Id del modelo de OpenRouter que responde primero, con la forma proveedor/modelo (por ejemplo deepseek/deepseek-v4.1-flash-1017). Pégalo aquí: el cambio se aplica desde el siguiente mensaje del widget.",
+        link: "Ver los modelos en OpenRouter",
+        newTab: "(se abre en una pestaña nueva)",
+      },
       fallback: {
         label: "Modelos de respaldo",
-        help: "Se prueban en este orden si el principal falla o no responde.",
-        pick: "Modelo de respaldo que añadir",
-        add: "Añadir",
-        remove: "Quitar",
-        empty: "Sin modelos de respaldo: si el principal falla, el widget muestra el mensaje de no disponible.",
+        help: "Ids de OpenRouter, hasta tres. Se prueban en este orden si el principal falla o no responde; deja vacíos los que no uses.",
+        slot: "Respaldo",
       },
       zdr: {
         label: "Retención cero (ZDR)",

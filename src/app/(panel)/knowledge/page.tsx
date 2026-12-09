@@ -16,6 +16,7 @@ import { PageHeader } from "@/ui/layout/PageHeader";
 import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../_auth/access";
+import { errorText } from "../_errors";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
 import { agentAction, addTextAction, deleteDocumentAction, retryDocumentAction } from "./actions";
@@ -82,7 +83,10 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
   if (overview === null) notFound();
 
   const path = documentsHref(bot.id);
-  const fileError = addErrorFromQuery(first(params.add), first(params.error), m.errors.generic);
+  const fileError = addErrorFromQuery(first(params.add), first(params.error), {
+    generic: m.errors.generic,
+    noFile: errorText(m, "required", "file"),
+  });
   const options = bots.map((b) => ({ value: b.id, label: b.name }));
   // A client with more bots than the first page still sees the one it is on.
   if (!options.some((o) => o.value === bot.id)) options.unshift({ value: bot.id, label: bot.name });

@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-// Only a save of the agent remounts the page (to show the saved model in a fresh select). Pausing or
+// Only a save of the agent remounts the page (to show the saved model, trimmed, in a fresh field). Pausing or
 // resuming must leave the unsaved edits and the focus of the Agente form where they are.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { copy } from "@/app/dev/ui/templates/bot/_copy";
-import { agentValues, models } from "@/app/dev/ui/templates/bot/_sample";
+import { agentValues, MODELS_URL } from "@/app/dev/ui/templates/bot/_sample";
 
 import type { BotAgentState } from "./actions";
 import { BotDetailScreen } from "./BotDetailScreen";
@@ -36,7 +36,7 @@ beforeEach(async () => {
         tab="agent"
         links={{ summary: "/s", agent: "/a", appearances: "/p", conversations: "/c" }}
         canEditAgent
-        agent={{ values: agentValues, models, texts: c.agent }}
+        agent={{ values: agentValues, modelsUrl: MODELS_URL, texts: c.agent }}
         texts={c.texts}
         action={action}
       />,
@@ -55,6 +55,15 @@ const submit = (form: HTMLFormElement | null) =>
   });
 
 describe("BotDetailScreen", () => {
+  it("takes the model and the fallbacks as plain text fields, with a link to OpenRouter's models in a new tab", () => {
+    const model = host.querySelector<HTMLInputElement>("input[name=model]")!;
+    expect([model.type, model.value, model.getAttribute("autocomplete"), model.getAttribute("spellcheck")]).toEqual(["text", agentValues.model, "off", "false"]);
+    expect([...host.querySelectorAll<HTMLInputElement>("input[name=fallbackModels]")].map((input) => input.value)).toEqual([...agentValues.fallbackModels, ""]);
+    expect(host.querySelector("select")).toBeNull();
+    const link = host.querySelector<HTMLAnchorElement>(`a[href='${MODELS_URL}']`);
+    expect(link).toMatchObject({ target: "_blank", rel: "noopener noreferrer" });
+  });
+
   it("keeps the unsaved prompt (and its element) when the bot is resumed", async () => {
     const typed = prompt();
     typed.value = "Edited, not saved";
@@ -65,7 +74,7 @@ describe("BotDetailScreen", () => {
     expect(prompt().value).toBe("Edited, not saved");
   });
 
-  it("remounts after a save, so its selects start from the saved values", async () => {
+  it("remounts after a save, so its fields start from the saved values", async () => {
     const before = prompt();
     await submit(before.closest("form"));
     expect(host.textContent).toContain("ok");
