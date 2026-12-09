@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { closeDb, createDb, runMigrations } from "@/platform/db";
+import { closeDb, createDb, InvalidCursorError, runMigrations } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 
 import { botInsights, conversationAnalyses, listAnalyses } from "./index";
@@ -133,7 +133,7 @@ describe("listAnalyses", () => {
     const second = await listAnalyses(asA, { ...period, limit: 2, cursor: first.nextCursor as string });
     expect(second.items.map((item) => item.conversationId)).toEqual([unresolved]);
     // Another client's cursor is as invalid as one that never existed.
-    await expect(listAnalyses(asClient(b.clientId), { ...period, limit: 2, cursor: first.nextCursor as string })).rejects.toThrow("Invalid cursor");
+    await expect(listAnalyses(asClient(b.clientId), { ...period, limit: 2, cursor: first.nextCursor as string })).rejects.toThrow(InvalidCursorError);
     expect((await listAnalyses(asClient(b.clientId), { ...period, limit: 2 })).items.every((item) => item.botId === b.botId)).toBe(true);
     expect(goodObject().intent).toBe("price");
   });

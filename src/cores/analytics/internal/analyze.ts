@@ -1,9 +1,8 @@
 import { desc, gte, sql } from "drizzle-orm";
-import type { ZodType } from "zod";
 
 import { agentConfig } from "@/cores/bots";
 import { analysisInput, existingIds, idleForAnalysis, type IdleConversation } from "@/cores/conversations";
-import { checkBudget, MissingApiKeyError, ModelCallError } from "@/cores/models";
+import { checkBudget, generateObject, MissingApiKeyError, ModelCallError } from "@/cores/models";
 import { getDb, safeErrorCode } from "@/platform/db";
 import { record } from "@/platform/events";
 import type { JobOptions } from "@/platform/jobs";
@@ -29,7 +28,7 @@ export interface GenerateObjectInput {
   appearanceId: string;
   purpose: "analytics";
   model: string;
-  schema: ZodType;
+  schema: typeof analysisSchema;
   system: string;
   prompt: string;
   privacy: { dataCollection: "deny"; zdr: boolean };
@@ -46,7 +45,6 @@ export interface Deps {
   now: () => Date;
 }
 
-const generateObject: Deps["generateObject"] = () => Promise.reject(new Error("generateObject is not merged yet"));
 const defaultDeps = (): Deps => ({ generateObject, timeoutMs: 120_000, passBudgetMs: 20 * 60 * 1000, now: () => new Date() });
 
 export interface PassResult {

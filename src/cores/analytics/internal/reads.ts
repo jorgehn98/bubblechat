@@ -178,12 +178,14 @@ export async function listAnalyses(scope: Scope, input: ListAnalysesInput): Prom
     gte(anaAnalyses.analyzedAt, from),
     lt(anaAnalyses.analyzedAt, to),
   );
+  // Outside `guarded`: a cursor that is not this scope's is an InvalidCursorError for the caller, not a failure of the store.
+  const after = afterCursor(anaAnalyses.analyzedAt, anaAnalyses.conversationId, cursor, scopeKey, isUuid);
   const [rows, [totalRow]] = await guarded(() =>
     Promise.all([
       getDb()
         .select({ ...columns, cursorAt: cursorAt(anaAnalyses.analyzedAt) })
         .from(anaAnalyses)
-        .where(and(filter, afterCursor(anaAnalyses.analyzedAt, anaAnalyses.conversationId, cursor, scopeKey, isUuid)))
+        .where(and(filter, after))
         .orderBy(desc(anaAnalyses.analyzedAt), desc(anaAnalyses.conversationId))
         .limit(limit + 1),
       getDb().select({ total: count() }).from(anaAnalyses).where(filter),
