@@ -124,7 +124,11 @@
         "revokeClientSessions",
         "listUsers",
         "countUsers",
-        "userNames"
+        "userNames",
+        "createMcpToken",
+        "revokeMcpToken",
+        "listMcpTokens",
+        "validMcpToken"
       ]
     },
     "knowledge": {
