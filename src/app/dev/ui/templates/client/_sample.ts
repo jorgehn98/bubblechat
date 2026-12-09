@@ -32,4 +32,4 @@ export const bots: ClientBotRow[] = [
 ];
 
 /** Shown once, right after the user is created. Not a real secret. */
-export const oneTime = { email: "jon@example.com", password: "faro-7Kq9-tz42" };
+export const oneTime = { email: "jon@example.com", password: "faro-7Kq9-tz42" }; // gitleaks:allow (sample)

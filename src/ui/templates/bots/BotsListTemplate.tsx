@@ -96,7 +96,7 @@ export function BotsListTemplate(props: BotsListTemplateProps) {
     },
   };
   const conversations: Column<BotRow> = {
-    key: "conversations30d",
+    key: "conversations30d", // gitleaks:allow (a column key, not a secret)
     header: texts.columns.conversations30d,
     numeric: true,
     render: (bot) => bot.conversations30d,
