@@ -18,6 +18,11 @@ const LIMIT = 10n ** BigInt(MAX_INTEGER_DIGITS + MAX_DECIMALS);
 // Leading zeros are accepted and normalised; \d is ASCII-only without the `u` flag.
 const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/;
 
+// The longest text that can be an amount: a sign, 30 integer digits, the point and 12 decimals are 44 characters,
+// so 64 leaves room for leading zeros. Anything longer is refused before it reaches the regex or BigInt, which
+// would otherwise spend memory and time on text such as "0".repeat(5_000_000) + "1".
+const MAX_TEXT_LENGTH = 64;
+
 function checkDecimals(decimals: number, what: string): void {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > MAX_DECIMALS) {
     throw new DecimalError(`${what} must be an integer from 0 to ${MAX_DECIMALS}`);
@@ -25,6 +30,7 @@ function checkDecimals(decimals: number, what: string): void {
 }
 
 function parse(text: string, maxDecimals: number): bigint {
+  if (text.length > MAX_TEXT_LENGTH) throw new DecimalError("not a decimal amount");
   const match = DECIMAL.exec(text);
   if (!match) throw new DecimalError("not a decimal amount");
   const [, sign = "", integer = "", fraction = ""] = match;
@@ -34,8 +40,12 @@ function parse(text: string, maxDecimals: number): bigint {
   return sign ? -scaled : scaled;
 }
 
-/** Whether `text` is a decimal amount with at most `maxDecimals` decimals (default 12). Never throws. */
-export function isDecimal(text: unknown, options: { maxDecimals?: number } = {}): text is string {
+/**
+ * Whether `text` is a decimal amount with at most `maxDecimals` decimals (default 12). Never throws.
+ * `maxDecimals` counts the decimals as written: "12.300" has 3, even though it is worth 12.3.
+ * It answers a plain boolean, not a type guard: a guard would narrow a `string` to `never` when it is false.
+ */
+export function isDecimal(text: unknown, options: { maxDecimals?: number } = {}): boolean {
   const maxDecimals = options.maxDecimals ?? MAX_DECIMALS;
   if (typeof text !== "string" || !Number.isInteger(maxDecimals) || maxDecimals < 0 || maxDecimals > MAX_DECIMALS) return false;
   try {
@@ -100,6 +110,8 @@ export function div(a: string, b: string, scale: number): string {
 export function round(a: string, decimals: number): string {
   checkDecimals(decimals, "decimals");
   const rounded = divideRounded(parse(a, MAX_DECIMALS), 10n ** BigInt(MAX_DECIMALS - decimals));
+  // Rounding up can carry into a 31st integer digit: 999…9.999 rounded to 2 decimals.
+  checked(rounded * 10n ** BigInt(MAX_DECIMALS - decimals));
   return fixed(rounded, decimals);
 }
 

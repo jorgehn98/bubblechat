@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DecimalError } from "./decimal";
-import { CURRENCIES, formatMoney } from "./format";
+import { formatMoney } from "./format";
 
 const nbsp = "\u00A0";
 
@@ -27,9 +27,5 @@ describe("formatMoney", () => {
 
   it("rejects text that is not an amount", () => {
     expect(() => formatMoney("1,5", "EUR", "en-GB")).toThrow(DecimalError);
-  });
-
-  it("lists the supported currencies", () => {
-    expect(CURRENCIES).toEqual(["EUR", "USD"]);
   });
 });

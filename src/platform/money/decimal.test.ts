@@ -4,6 +4,9 @@ import { DecimalError, add, compare, div, isDecimal, mul, round, sub, sum } from
 
 const nines30 = "9".repeat(30);
 
+// A type guard would make `text` `never` in the false branch, and `text.length` would not compile.
+const lengthOfNonDecimal = (text: string) => (isDecimal(text) ? 0 : text.length);
+
 describe("add and sub", () => {
   it.each([
     ["0.1", "0.2", "0.3"],
@@ -61,6 +64,8 @@ describe("mul", () => {
 
   it("rejects a product beyond the largest size", () => {
     expect(() => mul(nines30, "10")).toThrow(DecimalError);
+    expect(() => mul(`-${nines30}`, "1.000000000001")).toThrow(DecimalError);
+    expect(mul(nines30, "1")).toBe(nines30);
   });
 });
 
@@ -80,6 +85,9 @@ describe("div", () => {
     ["-1", "2", 0, "-1"],
     ["1", "8", 2, "0.13"],
     ["-1", "8", 2, "-0.13"],
+    ["2", "-3", 2, "-0.67"],
+    ["1", "-8", 2, "-0.13"],
+    ["-1", "-8", 2, "0.13"],
     ["10", "4", 1, "2.5"],
     ["10", "4", 0, "3"],
     ["0", "5", 2, "0"],
@@ -88,6 +96,12 @@ describe("div", () => {
     ["100000000000000000000000000000", "3", 12, "33333333333333333333333333333.333333333333"],
   ])("div(%s, %s, %i) = %s", (a, b, scale, expected) => {
     expect(div(a, b, scale)).toBe(expected);
+  });
+
+  it("rejects a quotient beyond the largest size", () => {
+    expect(() => div(nines30, "0.5", 2)).toThrow(DecimalError);
+    expect(() => div(`-${nines30}`, "0.000000000001", 0)).toThrow(DecimalError);
+    expect(div(nines30, "1", 12)).toBe(nines30);
   });
 
   it("throws on division by zero, whatever its spelling", () => {
@@ -130,6 +144,15 @@ describe("round", () => {
 
   it.each([-1, 13, 0.5, Number.NaN])("rejects decimals %s", (decimals) => {
     expect(() => round("1", decimals)).toThrow(DecimalError);
+  });
+
+  it("applies the largest size to the rounded result: rounding up may not carry into a 31st digit", () => {
+    expect(() => round(`${nines30}.999999999999`, 2)).toThrow(DecimalError);
+    expect(() => round(`-${nines30}.995`, 2)).toThrow(DecimalError);
+    expect(() => round(`${nines30}.5`, 0)).toThrow(DecimalError);
+    // Just under the carry it still fits.
+    expect(round(`${nines30}.994999999999`, 2)).toBe(`${nines30}.99`);
+    expect(round(`-${nines30}.4`, 0)).toBe(`-${nines30}`);
   });
 });
 
@@ -193,6 +216,26 @@ describe("decimal text", () => {
     expect(isDecimal("12.0", { maxDecimals: 0 })).toBe(false);
     expect(isDecimal("12", { maxDecimals: 0 })).toBe(true);
     expect(isDecimal("1", { maxDecimals: 13 })).toBe(false);
+    // The decimals as written count: a trailing zero is a decimal.
+    expect(isDecimal("12.300", { maxDecimals: 2 })).toBe(false);
+    expect(isDecimal("12.30", { maxDecimals: 2 })).toBe(true);
+  });
+
+  it("refuses text too long to be an amount before parsing it", () => {
+    // A sign, 30 integer digits, the point and 12 decimals are 44 characters; leading zeros fit up to 64.
+    expect(isDecimal(`${"0".repeat(63)}1`)).toBe(true);
+    expect(isDecimal(`${"0".repeat(64)}1`)).toBe(false);
+    const started = performance.now();
+    const huge = `${"0".repeat(5_000_000)}1`;
+    expect(isDecimal(huge)).toBe(false);
+    expect(() => add(huge, "1")).toThrow(DecimalError);
+    expect(() => round(huge, 2)).toThrow(DecimalError);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it("does not narrow a string to never when it is not a decimal", () => {
+    expect(lengthOfNonDecimal("x")).toBe(1);
+    expect(lengthOfNonDecimal("1")).toBe(0);
   });
 
   it("is false, not an error, for anything that is not text", () => {
