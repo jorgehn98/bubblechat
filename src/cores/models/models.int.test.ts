@@ -650,7 +650,7 @@ describe("usageByConversation", () => {
     expect((await usageByConversation(admin, ["not an id"])).size).toBe(0);
   });
 
-  it("refuses a client scope before reading anything", async () => {
+  it("refuses a client scope with ForbiddenError", async () => {
     await seed("cnv_usage_secret", [{ costUsd: "3" }]);
     await expect(usageByConversation(client, ["cnv_usage_secret"])).rejects.toMatchObject({ code: "forbidden" });
   });
