@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { agentConfig } from "@/cores/bots";
 import { embed, MissingApiKeyError, ModelCallError } from "@/cores/models";
@@ -6,6 +6,7 @@ import { getDb, safeErrorCode, type Executor } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
 import { record } from "@/platform/events";
 
+import { knoSettings } from "../schema";
 import type { KnowledgeHit } from "./contract";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "./limits";
 import { guarded } from "./store";
@@ -108,6 +109,10 @@ export async function search(botId: string, query: string, { conversationId }: {
   if (text === "" || !isUuid(botId)) return [];
   const config = await agentConfig(botId);
   if (!config) return [];
+  // The admin's switch is the core's to honour, not something every caller must remember to ask first.
+  // On by default: a bot with no row is on. Before the embedding, which costs money.
+  const [setting] = await getDb().select({ enabled: knoSettings.agentEnabled }).from(knoSettings).where(eq(knoSettings.botId, botId));
+  if (setting?.enabled === false) return [];
 
   let vector: number[] | null = null;
   try {
