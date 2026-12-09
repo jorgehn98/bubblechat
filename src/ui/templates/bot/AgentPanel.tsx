@@ -69,7 +69,7 @@ export type AgentPanelProps = {
   pauseAction: FormAction;
   resumeAction: FormAction;
   /** Server-side errors by field name. */
-  errors?: { systemPrompt?: string; model?: string };
+  errors?: { systemPrompt?: string; model?: string; fallbackModels?: string };
   /** A failure that is not about one field. */
   formError?: string;
   /** Result of the last save, pause or resume. */

@@ -25,8 +25,8 @@ export type BotAppearance = {
   name: string;
   domain: string;
   coat: string;
-  /** Preformatted by the platform i18n. */
-  conversations30d: string;
+  /** Preformatted by the platform i18n; null while there is no data: the figure is left out. */
+  conversations30d: string | null;
   /** The appearance editor. */
   href?: string;
 };
@@ -58,7 +58,8 @@ export type BotDetailTexts = {
   };
   kpis: { title: string; meta?: string };
   recent: { title: string; meta?: string; all: string; empty: string };
-  appearances: { title: string; meta?: string; add: string };
+  /** `empty`: shown when the bot has no appearance yet. */
+  appearances: { title: string; meta?: string; add: string; empty?: string };
   conversation: ConversationListTexts;
 };
 
@@ -129,9 +130,11 @@ export function BotDetailTemplate({
                   <Coat color={a.coat} size="lg" />
                   <b>{a.name}</b>
                   <span className={styles.dom}>{a.domain}</span>
-                  <span className={styles.n}>
-                    <strong>{a.conversations30d}</strong> {texts.in30d}
-                  </span>
+                  {a.conversations30d !== null && (
+                    <span className={styles.n}>
+                      <strong>{a.conversations30d}</strong> {texts.in30d}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -199,6 +202,9 @@ export function BotDetailTemplate({
                 ) : undefined
               }
             >
+              {appearances.length === 0 && texts.appearances.empty !== undefined && (
+                <EmptyState>{texts.appearances.empty}</EmptyState>
+              )}
               <ul className={styles.appearances}>
                 {appearances.map((a) => (
                   <li key={a.id}>
@@ -212,9 +218,11 @@ export function BotDetailTemplate({
                         <b>{a.name}</b>
                       )}
                       <span className={styles.dom}>{a.domain}</span>
-                      <span className={styles.n}>
-                        <strong>{a.conversations30d}</strong> {texts.in30d}
-                      </span>
+                      {a.conversations30d !== null && (
+                        <span className={styles.n}>
+                          <strong>{a.conversations30d}</strong> {texts.in30d}
+                        </span>
+                      )}
                     </span>
                   </li>
                 ))}

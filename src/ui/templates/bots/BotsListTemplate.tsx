@@ -20,8 +20,8 @@ export type BotRow = {
   href: string;
   status: BotStatus;
   appearances: Array<{ name: string; coat: string }>;
-  /** Preformatted by the platform i18n. */
-  conversations30d: string;
+  /** Preformatted by the platform i18n; null while there is no data (the dash). */
+  conversations30d: string | null;
 };
 
 /** The admin also sees whose bot it is and its model. */
