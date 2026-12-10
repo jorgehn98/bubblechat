@@ -602,16 +602,28 @@ const modelSdk =
 // `@ai-sdk/mcp/mcp-stdio` starts local processes and no core needs it.
 const mcpClient = /^@ai-sdk\/mcp$/;
 
+// The MCP server SDK speaks the protocol for one surface, the admin's endpoint: no core depends on it.
+const mcpServerSdk = /^@modelcontextprotocol\//;
+const mcpSurface = "src/app/api/mcp/";
+
 /**
  * Only the owner named `models` may import a model SDK or talk to OpenRouter. The one
  * exception is the exact specifier `@ai-sdk/mcp` (no subpath), which the owner named `tools` may also
  * import; every other `@ai-sdk/*`, `ai` and OpenRouter stay models-only there too.
+ * `@modelcontextprotocol/*` is imported only under `src/app/api/mcp/`.
  */
 export function checkModelSdk(project: Project): Violation[] {
   const violations: Violation[] = [];
   const isModels = (file: string) => ownerOf(project, file)?.name === "models";
   const isTools = (file: string) => ownerOf(project, file)?.name === "tools";
   for (const edge of importGraph(project).edges) {
+    if (edge.to === undefined && mcpServerSdk.test(edge.specifier) && !edge.from.startsWith(mcpSurface)) {
+      violations.push({
+        guardian: "model-sdk",
+        key: `${edge.from} -> ${edge.specifier} [model-sdk]`,
+        message: `${edge.from}:${edge.line} imports ${edge.specifier}; only ${mcpSurface} may`,
+      });
+    }
     if (edge.to !== undefined || !modelSdk.test(edge.specifier) || isModels(edge.from)) continue;
     if (mcpClient.test(edge.specifier) && isTools(edge.from)) continue;
     violations.push({
