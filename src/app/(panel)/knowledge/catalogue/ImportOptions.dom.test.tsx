@@ -15,8 +15,10 @@ const counts = { inserted: "1", updated: "0", unchanged: "0", deleted: "3", igno
 let root: Root;
 let host: HTMLElement;
 let sent: number;
+let applied: number;
 beforeEach(async () => {
   sent = 0;
+  applied = 0;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -43,7 +45,9 @@ beforeEach(async () => {
           },
           errors: [],
           sample: { columns: ["ref"], rows: [["A-1"]] },
-          applyAction: () => undefined,
+          applyAction: () => {
+            applied += 1;
+          },
         }}
       />,
     );
@@ -66,5 +70,20 @@ describe("import options", () => {
     expect(apply().type).toBe("button");
     await toggle();
     expect(apply().getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("does not apply on an implicit submit (Enter on a checkbox) while the options differ from the preview", async () => {
+    // happy-dom has no implicit submission: submit the form as the browser would.
+    const form = apply().closest("form")!;
+    const submit = () =>
+      act(async () => {
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+    await toggle();
+    await submit();
+    expect(applied).toBe(0);
+    await toggle();
+    await submit();
+    expect(applied).toBe(1);
   });
 });

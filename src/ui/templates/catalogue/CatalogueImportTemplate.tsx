@@ -19,7 +19,7 @@ import type { FormAction } from "../form-action";
 import { Hidden } from "../Hidden";
 import { SubmitButton } from "../SubmitButton";
 import { optionsKey } from "./import-options-key";
-import { ImportApply, ImportDraft } from "./ImportDraft";
+import { ImportApply, ImportApplyForm, ImportDraft } from "./ImportDraft";
 import { ImportOptions } from "./ImportOptions";
 import type { ImportOptionsTexts } from "./ImportOptions";
 import styles from "./catalogue.module.css";
@@ -417,7 +417,7 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
           missingLabel={texts.missing}
         />
       </Card>
-      <form action={applyAction} className={styles.apply}>
+      <ImportApplyForm action={applyAction} className={styles.apply}>
         <Hidden values={applied} />
         {largeDelete && !blocked && (
           <div className={styles.confirm}>
@@ -437,7 +437,7 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
             </ImportApply>
           )}
         </div>
-      </form>
+      </ImportApplyForm>
     </>
   );
 }

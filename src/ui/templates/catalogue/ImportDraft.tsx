@@ -4,6 +4,7 @@ import { createContext, useContext, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "../../controls/Button";
+import type { FormAction } from "../form-action";
 
 type Draft = { applied: string; changed: boolean; change: (options: string) => void };
 
@@ -21,6 +22,16 @@ export function ImportDraft({ applied, children }: { applied: string; children: 
     setTyped(applied);
   }
   return <DraftContext value={{ applied, changed: typed !== applied, change: setTyped }}>{children}</DraftContext>;
+}
+
+/** The form that applies the preview. Aplicar being disabled does not stop Enter on a checkbox from submitting it. */
+export function ImportApplyForm({ action, className, children }: { action: FormAction; className?: string; children: ReactNode }) {
+  const { changed } = useImportDraft();
+  return (
+    <form action={action} className={className} onSubmit={(event) => changed && event.preventDefault()}>
+      {children}
+    </form>
+  );
 }
 
 /** Aplicar, disabled with its reason while the options on screen differ from the preview's. */
