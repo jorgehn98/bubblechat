@@ -213,7 +213,12 @@ describe("detailView", () => {
     expect(view.chunks).toBeUndefined();
     expect(view.uploadedBy).toBeUndefined();
     expect(detailView("en", detail({ createdBy: "Ana" }), false, en).uploadedBy).toBe("Ana");
-    expect(view.size).toBe("No data");
+    expect(view.size).toBeUndefined();
+  });
+
+  it("leaves the size out for a pasted text, which has only characters", () => {
+    const view = detailView("es", detail({ type: "text", bytes: null, pages: null, characters: 5332 }), false, es);
+    expect([view.size, view.characters]).toEqual([undefined, "5332 caracteres"]);
   });
 
   it("passes on whether the job was lost, so the page can offer a retry", () => {

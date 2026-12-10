@@ -145,7 +145,7 @@ export function detailView(locale: Locale, doc: DocumentDetail, admin: boolean, 
     status: doc.status,
     outdated: doc.outdated,
     type: doc.type,
-    size: sizes.length === 0 ? k.texts.missing : sizes.join(" · "),
+    size: sizes.length === 0 ? undefined : sizes.join(" · "),
     characters: plural(locale, k.counts.characters, doc.characters),
     chunks: doc.status === "processing" || doc.chunks === 0 ? undefined : plural(locale, k.counts.chunks, doc.chunks),
     // Null while access has no lookup of a name: the page then says only when it was added.

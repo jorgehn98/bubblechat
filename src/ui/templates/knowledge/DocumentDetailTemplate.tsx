@@ -57,8 +57,8 @@ export type DocumentDetail = {
   /** Ready but embedded with another model. */
   outdated?: boolean;
   type: DocumentType;
-  /** Preformatted: "2,3 MB · 48 páginas". */
-  size: string;
+  /** Preformatted: "2,3 MB · 48 páginas"; omitted when there is none (pasted text has only characters). */
+  size?: string;
   /** Preformatted, e.g. "61.204 caracteres". */
   characters: string;
   /** Preformatted, e.g. "52 trozos"; omitted while processing. */
@@ -114,7 +114,7 @@ export function DocumentDetailTemplate({
         subtitle={
           <span className={styles.sub}>
             <span>{t.document.types[d.type]}</span>
-            <span className={styles.figure}>{d.size}</span>
+            {d.size !== undefined && <span className={styles.figure}>{d.size}</span>}
             <span className={styles.figure}>{d.characters}</span>
             {d.chunks !== undefined && <span className={styles.figure}>{d.chunks}</span>}
             <span>{d.uploadedBy === undefined ? fill(t.uploadedOn, { date: d.uploaded }) : fill(t.uploaded, { name: d.uploadedBy, date: d.uploaded })}</span>
