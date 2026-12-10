@@ -92,7 +92,7 @@ export function contactTools(
       (shownBefore
         ? `The visitor has already seen the privacy notice, so ask only for the fields of this tool. ${hasPhone ? PHONE_HINT : ""}`
         : "Call begin_contact first: nothing is saved until the visitor has seen the privacy notice in an earlier message, and then you will be told to ask the visitor to confirm the details and to call save_contact again after they reply. ") +
-      "Pass only values the visitor wrote; never invent or guess one. Returns saved true, or saved false with the code (required, invalid, too_long) of each field that failed, or with _form: limit (too many attempts: do not retry) or _form: disabled (the form is off).",
+      "Pass only values the visitor wrote; never invent or guess one. Returns saved true, or saved false with the code (required, invalid, too_long) of each field that failed, or with _form: limit (too many attempts: follow its instruction) or _form: disabled (the form is off).",
     inputSchema: saveInput,
     // Counted with the other calls that may have effects (conversations.admitToolCall). Its own capture limits
     // (AGT-D14) stay; the personal-data window is for external tools that send the visitor's data on.
@@ -115,14 +115,13 @@ export function contactTools(
       // Saves of earlier turns, counted once; this turn's own are counted as they start.
       earlier ??= countToolCalls({ conversationId, name: "save_contact", status: "ok", withResults: true });
       const saved = await earlier;
-      if (reached >= MAX_CAPTURES_PER_TURN || saved + reached >= MAX_CAPTURES_PER_CONVERSATION) {
-        return {
-          data: {
-            saved: false,
-            errors: { _form: "limit" },
-            instruction: "Too many attempts to save in this conversation. Do not call save_contact again; tell the visitor that their details could not be saved here.",
-          },
-        };
+      const spent = saved + reached >= MAX_CAPTURES_PER_CONVERSATION;
+      if (spent || reached >= MAX_CAPTURES_PER_TURN) {
+        // The model repeats what it reads here to the visitor: a turn's limit must not sound like the conversation's.
+        const instruction = spent
+          ? "Too many attempts to save in this conversation. Do not call save_contact again; tell the visitor that their details could not be saved here."
+          : "No more attempts to save can be made in this message, so do not call save_contact again now. The form is not blocked: tell the visitor that their details are not saved yet, ask for whatever is still missing or for them to try again, and call save_contact when they reply in their next message.";
+        return { data: { saved: false, errors: { _form: "limit" }, instruction } };
       }
       reached += 1;
       const result = await captureLead({ botId, conversationId, appearanceId, language, fields });
