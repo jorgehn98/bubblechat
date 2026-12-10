@@ -35,6 +35,8 @@ To work on the code, see [Development](#development).
 
 ### Docker Compose, building from source
 
+**If anyone but you will reach the instance, set `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` in `.env` before the first start**: the defaults are for local use, and both only take effect on an empty volume.
+
 ```sh
 git clone https://github.com/jorgehn98/bubblechat.git
 cd bubblechat
@@ -43,11 +45,11 @@ cp .env.example .env     # fill in every empty value, see Configuration
 docker compose up -d --build
 ```
 
-The panel is on `http://localhost:3000` (published on loopback only). Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`; it asks for a new password straight away. Then see [Using the panel](#using-the-panel). Before anyone else can reach the instance, change `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD`, before the first start: they only take effect on an empty volume.
+The panel is on `http://localhost:3000` (published on loopback only). Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`; it asks for a new password straight away. Then see [Using the panel](#using-the-panel).
 
 ### The published image
 
-Release tags publish `ghcr.io/jorgehn98/bubblechat:<version>` (`:1.0.0` for tag `v1.0.0`; a fork publishes under its own owner). There is no `latest`: always name a version, ideally with its digest. To run it, keep the same checkout, add the `docker-compose.prod.yml` override from [the deployment guide](docs/guides/deploy.md#using-the-published-image-instead-of-building) and then:
+Release tags publish `ghcr.io/jorgehn98/bubblechat:<version>` (`:1.0.0` for tag `v1.0.0`; a fork publishes under its own owner). There is no `latest`: always name a version, ideally with its digest. To run it, keep the same checkout, add the `docker-compose.prod.yml` override from [the deployment guide](docs/guides/deploy.md#using-the-published-image-instead-of-building), set `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` in `.env` **before the first start** (both only take effect on an empty volume, and the override refuses to start without them) and then:
 
 ```sh
 export BUBBLECHAT_IMAGE=ghcr.io/jorgehn98/bubblechat:1.0.0
@@ -127,7 +129,8 @@ A client user never receives the data of other clients or the admin-only fields:
 An appearance is one widget configuration of a bot, for one site. The administrator creates it from the bot page (**New appearance**):
 
 - **Identity**: visible name and **Allowed domains** (1 to 20, host only, like `example.com`; it also allows its subdomains; IP addresses are not accepted). The site must be served over `https`. The widget refuses to load on any other origin.
-- **Style**: coat colour, light/dark/visitor's theme, launcher position and corner rounding. **Images**: logo and avatar, PNG, JPEG or WebP up to 256 KB. The client user can change these.
+- **Style** (administrator only): coat colour, light/dark/visitor's theme, launcher position and corner rounding.
+- **Images**: logo and avatar, PNG, JPEG or WebP up to 256 KB. The client user can change these.
 - **Texts by language** (Spanish and English): welcome message and buttons, the AI notice (required, it cannot be removed), the first privacy layer, the **notice before asking for contact details** and the status messages. The client user can edit these.
 - **Powered by**: the instance's signature, another one, or none. Hiding it does not hide the AI notice.
 - **Snippet**: paste it before `</body>` on the pages of an allowed domain:
@@ -299,7 +302,14 @@ Releases are listed in the [changelog](CHANGELOG.md). To move to a new one with 
 
 1. Read its notes and **back up the database**.
 2. Write down the version and digest you run now.
-3. Set `BUBBLECHAT_IMAGE` to the new version and run `docker compose pull app` and `docker compose up -d --no-build` (with the production override, as in [Installation](#the-published-image)). Building from source: check out the new tag and run `docker compose up -d --build`. On Railway: change the image tag and deploy.
+3. Set `BUBBLECHAT_IMAGE` to the new version and run, with the production override of [Installation](#the-published-image):
+
+   ```sh
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml pull app
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
+   ```
+
+   Building from source: check out the new tag and run `docker compose up -d --build`. On Railway: change the image tag and deploy.
 4. Check that `docker compose ps` shows the app as `healthy`.
 
 **Migrations apply on start**, before the app serves, under a Postgres advisory lock: only one process applies them at a time, and one that starts meanwhile waits and then finds nothing to do. Pending migrations run in a single transaction, and if one fails the process exits instead of serving.

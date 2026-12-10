@@ -20,7 +20,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 #### Bots and appearances
 
 - Bots with system prompt, any OpenRouter model, up to 3 fallbacks, zero data retention option and pause.
-- Appearances with allowed domains, colour, theme, position, rounding, logo and avatar, texts in Spanish and English, and optional "Powered by". Client users can edit the texts.
+- Appearances with allowed domains, colour, theme, position, rounding, logo and avatar, texts in Spanish and English, and optional "Powered by". Client users can edit the texts and the images (logo and avatar).
 
 #### Widget
 
