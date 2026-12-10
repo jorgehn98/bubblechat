@@ -1,3 +1,4 @@
+import { dictionary } from "@/platform/i18n";
 import { TranscriptTemplate } from "@/ui/templates/transcript/TranscriptTemplate";
 import type { TranscriptAnalysisView } from "@/ui/templates/transcript/AnalysisCard";
 
@@ -10,7 +11,7 @@ import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { analysisWords } from "../conversations/_copy";
 import { copy } from "./_copy";
-import { analysis, conversation, itemsFor } from "./_sample";
+import { analysis, conversation, itemsFor, modelCalls } from "./_sample";
 
 const STATES = ["admin", "client", "pending", "failed", "off-admin", "off-client"] as const;
 
@@ -73,6 +74,7 @@ export default async function TranscriptGallery({ searchParams }: { searchParams
         usage={
           admin ? { model: usage.model, tokens: usage.tokens[ctx.lang], cost: usage.cost[ctx.lang], credits: usage.credits[ctx.lang] } : undefined
         }
+        calls={admin ? { rows: modelCalls[ctx.lang], truncated: false, texts: dictionary(ctx.lang).conversations.detail.calls } : undefined}
         analysis={{
           view,
           settingsHref: admin ? stateHref(ctx, "analytics-off", `${T}/settings`) : undefined,

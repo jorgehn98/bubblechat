@@ -8,7 +8,8 @@ import { TranscriptTemplate } from "@/ui/templates/transcript/TranscriptTemplate
 import type { TranscriptTemplateProps } from "@/ui/templates/transcript/TranscriptTemplate";
 
 import { copy } from "./_copy";
-import { conversation, itemsFor, toolSummaries } from "./_sample";
+import { conversation, itemsFor, modelCalls, toolSummaries } from "./_sample";
+import { dictionary } from "@/platform/i18n";
 
 const c = copy.es;
 const usage = { model: "vendor/secret-model", tokens: "1.234 / 567", cost: "7,65432 US$" };
@@ -26,6 +27,23 @@ function props(overrides: Partial<TranscriptTemplateProps>): TranscriptTemplateP
     ...overrides,
   };
 }
+
+describe("TranscriptTemplate model calls", () => {
+  const calls = { rows: modelCalls.es, truncated: false, texts: dictionary("es").conversations.detail.calls };
+
+  it("lists each call with its provider and cost for the admin, and says when the list was cut", () => {
+    const html = renderToStaticMarkup(<TranscriptTemplate {...props({ showCost: true, usage, calls })} />);
+    for (const value of ["Llamadas al modelo", "Anthropic", "Wafer", "0,0247 US$", "Pendiente", "Fallida"]) expect(html).toContain(value);
+    const cut = renderToStaticMarkup(<TranscriptTemplate {...props({ showCost: true, usage, calls: { ...calls, truncated: true, texts: { ...calls.texts, truncated: "solo las primeras 200" } } })} />);
+    expect(cut).toContain("solo las primeras 200");
+  });
+
+  it("shows none of it without showCost, even when the calls are passed, and nothing for a conversation without calls", () => {
+    const html = renderToStaticMarkup(<TranscriptTemplate {...props({ usage, calls })} />);
+    for (const value of ["Llamadas al modelo", "Anthropic", "0,0247"]) expect(html).not.toContain(value);
+    expect(renderToStaticMarkup(<TranscriptTemplate {...props({ showCost: true, usage, calls: { ...calls, rows: [] } })} />)).not.toContain("Llamadas al modelo");
+  });
+});
 
 describe("TranscriptTemplate usage", () => {
   it("shows the admin the model, tokens and cost", () => {
