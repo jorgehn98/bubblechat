@@ -1,4 +1,4 @@
-import { listAppearances, type AppearanceSummary } from "@/cores/appearances";
+import { appearancesOfBots, type AppearanceSummary } from "@/cores/appearances";
 import { listBots, type Bot } from "@/cores/bots";
 import { safeErrorCode } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
@@ -11,16 +11,16 @@ const LIMIT = 100;
 export type Names = { bots: Map<string, Bot>; appearances: Map<string, AppearanceSummary> };
 
 /**
- * One listing of the caller's bots and, in parallel, of each bot's appearances. Names only
+ * One listing of the caller's bots and one read of all their appearances. Names only
  * decorate the list: if a read fails, the list still shows, with every name unknown.
  */
 export async function loadNames(scope: Scope): Promise<Names> {
   try {
     const bots = (await listBots(scope, { status: "all", limit: LIMIT })).items;
-    const pages = await Promise.all(bots.map((bot) => listAppearances(scope, { botId: bot.id, limit: LIMIT })));
+    const found = await appearancesOfBots(scope, { botIds: bots.map((bot) => bot.id), perBot: LIMIT });
     return {
       bots: new Map(bots.map((bot) => [bot.id, bot])),
-      appearances: new Map(pages.flatMap((page) => page.items).map((appearance) => [appearance.id, appearance])),
+      appearances: new Map(bots.flatMap((bot) => found[bot.id] ?? []).map((appearance) => [appearance.id, appearance])),
     };
   } catch (error) {
     console.error(`Reading bot and appearance names failed: ${safeErrorCode(error)}`);

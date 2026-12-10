@@ -6,7 +6,7 @@ import { dictionary } from "@/platform/i18n";
 /** A core function replaced in this test. */
 type Double = (...args: unknown[]) => unknown;
 
-const models = vi.hoisted(() => ({ clientAccount: vi.fn<Double>(), botSpendCap: vi.fn<Double>(), spendAnomalies: vi.fn<Double>() }));
+const models = vi.hoisted(() => ({ clientAccounts: vi.fn<Double>(), cappedBots: vi.fn<Double>(), spendAnomalies: vi.fn<Double>() }));
 const bots = vi.hoisted(() => ({ botsOfClients: vi.fn<Double>() }));
 vi.mock("@/cores/models", () => models);
 vi.mock("@/cores/bots", () => ({
@@ -32,11 +32,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   models.spendAnomalies.mockResolvedValue([]);
   bots.botsOfClients.mockImplementation(grouped);
-  models.clientAccount.mockImplementation(async (_scope: unknown, id: unknown) => ({
-    source: String(id).startsWith("own") ? "managed" : "instance",
-    status: String(id).startsWith("own") ? "ready" : null,
-  }));
-  models.botSpendCap.mockResolvedValue({ monthlyUsd: null });
+  models.clientAccounts.mockImplementation(
+    async (_scope: unknown, ids: unknown) =>
+      new Map((ids as string[]).map((id) => [id, { source: id.startsWith("own") ? "managed" : "instance", status: id.startsWith("own") ? "ready" : null }])),
+  );
+  models.cappedBots.mockResolvedValue(new Set());
 });
 
 describe("the admin's finding that cannot wait", () => {
@@ -55,7 +55,7 @@ describe("the admin's finding that cannot wait", () => {
     expect((await find(3))?.kind).toBe("errors");
     expect(await find()).toBeNull();
     expect(bots.botsOfClients).not.toHaveBeenCalled();
-    expect(models.clientAccount).not.toHaveBeenCalled();
+    expect(models.clientAccounts).not.toHaveBeenCalled();
   });
 });
 
@@ -65,23 +65,15 @@ describe("bots with their own key and no cap", () => {
       href: "/bots/own-1?tab=settings",
       text: "1 bot con clave propia no tiene tope de gasto: Mostrador.",
     });
-    expect(models.clientAccount.mock.calls.map((call) => call[1])).toEqual(["own", "shared"]);
-    models.botSpendCap.mockResolvedValue({ monthlyUsd: "10.0000" });
+    expect(models.clientAccounts.mock.calls.map((call) => call[1])).toEqual([["own", "shared"]]);
+    models.cappedBots.mockResolvedValue(new Set(["own-1"]));
     expect(await uncapped()).toBeNull();
   });
 
-  it("are counted as a floor when there are more than it reads, three reads at a time", async () => {
-    let flying = 0;
-    let most = 0;
-    models.botSpendCap.mockImplementation(async () => {
-      most = Math.max(most, ++flying);
-      await Promise.resolve();
-      flying--;
-      return { monthlyUsd: null };
-    });
+  it("are counted as a floor when there are more than it reads, with one read of the caps", async () => {
     const finding = await uncapped(Array.from({ length: 101 }, (_, i) => `own${i}`));
     expect(finding?.text).toBe("Al menos 100 bots con clave propia no tienen tope de gasto: Mostrador, Mostrador, Mostrador, ….");
-    expect(models.botSpendCap).toHaveBeenCalledTimes(100);
-    expect(most).toBe(3);
+    expect(models.cappedBots).toHaveBeenCalledTimes(1);
+    expect(models.cappedBots.mock.calls[0]?.[1]).toHaveLength(100);
   });
 });

@@ -14,7 +14,7 @@ vi.mock("@/cores/analytics", () => ({ ...analytics, ANALYTICS_LIMITS: { windowDa
 vi.mock("@/cores/conversations", () => ({ ...conversations, ConversationsStoreError: class extends Error {} }));
 vi.mock("@/cores/models", () => ({ usageByConversation: async () => new Map() }));
 vi.mock("@/cores/bots", () => ({ listBots: async () => ({ items: [], total: 0 }) }));
-vi.mock("@/cores/appearances", () => ({ listAppearances: async () => ({ items: [], total: 0 }) }));
+vi.mock("@/cores/appearances", () => ({ appearancesOfBots: async () => ({}) }));
 vi.mock("@/app/_chrome/chrome", () => ({ getLocale: async () => "es" }));
 vi.mock("../_auth/access", () => ({ requireScope: async () => ({ scope: auth.scope, account: { name: "Marta" } }) }));
 vi.mock("../_shell/PanelShell", () => ({ PanelShell: ({ children }: { children: ReactNode }) => children }));

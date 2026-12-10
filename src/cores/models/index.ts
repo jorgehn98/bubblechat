@@ -1,7 +1,7 @@
-export { provisionAccount, provisionAccountJob, provisionClientAccount, clientAccount, setClientKeyEnabled, setManualKey, type ClientAccount } from "./internal/accounts";
+export { provisionAccount, provisionAccountJob, provisionClientAccount, clientAccount, clientAccounts, setClientKeyEnabled, setManualKey, type ClientAccount } from "./internal/accounts";
 export { MODELS_CATALOGUE_URL } from "./internal/catalogue";
 export { checkBudget, type BudgetDecision } from "./internal/budget";
-export { botSpendCap, capStates, setBotSpendCap, type BotSpendCap } from "./internal/caps";
+export { botSpendCap, cappedBots, capStates, setBotSpendCap, type BotSpendCap } from "./internal/caps";
 export { settleCallJob } from "./internal/calls";
 export { forgetConversations } from "./internal/forget";
 export { embed, type EmbedResult } from "./internal/embed";

@@ -428,8 +428,20 @@ export interface ClientAccount {
 export async function clientAccount(scope: Scope, clientId: string): Promise<ClientAccount> {
   assertAdmin(scope);
   const id = parseInput(idSchema, clientId);
-  const [row] = await getDb()
+  return (await readAccounts([id])).get(id) as ClientAccount;
+}
+
+/** `clientAccount` for up to 200 clients, in one query. Every client asked for is in the map. */
+export async function clientAccounts(scope: Scope, clientIds: readonly string[]): Promise<Map<string, ClientAccount>> {
+  assertAdmin(scope);
+  return readAccounts(parseInput(z.array(idSchema).max(200, "too_long"), clientIds));
+}
+
+async function readAccounts(ids: readonly string[]): Promise<Map<string, ClientAccount>> {
+  if (ids.length === 0) return new Map();
+  const rows = await getDb()
     .select({
+      clientId: mdlClientAccounts.clientId,
       source: mdlClientAccounts.source,
       status: mdlClientAccounts.status,
       workspaceId: mdlClientAccounts.workspaceId,
@@ -439,9 +451,18 @@ export async function clientAccount(scope: Scope, clientId: string): Promise<Cli
       updatedAt: mdlClientAccounts.updatedAt,
     })
     .from(mdlClientAccounts)
-    .where(eq(mdlClientAccounts.clientId, id));
+    .where(inArray(mdlClientAccounts.clientId, [...ids]));
   const managementAvailable = Boolean(getEnv().OPENROUTER_MANAGEMENT_KEY);
-  return row
-    ? { ...row, managementAvailable }
-    : { source: "instance", status: null, workspaceId: null, workspaceSlug: null, keyLabel: null, lastErrorCode: null, updatedAt: null, managementAvailable };
+  const stored = new Map(rows.map(({ clientId, ...row }) => [clientId, row]));
+  return new Map(
+    ids.map((id) => {
+      const row = stored.get(id);
+      return [
+        id,
+        row
+          ? { ...row, managementAvailable }
+          : { source: "instance", status: null, workspaceId: null, workspaceSlug: null, keyLabel: null, lastErrorCode: null, updatedAt: null, managementAvailable },
+      ];
+    }),
+  );
 }

@@ -9,6 +9,7 @@ export {
   getBot,
   listBots,
   ownerOf,
+  ownersOf,
   setAdminStatus,
   updateAgentConfig,
   type AgentSettings,

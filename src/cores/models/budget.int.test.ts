@@ -10,7 +10,7 @@ import { runMigrations } from "@/platform/db/migrate";
 import { ForbiddenError, InvalidInputError, type Scope } from "@/platform/domain";
 import { listEvents } from "@/platform/events";
 
-import { botSpendCap, capStates, checkBudget, setBotSpendCap } from "./index";
+import { botSpendCap, cappedBots, capStates, checkBudget, setBotSpendCap } from "./index";
 import { resetBudgetCache } from "./internal/budget-cache";
 import { mdlBotCaps, mdlCalls, mdlClientAccounts } from "./schema";
 
@@ -346,6 +346,21 @@ describe("botSpendCap", () => {
       pendingCalls: 0,
       state: "none",
     });
+  });
+});
+
+describe("cappedBots", () => {
+  it("names the bots botSpendCap reports a cap for, in one answer, for the admin only", async () => {
+    const [none, capped, removed] = [ids(), ids(), ids()];
+    await cap(capped, "10");
+    await cap(removed, "10");
+    await cap(removed, null);
+    const asked = [none, capped, removed].map((target) => target.botId);
+
+    const found = await cappedBots(admin, [...asked, "not an id"]);
+    for (const botId of asked) expect(found.has(botId)).toBe((await botSpendCap(admin, botId)).monthlyUsd !== null);
+    expect([...found]).toEqual([capped.botId]);
+    await expect(cappedBots({ kind: "client", userId: randomUUID(), clientId: capped.clientId }, asked)).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
 
