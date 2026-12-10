@@ -15,11 +15,14 @@
   gap: var(--bc-space-1-5);
 }
 
+/* A long client name wraps instead of pushing the last column out of the card, and keeps a name's width. */
 .client {
   display: inline-flex;
   align-items: center;
   gap: var(--bc-space-2);
-  white-space: nowrap;
+  min-width: var(--bc-measure-name);
+  max-width: var(--bc-measure-cell);
+  overflow-wrap: anywhere;
 }
 
 .model {
@@ -43,6 +46,8 @@
     display: inline-flex;
     align-items: center;
     min-height: var(--bc-touch);
+    /* A name's width, or the column shrinks to a letter or two and the name reads downwards. */
+    min-width: var(--bc-measure-name);
     /* A long name wraps instead of being cut (WCAG 1.4.10). */
     overflow-wrap: anywhere;
   }

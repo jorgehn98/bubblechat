@@ -26,10 +26,14 @@
   text-decoration: underline;
 }
 
-.mono {
+/* An address has no spaces: it wraps anywhere past a cell's measure instead of pushing the last column out. */
+.email {
+  display: inline-block;
+  min-width: var(--bc-measure-label);
+  max-width: var(--bc-measure-cell);
   font-family: var(--bc-font-mono);
   font-size: var(--bc-text-sm);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .muted {

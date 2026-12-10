@@ -188,7 +188,7 @@ export function ClientDetailTemplate({
 
   const userColumns: Array<Column<ClientUserRow>> = [
     { key: "name", header: u.columns.name, emphasis: true, render: (row) => <b className={styles.strong}>{row.name}</b> },
-    { key: "email", header: u.columns.email, render: (row) => <span className={styles.mono}>{row.email}</span> },
+    { key: "email", header: u.columns.email, render: (row) => <span className={styles.email}>{row.email}</span> },
     {
       key: "status",
       header: u.columns.status,
