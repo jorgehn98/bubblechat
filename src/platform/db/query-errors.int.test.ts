@@ -34,6 +34,8 @@ function everything(error: Error): string {
   return [error.message, error.stack, inspect(error, { depth: 10, showHidden: true }), JSON.stringify(error), cause?.message, cause?.stack, JSON.stringify(cause)].join("\n");
 }
 
+type Swallowing = (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => Promise<void>;
+
 const insert = (email: string, age = 1) => db.execute(sql`insert into canary (email, age) values (${email}, ${age})`);
 
 describe("the error of a failed query", () => {
@@ -64,6 +66,35 @@ describe("the error of a failed query", () => {
     const error = await failureOf(() => db.transaction((tx) => tx.execute(sql`select ${TOKEN} from missing_table`)));
     expect(everything(error)).not.toContain(TOKEN);
     expect(error.cause).toMatchObject({ code: "42P01", message: 'relation "missing_table" does not exist' });
+  });
+
+  // postgres.js rethrows the driver's own error, `detail` included, when a transaction's callback
+  // swallows a failed query: it never goes through Drizzle's.
+  it.each([
+    ["transaction", (swallowing: Swallowing) => db.transaction(swallowing)],
+    ["savepoint", (swallowing: Swallowing) => db.transaction((tx) => tx.transaction(swallowing))],
+  ])("sanitizes what a %s throws when its callback swallowed the failed query", async (_, open) => {
+    const email = `swallowed.${EMAIL}`;
+    await db.execute(sql`insert into canary (email) values (${email}) on conflict do nothing`);
+    const error = await failureOf(() =>
+      open(async (tx) => {
+        await tx.execute(sql`insert into canary (email) values (${email})`).catch(() => {});
+      }),
+    );
+    expect(everything(error)).not.toContain(EMAIL);
+    expect(error.message).toBe("Failed transaction");
+    expect(error.cause).toMatchObject({ name: "PostgresError", code: "23505", constraint_name: "canary_email_key" });
+    expect(isUniqueViolation(error, "canary_email_key")).toBe(true);
+  });
+
+  it("lets what the callback throws itself through unchanged", async () => {
+    const refused = new RangeError("the command refused");
+    const error = await failureOf(() =>
+      db.transaction(async () => {
+        throw refused;
+      }),
+    );
+    expect(error).toBe(refused);
   });
 
   it("keeps the network code when the database cannot be reached", async () => {

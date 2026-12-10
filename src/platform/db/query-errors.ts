@@ -1,5 +1,5 @@
 import { PgPreparedQuery } from "drizzle-orm/pg-core";
-import { drizzle } from "drizzle-orm/postgres-js";
+import { drizzle, PostgresJsSession, PostgresJsTransaction } from "drizzle-orm/postgres-js";
 import type postgres from "postgres";
 
 // A failed query reaches loggers nothing here controls (Next's, Better Auth's), which print the whole
@@ -71,8 +71,35 @@ function sanitizeQueryErrors(): void {
   prototype[SAFE] = true;
 }
 
-/** The only way to open Drizzle here: its query errors never carry the parameters. */
+type RunTransaction = (this: unknown, ...args: unknown[]) => Promise<unknown>;
+
+/**
+ * A transaction (or a savepoint) can throw the driver's own error, which never went through Drizzle:
+ * postgres.js rethrows it when the callback swallowed the failed query, and a failed commit is one too.
+ * Anything else the callback throws goes through as it is.
+ */
+function sanitizeTransactionErrors(): void {
+  for (const { prototype } of [PostgresJsSession, PostgresJsTransaction]) {
+    const target = prototype as unknown as { transaction: RunTransaction; [SAFE]?: true };
+    if (Object.hasOwn(target, SAFE)) continue;
+    const original = target.transaction;
+    target.transaction = async function (...args) {
+      try {
+        return await original.apply(this, args);
+      } catch (error) {
+        if (!(error instanceof Error) || error.name !== "PostgresError") throw error;
+        const safe = new Error("Failed transaction", { cause: safeCause(error) });
+        withFramesOf(safe, error);
+        throw safe;
+      }
+    };
+    target[SAFE] = true;
+  }
+}
+
+/** The only way to open Drizzle here: the errors of its queries and transactions never carry the values. */
 export function openDrizzle<Client extends postgres.Sql>(client: Client) {
   sanitizeQueryErrors();
+  sanitizeTransactionErrors();
   return drizzle({ client });
 }
