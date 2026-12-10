@@ -38,7 +38,7 @@ The templates describe the product as of stage 3, plus the analytics that arrive
 | Optional monthly spend cap per bot | Stage 3 (implemented) | contract (security measures), record of processing |
 | MCP servers as bot tools | Stage 3 (implemented) | contract (secrets, SSRF, client's own processors), subprocessors, record of processing, rights procedure |
 | Per-client OpenRouter workspace and key (optional mode) | Stage 3 (implemented) | contract (clause 6.1), subprocessors, breach procedure |
-| Admin MCP access with personal data (optional, off by default per token) | Stage 5 (implemented) | subprocessors, record of processing |
+| Admin MCP access (optional; personal data off by default per token) | Stage 5 (implemented) | subprocessors, record of processing |
 | Informative analytics (sentiment, topic) | Stage 4 | privacy texts, purpose and prohibited uses, subprocessors, record of processing |
 
 ## Backups
