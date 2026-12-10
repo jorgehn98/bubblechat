@@ -48,6 +48,22 @@ export function contactSchema(fields: readonly FormField[], locale: Locale) {
 const noInput = z.strictObject({});
 
 /**
+ * What the model reads when a capture is over a limit. It repeats it to the visitor: a turn's limit must
+ * not sound like the conversation's, nor say that nothing is saved when an earlier call of the turn saved.
+ */
+function limitInstruction(spent: boolean, kept: boolean): string {
+  const savedAlready = "Details were saved earlier in this message: tell the visitor that those are saved and that only this last attempt is not.";
+  if (spent) {
+    const outcome = kept ? savedAlready : "Tell the visitor that their details could not be saved here.";
+    return `Too many attempts to save in this conversation. Do not call save_contact again. ${outcome}`;
+  }
+  const outcome = kept
+    ? `${savedAlready} If something still has to be changed or added,`
+    : "The form is not blocked: tell the visitor that their details are not saved yet, ask for whatever is still missing or for them to try again, and";
+  return `No more attempts to save can be made in this message, so do not call save_contact again now. ${outcome} call save_contact when they reply in their next message.`;
+}
+
+/**
  * The contact tools of a turn: `begin_contact` and `save_contact`, closed over the session and the turn's notice
  * `gate` (shared with the other tools that need the notice). A lead is saved only if the notice was marked as shown
  * by an EARLIER turn (`shownBefore`, which the caller read once with `contactNoticeShown`): the visitor must have
@@ -69,6 +85,8 @@ export function contactTools(
 
   let earlier: Promise<number> | undefined;
   let reached = 0;
+  // Whether each capture of this turn saved; the calls of one step run at once, so one may still be running.
+  const captures: Promise<boolean>[] = [];
 
   const hasPhone = form.some((field) => field.type === "phone");
   const saveInput = contactSchema(form, locale);
@@ -117,14 +135,13 @@ export function contactTools(
       const saved = await earlier;
       const spent = saved + reached >= MAX_CAPTURES_PER_CONVERSATION;
       if (spent || reached >= MAX_CAPTURES_PER_TURN) {
-        // The model repeats what it reads here to the visitor: a turn's limit must not sound like the conversation's.
-        const instruction = spent
-          ? "Too many attempts to save in this conversation. Do not call save_contact again; tell the visitor that their details could not be saved here."
-          : "No more attempts to save can be made in this message, so do not call save_contact again now. The form is not blocked: tell the visitor that their details are not saved yet, ask for whatever is still missing or for them to try again, and call save_contact when they reply in their next message.";
-        return { data: { saved: false, errors: { _form: "limit" }, instruction } };
+        const kept = (await Promise.all(captures)).includes(true);
+        return { data: { saved: false, errors: { _form: "limit" }, instruction: limitInstruction(spent, kept) } };
       }
       reached += 1;
-      const result = await captureLead({ botId, conversationId, appearanceId, language, fields });
+      const capture = captureLead({ botId, conversationId, appearanceId, language, fields });
+      captures.push(capture.then((outcome) => outcome.saved, () => false));
+      const result = await capture;
       // Only a save counts towards the conversation's limit: a refused one is already bounded by the turn's.
       return { data: result, resultCount: result.saved ? 1 : 0 };
     },
