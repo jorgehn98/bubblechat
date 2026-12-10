@@ -193,7 +193,7 @@ describe("streamChat", () => {
     const call = await startChat(input, { db, transport });
 
     expect(await readAll(call.textStream)).toEqual(["Hola", ", ", "mundo"]);
-    expect(await call.done).toEqual({ turnId: call.turnId, outcome: "completed", text: "Hola, mundo", finishReason: "stop" });
+    expect(await call.done).toEqual({ turnId: call.turnId, outcome: "completed", text: "Hola, mundo", finishReason: "stop", model: "openai/gpt-x" });
 
     const [row, ...others] = await callRows(call.turnId);
     expect(others).toEqual([]);
@@ -312,7 +312,7 @@ describe("streamChat", () => {
       const failure = await readAll(started.textStream).catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(ModelCallError);
       expect(failure).toMatchObject({ code: "http_404", message: "Model call failed: http_404" });
-      expect(await started.done).toEqual({ turnId: started.turnId, outcome: "failed", text: "", finishReason: null });
+      expect(await started.done).toEqual({ turnId: started.turnId, outcome: "failed", text: "", finishReason: null, model: null });
       return started;
     });
     expect(logged).toContain(`Model call ${call.turnId} stream error: http_404`);
@@ -403,7 +403,7 @@ describe("streamChat", () => {
     await reader.cancel();
     await closed;
 
-    expect(await call.done).toEqual({ turnId: call.turnId, outcome: "aborted", text: "Hola", finishReason: null });
+    expect(await call.done).toEqual({ turnId: call.turnId, outcome: "aborted", text: "Hola", finishReason: null, model: null });
     expect(await callRows(call.turnId)).toMatchObject([
       { outcome: "aborted", generationId: "gen-cancel-1", modelUsed: "openai/gpt-x", providerName: "OpenAI", costState: "pending", errorCode: null },
     ]);
@@ -427,7 +427,7 @@ describe("streamChat", () => {
     controller.abort();
     expect(await reader.read()).toEqual({ done: true, value: undefined });
     await closed;
-    expect(await call.done).toMatchObject({ outcome: "aborted", text: "Hola", finishReason: null });
+    expect(await call.done).toMatchObject({ outcome: "aborted", text: "Hola", finishReason: null, model: null });
     expect(await callRows(call.turnId)).toMatchObject([{ outcome: "aborted", generationId: "gen-signal-1" }]);
   });
 
@@ -460,7 +460,7 @@ describe("streamChat", () => {
       const call = await startChat(input, { db, transport });
 
       expect(await readAll(call.textStream)).toEqual(["Hola", " mundo"]);
-      expect(await call.done).toEqual({ turnId: call.turnId, outcome: "completed", text: "Hola mundo", finishReason: "stop" });
+      expect(await call.done).toEqual({ turnId: call.turnId, outcome: "completed", text: "Hola mundo", finishReason: "stop", model: "openai/gpt-x" });
       expect(await callRows(call.turnId)).toMatchObject([{ outcome: "started", costState: "pending", generationId: null }]);
       expect(await events(input.clientId)).toEqual([
         { level: "error", code: "models.record_failed", subjectType: "model_call", subjectId: call.turnId, data: { botId: "bot_blocked_1", errorCode: "P0001" } },
@@ -528,7 +528,7 @@ describe("streamChat with tools", () => {
     const call = await startChat({ ...toolPrompt([lookupSpec(execute)]), appearanceId: "app_tools" }, { db, transport });
 
     expect(await readAll(call.textStream)).toEqual(["Voy a buscar.", "\n\nFuente: tarifas", "\n\nEs ", "10 €."]);
-    expect(await call.done).toEqual({ turnId: call.turnId, outcome: "completed", text: "Voy a buscar.\n\nFuente: tarifas\n\nEs 10 €.", finishReason: "stop" });
+    expect(await call.done).toEqual({ turnId: call.turnId, outcome: "completed", text: "Voy a buscar.\n\nFuente: tarifas\n\nEs 10 €.", finishReason: "stop", model: "openai/gpt-x" });
 
     expect(execute).toHaveBeenCalledOnce();
     expect(execute).toHaveBeenCalledWith({ q: "precio" }, { abortSignal: expect.any(AbortSignal), turnId: call.turnId, toolCallId: "call_1" });

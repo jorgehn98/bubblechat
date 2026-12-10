@@ -143,7 +143,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     }
 
     handedOver = true;
-    return await openAnswer(chat, { conversationId, clientId, release: admission.release, noticeAppended: notice?.appended }, timing.deliveryDeadlineMs);
+    return await openAnswer(chat, { conversationId, clientId, botId, model: config.model, release: admission.release, noticeAppended: notice?.appended }, timing.deliveryDeadlineMs);
   } finally {
     if (!handedOver) admission.release();
   }
@@ -165,28 +165,52 @@ function fail(conversationId: string, code: string): TurnResult {
   return { kind: "failed" };
 }
 
-/** What became of the answer: only `completed` is a whole one. `cut`: the call ended well and the provider stopped it short. */
-type AnswerOutcome = CallOutcome | "cut";
+/**
+ * What became of the answer: only `completed` is a whole one. In the other two the call ended well:
+ * `cut`, the provider stopped it short; `empty`, it said nothing.
+ */
+type AnswerOutcome = CallOutcome | "cut" | "empty";
 
-function answerOutcome({ outcome, finishReason }: CallResult): AnswerOutcome {
-  return outcome === "completed" && (finishReason === "length" || finishReason === "content-filter") ? "cut" : outcome;
+const wasCut = ({ finishReason }: CallResult) => finishReason === "length" || finishReason === "content-filter";
+
+function answerOutcome(result: CallResult): AnswerOutcome {
+  if (result.outcome !== "completed") return result.outcome;
+  if (wasCut(result)) return "cut";
+  return result.text.trim() === "" ? "empty" : "completed";
+}
+
+/**
+ * Leaves what the admin needs to know why a bot cut itself short or said nothing: a billed call that
+ * ends well records nothing else. The model, the reason and whether there was any text; never the text.
+ */
+async function noteIncomplete(result: CallResult, turn: { conversationId: string; clientId: string; botId: string; model: string }): Promise<void> {
+  const reason = wasCut(result) ? result.finishReason!.replace("-", "_") : "no_text";
+  await record({
+    level: "warn",
+    code: "agent.answer_incomplete",
+    clientId: turn.clientId,
+    subjectType: "conversation",
+    subjectId: turn.conversationId,
+    // Event data takes identifiers only, and "/" is not part of one.
+    data: { botId: turn.botId, model: (result.model ?? turn.model).replace(/^~/, "").replace("/", ":"), reason, empty: result.text.trim() === "" },
+  }).catch(() => {});
 }
 
 /**
  * Waits for the model's first text before committing to a stream, then wraps what follows in a new
- * one. If the first read fails, or the call ends with no text and did not complete (a provider
- * refusal, a timeout), nothing was produced yet and the turn is `failed`, an ordinary error response.
+ * one. If the first read fails, or the call ends with no text (a provider refusal, a timeout, an
+ * output limit spent on reasoning), nothing was produced and the turn is `failed`, an ordinary error response.
  *
  * The stream ends only after the answer is stored and the turn's lock is released, so the visitor's
  * next turn sees this answer in its history and meets no spurious 429. An answer that is not whole
- * (model failure, timeout, abort, cut by the provider) errors the stream: a clean close would look
+ * (model failure, timeout, abort, cut by the provider, only whitespace) errors the stream: a clean close would look
  * like a full answer.
  * A visitor that goes away cancels the model call, and one that stops reading is cut off after the
  * delivery deadline; in every case the answer so far is stored, incomplete unless the model finished.
  */
 async function openAnswer(
   chat: Awaited<ReturnType<typeof streamChat>>,
-  turn: { conversationId: string; clientId: string; release: () => void; noticeAppended: NoticeGate["appended"] | undefined },
+  turn: { conversationId: string; clientId: string; botId: string; model: string; release: () => void; noticeAppended: NoticeGate["appended"] | undefined },
   deliveryDeadlineMs: number,
 ): Promise<TurnResult> {
   const { conversationId, clientId } = turn;
@@ -200,6 +224,7 @@ async function openAnswer(
       try {
         const result = await chat.done;
         const answer = answerOutcome(result);
+        if (answer === "cut" || answer === "empty") await noteIncomplete(result, turn);
         try {
           const stored = await appendAssistantMessage({ conversationId, text: result.text, complete: answer === "completed" });
           // The contact notice counts as shown only once the answer that carries it is stored (AGT-D13):
@@ -239,8 +264,8 @@ async function openAnswer(
     return fail(conversationId, safeErrorCode(error));
   }
   if (first.done) {
-    const answer = await finish();
-    if (answer !== "completed") return fail(conversationId, `no_text_${answer}`);
+    // A completed answer has text, so a stream that ends before any is never one.
+    return fail(conversationId, `no_text_${await finish()}`);
   }
 
   const end = async (controller: ReadableStreamDefaultController<string>) => {
@@ -251,7 +276,7 @@ async function openAnswer(
     {
       start(controller) {
         controllerOfStream = controller;
-        if (!first.done) controller.enqueue(first.value);
+        controller.enqueue(first.value);
       },
       async pull(controller) {
         let chunk: ReadableStreamReadResult<string>;

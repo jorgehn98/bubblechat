@@ -25,6 +25,8 @@ export interface CallResult {
    * with `length` or `content-filter` was cut by the provider: its text is not a whole answer.
    */
   finishReason: FinishReason | null;
+  /** The model that answered the last finished step (a fallback may have), if OpenRouter said which. */
+  model: string | null;
 }
 
 export interface ChatStream {
@@ -197,6 +199,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
     const rejected: RejectedCall[] = [];
     let text = "";
     let finishReason: FinishReason | null = null;
+    let model: string | null = null;
     let firstError: unknown;
     // Text goes to the result and, while the consumer is there, to the stream.
     const emit = (piece: string) => {
@@ -239,6 +242,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
           appendStepText();
           if (calledTools && text !== "") separateNextText = true;
           finishReason = part.finishReason;
+          model = live.model ?? null;
           const usage = part.providerMetadata?.openrouter?.usage;
           steps.push({
             step: steps.length,
@@ -267,7 +271,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
       steps.push({ step: steps.length, outcome, live, inputTokens: null, outputTokens: null, costUsd: null });
     }
     await settle(db, call, outcome, steps, firstError, rejected);
-    return { turnId, outcome, text, finishReason };
+    return { turnId, outcome, text, finishReason, model };
   };
 
   return { turnId, textStream, done: run() };

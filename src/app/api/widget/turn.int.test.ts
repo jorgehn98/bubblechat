@@ -88,6 +88,9 @@ const callsOf = (botId: string) =>
     sql`select client_id, bot_id, conversation_id, appearance_id, purpose, outcome, cost_state from mdl_calls where bot_id = ${botId} order by step`,
   );
 
+const incompleteEvents = (conversation: Conversation) =>
+  rows(sql`select level, subject_type, data from plt_events where code = 'agent.answer_incomplete' and client_id = ${conversation.clientId} order by id`);
+
 const conversationId = async (appearanceId: string) =>
   (await rows<{ id: string }>(sql`select id from cnv_conversations where appearance_id = ${appearanceId}`))[0]?.id;
 
@@ -324,6 +327,34 @@ describe("an answer the model did not finish", () => {
     ]);
     // The provider call itself finished and was billed.
     expect(await callsOf(conversation.botId)).toMatchObject([{ outcome: "completed", cost_state: "known" }]);
+    expect(await incompleteEvents(conversation)).toEqual([
+      { level: "warn", subject_type: "conversation", data: { botId: conversation.botId, model: "openai:gpt-x", reason: finishReason.replace("-", "_"), empty: false } },
+    ]);
+  });
+
+  // A reasoning model can spend the whole output limit thinking: billed, `completed`, and not a word.
+  it.each([
+    ["length", "length"],
+    ["stop", "no_text"],
+  ])("is a failed turn that leaves an event when it ends with %s and no text at all", async (finishReason, reason) => {
+    const conversation = await open();
+    fake.answer = answerWith([], undefined, finishReason);
+    const logged = capturingLogs();
+    try {
+      const response = await say(conversation, "Sixty questions, please");
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: { code: "internal" } });
+      expect(logged.text()).not.toContain("Sixty questions");
+    } finally {
+      logged.restore();
+    }
+    expect(await messages(conversation.appearanceId)).toEqual([["user", "Sixty questions, please", true]]);
+    expect(await incompleteEvents(conversation)).toEqual([
+      { level: "warn", subject_type: "conversation", data: { botId: conversation.botId, model: "openai:gpt-x", reason, empty: true } },
+    ]);
+    // The lock was released.
+    fake.answer = answerWith(["ok"]);
+    expect((await say(conversation, "Again")).status).toBe(200);
   });
 });
 
