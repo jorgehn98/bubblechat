@@ -31,16 +31,16 @@ BubbleChat is run by an **operator** (an agency or freelancer) for its **clients
 
 The templates describe the product as of version 1.0.0, and every feature in the table below is implemented in this version. **A client must never sign a promise the running version cannot keep:** if you run an older version, delete or rewrite the sentences that depend on a feature it lacks before signing.
 
-| Feature | Arrives in | Where the templates rely on it |
+| Feature | Since | Where the templates rely on it |
 |---|---|---|
-| Automatic daily retention purge of conversations and leads (defaults 12 and 24 months, per bot) | Stage 3 (implemented) | contract (retention, security measures), privacy texts, record of processing, rights procedure |
-| Admin Privacy page `/privacy` to search, export and erase a person | Stage 3 (implemented) | contract (erasure deadline, end of service), privacy texts, record of processing, rights procedure |
-| Optional monthly spend cap per bot | Stage 3 (implemented) | contract (security measures), record of processing |
-| MCP servers as bot tools | Stage 3 (implemented) | contract (secrets, SSRF, client's own processors), subprocessors, record of processing, rights procedure |
-| Per-client OpenRouter workspace and key (optional mode) | Stage 3 (implemented) | contract (clause 6.1), subprocessors, breach procedure |
-| Informative analytics of conversations (summary, intent, topics, sentiment, resolution, unanswered questions, flag), off until the admin sets a model | Stage 4 (implemented) | contract (description of processing, subprocessors, end of service), privacy texts, purpose and prohibited uses, subprocessors, record of processing, rights procedure |
-| Estimated usage total on the client user's home page | Stage 4 (implemented) | contract (clause 6.4), legal notice |
-| Admin MCP access (optional; personal data off by default per token) | Stage 5 (implemented) | subprocessors, record of processing |
+| Automatic daily retention purge of conversations and leads (defaults 12 and 24 months, per bot) | 1.0.0 | contract (retention, security measures), privacy texts, record of processing, rights procedure |
+| Admin Privacy page `/privacy` to search, export and erase a person | 1.0.0 | contract (erasure deadline, end of service), privacy texts, record of processing, rights procedure |
+| Optional monthly spend cap per bot | 1.0.0 | contract (security measures), record of processing |
+| MCP servers as bot tools | 1.0.0 | contract (secrets, SSRF, client's own processors), subprocessors, record of processing, rights procedure |
+| Per-client OpenRouter workspace and key (optional mode) | 1.0.0 | contract (clause 6.1), subprocessors, breach procedure |
+| Informative analytics of conversations (summary, intent, topics, sentiment, resolution, unanswered questions, flag), off until the admin sets a model | 1.0.0 | contract (description of processing, subprocessors, end of service), privacy texts, purpose and prohibited uses, subprocessors, record of processing, rights procedure |
+| Estimated usage total on the client user's home page | 1.0.0 | contract (clause 6.4), legal notice |
+| Admin MCP access (optional; personal data off by default per token) | 1.0.0 | subprocessors, record of processing |
 
 Two limits of the analytics change what you can sign. It is **one setting for the whole instance**: there is no switch per client or per bot, so turning it on analyses the conversations of every active client, archived ones excluded (if one of them does not agree, keep it off or give that client its own instance). And turning it on also analyses the conversations whose last message is **up to 7 days old**, which started before it was on: update the privacy texts before you turn it on.
 
