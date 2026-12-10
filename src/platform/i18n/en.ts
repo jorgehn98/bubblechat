@@ -114,6 +114,8 @@ export const en = {
       domains: {
         required: "Add at least one domain: without one, the widget will not load on any site.",
         invalid: "Not valid: {domain}. Write only the domain name, without scheme, port or path, like example.com; IP addresses are not accepted.",
+        // `invalid` with more than one refused entry.
+        invalidMany: "Not valid: {domain}. Write only domain names, without scheme, port or path, like example.com; IP addresses are not accepted.",
         too_many: "Up to 20 domains.",
       },
       appearanceName: { required: "Write the appearance's visible name.", too_long: "Use at most 80 characters." },

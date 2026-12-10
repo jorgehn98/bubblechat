@@ -111,6 +111,8 @@ export const es: Messages = {
       domains: {
         required: "Añade al menos un dominio: sin él, el widget no cargará en ninguna web.",
         invalid: "No es válido: {domain}. Escribe solo el nombre del dominio, sin esquema, puerto ni ruta, como ejemplo.com; no valen direcciones IP.",
+        // `invalid` with more than one refused entry.
+        invalidMany: "No son válidos: {domain}. Escribe solo los nombres de dominio, sin esquema, puerto ni ruta, como ejemplo.com; no valen direcciones IP.",
         too_many: "Hasta 20 dominios.",
       },
       appearanceName: { required: "Escribe el nombre visible de la apariencia.", too_long: "Usa como máximo 80 caracteres." },

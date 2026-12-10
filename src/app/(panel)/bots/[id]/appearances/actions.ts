@@ -41,7 +41,8 @@ function failure(m: Messages, errors: unknown[], formData: FormData): Appearance
     form ??= described.form;
   }
   const domains = refusedDomains(errors, formData);
-  if (domains.length > 0) fields.domains = fill(m.errors.fields.domains.invalid, { domain: domains.join(", ") });
+  const { invalid, invalidMany } = m.errors.fields.domains;
+  if (domains.length > 0) fields.domains = fill(domains.length > 1 ? invalidMany : invalid, { domain: domains.join(", ") });
   const text = Object.keys(fields).length > 0 ? m.appearances.saveError : (form ?? m.errors.generic);
   return { errors: fields, notice: { tone: "danger", text } };
 }

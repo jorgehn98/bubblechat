@@ -97,7 +97,13 @@ describe("saveAppearanceAction", () => {
     expect(state.notice).toEqual({ tone: "danger", text: "Not saved: check the fields marked in red." });
     expect(Object.keys(state.errors ?? {}).toSorted()).toEqual(["avatar", "domains", "logo", "texts.es.aiNotice"]);
     expect(state.errors?.logo).toBe("The image is over 256 KB: use a smaller one.");
-    expect(state.errors?.domains).toMatch(/^Not valid: not a domain\. /);
+    expect(state.errors?.domains).toMatch(/^Not valid: not a domain\. Write only the domain name,/);
+  });
+
+  it("names every refused domain, worded in the plural", async () => {
+    const { id } = await seed();
+    const state = await saveAppearanceAction(id, {}, form([...style(), ["domains", "not a domain"], ["domains", "also/wrong"]]));
+    expect(state.errors?.domains).toMatch(/^Not valid: not a domain, also\/wrong\. Write only domain names,/);
   });
 
   it("answers an appearance that does not exist (or is another client's) like a missing one", async () => {
