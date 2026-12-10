@@ -210,7 +210,7 @@ The **Built-in tools** card on the Agent tab shows each tool as Active, Off or N
 | `search_catalogue`, `get_catalogue_item` | The catalogue switch is on and it has at least one row |
 | `begin_contact`, `save_contact` | The contact form is on |
 
-A turn has at most 5 model steps and 8 tool calls. Whatever a tool returns (a document, a catalogue row) reaches the model marked as untrusted data, never as instructions. Details: [agent](docs/cores/agent.md).
+A turn has no cap on model steps or tool calls unless the bot sets them under Limits. Whatever a tool returns (a document, a catalogue row) reaches the model marked as untrusted data, never as instructions. Details: [agent](docs/cores/agent.md).
 
 ### External tools
 
@@ -253,6 +253,12 @@ The administrator can connect an AI assistant (Claude Code, OpenCode or any MCP 
 ### Health check
 
 `GET /healthz` answers `200 {"status":"ok"}` when the database responds (each check waits 3 seconds at most, so a frozen database is a 503 and not a hang) and the job worker has beaten in the last 3 minutes, and `503` with `{"status":"error","checks":{"database":"ok"|"fail","worker":"ok"|"stale"|"fail"}}` otherwise. The heartbeat is written by whichever process runs the worker.
+
+### How long an answer can last
+
+An answer has no time limit of its own. It ends when the model ends, when the visitor leaves (closes or reloads the page, or presses «New conversation»: the request is aborted, the model call and the tool calls in progress are cancelled, and what was written is stored as incomplete), when one of the bot's optional limits is reached (answer timeout, tools timeout, steps, tool calls, set under **Limits** in the Agent tab and off by default), when the bot's spend cap is reached (the next step then answers without tools), or when the app is stopped (the drain time of `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS`). While it runs it keeps the visitor's session busy, so a second message of the same conversation gets a «wait» answer.
+
+A tool of the client that never answers (a webhook or an MCP server that hangs) therefore keeps that visitor's session busy until one of the above happens. The visitor can start a new conversation; the admin can set the tools timeout of the bot so that a call is cut and the model answers without it. Behind a reverse proxy or platform with its own request limit (Railway closes after 5 minutes without data), that limit cuts the answer first.
 
 ### Worker and background jobs
 

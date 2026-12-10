@@ -71,7 +71,7 @@ Reglas:
 - **Dónde se aplica.** `agent` los lee con `agentConfig` al empezar cada turno (un cambio vale desde el siguiente mensaje) y los pasa a `models.streamChat` (`reasoningEffort`, `maxOutputTokens`, `maxSteps`), a la señal del turno (`turnTimeoutSeconds`), a `toToolSpecs` y `tools.callTool` (`toolTimeoutSeconds`, `maxToolCalls`) y a `conversations.conversationMessages` (`historyMessages`). Tests: `bots.int.test.ts` (validación, persistencia, auditoría, CHECK), `app/(panel)/bots/actions.int.test.ts` (la acción), `app/api/widget/turn.int.test.ts` y `tests/integration/agent-*.int.test.ts` (solo se envía o aplica lo que el bot tiene).
 - **El prompt del sistema pasa de 20 000 a 200 000 caracteres** (`promptChars`, el CHECK `bot_bots_prompt_check` y la validación; el techo de `models` para las instrucciones sube a 250 000).
 
-Quedan fuera de este ajuste y siguen siendo del propietario: el intento de guardado de contactos por turno (AGT-D14), el tope de gasto por bot (MDL) y los límites de ritmo (CNV-D5).
+Quedan fuera de este ajuste y siguen siendo del propietario: los 10 contactos guardados por conversación (AGT-D14), el tope de gasto por bot (MDL, que también se comprueba entre los pasos de un turno, MDL-D12), el fusible de 2 000 000 de caracteres de la conversación que lee el modelo (AGT-D4) y los límites de ritmo (CNV-D5).
 
 ## Fuera de alcance ahora
 
