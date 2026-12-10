@@ -256,6 +256,8 @@ The volume name is `<project>_db-data`; the compose project is `bubblechat`, but
 
 3. The new container applies pending migrations before it serves, under a Postgres advisory lock, so even two instances starting together apply each one once. `/healthz` answers 503 until the migrations are done and the worker has beaten once; the container healthcheck allows 60 seconds before failures count. A migration that fails makes the process exit, so `docker compose logs app` tells you why.
 
+Stopping or replacing the app (`stop`, `restart`, `up` with a new image) can take up to 150 seconds: it takes no new requests and lets the answers in progress finish and be stored (`stop_grace_period` in `docker-compose.yml`). With none in progress it stops at once. If your own compose file or orchestrator sets another limit, keep it at 150 seconds or more.
+
 Always name a version. Do not use `latest`: none is published.
 
 ## Rolling back

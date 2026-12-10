@@ -30,6 +30,10 @@ services:
       start_interval: 5s
     # Bounds the memory outside the extraction child's heap, which --max-old-space-size does not (KNO-D2 in docs/cores/knowledge.md).
     mem_limit: 1g
+    # On SIGTERM the app takes no new requests and waits for the answers in progress. A turn calls the model
+    # for 120 s at most and its answer is delivered within 150 s (AGT-D4 in docs/cores/agent.md); Docker's
+    # default of 10 s would kill it and lose what it had written. With nothing in progress it stops at once.
+    stop_grace_period: 150s
     restart: unless-stopped
 
   db:
