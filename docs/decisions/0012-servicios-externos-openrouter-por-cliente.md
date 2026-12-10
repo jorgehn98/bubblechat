@@ -17,7 +17,7 @@ Hechos verificados en la documentación oficial de OpenRouter el 2026-12-08:
 - El enrutado permite `provider.data_collection: "deny"` y `provider.zdr: true`.
 
 ## Decisión
-- **Instancia de referencia:** organización "BubbleChat" en OpenRouter, separada de la cuenta personal del dueño. Al dar de alta un cliente, la app crea **su workspace y su clave** con la clave de gestión de la organización (`OPENROUTER_MANAGEMENT_KEY`, variable de entorno). La clave del cliente se guarda cifrada y se usa en todas las llamadas de sus bots, también en embeddings y analítica. `[NEED: verificar al implementar cómo se indica el workspace al crear la clave]`
+- **Instancia de referencia:** organización "BubbleChat" en OpenRouter, separada de la cuenta personal del dueño. Al dar de alta un cliente, la app crea **su workspace y su clave** con la clave de gestión de la organización (`OPENROUTER_MANAGEMENT_KEY`, variable de entorno). La clave del cliente se guarda cifrada y se usa en todas las llamadas de sus bots, también en embeddings y analítica. El workspace se indica con `workspace_id` en el cuerpo de `POST /keys`.
 - **Modos para quien instale el proyecto:** con clave de gestión, creación automática; sin ella, el admin pega una clave por cliente; o una sola clave de instancia (`OPENROUTER_API_KEY`) y reparto con los registros propios, sin cuadre exacto.
 - **Privacidad por defecto:** `data_collection: "deny"` en todas las peticiones; retención cero (`zdr: true`) opcional por bot. Se guarda el proveedor real de cada respuesta.
 - **El negocio no importa el SDK de modelos directamente:** pasa por un módulo propio (el "núcleo de modelos").

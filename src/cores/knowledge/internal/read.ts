@@ -8,7 +8,7 @@ import { isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain
 import { knoDocuments, knoSettings } from "../schema";
 import type { DocumentDetail, DocumentSummary, KnowledgeOverview, ListDocumentsInput } from "./contract";
 import { KNOWLEDGE_LIMITS } from "./limits";
-import { replacingSql, staleSql, summaryColumns, toSummary, visibleBot } from "./store";
+import { otherModelSql, replacingSql, staleSql, summaryColumns, toSummary, visibleBot } from "./store";
 
 const listSchema = z.strictObject({
   botId: z.string().max(128),
@@ -16,8 +16,8 @@ const listSchema = z.strictObject({
   limit: pageLimitSchema,
 });
 
-/** What the list shows: a processing replacement is hidden behind the document it will replace; a failed one is not. */
-const listed = sql`not (${knoDocuments.replacesId} is not null and ${knoDocuments.status} = 'processing')`;
+/** What the list shows: a queued or processing replacement is hidden behind the document it will replace; a failed one is not. */
+const listed = sql`not (${knoDocuments.replacesId} is not null and ${knoDocuments.status} in ('queued', 'processing'))`;
 
 /**
  * The documents of one bot, newest first. A bot the scope cannot see is an empty page, the same as one
@@ -39,14 +39,16 @@ export async function listDocuments(scope: Scope, input: ListDocumentsInput): Pr
   const db = getDb();
   const [rows, [totalRow]] = await Promise.all([
     db
-      .select({ ...summaryColumns, replacing: replacingSql, stale: staleSql, cursorAt: cursorAt(knoDocuments.createdAt) })
+      .select({ ...summaryColumns, replacing: replacingSql, stale: staleSql, otherModel: otherModelSql, cursorAt: cursorAt(knoDocuments.createdAt) })
       .from(knoDocuments)
       .where(and(filter, afterCursor(knoDocuments.createdAt, knoDocuments.id, cursor, scopeKey, isUuid)))
       .orderBy(desc(knoDocuments.createdAt), desc(knoDocuments.id))
       .limit(limit + 1),
     db.select({ total: count() }).from(knoDocuments).where(filter),
   ]);
-  return toPage(rows, limit, totalRow?.total ?? 0, ({ replacing, stale, cursorAt: _cursor, ...row }) => toSummary(row, { replacing, stale }), scopeKey);
+  return toPage(rows, limit, totalRow?.total ?? 0, ({ replacing, stale, otherModel, cursorAt: _cursor, ...row }) => toSummary(row, { replacing, stale, otherModel }),
+    scopeKey,
+  );
 }
 
 /**
@@ -61,6 +63,7 @@ export async function getDocument(scope: Scope, documentId: string): Promise<Doc
       ...summaryColumns,
       replacing: replacingSql,
       stale: staleSql,
+      otherModel: otherModelSql,
       warnings: knoDocuments.warnings,
       embeddingModel: knoDocuments.embeddingModel,
       embeddingDimensions: knoDocuments.embeddingDimensions,
@@ -69,9 +72,9 @@ export async function getDocument(scope: Scope, documentId: string): Promise<Doc
     .from(knoDocuments)
     .where(and(eq(knoDocuments.id, documentId), scope.kind === "client" ? eq(knoDocuments.clientId, scope.clientId) : undefined));
   if (!row) return null;
-  const { replacing, stale, warnings, embeddingModel, embeddingDimensions, preview, ...summary } = row;
+  const { replacing, stale, otherModel, warnings, embeddingModel, embeddingDimensions, preview, ...summary } = row;
   return {
-    ...toSummary(summary, { replacing, stale }),
+    ...toSummary(summary, { replacing, stale, otherModel }),
     warnings: warnings as DocumentDetail["warnings"],
     embeddingModel,
     embeddingDimensions,
@@ -96,7 +99,9 @@ export async function getOverview(scope: Scope, botId: string): Promise<Knowledg
         chunks: sql<number>`coalesce(sum(${knoDocuments.chunkCount}) filter (where ${knoDocuments.status} = 'ready'), 0)::int`,
         // As listed: a failed reindex with a new version on its way shows as processing.
         failed: sql<number>`count(*) filter (where ${knoDocuments.status} = 'failed' and not ${replacingSql})::int`,
-        ready: sql<boolean>`coalesce(bool_or(${knoDocuments.status} = 'ready'), false)`,
+        // A ready document of another model is not read by search: it does not put the knowledge in use.
+        ready: sql<boolean>`coalesce(bool_or(${knoDocuments.status} = 'ready' and not ${otherModelSql}), false)`,
+        outdated: sql<number>`count(*) filter (where ${otherModelSql} and not ${replacingSql})::int`,
       })
       .from(knoDocuments)
       .where(eq(knoDocuments.botId, botId)),
@@ -110,6 +115,7 @@ export async function getOverview(scope: Scope, botId: string): Promise<Knowledg
     documents: totals?.documents ?? 0,
     chunks: totals?.chunks ?? 0,
     failed: totals?.failed ?? 0,
+    outdated: totals?.outdated ?? 0,
   };
 }
 

@@ -2,7 +2,7 @@
 import type { ToolEditorValues } from "@/ui/templates/tools/webhook-editor";
 import { EXAMPLE_SCHEMA } from "@/ui/templates/tools/webhook-editor";
 
-export const webhookUrl = "https://hooks.lumbrenorte.example/stock";
+export const webhookUrl = "https://hooks.ciclosalameda.example/stock";
 
 /** A tool that does not exist yet: off until it has been tested, with the example schema to edit. */
 export const newTool: ToolEditorValues = {
@@ -51,13 +51,12 @@ export const nestedSchema = JSON.stringify(
   2,
 );
 
-export const testInput = JSON.stringify({ reference: "LN-2041", quantity: 2 }, null, 2);
+export const testInput = JSON.stringify({ reference: "CA-2041", quantity: 2 }, null, 2);
 export const badTestInput = JSON.stringify({ quantity: 500 }, null, 2);
-export const preview = JSON.stringify({ ok: true, reference: "LN-2041", stock: 14, warehouse: "Norte" }, null, 2);
+export const preview = JSON.stringify({ ok: true, reference: "CA-2041", stock: 14, warehouse: "Norte" }, null, 2);
 
 export const limits = {
   reserved: "search_knowledge, search_catalogue, get_catalogue_item, begin_contact, save_contact",
-  maxActive: "20",
   maxProperties: "20",
   maxContext: "4",
   timeoutMin: "1",

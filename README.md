@@ -66,6 +66,7 @@ On start the server validates its configuration (and exits with the list of inva
 | Variable | Required | Description |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Postgres connection URL (`postgres://` or `postgresql://`). |
+| `DATABASE_POOL_MAX` | no | Connections of the app's own Postgres pool. Default `10`, a whole number from `1` to `200`. A busy site (tens or hundreds of visitors at once) may need more. The job queue opens its own connections besides (10 by default), and the total must stay under Postgres's `max_connections` (100 by default): see [the deployment guide](docs/guides/deploy.md). |
 | `BUBBLECHAT_PUBLIC_URL` | yes | Public URL of the instance; `https` except on `localhost`, `127.0.0.1` or `[::1]`. |
 | `BUBBLECHAT_SECRET_KEY` | yes | 32 random bytes in base64; encrypts secrets stored in the database. `openssl rand -base64 32`. |
 | `BETTER_AUTH_SECRET` | yes | Session signing secret, at least 32 characters. |
@@ -79,6 +80,7 @@ On start the server validates its configuration (and exits with the list of inva
 | `RAILWAY_API_URL` | no | Another Railway GraphQL endpoint, for a test server: `https` (`http` only for `localhost`, `127.0.0.1` or `::1`), without credentials, query or fragment. Default: Railway's public API. |
 | `BUBBLECHAT_TRUSTED_PROXIES` | no | Reverse proxies that append to `X-Forwarded-For`, as IPs or CIDR ranges separated by commas. Empty: the client IP is the TCP peer. See [the deployment guide](docs/guides/deploy.md#1-forward-the-visitors-ip-and-tell-the-app-how-to-read-it). |
 | `BUBBLECHAT_CLIENT_IP_HEADER` | no | A header the reverse proxy sets and overwrites with the client IP (`cf-connecting-ip`, `x-real-ip`), instead of the TCP peer. |
+| `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS` | no | Seconds a stop (`SIGTERM`) waits for the answers in progress before the app cuts what is left, storing each partial answer as incomplete. Default `120`, from `0` to `3600`. The orchestrator's grace period must be this plus 30 s (`stop_grace_period: 150s` in the compose file; `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` on Railway): see [Upgrading](docs/guides/deploy.md#upgrading). |
 | `BUBBLECHAT_WORKER_ENABLED` | no | `false` runs the job queue (pg-boss) in send-only mode: this process queues jobs but runs none, and a separate worker process must run them, including the heartbeat and the daily log purge. Default `true`. A process without the worker answers 503 on `/healthz` unless a worker process keeps the heartbeat fresh. |
 | `POSTGRES_PASSWORD` | compose only | Password of the `bubblechat` role the app connects as (default `bubblechat`). URL-safe characters only, since it is part of `DATABASE_URL`. |
 | `POSTGRES_SUPERUSER_PASSWORD` | compose only | Password of the `postgres` superuser of the compose Postgres (default `postgres`, for local development only). The app never uses it. |
@@ -118,17 +120,19 @@ A client user never receives the data of other clients or the admin-only fields:
 
 | Field | What it does |
 | --- | --- |
-| System prompt | Up to 20,000 characters. `{{brand_name}}` and `{{language}}` are replaced per conversation. A fixed rule that the assistant is an AI and never claims to be human is always appended after it. |
+| System prompt | Up to 200,000 characters. `{{brand_name}}` and `{{language}}` are replaced per conversation. A fixed rule that the assistant is an AI and never claims to be human is always appended after it. |
 | Model | Any OpenRouter model id in the form `provider/model`; the list is only a suggestion and the id is not checked until the first call. |
 | Fallback models | From 0 to 3, different from each other and from the main model, tried in order if it fails. |
 | Zero data retention (ZDR) | Asks OpenRouter for zero data retention endpoints only. According to OpenRouter, "Safety Retention" endpoints, where OpenRouter or the provider may keep the text to prevent abuse, are still used unless the account is set to "ZDR only" in Settings › Privacy, and flagged child sexual abuse material may be kept even then ([deployment guide](docs/guides/deploy.md#models-and-the-providers-that-receive-the-text)). With or without it, requests ask for providers that do not collect the data (`data_collection: deny`). |
+| Reasoning effort | Optional. «Model default» (the default) sends nothing and the model decides; a level (`max`, `xhigh`, `high`, `medium`, `low`, `minimal`, `none`) is sent to OpenRouter as `reasoning.effort`. Not every model accepts every level; `none` turns reasoning off where the model supports it. |
+| Limits | All off by default: BubbleChat puts no limit on what the model does, and only the model's own apply. Each is optional: output tokens per answer, answer timeout, tools timeout (webhooks and MCP), steps per answer, tool calls per answer, and how many of the newest messages of the conversation are sent to the model. By default the model reads the whole conversation, and OpenRouter shortens it from the middle if it does not fit. |
 | Pause the bot | The widget shows the paused message on every appearance until you **Resume the bot**. |
 
 ### Appearances and the embed snippet
 
 An appearance is one widget configuration of a bot, for one site. The administrator creates it from the bot page (**New appearance**):
 
-- **Identity**: visible name and **Allowed domains** (1 to 20, host only, like `example.com`; it also allows its subdomains; IP addresses are not accepted). The site must be served over `https`. The widget refuses to load on any other origin.
+- **Identity**: visible name and **Allowed domains** (at least one, host only, like `example.com`; it also allows its subdomains; IP addresses are not accepted). The site must be served over `https`. The widget refuses to load on any other origin.
 - **Style** (administrator only): coat colour, light/dark/visitor's theme, launcher position and corner rounding.
 - **Images**: logo and avatar, PNG, JPEG or WebP up to 256 KB. The client user can change these.
 - **Texts by language** (Spanish and English): welcome message and buttons, the AI notice (required, it cannot be removed), the first privacy layer, the **notice before asking for contact details** and the status messages. The client user can edit these.
@@ -143,7 +147,7 @@ The host is your `BUBBLECHAT_PUBLIC_URL`. The widget stores nothing in the visit
 
 ### Knowledge
 
-**Knowledge → Documents** (for the admin, the bot's **Knowledge** tab) holds what the assistant looks up to answer. **Add document** takes a file or pasted text. Only the text is extracted: tables and images are lost (a DOCX gets a warning) and the original file is not kept.
+**Knowledge → Documents** (for the admin, the bot's **Knowledge** tab) holds what the assistant looks up to answer. **Add document** takes a file or pasted text. Only the text is extracted: tables and images are lost (a DOCX gets a warning) and the original file is not kept: a PDF or DOCX is stored only until its text has been read, and then deleted.
 
 | | Limit |
 | --- | --- |
@@ -152,15 +156,15 @@ The host is your `BUBBLECHAT_PUBLIC_URL`. The widget stores nothing in the visit
 | DOCX | 10 MB; headings and lists are kept, tables are flattened to text |
 | Pasted text | 200,000 characters |
 | Extracted text, per document | 1,000,000 characters (more is refused, never cut) |
-| Per bot | 200 documents and 20,000 chunks |
+| Per bot | No limit of documents or chunks |
 | Name | 200 characters |
 
 - A file with fewer than 100 characters of text is rejected: **scanned PDFs have no OCR**; upload a version with text.
 - The type comes from the extension and has to match the file's first bytes.
 - **Replace by name**: adding a document with the name of an existing one (compared without capitals or surrounding spaces) replaces it once the new one is **Ready**. The old one keeps answering meanwhile and stays if the new one fails.
-- States are Processing, Ready, Failed and Replacing. A failed document can be opened to see why and retried; a retry pays for the embeddings again.
+- States are Queued, Processing, Ready, Failed and Replacing. A failed document can be opened to see why and retried; a retry pays for the embeddings again, except when the file itself could not be read (password protected, scanned, too many pages…): that one has no text to retry and is uploaded again.
 - An hourly sweep also takes documents left in Processing with no sign of life for 30 minutes (a restart that lost the job, say): it queues them again while they have attempts left, four in all, and otherwise marks them Failed so they can be retried by hand.
-- Reading PDF and DOCX files runs one at a time in the whole instance (a 30 s limit each, at most two more waiting), and at most two uploads are read at once, one per user. Otherwise the panel says "Another extraction is running"; try again in a few seconds.
+- Reading PDF and DOCX files runs two at a time in the whole instance (a 30 s limit each). The rest are accepted anyway and wait their turn as **Queued** documents; the page updates itself. Each user sends one upload at a time and may have at most 20 files waiting: with a second upload at once the panel says to try again in a few seconds, and with 20 already waiting it says so and asks to retry once some have been processed. The instance as a whole has no cap.
 - **Use in the agent** (administrator only, on by default) switches the tool off without deleting anything.
 
 Details: [knowledge](docs/cores/knowledge.md).
@@ -169,8 +173,8 @@ Details: [knowledge](docs/cores/knowledge.md).
 
 **Knowledge → Catalogue** is a table of products, with one catalogue per bot, filled from a CSV and searched by the agent by reference, partial reference and typo-tolerant text.
 
-1. **Import CSV** and choose the file: up to 20 MB, 50,000 rows, 60 columns, 5,000 characters per cell. The encoding (UTF-8 with or without BOM, otherwise Windows-1252) and the separator (comma, semicolon or tab, from the header line) are detected. The first row holds the column names.
-2. **Preview**: nothing changes yet. It shows what will be Inserted, Updated, Unchanged, Deleted and Ignored (no reference), the first rows, and any line that blocks the import (repeated reference, reference over 200 characters, more cells than the header). A line with fewer cells does not block: the preview says which they are, and the columns they lack are left empty. The preview lasts one hour and is void if someone edits the catalogue meanwhile; recompute it then.
+1. **Import CSV** and choose the file: up to 20 MB, 60 columns, 5,000 characters per cell, and no limit of rows. The file is read as a stream and its lines are staged in the database, so the memory an import takes does not depend on the number of rows (measured: 1.5 million short rows or 100,000 long ones peak about 170 MB above an idle process; 100,000 rows preview in about 3 seconds and apply in about 6). The encoding (UTF-8 with or without BOM, otherwise Windows-1252) and the separator (comma, semicolon or tab, from the header line) are detected. The first row holds the column names.
+2. **Preview**: nothing changes yet. It shows what will be Inserted, Updated, Unchanged, Deleted and Ignored (no reference), the first rows, a **Review the lines** card that pages through each list 20 lines at a time, and any line that blocks the import (repeated reference, reference over 200 characters, more cells than the header). A line with fewer cells does not block: the preview says which they are, and the columns they lack are left empty. The preview lasts one hour and is void if someone edits the catalogue meanwhile; recompute it then.
 3. **Apply the import**.
 
 The **reference column** identifies each row and must not repeat. The preview picks the header named `ref`, `referencia`, `reference`, `sku`, `code`, `codigo`, `cod` or `id`, else the first; you can choose another while the catalogue is empty, but once it has rows the file must include the same column. Columns the file does not carry keep their values unless you tick **Remove these columns from the catalogue**. **Delete the rows not in the file** removes the rest; more than 30% of the catalogue needs a second confirmation.
@@ -195,7 +199,7 @@ The contact form is administrator-only: **Agent → Built-in tools → Contacts*
 
 **Outbound safety (SSRF).** The URL must be `https`. The server resolves the host itself and refuses the call if any address is not public (loopback, private ranges, link-local, carrier-grade NAT, cloud metadata and the like), so a name that later points inside cannot get through. To reach a service on a private network, such as an n8n in the same compose network, the administrator lists its host in **Settings → Internal hosts** (one per line, host name or IP without scheme or port, up to 32). A listed host skips every address check and may use `http` on any port, so list only hosts you trust; `0.0.0.0`, `::`, `169.254.x.x` and `metadata.google.internal` are refused.
 
-Contacts are listed per bot (administrator, **Contacts** tab) or in **Contacts** (client user), with filters for bot, appearance, dates and delivery. **Export CSV** writes the same format as the catalogue's (up to the 50,000 newest, marked in the file name if cut) and a contact can be deleted; what was already sent to a webhook cannot be recalled from here. Details: [leads](docs/cores/leads.md).
+Contacts are listed per bot (administrator, **Contacts** tab) or in **Contacts** (client user), with filters for bot, appearance, dates and delivery. **Export CSV** writes the same format as the catalogue's, every contact the filters match, streamed in batches so a large export never sits in memory, and a contact can be deleted; what was already sent to a webhook cannot be recalled from here. Details: [leads](docs/cores/leads.md).
 
 ### What the agent can do
 
@@ -207,16 +211,16 @@ The **Built-in tools** card on the Agent tab shows each tool as Active, Off or N
 | `search_catalogue`, `get_catalogue_item` | The catalogue switch is on and it has at least one row |
 | `begin_contact`, `save_contact` | The contact form is on |
 
-A turn has at most 5 model steps and 8 tool calls. Whatever a tool returns (a document, a catalogue row) reaches the model marked as untrusted data, never as instructions. Details: [agent](docs/cores/agent.md).
+A turn has no cap on model steps or tool calls unless the bot sets them under Limits. Whatever a tool returns (a document, a catalogue row) reaches the model marked as untrusted data, never as instructions. Details: [agent](docs/cores/agent.md).
 
 ### External tools
 
 The administrator gives a bot its own tools from the **Agent** tab. Client users never see their configuration, and in a transcript they read a plain summary of each call.
 
-- **Webhook tools** call your URL with `POST` or `GET`. You write the description the model reads and a restricted JSON Schema for the input, and can add headers (secret ones are stored encrypted) and a timeout from 1 to 20 s (10 by default). The screen has a test call.
-- **MCP servers**, up to 5 per bot. Their tools arrive switched off and you approve each one; if its description or schema later changes, it is switched off until you approve it again. Listings are refreshed daily.
+- **Webhook tools** call your URL with `POST` or `GET`. You write the description the model reads and a restricted JSON Schema for the input, and can add headers (secret ones are stored encrypted) and a timeout from 1 to 20 s (10 by default) for the screen's test call; a call while the bot answers has no time limit unless the bot sets a tools timeout under Limits. The screen has a test call.
+- **MCP servers**, as many as the bot needs. Their tools arrive switched off and you approve each one; if its description or schema later changes, it is switched off until you approve it again. Listings are refreshed daily.
 
-A bot has at most 20 enabled external tools, webhooks and MCP together. Calls follow the same [outbound safety](#contacts-and-the-webhook) rules as the contact webhook, and are rate limited per conversation and per bot. Details: [tools](docs/cores/tools.md).
+A bot has no limit of external tools, webhooks and MCP servers; the model provider decides how many tools it accepts in one request (OpenAI documents 128), and each tool adds its description and schema to every request. Calls follow the same [outbound safety](#contacts-and-the-webhook) rules as the contact webhook, and are rate limited per conversation. Details: [tools](docs/cores/tools.md).
 
 ### Conversations
 
@@ -251,6 +255,18 @@ The administrator can connect an AI assistant (Claude Code, OpenCode or any MCP 
 
 `GET /healthz` answers `200 {"status":"ok"}` when the database responds (each check waits 3 seconds at most, so a frozen database is a 503 and not a hang) and the job worker has beaten in the last 3 minutes, and `503` with `{"status":"error","checks":{"database":"ok"|"fail","worker":"ok"|"stale"|"fail"}}` otherwise. The heartbeat is written by whichever process runs the worker.
 
+### How long an answer can last
+
+An answer has no time limit of its own. It ends when the model ends, when the visitor leaves (closes or reloads the page, or presses «New conversation»: the request is aborted, the model call and the tool calls in progress are cancelled, and what was written is stored as incomplete), when one of the bot's optional limits is reached (answer timeout, tools timeout, steps, tool calls, set under **Limits** in the Agent tab and off by default), when the bot's spend cap is reached (the next step then answers without tools), or when the app is stopped (the drain time of `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS`). While it runs it keeps the visitor's session busy, so a second message of the same conversation gets a «wait» answer.
+
+A tool of the client that never answers (a webhook or an MCP server that hangs) therefore keeps that visitor's session busy until one of the above happens. The visitor can start a new conversation; the admin can set the tools timeout of the bot so that a call is cut and the model answers without it. Behind a reverse proxy or platform with its own request limit (Railway closes after 5 minutes without data), that limit cuts the answer first.
+
+### Visitor rate limits
+
+Limits are per visitor, never per bot or client, so a large site's visitors do not take each other's place; they are kept in memory (one instance) and reset on restart. Per IP and hour: 100 sessions, 1,000 turns, 6,000 cheap reads and, for tool calls that can have effects outside (external tools and `save_contact`), 500 calls of which 100 with personal data. Per IPv6 /48 and hour: 500, 5,000, 30,000, and 2,500 tool calls of which 500 with personal data. Per session: 20 turns every 10 minutes, one turn at a time, and 15 tool calls an hour of which 5 with personal data. Details and the numbers behind them: [conversations, CNV-D5](docs/cores/conversations.md).
+
+The counters keep at most 1,000,000 keys per map by session and 200,000 per map by address, giving up the oldest window instead of refusing anyone. Measured with every map full (5,000,000 keys), they take about 600 MB of heap and 1 GB of resident memory, that is, the whole `mem_limit: 1g` of the compose file; that takes a million real sessions in one hour, but an instance that expects that traffic should raise the memory limit.
+
 ### Worker and background jobs
 
 Jobs run on pg-boss in the same database, inside the app process (leave `BUBBLECHAT_WORKER_ENABLED` unset). Platform jobs (the worker heartbeat every minute and the daily purge of events and audit entries older than 12 months) are registered by the platform itself. Core jobs (for example `models.settle-call`, `leads.deliver`, `knowledge.ingest` and `knowledge.vacuum-chunks`, which cleans the search index a few minutes after documents are deleted or replaced) are registered with `registerJob` from composition, in `src/instrumentation.ts` before it calls `startNodeServer()`, because the platform cannot import cores. Job payloads carry ids only.
@@ -261,9 +277,9 @@ The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged 
 
 What the app expects from where it runs:
 
-- **Memory limit.** The compose `app` service sets `mem_limit: 1g`. Reading a PDF or DOCX starts a child process with a 256 MB V8 heap, but that flag does not bound memory outside the heap (a DOCX can lie about its size and inflate to gigabytes). With a container limit, the kernel kills the child first (the app raises its `oom_score_adj`) and the app stays up; without one, a hostile file can use the host's memory for up to the 30 s extraction deadline. About 1 GB covers the app and one extraction; keep a limit if you run the image another way ([KNO-D2](docs/cores/knowledge.md)). The child runs with an empty environment and Node's permission model (it can only read the image's `cli/` directory); raising its OOM score is best effort and needs Linux's `/proc`.
+- **Memory limit.** The compose `app` service sets `mem_limit: 1g`. Reading a PDF or DOCX starts a child process with a 256 MB V8 heap, but that flag does not bound memory outside the heap (a DOCX can lie about its size and inflate to gigabytes). With a container limit, the kernel kills the child first (the app raises its `oom_score_adj`) and the app stays up; without one, a hostile file can use the host's memory for up to the 30 s extraction deadline. About 1 GB covers the app and two extractions of ordinary files (two hostile ones at once can exceed it, and then the kernel takes the children first); keep a limit if you run the image another way ([KNO-D2](docs/cores/knowledge.md)). A catalogue import stages its lines in Postgres and needs about 170 MB more than an idle process whatever the number of rows ([CAT-D17](docs/cores/catalogue.md)). The child runs with an empty environment and Node's permission model (it can only read the image's `cli/` directory); raising its OOM score is best effort and needs Linux's `/proc`.
 - **Upload size.** The knowledge and catalogue uploads go to routes that accept bodies of about 20 MB, so the reverse proxy in front must allow that (nginx: `client_max_body_size 20m;` at least; its default is 1 MB).
-- **Storage.** Uploaded files are not stored: Postgres keeps the extracted text, its chunks and embeddings (`halfvec(1536)` with an HNSW index), the catalogue and the contacts, so size and back up the database accordingly. There is no other volume.
+- **Storage.** Uploaded files are not kept (a PDF or DOCX waiting its turn is held in Postgres until it is read, then deleted): Postgres keeps the extracted text, its chunks and embeddings (`halfvec(1536)` with an HNSW index), the catalogue and the contacts, so size and back up the database accordingly. There is no other volume.
 - **Webhooks to your own services.** A receiver on the compose network (such as an n8n) is on a private address, which the SSRF rules refuse until the admin lists its host in **Settings → Internal hosts**.
 
 ### Backups
@@ -401,10 +417,20 @@ The code is organised by domain ("cores") with guarded boundaries:
 - `widget/` — the embeddable widget (Preact, built to `public/widget.js`).
 - `docs/decisions/` — architecture decision records, and `docs/cores/` — one decision log per core (`knowledge`, `catalogue`, `leads`, `agent`…), both in Spanish.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 
-[GNU Affero General Public License v3.0](LICENSE). If you run a modified version as a network service, you must offer its source code to its users.
+Copyright (C) 2026 Jorge Hernández
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, version 3 only (AGPL-3.0-only).
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [GNU Affero General Public License v3.0](LICENSE) for more details.
+
+If you run a modified version as a network service, you must offer its source code to its users.

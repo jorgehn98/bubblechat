@@ -59,14 +59,14 @@ describe("FileInput", () => {
   });
 
   it("shows the chosen file's name, and the empty text again once it is cleared", async () => {
-    await choose([new File(["x"], "logo-claraluz.png", { type: "image/png" })]);
-    expect(shown()).toBe("logo-claraluz.png");
+    await choose([new File(["x"], "logo-pedalea.png", { type: "image/png" })]);
+    expect(shown()).toBe("logo-pedalea.png");
     await choose([]);
     expect(shown()).toBe(texts.none);
   });
 
   it("goes back to the empty text when the form is reset, with no change event", async () => {
-    await choose([new File(["x"], "logo-claraluz.png", { type: "image/png" })]);
+    await choose([new File(["x"], "logo-pedalea.png", { type: "image/png" })]);
     await reset();
     expect(shown()).toBe(texts.none);
   });

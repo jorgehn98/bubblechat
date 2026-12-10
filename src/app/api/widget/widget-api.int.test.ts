@@ -123,9 +123,9 @@ describe("GET /api/widget/config", () => {
     }
   });
 
-  it("rejects the 601st read of an IP in the hour, readable by the asking origin, with Retry-After", async () => {
+  it("rejects the 6001st read of an IP in the hour, readable by the asking origin, with Retry-After", async () => {
     const ip = freshIp();
-    for (let i = 0; i < 600; i++) await config("not-a-uuid", { ip });
+    for (let i = 0; i < 6000; i++) await config("not-a-uuid", { ip });
     const response = await config("not-a-uuid", { ip });
     expect(response.status).toBe(429);
     expect(await response.json()).toEqual({ error: { code: "rate_limited" } });
@@ -149,7 +149,7 @@ describe("GET /api/widget/config", () => {
   it("tells two visitors behind the same trusted proxy apart: one exhausting its reads does not limit the other", async () => {
     const [a, b] = [freshIp(), freshIp()];
     // 192.0.2.0/24 is the trusted proxy of the test environment: the visitor is the entry before it.
-    for (let i = 0; i < 600; i++) await behindProxy(a);
+    for (let i = 0; i < 6000; i++) await behindProxy(a);
     expect((await behindProxy(a)).status).toBe(429);
     expect((await behindProxy(b)).status).toBe(403);
   });
@@ -242,16 +242,16 @@ describe("POST /api/widget/session", () => {
     expect(await rows(sql`select 1 from cnv_conversations where appearance_id = ${appearanceId}`)).toEqual([]);
   });
 
-  it("rejects the 11th session of an IP in the hour with Retry-After, readable by the origin", async () => {
+  it("rejects the 101st session of an IP in the hour with Retry-After, readable by the origin", async () => {
     const { appearanceId } = await seed();
     const ip = freshIp();
-    for (let i = 0; i < 10; i++) expect((await session({ appearanceId, language: "es" }, { ip })).status).toBe(200);
+    for (let i = 0; i < 100; i++) expect((await session({ appearanceId, language: "es" }, { ip })).status).toBe(200);
     const response = await session({ appearanceId, language: "es" }, { ip });
     expect(response.status).toBe(429);
     expect(await response.json()).toEqual({ error: { code: "rate_limited" } });
     expectCors(response);
     expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(3500);
-    expect(await rows(sql`select 1 from cnv_conversations where appearance_id = ${appearanceId}`)).toHaveLength(10);
+    expect(await rows(sql`select 1 from cnv_conversations where appearance_id = ${appearanceId}`)).toHaveLength(100);
   });
 
   it("answers an origin of another appearance, an unknown appearance and a non-string id with the same 403 and no CORS", async () => {
@@ -294,10 +294,10 @@ describe("POST /api/widget/session", () => {
     expect(await rows(sql`select 1 from cnv_conversations where appearance_id = ${appearanceId}`)).toEqual([]);
   });
 
-  it("rejects the 601st request of an IP in the hour before reading its body, readable by the origin", async () => {
+  it("rejects the 6001st request of an IP in the hour before reading its body, readable by the origin", async () => {
     const ip = freshIp();
     // The body is never valid here: what counts is that the read budget is spent before it is looked at.
-    for (let i = 0; i < 600; i++) expect((await session("{not json", { ip })).status).toBe(400);
+    for (let i = 0; i < 6000; i++) expect((await session("{not json", { ip })).status).toBe(400);
     const response = await session({ appearanceId: randomUUID(), language: "es" }, { ip });
     expect(response.status).toBe(429);
     expect(await response.json()).toEqual({ error: { code: "rate_limited" } });
@@ -338,18 +338,30 @@ describe("GET /api/widget/history", () => {
     expect(response.status).toBe(200);
     expectCors(response);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    const body = (await response.json()) as { messages: { role: string; text: string; at: string }[]; status: unknown };
-    expect(body.messages.map(({ role, text }) => [role, text])).toEqual([
-      ["user", "Buenas"],
-      ["assistant", "Hola, mundo"],
+    const body = (await response.json()) as { messages: { role: string; text: string; at: string; complete: boolean }[]; status: unknown };
+    expect(body.messages.map(({ role, text, complete }) => [role, text, complete])).toEqual([
+      ["user", "Buenas", true],
+      ["assistant", "Hola, mundo", true],
     ]);
     for (const { at } of body.messages) expect(new Date(at).toISOString()).toBe(at);
-    expect(Object.keys(body.messages[0] ?? {}).toSorted()).toEqual(["at", "role", "text"]);
+    expect(Object.keys(body.messages[0] ?? {}).toSorted()).toEqual(["at", "complete", "role", "text"]);
 
     await setAdminStatus(admin, (await rows<{ bot_id: string }>(sql`select bot_id from app_appearances where id = ${appearanceId}`))[0]?.bot_id ?? "", "paused");
     const paused = (await (await history(token)).json()) as { messages: unknown[]; status: { state: string } };
     expect(paused.status.state).toBe("paused");
     expect(paused.messages).toHaveLength(2);
+  });
+
+  it("marks an answer the provider cut short as incomplete", async () => {
+    const { token } = await conversation();
+    fake.answer = answerWith(["Half an ans"], undefined, "length");
+    await readBody(await turnPost(widgetRequest("POST", "turn", { origin: ORIGIN, ip: freshIp(), token, body: { text: "Tell me", language: "es" } })));
+
+    const body = (await (await history(token)).json()) as { messages: { role: string; complete: boolean }[] };
+    expect(body.messages.map(({ role, complete }) => [role, complete])).toEqual([
+      ["user", true],
+      ["assistant", false],
+    ]);
   });
 
   it("answers the same 401, readable by the origin, for every token that is not good for this origin", async () => {
@@ -393,9 +405,9 @@ describe("GET /api/widget/history", () => {
     expectNoCors(response);
   });
 
-  it("rejects the 601st read of an IP in the hour with Retry-After, readable by the origin", async () => {
+  it("rejects the 6001st read of an IP in the hour with Retry-After, readable by the origin", async () => {
     const ip = freshIp();
-    for (let i = 0; i < 600; i++) await history("not-a-token", { ip });
+    for (let i = 0; i < 6000; i++) await history("not-a-token", { ip });
     const response = await history("not-a-token", { ip });
     expect(response.status).toBe(429);
     expect(await response.json()).toEqual({ error: { code: "rate_limited" } });

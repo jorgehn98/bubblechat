@@ -20,20 +20,27 @@ First release. The date is set when the `v1.0.0` tag is created.
 #### Bots and appearances
 
 - Bots with system prompt, any OpenRouter model, up to 3 fallbacks, zero data retention option and pause.
+- Within a turn, a bot with a spend cap answers without tools from the step after the one that reaches it, and the conversation the model reads never opens with an assistant message and is capped at 2,000,000 characters as a memory fuse that normal use never reaches.
+- No limits on what the model does by default: no cap on output tokens, time, steps or tool calls of an answer, the whole conversation goes to the model (OpenRouter shortens it from the middle if it does not fit), tool results and long answers are kept whole, and the system prompt can have up to 200,000 characters. Per bot, the admin can choose a reasoning effort (sent to OpenRouter as `reasoning.effort`, `none` to switch it off) and set optional limits for output tokens, answer timeout, tools timeout, steps, tool calls how many recent messages are sent and how many calls at once each MCP server takes; the Agent tab has them, all empty by default.
 - Appearances with allowed domains, colour, theme, position, rounding, logo and avatar, texts in Spanish and English, and optional "Powered by". Client users can edit the texts and the images (logo and avatar).
 
 #### Widget
 
 - One script tag, rendered in a Shadow DOM, under 40 KB gzip, with streamed answers and safe Markdown.
 - AI notice and first privacy layer, welcome buttons, status messages, and nothing stored in the browser before the visitor opens it.
-- Server-side origin check and rate limits per address, session and bot.
+- A «New conversation» button in the header, to start over or to leave a reply that hangs. The widget never cuts a reply for being slow or quiet.
+- After a cut or failed reply the widget reads the conversation back: an answer that was stored is shown (marked incomplete if it was cut, also on reload) and never offered for a paid retry.
+- Server-side origin check and rate limits per address (high enough for an office or a mobile carrier sharing one) and per session. A bot has no ceiling of its own, so a site with many visitors at once works, and a full memory of limits drops the oldest window instead of turning visitors away.
 
 #### Knowledge, catalogue and contacts
 
-- Documents from pasted text, `.txt`, `.md`, PDF and DOCX, searched by meaning and by words, with replacement by name, retry and an hourly sweep of stuck ingestions. No OCR.
-- Product catalogue per bot: CSV import with a preview of the differences, row editor, hidden columns, search by reference and typo-tolerant text, and CSV export.
-- Contact form captured in the conversation after a privacy notice, delivered by webhook (envelope or flat body, retries, idempotency key, encrypted secret headers) and exportable as CSV.
-- Conversations with transcript and tool calls, for the admin and the client.
+- Documents from pasted text, `.txt`, `.md`, PDF and DOCX, searched by meaning and by words (the question's embedding is waited for, with no time cut), with replacement by name, retry and an hourly sweep of stuck ingestions. No OCR.
+- PDF and DOCX files are read two at a time; the rest of those sent meanwhile are accepted and wait their turn as «Queued» documents instead of being refused (up to 20 waiting per user, none for the instance as a whole), and the page says so and updates itself. A file that cannot be read now shows its reason on the document instead of in the upload dialog.
+- Product catalogue per bot: CSV import with a preview of the differences, row editor, hidden columns, search by reference and typo-tolerant text (the assistant gets up to 8 rows with whole cells, up to 5,000 characters), and CSV export.
+- Catalogue imports of any number of rows in bounded memory: the CSV is read as a stream and its lines are staged in the database, compared with the catalogue in pages and applied in one transaction, so 1.5 million rows take no more memory than 100,000 (about 170 MB above an idle process). The preview pages through the lines that will be inserted, updated, deleted or ignored and through the ones that block, and a failed upload keeps the previous preview.
+- No limit of content per bot: documents and chunks, catalogue rows, active tools, MCP servers and allowed domains are not capped (only the size of each upload, 60 catalogue columns and the two catalogue uploads read at once stay), and the CSV exports of contacts and the catalogue download whole, streamed in batches. A model provider may refuse a request with more tools than it accepts.
+- Contact form captured in the conversation after a privacy notice, delivered by webhook (envelope or flat body, retries, idempotency key, encrypted secret headers) and exportable as CSV, at most 10 contacts saved per conversation and no limit per message.
+- Conversations with transcript and tool calls, for the admin and the client. The admin also sees each model call of a conversation with the provider that answered, its tokens and its cost.
 
 #### Webhook and MCP tools
 
@@ -54,6 +61,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 #### Money and reconciliation
 
 - Optional monthly spend cap per bot with an hourly ceiling.
+- Prompt caching: every chat request carries the conversation as its OpenRouter session (so its requests reach the provider that holds the cache) and asks for automatic caching, and the contact tools and rules read the same before and after the privacy notice so the cached prompt is not lost mid-conversation. In a real six-turn conversation with a small Claude model the share of input tokens read from cache went from 0% to 86–98%, and with DeepSeek from 48% to 85%.
 - Optional OpenRouter workspace and key per client, or a pasted key; daily reconciliation of each client's cost with OpenRouter, and warnings of unusual spend.
 - Optional Railway connector for infrastructure cost, or a manual amount.
 - Monthly fee, margin and OpenRouter fee in EUR or USD with European Central Bank rates, monthly close with revisions, and an estimated total and forecast for the client.
@@ -61,7 +69,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 #### Analytics
 
 - Metrics per bot and appearance.
-- Optional AI analysis of conversations (off by default): summary, intent, topics, sentiment, resolution, flags and unanswered questions that can be answered into the knowledge.
+- Optional AI analysis of conversations (off by default): summary, intent, topics, sentiment, resolution, flags and unanswered questions that can be answered into the knowledge. Up to 100 conversations are analysed per pass, two at a time.
 
 #### Admin MCP
 
@@ -69,12 +77,14 @@ First release. The date is set when the `v1.0.0` tag is created.
 
 #### Command line
 
-- `reset-admin`, `purge-now`, `reconcile-now` and `reindex-knowledge`, shipped in the image.
+- `reset-admin`, `purge-now`, `reconcile-now` and `reindex-knowledge`, shipped in the image. After the embedding model changes, the Knowledge screen marks the documents embedded with the old one as needing a reindex, instead of saying they are ready.
 
 #### Deployment
 
 - Docker image on GHCR (linux/amd64) published by `v*` tags with provenance, never as `latest`, and a Docker Compose example with Postgres and pgvector.
+- `DATABASE_POOL_MAX` sets the size of the app's Postgres pool (10 by default, 1 to 200), for a site with many visitors at once.
 - Migrations on start under an advisory lock, and `/healthz` checking the database and the job worker.
+- Graceful stop: on `SIGTERM` the app takes no new requests and waits for the answers in progress up to `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS` (default 120); what is still running then is cut by the app (the model call is aborted and the partial answer stored as incomplete before the connection closes), and half-sent requests never hold the stop. Compose waits 150 s and Railway is told to (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS`), the drain time plus 30 s.
 - Guides for [Docker Compose](docs/guides/deploy.md) and [Railway](docs/guides/railway.md).
 
 [1.0.0]: https://github.com/jorgehn98/bubblechat/releases/tag/v1.0.0

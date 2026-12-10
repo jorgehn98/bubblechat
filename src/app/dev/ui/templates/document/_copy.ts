@@ -24,8 +24,10 @@ const es = {
       images_lost: "Tenía imágenes: se han descartado, y el texto que hubiera dentro de ellas no está.",
       truncated: "El texto era más largo que el límite y se ha recortado: lo que queda al final no se usa.",
     },
+    queued: "Está en cola: espera su turno para leer el texto del fichero, de dos en dos. Esta página se actualiza sola; si el fichero no se puede leer, aquí se dirá el motivo.",
     replacing:
       "Hay una versión nueva con este nombre procesándose. Hasta que esté lista, el asistente sigue usando esta; si la nueva falla, esta se queda.",
+    outdated: "Se indexó con otro modelo de embeddings, así que el asistente no lo consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.",
     stuck: {
       label: "Atascado",
       text: "Lleva horas procesándose y su tarea se ha perdido (también si es la nueva versión de este documento). Reintentar lo vuelve a poner en cola.",
@@ -35,10 +37,19 @@ const es = {
       codes: {
         "models.call_failed": "El servicio de embeddings no respondió. Suele ser pasajero: reinténtalo en unos minutos.",
         "models.missing_key": "Este bot no tiene una clave de OpenRouter configurada, así que no se pueden calcular los embeddings. Avisa al admin y reinténtalo.",
-        too_many_chunks: "Con este documento el bot pasaría de 20.000 trozos, el máximo. Borra documentos que no uses y reinténtalo.",
         ingest_not_queued: "El documento no ha podido ponerse en cola para procesarse. Reinténtalo; si vuelve a fallar, avisa al admin.",
         ingest_failed: "Un fallo interno impidió guardar el documento, y no es del servicio de embeddings. Reinténtalo en unos minutos; si vuelve a fallar, avisa al admin.",
         stuck: "Se han agotado los intentos de procesarlo sin que ninguno terminara. Reinténtalo; si vuelve a fallar, avisa al admin.",
+        too_large: "Pasa del límite: 20 MB en PDF y 10 MB en DOCX. Divídelo en partes y vuelve a subirlo.",
+        too_many_pages: "El PDF tiene más de 300 páginas. Divídelo en partes y súbelas por separado.",
+        encrypted: "El PDF está protegido con contraseña. Guárdalo sin protección y vuelve a subirlo.",
+        no_text: "No hay texto que leer: parece un documento escaneado y no hacemos OCR. Sube una versión con texto.",
+        too_much_text: "El texto extraído pasa de 1.000.000 de caracteres. Divídelo en partes y vuelve a subirlo.",
+        unsupported_type: "El fichero no es de un tipo que se pueda leer. Sube un PDF o un DOCX, o pega el texto.",
+        docx_rejected:
+          "El DOCX está demasiado comprimido o tiene demasiados ficheros dentro para leerlo con seguridad. Guárdalo de nuevo desde Word o pega el texto.",
+        extraction_failed: "No se ha podido leer el texto del fichero. Puede estar dañado: ábrelo, guárdalo de nuevo y vuelve a subirlo.",
+        extraction_timeout: "Leer el fichero tardaba demasiado y se ha cortado. Divídelo en partes o pega el texto, y vuelve a subirlo.",
       },
       unknown: "Algo falló al trocear el texto o al calcular sus embeddings. Reinténtalo; si vuelve a fallar, avisa al admin.",
       retry: "Reintentar",
@@ -80,8 +91,10 @@ const en: typeof es = {
       images_lost: "It had images: they were dropped, and any text inside them is missing.",
       truncated: "The text was longer than the limit and was cut: what remains at the end is not used.",
     },
+    queued: "It is queued: it waits for its turn to have the text of the file read, two at a time. This page updates itself; if the file cannot be read, the reason will be shown here.",
     replacing:
       "A new version with this name is processing. Until it is ready the assistant keeps using this one; if the new one fails, this one stays.",
+    outdated: "It was indexed with another embedding model, so the assistant does not consult it. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.",
     stuck: {
       label: "Stuck",
       text: "It has been processing for hours and its job was lost (this includes the new version of this document). Retrying puts it back in the queue.",
@@ -91,10 +104,19 @@ const en: typeof es = {
       codes: {
         "models.call_failed": "The embeddings service did not answer. It is usually temporary: retry in a few minutes.",
         "models.missing_key": "This bot has no OpenRouter key configured, so the embeddings cannot be computed. Tell the admin and retry.",
-        too_many_chunks: "With this document the bot would pass 20,000 chunks, the maximum. Delete documents you do not use and retry.",
         ingest_not_queued: "The document could not be queued for processing. Retry; if it fails again, tell the admin.",
         ingest_failed: "An internal failure stopped the document from being saved; it is not the embeddings service. Retry in a few minutes; if it fails again, tell the admin.",
         stuck: "Every attempt to process it was used up without one finishing. Retry; if it fails again, tell the admin.",
+        too_large: "It is over the limit: 20 MB for a PDF and 10 MB for a DOCX. Split it into parts and upload it again.",
+        too_many_pages: "The PDF has more than 300 pages. Split it into parts and upload them separately.",
+        encrypted: "The PDF is password protected. Save it without protection and upload it again.",
+        no_text: "There is no text to read: it looks like a scanned document and there is no OCR. Upload a version with text.",
+        too_much_text: "The extracted text is over 1,000,000 characters. Split it into parts and upload it again.",
+        unsupported_type: "The file is not of a type that can be read. Upload a PDF or a DOCX, or paste the text.",
+        docx_rejected:
+          "The DOCX is too compressed or holds too many files inside to read it safely. Save it again from Word or paste the text.",
+        extraction_failed: "The text of the file could not be read. It may be damaged: open it, save it again and upload it again.",
+        extraction_timeout: "Reading the file took too long and was stopped. Split it into parts or paste the text, and upload it again.",
       },
       unknown: "Something failed while splitting the text or computing its embeddings. Retry; if it fails again, tell the admin.",
       retry: "Retry",

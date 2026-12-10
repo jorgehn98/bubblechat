@@ -16,7 +16,7 @@ import { splitsFromStored, splitsOf, storedBreakdown } from "./internal/splits";
 import type { ClientMonthFlags, MissingReason, MonthAmounts, SplitPart, Splits } from "./internal/types";
 import { existingClient, instanceBilling, loadSettings } from "./settings";
 
-// The composed reads of `billing` (T56, stage-04 §3.4): the formula of BIL-D2 fed with the costs of `models`
+// The composed reads of `billing`: the formula of BIL-D2 fed with the costs of `models`
 // (`dailyCostByClient`, `costBreakdown`) and `infra` (`dailyCost`), read inside the core. Every amount is decimal
 // text with 2 decimals, in the currency the read names; a page formats it and never adds or converts anything.
 

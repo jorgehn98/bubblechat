@@ -110,6 +110,23 @@ describe("reindex-knowledge", () => {
     expect(err).toBe("");
   });
 
+  it("without --confirm and with nothing to reindex says so instead of suggesting --confirm", async () => {
+    const bot = await seedBot();
+    await document(bot, "name-1", "qwen/qwen3-embedding-8b");
+
+    expect(await run([])).toBe(0);
+    expect(out).toBe("reindex-knowledge: documents=0 chunks=0 estimated_tokens=0 skipped=0\nreindex-knowledge: nothing to reindex\n");
+
+    // The only outdated document has a newer version being processed: skipped, so still nothing to queue.
+    out = "";
+    await newVersionOf(await document(bot, "name-2"));
+    expect(await run(["--bot", bot.botId])).toBe(0);
+    expect(out).toBe(
+      "reindex-knowledge: documents=0 chunks=0 estimated_tokens=0 skipped=1\n" +
+        "reindex-knowledge: nothing to reindex; the skipped ones have a newer version processing or failed\n",
+    );
+  });
+
   it("with --confirm marks the documents of the bot asked for and sends one job each", async () => {
     const bot = await seedBot();
     const other = await seedBot();

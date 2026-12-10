@@ -42,6 +42,9 @@ const isHttp = (url: URL | null): url is URL => url !== null && /^https?:$/.test
 export const envSchema = z
   .object({
     DATABASE_URL: postgresUrl,
+    // Connections of the app's own pool. The job queue opens its own besides (pg-boss, 10 by default), and the total
+    // must stay under Postgres's max_connections (100 by default): see docs/guides/deploy.md.
+    DATABASE_POOL_MAX: z.preprocess(emptyAsUndefined, z.coerce.number().int().min(1).max(200).default(10)),
     BUBBLECHAT_PUBLIC_URL: httpUrl,
     BUBBLECHAT_SECRET_KEY: secretKey,
     BETTER_AUTH_SECRET: z.string().min(32, "must be at least 32 characters"),
@@ -60,6 +63,9 @@ export const envSchema = z
     RAILWAY_API_URL: z.preprocess(emptyAsUndefined, apiBaseUrl.optional()),
     // Turns off the in-process job worker (decision 0005); the web server keeps running.
     BUBBLECHAT_WORKER_ENABLED: z.preprocess(emptyAsUndefined, z.stringbool().default(true)),
+    // How long a stop waits for the requests in progress (an answer takes what the model takes) before
+    // cutting them. The orchestrator's own grace period must be longer: see docs/guides/deploy.md.
+    BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS: z.preprocess(emptyAsUndefined, z.coerce.number().int().min(0).max(3600).default(120)),
     // A header with the client IP that the reverse proxy sets and overwrites (cf-connecting-ip...).
     // Unset, the client IP comes from the TCP peer through x-forwarded-for, rewritten by the
     // client IP preload (src/platform/http/client-ip.ts).

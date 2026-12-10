@@ -8,6 +8,7 @@ import { runTurn, type TurnResult } from "@/cores/agent";
 import { activeTools } from "@/cores/agent/internal/builtin";
 import { runTurnWith, type Timing, type ToolSource } from "@/cores/agent/internal/turn";
 import { updateAppearance } from "@/cores/appearances";
+import { updateAgentConfig } from "@/cores/bots";
 import { applyImport, previewImport, setAgentEnabled } from "@/cores/catalogue";
 import { openSession, recordToolCall } from "@/cores/conversations";
 import { defineForm, type DefineFormInput } from "@/cores/leads";
@@ -186,7 +187,7 @@ describe("which built-in tools a turn offers", () => {
     const { requests } = await on.turn([answerWith(["Hi."])]);
     expect(toolNames(requests[0]!)).toEqual(["begin_contact", "save_contact"]);
     const system = systemOf(requests[0]!);
-    expect(system).toMatch(/Call begin_contact before you ask the visitor for any contact detail/);
+    expect(system).toMatch(/call begin_contact first/);
     expect(system).toMatch(/international prefix/);
     expect(system).not.toMatch(/search_catalogue/);
   });
@@ -274,13 +275,15 @@ describe("begin_contact", () => {
     });
     expect(JSON.stringify(result)).not.toContain(NOTICE_EN);
 
-    // Shown in an earlier turn: begin_contact is not offered again and the prompt says the notice was already shown.
+    // Shown in an earlier turn: the request is the same as before the notice (it is the prefix the provider caches, MDL-D26)...
     const second = await c.turn([answerWith(["Go ahead."])]);
     expect(second.text).toBe("Go ahead.");
-    expect(toolNames(second.requests[0]!)).toEqual(["save_contact"]);
-    expect(systemOf(second.requests[0]!)).toMatch(/already shown to the visitor.*do not show it again/);
-    expect(systemOf(second.requests[0]!)).not.toMatch(/begin_contact/);
-    expect((await c.messages()).map(([, text]) => text).join("\n")).toContain(NOTICE_EN);
+    expect(systemOf(second.requests[0]!)).toBe(systemOf(first.requests[0]!));
+    expect(second.requests[0]!.body.tools).toEqual(first.requests[0]!.body.tools);
+    // ...and a model that calls begin_contact again gets the fields and no second notice.
+    const third = await c.turn([answerWithToolCalls([call("b2", "begin_contact", {})]), answerWith(["Go ahead."])]);
+    expect(toolResults(third.requests[1]!)[0]!.data).toMatchObject({ noticeShown: true, fields: expect.any(Array) });
+    expect(third.text).toBe("Go ahead.");
     expect(count((await c.messages()).map(([, text]) => text).join("\n"), NOTICE_EN)).toBe(1);
   });
 
@@ -400,7 +403,7 @@ describe("save_contact", () => {
   });
 
   describe("limits", () => {
-    it("lets a turn reach the core twice and refuses the third, without calling the form blocked or the saved details lost", async () => {
+    it("does not limit a turn: every capture of one message saves, up to the conversation's limit", async () => {
       const c = await bot({ form: true });
       await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
       const { requests } = await c.turn([
@@ -408,34 +411,31 @@ describe("save_contact", () => {
         answerWith(["Done."]),
       ]);
 
-      const results = toolResults(requests[1]!).map((result) => result.data);
-      expect(results.filter((data) => (data as { saved: boolean }).saved)).toHaveLength(2);
-      const refused = results.find((data) => !(data as { saved: boolean }).saved) as { errors: unknown; instruction: string };
-      expect(refused.errors).toEqual({ _form: "limit" });
-      // The first two are in the core: what the model reads here it tells the visitor.
-      expect(refused.instruction).toMatch(/in this message.*were saved earlier in this message.*only this last attempt is not.*next message/);
-      expect(refused.instruction).not.toMatch(/not saved yet/);
-      // The limit was the turn's: the next one saves.
-      const next = await c.turn([answerWithToolCalls([save("s4", { email: "d@example.com" })]), answerWith(["Saved."])]);
-      expect(toolResults(next.requests[1]!)[0]!.data).toEqual({ saved: true });
+      expect(toolResults(requests[1]!).map((result) => result.data)).toEqual([{ saved: true }, { saved: true }, { saved: true }]);
       expect(await c.leads()).toHaveLength(1);
       expect(await c.toolCalls()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "save_contact", result_count: 1 })]));
     });
 
-    it("says nothing is saved when the turn's two attempts were both refused", async () => {
+    it("stops at the conversation's limit within one message and says what was saved before the refusal", async () => {
       const c = await bot({ form: true });
       await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+      for (let index = 0; index < 9; index++) {
+        await recordToolCall({ conversationId: c.conversationId, turnId: randomUUID(), name: "save_contact", status: "ok", durationMs: 1, resultCount: 1 });
+      }
       const { requests } = await c.turn([
-        answerWithToolCalls([save("s1", { email: "no" }), save("s2", { email: "neither" }), save("s3", { email: "c@example.com" })]),
-        answerWith(["Sorry."]),
+        answerWithToolCalls([save("s1", { email: "a@example.com" }), save("s2", { email: "b@example.com" }), save("s3", { email: "c@example.com" })]),
+        answerWith(["Done."]),
       ]);
 
-      expect(await c.leads()).toEqual([]);
-      expect(toolResults(requests[1]!).map((result) => result.data)).toContainEqual(
-        expect.objectContaining({ errors: { _form: "limit" }, instruction: expect.stringMatching(/in this message.*not blocked.*not saved yet.*next message/) }),
-      );
+      const results = toolResults(requests[1]!).map((result) => result.data);
+      expect(results.filter((data) => (data as { saved: boolean }).saved)).toHaveLength(1);
+      const refused = results.filter((data) => !(data as { saved: boolean }).saved) as { errors: unknown; instruction: string }[];
+      expect(refused).toHaveLength(2);
+      for (const { errors, instruction } of refused) {
+        expect(errors).toEqual({ _form: "limit" });
+        expect(instruction).toMatch(/in this conversation.*saved earlier in this message.*only this last attempt is not/);
+      }
     });
-
     it("refuses once the conversation has had 10 captures, and does not count a call that did not reach the core", async () => {
       const c = await bot({ form: true });
       await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
@@ -452,11 +452,29 @@ describe("save_contact", () => {
       expect(toolResults(refused.requests[1]!)[0]!.data).toMatchObject({ saved: false, errors: { _form: "limit" }, instruction: expect.stringMatching(/in this conversation.*could not be saved/) });
       expect((await c.leads())[0]!.data.email).toBe("a@example.com");
     });
+
+    it("gives the conversation's limit only when it is reached: a failed attempt does not use up the last capture", async () => {
+      const c = await bot({ form: true });
+      await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+      for (let index = 0; index < 9; index++) {
+        await recordToolCall({ conversationId: c.conversationId, turnId: randomUUID(), name: "save_contact", status: "ok", durationMs: 1, resultCount: 1 });
+      }
+      // The first call of the step fails and the second, which runs at once, is the tenth capture.
+      const parallel = await c.turn([
+        answerWithToolCalls([save("s1", { email: "not-an-email" }), save("s2", { email: "a@example.com" })]),
+        answerWith(["Saved."]),
+      ]);
+      expect(toolResults(parallel.requests[1]!).map((result) => result.data)).toEqual([{ saved: false, errors: { email: "invalid" } }, { saved: true }]);
+
+      // Now the conversation has had its ten: the next one is refused for that, not for the turn's.
+      const refused = await c.turn([answerWithToolCalls([save("s3", { email: "b@example.com" })]), answerWith(["Sorry."])]);
+      expect(toolResults(refused.requests[1]!)[0]!.data).toMatchObject({ errors: { _form: "limit" }, instruction: expect.stringMatching(/in this conversation/) });
+    });
   });
 });
 
-const timing: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 300 };
-/** begin_contact does its work, so the notice is claimed, and then hangs past the tool's time limit. */
+const timing: Timing = { lockRenewMs: 60_000 };
+/** begin_contact does its work, so the notice is claimed, and then hangs past the bot's tool timeout. */
 const hangsAfterNotice: ToolSource = async (turn) => {
   const built = await activeTools(turn);
   return {
@@ -476,8 +494,9 @@ const hangsAfterNotice: ToolSource = async (turn) => {
 };
 
 describe("when the notice does not reach the visitor, the conversation is not marked as having shown it", () => {
-  it("cut by the tool's time limit after producing the notice: the answer has no notice, the mark stays unset and a later save saves nothing", async () => {
+  it("cut by the bot's tool timeout after producing the notice: the answer has no notice, the mark stays unset and a later save saves nothing", async () => {
     const c = await bot({ form: true });
+    await updateAgentConfig(admin, c.botId, { toolTimeoutSeconds: 1 });
     await updateAppearance(admin, c.appearanceId, { texts: { en: { contactNotice: NOTICE_EN } } });
     const cut = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Sorry, what was it?"])], "Hello", { source: hangsAfterNotice, timing });
 
@@ -485,8 +504,10 @@ describe("when the notice does not reach the visitor, the conversation is not ma
     expect(await c.toolCalls()).toMatchObject([{ name: "begin_contact", status: "error", code: "timeout" }]);
     expect(await c.noticeAt()).toBeNull();
 
+    // The timeout was only for that turn: with no limit again, the next turn runs the tool as it is.
+    await updateAgentConfig(admin, c.botId, { toolTimeoutSeconds: null });
     const later = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Please confirm."])]);
-    // Not marked, so the notice still has to be shown: begin_contact is offered again.
+    // Not marked, so the notice still has to be shown.
     expect(toolNames(later.requests[0]!)).toEqual(["begin_contact", "save_contact"]);
     expect(await c.leads()).toEqual([]);
     expect(later.text).toBe(`*${NOTICE_EN}*\n\nPlease confirm.`);
@@ -502,15 +523,15 @@ describe("when the notice does not reach the visitor, the conversation is not ma
     expect(toolResults(later.requests[1]!)[0]!.data).toEqual({ saved: true });
   });
 
-  it("streamed but cut from the stored answer by the store's length limit: the mark stays unset", async () => {
+  it("streamed after a very long step: the answer is stored whole with the notice, so the conversation is marked", async () => {
     const c = await bot({ form: true });
     await updateAppearance(admin, c.appearanceId, { texts: { en: { contactNotice: NOTICE_EN } } });
-    // The step's own text fills the stored answer's 50 000 units, so the notice appended after it is cut.
-    const long = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})], "x".repeat(50_000)), answerWith(["Email?"])]);
+    // Nothing cuts a stored answer (CNV-D3): the notice appended after 60 000 units is in it.
+    const long = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})], "x".repeat(60_000)), answerWith(["Email?"])]);
     expect(long.text).toContain(NOTICE_EN);
     const [[, stored]] = (await c.messages()).filter(([role]) => role === "assistant") as [[string, string]];
-    expect(stored).not.toContain(NOTICE_EN);
-    expect(await c.noticeAt()).toBeNull();
+    expect(stored).toContain(NOTICE_EN);
+    expect(await c.noticeAt()).not.toBeNull();
   });
 
   it("whose notice cannot be read (the appearance's text is broken) fails the call and leaves the mark unset", async () => {
@@ -629,13 +650,12 @@ describe("the phone hint of begin_contact", () => {
 });
 
 describe("the contact tools once the notice was shown", () => {
-  it("keep the phone hint in save_contact only when the form has a phone field, since begin_contact is gone", async () => {
+  it("keep the phone hint in save_contact only when the form has a phone field", async () => {
     const withPhone = await bot({ form: true });
     await withPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
     const { requests } = await withPhone.turn([answerWith(["Anything else?"])]);
-    expect(toolNames(requests[0]!)).toEqual(["save_contact"]);
+    expect(toolNames(requests[0]!)).toEqual(["begin_contact", "save_contact"]);
     expect(descriptionOf(requests[0]!, "save_contact")).toMatch(/international prefix/);
-    expect(descriptionOf(requests[0]!, "save_contact")).not.toMatch(/Call begin_contact first/);
 
     const withoutPhone = await bot({ form: true, fields: [FORM.fields[0]!, FORM.fields[1]!] });
     await withoutPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
@@ -707,7 +727,7 @@ describe("the language search_catalogue tells the model to query in", () => {
   it("is the catalogue's, guessed from its rows, and a generic one when they do not say", async () => {
     const spanish = await bot({
       catalogue: true,
-      csv: ["sku,name", "D-1,Downlight empotrable negro 15W 3000K con driver", "D-2,Panel de aluminio para techo"].join("\n"),
+      csv: ["sku,name", "D-1,Cargador portátil negro 15W 12V con cable", "D-2,Soporte de aluminio para manillar"].join("\n"),
     });
     const { requests } = await spanish.turn([answerWith(["Hi."])]);
     expect(descriptionOf(requests[0]!, "search_catalogue")).toMatch(/written in Spanish: write the query in Spanish, translating the visitor's words/);
@@ -857,18 +877,19 @@ const SECTION = (index: number) =>
 describe("search_knowledge: output and attribution", () => {
   const LONG = `# Refund policy\n\n${Array.from({ length: 10 }, (_, index) => SECTION(index)).join("\n\n")}`;
 
-  it("keeps what the model gets under the wrapper's limit: whole passages that fit, how many were left out, and no cut JSON", async () => {
+  it("gives the model every passage the search found, whole, inside the untrusted wrapper", async () => {
     const c = await bot({ knowledge: { "Refund policy": LONG } });
     const { requests } = await c.turn([answerWithToolCalls([call("k1", "search_knowledge", { query: "refund of an unopened product" })]), answerWith(["Done."])]);
 
     const [message] = toolMessages(requests[1]!);
-    expect(message!.length).toBeLessThanOrEqual(8000);
     const result = JSON.parse(message!) as { source: string; untrusted: boolean; data: { results: Array<{ content: string }>; omitted?: number } };
     expect(Object.keys(result)).toEqual(["source", "untrusted", "data"]);
-    expect(result.data.omitted).toBeGreaterThan(0);
+    expect(Object.keys(result.data)).toEqual(["results"]);
+    expect(message!.length).toBeGreaterThan(8000);
+    expect(result.data.results).toHaveLength(6);
+    expect(result.data.results.every((passage) => !passage.content.endsWith("…"))).toBe(true);
     const [stored] = await c.toolCalls();
-    expect(stored!.result_count).toBe(result.data.results.length);
-    expect(result.data.results.length + result.data.omitted!).toBe(6);
+    expect(stored!.result_count).toBe(6);
   });
 
   it("cuts a query over 300 characters instead of refusing the call, and records the cut query", async () => {

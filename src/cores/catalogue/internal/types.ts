@@ -36,7 +36,6 @@ export interface CatalogueRow {
 
 export type ImportFileErrorCode =
   | "too_large"
-  | "too_many_rows"
   | "too_many_columns"
   | "cell_too_long"
   | "bad_encoding"
@@ -82,6 +81,28 @@ export interface ImportLineError {
   lines?: number[];
 }
 
+/** The lists of a prepared import that the panel pages through: what will be inserted, updated, deleted or ignored, and the lines that block. */
+export type ImportListKind = "inserted" | "updated" | "deleted" | "errors" | "ignored";
+
+export interface ImportListItem {
+  /** The line of the file; null for a row of the catalogue that will be deleted. */
+  line: number | null;
+  /** The reference as written (cut for a long one); empty for an ignored line or a line with too many cells. */
+  ref: string;
+  /** The line's cells by file column, each cut; empty for a deleted row and for an error. */
+  cells: string[];
+  /** Set on the lines that block. A repeated reference lists its first 20 lines. */
+  code?: ImportLineErrorCode;
+  lines?: number[];
+}
+
+export interface ImportListPage {
+  kind: ImportListKind;
+  items: ImportListItem[];
+  /** Where the next page starts, or null at the end. */
+  next: string | null;
+}
+
 export interface ImportPreview {
   importId: string;
   botId: string;
@@ -112,10 +133,14 @@ export interface ImportPreview {
   shortLineCount: number;
   /** The first 5 data rows of the file, raw cells by file column (each cut to 500 characters). */
   sample: { columns: string[]; rows: string[][] };
-  /** Applying would leave the catalogue above the row limit (it is refused with `too_many_rows`). Not in the original contract. */
-  exceedsRowLimit: boolean;
   /** Applying would grow the catalogue's data past `maxDataBytes` (it is refused with `catalogue_too_large`). */
   exceedsSizeLimit: boolean;
   /** Set once applied. */
   result: { counts: ImportCounts; durationMs: number; appliedAt: Date } | null;
 }
+
+/** What a staged row will do when its import is applied. */
+export const STAGED_ACTIONS = { insert: 1, update: 2 } as const;
+
+/** Why a staged row blocks the import by itself. */
+export const STAGED_ERRORS = { refTooLong: 1, columnCount: 2 } as const;

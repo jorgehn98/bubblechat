@@ -9,6 +9,7 @@ import {
   detailView,
   documentsHref,
   failedFinding,
+  canRetry,
   isWorking,
   rowView,
   sizeText,
@@ -35,6 +36,7 @@ function summary(overrides: Partial<DocumentSummary> = {}): DocumentSummary {
     errorCode: null,
     replacesId: null,
     stale: false,
+    outdated: false,
     createdAt: new Date("2026-12-01T09:00:00"),
     updatedAt: new Date("2026-12-09T10:42:00"),
     ...overrides,
@@ -83,7 +85,8 @@ describe("rowView", () => {
   });
 
   it("shows the chunks of a ready document and of one being replaced, which still answers", () => {
-    expect(rowView("es", summary({ chunks: 12_000 }), es).chunks).toBe("12.000");
+    expect(rowView("es", summary({ chunks: 12_000 }), es)).toMatchObject({ chunks: "12.000", chunksPhrase: "12.000 trozos" });
+    expect(rowView("es", summary({ chunks: 1 }), es).chunksPhrase).toBe("1 trozo");
     expect(rowView("en", summary({ status: "replacing", chunks: 21 }), en).chunks).toBe("21");
   });
 
@@ -98,10 +101,10 @@ describe("rowView", () => {
 });
 
 describe("usageText", () => {
-  it("reads documents and chunks against their limits, with the locale's separators", () => {
-    const limits = { documents: 200, chunks: 20_000 };
-    expect(usageText("es", { documents: 3, chunks: 412 }, limits, es)).toBe("3 de 200 documentos · 412 de 20.000 trozos");
-    expect(usageText("en", { documents: 3, chunks: 412 }, limits, en)).toBe("3 of 200 documents · 412 of 20,000 chunks");
+  it("reads the count of documents and chunks, with the locale's separators", () => {
+    expect(usageText("es", { documents: 3, chunks: 24_120 }, es)).toBe("3 documentos · 24.120 trozos");
+    expect(usageText("en", { documents: 3, chunks: 24_120 }, en)).toBe("3 documents · 24,120 chunks");
+    expect(usageText("en", { documents: 1, chunks: 1 }, en)).toBe("1 document · 1 chunk");
   });
 });
 
@@ -124,7 +127,7 @@ describe("failedFinding", () => {
 
   it("names the document when it is the only one that failed, and links to it", () => {
     expect(failedFinding("es", 1, [list[0]!, list[1]!], es)).toEqual({
-      text: "«Dos.pdf» no se ha podido procesar. Ábrelo para ver el motivo y reintentarlo.",
+      text: "«Dos.pdf» no se ha podido procesar. Ábrelo para ver el motivo.",
       href: "/knowledge/documents/b",
       action: "Ver el documento",
     });
@@ -141,7 +144,8 @@ describe("failedFinding", () => {
 });
 
 describe("isWorking", () => {
-  it("is true while a document is processing or being replaced", () => {
+  it("is true while a document is waiting to be read, processing or being replaced", () => {
+    expect(isWorking([{ status: "ready" }, { status: "queued" }])).toBe(true);
     expect(isWorking([{ status: "ready" }, { status: "processing" }])).toBe(true);
     expect(isWorking([{ status: "replacing" }])).toBe(true);
   });
@@ -152,12 +156,23 @@ describe("isWorking", () => {
   });
 });
 
+describe("canRetry", () => {
+  it("offers a retry for a document that failed to be processed and for a lost job, never for a file that could not be read", () => {
+    expect(canRetry({ status: "failed", stale: false, errorCode: "models.call_failed" })).toBe(true);
+    expect(canRetry({ status: "processing", stale: true, errorCode: null })).toBe(true);
+    expect(canRetry({ status: "failed", stale: false, errorCode: "encrypted" })).toBe(false);
+    expect(canRetry({ status: "failed", stale: false, errorCode: "extraction_failed" })).toBe(false);
+    expect(canRetry({ status: "queued", stale: false, errorCode: null })).toBe(false);
+  });
+});
+
 describe("addErrorFromQuery", () => {
   const texts = { generic: "Algo falló", noFile: "Elige un fichero" };
 
   it("turns a known code of the file form into its error", () => {
     expect(addErrorFromQuery("file", "no_text", texts)).toEqual({ mode: "file", code: "no_text" });
     expect(addErrorFromQuery("file", "extraction_busy", texts)).toEqual({ mode: "file", code: "extraction_busy" });
+    expect(addErrorFromQuery("file", "too_many_queued", texts)).toEqual({ mode: "file", code: "too_many_queued" });
   });
 
   it("words the upload route's own refusal with the generic text", () => {
@@ -211,7 +226,12 @@ describe("detailView", () => {
     expect(view.chunks).toBeUndefined();
     expect(view.uploadedBy).toBeUndefined();
     expect(detailView("en", detail({ createdBy: "Ana" }), false, en).uploadedBy).toBe("Ana");
-    expect(view.size).toBe("No data");
+    expect(view.size).toBeUndefined();
+  });
+
+  it("leaves the size out for a pasted text, which has only characters", () => {
+    const view = detailView("es", detail({ type: "text", bytes: null, pages: null, characters: 5332 }), false, es);
+    expect([view.size, view.characters]).toEqual([undefined, "5332 caracteres"]);
   });
 
   it("passes on whether the job was lost, so the page can offer a retry", () => {

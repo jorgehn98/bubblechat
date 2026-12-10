@@ -97,7 +97,7 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
           href: stateHref(ctx, role, `${T}/appearance`),
         }))}
         finding={finding}
-        // The month's figures of the insights block replace the stage-3 7-day strip.
+        // The month's figures of the insights block replace the 7-day strip.
         kpis={[]}
         insights={{
           title: c.months["2026-12"],

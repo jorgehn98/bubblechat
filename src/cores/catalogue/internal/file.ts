@@ -1,31 +1,41 @@
 import { z } from "zod";
 
-import { CsvError, parseCsv, type CsvDelimiter, type CsvEncoding } from "@/platform/csv";
+import { CsvError, openCsv, type CsvDelimiter, type CsvEncoding, type CsvRow, type CsvSource } from "@/platform/csv";
 import { InvalidInputError, parseInput } from "@/platform/domain";
 
-import { refTarget, targetKeys, type FileRow } from "./diff";
+import { refTarget, targetKeys } from "./diff";
 import { CATALOGUE_LIMITS } from "./limits";
 import { cleanText, foldText } from "./normalize";
 import { ImportFileError, type CatalogueColumn, type ImportOptions } from "./types";
 
-export interface ParsedFile {
+/** A file being read: its header is checked and its records come as the file is parsed. */
+export interface OpenedFile {
   name: string;
   encoding: CsvEncoding;
   delimiter: CsvDelimiter;
   /** Trimmed, never blank, unique ignoring case. */
   headers: string[];
-  rows: FileRow[];
+  /** The records after the header, in pieces. Reading them can throw ImportFileError. */
+  rows: AsyncGenerator<CsvRow[], void, void>;
 }
 
 const CSV_CODES = {
   too_large: "too_large",
-  too_many_rows: "too_many_rows",
   too_many_columns: "too_many_columns",
   cell_too_long: "cell_too_long",
   unterminated_quote: "unterminated_quote",
   empty: "empty_file",
   unsupported_encoding: "bad_encoding",
 } as const;
+
+/** What the core accepts as a file: bytes in memory, or a source it reads twice in pieces (the route's upload). */
+export const importFileSchema = z
+  .strictObject({
+    name: z.string().max(1000),
+    bytes: z.instanceof(Uint8Array).optional(),
+    source: z.custom<CsvSource>((value) => typeof value === "object" && value !== null && typeof (value as CsvSource).open === "function" && Number.isSafeInteger((value as CsvSource).size) && (value as CsvSource).size >= 0).optional(),
+  })
+  .refine((file) => (file.bytes === undefined) !== (file.source === undefined), "bytes or source");
 
 /** A file name worth keeping: no path, no control characters, at most 200 characters. */
 function fileName(name: string): string {
@@ -34,45 +44,48 @@ function fileName(name: string): string {
   return base.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 200) || "catalogue.csv";
 }
 
+function fileError(error: unknown): unknown {
+  if (error instanceof CsvError && error.code !== "too_many_rows") return new ImportFileError(CSV_CODES[error.code], error.line);
+  return error;
+}
+
 /**
- * Reads an uploaded CSV with `platform/csv` (UTF-8 or Windows-1252, delimiter detected, formula
- * escapes undone) and checks the header: every cell filled, at most 120 characters, unique ignoring
- * case. Throws ImportFileError; nothing is stored here.
+ * Opens an uploaded CSV with `platform/csv` (UTF-8 or Windows-1252, delimiter detected, formula escapes
+ * undone) and checks the header: every cell filled, at most 120 characters, unique ignoring case. Throws
+ * ImportFileError; nothing is stored here. The records are not read yet: they come from `rows`.
  */
-export function parseFile(file: { name: string; bytes: Uint8Array }): ParsedFile {
-  let parsed;
+export async function openFile(name: string, source: CsvSource): Promise<OpenedFile> {
+  let opened;
   try {
-    parsed = parseCsv(
-      file.bytes,
-      {
-        maxBytes: CATALOGUE_LIMITS.maxBytes,
-        maxRows: CATALOGUE_LIMITS.maxRows,
-        maxColumns: CATALOGUE_LIMITS.maxColumns,
-        maxCellChars: CATALOGUE_LIMITS.maxCellChars,
-      },
+    // No row limit is passed, so `too_many_rows` cannot happen.
+    opened = await openCsv(
+      source,
+      { maxBytes: CATALOGUE_LIMITS.maxBytes, maxColumns: CATALOGUE_LIMITS.maxColumns, maxCellChars: CATALOGUE_LIMITS.maxCellChars },
       { unescapeFormulas: true },
     );
   } catch (error) {
-    if (error instanceof CsvError) throw new ImportFileError(CSV_CODES[error.code], error.line);
-    throw error;
+    throw fileError(error);
   }
-  const headers = parsed.headers.map((header) => cleanText(header).trim());
+  const headers = opened.headers.map((header) => cleanText(header).trim());
   const seen = new Set<string>();
   for (const header of headers) {
     const key = header.toLowerCase();
     // "__proto__" would not survive being a key of a plain object.
     if (header === "" || header.length > CATALOGUE_LIMITS.maxLabelChars || key === "__proto__" || seen.has(key)) {
+      await opened.rows.return(undefined);
       throw new ImportFileError("bad_header", 1);
     }
     seen.add(key);
   }
-  return {
-    name: fileName(file.name),
-    encoding: parsed.encoding,
-    delimiter: parsed.delimiter,
-    headers,
-    rows: parsed.rows.map((row) => ({ line: row.line, cells: row.cells.map(cleanText) })),
-  };
+  const rows = opened.rows;
+  async function* checked(): AsyncGenerator<CsvRow[], void, void> {
+    try {
+      yield* rows;
+    } catch (error) {
+      throw fileError(error);
+    }
+  }
+  return { name: fileName(name), encoding: opened.encoding, delimiter: opened.delimiter, headers, rows: checked() };
 }
 
 const REFERENCE_NAMES = ["ref", "referencia", "reference", "sku", "code", "codigo", "cod", "id"];

@@ -17,6 +17,11 @@
   max-width: var(--bc-measure-prose);
 }
 
+/* A date and time on one line: squeezed by the question beside it, it broke into three at tablet width. */
+.when {
+  white-space: nowrap;
+}
+
 .actions {
   display: inline-flex;
   align-items: center;
@@ -54,9 +59,10 @@
 }
 
 /* Tablet band (641–1024 px, DESIGN.md §13). The question may break anywhere,
-   so a table that scrolls squeezed its pinned column to a few letters per line. */
+   so a table that scrolls squeezed its pinned column to a few letters per line. The floor leaves the two actions
+   whole at 768 px, where a wider one pushed them 31 px out of the sheet. */
 @media (min-width: 641px) and (max-width: 1024px) {
   .question {
-    min-width: var(--bc-measure-name);
+    min-width: calc(var(--bc-measure-narrow) * 3 / 4);
   }
 }

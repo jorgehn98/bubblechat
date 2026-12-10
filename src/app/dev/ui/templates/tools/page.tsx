@@ -34,12 +34,12 @@ export default async function ToolsGallery({ searchParams }: { searchParams: Sea
   const href = (page: string, to: string) => stateHref(ctx, page, `${T}/${to}`);
 
   const webhooks: WebhookToolRow[] = [
-    { id: "check_stock", name: "check_stock", summary: "POST · hooks.lumbrenorte.example", state: "active", href: href("saved", "webhook") },
-    { id: "book_visit", name: "book_visit", summary: "POST · agenda.lumbrenorte.example", state: "off", href: href("saved", "webhook") },
+    { id: "check_stock", name: "check_stock", summary: "POST · hooks.ciclosalameda.example", state: "active", href: href("saved", "webhook") },
+    { id: "book_visit", name: "book_visit", summary: "POST · agenda.ciclosalameda.example", state: "off", href: href("saved", "webhook") },
     {
       id: "send_quote",
       name: "send_quote",
-      summary: "GET · presupuestos.lumbrenorte.example",
+      summary: "GET · presupuestos.ciclosalameda.example",
       state: "error",
       error: fill(m.tools.list.lastError, { date, error: "http_502" }),
       href: href("test-error", "webhook"),
@@ -47,9 +47,9 @@ export default async function ToolsGallery({ searchParams }: { searchParams: Sea
   ];
   const mcpServers: McpServerRow[] = [
     {
-      id: "lumbre",
-      name: "lumbre",
-      summary: fill(c.mcpSummary, { host: "mcp.lumbrenorte.example", active: "2", total: "7" }),
+      id: "alameda",
+      name: "alameda",
+      summary: fill(c.mcpSummary, { host: "mcp.ciclosalameda.example", active: "2", total: "7" }),
       state: "active",
       href: href("listed", "mcp-server"),
     },

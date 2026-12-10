@@ -5,7 +5,7 @@ import { getLocale } from "@/app/_chrome/chrome";
 import { getBot, listBots, type Bot } from "@/cores/bots";
 import { getOverview, KNOWLEDGE_LIMITS } from "@/cores/knowledge";
 import { isUuid, type Scope } from "@/platform/domain";
-import { dictionary } from "@/platform/i18n";
+import { dictionary, plural } from "@/platform/i18n";
 import { Card } from "@/ui/data/Card";
 import { EmptyState } from "@/ui/feedback/EmptyState";
 import { PageHeader } from "@/ui/layout/PageHeader";
@@ -21,7 +21,7 @@ import { agentAction, addAnswerAction, addTextAction, deleteDocumentAction, retr
 import { AutoRefresh } from "./AutoRefresh";
 import { readDocuments } from "./_documents";
 import { KnowledgeScreen } from "./KnowledgeScreen";
-import { addErrorFromQuery, documentsHref, failedFinding, isWorking, rowView, uploadUrl, usageText } from "./_view";
+import { addErrorFromQuery, canRetry, documentsHref, failedFinding, isWorking, rowView, uploadUrl, usageText } from "./_view";
 
 /** The most bots a client's picker lists. */
 const BOTS = 100;
@@ -106,11 +106,12 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
         documents={documents.map((d) => ({
           ...rowView(locale, d, k),
           // A failed document, or one whose job was lost (stuck for hours), can be tried again.
-          retryAction: d.status === "failed" || d.stale ? retryDocumentAction.bind(null, d.id) : undefined,
+          retryAction: canRetry(d) ? retryDocumentAction.bind(null, d.id) : undefined,
           deleteAction: deleteDocumentAction.bind(null, d.id),
         }))}
-        usage={usageText(locale, overview, { documents: KNOWLEDGE_LIMITS.documentsPerBot, chunks: KNOWLEDGE_LIMITS.chunksPerBot }, k)}
+        usage={usageText(locale, overview, k)}
         failed={failedFinding(locale, overview.failed, documents, k)}
+        outdated={overview.outdated > 0 ? plural(locale, k.outdated, overview.outdated) : undefined}
         add={{
           uploadUrl: uploadUrl(bot.id),
           limits: { text: KNOWLEDGE_LIMITS.textChars },

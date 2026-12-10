@@ -103,7 +103,7 @@ export async function listed(options: FakeOptions = { mode: "modern" }, over: Pa
   const { id } = await saveServer(seeded, fake, over);
   const result = await refreshMcpServer(admin, id);
   if (!result.ok) throw new Error(`the first refresh failed: ${result.code}`);
-  return { seeded, fake, id, result };
+  return { seeded, fake, id, result, timeoutMs: over.timeoutMs };
 }
 
 /** Turns a tool on as the panel does: with the fingerprint of the entry as it reads it now. */

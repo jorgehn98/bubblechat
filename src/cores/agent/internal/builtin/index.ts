@@ -27,9 +27,9 @@ export const activeTools = (turn: BuiltinTurn): Promise<TurnTools> => activeTool
 /**
  * The tools this turn offers, each only if the core that owns it says the bot uses it: the knowledge when it is
  * on for the agent and has a ready document, the catalogue when it is on for the agent and has rows, the contact
- * tools when the form is on (without `begin_contact` once its notice was shown in an earlier turn; if that read fails
- * the notice counts as not shown), and the bot's external tools (webhook and MCP) after those. The reads run
- * together; a tool that is not active never reaches the model, and with none the turn is a plain one. A read
+ * tools when the form is on (always the same two: the notice's state changes what they answer, never the prompt the
+ * provider caches, MDL-D26; if the read of that state fails the notice counts as not shown), and the bot's external
+ * tools (webhook and MCP) after those. The reads run together; a tool that is not active never reaches the model, and with none the turn is a plain one. A read
  * (or a stored form, catalogue or external tool that cannot be turned into a tool) that fails leaves that tool out of
  * the turn with an event, so a plain chat still answers. An external tool whose name repeats another's is dropped
  * with its own event (the built-ins keep theirs), as is one `models` would refuse: either would take the turn down.
@@ -80,7 +80,6 @@ export function activeToolsWith(external: ExternalTools): (turn: BuiltinTurn) =>
         contactPhone: form?.some((field) => field?.type === "phone") === true,
         external: externals.length > 0,
         externalPersonalData: externals.some((tool) => tool.limited?.personalData === true),
-        contactNoticeShown: notice.shown,
       }),
       ...(gate === undefined ? {} : { notice: gate }),
     };

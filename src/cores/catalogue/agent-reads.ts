@@ -17,7 +17,8 @@ import { catRows } from "./schema";
 
 /** The most rows a search returns, and the most characters of a value. */
 const MAX_RESULTS = 8;
-const MAX_VALUE_CHARS = 500;
+// The longest a cell can be (CAT-D16): in practice a value is given whole.
+const MAX_VALUE_CHARS = 5_000;
 /** Candidates each tier of a search may bring; `total` counts them, so it is a lower bound above this. */
 const CANDIDATES = 100;
 const MAX_QUERY_CHARS = 200;
@@ -26,7 +27,7 @@ const SUGGESTIONS = 3;
 /** Rows whose text the language of the catalogue is guessed from. */
 const LANGUAGE_SAMPLE_ROWS = 10;
 
-/** One row as the model sees it: only agent-visible columns, keyed by label, values cut to 500 characters. */
+/** One row as the model sees it: only agent-visible columns, keyed by label, values cut to 5,000 characters. */
 export interface AgentCatalogueRow {
   ref: string;
   values: Record<string, string>;
@@ -118,7 +119,7 @@ function candidatesOf(index: number, { where, score, order }: Tier, botId: strin
 }
 
 /**
- * Tiered search (stage-02 §8) in one query: the tiers are in order, a row counts once at its best tier, and
+ * Tiered search in one query: the tiers are in order, a row counts once at its best tier, and
  * every tier is capped. 1 reference equals the query, 2 its letters and digits equal, 3 the reference starts
  * with them, 4 it contains them, 5 the searchable text contains every word, 6 the searchable text is
  * trigram-close to the query (word similarity ≥ 0.4, which forgives a typo or two). A row with every word is a

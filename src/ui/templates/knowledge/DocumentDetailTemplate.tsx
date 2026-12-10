@@ -28,7 +28,11 @@ export type DocumentDetailTexts = {
   /** Admin only, e.g. "Embedding: {model}". */
   embedding: string;
   warnings: Record<DocumentWarning, string>;
+  /** A PDF or DOCX waiting for its turn to be read. */
+  queued: string;
   replacing: string;
+  /** A ready document embedded with another model: it does not answer until it is reindexed. */
+  outdated: string;
   failed: {
     label: string;
     /** By error code; `unknown` for a code without its own text. */
@@ -52,9 +56,11 @@ export type DocumentDetailTexts = {
 export type DocumentDetail = {
   name: string;
   status: DocumentStatus;
+  /** Ready but embedded with another model. */
+  outdated?: boolean;
   type: DocumentType;
-  /** Preformatted: "2,3 MB · 48 páginas". */
-  size: string;
+  /** Preformatted: "2,3 MB · 48 páginas"; omitted when there is none (pasted text has only characters). */
+  size?: string;
   /** Preformatted, e.g. "61.204 caracteres". */
   characters: string;
   /** Preformatted, e.g. "52 trozos"; omitted while processing. */
@@ -106,11 +112,11 @@ export function DocumentDetailTemplate({
       </div>
       <PageHeader
         title={d.name}
-        status={<DocumentStatusPill status={d.status} texts={t.document} />}
+        status={<DocumentStatusPill status={d.status} outdated={d.outdated} texts={t.document} />}
         subtitle={
           <span className={styles.sub}>
             <span>{t.document.types[d.type]}</span>
-            <span className={styles.figure}>{d.size}</span>
+            {d.size !== undefined && <span className={styles.figure}>{d.size}</span>}
             <span className={styles.figure}>{d.characters}</span>
             {d.chunks !== undefined && <span className={styles.figure}>{d.chunks}</span>}
             <span>{d.uploadedBy === undefined ? fill(t.uploadedOn, { date: d.uploaded }) : fill(t.uploaded, { name: d.uploadedBy, date: d.uploaded })}</span>
@@ -171,9 +177,11 @@ export function DocumentDetailTemplate({
           {t.stuck.text}
         </Finding>
       )}
-      {(d.status === "replacing" || d.warnings.length > 0) && (
+      {(d.status === "queued" || d.status === "replacing" || d.outdated === true || d.warnings.length > 0) && (
         <div className={styles.stack}>
+          {d.status === "queued" && <InlineAlert tone="info">{t.queued}</InlineAlert>}
           {d.status === "replacing" && <InlineAlert tone="info">{t.replacing}</InlineAlert>}
+          {d.outdated === true && <InlineAlert tone="warn">{t.outdated}</InlineAlert>}
           {d.warnings.map((w) => (
             <InlineAlert key={w} tone="warn">
               {t.warnings[w]}

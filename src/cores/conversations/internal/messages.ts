@@ -24,6 +24,7 @@ export interface HistoryMessage {
 
 const visitorSchema = z.strictObject({ conversationId: z.uuid(), text: z.unknown() });
 const assistantSchema = z.strictObject({ conversationId: z.uuid(), text: z.string(), complete: z.boolean() });
+const messagesSchema = z.strictObject({ conversationId: z.uuid(), last: z.int().min(1).optional() });
 const historySchema = z.strictObject({
   conversationId: z.uuid(),
   maxMessages: z.int().min(1).max(100).default(40),
@@ -48,8 +49,7 @@ function append(db: Db, message: typeof cnvMessages.$inferInsert): Promise<Store
 
 /**
  * Stores the visitor's message, trimmed, in its own write. The turn calls it
- * before the model, so a failed turn never loses the message (core.md,
- * problem 6). Throws InvalidMessageError if the text breaks a rule (length,
+ * before the model, so a failed turn never loses the message. Throws InvalidMessageError if the text breaks a rule (length,
  * NUL, lone surrogates) and ConversationsStoreError if the write fails.
  * Takes the pool, never a transaction that the turn would hold open.
  */
@@ -60,8 +60,7 @@ export async function appendVisitorMessage(input: { conversationId: string; text
 
 /**
  * Stores the assistant's answer in its own write, after the stream ends.
- * Nothing is stored for an empty answer (null). An answer over 50000 code
- * units keeps its first 50000 and is stored as incomplete.
+ * Nothing is stored for an empty answer (null). A long answer is stored whole.
  */
 export async function appendAssistantMessage(
   input: { conversationId: string; text: string; complete: boolean },
@@ -70,6 +69,51 @@ export async function appendAssistantMessage(
   const { conversationId, text, complete } = parseRecord(assistantSchema, input, "assistant message");
   const stored = assistantText(text, complete);
   return stored ? append(db ?? getDb(), { conversationId, role: "assistant", ...stored }) : null;
+}
+
+/**
+ * Anti-abuse fuse of what the model reads, in characters (Unicode code points). It is not a limit of the model's
+ * work: OpenRouter compresses a conversation long before this (AGT-D4). It is there because answers have no length
+ * limit and a visitor can ask for very long ones many times, so reading a whole conversation into memory, into the
+ * request body and into the SDK's copies could take the process down. Normal use never reaches it.
+ */
+const MAX_MODEL_CONVERSATION_CHARS = 2_000_000;
+
+/**
+ * What the model reads of a conversation, oldest first: the whole conversation, or only the newest `last` messages
+ * when the bot sets a window (BOT-D12). It does not open with assistant messages (the conversation the model reads
+ * starts with the visitor), and beyond MAX_MODEL_CONVERSATION_CHARS the oldest messages are dropped; the newest
+ * message always stays. No other bound: a conversation too long for the model is for OpenRouter to compress
+ * (AGT-D4). An unknown conversation has no messages.
+ */
+export async function conversationMessages(input: { conversationId: string; last?: number }, db?: Db): Promise<HistoryMessage[]> {
+  const { conversationId, last } = parseRecord(messagesSchema, input, "conversation messages query");
+  const handle = db ?? getDb();
+  const newest = handle
+    .select({
+      id: cnvMessages.id,
+      role: cnvMessages.role,
+      text: cnvMessages.text,
+      at: cnvMessages.at,
+      complete: cnvMessages.complete,
+      chars: sql<number>`sum(char_length(${cnvMessages.text})) over (order by ${cnvMessages.id} desc)`.as("chars"),
+      rank: sql<number>`row_number() over (order by ${cnvMessages.id} desc)`.as("rank"),
+    })
+    .from(cnvMessages)
+    .where(eq(cnvMessages.conversationId, conversationId))
+    .orderBy(desc(cnvMessages.id))
+    .$dynamic();
+  const recent = (last === undefined ? newest : newest.limit(last)).as("recent");
+  const rows = await guarded(() =>
+    handle
+      .select({ role: recent.role, text: recent.text, at: recent.at, complete: recent.complete })
+      .from(recent)
+      .where(or(lte(recent.chars, MAX_MODEL_CONVERSATION_CHARS), eq(recent.rank, 1)))
+      .orderBy(asc(recent.id)),
+  );
+  // Never drops the newest message, so the model always has something to answer.
+  const first = rows.slice(0, -1).findIndex((row) => row.role !== "assistant");
+  return rows.slice(first < 0 ? Math.max(rows.length - 1, 0) : first);
 }
 
 /**

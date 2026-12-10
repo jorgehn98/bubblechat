@@ -1,0 +1,2 @@
+ALTER TABLE "app_appearances" DROP CONSTRAINT "app_appearances_domains_check";--> statement-breakpoint
+ALTER TABLE "app_appearances" ADD CONSTRAINT "app_appearances_domains_check" CHECK (cardinality("app_appearances"."domains") >= 1);

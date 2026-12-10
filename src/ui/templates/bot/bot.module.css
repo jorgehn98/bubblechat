@@ -140,6 +140,17 @@
   gap: var(--bc-space-1-5);
 }
 
+/* The block of optional limits: the legend and its help, then one field each. */
+.limits {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
 .label {
   padding: 0;
   font-size: var(--bc-text-sm);

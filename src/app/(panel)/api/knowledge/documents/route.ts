@@ -6,8 +6,8 @@ import type { AddDocumentErrorCode } from "@/ui/templates/knowledge/AddDocumentD
 import { requireScope } from "../../../_auth/access";
 import { documentsHref, INVALID_UPLOAD, NO_FILE } from "../../../knowledge/_view";
 import { refusalPage } from "../../_refusal";
-import { uploadSlots } from "../../_slots";
 import { BODY_DEADLINE_MS, publicOrigin, readFormData, UploadTimeout, uploadVerdict } from "../../_upload";
+import { readTurns, userUploads } from "./_intake";
 
 /** The multipart envelope around the largest file: boundaries, the name and the bot field. */
 const ENVELOPE_BYTES = 64 * 1024;
@@ -37,17 +37,18 @@ export async function POST(request: Request): Promise<Response> {
   if (verdict === "length_required") return refuse(411);
   if (verdict === "too_large") return back(botId, "too_large");
 
-  // Reading a body of up to 20 MB and extracting it is what costs memory: only a few uploads at a time, in
-  // the whole panel, and the rest are told to come back without their body being read.
-  // One place per user, so that one account cannot hold them all.
-  const release = uploadSlots.tryAcquire(scope.userId);
+  // One upload at a time per user; the rest of the panel's uploads wait their turn to be read, without their body being
+  // read, and are not refused: a PDF or DOCX is then stored and read by the extraction queue (KNO-D2).
+  const release = userUploads.tryAcquire(scope.userId);
   if (release === null) return back(botId, "extraction_busy");
+  let leaveTurn: (() => void) | undefined;
   try {
+    leaveTurn = await readTurns.take();
     let form: FormData;
     try {
       form = await readFormData(request, BODY_DEADLINE_MS);
     } catch (error) {
-      // A body that stalls frees the place and is told it took too long (the closest text the dialog has).
+      // A body that stalls frees its turn and is told it took too long (the closest text the dialog has).
       if (error instanceof UploadTimeout) return back(botId, "extraction_timeout");
       // Not a multipart body.
       return refuse(400);
@@ -68,6 +69,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     return back(botId);
   } finally {
+    leaveTurn?.();
     release();
   }
 }

@@ -63,8 +63,9 @@ async function ready(options: FakeOptions = { mode: "modern" }, over: Parameters
 }
 type Ready = Awaited<ReturnType<typeof ready>>;
 
-const call = (made: Pick<Ready, "seeded" | "id">, remoteName: string, input: unknown = { text: "hi" }, extra: { signal?: AbortSignal } = {}) =>
-  callTool({ botId: made.seeded.botId, key: `mcp:${made.id}:${remoteName}`, input, context: context(), ...extra });
+/** The bot's tool timeout of a call is the one the test gave the server: its `timeoutMs` is only for the admin's own actions now. */
+const call = (made: Pick<Ready, "seeded" | "id" | "timeoutMs">, remoteName: string, input: unknown = { text: "hi" }, extra: { signal?: AbortSignal; mcpConcurrentCalls?: number } = {}) =>
+  callTool({ botId: made.seeded.botId, key: `mcp:${made.id}:${remoteName}`, input, context: context(), ...(made.timeoutMs === undefined ? {} : { timeoutMs: made.timeoutMs }), ...extra });
 
 const key = (id: string, name: string) => `mcp:${id}:${name}`;
 
@@ -411,18 +412,27 @@ describe("tools: a server that goes quiet at any step of a call", () => {
   });
 });
 
-describe("tools: at most 8 calls at once to one server from this process", () => {
-  it("answers the ninth unavailable without a request, and gives the slots back", async () => {
+describe("tools: calls at once to one server from this process (TOL-D19)", () => {
+  it("has no limit unless the bot sets one: 20 calls in parallel all reach the server", async () => {
     const made = await ready({ mode: "modern" }, { timeoutMs: 1000 });
     await enable(made.id, "slow");
     made.fake.log.length = 0;
-    const results = await Promise.all(Array.from({ length: 9 }, () => call(made, "slow", {})));
-    expect(results.filter((result) => !result.ok && result.code === "timeout")).toHaveLength(8);
-    expect(results.filter((result) => !result.ok && result.code === "unavailable")).toHaveLength(1);
-    expect(made.fake.posts().filter((rpc) => rpc === "tools/call")).toHaveLength(8);
-    // The 8 timeouts opened the switch; once it is closed, the slots are free again.
+    const results = await Promise.all(Array.from({ length: 20 }, () => call(made, "slow", {})));
+    expect(results.filter((result) => !result.ok && result.code === "timeout")).toHaveLength(20);
+    expect(made.fake.posts().filter((rpc) => rpc === "tools/call")).toHaveLength(20);
+  });
+
+  it("with the bot's limit of 5, answers the sixth and the rest unavailable without a request, and gives the slots back", async () => {
+    const made = await ready({ mode: "modern" }, { timeoutMs: 1000 });
+    await enable(made.id, "slow");
+    made.fake.log.length = 0;
+    const results = await Promise.all(Array.from({ length: 9 }, () => call(made, "slow", {}, { mcpConcurrentCalls: 5 })));
+    expect(results.filter((result) => !result.ok && result.code === "timeout")).toHaveLength(5);
+    expect(results.filter((result) => !result.ok && result.code === "unavailable")).toHaveLength(4);
+    expect(made.fake.posts().filter((rpc) => rpc === "tools/call")).toHaveLength(5);
+    // The timeouts opened the switch; once it is closed, the slots are free again.
     breaker.states.clear();
-    expect(await call(made, "echo")).toMatchObject({ ok: true });
+    expect(await call(made, "echo", { text: "hi" }, { mcpConcurrentCalls: 5 })).toMatchObject({ ok: true });
   });
 });
 

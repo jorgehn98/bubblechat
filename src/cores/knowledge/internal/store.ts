@@ -1,12 +1,12 @@
-import { and, eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 import { ownerOf } from "@/cores/bots";
 import { safeErrorCode, type Executor } from "@/platform/db";
 import { DomainError, NotFoundError, type Scope } from "@/platform/domain";
 
 import { knoDocuments } from "../schema";
-import type { DocumentDetail, DocumentSummary, IngestErrorCode } from "./contract";
-import { PROCESSING_STALE_SECONDS } from "./limits";
+import type { DocumentDetail, DocumentSummary, ExtractionErrorCode, IngestErrorCode } from "./contract";
+import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, PROCESSING_STALE_SECONDS } from "./limits";
 
 /**
  * Runs a command and lets only domain errors out as they are. Anything else (a driver error carries the
@@ -38,18 +38,15 @@ export async function lockBot(tx: Executor, botId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`knowledge:${botId.toLowerCase()}`}, 0))`);
 }
 
-/** Chunks of the bot's ready documents, not counting one that is about to be replaced. */
-export async function readyChunks(tx: Executor, botId: string, except: string | null): Promise<number> {
-  const [row] = await tx
-    .select({ total: sql<number>`coalesce(sum(${knoDocuments.chunkCount}), 0)::int` })
-    .from(knoDocuments)
-    .where(and(eq(knoDocuments.botId, botId), eq(knoDocuments.status, "ready"), except === null ? undefined : sql`${knoDocuments.id} <> ${except}`));
-  return row?.total ?? 0;
-}
-
-/** True for a document whose new version is processing. */
+/** True for a document whose new version is queued or processing. */
 // Written out: Drizzle drops the table name from a column in a single-table query, and the subquery would read r.id.
-export const replacingSql = sql<boolean>`exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id and r.status = 'processing')`;
+export const replacingSql = sql<boolean>`exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id and r.status in ('queued', 'processing'))`;
+
+/** True for a ready document whose vectors are of another embedding model or size than the current one: search does not read them (KNO-D12). */
+export const otherModelSql = sql<boolean>`coalesce(
+  kno_documents.status = 'ready' and (kno_documents.embedding_model <> ${EMBEDDING_MODEL} or kno_documents.embedding_dimensions <> ${EMBEDDING_DIMENSIONS}),
+  false
+)`;
 
 /** Before this instant, a document that is still `processing` is stale. */
 export const staleBefore = sql`now() - make_interval(secs => ${PROCESSING_STALE_SECONDS})`;
@@ -81,7 +78,7 @@ type SummaryRow = {
   botId: string;
   name: string;
   type: DocumentSummary["type"];
-  stored: "processing" | "ready" | "failed";
+  stored: "queued" | "processing" | "ready" | "failed";
   bytes: number | null;
   pages: number | null;
   characters: number;
@@ -92,21 +89,24 @@ type SummaryRow = {
   updatedAt: Date;
 };
 
-/** What a row does not say by itself: whether a new version of it is processing, and whether a job was lost. */
+/** What a row does not say by itself: whether a new version of it is processing, whether a job was lost and whether its vectors are of another model. */
 export interface Derived {
   replacing: boolean;
   stale: boolean;
+  otherModel: boolean;
 }
 
-export function toSummary({ stored, errorCode, ...row }: SummaryRow, { replacing, stale }: Derived): DocumentSummary {
+export function toSummary({ stored, errorCode, ...row }: SummaryRow, { replacing, stale, otherModel }: Derived): DocumentSummary {
   // With a new version on its way, a ready document is `replacing`; one that no longer answers (a reindex
   // that is still running or failed) is just `processing`.
   const status = replacing ? (stored === "ready" ? "replacing" : "processing") : stored;
   return {
     ...row,
     stale,
+    // A document being replaced is told apart by its new version, which is what will answer.
+    outdated: otherModel && status === "ready",
     status,
-    errorCode: status === "failed" ? (errorCode as IngestErrorCode | null) : null,
+    errorCode: status === "failed" ? (errorCode as IngestErrorCode | ExtractionErrorCode | null) : null,
   };
 }
 

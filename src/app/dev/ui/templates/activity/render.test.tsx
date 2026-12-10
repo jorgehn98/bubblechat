@@ -1,4 +1,4 @@
-// The activity template's contract with the page that wires it (T37): the level, the raw code
+// The activity template's contract with the page that wires it: the level, the raw code
 // and the subject's link, the two actors that are not people, and the empty states.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -92,13 +92,13 @@ describe("ActivityTemplate, what the wired page adds", () => {
     const out = html(
       events({
         rows: [
-          { ...eventRows("es")[0]!, id: "a", client: "Lumbre Norte", clientHref: "/clients/c1" },
+          { ...eventRows("es")[0]!, id: "a", client: "Ciclos Alameda", clientHref: "/clients/c1" },
           { ...eventRows("es")[0]!, id: "b", client: "c2-unresolved", clientHref: undefined },
         ],
         texts: { ...c.texts, filters: { ...c.texts.filters, daysHelp: "Los días cuentan en UTC." } },
       }),
     );
-    expect(out).toMatch(/<a [^>]*href="\/clients\/c1"[^>]*>Lumbre Norte<\/a>/);
+    expect(out).toMatch(/<a [^>]*href="\/clients\/c1"[^>]*>Ciclos Alameda<\/a>/);
     expect(out).toContain("c2-unresolved");
     expect(out).not.toContain("/clients/c2");
     expect(out).toContain("Los días cuentan en UTC.");

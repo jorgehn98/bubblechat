@@ -11,7 +11,7 @@ import { manyAppearances } from "./_sample";
 const render = (count: number) =>
   renderToStaticMarkup(
     <BotDetailTemplate
-      bot={{ name: "Faro", status: "active", subtitle: "Lumbre Norte" }}
+      bot={{ name: "Faro", status: "active", subtitle: "Ciclos Alameda" }}
       appearances={manyAppearances.slice(0, count).map((a) => ({ ...a, conversations30d: null }))}
       kpis={[]}
       recent={[]}
@@ -32,8 +32,8 @@ describe("BotDetailTemplate header coats", () => {
   it("shows three, then +N with the names of the others for assistive tech", () => {
     const items = headerItems(render(6));
     expect(items).toHaveLength(4);
-    expect(items[3]).toBe("+3 Lumbre Norte Tienda, Lumbre Norte Profesionales, Lumbre Norte Blog");
-    expect(items[0]).toBe("Lumbre Norte");
+    expect(items[3]).toBe("+3 Ciclos Alameda Tienda, Ciclos Alameda Taller, Ciclos Alameda Blog");
+    expect(items[0]).toBe("Ciclos Alameda");
   });
 
   it("shows all of them, and no +N, up to three", () => {

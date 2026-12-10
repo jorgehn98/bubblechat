@@ -176,7 +176,7 @@ export default async function ComponentsGallery({ searchParams }: { searchParams
                 </figure>
               ))}
               <figure>
-                <Coat color="#002d44" />
+                <Coat color="#6b21a8" />
                 {t.pills.small}
               </figure>
             </div>
@@ -202,7 +202,7 @@ export default async function ComponentsGallery({ searchParams }: { searchParams
             <Field label={t.fields.botName}>{(p) => <Input {...p} placeholder={t.fields.botPlaceholder} />}</Field>
             <Field label={t.fields.focus}>{(p) => <Input {...p} defaultValue="Faro" className={styles.inputFocus} />}</Field>
             <Field label={t.fields.domain} error={t.fields.domainError}>
-              {(p) => <Input {...p} defaultValue="lumbrenorte" />}
+              {(p) => <Input {...p} defaultValue="ciclosalameda" />}
             </Field>
             <Field label={t.fields.fee} help={t.fields.feeHelp}>
               {(p) => <Input {...p} defaultValue={money(100)} disabled />}

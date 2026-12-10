@@ -52,6 +52,8 @@ export interface FakeRequest {
     model: string;
     models?: string[];
     max_tokens?: number;
+    reasoning?: { effort?: string };
+    plugins?: unknown[];
     messages: { role: string; content?: unknown; tool_calls?: unknown }[];
     tools?: unknown[];
     tool_choice?: unknown;
@@ -124,14 +126,16 @@ export function hang(first: string): { answer: Answer; release(): void; closed: 
   const waiting = new Promise<void>((resolve) => (release = resolve));
   const startedPromise = new Promise<void>((resolve) => (started = resolve));
   const closedPromise = new Promise<void>((resolve) => (closed = resolve));
+  // A generation id is unique in mdl_calls: a shared one would make the second call of a file fail to record.
+  const id = `gen-hang-${randomUUID()}`;
   const answer: Answer = async (res) => {
     res.writeHead(200, { "content-type": "text/event-stream" });
-    writeEvent(res, { id: "gen-hang", model: "openai/gpt-x", choices: [{ index: 0, delta: { content: first } }] });
+    writeEvent(res, { id, model: "openai/gpt-x", choices: [{ index: 0, delta: { content: first } }] });
     started();
     res.on("close", closed);
     await Promise.race([waiting, closedPromise]);
     if (res.destroyed) return;
-    writeEvent(res, { id: "gen-hang", model: "openai/gpt-x", choices: [{ index: 0, delta: { content: "" }, finish_reason: "stop" }] });
+    writeEvent(res, { id, model: "openai/gpt-x", choices: [{ index: 0, delta: { content: "" }, finish_reason: "stop" }] });
     res.end("data: [DONE]\n\n");
   };
   return { answer, release, closed: closedPromise, started: startedPromise };

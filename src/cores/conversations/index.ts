@@ -2,6 +2,7 @@ export { admitRead, admitSession, admitToolCall, admitTurn, type Admission, type
 export {
   appendAssistantMessage,
   appendVisitorMessage,
+  conversationMessages,
   history,
   type HistoryMessage,
   type StoredMessage,

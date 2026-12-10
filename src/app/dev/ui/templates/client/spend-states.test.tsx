@@ -65,7 +65,7 @@ describe("Gasto tab states", () => {
   });
 
   it("forecasts a client with no infrastructure source by the clients list's rule", () => {
-    // Lumbre Norte: 108,41 − (104,36 − 102,68) = 106,73 (the list's rule), not a hand-written figure.
+    // Ciclos Alameda: 108,41 − (104,36 − 102,68) = 106,73 (the list's rule), not a hand-written figure.
     const doc = render("es", "spend-no-source");
     expect(doc.body.textContent).toMatch(/Previsión a fin de mes106,73\s€/);
   });
@@ -102,6 +102,6 @@ describe("Gasto tab states", () => {
     const held = doc.querySelector<HTMLInputElement>('input[value="service:p-shared:citas"]');
     expect(held?.disabled).toBe(true);
     expect(held?.closest("label")?.textContent).toContain("Talleres Orbe (muestra)");
-    expect(doc.querySelector<HTMLInputElement>('input[value="project:p-lumbre"]')?.checked).toBe(true);
+    expect(doc.querySelector<HTMLInputElement>('input[value="project:p-alameda"]')?.checked).toBe(true);
   });
 });

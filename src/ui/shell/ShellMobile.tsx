@@ -84,6 +84,23 @@ export function ShellMobile({
     };
   }, [open]);
 
+  // Chromium does not scroll a focused field that is inside the viewport, even when the tab bar covers it, and
+  // scroll-padding only acts once something scrolls (WCAG 2.4.12, enhanced): bring it above the bar.
+  useEffect(() => {
+    const phone = window.matchMedia("(max-width: 640px)");
+    const onFocusIn = ({ target }: FocusEvent) => {
+      const bar = tabsRef.current;
+      // A dialog is above the bar, and the bar's own links are not covered by it.
+      if (!phone.matches || !bar || !(target instanceof HTMLElement) || bar.contains(target) || target.closest("dialog")) return;
+      // The focus ring is drawn outside the control: it counts as part of what the bar must not cover.
+      const outline = getComputedStyle(target);
+      const ring = outline.outlineStyle === "none" ? 0 : (Number.parseFloat(outline.outlineWidth) || 0) + (Number.parseFloat(outline.outlineOffset) || 0);
+      if (target.getBoundingClientRect().bottom + ring > bar.getBoundingClientRect().top) target.scrollIntoView({ block: "nearest" });
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+
   return (
     <>
       <header className={styles.topbar}>

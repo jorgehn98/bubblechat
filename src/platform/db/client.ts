@@ -28,7 +28,8 @@ let shared: Db | undefined;
 
 /** The process-wide database handle, created on first use from DATABASE_URL. */
 export function getDb(): Db {
-  shared ??= createDb(getEnv().DATABASE_URL);
+  const env = getEnv();
+  shared ??= createDb(env.DATABASE_URL, { max: env.DATABASE_POOL_MAX });
   return shared;
 }
 

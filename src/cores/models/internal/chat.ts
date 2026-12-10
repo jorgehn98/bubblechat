@@ -7,6 +7,7 @@ import { getDb, safeErrorCode, type Db } from "@/platform/db";
 import { parseRecord } from "@/platform/events/codes";
 
 import { mdlCalls } from "../schema";
+import { capReachedWith } from "./budget";
 import { boundedCost, boundedCount, boundedName, GENERATION_ID, queueSettle, safeRecord, upsertCalls, type CallRow } from "./calls";
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
 import { chatInputSchema, TOOL_NAME, type ChatInput } from "./input";
@@ -79,8 +80,7 @@ interface StepResult {
 /**
  * Streams a chat completion through OpenRouter and records one mdl_calls row per
  * step. The step 0 row is written before the model is called; settlement runs
- * once, after the stream ends, fails or is aborted, in its own write (core.md,
- * problem 6). The key is the client's own, or the instance's if it has no account (MDL-D14).
+ * once, after the stream ends, fails or is aborted, in its own write. The key is the client's own, or the instance's if it has no account (MDL-D14).
  */
 export function streamChat(input: ChatInput, db?: Db): Promise<ChatStream> {
   return startChat(input, { db: db ?? getDb() });
@@ -134,22 +134,37 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
           data_collection: input.privacy?.dataCollection ?? "deny",
           ...(input.privacy?.zdr ? { zdr: true } : {}),
         },
+        // Automatic prompt caching (MDL-D26): Anthropic-style providers cache the conversation up to its last block; the rest ignore it.
+        cache_control: { type: "ephemeral" },
+        // `extraBody` goes into the request as it is, which the SDK's types do not allow for these: its plugins have no
+        // `context-compression`, its `reasoning.effort` no "max" and its chat settings no `session_id`.
+        extraBody: {
+          // A conversation that does not fit the model is OpenRouter's to fit: it removes or truncates from the middle (AGT-D4).
+          plugins: [{ id: "context-compression" }],
+          ...(input.reasoningEffort ? { reasoning: { effort: input.reasoningEffort } } : {}),
+          // The conversation is the session OpenRouter's sticky routing keys on: every request of it reaches the provider that holds its cache.
+          ...(input.conversationId === undefined ? {} : { session_id: input.conversationId }),
+        },
       }),
       instructions: input.instructions,
       messages: input.messages,
-      maxOutputTokens: input.maxOutputTokens,
-      ...(toolRuntime && input.maxSteps
+      ...(input.maxOutputTokens === undefined ? {} : { maxOutputTokens: input.maxOutputTokens }),
+      ...(toolRuntime
         ? {
             tools: toolRuntime.sdkTools,
-            stopWhen: stepCountIs(input.maxSteps),
-            prepareStep: async ({ stepNumber }: { stepNumber: number }) => {
+            // Without a step cap the loop goes on while the model asks for tools and ends when it answers in text.
+            stopWhen: input.maxSteps === undefined ? [] : stepCountIs(input.maxSteps),
+            prepareStep: async ({ stepNumber, steps }: { stepNumber: number; steps: readonly { providerMetadata?: unknown }[] }) => {
               // Every step has its row before its request (MDL-D2); if this write fails, the step is not made.
               if (stepNumber > 0) {
                 await db.insert(mdlCalls).values({ ...call, step: stepNumber, outcome: "started", costState: "pending" }).onConflictDoNothing();
                 startedSteps = Math.max(startedSteps, stepNumber + 1);
               }
-              // The last step the budget allows must answer with text: another tool call would end the call with none.
-              return stepNumber === input.maxSteps! - 1 ? { toolChoice: "none" as const } : undefined;
+              // With a step cap, its last step must answer with text: another tool call would end the call with none.
+              if (input.maxSteps !== undefined && stepNumber === input.maxSteps - 1) return { toolChoice: "none" as const };
+              // A bot with a spend cap that the turn itself has just reached answers without tools: the cap is
+              // checked at the start of the turn, and a loop of tool steps would otherwise pass it.
+              return stepNumber > 0 && (await spendCapReached(db, input.botId, steps)) ? { toolChoice: "none" as const } : undefined;
             },
           }
         : {}),
@@ -277,6 +292,21 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
   };
 
   return { turnId, textStream, done: run() };
+}
+
+/** Whether the bot's spend cap is reached with the steps already done; a failed check lets the step go on. */
+async function spendCapReached(db: Db, botId: string, steps: readonly { providerMetadata?: unknown }[]): Promise<boolean> {
+  const costs = steps.flatMap(({ providerMetadata }) => {
+    const usage = isRecord(providerMetadata) && isRecord(providerMetadata.openrouter) ? providerMetadata.openrouter.usage : undefined;
+    const cost = isRecord(usage) ? boundedCost(usage.cost) : null;
+    return cost === null ? [] : [cost];
+  });
+  try {
+    return await capReachedWith(db, botId, costs);
+  } catch (error) {
+    console.error(`Spend cap check of bot ${botId} failed: ${safeErrorCode(error)}`);
+    return false;
+  }
 }
 
 function observeRaw(live: LiveStep, raw: unknown): void {

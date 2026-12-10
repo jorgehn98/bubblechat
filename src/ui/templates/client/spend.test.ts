@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { pricingUsesDefault, projectAvailability } from "./spend";
 import type { RailwayProjectOption } from "./spend";
 
-const own = { clientName: "Lumbre Norte", own: true };
+const own = { clientName: "Ciclos Alameda", own: true };
 const other = { clientName: "Talleres Orbe (muestra)", own: false };
 const project = (whole: RailwayProjectOption["link"], services: Array<RailwayProjectOption["services"][number]["link"]>): RailwayProjectOption => ({
   id: "p",

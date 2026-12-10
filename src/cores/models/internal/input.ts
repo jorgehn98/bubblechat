@@ -17,17 +17,17 @@ export const isModelSlug = (value: unknown): value is string => modelSlugSchema.
 // OpenRouter documents at most 3 fallback models; longer lists are rejected with a 400.
 export const MAX_FALLBACKS = 3;
 
-// Hard ceilings as defense in depth; the agent core sets the real, tighter turn limits.
-export const MAX_INSTRUCTIONS_CHARS = 100_000;
-export const MAX_MESSAGES = 500;
-export const MAX_MESSAGE_CHARS = 100_000;
+// Ceilings as defense in depth. The instructions hold a bot's system prompt, which has up to 200,000 characters (BOT-D12),
+// and the rules a turn adds. What the model reads of a conversation has no ceiling here: it is the whole conversation, and
+// what does not fit the model is for OpenRouter to compress (AGT-D4).
+export const MAX_INSTRUCTIONS_CHARS = 250_000;
 export const MAX_OUTPUT_TOKENS = 200_000;
 
-// What a tool name, description and the tool list may be; the model sees the first two.
+// What a tool name and description may be; the model sees both. The list has no ceiling here: the provider decides how many tools it takes.
 export const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 export const MAX_TOOL_DESCRIPTION_CHARS = 2000;
-export const MAX_TOOLS = 32;
-export const MAX_STEPS = 10;
+// A ceiling, not a limit: the agent sends a step cap only when the bot sets one.
+export const MAX_STEPS = 100;
 
 export interface ToolContext {
   abortSignal: AbortSignal;
@@ -85,6 +85,13 @@ const toolSpecSchema = z.custom<ToolSpec>(
   "must be a tool with a valid name, a description of 1 to 2000 characters, a Zod or JSON Schema input and execute",
 );
 
+/**
+ * What OpenRouter takes as `reasoning.effort` (https://openrouter.ai/docs/use-cases/reasoning-tokens). Which of them a model
+ * accepts varies and there is no model catalogue here (MDL-D16), so the value goes as chosen and a refusal is the provider's.
+ */
+export const REASONING_EFFORTS = ["max", "xhigh", "high", "medium", "low", "minimal", "none"] as const;
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+
 export const privacySchema = z.strictObject({
   dataCollection: z.enum(["deny", "allow"]).optional(),
   zdr: z.boolean().optional(),
@@ -103,19 +110,19 @@ export const chatInputSchema = z
     }),
     privacy: privacySchema.optional(),
     instructions: z.string().max(MAX_INSTRUCTIONS_CHARS),
-    messages: z
-      .array(z.strictObject({ role: z.enum(["user", "assistant"]), content: z.string().max(MAX_MESSAGE_CHARS) }))
-      .min(1)
-      .max(MAX_MESSAGES),
+    messages: z.array(z.strictObject({ role: z.enum(["user", "assistant"]), content: z.string() })).min(1),
+    /** Sent as `max_tokens` only when given: absent, the only limit is the model's own. */
     maxOutputTokens: z.int().positive().max(MAX_OUTPUT_TOKENS).optional(),
-    tools: z.array(toolSpecSchema).max(MAX_TOOLS).optional(),
+    /** Sent as `reasoning.effort`; absent, no `reasoning` goes and the model decides. */
+    reasoningEffort: z.enum(REASONING_EFFORTS).optional(),
+    tools: z.array(toolSpecSchema).optional(),
+    /** The most requests of a call with tools; absent, the loop ends when the model answers in text. */
     maxSteps: z.int().min(1).max(MAX_STEPS).optional(),
     abortSignal: z.instanceof(AbortSignal).optional(),
   })
   .superRefine(({ tools = [], maxSteps }, context) => {
-    if (tools.length > 0 && maxSteps === undefined) context.addIssue({ code: "custom", path: ["maxSteps"], message: "is required when there are tools" });
     // The last step runs with tool choice "none": with one step the tools would never be used.
-    else if (tools.length > 0 && maxSteps !== undefined && maxSteps < 2) context.addIssue({ code: "custom", path: ["maxSteps"], message: "must be at least 2 when there are tools" });
+    if (tools.length > 0 && maxSteps !== undefined && maxSteps < 2) context.addIssue({ code: "custom", path: ["maxSteps"], message: "must be at least 2 when there are tools" });
     if (new Set(tools.map((tool) => tool.name)).size !== tools.length) context.addIssue({ code: "custom", path: ["tools"], message: "names must be unique" });
   });
 
@@ -139,10 +146,9 @@ export const embedInputSchema = z.strictObject({
 
 export type EmbedInput = z.input<typeof embedInputSchema>;
 
-// Ceilings of MDL-D17: generous for one analysis request, and well below the chat ones.
+// Ceilings of MDL-D17 on what goes in: generous for one analysis request, and well below the chat ones.
 export const MAX_OBJECT_SYSTEM_CHARS = 20_000;
 export const MAX_OBJECT_PROMPT_CHARS = 100_000;
-export const MAX_OBJECT_OUTPUT_TOKENS = 4000;
 
 export const objectInputSchema = z.strictObject({
   clientId: idSchema,
@@ -155,7 +161,6 @@ export const objectInputSchema = z.strictObject({
   system: z.string().min(1).max(MAX_OBJECT_SYSTEM_CHARS),
   prompt: z.string().min(1).max(MAX_OBJECT_PROMPT_CHARS),
   privacy: privacySchema.optional(),
-  maxOutputTokens: z.int().min(1).max(MAX_OBJECT_OUTPUT_TOKENS),
   abortSignal: z.instanceof(AbortSignal).optional(),
 });
 

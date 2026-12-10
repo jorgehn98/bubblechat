@@ -31,6 +31,16 @@ export async function checkBudget(input: { clientId: string; botId: string }): P
   return decision;
 }
 
+/**
+ * Whether a bot with a spend cap has reached it, counting `turnCostsUsd`, the known costs of the steps of the turn
+ * that is running: they are written when the call ends, so the stored spend does not have them yet. Read every time,
+ * not cached, and it never notifies. A bot without a cap is never reached.
+ */
+export async function capReachedWith(db: Db, botId: string, turnCostsUsd: readonly string[]): Promise<boolean> {
+  const spend = (await readSpend(db, [botId], budgetNow(), true, turnCostsUsd)).get(botId);
+  return capStateOf(spend) === "reached";
+}
+
 async function decide(db: Db, clientId: string, botId: string): Promise<BudgetDecision> {
   const [account] = await db.select({ status: mdlClientAccounts.status }).from(mdlClientAccounts).where(eq(mdlClientAccounts.clientId, clientId));
   if (account && account.status !== "ready") return { allowed: false, reason: "account" };

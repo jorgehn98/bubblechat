@@ -40,7 +40,7 @@ function expectNoSecret(text: string) {
   expect(text).not.toContain("c2VjcmV0");
 }
 
-const typed = { prefix: "lumbre", url: "https://mcp.lumbrenorte.example/inventory", timeoutSeconds: "10", enabled: true };
+const typed = { prefix: "alameda", url: "https://mcp.ciclosalameda.example/inventory", timeoutSeconds: "10", enabled: true };
 
 describe("the saved secrets of the tool screens never reach the browser", () => {
   const mcp = (rest: Partial<Parameters<typeof McpServerTemplate>[0]> = {}): Parameters<typeof McpServerTemplate>[0] => ({
@@ -118,7 +118,7 @@ const render = (state: "listed" | "changed") =>
       texts={{ ...c.texts, headers: m.tools.editor.headers }}
       action={keepState}
       saved={{
-        name: "lumbre",
+        name: "alameda",
         connection: { status: "never" },
         tools: tools("es", state),
         removed: [],
@@ -137,7 +137,7 @@ const dialogOf = (html: string, name: string) => {
 
 describe("the tools table", () => {
   it("cannot switch on an unsupported tool: its switch is disabled and nothing is posted", () => {
-    const dialog = dialogOf(render("listed"), "lumbre_export_catalogue");
+    const dialog = dialogOf(render("listed"), "alameda_export_catalogue");
     expect(dialog).not.toBe("");
     const switchInput = /<input[^>]*role="switch"[^>]*>/.exec(dialog)?.[0] ?? "";
     expect(switchInput).toContain("disabled");
@@ -146,7 +146,7 @@ describe("the tools table", () => {
   });
 
   it("lets a supported tool be switched on, posting enabled=1", () => {
-    const dialog = dialogOf(render("listed"), "lumbre_list_warehouses");
+    const dialog = dialogOf(render("listed"), "alameda_list_warehouses");
     const switchInput = /<input[^>]*role="switch"[^>]*>/.exec(dialog)?.[0] ?? "";
     expect(switchInput).not.toContain("disabled");
     expect(switchInput).toContain('name="enabled"');
@@ -155,7 +155,7 @@ describe("the tools table", () => {
   });
 
   it("approves a changed tool by switching it on and keeping its options, not resetting them", () => {
-    const dialog = dialogOf(render("changed"), "lumbre_reserve_item");
+    const dialog = dialogOf(render("changed"), "alameda_reserve_item");
     expect(dialog).toContain('name="enabled" value="1"');
     // The version the admin reviewed: the action refuses the approval if the server has changed it again.
     expect(dialog).toContain(`name="fingerprint" value="${reviewedFingerprint}"`);
@@ -168,7 +168,7 @@ describe("the tools table", () => {
 });
 
 const saved = (connection: McpConnection) => ({
-  name: "lumbre",
+  name: "alameda",
   connection,
   tools: tools("es", "listed"),
   removed: [],

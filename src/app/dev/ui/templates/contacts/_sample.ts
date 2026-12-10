@@ -66,10 +66,10 @@ export const contact = {
   values: {
     name: "Sergio Ortega (muestra)",
     phone: "+34 600 000 103",
-    company: "Instalaciones Norte (muestra)",
+    company: "Reparto Norte (muestra)",
     postcode: undefined,
     message:
-      "Necesito presupuesto para 40 paneles PANEL-600-40W y 120 m de TIRA-24V-IP65 para una nave.\n¿Qué plazo de entrega tenéis?",
+      "Necesito presupuesto para 40 baterías BAT-36V-10AH y 12 kits EBIKE-KIT-250 para una flota de reparto.\n¿Qué plazo de entrega tenéis?",
   } as Record<string, string | undefined>,
   deleteOn: { es: "7 de diciembre de 2028", en: "7 December 2028" },
 };
@@ -84,4 +84,4 @@ export const formFields: LeadField[] = [
   { key: "message", labels: { es: "Mensaje", en: "Message" }, type: "textarea", required: false },
 ];
 
-export const webhookUrl = "https://crm.lumbrenorte.example/api/leads";
+export const webhookUrl = "https://crm.ciclosalameda.example/api/leads";

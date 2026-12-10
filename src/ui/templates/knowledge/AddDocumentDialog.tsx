@@ -12,7 +12,7 @@ import { SubmitButton } from "../SubmitButton";
 import { UploadForm } from "./UploadForm";
 import styles from "./knowledge.module.css";
 
-/** Why an upload was refused; nothing is stored (stage-02 §8). */
+/** Why an upload was refused; nothing is stored. */
 export type AddDocumentErrorCode =
   | "too_large"
   | "too_many_pages"
@@ -20,16 +20,14 @@ export type AddDocumentErrorCode =
   | "no_text"
   | "too_much_text"
   | "unsupported_type"
-  /** The bot already has 200 documents. */
-  | "too_many_documents"
-  /** The bot would pass 20,000 chunks. */
-  | "too_many_chunks"
   /** The DOCX failed the zip central directory check (size, compression ratio, entries). */
   | "docx_rejected"
   | "extraction_failed"
   | "extraction_timeout"
-  /** Another extraction is running and the queue is full. */
-  | "extraction_busy";
+  /** The user already has a file uploading. */
+  | "extraction_busy"
+  /** The user already has 20 files waiting for their turn to be read. */
+  | "too_many_queued";
 
 export type AddDocumentTexts = {
   trigger: string;
@@ -96,7 +94,7 @@ export type AddDocumentProps = FileSubmit & {
    * from an unanswered question, whose `values` come already written.
    */
   initialMode?: "file" | "text";
-  /** `text`: the most characters of pasted text (stage-02 §8). */
+  /** `text`: the most characters of pasted text. */
   limits: { text: number };
 };
 

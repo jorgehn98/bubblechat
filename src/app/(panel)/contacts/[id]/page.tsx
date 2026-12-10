@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getAppearance } from "@/cores/appearances";
@@ -13,12 +14,17 @@ import { languageName } from "../../conversations/_view";
 import { deleteContactAction, resendContactAction } from "../actions";
 import { deleteOn, deliveryDetails, detailFields, fieldsOf } from "../_view";
 
+// The same null for a malformed id, an unknown one and another client's; read once per request, for the title and the page.
+const readLead = cache(getLead);
+
 /** What `resendContactAction` comes back with; any other value of the query says nothing. */
 const RESEND_OUTCOMES = ["queued", "not_failed", "webhook_disabled", "enqueue_failed"] as const;
 
 // The h1 is the contact's email: a person's data stays out of the title, which the browser keeps in its history.
-export async function generateMetadata(): Promise<Metadata> {
-  await requireScope();
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const [{ scope }, { id }] = await Promise.all([requireScope(), params]);
+  // A page that answers 404 must say so here too: a missing title in the streamed metadata empties the 404's own.
+  if ((await readLead(scope, id)) === null) notFound();
   const m = dictionary(await getLocale());
   return { title: m.leads.detail.data.title };
 }
@@ -28,8 +34,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const { scope } = signed;
   const admin = scope.kind === "admin";
-  // The same null for a malformed id, an unknown one and another client's.
-  const lead = await getLead(scope, id);
+  const lead = await readLead(scope, id);
   if (lead === null) notFound();
   const [appearance, forms, retention, locale] = await Promise.all([
     getAppearance(scope, lead.appearanceId),

@@ -10,8 +10,8 @@ import { dictionary, type Messages } from "@/platform/i18n";
 
 import { requireAdmin } from "../../_auth/access";
 import { describeError } from "../../_errors";
+import { LIMIT_FIELDS, readAgentForm, type AgentFormValues } from "./_agent-form";
 
-export type AgentFormValues = { systemPrompt: string; model: string; fallbackModels: string[]; zdr: boolean };
 export type BotAgentIntent = "save" | "pause" | "resume" | "cap-save" | "cap-remove";
 
 export type BotAgentState = {
@@ -20,13 +20,13 @@ export type BotAgentState = {
   notice?: { tone: "success" | "danger"; text: string };
   /** After a failed save: what was typed, and where to fix it. */
   values?: AgentFormValues;
-  errors?: Partial<Record<"systemPrompt" | "model" | "fallbackModels", string>>;
+  errors?: Partial<Record<"systemPrompt" | "model" | "fallbackModels" | "reasoningEffort" | (typeof LIMIT_FIELDS)[number], string>>;
   formError?: string;
   /** The Ajustes tab's spend card: what it needs after a cap-save or cap-remove. */
   spend?: { notice?: { tone: "success" | "danger"; text: string }; value?: string; error?: string; formError?: string };
 };
 
-const FIELDS = ["systemPrompt", "model", "fallbackModels"] as const;
+const FIELDS = ["systemPrompt", "model", "fallbackModels", "reasoningEffort", ...LIMIT_FIELDS] as const;
 
 /**
  * The cap of the Ajustes tab: the amount comes as typed ("12,5" is 12.5) and goes to the core as text. The
@@ -61,20 +61,13 @@ export async function botAgentAction(botId: unknown, _previous: BotAgentState, f
   if (requested === "cap-save" || requested === "cap-remove") return spendAction(scope, m, id, requested, formData);
   const intent = requested === "save" || requested === "pause" || requested === "resume" ? requested : null;
   if (intent === null) return {};
-  const values: AgentFormValues = {
-    systemPrompt: String(formData.get("systemPrompt") ?? ""),
-    model: String(formData.get("model") ?? ""),
-    // The inputs left empty are not models.
-    fallbackModels: formData.getAll("fallbackModels").map(String).filter((model) => model.trim() !== ""),
-    // The switch posts "on" only while it is on.
-    zdr: formData.get("zdr") === "on",
-  };
+  const { values, patch } = readAgentForm(formData);
 
   let notice: string;
   try {
     switch (intent) {
       case "save":
-        await updateAgentConfig(scope, id, values);
+        await updateAgentConfig(scope, id, patch);
         notice = m.bots.agent.saved;
         break;
       case "pause":

@@ -43,9 +43,12 @@ export function catalogueHref(query: CatalogueQuery): string {
 }
 
 /** The import page: the file step, or one import (preview, result), or the file step with a file error. */
-export function importHref(query: { bot: string; importId?: string; error?: string; line?: number }): string {
+export function importHref(query: { bot: string; importId?: string; error?: string; line?: number; list?: string; after?: string; offset?: number }): string {
   const params = new URLSearchParams({ bot: query.bot });
   if (query.importId) params.set("import", query.importId);
+  if (query.list) params.set("list", query.list);
+  if (query.after) params.set("after", query.after);
+  if (query.offset) params.set("offset", String(query.offset));
   if (query.error) params.set("error", query.error);
   if (query.line) params.set("line", String(query.line));
   return `${IMPORT_PATH}?${params}`;
@@ -60,7 +63,6 @@ export function withNotice(href: string, notice: { done: string } | { problem: s
 const FILE_ERRORS: Record<ImportFileErrorCode | "busy", true> = {
   busy: true,
   too_large: true,
-  too_many_rows: true,
   too_many_columns: true,
   cell_too_long: true,
   bad_encoding: true,

@@ -4,7 +4,7 @@ import type { Lang } from "../../_copy";
 import { count, sample } from "../../_sample";
 
 export const doc = {
-  name: "Manual de instalación TIRA-24V-IP65.pdf",
+  name: "Manual de montaje EBIKE-KIT-250.pdf",
   size: { es: "2,3 MB · 36 páginas", en: "2.3 MB · 36 pages" },
   characters: 61204,
   chunks: 48,
@@ -16,28 +16,28 @@ export const doc = {
 export const characters = (lang: Lang, n: number) => `${count(lang, n)} ${lang === "es" ? "caracteres" : "characters"}`;
 export const chunks = (lang: Lang, n: number) => `${count(lang, n)} ${lang === "es" ? "trozos" : "chunks"}`;
 
-export const previewText = `# Manual de instalación · TIRA-24V-IP65
+export const previewText = `# Manual de montaje · EBIKE-KIT-250
 
 ## 1. Antes de empezar
 
-La TIRA-24V-IP65 funciona a 24 V en corriente continua. Nunca la conectes directamente a la red de 230 V: necesita una fuente de alimentación de 24 V con al menos un 20 % más de potencia que el total de la tira.
+El EBIKE-KIT-250 funciona a 36 V en corriente continua. Nunca conectes el motor directamente a la red de 230 V: necesita una batería de 36 V con una capacidad de al menos 8 Ah.
 
-Ejemplo: 5 metros a 14,4 W/m suman 72 W, así que la fuente debe ser de 90 W o más.
+Ejemplo: una batería de 36 V y 10 Ah almacena 360 Wh, que dan para unos 50 km con asistencia media.
 
-## 2. Corte y empalme
+## 2. Montaje de la rueda
 
-La tira se puede cortar cada 10 cm, siempre por las marcas con el símbolo de las tijeras. Cortar fuera de las marcas deja sin luz el tramo afectado.
+El motor va en la rueda trasera. Afloja las tuercas del eje, retira la rueda original y monta la del kit con las arandelas antigiro incluidas. Aprieta las tuercas a 40 N·m.
 
-Para empalmar dos tramos usa el conector rápido de 10 mm o suelda los cuatro contactos. Respeta la polaridad: el positivo (+) con el positivo.
+Para unir el cable del motor usa el conector estanco de 3 pines. Respeta la marca de cada pin: no fuerces el conector.
 
-## 3. Montaje en exterior
+## 3. Uso con lluvia
 
-La protección IP65 aguanta salpicaduras y lluvia, pero no la inmersión. En exterior, monta la tira dentro de un perfil de aluminio con difusor y sella los extremos con los tapones de silicona incluidos.
+La protección IPX5 aguanta salpicaduras y lluvia, pero no la inmersión. Tras una ruta mojada, seca los conectores y guarda la batería en un lugar seco.
 
-## 4. Tiradas largas
+## 4. Rutas largas
 
-A partir de 5 metros la luz cae al final de la tira. Alimenta los dos extremos o pon una segunda fuente cada 5 metros. No encadenes más de 10 metros desde un mismo punto.
+A partir de 60 km la asistencia se reduce al final de la batería. Lleva una segunda batería o planifica una recarga. No cargues la batería por encima de 45 °C ni con el cargador de otra tensión.
 
 ## 5. Garantía
 
-La garantía es de 3 años si la instalación sigue este manual. No cubre cortes fuera de las marcas ni fuentes de alimentación de otra tensión.`;
+La garantía es de 3 años si el montaje sigue este manual. No cubre golpes en el eje ni cargadores de otra tensión.`;

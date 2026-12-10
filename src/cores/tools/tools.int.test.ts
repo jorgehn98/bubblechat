@@ -19,7 +19,6 @@ import {
   deleteHttpTool,
   getHttpTool,
   listTools,
-  TOOL_LIMITS,
   testHttpTool,
   toolset,
   upsertHttpTool,
@@ -119,18 +118,14 @@ const context = (over: Partial<ToolCallContext> = {}): ToolCallContext => ({
   appearanceId: randomUUID(),
   ...over,
 });
-const call = (seeded: Seeded, toolId: string, callInput: unknown = { stock_ref: "AB-1" }, over: Partial<ToolCallContext> = {}) =>
-  callTool({ botId: seeded.botId, key: `http:${toolId}`, input: callInput, context: context(over) });
+const call = (seeded: Seeded, toolId: string, callInput: unknown = { stock_ref: "AB-1" }, over: Partial<ToolCallContext> = {}, timeoutMs?: number) =>
+  callTool({ botId: seeded.botId, key: `http:${toolId}`, input: callInput, context: context(over), ...(timeoutMs === undefined ? {} : { timeoutMs }) });
 
 const rowOf = async (id: string) => [...(await getDb().execute<Record<string, unknown>>(sql`select * from tol_http_tools where id = ${id}`))][0] as Record<string, unknown>;
 const auditOf = async (toolId: string) =>
   (await auditFor({ type: "tool", id: toolId }, { limit: 20 })).items.toReversed().map((entry) => [entry.change.action, entry.change.fields]);
 const eventsOf = async (clientId: string) =>
   (await listEvents({ clientId, limit: 20 })).items.map(({ level, code, subjectType, subjectId, data }) => ({ level, code, subjectType, subjectId, data }));
-
-/** What each refused save of a settled batch answered: its field errors, or the error itself if it was not one. */
-const refusedWith = (results: PromiseSettledResult<unknown>[]) =>
-  results.filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => (r.reason instanceof InvalidInputError ? r.reason.fields : r.reason));
 
 async function capturingLogs<T>(run: () => Promise<T>): Promise<{ value: T; logged: string }> {
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -220,22 +215,6 @@ describe("tools: saving a webhook tool", () => {
     expect(await listTools(admin, seeded.botId)).toHaveLength(1);
   });
 
-  it("serializes the active limit: with 19 active, three concurrent creations or activations let one in and refuse the others on enabled", async () => {
-    const created = await seedBot();
-    for (let i = 0; i < TOOL_LIMITS.maxActive - 1; i++) await create(created, { name: `tool_${i}` });
-    const creations = await Promise.allSettled(["new_a", "new_b", "new_c"].map((name) => upsertHttpTool(admin, created.botId, input({ name }))));
-    expect(creations.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(refusedWith(creations)).toEqual([{ enabled: "too_many_active" }, { enabled: "too_many_active" }]);
-
-    const activated = await seedBot();
-    for (let i = 0; i < TOOL_LIMITS.maxActive - 1; i++) await create(activated, { name: `tool_${i}` });
-    const idle = await Promise.all(["idle_a", "idle_b", "idle_c"].map(async (name) => ({ name, id: await create(activated, { name, enabled: false }) })));
-    const activations = await Promise.allSettled(idle.map(({ name, id }) => upsertHttpTool(admin, activated.botId, { ...input({ name }), id })));
-    expect(activations.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(refusedWith(activations)).toEqual([{ enabled: "too_many_active" }, { enabled: "too_many_active" }]);
-    expect((await listTools(admin, activated.botId)).filter((tool) => tool.enabled)).toHaveLength(TOOL_LIMITS.maxActive);
-  }, 20_000);
-
   it("validates the description, the method, the timeout, the context fields and the saved fields, reporting every field it can at once", async () => {
     const seeded = await seedBot();
     const save = (over: Partial<HttpToolInput>) => upsertHttpTool(admin, seeded.botId, input(over));
@@ -289,18 +268,12 @@ describe("tools: saving a webhook tool", () => {
     await save(hookUrl);
   });
 
-  it("allows 20 enabled tools per bot, counting only enabled ones, and refuses the 21st on the enabled field", async () => {
+  it("has no limit of active tools per bot: 25 enabled webhooks are saved, and each bot counts its own", async () => {
     const seeded = await seedBot();
-    for (let i = 0; i < TOOL_LIMITS.maxActive; i++) await create(seeded, { name: `tool_${i}` });
-    expect(await fieldsOf(upsertHttpTool(admin, seeded.botId, input({ name: "one_more" })))).toEqual({ enabled: "too_many_active" });
-    const { id: off } = await upsertHttpTool(admin, seeded.botId, input({ name: "one_more", enabled: false }));
-    expect(await fieldsOf(upsertHttpTool(admin, seeded.botId, { ...input({ name: "one_more" }), id: off }))).toEqual({ enabled: "too_many_active" });
-    // An enabled tool saved again is not counted against itself; another bot has its own 20.
-    const [first] = await listTools(admin, seeded.botId);
-    if (first?.kind !== "http") throw new Error("expected a webhook");
-    await upsertHttpTool(admin, seeded.botId, { ...input({ name: first.name }), id: first.id });
-    await expect(create(await seedBot())).resolves.toBeTypeOf("string");
-  });
+    for (let i = 0; i < 25; i++) await create(seeded, { name: `tool_${i}` });
+    await expect(create(seeded, { name: "one_more" })).resolves.toBeTypeOf("string");
+    expect((await listTools(admin, seeded.botId)).filter((tool) => tool.enabled)).toHaveLength(26);
+  }, 20_000);
 
   it("keeps secrets encrypted, never reads them back, and keeps a stored one sent without a value", async () => {
     const seeded = await seedBot();
@@ -460,7 +433,6 @@ describe("tools: toolset", () => {
         name: "on_tool",
         description: "Looks up the stock of a product",
         inputSchema: { zod: expect.anything() },
-        timeoutMs: 3000,
         personalData: true,
         recordFields: ["stock_ref"],
       },
@@ -590,7 +562,8 @@ describe("tools: callTool", () => {
     const seeded = await seedBot();
     const id = await create(seeded, { timeoutMs: 1000 });
     answer = () => {};
-    expect(await call(seeded, id)).toEqual({ ok: false, code: "timeout" });
+    // The deadline is the caller's: the bot's tool timeout (BOT-D12).
+    expect(await call(seeded, id, undefined, {}, 1000)).toEqual({ ok: false, code: "timeout" });
     answer = reply(200, "x".repeat(64 * 1024 + 1));
     expect(await call(seeded, id)).toEqual({ ok: false, code: "response_too_large" });
     answer = reply(200, "x".repeat(64 * 1024));
@@ -604,6 +577,16 @@ describe("tools: callTool", () => {
     const refused = await create(seeded, { url: closedUrl });
     expect(await call(seeded, refused)).toEqual({ ok: false, code: "network" });
     expect((await eventsOf(seeded.clientId)).map((event) => event.data.code)).toEqual(["network", "redirect_refused", "response_too_large", "timeout"]);
+  }, 20_000);
+
+  it("puts no time limit on a call for the model unless the caller gives one, whatever the tool's own timeoutMs says", async () => {
+    resetServer();
+    const seeded = await seedBot();
+    // The tool's own 1 s is for the admin's test and refresh; the server takes longer than that to answer.
+    const id = await create(seeded, { timeoutMs: 1000 });
+    answer = (res) => void setTimeout(() => reply(200, JSON.stringify({ late: true }), { "content-type": "application/json" })(res), 1500);
+    expect(await call(seeded, id)).toEqual({ ok: true, data: { late: true } });
+    expect(await call(seeded, id, undefined, {}, 1000)).toEqual({ ok: false, code: "timeout" });
   }, 20_000);
 
   it("blocks localhost and private addresses unless the host is in the instance's internal list", async () => {

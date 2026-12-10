@@ -65,8 +65,8 @@ const es = {
   insightsMeta: "Mes UTC · hasta el 8 de diciembre",
   insightsEmptyAction: "Ver las apariencias",
   months: { "2026-12": "Diciembre de 2026", "2026-11": "Noviembre de 2026", "2026-10": "Octubre de 2026" },
-  subtitle: "Asistente de Lumbre Norte en 3 webs",
-  /** The 7-day strip of stage 3; the tools gallery still shows it. */
+  subtitle: "Asistente de Ciclos Alameda en 3 webs",
+  /** The 7-day strip; the tools gallery still shows it. */
   kpis: [
     { label: "Conversaciones", delta: "+3 frente a los 7 días anteriores (11)" },
     { label: "Resueltas por Faro", delta: "De las 14 conversaciones" },
@@ -132,6 +132,53 @@ const es = {
     },
     policy:
       "Política de datos de los proveedores: por defecto, solo proveedores que no recogen los datos (data_collection: deny).",
+    reasoning: {
+      label: "Esfuerzo de razonamiento",
+      help: "Cuánto piensa el modelo antes de responder. «Lo que decida el modelo» no envía nada y el modelo decide. No todos los modelos aceptan todos los niveles: si el que elijas se rechaza, el visitante recibe un error, así que pruébalo después de cambiarlo. «Ninguno» apaga el razonamiento en los modelos que lo permiten.",
+      default: "Lo que decida el modelo",
+      options: {
+        max: "Máximo (max)",
+        xhigh: "Muy alto (xhigh)",
+        high: "Alto (high)",
+        medium: "Medio (medium)",
+        low: "Bajo (low)",
+        minimal: "Mínimo (minimal)",
+        none: "Ninguno (none)",
+      },
+    },
+    limits: {
+      title: "Límites",
+      help: "Todos desactivados por defecto: BubbleChat no pone ningún límite a lo que hace el modelo y solo valen los del propio modelo. Rellena un campo para aplicarlo desde el siguiente mensaje del widget; vacíalo para quitarlo.",
+      off: "Sin límite",
+      maxOutputTokens: {
+        label: "Tokens de salida por respuesta",
+        help: "Lo máximo que puede tener una respuesta, razonamiento incluido, enviado al modelo. Un modelo que los gasta todos razonando no escribe nada.",
+      },
+      turnTimeoutSeconds: {
+        label: "Tiempo máximo de la respuesta (segundos)",
+        help: "La llamada al modelo se corta pasado este tiempo. Lo que había escrito se conserva, marcado como incompleto.",
+      },
+      toolTimeoutSeconds: {
+        label: "Tiempo máximo de las herramientas (segundos)",
+        help: "Lo que puede tardar una llamada a un webhook o a una herramienta MCP del bot. Una llamada que se pasa falla y se le dice al modelo que la herramienta no ha funcionado.",
+      },
+      maxSteps: {
+        label: "Pasos por respuesta",
+        help: "Las peticiones al modelo que puede hacer una respuesta, una por cada ronda de herramientas. La última no puede usar herramientas, así que responde.",
+      },
+      historyMessages: {
+        label: "Mensajes de la conversación que se envían al modelo",
+        help: "Vacío, el modelo lee la conversación entera y OpenRouter la acorta por el medio si no cabe en el modelo. Con un número, solo van los últimos mensajes de ese número.",
+      },
+      mcpConcurrentCalls: {
+        label: "Llamadas simultáneas a cada servidor MCP",
+        help: "Vacío, no hay límite: todos los visitantes a la vez pueden llamar al servidor. Con un número, las llamadas que pasan de ese número a un mismo servidor se rechazan y se le dice al modelo que la herramienta no está disponible.",
+      },
+      maxToolCalls: {
+        label: "Llamadas a herramientas por respuesta",
+        help: "Las llamadas a herramientas que puede hacer una respuesta; las que pasan se rechazan y se le dice al modelo que la herramienta no ha funcionado.",
+      },
+    },
     save: "Guardar",
     saving: "Guardando…",
     state: {
@@ -141,7 +188,7 @@ const es = {
       pause: "Pausar el bot",
       pauseTitle: "¿Pausar a Faro?",
       pauseDescription:
-        "El widget dejará de responder en lumbrenorte.example, claraluz.example y contrataluz.example y mostrará el mensaje de pausa. Puedes reactivarlo cuando quieras.",
+        "El widget dejará de responder en ciclosalameda.example, pedalea.example y rutasalameda.example y mostrará el mensaje de pausa. Puedes reactivarlo cuando quieras.",
       pauseConfirm: "Pausar",
       cancel: "Cancelar",
       resume: "Reactivar el bot",
@@ -221,7 +268,7 @@ const en: typeof es = {
   insightsMeta: "UTC month · up to 8 December",
   insightsEmptyAction: "See the appearances",
   months: { "2026-12": "December 2026", "2026-11": "November 2026", "2026-10": "October 2026" },
-  subtitle: "Lumbre Norte's assistant on 3 sites",
+  subtitle: "Ciclos Alameda's assistant on 3 sites",
   kpis: [
     { label: "Conversations", delta: "+3 on the previous 7 days (11)" },
     { label: "Resolved by Faro", delta: "Of the 14 conversations" },
@@ -287,6 +334,53 @@ const en: typeof es = {
     },
     policy:
       "Provider data policy: by default, only providers that do not collect the data (data_collection: deny).",
+    reasoning: {
+      label: "Reasoning effort",
+      help: "How much the model thinks before it answers. “Model default” sends nothing and the model decides. Not every model accepts every level: if the one you pick is refused, the visitor gets an error, so test it after changing it. “None” turns reasoning off where the model supports it.",
+      default: "Model default",
+      options: {
+        max: "Maximum (max)",
+        xhigh: "Very high (xhigh)",
+        high: "High (high)",
+        medium: "Medium (medium)",
+        low: "Low (low)",
+        minimal: "Minimal (minimal)",
+        none: "None (none)",
+      },
+    },
+    limits: {
+      title: "Limits",
+      help: "All off by default: BubbleChat puts no limit on what the model does, and only the model's own apply. Fill in a field to apply it from the widget's next message; empty it to remove it.",
+      off: "No limit",
+      maxOutputTokens: {
+        label: "Output tokens per answer",
+        help: "The most tokens an answer may have, reasoning included, sent to the model. A model that spends them all reasoning writes nothing.",
+      },
+      turnTimeoutSeconds: {
+        label: "Answer timeout (seconds)",
+        help: "The call to the model is cut after this long. What it had written is kept, marked incomplete.",
+      },
+      toolTimeoutSeconds: {
+        label: "Tools timeout (seconds)",
+        help: "How long a call to one of the bot's webhooks or MCP tools may take. A call over it fails, and the model is told the tool did not work.",
+      },
+      maxSteps: {
+        label: "Steps per answer",
+        help: "The most requests to the model in one answer, one for each round of tools. The last one cannot use tools, so it answers.",
+      },
+      historyMessages: {
+        label: "Messages of the conversation sent to the model",
+        help: "Empty, the model reads the whole conversation, and OpenRouter shortens it from the middle if it does not fit the model. With a number, only that many of the newest messages go.",
+      },
+      mcpConcurrentCalls: {
+        label: "Simultaneous calls to each MCP server",
+        help: "Empty, there is no limit: all the visitors at once may call the server. With a number, the calls to one server over it are refused and the model is told the tool is not available.",
+      },
+      maxToolCalls: {
+        label: "Tool calls per answer",
+        help: "The most tool calls in one answer; the ones over it are refused and the model is told the tool did not work.",
+      },
+    },
     save: "Save",
     saving: "Saving…",
     state: {
@@ -296,7 +390,7 @@ const en: typeof es = {
       pause: "Pause the bot",
       pauseTitle: "Pause Faro?",
       pauseDescription:
-        "The widget will stop answering on lumbrenorte.example, claraluz.example and contrataluz.example and will show the paused message. You can resume it at any time.",
+        "The widget will stop answering on ciclosalameda.example, pedalea.example and rutasalameda.example and will show the paused message. You can resume it at any time.",
       pauseConfirm: "Pause",
       cancel: "Cancel",
       resume: "Resume the bot",

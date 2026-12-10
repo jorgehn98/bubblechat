@@ -6,13 +6,11 @@ import {
   embedInputSchema,
   MAX_EMBED_VALUE_CHARS,
   MAX_INSTRUCTIONS_CHARS,
-  MAX_MESSAGE_CHARS,
-  MAX_MESSAGES,
   MAX_OUTPUT_TOKENS,
   isModelSlug,
   MAX_TOOL_DESCRIPTION_CHARS,
-  MAX_TOOLS,
   modelSlugSchema,
+  REASONING_EFFORTS,
   type ToolSpec,
 } from "./internal/input";
 
@@ -70,11 +68,18 @@ describe("chat input", () => {
     const atCeilings = {
       ...valid,
       instructions: "x".repeat(MAX_INSTRUCTIONS_CHARS),
-      messages: Array.from({ length: MAX_MESSAGES }, () => ({ role: "user", content: "x".repeat(10) })),
+      messages: Array.from({ length: 5000 }, () => ({ role: "user", content: "x".repeat(10) })),
       maxOutputTokens: MAX_OUTPUT_TOKENS,
     };
     expect(chatInputSchema.safeParse(atCeilings).success).toBe(true);
-    expect(chatInputSchema.safeParse({ ...valid, messages: [{ role: "user", content: "x".repeat(MAX_MESSAGE_CHARS) }] }).success).toBe(true);
+    // The conversation is read whole: no ceiling on how many messages or how long (AGT-D4).
+    expect(chatInputSchema.safeParse({ ...valid, messages: [{ role: "user", content: "x".repeat(300_000) }] }).success).toBe(true);
+  });
+
+  it("takes the reasoning effort levels of OpenRouter and no other", () => {
+    expect(REASONING_EFFORTS).toEqual(["max", "xhigh", "high", "medium", "low", "minimal", "none"]);
+    for (const reasoningEffort of REASONING_EFFORTS) expect(chatInputSchema.safeParse({ ...valid, reasoningEffort }).success).toBe(true);
+    for (const reasoningEffort of ["extreme", "HIGH", "", null]) expect(chatInputSchema.safeParse({ ...valid, reasoningEffort }).success).toBe(false);
   });
 
   it("accepts up to 3 fallback models", () => {
@@ -90,8 +95,6 @@ describe("chat input", () => {
     ["an unknown privacy setting", { privacy: { dataCollection: "maybe" } }],
     ["an unknown field", { temperature: 2 }],
     ["instructions over the ceiling", { instructions: "x".repeat(MAX_INSTRUCTIONS_CHARS + 1) }],
-    ["a message over the ceiling", { messages: [{ role: "user", content: "x".repeat(MAX_MESSAGE_CHARS + 1) }] }],
-    ["too many messages", { messages: Array.from({ length: MAX_MESSAGES + 1 }, () => ({ role: "user", content: "Hola" })) }],
     ["an output limit over the ceiling", { maxOutputTokens: MAX_OUTPUT_TOKENS + 1 }],
   ])("rejects %s", (_, change) => {
     expect(chatInputSchema.safeParse({ ...valid, ...change }).success).toBe(false);
@@ -116,10 +119,12 @@ describe("chat input with tools", () => {
   };
   const accepts = (change: Record<string, unknown>) => chatInputSchema.safeParse({ ...base, ...change }).success;
 
-  it("accepts tools with a step limit, and the limits themselves", () => {
+  it("accepts tools with or without a step limit, and the limits themselves", () => {
+    expect(accepts({ tools: [spec()] })).toBe(true);
     expect(accepts({ tools: [spec()], maxSteps: 2 })).toBe(true);
     expect(accepts({ tools: [spec({ name: "a", description: "x".repeat(MAX_TOOL_DESCRIPTION_CHARS) })], maxSteps: 10 })).toBe(true);
-    const many = Array.from({ length: MAX_TOOLS }, (_, i) => spec({ name: `tool_${i}` }));
+    // No ceiling on the list: the provider decides how many tools it takes.
+    const many = Array.from({ length: 150 }, (_, i) => spec({ name: `tool_${i}` }));
     expect(accepts({ tools: many, maxSteps: 3 })).toBe(true);
   });
 
@@ -133,20 +138,18 @@ describe("chat input with tools", () => {
     expect(accepts({ tools: [{ ...spec(), inputSchema: { jsonSchema } }], maxSteps: 3 })).toBe(expected);
   });
 
-  it("needs no step limit without tools, and an empty list counts as none", () => {
+  it("takes a step limit without tools, and an empty list counts as none", () => {
     expect(accepts({})).toBe(true);
     expect(accepts({ tools: [] })).toBe(true);
     expect(accepts({ maxSteps: 3 })).toBe(true);
   });
 
   it.each([
-    ["tools without maxSteps", { tools: [spec()] }],
     ["maxSteps 0", { tools: [spec()], maxSteps: 0 }],
     ["maxSteps 1, where the last step forbids the tools", { tools: [spec()], maxSteps: 1 }],
-    ["maxSteps over 10", { tools: [spec()], maxSteps: 11 }],
+    ["maxSteps over 100", { tools: [spec()], maxSteps: 101 }],
     ["a fractional maxSteps", { tools: [spec()], maxSteps: 1.5 }],
     ["repeated names", { tools: [spec(), spec()], maxSteps: 3 }],
-    ["more than 32 tools", { tools: Array.from({ length: MAX_TOOLS + 1 }, (_, i) => spec({ name: `tool_${i}` })), maxSteps: 3 }],
     ["an uppercase name", { tools: [spec({ name: "Search" })], maxSteps: 3 }],
     ["a name that starts with a digit", { tools: [spec({ name: "1search" })], maxSteps: 3 }],
     ["a name with a dash", { tools: [spec({ name: "search-knowledge" })], maxSteps: 3 }],
@@ -161,7 +164,7 @@ describe("chat input with tools", () => {
   });
 
   it("names the field in the error, never the tool", () => {
-    const result = chatInputSchema.safeParse({ ...base, tools: [spec()] });
+    const result = chatInputSchema.safeParse({ ...base, tools: [spec()], maxSteps: 1 });
     expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["maxSteps"]);
   });
 });

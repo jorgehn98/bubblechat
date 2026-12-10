@@ -4,12 +4,12 @@ import { guessLanguage } from "./language";
 
 describe("guessing the language of a catalogue", () => {
   it("reads Spanish product rows", () => {
-    expect(guessLanguage(["Downlight empotrable negro 15W 3000K con driver"])).toBe("es");
+    expect(guessLanguage(["Cargador portátil negro 15W 12V con cable"])).toBe("es");
     expect(guessLanguage(["Nombre", "Tornillo hexagonal para madera", "Tuerca de acero sin rosca", "Tamaño"])).toBe("es");
   });
 
   it("reads English product rows", () => {
-    expect(guessLanguage(["Recessed downlight black 15W 3000K with driver"])).toBe("en");
+    expect(guessLanguage(["Portable charger black 15W 12V with cable"])).toBe("en");
     expect(guessLanguage(["Name", "Hex bolt for the frame", "Steel nut and washer"])).toBe("en");
   });
 
@@ -17,7 +17,7 @@ describe("guessing the language of a catalogue", () => {
     expect(guessLanguage(["Diseño", "Cañería"])).toBe("es");
     expect(guessLanguage(["¿Lo quieres?", "¡Oferta!"])).toBe("es");
     // "con" is the only word that is Spanish alone; "para", "el" and the accents then count.
-    expect(guessLanguage(["Descripción", "Lámpara colgante con pantalla para el salón"])).toBe("es");
+    expect(guessLanguage(["Descripción", "Estantería colgante con repisas para el salón"])).toBe("es");
   });
 
   it("does not take words Spanish shares with Portuguese, Catalan or French, or their accents, for Spanish", () => {
@@ -44,6 +44,6 @@ describe("guessing the language of a catalogue", () => {
   });
 
   it("reads the language that dominates a mixed catalogue", () => {
-    expect(guessLanguage(["Foco negro con driver", "Foco blanco para exterior", "Panel de aluminio", "Black spot with driver"])).toBe("es");
+    expect(guessLanguage(["Casco negro con correa", "Casco blanco para exterior", "Soporte de aluminio", "Black helmet with strap"])).toBe("es");
   });
 });

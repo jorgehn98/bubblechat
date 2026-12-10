@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
@@ -10,9 +12,11 @@ import { NotFoundError, type AdminScope } from "@/platform/domain";
 import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
 import {
+  addFile,
   addText,
   countOutdatedEmbeddings,
   deleteDocument,
+  extractJob,
   getDocument,
   getOverview,
   ingest,
@@ -42,6 +46,7 @@ beforeAll(async () => {
   process.env.OPENROUTER_API_KEY = "test-key";
   await runMigrations(url);
   registerJob(ingestJob.name, (data) => ingest(data), ingestJob.options);
+  registerJob(extractJob.name, async () => {}, extractJob.options);
   await startQueue();
 });
 
@@ -56,7 +61,7 @@ afterAll(async () => {
 beforeEach(async () => {
   fake.mode = "ok";
   await db.execute(sql`delete from kno_documents`);
-  await db.execute(sql`delete from pgboss.job where name = ${ingestJob.name}`);
+  await db.execute(sql`delete from pgboss.job where name in (${ingestJob.name}, ${extractJob.name})`);
   fake.requests.length = 0;
 });
 
@@ -72,7 +77,7 @@ async function seedBot(): Promise<string> {
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
 
 /** Drops the jobs queued so far, so that only what the operation under test sends is left. */
-const clearJobs = () => db.execute(sql`delete from pgboss.job where name = ${ingestJob.name}`);
+const clearJobs = () => db.execute(sql`delete from pgboss.job where name in (${ingestJob.name}, ${extractJob.name})`);
 
 /** The document ids of the queued ingest jobs, sorted: a document queued twice appears twice. */
 async function queued(): Promise<string[]> {
@@ -163,6 +168,50 @@ describe("knowledge.requeue-stuck", () => {
     warn.mockRestore();
   });
 
+  it("takes a queued file that lost its job the same way: its extraction is queued again, or it fails as unreadable and drops its bytes", async () => {
+    const botId = await seedBot();
+    const pdf = new Uint8Array(readFileSync(fileURLToPath(new URL("./fixtures/normal.pdf", import.meta.url))));
+    const queuedFile = async (name: string) => (await addFile(admin, { botId, file: { name, bytes: pdf } })).id;
+    const waiting = await queuedFile("waiting.pdf");
+    const lost = await queuedFile("lost.pdf");
+    const spent = await queuedFile("spent.pdf");
+    await age(waiting, 29);
+    await age(lost, 31);
+    await age(spent, 31, INGEST_ATTEMPTS);
+    await clearJobs();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await requeueStuck()).toEqual({ requeued: 1, failed: 1 });
+
+    warn.mockRestore();
+    const jobs = await rows<{ id: string }>(sql`select data->>'documentId' as id from pgboss.job where name = ${extractJob.name}`);
+    expect(jobs).toEqual([{ id: lost }]);
+    expect(await stateOf(lost)).toMatchObject({ status: "queued", error_code: null, fresh: true });
+    expect(await stateOf(waiting)).toMatchObject({ status: "queued", fresh: false });
+    // Nothing to retry (there is no text): the reason says to upload it again.
+    expect(await stateOf(spent)).toMatchObject({ status: "failed", error_code: "extraction_failed" });
+    expect(await rows(sql`select document_id from kno_uploads order by document_id`)).toHaveLength(2);
+    expect(await rows(sql`select 1 from kno_uploads where document_id = ${spent}`)).toEqual([]);
+  });
+
+  it("does not queue a second extraction for a file that is only waiting its turn, however many sweeps pass", async () => {
+    const botId = await seedBot();
+    const pdf = new Uint8Array(readFileSync(fileURLToPath(new URL("./fixtures/normal.pdf", import.meta.url))));
+    const { id } = await addFile(admin, { botId, file: { name: "waiting.pdf", bytes: pdf } });
+    const jobsOf = async () => (await rows(sql`select 1 from pgboss.job where name = ${extractJob.name} and data->>'documentId' = ${id}`)).length;
+    expect(await jobsOf()).toBe(1);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    for (let sweep = 0; sweep < 2; sweep++) {
+      await age(id, 45);
+      expect(await requeueStuck()).toEqual({ requeued: 0, failed: 0 });
+    }
+
+    error.mockRestore();
+    expect(await jobsOf()).toBe(1);
+    expect(await stateOf(id)).toMatchObject({ status: "queued", error_code: null });
+  });
+
   it("queues each stuck document once when two sweeps run at the same time", async () => {
     const botId = await seedBot();
     const ids: string[] = [];
@@ -238,6 +287,37 @@ describe("knowledge.requeue-stuck", () => {
 });
 
 describe("reindex of documents of another embedding model", () => {
+  it("shows in the reads that a ready document of another model needs a reindex, and that it does not put the knowledge in use", async () => {
+    const botId = await seedBot();
+    const current = await ready(botId, "current");
+    const old = await ready(botId, "old");
+    const narrow = await ready(botId, "narrow");
+    const replaced = await ready(botId, "replaced");
+    await makeOutdated(old);
+    await db.execute(sql`update kno_documents set embedding_dimensions = 768 where id = ${narrow}`);
+    await makeOutdated(replaced);
+    await addText(admin, { botId, name: "replaced", text: FAQ });
+
+    const listed = new Map((await listDocuments(admin, { botId, limit: 10 })).items.map((doc) => [doc.id, doc]));
+    expect([current, old, narrow, replaced].map((id) => [listed.get(id)?.status, listed.get(id)?.outdated])).toEqual([
+      ["ready", false],
+      ["ready", true],
+      ["ready", true],
+      // Its new version is the one that will answer: it is not said to need a reindex too.
+      ["replacing", false],
+    ]);
+    expect(await getDocument(admin, old)).toMatchObject({ status: "ready", outdated: true });
+    expect(await getOverview(admin, botId)).toMatchObject({ outdated: 2, inUse: true });
+
+    await db.execute(sql`delete from kno_documents where id = ${current}`);
+    // Only documents search cannot read are left: nothing is in use, and the screen says why.
+    expect(await getOverview(admin, botId)).toMatchObject({ outdated: 2, inUse: false });
+
+    await requeueOutdatedEmbeddings({ botId });
+    expect(await getOverview(admin, botId)).toMatchObject({ outdated: 0 });
+    expect((await getDocument(admin, old))?.outdated).toBe(false);
+  });
+
   it("counts documents, chunks and estimated tokens of what a requeue would take, without writing", async () => {
     const botId = await seedBot();
     const otherBot = await seedBot();

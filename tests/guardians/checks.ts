@@ -21,7 +21,7 @@ import {
 
 type CoreOwnerOf = Extract<Owner, { kind: "core" }>;
 
-/** Static guardians of core.md §6: each takes a project root's map and files and returns every violation found. */
+/** Static guardians: each takes a project root's map and files and returns every violation found. */
 
 // ---------------------------------------------------------------- 1. imports
 

@@ -4,10 +4,11 @@ export { KNOWLEDGE_LIMITS } from "./limits";
 
 export type DocumentType = "text" | "txt" | "md" | "pdf" | "docx";
 /**
- * `replacing`: derived, a ready document whose new version is processing (it still answers). A document that
+ * `queued`: a PDF or DOCX that waits for its turn to be read, or is being read (KNO-D2).
+ * `replacing`: derived, a ready document whose new version is queued or processing (it still answers). A document that
  * no longer answers (a reindex running or failed) with a new version processing shows as `processing`.
  */
-export type DocumentStatus = "processing" | "ready" | "failed" | "replacing";
+export type DocumentStatus = "queued" | "processing" | "ready" | "failed" | "replacing";
 export type DocumentWarning = "tables_lost" | "images_lost" | "truncated";
 
 /** Why addText/addFile refused a document; nothing is stored. */
@@ -18,13 +19,31 @@ export type AddDocumentErrorCode =
   | "no_text"
   | "too_much_text"
   | "unsupported_type"
-  | "too_many_documents"
-  | "too_many_chunks"
   | "docx_rejected"
   | "extraction_failed"
   | "extraction_timeout"
-  /** Another extraction is running and the queue is full: try again in a moment. */
-  | "extraction_busy";
+  /** The user already has a file uploading: try again in a moment. */
+  | "extraction_busy"
+  /** The user already has QUEUED_PER_USER files waiting for their turn to be read: try again when some have been. */
+  | "too_many_queued";
+
+/** Why the text of a queued PDF or DOCX could not be read: the same reasons addFile refuses a file, now found after it was accepted. */
+export type ExtractionErrorCode = Exclude<AddDocumentErrorCode, "extraction_busy" | "too_many_queued">;
+
+const EXTRACTION_ERROR_CODES: ReadonlySet<string> = new Set<ExtractionErrorCode>([
+  "too_large",
+  "too_many_pages",
+  "encrypted",
+  "no_text",
+  "too_much_text",
+  "unsupported_type",
+  "docx_rejected",
+  "extraction_failed",
+  "extraction_timeout",
+]);
+
+/** True for a failure of the extraction: the document has no text and the file is gone, so it can only be uploaded again, not retried. */
+export const isExtractionError = (code: string | null): code is ExtractionErrorCode => code !== null && EXTRACTION_ERROR_CODES.has(code);
 
 /** Why an accepted document failed to process (DocumentSummary.errorCode); the text is kept and it can be retried. */
 export type IngestErrorCode =
@@ -32,8 +51,6 @@ export type IngestErrorCode =
   | "models.call_failed"
   /** No OpenRouter key is configured for the bot's client. */
   | "models.missing_key"
-  /** With this document the bot would pass KNOWLEDGE_LIMITS.chunksPerBot. */
-  | "too_many_chunks"
   /** The ingest job could not be queued. */
   | "ingest_not_queued"
   /** An unexpected failure on every attempt (a lost database connection, a bug): not the model's fault. */
@@ -70,8 +87,8 @@ export interface DocumentSummary {
   characters: number;
   /** Chunks stored (0 while processing). */
   chunks: number;
-  /** Code of a failed ingest. */
-  errorCode: IngestErrorCode | null;
+  /** Code of a failed extraction or ingest. */
+  errorCode: IngestErrorCode | ExtractionErrorCode | null;
   /** Set when this row is a new version of a ready document still answering. */
   replacesId: string | null;
   /**
@@ -79,6 +96,11 @@ export interface DocumentSummary {
    * and `retryDocument` will queue it again. Only then; a document that is merely slow is not stale.
    */
   stale: boolean;
+  /**
+   * Ready, but its vectors are of another embedding model than the current one (the model changed with an upgrade):
+   * search does not read it until the operator runs `reindex-knowledge` (KNO-D12).
+   */
+  outdated: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -100,11 +122,13 @@ export interface DocumentDetail extends DocumentSummary {
 export interface KnowledgeOverview {
   botId: string;
   agentEnabled: boolean;
-  /** Enabled and at least one ready document. */
+  /** Enabled and at least one ready document that search can read (not an outdated one). */
   inUse: boolean;
   documents: number;
   chunks: number;
   failed: number;
+  /** Ready documents whose vectors are of another embedding model (`DocumentSummary.outdated`). */
+  outdated: number;
 }
 
 export interface KnowledgeHit {

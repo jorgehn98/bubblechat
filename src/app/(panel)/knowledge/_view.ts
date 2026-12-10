@@ -1,4 +1,4 @@
-import type { DocumentDetail, DocumentSummary, KnowledgeOverview } from "@/cores/knowledge";
+import { isExtractionError, type DocumentDetail, type DocumentSummary, type KnowledgeOverview } from "@/cores/knowledge";
 import { plural, type Locale, type Messages } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 import type { AddDocumentError, AddDocumentErrorCode } from "@/ui/templates/knowledge/AddDocumentDialog";
@@ -40,12 +40,11 @@ const ADD_ERROR_CODES: Record<AddDocumentErrorCode, true> = {
   no_text: true,
   too_much_text: true,
   unsupported_type: true,
-  too_many_documents: true,
-  too_many_chunks: true,
   docx_rejected: true,
   extraction_failed: true,
   extraction_timeout: true,
   extraction_busy: true,
+  too_many_queued: true,
 };
 
 /**
@@ -83,27 +82,24 @@ export type RowView = Omit<DocumentRow, "retryAction" | "deleteAction">;
 
 /** A list row without its actions, which the page binds to the document. Chunks are left out while there are none. */
 export function rowView(locale: Locale, doc: DocumentSummary, k: Texts): RowView {
+  const hasChunks = doc.status !== "processing" && doc.chunks !== 0;
   return {
     id: doc.id,
     name: doc.name,
     href: documentHref(doc.id),
     type: doc.type,
     size: sizeText(locale, doc, k),
-    chunks: doc.status === "processing" || doc.chunks === 0 ? undefined : new Intl.NumberFormat(locale).format(doc.chunks),
+    chunks: hasChunks ? new Intl.NumberFormat(locale).format(doc.chunks) : undefined,
+    chunksPhrase: hasChunks ? plural(locale, k.counts.chunks, doc.chunks) : undefined,
     status: doc.status,
+    outdated: doc.outdated,
     updated: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(doc.updatedAt),
   };
 }
 
-/** "3 de 200 documentos · 412 de 20.000 trozos". */
-export function usageText(locale: Locale, overview: Pick<KnowledgeOverview, "documents" | "chunks">, limits: { documents: number; chunks: number }, k: Texts): string {
-  const number = new Intl.NumberFormat(locale);
-  return fill(k.usage, {
-    documents: number.format(overview.documents),
-    maxDocuments: number.format(limits.documents),
-    chunks: number.format(overview.chunks),
-    maxChunks: number.format(limits.chunks),
-  });
+/** "3 documentos · 412 trozos". */
+export function usageText(locale: Locale, overview: Pick<KnowledgeOverview, "documents" | "chunks">, k: Texts): string {
+  return fill(k.usage, { documents: plural(locale, k.counts.documents, overview.documents), chunks: plural(locale, k.counts.chunks, overview.chunks) });
 }
 
 /** The finding above the list: the failed document by name when it is the only one, else the count; the link goes to the first failed one in the list, and its text says so. */
@@ -121,9 +117,17 @@ export function failedFinding(
   return { text: plural(locale, k.failed.count, failed), href, action };
 }
 
-/** Whether a page should poll: something is being extracted or replaced. */
+/** Whether a page should poll: something is waiting to be read, being processed or replaced. */
 export function isWorking(documents: Pick<DocumentSummary, "status">[]): boolean {
-  return documents.some((d) => d.status === "processing" || d.status === "replacing");
+  return documents.some((d) => d.status === "queued" || d.status === "processing" || d.status === "replacing");
+}
+
+/**
+ * Whether the retry button is offered: a failed document, or one whose job was lost (stuck for hours). A document
+ * whose file could not be read has no text to try again: it is uploaded again instead.
+ */
+export function canRetry(doc: Pick<DocumentSummary, "status" | "stale" | "errorCode">): boolean {
+  return (doc.status === "failed" && !isExtractionError(doc.errorCode)) || doc.stale;
 }
 
 /**
@@ -140,8 +144,9 @@ export function detailView(locale: Locale, doc: DocumentDetail, admin: boolean, 
   return {
     name: doc.name,
     status: doc.status,
+    outdated: doc.outdated,
     type: doc.type,
-    size: sizes.length === 0 ? k.texts.missing : sizes.join(" · "),
+    size: sizes.length === 0 ? undefined : sizes.join(" · "),
     characters: plural(locale, k.counts.characters, doc.characters),
     chunks: doc.status === "processing" || doc.chunks === 0 ? undefined : plural(locale, k.counts.chunks, doc.chunks),
     // Null while access has no lookup of a name: the page then says only when it was added.

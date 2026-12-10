@@ -13,6 +13,7 @@ import {
   appendVisitorMessage,
   authenticate,
   ConversationsStoreError,
+  conversationMessages,
   history,
   InvalidMessageError,
   openSession,
@@ -226,20 +227,61 @@ describe("messages", () => {
     expect(await messageRows(session.conversationId)).toEqual([]);
   });
 
-  it("truncates an answer over 50000 characters and stores it as incomplete", async () => {
+  it("stores a long answer whole and complete, in the application and in the database (CNV-D3)", async () => {
     const session = await open();
-    await appendAssistantMessage({ conversationId: session.conversationId, text: "x".repeat(60_000), complete: true }, db);
+    await appendAssistantMessage({ conversationId: session.conversationId, text: "x".repeat(120_000), complete: true }, db);
     const [row] = await messageRows(session.conversationId);
-    expect(row?.text).toBe("x".repeat(50_000));
-    expect(row?.complete).toBe(false);
+    expect(row?.text).toBe("x".repeat(120_000));
+    expect(row?.complete).toBe(true);
+    // The visitor's own message keeps its limit.
+    expect(
+      await sqlState(db.insert(cnvMessages).values({ conversationId: session.conversationId, role: "user", text: "x".repeat(2001) })),
+    ).toBe("23514");
+  });
+});
+
+describe("conversationMessages", () => {
+  it("gives every message of a long conversation, oldest first, however many and however long within the fuse (AGT-D4)", async () => {
+    const conversationId = await seeded(60);
+    const all = await conversationMessages({ conversationId }, db);
+    expect(all).toHaveLength(60);
+    expect(texts(all).slice(0, 3)).toEqual(["m00", "a01", "m02"]);
+    expect(texts(all).at(-1)).toBe("a59");
+    expect(all[0]).toMatchObject({ role: "user", complete: true });
+    expect(all[0]?.at).toBeInstanceOf(Date);
   });
 
-  it("is bounded by the database too", async () => {
-    const session = await open();
-    // 23514: check_violation.
-    expect(
-      await sqlState(db.insert(cnvMessages).values({ conversationId: session.conversationId, role: "assistant", text: "x".repeat(50_001) })),
-    ).toBe("23514");
+  it("gives only the newest messages, still oldest first, when a window is asked for, and all of them when it is larger", async () => {
+    const conversationId = await seeded(6);
+    expect(texts(await conversationMessages({ conversationId, last: 4 }, db))).toEqual(["m02", "a03", "m04", "a05"]);
+    expect(texts(await conversationMessages({ conversationId, last: 100 }, db))).toHaveLength(6);
+  });
+
+  it("does not open a window with an assistant message, so the model reads the conversation from a visitor message", async () => {
+    const conversationId = await seeded(6);
+    expect(texts(await conversationMessages({ conversationId, last: 3 }, db))).toEqual(["m04", "a05"]);
+    expect(texts(await conversationMessages({ conversationId, last: 5 }, db))).toEqual(["m02", "a03", "m04", "a05"]);
+    expect(texts(await conversationMessages({ conversationId, last: 1 }, db))).toEqual(["a05"]);
+  });
+
+  it("drops the oldest messages beyond the memory fuse and keeps the newest", async () => {
+    const { conversationId } = await open();
+    const big = "x".repeat(1_500_000);
+    await appendVisitorMessage({ conversationId, text: "first" }, db);
+    await appendAssistantMessage({ conversationId, text: big, complete: true }, db);
+    await appendVisitorMessage({ conversationId, text: "second" }, db);
+    await appendAssistantMessage({ conversationId, text: big, complete: true }, db);
+    await appendVisitorMessage({ conversationId, text: "third" }, db);
+
+    const kept = await conversationMessages({ conversationId }, db);
+
+    expect(kept.map(({ text }) => text.slice(0, 6))).toEqual(["second", "xxxxxx", "third"]);
+  });
+
+  it("refuses a window that is not a whole number of at least 1, and answers nothing for an unknown conversation", async () => {
+    const conversationId = await seeded(2);
+    for (const last of [0, -1, 1.5]) await expect(conversationMessages({ conversationId, last }, db)).rejects.toThrow(InvalidRecordError);
+    expect(await conversationMessages({ conversationId: randomUUID() }, db)).toEqual([]);
   });
 });
 

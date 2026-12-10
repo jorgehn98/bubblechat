@@ -3,7 +3,7 @@ import { otherClients } from "../_sample-b";
 
 /** Fictional clients an admin can create a bot for. */
 export const clients = [
-  { id: "cli_lumbre", name: sample.client.name },
+  { id: "cli_alameda", name: sample.client.name },
   { id: "cli_ribera", name: otherClients.ribera.name },
   { id: "cli_sol", name: otherClients.sol.name },
   { id: "cli_orbe", name: otherClients.orbe.name },

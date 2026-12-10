@@ -6,8 +6,8 @@ import { hexToOklch, oklchToHex } from "./contrast";
 describe("parseHexColor", () => {
   it.each([
     ["#0891b2", "#0891b2"],
-    ["#FFCB00", "#ffcb00"],
-    ["#002D44", "#002d44"],
+    ["#15803D", "#15803d"],
+    ["#6B21A8", "#6b21a8"],
   ])("accepts strict #RRGGBB %s", (input, expected) => {
     expect(parseHexColor(input)).toBe(expected);
   });
@@ -56,7 +56,7 @@ describe("isNearDangerHue", () => {
     ["#e11d48", true], // saturated rose, a few degrees from the error red
     ["#dc2626", true],
     ["#0891b2", false],
-    ["#ffcb00", false],
+    ["#15803d", false],
     ["#ea580c", true], // red-orange, 14° from the error hue: confusable
     ["#db2777", false], // pink, 27° away
     ["#f59e0b", false], // amber, 43° away

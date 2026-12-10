@@ -22,8 +22,8 @@ async function mount(node: ReactNode): Promise<void> {
 }
 
 const twins = [
-  { id: "a1", name: "Contrata Luz", coat: "#3a3c44" },
-  { id: "a2", name: "Contrata Luz", coat: "#3a3c44" },
+  { id: "a1", name: "Rutas Alameda", coat: "#0e7490" },
+  { id: "a2", name: "Rutas Alameda", coat: "#0e7490" },
 ];
 
 afterEach(() => vi.restoreAllMocks());

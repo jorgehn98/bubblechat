@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { archiveClient, createClient } from "@/cores/clients";
+import { REASONING_EFFORTS } from "@/cores/models";
 import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, InvalidCursorError, runMigrations, safeErrorCode } from "@/platform/db";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
@@ -34,6 +35,8 @@ const tag = () => randomUUID().slice(0, 8);
 
 const newClient = async () => (await createClient(admin, { name: `Client ${tag()}` })).id;
 const agent = { systemPrompt: "You help visitors of {{brand_name}}.", model: "openai/gpt-5.5", fallbackModels: ["x-ai/grok-4.7"], zdr: false };
+/** What a bot has until the admin sets them: nothing is sent to the model and nothing is applied (BOT-D12). */
+const unset = { reasoningEffort: null, maxOutputTokens: null, turnTimeoutSeconds: null, toolTimeoutSeconds: null, maxSteps: null, maxToolCalls: null, historyMessages: null, mcpConcurrentCalls: null };
 const newBot = async (clientId: string, name = `Bot ${tag()}`, extra: Partial<typeof agent> = {}) =>
   (await createBot(admin, { clientId, name, ...agent, ...extra })).id;
 
@@ -59,7 +62,7 @@ describe("bots: commands", () => {
     const clientId = await newClient();
     const id = await newBot(clientId, "  Support  ");
     expect(await getBot(admin, id)).toMatchObject({ id, clientId, name: "Support", status: "active" });
-    expect(await getAgentSettings(admin, id)).toEqual(agent);
+    expect(await getAgentSettings(admin, id)).toEqual({ ...agent, ...unset });
     expect(await ownerOf(id)).toEqual({ clientId });
     expect(await botName(id)).toBe("Support");
     const [entry] = await auditOf(id);
@@ -94,19 +97,76 @@ describe("bots: commands", () => {
   it("changes only the given agent fields and records exactly those", async () => {
     const id = await newBot(await newClient());
     await updateAgentConfig(admin, id, { model: "anthropic/claude-sonnet-5.5", zdr: true });
-    expect(await getAgentSettings(admin, id)).toEqual({ ...agent, model: "anthropic/claude-sonnet-5.5", zdr: true });
+    expect(await getAgentSettings(admin, id)).toEqual({ ...agent, ...unset, model: "anthropic/claude-sonnet-5.5", zdr: true });
     await updateAgentConfig(admin, id, { fallbackModels: [], systemPrompt: "New" });
     expect(await getAgentSettings(admin, id)).toEqual({
       systemPrompt: "New",
       model: "anthropic/claude-sonnet-5.5",
       fallbackModels: [],
       zdr: true,
+      ...unset,
     });
     const entries = (await auditOf(id)).slice(1);
     expect(entries.map((entry) => [entry.change.action, entry.change.fields])).toEqual([
       ["bot.update_agent", ["model", "zdr"]],
       ["bot.update_agent", ["systemPrompt", "fallbackModels"]],
     ]);
+  });
+
+  it("sets the optional settings, keeps them when absent, clears them with null, and records each by field name", async () => {
+    const id = await newBot(await newClient());
+    const set = { reasoningEffort: "xhigh", maxOutputTokens: 4096, turnTimeoutSeconds: 300, toolTimeoutSeconds: 20, maxSteps: 8, maxToolCalls: 12, historyMessages: 40, mcpConcurrentCalls: 25 } as const;
+    await updateAgentConfig(admin, id, set);
+    expect(await getAgentSettings(admin, id)).toEqual({ ...agent, ...set });
+    expect(await agentConfig(id)).toMatchObject(set);
+
+    // Absent keeps the value, and the same values again change nothing.
+    await updateAgentConfig(admin, id, { zdr: true });
+    await updateAgentConfig(admin, id, set);
+    expect(await getAgentSettings(admin, id)).toMatchObject({ zdr: true, ...set });
+
+    await updateAgentConfig(admin, id, { reasoningEffort: null, maxSteps: null });
+    expect(await getAgentSettings(admin, id)).toMatchObject({ ...set, reasoningEffort: null, maxSteps: null });
+    await updateAgentConfig(admin, id, { maxOutputTokens: null, turnTimeoutSeconds: null, toolTimeoutSeconds: null, maxToolCalls: null, historyMessages: null, mcpConcurrentCalls: null });
+    expect(await getAgentSettings(admin, id)).toEqual({ ...agent, ...unset, zdr: true });
+
+    expect((await auditOf(id)).slice(1).map((entry) => [entry.change.action, entry.change.fields])).toEqual([
+      ["bot.update_agent", ["reasoningEffort", "maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages", "mcpConcurrentCalls"]],
+      ["bot.update_agent", ["zdr"]],
+      ["bot.update_agent", ["reasoningEffort", "maxSteps"]],
+      ["bot.update_agent", ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxToolCalls", "historyMessages", "mcpConcurrentCalls"]],
+    ]);
+  });
+
+  it("takes every reasoning effort OpenRouter documents, exactly as given, and refuses anything else", async () => {
+    const id = await newBot(await newClient());
+    for (const reasoningEffort of REASONING_EFFORTS) {
+      await updateAgentConfig(admin, id, { reasoningEffort });
+      expect((await getAgentSettings(admin, id))?.reasoningEffort).toBe(reasoningEffort);
+    }
+    for (const reasoningEffort of ["extreme", "High", "", 3]) {
+      expect(await fieldsOf(updateAgentConfig(admin, id, { reasoningEffort: reasoningEffort as never }))).toEqual({ reasoningEffort: "invalid" });
+    }
+    expect((await getAgentSettings(admin, id))?.reasoningEffort).toBe("none");
+  });
+
+  it.each([
+    ["maxOutputTokens", 100, 200_000],
+    ["turnTimeoutSeconds", 5, 3600],
+    ["toolTimeoutSeconds", 1, 600],
+    ["maxSteps", 2, 100],
+    ["maxToolCalls", 1, 100],
+    ["historyMessages", 1, 1000],
+    ["mcpConcurrentCalls", 1, 100],
+  ] as const)("keeps %s between %i and %i, as a whole number", async (field, min, max) => {
+    const id = await newBot(await newClient());
+    await updateAgentConfig(admin, id, { [field]: min });
+    await updateAgentConfig(admin, id, { [field]: max });
+    expect((await getAgentSettings(admin, id))?.[field]).toBe(max);
+    expect(await fieldsOf(updateAgentConfig(admin, id, { [field]: min - 1 }))).toEqual({ [field]: "too_small" });
+    expect(await fieldsOf(updateAgentConfig(admin, id, { [field]: max + 1 }))).toEqual({ [field]: "too_large" });
+    for (const typed of [1.5, Number.NaN, "7", true]) expect(await fieldsOf(updateAgentConfig(admin, id, { [field]: typed as never }))).toEqual({ [field]: "invalid" });
+    expect((await getAgentSettings(admin, id))?.[field]).toBe(max);
   });
 
   it("records nothing when an update changes nothing", async () => {
@@ -159,6 +219,17 @@ describe("bots: commands", () => {
     expect(await codeOf({ fallbackModels: ["c/d", "e/f", "g/h", "i/j"] })).toBe("23514");
     expect(await codeOf({ fallbackModels: ["a/b"] })).toBe("23514");
     expect(await codeOf({ clientId: randomUUID() })).toBe("23503");
+    expect(await codeOf({ reasoningEffort: "extreme" as never })).toBe("23514");
+    expect(await codeOf({ maxOutputTokens: 99 })).toBe("23514");
+    expect(await codeOf({ turnTimeoutSeconds: 4 })).toBe("23514");
+    expect(await codeOf({ toolTimeoutSeconds: 0 })).toBe("23514");
+    expect(await codeOf({ maxSteps: 1 })).toBe("23514");
+    expect(await codeOf({ maxToolCalls: 101 })).toBe("23514");
+    expect(await codeOf({ historyMessages: 0 })).toBe("23514");
+    expect(await codeOf({ mcpConcurrentCalls: 101 })).toBe("23514");
+    expect(await codeOf({ systemPrompt: "x".repeat(200_001) })).toBe("23514");
+    // The effort levels the database takes are the ones `models` sends.
+    for (const reasoningEffort of REASONING_EFFORTS) expect(await codeOf({ reasoningEffort })).not.toBe("23514");
   });
 });
 
@@ -171,7 +242,7 @@ describe("bots: a client user", () => {
     await expect(updateAgentConfig(client, id, { zdr: true })).rejects.toThrow(ForbiddenError);
     await expect(setAdminStatus(client, id, "paused")).rejects.toThrow(ForbiddenError);
     await expect(getAgentSettings(client, id)).rejects.toThrow(ForbiddenError);
-    expect(await getAgentSettings(admin, id)).toEqual(agent);
+    expect(await getAgentSettings(admin, id)).toEqual({ ...agent, ...unset });
     expect((await getBot(admin, id))?.status).toBe("active");
   });
 
@@ -238,9 +309,9 @@ describe("bots: reads by id for higher cores", () => {
   it("agentConfig gives the owner, the status and the agent's settings, and follows a pause", async () => {
     const clientId = await newClient();
     const id = await newBot(clientId);
-    expect(await agentConfig(id)).toEqual({ clientId, status: "active", ...agent });
+    expect(await agentConfig(id)).toEqual({ clientId, status: "active", ...agent, ...unset });
     await setAdminStatus(admin, id, "paused");
-    expect(await agentConfig(id)).toEqual({ clientId, status: "paused", ...agent });
+    expect(await agentConfig(id)).toEqual({ clientId, status: "paused", ...agent, ...unset });
   });
 
   it("botStatus gives only the owner and the status", async () => {

@@ -39,8 +39,8 @@ const apply = ({ botId, preview }: Awaited<ReturnType<typeof prepared>>) =>
   applyImport(admin, { botId, importId: preview.importId, options: preview.options, confirmLargeDelete: false });
 
 describe("purgeStaleImports", () => {
-  it("is a daily job at 03:45 UTC", () => {
-    expect(purgeStaleImportsJob).toMatchObject({ name: "catalogue.purge-stale-imports", options: { cron: "45 3 * * *" } });
+  it("is an hourly job, at minute 45 UTC", () => {
+    expect(purgeStaleImportsJob).toMatchObject({ name: "catalogue.purge-stale-imports", options: { cron: "45 * * * *" } });
   });
 
   it("deletes the prepared imports whose hour has passed, and keeps the live ones and the applied ones", async () => {

@@ -335,7 +335,7 @@ function Fields({
 }
 
 /**
- * The header rows of a webhook editor. Also the tools' editor (T32) uses it, with its own `prefix` for
+ * The header rows of a webhook editor. Also the tools' editor uses it, with its own `prefix` for
  * the posted names (`<prefix>.<i>.{name,value,secret,keep}`) and for the keys of `errors`.
  */
 export function Headers({

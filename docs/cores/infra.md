@@ -2,7 +2,7 @@
 
 Nivel 1, prefijo `inf_`. Guarda el uso diario de Railway por proyecto, servicio y medida, la tabla de precios y la fuente del coste de infraestructura de cada cliente (Railway o un importe manual). Todo es del admin: ninguna orden ni lectura con `Scope` acepta un ámbito de cliente (`ForbiddenError`). Depende solo de `clients` (nivel 0) para comprobar que un cliente existe.
 
-Canales: las órdenes `connectRailway`, `disconnectRailway`, `refreshProjects`, `syncNow`, `setClientSource`, `linkClient` y `setPrice`; las lecturas `connection`, `lastSync`, `projects`, `sources` y `priceTable` (solo admin, registradas en `adminOnlyReads` del guardián 5); los canales sin `Scope` `dailyCost` y `syncedThrough` (INF-D8); y el trabajo `syncJob` con su manejador `syncRailway` (registrado desde `src/instrumentation.ts`, y el que llamará la CLI de la etapa 5, que no arranca la cola). `MEASUREMENTS` lista las cinco medidas.
+Canales: las órdenes `connectRailway`, `disconnectRailway`, `refreshProjects`, `syncNow`, `setClientSource`, `linkClient` y `setPrice`; las lecturas `connection`, `lastSync`, `projects`, `sources` y `priceTable` (solo admin, registradas en `adminOnlyReads` del guardián 5); los canales sin `Scope` `dailyCost` y `syncedThrough` (INF-D8); y el trabajo `syncJob` con su manejador `syncRailway` (registrado desde `src/instrumentation.ts`, y el que llama la CLI, que no arranca la cola). `MEASUREMENTS` lista las cinco medidas.
 
 ## INF-D1. Cliente GraphQL propio: códigos seguros y el token en ningún sitio
 
@@ -12,7 +12,7 @@ Railway contesta **200** con `errors` ante una denegación de autorización (com
 
 **`Retry-After`.** Un 429 con `Retry-After` de 0 a 30 segundos (solo segundos enteros) se espera una vez y se reintenta; si falta, es una fecha, es mayor o el reintento vuelve a dar 429, falla con `rate_limited` y la pasada se corta. La espera es inyectable (`syncRailway({ sleep })`) para que el test no duerma.
 
-El texto de las dos consultas (`PROJECTS_QUERY`, `USAGE_QUERY`) está aislado arriba de `railway.ts`; la forma es la confirmada el 2026-12-09 con la introspección pública y la CLI oficial (`usage(workspaceId, startDate, endDate, measurements, groupBy: [PROJECT_ID, SERVICE_ID], includeDeleted: true)`). Si la API deja de aceptar `workspaceId` en `usage` o las unidades no coinciden con 0013, hay que escalar (spec de la T54).
+El texto de las dos consultas (`PROJECTS_QUERY`, `USAGE_QUERY`) está aislado arriba de `railway.ts`; la forma es la confirmada el 2026-12-09 con la introspección pública y la CLI oficial (`usage(workspaceId, startDate, endDate, measurements, groupBy: [PROJECT_ID, SERVICE_ID], includeDeleted: true)`). Si la API deja de aceptar `workspaceId` en `usage` o las unidades no coinciden con 0013, hay que escalar.
 
 ## INF-D2. La conexión: una fila, el token cifrado con AAD, validado al conectar
 
@@ -43,7 +43,7 @@ Se piden cinco medidas: `CPU_USAGE` (vCPU·minuto), `MEMORY_USAGE_GB`, `DISK_USA
 
 ## INF-D4. La caché de proyectos se sustituye entera
 
-`inf_projects` guarda cada proyecto y su lista de servicios (JSONB `[{ id, name, deleted }]`) para que el admin elija sin teclear ids. Se pide con `includeDeleted: true`: un proyecto o servicio borrado puede tener uso facturable del mes y debe poder vincularse. **Desviación de §3.3:** los servicios llevan `deleted`, para poder marcarlos en el panel sin descartarlos. Cada lectura (al conectar o con `refreshProjects`) sustituye la caché entera en una transacción; los vínculos que apuntan a un proyecto que ya no aparece se conservan. La lista de proyectos se sigue por `pageInfo` de 100 en 100, con un tope de 20 páginas (`too_many_projects`). Los nombres (de proyecto y de servicio) son texto de un tercero: se les quitan los caracteres de control (un NUL no cabe en un `text` de Postgres), los sustitutos sueltos se sustituyen por U+FFFD, y se cortan a 200 caracteres sin partir un par. Los servicios de un proyecto no se paginan: si un proyecto tuviera más de los que la API devuelve por defecto, se podría vincular el proyecto entero, que cuenta todo su uso, pero no los servicios que falten.
+`inf_projects` guarda cada proyecto y su lista de servicios (JSONB `[{ id, name, deleted }]`) para que el admin elija sin teclear ids. Se pide con `includeDeleted: true`: un proyecto o servicio borrado puede tener uso facturable del mes y debe poder vincularse. **Desviación del diseño inicial:** los servicios llevan `deleted`, para poder marcarlos en el panel sin descartarlos. Cada lectura (al conectar o con `refreshProjects`) sustituye la caché entera en una transacción; los vínculos que apuntan a un proyecto que ya no aparece se conservan. La lista de proyectos se sigue por `pageInfo` de 100 en 100, con un tope de 20 páginas (`too_many_projects`). Los nombres (de proyecto y de servicio) son texto de un tercero: se les quitan los caracteres de control (un NUL no cabe en un `text` de Postgres), los sustitutos sueltos se sustituyen por U+FFFD, y se cortan a 200 caracteres sin partir un par. Los servicios de un proyecto no se paginan: si un proyecto tuviera más de los que la API devuelve por defecto, se podría vincular el proyecto entero, que cuenta todo su uso, pero no los servicios que falten.
 
 ## INF-D5. Vínculos: nada se cobra dos veces
 
@@ -87,7 +87,7 @@ El coste de cada día sale redondeado a 12 decimales (`cantidad numeric(20,8) ×
 
 `syncedThrough()` es el otro canal sin `Scope`: devuelve `inf_connection.synced_through`, o nulo sin conexión o sin ninguna pasada. `billing` no cierra el mes de un cliente con Railway mientras no sea posterior a su último día: como cada pasada vuelve a pedir el día anterior (INF-D6), solo entonces ese último día se ha leído después de acabar. De los días anteriores a la primera sincronización habla `coveredFrom` (arriba).
 
-**Solo `billing` los importa:** `owners.json` los declara con `"consumers": ["billing"]`, y el guardián de importaciones (T52) falla si otro dueño, la composición o un transversal lo importa.
+**Solo `billing` los importa:** `owners.json` los declara con `"consumers": ["billing"]`, y el guardián de importaciones falla si otro dueño, la composición o un transversal lo importa.
 
 ## INF-D9. Ámbito, auditoría y eventos
 

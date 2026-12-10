@@ -62,11 +62,10 @@ describe("domainsSchema", () => {
     expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([["1", "invalid"]]);
   });
 
-  it("takes between 1 and 20 entries", () => {
+  it("takes one entry or more, with no upper limit", () => {
     expect(domainsSchema.safeParse([]).error?.issues[0]?.message).toBe("required");
-    const twentyOne = Array.from({ length: 21 }, (_, i) => `d${i}.example.com`);
-    expect(domainsSchema.safeParse(twentyOne).error?.issues[0]?.message).toBe("too_many");
-    expect(domainsSchema.safeParse(twentyOne.slice(0, 20)).success).toBe(true);
+    const many = Array.from({ length: 60 }, (_, i) => `d${i}.example.com`);
+    expect(domainsSchema.parse(many)).toEqual(many);
   });
 });
 

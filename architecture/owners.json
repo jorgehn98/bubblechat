@@ -18,6 +18,7 @@
       "publicSurface": "src/cores/models/index.ts",
       "channels": [
         "botSpendCap",
+        "callsOfConversation",
         "cappedBots",
         "capStates",
         "checkBudget",
@@ -54,6 +55,7 @@
         "tokenUsage",
         "usageByConversation",
         "isModelSlug",
+        "REASONING_EFFORTS",
         "MODELS_CATALOGUE_URL"
       ]
     },
@@ -155,6 +157,8 @@
         "getOverview",
         "agentStatus",
         "search",
+        "extractQueued",
+        "extractJob",
         "ingest",
         "ingestJob",
         "requeueStuck",
@@ -164,6 +168,7 @@
         { "name": "countOutdatedEmbeddings", "consumers": ["cli"] },
         { "name": "requeueOutdatedEmbeddings", "consumers": ["cli"] },
         "AddDocumentError",
+        "isExtractionError",
         "KNOWLEDGE_LIMITS"
       ]
     },
@@ -225,6 +230,7 @@
         "exportPerson",
         "findPerson",
         "history",
+        { "name": "conversationMessages", "consumers": ["agent"] },
         { "name": "holdConversation", "consumers": ["leads"] },
         { "name": "idleForAnalysis", "consumers": ["analytics"] },
         "InvalidMessageError",
@@ -483,6 +489,7 @@
         "getCatalogue",
         "getImport",
         "getRow",
+        "listImportLines",
         "listRows",
         "previewImport",
         "purgeStaleImports",

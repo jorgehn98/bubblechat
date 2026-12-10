@@ -3,8 +3,6 @@ const DOWN_CODES: ReadonlySet<string> = new Set(["network", "timeout", "dns_fail
 
 const FAILURES_TO_OPEN = 3;
 const OPEN_MS = 60_000;
-/** Calls in flight to one server from this process; one more is `unavailable` without a request. */
-export const MAX_CONCURRENT_CALLS = 8;
 
 interface State {
   failures: number;
@@ -15,18 +13,18 @@ interface State {
 /**
  * The switch of each MCP server (TOL-D19), in memory: there is one replica. Three failures in a row with a
  * network, timeout or DNS code open it for 60 s; a success resets the count; when the time passes it closes with
- * the count at 0. It also keeps how many calls are in flight to each server (`acquire`/`release`), so that visitors in
- * parallel cannot hold open a connection each against a server that does not answer. `now` is replaced by tests.
+ * the count at 0. It also counts the calls in flight to each server (`acquire`/`release`), to apply the bot's optional limit
+ * on calls at once; with none, any number of visitors may call a server at the same time. `now` is replaced by tests.
  */
 export const breaker = {
   now: (): number => Date.now(),
   states: new Map<string, State>(),
   inFlight: new Map<string, number>(),
 
-  /** Takes one of the server's slots; false when all `MAX_CONCURRENT_CALLS` are taken. */
-  acquire(serverId: string): boolean {
+  /** Takes a slot of the server; false when `max` (the bot's limit, if it has one) are taken. */
+  acquire(serverId: string, max?: number): boolean {
     const running = this.inFlight.get(serverId) ?? 0;
-    if (running >= MAX_CONCURRENT_CALLS) return false;
+    if (max !== undefined && running >= max) return false;
     this.inFlight.set(serverId, running + 1);
     return true;
   },

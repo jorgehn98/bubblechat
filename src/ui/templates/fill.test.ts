@@ -4,8 +4,8 @@ import { fill } from "./fill";
 
 describe("fill", () => {
   it("replaces every placeholder, repeated ones included", () => {
-    expect(fill("¿Archivar {name}? {name} no podrá entrar.", { name: "Lumbre Norte" })).toBe(
-      "¿Archivar Lumbre Norte? Lumbre Norte no podrá entrar.",
+    expect(fill("¿Archivar {name}? {name} no podrá entrar.", { name: "Ciclos Alameda" })).toBe(
+      "¿Archivar Ciclos Alameda? Ciclos Alameda no podrá entrar.",
     );
   });
 

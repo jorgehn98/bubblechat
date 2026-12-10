@@ -13,7 +13,7 @@ import { REF_KEY, bots, columns, pageStatus, rows, totalRows } from "./_sample";
 
 const STATES = ["default", "search", "empty", "no-results", "similar", "edit-row", "new-row", "columns", "client", "loading"] as const;
 
-const QUERY: Partial<Record<(typeof STATES)[number], string>> = { search: "tira", "no-results": "regleta", similar: "tria-24v" };
+const QUERY: Partial<Record<(typeof STATES)[number], string>> = { search: "casc", "no-results": "sillin", similar: "ebkie-kit" };
 
 /** CatalogueTemplate: ?state=default | search | empty | no-results | edit-row | new-row | columns | client | loading. */
 export default async function CatalogueGallery({ searchParams }: { searchParams: SearchParams }) {
@@ -31,7 +31,7 @@ export default async function CatalogueGallery({ searchParams }: { searchParams:
     state === "empty" || state === "loading" || state === "no-results"
       ? []
       : state === "similar"
-        ? rows.filter((r) => r.cells[REF_KEY]!.toLowerCase().startsWith("tira-24v")).map((r) => ({ ...r, href: editRow }))
+        ? rows.filter((r) => r.cells[REF_KEY]!.toLowerCase().startsWith("ebike-kit")).map((r) => ({ ...r, href: editRow }))
         : rows
           .filter((r) => query === undefined || r.cells[REF_KEY]!.toLowerCase().includes(query))
           .map((r) => ({ ...r, href: editRow }));
@@ -48,7 +48,7 @@ export default async function CatalogueGallery({ searchParams }: { searchParams:
         }
       : state === "new-row"
         ? {
-            values: { [REF_KEY]: "TIRA-24V-IP65", nombre: "Tira LED 24 V IP65 (10 m)", familia: "Tiras" },
+            values: { [REF_KEY]: "EBIKE-KIT-250", nombre: "Kit de motor eléctrico 250 W (doble batería)", familia: "Motores" },
             action: noop,
             errors: { [REF_KEY]: c.duplicateRef },
             cancelHref: stateHref(ctx, undefined),

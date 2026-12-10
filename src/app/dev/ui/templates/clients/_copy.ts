@@ -86,7 +86,7 @@ const es: ClientsCopy = {
     subtitle: "Su nombre y el color de su marca. Los usuarios y los bots se añaden después.",
     formTitle: "Datos del cliente",
     name: "Nombre",
-    namePlaceholder: "Por ejemplo, Lumbre Norte",
+    namePlaceholder: "Por ejemplo, Ciclos Alameda",
     coat: "Color de la marca",
     coatHelp: "En formato #RRGGBB. Solo se ve en su muestra, nunca de fondo ni en un botón.",
     coatPlaceholder: "#RRGGBB",
@@ -112,7 +112,7 @@ const es: ClientsCopy = {
     action: "Ver Talleres Orbe",
   },
   errorsFinding: { count: 7, label: "Lo que falla hoy", text: "7 errores en las últimas 24 h", action: "Ver en Actividad" },
-  coatError: "Faltan cifras: usa seis después de la almohadilla, como #002d44.",
+  coatError: "Faltan cifras: usa seis después de la almohadilla, como #6b21a8.",
 };
 
 const en: ClientsCopy = {
@@ -165,7 +165,7 @@ const en: ClientsCopy = {
     subtitle: "Its name and its brand colour. Users and bots are added afterwards.",
     formTitle: "Client details",
     name: "Name",
-    namePlaceholder: "For example, Lumbre Norte",
+    namePlaceholder: "For example, Ciclos Alameda",
     coat: "Brand colour",
     coatHelp: "As #RRGGBB. It only shows in its swatch, never as a background or a button.",
     coatPlaceholder: "#RRGGBB",
@@ -191,7 +191,7 @@ const en: ClientsCopy = {
     action: "See Talleres Orbe",
   },
   errorsFinding: { count: 7, label: "What fails today", text: "7 errors in the last 24 h", action: "See in Activity" },
-  coatError: "Digits are missing: use six after the hash, like #002d44.",
+  coatError: "Digits are missing: use six after the hash, like #6b21a8.",
 };
 
 export const copy: Record<Lang, ClientsCopy> = { es, en };

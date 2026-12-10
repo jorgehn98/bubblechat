@@ -18,7 +18,7 @@ import { billingFor, isBilling, moneyById } from "./_billing-sample";
 import { BILLING_STATES } from "./_billing-sample";
 import { clientRows, search } from "./_sample";
 
-// The money view is the default: it is what the admin lands on once T56 wires it. The plain list keeps its states.
+// The money view is the default: it is what the admin lands on once the page wires it. The plain list keeps its states.
 const STATES: readonly ClientsState[] = [
   ...BILLING_STATES,
   "default",

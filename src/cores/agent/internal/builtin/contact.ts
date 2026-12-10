@@ -10,8 +10,7 @@ import type { NoticeGate } from "./notice";
 import { quoted } from "./quote";
 import type { BuiltinTurn } from "./types";
 
-/** Captures a turn may make, and a conversation (LED-D16); over either, the visitor's data is not saved. */
-export const MAX_CAPTURES_PER_TURN = 2;
+/** Contacts a conversation may save (LED-D16, anti-spam); over it, the visitor's data is not saved. A turn has no limit of its own. */
 export const MAX_CAPTURES_PER_CONVERSATION = 10;
 
 /** The same limits the core enforces on a value: 500 characters, 2000 in a textarea. */
@@ -48,19 +47,14 @@ export function contactSchema(fields: readonly FormField[], locale: Locale) {
 const noInput = z.strictObject({});
 
 /**
- * What the model reads when a capture is over a limit. It repeats it to the visitor: a turn's limit must
- * not sound like the conversation's, nor say that nothing is saved when an earlier call of the turn saved.
+ * What the model reads when the conversation's limit is reached. It repeats it to the visitor, so it must not
+ * say that nothing is saved when an earlier call of the turn saved.
  */
-function limitInstruction(spent: boolean, kept: boolean): string {
-  const savedAlready = "Details were saved earlier in this message: tell the visitor that those are saved and that only this last attempt is not.";
-  if (spent) {
-    const outcome = kept ? savedAlready : "Tell the visitor that their details could not be saved here.";
-    return `Too many attempts to save in this conversation. Do not call save_contact again. ${outcome}`;
-  }
+function limitInstruction(kept: boolean): string {
   const outcome = kept
-    ? `${savedAlready} If something still has to be changed or added,`
-    : "The form is not blocked: tell the visitor that their details are not saved yet, ask for whatever is still missing or for them to try again, and";
-  return `No more attempts to save can be made in this message, so do not call save_contact again now. ${outcome} call save_contact when they reply in their next message.`;
+    ? "Details were saved earlier in this message: tell the visitor that those are saved and that only this last attempt is not."
+    : "Tell the visitor that their details could not be saved here.";
+  return `The limit of contacts that can be saved in this conversation has been reached. Do not call save_contact again. ${outcome}`;
 }
 
 /**
@@ -69,22 +63,24 @@ function limitInstruction(spent: boolean, kept: boolean): string {
  * by an EARLIER turn (`shownBefore`, which the caller read once with `contactNoticeShown`): the visitor must have
  * seen it before the data is kept (LED-D4). The tools never mark it: a notice is shown once it is in the stored
  * answer, and `agent` marks it then (AGT-D13), so a call that is cut, a turn that aborts or an answer that is not
- * stored leaves it unmarked and it is shown again. When it was shown before, `begin_contact` is not offered (it would only repeat
- * itself every turn) and `save_contact` carries the phone hint `begin_contact` would have given. Built per turn;
- * its state is the turn's.
+ * stored leaves it unmarked and it is shown again. Both tools are offered in every turn, with the same descriptions: the
+ * tools are part of the prompt prefix the provider caches (MDL-D26), so the notice changing state must not change them.
+ * `begin_contact` after the notice only returns the fields. Built per turn; its state is the turn's.
  */
 export function contactTools(
   turn: BuiltinTurn,
   form: readonly FormField[],
   gate: NoticeGate,
 ): AgentTool[] {
-  const { shownBefore } = gate;
   const { conversationId, clientId, botId, appearanceId, language } = turn;
   const locale: Locale = isLocale(language) ? language : "en";
   const claimNotice = () => gate.claim();
 
   let earlier: Promise<number> | undefined;
   let reached = 0;
+  // Of this turn's captures: those still running, and those that ended without saving (they take nothing from the conversation's limit).
+  let running = 0;
+  let failed = 0;
   // Whether each capture of this turn saved; the calls of one step run at once, so one may still be running.
   const captures: Promise<boolean>[] = [];
 
@@ -107,9 +103,7 @@ export function contactTools(
     name: "save_contact",
     description:
       "Save the contact details the visitor has written in this conversation. " +
-      (shownBefore
-        ? `The visitor has already seen the privacy notice, so ask only for the fields of this tool. ${hasPhone ? PHONE_HINT : ""}`
-        : "Call begin_contact first: nothing is saved until the visitor has seen the privacy notice in an earlier message, and then you will be told to ask the visitor to confirm the details and to call save_contact again after they reply. ") +
+      `Call begin_contact first, unless the privacy notice already appears in an earlier message: nothing is saved until the visitor has seen it in an earlier message, and if this tool says that it has just been shown, ask the visitor to confirm the details and call save_contact again after they reply. ${hasPhone ? PHONE_HINT : ""}` +
       "Pass only values the visitor wrote; never invent or guess one. Returns saved true, or saved false with the code (required, invalid, too_long) of each field that failed, or with _form: limit (too many attempts: follow its instruction) or _form: disabled (the form is off).",
     inputSchema: saveInput,
     // Counted with the other calls that may have effects (conversations.admitToolCall). Its own capture limits
@@ -133,20 +127,32 @@ export function contactTools(
       // Saves of earlier turns, counted once; this turn's own are counted as they start.
       earlier ??= countToolCalls({ conversationId, name: "save_contact", status: "ok", withResults: true });
       const saved = await earlier;
-      const spent = saved + reached >= MAX_CAPTURES_PER_CONVERSATION;
-      if (spent || reached >= MAX_CAPTURES_PER_TURN) {
+      // A capture still running may yet save, so it counts; but the conversation's limit is only reached once the ones before it are settled.
+      const spentNow = () => saved + reached - failed >= MAX_CAPTURES_PER_CONVERSATION;
+      const stillRunning = () => running > 0;
+      while (spentNow() && stillRunning()) await Promise.all(captures);
+      if (spentNow()) {
         const kept = (await Promise.all(captures)).includes(true);
-        return { data: { saved: false, errors: { _form: "limit" }, instruction: limitInstruction(spent, kept) } };
+        return { data: { saved: false, errors: { _form: "limit" }, instruction: limitInstruction(kept) } };
       }
       reached += 1;
+      running += 1;
       const capture = captureLead({ botId, conversationId, appearanceId, language, fields });
-      captures.push(capture.then((outcome) => outcome.saved, () => false));
+      captures.push(
+        capture
+          .then((outcome) => outcome.saved, () => false)
+          .then((didSave) => {
+            running -= 1;
+            if (!didSave) failed += 1;
+            return didSave;
+          }),
+      );
       const result = await capture;
-      // Only a save counts towards the conversation's limit: a refused one is already bounded by the turn's.
+      // Only a save counts towards the conversation's limit: a refused one is not a contact.
       return { data: result, resultCount: result.saved ? 1 : 0 };
     },
     // Only which fields were given: their values are the visitor's personal data and the client reads this log.
     recordInput: ({ fields }) => ({ fields: Object.keys(fields) }),
   };
-  return shownBefore ? [save] : [begin, save];
+  return [begin, save];
 }

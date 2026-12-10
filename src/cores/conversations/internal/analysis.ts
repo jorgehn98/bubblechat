@@ -14,9 +14,12 @@ import { guarded } from "./errors";
 /** Most ids `existingIds` takes: one batch of the orphan sweep. */
 export const MAX_EXISTING_IDS = 500;
 
-/** The window of messages `analysisInput` hands to the model (stage-04 §7). */
-export const ANALYSIS_MAX_MESSAGES = 30;
-export const ANALYSIS_MAX_CHARS = 12_000;
+/**
+ * What `analysisInput` hands to the model: the newest messages that fit in this many characters (code points), the
+ * prompt ceiling of `models.generateObject` (MDL-D17). There is no limit on the number of messages; `analytics` drops the
+ * oldest ones if the prompt around the transcript would pass the ceiling.
+ */
+export const ANALYSIS_MAX_CHARS = 100_000;
 
 /** Most already-analysed conversations `analytics` may name in one call, and most bots it may ask to leave out. */
 const MAX_ANALYZED = 10_000;
@@ -138,8 +141,8 @@ export interface AnalysisInput {
 }
 
 /**
- * What the model reads for one conversation: the role and text of its most recent messages, at most 30 and
- * 12,000 characters (code points) in all, oldest first. A conversation's messages are only the visitor's
+ * What the model reads for one conversation: the role and text of its most recent messages, at most 100,000
+ * characters (code points) in all, oldest first. A conversation's messages are only the visitor's
  * and the assistant's: the app never stores the outputs of tools (CNV-D10), so none can be here. The newest
  * message is always in, cut to the limit if it alone is longer. `null` for an unknown or malformed id, and for
  * a conversation without messages. No scope, no client: the one consumer is the analysis job.
@@ -168,7 +171,6 @@ export async function analysisInput(conversationId: string): Promise<AnalysisInp
           .from(cnvMessages)
           .where(eq(cnvMessages.conversationId, id))
           .orderBy(desc(cnvMessages.id))
-          .limit(ANALYSIS_MAX_MESSAGES)
           .as("recent");
         const rows = await tx
           .select({ role: recent.role, text: recent.text })

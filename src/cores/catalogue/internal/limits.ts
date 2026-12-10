@@ -1,7 +1,6 @@
-/** stage-02 §8. */
+/** Limits of the catalogue import and its rows. */
 export const CATALOGUE_LIMITS = {
   maxBytes: 20 * 1024 * 1024,
-  maxRows: 50_000,
   maxColumns: 60,
   maxCellChars: 5_000,
   maxRefChars: 200,
@@ -26,8 +25,8 @@ export const SIMILARITY = "0.3";
 /** Below this many characters a query only looks for a reference that equals or starts with it. */
 export const MIN_FUZZY_CHARS = 3;
 /**
- * Longest a search of the agent may run in Postgres. A query shaped to match many rows scans up to 50,000 of them
- * in the fuzzy tiers, and the agent's own 10 s limit per tool call only stops waiting: it does not cancel the query.
+ * Longest a search of the agent may run in Postgres. A query shaped to match many rows scans all of a catalogue's rows
+ * in the fuzzy tiers, and an agent that stops waiting (the bot's tool timeout, or the visitor leaving) does not cancel the query.
  */
 export const SEARCH_STATEMENT_TIMEOUT_MS = 3_000;
 /** Rows of the panel's "similar rows". */
@@ -40,3 +39,5 @@ export const WRITE_BATCH = 1_000;
 export const PREVIEW_LIST = 20;
 export const SAMPLE_ROWS = 5;
 export const SAMPLE_CELL_CHARS = 500;
+/** Characters of a cell in a page of a list of the preview, whose pages are 20 lines. */
+export const LIST_CELL_CHARS = 120;

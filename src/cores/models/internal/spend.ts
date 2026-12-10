@@ -36,9 +36,17 @@ export const monthStartOf = (at: SQL): SQL => sql`(date_trunc('month', ${at} at 
  * The cap and the spend of each bot, in one statement. Money is `numeric` in SQL, compared there and
  * returned as text: no float ever touches it (MDL-D4). Every purpose counts, only known costs add up,
  * and the (bot_id, at) index serves the lookup. With `onlyCapped`, bots without a cap are left out
- * and their calls are not read.
+ * and their calls are not read. `extraUsd` (decimal texts, summed in SQL) is spend not recorded yet, such as the
+ * steps of a turn that is still running: it counts toward both limits being reached, not toward `near`.
  */
-export async function readSpend(db: Executor, botIds: readonly string[], asOf: Date, onlyCapped = false): Promise<Map<string, SpendRow>> {
+export async function readSpend(
+  db: Executor,
+  botIds: readonly string[],
+  asOf: Date,
+  onlyCapped = false,
+  extraUsd: readonly string[] = [],
+): Promise<Map<string, SpendRow>> {
+  const extra = extraUsd.length === 0 ? sql`0` : sql.join(extraUsd.map((usd) => sql`${usd}::numeric`), sql` + `);
   const result = new Map<string, SpendRow>();
   if (botIds.length === 0) return result;
   const at = instant(asOf);
@@ -63,8 +71,8 @@ export async function readSpend(db: Executor, botIds: readonly string[], asOf: D
       s.hour_spent::text as hour_spent,
       s.pending,
       s.month_spent >= c.monthly_usd * ${sql.raw(String(NEAR_PERCENT))} / 100 as near,
-      s.month_spent >= c.monthly_usd as monthly_reached,
-      s.hour_spent >= c.hourly as hourly_reached
+      s.month_spent + ${extra} >= c.monthly_usd as monthly_reached,
+      s.hour_spent + ${extra} >= c.hourly as hourly_reached
     from (values ${bots}) as b(bot_id)
     ${join} (
       select bot_id, monthly_usd, round(greatest(monthly_usd * ${sql.raw(HOURLY_SHARE)}, ${sql.raw(HOURLY_MINIMUM)}), 4) as hourly

@@ -6,8 +6,6 @@ import { PageHeader } from "@/ui/layout/PageHeader";
 import { fill } from "@/ui/templates/fill";
 import type { Messages } from "@/platform/i18n";
 
-import styles from "./error.module.css";
-
 /** The server's error digest, the one id that matches the server log; never the message. */
 export function digestOf(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null || !("digest" in error)) return undefined;
@@ -30,14 +28,14 @@ export function ErrorScreen({
 }) {
   const digest = digestOf(error);
   return (
-    <main className={styles.page}>
-      <div className={styles.sheet}>
+    <main className="bc-error-page">
+      <div className="bc-error-sheet">
         <PageHeader title={texts.title} />
         <InlineAlert tone="danger" role="alert">
           {texts.text}
-          {digest !== undefined && <span className={styles.reference}>{fill(texts.reference, { digest })}</span>}
+          {digest !== undefined && <span className="bc-error-reference">{fill(texts.reference, { digest })}</span>}
         </InlineAlert>
-        <div className={styles.actions}>
+        <div className="bc-error-actions">
           <Button variant="primary" icon="refresh" onClick={retry}>
             {texts.retry}
           </Button>

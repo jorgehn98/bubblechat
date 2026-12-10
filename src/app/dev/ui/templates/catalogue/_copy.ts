@@ -25,7 +25,7 @@ const es = {
   meta: "Última importación: 3 dic. 2026, 18:20",
   agentDescription: "El agente busca en las {rows} filas y lee 7 de las 8 columnas.",
   agentEmpty: "El agente no lo consulta mientras el catálogo esté vacío.",
-  duplicateRef: "Ya hay una fila con la referencia TIRA-24V-IP65. Ábrela desde la tabla para cambiarla.",
+  duplicateRef: "Ya hay una fila con la referencia EBIKE-KIT-250. Ábrela desde la tabla para cambiarla.",
   texts: {
     toolbar: {
       search: "Buscar en el catálogo",
@@ -110,7 +110,7 @@ const en: typeof es = {
   meta: "Last import: 3 Dec 2026, 18:20",
   agentDescription: "The agent searches the {rows} rows and reads 7 of the 8 columns.",
   agentEmpty: "The agent does not look it up while the catalogue is empty.",
-  duplicateRef: "There is already a row with the reference TIRA-24V-IP65. Open it from the table to change it.",
+  duplicateRef: "There is already a row with the reference EBIKE-KIT-250. Open it from the table to change it.",
   texts: {
     toolbar: {
       search: "Search the catalogue",

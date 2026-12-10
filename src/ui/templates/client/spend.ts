@@ -29,7 +29,7 @@ export type ProjectAvailability = {
 const unique = (names: string[]) => [...new Set(names)];
 
 /**
- * What the admin may tick for one project (stage-04 §3.3): a project linked whole to another client
+ * What the admin may tick for one project: a project linked whole to another client
  * locks all its services; a service linked to another client locks only itself and keeps the whole
  * project from being taken, because nothing is billed twice.
  */

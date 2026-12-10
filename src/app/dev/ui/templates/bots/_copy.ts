@@ -24,7 +24,7 @@ const es = {
     empty: "Todavía no hay bots. Crea el primero para un cliente y aparecerá aquí con sus apariencias.",
   } satisfies BotsListTexts,
   client: {
-    subtitle: "Los asistentes de Lumbre Norte",
+    subtitle: "Los asistentes de Ciclos Alameda",
     listTitle: "Tus bots",
     listMeta: "1 bot",
     empty: "Tu agencia aún no ha creado ningún bot. Cuando lo haga, lo verás aquí.",
@@ -53,7 +53,7 @@ const en: typeof es = {
     empty: "There are no bots yet. Create the first one for a client and it will show up here with its appearances.",
   },
   client: {
-    subtitle: "Lumbre Norte's assistants",
+    subtitle: "Ciclos Alameda's assistants",
     listTitle: "Your bots",
     listMeta: "1 bot",
     empty: "Your agency has not created a bot yet. When it does, you will see it here.",

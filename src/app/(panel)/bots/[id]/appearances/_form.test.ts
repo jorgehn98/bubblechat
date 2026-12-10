@@ -15,10 +15,10 @@ const texts: Array<[string, string]> = [
   ["texts.es.privacyUrl", ""],
 ];
 const style: Array<[string, string]> = [
-  ["name", "Lumbre Norte"],
-  ["domains", "lumbrenorte.example"],
-  ["domains", "tienda.lumbrenorte.example"],
-  ["coat", "#002d44"],
+  ["name", "Ciclos Alameda"],
+  ["domains", "ciclosalameda.example"],
+  ["domains", "tienda.ciclosalameda.example"],
+  ["coat", "#6b21a8"],
   ["theme", "visitor"],
   ["position", "left"],
   ["radius", "md"],
@@ -40,9 +40,9 @@ describe("appearancePatch", () => {
 
   it("maps the editor's fields to the core's for the admin", () => {
     expect(appearancePatch("admin", form(style))).toEqual({
-      name: "Lumbre Norte",
-      domains: ["lumbrenorte.example", "tienda.lumbrenorte.example"],
-      accent: "#002d44",
+      name: "Ciclos Alameda",
+      domains: ["ciclosalameda.example", "tienda.ciclosalameda.example"],
+      accent: "#6b21a8",
       theme: "auto",
       position: "left",
       radius: "md",
@@ -51,7 +51,7 @@ describe("appearancePatch", () => {
   });
 
   it("sends an emptied domain list as empty, because an admin form always posts its name", () => {
-    expect(appearancePatch("admin", form([["name", "Lumbre"], ["coat", "#002d44"]]))).toMatchObject({ domains: [] });
+    expect(appearancePatch("admin", form([["name", "Alameda"], ["coat", "#6b21a8"]]))).toMatchObject({ domains: [] });
   });
 
   it("drops a choice that is not one of the options instead of guessing", () => {
@@ -73,12 +73,12 @@ describe("readTexts", () => {
         ["texts.es.buttons.0.value", "¿Tenéis stock?"],
         ["texts.es.buttons.1.label", "Hablar"],
         ["texts.es.buttons.1.kind", "link"],
-        ["texts.es.buttons.1.value", "https://lumbrenorte.example/contacto"],
+        ["texts.es.buttons.1.value", "https://ciclosalameda.example/contacto"],
       ]),
     );
     expect(patch?.es?.buttons).toEqual([
       { label: "Stock", kind: "message", value: "¿Tenéis stock?" },
-      { label: "Hablar", kind: "link", value: "https://lumbrenorte.example/contacto" },
+      { label: "Hablar", kind: "link", value: "https://ciclosalameda.example/contacto" },
     ]);
     expect(patch?.es?.welcome).toBe("Hola");
     expect(patch?.es?.privacyUrl).toBe("");
@@ -99,9 +99,9 @@ describe("readTexts", () => {
 describe("createInput", () => {
   it("builds the identity, style and texts of a new appearance", () => {
     expect(createInput(form([...style, ...texts]))).toEqual({
-      name: "Lumbre Norte",
-      domains: ["lumbrenorte.example", "tienda.lumbrenorte.example"],
-      accent: "#002d44",
+      name: "Ciclos Alameda",
+      domains: ["ciclosalameda.example", "tienda.ciclosalameda.example"],
+      accent: "#6b21a8",
       theme: "auto",
       position: "left",
       radius: "md",

@@ -8,7 +8,7 @@ Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModel
 
 ## BOT-D2. El agente solo se carga para el admin
 
-`Bot` (la lectura de listas y detalle) es `{ id, clientId, name, status, createdAt }` y nunca lleva el prompt, el modelo, los respaldos ni ZDR. Esos cuatro campos salen solo de `getAgentSettings`, que hace `assertAdmin` antes de consultar: la capa de datos no los carga para un usuario de cliente, por mucho que la pantalla los oculte. `getBot` y `listBots` filtran por cliente en la consulta; un id ajeno, desconocido o mal formado da `null`, y un filtro `clientId` de otro cliente da la misma página vacía (total 0) que un cliente sin bots. El cursor de un usuario de cliente va ligado a su cliente (guardián 5).
+`Bot` (la lectura de listas y detalle) es `{ id, clientId, name, status, createdAt }` y nunca lleva el prompt, el modelo, los respaldos ni ZDR. Esos cuatro campos (y los ajustes opcionales de BOT-D12) salen solo de `getAgentSettings`, que hace `assertAdmin` antes de consultar: la capa de datos no los carga para un usuario de cliente, por mucho que la pantalla los oculte. `getBot` y `listBots` filtran por cliente en la consulta; un id ajeno, desconocido o mal formado da `null`, y un filtro `clientId` de otro cliente da la misma página vacía (total 0) que un cliente sin bots. El cursor de un usuario de cliente va ligado a su cliente (guardián 5).
 
 ## BOT-D3. Modelo: cualquier id válido de OpenRouter, escrito en un campo de texto
 
@@ -28,11 +28,11 @@ OpenRouter documenta 3 respaldos como máximo. Los errores son del campo `fallba
 
 ## BOT-D7. Auditoría y órdenes sin efecto
 
-Cada orden llama a `audit.record` en su transacción, con sujeto `{ type: "bot", id, clientId }` y acciones `bot.create`, `bot.update_agent` (campos cambiados), `bot.pause` y `bot.resume`. Una actualización que no cambia nada, o pausar un bot ya en pausa, no escribe ni audita. `updateAgentConfig` acepta un parche: las claves ausentes conservan su valor.
+Cada orden llama a `audit.record` en su transacción, con sujeto `{ type: "bot", id, clientId }` y acciones `bot.create`, `bot.update_agent` (campos cambiados, con el nombre del campo y nunca el valor: también `reasoningEffort` y cada límite de BOT-D12), `bot.pause` y `bot.resume`. Una actualización que no cambia nada, o pausar un bot ya en pausa, no escribe ni audita. `updateAgentConfig` acepta un parche: las claves ausentes conservan su valor.
 
 ## BOT-D8. Dos lecturas por id para los núcleos superiores, sin ámbito
 
-`agentConfig(botId)` devuelve `{ clientId, status, systemPrompt, model, fallbackModels, zdr }` y `botStatus(botId)` devuelve `{ clientId, status }`; las dos dan `null` para un id mal formado o desconocido. No reciben `Scope` porque su consumidor no tiene sesión de panel: el widget llega con un bot ya autorizado por el servidor (la apariencia y la sesión). **`agentConfig` es solo para `agent`** y `botStatus` solo para `publication`; ninguna pantalla del panel debe usarlas, porque esas leen el agente con `getAgentSettings`, que hace `assertAdmin`, y el prompt y el modelo nunca llegan a un usuario de cliente. Como no están acotadas por cliente, no se registran en el guardián 5 (no devuelven datos de un cliente a otro: quien llama ya tiene el id y es un núcleo de nivel superior). El estado que devuelven es el administrativo (activo o en pausa); el público lo decide `publication`.
+`agentConfig(botId)` devuelve `{ clientId, status, systemPrompt, model, fallbackModels, zdr, reasoningEffort, maxOutputTokens, turnTimeoutSeconds, toolTimeoutSeconds, maxSteps, maxToolCalls, historyMessages, mcpConcurrentCalls }` (los ocho últimos, BOT-D12, son `null` si el admin no los ha puesto) y `botStatus(botId)` devuelve `{ clientId, status }`; las dos dan `null` para un id mal formado o desconocido. No reciben `Scope` porque su consumidor no tiene sesión de panel: el widget llega con un bot ya autorizado por el servidor (la apariencia y la sesión). **`agentConfig` es solo para `agent`** y `botStatus` solo para `publication`; ninguna pantalla del panel debe usarlas, porque esas leen el agente con `getAgentSettings`, que hace `assertAdmin`, y el prompt y el modelo nunca llegan a un usuario de cliente. Como no están acotadas por cliente, no se registran en el guardián 5 (no devuelven datos de un cliente a otro: quien llama ya tiene el id y es un núcleo de nivel superior). El estado que devuelven es el administrativo (activo o en pausa); el público lo decide `publication`.
 
 ## BOT-D9. `botName`: el nombre de un bot para los trabajos de los núcleos superiores
 
@@ -46,7 +46,33 @@ Dos lecturas con `Scope` para que una página de lista (hasta 100 filas) pida lo
 
 Las dos aceptan hasta 200 ids (más lanza `InvalidInputError`); sin ids, o con ids mal formados, devuelven `{}` sin consultar. Guardián 5: `botsOfClients` está en `scopedLookups` (el id de otro cliente, uno inexistente y uno mal formado responden lo mismo, `{}`, y el resultado propio trae los nombres sembrados y ninguno del otro); `agentModels` está en `adminOnlyReads`.
 
-`ownersOf(botIds)` (T64) es `ownerOf` por lote, también sin ámbito y para núcleos superiores: `{ [botId]: clientId }` en una consulta, sin los ids mal formados o desconocidos. Lo usa `leads.formLabelsOfBots` (LED-D14).
+`ownersOf(botIds)` es `ownerOf` por lote, también sin ámbito y para núcleos superiores: `{ [botId]: clientId }` en una consulta, sin los ids mal formados o desconocidos. Lo usa `leads.formLabelsOfBots` (LED-D14).
+
+## BOT-D12. Esfuerzo de razonamiento y límites opcionales del agente: todos apagados por defecto
+
+**Orden del propietario de 2026-12-10**, que sustituye a los límites fijos de un turno (AGT-D4, AGT-D5, AGT-D8) y a la regla «no se envía `reasoning`». El principio: el modelo trabaja con sus herramientas y sin topes; lo único que se queda como límite sin pedirlo es el gasto opcional por bot (`models.setBotSpendCap`) y los límites contra abuso. Lo que antes era un tope fijo es ahora un ajuste del bot que el admin puede activar, y apagado no se envía ni se aplica nada.
+
+`bot_bots` gana ocho columnas, todas `NULL` por defecto (que significa «sin ajuste»), con un CHECK cada una que repite el rango de `internal/limits.ts` (`BOT_LIMITS`):
+
+| Campo | Qué hace | Rango |
+| --- | --- | --- |
+| `reasoningEffort` | Se envía como `reasoning: { effort }` tal cual; vacío, no se envía `reasoning` y decide el modelo | `max`, `xhigh`, `high`, `medium`, `low`, `minimal`, `none` (los de OpenRouter) |
+| `maxOutputTokens` | Se envía como `max_tokens` | 100 a 200 000 |
+| `turnTimeoutSeconds` | La llamada al modelo se aborta pasado ese tiempo | 5 a 3 600 |
+| `toolTimeoutSeconds` | Lo que puede tardar una llamada a un webhook o a una herramienta MCP | 1 a 600 |
+| `maxSteps` | Peticiones al modelo por turno; la última va sin herramientas | 2 a 100 |
+| `maxToolCalls` | Llamadas a herramientas por turno | 1 a 100 |
+| `mcpConcurrentCalls` | Llamadas a la vez a cada servidor MCP del bot, de todos los visitantes; las que pasan responden `unavailable` sin red (TOL-D19); vacío, sin límite | 1 a 100 |
+| `historyMessages` | Solo los últimos N mensajes de la conversación van al modelo, sin los del asistente con que abriría la ventana (empieza por un mensaje del visitante); vacío, va entera (AGT-D4) | 1 a 1 000 |
+
+Reglas:
+- **Validación en el servidor** (`agentPatchSchema`): un valor que no es un entero, o un nivel que no está en la lista, es `invalid`; fuera de rango, `too_small` o `too_large`; `null` lo quita y una clave ausente lo conserva. La lista de niveles es `REASONING_EFFORTS` de `models` (un solo sitio; el CHECK de la tabla la repite y `bots.int.test.ts` comprueba que aceptan los mismos). `createBot` no los recibe: un bot nace sin ajustes y se ponen en su pestaña Agente.
+- **Solo el admin** los cambia (`updateAgentConfig` hace `assertAdmin`) y solo `getAgentSettings` (admin) y `agentConfig` (`agent`) los leen (BOT-D2, BOT-D8). Cada cambio se audita como el resto de ajustes del agente (BOT-D7), con el nombre del campo.
+- **Panel.** En la pestaña Agente (`/bots/[id]?tab=agent`), debajo del prompt y los modelos: un selector «Esfuerzo de razonamiento» (primera opción «Lo que decida el modelo», que no envía nada) y el bloque «Límites» con un campo numérico por límite, vacío = sin límite. La ayuda avisa de que no todos los modelos aceptan todos los niveles y de que «Ninguno» apaga el razonamiento donde el modelo lo permite. Un campo vacío es `null`; lo escrito se valida tal cual en el núcleo (`app/(panel)/bots/[id]/_agent-form.ts`), así que un valor no válido vuelve con su error en el campo y lo escrito.
+- **Dónde se aplica.** `agent` los lee con `agentConfig` al empezar cada turno (un cambio vale desde el siguiente mensaje) y los pasa a `models.streamChat` (`reasoningEffort`, `maxOutputTokens`, `maxSteps`), a la señal del turno (`turnTimeoutSeconds`), a `toToolSpecs` y `tools.callTool` (`toolTimeoutSeconds`, `maxToolCalls`) y a `conversations.conversationMessages` (`historyMessages`). Tests: `bots.int.test.ts` (validación, persistencia, auditoría, CHECK), `app/(panel)/bots/actions.int.test.ts` (la acción), `app/api/widget/turn.int.test.ts` y `tests/integration/agent-*.int.test.ts` (solo se envía o aplica lo que el bot tiene).
+- **El prompt del sistema pasa de 20 000 a 200 000 caracteres** (`promptChars`, el CHECK `bot_bots_prompt_check` y la validación; el techo de `models` para las instrucciones sube a 250 000).
+
+Quedan fuera de este ajuste y siguen siendo del propietario: los 10 contactos guardados por conversación (AGT-D14), el tope de gasto por bot (MDL, que también se comprueba entre los pasos de un turno, MDL-D12), el fusible de 2 000 000 de caracteres de la conversación que lee el modelo (AGT-D4) y los límites de ritmo (CNV-D5).
 
 ## Fuera de alcance ahora
 

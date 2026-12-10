@@ -50,7 +50,8 @@ export type PublicConfig = {
 export type SessionRequest = { appearanceId: string; language: string };
 export type SessionResponse = { token: string | null; expiresAt: string | null; status: PublicStatus };
 
-export type HistoryMessage = { role: "user" | "assistant"; text: string; at: string };
+/** `complete` is false for an assistant answer stored cut short. */
+export type HistoryMessage = { role: "user" | "assistant"; text: string; at: string; complete: boolean };
 export type HistoryResponse = { messages: HistoryMessage[]; status: PublicStatus };
 
 /** `text` is at most 2000 characters after trimming. */

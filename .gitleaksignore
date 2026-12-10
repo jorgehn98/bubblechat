@@ -44,3 +44,5 @@ abe55447f75cd03c5888f1d010d8db632689423d:src/cores/analytics/model.int.test.ts:g
 65de456c71ecf63b1776bf219668ec8800063015:src/cores/models/reconcile.int.test.ts:generic-api-key:416
 # A fake key pasted over a disabled account.
 e0c71c56e02c6607ca8fec0810fffe4fb7c0faf3:src/cores/models/reconcile.int.test.ts:generic-api-key:599
+# The obfuscated sample key label of the gallery, after the sample client was renamed.
+efa67b23fb8de36c844dafe77bb45c25c2eb465e:src/app/dev/ui/templates/client/_sample.ts:generic-api-key:46

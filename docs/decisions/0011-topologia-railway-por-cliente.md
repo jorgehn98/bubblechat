@@ -14,7 +14,7 @@ Sustituye a [0008](0008-despliegue-y-operacion.md). El coste de infraestructura 
 - **Distribución:** GitHub Actions construye y publica la imagen en `ghcr.io` en cada etiqueta de versión. Hay un `docker-compose.yml` de ejemplo con la app y `pgvector/pgvector`. La CI ejecuta typecheck, lint, tests, build y una auditoría de dependencias en cada PR.
 - **Topología de la instancia de referencia:**
   - Proyecto de Railway **BubbleChat**, compartido: la app y Postgres con pgvector, en la región EU West, con la etiqueta de la imagen fijada (nunca `latest`).
-  - **Un proyecto por cliente** con sus servicios propios, como su n8n. El proyecto actual del cliente de referencia ya sigue este modelo.
+  - **Un proyecto por cliente** con sus servicios propios, como su n8n.
   - BubbleChat llama al n8n de cada cliente por su URL pública, con una cabecera de autenticación guardada cifrada. Ya no hace falta red privada entre proyectos. La lista de hosts internos permitidos sigue existiendo para instalaciones con compose.
 - **Entornos:** local con compose y producción. No hay previsualizaciones por PR.
 - **Rollback:** volver a la etiqueta anterior de la imagen. Las migraciones siguen expandir y contraer, y el rollback se prueba una vez antes del lanzamiento.

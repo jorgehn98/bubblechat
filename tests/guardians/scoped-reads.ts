@@ -21,6 +21,7 @@ import {
   getCatalogue,
   getImport,
   getRow,
+  listImportLines,
   listRows,
   previewImport,
   reviewImport,
@@ -61,6 +62,7 @@ import {
 } from "@/cores/leads";
 import {
   botSpendCap,
+  callsOfConversation,
   cappedBots,
   capStates,
   clientAccount,
@@ -671,6 +673,15 @@ export const scopedLookups: ScopedLookup[] = [
     },
   },
   {
+    // By the import id: the lines of another client's import hold its markers and must answer as an unknown one.
+    name: "catalogue.listImportLines",
+    seed: seedImports,
+    lookup(_db, scope, id) {
+      const { botId } = importTarget(id);
+      return listImportLines(clientScope(scope), { botId, importId: id, kind: "inserted" });
+    },
+  },
+  {
     name: "catalogue.reviewImport",
     seed: seedImports,
     lookup(_db, scope, id) {
@@ -804,7 +815,7 @@ export const scopedLookups: ScopedLookup[] = [
         const exported = await exportLeadsCsv(clientScope(scope), filters, { locale: "en" });
         let csv = "";
         for await (const piece of exported.chunks) csv += piece;
-        return { rowCount: exported.rowCount, truncated: exported.truncated, csv };
+        return { rowCount: exported.rowCount, csv };
       };
       return { ofBot: await read({ botId: id }), every: await read({}) };
     },
@@ -1130,6 +1141,7 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   // The placeholder client has no account, so the call ends as a no-op before any request leaves.
   { name: "models.setClientKeyEnabled", call: (scope) => setClientKeyEnabled(scope, { clientId: `cli_${randomUUID()}`, enabled: false }) },
   { name: "models.spendAnomalies", call: (scope) => spendAnomalies(scope, { since: new Date().toISOString().slice(0, 10) }) },
+  { name: "models.callsOfConversation", call: (scope) => callsOfConversation(scope, `cnv_${randomUUID()}`) },
   { name: "models.usageByConversation", call: (scope) => usageByConversation(scope, [`cnv_${randomUUID()}`]) },
   { name: "tools.getHttpTool", call: (scope) => getHttpTool(scope, randomUUID()) },
   { name: "tools.getMcpServer", call: (scope) => getMcpServer(scope, randomUUID()) },

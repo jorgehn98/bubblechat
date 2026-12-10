@@ -57,7 +57,7 @@ export const en = {
       ref_column_invalid: "The reference column is not valid: choose one from the file. If the catalogue already has rows, it cannot be changed.",
       confirm_delete: "Tick the box that confirms the deletion. Nothing was applied.",
       import_blocked: "The import has lines with errors and was not applied. Fix the file and upload it again.",
-      too_many_rows: "With this import the catalogue would pass 50,000 rows, so it was not applied. Split the file or delete rows.",
+      catalogue_busy: "The catalogue is being imported. Try again in a moment.",
       catalogue_too_large: "With this change the catalogue's data would pass 80 MB, so it was not saved. Delete rows, remove columns or shorten texts.",
       missing_ref_column: "The file no longer has the catalogue's reference column (the catalogue has rows now). Upload a file that includes it.",
       too_many_columns: "With the new columns the catalogue would pass 60 columns. Remove the ones you do not need or tick “Remove these columns from the catalogue” in the preview.",
@@ -107,7 +107,7 @@ export const en = {
       sourceUrl: { invalid: "Use a public https address without a user or password.", too_long: "Use at most 2048 characters." },
       systemPrompt: {
         required: "The system prompt cannot be empty: describe what the assistant does and how it answers.",
-        too_long: "Use at most 20000 characters.",
+        too_long: "Use at most 200,000 characters.",
       },
       model: { required: "Enter a model id.", invalid: "Use an OpenRouter model id in the form provider/model." },
       clientId: { required: "Choose a client.", invalid: "Choose a client from the list." },
@@ -116,7 +116,6 @@ export const en = {
         invalid: "Not valid: {domain}. Write only the domain name, without scheme, port or path, like example.com; IP addresses are not accepted.",
         // `invalid` with more than one refused entry.
         invalidMany: "Not valid: {domain}. Write only domain names, without scheme, port or path, like example.com; IP addresses are not accepted.",
-        too_many: "Up to 20 domains.",
       },
       appearanceName: { required: "Write the appearance's visible name.", too_long: "Use at most 80 characters." },
       brandName: { required: "Write the signature's name.", too_long: "Use at most 60 characters." },
@@ -139,6 +138,42 @@ export const en = {
         invalid: "Enter a whole number of minutes between 10 and 240.",
         too_small: "At least 10 minutes.",
         too_large: "At most 240 minutes (4 hours).",
+      },
+      reasoningEffort: { invalid: "Pick one of the levels in the list." },
+      maxOutputTokens: {
+        invalid: "Enter a whole number of tokens between 100 and 200,000, or leave it empty.",
+        too_small: "At least 100 tokens.",
+        too_large: "At most 200,000 tokens.",
+      },
+      turnTimeoutSeconds: {
+        invalid: "Enter a whole number of seconds between 5 and 3,600, or leave it empty.",
+        too_small: "At least 5 seconds.",
+        too_large: "At most 3,600 seconds (1 hour).",
+      },
+      toolTimeoutSeconds: {
+        invalid: "Enter a whole number of seconds between 1 and 600, or leave it empty.",
+        too_small: "At least 1 second.",
+        too_large: "At most 600 seconds (10 minutes).",
+      },
+      maxSteps: {
+        invalid: "Enter a whole number between 2 and 100, or leave it empty.",
+        too_small: "At least 2: the last step cannot use tools.",
+        too_large: "At most 100.",
+      },
+      maxToolCalls: {
+        invalid: "Enter a whole number between 1 and 100, or leave it empty.",
+        too_small: "At least 1.",
+        too_large: "At most 100.",
+      },
+      historyMessages: {
+        invalid: "Enter a whole number of messages between 1 and 1,000, or leave it empty.",
+        too_small: "At least 1 message.",
+        too_large: "At most 1,000 messages.",
+      },
+      mcpConcurrentCalls: {
+        invalid: "Enter a whole number of calls between 1 and 100, or leave it empty.",
+        too_small: "At least 1.",
+        too_large: "At most 100.",
       },
       months: { invalid: "Enter a whole number of months.", too_small: "At least 1 month.", too_large: "At most 120 months (10 years)." },
       internalHosts: {
@@ -202,7 +237,6 @@ export const en = {
         too_many: "Up to 4 context fields.",
       },
       toolRecord: { invalid: "A checked field is no longer in the schema: uncheck it." },
-      toolEnabled: { too_many_active: "This bot already has 20 active tools, the maximum: deactivate another first." },
       mcpTokenName: { too_long: "Use at most 60 characters." },
       mcpUrl: {
         required: "Enter the MCP server's URL.",
@@ -214,7 +248,6 @@ export const en = {
         invalid: "Use only lowercase letters and digits, starting with a letter and up to 12 characters, such as “crm”.",
         duplicate: "Another MCP server of this bot already uses this prefix: choose another.",
       },
-      mcpServers: { too_many: "A bot can have up to 5 MCP servers: delete one first." },
     },
   },
   common: {
@@ -224,6 +257,7 @@ export const en = {
     languages: { es: "Español", en: "English" },
     source: "Source code (AGPL-3.0)",
     missing: "No data",
+    required: "required",
     file: { choose: "Choose file", none: "No file chosen" },
   },
   source: {
@@ -435,7 +469,7 @@ export const en = {
       subtitle: "Its name. Users are added afterwards, from its page.",
       formTitle: "Client details",
       name: "Name",
-      namePlaceholder: "For example, Lumbre Norte",
+      namePlaceholder: "For example, Ciclos Alameda",
       coat: "Brand colour",
       coatHelp: "As #RRGGBB.",
       coatPlaceholder: "#RRGGBB",
@@ -698,6 +732,16 @@ export const en = {
       started: "Started {date}",
       truncated: "only the latest",
       incomplete: "incomplete answer",
+      // The admin's table of model requests, with provider and cost.
+      calls: {
+        title: "Model calls",
+        truncated: "only the first {count}",
+        missing: "No data",
+        columns: { time: "Time", model: "Model", provider: "Provider", purpose: "For", tokens: "Tokens (input / output)", cost: "Cost (USD credits)", outcome: "Result" },
+        purpose: { chat: "Answer", analytics: "Analysis", embedding: "Embeddings" },
+        outcome: { started: "In progress", completed: "Complete", aborted: "Cancelled", failed: "Failed" },
+        costState: { pending: "Pending", unavailable: "Unavailable" },
+      },
       // What a client user reads of a tool call: no internal name, no JSON (the admin gets both).
       tools: {
         withValue: "{action}: “{value}”",
@@ -776,21 +820,24 @@ export const en = {
     changes: {
       added: "Document added: {name}.",
       removed: "Document deleted: {name}.",
+      queued: "Queued: {name}.",
       processing: "Processing: {name}.",
       ready: "Ready: {name}.",
       failed: "Could not be processed: {name}.",
     },
     bots: { label: "Bot", submit: "Show" },
     noBots: "You have no bots yet, so there is no knowledge to manage. Once your administrator creates one, you can add its documents here.",
-    usage: "{documents} of {maxDocuments} documents · {chunks} of {maxChunks} chunks",
+    usage: "{documents} · {chunks}",
     failed: {
-      named: "“{name}” could not be processed. Open it to see why and retry.",
+      named: "“{name}” could not be processed. Open it to see why.",
       count: { one: "1 document could not be processed.", other: "{count} documents could not be processed." },
     },
+    outdated: { one: "1 document was indexed with another embedding model and the assistant does not consult it. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.", other: "{count} documents were indexed with another embedding model and the assistant does not consult them. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again." },
     counts: {
       pages: { one: "1 page", other: "{count} pages" },
       characters: { one: "1 character", other: "{count} characters" },
       chunks: { one: "1 chunk", other: "{count} chunks" },
+      documents: { one: "1 document", other: "{count} documents" },
     },
     agentSaved: "Agent setting saved.",
     answer: {
@@ -807,7 +854,8 @@ export const en = {
     },
     texts: {
       document: {
-        status: { processing: "Processing", ready: "Ready", failed: "Failed", replacing: "Replacing" },
+        status: { queued: "Queued", processing: "Processing", ready: "Ready", failed: "Failed", replacing: "Replacing" },
+        outdated: "Needs reindex",
         types: { text: "Text", txt: "TXT", md: "MD", pdf: "PDF", docx: "DOCX" },
       },
       sectionsLabel: "Knowledge sections",
@@ -825,6 +873,7 @@ export const en = {
       missing: "No data",
       empty: "No documents yet. Upload manuals, data sheets or FAQs and the assistant will look them up to answer.",
       finding: { label: "Documents that failed", action: "See the document", actionMany: "See the first one" },
+      outdatedLabel: "A reindex is needed",
       retry: "Retry",
       remove: {
         trigger: "Delete",
@@ -837,7 +886,7 @@ export const en = {
         trigger: "Add document",
         title: "Add a document",
         close: "Close",
-        note: "Only the text is extracted: tables and images are lost. The original file is not kept.",
+        note: "Only the text is extracted: tables and images are lost. The original file is kept only while it waits for its turn to be read, and is deleted when that is done.",
         modesLabel: "What to add",
         modes: { file: "File", text: "Pasted text" },
         file: {
@@ -848,7 +897,7 @@ export const en = {
         name: { label: "Name", help: "A document with this name is replaced once the new one is ready." },
         text: { label: "Text", help: "Up to 200,000 characters." },
         submit: "Add",
-        submitting: "Extracting the text…",
+        submitting: "Uploading the file…",
         errors: {
           too_large:
             "Over the limit: 2 MB for TXT and MD, 20 MB for PDF, 10 MB for DOCX and 200,000 characters of pasted text. Split it into parts.",
@@ -857,13 +906,12 @@ export const en = {
           no_text: "There is no text to read: it looks like a scanned document and there is no OCR. Upload a version with text.",
           too_much_text: "The extracted text is over 1,000,000 characters. Split it into parts.",
           unsupported_type: "That file type is not supported. Upload TXT, MD, PDF or DOCX, or paste the text.",
-          too_many_documents: "This bot already has 200 documents, the maximum. Delete the ones you do not use or replace one with the same name.",
-          too_many_chunks: "With this document the bot would pass 20,000 chunks, the maximum. Delete documents you do not use or upload a shorter one.",
           docx_rejected:
             "The DOCX is too compressed or holds too many files inside to read it safely. Save it again from Word or paste the text.",
           extraction_failed: "The text of the file could not be read. It may be damaged: open it, save it again and upload it again.",
           extraction_timeout: "Reading the file took too long and was stopped. Split it into parts or paste the text.",
-          extraction_busy: "Another extraction is running. Try again in a few seconds.",
+          extraction_busy: "You already have a file uploading. Try again in a few seconds.",
+          too_many_queued: "You already have 20 files waiting for their turn to be read. Wait for some to be processed and try again.",
         },
       },
       agent: {
@@ -886,8 +934,10 @@ export const en = {
           images_lost: "It had images: they were dropped, and any text inside them is missing.",
           truncated: "The text was longer than the limit and was cut: what remains at the end is not used.",
         },
+        queued: "It is queued: it waits for its turn to have the text of the file read, two at a time. This page updates itself; if the file cannot be read, the reason will be shown here.",
         replacing:
           "A new version with this name is processing. Until it is ready the assistant keeps using this one; if the new one fails, this one stays.",
+        outdated: "It was indexed with another embedding model, so the assistant does not consult it. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.",
         stuck: {
           label: "Stuck",
           text: "It has been processing for hours and its job was lost (this includes the new version of this document). Retrying puts it back in the queue.",
@@ -897,10 +947,19 @@ export const en = {
           codes: {
             "models.call_failed": "The embeddings service did not answer. It is usually temporary: retry in a few minutes.",
             "models.missing_key": "This bot has no OpenRouter key configured, so the embeddings cannot be computed. Tell the admin and retry.",
-            too_many_chunks: "With this document the bot would pass 20,000 chunks, the maximum. Delete documents you do not use and retry.",
             ingest_not_queued: "The document could not be queued for processing. Retry; if it fails again, tell the admin.",
             ingest_failed: "An internal failure stopped the document from being saved; it is not the embeddings service. Retry in a few minutes; if it fails again, tell the admin.",
             stuck: "Every attempt to process it was used up without one finishing. Retry; if it fails again, tell the admin.",
+            too_large: "It is over the limit: 20 MB for a PDF and 10 MB for a DOCX. Split it into parts and upload it again.",
+            too_many_pages: "The PDF has more than 300 pages. Split it into parts and upload them separately.",
+            encrypted: "The PDF is password protected. Save it without protection and upload it again.",
+            no_text: "There is no text to read: it looks like a scanned document and there is no OCR. Upload a version with text.",
+            too_much_text: "The extracted text is over 1,000,000 characters. Split it into parts and upload it again.",
+            unsupported_type: "The file is not of a type that can be read. Upload a PDF or a DOCX, or paste the text.",
+            docx_rejected:
+              "The DOCX is too compressed or holds too many files inside to read it safely. Save it again from Word or paste the text.",
+            extraction_failed: "The text of the file could not be read. It may be damaged: open it, save it again and upload it again.",
+            extraction_timeout: "Reading the file took too long and was stopped. Split it into parts or paste the text, and upload it again.",
           },
           unknown: "Something failed while splitting the text or computing its embeddings. Retry; if it fails again, tell the admin.",
           retry: "Retry",
@@ -991,7 +1050,7 @@ export const en = {
       closedOn: "Closed on {date} · revision {revision}",
       provisionalNote: "Provisional: computed live until the close on day 3 saves the month.",
       provisionalUncovered:
-        "Provisional: it will not close while the infrastructure of those days is missing. If Railway is disconnected, connect it and sync first: that recovers the previous month. If it is still missing and you know what it cost, change the client's source to a manual amount, close the month with “Close now” and link Railway again.",
+        "Provisional: it will not close while the infrastructure of those days is missing. If Railway is disconnected, connect it and sync first: that only recovers the current and the previous month. If it is still missing and you know what it cost, change the client's source to a manual amount, close the month with “Close now” and link Railway again.",
       notBilled: "This month is not billed to this client",
       missing: "No data",
       notes: {
@@ -1078,7 +1137,7 @@ export const en = {
       unclosed:
         "{month} is not closed yet: the fee and margin you save now apply to it as well. If the new price is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
       unclosedUncovered:
-        "{month} is not closed yet: the fee and margin you save now apply to it as well. Railway does not cover it whole, so it will not close by itself. If Railway is disconnected, connect it and sync first: that recovers the previous month.",
+        "{month} is not closed yet: the fee and margin you save now apply to it as well. Railway does not cover it whole, so it will not close by itself. If Railway is disconnected, connect it and sync first: that only recovers the current and the previous month.",
       submit: "Save price",
       submitting: "Saving…",
     },
@@ -1114,7 +1173,7 @@ export const en = {
       unclosed:
         "{month} is not closed yet: the source you save now applies to it as well. If the change is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
       unclosedUncovered:
-        "{month} is not closed yet and Railway does not cover it whole: the source you save now applies to it as well. If Railway is disconnected, connect it and sync first: that recovers the previous month. If it is still missing and you know what it cost, save a manual amount, close it with “Close now” and then link Railway again.",
+        "{month} is not closed yet and Railway does not cover it whole: the source you save now applies to it as well. If Railway is disconnected, connect it and sync first: that only recovers the current and the previous month. If it is still missing and you know what it cost, save a manual amount, close it with “Close now” and then link Railway again.",
       submit: "Save source",
       submitting: "Saving…",
     },
@@ -1433,6 +1492,53 @@ export const en = {
         names: { knowledge: "Knowledge", catalogue: "Catalogue", leads: "Contacts" },
         states: { active: "Active", off: "Off", empty: "No content" },
       },
+      reasoning: {
+        label: "Reasoning effort",
+        help: "How much the model thinks before it answers. “Model default” sends nothing and the model decides. Not every model accepts every level: if the one you pick is refused, the visitor gets an error, so test it after changing it. “None” turns reasoning off where the model supports it.",
+        default: "Model default",
+        options: {
+          max: "Maximum (max)",
+          xhigh: "Very high (xhigh)",
+          high: "High (high)",
+          medium: "Medium (medium)",
+          low: "Low (low)",
+          minimal: "Minimal (minimal)",
+          none: "None (none)",
+        },
+      },
+      limits: {
+        title: "Limits",
+        help: "All off by default: BubbleChat puts no limit on what the model does, and only the model's own apply. Fill in a field to apply it from the widget's next message; empty it to remove it.",
+        off: "No limit",
+        maxOutputTokens: {
+          label: "Output tokens per answer",
+          help: "The most tokens an answer may have, reasoning included, sent to the model. A model that spends them all reasoning writes nothing.",
+        },
+        turnTimeoutSeconds: {
+          label: "Answer timeout (seconds)",
+          help: "The call to the model is cut after this long. What it had written is kept, marked incomplete.",
+        },
+        toolTimeoutSeconds: {
+          label: "Tools timeout (seconds)",
+          help: "How long a call to one of the bot's webhooks or MCP tools may take. A call over it fails, and the model is told the tool did not work.",
+        },
+        maxSteps: {
+          label: "Steps per answer",
+          help: "The most requests to the model in one answer, one for each round of tools. The last one cannot use tools, so it answers.",
+        },
+        historyMessages: {
+          label: "Messages of the conversation sent to the model",
+          help: "Empty, the model reads the whole conversation, and OpenRouter shortens it from the middle if it does not fit the model. With a number, only that many of the newest messages go.",
+        },
+        mcpConcurrentCalls: {
+          label: "Simultaneous calls to each MCP server",
+          help: "Empty, there is no limit: all the visitors at once may call the server. With a number, the calls to one server over it are refused and the model is told the tool is not available.",
+        },
+        maxToolCalls: {
+          label: "Tool calls per answer",
+          help: "The most tool calls in one answer; the ones over it are refused and the model is told the tool did not work.",
+        },
+      },
       saved: "Agent saved.",
       paused: "Bot paused: the widget shows the paused message.",
       resumed: "Bot resumed.",
@@ -1586,7 +1692,7 @@ export const en = {
         title: "Style",
         coat: "Coat colour",
         coatHelp: "As #RRGGBB. It dresses the header, the launcher and the visitor's messages; the text adjusts itself to stay readable.",
-        coatInvalid: "Write the colour as # and six hex digits, for example #002d44.",
+        coatInvalid: "Write the colour as # and six hex digits, for example #6b21a8.",
         theme: "Widget theme",
         themes: { light: "Light", dark: "Dark", visitor: "Visitor's choice" },
         position: "Launcher position",
@@ -1769,7 +1875,6 @@ export const en = {
     import: {
       title: "Import CSV",
       subtitle: "{bot}'s catalogue · {rows} now",
-      rowLimit: "With this import the catalogue would pass 50,000 rows, so it cannot be applied. Split the file or delete catalogue rows first.",
       sizeLimit: "With this import the catalogue's data would pass 80 MB, so it cannot be applied. Remove columns from the file, upload fewer rows or delete catalogue rows first.",
       separators: {
         comma: "Comma (,)",
@@ -1804,12 +1909,11 @@ export const en = {
           title: "CSV file",
           label: "File",
           picker: { choose: "Choose file", none: "No file chosen" },
-          help: "Up to 20 MB, 50,000 rows and 60 columns; each cell up to 5,000 characters. Separated by commas, semicolons or tabs, in UTF-8 or Windows-1252.",
+          help: "Up to 20 MB and 60 columns; each cell up to 5,000 characters. Separated by commas, semicolons or tabs, in UTF-8 or Windows-1252.",
           submit: "See the preview",
           pending: "Reading the file…",
           errors: {
             too_large: "The file is over 20 MB. Split it or remove columns the agent does not need.",
-            too_many_rows: "The file has more than 50,000 rows. Split it into several files.",
             too_many_columns: "The file has more than 60 columns. Remove the ones the agent does not need.",
             cell_too_long: "Line {line} has a cell over 5,000 characters. Shorten it and upload it again.",
             bad_encoding: "The text encoding is not recognised. Save it as “CSV UTF-8” from the spreadsheet.",
@@ -1870,6 +1974,15 @@ export const en = {
             column_count: "It has more cells than the header.",
           },
           moreErrors: "And {count} more lines with errors.",
+          review: {
+            title: "Review the lines",
+            meta: "20 at a time, in the order of the file",
+            tabsLabel: "Lists of lines of the import",
+            tabs: { inserted: "Inserted", updated: "Updated", deleted: "Deleted", ignored: "Ignored", errors: "With errors" },
+            columns: { line: "Line", reference: "Reference", problem: "Problem" },
+            empty: "There are no lines in this list.",
+            pages: { label: "Pages of the list", first: "Back to the start", next: "Next", status: "{from}–{to} of {total}" },
+          },
           sampleTitle: "First rows of the file",
           sampleMeta: "{shown} of {rows}",
           missing: "Empty",
@@ -2031,7 +2144,7 @@ export const en = {
         descriptionHelp:
           "The model reads it as instructions to decide when to use it. English works best. If it depends on another tool, say so by name: “Use search_catalogue first to confirm the reference”.",
         enabled: "Active",
-        enabledHelp: "The agent only offers the active webhooks, up to {max} active tools per bot.",
+        enabledHelp: "The agent only offers the active webhooks.",
       },
       request: {
         title: "Call",
@@ -2041,7 +2154,7 @@ export const en = {
         url: "URL",
         urlHelp: "https only; the internal hosts the instance allows also accept http. If you change the host, the scheme or the port, the secrets must be typed again.",
         timeout: "Maximum time, in seconds",
-        timeoutHelp: "From {min} to {max} s. After that the call fails with “timeout”.",
+        timeoutHelp: "From {min} to {max} s. The most a test of the tool may take. A call while the bot answers has no time limit, unless the bot sets one in its Agent tab, under Limits.",
         reentry: "You changed the URL's scheme, host or port: saving discards the saved secrets and you have to type them again.",
       },
       headers: {
@@ -2141,7 +2254,6 @@ export const en = {
         title: "MCP servers",
         meta: "Only the admin changes them",
         add: "Add MCP server",
-        full: "This bot already has the maximum of {max} MCP servers.",
         empty: "This bot has no MCP servers. An MCP server gives the agent the tools of an external system (a CRM, a calendar) without writing a webhook for each one.",
         states: { active: "Active", off: "Inactive", error: "With error", down: "Down" },
         review: "{count} to review",
@@ -2174,7 +2286,6 @@ export const en = {
         problems: {
           unsupported: "This tool is unavailable, so it cannot be turned on.",
           stale: "The tool changed since you loaded this page; review it again.",
-          too_many_active: "Not turned on: this bot already has {max} tools on, the maximum, between webhooks and MCP servers. Turn another off first.",
           record_invalid: "A checked field is not in the tool's schema: try again.",
           record_too_many: "Up to 20 fields can be kept.",
           gone: "This tool is no longer in the server's list.",
@@ -2198,7 +2309,7 @@ export const en = {
             prefix: "Prefix",
             prefixHelp: "Lowercase letters and digits, up to 12, starting with a letter. The model sees each tool as <prefix>_<tool>: with “crm”, “get-item” becomes crm_get_item.",
             timeout: "Maximum time, in seconds",
-            timeoutHelp: "From {min} to {max} s. The most a whole call may take, connection included. After that it fails with “timeout”.",
+            timeoutHelp: "From {min} to {max} s. The most a test or listing the tools may take, connection included. A call while the bot answers has no time limit, unless the bot sets one in its Agent tab, under Limits.",
             enabled: "Server on",
             enabledHelp: "The tools of a server that is off are never offered to the model, and the daily refresh only lists the servers that are on.",
             reentry: "You changed the URL's scheme, host or port: saving discards the saved secrets and you have to type them again.",
@@ -2220,7 +2331,6 @@ export const en = {
             title: "Server tools",
             meta: "All start off",
             caption: "MCP server tools",
-            limit: "At most {max} tools on per bot, webhooks and MCP servers together.",
             tool: "Tool",
             description: "Description",
             status: "Status",
@@ -2242,7 +2352,7 @@ export const en = {
           options: {
             title: "Options of {name}",
             enabled: "On",
-            enabledHelp: "The agent only offers the tools that are on, up to {max} per bot. Turning it on approves the description and the schema shown here.",
+            enabledHelp: "The agent only offers the tools that are on. Turning it on approves the description and the schema shown here.",
             unsupported: "It cannot be turned on. {reason}",
             schema: "Input schema",
             schemaHelp: "What the model reads, as the server wrote it.",

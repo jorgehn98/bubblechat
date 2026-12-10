@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { answerWith, answerWithToolCalls, freshIp, inOrder, ORIGIN, seed, startFakeModel, admin, type FakeModel, type FakeRequest } from "@/app/api/widget/_lib/test-kit";
 import { activeTools } from "@/cores/agent/internal/builtin";
@@ -7,6 +7,7 @@ import { runTurnWith, type Timing } from "@/cores/agent/internal/turn";
 import { openSession } from "@/cores/conversations";
 import { updateSettings } from "@/cores/instance";
 import { refreshMcpServer, upsertMcpServer } from "@/cores/tools";
+import { breaker } from "@/cores/tools/internal/breaker";
 import { startFake, type Fake } from "@/cores/tools/internal/test-kit";
 import { enable } from "@/cores/tools/internal/test-kit-db";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
@@ -39,11 +40,11 @@ afterEach(async () => {
   for (const server of servers.splice(0)) await server.close();
 });
 
-const patient: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 10_000 };
+const patient: Timing = { lockRenewMs: 60_000 };
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
 
-/** A bot with an MCP server (`crm`) on a fake one, listed, with `echo` (recording only `text`) and `fail` enabled, and an open conversation. */
-async function bot() {
+/** A bot with an MCP server (`crm`) on a fake one, listed, with `echo` (recording only `text`), `fail` and, if asked, `slow` (never answers) enabled, and an open conversation. */
+async function bot({ slow = false } = {}) {
   const seeded = await seed();
   const server = await startFake({ mode: "modern" });
   servers.push(server);
@@ -52,6 +53,7 @@ async function bot() {
   if (!listed.ok) throw new Error(`listing failed: ${listed.code}`);
   await enable(id, "echo", { recordFields: ["text"] });
   await enable(id, "fail");
+  if (slow) await enable(id, "slow");
   const { token, conversationId } = await openSession({ ...seeded, language: "en" });
   const turn = async (answers: ReturnType<typeof answerWith>[]) => {
     const before = fake.requests.length;
@@ -64,10 +66,41 @@ async function bot() {
   };
   const toolCalls = () =>
     rows<{ name: string; status: string; code: string | null; input: unknown }>(sql`select name, status, code, input from cnv_tool_calls where conversation_id = ${conversationId} order by at, id`);
-  return { ...seeded, server, turn, toolCalls };
+  const start = (signal?: AbortSignal) => runTurnWith({ token, origin: ORIGIN, ip: freshIp(), text: "Hello", language: "en", signal }, patient, activeTools);
+  return { ...seeded, server, serverId: id, turn, start, toolCalls };
 }
 
 const toolMessages = (request: FakeRequest) => request.body.messages.filter((message) => message.role === "tool").map((message) => String(message.content));
+
+describe("a tool that never answers, when the visitor goes away", () => {
+  it("cancels the call, frees the server's slot and the session's lock, and lets the visitor go on", async () => {
+    const c = await bot({ slow: true });
+    fake.answer = inOrder([answerWithToolCalls([{ id: "call_slow", name: "crm_slow", args: {} }]), answerWith(["never used"])]);
+    const visitor = new AbortController();
+    // No text has gone out yet, so the turn is not a stream until the tool answers.
+    const running = c.start(visitor.signal);
+
+    // The call is out and holds its slot; the server is not answering.
+    await vi.waitFor(() => expect(c.server.log.some((entry) => entry.rpc === "tools/call")).toBe(true));
+    expect(breaker.inFlight.get(c.serverId)).toBe(1);
+
+    visitor.abort();
+
+    // The request to the server is closed from our side, the slot is back and the turn ends.
+    await c.server.slowClosed;
+    expect(await running).toEqual({ kind: "failed" });
+    expect(breaker.inFlight.has(c.serverId)).toBe(false);
+    expect(breaker.acquire(c.serverId)).toBe(true);
+    breaker.release(c.serverId);
+    expect(await c.toolCalls()).toMatchObject([{ name: "crm_slow", status: "error" }]);
+
+    // The session's lock is free: the next message of the same conversation is admitted.
+    fake.answer = inOrder([answerWith(["Back again."])]);
+    const next = await c.start();
+    expect(next.kind).toBe("stream");
+    if (next.kind === "stream") for await (const part of next.stream) void part;
+  });
+});
 
 describe("a turn with a tool of an MCP server", () => {
   it("offers the server's enabled tools with their JSON Schema as is, calls the server with the model's arguments, wraps the answer as untrusted and records only the chosen values", async () => {

@@ -16,8 +16,8 @@ const t = { ...dictionary("es").tools.mcp.editor.screen.test };
 const selector = {
   label: t.tool,
   tools: [
-    { remoteName: "one", label: "lumbre_one", example: '{"a":1}' },
-    { remoteName: "two", label: "lumbre_two", example: '{"b":2}' },
+    { remoteName: "one", label: "alameda_one", example: '{"a":1}' },
+    { remoteName: "two", label: "alameda_two", example: '{"b":2}' },
   ],
 };
 const answer = async (): Promise<ToolTestState> => ({ result: { ok: true, duration: "5 ms", preview: "pong" } });

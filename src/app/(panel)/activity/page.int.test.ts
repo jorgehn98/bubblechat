@@ -87,13 +87,13 @@ describe("/activity", () => {
 
   it("lists events with their label, client by name and linked subject, and filters them", async () => {
     current = signedIn(admin.scope);
-    const lumbre = await createClient(admin.scope, { name: "Lumbre Norte" });
+    const alameda = await createClient(admin.scope, { name: "Ciclos Alameda" });
     const bot = randomUUID();
-    await event({ level: "error", code: "models.call_failed", clientId: lumbre.id, subjectType: "bot", subjectId: bot, data: { step: 2 } });
+    await event({ level: "error", code: "models.call_failed", clientId: alameda.id, subjectType: "bot", subjectId: bot, data: { step: 2 } });
     await event({ level: "warn", code: "knowledge.search_degraded" });
 
     const all = await activity();
-    for (const text of ["Model call failed", "models.call_failed", "Lumbre Norte", `href="/bots/${bot}"`, "Knowledge search degraded", "2 on this page · 2 in total"]) {
+    for (const text of ["Model call failed", "models.call_failed", "Ciclos Alameda", `href="/bots/${bot}"`, "Knowledge search degraded", "2 on this page · 2 in total"]) {
       expect(all).toContain(text);
     }
     expect(all).toMatch(pair("step", "2"));
@@ -101,7 +101,7 @@ describe("/activity", () => {
     expect(errors).toContain("Model call failed");
     expect(errors).not.toContain("Knowledge search degraded");
     expect(await activity({ core: "knowledge" })).not.toContain("Model call failed");
-    expect(await activity({ client: lumbre.id })).not.toContain("Knowledge search degraded");
+    expect(await activity({ client: alameda.id })).not.toContain("Knowledge search degraded");
     // The default tab needs no hidden tab, and no actor filter belongs to it.
     expect(all).not.toContain('name="tab"');
     expect(all).not.toContain('name="actor"');
@@ -151,7 +151,7 @@ describe("/activity", () => {
   it("lists changes with the actor's name, «System» and a deleted user, and filters by actor", async () => {
     const { id } = admin;
     current = signedIn(admin.scope);
-    const client = await createClient(admin.scope, { name: "Lumbre Sur" });
+    const client = await createClient(admin.scope, { name: "Ciclos Sur" });
     // Creating the client wrote its own entry: the test counts only the three it adds.
     await getDb().execute(sql`delete from plt_audit_log`);
     const gone = randomUUID();

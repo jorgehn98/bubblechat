@@ -30,7 +30,7 @@ function props(state: BillingState | undefined): ClientsListTemplateProps {
 describe("clients money view", () => {
   it("agrees with the canonical December figures", () => {
     const html = renderToStaticMarkup(<ClientsListTemplate {...props("billing")} />);
-    // Row totals so far and the total row, from the table of the T51 brief (not recomputed here).
+    // Row totals so far and the total row, from the reference table of the money sample (not recomputed here).
     for (const amount of ["104,36", "61,09", "87,05", "127,28", "379,78", "402,41", "360,00", "15,82", "3,49"]) {
       expect(html).toContain(nbsp(amount + " €"));
     }

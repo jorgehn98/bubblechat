@@ -62,6 +62,57 @@ textarea {
   white-space: nowrap;
 }
 
+/* The error screen (src/app/_chrome/ErrorScreen.tsx): one sheet on the frame, like the sign-in page, without the shell.
+   It lives here and not in a CSS module because the error boundary and global-error both ship their stylesheets with
+   every page's payload: a file only they use is preloaded and never used, which Chromium warns about in the console. */
+.bc-error-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--bc-space-7) var(--bc-gutter);
+  background: var(--bc-frame);
+  color: var(--bc-text-1);
+}
+
+.bc-error-sheet {
+  width: min(100%, var(--bc-dialog-w));
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-5);
+  padding: var(--bc-space-6);
+  border-radius: var(--bc-radius-lg);
+  background: var(--bc-bg);
+}
+
+.bc-error-reference {
+  display: block;
+  margin-top: var(--bc-space-1-5);
+  font-family: var(--bc-font-mono);
+  color: var(--bc-text-2);
+  overflow-wrap: anywhere;
+}
+
+.bc-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+@media (max-width: 640px) {
+  .bc-error-page {
+    align-items: flex-start;
+    padding: var(--bc-space-5) var(--bc-gutter-phone);
+    background: var(--bc-bg);
+  }
+
+  .bc-error-sheet {
+    padding: 0;
+    border-radius: 0;
+  }
+}
+
 :focus-visible {
   outline: var(--bc-focus-width) solid var(--bc-focus-color);
   outline-offset: var(--bc-focus-offset);
@@ -70,6 +121,6 @@ textarea {
 /* The phone panel's sticky top bar and fixed tab bar (DESIGN.md §13): scrolling to a focused element stops clear of them. */
 @media (max-width: 640px) {
   html {
-    scroll-padding-block: var(--bc-topbar-h) var(--bc-tabbar-h);
+    scroll-padding-block: var(--bc-topbar-h) calc(var(--bc-tabbar-h) + var(--bc-focus-width) + var(--bc-focus-offset));
   }
 }

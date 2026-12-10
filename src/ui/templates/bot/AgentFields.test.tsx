@@ -34,6 +34,15 @@ async function render(errors?: { model?: string }) {
   return host;
 }
 
+describe("the required fields", () => {
+  it("marks the prompt and the model, which the server refuses empty, as required", async () => {
+    const view = await render();
+    expect(view.querySelector<HTMLTextAreaElement>('textarea[name="systemPrompt"]')?.required).toBe(true);
+    expect(view.querySelector<HTMLInputElement>('input[name="model"]')?.required).toBe(true);
+    expect(view.querySelector<HTMLInputElement>('input[name="fallbackModels"]')?.required).not.toBe(true);
+  });
+});
+
 describe("the model field", () => {
   it("keeps the link to the list of models when the field has an error, and says the error instead of the help", async () => {
     const view = await render({ model: "Enter a model id." });

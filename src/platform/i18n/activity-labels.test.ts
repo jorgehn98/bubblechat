@@ -46,6 +46,7 @@ const NOT_CODES = new Map([
   ["models.missing_api_key", "the code of an error class"],
   ["models.missing_key", "a failure code of the document ingestion, shown by the knowledge screen"],
   ["infra.sync", "the name of a job"],
+  ["knowledge.extract", "the name of a job"],
   ["knowledge.ingest", "the name of a job"],
   ["leads.deliver", "the name of a job"],
   ["models.reconcile", "the name of a job"],

@@ -4,7 +4,7 @@ import type { ImportPreview } from "@/cores/catalogue";
 import { dictionary } from "@/platform/i18n";
 import type { FormAction } from "@/ui/templates/form-action";
 
-import { importState, importTexts } from "./_view";
+import { defaultList, importState, importTexts, listCounts, listParam, type ListsView } from "./_view";
 
 const options: FormAction = () => {};
 const apply: FormAction = () => {};
@@ -32,7 +32,6 @@ function preview(over: Partial<ImportPreview> = {}): ImportPreview {
     largeDelete: null,
     errors: [],
     errorCount: 0,
-    exceedsRowLimit: false,
     exceedsSizeLimit: false,
     sample: { columns: ["referencia"], rows: [["A-1"]] },
     result: null,
@@ -127,7 +126,7 @@ describe("importState: the preview", () => {
   it("lists the lines that block, with the other lines of a repeated reference, and how many are not shown", () => {
     const blocked = preview({
       errors: [
-        { line: 412, code: "duplicate_ref", ref: "TIRA-24V-IP65", lines: [412, 3_120, 5_007] },
+        { line: 412, code: "duplicate_ref", ref: "EBIKE-KIT-250", lines: [412, 3_120, 5_007] },
         { line: 6_250, code: "ref_too_long" },
         { line: 6_300, code: "column_count" },
       ],
@@ -135,7 +134,7 @@ describe("importState: the preview", () => {
     });
     expect(state(blocked)).toMatchObject({
       errors: [
-        { line: "412", code: "duplicate_ref", ref: "TIRA-24V-IP65", lines: "3,120 and 5,007" },
+        { line: "412", code: "duplicate_ref", ref: "EBIKE-KIT-250", lines: "3,120 and 5,007" },
         { line: "6,250", code: "ref_too_long" },
         { line: "6,300", code: "column_count" },
       ],
@@ -168,11 +167,8 @@ describe("importState: lines with fewer cells", () => {
   });
 });
 
-describe("importState: the row limit", () => {
-  it("blocks applying with its own notice when the catalogue would pass its row limit", () => {
-    expect(state(preview({ exceedsRowLimit: true }))).toMatchObject({
-      blockedNotice: "With this import the catalogue would pass 50,000 rows, so it cannot be applied. Split the file or delete catalogue rows first.",
-    });
+describe("importState: the size limit", () => {
+  it("blocks applying with a notice only when the data would pass its limit", () => {
     expect(state(preview())).toHaveProperty("blockedNotice", undefined);
   });
 
@@ -190,5 +186,56 @@ describe("importTexts", () => {
 
   it("leaves the texts as they are without a preview", () => {
     expect(importTexts(en, "en", null)).toBe(en.catalogue.import.texts);
+  });
+});
+
+const href: ListsView["href"] = (list, at) => `/i?list=${list}${at ? `&after=${at.cursor}&offset=${at.offset}` : ""}`;
+
+describe("the lists of lines of a preview", () => {
+  const withLines = preview({ counts: { inserted: 45, updated: 0, unchanged: 5, deleted: 0, ignored: 2 }, errorCount: 0 });
+
+  it("takes a list from the URL only if it is one of the five, and opens the lines that block, else the first list that has lines", () => {
+    expect(["errors", "deleted", "unchanged", "", undefined, "__proto__"].map((value) => listParam(value))).toEqual(["errors", "deleted", undefined, undefined, undefined, undefined]);
+    expect(listCounts(withLines)).toEqual({ inserted: 45, updated: 0, deleted: 0, ignored: 2, errors: 0 });
+    expect(defaultList(withLines)).toBe("inserted");
+    expect(defaultList(preview({ counts: { inserted: 0, updated: 0, unchanged: 9, deleted: 0, ignored: 0 } }))).toBeUndefined();
+    expect(defaultList(preview({ errorCount: 3 }))).toBe("errors");
+  });
+
+  const lines = (view: ListsView) => {
+    const shown = importState(withLines, "en", en, actions, view);
+    if (shown.step !== "preview") throw new Error("not a preview");
+    return shown.lines;
+  };
+
+  it("labels a tab with its count, marks the current one, and says which lines the page shows and where the next starts", () => {
+    const page = { kind: "inserted" as const, items: Array.from({ length: 20 }, (_, i) => ({ line: 22 + i, ref: `R-${22 + i}`, cells: [`R-${22 + i}`, "x"] })), next: "41" };
+    const shown = lines({ kind: "inserted", page, offset: 20, href });
+    expect(shown?.tabs.map((tab) => [tab.label, tab.current])).toEqual([
+      ["Inserted (45)", true],
+      ["Updated (0)", false],
+      ["Deleted (0)", false],
+      ["Ignored (2)", false],
+      ["With errors (0)", false],
+    ]);
+    expect(shown?.pagination).toEqual({ status: "21–40 of 45", first: "/i?list=inserted", next: "/i?list=inserted&after=41&offset=40" });
+    expect(shown?.rows[0]).toMatchObject({ line: "22", ref: "R-22", cells: ["R-22", "x"] });
+    expect(shown?.columns).toEqual(["referencia", "nombre"]);
+  });
+
+  it("has no previous page on the first one and no next on the last, and words the lines that block", () => {
+    const page = {
+      kind: "errors" as const,
+      items: [
+        { line: 12, ref: "DUP", cells: [], code: "duplicate_ref" as const, lines: [12, 30] },
+        { line: 12, ref: "", cells: [], code: "column_count" as const },
+      ],
+      next: null,
+    };
+    const shown = lines({ kind: "errors", page, offset: 0, href });
+    expect(shown?.pagination).toEqual({ status: "1–2 of 0", first: undefined, next: undefined });
+    expect(shown?.rows.map((row) => row.problem)).toEqual(["The reference DUP repeats (other line: 30).", "It has more cells than the header."]);
+    // The same line heads two entries: their keys differ.
+    expect(new Set(shown?.rows.map((row) => row.key)).size).toBe(2);
   });
 });

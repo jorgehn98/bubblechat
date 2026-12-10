@@ -11,7 +11,7 @@ export {
   upsertRow,
   type ListRowsInput,
 } from "./catalogue";
-export { applyImport, getImport, previewImport, reviewImport } from "./importing";
+export { applyImport, getImport, listImportLines, previewImport, reviewImport } from "./importing";
 export type { CatalogueLanguage } from "./internal/language";
 export { purgeStaleImports, purgeStaleImportsJob } from "./internal/stale-imports";
 export { CATALOGUE_LIMITS } from "./internal/limits";
@@ -24,6 +24,9 @@ export {
   type ImportFileErrorCode,
   type ImportLineError,
   type ImportLineErrorCode,
+  type ImportListItem,
+  type ImportListKind,
+  type ImportListPage,
   type ImportOptions,
   type ImportPreview,
 } from "./internal/types";

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { copy } from "@/app/dev/ui/templates/bot/_copy";
 import { agentValues, MODELS_URL } from "@/app/dev/ui/templates/bot/_sample";
+import { REASONING_EFFORTS } from "@/cores/models";
 import { dictionary } from "@/platform/i18n";
 
 import type { BotAgentState } from "./actions";
@@ -61,9 +62,19 @@ describe("BotDetailScreen", () => {
     const model = host.querySelector<HTMLInputElement>("input[name=model]")!;
     expect([model.type, model.value, model.getAttribute("autocomplete"), model.getAttribute("spellcheck")]).toEqual(["text", agentValues.model, "off", "false"]);
     expect([...host.querySelectorAll<HTMLInputElement>("input[name=fallbackModels]")].map((input) => input.value)).toEqual([...agentValues.fallbackModels, ""]);
-    expect(host.querySelector("select")).toBeNull();
+    expect(host.querySelector("select[name=model]")).toBeNull();
     const link = host.querySelector<HTMLAnchorElement>(`a[href='${MODELS_URL}']`);
     expect(link).toMatchObject({ target: "_blank", rel: "noopener noreferrer" });
+  });
+
+  it("offers the reasoning effort with the model's own choice first, and every limit empty: nothing is limited by default", () => {
+    const select = host.querySelector<HTMLSelectElement>("select[name=reasoningEffort]")!;
+    expect([select.value, select.options[0]?.value, select.options[0]?.textContent]).toEqual(["", "", c.agent.reasoning.default]);
+    // The levels of the list are the ones the core sends, in the same order.
+    expect([...select.options].slice(1).map((option) => option.value)).toEqual([...REASONING_EFFORTS]);
+    const limits = ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages", "mcpConcurrentCalls"].map((name) => host.querySelector<HTMLInputElement>(`input[name=${name}]`)!);
+    expect(limits.map((input) => [input.value, input.placeholder])).toEqual(limits.map(() => ["", c.agent.limits.off]));
+    expect([...host.querySelectorAll("fieldset legend")].map((legend) => legend.textContent)).toContain(c.agent.limits.title);
   });
 
   it("keeps the unsaved prompt (and its element) when the bot is resumed", async () => {

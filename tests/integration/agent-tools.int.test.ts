@@ -8,6 +8,7 @@ import { answerWith, answerWithToolCalls, freshIp, inOrder, ORIGIN, seed, startF
 import { runTurnWith, type Timing, type TurnResult } from "@/cores/agent/internal/turn";
 import { createNoticeGate } from "@/cores/agent/internal/builtin/notice";
 import { toToolSpecs, type AgentTool } from "@/cores/agent/internal/tools";
+import { updateAgentConfig } from "@/cores/bots";
 import { admitToolCall, openSession, transcript } from "@/cores/conversations";
 import { resetLimits } from "@/cores/conversations/internal/limits";
 import type * as Conversations from "@/cores/conversations";
@@ -44,7 +45,7 @@ afterAll(async () => {
 
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
 
-const patient: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 10_000 };
+const patient: Timing = { lockRenewMs: 60_000 };
 
 async function conversation() {
   const seeded = await seed();
@@ -65,7 +66,9 @@ async function conversation() {
       where c.appearance_id = ${seeded.appearanceId} order by t.at, t.id`);
   const events = (code: string) =>
     rows<{ subject_id: string; data: unknown }>(sql`select subject_id, data from plt_events where code = ${code} and client_id = ${seeded.clientId}`);
-  return { ...seeded, turn, messages, conversationId, toolCalls, events };
+  /** The bot's own limits (BOT-D12): a turn applies none until they are set. */
+  const limits = (patch: Parameters<typeof updateAgentConfig>[2]) => updateAgentConfig(admin, seeded.botId, patch);
+  return { ...seeded, turn, messages, conversationId, toolCalls, events, limits };
 }
 
 /** Reads the whole stream of a turn that has to open one. */
@@ -134,28 +137,38 @@ describe("a turn with tools", () => {
     }
   });
 
-  it("wraps and truncates a result over 8000 characters so the model still gets valid JSON with the marker", async () => {
+  it("gives the model a long result whole, wrapped as untrusted, with no cut", async () => {
     const c = await conversation();
     fake.answer = inOrder([answerWithToolCalls([ask("call_1", "big")]), answerWith(["Done."])]);
-    await answerOf(await c.turn("Question", [lookup(async () => ({ data: { text: 'a "quoted" word '.repeat(2000) } }))]));
+    const text = 'a "quoted" word '.repeat(5000);
+    await answerOf(await c.turn("Question", [lookup(async () => ({ data: { text } }))]));
 
     const [content] = toolMessages();
-    expect(content!.length).toBeLessThanOrEqual(8000);
-    const parsed = JSON.parse(content!) as Record<string, unknown>;
-    expect(parsed).toMatchObject({ source: "lookup", untrusted: true, truncated: true });
-    expect(typeof parsed.data).toBe("string");
-    expect((parsed.data as string).startsWith('{"text":"a \\"quoted\\" word')).toBe(true);
+    expect(content!.length).toBeGreaterThan(80_000);
+    expect(JSON.parse(content!)).toEqual({ source: "lookup", untrusted: true, data: { text } });
   });
 
-  it("cuts off a tool that ignores its signal after the limit: recorded as timeout, the model hears it failed and the turn still answers", async () => {
+  it("waits for a slow tool as long as it takes when the bot sets no tool timeout", async () => {
     const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls([ask("call_1", "slow")]), answerWith(["Found it."])]);
+    const slow = lookup(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return { data: "late" };
+    });
+    expect(await answerOf(await c.turn("Question", [slow]))).toBe("Found it.");
+    expect(await c.toolCalls()).toMatchObject([{ name: "lookup", status: "ok", code: null }]);
+  });
+
+  it("cuts off a tool that ignores its signal after the bot's tool timeout: recorded as timeout, the model hears it failed and the turn still answers", async () => {
+    const c = await conversation();
+    await c.limits({ toolTimeoutSeconds: 1 });
     fake.answer = inOrder([answerWithToolCalls([ask("call_1", "slow")]), answerWith(["Sorry, no data."])]);
     let signal!: AbortSignal;
     const stuck = lookup((_input, context) => {
       signal = context.signal;
       return new Promise(() => {});
     });
-    const text = await answerOf(await c.turn("Question", [stuck], { ...patient, toolTimeoutMs: 200 }));
+    const text = await answerOf(await c.turn("Question", [stuck]));
 
     expect(text).toBe("Sorry, no data.");
     expect(signal.aborted).toBe(true);
@@ -179,8 +192,18 @@ describe("a turn with tools", () => {
     expect(toolMessages().join()).toContain("Tool execution failed");
   });
 
-  it("runs 8 calls of a step and refuses the rest with call_limit, leaving a row only for the first one refused", async () => {
+  it("runs every call of a step when the bot sets no limit on tool calls", async () => {
     const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls(Array.from({ length: 11 }, (_, index) => ask(`call_${index}`, `q${index}`))), answerWith(["Done."])]);
+    let ran = 0;
+    expect(await answerOf(await c.turn("Question", [lookup(async () => ({ data: ++ran }))]))).toBe("Done.");
+    expect(ran).toBe(11);
+    expect((await c.toolCalls()).filter((call) => call.status === "ok")).toHaveLength(11);
+  });
+
+  it("runs the bot's 8 calls of a step and refuses the rest with call_limit, leaving a row only for the first one refused", async () => {
+    const c = await conversation();
+    await c.limits({ maxToolCalls: 8 });
     fake.answer = inOrder([answerWithToolCalls(Array.from({ length: 11 }, (_, index) => ask(`call_${index}`, `q${index}`))), answerWith(["Done."])]);
     let ran = 0;
     expect(await answerOf(await c.turn("Question", [lookup(async () => ({ data: ++ran }))]))).toBe("Done.");
@@ -194,8 +217,9 @@ describe("a turn with tools", () => {
     expect(told.filter((content) => content.includes("Tool execution failed"))).toHaveLength(3);
   });
 
-  it("stops at 5 requests while the model keeps calling tools; the last one forbids them so the turn ends with text", async () => {
+  it("stops at the bot's 5 requests while the model keeps calling tools; the last one forbids them so the turn ends with text", async () => {
     const c = await conversation();
+    await c.limits({ maxSteps: 5 });
     const before = fake.requests.length;
     fake.answer = (res, request) =>
       request.body.tool_choice === "none"
@@ -206,20 +230,6 @@ describe("a turn with tools", () => {
     expect(fake.requests.length - before).toBe(5);
     expect(fake.requests.slice(before).map((request) => request.body.tool_choice)).toEqual(["auto", "auto", "auto", "auto", "none"]);
     expect(await c.toolCalls()).toHaveLength(4);
-  });
-
-  it("keeps the output of a turn under 16000 characters: the rest is cut, then left out", async () => {
-    const c = await conversation();
-    fake.answer = inOrder([answerWithToolCalls(Array.from({ length: 4 }, (_, index) => ask(`call_${index}`, `q${index}`))), answerWith(["Done."])]);
-    await answerOf(await c.turn("Question", [lookup(async () => ({ data: "a".repeat(6000) }))]));
-
-    const told = toolMessages();
-    const [first, second, third, fourth] = told.map((content) => JSON.parse(content) as Record<string, unknown>);
-    expect(first).toMatchObject({ data: "a".repeat(6000) });
-    expect(second).toMatchObject({ data: "a".repeat(6000) });
-    expect(third).toMatchObject({ untrusted: true, truncated: true });
-    expect(fourth).toEqual({ source: "lookup", untrusted: true, omitted: "turn_output_limit" });
-    expect(told.slice(0, 3).reduce((sum, content) => sum + content.length, 0)).toBeLessThanOrEqual(16_000);
   });
 
   it("stores nothing of the input when the tool says so, and a marker when its recordInput fails", async () => {
@@ -344,7 +354,7 @@ describe("a tool call whose signal is already aborted", () => {
     process.on("unhandledRejection", onUnhandled);
     try {
       const run = vi.fn<Run>(() => Promise.reject(new Error("late failure")));
-      const [spec] = toToolSpecs([lookup(run)], { conversationId: randomUUID(), clientId: "cli_x", botId: "bot_x", appearanceId: randomUUID(), language: "en" }, 10_000);
+      const [spec] = toToolSpecs([lookup(run)], { conversationId: randomUUID(), clientId: "cli_x", botId: "bot_x", appearanceId: randomUUID(), language: "en", ip: freshIp() }, {});
       const aborted = AbortSignal.abort();
       await expect(spec!.execute({ q: "x" }, { abortSignal: aborted, turnId: randomUUID(), toolCallId: "call_1" })).rejects.toThrow("tool_failed");
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -383,22 +393,23 @@ async function limited() {
   resetLimits({ now: () => Date.UTC(2026, 11, 9, 10, 0, 0) });
   const seeded = await seed();
   const { conversationId } = await openSession({ ...seeded, language: "en" });
-  const turn = { conversationId, clientId: seeded.clientId, botId: seeded.botId, appearanceId: seeded.appearanceId, language: "en" };
+  const ip = freshIp();
+  const turn = { conversationId, clientId: seeded.clientId, botId: seeded.botId, appearanceId: seeded.appearanceId, language: "en", ip };
   const calls = () =>
     rows<{ name: string; status: string; code: string | null }>(sql`select name, status, code from cnv_tool_calls where conversation_id = ${conversationId} order by at, id`);
   const room = async () => {
     let admitted = 0;
-    while ((await admitToolCall({ clientId: seeded.clientId, botId: seeded.botId, conversationId, personalData: false })).ok) admitted += 1;
+    while ((await admitToolCall({ ip, clientId: seeded.clientId, botId: seeded.botId, conversationId, personalData: false })).ok) admitted += 1;
     return admitted;
   };
   return { ...seeded, turn, calls, room };
 }
 
 describe("the order of the checks of a limited call", () => {
-  it("counts the call against the turn's 8 before the conversation's limit: the 9th reserves nothing", async () => {
+  it("counts the call against the bot's 8 per turn before the conversation's limit: the 9th reserves nothing", async () => {
     const c = await limited();
     const run = vi.fn<Run>(async () => ({ data: 1 }));
-    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: false } })], c.turn, 10_000);
+    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: false } })], c.turn, { maxToolCalls: 8 });
     for (let index = 0; index < 8; index++) await exec(spec!, `call_${index}`);
     await expect(exec(spec!, "call_8")).rejects.toThrow("call_limit");
     expect(run).toHaveBeenCalledTimes(8);
@@ -410,7 +421,7 @@ describe("the order of the checks of a limited call", () => {
     const c = await limited();
     const run = vi.fn<Run>(async () => ({ data: 1 }));
     const gate = createNoticeGate({ appearanceId: c.appearanceId, language: "en", shownBefore: false });
-    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: true } })], c.turn, 10_000, gate);
+    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: true } })], c.turn, {}, gate);
     for (let index = 0; index < 6; index++) await exec(spec!, `call_${index}`);
     expect(run).not.toHaveBeenCalled();
     expect((await c.calls()).map((call) => call.code)).toEqual(["notice_required", "notice_required", "notice_required", "notice_required", "notice_required", "rate_limited"]);
@@ -419,7 +430,7 @@ describe("the order of the checks of a limited call", () => {
   it("never runs a personal-data tool that has no notice to wait for, and the model hears only that it failed", async () => {
     const c = await limited();
     const run = vi.fn<Run>(async () => ({ data: 1 }));
-    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: true } })], c.turn, 10_000);
+    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: true } })], c.turn, {});
     await expect(exec(spec!, "call_1")).rejects.toThrow("tool_failed");
     expect(run).not.toHaveBeenCalled();
     expect(await c.calls()).toEqual([{ name: "lookup", status: "error", code: "tool_failed" }]);
@@ -428,7 +439,7 @@ describe("the order of the checks of a limited call", () => {
   it("fails the call, with no run, when the limiter itself fails", async () => {
     const c = await limited();
     const run = vi.fn<Run>(async () => ({ data: 1 }));
-    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: false } })], c.turn, 10_000);
+    const [spec] = toToolSpecs([lookup(run, { limited: { personalData: false } })], c.turn, {});
     limiter.fail = true;
     try {
       await expect(exec(spec!, "call_1")).rejects.toThrow("tool_failed");

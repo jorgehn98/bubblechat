@@ -5,7 +5,7 @@ import { OutboundError, outboundFetch } from "@/platform/outbound";
 
 import { outboundCode, rejection, SESSION, startFake, type Fake, type FakeOptions } from "./test-kit";
 
-// Spike of T33: does the MCP client of the AI SDK work when its only way out is
+// Spike: does the MCP client of the AI SDK work when its only way out is
 // outboundFetch? A fake server on 127.0.0.1 (an internal host) speaks the two
 // protocol eras. What each test finds is also what the `tools` core will rely on.
 //

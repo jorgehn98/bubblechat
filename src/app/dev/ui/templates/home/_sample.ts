@@ -14,7 +14,7 @@ import type { HomeState } from "./_copy";
 const BOT = "/dev/ui/templates/bot";
 const RETRY = "/dev/ui/templates/home";
 
-/** Lumbre Norte's total so far, forecast and closed months; the same figures as the admin's table. */
+/** Ciclos Alameda's total so far, forecast and closed months; the same figures as the admin's table. */
 export const usage = { total: 104.36, forecast: 108.41, previous: [112.48, 109.9, 106.15] } as const;
 
 /** The client's KPIs are Faro's summary: the home and the bot's page must agree. */

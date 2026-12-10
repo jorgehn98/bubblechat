@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   // next dev would otherwise write and keep rewriting an AGENTS.md at the repository root.
   agentRules: false,
   experimental: { agentUpgrade: false },
+  // The extraction child is looked up under src/ in a checkout (childScript in knowledge/internal/extract/run.ts), a
+  // path the file tracer follows and copies into the standalone output. The image runs the bundle in cli/ instead.
   // Shown on /source.
   env: { BUBBLECHAT_VERSION: packageJson.version },
   // Browsers ask for it on their own, whatever icons the page declares.

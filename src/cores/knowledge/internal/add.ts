@@ -1,18 +1,17 @@
-import { and, count, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { record as audit } from "@/platform/audit";
 import { getDb } from "@/platform/db";
 import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
-import { record as logEvent } from "@/platform/events";
 
-import { knoChunks, knoDocuments, knoSettings } from "../schema";
-import { chunkDocument } from "./chunk";
+import { knoChunks, knoDocuments, knoSettings, knoUploads } from "../schema";
 import { AddDocumentError, KNOWLEDGE_LIMITS, type AddedDocument } from "./contract";
-import { extractFile, prepareText, type ExtractedDocument } from "./extract/extract";
-import { ExtractionError } from "./extract/run";
-import { markFailed, sendIngest } from "./ingest";
-import { guarded, lockBot, readyChunks, staleBefore, visibleBot } from "./store";
+import { sendExtract } from "./extraction";
+import { extractFile, prepareText, screenFile, type ExtractedDocument } from "./extract/extract";
+import { markFailed, queueIngest } from "./ingest";
+import { QUEUED_PER_USER } from "./limits";
+import { guarded, lockBot, staleBefore, visibleBot } from "./store";
 import { nameKeyOf, sanitizeName } from "./text";
 import { queueVacuum } from "./vacuum";
 
@@ -34,7 +33,6 @@ const subject = (id: string, clientId: string) => ({ type: "knowledge_document",
 async function addTextCommand(scope: Scope, input: { botId: string; name: string; text: string }): Promise<AddedDocument> {
   const { botId, name, text } = parseInput(textInputSchema, input);
   const owner = await visibleBot(scope, botId);
-  await assertRoom(botId, name);
   return create(scope, botId, owner.clientId, { name, bytes: null, extracted: prepareText(text) });
 }
 
@@ -43,49 +41,25 @@ async function addFileCommand(scope: Scope, input: { botId: string; file: { name
   // Only the last segment: browsers differ on whether the name carries a path.
   const name = parseInput(nameSchema, file.name.split(/[\\/]/).pop() ?? "");
   const owner = await visibleBot(scope, botId);
-  // Before the extraction, which is the expensive part: a bot at its limit gets its answer at once.
-  await assertRoom(botId, name);
-  let extracted: ExtractedDocument;
-  try {
-    extracted = await extractFile(name, file.bytes);
-  } catch (error) {
-    if (error instanceof AddDocumentError && (error.code === "extraction_failed" || error.code === "extraction_timeout")) {
-      await logEvent({
-        level: "error",
-        code: "knowledge.extraction_failed",
-        clientId: owner.clientId,
-        subjectType: "bot",
-        subjectId: botId,
-        // Numbers and names only: how the child ended tells a broken image from a hostile file.
-        data: { errorCode: error.code, ...(error instanceof ExtractionError ? { exitCode: error.exit.code, signal: error.exit.signal, spawnError: error.exit.spawnError } : {}) },
-      });
-    }
-    throw error;
+  const type = screenFile(name, file.bytes);
+  if (type === "pdf" || type === "docx") {
+    return create(scope, botId, owner.clientId, {
+      name,
+      bytes: file.bytes.length,
+      extracted: { type, text: "", pages: null, pageStarts: null, warnings: [] },
+      upload: file.bytes,
+    });
   }
-  return create(scope, botId, owner.clientId, { name, bytes: file.bytes.length, extracted });
-}
-
-/**
- * Refuses a new document when the bot is at its limit and the name would not replace one. A first look,
- * without the lock, so that no extraction is spent on a refusal; `create` checks again inside the transaction.
- */
-async function assertRoom(botId: string, name: string): Promise<void> {
-  const nameKey = nameKeyOf(name);
-  const [row] = await getDb()
-    .select({ total: count(), same: sql<number>`count(*) filter (where ${knoDocuments.nameKey} = ${nameKey})::int` })
-    .from(knoDocuments)
-    .where(and(eq(knoDocuments.botId, botId), isNull(knoDocuments.replacesId)));
-  if ((row?.total ?? 0) >= KNOWLEDGE_LIMITS.documentsPerBot && (row?.same ?? 0) === 0) throw new AddDocumentError("too_many_documents");
+  return create(scope, botId, owner.clientId, { name, bytes: file.bytes.length, extracted: await extractFile(name, file.bytes) });
 }
 
 async function create(
   scope: Scope,
   botId: string,
   clientId: string,
-  { name, bytes, extracted }: { name: string; bytes: number | null; extracted: ExtractedDocument },
+  { name, bytes, extracted, upload }: { name: string; bytes: number | null; extracted: ExtractedDocument; upload?: Uint8Array },
 ): Promise<AddedDocument> {
   const nameKey = nameKeyOf(name);
-  const chunks = chunkDocument(extracted.text, { pageStarts: extracted.pageStarts, markdown: extracted.type !== "pdf" }).length;
 
   const created = await getDb().transaction(async (tx) => {
     await lockBot(tx, botId);
@@ -96,17 +70,20 @@ async function create(
     // The version that has been ready, if any: the one answering, or one a reindex sent back through the
     // ingest, which still holds its text and chunks (KNO-D5). Only it ever has an embedding model.
     const current = same.find((row) => row.embeddingModel !== null) ?? null;
-    // The rest never was: a pending or failed replacement or first version, dropped for the new upload.
+    // The rest never was: a queued, pending or failed replacement or first version, dropped for the new upload.
     const stale = same.filter((row) => row.id !== current?.id).map((row) => row.id);
     if (stale.length > 0) await tx.delete(knoDocuments).where(inArray(knoDocuments.id, stale));
 
-    if ((await readyChunks(tx, botId, current?.id ?? null)) + chunks > KNOWLEDGE_LIMITS.chunksPerBot) throw new AddDocumentError("too_many_chunks");
-    if (current === null) {
-      const [live] = await tx
-        .select({ total: count() })
+    if (upload) {
+      // Reading it takes a turn among the extractions of the instance (KNO-D2): the file is kept until then, so one
+      // user may have only so many waiting; the instance as a whole has no ceiling. Counted and inserted under a lock
+      // of the user, so that two uploads at once cannot both pass (the replaced versions are already gone).
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`kno_queued:${scope.userId}`}, 0))`);
+      const [line] = await tx
+        .select({ waiting: count() })
         .from(knoDocuments)
-        .where(and(eq(knoDocuments.botId, botId), isNull(knoDocuments.replacesId)));
-      if ((live?.total ?? 0) + 1 > KNOWLEDGE_LIMITS.documentsPerBot) throw new AddDocumentError("too_many_documents");
+        .where(and(eq(knoDocuments.status, "queued"), eq(knoDocuments.createdBy, scope.userId)));
+      if ((line?.waiting ?? 0) >= QUEUED_PER_USER) throw new AddDocumentError("too_many_queued");
     }
 
     const [row] = await tx
@@ -123,11 +100,13 @@ async function create(
         text: extracted.text,
         pageStarts: extracted.pageStarts,
         warnings: extracted.warnings,
+        status: upload ? "queued" : "processing",
         replacesId: current?.id ?? null,
         createdBy: scope.userId,
       })
       .returning({ id: knoDocuments.id });
     if (!row) throw new Error("insert returned no row");
+    if (upload) await tx.insert(knoUploads).values({ documentId: row.id, bytes: upload });
     await audit(
       actorOf(scope),
       subject(row.id, clientId),
@@ -137,14 +116,11 @@ async function create(
     return row;
   });
 
-  // Queueing may fail the document at once (ingest_not_queued); the caller reads its state with getDocument.
-  await queue(created.id);
+  // Queueing may fail the document at once (ingest_not_queued, which drops the file of a queued one); the caller reads
+  // its state with getDocument. A file has no text to retry from: the user uploads it again.
+  if (!upload) await queueIngest(created.id);
+  else if (!(await sendExtract(created.id))) await markFailed(getDb(), created.id, "ingest_not_queued");
   return { id: created.id };
-}
-
-/** Sends the ingest job; if it cannot be queued the document fails at once, with its text kept, so it can be retried. */
-async function queue(documentId: string): Promise<void> {
-  if (!(await sendIngest(documentId))) await markFailed(getDb(), documentId, "ingest_not_queued");
 }
 
 /** The document, if the scope sees it; the same NotFoundError as for a missing one. */
@@ -163,12 +139,14 @@ async function retryDocumentCommand(scope: Scope, documentId: string): Promise<v
   const retried = await getDb().transaction(async (tx) => {
     await lockBot(tx, known.botId);
     // The document itself, or the new version that is replacing it: failed, or processing for so long that its job is lost.
+    // One that failed to be read has no text to ingest again: only a new upload fixes it.
     const candidates = await tx
       .select({ id: knoDocuments.id })
       .from(knoDocuments)
       .where(
         and(
           or(eq(knoDocuments.id, documentId), eq(knoDocuments.replacesId, documentId)),
+          gt(knoDocuments.characters, 0),
           or(eq(knoDocuments.status, "failed"), and(eq(knoDocuments.status, "processing"), lt(knoDocuments.updatedAt, staleBefore))),
         ),
       )
@@ -183,7 +161,7 @@ async function retryDocumentCommand(scope: Scope, documentId: string): Promise<v
     await audit(actorOf(scope), subject(row.id, known.clientId), { action: "knowledge.retry_document", fields: ["status"] }, tx);
     return row.id;
   });
-  await queue(retried);
+  await queueIngest(retried);
 }
 
 async function deleteDocumentCommand(scope: Scope, documentId: string): Promise<void> {
@@ -214,7 +192,10 @@ async function deleteDocumentCommand(scope: Scope, documentId: string): Promise<
 export const addText = (scope: Scope, input: { botId: string; name: string; text: string }): Promise<AddedDocument> =>
   guarded(() => addTextCommand(scope, input));
 
-/** An uploaded file; the document is named after it. The bytes are read, never stored. */
+/**
+ * An uploaded file; the document is named after it. A TXT or MD is read at once. A PDF or DOCX is stored as a
+ * `queued` document with its bytes, and the `knowledge.extract` job reads it when its turn comes and drops the bytes (KNO-D2, KNO-D4).
+ */
 export const addFile = (scope: Scope, input: { botId: string; file: { name: string; bytes: Uint8Array } }): Promise<AddedDocument> =>
   guarded(() => addFileCommand(scope, input));
 
@@ -224,7 +205,7 @@ export const retryDocument = (scope: Scope, documentId: string): Promise<void> =
 /** Deletes a document, its chunks and any new version of it that is still waiting (KNO-D5). */
 export const deleteDocument = (scope: Scope, documentId: string): Promise<void> => guarded(() => deleteDocumentCommand(scope, documentId));
 
-/** Turns the knowledge tool of a bot's agent on or off. Admin only (core.md §7). */
+/** Turns the knowledge tool of a bot's agent on or off. Admin only. */
 export async function setAgentEnabled(scope: AdminScope, botId: string, enabled: boolean): Promise<void> {
   assertAdmin(scope);
   const wanted = parseInput(z.boolean(), enabled);

@@ -8,7 +8,7 @@ const ROW = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 describe("catalogueHref", () => {
   it("keeps the bot and only the query that has a value", () => {
     expect(catalogueHref({ bot: BOT })).toBe(`/knowledge/catalogue?bot=${BOT}`);
-    expect(catalogueHref({ bot: BOT, q: "tira led", cursor: "abc", row: "new" })).toBe(`/knowledge/catalogue?bot=${BOT}&q=tira+led&cursor=abc&row=new`);
+    expect(catalogueHref({ bot: BOT, q: "casco urbano", cursor: "abc", row: "new" })).toBe(`/knowledge/catalogue?bot=${BOT}&q=casco+urbano&cursor=abc&row=new`);
     expect(catalogueHref({ bot: BOT, q: "", cursor: undefined })).toBe(`/knowledge/catalogue?bot=${BOT}`);
   });
 
@@ -34,7 +34,7 @@ describe("importHref and withNotice", () => {
 
 describe("parameters from the URL", () => {
   it("cuts a search and a cursor to the lengths the core accepts, and drops empty ones", () => {
-    expect(searchParam("  tira  ")).toBe("tira");
+    expect(searchParam("  casco  ")).toBe("casco");
     expect(searchParam("x".repeat(500))).toHaveLength(200);
     expect(searchParam("   ")).toBeUndefined();
     expect(cursorParam("y".repeat(900))).toHaveLength(512);

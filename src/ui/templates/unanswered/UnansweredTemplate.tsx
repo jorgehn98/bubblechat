@@ -108,7 +108,9 @@ export function UnansweredTemplate({ back, title, subtitle, bots, month, view, l
       render: (r) => (
         <>
           <span className={styles.phoneLabel}>{texts.columns.lastAsked}: </span>
-          <time dateTime={r.dateTime}>{r.lastAsked}</time>
+          <time dateTime={r.dateTime} className={styles.when}>
+            {r.lastAsked}
+          </time>
         </>
       ),
     },

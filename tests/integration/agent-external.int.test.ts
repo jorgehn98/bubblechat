@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from
 import { answerWith, answerWithToolCalls, freshIp, inOrder, ORIGIN, seed, startFakeModel, admin, type FakeModel, type FakeRequest, type FakeToolCall } from "@/app/api/widget/_lib/test-kit";
 import { activeToolsWith, type ExternalTools } from "@/cores/agent/internal/builtin";
 import { runTurnWith, type Timing, type TurnResult } from "@/cores/agent/internal/turn";
+import { updateAgentConfig } from "@/cores/bots";
 import type * as Conversations from "@/cores/conversations";
 import { admitToolCall, markContactNotice, openSession } from "@/cores/conversations";
 import { resetLimits } from "@/cores/conversations/internal/limits";
@@ -44,7 +45,7 @@ afterAll(async () => {
 afterEach(() => resetLimits());
 
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
-const patient: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 10_000 };
+const patient: Timing = { lockRenewMs: 60_000 };
 
 const stockInput = z.strictObject({ reference: z.string(), email: z.string().optional() });
 type Webhook = Extract<ToolDefinition, { kind: "http" }>;
@@ -55,7 +56,6 @@ const webhook = (over: Partial<Webhook> = {}): ToolDefinition => ({
   name: "check_stock",
   description: "Check the stock of a reference",
   inputSchema: { zod: stockInput },
-  timeoutMs: 10_000,
   personalData: false,
   recordFields: ["reference"],
   ...over,
@@ -66,7 +66,6 @@ const mcp = (over: Partial<McpTool> = {}): ToolDefinition => ({
   name: "crm_echo",
   description: "Echoes the text back",
   inputSchema: { jsonSchema: { type: "object", properties: { text: { type: "string", pattern: "^[a-z]+$" } }, required: ["text"] } },
-  timeoutMs: 10_000,
   personalData: false,
   recordFields: [],
   ...over,
@@ -101,7 +100,9 @@ async function bot({ form = false }: { form?: boolean } = {}) {
     rows<{ name: string; status: string; code: string | null; input: unknown }>(sql`select name, status, code, input from cnv_tool_calls where conversation_id = ${conversationId} order by at, id`);
   const events = (code: string) => rows<{ data: unknown }>(sql`select data from plt_events where code = ${code} and client_id = ${seeded.clientId}`);
   const noticeAt = async () => (await rows<{ at: string | null }>(sql`select contact_notice_at as at from cnv_conversations where id = ${conversationId}`))[0]!.at;
-  return { ...seeded, conversationId, turn, toolCalls, events, noticeAt };
+  /** The bot's own limits (BOT-D12): none applies until they are set. */
+  const limits = (patch: Parameters<typeof updateAgentConfig>[2]) => updateAgentConfig(admin, seeded.botId, patch);
+  return { ...seeded, conversationId, turn, toolCalls, events, noticeAt, limits };
 }
 
 const call = (id: string, name: string, args: unknown): FakeToolCall => ({ id, name, args });
@@ -136,7 +137,7 @@ describe("which external tools a turn offers", () => {
 
     const personal = await bot();
     const second = await personal.turn([answerWith(["Hi."])], toolsOf([webhook({ personalData: true })]));
-    expect(systemOf(second.requests[0]!)).toMatch(/shows the visitor the privacy notice the first time you call it and does not run/);
+    expect(systemOf(second.requests[0]!)).toMatch(/The first time in a conversation, such a tool shows the visitor the privacy notice and does not run/);
   });
 
   it("drops a tool that repeats a built-in's name or an earlier tool's, with an event of ids, and still answers", async () => {
@@ -170,13 +171,13 @@ describe("which external tools a turn offers", () => {
     ]);
   });
 
-  it("never offers more than 32 tools in all", async () => {
+  it("offers every tool, with no ceiling on their number", async () => {
     const c = await bot({ form: true });
     const many = Array.from({ length: 40 }, (_, index) => webhook({ name: `tool_${index}` }));
     const { requests } = await c.turn([answerWith(["Ok."])], toolsOf(many));
-    // The five built-in names are reserved whether or not each is on (here two are): 27 are left for the 40.
-    expect(toolNames(requests[0]!)).toHaveLength(29);
-    expect((await c.events("agent.tool_status_failed")).filter((event) => (event.data as { errorCode: string }).errorCode === "too_many_tools")).toHaveLength(13);
+    // The two built-ins that are on, and all 40.
+    expect(toolNames(requests[0]!)).toHaveLength(42);
+    expect(await c.events("agent.tool_status_failed")).toEqual([]);
   });
 
   it("keeps the built-ins when the toolset fails, with an event", async () => {
@@ -297,11 +298,34 @@ describe("running an external tool", () => {
     expect(await c.toolCalls()).toMatchObject([{ name: "crm_echo", status: "error", code: "tool_reported_error" }]);
   });
 
-  it("cuts a call after the tool's own time plus the grace, records timeout, and the turn still answers", async () => {
+  it("passes the bot's limit on calls at once to each MCP server, and none when the bot has none", async () => {
     const c = await bot();
+    const deps = toolsOf([mcp()]);
+    await c.turn([answerWithToolCalls([call("call_1", "crm_echo", { text: "a" })]), answerWith(["Free."])], deps);
+    expect(deps.callTool.mock.calls[0]![0]).not.toHaveProperty("mcpConcurrentCalls");
+
+    await c.limits({ mcpConcurrentCalls: 12 });
+    await c.turn([answerWithToolCalls([call("call_2", "crm_echo", { text: "b" })]), answerWith(["Capped."])], deps);
+    expect(deps.callTool.mock.calls[1]![0]).toMatchObject({ mcpConcurrentCalls: 12 });
+  });
+
+  it("passes the bot's tool timeout to the call, and none when the bot has none", async () => {
+    const c = await bot();
+    const deps = toolsOf([webhook()]);
+    await c.turn([asking("call_1", "check_stock"), answerWith(["Free."])], deps);
+    expect(deps.callTool.mock.calls[0]![0]).not.toHaveProperty("timeoutMs");
+
+    await c.limits({ toolTimeoutSeconds: 7 });
+    await c.turn([asking("call_2", "check_stock"), answerWith(["Capped."])], deps);
+    expect(deps.callTool.mock.calls[1]![0]).toMatchObject({ timeoutMs: 7000 });
+  });
+
+  it("cuts a call after the bot's tool timeout plus the grace, records timeout, and the turn still answers", async () => {
+    const c = await bot();
+    await c.limits({ toolTimeoutSeconds: 1 });
     const { text } = await c.turn(
       [answerWithToolCalls([call("call_1", "check_stock", { reference: "A-1" })]), answerWith(["No luck."])],
-      toolsOf([webhook({ timeoutMs: 50 })], () => new Promise<never>(() => {})),
+      toolsOf([webhook()], () => new Promise<never>(() => {})),
     );
     expect(text).toBe("No luck.");
     expect(await c.toolCalls()).toMatchObject([{ status: "error", code: "timeout" }]);
@@ -322,7 +346,7 @@ describe("a tool that did not answer is not run again in the turn", () => {
     expect(toolMessages(requests[2]!).at(-1)).toBe("Error: Tool execution failed");
     expect((await c.toolCalls()).map((row) => [row.name, row.code])).toEqual([["check_stock", code], ["check_stock", "not_retried"], ["other_tool", code]]);
     // Two of the session's 15 calls an hour were spent, not three.
-    const admit = () => admitToolCall({ clientId: c.clientId, botId: c.botId, conversationId: c.conversationId, personalData: false });
+    const admit = () => admitToolCall({ ip: freshIp(), clientId: c.clientId, botId: c.botId, conversationId: c.conversationId, personalData: false });
     for (let index = 0; index < 13; index++) expect(await admit()).toEqual({ ok: true });
     expect(await admit()).toMatchObject({ ok: false });
 
@@ -333,7 +357,8 @@ describe("a tool that did not answer is not run again in the turn", () => {
 
   it("covers the agent's own cut of a tool that hangs", async () => {
     const c = await bot();
-    const deps = toolsOf([webhook({ timeoutMs: 50 })], () => new Promise<never>(() => {}));
+    await c.limits({ toolTimeoutSeconds: 1 });
+    const deps = toolsOf([webhook()], () => new Promise<never>(() => {}));
     await c.turn([asking("call_1", "check_stock"), asking("call_2", "check_stock"), answerWith(["No luck."])], deps);
     expect(deps.callTool).toHaveBeenCalledOnce();
     expect((await c.toolCalls()).map((row) => row.code)).toEqual(["timeout", "not_retried"]);
@@ -377,7 +402,7 @@ describe("the limit on calls with effects", () => {
     resetLimits({ now: () => Date.UTC(2026, 11, 9, 10, 0, 0) });
     const c = await bot({ form: true });
     await markContactNotice(c.conversationId);
-    for (let index = 0; index < 15; index++) await admitToolCall({ clientId: c.clientId, botId: c.botId, conversationId: c.conversationId, personalData: false });
+    for (let index = 0; index < 15; index++) await admitToolCall({ ip: freshIp(), clientId: c.clientId, botId: c.botId, conversationId: c.conversationId, personalData: false });
     const { requests } = await c.turn(
       [answerWithToolCalls([call("s1", "save_contact", { fields: { email: "ana@example.com" } })]), answerWith(["Sorry."])],
       toolsOf([]),
@@ -386,15 +411,15 @@ describe("the limit on calls with effects", () => {
     expect(await rows(sql`select 1 from led_leads where conversation_id = ${c.conversationId}`)).toEqual([]);
   });
 
-  it("refuses a bot's 301st call of the hour, whatever the session", async () => {
+  it("puts no ceiling on a bot: after 300 calls of other sessions in the hour, this session's call still runs", async () => {
     resetLimits({ now: () => Date.UTC(2026, 11, 9, 10, 0, 0) });
     const c = await bot();
-    for (let index = 0; index < 300; index++) await admitToolCall({ clientId: c.clientId, botId: c.botId, conversationId: randomUUID(), personalData: false });
+    for (let index = 0; index < 300; index++) await admitToolCall({ ip: freshIp(), clientId: c.clientId, botId: c.botId, conversationId: randomUUID(), personalData: false });
     const deps = toolsOf([webhook()]);
-    await c.turn([answerWithToolCalls([call("call_1", "check_stock", { reference: "A-1" })]), answerWith(["No."])], deps);
-    expect(deps.callTool).not.toHaveBeenCalled();
-    expect(await c.toolCalls()).toMatchObject([{ status: "error", code: "rate_limited" }]);
-    expect(await c.events("conversations.tool_rate_limited")).toEqual([{ data: { limit: "bot" } }]);
+    await c.turn([answerWithToolCalls([call("call_1", "check_stock", { reference: "A-1" })]), answerWith(["Yes."])], deps);
+    expect(deps.callTool).toHaveBeenCalledOnce();
+    expect(await c.toolCalls()).toMatchObject([{ status: "ok" }]);
+    expect(await c.events("conversations.tool_rate_limited")).toEqual([]);
   });
 
   it("refuses the 6th personal-data call of a session within the hour, though the notice was shown", async () => {

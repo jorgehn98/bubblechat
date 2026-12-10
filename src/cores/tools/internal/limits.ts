@@ -16,8 +16,6 @@ export const TOOL_LIMITS = {
   reservedNames: RESERVED_NAMES,
   descriptionMax: 2000,
   urlMax: 2048,
-  /** Enabled tools per bot, whatever their kind. */
-  maxActive: 20,
   timeoutMs: { min: 1000, max: 20_000, default: 10_000 },
   maxContextFields: 4,
   /** Input schema: properties, characters of the JSON text, and of a property's description. */
@@ -34,8 +32,6 @@ export const TOOL_LIMITS = {
   previewBytes: 4096,
   /** An MCP server's prefix must match this. */
   prefixPattern: PREFIX_PATTERN,
-  /** MCP servers per bot. */
-  maxServers: 5,
   /** Cached tools per server, and bytes of the whole listing. */
   maxMcpTools: 100,
   maxListingBytes: 256 * 1024,
@@ -46,6 +42,12 @@ export const TOOL_LIMITS = {
   /** The model-facing name of an MCP tool. */
   maxExposedNameChars: 64,
 } as const;
+
+/**
+ * The deadline of a call made for the model when the caller gives none: the largest a timer takes, which is no limit in
+ * practice. The admin's own actions (a test, refreshing the tool list) keep the tool's `timeoutMs`.
+ */
+export const NO_TIMEOUT_MS = 2_147_483_647;
 
 /** A call slower than this is worth an event even when it works. */
 export const SLOW_CALL_MS = 5000;

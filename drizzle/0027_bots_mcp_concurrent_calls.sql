@@ -1,0 +1,2 @@
+ALTER TABLE "bot_bots" ADD COLUMN "mcp_concurrent_calls" integer;--> statement-breakpoint
+ALTER TABLE "bot_bots" ADD CONSTRAINT "bot_bots_mcp_concurrent_calls_check" CHECK ("bot_bots"."mcp_concurrent_calls" is null or "bot_bots"."mcp_concurrent_calls" between 1 and 100);

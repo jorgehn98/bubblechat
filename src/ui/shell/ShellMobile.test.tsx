@@ -57,6 +57,43 @@ afterEach(async () => {
   host.remove();
 });
 
+/** The tab bar and a field of the sheet, at the given positions: the bar starts at 784 px, as on a 844 px phone. */
+function placeFocusable(options: { fieldBottom: number; inDialog?: boolean }) {
+  const bar = host.querySelector("nav")!;
+  vi.spyOn(bar, "getBoundingClientRect").mockReturnValue({ top: 784, bottom: 844 } as DOMRect);
+  const field = document.createElement("textarea");
+  const parent = options.inDialog ? host.appendChild(document.createElement("dialog")) : host.querySelector("main")!;
+  parent.append(field);
+  vi.spyOn(field, "getBoundingClientRect").mockReturnValue({ top: options.fieldBottom - 110, bottom: options.fieldBottom } as DOMRect);
+  const scroll = vi.spyOn(field, "scrollIntoView").mockImplementation(() => {});
+  return { field, scroll };
+}
+
+it("scrolls a focused field the tab bar covers clear of it, which the browser does not do for one inside the viewport", async () => {
+  const { field, scroll } = placeFocusable({ fieldBottom: 824 });
+  await act(async () => field.focus());
+  expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+});
+
+it("also scrolls a field that ends just above the bar when its focus ring would go under it", async () => {
+  const { field, scroll } = placeFocusable({ fieldBottom: 784 });
+  field.style.outline = "2px solid";
+  field.style.outlineOffset = "2px";
+  await act(async () => field.focus());
+  expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+});
+
+it("leaves alone a field above the bar, one inside a dialog and every field above the phone width", async () => {
+  const above = placeFocusable({ fieldBottom: 700 });
+  await act(async () => above.field.focus());
+  const dialog = placeFocusable({ fieldBottom: 824, inDialog: true });
+  await act(async () => dialog.field.focus());
+  setWidth(1024);
+  const wide = placeFocusable({ fieldBottom: 824 });
+  await act(async () => wide.field.focus());
+  for (const { scroll } of [above, dialog, wide]) expect(scroll).not.toHaveBeenCalled();
+});
+
 const button = (name: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(name))!;
 const more = () => button("More");
 const panel = () => host.querySelector<HTMLElement>("[role=group]")!;

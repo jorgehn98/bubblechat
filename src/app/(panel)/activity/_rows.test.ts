@@ -10,7 +10,7 @@ const BOT = "9b8a7c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d";
 const USER = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const at = new Date("2026-11-05T23:30:15.000Z");
 
-const ctx = (locale: "es" | "en"): RowContext => ({ locale, clients: { [CLIENT]: "Lumbre Norte" } });
+const ctx = (locale: "es" | "en"): RowContext => ({ locale, clients: { [CLIENT]: "Ciclos Alameda" } });
 
 const event = (over: Partial<EventEntry>): EventEntry => ({
   id: 1,
@@ -46,7 +46,7 @@ describe("eventRows", () => {
       level: "warn",
       label: "Tool call failed",
       code: "tools.call_failed",
-      client: "Lumbre Norte",
+      client: "Ciclos Alameda",
       clientHref: `/clients/${CLIENT}`,
       subject: { type: "Tool", id: BOT, href: `/bots/${CLIENT}/tools/${BOT}` },
       data: [

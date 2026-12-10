@@ -7,19 +7,10 @@ import { record } from "@/platform/events";
 
 import type { NoticeGate } from "./builtin/notice";
 
-// Limits of the tool loop of one turn (AGT-D8).
-export const MAX_STEPS = 5;
-export const MAX_TOOL_CALLS = 8;
-export const MAX_OUTPUT_CHARS = 8000;
-/** What all the wrapped outputs of one turn may add up to; each output also stays under MAX_OUTPUT_CHARS. */
-export const MAX_TURN_OUTPUT_CHARS = 16_000;
-/** Below this much room left, an output no longer gets a useful wrapper: it is left out instead. */
-const MIN_OUTPUT_ROOM = 200;
+// The steps, the calls and the time of a turn are the bot's optional limits (BOT-D12); what a tool returns reaches the model whole (AGT-D8).
 /** The most JSON that `conversations.recordToolCall` accepts as the input of a call. */
 const MAX_RECORDED_INPUT_CHARS = 4000;
-/** The longest time an external tool may ask for (1 to 20 s in `tools`), whatever its definition says. */
-export const MAX_TOOL_TIMEOUT_MS = 20_000;
-/** What an external tool gets on top of its own time: `tools` applies the time to the whole call and times out first, with its own classification and events. */
+/** What an external tool gets on top of the bot's tool timeout: `tools` applies it to the whole call and times out first, with its own classification and events. */
 export const TOOL_TIMEOUT_GRACE_MS = 1000;
 /** The answer of a conversation deleted while its turn was running: expected, not an error. */
 const FOREIGN_KEY_VIOLATION = "23503";
@@ -42,8 +33,12 @@ const NOTICE_REQUIRED_OUTPUT = {
 };
 
 export interface AgentToolContext {
-  /** Aborted when the turn is, and when this call outlives its time limit. */
+  /** Aborted when the turn is, and when this call outlives the bot's tool timeout, if it has one. */
   signal: AbortSignal;
+  /** The bot's tool timeout in ms, for the tools that run elsewhere and need to say it; absent when the bot has none. */
+  timeoutMs?: number;
+  /** The bot's limit on calls at once to each of its MCP servers; absent when the bot has none. */
+  mcpConcurrentCalls?: number;
   conversationId: string;
   clientId: string;
   botId: string;
@@ -65,8 +60,6 @@ export interface AgentTool<S extends AgentInputSchema = AgentInputSchema> {
   name: string;
   description: string;
   inputSchema: S;
-  /** How long a call may take (cut to 20 s), plus a grace of 1 s in the turn; the built-in tools leave it out and get the turn's default (10 s). */
-  timeoutMs?: number;
   /**
    * Set on a call that may have effects outside: each call is counted by `conversations.admitToolCall` before `run`,
    * and a call over the limit never runs. `personalData` marks a tool that sends the visitor's data on: it also waits
@@ -109,25 +102,9 @@ export type ToolCallCode = "timeout" | "call_limit" | "tool_failed" | "rate_limi
 
 /** The failures of an external call that say its destination is not answering (a name that does not resolve in time included): another call would only wait again. */
 const UNANSWERED: ReadonlySet<string> = new Set(["timeout", "network", "dns_failed"]);
-/**
- * What the model reads of a tool's result, always marked as untrusted content. A result whose JSON
- * goes over `limit` becomes the start of that JSON as a string, so the whole stays within it.
- */
-export function wrapOutput(source: string, data: unknown, limit = MAX_OUTPUT_CHARS): Record<string, unknown> {
-  const wrapped = { source, untrusted: true, data };
-  if (JSON.stringify(wrapped).length <= limit) return wrapped;
-
-  // Quotes and backslashes of the cut JSON are escaped again as a string: shorten until the total fits.
-  const json = JSON.stringify(data);
-  let kept = limit;
-  for (;;) {
-    let cut = json.slice(0, Math.max(kept, 0));
-    if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
-    const truncated = { source, untrusted: true, truncated: true, data: cut };
-    const excess = JSON.stringify(truncated).length - limit;
-    if (excess <= 0 || cut === "") return truncated;
-    kept = cut.length - excess;
-  }
+/** What the model reads of a tool's result, always marked as untrusted content. It is not cut: a tool's own limits (an HTTP response's 64 KB) are the only ones. */
+export function wrapOutput(source: string, data: unknown): Record<string, unknown> {
+  return { source, untrusted: true, data };
 }
 
 /** The input as stored with a call: what the tool says to keep, or a marker when it fails or does not fit. */
@@ -173,24 +150,32 @@ interface CallRecord {
   resultCount?: number | undefined;
 }
 
-/**
- * How long the turn waits for a tool: the turn's default for one with no time of its own (the built-ins), else its own
- * time, cut to `MAX_TOOL_TIMEOUT_MS`, plus the grace, so the core that runs the call is the one that times out first.
- */
-export const timeoutOf = (tool: Pick<AgentTool, "timeoutMs">, defaultMs: number): number =>
-  typeof tool.timeoutMs === "number" && Number.isFinite(tool.timeoutMs) && tool.timeoutMs >= 1
-    ? Math.min(tool.timeoutMs, MAX_TOOL_TIMEOUT_MS) + TOOL_TIMEOUT_GRACE_MS
-    : defaultMs;
+/** The limits of a turn's tool loop that the bot may set (BOT-D12): none is applied unless it is given. */
+export interface ToolLimits {
+  /** How long a tool call may take. */
+  toolTimeoutMs?: number | undefined;
+  /** The most tool calls of the turn. */
+  maxToolCalls?: number | undefined;
+  /** The most calls at once to each MCP server of the bot, from every visitor. */
+  mcpConcurrentCalls?: number | undefined;
+}
 
 /**
- * The agent's tools as the specs `models` runs. Calls share one budget (`MAX_TOOL_CALLS` and
- * `MAX_TURN_OUTPUT_CHARS`, per call to this function: build the specs of each turn once). Every call
+ * How long the turn waits for a tool, or undefined for no time limit: the bot's timeout, plus the grace for an
+ * external tool, so the core that runs the call is the one that times out first.
+ */
+export const timeoutOf = (tool: Pick<AgentTool, "external">, toolTimeoutMs: number | undefined): number | undefined =>
+  toolTimeoutMs === undefined ? undefined : toolTimeoutMs + (tool.external === true ? TOOL_TIMEOUT_GRACE_MS : 0);
+
+/**
+ * The agent's tools as the specs `models` runs. Calls share one budget (the bot's `maxToolCalls`, if it has one, per call
+ * to this function: build the specs of each turn once). Every call
  * that reaches `execute` is recorded in its own write before the result goes back to the model, except
  * the second and later ones over the call limit or over the conversation's limit (`admitToolCall`), which
  * would only fill the log; a call the SDK rejects (unknown tool, input that fails the schema) never gets here.
  * A recording that fails never changes what the model gets: it leaves an event and the turn goes on.
  *
- * Order of a call (stage 3, section 5): the turn's call count, then, for an `external` tool that did not answer
+ * Order of a call: the turn's call count, then, for an `external` tool that did not answer
  * earlier in the turn, nothing more (`not_retried`); then, for a `limited` tool, the conversation's
  * limit, then, for one with personal data, the contact `notice` (a tool of that kind with no gate never runs),
  * then `run` within the tool's time, whose result is wrapped as untrusted content. A call the limit or the notice
@@ -198,13 +183,14 @@ export const timeoutOf = (tool: Pick<AgentTool, "timeoutMs">, defaultMs: number)
  */
 export function toToolSpecs(
   tools: readonly AgentTool[],
-  turn: Omit<AgentToolContext, "signal" | "turnId" | "toolCallId">,
-  toolTimeoutMs: number,
+  turn: Omit<AgentToolContext, "signal" | "turnId" | "toolCallId"> & { ip: string },
+  limits: ToolLimits,
   notice?: NoticeGate,
 ): ToolSpec[] {
-  const { conversationId, clientId, botId } = turn;
+  // The visitor's address is for the limiter only: a tool never reads it.
+  const { ip, ...context } = turn;
+  const { conversationId, clientId, botId } = context;
   let calls = 0;
-  let outputChars = 0;
   let rateLimitRecorded = false;
   const unanswered = new Set<string>();
 
@@ -242,9 +228,9 @@ export function toToolSpecs(
       };
 
       calls += 1;
-      if (calls > MAX_TOOL_CALLS) {
+      if (limits.maxToolCalls !== undefined && calls > limits.maxToolCalls) {
         // Only the first one over the limit leaves a row; a model that keeps asking would fill the log.
-        if (calls === MAX_TOOL_CALLS + 1) await finish({ status: "error", code: "call_limit" });
+        if (calls === limits.maxToolCalls + 1) await finish({ status: "error", code: "call_limit" });
         throw new Error("call_limit");
       }
 
@@ -254,7 +240,7 @@ export function toToolSpecs(
         const { personalData } = tool.limited;
         let admission: Awaited<ReturnType<typeof admitToolCall>>;
         try {
-          admission = await admitToolCall({ clientId, botId, conversationId, personalData });
+          admission = await admitToolCall({ ip, clientId, botId, conversationId, personalData });
         } catch {
           return abandon("tool_failed");
         }
@@ -285,20 +271,16 @@ export function toToolSpecs(
         }
       }
 
-      const timeout = AbortSignal.timeout(timeoutOf(tool, toolTimeoutMs));
-      const signal = AbortSignal.any([abortSignal, timeout]);
+      const waitMs = timeoutOf(tool, limits.toolTimeoutMs);
+      const timeout = waitMs === undefined ? undefined : AbortSignal.timeout(waitMs);
+      const signal = timeout ? AbortSignal.any([abortSignal, timeout]) : abortSignal;
       let result: Awaited<ReturnType<AgentTool["run"]>>;
       let output: Record<string, unknown>;
       try {
-        result = await untilAborted(() => tool.run(input, { ...turn, turnId, toolCallId, signal }), signal);
-        const room = MAX_TURN_OUTPUT_CHARS - outputChars;
-        output =
-          room < MIN_OUTPUT_ROOM
-            ? { source: tool.name, untrusted: true, omitted: "turn_output_limit" }
-            : wrapOutput(tool.name, result.data, Math.min(MAX_OUTPUT_CHARS, room));
-        if (room >= MIN_OUTPUT_ROOM) outputChars += JSON.stringify(output).length;
+        result = await untilAborted(() => tool.run(input, { ...context, turnId, toolCallId, signal, ...(limits.toolTimeoutMs === undefined ? {} : { timeoutMs: limits.toolTimeoutMs }), ...(limits.mcpConcurrentCalls === undefined ? {} : { mcpConcurrentCalls: limits.mcpConcurrentCalls }) }), signal);
+        output = wrapOutput(tool.name, result.data);
       } catch (error) {
-        const code = timeout.aborted ? "timeout" : error instanceof ToolFailure && SAFE_CODE.test(error.code) ? error.code : "tool_failed";
+        const code = timeout?.aborted ? "timeout" : error instanceof ToolFailure && SAFE_CODE.test(error.code) ? error.code : "tool_failed";
         if (tool.external === true && UNANSWERED.has(code)) unanswered.add(tool.name);
         return abandon(code);
       }

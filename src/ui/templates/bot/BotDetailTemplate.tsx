@@ -87,7 +87,7 @@ export type BotDetailTemplateProps = {
     settings?: string;
     appearances: string;
     conversations: string;
-    /** Stage-2 content pages of this bot; each tab is shown when its link is given. */
+    /** Content pages of this bot (knowledge, catalogue, contacts…); each tab is shown when its link is given. */
     knowledge?: string;
     contacts?: string;
     newAppearance?: string;
@@ -103,8 +103,8 @@ export type BotDetailTemplateProps = {
    */
   settings?: ReactNode;
   /**
-   * The month's analytics and metrics (stage 4), shown on the summary tab between the tabs and the cards.
-   * Without it the tab is the stage-3 one. A page that gives it usually drops the 7-day `kpis`, which the
+   * The month's analytics and metrics, shown on the summary tab between the tabs and the cards.
+   * Without it the tab shows only the 7-day figures. A page that gives it usually drops the 7-day `kpis`, which the
    * block's month figures replace.
    */
   insights?: BotInsightsProps;

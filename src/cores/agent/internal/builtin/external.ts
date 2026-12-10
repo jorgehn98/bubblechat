@@ -18,7 +18,6 @@ export interface ExternalTools {
 // that would not pass is left out here. The same name pattern is what `cnv_tool_calls` accepts.
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 const MAX_DESCRIPTION_CHARS = 2000;
-export const MAX_TOOLS = 32;
 
 /**
  * The names of the built-in tools, reserved for them whether or not each is active in this turn: an external tool
@@ -26,7 +25,7 @@ export const MAX_TOOLS = 32;
  */
 export const BUILTIN_NAMES: ReadonlySet<string> = new Set(["search_knowledge", "search_catalogue", "get_catalogue_item", "begin_contact", "save_contact"]);
 
-export type DropReason = "name_conflict" | "invalid_name" | "invalid_description" | "invalid_schema" | "too_many_tools" | "invalid_definition";
+export type DropReason = "name_conflict" | "invalid_name" | "invalid_description" | "invalid_schema" | "invalid_definition";
 
 /** A key name worth keeping in the log: what a schema property looks like, not text the model could fill with a visitor's data. */
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
@@ -66,7 +65,7 @@ function declaredProperties(schema: Record<string, unknown>): Set<string> {
 /**
  * The external tools of a turn as `AgentTool`s, after the built-ins: `taken` has the names already used (always
  * `BUILTIN_NAMES`). A definition whose name repeats one of them (the first keeps it), that `models` would refuse (name,
- * description, schema, or more than 32 tools in all) or that is malformed in any way is dropped and listed in
+ * description or schema) or that is malformed in any way is dropped and listed in
  * `dropped`: any of those would take the whole turn down. Each tool is built on its own, so one bad definition
  * leaves the others. Each tool's `run` is `tools.callTool` with the turn's ids; a failed call throws `ToolFailure`
  * with the code of the destination, which the log keeps and the model never reads. A tool whose `personalData` is
@@ -94,9 +93,7 @@ export function externalTools(
               ? "invalid_description"
               : inputSchema === null
                 ? "invalid_schema"
-                : names.size >= MAX_TOOLS
-                  ? "too_many_tools"
-                  : null;
+                : null;
       if (reason !== null || inputSchema === null) {
         dropped.push({ key, reason: reason ?? "invalid_schema" });
         continue;
@@ -106,11 +103,18 @@ export function externalTools(
         name,
         description,
         inputSchema,
-        timeoutMs: definition.timeoutMs,
         limited: { personalData: definition.personalData !== false },
         external: true,
-        async run(input, { botId, conversationId, turnId, toolCallId, language, appearanceId, signal }) {
-          const result = await callTool({ botId, key, input, context: { conversationId, turnId, toolCallId, language, appearanceId }, signal });
+        async run(input, { botId, conversationId, turnId, toolCallId, language, appearanceId, signal, timeoutMs, mcpConcurrentCalls }) {
+          const result = await callTool({
+            botId,
+            key,
+            input,
+            context: { conversationId, turnId, toolCallId, language, appearanceId },
+            signal,
+            ...(timeoutMs === undefined ? {} : { timeoutMs }),
+            ...(mcpConcurrentCalls === undefined ? {} : { mcpConcurrentCalls }),
+          });
           if (!result.ok) throw new ToolFailure(result.code);
           return { data: result.data, ...(result.isError === true ? { reportedError: true as const } : {}) };
         },

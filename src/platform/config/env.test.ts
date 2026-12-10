@@ -57,6 +57,22 @@ describe("parseEnv", () => {
     }
   });
 
+  it("waits 120 s for the requests in progress on shutdown unless told otherwise", () => {
+    expect(parseEnv(valid).BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS).toBe(120);
+    expect(parseEnv({ ...valid, BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS: "" }).BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS).toBe(120);
+    expect(parseEnv({ ...valid, BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS: "300" }).BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS).toBe(300);
+    expect(parseEnv({ ...valid, BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS: "0" }).BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS).toBe(0);
+  });
+
+  it("sizes the app's connection pool with DATABASE_POOL_MAX: 10 by default, a whole number from 1 to 200", () => {
+    expect(parseEnv(valid).DATABASE_POOL_MAX).toBe(10);
+    expect(parseEnv({ ...valid, DATABASE_POOL_MAX: "" }).DATABASE_POOL_MAX).toBe(10);
+    expect(parseEnv({ ...valid, DATABASE_POOL_MAX: "40" }).DATABASE_POOL_MAX).toBe(40);
+    expect(parseEnv({ ...valid, DATABASE_POOL_MAX: "1" }).DATABASE_POOL_MAX).toBe(1);
+    expect(parseEnv({ ...valid, DATABASE_POOL_MAX: "200" }).DATABASE_POOL_MAX).toBe(200);
+    for (const bad of ["0", "201", "-1", "2.5", "many"]) expect(() => parseEnv({ ...valid, DATABASE_POOL_MAX: bad })).toThrow(/DATABASE_POOL_MAX/);
+  });
+
   it("enables the worker unless BUBBLECHAT_WORKER_ENABLED turns it off", () => {
     expect(parseEnv(valid).BUBBLECHAT_WORKER_ENABLED).toBe(true);
     expect(parseEnv({ ...valid, BUBBLECHAT_WORKER_ENABLED: "" }).BUBBLECHAT_WORKER_ENABLED).toBe(true);
@@ -99,6 +115,10 @@ describe("parseEnv", () => {
     ["ADMIN_PASSWORD", "x".repeat(129)],
     ["BUBBLECHAT_CLIENT_IP_HEADER", "x-real-ip: 1.2.3.4"],
     ["BUBBLECHAT_WORKER_ENABLED", "maybe"],
+    ["BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS", "soon"],
+    ["BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS", "-1"],
+    ["BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS", "1.5"],
+    ["BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS", "3601"],
     ["DATABASE_URL", undefined],
     ["DATABASE_URL", "mysql://db/bubblechat"],
     ["BUBBLECHAT_PUBLIC_URL", "chat.example.com"],

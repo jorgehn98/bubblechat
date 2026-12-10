@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 
 import { Button } from "../../controls/Button";
 import { Card } from "../../data/Card";
@@ -13,9 +14,11 @@ import type { BotStatus } from "../bots/BotsListTemplate";
 import { SubmitButton } from "../SubmitButton";
 import { AgentFields } from "./AgentFields";
 import type { AgentFieldsTexts, AgentValues } from "./AgentFields";
+import { AgentLimits } from "./AgentLimits";
+import type { AgentLimitErrors, AgentLimitsTexts, AgentLimitValues } from "./AgentLimits";
 import styles from "./bot.module.css";
 
-/** The built-in tools the agent gets from each core (stage-02 §5). */
+/** The built-in tools the agent gets from each core. */
 export type BuiltinToolKey = "knowledge" | "catalogue" | "leads";
 
 /**
@@ -72,7 +75,7 @@ export type McpServerState = "active" | "off" | "error" | "down";
 
 export type McpServerRow = {
   id: string;
-  /** The prefix the model sees its tools under (`lumbre`), or the server's name. */
+  /** The prefix the model sees its tools under (`alameda`), or the server's name. */
   name: string;
   /** Preformatted, e.g. "mcp.example.com · 3 de 7 herramientas activas". */
   summary: string;
@@ -87,8 +90,6 @@ export type McpServersTexts = {
   title: string;
   meta?: string;
   add: string;
-  /** Shown instead of the add link when the bot has the most servers (`addHref` absent). */
-  full?: string;
   empty: string;
   states: Record<McpServerState, string>;
 };
@@ -104,7 +105,7 @@ function ExternalToolsCard<S extends string>({
   addHref,
   tones,
 }: {
-  texts: { title: string; meta?: string; add: string; full?: string; empty: string; states: Record<S, string> };
+  texts: { title: string; meta?: string; add: string; empty: string; states: Record<S, string> };
   items: Array<ExternalTool<S>>;
   addHref?: string;
   tones: Record<S, "ok" | "warn" | "danger" | "neutral">;
@@ -115,12 +116,10 @@ function ExternalToolsCard<S extends string>({
       aside={texts.meta}
       flush
       footer={
-        addHref !== undefined ? (
+        addHref !== undefined && (
           <Button variant="ink" href={addHref} icon="plus">
             {texts.add}
           </Button>
-        ) : (
-          texts.full !== undefined && <span className={styles.reason}>{texts.full}</span>
         )
       }
     >
@@ -146,7 +145,7 @@ function ExternalToolsCard<S extends string>({
   );
 }
 
-export type AgentPanelTexts = AgentFieldsTexts & {
+export type AgentPanelTexts = AgentFieldsTexts & AgentLimitsTexts & {
   title: string;
   meta?: string;
   save: string;
@@ -171,25 +170,25 @@ export type AgentPanelTexts = AgentFieldsTexts & {
 };
 
 export type AgentPanelProps = {
-  values: AgentValues;
+  values: AgentValues & AgentLimitValues;
   /** The list of models the admin looks an id up in; opens in a new tab. */
   modelsUrl: string;
   status: BotStatus;
-  /** Saves prompt, model, fallbacks and ZDR (fields systemPrompt, model, fallbackModels[], zdr). */
+  /** Saves prompt, model, fallbacks, ZDR and the optional settings (fields systemPrompt, model, fallbackModels[], zdr, reasoningEffort, maxOutputTokens, turnTimeoutSeconds, toolTimeoutSeconds, maxSteps, maxToolCalls, historyMessages). */
   action: FormAction;
   pauseAction: FormAction;
   resumeAction: FormAction;
   /** Server-side errors by field name. */
-  errors?: { systemPrompt?: string; model?: string; fallbackModels?: string };
+  errors?: { systemPrompt?: string; model?: string; fallbackModels?: string } & AgentLimitErrors;
   /** A failure that is not about one field. */
   formError?: string;
   /** Result of the last save, pause or resume. */
   notice?: { tone: "success" | "danger"; text: string };
   /** The built-in tools summary, in the side column. */
   tools?: BuiltinTool[];
-  /** The bot's webhook tools, below the built-in ones (admin only; T32). */
+  /** The bot's webhook tools, below the built-in ones (admin only). */
   webhooks?: { items: WebhookToolRow[]; addHref: string };
-  /** The bot's MCP servers, below the webhooks (admin only; T33). */
+  /** The bot's MCP servers, below the webhooks (admin only). */
   /** `addHref` is absent when the bot already has the most servers. */
   mcpServers?: { items: McpServerRow[]; addHref?: string };
   /** Changes with every save: the uncontrolled fields mount again with the values the result carries. */
@@ -232,7 +231,11 @@ export function AgentPanel({
             <div className={styles.fields}>
               <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
               <StatusSlot tone="danger">{formError}</StatusSlot>
-              <AgentFields key={formKey} values={values} modelsUrl={modelsUrl} errors={errors} texts={texts} />
+              {/* One key for both: the uncontrolled fields mount again together with the saved values. */}
+              <Fragment key={formKey}>
+                <AgentFields values={values} modelsUrl={modelsUrl} errors={errors} texts={texts} />
+                <AgentLimits values={values} errors={errors} texts={texts} />
+              </Fragment>
             </div>
           </Card>
         </form>

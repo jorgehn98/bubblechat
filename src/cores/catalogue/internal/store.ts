@@ -1,10 +1,10 @@
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, sql } from "drizzle-orm";
 
 import { ownerOf } from "@/cores/bots";
-import type { Executor } from "@/platform/db";
-import { isUuid, type Scope } from "@/platform/domain";
+import { safeErrorCode, type Executor } from "@/platform/db";
+import { ConflictError, isUuid, type Scope } from "@/platform/domain";
 
-import type { CurrentRow, RowWrite } from "./diff";
+import type { RowWrite } from "./diff";
 import { WRITE_BATCH } from "./limits";
 import { compactRef, contentHash, searchTextOf } from "./normalize";
 import { searchKeys } from "./rules";
@@ -28,9 +28,25 @@ export async function visibleOwner(scope: Scope, botId: string): Promise<{ clien
   return owner;
 }
 
-/** Serialises every write of one bot's catalogue until the transaction ends. The key ignores case, as a uuid does. */
+/** How long a command waits for the bot's lock before it gives up; a test shortens it. */
+export const lockWait = { ms: 5_000 };
+
+/**
+ * Serialises every write of one bot's catalogue until the transaction ends. The key ignores case, as a uuid does.
+ * Waits `lockWait.ms` at most: a long import holds the lock for minutes, and an edit that waited for it would hold a
+ * connection of the pool the whole time (CAT-D17). The wait ends in ConflictError("catalogue_busy"), and the limit is lifted
+ * once the lock is held, so the statements of the transaction itself never time out on it.
+ */
 export async function lockBot(tx: Executor, botId: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_NAMESPACE}::int, hashtext(lower(${botId})))`);
+  await tx.execute(sql`select set_config('lock_timeout', ${`${lockWait.ms}ms`}, true)`);
+  try {
+    await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_NAMESPACE}::int, hashtext(lower(${botId})))`);
+  } catch (error) {
+    // lock_not_available
+    if (safeErrorCode(error) === "55P03") throw new ConflictError("catalogue_busy");
+    throw error;
+  }
+  await tx.execute(sql`select set_config('lock_timeout', '0', true)`);
 }
 
 /** The catalogue record of the bot, created empty (version 0) if there is none yet. Call it holding the lock. */
@@ -88,15 +104,6 @@ export async function touchCatalogue(
 
 export function toRow(row: Pick<typeof catRows.$inferSelect, "id" | "botId" | "ref" | "data" | "updatedAt">): CatalogueRow {
   return { id: row.id, botId: row.botId, ref: row.ref, values: row.data, updatedAt: row.updatedAt };
-}
-
-/** Every row of the bot as the diff reads it; `withData` only when the file lacks some column. */
-export async function loadCurrent(tx: Executor, botId: string, withData: boolean): Promise<CurrentRow[]> {
-  const rows = await tx
-    .select({ id: catRows.id, refNorm: catRows.refNorm, contentHash: catRows.contentHash, bytes: dataBytesColumn, data: withData ? catRows.data : sql<null>`null` })
-    .from(catRows)
-    .where(eq(catRows.botId, botId));
-  return rows;
 }
 
 function chunks<T>(items: readonly T[]): T[][] {
@@ -162,8 +169,4 @@ export async function rewriteRows(tx: Executor, botId: string, columns: readonly
     }
     await updateRows(tx, botId, changed);
   }
-}
-
-export async function deleteRows(tx: Executor, botId: string, ids: readonly string[]): Promise<void> {
-  for (const batch of chunks(ids)) await tx.delete(catRows).where(and(eq(catRows.botId, botId), inArray(catRows.id, batch)));
 }

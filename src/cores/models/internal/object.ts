@@ -24,13 +24,9 @@ interface Deps {
   db: Db;
   /** Which key and endpoint to use; by default the client's own (`transportFor`). Tests pass a fake. */
   transport?: Transport;
-  /** Longest the request may take; tests shorten it. */
-  timeoutMs?: number;
 }
 
 type CallAttribution = Pick<CallRow, "turnId" | "step" | "clientId" | "botId" | "conversationId" | "appearanceId" | "purpose" | "keyMode" | "modelRequested">;
-
-const OBJECT_TIMEOUT_MS = 60_000;
 
 /**
  * Asks the model for one object that satisfies a Zod schema, in a single OpenRouter request, and records it as
@@ -42,7 +38,7 @@ export function generateObject<S extends z.ZodObject>(input: ObjectInput<S>, db?
   return startObject(input, { db: db ?? getDb() });
 }
 
-export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S>, { db, transport: given, timeoutMs = OBJECT_TIMEOUT_MS }: Deps): Promise<ObjectResult<S>> {
+export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S>, { db, transport: given }: Deps): Promise<ObjectResult<S>> {
   const input = parseRecord(objectInputSchema, rawInput, "object input");
   const { clientId, botId } = input;
   const transport = given ?? (await transportFor(clientId, db));
@@ -70,20 +66,20 @@ export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S
   let object: z.output<S> | undefined;
   let outcome: CallRow["outcome"] = "completed";
   let errorCode: string | null = null;
-  const timeout = AbortSignal.timeout(timeoutMs);
   try {
     const openrouter = createOpenRouter({ apiKey, baseURL: transport.baseURL, compatibility: "strict" });
     const result = await generateText({
       model: openrouter(input.model, {
         provider: { data_collection: input.privacy?.dataCollection ?? "deny", ...(input.privacy?.zdr ? { zdr: true } : {}) },
+        // Groups the analysis with the conversation's chat requests in OpenRouter's logs (MDL-D26); `extraBody` because the chat settings have no `session_id`.
+        ...(input.conversationId === undefined ? {} : { extraBody: { session_id: input.conversationId } }),
       }),
       instructions: input.system,
       prompt: input.prompt,
       output: Output.object({ schema: rawInput.schema }),
-      maxOutputTokens: input.maxOutputTokens,
       // OpenRouter already falls back across providers; SDK retries would only delay the error.
       maxRetries: 0,
-      abortSignal: input.abortSignal ? AbortSignal.any([input.abortSignal, timeout]) : timeout,
+      abortSignal: input.abortSignal,
       // The response body is where the model that answered is, as in embed (MDL-D10).
       include: { responseBody: true },
       onStepEnd: (finished) => {
@@ -101,7 +97,7 @@ export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S
       outcome = "aborted";
     } else {
       outcome = "failed";
-      errorCode = timeout.aborted ? "timeout" : modelErrorCode(error);
+      errorCode = modelErrorCode(error);
     }
   }
 

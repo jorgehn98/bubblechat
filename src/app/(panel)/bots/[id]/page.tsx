@@ -11,7 +11,7 @@ import { ConversationsStoreError, listConversations, retentionFor, type Conversa
 import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
 import { botSpendCap, MODELS_CATALOGUE_URL } from "@/cores/models";
-import { listTools, TOOL_LIMITS } from "@/cores/tools";
+import { listTools } from "@/cores/tools";
 import { botMetrics, type BotMetrics } from "@/crosscut/metrics";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
@@ -27,9 +27,10 @@ import type { Names } from "../../conversations/_labels";
 import { conversationRows } from "../../conversations/_rows";
 import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
-import { canAddServer, mcpRows } from "./mcp/_list";
+import { mcpRows } from "./mcp/_list";
 import { webhookRows } from "./tools/_list";
 import { botAgentAction } from "./actions";
+import { agentFormValues } from "./_agent-form";
 import { botMonthCost } from "./_cost";
 import { botInsightsBlock } from "./_insights";
 import { spendView } from "./_spend";
@@ -233,16 +234,16 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           settings === null
             ? undefined
             : {
-                values: settings,
+                values: agentFormValues(settings),
                 modelsUrl: MODELS_CATALOGUE_URL,
-                texts: { ...b.fields, ...b.agent, webhooks: m.tools.list, mcpServers: { ...m.tools.mcp.list, full: fill(m.tools.mcp.list.full, { max: String(TOOL_LIMITS.maxServers) }) } },
+                texts: { ...b.fields, ...b.agent, webhooks: m.tools.list, mcpServers: m.tools.mcp.list },
                 tools: builtinTools,
                 notice: deletedText === undefined ? undefined : { tone: "success", text: deletedText },
                 webhooks: webhooks === null ? undefined : { items: webhookRows(m, locale, bot.id, webhooks), addHref: `${base}/tools/new` },
                 mcpServers:
                   webhooks === null
                     ? undefined
-                    : { items: mcpRows(m, locale, bot.id, webhooks), addHref: canAddServer(webhooks) ? `${base}/mcp/new` : undefined },
+                    : { items: mcpRows(m, locale, bot.id, webhooks), addHref: `${base}/mcp/new` },
               }
         }
         settings={

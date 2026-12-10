@@ -432,16 +432,11 @@ describe("tools: saving an MCP server", () => {
     await saveServer(seeded, fake, { id, enabled: false });
   });
 
-  it("allows five servers per bot and refuses the sixth, but still saves the five", async () => {
+  it("has no limit of servers per bot: seven are saved", async () => {
     const seeded = await seedBot();
     const fake = await useFake();
-    const ids: string[] = [];
-    for (const prefix of ["a", "b", "c", "d", "e"]) ids.push((await saveServer(seeded, fake, { prefix })).id);
-    expect(await fieldsOf(saveServer(seeded, fake, { prefix: "f" }))).toEqual({ servers: "too_many" });
-    await saveServer(seeded, fake, { id: ids[0], prefix: "a", timeoutMs: 5000 });
-    expect((await listTools(admin, seeded.botId)).filter((tool) => tool.kind === "mcp")).toHaveLength(5);
-    await deleteMcpServer(admin, ids[4]!);
-    await saveServer(seeded, fake, { prefix: "f" });
+    for (const prefix of ["a", "b", "c", "d", "e", "f", "g"]) await saveServer(seeded, fake, { prefix });
+    expect((await listTools(admin, seeded.botId)).filter((tool) => tool.kind === "mcp")).toHaveLength(7);
   });
 
   it("writes nothing when nothing changed, and audits the names of the fields that did", async () => {
@@ -643,61 +638,16 @@ describe("tools: what the admin allows of one cached tool", () => {
   });
 });
 
-describe("tools: the limit of 20 active tools counts webhooks and MCP tools together", () => {
-  it("refuses the 21st active tool of either kind, and a webhook name an MCP tool has", async () => {
+describe("tools: no limit of active tools per bot", () => {
+  it("activates more than 20 tools across webhooks and MCP tools, and still refuses a webhook name an MCP tool has", async () => {
     const seeded = await seedBot();
     const fake = await useFake({ mode: "modern", tools: many(12) });
     const { id } = await saveServer(seeded, fake);
     await refreshMcpServer(admin, id);
     for (let index = 0; index < 12; index++) await enable(id, `t${String(index).padStart(3, "0")}`);
-    for (let index = 0; index < 8; index++) await upsertHttpTool(admin, seeded.botId, webhook(`hook_${index}`, { enabled: true }));
-    // 12 + 8 = 20.
-    expect(await fieldsOf(upsertHttpTool(admin, seeded.botId, webhook("hook_8", { enabled: true })))).toEqual({ enabled: "too_many_active" });
-    const { id: hookId } = await upsertHttpTool(admin, seeded.botId, webhook("hook_8", { enabled: false }));
-    const second = await saveServer(seeded, fake, { prefix: "second" });
-    await refreshMcpServer(admin, second.id);
-    expect(await fieldsOf(enable(second.id, "t000"))).toEqual({ enabled: "too_many_active" });
-
-    // Disabled tools do not count, and one that is already active can be saved again.
-    await setMcpToolOptions(admin, id, "t011", { enabled: false, personalData: false, recordFields: [] });
-    await enable(id, "t010", { personalData: true });
-    await upsertHttpTool(admin, seeded.botId, { ...webhook("hook_8", { enabled: true }), id: hookId });
-    expect(await fieldsOf(enable(id, "t011"))).toEqual({ enabled: "too_many_active" });
+    for (let index = 0; index < 12; index++) await upsertHttpTool(admin, seeded.botId, webhook(`hook_${index}`, { enabled: true }));
+    expect(await toolset(seeded.botId)).toHaveLength(24);
     expect(await fieldsOf(upsertHttpTool(admin, seeded.botId, webhook("crm_t005")))).toEqual({ name: "duplicate" });
-  });
-
-  it("counts a tool whether or not its server is switched on, so turning a server on never goes over", async () => {
-    const seeded = await seedBot();
-    const fake = await useFake({ mode: "modern", tools: many(20) });
-    const { id } = await saveServer(seeded, fake, { enabled: false });
-    await refreshMcpServer(admin, id);
-    for (let index = 0; index < 20; index++) await enable(id, `t${String(index).padStart(3, "0")}`);
-    expect(await fieldsOf(upsertHttpTool(admin, seeded.botId, webhook("one_more", { enabled: true })))).toEqual({ enabled: "too_many_active" });
-    await saveServer(seeded, fake, { id, enabled: true });
-    expect(await toolset(seeded.botId)).toHaveLength(20);
-  });
-
-  it("serializes the limit across kinds: with 19 active, three activations of each kind let one in and refuse the rest", async () => {
-    const seeded = await seedBot();
-    const fake = await useFake({ mode: "modern", tools: many(12) });
-    const { id } = await saveServer(seeded, fake);
-    await refreshMcpServer(admin, id);
-    for (let index = 0; index < 9; index++) await enable(id, `t${String(index).padStart(3, "0")}`);
-    for (let index = 0; index < 10; index++) await upsertHttpTool(admin, seeded.botId, webhook(`hook_${index}`, { enabled: true }));
-    const results = await Promise.allSettled([
-      enable(id, "t009"),
-      enable(id, "t010"),
-      enable(id, "t011"),
-      upsertHttpTool(admin, seeded.botId, webhook("late_a", { enabled: true })),
-      upsertHttpTool(admin, seeded.botId, webhook("late_b", { enabled: true })),
-      upsertHttpTool(admin, seeded.botId, webhook("late_c", { enabled: true })),
-    ]);
-    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-    const refused = results.filter((result): result is PromiseRejectedResult => result.status === "rejected").map((result) => (result.reason as InvalidInputError).fields);
-    expect(refused).toEqual(Array.from({ length: 5 }, () => ({ enabled: "too_many_active" })));
-    const [summary] = (await listTools(admin, seeded.botId)).filter((tool) => tool.kind === "mcp");
-    const webhooks = (await listTools(admin, seeded.botId)).filter((tool) => tool.kind === "http" && tool.enabled).length;
-    expect((summary?.kind === "mcp" ? summary.enabledCount : 0) + webhooks).toBe(20);
   });
 });
 
@@ -803,7 +753,6 @@ describe("tools: toolset offers the cache and never contacts a server", () => {
       name: "crm_b",
       description: "Second",
       inputSchema: { jsonSchema: schemaOf({ x: { type: "number" } }) },
-      timeoutMs: 4000,
       personalData: true,
       recordFields: ["x"],
     });

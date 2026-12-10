@@ -176,6 +176,48 @@
       "when": 1796866154938,
       "tag": "0024_infra_synced_from",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796905618723,
+      "tag": "0025_bots_agent_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796905620229,
+      "tag": "0026_conversations_unbounded_answers",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796910329687,
+      "tag": "0027_bots_mcp_concurrent_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796911924058,
+      "tag": "0028_appearances_unbounded_domains",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796913089562,
+      "tag": "0029_knowledge_queued_uploads",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796913852225,
+      "tag": "0030_catalogue_staged_imports",
+      "breakpoints": true
     }
   ]
 }

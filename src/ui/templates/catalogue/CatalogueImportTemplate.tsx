@@ -5,13 +5,17 @@ import { FileInput } from "../../controls/FileInput";
 import type { FileInputTexts } from "../../controls/FileInput";
 import { Card } from "../../data/Card";
 import { Kpi, KpiStrip } from "../../data/KpiStrip";
+import { Pagination } from "../../data/Pagination";
 import { Table } from "../../data/Table";
+import type { Column } from "../../data/Table";
+import { EmptyState } from "../../feedback/EmptyState";
 import { Finding } from "../../feedback/Finding";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusSlot } from "../../feedback/StatusSlot";
 import { Icon } from "../../icons/Icon";
 import { BlockHeader } from "../../layout/BlockHeader";
 import { Col, Grid } from "../../layout/Grid";
+import { LinkTabs } from "../../navigation/LinkTabs";
 import { ContentHeader } from "../content/ContentHeader";
 import type { ContentHeaderProps } from "../content/ContentHeader";
 import { fill } from "../fill";
@@ -24,10 +28,9 @@ import { ImportOptions } from "./ImportOptions";
 import type { ImportOptionsTexts } from "./ImportOptions";
 import styles from "./catalogue.module.css";
 
-/** Why a file cannot be read (stage-02 §8 limits and platform/csv). Texts may use `{line}`. */
+/** Why a file cannot be read (the catalogue limits and platform/csv). Texts may use `{line}`. */
 export type ImportFileError =
   | "too_large"
-  | "too_many_rows"
   | "too_many_columns"
   | "cell_too_long"
   | "bad_encoding"
@@ -44,6 +47,9 @@ export type ImportFileError =
 /** A line that blocks applying. Texts may use `{ref}` and `{lines}`. */
 export type ImportLineError = "duplicate_ref" | "ref_too_long" | "column_count";
 
+/** The lists of lines the preview pages through. */
+export type ImportListKind = "inserted" | "updated" | "deleted" | "ignored" | "errors";
+
 export type ImportCount = "inserted" | "updated" | "unchanged" | "deleted" | "ignored";
 const COUNTS: ImportCount[] = ["inserted", "updated", "unchanged", "deleted", "ignored"];
 
@@ -56,7 +62,7 @@ export type CatalogueImportTexts = {
     label: string;
     /** The file field's button and its line before a file is chosen, in the panel's language. */
     picker: FileInputTexts;
-    /** The limits, e.g. "Hasta 20 MB, 50.000 filas…". */
+    /** The limits, e.g. "Hasta 20 MB y 60 columnas…". */
     help: string;
     submit: string;
     pending: string;
@@ -82,6 +88,16 @@ export type CatalogueImportTexts = {
     lineErrors: Record<ImportLineError | "duplicate_ref_one", string>;
     /** "Y {count} líneas más." */
     moreErrors: string;
+    review: {
+      title: string;
+      meta: string;
+      tabsLabel: string;
+      tabs: Record<ImportListKind, string>;
+      columns: { line: string; reference: string; problem: string };
+      empty: string;
+      /** `status` takes `{from}`, `{to}` and `{total}`. */
+      pages: { label: string; first: string; next: string; status: string };
+    };
     sampleTitle: string;
     sampleMeta: string;
     missing: string;
@@ -159,8 +175,20 @@ type PreviewStep = {
   moreErrors?: string;
   /** Lines with fewer cells than the header, already worded: a warning that blocks nothing. */
   shortNotice?: string;
-  /** Another reason applying is refused (e.g. the catalogue would pass its row limit): shown above the counts, and Aplicar is disabled. */
+  /** Another reason applying is refused (e.g. the catalogue would pass its size limit): shown above the counts, and Aplicar is disabled. */
   blockedNotice?: string;
+  /** The lines the import will insert, update, delete or ignore, and the ones that block, a page of one list at a time. */
+  lines?: {
+    /** One link per list, with its count in the label; the current one is marked. */
+    tabs: Array<{ kind: ImportListKind; label: string; href: string; current: boolean }>;
+    kind: ImportListKind;
+    /** The file's columns, for the lists of lines of the file. */
+    columns: string[];
+    /** Preformatted. `problem` is the worded error of a line that blocks. */
+    rows: Array<{ key: string; line?: string; ref: string; cells: string[]; problem?: string }>;
+    /** "21–40 de 1.200", and where the pages before and after start (absent: no such page). */
+    pagination: { status: string; first?: string; next?: string };
+  };
   /** The first rows of the file. */
   sample: { columns: string[]; rows: string[][] };
   /**
@@ -341,6 +369,51 @@ function Counts({
   );
 }
 
+function Lines({ lines, texts, missing }: { lines: NonNullable<PreviewStep["lines"]>; texts: CatalogueImportTexts["preview"]["review"]; missing: string }) {
+  const { kind, rows } = lines;
+  const columns: Array<Column<(typeof rows)[number]>> = [
+    { key: "line", header: texts.columns.line, render: (row) => (row.line === undefined ? undefined : <span className={styles.lineNo}>{row.line}</span>) },
+    { key: "ref", header: texts.columns.reference, emphasis: true, render: (row) => (row.ref === "" ? undefined : <span className={styles.cell}>{row.ref}</span>) },
+  ];
+  if (kind === "errors") columns.push({ key: "problem", header: texts.columns.problem, render: (row) => row.problem });
+  else if (kind !== "deleted") {
+    lines.columns.forEach((header, i) => {
+      columns.push({ key: `cell-${i}`, header, render: (row) => (row.cells[i] ? <span className={styles.cell}>{row.cells[i]}</span> : undefined) });
+    });
+  }
+  return (
+    <Card
+      title={texts.title}
+      aside={texts.meta}
+      flush
+      footer={
+        rows.length > 0 ? (
+          <Pagination
+            label={texts.pages.label}
+            status={lines.pagination.status}
+            previous={{ label: texts.pages.first, href: lines.pagination.first }}
+            next={{ label: texts.pages.next, href: lines.pagination.next }}
+          />
+        ) : undefined
+      }
+    >
+      <LinkTabs label={texts.tabsLabel} tabs={lines.tabs.map((tab) => ({ href: tab.href, label: tab.label, current: tab.current }))} />
+      {rows.length === 0 ? (
+        <EmptyState>{texts.empty}</EmptyState>
+      ) : (
+        <Table
+          caption={texts.tabs[kind]}
+          captionHidden
+          columns={columns}
+          rows={rows}
+          rowKey={(row) => row.key}
+          missingLabel={missing}
+        />
+      )}
+    </Card>
+  );
+}
+
 function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImportTexts["preview"] }) {
   const { importId, file, counts, notes, largeDelete, errors, moreErrors, sample, applyAction, fileHref, texts } = props;
   const blocked = errors.length > 0 || props.blockedNotice !== undefined;
@@ -394,6 +467,7 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
       )}
       {props.shortNotice !== undefined && <InlineAlert tone="warn">{props.shortNotice}</InlineAlert>}
       <Counts title={texts.countsTitle} meta={texts.countsMeta} counts={counts} notes={notes} warn={largeDelete ? "deleted" : undefined} texts={texts.counts} />
+      {props.lines !== undefined && <Lines lines={props.lines} texts={texts.review} missing={texts.missing} />}
       <ImportOptions
         importId={importId}
         fileColumns={props.fileColumns}

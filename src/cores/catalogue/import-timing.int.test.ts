@@ -80,3 +80,45 @@ it("previews and applies a 7,000-row file well within 30 s, and the second impor
   // A generous bound: the requirement is 30 s for the first preview plus apply.
   expect(previewMs + applyMs).toBeLessThan(30_000);
 }, 120_000);
+
+// No ceiling of rows per catalogue (owner's decision of 2026-12-10): the import still has to finish in reasonable time at 100,000 rows.
+it("previews and applies a 100,000-row file, changes nothing the second time and exports it whole", async () => {
+  const bigRows = 100_000;
+  const headers = ["sku", "name", "description", "category", "price", "stock", "brand", "notes"];
+  const rows = Array.from({ length: bigRows }, (_, i) => [
+    `BIG-${String(i).padStart(6, "0")}`,
+    `${WORDS[i % WORDS.length]} modelo ${i}`,
+    `Pieza de ejemplo número ${i} para pruebas de importación`,
+    `cat-${i % 40}`,
+    String((i % 997) / 10),
+    String(i % 50),
+    `marca ${i % 25}`,
+    "-".repeat(i % 7),
+  ]);
+  const upload = { name: "big.csv", bytes: new TextEncoder().encode(toCsv(headers, rows, { delimiter: ";" })) };
+  const clientId = (await createClient(admin, { name: "Big client" })).id;
+  const botId = (await createBot(admin, { clientId, name: "Big bot", systemPrompt: "x", model: "openai/gpt-5.5", fallbackModels: [], zdr: false })).id;
+
+  const rssBefore = process.memoryUsage().rss;
+  const [first, previewMs] = await measure(() => previewImport(admin, { botId, file: upload }));
+  expect(first.counts.inserted).toBe(bigRows);
+  const [, applyMs] = await measure(() => applyImport(admin, { botId, importId: first.importId, options: first.options, confirmLargeDelete: false }));
+  const rssAfter = process.memoryUsage().rss;
+  expect((await getCatalogue(admin, botId))?.rowCount).toBe(bigRows);
+
+  const [second, againPreviewMs] = await measure(() => previewImport(admin, { botId, file: upload }));
+  expect(second.counts).toEqual({ inserted: 0, updated: 0, unchanged: bigRows, deleted: 0, ignored: 0 });
+
+  const [exportedLines, exportMs] = await measure(async () => {
+    const file = await exportCsv(admin, botId, { delimiter: ";" });
+    let lines = 0;
+    if (file) for await (const piece of file.chunks) lines += piece.split("\r\n").length - 1;
+    return lines;
+  });
+  expect(exportedLines).toBe(bigRows + 1);
+
+  process.stdout.write(
+    `catalogue timing (${bigRows} rows, ${Math.round(upload.bytes.length / 1e6)} MB): ${JSON.stringify({ previewMs, applyMs, againPreviewMs, exportMs, rssGrowthMb: Math.round((rssAfter - rssBefore) / 1e6) })}\n`,
+  );
+  expect(previewMs + applyMs).toBeLessThan(60_000);
+}, 180_000);

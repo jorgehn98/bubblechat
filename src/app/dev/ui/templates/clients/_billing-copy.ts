@@ -73,7 +73,7 @@ const es: BillingCopy = {
   findings: {
     anomaly: {
       label: "Lo que se sale de lo normal",
-      text: "El bot Faro de Lumbre Norte lleva 4,10 USD hoy, 6 veces su media.",
+      text: "El bot Faro de Ciclos Alameda lleva 4,10 USD hoy, 6 veces su media.",
       action: "Ver el bot",
     },
     errors: { count: 3, label: "Lo que falla hoy", text: "3 errores en las últimas 24 h", action: "Ver en Actividad" },
@@ -122,7 +122,7 @@ const en: BillingCopy = {
   findings: {
     anomaly: {
       label: "What is out of the ordinary",
-      text: "The bot Faro of Lumbre Norte is at 4.10 USD today, 6 times its average.",
+      text: "The bot Faro of Ciclos Alameda is at 4.10 USD today, 6 times its average.",
       action: "See the bot",
     },
     errors: { count: 3, label: "What fails today", text: "3 errors in the last 24 h", action: "See in Activity" },

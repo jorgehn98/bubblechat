@@ -156,7 +156,7 @@ describe("metrics", () => {
   it("gives a client user nothing of another client, answered like an unknown and a malformed id, even beside its own", async () => {
     const { a, b, first, foreign } = await seed();
     const asA = asClient(a);
-    // One own id and one foreign id in the same round of calls (T28 carry).
+    // One own id and one foreign id in the same round of calls.
     const [own, crossed] = await Promise.all([clientMetrics(asA, { clientId: a, month }), clientMetrics(asA, { clientId: b, month })]);
     expect(own.totals).toEqual(figures(2, 5, 1, 1110));
     expect(JSON.stringify(own)).not.toContain(foreign.botId);

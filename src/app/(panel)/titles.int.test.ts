@@ -14,7 +14,11 @@ import { generateMetadata as mcpServerTitle } from "./bots/[id]/mcp/[serverId]/p
 import { generateMetadata as botTitle } from "./bots/[id]/page";
 import { generateMetadata as toolTitle } from "./bots/[id]/tools/[toolId]/page";
 import { generateMetadata as clientTitle } from "./clients/[id]/page";
-import { admin, seedBot, signedIn } from "./contacts/_test-kit";
+import { appendVisitorMessage } from "@/cores/conversations";
+
+import { admin, seedBot, seedClient, signedIn } from "./contacts/_test-kit";
+import { generateMetadata as contactTitle } from "./contacts/[id]/page";
+import { generateMetadata as conversationTitle } from "./conversations/[id]/page";
 import { generateMetadata as documentTitle } from "./knowledge/documents/[id]/page";
 
 let current: ScopeResult;
@@ -65,6 +69,25 @@ describe("detail page titles", () => {
     }
     // An appearance of another bot is as missing as an unknown one.
     await expect(appearanceTitle({ params: Promise.resolve({ id: other.botId, appearanceId }) })).rejects.toThrow("not-found");
+  });
+
+  it("titles a conversation and a contact generically, and answers a missing one with a 404 from the metadata", async () => {
+    const { conversationId, leadId, client } = await seedClient("ana@example.test");
+    await appendVisitorMessage({ conversationId, text: "¿Cuánto cuesta?" });
+    // A person's words and email stay out of the title.
+    expect(await titleOf(conversationTitle({ params: Promise.resolve({ id: conversationId }) }))).toBe("Conversación");
+    expect(await titleOf(contactTitle({ params: Promise.resolve({ id: leadId }) }))).toBe("Datos del contacto");
+    for (const id of [unknown, "not-an-id"]) {
+      await expect(conversationTitle({ params: Promise.resolve({ id }) })).rejects.toThrow("not-found");
+      await expect(contactTitle({ params: Promise.resolve({ id }) })).rejects.toThrow("not-found");
+    }
+    // Another client's is as missing as an unknown one.
+    const other = await seedBot();
+    current = signedIn(other.client);
+    await expect(conversationTitle({ params: Promise.resolve({ id: conversationId }) })).rejects.toThrow("not-found");
+    await expect(contactTitle({ params: Promise.resolve({ id: leadId }) })).rejects.toThrow("not-found");
+    current = signedIn(client);
+    expect(await titleOf(contactTitle({ params: Promise.resolve({ id: leadId }) }))).toBe("Datos del contacto");
   });
 
   it("answers the admin's /account, which is a client user's page, with a 404", async () => {

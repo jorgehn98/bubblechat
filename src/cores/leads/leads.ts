@@ -17,8 +17,6 @@ import { exportLabels } from "./internal/export-labels";
 import { validateLeadData } from "./internal/lead-data";
 import { DELIVERY_STATES, ledForms, ledLeads, type DeliveryState } from "./schema";
 
-/** The most rows an export writes; a larger result is cut here and says so. */
-const MAX_EXPORT_ROWS = 50_000;
 /** Rows an export holds in memory at once. */
 const EXPORT_BATCH = 1_000;
 
@@ -305,8 +303,6 @@ export async function deleteLead(scope: Scope, id: string): Promise<void> {
 
 export interface LeadsExport {
   rowCount: number;
-  /** True when more than `MAX_EXPORT_ROWS` leads matched and the oldest were left out. */
-  truncated: boolean;
   /**
    * The CSV in pieces (UTF-8 with BOM, CRLF, formulas neutralised, the separator of the locale): the
    * header, then the rows in batches read as the pieces are taken, so the export never holds more
@@ -319,8 +315,8 @@ export interface LeadsExport {
  * The leads a listing with the same filters would show, as a CSV for spreadsheets: a column per form
  * field (its label in the panel locale), then the keys of stored data no current form defines
  * (headed by the key, so the export has what the detail screen shows), then date, bot, conversation
- * and delivery. The count and the columns are read first, so `truncated` is known before the first
- * piece; the export is audited before it starts. Someone who can list a lead can export it, and no one else.
+ * and delivery. There is no row limit: every lead the filters match is written. The count and the columns
+ * are read first; the export is audited before it starts. Someone who can list a lead can export it, and no one else.
  */
 export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { locale: Locale }): Promise<LeadsExport> {
   const filters = parseInput(exportSchema, input);
@@ -329,7 +325,6 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
   const db = getDb();
   const [totalRow] = filter ? await db.select({ total: count() }).from(ledLeads).where(filter.where) : [];
   const total = totalRow?.total ?? 0;
-  const rowCount = Math.min(total, MAX_EXPORT_ROWS);
 
   const [bots, keyRows] =
     filter && total > 0
@@ -360,15 +355,14 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
     yield CSV_BOM + toCsvRecords([header], options);
     if (!filter) return;
     let cursor: string | undefined;
-    let left = rowCount;
-    // Keyset paging on (created_at, id), the order of the listing: each batch starts where the last ended.
-    while (left > 0) {
+    // Keyset paging on (created_at, id), the order of the listing: each batch starts where the last ended, until one comes up short.
+    for (;;) {
       const batch = await db
         .select({ ...baseColumns, cursorAt: cursorAt(ledLeads.createdAt) })
         .from(ledLeads)
         .where(and(filter.where, afterCursor(ledLeads.createdAt, ledLeads.id, cursor, undefined, isUuid)))
         .orderBy(desc(ledLeads.createdAt), desc(ledLeads.id))
-        .limit(Math.min(EXPORT_BATCH, left));
+        .limit(EXPORT_BATCH);
       const last = batch.at(-1);
       if (!last) return;
       yield toCsvRecords(
@@ -381,7 +375,7 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
         ]),
         options,
       );
-      left -= batch.length;
+      if (batch.length < EXPORT_BATCH) return;
       cursor = encodeCursor({ at: last.cursorAt, id: last.id });
     }
   }
@@ -393,5 +387,5 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
       : { type: "leads", id: filters.botId && isUuid(filters.botId) ? filters.botId : "all" },
     { action: "leads.export", fields: Object.entries(filters).filter(([, value]) => value !== undefined).map(([name]) => name) },
   );
-  return { rowCount, truncated: total > MAX_EXPORT_ROWS, chunks: chunks() };
+  return { rowCount: total, chunks: chunks() };
 }

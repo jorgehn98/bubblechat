@@ -55,7 +55,7 @@ export const es: Messages = {
       ref_column_invalid: "La columna de referencia no es válida: elige una del fichero. Si el catálogo ya tiene filas, no se puede cambiar.",
       confirm_delete: "Marca la casilla que confirma el borrado. No se ha aplicado nada.",
       import_blocked: "La importación tiene líneas con errores y no se ha aplicado. Corrige el fichero y vuelve a subirlo.",
-      too_many_rows: "Con esta importación el catálogo pasaría de 50.000 filas, así que no se ha aplicado. Divide el fichero o borra filas.",
+      catalogue_busy: "El catálogo se está importando, inténtalo en un momento.",
       catalogue_too_large: "Con este cambio los datos del catálogo pasarían de 80 MB, así que no se ha guardado. Borra filas, quita columnas o acorta textos.",
       missing_ref_column: "El fichero ya no tiene la columna de referencia del catálogo (el catálogo tiene filas ahora). Sube un fichero que la incluya.",
       too_many_columns: "Con las columnas nuevas, el catálogo pasaría de 60 columnas. Quita las que no necesites o marca «Quitar estas columnas del catálogo» en la vista previa.",
@@ -104,7 +104,7 @@ export const es: Messages = {
       sourceUrl: { invalid: "Usa una dirección https pública, sin usuario ni contraseña.", too_long: "Usa como máximo 2048 caracteres." },
       systemPrompt: {
         required: "El prompt de sistema no puede quedar vacío: describe qué hace el asistente y cómo responde.",
-        too_long: "Usa como máximo 20000 caracteres.",
+        too_long: "Usa como máximo 200.000 caracteres.",
       },
       model: { required: "Escribe el id de un modelo.", invalid: "Usa el id de un modelo de OpenRouter con la forma proveedor/modelo." },
       clientId: { required: "Elige un cliente.", invalid: "Elige un cliente de la lista." },
@@ -113,7 +113,6 @@ export const es: Messages = {
         invalid: "No es válido: {domain}. Escribe solo el nombre del dominio, sin esquema, puerto ni ruta, como ejemplo.com; no valen direcciones IP.",
         // `invalid` with more than one refused entry.
         invalidMany: "No son válidos: {domain}. Escribe solo los nombres de dominio, sin esquema, puerto ni ruta, como ejemplo.com; no valen direcciones IP.",
-        too_many: "Hasta 20 dominios.",
       },
       appearanceName: { required: "Escribe el nombre visible de la apariencia.", too_long: "Usa como máximo 80 caracteres." },
       brandName: { required: "Escribe el nombre de la firma.", too_long: "Usa como máximo 60 caracteres." },
@@ -136,6 +135,42 @@ export const es: Messages = {
         invalid: "Escribe un número entero de minutos entre 10 y 240.",
         too_small: "Como mínimo, 10 minutos.",
         too_large: "Como máximo, 240 minutos (4 horas).",
+      },
+      reasoningEffort: { invalid: "Elige uno de los niveles de la lista." },
+      maxOutputTokens: {
+        invalid: "Escribe un número entero de tokens entre 100 y 200.000, o déjalo vacío.",
+        too_small: "Como mínimo, 100 tokens.",
+        too_large: "Como máximo, 200.000 tokens.",
+      },
+      turnTimeoutSeconds: {
+        invalid: "Escribe un número entero de segundos entre 5 y 3.600, o déjalo vacío.",
+        too_small: "Como mínimo, 5 segundos.",
+        too_large: "Como máximo, 3.600 segundos (1 hora).",
+      },
+      toolTimeoutSeconds: {
+        invalid: "Escribe un número entero de segundos entre 1 y 600, o déjalo vacío.",
+        too_small: "Como mínimo, 1 segundo.",
+        too_large: "Como máximo, 600 segundos (10 minutos).",
+      },
+      maxSteps: {
+        invalid: "Escribe un número entero entre 2 y 100, o déjalo vacío.",
+        too_small: "Como mínimo, 2: el último paso no puede usar herramientas.",
+        too_large: "Como máximo, 100.",
+      },
+      maxToolCalls: {
+        invalid: "Escribe un número entero entre 1 y 100, o déjalo vacío.",
+        too_small: "Como mínimo, 1.",
+        too_large: "Como máximo, 100.",
+      },
+      historyMessages: {
+        invalid: "Escribe un número entero de mensajes entre 1 y 1.000, o déjalo vacío.",
+        too_small: "Como mínimo, 1 mensaje.",
+        too_large: "Como máximo, 1.000 mensajes.",
+      },
+      mcpConcurrentCalls: {
+        invalid: "Escribe un número entero de llamadas entre 1 y 100, o déjalo vacío.",
+        too_small: "Como mínimo, 1.",
+        too_large: "Como máximo, 100.",
       },
       months: { invalid: "Escribe un número entero de meses.", too_small: "Como mínimo, 1 mes.", too_large: "Como máximo, 120 meses (10 años)." },
       internalHosts: {
@@ -199,7 +234,6 @@ export const es: Messages = {
         too_many: "Hasta 4 campos de contexto.",
       },
       toolRecord: { invalid: "Un campo marcado ya no está en el esquema: desmárcalo." },
-      toolEnabled: { too_many_active: "Este bot ya tiene 20 herramientas activas, el máximo: desactiva otra primero." },
       mcpTokenName: { too_long: "Usa como máximo 60 caracteres." },
       mcpUrl: {
         required: "Escribe la URL del servidor MCP.",
@@ -211,7 +245,6 @@ export const es: Messages = {
         invalid: "Usa solo minúsculas y números, empezando por una letra y hasta 12 caracteres, como «crm».",
         duplicate: "Otro servidor MCP de este bot ya usa este prefijo: elige otro.",
       },
-      mcpServers: { too_many: "Un bot puede tener hasta 5 servidores MCP: borra uno primero." },
     },
   },
   common: {
@@ -221,6 +254,8 @@ export const es: Messages = {
     languages: { es: "Español", en: "English" },
     source: "Código fuente (AGPL-3.0)",
     missing: "Sin dato",
+    /** Beside the label of a field the browser will not accept empty: said as "Nombre (obligatorio)". */
+    required: "obligatorio",
     file: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
   },
   source: {
@@ -434,7 +469,7 @@ export const es: Messages = {
       subtitle: "Su nombre. Los usuarios se añaden después, desde su página.",
       formTitle: "Datos del cliente",
       name: "Nombre",
-      namePlaceholder: "Por ejemplo, Lumbre Norte",
+      namePlaceholder: "Por ejemplo, Ciclos Alameda",
       coat: "Color de la marca",
       coatHelp: "En formato #RRGGBB.",
       coatPlaceholder: "#RRGGBB",
@@ -697,6 +732,16 @@ export const es: Messages = {
       started: "Empezó el {date}",
       truncated: "solo las últimas",
       incomplete: "respuesta incompleta",
+      // The admin's table of model requests, with provider and cost.
+      calls: {
+        title: "Llamadas al modelo",
+        truncated: "solo las primeras {count}",
+        missing: "Sin dato",
+        columns: { time: "Hora", model: "Modelo", provider: "Proveedor", purpose: "Para", tokens: "Tokens (entrada / salida)", cost: "Coste (créditos USD)", outcome: "Resultado" },
+        purpose: { chat: "Respuesta", analytics: "Análisis", embedding: "Embeddings" },
+        outcome: { started: "En curso", completed: "Completa", aborted: "Cancelada", failed: "Fallida" },
+        costState: { pending: "Pendiente", unavailable: "No disponible" },
+      },
       // What a client user reads of a tool call: no internal name, no JSON (the admin gets both).
       tools: {
         withValue: "{action}: “{value}”",
@@ -775,21 +820,24 @@ export const es: Messages = {
     changes: {
       added: "Documento añadido: {name}.",
       removed: "Documento borrado: {name}.",
+      queued: "En cola: {name}.",
       processing: "Procesando: {name}.",
       ready: "Listo: {name}.",
       failed: "No se ha podido procesar: {name}.",
     },
     bots: { label: "Bot", submit: "Ver" },
     noBots: "Todavía no tienes bots, así que no hay conocimiento que gestionar. Cuando tu administrador cree uno, podrás añadir aquí sus documentos.",
-    usage: "{documents} de {maxDocuments} documentos · {chunks} de {maxChunks} trozos",
+    usage: "{documents} · {chunks}",
     failed: {
-      named: "«{name}» no se ha podido procesar. Ábrelo para ver el motivo y reintentarlo.",
+      named: "«{name}» no se ha podido procesar. Ábrelo para ver el motivo.",
       count: { one: "1 documento no se ha podido procesar.", other: "{count} documentos no se han podido procesar." },
     },
+    outdated: { one: "1 documento se indexó con otro modelo de embeddings y el asistente no lo consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.", other: "{count} documentos se indexaron con otro modelo de embeddings y el asistente no los consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada." },
     counts: {
       pages: { one: "1 página", other: "{count} páginas" },
       characters: { one: "1 carácter", other: "{count} caracteres" },
       chunks: { one: "1 trozo", other: "{count} trozos" },
+      documents: { one: "1 documento", other: "{count} documentos" },
     },
     agentSaved: "Ajuste del agente guardado.",
     answer: {
@@ -806,7 +854,8 @@ export const es: Messages = {
     },
     texts: {
       document: {
-        status: { processing: "Procesando", ready: "Listo", failed: "Con error", replacing: "Reemplazando" },
+        status: { queued: "En cola", processing: "Procesando", ready: "Listo", failed: "Con error", replacing: "Reemplazando" },
+        outdated: "Reindexar",
         types: { text: "Texto", txt: "TXT", md: "MD", pdf: "PDF", docx: "DOCX" },
       },
       sectionsLabel: "Secciones del conocimiento",
@@ -825,6 +874,7 @@ export const es: Messages = {
       empty:
         "Todavía no hay documentos. Sube manuales, fichas o preguntas frecuentes y el asistente los consultará para responder.",
       finding: { label: "Documentos con error", action: "Ver el documento", actionMany: "Ver el primero" },
+      outdatedLabel: "Hay que reindexar",
       retry: "Reintentar",
       remove: {
         trigger: "Borrar",
@@ -837,7 +887,7 @@ export const es: Messages = {
         trigger: "Añadir documento",
         title: "Añadir un documento",
         close: "Cerrar",
-        note: "Solo se extrae el texto: las tablas y las imágenes se pierden. El fichero original no se guarda.",
+        note: "Solo se extrae el texto: las tablas y las imágenes se pierden. El fichero original solo se guarda mientras espera su turno para leerse, y se borra al terminar.",
         modesLabel: "Qué añadir",
         modes: { file: "Fichero", text: "Texto pegado" },
         file: {
@@ -848,7 +898,7 @@ export const es: Messages = {
         name: { label: "Nombre", help: "Si ya hay un documento con este nombre, se reemplaza cuando el nuevo esté listo." },
         text: { label: "Texto", help: "Hasta 200.000 caracteres." },
         submit: "Añadir",
-        submitting: "Extrayendo el texto…",
+        submitting: "Subiendo el fichero…",
         errors: {
           too_large:
             "Pasa del límite: 2 MB en TXT y MD, 20 MB en PDF, 10 MB en DOCX y 200.000 caracteres de texto pegado. Divídelo en partes.",
@@ -857,13 +907,12 @@ export const es: Messages = {
           no_text: "No hay texto que leer: parece un documento escaneado y no hacemos OCR. Sube una versión con texto.",
           too_much_text: "El texto extraído pasa de 1.000.000 de caracteres. Divídelo en partes.",
           unsupported_type: "Ese tipo de fichero no se admite. Sube TXT, MD, PDF o DOCX, o pega el texto.",
-          too_many_documents: "Este bot ya tiene 200 documentos, el máximo. Borra los que no uses o reemplaza uno con el mismo nombre.",
-          too_many_chunks: "Con este documento el bot pasaría de 20.000 trozos, el máximo. Borra documentos que no uses o súbelo más corto.",
           docx_rejected:
             "El DOCX está demasiado comprimido o tiene demasiados ficheros dentro para leerlo con seguridad. Guárdalo de nuevo desde Word o pega el texto.",
           extraction_failed: "No se ha podido leer el texto del fichero. Puede estar dañado: ábrelo, guárdalo de nuevo y vuelve a subirlo.",
           extraction_timeout: "Leer el fichero tardaba demasiado y se ha cortado. Divídelo en partes o pega el texto.",
-          extraction_busy: "Hay otra extracción en curso. Inténtalo en unos segundos.",
+          extraction_busy: "Ya hay un fichero tuyo subiéndose. Inténtalo en unos segundos.",
+          too_many_queued: "Ya tienes 20 ficheros esperando su turno para leerse. Espera a que se procesen algunos y vuelve a intentarlo.",
         },
       },
       agent: {
@@ -886,8 +935,10 @@ export const es: Messages = {
           images_lost: "Tenía imágenes: se han descartado, y el texto que hubiera dentro de ellas no está.",
           truncated: "El texto era más largo que el límite y se ha recortado: lo que queda al final no se usa.",
         },
+        queued: "Está en cola: espera su turno para leer el texto del fichero, de dos en dos. Esta página se actualiza sola; si el fichero no se puede leer, aquí se dirá el motivo.",
         replacing:
           "Hay una versión nueva con este nombre procesándose. Hasta que esté lista, el asistente sigue usando esta; si la nueva falla, esta se queda.",
+        outdated: "Se indexó con otro modelo de embeddings, así que el asistente no lo consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.",
         stuck: {
           label: "Atascado",
           text: "Lleva horas procesándose y su tarea se ha perdido (también si es la nueva versión de este documento). Reintentar lo vuelve a poner en cola.",
@@ -897,10 +948,19 @@ export const es: Messages = {
           codes: {
             "models.call_failed": "El servicio de embeddings no respondió. Suele ser pasajero: reinténtalo en unos minutos.",
             "models.missing_key": "Este bot no tiene una clave de OpenRouter configurada, así que no se pueden calcular los embeddings. Avisa al admin y reinténtalo.",
-            too_many_chunks: "Con este documento el bot pasaría de 20.000 trozos, el máximo. Borra documentos que no uses y reinténtalo.",
             ingest_not_queued: "El documento no ha podido ponerse en cola para procesarse. Reinténtalo; si vuelve a fallar, avisa al admin.",
             ingest_failed: "Un fallo interno impidió guardar el documento, y no es del servicio de embeddings. Reinténtalo en unos minutos; si vuelve a fallar, avisa al admin.",
             stuck: "Se han agotado los intentos de procesarlo sin que ninguno terminara. Reinténtalo; si vuelve a fallar, avisa al admin.",
+            too_large: "Pasa del límite: 20 MB en PDF y 10 MB en DOCX. Divídelo en partes y vuelve a subirlo.",
+            too_many_pages: "El PDF tiene más de 300 páginas. Divídelo en partes y súbelas por separado.",
+            encrypted: "El PDF está protegido con contraseña. Guárdalo sin protección y vuelve a subirlo.",
+            no_text: "No hay texto que leer: parece un documento escaneado y no hacemos OCR. Sube una versión con texto.",
+            too_much_text: "El texto extraído pasa de 1.000.000 de caracteres. Divídelo en partes y vuelve a subirlo.",
+            unsupported_type: "El fichero no es de un tipo que se pueda leer. Sube un PDF o un DOCX, o pega el texto.",
+            docx_rejected:
+              "El DOCX está demasiado comprimido o tiene demasiados ficheros dentro para leerlo con seguridad. Guárdalo de nuevo desde Word o pega el texto.",
+            extraction_failed: "No se ha podido leer el texto del fichero. Puede estar dañado: ábrelo, guárdalo de nuevo y vuelve a subirlo.",
+            extraction_timeout: "Leer el fichero tardaba demasiado y se ha cortado. Divídelo en partes o pega el texto, y vuelve a subirlo.",
           },
           unknown: "Algo falló al trocear el texto o al calcular sus embeddings. Reinténtalo; si vuelve a fallar, avisa al admin.",
           retry: "Reintentar",
@@ -991,7 +1051,7 @@ export const es: Messages = {
       closedOn: "Cerrado el {date} · revisión {revision}",
       provisionalNote: "Provisional: se calcula en vivo hasta que el cierre del día 3 guarde el mes.",
       provisionalUncovered:
-        "Provisional: no se cerrará mientras falte la infraestructura de esos días. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior. Si aun así falta y sabes cuánto costó, cambia la fuente del cliente a un importe manual, cierra el mes con «Cerrar ahora» y vuelve a vincular Railway.",
+        "Provisional: no se cerrará mientras falte la infraestructura de esos días. Si Railway está desconectado, conéctalo y sincroniza primero: solo recupera el mes en curso y el anterior. Si aun así falta y sabes cuánto costó, cambia la fuente del cliente a un importe manual, cierra el mes con «Cerrar ahora» y vuelve a vincular Railway.",
       notBilled: "Este mes no se factura a este cliente",
       missing: "Sin dato",
       notes: {
@@ -1078,7 +1138,7 @@ export const es: Messages = {
       unclosed:
         "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Si el precio nuevo es solo para después, espera a que se cierre (desde el día 3) o ciérralo antes con «Cerrar ahora».",
       unclosedUncovered:
-        "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Railway no lo cubre entero, así que no se cerrará solo. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior.",
+        "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Railway no lo cubre entero, así que no se cerrará solo. Si Railway está desconectado, conéctalo y sincroniza primero: solo recupera el mes en curso y el anterior.",
       submit: "Guardar precio",
       submitting: "Guardando…",
     },
@@ -1114,7 +1174,7 @@ export const es: Messages = {
       unclosed:
         "El mes de {month} todavía no está cerrado: la fuente que guardes ahora también se le aplica. Si el cambio es solo para después, espera a que se cierre (desde el día 3) o ciérralo antes con «Cerrar ahora».",
       unclosedUncovered:
-        "El mes de {month} todavía no está cerrado y Railway no lo cubre entero: la fuente que guardes ahora también se le aplica. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior. Si aun así falta y sabes cuánto costó, guarda un importe manual, ciérralo con «Cerrar ahora» y después vuelve a vincular Railway.",
+        "El mes de {month} todavía no está cerrado y Railway no lo cubre entero: la fuente que guardes ahora también se le aplica. Si Railway está desconectado, conéctalo y sincroniza primero: solo recupera el mes en curso y el anterior. Si aun así falta y sabes cuánto costó, guarda un importe manual, ciérralo con «Cerrar ahora» y después vuelve a vincular Railway.",
       submit: "Guardar fuente",
       submitting: "Guardando…",
     },
@@ -1433,6 +1493,53 @@ export const es: Messages = {
         names: { knowledge: "Conocimiento", catalogue: "Catálogo", leads: "Contactos" },
         states: { active: "Activa", off: "Desactivada", empty: "Sin contenido" },
       },
+      reasoning: {
+        label: "Esfuerzo de razonamiento",
+        help: "Cuánto piensa el modelo antes de responder. «Lo que decida el modelo» no envía nada y el modelo decide. No todos los modelos aceptan todos los niveles: si el que elijas se rechaza, el visitante recibe un error, así que pruébalo después de cambiarlo. «Ninguno» apaga el razonamiento en los modelos que lo permiten.",
+        default: "Lo que decida el modelo",
+        options: {
+          max: "Máximo (max)",
+          xhigh: "Muy alto (xhigh)",
+          high: "Alto (high)",
+          medium: "Medio (medium)",
+          low: "Bajo (low)",
+          minimal: "Mínimo (minimal)",
+          none: "Ninguno (none)",
+        },
+      },
+      limits: {
+        title: "Límites",
+        help: "Todos desactivados por defecto: BubbleChat no pone ningún límite a lo que hace el modelo y solo valen los del propio modelo. Rellena un campo para aplicarlo desde el siguiente mensaje del widget; vacíalo para quitarlo.",
+        off: "Sin límite",
+        maxOutputTokens: {
+          label: "Tokens de salida por respuesta",
+          help: "Lo máximo que puede tener una respuesta, razonamiento incluido, enviado al modelo. Un modelo que los gasta todos razonando no escribe nada.",
+        },
+        turnTimeoutSeconds: {
+          label: "Tiempo máximo de la respuesta (segundos)",
+          help: "La llamada al modelo se corta pasado este tiempo. Lo que había escrito se conserva, marcado como incompleto.",
+        },
+        toolTimeoutSeconds: {
+          label: "Tiempo máximo de las herramientas (segundos)",
+          help: "Lo que puede tardar una llamada a un webhook o a una herramienta MCP del bot. Una llamada que se pasa falla y se le dice al modelo que la herramienta no ha funcionado.",
+        },
+        maxSteps: {
+          label: "Pasos por respuesta",
+          help: "Las peticiones al modelo que puede hacer una respuesta, una por cada ronda de herramientas. La última no puede usar herramientas, así que responde.",
+        },
+        historyMessages: {
+          label: "Mensajes de la conversación que se envían al modelo",
+          help: "Vacío, el modelo lee la conversación entera y OpenRouter la acorta por el medio si no cabe en el modelo. Con un número, solo van los últimos mensajes de ese número.",
+        },
+        mcpConcurrentCalls: {
+          label: "Llamadas simultáneas a cada servidor MCP",
+          help: "Vacío, no hay límite: todos los visitantes a la vez pueden llamar al servidor. Con un número, las llamadas que pasan de ese número a un mismo servidor se rechazan y se le dice al modelo que la herramienta no está disponible.",
+        },
+        maxToolCalls: {
+          label: "Llamadas a herramientas por respuesta",
+          help: "Las llamadas a herramientas que puede hacer una respuesta; las que pasan se rechazan y se le dice al modelo que la herramienta no ha funcionado.",
+        },
+      },
       saved: "Agente guardado.",
       paused: "Bot en pausa: el widget muestra el mensaje de pausa.",
       resumed: "Bot reactivado.",
@@ -1587,7 +1694,7 @@ export const es: Messages = {
         title: "Estilo",
         coat: "Color del abrigo",
         coatHelp: "En formato #RRGGBB. Viste la cabecera, el lanzador y los mensajes del visitante; el texto se ajusta solo para leerse bien.",
-        coatInvalid: "Escribe el color como # y seis cifras hexadecimales, por ejemplo #002d44.",
+        coatInvalid: "Escribe el color como # y seis cifras hexadecimales, por ejemplo #6b21a8.",
         theme: "Tema del widget",
         themes: { light: "Claro", dark: "Oscuro", visitor: "Según el visitante" },
         position: "Posición del lanzador",
@@ -1770,7 +1877,6 @@ export const es: Messages = {
     import: {
       title: "Importar CSV",
       subtitle: "Catálogo de {bot} · {rows} ahora",
-      rowLimit: "Con esta importación el catálogo pasaría de 50.000 filas y no se puede aplicar. Divide el fichero o borra filas del catálogo antes.",
       sizeLimit: "Con esta importación los datos del catálogo pasarían de 80 MB y no se puede aplicar. Quita columnas del fichero, súbelo con menos filas o borra filas del catálogo antes.",
       separators: {
         comma: "Coma (,)",
@@ -1805,12 +1911,11 @@ export const es: Messages = {
           title: "Fichero CSV",
           label: "Fichero",
           picker: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
-          help: "Hasta 20 MB, 50.000 filas y 60 columnas; cada celda hasta 5.000 caracteres. Separado por comas, punto y coma o tabuladores, en UTF-8 o Windows-1252.",
+          help: "Hasta 20 MB y 60 columnas; cada celda hasta 5.000 caracteres. Separado por comas, punto y coma o tabuladores, en UTF-8 o Windows-1252.",
           submit: "Ver la vista previa",
           pending: "Leyendo el fichero…",
           errors: {
             too_large: "El fichero pasa de 20 MB. Divídelo o quita columnas que el agente no necesita.",
-            too_many_rows: "El fichero tiene más de 50.000 filas. Divídelo en varios ficheros.",
             too_many_columns: "El fichero tiene más de 60 columnas. Quita las que el agente no necesita.",
             cell_too_long: "La línea {line} tiene una celda de más de 5.000 caracteres. Acórtala y vuelve a subirlo.",
             bad_encoding: "No se reconoce la codificación del texto. Guárdalo como «CSV UTF-8» desde la hoja de cálculo.",
@@ -1871,6 +1976,15 @@ export const es: Messages = {
             column_count: "Tiene más celdas que la cabecera.",
           },
           moreErrors: "Y {count} líneas más con errores.",
+          review: {
+            title: "Revisar las líneas",
+            meta: "De 20 en 20, en el orden del fichero",
+            tabsLabel: "Listas de líneas de la importación",
+            tabs: { inserted: "Insertadas", updated: "Actualizadas", deleted: "Borradas", ignored: "Ignoradas", errors: "Con errores" },
+            columns: { line: "Línea", reference: "Referencia", problem: "Problema" },
+            empty: "No hay líneas en esta lista.",
+            pages: { label: "Páginas de la lista", first: "Al principio", next: "Siguiente", status: "{from}–{to} de {total}" },
+          },
           sampleTitle: "Primeras filas del fichero",
           sampleMeta: "{shown} de {rows}",
           missing: "Vacía",
@@ -2033,7 +2147,7 @@ export const es: Messages = {
         descriptionHelp:
           "El modelo la lee como instrucciones para decidir cuándo usarla. Mejor en inglés. Si depende de otra herramienta, dilo con su nombre: «Use search_catalogue first to confirm the reference».",
         enabled: "Activo",
-        enabledHelp: "El agente solo ofrece los webhooks activos, hasta {max} herramientas activas por bot.",
+        enabledHelp: "El agente solo ofrece los webhooks activos.",
       },
       request: {
         title: "Llamada",
@@ -2043,7 +2157,7 @@ export const es: Messages = {
         url: "URL",
         urlHelp: "Solo https; los hosts internos que permite la instancia también admiten http. Si cambias el host, el esquema o el puerto, hay que volver a escribir los secretos.",
         timeout: "Tiempo máximo, en segundos",
-        timeoutHelp: "De {min} a {max} s. Pasado ese tiempo la llamada falla con «timeout».",
+        timeoutHelp: "De {min} a {max} s. Lo máximo que puede durar una prueba de la herramienta. Una llamada mientras el bot responde no tiene límite de tiempo, salvo que el bot ponga uno en su pestaña Agente, en Límites.",
         reentry: "Has cambiado el esquema, el host o el puerto de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",
       },
       headers: {
@@ -2143,7 +2257,6 @@ export const es: Messages = {
         title: "Servidores MCP",
         meta: "Solo los cambia el admin",
         add: "Añadir servidor MCP",
-        full: "Este bot ya tiene el máximo de {max} servidores MCP.",
         empty: "Este bot no tiene servidores MCP. Un servidor MCP da al agente las herramientas de un sistema externo (un CRM, una agenda) sin escribir un webhook para cada una.",
         states: { active: "Activo", off: "Inactivo", error: "Con error", down: "Caído" },
         review: "{count} por revisar",
@@ -2176,7 +2289,6 @@ export const es: Messages = {
         problems: {
           unsupported: "Esta herramienta no está disponible, así que no se puede activar.",
           stale: "La herramienta ha cambiado desde que cargaste la página; revísala de nuevo.",
-          too_many_active: "No se ha activado: este bot ya tiene {max} herramientas activas, el máximo, entre webhooks y servidores MCP. Apaga otra primero.",
           record_invalid: "Un campo marcado no está en el esquema de la herramienta: vuelve a intentarlo.",
           record_too_many: "Se pueden guardar hasta 20 campos.",
           gone: "Esta herramienta ya no está en la lista del servidor.",
@@ -2200,7 +2312,7 @@ export const es: Messages = {
             prefix: "Prefijo",
             prefixHelp: "Minúsculas y números, hasta 12, empezando por una letra. El modelo ve cada herramienta como <prefijo>_<herramienta>: con «crm», «get-item» pasa a crm_get_item.",
             timeout: "Tiempo máximo, en segundos",
-            timeoutHelp: "De {min} a {max} s. Es lo máximo que puede durar una llamada completa, conexión incluida. Pasado ese tiempo falla con «timeout».",
+            timeoutHelp: "De {min} a {max} s. Lo máximo que puede durar una prueba o listar las herramientas, conexión incluida. Una llamada mientras el bot responde no tiene límite de tiempo, salvo que el bot ponga uno en su pestaña Agente, en Límites.",
             enabled: "Servidor encendido",
             enabledHelp: "Las herramientas de un servidor apagado no se ofrecen nunca al modelo, y el refresco diario solo lista los servidores encendidos.",
             reentry: "Has cambiado el esquema, el host o el puerto de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",
@@ -2222,7 +2334,6 @@ export const es: Messages = {
             title: "Herramientas del servidor",
             meta: "Todas nacen apagadas",
             caption: "Herramientas del servidor MCP",
-            limit: "Como máximo {max} herramientas activas por bot, entre webhooks y servidores MCP.",
             tool: "Herramienta",
             description: "Descripción",
             status: "Estado",
@@ -2244,7 +2355,7 @@ export const es: Messages = {
           options: {
             title: "Opciones de {name}",
             enabled: "Activa",
-            enabledHelp: "El agente solo ofrece las herramientas activas, hasta {max} por bot. Al activarla apruebas la descripción y el esquema que ves aquí.",
+            enabledHelp: "El agente solo ofrece las herramientas activas. Al activarla apruebas la descripción y el esquema que ves aquí.",
             unsupported: "No se puede activar. {reason}",
             schema: "Esquema de entrada",
             schemaHelp: "Lo que lee el modelo, tal como lo escribió el servidor.",

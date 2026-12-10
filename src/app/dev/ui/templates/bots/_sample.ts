@@ -3,16 +3,16 @@ import type { AdminBotRow } from "@/ui/templates/bots/BotsListTemplate";
 import { sample } from "../../_sample";
 import { appearances, otherClients } from "../_sample-b";
 
-const lumbre = { name: sample.client.name, coat: sample.client.coat };
+const alameda = { name: sample.client.name, coat: sample.client.coat };
 
 type SampleBot = Omit<AdminBotRow, "href" | "conversations30d"> & { conversations30d: number };
 
-/** Every bot of the instance; a client user sees only the Lumbre Norte ones. */
+/** Every bot of the instance; a client user sees only the Ciclos Alameda ones. */
 export const bots: SampleBot[] = [
   {
     id: "faro",
     name: sample.bot,
-    client: lumbre,
+    client: alameda,
     status: "active",
     model: "anthropic/claude-haiku-5-5",
     appearances: appearances.map((a) => ({ id: a.id, name: a.name, coat: a.coat })),

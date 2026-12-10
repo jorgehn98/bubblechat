@@ -1,4 +1,5 @@
 import { desc, eq, gte, inArray, sql } from "drizzle-orm";
+import type { z } from "zod";
 
 import { agentConfig } from "@/cores/bots";
 import { clientStatus } from "@/cores/clients";
@@ -11,13 +12,13 @@ import type { JobOptions } from "@/platform/jobs";
 import { anaAnalyses } from "../schema";
 import { guarded } from "./errors";
 import { SYSTEM_PROMPT, transcriptPrompt } from "./prompt";
-import { ANALYTICS_LIMITS, analysisSchema, type AnalysisObject } from "./rules";
+import { ANALYTICS_LIMITS, analysisRequestSchema, type AnalysisObject } from "./rules";
 import { readSettings } from "./settings";
 
 export const analyzeIdleJob = {
   name: "analytics.analyze-idle",
   // Every 5 minutes. No retries: the next pass takes up what is left. A pass that runs longer than the tick keeps
-  // the one in progress alone (`running`); the plan keeps a single replica (core.md, §8).
+  // the one in progress alone (`running`); there is a single replica.
   options: { cron: "*/5 * * * *", retryLimit: 0, expireInSeconds: 1800 },
 } as const satisfies { name: string; options: JobOptions };
 
@@ -29,11 +30,10 @@ export interface GenerateObjectInput {
   appearanceId: string;
   purpose: "analytics";
   model: string;
-  schema: typeof analysisSchema;
+  schema: typeof analysisRequestSchema;
   system: string;
   prompt: string;
   privacy: { dataCollection: "deny"; zdr: boolean };
-  maxOutputTokens: number;
 }
 
 export interface Deps {
@@ -76,14 +76,24 @@ function codeOf(error: unknown): string {
 /** Plain text for a table: no NUL (Postgres refuses it), no lone surrogates, trimmed. */
 const clean = (text: string) => text.replaceAll("\u0000", "").toWellFormed().trim();
 
+/** The text cleaned and cut to `max` UTF-16 units, never inside a surrogate pair: an answer that is too long is clipped, not refused. */
+function fit(text: string, max: number): string {
+  const cleaned = clean(text);
+  if (cleaned.length <= max) return cleaned;
+  return clean(cleaned.slice(0, max).replace(/[\uD800-\uDBFF]$/, ""));
+}
+
 /**
- * The answer of the model, cleaned of what a table and a plain-text screen cannot hold. A summary, a topic or a question
+ * The answer of the model, cleaned of what a table and a plain-text screen cannot hold and clipped to what the table takes
+ * (ANA-D3): longer texts are cut and the topics and questions over the count are dropped. A summary, a topic or a question
  * that is empty once cleaned makes the whole answer unusable (null): it is a failed run, not a smaller analysis.
  */
-function cleanObject(object: AnalysisObject): AnalysisObject | null {
-  const list = object.topics.map(clean);
-  const questions = object.unanswered.map(clean);
-  const cleaned = { ...object, summaryEs: clean(object.summaryEs), summaryEn: clean(object.summaryEn), topics: list, unanswered: questions };
+function cleanObject(object: z.output<typeof analysisRequestSchema>): AnalysisObject | null {
+  const list = object.topics.slice(0, ANALYTICS_LIMITS.topics).map((topic) => fit(topic, ANALYTICS_LIMITS.topicChars));
+  const questions = object.unanswered.slice(0, ANALYTICS_LIMITS.unanswered).map((question) => fit(question, ANALYTICS_LIMITS.unansweredChars));
+  const summaryEs = fit(object.summaryEs, ANALYTICS_LIMITS.summaryChars);
+  const summaryEn = fit(object.summaryEn, ANALYTICS_LIMITS.summaryChars);
+  const cleaned = { ...object, summaryEs, summaryEn, topics: list, unanswered: questions };
   return [cleaned.summaryEs, cleaned.summaryEn, ...list, ...questions].some((text) => text.length === 0) ? null : cleaned;
 }
 
@@ -226,15 +236,14 @@ async function analyzeOne(conversation: IdleConversation, model: string, deps: D
     appearanceId: conversation.appearanceId,
     purpose: "analytics",
     model,
-    schema: analysisSchema,
+    schema: analysisRequestSchema,
     system: SYSTEM_PROMPT,
     prompt: transcriptPrompt(input.messages),
     privacy: { dataCollection: "deny", zdr: bot.zdr },
-    maxOutputTokens: ANALYTICS_LIMITS.maxOutputTokens,
   };
   let result: Saved["result"];
   try {
-    const answer = analysisSchema.safeParse((await deps.generateObject(request)).object);
+    const answer = analysisRequestSchema.safeParse((await deps.generateObject(request)).object);
     const cleaned = answer.success ? cleanObject(answer.data) : null;
     result = cleaned ? { object: cleaned } : { errorCode: "schema_mismatch" };
   } catch (error) {
@@ -283,7 +292,7 @@ async function inPool<T, R>(items: readonly T[], size: number, fn: (item: T) => 
 
 /**
  * One pass of the analysis (ANA-D3). With a model set, it takes the conversations of the last 7 days that have been
- * idle long enough and have no analysis of their last message, and analyses up to 25 of them, 2 at a time: the
+ * idle long enough and have no analysis of their last message, and analyses up to 100 of them, 2 at a time: the
  * budget of the bot first (a bot at its cap, or a client without a ready account, is left for a later pass and
  * counts no run), then the text, then one call to `models.generateObject` (cost with the purpose `analytics` and the
  * conversation's attribution), then the save, which counts the run. A conversation is analysed 3 times at most.

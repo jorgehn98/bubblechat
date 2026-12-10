@@ -3,7 +3,7 @@ import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Serv
 import type { AddressInfo } from "node:net";
 
 import { sql, TransactionRollbackError } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished, vi } from "vitest";
 
 import { createAppearance } from "@/cores/appearances";
 import { createBot } from "@/cores/bots";
@@ -130,7 +130,7 @@ async function exportAll(...args: Parameters<typeof exportCsv>) {
   const result = await exportCsv(...args);
   let csv = "";
   for await (const chunk of result.chunks) csv += chunk;
-  return { csv, rowCount: result.rowCount, truncated: result.truncated };
+  return { csv, rowCount: result.rowCount };
 }
 const eventsOf = async (clientId: string) =>
   (await listEvents({ clientId, limit: 20 })).items.map(({ level, code, subjectType, subjectId, data }) => ({ level, code, subjectType, subjectId, data }));
@@ -1111,7 +1111,7 @@ describe("leads: export", () => {
     const bot = [...(await getDb().execute<{ name: string }>(sql`select name from bot_bots where id = ${seeded.botId}`))][0];
 
     const es = await exportAll(admin, { botId: seeded.botId }, { locale: "es" });
-    expect(es).toMatchObject({ rowCount: 1, truncated: false });
+    expect(es.rowCount).toBe(1);
     expect(es.csv.startsWith("\uFEFF")).toBe(true);
     expect(lines(es.csv)[0]).toBe("Correo electrónico;Nombre;Teléfono;Nota;Fecha;Bot;Conversación;Envío");
     expect(es.csv).toContain(`ana@example.com;Ana;+34600111222;"line 1\nline 2";${lead.createdAt.toISOString()};${bot?.name};${lead.conversationId};Sin webhook\r\n`);
@@ -1161,27 +1161,32 @@ describe("leads: export", () => {
   });
 });
 
-describe("leads: export limit", () => {
-  it("writes the newest 50,000 leads and says that it left others out", async () => {
+describe("leads: export without a row limit", () => {
+  it("writes every lead past the old 50,000 cut, newest first, in batches of a thousand", async () => {
     const seeded = await seedBot({ webhook: false });
+    // The files of a run share the database: leaving 50,001 rows would slow every later admin export without filters.
+    onTestFinished(async () => {
+      await getDb().execute(sql`delete from led_leads where bot_id = ${seeded.botId}`);
+    });
     await getDb().execute(sql`
       insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm, created_at)
       select ${seeded.botId}, ${seeded.clientId}, gen_random_uuid(), ${seeded.appearanceId}, 'es',
         jsonb_build_object('email', 'p' || n || '@example.com'), 'p' || n || '@example.com', now() - make_interval(secs => n)
-      from generate_series(1, 50001) as n`);
+      from generate_series(1, 50_001) as n`);
     const streamed = await exportCsv(seeded.client, {}, { locale: "en" });
-    // Known before the first piece, and read in batches of a thousand: the header, then 50 pieces.
-    expect({ rowCount: streamed.rowCount, truncated: streamed.truncated }).toEqual({ rowCount: 50_000, truncated: true });
+    // Known before the first piece, and read in batches of a thousand: the header, then 51 pieces (the last one holds a single row).
+    expect(streamed.rowCount).toBe(50_001);
     const pieces: string[] = [];
     for await (const piece of streamed.chunks) pieces.push(piece);
-    expect(pieces).toHaveLength(1 + 50);
+    expect(pieces).toHaveLength(1 + 51);
     expect(pieces.every((piece) => piece.length < 200_000)).toBe(true);
     const csv = pieces.join("");
-    // The header and the rows: the oldest lead (n = 50001) is the one left out.
-    expect(csv.split("\r\n")).toHaveLength(50_000 + 2);
-    expect(csv).toContain("p1@example.com");
-    expect(csv).not.toContain("p50001@example.com");
-    expect((await exportAll(seeded.client, { q: "p5000" }, { locale: "en" })).truncated).toBe(false);
+    // The header, the rows and the final line break; the oldest lead (n = 50001) is the last row and nothing repeats.
+    const rows = csv.split("\r\n");
+    expect(rows).toHaveLength(50_001 + 2);
+    expect(rows[1]).toContain("p1@example.com");
+    expect(rows[50_001]).toContain("p50001@example.com");
+    expect(new Set(rows.slice(1, -1).map((line) => line.split(",")[0])).size).toBe(50_001);
   }, 30_000);
 });
 

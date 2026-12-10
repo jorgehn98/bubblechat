@@ -2,8 +2,6 @@ import { isIP } from "node:net";
 
 import { z } from "zod";
 
-export const MAX_DOMAINS = 20;
-
 // Everything ASCII except letters, digits, "-" and "."; non-ASCII passes for IDN and is checked after the URL parser has converted it.
 // oxlint-disable-next-line no-control-regex
 const HOST_CHARS = /^[^\u0000-\u002c\u002f\u003a-\u0040\u005b-\u0060\u007b-\u007f]+$/;
@@ -44,7 +42,7 @@ export const SHARED_HOSTING_SUFFIXES: readonly string[] = [
   "azurewebsites.net",
 ];
 
-/** A domain list as the editor sends it: each entry normalized, duplicates dropped, 1 to 20 entries. */
+/** A domain list as the editor sends it: each entry normalized, duplicates dropped, at least one entry and no upper limit. */
 export const domainsSchema = z
   .array(
     z.string().transform((entry, context) => {
@@ -54,7 +52,6 @@ export const domainsSchema = z
     }),
   )
   .min(1, "required")
-  .max(MAX_DOMAINS, "too_many")
   .transform((domains) => [...new Set(domains)]);
 
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);

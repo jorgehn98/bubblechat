@@ -2,7 +2,6 @@ import { render } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicConfig } from "./api/types";
 import { HOST_TAG, start } from "./boot";
-import { STREAM_IDLE_MS } from "./chat/use-chat";
 
 const API = "https://bc.example";
 const SESSION_KEY = "bubblechat:app_1:session";
@@ -20,13 +19,13 @@ function makeConfig(overrides: Partial<PublicConfig> = {}, texts: Partial<Public
     languages: ["es", "en"],
     theme: "light",
     style: { accent: "#0a7d4f", radius: "lg", position: "right" },
-    brand: { name: "Acme Lighting" },
+    brand: { name: "Acme Cycles" },
     texts: {
-      launcherLabel: "Abrir el chat de Acme Lighting",
-      title: "Asistente de Acme Lighting",
+      launcherLabel: "Abrir el chat de Acme Cycles",
+      title: "Asistente de Acme Cycles",
       subtitle: "acme.example",
-      aiNotice: "Hablas con un asistente de IA de Acme Lighting.",
-      privacyFirstLayer: "Acme Lighting trata tus mensajes para responderte.",
+      aiNotice: "Hablas con un asistente de IA de Acme Cycles.",
+      privacyFirstLayer: "Acme Cycles trata tus mensajes para responderte.",
       privacyUrl: "https://acme.example/privacidad",
       legalUrl: "https://acme.example/aviso-legal",
       welcome: "Hola, ¿en qué te ayudo?",
@@ -62,6 +61,9 @@ function controlledStream() {
     fail: () => controller.error(new Error("connection lost")),
   };
 }
+
+/** A moment of the clock of the test: what the server stores for a turn sent now. */
+const stamp = (secondsAgo = 0) => new Date(Date.now() - secondsAgo * 1000).toISOString();
 
 const textReply = (text: string) => () => new Response(text, { status: 200 });
 
@@ -156,7 +158,12 @@ async function sendMessage(message: string) {
 
 beforeEach(() => {
   calls = [];
-  routes = { "GET config": () => json(makeConfig()), "POST session": () => session() };
+  routes = {
+    "GET config": () => json(makeConfig()),
+    "POST session": () => session(),
+    // What a turn that broke finds stored: nothing, unless the test says otherwise.
+    "GET history": () => json({ messages: [], status: { state: "active" } }),
+  };
   vi.stubGlobal("fetch", vi.fn(fakeFetch));
   document.documentElement.lang = "es";
   sessionStorage.clear();
@@ -188,7 +195,7 @@ describe("loading on the host page", () => {
     expect(calls.map((call) => `${call.method} ${call.url.href}`)).toEqual([
       "GET https://bc.example/api/widget/config?a=app_1&lang=es",
     ]);
-    expect(launcher()?.getAttribute("aria-label")).toBe("Abrir el chat de Acme Lighting");
+    expect(launcher()?.getAttribute("aria-label")).toBe("Abrir el chat de Acme Cycles");
     expect(launcher()?.getAttribute("aria-expanded")).toBe("false");
     expect(sessionStorage.length).toBe(0);
     expect(localStorage.length).toBe(0);
@@ -259,10 +266,10 @@ describe("opening the chat", () => {
     const panel = dialog();
     const description = shadow().getElementById(panel?.getAttribute("aria-describedby") ?? "");
     expect(shadow().getElementById(panel?.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(
-      "Asistente de Acme Lighting",
+      "Asistente de Acme Cycles",
     );
-    expect(description?.textContent).toBe("IA Hablas con un asistente de IA de Acme Lighting.");
-    expect(text()).toContain("Acme Lighting trata tus mensajes para responderte.");
+    expect(description?.textContent).toBe("IA Hablas con un asistente de IA de Acme Cycles.");
+    expect(text()).toContain("Acme Cycles trata tus mensajes para responderte.");
     const links = [...shadow().querySelectorAll("a")].map((link) => link.getAttribute("href"));
     expect(links).toEqual(["https://acme.example/privacidad", "https://acme.example/aviso-legal"]);
   });
@@ -325,8 +332,8 @@ describe("opening the chat", () => {
     routes["GET history"] = () =>
       json({
         messages: [
-          { role: "user", text: "¿Tenéis tiras LED?", at: "2026-12-08T10:00:00Z" },
-          { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z" },
+          { role: "user", text: "¿Tenéis cascos?", at: "2026-12-08T10:00:00Z", complete: true },
+          { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z", complete: true },
         ],
         status: { state: "active" },
       });
@@ -334,9 +341,34 @@ describe("opening the chat", () => {
     await openWidget();
 
     await vi.waitFor(() => expect(text()).toContain("Sí, de 24 V."));
-    expect(text()).toContain("¿Tenéis tiras LED?");
+    expect(text()).toContain("¿Tenéis cascos?");
+    expect(text()).not.toContain("Respuesta incompleta");
     expect(authOf(callsTo("GET history")[0])).toBe("Bearer tok_old");
     expect(callsTo("POST session")).toHaveLength(0);
+  });
+
+  it("marks an incomplete answer on reload, and shows no empty bubble for one of only spaces", async () => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Cuéntame más", at: "2026-12-08T10:00:00Z", complete: true },
+          { role: "assistant", text: "El casco urbano sirve", at: "2026-12-08T10:00:02Z", complete: false },
+          { role: "user", text: "¿Y la otra?", at: "2026-12-08T10:01:00Z", complete: true },
+          { role: "assistant", text: "  \n", at: "2026-12-08T10:01:02Z", complete: false },
+        ],
+        status: { state: "active" },
+      });
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve"));
+    const bubbles = [...(log()?.querySelectorAll(".msg-bot") ?? [])];
+    expect(bubbles.map((bubble) => bubble.textContent)).toEqual([
+      "Asistente: El casco urbano sirveRespuesta incompleta",
+      "Asistente: Respuesta incompleta",
+    ]);
+    expect(log()?.querySelectorAll(".w-md")).toHaveLength(1);
   });
 
   it("starts a new conversation when the stored token is rejected", async () => {
@@ -446,7 +478,7 @@ describe("conversation", () => {
     await vi.waitFor(() => expect(text()).toContain("Ahora sí."));
   });
 
-  it("gives up on a reply that stops sending text and offers a retry", async () => {
+  it("keeps waiting for a reply that goes quiet for a long time, as a model that reasons does", async () => {
     const stream = controlledStream();
     routes["POST turn"] = () => stream.response();
     await openWidget();
@@ -454,13 +486,17 @@ describe("conversation", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
     await sendMessage("Cuéntame más");
-    stream.push("La tira IP65 sirve");
-    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
-    await vi.advanceTimersByTimeAsync(STREAM_IDLE_MS);
+    stream.push("El casco urbano sirve");
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve"));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
 
-    await vi.waitFor(() => expect(text()).toContain("Respuesta incompleta"));
-    expect(buttonNamed("Reintentar")).toBeDefined();
-    expect(stream.state.cancelled).toBe(true);
+    expect(text()).not.toContain("Respuesta incompleta");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    expect(stream.state.cancelled).toBe(false);
+    stream.push(" para la ciudad.");
+    stream.end();
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve para la ciudad."));
+    expect(text()).not.toContain("Respuesta incompleta");
   });
 
   it("switches to the status view when the bot stops mid-conversation", async () => {
@@ -488,18 +524,126 @@ describe("conversation", () => {
     expect(text().split("¿Precio?")).toHaveLength(2);
   });
 
+  it("shows the answer the server stored after a cut, and does not offer to pay for it again", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Cuéntame más", at: stamp(), complete: true },
+          { role: "assistant", text: "El casco urbano sirve para la ciudad", at: stamp(), complete: false },
+        ],
+        status: { state: "active" },
+      });
+    await openWidget();
+
+    await sendMessage("Cuéntame más");
+    stream.push("El casco urbano");
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano"));
+    stream.fail();
+
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve para la ciudad"));
+    expect(text()).toContain("Respuesta incompleta");
+    expect(text()).not.toContain("No se ha podido");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    expect(callsTo("POST turn")).toHaveLength(1);
+    expect(authOf(callsTo("GET history")[0])).toBe("Bearer tok_1");
+    await waitForField();
+  });
+
+  it("shows a whole answer the server stored although the connection broke", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Hola", at: stamp(), complete: true },
+          { role: "assistant", text: "Hola, ¿qué tal?", at: stamp(), complete: true },
+        ],
+        status: { state: "active" },
+      });
+    await openWidget();
+
+    await sendMessage("Hola");
+    stream.fail();
+
+    await vi.waitFor(() => expect(text()).toContain("Hola, ¿qué tal?"));
+    expect(text()).not.toContain("Respuesta incompleta");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    await vi.waitFor(() => expect(announced()).toBe("Hola, ¿qué tal?"));
+  });
+
+  it("does not take the answer to an earlier, identical message for the answer to this one", async () => {
+    routes["POST turn"] = () => json({ error: { code: "internal" } }, 500);
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Hola", at: stamp(3600), complete: true },
+          { role: "assistant", text: "Hola, ¿qué tal?", at: stamp(3599), complete: true },
+        ],
+        status: { state: "active" },
+      });
+    await openWidget();
+
+    await sendMessage("Hola");
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido enviar el mensaje."));
+    expect(text()).not.toContain("Hola, ¿qué tal?");
+    expect(buttonNamed("Reintentar")).toBeDefined();
+  });
+
+  it("shows the stored answer when it was too long for the history to return the question with it", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    routes["GET history"] = () =>
+      json({ messages: [{ role: "assistant", text: "Una respuesta muy larga", at: stamp(), complete: true }], status: { state: "active" } });
+    await openWidget();
+
+    await sendMessage("Cuéntamelo todo");
+    stream.fail();
+
+    await vi.waitFor(() => expect(text()).toContain("Una respuesta muy larga"));
+    expect(text()).not.toContain("No se ha podido");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+  });
+
+  it("says the reply is missing, not that the message was lost, when only the message was stored", async () => {
+    routes["POST turn"] = [() => json({ error: { code: "internal" } }, 500), textReply("Ahora sí.")];
+    routes["GET history"] = () =>
+      json({ messages: [{ role: "user", text: "¿Precio?", at: stamp(), complete: true }], status: { state: "active" } });
+    await openWidget();
+
+    await sendMessage("¿Precio?");
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido obtener la respuesta."));
+    expect(text()).not.toContain("No se ha podido enviar");
+    buttonNamed("Reintentar")?.click();
+    await vi.waitFor(() => expect(text()).toContain("Ahora sí."));
+  });
+
+  it("does not claim the message was not sent when the history cannot be read", async () => {
+    routes["POST turn"] = () => json({ error: { code: "internal" } }, 500);
+    routes["GET history"] = () => json({ error: { code: "internal" } }, 500);
+    await openWidget();
+
+    await sendMessage("¿Precio?");
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido obtener la respuesta."));
+    expect(buttonNamed("Reintentar")).toBeDefined();
+  });
+
   it("keeps a reply cut mid-stream, marked incomplete, with a retry", async () => {
     const stream = controlledStream();
     routes["POST turn"] = () => stream.response();
     await openWidget();
 
     await sendMessage("Cuéntame más");
-    stream.push("La tira IP65 sirve");
-    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
+    stream.push("El casco urbano sirve");
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve"));
     stream.fail();
 
     await vi.waitFor(() => expect(text()).toContain("Respuesta incompleta"));
-    expect(text()).toContain("La tira IP65 sirve");
+    expect(text()).toContain("El casco urbano sirve");
     expect(buttonNamed("Reintentar")).toBeDefined();
   });
 
@@ -516,6 +660,121 @@ describe("conversation", () => {
   });
 });
 
+const newButton = () => shadow().querySelector<HTMLButtonElement>(".w-new");
+
+describe("new conversation", () => {
+  it("is not offered while the chat is not active", async () => {
+    routes["POST session"] = () => json({ token: null, expiresAt: null, status: { state: "paused" } });
+    await openWidget();
+    await vi.waitFor(() => expect(text()).toContain("Este chat está en pausa."));
+    expect(newButton()).toBeNull();
+  });
+
+  it.each([
+    ["es", "Nueva conversación"],
+    ["en", "New conversation"],
+  ])("offers it in %s, operable from the keyboard", async (lang, name) => {
+    document.documentElement.lang = lang;
+    await openWidget();
+    await waitForField();
+
+    expect(newButton()?.getAttribute("aria-label")).toBe(name);
+    expect(newButton()?.title).toBe(name);
+    expect(newButton()?.type).toBe("button");
+  });
+
+  it("drops the stored session, opens a new one, and leaves the field focused and the old messages gone", async () => {
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = textReply("Hola.");
+    await openWidget();
+    await sendMessage("Primera pregunta");
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
+    const heard = recordAnnouncements();
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    await waitForField();
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(text()).not.toContain("Primera pregunta");
+    expect(log()?.children).toHaveLength(0);
+    expect(focused()).toBe(field());
+    await vi.waitFor(() => expect(heard).toContain("Nueva conversación iniciada."));
+
+    routes["POST turn"] = textReply("De nuevo.");
+    await sendMessage("Otra");
+    await vi.waitFor(() => expect(text()).toContain("De nuevo."));
+    expect(callsTo("POST turn").map(authOf)).toEqual(["Bearer tok_1", "Bearer tok_2"]);
+  });
+
+  it("leaves a reply that hangs: the turn is aborted, and what it sends later does not show up", async () => {
+    const stream = controlledStream();
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = () => stream.response();
+    await openWidget();
+    await sendMessage("¿Hacéis envíos?");
+    stream.push("Sí, a toda");
+    await vi.waitFor(() => expect(text()).toContain("Sí, a toda"));
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(stream.state.cancelled).toBe(true));
+    expect(callsTo("POST turn")[0]?.init.signal?.aborted).toBe(true);
+    await waitForField();
+    expect(text()).not.toContain("¿Hacéis envíos?");
+    expect(text()).not.toContain("Sí, a toda");
+    expect(text()).not.toContain("No se ha podido");
+    expect(callsTo("GET history")).toHaveLength(0);
+    expect(log()?.hasAttribute("aria-busy")).toBe(false);
+    expect(sendButton()?.disabled).toBe(false);
+  });
+
+  it("does not open a second session when the turn it left is refused as expired afterwards", async () => {
+    let refuse!: () => void;
+    const refused = new Promise<void>((resolve) => (refuse = resolve));
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2"), () => session("tok_3")];
+    routes["POST turn"] = async () => {
+      await refused;
+      return json({ error: { code: "unauthorized" } }, 401);
+    };
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(1));
+
+    activate(newButton());
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    refuse();
+    // Let the refused turn run its recovery, if it were to.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2");
+  });
+
+  it("shows the wait of the session rate limit and lets the visitor retry after it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    routes["POST session"] = [
+      () => session("tok_1"),
+      () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" }),
+      () => session("tok_2"),
+    ];
+    await openWidget();
+    await waitForField();
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(text()).toContain("Ahora mismo no se pueden abrir más chats. Vuelve a intentarlo en 30 s."));
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    expect(newButton()).toBeNull();
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+    buttonNamed("Reintentar")?.click();
+
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+  });
+});
 describe("welcome buttons", () => {
   const buttons: PublicConfig["texts"]["buttons"] = [
     { label: "Ver catálogo", kind: "link", value: "https://acme.example/catalogo" },
@@ -612,8 +871,8 @@ describe("screen readers", () => {
     await openWidget();
 
     await sendMessage("Cuéntame más");
-    stream.push("La tira IP65 sirve");
-    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
+    stream.push("El casco urbano sirve");
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve"));
     stream.fail();
     await vi.waitFor(() =>
       expect(announced()).toBe("Respuesta incompleta. No se ha podido enviar el mensaje. Inténtalo de nuevo."),
@@ -639,7 +898,7 @@ describe("screen readers", () => {
     expect(field()).toBeNull();
     const described = (dialog()?.getAttribute("aria-describedby") ?? "").split(" ");
     expect(described.map((id) => shadow().getElementById(id)?.textContent)).toEqual([
-      "IA Hablas con un asistente de IA de Acme Lighting.",
+      "IA Hablas con un asistente de IA de Acme Cycles.",
       "Este chat está en pausa. Vuelve más tarde.",
     ]);
     await vi.waitFor(() => expect(focused()).toBe(dialog()));
