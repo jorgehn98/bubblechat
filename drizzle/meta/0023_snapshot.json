@@ -1,5 +1,5 @@
 {
-  "id": "fd8b52aa-4d1f-4d47-896a-75c71c74efb3",
+  "id": "274fa90e-63f1-4725-98fa-3b0a5a47952a",
   "prevId": "ca4ac73a-02ad-4771-8d46-23e740469218",
   "version": "7",
   "dialect": "postgresql",
@@ -147,6 +147,126 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.acc_mcp_tokens": {
+      "name": "acc_mcp_tokens",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "personal_data": {
+          "name": "personal_data",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "acc_mcp_tokens_active_idx": {
+          "name": "acc_mcp_tokens_active_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"acc_mcp_tokens\".\"revoked_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "acc_mcp_tokens_created_by_acc_user_id_fk": {
+          "name": "acc_mcp_tokens_created_by_acc_user_id_fk",
+          "tableFrom": "acc_mcp_tokens",
+          "tableTo": "acc_user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "acc_mcp_tokens_token_hash_key": {
+          "name": "acc_mcp_tokens_token_hash_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "acc_mcp_tokens_name_check": {
+          "name": "acc_mcp_tokens_name_check",
+          "value": "char_length(\"acc_mcp_tokens\".\"name\") between 1 and 60"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.acc_rate_limit": {
@@ -2662,12 +2782,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'ready'"
-        },
-        "synced_from": {
-          "name": "synced_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
         },
         "synced_through": {
           "name": "synced_through",

@@ -124,7 +124,12 @@
         "revokeClientSessions",
         "listUsers",
         "countUsers",
-        "userNames"
+        "userNames",
+        "createMcpToken",
+        "revokeMcpToken",
+        "listMcpTokens",
+        "validMcpToken",
+        "MCP_TOKEN_LIMITS"
       ]
     },
     "knowledge": {

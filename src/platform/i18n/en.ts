@@ -65,6 +65,7 @@ export const en = {
       catalogue_too_large: "With this change the catalogue's data would pass 80 MB, so it was not saved. Delete rows, remove columns or shorten texts.",
       missing_ref_column: "The file no longer has the catalogue's reference column (the catalogue has rows now). Upload a file that includes it.",
       too_many_columns: "With the new columns the catalogue would pass 60 columns. Remove the ones you do not need or tick “Remove these columns from the catalogue” in the preview.",
+      too_many_tokens: "There are already as many active tokens as allowed. Revoke one to create another.",
     },
     /** Per field, where the general text of the code would not say how to fix it. */
     fields: {
@@ -204,6 +205,7 @@ export const en = {
       },
       toolRecord: { invalid: "A checked field is no longer in the schema: uncheck it." },
       toolEnabled: { too_many_active: "This bot already has 20 active tools, the maximum: deactivate another first." },
+      mcpTokenName: { too_long: "Use at most 60 characters." },
       mcpUrl: {
         required: "Enter the MCP server's URL.",
         invalid: "The URL must start with https://. Only the internal hosts the instance allows accept http.",
@@ -1100,9 +1102,73 @@ export const en = {
   },
   settingsFrame: {
     title: "Settings",
-    subtitle: "Billing, Railway and analytics of the instance",
+    subtitle: "Billing, Railway, analytics and MCP access of the instance",
     tabsLabel: "Settings sections",
-    tabs: { general: "General", billing: "Billing", railway: "Railway", analytics: "Analytics" },
+    tabs: { general: "General", billing: "Billing", railway: "Railway", analytics: "Analytics", mcp: "MCP access" },
+  },
+  mcpAccess: {
+    revoked: "Token revoked.",
+    form: {
+      tokens: {
+        title: "Tokens",
+        columns: {
+          name: "Name",
+          prefix: "Prefix",
+          personalData: "Personal data",
+          created: "Created",
+          lastUsed: "Last used",
+          expires: "Expires",
+          status: "Status",
+          actions: "Actions",
+        },
+        personalData: { yes: "Yes", no: "No" },
+        status: { active: "Active", revoked: "Revoked", expired: "Expired" },
+        neverUsed: "Never",
+        empty: "No tokens yet. Create one to query the instance from an MCP client.",
+        revoke: {
+          trigger: "Revoke",
+          title: "Revoke “{name}”?",
+          description: "Clients using this token stop working at once. This cannot be undone.",
+          confirm: "Revoke",
+          cancel: "Cancel",
+        },
+      },
+      create: {
+        title: "Create token",
+        name: { label: "Name", help: "To recognise where it is used. 1 to 60 characters." },
+        personalData: {
+          label: "Include personal data",
+          warning:
+            "With this ticked, conversation text and contact fields leave the instance for your MCP client and, through it, for the provider of the model that client uses.",
+        },
+        expiry: { label: "Expiry", none: "No expiry", days: "{days} days" },
+        submit: "Create token",
+        submitting: "Creating…",
+        limit: "There are already {max} active tokens, the maximum. Revoke one to create another.",
+      },
+      created: {
+        title: "Token “{name}” created",
+        open: "See the new token",
+        close: "Close",
+        once: "Copy it now: it is shown only this once, because BubbleChat stores nothing but its hash.",
+        personalData: "This token returns personal data: conversations and contacts can reach the model provider of your MCP client.",
+        token: "Token",
+        endpoint: "MCP server URL",
+        copy: "Copy",
+        copied: "Copied",
+        copyWhat: { token: "the token", endpoint: "the URL", example: "the {label} example" },
+      },
+      connect: {
+        title: "How to connect",
+        url: "MCP server URL",
+        scope: { label: "Scope", text: "Read-only: no token can change anything in the instance." },
+        limit: { label: "Limit", text: "60 requests per minute per token." },
+        lifetime: {
+          label: "Password and reset-admin",
+          text: "Changing the password or running reset-admin does not revoke tokens: revoke them here.",
+        },
+      },
+    },
   },
   analyticsSettings: {
     saved: "Analytics settings saved.",

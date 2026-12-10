@@ -166,8 +166,15 @@
     {
       "idx": 23,
       "version": "7",
-      "when": 1796865673550,
-      "tag": "0023_infra_synced_from",
+      "when": 1796859122013,
+      "tag": "0023_access_mcp_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796866154938,
+      "tag": "0024_infra_synced_from",
       "breakpoints": true
     }
   ]

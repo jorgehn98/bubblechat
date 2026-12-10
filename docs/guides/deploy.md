@@ -189,6 +189,8 @@ server {
 
 With this `X-Forwarded-For` setup, set `BUBBLECHAT_TRUSTED_PROXIES=172.16.0.0/12`. Caddy and Traefik stream without extra settings. Check it end to end once: open the widget and watch that the answer appears word by word, not all at once. nginx refuses bodies over 1 MB by default, so without `client_max_body_size` the panel's document and CSV uploads (20 MB at most in the app) fail at the proxy.
 
+The admin's [MCP endpoint](mcp.md) (`/api/mcp`) refuses a `Host` that is not the one of `BUBBLECHAT_PUBLIC_URL`, so the proxy must forward the public host name, as the `proxy_set_header Host $host;` above does.
+
 ### 3. HSTS
 
 When `BUBBLECHAT_PUBLIC_URL` is `https`, the app itself sends `Strict-Transport-Security: max-age=31536000` (one year, no `preload`) on panel pages. API routes, static assets and `/healthz` do not get it from the app. If you want it on every response, add it in the proxy (nginx: `add_header Strict-Transport-Security "max-age=31536000" always;`). Session cookies use the `__Secure-` form over https, and theme cookies are marked `Secure` too when the public URL is https.

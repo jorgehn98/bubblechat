@@ -40,6 +40,7 @@ The templates describe the product as of stage 4, and every feature in the table
 | Per-client OpenRouter workspace and key (optional mode) | Stage 3 (implemented) | contract (clause 6.1), subprocessors, breach procedure |
 | Informative analytics of conversations (summary, intent, topics, sentiment, resolution, unanswered questions, flag), off until the admin sets a model | Stage 4 (implemented) | contract (description of processing, subprocessors, end of service), privacy texts, purpose and prohibited uses, subprocessors, record of processing, rights procedure |
 | Estimated usage total on the client user's home page | Stage 4 (implemented) | contract (clause 6.4), legal notice |
+| Admin MCP access (optional; personal data off by default per token) | Stage 5 (implemented) | subprocessors, record of processing |
 
 Two limits of the analytics change what you can sign. It is **one setting for the whole instance**: there is no switch per client or per bot, so turning it on analyses the conversations of every client (if one of them does not agree, keep it off or give that client its own instance). And turning it on also analyses the conversations whose last message is **up to 7 days old**, which started before it was on: update the privacy texts before you turn it on.
 

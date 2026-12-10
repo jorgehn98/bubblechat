@@ -43,6 +43,14 @@ No figuran como subencargados de este tratamiento. [Un profesional debe confirma
 - **API de uso de Railway** (solo si el OPERADOR conecta Railway para calcular el coste de infraestructura): la aplicación consulta, con un token del OPERADOR, los proyectos, los servicios y el consumo de su espacio de trabajo. No envía conversaciones, contactos ni datos de visitantes. Railway ya figura arriba como proveedor de alojamiento.
 - **Banco Central Europeo:** la aplicación solo descarga los tipos de cambio de referencia publicados. La petición lleva un intervalo de fechas y el nombre y la versión del programa; ningún dato personal.
 
+## Acceso MCP del OPERADOR (opcional)
+
+El administrador de la instancia puede conectar un asistente de IA propio a un acceso MCP de solo lectura. **Siempre que se use**, el asistente y el proveedor del modelo que use son destinatarios: aun sin datos personales activados reciben datos seudonimizados (identificadores, fechas, idioma, longitud de los mensajes y etiquetas del análisis). **La marca de datos personales** del token (desactivada por defecto) solo añade categorías: texto de los visitantes (conversaciones, resúmenes del análisis y entradas de herramientas) y campos de los contactos. Usarlo es decisión del OPERADOR y supone un destinatario y una transferencia más: antes hay que añadirlos a la tabla siguiente y avisar al CLIENTE según la cláusula 5 del contrato. Lo recibido por el asistente queda fuera de los plazos de conservación y de la supresión de la aplicación. [Un profesional debe confirmar si es subencargado también sin datos personales activados.]
+
+| Asistente (cliente MCP) | Proveedor del modelo | País | Mecanismo | Datos personales activados |
+|---|---|---|---|---|
+| [CLIENTE MCP / NO SE USA] | [PROVEEDOR] | [PAÍS] | [CCT / OTRO: VERIFICAR] | [sí/no] |
+
 ## Fuera de esta lista
 
 Los destinos que el CLIENTE conecte (webhooks de contactos, n8n, servidores MCP, CRM) son **encargados o destinatarios propios del CLIENTE**. El OPERADOR no responde de ellos ni los puede borrar: lo que se envía allí sale del control de la aplicación. El CLIENTE debe tener con ellos su propio contrato del art. 28 y su propia base para la transferencia.

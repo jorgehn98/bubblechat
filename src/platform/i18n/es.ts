@@ -64,6 +64,7 @@ export const es: Messages = {
       catalogue_too_large: "Con este cambio los datos del catálogo pasarían de 80 MB, así que no se ha guardado. Borra filas, quita columnas o acorta textos.",
       missing_ref_column: "El fichero ya no tiene la columna de referencia del catálogo (el catálogo tiene filas ahora). Sube un fichero que la incluya.",
       too_many_columns: "Con las columnas nuevas, el catálogo pasaría de 60 columnas. Quita las que no necesites o marca «Quitar estas columnas del catálogo» en la vista previa.",
+      too_many_tokens: "Ya hay tantos tokens activos como se permiten. Revoca uno para crear otro.",
     },
     fields: {
       monthlyFee: { invalid: "Escribe un importe como 80 o 80,50, con dos decimales como mucho.", out_of_range: "Escribe un importe entre 0 y 1.000.000." },
@@ -202,6 +203,7 @@ export const es: Messages = {
       },
       toolRecord: { invalid: "Un campo marcado ya no está en el esquema: desmárcalo." },
       toolEnabled: { too_many_active: "Este bot ya tiene 20 herramientas activas, el máximo: desactiva otra primero." },
+      mcpTokenName: { too_long: "Usa como máximo 60 caracteres." },
       mcpUrl: {
         required: "Escribe la URL del servidor MCP.",
         invalid: "La URL debe empezar por https://. Solo los hosts internos que permite la instancia admiten http.",
@@ -1101,9 +1103,73 @@ export const es: Messages = {
   },
   settingsFrame: {
     title: "Ajustes",
-    subtitle: "Facturación, Railway y analítica de la instancia",
+    subtitle: "Facturación, Railway, analítica y acceso MCP de la instancia",
     tabsLabel: "Secciones de ajustes",
-    tabs: { general: "General", billing: "Facturación", railway: "Railway", analytics: "Analítica" },
+    tabs: { general: "General", billing: "Facturación", railway: "Railway", analytics: "Analítica", mcp: "Acceso MCP" },
+  },
+  mcpAccess: {
+    revoked: "Token revocado.",
+    form: {
+      tokens: {
+        title: "Tokens",
+        columns: {
+          name: "Nombre",
+          prefix: "Prefijo",
+          personalData: "Datos personales",
+          created: "Creado",
+          lastUsed: "Último uso",
+          expires: "Caduca",
+          status: "Estado",
+          actions: "Acciones",
+        },
+        personalData: { yes: "Sí", no: "No" },
+        status: { active: "Activo", revoked: "Revocado", expired: "Caducado" },
+        neverUsed: "Nunca",
+        empty: "Aún no hay tokens. Crea uno para consultar la instancia desde un cliente MCP.",
+        revoke: {
+          trigger: "Revocar",
+          title: "¿Revocar «{name}»?",
+          description: "Los clientes que usan este token dejan de funcionar al momento. No se puede deshacer.",
+          confirm: "Revocar",
+          cancel: "Cancelar",
+        },
+      },
+      create: {
+        title: "Crear token",
+        name: { label: "Nombre", help: "Para reconocer dónde se usa. De 1 a 60 caracteres." },
+        personalData: {
+          label: "Incluir datos personales",
+          warning:
+            "Con la casilla marcada, el texto de las conversaciones y los campos de los contactos salen de la instancia hacia tu cliente MCP y, a través de él, hacia el proveedor del modelo que use ese cliente.",
+        },
+        expiry: { label: "Caducidad", none: "Sin caducidad", days: "{days} días" },
+        submit: "Crear token",
+        submitting: "Creando…",
+        limit: "Ya hay {max} tokens activos, el máximo. Revoca uno para crear otro.",
+      },
+      created: {
+        title: "Token «{name}» creado",
+        open: "Ver el token creado",
+        close: "Cerrar",
+        once: "Cópialo ahora: solo se muestra esta vez, porque BubbleChat guarda únicamente su hash.",
+        personalData: "Este token devuelve datos personales: conversaciones y contactos pueden llegar al proveedor del modelo de tu cliente MCP.",
+        token: "Token",
+        endpoint: "URL del servidor MCP",
+        copy: "Copiar",
+        copied: "Copiado",
+        copyWhat: { token: "el token", endpoint: "la URL", example: "el ejemplo de {label}" },
+      },
+      connect: {
+        title: "Cómo conectar",
+        url: "URL del servidor MCP",
+        scope: { label: "Alcance", text: "Solo lectura: ningún token puede cambiar nada de la instancia." },
+        limit: { label: "Límite", text: "60 peticiones por minuto y token." },
+        lifetime: {
+          label: "Contraseña y reset-admin",
+          text: "Cambiar la contraseña o ejecutar reset-admin no revoca los tokens: revócalos aquí.",
+        },
+      },
+    },
   },
   analyticsSettings: {
     saved: "Ajustes de analítica guardados.",
