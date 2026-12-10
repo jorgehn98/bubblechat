@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { stepCountIs, streamText } from "ai";
+import { stepCountIs, streamText, type FinishReason } from "ai";
 
 import { getDb, safeErrorCode, type Db } from "@/platform/db";
 import { parseRecord } from "@/platform/events/codes";
@@ -20,6 +20,11 @@ export interface CallResult {
   outcome: CallOutcome;
   /** Every text delta received, in order. */
   text: string;
+  /**
+   * Why the model stopped in its last finished step; null if no step finished. A `completed` call
+   * with `length` or `content-filter` was cut by the provider: its text is not a whole answer.
+   */
+  finishReason: FinishReason | null;
 }
 
 export interface ChatStream {
@@ -191,6 +196,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
     let live: LiveStep = {};
     const rejected: RejectedCall[] = [];
     let text = "";
+    let finishReason: FinishReason | null = null;
     let firstError: unknown;
     // Text goes to the result and, while the consumer is there, to the stream.
     const emit = (piece: string) => {
@@ -232,6 +238,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
           const calledTools = stepCalls.length > 0;
           appendStepText();
           if (calledTools && text !== "") separateNextText = true;
+          finishReason = part.finishReason;
           const usage = part.providerMetadata?.openrouter?.usage;
           steps.push({
             step: steps.length,
@@ -260,7 +267,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
       steps.push({ step: steps.length, outcome, live, inputTokens: null, outputTokens: null, costUsd: null });
     }
     await settle(db, call, outcome, steps, firstError, rejected);
-    return { turnId, outcome, text };
+    return { turnId, outcome, text, finishReason };
   };
 
   return { turnId, textStream, done: run() };

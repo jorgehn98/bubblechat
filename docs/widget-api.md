@@ -121,7 +121,7 @@ Errors are reported before the stream starts, with the codes above; `not_active`
 
 On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. `no-transform` and `X-Accel-Buffering` keep reverse proxies and compression middleware from buffering the stream, which would turn it into one late block. The body is the assistant's answer in limited Markdown, sent in chunks as it is generated; the widget renders it progressively.
 
-If generation fails midway, the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. The widget keeps the text received so far, marks it incomplete and offers a retry. It treats the same way a `200` whose stream ends without any text, and a reply that sends nothing for 30 seconds. The server always stores the visitor's message before answering, so a failed turn never loses it.
+If generation fails midway, or the provider cuts the answer short (the output token limit, a content filter), the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. The widget keeps the text received so far, marks it incomplete and offers a retry. It treats the same way a `200` whose stream ends without any text, and a reply that sends nothing for 30 seconds. The server always stores the visitor's message before answering, so a failed turn never loses it.
 
 ## Server limits
 

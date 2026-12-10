@@ -10,7 +10,7 @@ import {
   markContactNotice,
   MAX_VISITOR_TEXT_LENGTH,
 } from "@/cores/conversations";
-import { streamChat, type CallOutcome } from "@/cores/models";
+import { streamChat, type CallOutcome, type CallResult } from "@/cores/models";
 import { publicStatus, type PublicStatus } from "@/cores/publication";
 import { safeErrorCode } from "@/platform/db";
 import { record } from "@/platform/events";
@@ -165,14 +165,22 @@ function fail(conversationId: string, code: string): TurnResult {
   return { kind: "failed" };
 }
 
+/** What became of the answer: only `completed` is a whole one. `cut`: the call ended well and the provider stopped it short. */
+type AnswerOutcome = CallOutcome | "cut";
+
+function answerOutcome({ outcome, finishReason }: CallResult): AnswerOutcome {
+  return outcome === "completed" && (finishReason === "length" || finishReason === "content-filter") ? "cut" : outcome;
+}
+
 /**
  * Waits for the model's first text before committing to a stream, then wraps what follows in a new
  * one. If the first read fails, or the call ends with no text and did not complete (a provider
  * refusal, a timeout), nothing was produced yet and the turn is `failed`, an ordinary error response.
  *
  * The stream ends only after the answer is stored and the turn's lock is released, so the visitor's
- * next turn sees this answer in its history and meets no spurious 429. A call that did not complete
- * (model failure, timeout, abort) errors the stream: a clean close would look like a full answer.
+ * next turn sees this answer in its history and meets no spurious 429. An answer that is not whole
+ * (model failure, timeout, abort, cut by the provider) errors the stream: a clean close would look
+ * like a full answer.
  * A visitor that goes away cancels the model call, and one that stops reading is cut off after the
  * delivery deadline; in every case the answer so far is stored, incomplete unless the model finished.
  */
@@ -186,13 +194,14 @@ async function openAnswer(
   let controllerOfStream: ReadableStreamDefaultController<string> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
 
-  let finished: Promise<CallOutcome> | undefined;
+  let finished: Promise<AnswerOutcome> | undefined;
   const finish = () =>
     (finished ??= (async () => {
       try {
         const result = await chat.done;
+        const answer = answerOutcome(result);
         try {
-          const stored = await appendAssistantMessage({ conversationId, text: result.text, complete: result.outcome === "completed" });
+          const stored = await appendAssistantMessage({ conversationId, text: result.text, complete: answer === "completed" });
           // The contact notice counts as shown only once the answer that carries it is stored (AGT-D13):
           // checked on the stored text, which the store may have cut.
           const notice = turn.noticeAppended?.();
@@ -204,7 +213,7 @@ async function openAnswer(
             await record({ level: "error", code: "agent.answer_not_stored", clientId, subjectType: "conversation", subjectId: conversationId }).catch(() => {});
           }
         }
-        return result.outcome;
+        return answer;
       } finally {
         clearTimeout(deadline);
         turn.release();
@@ -230,8 +239,8 @@ async function openAnswer(
     return fail(conversationId, safeErrorCode(error));
   }
   if (first.done) {
-    const outcome = await finish();
-    if (outcome !== "completed") return fail(conversationId, `no_text_${outcome}`);
+    const answer = await finish();
+    if (answer !== "completed") return fail(conversationId, `no_text_${answer}`);
   }
 
   const end = async (controller: ReadableStreamDefaultController<string>) => {

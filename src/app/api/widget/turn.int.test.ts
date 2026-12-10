@@ -309,6 +309,24 @@ describe("a turn that is not allowed", () => {
   });
 });
 
+describe("an answer the model did not finish", () => {
+  it.each(["length", "content_filter"])("ends in an error and is stored incomplete when the provider stops with %s", async (finishReason) => {
+    const conversation = await open();
+    fake.answer = answerWith(["the third ", "cu"], undefined, finishReason);
+    const response = await say(conversation, "A long one");
+    expect(response.status).toBe(200);
+    const body = await readBody(response);
+    expect(body.text).toBe("the third cu");
+    expect(body.error).toBeDefined();
+    expect(await messages(conversation.appearanceId)).toEqual([
+      ["user", "A long one", true],
+      ["assistant", "the third cu", false],
+    ]);
+    // The provider call itself finished and was billed.
+    expect(await callsOf(conversation.botId)).toMatchObject([{ outcome: "completed", cost_state: "known" }]);
+  });
+});
+
 describe("limits", () => {
   it("rejects a second turn while one runs, then admits one as soon as the first stream has ended", async () => {
     const conversation = await open();

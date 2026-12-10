@@ -185,6 +185,10 @@ Días UTC `YYYY-MM-DD`, `from` y `to` incluidos, con 400 días de diferencia com
 
 `models.detect-anomalies` (cron `10 * * * *`) mira ayer y hoy (UTC) de cada bot con coste conocido en alguno de los dos. La **base** es la media diaria de los 14 días completos anteriores, contando 0 los días sin gasto y empezando en la primera llamada del bot. Con 7 días de historia o más es anómalo un día que llega a **3 veces la base y a 1 USD más**; con menos, uno que pasa de **5 USD**. Se mide la estimación, también en días ya cuadrados: hoy nunca lo está y así la base es homogénea. La consulta no tiene índice propio por `at`: los bots de ayer y hoy salen con el *skip scan* de Postgres sobre `(client_id, at)` (Postgres 18 o posterior; se despliega el 19), y la suma de cada bot es un `lateral` sobre `(bot_id, at)`, para que lea solo su ventana. `mdl_spend_anomalies` (PK bot y día) decide el evento `models.spend_anomaly` (`warn`, sujeto `bot`, `{ day, spentUsd, baselineUsd }`, estos dos redondeados a céntimos porque los lee una persona en Actividad; la tabla guarda la cifra exacta): solo la inserción lo registra; si el gasto del día sigue creciendo se actualizan la fila y `updated_at`. `spendAnomalies(scope, { since })` (solo admin, `since` en los últimos 90 días) da las cambiadas desde ese día, las últimas primero, 200 como mucho. Las constantes se revisan con la primera semana real (T59).
 
+## MDL-D24. Por qué paró el modelo viaja en `CallResult`
+
+`CallResult.finishReason` es el motivo de parada del último paso terminado (nulo si no terminó ninguno). Una llamada que el proveedor corta con `length` o `content-filter` sigue siendo `completed` en `mdl_calls`: terminó, se cobró y su coste se cierra como cualquier otro. Que el texto no sea una respuesta entera lo decide quien llama (AGT-D5 en `agent`; en `generateObject` es `output_truncated`, MDL-D17).
+
 ## Limitaciones conocidas
 
 - Un fallo entre `POST /keys` y la escritura de la fila (el proceso muere, o un tiempo agotado tras crear la clave) deja en OpenRouter una clave que nada de aquí conoce (MDL-D13); el admin la ve en OpenRouter por su nombre `bubblechat <clientId>`.
