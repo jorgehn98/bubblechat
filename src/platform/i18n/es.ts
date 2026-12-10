@@ -824,7 +824,7 @@ export const es: Messages = {
       missing: "Sin dato",
       empty:
         "Todavía no hay documentos. Sube manuales, fichas o preguntas frecuentes y el asistente los consultará para responder.",
-      finding: { label: "Documentos con error", action: "Ver el documento" },
+      finding: { label: "Documentos con error", action: "Ver el documento", actionMany: "Ver el primero" },
       retry: "Reintentar",
       remove: {
         trigger: "Borrar",

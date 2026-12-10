@@ -824,7 +824,7 @@ export const en = {
       },
       missing: "No data",
       empty: "No documents yet. Upload manuals, data sheets or FAQs and the assistant will look them up to answer.",
-      finding: { label: "Documents that failed", action: "See the document" },
+      finding: { label: "Documents that failed", action: "See the document", actionMany: "See the first one" },
       retry: "Retry",
       remove: {
         trigger: "Delete",

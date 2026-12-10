@@ -50,7 +50,8 @@ export type KnowledgeDocumentsTexts = {
   missing: string;
   /** When the list is empty: what the documents are for; the add button follows. */
   empty: string;
-  finding: { label: string; action: string };
+  /** `actionMany` is the button when several documents failed. */
+  finding: { label: string; action: string; actionMany: string };
   retry: string;
   /** `{name}` is the document's name. */
   remove: { trigger: string; title: string; description: string; confirm: string; cancel: string };
@@ -91,8 +92,8 @@ export type KnowledgeDocumentsTemplateProps = {
   documents: DocumentRow[];
   /** Preformatted, e.g. "3 de 200 documentos · 412 trozos de 20.000". */
   usage?: string;
-  /** Shown when some documents failed: one sentence and, if there is one, the failed document's page. */
-  failed?: { text: string; href?: string };
+  /** Shown when some documents failed: one sentence and, if there is one, the failed document's page. `action` words the button when the default does not fit. */
+  failed?: { text: string; href?: string; action?: string };
   loading?: boolean;
   add: AddDocumentProps;
   /** Client users never see the agent switch, even if `agent` is passed. */
@@ -235,7 +236,7 @@ export function KnowledgeDocumentsTemplate({
           action={
             failed.href === undefined ? undefined : (
               <Button href={failed.href} iconEnd="arrow">
-                {t.finding.action}
+                {failed.action ?? t.finding.action}
               </Button>
             )
           }

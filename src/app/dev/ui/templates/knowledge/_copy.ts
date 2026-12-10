@@ -54,7 +54,7 @@ const es = {
     missing: "Sin dato",
     empty:
       "Todavía no hay documentos. Sube manuales, fichas o preguntas frecuentes y el asistente los consultará para responder.",
-    finding: { label: "Documentos con error", action: "Ver el documento" },
+    finding: { label: "Documentos con error", action: "Ver el documento", actionMany: "Ver el primero" },
     retry: "Reintentar",
     remove: {
       trigger: "Borrar",
@@ -147,7 +147,7 @@ const en: typeof es = {
     },
     missing: "No data",
     empty: "No documents yet. Upload manuals, data sheets or FAQs and the assistant will look them up to answer.",
-    finding: { label: "Documents that failed", action: "See the document" },
+    finding: { label: "Documents that failed", action: "See the document", actionMany: "See the first one" },
     retry: "Retry",
     remove: {
       trigger: "Delete",

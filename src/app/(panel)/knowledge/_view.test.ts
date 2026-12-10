@@ -116,20 +116,27 @@ describe("failedFinding", () => {
     expect(failedFinding("es", 0, list, es)).toBeUndefined();
   });
 
+  it("words the button for one document, and says it opens the first of several", () => {
+    expect(failedFinding("es", 1, [list[1]!], es)?.action).toBe("Ver el documento");
+    expect(failedFinding("es", 2, list, es)?.action).toBe("Ver el primero");
+    expect(failedFinding("en", 2, list, en)?.action).toBe("See the first one");
+  });
+
   it("names the document when it is the only one that failed, and links to it", () => {
     expect(failedFinding("es", 1, [list[0]!, list[1]!], es)).toEqual({
       text: "«Dos.pdf» no se ha podido procesar. Ábrelo para ver el motivo y reintentarlo.",
       href: "/knowledge/documents/b",
+      action: "Ver el documento",
     });
   });
 
   it("counts them when several failed and links to the first of the list", () => {
-    expect(failedFinding("es", 2, list, es)).toEqual({ text: "2 documentos no se han podido procesar.", href: "/knowledge/documents/b" });
+    expect(failedFinding("es", 2, list, es)).toEqual({ text: "2 documentos no se han podido procesar.", href: "/knowledge/documents/b", action: "Ver el primero" });
     expect(failedFinding("en", 2, list, en)?.text).toBe("2 documents could not be processed.");
   });
 
   it("still says so, with no link, when the failed one is not in the list", () => {
-    expect(failedFinding("en", 1, [list[0]!], en)).toEqual({ text: "1 document could not be processed.", href: undefined });
+    expect(failedFinding("en", 1, [list[0]!], en)).toEqual({ text: "1 document could not be processed.", href: undefined, action: "See the document" });
   });
 });
 

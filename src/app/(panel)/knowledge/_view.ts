@@ -106,18 +106,19 @@ export function usageText(locale: Locale, overview: Pick<KnowledgeOverview, "doc
   });
 }
 
-/** The finding above the list: the failed document by name when it is the only one, else the count; the link goes to the first failed one in the list. */
+/** The finding above the list: the failed document by name when it is the only one, else the count; the link goes to the first failed one in the list, and its text says so. */
 export function failedFinding(
   locale: Locale,
   failed: number,
   documents: Pick<DocumentSummary, "id" | "name" | "status">[],
   k: Texts,
-): { text: string; href?: string } | undefined {
+): { text: string; href?: string; action: string } | undefined {
   if (failed <= 0) return undefined;
   const first = documents.find((d) => d.status === "failed");
   const href = first === undefined ? undefined : documentHref(first.id);
-  if (failed === 1 && first !== undefined) return { text: fill(k.failed.named, { name: first.name }), href };
-  return { text: plural(locale, k.failed.count, failed), href };
+  const action = failed === 1 ? k.texts.finding.action : k.texts.finding.actionMany;
+  if (failed === 1 && first !== undefined) return { text: fill(k.failed.named, { name: first.name }), href, action };
+  return { text: plural(locale, k.failed.count, failed), href, action };
 }
 
 /** Whether a page should poll: something is being extracted or replaced. */
