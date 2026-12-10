@@ -372,17 +372,13 @@
     grid-column: auto;
   }
 
-  /* Two-line rows with a fixed height: the second line (date, bot or appearance, fields) never wraps.
-     Each item grows up to its own width and, when they do not all fit, shares the line equally, so the
-     long ones are cut with an ellipsis and the short ones keep all their text. */
-  /* The email (phone title) and the delivery (phone side) are the first line. */
+  /* The email (phone title) and the delivery (phone side) are the first line. Below, the date, the bot or
+     appearance and the fields keep their whole text and take as many lines as they need: sharing one line cut
+     all of them at once, with no way to read them but opening each contact. */
   .contactRow > td:not([data-phone="title"], [data-phone="side"]) {
-    flex: 1 1 0;
     min-width: 0;
-    max-width: max-content;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   .apply {
