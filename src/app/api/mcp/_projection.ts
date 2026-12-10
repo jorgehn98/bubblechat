@@ -65,9 +65,13 @@ export const projectBot = (
   moreAppearances,
 });
 
+/** The cores name a month by its first day; the tools take and give `YYYY-MM` (docs/guides/mcp.md). */
+export const yearMonth = (month: string) => month.slice(0, 7);
+
 /** get_spend, every client */
 export const projectBreakdown = (breakdown: Breakdown) => ({
-  ...pick(breakdown, ["month", "currency", "excluded", "notBilled"]),
+  month: yearMonth(breakdown.month),
+  ...pick(breakdown, ["currency", "excluded", "notBilled"]),
   totals: pick(breakdown.totals, ["fee", "infra", "ai", "commission", "margin", "total", "forecast", "variable", "cost"]),
   freshness: freshness(breakdown.freshness),
   clients: breakdown.clients.map(clientMonth),
@@ -75,12 +79,13 @@ export const projectBreakdown = (breakdown: Breakdown) => ({
 
 /** get_spend, one client */
 export const projectClientBreakdown = (breakdown: ClientBreakdown) => ({
-  ...pick(breakdown, ["month", "currency"]),
+  month: yearMonth(breakdown.month),
+  ...pick(breakdown, ["currency"]),
   client: clientMonth(breakdown),
   byBot: breakdown.splits.byBot.map((part) => pick(part, ["key", "amount"])),
   byModel: breakdown.splits.byModel.map((part) => pick(part, ["key", "amount"])),
   byPurpose: breakdown.splits.byPurpose.map((part) => pick(part, ["key", "amount"])),
-  months: breakdown.months.map((entry) => pick(entry, ["month", "currency", "total", "status"])),
+  months: breakdown.months.map((entry) => ({ month: yearMonth(entry.month), ...pick(entry, ["currency", "total", "status"]) })),
   freshness: freshness(breakdown.freshness),
 });
 

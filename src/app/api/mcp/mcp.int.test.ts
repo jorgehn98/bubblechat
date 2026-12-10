@@ -437,12 +437,16 @@ describe("the eight tools", () => {
     expect(spend.anomalies).toEqual(expect.arrayContaining([expect.objectContaining({ botId: seeded.botId, day: today })]));
     const ofClient = (await call(token, "get_spend", { clientId: seeded.clientId })).output;
     expect(ofClient).toMatchObject({
-      month: `${month}-01`,
+      month,
       client: { clientId: seeded.clientId },
       anomalies: [{ botId: seeded.botId }],
       anomaliesIncomplete: false,
     });
     expect(ofClient.byBot).toEqual([expect.objectContaining({ key: seeded.botId })]);
+
+    // Months leave as they are taken: YYYY-MM, so one call can feed the next.
+    expect(spend).toMatchObject({ month });
+    expect(await one("get_metrics")).toMatchObject({ month });
 
     const totals = { conversations: 1, messages: 2, contacts: 1, inputTokens: 100, outputTokens: 40 };
     expect(await one("get_metrics")).toMatchObject({ totals, byBot: [{ botId: seeded.botId }], insights: { analyzed: 1, unresolved: 1 } });

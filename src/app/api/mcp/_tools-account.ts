@@ -17,6 +17,7 @@ import {
   projectBreakdown,
   projectClient,
   projectClientBreakdown,
+  yearMonth,
   projectEvent,
   projectFigures,
   projectInsights,
@@ -118,7 +119,7 @@ export function accountTools(register: Register, { scope }: McpAccess): void {
         : { ...(await botMetrics(scope, { botId: botId!, month: first })), byBot: {} };
       return cutLists(
         {
-          month: metrics.month,
+          month: yearMonth(metrics.month),
           totals: projectFigures(metrics.totals),
           insights: projectInsights(metrics.insights),
           byBot: Object.entries(byBot).map(([key, figures]) => ({ botId: key, ...projectFigures(figures) })),
