@@ -27,6 +27,8 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
   const bodyRef = useRef<HTMLElement>(null);
   const [draft, setDraft] = useState("");
   const followRef = useRef(true);
+  // False once the visitor takes the focus out of the panel: then it is not the panel's to put back.
+  const holdsFocusRef = useRef(false);
   const fullScreen = useFullScreen();
 
   const showsField = chat.phase === "loading" || chat.phase === "ready";
@@ -52,11 +54,21 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
     (focused && panel.contains(focused) ? focused : ((fits && inputRef.current) || panel)).focus();
   }, [fullScreen]);
 
+  const onFocusOut = (event: FocusEvent) => {
+    const control = event.target as HTMLElement;
+    // Looked at once the change is done: a control that is removed or disabled also loses the focus.
+    queueMicrotask(() => {
+      const panel = panelRef.current;
+      if (!panel || !control.isConnected || control.matches(":disabled")) return;
+      if (!panel.contains((panel.getRootNode() as ShadowRoot).activeElement)) holdsFocusRef.current = false;
+    });
+  };
+
   // A control that goes away with the focus on it (field, start retry) drops it on the page's
   // body, where Escape no longer reaches the widget. A focus the visitor moved elsewhere stays.
   useEffect(() => {
     const panel = panelRef.current;
-    if (!panel || (panel.getRootNode() as ShadowRoot).activeElement) return;
+    if (!panel || !holdsFocusRef.current || (panel.getRootNode() as ShadowRoot).activeElement) return;
     if (document.activeElement && document.activeElement !== document.body) return;
     (inputRef.current ?? panel).focus();
   }, [chat.phase]);
@@ -67,12 +79,19 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
     if (body && followRef.current) body.scrollTop = body.scrollHeight;
   }, [chat.items]);
 
-  /** Sends and leaves the focus in the field: the button used is about to be disabled or removed. */
-  const send = (text: string, retryOf?: number): boolean => {
+  /** Sends and leaves the focus on `next`: the button used is about to be disabled or removed. */
+  const send = (text: string, retryOf?: number, next: HTMLElement | null = inputRef.current): boolean => {
     if (!chat.send(text, retryOf)) return false;
     followRef.current = true;
-    inputRef.current?.focus();
+    next?.focus();
     return true;
+  };
+
+  // Only a keyboard goes on to the field: after a tap it would open the phone's keyboard, so the
+  // panel takes the focus the button holds. A browser that did not focus the button moves nothing.
+  const sendQuick = (text: string, button: HTMLButtonElement) => {
+    const held = (button.getRootNode() as ShadowRoot).activeElement === button;
+    send(text, undefined, button.matches(":focus-visible") ? inputRef.current : held ? panelRef.current : null);
   };
 
   const submit = (event: SubmitEvent) => {
@@ -87,6 +106,8 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
       aria-labelledby="bc-title"
       aria-describedby={chat.phase === "status" ? "bc-ai bc-status" : "bc-ai"}
       tabIndex={-1}
+      onFocusIn={() => (holdsFocusRef.current = true)}
+      onFocusOut={onFocusOut}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -163,7 +184,7 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
                 {texts.buttons.map((button, index) => {
                   if (button.kind === "message") {
                     return (
-                      <button key={index} type="button" disabled={!canSend} onClick={() => send(button.value)}>
+                      <button key={index} type="button" disabled={!canSend} onClick={(event) => sendQuick(button.value, event.currentTarget)}>
                         {button.label}
                       </button>
                     );

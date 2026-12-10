@@ -349,6 +349,23 @@ describe("opening the chat", () => {
     await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_new"));
   });
 
+  it("leaves the focus on the host page when the visitor moves there while the chat loads", async () => {
+    let answer!: (response: Response) => void;
+    routes["POST session"] = () => new Promise((resolve) => (answer = resolve));
+    await openWidget();
+    await vi.waitFor(() => expect(focused()).toBe(field()));
+
+    // A click on the page outside the widget, on nothing focusable.
+    field()?.blur();
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
+    answer(session());
+    await waitForField();
+    // Longer than Preact takes to run the effects of the new phase.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(focused()).toBeNull();
+  });
+
   it("closes on Escape and gives the focus back to the launcher", async () => {
     await openWidget();
     await vi.waitFor(() => expect(shadow().activeElement).toBe(field()));
@@ -530,16 +547,38 @@ describe("welcome buttons", () => {
     expect(text()).not.toContain("Catálogo inseguro");
   });
 
-  it("moves the focus to the field when a message button sends and disappears", async () => {
+  // The button disappears with the focus on it. happy-dom takes any focus as visible: a pointer's is not.
+  it.each([
+    ["a keyboard", true, () => field()],
+    ["a pointer or a finger, so no phone keyboard opens", false, () => dialog()],
+  ])("keeps the focus in the panel when a message button is used with %s", async (_, visible, target) => {
     routes["GET config"] = () => json(makeConfig({}, { buttons }));
     routes["POST turn"] = textReply("Te cuento.");
     await openWidget();
     await waitForField();
+    const button = buttonNamed("Hablar de precios")!;
+    const matches = button.matches.bind(button);
+    Object.defineProperty(button, "matches", { value: (selector: string) => (selector === ":focus-visible" ? visible : matches(selector)) });
 
-    activate(buttonNamed("Hablar de precios"));
+    activate(button);
 
     await vi.waitFor(() => expect(buttonNamed("Hablar de precios")).toBeUndefined());
-    expect(focused()).toBe(field());
+    expect(focused()).toBe(target());
+  });
+
+  it("does not move the focus when the message button used never had it", async () => {
+    routes["GET config"] = () => json(makeConfig({}, { buttons }));
+    routes["POST turn"] = textReply("Te cuento.");
+    await openWidget();
+    await waitForField();
+    const close = shadow().querySelector<HTMLButtonElement>(".w-x");
+    close?.focus();
+
+    // Safari does not focus a button that is clicked or tapped.
+    buttonNamed("Hablar de precios")?.click();
+
+    await vi.waitFor(() => expect(buttonNamed("Hablar de precios")).toBeUndefined());
+    expect(focused()).toBe(close);
   });
 });
 
