@@ -29,6 +29,8 @@
 }
 
 .title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--bc-font-display);
   font-weight: var(--bc-weight-bold);
   font-size: var(--bc-text-lg);

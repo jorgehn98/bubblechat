@@ -6,7 +6,8 @@
 
 .list {
   display: flex;
-  gap: var(--bc-space-5);
+  /* With the tabs' own side padding, labels stay --bc-space-5 apart. */
+  gap: var(--bc-space-4);
   overflow-x: auto;
   /* overflow-x: auto makes overflow-y auto too, and the tab's -1px margin then adds a vertical scrollbar. */
   overflow-y: hidden;
@@ -53,7 +54,7 @@
   display: inline-flex;
   align-items: center;
   height: var(--bc-row-h);
-  padding: 0;
+  padding: 0 var(--bc-space-1);
   margin-bottom: calc(-1 * var(--bc-border-width));
   border: 0;
   border-bottom: var(--bc-focus-width) solid transparent;
@@ -66,6 +67,12 @@
   transition:
     color var(--bc-dur-micro) var(--bc-ease),
     border-color var(--bc-dur-micro) var(--bc-ease);
+}
+
+/* The row clips whatever leaves it (it scrolls), so the ring goes inside the tab; the extra border width keeps
+   its lower side out of the pixel the tab's negative margin puts past the row. */
+.tab:focus-visible {
+  outline-offset: calc(-1 * (var(--bc-focus-width) + var(--bc-border-width)));
 }
 
 .tab:hover {
