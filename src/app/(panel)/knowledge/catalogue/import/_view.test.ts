@@ -144,6 +144,13 @@ describe("importState: the preview", () => {
     expect(state(preview())).toMatchObject({ errors: [] });
     expect(state(preview())).toHaveProperty("moreErrors", undefined);
   });
+
+  it("words a reference repeated on one other line in the singular", () => {
+    const twice = preview({ errors: [{ line: 2, code: "duplicate_ref", ref: "A-1", lines: [2, 3] }], errorCount: 1 });
+    expect(state(twice)).toMatchObject({ errors: [{ line: "2", code: "duplicate_ref", lines: "3", oneOtherLine: true }] });
+    const thrice = preview({ errors: [{ line: 2, code: "duplicate_ref", ref: "A-1", lines: [2, 3, 4] }], errorCount: 1 });
+    expect(state(thrice)).toMatchObject({ errors: [{ lines: "3 and 4", oneOtherLine: false }] });
+  });
 });
 
 describe("importState: lines with fewer cells", () => {

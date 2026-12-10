@@ -62,8 +62,8 @@ export default async function CatalogueImportGallery({ searchParams }: { searchP
     errors:
       state === "preview-errors"
         ? [
-            { line: n(412), code: "duplicate_ref" as const, ref: "TIRA-24V-IP65", lines: n(3120) },
-            { line: n(5006), code: "duplicate_ref" as const, ref: "DOWN-COB-12W", lines: n(5007) },
+            { line: n(412), code: "duplicate_ref" as const, ref: "TIRA-24V-IP65", lines: n(3120), oneOtherLine: true },
+            { line: n(5006), code: "duplicate_ref" as const, ref: "DOWN-COB-12W", lines: n(5007), oneOtherLine: true },
             { line: n(6250), code: "ref_too_long" as const },
           ]
         : [],

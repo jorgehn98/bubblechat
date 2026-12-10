@@ -64,7 +64,10 @@ export function importState(preview: ImportPreview | null, locale: Locale, m: Me
     optionsAction: actions.options,
     largeDelete: largeDelete === null ? undefined : { count: n(largeDelete.count), percent: percentText(locale, largeDelete.percent) },
     // A repeated reference lists every one of its lines: the one that heads the entry is not another.
-    errors: preview.errors.map((e) => ({ line: n(e.line), code: e.code, ref: e.ref, lines: e.lines && listText(locale, e.lines.filter((line) => line !== e.line)) })),
+    errors: preview.errors.map((e) => {
+      const others = e.lines?.filter((line) => line !== e.line);
+      return { line: n(e.line), code: e.code, ref: e.ref, lines: others && listText(locale, others), oneOtherLine: others?.length === 1 };
+    }),
     shortNotice:
       preview.shortLineCount > 0
         ? fill(plural(locale, i.shortNote, preview.shortLineCount), { lines: someLines(preview.shortLines, preview.shortLineCount) })

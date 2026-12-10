@@ -1866,6 +1866,7 @@ export const es: Messages = {
           line: "Línea {line}",
           lineErrors: {
             duplicate_ref: "La referencia {ref} se repite (otras líneas: {lines}).",
+            duplicate_ref_one: "La referencia {ref} se repite (otra línea: {lines}).",
             ref_too_long: "La referencia pasa de 200 caracteres.",
             column_count: "Tiene más celdas que la cabecera.",
           },

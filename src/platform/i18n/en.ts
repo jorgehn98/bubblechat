@@ -1865,6 +1865,7 @@ export const en = {
           line: "Line {line}",
           lineErrors: {
             duplicate_ref: "The reference {ref} repeats (other lines: {lines}).",
+            duplicate_ref_one: "The reference {ref} repeats (other line: {lines}).",
             ref_too_long: "The reference is over 200 characters.",
             column_count: "It has more cells than the header.",
           },

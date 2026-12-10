@@ -91,7 +91,8 @@ const es = {
       errorsMeta: "Bloquean la importación",
       line: "Línea {line}",
       lineErrors: {
-        duplicate_ref: "La referencia {ref} se repite (también en la línea {lines}).",
+        duplicate_ref: "La referencia {ref} se repite (también en las líneas {lines}).",
+        duplicate_ref_one: "La referencia {ref} se repite (también en la línea {lines}).",
         ref_too_long: "La referencia pasa de 200 caracteres.",
         column_count: "Tiene más celdas que la cabecera.",
       },
@@ -217,7 +218,8 @@ const en: typeof es = {
       errorsMeta: "They block the import",
       line: "Line {line}",
       lineErrors: {
-        duplicate_ref: "The reference {ref} repeats (also on line {lines}).",
+        duplicate_ref: "The reference {ref} repeats (also on lines {lines}).",
+        duplicate_ref_one: "The reference {ref} repeats (also on line {lines}).",
         ref_too_long: "The reference is over 200 characters.",
         column_count: "It has more cells than the header.",
       },

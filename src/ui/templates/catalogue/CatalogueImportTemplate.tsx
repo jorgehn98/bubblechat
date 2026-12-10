@@ -78,7 +78,8 @@ export type CatalogueImportTexts = {
     errorsMeta: string;
     /** "Línea {line}". */
     line: string;
-    lineErrors: Record<ImportLineError, string>;
+    /** `duplicate_ref_one` is `duplicate_ref` with a single other line. */
+    lineErrors: Record<ImportLineError | "duplicate_ref_one", string>;
     /** "Y {count} líneas más." */
     moreErrors: string;
     sampleTitle: string;
@@ -153,7 +154,7 @@ type PreviewStep = {
   /** Deletions above 30 % of the rows: Aplicar then needs the `confirmDelete` checkbox. */
   largeDelete?: { count: string; percent: string };
   /** Lines that block applying; the first ones only. */
-  errors: Array<{ line: string; code: ImportLineError; ref?: string; lines?: string }>;
+  errors: Array<{ line: string; code: ImportLineError; ref?: string; lines?: string; oneOtherLine?: boolean }>;
   /** How many more lines have errors, preformatted. */
   moreErrors?: string;
   /** Lines with fewer cells than the header, already worded: a warning that blocks nothing. */
@@ -384,7 +385,7 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
             {errors.map((e) => (
               <li key={`${e.line}-${e.code}`}>
                 <span className={styles.lineNo}>{fill(texts.line, { line: e.line })}</span>
-                <span>{fill(texts.lineErrors[e.code], { ref: e.ref ?? "", lines: e.lines ?? "" })}</span>
+                <span>{fill(texts.lineErrors[e.code === "duplicate_ref" && e.oneOtherLine ? "duplicate_ref_one" : e.code], { ref: e.ref ?? "", lines: e.lines ?? "" })}</span>
               </li>
             ))}
           </ul>
