@@ -31,24 +31,7 @@ type Options = {
   t: Messages;
 };
 
-/** A reply that sends nothing for this long is treated as cut. */
-export const STREAM_IDLE_MS = 30_000;
-
 class StreamError extends Error {}
-
-/** Rejects if `work` takes longer than STREAM_IDLE_MS, after calling `onTimeout`. */
-function withinIdleLimit<T>(work: Promise<T>, onTimeout: () => void): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      // Reject first: cancelling the reader settles its pending read as done,
-      // and that must not win the race as a clean end.
-      reject(new StreamError("reply stream idle"));
-      onTimeout();
-    }, STREAM_IDLE_MS);
-  });
-  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
-}
 
 let nextId = 0;
 const newId = () => ++nextId;
@@ -181,8 +164,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       reader?.cancel().catch(() => {});
     };
     stopTurnRef.current = stop;
-    const turn = () =>
-      withinIdleLimit(api.turn(tokenRef.current ?? "", { text, language }, abort.signal), () => abort.abort());
+    const turn = () => api.turn(tokenRef.current ?? "", { text, language }, abort.signal);
     try {
       let body: ReadableStream<Uint8Array>;
       try {
@@ -198,7 +180,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       reader = body.getReader();
       const decoder = new TextDecoder();
       for (;;) {
-        const { done, value } = await withinIdleLimit(reader.read(), stop);
+        const { done, value } = await reader.read();
         if (done) break;
         received += decoder.decode(value, { stream: true });
         const sofar = received;

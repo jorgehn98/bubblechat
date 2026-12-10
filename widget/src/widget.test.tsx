@@ -2,7 +2,6 @@ import { render } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicConfig } from "./api/types";
 import { HOST_TAG, start } from "./boot";
-import { STREAM_IDLE_MS } from "./chat/use-chat";
 
 const API = "https://bc.example";
 const SESSION_KEY = "bubblechat:app_1:session";
@@ -476,7 +475,7 @@ describe("conversation", () => {
     await vi.waitFor(() => expect(text()).toContain("Ahora sí."));
   });
 
-  it("gives up on a reply that stops sending text and offers a retry", async () => {
+  it("keeps waiting for a reply that goes quiet for a long time, as a model that reasons does", async () => {
     const stream = controlledStream();
     routes["POST turn"] = () => stream.response();
     await openWidget();
@@ -486,11 +485,15 @@ describe("conversation", () => {
     await sendMessage("Cuéntame más");
     stream.push("La tira IP65 sirve");
     await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
-    await vi.advanceTimersByTimeAsync(STREAM_IDLE_MS);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
 
-    await vi.waitFor(() => expect(text()).toContain("Respuesta incompleta"));
-    expect(buttonNamed("Reintentar")).toBeDefined();
-    expect(stream.state.cancelled).toBe(true);
+    expect(text()).not.toContain("Respuesta incompleta");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    expect(stream.state.cancelled).toBe(false);
+    stream.push(" para exterior.");
+    stream.end();
+    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve para exterior."));
+    expect(text()).not.toContain("Respuesta incompleta");
   });
 
   it("switches to the status view when the bot stops mid-conversation", async () => {
