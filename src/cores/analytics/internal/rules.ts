@@ -18,6 +18,8 @@ export const ANALYTICS_LIMITS = {
   /** A conversation is analysed this many times at most, whatever the result (ANA-D4). */
   maxRuns: 3,
   summaryChars: 400,
+  /** What the prompt asks of a summary: well under the limit above, because an answer over it is lost whole. */
+  summaryTargetChars: 300,
   topics: 5,
   topicChars: 40,
   unanswered: 5,
