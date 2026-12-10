@@ -54,9 +54,10 @@ export function errorCodeText(code: string, texts: CodeTexts): string {
 
 /**
  * The delivery pill. A client user cannot act on a failing webhook (it is the
- * admin's configuration), so for them pending and failed are one "not
- * delivered", and a bot without webhook shows nothing: `undefined`, which a
- * table cell renders as the grey dash.
+ * admin's configuration), so for them everything not delivered is one "not
+ * delivered", a bot without webhook included: that is how the list and the CSV
+ * reach them (LED-D10). Only the detail page passes `none` for such a lead, which
+ * is no pill: `undefined`.
  */
 export function deliveryPill(status: LeadDelivery | ClientDelivery, scope: LeadScope, texts: DeliveryTexts): ReactNode {
   if (scope === "client" || status === "undelivered") {
