@@ -149,7 +149,8 @@ describe("WebhookEditorTemplate", () => {
       const region = q<HTMLElement>("section[tabindex]");
       expect(host?.querySelector(`[id="${region.getAttribute("aria-labelledby")}"]`)?.textContent).toBe(texts.test.preview);
       expect(region.textContent).toBe("pong");
-      expect(host?.querySelectorAll("[role=status], [role=alert]")).toHaveLength(1);
+      // Besides the buttons' empty regions for their loading label, one thing speaks.
+      expect([...(host?.querySelectorAll("[role=status], [role=alert]") ?? [])].filter((live) => live.textContent !== "")).toHaveLength(1);
       expect(has("[aria-live]")).toBe(false);
     });
 

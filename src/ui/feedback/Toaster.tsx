@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, use, useCallback, useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { IconButton } from "../controls/IconButton";
 import { cx } from "../cx";
@@ -70,11 +70,12 @@ export function Toaster({ children, closeLabel, duration = 6000 }: ToasterProps)
       {children}
       <div className={styles.region}>
         {/* A plain polite live region; <output> would imply a calculation result. */}
+        {/* Not atomic (these roles are by default): a new toast does not read the ones already there again. */}
         {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
-        <div role="status" className={styles.stack}>
+        <div role="status" aria-atomic="false" className={styles.stack}>
           {items.filter((t) => t.tone !== "danger").map(render)}
         </div>
-        <div role="alert" className={styles.stack}>
+        <div role="alert" aria-atomic="false" className={styles.stack}>
           {items.filter((t) => t.tone === "danger").map(render)}
         </div>
       </div>
@@ -96,6 +97,18 @@ export function Toast({ tone = "info", children, duration, closeLabel, onDismiss
   const [focused, setFocused] = useState(false);
   const remaining = useRef(duration ?? 0);
   const paused = hovered || focused;
+  const cameFrom = useRef<HTMLElement | null>(null);
+
+  // Closing takes the focused button with it: focus goes to another toast, else back where it was, else to the content.
+  const close = (event: MouseEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
+    if (document.activeElement === button) {
+      const other = [...document.querySelectorAll<HTMLElement>("[data-toast] button")].find((next) => next !== button);
+      const back = cameFrom.current?.isConnected ? cameFrom.current : document.getElementById("main");
+      (other ?? back)?.focus();
+    }
+    onDismiss();
+  };
 
   useEffect(() => {
     if (duration === null || paused) return;
@@ -109,17 +122,22 @@ export function Toast({ tone = "info", children, duration, closeLabel, onDismiss
 
   return (
     <div
+      data-toast=""
       className={cx(styles.toast, styles[tone])}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={(event) => {
+        setFocused(true);
+        const from = event.relatedTarget as HTMLElement | null;
+        if (from && !from.closest("[data-toast]")) cameFrom.current = from;
+      }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
     >
       <Icon name={ICON[tone]} size="sm" className={styles.icon} />
       <p className={styles.message}>{children}</p>
-      <IconButton icon="x" iconSize="sm" label={closeLabel} onClick={onDismiss} />
+      <IconButton icon="x" iconSize="sm" label={closeLabel} onClick={close} />
     </div>
   );
 }

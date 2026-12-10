@@ -508,6 +508,7 @@ export const es: Messages = {
         once: "Cópiala ahora: no se volverá a mostrar.",
         copy: "Copiar",
         copied: "Copiada",
+        copyFailed: "No se ha podido copiar. Selecciona la contraseña y cópiala.",
       },
       bots: {
         title: "Bots",
@@ -1163,6 +1164,7 @@ export const es: Messages = {
         endpoint: "URL del servidor MCP",
         copy: "Copiar",
         copied: "Copiado",
+        copyFailed: "No se ha podido copiar. Selecciona el texto y cópialo.",
         copyWhat: { token: "el token", endpoint: "la URL", example: "el ejemplo de {label}" },
       },
       connect: {
@@ -1640,6 +1642,7 @@ export const es: Messages = {
         help: "Pégalo antes de </body> en las páginas de los dominios permitidos.",
         copy: "Copiar",
         copied: "Copiado",
+        copyFailed: "No se ha podido copiar. Selecciona el fragmento y cópialo.",
       },
       preview: {
         title: "Vista previa",
