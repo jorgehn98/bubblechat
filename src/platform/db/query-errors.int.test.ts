@@ -2,6 +2,7 @@ import { inspect } from "node:util";
 
 import { eq, sql } from "drizzle-orm";
 import { pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { PostgresError } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createDb, type Db } from "./client";
@@ -104,6 +105,26 @@ describe("the error of a failed query", () => {
     expect(error.message).toBe("Failed transaction");
     expect(error.cause).toMatchObject({ name: "PostgresError", code: "23505", constraint_name: "canary_email_key" });
     expect(isUniqueViolation(error, "canary_email_key")).toBe(true);
+  });
+
+  // next build minifies the driver's class, and the driver names its errors after it (this.constructor.name).
+  it("still sanitizes it when the build renamed the driver's error class", async () => {
+    const original = Object.getOwnPropertyDescriptor(PostgresError, "name")!;
+    Object.defineProperty(PostgresError, "name", { value: "e", configurable: true });
+    try {
+      const email = `minified.${EMAIL}`;
+      await db.execute(sql`insert into canary (email) values (${email}) on conflict do nothing`);
+      const error = await failureOf(() =>
+        db.transaction(async (tx) => {
+          await tx.execute(sql`insert into canary (email) values (${email})`).catch(() => {});
+        }),
+      );
+      expect(everything(error)).not.toContain(EMAIL);
+      expect(error.message).toBe("Failed transaction");
+      expect(error.cause).toMatchObject({ name: "PostgresError", code: "23505" });
+    } finally {
+      Object.defineProperty(PostgresError, "name", original);
+    }
   });
 
   it("lets what the callback throws itself through unchanged", async () => {

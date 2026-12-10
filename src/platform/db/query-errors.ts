@@ -32,7 +32,8 @@ function safeCause(cause: unknown): Error | undefined {
   if (source.severity !== undefined) message = code && MESSAGE_WITHOUT_VALUES.test(code) ? cause.message : `Postgres error ${code ?? "unknown"}`;
   else if (source.errno !== undefined || source.syscall !== undefined) message = cause.message;
   const safe = new Error(message);
-  Object.defineProperty(safe, "name", { value: cause.name, writable: true, configurable: true });
+  // The production build minifies class names, so the driver's own `name` can read "e": a server error is named by its severity.
+  Object.defineProperty(safe, "name", { value: source.severity === undefined ? cause.name : "PostgresError", writable: true, configurable: true });
   for (const field of CAUSE_FIELDS) if (source[field] !== undefined) Object.assign(safe, { [field]: source[field] });
   withFramesOf(safe, cause);
   return safe;
@@ -88,7 +89,8 @@ function sanitizeTransactionErrors(): void {
       try {
         return await original.apply(this, args);
       } catch (error) {
-        if (!(error instanceof Error) || error.name !== "PostgresError") throw error;
+        // Recognised by its severity, as safeCause does: the class name does not survive minification.
+        if (!(error instanceof Error) || !("severity" in error)) throw error;
         const safe = new Error("Failed transaction", { cause: safeCause(error) });
         withFramesOf(safe, error);
         throw safe;
