@@ -50,8 +50,10 @@ textarea {
 }
 
 /* Visually hidden, still read by assistive technology. The 1px box is the
-   technique itself, not a design size. */
-.bc-sr-only {
+   technique itself, not a design size. `sr-only` is the name renderMarkdown
+   writes in its output, which the widget shares. */
+.bc-sr-only,
+.sr-only {
   position: absolute;
   width: 1px;
   height: 1px;

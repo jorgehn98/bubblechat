@@ -42,6 +42,11 @@ export type TranscriptTexts = {
   /** Labels of the AI notice and privacy lines, shown when the page passes `notices`. */
   system: { aiNotice: string; privacy: string };
   tool: { ok: string; error: string; waiting: string; details: string };
+  /**
+   * What the assistant's Markdown says that is not on screen: the name of a wide table's scrolling box and the
+   * new-tab note after a link. They sit inside the messages, so give them in the conversation's language.
+   */
+  markdown: { table: string; newTab: string };
   meta: {
     title: string;
     bot: string;
@@ -190,7 +195,7 @@ export function TranscriptTemplate({
                     {item.from === "assistant" ? (
                       // renderMarkdown escapes the whole text first and builds every tag itself:
                       // it is the transcript's only HTML injection, as in the widget.
-                      <div className={`${styles.msg} ${styles.md}`} lang={lang} dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text) }} />
+                      <div className={`${styles.msg} ${styles.md}`} lang={lang} dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text, texts.markdown) }} />
                     ) : (
                       <p className={styles.msg} lang={lang}>
                         {item.text}

@@ -155,7 +155,9 @@
    The renderer's class is plain text, so it needs :global. While there is more to see on the right a
    shade shows at that edge (the scrolling shadows of ui/data/table.module.css): the bubble-coloured
    cover moves with the content and hides the fixed shade once the end is reached. */
-.md > :global(.md-table) {
+.md :global(.md-table) {
+  /* Keeps the hidden new-tab notes of its links inside the scrolling box, so they never widen the page. */
+  position: relative;
   overflow-x: auto;
   background:
     linear-gradient(to left, var(--bc-surface-2) 30%, transparent) right center / var(--bc-space-5) 100% no-repeat local,

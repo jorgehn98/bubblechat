@@ -718,6 +718,7 @@ export const es: Messages = {
         thread: { title: "Conversación", visitor: "Visitante" },
         system: { aiNotice: "IA", privacy: "Privacidad:" },
         tool: { ok: "Correcta", error: "Error", waiting: "Pendiente del aviso", details: "Detalles" },
+        markdown: { table: "Tabla", newTab: "(se abre en otra pestaña)" },
         meta: {
           title: "Datos",
           bot: "Bot",

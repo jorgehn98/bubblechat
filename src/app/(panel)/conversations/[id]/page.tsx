@@ -8,7 +8,7 @@ import { getBot } from "@/cores/bots";
 import { ConversationsStoreError, transcript, type ConversationTranscript } from "@/cores/conversations";
 import { usageByConversation } from "@/cores/models";
 import { safeErrorCode } from "@/platform/db";
-import { dictionary, plural } from "@/platform/i18n";
+import { dictionary, isLocale, plural } from "@/platform/i18n";
 import type { TranscriptItem } from "@/ui/templates/transcript/TranscriptTemplate";
 import { TranscriptTemplate } from "@/ui/templates/transcript/TranscriptTemplate";
 import { fill } from "@/ui/templates/fill";
@@ -116,6 +116,9 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   const count = plural(locale, c.messages, conversation.messageCount);
   const started = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(conversation.startedAt);
   const texts = c.detail.texts;
+  // Read inside the messages, which carry the conversation's language: their words go in it too, when the panel has it.
+  const spokenLanguage = conversation.language.split("-")[0]!.toLowerCase();
+  const { markdown } = dictionary(isLocale(spokenLanguage) ? spokenLanguage : locale).conversations.detail.texts;
 
   return (
     <PanelShell signed={signed} section="conversations" path={`/conversations/${conversation.id}`}>
@@ -149,6 +152,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
         deleteAction={deleteConversationAction.bind(null, conversation.id)}
         texts={{
           ...texts,
+          markdown,
           ...resolutionTexts(c.analysis),
           thread: { ...texts.thread, meta: truncated ? `${count} · ${c.detail.truncated}` : count },
         }}

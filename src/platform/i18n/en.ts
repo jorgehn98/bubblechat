@@ -719,6 +719,7 @@ export const en = {
         thread: { title: "Conversation", visitor: "Visitor" },
         system: { aiNotice: "AI", privacy: "Privacy:" },
         tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", details: "Details" },
+        markdown: { table: "Table", newTab: "(opens in a new tab)" },
         meta: {
           title: "Details",
           bot: "Bot",

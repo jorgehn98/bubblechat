@@ -39,6 +39,12 @@ describe("TranscriptTemplate messages", () => {
     expect(html).not.toMatch(/href="javascript:/i);
   });
 
+  it("names the scrolling box of a table, reachable from the keyboard, and says that a link opens in a new tab", () => {
+    const html = render([{ kind: "message", id: "1", from: "assistant", text: "| a |\n|---|\n| [ficha](https://example.com) |" }]);
+    expect(html).toContain(`tabindex="0" role="region" aria-label="${c.texts.markdown.table}"`);
+    expect(html).toContain(`ficha<span class="sr-only"> ${c.texts.markdown.newTab}</span></a>`);
+  });
+
   it("shows the appearance's notices with their labels, as plain text", () => {
     const html = render([], { aiNotice: "<b>ai</b> **x**", privacy: "privacy text" });
     expect(html).toContain(c.texts.system.aiNotice);
