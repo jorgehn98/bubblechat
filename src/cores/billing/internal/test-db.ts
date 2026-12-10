@@ -49,7 +49,7 @@ export async function resetMoneyData(): Promise<void> {
 }
 
 export async function newClient(createdAt = "2000-01-01T00:00:00Z"): Promise<string> {
-  const { id } = await createClient(admin, { name: `T56 ${randomUUID().slice(0, 12)}` });
+  const { id } = await createClient(admin, { name: `Billing ${randomUUID().slice(0, 12)}` });
   await getDb().execute(sql`update cli_clients set created_at = ${createdAt}::timestamptz where id = ${id}::uuid`);
   created.push(id);
   return id;
