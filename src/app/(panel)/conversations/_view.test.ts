@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ConversationUsage } from "@/cores/models";
 import { dictionary } from "@/platform/i18n";
 
-import { conversationsHref, costText, dayParam, durationText, idParam, mergeByTime, noticesOf, toolDetails, toolItem, toolSummary, usageCost, withoutInvisible } from "./_view";
+import { callRows, conversationsHref, costText, dayParam, durationText, idParam, mergeByTime, noticesOf, toolDetails, toolItem, toolSummary, usageCost, withoutInvisible } from "./_view";
 
 const patterns = { atLeast: "≥ {cost}", below: "< {min}" };
 
@@ -65,6 +65,25 @@ describe("usageCost", () => {
     expect(usageCost("en", usage("0.5"), undefined, texts)).toEqual({ cost: "$0.50" });
     expect(usageCost("en", usage("0.5"), { kind: "no_rate", currency: "EUR" }, texts)).toEqual({ cost: "Sin tipo de cambio", credits: "$0.50 en créditos" });
     expect(usageCost("en", usage(null), undefined, texts)).toEqual({ cost: "—" });
+  });
+});
+
+describe("callRows", () => {
+  const texts = {
+    ...patterns,
+    purpose: { chat: "Respuesta", analytics: "Análisis", embedding: "Embeddings" },
+    outcome: { started: "En curso", completed: "Completa", aborted: "Cancelada", failed: "Fallida" },
+    costState: { pending: "Pendiente", unavailable: "No disponible" },
+  };
+  const call = { at: new Date("2026-12-08T09:00:01Z"), step: 0, purpose: "chat" as const, model: "m/x", provider: "River", inputTokens: 12000, outputTokens: null, costUsd: "0.0021", costState: "known" as const, outcome: "completed" as const };
+
+  it("gives the provider, the tokens and the cost of each call in USD credits", () => {
+    expect(callRows("es", [call], texts)[0]).toMatchObject({ purpose: "Respuesta", model: "m/x", provider: "River", tokens: "12.000 / 0", cost: "0,0021\u00a0US$", outcome: { label: "Completa", tone: "ok" } });
+  });
+
+  it("says a cost that is not known instead of a figure, and keeps a missing provider null", () => {
+    const [pending, unavailable] = callRows("en", [{ ...call, provider: null, costUsd: null, costState: "pending", outcome: "started" }, { ...call, costUsd: null, costState: "unavailable", outcome: "failed" }], texts);
+    expect([pending?.provider, pending?.cost, unavailable?.cost, unavailable?.outcome.tone]).toEqual([null, "Pendiente", "No disponible", "danger"]);
   });
 });
 

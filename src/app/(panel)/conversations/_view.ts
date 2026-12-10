@@ -1,11 +1,11 @@
 import { idSchema } from "@/platform/events/codes";
 import type { Appearance, Language } from "@/cores/appearances";
 import type { TranscriptToolCall } from "@/cores/conversations";
-import type { ConversationUsage } from "@/cores/models";
+import type { ConversationCall, ConversationUsage } from "@/cores/models";
 import type { Locale } from "@/platform/i18n";
 import { formatMoney, type Currency } from "@/platform/money";
 import { fill } from "@/ui/templates/fill";
-import type { TranscriptItem } from "@/ui/templates/transcript/TranscriptTemplate";
+import type { TranscriptCall, TranscriptItem } from "@/ui/templates/transcript/TranscriptTemplate";
 
 /** The tabs that list by what the analysis said; without one the list has every conversation. */
 export type AnalysisTab = "unresolved" | "flagged";
@@ -85,6 +85,34 @@ export function usageCost(
   const credits = fill(texts.detail.credits, { amount: usd });
   if (converted.kind === "no_rate") return { cost: texts.detail.noRate, credits };
   return { cost: smallMoneyText(locale, converted.amount, converted.currency, usage.costComplete, texts), credits };
+}
+
+/** The words of the model-calls table that depend on the call: what it was for, how it ended and a cost not yet known. */
+export type CallTexts = {
+  purpose: Record<ConversationCall["purpose"], string>;
+  outcome: Record<ConversationCall["outcome"], string>;
+  costState: { pending: string; unavailable: string };
+};
+
+const OUTCOME_TONE = { started: "neutral", completed: "ok", aborted: "warn", failed: "danger" } as const;
+
+/**
+ * The admin's rows for a conversation's model requests: the provider that answered and each cost in USD credits (the
+ * currency OpenRouter bills in; the converted total is the one beside the table), or a word when it is not known yet.
+ */
+export function callRows(locale: Locale, calls: readonly ConversationCall[], texts: CallTexts & CostPatterns): TranscriptCall[] {
+  const number = new Intl.NumberFormat(locale);
+  const at = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  return calls.map((call, index) => ({
+    id: String(index),
+    time: at.format(call.at),
+    purpose: texts.purpose[call.purpose],
+    model: call.model,
+    provider: call.provider,
+    tokens: `${number.format(call.inputTokens ?? 0)} / ${number.format(call.outputTokens ?? 0)}`,
+    cost: call.costUsd === null ? (call.costState === "known" ? "—" : texts.costState[call.costState]) : smallMoneyText(locale, call.costUsd, "USD", true, texts),
+    outcome: { label: texts.outcome[call.outcome], tone: OUTCOME_TONE[call.outcome] },
+  }));
 }
 
 /** The language's name in the panel's language; the code itself when it is not one Intl knows. */

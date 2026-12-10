@@ -1,5 +1,6 @@
 import { Button } from "../../controls/Button";
 import { Card } from "../../data/Card";
+import { Table, type Column } from "../../data/Table";
 import { CoatTag } from "../../data/Coat";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
 import { StatusPill } from "../../feedback/StatusPill";
@@ -31,6 +32,28 @@ export type TranscriptItem =
       /** Admin only: input and result as preformatted text (JSON). A client user's item must not carry it. */
       details?: string;
     };
+
+/** One model request of the conversation, preformatted. Admin only: it carries the provider and the cost. */
+export type TranscriptCall = {
+  id: string;
+  time: string;
+  purpose: string;
+  model: string;
+  /** Null when the provider was never recorded. */
+  provider: string | null;
+  tokens: string;
+  /** In USD credits; a state word ("Pendiente") when the cost is not known. */
+  cost: string;
+  outcome: { label: string; tone: "ok" | "warn" | "danger" | "neutral" };
+};
+
+export type TranscriptCallsTexts = {
+  title: string;
+  /** Shown beside the title when the list was cut. */
+  truncated: string;
+  missing: string;
+  columns: { time: string; purpose: string; model: string; provider: string; tokens: string; cost: string; outcome: string };
+};
 
 export type TranscriptTexts = {
   /** Needed when the conversation has a `status`. */
@@ -87,6 +110,8 @@ export type TranscriptTemplateProps = {
    * it ("0,0321 USD en créditos"). Admin only, like the rest.
    */
   usage?: { model: string; tokens: string; cost: string; credits?: string };
+  /** Admin only, with `showCost`: each model request with the provider that answered and its cost. */
+  calls?: { rows: TranscriptCall[]; truncated: boolean; texts: TranscriptCallsTexts };
   /** The analysis block above the details; without it the conversation page has none (analytics not wired). */
   analysis?: TranscriptAnalysisProps;
   backHref?: string;
@@ -122,6 +147,16 @@ function toolRow(item: Extract<TranscriptItem, { kind: "tool" }>, texts: Transcr
   );
 }
 
+const callColumns = (texts: TranscriptCallsTexts): Column<TranscriptCall>[] => [
+  { key: "time", header: texts.columns.time, phone: "hidden", render: (call) => call.time },
+  { key: "model", header: texts.columns.model, emphasis: true, phone: "title", render: (call) => <span className={styles.mono}>{call.model}</span> },
+  { key: "provider", header: texts.columns.provider, render: (call) => call.provider },
+  { key: "purpose", header: texts.columns.purpose, render: (call) => call.purpose },
+  { key: "tokens", header: texts.columns.tokens, numeric: true, render: (call) => call.tokens },
+  { key: "cost", header: texts.columns.cost, numeric: true, phone: "side", render: (call) => call.cost },
+  { key: "outcome", header: texts.columns.outcome, render: (call) => <StatusPill tone={call.outcome.tone}>{call.outcome.label}</StatusPill> },
+];
+
 /** One conversation: the thread, its tool calls and its metadata. */
 export function TranscriptTemplate({
   title,
@@ -137,6 +172,7 @@ export function TranscriptTemplate({
   counts,
   showCost = false,
   usage,
+  calls,
   analysis,
   backHref,
   deleteAction,
@@ -285,6 +321,18 @@ export function TranscriptTemplate({
           </Card>
         </Col>
       </Grid>
+      {showCost && calls !== undefined && calls.rows.length > 0 && (
+        <Card title={calls.texts.title} aside={calls.truncated ? calls.texts.truncated : undefined} flush>
+          <Table
+            caption={calls.texts.title}
+            captionHidden
+            columns={callColumns(calls.texts)}
+            rows={calls.rows}
+            rowKey={(call) => call.id}
+            missingLabel={calls.texts.missing}
+          />
+        </Card>
+      )}
     </>
   );
 }

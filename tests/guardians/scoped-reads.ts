@@ -61,6 +61,7 @@ import {
 } from "@/cores/leads";
 import {
   botSpendCap,
+  callsOfConversation,
   cappedBots,
   capStates,
   clientAccount,
@@ -1130,6 +1131,7 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   // The placeholder client has no account, so the call ends as a no-op before any request leaves.
   { name: "models.setClientKeyEnabled", call: (scope) => setClientKeyEnabled(scope, { clientId: `cli_${randomUUID()}`, enabled: false }) },
   { name: "models.spendAnomalies", call: (scope) => spendAnomalies(scope, { since: new Date().toISOString().slice(0, 10) }) },
+  { name: "models.callsOfConversation", call: (scope) => callsOfConversation(scope, `cnv_${randomUUID()}`) },
   { name: "models.usageByConversation", call: (scope) => usageByConversation(scope, [`cnv_${randomUUID()}`]) },
   { name: "tools.getHttpTool", call: (scope) => getHttpTool(scope, randomUUID()) },
   { name: "tools.getMcpServer", call: (scope) => getMcpServer(scope, randomUUID()) },

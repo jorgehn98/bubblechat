@@ -697,6 +697,16 @@ export const es: Messages = {
       started: "Empezó el {date}",
       truncated: "solo las últimas",
       incomplete: "respuesta incompleta",
+      // The admin's table of model requests, with provider and cost.
+      calls: {
+        title: "Llamadas al modelo",
+        truncated: "solo las primeras {count}",
+        missing: "Sin dato",
+        columns: { time: "Hora", model: "Modelo", provider: "Proveedor", purpose: "Para", tokens: "Tokens (entrada / salida)", cost: "Coste (créditos USD)", outcome: "Resultado" },
+        purpose: { chat: "Respuesta", analytics: "Análisis", embedding: "Embeddings" },
+        outcome: { started: "En curso", completed: "Completa", aborted: "Cancelada", failed: "Fallida" },
+        costState: { pending: "Pendiente", unavailable: "No disponible" },
+      },
       // What a client user reads of a tool call: no internal name, no JSON (the admin gets both).
       tools: {
         withValue: "{action}: “{value}”",

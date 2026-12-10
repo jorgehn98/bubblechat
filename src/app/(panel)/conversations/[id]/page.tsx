@@ -6,7 +6,7 @@ import { getAppearance } from "@/cores/appearances";
 import { toInstanceCurrency } from "@/cores/billing";
 import { getBot } from "@/cores/bots";
 import { ConversationsStoreError, transcript, type ConversationTranscript } from "@/cores/conversations";
-import { usageByConversation } from "@/cores/models";
+import { callsOfConversation, usageByConversation } from "@/cores/models";
 import { safeErrorCode } from "@/platform/db";
 import { dictionary, isLocale, plural } from "@/platform/i18n";
 import type { TranscriptItem } from "@/ui/templates/transcript/TranscriptTemplate";
@@ -16,7 +16,7 @@ import { fill } from "@/ui/templates/fill";
 import { requireScope } from "../../_auth/access";
 import { PanelShell } from "../../_shell/PanelShell";
 import { resolutionTexts, transcriptAnalysis } from "../_analysis";
-import { languageName, mergeByTime, noticesOf, toolItem, usageCost, type Converted } from "../_view";
+import { callRows, languageName, mergeByTime, noticesOf, toolItem, usageCost, type Converted } from "../_view";
 import { deleteConversationAction } from "./actions";
 
 type Timed = { at: Date; item: TranscriptItem };
@@ -75,9 +75,13 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   // The cost is the admin's alone: a client user's page never reads it.
   let usage;
   let converted: Converted | undefined;
+  let modelCalls: Awaited<ReturnType<typeof callsOfConversation>> | undefined;
   if (scope.kind === "admin") {
     try {
-      usage = (await usageByConversation(scope, [conversation.id])).get(conversation.id);
+      [usage, modelCalls] = await Promise.all([
+        usageByConversation(scope, [conversation.id]).then((all) => all.get(conversation.id)),
+        callsOfConversation(scope, conversation.id),
+      ]);
     } catch (error) {
       console.error(`Reading conversation usage failed: ${safeErrorCode(error)}`);
     }
@@ -144,6 +148,13 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
             model: usage.models.join(", "),
             tokens: `${number.format(usage.inputTokens)} / ${number.format(usage.outputTokens)}`,
             ...usageCost(locale, usage, converted, c),
+          }
+        }
+        calls={
+          modelCalls && {
+            rows: callRows(locale, modelCalls.calls, { ...c.detail.calls, atLeast: c.atLeast, below: c.below }),
+            truncated: modelCalls.truncated,
+            texts: { ...c.detail.calls, truncated: fill(c.detail.calls.truncated, { count: number.format(modelCalls.calls.length) }) },
           }
         }
         status={analysis.resolution}

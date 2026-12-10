@@ -698,6 +698,16 @@ export const en = {
       started: "Started {date}",
       truncated: "only the latest",
       incomplete: "incomplete answer",
+      // The admin's table of model requests, with provider and cost.
+      calls: {
+        title: "Model calls",
+        truncated: "only the first {count}",
+        missing: "No data",
+        columns: { time: "Time", model: "Model", provider: "Provider", purpose: "For", tokens: "Tokens (input / output)", cost: "Cost (USD credits)", outcome: "Result" },
+        purpose: { chat: "Answer", analytics: "Analysis", embedding: "Embeddings" },
+        outcome: { started: "In progress", completed: "Complete", aborted: "Cancelled", failed: "Failed" },
+        costState: { pending: "Pending", unavailable: "Unavailable" },
+      },
       // What a client user reads of a tool call: no internal name, no JSON (the admin gets both).
       tools: {
         withValue: "{action}: “{value}”",

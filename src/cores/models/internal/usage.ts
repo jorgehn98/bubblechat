@@ -1,11 +1,11 @@
-import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb } from "@/platform/db";
 import { assertAdmin, parseInput, type Scope } from "@/platform/domain";
 import { idSchema } from "@/platform/events/codes";
 
-import { mdlCalls } from "../schema";
+import { mdlCalls, type OUTCOMES, type PURPOSES } from "../schema";
 
 /** What the admin sees of one conversation's model usage, over every purpose. */
 export interface ConversationUsage {
@@ -71,6 +71,54 @@ export async function usageByConversation(scope: Scope, conversationIds: readonl
     usage.set(conversationId, { ...rest, models: models.toSorted() });
   }
   return usage;
+}
+
+/** One model request of a conversation, as the admin's transcript lists it. */
+export interface ConversationCall {
+  at: Date;
+  step: number;
+  purpose: (typeof PURPOSES)[number];
+  /** The model that answered (the one requested when none is recorded), as the provider spelled it. */
+  model: string;
+  /** The provider OpenRouter routed to; null until known (or when it never told). */
+  provider: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  /** USD credits as exact decimal text; null unless the cost is known. */
+  costUsd: string | null;
+  costState: "known" | "pending" | "unavailable";
+  outcome: (typeof OUTCOMES)[number];
+}
+
+/** More calls than this in one conversation are cut off; `truncated` says so. */
+export const MAX_CALLS_LISTED = 200;
+
+/**
+ * The model requests of one conversation, oldest first, with the provider that answered and the cost of each, for
+ * the admin only: a client scope is ForbiddenError and the cost is never read for it (MDL-D8). A malformed id
+ * cannot match a conversation and gives an empty list.
+ */
+export async function callsOfConversation(scope: Scope, conversationId: string): Promise<{ calls: ConversationCall[]; truncated: boolean }> {
+  assertAdmin(scope);
+  if (!isId(conversationId)) return { calls: [], truncated: false };
+  const rows = await getDb()
+    .select({
+      at: mdlCalls.at,
+      step: mdlCalls.step,
+      purpose: mdlCalls.purpose,
+      model: sql<string>`coalesce(${mdlCalls.modelUsed}, ${mdlCalls.modelRequested})`,
+      provider: mdlCalls.providerName,
+      inputTokens: mdlCalls.inputTokens,
+      outputTokens: mdlCalls.outputTokens,
+      costUsd: sql<string | null>`(case when ${mdlCalls.costState} = 'known' then ${mdlCalls.costUsd} end)::text`,
+      costState: mdlCalls.costState,
+      outcome: mdlCalls.outcome,
+    })
+    .from(mdlCalls)
+    .where(eq(mdlCalls.conversationId, conversationId))
+    .orderBy(asc(mdlCalls.at), asc(mdlCalls.step))
+    .limit(MAX_CALLS_LISTED + 1);
+  return { calls: rows.slice(0, MAX_CALLS_LISTED), truncated: rows.length > MAX_CALLS_LISTED };
 }
 
 /** Most ids one count may name, as in the other counts of the panel's lists. */
