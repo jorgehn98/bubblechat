@@ -7,6 +7,7 @@ import { fill } from "@/ui/templates/fill";
 import { capitalize, longDay, monthStart, monthYear, pickMonth } from "../../_billing/format";
 import { ANALYTICS_SETTINGS_HREF } from "../../conversations/_analysis";
 import { conversationsHref, type AnalysisTab } from "../../conversations/_view";
+import { unansweredHref } from "../../unanswered/_view";
 
 type Appearance = { id: string; name: string; accent: string };
 type Status = { enabled: boolean; idleMinutes: number };
@@ -121,8 +122,8 @@ export function botInsightsBlock({
       attention: {
         flagged: { count: number.format(insights.flagged), href: queue("flagged") },
         unresolved: { count: number.format(insights.unresolved), href: queue("unresolved") },
-        // No link: the unresolved tab is a different set. T58 builds the page of unanswered questions and links it.
-        unanswered: { count: number.format(insights.withUnanswered) },
+        // Its own page: the unresolved tab is a different set.
+        unanswered: { count: number.format(insights.withUnanswered), href: unansweredHref(botId, value) },
       },
     };
   };

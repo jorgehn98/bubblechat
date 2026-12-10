@@ -23,9 +23,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // Conversation text is personal data. The proxy also sets this, but it skips prefetches.
-      // Rules for the same header override each other in order, so this one comes last.
-      ...["/conversations", "/conversations/:path*"].map((source) => ({
+      // Conversation text, and the questions drawn from it, is personal data. The proxy also sets this, but it skips
+      // prefetches. Rules for the same header override each other in order, so this one comes last.
+      ...["/conversations", "/conversations/:path*", "/unanswered"].map((source) => ({
         source,
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       })),
