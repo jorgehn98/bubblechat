@@ -29,7 +29,7 @@ BubbleChat is run by an **operator** (an agency or freelancer) for its **clients
 
 ## Features these templates assume
 
-The templates describe the product as of stage 3, plus the analytics that arrive in stage 4. The stage 3 features in the table below are implemented in this version. The stage 4 ones are not yet: the sentences that depend on them carry a visible marker, `[REQUIERE ETAPA 4 — CONFIRMAR EN LA VERSIÓN EN USO]`. **A client must never sign a promise the running version cannot keep:** if you run an older version, or a stage 4 feature is still missing, delete or rewrite the sentences that depend on it before signing.
+The templates describe the product as of stage 4, and every feature in the table below is implemented in this version. **A client must never sign a promise the running version cannot keep:** if you run an older version, delete or rewrite the sentences that depend on a feature it lacks before signing.
 
 | Feature | Arrives in | Where the templates rely on it |
 |---|---|---|
@@ -38,7 +38,10 @@ The templates describe the product as of stage 3, plus the analytics that arrive
 | Optional monthly spend cap per bot | Stage 3 (implemented) | contract (security measures), record of processing |
 | MCP servers as bot tools | Stage 3 (implemented) | contract (secrets, SSRF, client's own processors), subprocessors, record of processing, rights procedure |
 | Per-client OpenRouter workspace and key (optional mode) | Stage 3 (implemented) | contract (clause 6.1), subprocessors, breach procedure |
-| Informative analytics (sentiment, topic) | Stage 4 | privacy texts, purpose and prohibited uses, subprocessors, record of processing |
+| Informative analytics of conversations (summary, intent, topics, sentiment, resolution, unanswered questions, flag), off until the admin sets a model | Stage 4 (implemented) | contract (description of processing, subprocessors, end of service), privacy texts, purpose and prohibited uses, subprocessors, record of processing, rights procedure |
+| Estimated usage total on the client user's home page | Stage 4 (implemented) | contract (clause 6.4), legal notice |
+
+Two limits of the analytics change what you can sign. It is **one setting for the whole instance**: there is no switch per client or per bot, so turning it on analyses the conversations of every client (if one of them does not agree, keep it off or give that client its own instance). And turning it on also analyses the conversations whose last message is **up to 7 days old**, which started before it was on: update the privacy texts before you turn it on.
 
 ## Backups
 
@@ -52,4 +55,4 @@ The templates assume one model, from the deployment decisions: Railway scheduled
 
 ## Keeping them true
 
-The templates describe the product as of stage 3 (retention defaults, backups, security measures, the Privacy page), plus the stage 4 analytics. Sentences that depend on a stage 4 feature carry a marker (see "Features these templates assume"); remove a marker only after you confirm the feature in the running version. When the product changes, update the affected template and the matching decision record.
+The templates describe the product as of stage 4 (retention defaults, backups, security measures, the Privacy page, the analytics and the usage estimate). When the product changes, update the affected template and the matching decision record.

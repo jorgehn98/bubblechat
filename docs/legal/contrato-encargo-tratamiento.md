@@ -19,12 +19,12 @@
 
 | Concepto | Contenido |
 |---|---|
-| Naturaleza | Recogida, almacenamiento, consulta, envío a modelos de IA para generar respuestas, envío a los destinos que se configuren a instancia del CLIENTE, exportación y supresión (a petición y por plazo de conservación) |
-| Finalidad | Atender consultas de los visitantes de la web del CLIENTE, informar sobre su catálogo y, si el CLIENTE lo activa, recoger datos de contacto de personas interesadas |
+| Naturaleza | Recogida, almacenamiento, consulta, envío a modelos de IA para generar respuestas y, si la analítica está activada, para analizar las conversaciones, envío a los destinos que se configuren a instancia del CLIENTE, exportación y supresión (a petición y por plazo de conservación) |
+| Finalidad | Atender consultas de los visitantes de la web del CLIENTE, informar sobre su catálogo y, si el CLIENTE lo activa, recoger datos de contacto de personas interesadas. [BORRAR SI NO HAY ANALÍTICA: Dar al CLIENTE información sobre las conversaciones (cláusula 6.5), sin decidir nada sobre las personas.] |
 | Interesados | Visitantes de la web del CLIENTE que usan el chat |
-| Datos | Mensajes de la conversación (texto libre, que el visitante puede llenar de lo que quiera), datos de contacto que el visitante deje (por ejemplo email, teléfono, nombre), registros técnicos que solo llevan identificadores. Dirección IP del visitante, usada en memoria para limitar peticiones (la aplicación no la guarda con la conversación); el proveedor de alojamiento puede anotarla en sus registros de acceso [VERIFICAR PLAZO] |
+| Datos | Mensajes de la conversación (texto libre, que el visitante puede llenar de lo que quiera), datos de contacto que el visitante deje (por ejemplo email, teléfono, nombre), [BORRAR SI NO HAY ANALÍTICA: los análisis de las conversaciones (cláusula 6.5),] registros técnicos que solo llevan identificadores. Dirección IP del visitante, usada en memoria para limitar peticiones (la aplicación no la guarda con la conversación); el proveedor de alojamiento puede anotarla en sus registros de acceso [VERIFICAR PLAZO] |
 | Categorías especiales | No se buscan ni se solicitan. El visitante puede escribirlas por su cuenta; el aviso de privacidad le pide que no lo haga |
-| Conservación | Configurable por bot de 1 a 120 meses, con purga automática diaria (03:15 UTC). Por defecto: conversaciones, 12 meses desde el último mensaje; contactos, 24 meses desde su recogida |
+| Conservación | Configurable por bot de 1 a 120 meses, con purga automática diaria (03:15 UTC). Por defecto: conversaciones, 12 meses desde el último mensaje; contactos, 24 meses desde su recogida. Los análisis se borran con su conversación (cláusula 6.5) |
 
 ## 3. Obligaciones del OPERADOR
 
@@ -56,7 +56,7 @@ Esta lista describe las medidas de seguridad del producto en la versión instala
 - Separación de roles entre administrador del OPERADOR y usuario del CLIENTE.
 - Límites de peticiones por IP, sesión y bot; límites de llamadas a herramientas con efectos externos; y tope de gasto mensual por bot, opcional y aproximado (las respuestas en curso y los costes aún no conocidos pueden superarlo).
 - Protección frente a SSRF en las llamadas salientes (webhooks y servidores MCP).
-- Contenido del modelo saneado antes de mostrarse (prevención de XSS) y política de seguridad de contenido (CSP) en el panel.
+- Contenido del modelo saneado antes de mostrarse (prevención de XSS; los textos de los análisis se muestran como texto plano) y política de seguridad de contenido (CSP) en el panel.
 - Registro de cambios de configuración (sin texto libre) y de eventos (solo identificadores), conservados 12 meses.
 - Copias de seguridad programadas del proveedor de alojamiento: diarias (se guardan 6 días) y semanales (se guardan 27 días); las mensuales están desactivadas. Objetivos de recuperación RPO 24 h y RTO 4 h. Reglas de las copias adicionales en la cláusula 4.1.
 - Purga automática diaria según los plazos de conservación.
@@ -83,7 +83,9 @@ Estas medidas no cubren los sistemas propios del CLIENTE (su web, su n8n, su CRM
 
 6.3. **Está prohibido revender el acceso a la API de modelos.** El CLIENTE usa el widget y el panel; no recibe claves de modelos ni acceso a los endpoints, y no puede ofrecer el servicio como acceso genérico a un modelo. Algunos proveedores de modelos restringen además la reventa de sus servicios; el OPERADOR elige los modelos sabiéndolo.
 
-6.4. Cualquier importe de consumo de IA o infraestructura que el OPERADOR comunique al CLIENTE es una **estimación, no una factura**, e indica si incluye impuestos. `[REQUIERE ETAPA 4 — CONFIRMAR EN LA VERSIÓN EN USO]` para consultarlo en el panel. El precio del servicio es el pactado en [ANEXO ECONÓMICO / PRESUPUESTO].
+6.4. Cualquier importe de consumo que el OPERADOR comunique al CLIENTE es una **estimación, no una factura**, e indica si incluye impuestos. Los usuarios del CLIENTE ven en el inicio del panel un total del mes en curso hasta hoy, una previsión a fin de mes y los totales de meses anteriores, **sin desglose**, con la mención «Impuestos no incluidos» (por defecto) o «Impuestos incluidos». Esa mención es un ajuste de la instancia que elige el OPERADOR: la aplicación no calcula impuestos. Una cifra puede faltar («Sin dato») mientras no haya datos suficientes, y la de un mes anterior puede cambiar si es provisional o si el OPERADOR lo recalcula. El precio del servicio es el pactado en [ANEXO ECONÓMICO / PRESUPUESTO].
+
+6.5. **Analítica de conversaciones** [BORRAR LA CLÁUSULA SI LA ANALÍTICA ESTÁ APAGADA]. Con la analítica activada, un modelo de IA lee las conversaciones que llevan un tiempo sin mensajes (de 10 a 240 minutos; 30 por defecto) y obtiene un resumen en español e inglés, la intención (de una lista cerrada), temas, el sentimiento deducido del texto, si la consulta quedó resuelta, las preguntas sin respuesta y, si procede, una marca para que alguien la revise. Se le envían como máximo los últimos 30 mensajes y 12.000 caracteres, sin las salidas de las herramientas; cada conversación se analiza como máximo 3 veces (si continúa después de analizada, o si el análisis falla). Las peticiones llevan `data_collection: "deny"` y la retención cero del bot si la tiene. El resultado es informativo, puede contener errores y no cambia nada ni decide nada sobre nadie. Se pide al modelo que no copie datos personales en el resultado, pero **no se garantiza**. Lo ven los usuarios del CLIENTE y el administrador del OPERADOR. Los análisis se borran al borrar su conversación o a la persona; tras la purga por conservación, en un barrido diario posterior. La excepción es lo que un usuario copie a mano: una pregunta sin respuesta añadida a la base de conocimiento queda allí, con la respuesta que se escriba, hasta que se borre ese documento; antes de guardarla hay que quitar cualquier dato personal. La analítica es un ajuste de **toda la instancia** del OPERADOR (no se activa por cliente ni por bot) y al activarla se analizan también las conversaciones de los 7 días anteriores. El OPERADOR no la activa sin la instrucción del CLIENTE; activarla, o cambiar a un modelo de otro proveedor, es un alta o sustitución de subencargado (cláusula 5.2).
 
 ## 7. Derechos de las personas
 
@@ -91,7 +93,7 @@ Estas medidas no cubren los sistemas propios del CLIENTE (su web, su n8n, su CRM
 
 7.2. El OPERADOR localiza, exporta y borra los datos de una persona según el procedimiento de `procedimiento-derechos-y-brechas.md`, en [5] días hábiles desde la petición del CLIENTE, para que este cumpla el plazo de un mes del art. 12.3 RGPD.
 
-7.3. El OPERADOR informa de lo que **queda fuera de su control**: datos ya enviados a destinos del CLIENTE, datos que recibieron los proveedores de modelos, y copias de seguridad hasta que caduquen (hasta 27 días, incluidos los volcados del OPERADOR, cláusula 4.1).
+7.3. El OPERADOR informa de lo que **queda fuera de su control o del borrado automático**: datos ya enviados a destinos del CLIENTE, datos que recibieron los proveedores de modelos, textos copiados a mano a la base de conocimiento (cláusula 6.5), y copias de seguridad hasta que caduquen (hasta 27 días, incluidos los volcados del OPERADOR, cláusula 4.1).
 
 ## 8. Violaciones de seguridad
 
@@ -99,7 +101,7 @@ El OPERADOR notifica al CLIENTE **sin dilación indebida** y, como objetivo inte
 
 ## 9. Fin del servicio
 
-A elección del CLIENTE, el OPERADOR le devuelve los datos y/o los borra. La aplicación exporta los contactos en CSV (por tramos si son muchos) y, en JSON, las conversaciones y contactos que se seleccionen en la página de privacidad (hasta 200 de cada tipo por vez). **No tiene una exportación ni un borrado completos de un cliente en un solo paso**: el OPERADOR los realiza directamente sobre la base de datos [DESCRIBIR EL MÉTODO] en [30] días y lo confirma por escrito, y borra las copias existentes salvo obligación legal de conservarlas. Archivar el cliente desactiva el servicio, pero no borra sus datos. Las copias de seguridad programadas caducan en un máximo de 27 días y los volcados del OPERADOR rotan en el mismo máximo (cláusula 4.1); durante ese tiempo no se usan salvo restauración tras un incidente.
+A elección del CLIENTE, el OPERADOR le devuelve los datos y/o los borra. La aplicación exporta los contactos en CSV (por tramos si son muchos) y, en JSON, las conversaciones (con sus análisis) y los contactos que se seleccionen en la página de privacidad (hasta 200 de cada tipo por vez). **No tiene una exportación ni un borrado completos de un cliente en un solo paso**: el OPERADOR los realiza directamente sobre la base de datos [DESCRIBIR EL MÉTODO] en [30] días y lo confirma por escrito, y borra las copias existentes salvo obligación legal de conservarlas. Archivar el cliente desactiva el servicio, pero no borra sus datos. Las copias de seguridad programadas caducan en un máximo de 27 días y los volcados del OPERADOR rotan en el mismo máximo (cláusula 4.1); durante ese tiempo no se usan salvo restauración tras un incidente.
 
 ## 10. Auditorías
 

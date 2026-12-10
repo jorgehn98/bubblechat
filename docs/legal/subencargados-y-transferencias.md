@@ -9,8 +9,8 @@ Anexo del contrato de encargo. Lista vigente a [FECHA]. Cambios: aviso al client
 | Subencargado | Servicio | País del tratamiento | Mecanismo de transferencia | Datos |
 |---|---|---|---|---|
 | Railway [RAZÓN SOCIAL: VERIFICAR] | Alojamiento de la aplicación y de la base de datos, copias de seguridad | Región UE Oeste; empresa con sede en EE. UU. | Marco de Privacidad UE-EE. UU. (Data Privacy Framework). El ADR 0014 lo recoge como válido «hasta el 17-08-2027» [VERIFICAR el estado actual]. Cláusulas contractuales tipo (CCT) como respaldo | Todos los datos del servicio |
-| OpenRouter [RAZÓN SOCIAL: VERIFICAR] | Intermediario de acceso a los modelos de IA | EE. UU. | Cláusulas contractuales tipo [VERIFICAR el contrato vigente] | Mensajes del visitante y contexto que se envía al modelo (instrucciones del bot, fragmentos de la base de conocimiento, resultados de herramientas) y las búsquedas en la base de conocimiento hechas a partir de su consulta. Si se crea un espacio de trabajo por cliente, su nombre deriva del nombre del cliente |
-| Proveedores de modelos elegidos por bot (tabla siguiente) | Generación de la respuesta, vectores de la base de conocimiento y, si se activa, análisis de conversaciones `[REQUIERE ETAPA 4 — CONFIRMAR EN LA VERSIÓN EN USO]` | [PAÍS] | Cláusulas contractuales tipo [VERIFICAR] | Lo mismo que OpenRouter |
+| OpenRouter [RAZÓN SOCIAL: VERIFICAR] | Intermediario de acceso a los modelos de IA | EE. UU. | Cláusulas contractuales tipo [VERIFICAR el contrato vigente] | Mensajes del visitante y contexto que se envía al modelo (instrucciones del bot, fragmentos de la base de conocimiento, resultados de herramientas) y las búsquedas en la base de conocimiento hechas a partir de su consulta; si la analítica está activada, además la transcripción que se analiza. Si se crea un espacio de trabajo por cliente, su nombre deriva del nombre del cliente |
+| Proveedores de modelos elegidos por bot (tabla siguiente) | Generación de la respuesta, vectores de la base de conocimiento y, si se activa, análisis de conversaciones | [PAÍS] | Cláusulas contractuales tipo [VERIFICAR] | Lo mismo que OpenRouter |
 
 El Marco de Privacidad está bajo presión (recurso *Latombe*, T-553/23, y carta del CEPD del 31-07-2026, según el ADR 0014). Por eso Railway puede apoyarse también en cláusulas contractuales tipo. [Un profesional debe confirmar el mecanismo vigente.]
 
@@ -21,6 +21,7 @@ Completar al elegir los modelos. Se copia una fila por modelo y bot.
 | Bot | Modelo | Proveedor real | País | Mecanismo | ZDR |
 |---|---|---|---|---|---|
 | [BOT] | [MODELO] | [PROVEEDOR] | [PAÍS] | CCT | [sí/no] |
+| Analítica (todos los bots) [BORRAR SI ESTÁ APAGADA] | [MODELO DE ANALÍTICA] | [PROVEEDOR] | [PAÍS] | CCT | La de cada bot |
 
 El proveedor que respondió realmente cada vez queda registrado en la aplicación.
 
@@ -31,9 +32,16 @@ El proveedor que respondió realmente cada vez queda registrado en la aplicació
 - Si algún día se cambia este valor por defecto en una instancia, hay que actualizar esta lista y avisar al CLIENTE.
 - La cuenta de OpenRouter es del OPERADOR; cada cliente puede tener un espacio de trabajo y una clave propios [OPCIONAL, SI SE USA EL MODO DE CLAVE POR CLIENTE], lo que separa el consumo, no la responsabilidad de privacidad.
 
-### Analítica de conversaciones `[REQUIERE ETAPA 4 — CONFIRMAR EN LA VERSIÓN EN USO]`
+### Analítica de conversaciones
 
-Si el administrador de la instancia configura un modelo de analítica, cada conversación inactiva se envía **una vez** a ese modelo (los últimos 30 mensajes, hasta 12.000 caracteres, sin salidas de herramientas) para obtener un resumen, la intención, el sentimiento y si quedó resuelta. Es una transferencia más a OpenRouter y al proveedor del modelo elegido, con las mismas medidas que arriba (`data_collection: "deny"` y ZDR si el bot la tiene activada). El modelo de analítica es un ajuste de la instancia y puede ser distinto del de los bots: [MODELO DE ANALÍTICA Y PROVEEDOR]. Sin modelo configurado, no se envía nada. Los resultados son datos personales y se conservan, exportan y borran con su conversación.
+Está **apagada** hasta que el administrador de la instancia configura un modelo de analítica; sin él no se envía nada. Con él, las conversaciones con alguna respuesta del bot que llevan un tiempo sin mensajes (30 minutos por defecto) se envían a ese modelo (los últimos 30 mensajes, hasta 12.000 caracteres, sin salidas de herramientas) para obtener un resumen, la intención, los temas, el sentimiento, si quedó resuelta, las preguntas sin respuesta y una marca para revisar. Una misma conversación se envía como máximo **3 veces**: si continúa después de analizada o si el análisis falla. Es una transferencia más a OpenRouter y al proveedor del modelo elegido, con las mismas medidas que arriba (`data_collection: "deny"` y ZDR si el bot la tiene activada). El modelo es un ajuste de toda la instancia (no se elige por cliente ni por bot) y puede ser distinto del de los bots; al activarlo se analizan también las conversaciones de los 7 días anteriores. Los resultados son datos personales: se exportan y borran con su conversación.
+
+## Servicios consultados que no reciben datos de visitantes
+
+No figuran como subencargados de este tratamiento. [Un profesional debe confirmarlo.]
+
+- **API de uso de Railway** (solo si el OPERADOR conecta Railway para calcular el coste de infraestructura): la aplicación consulta, con un token del OPERADOR, los proyectos, los servicios y el consumo de su espacio de trabajo. No envía conversaciones, contactos ni datos de visitantes. Railway ya figura arriba como proveedor de alojamiento.
+- **Banco Central Europeo:** la aplicación solo descarga los tipos de cambio de referencia publicados. La petición lleva un intervalo de fechas y el nombre y la versión del programa; ningún dato personal.
 
 ## Fuera de esta lista
 
