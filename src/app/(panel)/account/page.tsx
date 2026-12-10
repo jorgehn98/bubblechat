@@ -9,6 +9,7 @@ import { Card } from "@/ui/data/Card";
 import { Table, type Column } from "@/ui/data/Table";
 import { StatusPill } from "@/ui/feedback/StatusPill";
 import { PageHeader } from "@/ui/layout/PageHeader";
+import { fill } from "@/ui/templates/fill";
 
 import { requireScope } from "../_auth/access";
 import { PanelShell } from "../_shell/PanelShell";
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { scope } = await requireScope();
   // A page that answers 404 must say so here too: a missing title in the streamed metadata empties the 404's own.
   if (scope.kind !== "client") notFound();
-  return { title: (await getClient(scope, scope.clientId))?.name };
+  return { title: dictionary(await getLocale()).account.title };
 }
 
 /**
@@ -51,7 +52,7 @@ export default async function AccountPage() {
 
   return (
     <PanelShell signed={signed} section="account" path="/account">
-      <PageHeader title={client.name} subtitle={m.account.subtitle} />
+      <PageHeader title={m.account.title} subtitle={fill(m.account.subtitle, { client: client.name })} />
       <Card title={m.account.usersTitle} aside={shownOf(locale, m.clients, users.items.length, users.total)} flush>
         <Table caption={m.account.usersTitle} captionHidden columns={columns} rows={rows} rowKey={(row) => row.id} />
       </Card>

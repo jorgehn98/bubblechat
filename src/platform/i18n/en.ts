@@ -1345,7 +1345,8 @@ export const en = {
     },
   },
   account: {
-    subtitle: "Your client in this panel: its users and its bots.",
+    title: "Your account",
+    subtitle: "{client} is your client in this panel: its users and its bots.",
     usersTitle: "Users of your client",
   },
   bots: {

@@ -1345,7 +1345,8 @@ export const es: Messages = {
     },
   },
   account: {
-    subtitle: "Tu cliente en este panel: sus usuarios y sus bots.",
+    title: "Tu cuenta",
+    subtitle: "{client} es tu cliente en este panel: sus usuarios y sus bots.",
     usersTitle: "Usuarios de tu cliente",
   },
   bots: {
