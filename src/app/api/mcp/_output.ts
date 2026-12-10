@@ -34,6 +34,8 @@ interface PageOf<T> {
   items: T[];
   nextCursor: string | null;
   total: number;
+  /** Only on the lists whose total stops counting. */
+  totalCapped?: boolean;
 }
 
 /**
@@ -44,10 +46,10 @@ export async function fittedPage<T>(limit: number, read: (limit: number) => Prom
   let size = limit;
   let truncated = false;
   for (;;) {
-    const { items, nextCursor, total } = await read(size);
-    const output = { items, nextCursor, total, truncated };
+    const { items, ...page } = await read(size);
+    const output = { items, ...page, truncated };
     if (fits(output)) return output;
-    if (items.length <= 1) return { items: [], nextCursor, total, truncated: true };
+    if (items.length <= 1) return { ...page, items: [], truncated: true };
     truncated = true;
     size = Math.max(1, most(items.length, (kept) => ({ ...output, items: items.slice(0, kept), truncated })));
   }

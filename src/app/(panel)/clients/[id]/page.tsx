@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { listUsers } from "@/cores/access";
-import { listAppearances } from "@/cores/appearances";
+import { appearancesOfBots } from "@/cores/appearances";
 import { clientBreakdown, clientPricing, instanceBilling, type ClientBreakdown } from "@/cores/billing";
 import { listBots } from "@/cores/bots";
 import { getClient, getClients, type Client } from "@/cores/clients";
@@ -89,11 +89,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     clientAccount(signed.scope, client.id),
     getLocale(),
   ]);
-  const coats = await Promise.all(
-    bots.items.map((bot) =>
-      listAppearances(signed.scope, { botId: bot.id, limit: 100 }).then((page) => page.items.map((a) => ({ id: a.id, name: a.name, coat: a.accent }))),
-    ),
-  );
+  const appearances = await appearancesOfBots(signed.scope, { botIds: bots.items.map((bot) => bot.id), perBot: 100 });
   const spend =
     section === "spend"
       ? await spendTab(signed.scope, { client, requested: requestedMonth, locale, botNames: new Map(bots.items.map((bot) => [bot.id, bot.name])) })
@@ -129,12 +125,12 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           // access does not record sign-ins yet: the cell shows the missing-value dash.
           lastAccess: null,
         }))}
-        bots={bots.items.map((bot, i) => ({
+        bots={bots.items.map((bot) => ({
           id: bot.id,
           name: bot.name,
           href: `/bots/${bot.id}`,
           status: bot.status,
-          appearances: coats[i] ?? [],
+          appearances: (appearances[bot.id] ?? []).map((a) => ({ id: a.id, name: a.name, coat: a.accent })),
         }))}
         action={clientAction.bind(null, client.id)}
         spend={spend}

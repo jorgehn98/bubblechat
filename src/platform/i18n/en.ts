@@ -678,11 +678,12 @@ export const en = {
     unknownAppearance: "Unknown appearance",
     clearFilters: "Clear the filters",
     count: { one: "1 conversation", other: "{count} conversations" },
+    countCapped: "More than {count} conversations",
     messages: { one: "1 message", other: "{count} messages" },
     noQuestion: "(No question)",
     atLeast: "≥ {cost}",
     below: "< {min}",
-    pages: { label: "Conversation pages", status: "{count} of {total}", previous: "First page", next: "Next" },
+    pages: { label: "Conversation pages", status: "{count} of {total}", statusCapped: "{count} of more than {total}", previous: "First page", next: "Next" },
     detail: {
       untitled: "Conversation of {date}",
       credits: "{amount} in credits",
@@ -1905,7 +1906,7 @@ export const en = {
     actor: { system: "System (jobs)", deleted: "Deleted user" },
     missing: "No data",
     clearFilters: "Clear the filters",
-    pages: { label: "Log pages", status: "{count} on this page · {total} in total", previous: "First page", next: "Next" },
+    pages: { label: "Log pages", status: "{count} on this page · {total} in total", statusCapped: "{count} on this page · more than {total} in total", previous: "First page", next: "Next" },
     error: { message: "The log could not be loaded. Try again in a few seconds.", retry: "Retry" },
     // The admin home's notice (ErrorsFinding): the sentence is built from these.
     finding: {

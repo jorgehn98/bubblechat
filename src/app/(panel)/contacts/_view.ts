@@ -1,6 +1,6 @@
 import { listAppearances } from "@/cores/appearances";
 import type { Bot } from "@/cores/bots";
-import { formLabels, getForm, type FormField, type Lead } from "@/cores/leads";
+import { formLabelsOfBots, type LabeledField, type Lead } from "@/cores/leads";
 import type { Scope } from "@/platform/domain";
 import type { Locale } from "@/platform/i18n";
 
@@ -18,22 +18,13 @@ export async function namesOf(scope: Scope, bot?: Bot): Promise<Names> {
   return { bots: new Map([[bot.id, bot]]), appearances: new Map(page.items.map((appearance) => [appearance.id, appearance])) };
 }
 
-/** What the screens need of a form field: its key and labels, and its type when the caller may read the form. */
-type LabeledField = Pick<FormField, "key" | "labels"> & { type?: FormField["type"] };
-
 /**
- * The current form fields of each bot, for their labels. The admin reads the form itself (with the
- * types); a client user gets keys and labels from `formLabels`, which answers whether the form is on or
- * not. A bot it cannot see has no fields, and its labels are the keys.
+ * The current form fields of each bot, for their labels, whether the form is on or not: with the types
+ * for the admin. A bot the caller cannot see has no fields, and its labels are the keys.
  */
 export async function fieldsOf(scope: Scope, botIds: readonly string[]): Promise<Map<string, LabeledField[]>> {
-  const entries = await Promise.all(
-    botIds.map(async (botId): Promise<readonly [string, LabeledField[]]> => [
-      botId,
-      scope.kind === "admin" ? (await getForm(scope, botId)).fields : ((await formLabels(scope, botId)) ?? []),
-    ]),
-  );
-  return new Map(entries);
+  const found = await formLabelsOfBots(scope, botIds);
+  return new Map(botIds.map((botId) => [botId, found[botId] ?? []]));
 }
 
 /** A field's label in the panel's language, or its key when the form no longer has it. */

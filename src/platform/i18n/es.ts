@@ -677,11 +677,12 @@ export const es: Messages = {
     unknownAppearance: "Apariencia desconocida",
     clearFilters: "Quitar los filtros",
     count: { one: "1 conversación", other: "{count} conversaciones" },
+    countCapped: "Más de {count} conversaciones",
     messages: { one: "1 mensaje", other: "{count} mensajes" },
     noQuestion: "(Sin pregunta)",
     atLeast: "≥ {cost}",
     below: "< {min}",
-    pages: { label: "Páginas de conversaciones", status: "{count} de {total}", previous: "Primera página", next: "Siguiente" },
+    pages: { label: "Páginas de conversaciones", status: "{count} de {total}", statusCapped: "{count} de más de {total}", previous: "Primera página", next: "Siguiente" },
     detail: {
       untitled: "Conversación del {date}",
       credits: "{amount} en créditos",
@@ -1906,7 +1907,7 @@ export const es: Messages = {
     actor: { system: "Sistema (trabajos)", deleted: "Usuario borrado" },
     missing: "Sin dato",
     clearFilters: "Quitar los filtros",
-    pages: { label: "Páginas del registro", status: "{count} en esta página · {total} en total", previous: "Primera página", next: "Siguiente" },
+    pages: { label: "Páginas del registro", status: "{count} en esta página · {total} en total", statusCapped: "{count} en esta página · más de {total} en total", previous: "Primera página", next: "Siguiente" },
     error: { message: "No se ha podido cargar el registro. Vuelve a intentarlo en unos segundos.", retry: "Reintentar" },
     // The admin home's notice (ErrorsFinding): the sentence is built from these.
     finding: {

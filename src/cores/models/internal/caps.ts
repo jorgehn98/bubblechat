@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { record as audit } from "@/platform/audit";
@@ -87,6 +87,15 @@ export async function botSpendCap(scope: Scope, botId: string): Promise<BotSpend
 }
 
 const botIdsSchema = z.array(z.unknown(), "invalid").max(MAX_CAP_STATE_IDS, "too_long");
+
+/** Which of up to 200 bots have a monthly cap, in one query. Malformed ids cannot match a bot and are dropped. */
+export async function cappedBots(scope: Scope, botIds: readonly string[]): Promise<Set<string>> {
+  assertAdmin(scope);
+  const ids = parseInput(botIdsSchema, botIds).filter((id) => idSchema.safeParse(id).success) as string[];
+  if (ids.length === 0) return new Set();
+  const rows = await getDb().select({ botId: mdlBotCaps.botId }).from(mdlBotCaps).where(inArray(mdlBotCaps.botId, ids));
+  return new Set(rows.map((row) => row.botId));
+}
 
 /**
  * For the badge of the bot list: the bots, of up to 200, whose cap is `near` or `reached`. Bots without a

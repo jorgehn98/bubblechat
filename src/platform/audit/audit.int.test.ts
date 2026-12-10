@@ -38,6 +38,12 @@ describe("audit", () => {
     expect(second).toMatchObject({ total: 3, nextCursor: null, items: [{ change: { action: "bot.create", fields: [] } }] });
   });
 
+  it("counts the total up to the cap: exact with as many rows, capped with one more", async () => {
+    for (let n = 0; n < 3; n += 1) await record(admin, { type: "bot", id: "bot_1" }, { action: "bot.create" }, db);
+    expect(await listAudit({ limit: 1, totalCap: 3 }, db)).toMatchObject({ total: 3, totalCapped: false });
+    expect(await listAudit({ limit: 1, totalCap: 2 }, db)).toMatchObject({ total: 2, totalCapped: true });
+  });
+
   it("lists by client", async () => {
     await record(admin, { type: "bot", id: "bot_1", clientId: "cli_a" }, { action: "bot.create" }, db);
     await record(admin, { type: "bot", id: "bot_2", clientId: "cli_b" }, { action: "bot.create" }, db);

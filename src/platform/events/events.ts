@@ -1,8 +1,8 @@
-import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, type Executor } from "@/platform/db/client";
-import { afterCursor, cursorAt, isNumericId, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import { afterCursor, cappedCount, cursorAt, isNumericId, pageLimitSchema, totalCapSchema, toPage, type CappedPage } from "@/platform/db/cursor";
 import { safeErrorCode } from "@/platform/db/errors";
 
 import { codeSchema, idRecordSchema, idSchema, parseRecord, type IdRecord } from "./codes";
@@ -37,6 +37,8 @@ const listSchema = z.strictObject({
   to: z.date().optional(),
   cursor: z.string().max(512).optional(),
   limit: pageLimitSchema,
+  /** Where `total` stops counting: 10 000 unless a test lowers it. */
+  totalCap: totalCapSchema,
 });
 
 export type ListEventsInput = z.input<typeof listSchema>;
@@ -71,14 +73,14 @@ export async function record(input: EventInput, db?: Executor): Promise<boolean>
 
 /**
  * Events newest first, filtered by level, code, core (`codePrefix`: `knowledge` keeps `knowledge.*`),
- * client and a range of dates. Admin-only read: it takes no Scope by design, so client-facing surfaces
- * must never call it.
+ * client and a range of dates. `total` counts up to 10 000 of them (`totalCapped`). Admin-only read:
+ * it takes no Scope by design, so client-facing surfaces must never call it.
  *
  * The cursor is only a position in `at desc, id desc` order and carries no filter: replayed under another
  * filter it resumes after that position, and it shows nothing the new filter would not.
  */
-export async function listEvents(input: ListEventsInput, db: Executor = getDb()): Promise<Page<EventEntry>> {
-  const { level, code, codePrefix, clientId, from, to, cursor, limit } = parseRecord(listSchema, input, "event query");
+export async function listEvents(input: ListEventsInput, db: Executor = getDb()): Promise<CappedPage<EventEntry>> {
+  const { level, code, codePrefix, clientId, from, to, cursor, limit, totalCap } = parseRecord(listSchema, input, "event query");
   const filter = and(
     level ? eq(pltEvents.level, level) : undefined,
     code ? eq(pltEvents.code, code) : undefined,
@@ -88,7 +90,7 @@ export async function listEvents(input: ListEventsInput, db: Executor = getDb())
     from ? gte(pltEvents.at, from) : undefined,
     to ? lt(pltEvents.at, to) : undefined,
   );
-  const [rows, [totalRow]] = await Promise.all([
+  const [rows, { total, totalCapped }] = await Promise.all([
     db
       .select({
         id: pltEvents.id,
@@ -105,9 +107,9 @@ export async function listEvents(input: ListEventsInput, db: Executor = getDb())
       .where(and(filter, afterCursor(pltEvents.at, pltEvents.id, cursor, undefined, isNumericId)))
       .orderBy(desc(pltEvents.at), desc(pltEvents.id))
       .limit(limit + 1),
-    db.select({ total: count() }).from(pltEvents).where(filter),
+    cappedCount(db, pltEvents, filter, totalCap),
   ]);
-  return toPage(rows, limit, totalRow?.total ?? 0, (row) => ({
+  const page = toPage(rows, limit, total, (row) => ({
     id: row.id,
     at: row.at,
     level: row.level,
@@ -117,6 +119,7 @@ export async function listEvents(input: ListEventsInput, db: Executor = getDb())
     subjectId: row.subjectId,
     data: row.data,
   }));
+  return { ...page, totalCapped };
 }
 
 const countErrorsSchema = z.strictObject({ cap: z.number().int().min(1).max(1000).optional() });
@@ -131,18 +134,9 @@ export async function countRecentErrors(
   db: Executor = getDb(),
 ): Promise<{ count: number; more: boolean }> {
   const { cap = 100 } = parseRecord(countErrorsSchema, input, "error count");
-  const [row] = await db
-    .select({ found: count() })
-    .from(
-      db
-        .select({ one: sql`1`.as("one") })
-        .from(pltEvents)
-        .where(and(eq(pltEvents.level, "error"), sql`${pltEvents.at} >= now() - interval '24 hours'`))
-        .limit(cap + 1)
-        .as("recent"),
-    );
-  const found = row?.found ?? 0;
-  return { count: Math.min(found, cap), more: found > cap };
+  const recent = and(eq(pltEvents.level, "error"), sql`${pltEvents.at} >= now() - interval '24 hours'`);
+  const { total, totalCapped } = await cappedCount(db, pltEvents, recent, cap);
+  return { count: total, more: totalCapped };
 }
 
 /** Deletes events older than the 12-month retention (decision 0004). Returns how many. */

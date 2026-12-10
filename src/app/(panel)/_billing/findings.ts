@@ -1,4 +1,4 @@
-import { botSpendCap, clientAccount, spendAnomalies, type SpendAnomaly } from "@/cores/models";
+import { cappedBots, clientAccounts, spendAnomalies, type SpendAnomaly } from "@/cores/models";
 import { botsOfClients, getBot } from "@/cores/bots";
 import { getClient } from "@/cores/clients";
 import { safeErrorCode } from "@/platform/db";
@@ -17,18 +17,10 @@ export type AdminFinding = { kind: "action"; props: ActionFindingProps } | { kin
 /** The most clients one grouped read of their bots takes, and the most bots of each. */
 const MAX_CLIENTS = 200;
 const BOTS_PER_CLIENT = 100;
-/** Bots asked for their cap, at most: there is no grouped read of the caps, so each one is a query. */
+/** Bots asked for their cap, at most; with more, the count is a floor. */
 const MAX_CAP_READS = 100;
-/** Reads in flight at once: a courtesy must not take the database's connections from the pages. */
-const BATCH = 3;
 /** Bots named in the uncapped sentence; the rest are only counted. */
 const NAMED = 3;
-
-async function inBatches<T, R>(items: readonly T[], run: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = [];
-  for (let i = 0; i < items.length; i += BATCH) results.push(...(await Promise.all(items.slice(i, i + BATCH).map(run))));
-  return results;
-}
 
 /** How many times its average a bot spent, with one decimal, or null without an average to compare with. */
 const ratioOf = (row: SpendAnomaly): string | null => (compare(row.baselineUsd, "0") > 0 ? div(row.spentUsd, row.baselineUsd, 1) : null);
@@ -71,16 +63,18 @@ async function readUncapped(scope: AdminScope, locale: Locale, m: Messages, clie
   const groups = Object.entries(await botsOfClients(scope, { clientIds: clientIds.slice(0, MAX_CLIENTS), perClient: BOTS_PER_CLIENT }))
     .map(([clientId, group]) => ({ clientId, total: group.total, items: group.items, active: group.items.filter((bot) => bot.status === "active") }));
   // Only a client with an active bot needs its account read.
-  const accounts = await inBatches(
-    groups.filter((group) => group.active.length > 0),
-    async (group) => ({ group, account: await clientAccount(scope, group.clientId) }),
-  );
-  const ownKey = accounts.filter(({ account }) => account.source !== "instance" && account.status === "ready").map(({ group }) => group);
+  const withActive = groups.filter((group) => group.active.length > 0);
+  const accounts = await clientAccounts(scope, withActive.map((group) => group.clientId));
+  const ownKey = withActive.filter((group) => {
+    const account = accounts.get(group.clientId);
+    return account !== undefined && account.source !== "instance" && account.status === "ready";
+  });
   const bots = ownKey.flatMap((group) => group.active);
   const partial =
     clientIds.length > MAX_CLIENTS || bots.length > MAX_CAP_READS || groups.some((group) => group.total > group.items.length);
-  const caps = await inBatches(bots.slice(0, MAX_CAP_READS), async (bot) => ({ bot, cap: await botSpendCap(scope, bot.id) }));
-  const uncapped = caps.filter(({ cap }) => cap.monthlyUsd === null).map(({ bot }) => bot);
+  const asked = bots.slice(0, MAX_CAP_READS);
+  const capped = await cappedBots(scope, asked.map((bot) => bot.id));
+  const uncapped = asked.filter((bot) => !capped.has(bot.id));
   const first = uncapped[0];
   if (first === undefined) return null;
   const t = m.clients.billing.findings.uncapped;

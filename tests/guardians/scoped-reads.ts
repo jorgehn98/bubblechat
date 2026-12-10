@@ -52,6 +52,7 @@ import {
   findByConversations,
   findPerson as findLeads,
   formLabels,
+  formLabelsOfBots,
   getForm,
   getLead,
   listLeads,
@@ -60,8 +61,10 @@ import {
 } from "@/cores/leads";
 import {
   botSpendCap,
+  cappedBots,
   capStates,
   clientAccount,
+  clientAccounts,
   provisionClientAccount,
   reconcileNow,
   setClientKeyEnabled,
@@ -752,6 +755,24 @@ export const scopedLookups: ScopedLookup[] = [
     lookup: (_db, scope, id) => formLabels(clientScope(scope), id),
   },
   {
+    // By the bot's id, as the contacts list asks: the labels are the markers; another client's bot answers as an unknown one ({}).
+    name: "leads.formLabelsOfBots",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        await seedClient(db, clientId, `guardian-${clientId}`);
+        const botId = await seedBot(db, clientId, "guardian bot");
+        const marker = `marker-${randomUUID()}`;
+        await db`
+          insert into led_forms (bot_id, client_id, enabled, fields)
+          values (${botId}, ${clientId}, false, ${db.json([{ key: "email", labels: { es: marker, en: marker }, type: "email", required: true }])})`;
+        return { botId, marker };
+      };
+      const [a, b] = [await of(clientA), await of(clientB)];
+      return { a: a.botId, b: b.botId, markers: { a: [a.marker], b: [b.marker] } };
+    },
+    lookup: (_db, scope, id) => formLabelsOfBots(clientScope(scope), [id]),
+  },
+  {
     name: "leads.contactRetention",
     async seed(db, clientA, clientB) {
       const of = async (clientId: string) => {
@@ -1098,8 +1119,10 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   // The placeholder bot does not exist, so the call ends in NotFoundError before the webhook is read or any request leaves.
   { name: "leads.testWebhook", call: (scope) => testWebhook(scope, randomUUID()) },
   { name: "models.botSpendCap", call: (scope) => botSpendCap(scope, `bot_${randomUUID()}`) },
+  { name: "models.cappedBots", call: (scope) => cappedBots(scope, [`bot_${randomUUID()}`]) },
   { name: "models.capStates", call: (scope) => capStates(scope, [`bot_${randomUUID()}`]) },
   { name: "models.clientAccount", call: (scope) => clientAccount(scope, `cli_${randomUUID()}`) },
+  { name: "models.clientAccounts", call: (scope) => clientAccounts(scope, [`cli_${randomUUID()}`]) },
   // An empty name fails its validation after the scope check, so nothing is written and no job is queued, with or without a management key.
   { name: "models.provisionClientAccount", call: (scope) => provisionClientAccount(scope, { clientId: `cli_${randomUUID()}`, clientName: "" }) },
   // A day without a client fails its validation after the scope check, so no job is queued.

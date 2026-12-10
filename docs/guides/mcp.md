@@ -50,7 +50,7 @@ Any other client works if it speaks Streamable HTTP and can send an `Authorizati
 
 ## Tools
 
-Lists take `limit` (1 to 50, 20 by default) and `cursor` (the `nextCursor` of the previous page, with the same filters). Months are UTC, `YYYY-MM`, the current one by default. `from` and `to` are an ISO 8601 date (a UTC day) or datetime with an offset, between 1970 and 2999; `from` is included. In `list_conversations` a date as `to` covers that whole day; in `list_events` and `list_leads`, `to` is excluded, so a date as `to` stops where that day begins. A datetime as `to` is always excluded. Amounts are decimal text in the currency named next to them.
+Lists take `limit` (1 to 50, 20 by default) and `cursor` (the `nextCursor` of the previous page, with the same filters). Months are UTC, `YYYY-MM`, the current one by default. `from` and `to` are an ISO 8601 date (a UTC day) or datetime with an offset, between 1970 and 2999; `from` is included. In `list_conversations` a date as `to` covers that whole day; in `list_events` and `list_leads`, `to` is excluded, so a date as `to` stops where that day begins. A datetime as `to` is always excluded. Amounts are decimal text in the currency named next to them. A list says its `total`; in `list_conversations` and `list_events` it stops counting at 10 000, and `totalCapped: true` means there are more.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |

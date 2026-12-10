@@ -58,6 +58,8 @@ beforeEach(async () => {
 const activity = async (query: Record<string, string> = {}) => renderToStaticMarkup(await ActivityPage({ searchParams: Promise.resolve(query) }));
 /** A "key: value" pair of a row's data, as the template renders it. */
 const pair = (key: string, value: string) => new RegExp(`${key}: <span[^>]*>${value}</span>`);
+const addEvents = (n: number) =>
+  getDb().execute(sql`insert into plt_events (level, code, data) select 'info', 'widget.opened', '{}'::jsonb from generate_series(1, ${n}::int)`);
 const clients = async () => renderToStaticMarkup(await ClientsPage({ searchParams: Promise.resolve({}) }));
 
 async function insertAdmin(name: string): Promise<{ id: string; name: string }> {
@@ -68,6 +70,14 @@ async function insertAdmin(name: string): Promise<{ id: string; name: string }> 
 }
 
 describe("/activity", () => {
+  it("stops counting at 10 000 and says there are more", async () => {
+    current = signedIn(admin.scope);
+    await addEvents(10_000);
+    expect(await activity()).toContain("25 on this page · 10,000 in total");
+    await addEvents(1);
+    expect(await activity()).toContain("25 on this page · more than 10,000 in total");
+  });
+
   it("answers 404 to a client user, whatever it asks for", async () => {
     current = signedIn({ kind: "client", userId: randomUUID(), clientId: randomUUID() });
     await event({ level: "error", code: "models.call_failed" });

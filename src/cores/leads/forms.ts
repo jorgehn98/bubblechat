@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { getBot, ownerOf } from "@/cores/bots";
+import { getBot, ownerOf, ownersOf } from "@/cores/bots";
 import { internalHosts } from "@/cores/instance";
 import { record } from "@/platform/audit";
 import { getDb, type Executor } from "@/platform/db";
@@ -172,6 +172,31 @@ export async function formLabels(scope: Scope, botId: string): Promise<Array<Pic
   if (!owner || (scope.kind === "client" && scope.clientId !== owner.clientId)) return null;
   const [form] = await getDb().select({ fields: ledForms.fields }).from(ledForms).where(eq(ledForms.botId, botId));
   return (form?.fields ?? defaultFields).map(({ key, labels }) => ({ key, labels }));
+}
+
+/** A form field as a screen names it; `type` only for the admin. */
+export type LabeledField = Pick<FormField, "key" | "labels"> & { type?: FormField["type"] };
+
+const labeledBotsSchema = z.array(z.string().max(128)).max(200, "too_many");
+
+/**
+ * The fields of several bots' forms, in one batch for a whole page of leads: per bot, what `formLabels`
+ * gives a client user, plus each field's type for the admin (as `getForm` reads it). A client user only
+ * gets its own bots', whatever ids it names. A bot the scope cannot see, an unknown one and a malformed
+ * id are absent; a bot with no form yet has the email field.
+ */
+export async function formLabelsOfBots(scope: Scope, botIds: readonly string[]): Promise<Record<string, LabeledField[]>> {
+  const owners = await ownersOf(parseInput(labeledBotsSchema, botIds));
+  const visible = Object.keys(owners).filter((botId) => scope.kind === "admin" || owners[botId] === scope.clientId);
+  if (visible.length === 0) return {};
+  const rows = await getDb().select({ botId: ledForms.botId, fields: ledForms.fields }).from(ledForms).where(inArray(ledForms.botId, visible));
+  const stored = new Map(rows.map((row) => [row.botId, row.fields]));
+  return Object.fromEntries(
+    visible.map((botId) => [
+      botId,
+      (stored.get(botId) ?? defaultFields).map(({ key, labels, type }) => (scope.kind === "admin" ? { key, labels, type } : { key, labels })),
+    ]),
+  );
 }
 
 /**

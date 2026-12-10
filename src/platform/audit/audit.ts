@@ -1,8 +1,8 @@
-import { and, count, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, type Executor } from "@/platform/db/client";
-import { afterCursor, cursorAt, isNumericId, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
+import { afterCursor, cappedCount, cursorAt, isNumericId, pageLimitSchema, totalCapSchema, toPage, type CappedPage } from "@/platform/db/cursor";
 import { codeSchema, fieldNameSchema, idSchema, parseRecord } from "@/platform/events/codes";
 
 import { pltAuditLog } from "./schema";
@@ -34,6 +34,8 @@ const listSchema = pageSchema.extend({
   from: z.date().optional(),
   /** Up to this instant, excluded. */
   to: z.date().optional(),
+  /** Where `total` stops counting: 10 000 unless a test lowers it. */
+  totalCap: totalCapSchema,
 });
 
 export type AuditPageInput = z.input<typeof pageSchema>;
@@ -83,7 +85,7 @@ export async function auditFor(
   subject: Pick<AuditSubject, "type" | "id">,
   page: AuditPageInput,
   db: Executor = getDb(),
-): Promise<Page<AuditEntry>> {
+): Promise<CappedPage<AuditEntry>> {
   const what = parseRecord(subjectSchema.pick({ type: true, id: true }), subject, "audit subject");
   const { cursor, limit } = parseRecord(pageSchema, page, "audit query");
   return listWhere(and(eq(pltAuditLog.subjectType, what.type), eq(pltAuditLog.subjectId, what.id)), cursor, limit, db);
@@ -91,10 +93,10 @@ export async function auditFor(
 
 /**
  * All changes newest first, filtered by client, actor, type of subject and a range of dates. As in
- * `listEvents`, the cursor is only a position and carries no filter.
+ * `listEvents`, `total` stops at 10 000 (`totalCapped`) and the cursor is only a position and carries no filter.
  */
-export async function listAudit(input: ListAuditInput, db: Executor = getDb()): Promise<Page<AuditEntry>> {
-  const { clientId, actorType, actorId, subjectType, from, to, cursor, limit } = parseRecord(listSchema, input, "audit query");
+export async function listAudit(input: ListAuditInput, db: Executor = getDb()): Promise<CappedPage<AuditEntry>> {
+  const { clientId, actorType, actorId, subjectType, from, to, cursor, limit, totalCap } = parseRecord(listSchema, input, "audit query");
   const filter = and(
     clientId ? eq(pltAuditLog.clientId, clientId) : undefined,
     actorType ? eq(pltAuditLog.actorType, actorType) : undefined,
@@ -103,7 +105,7 @@ export async function listAudit(input: ListAuditInput, db: Executor = getDb()): 
     from ? gte(pltAuditLog.at, from) : undefined,
     to ? lt(pltAuditLog.at, to) : undefined,
   );
-  return listWhere(filter, cursor, limit, db);
+  return listWhere(filter, cursor, limit, db, totalCap);
 }
 
 async function listWhere(
@@ -111,8 +113,9 @@ async function listWhere(
   cursor: string | undefined,
   limit: number,
   db: Executor,
-): Promise<Page<AuditEntry>> {
-  const [rows, [totalRow]] = await Promise.all([
+  totalCap?: number,
+): Promise<CappedPage<AuditEntry>> {
+  const [rows, { total, totalCapped }] = await Promise.all([
     db
       .select({
         id: pltAuditLog.id,
@@ -132,9 +135,9 @@ async function listWhere(
       .where(and(filter, afterCursor(pltAuditLog.at, pltAuditLog.id, cursor, undefined, isNumericId)))
       .orderBy(desc(pltAuditLog.at), desc(pltAuditLog.id))
       .limit(limit + 1),
-    db.select({ total: count() }).from(pltAuditLog).where(filter),
+    cappedCount(db, pltAuditLog, filter, totalCap),
   ]);
-  return toPage(rows, limit, totalRow?.total ?? 0, (row) => ({
+  const page = toPage(rows, limit, total, (row) => ({
     id: row.id,
     at: row.at,
     actor: { type: row.actorType, id: row.actorId },
@@ -146,6 +149,7 @@ async function listWhere(
       ...(row.hostsRemoved.length > 0 && { hostsRemoved: row.hostsRemoved }),
     },
   }));
+  return { ...page, totalCapped };
 }
 
 /** Deletes entries older than the 12-month retention (decision 0004). Returns how many. */

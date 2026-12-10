@@ -12,7 +12,7 @@ import { deleteConversation, openSession } from "@/cores/conversations";
 import { updateSettings } from "@/cores/instance";
 import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, InvalidCursorError, runMigrations } from "@/platform/db";
-import { ConflictError, ForbiddenError, NotFoundError, type InvalidInputError, type Scope } from "@/platform/domain";
+import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
 import { listEvents } from "@/platform/events";
 import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
@@ -25,6 +25,7 @@ import {
   exportCsv,
   formFields,
   formLabels,
+  formLabelsOfBots,
   getForm,
   getLead,
   listLeads,
@@ -1075,6 +1076,30 @@ describe("leads: formLabels", () => {
     expect(await formLabels(admin, "not-a-uuid")).toBeNull();
     const bare = await seedBot({ form: false });
     expect(await formLabels(bare.client, bare.botId)).toEqual([{ key: "email", labels: { es: "Correo electrónico", en: "Email" } }]);
+  });
+});
+
+describe("leads: formLabelsOfBots", () => {
+  it("gives each bot what formLabels gives it, and the admin the types of getForm too", async () => {
+    const withForm = await seedBot({ webhook: false });
+    const bare = await seedBot({ form: false });
+    const ids = [withForm.botId, bare.botId, randomUUID(), "not-a-uuid"];
+
+    const found = await formLabelsOfBots(admin, ids);
+    expect(Object.keys(found).toSorted()).toEqual([withForm.botId, bare.botId].toSorted());
+    for (const botId of [withForm.botId, bare.botId]) {
+      expect(found[botId]).toEqual((await getForm(admin, botId)).fields.map(({ key, labels, type }) => ({ key, labels, type })));
+    }
+    const own = await formLabelsOfBots(withForm.client, ids);
+    expect(own).toEqual({ [withForm.botId]: await formLabels(withForm.client, withForm.botId) });
+  });
+
+  it("answers nothing for another client's bot or no ids, and refuses more than 200", async () => {
+    const mine = await seedBot({ webhook: false });
+    const theirs = await seedBot({ webhook: false });
+    expect(await formLabelsOfBots(mine.client, [theirs.botId])).toEqual({});
+    expect(await formLabelsOfBots(admin, [])).toEqual({});
+    await expect(formLabelsOfBots(admin, Array.from({ length: 201 }, () => randomUUID()))).rejects.toThrow(InvalidInputError);
   });
 });
 

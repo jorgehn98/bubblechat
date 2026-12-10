@@ -18,9 +18,11 @@
       "publicSurface": "src/cores/models/index.ts",
       "channels": [
         "botSpendCap",
+        "cappedBots",
         "capStates",
         "checkBudget",
         "clientAccount",
+        "clientAccounts",
         { "name": "costBreakdown", "consumers": ["billing"] },
         { "name": "dailyCostByClient", "consumers": ["billing"] },
         "detectAnomalies",
@@ -261,6 +263,7 @@
         "findPerson",
         "formFields",
         "formLabels",
+        "formLabelsOfBots",
         "getForm",
         "getLead",
         "LEAD_FORM_LIMITS",
@@ -426,6 +429,7 @@
         "getBot",
         "getAgentSettings",
         "ownerOf",
+        "ownersOf",
         "renderSystemPrompt",
         "botsOfClients",
         "agentModels"

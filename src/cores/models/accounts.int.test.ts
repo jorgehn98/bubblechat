@@ -17,6 +17,7 @@ import type * as Jobs from "@/platform/jobs";
 import {
   checkBudget,
   clientAccount,
+  clientAccounts,
   MissingApiKeyError,
   provisionAccount,
   provisionAccountJob,
@@ -504,6 +505,16 @@ describe("clientAccount", () => {
     expect(JSON.stringify(view)).not.toContain(client.key);
     expect(view).toMatchObject({ source: "managed", status: "ready", workspaceSlug: expect.stringMatching(/^bc-/) });
     await expect(clientAccount({ kind: "client", userId: randomUUID(), clientId: client.clientId }, client.clientId)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("is the same for several clients at once, with and without an account, for the admin only", async () => {
+    const client = await readyClient();
+    const asked = [client.clientId, "cli_acc_nothing"];
+    const found = await clientAccounts(admin, asked);
+    expect([...found.keys()]).toEqual(asked);
+    for (const id of asked) expect(found.get(id)).toEqual(await clientAccount(admin, id));
+    expect(await clientAccounts(admin, [])).toEqual(new Map());
+    await expect(clientAccounts({ kind: "client", userId: randomUUID(), clientId: client.clientId }, asked)).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
 

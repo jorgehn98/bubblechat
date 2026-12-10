@@ -230,7 +230,7 @@ describe("listConversations", () => {
   });
 
   it("answers an empty page to a malformed id in a filter, as to one that matches nothing", async () => {
-    const empty = { items: [], nextCursor: null, total: 0 };
+    const empty = { items: [], nextCursor: null, total: 0, totalCapped: false };
     expect(await listConversations(admin, { clientId: "not-a-uuid", limit: 10 })).toEqual(empty);
     expect(await listConversations(admin, { botId: "has spaces", limit: 10 })).toEqual(empty);
     expect(await listConversations(admin, { appearanceId: "a/b", limit: 10 })).toEqual(empty);
@@ -255,8 +255,21 @@ describe("listConversations", () => {
     const clientId = await newClient();
     await conversation(clientId, { botId: `bot_${tag()}`, turns: [["user", "hola"]] });
     const forged: Scope = { kind: "client", userId: randomUUID(), clientId: forgedClientId };
-    expect(await listConversations(forged, { limit: 10 })).toEqual({ items: [], nextCursor: null, total: 0 });
-    expect(await listConversations(forged, { clientId, limit: 10 })).toEqual({ items: [], nextCursor: null, total: 0 });
+    const empty = { items: [], nextCursor: null, total: 0, totalCapped: false };
+    expect(await listConversations(forged, { limit: 10 })).toEqual(empty);
+    expect(await listConversations(forged, { clientId, limit: 10 })).toEqual(empty);
+  });
+
+  it("counts the total up to the cap and says when there are more, within the scope", async () => {
+    const clientId = await newClient();
+    const botId = `bot_${tag()}`;
+    for (let i = 0; i < 3; i += 1) await conversation(clientId, { botId, turns: [["user", "hola"]] });
+    await conversation(await newClient(), { botId, turns: [["user", "hola"]] });
+
+    const read = (totalCap: number) => listConversations(asClient(clientId), { limit: 1, totalCap });
+    expect(await read(3)).toMatchObject({ total: 3, totalCapped: false });
+    expect(await read(2)).toMatchObject({ total: 2, totalCapped: true });
+    expect(await listConversations(admin, { botId, limit: 1, totalCap: 3 })).toMatchObject({ total: 3, totalCapped: true });
   });
 
   it("rejects a bad cursor with InvalidCursorError, not a store error", async () => {
@@ -287,7 +300,7 @@ describe("listConversations", () => {
     await conversation(two, { botId, appearanceId, turns: [["user", "hola"]] });
     const scope = asClient(one);
     const unknown = await listConversations(scope, { botId: `bot_${tag()}`, appearanceId: `app_${tag()}`, limit: 10 });
-    expect(unknown).toEqual({ items: [], nextCursor: null, total: 0 });
+    expect(unknown).toEqual({ items: [], nextCursor: null, total: 0, totalCapped: false });
     expect(await listConversations(scope, { botId, limit: 10 })).toEqual(unknown);
     expect(await listConversations(scope, { appearanceId, limit: 10 })).toEqual(unknown);
   });
@@ -314,7 +327,7 @@ describe("listConversations by ids", () => {
     expect(asA.total).toBe(2);
     expect((await listConversations(admin, { ids: [first, foreign], limit: 25 })).total).toBe(2);
     for (const unseen of [[], [foreign], ["malformed"]]) {
-      expect(await listConversations(asClient(a), { ids: unseen, limit: 25 })).toEqual({ items: [], nextCursor: null, total: 0 });
+      expect(await listConversations(asClient(a), { ids: unseen, limit: 25 })).toEqual({ items: [], nextCursor: null, total: 0, totalCapped: false });
     }
     await expect(listConversations(admin, { ids: Array.from({ length: 101 }, () => randomUUID()), limit: 25 })).rejects.toThrow(InvalidInputError);
   });

@@ -1,10 +1,10 @@
 export { countLeads, type CountLeadsInput } from "./internal/counts";
 export { deliverLead, deliverLeadJob } from "./internal/delivery";
-export { contactRetention, defineForm, formFields, formLabels, getForm, setRetention, setWebhook, testWebhook } from "./forms";
+export { contactRetention, defineForm, formFields, formLabels, formLabelsOfBots, getForm, setRetention, setWebhook, testWebhook } from "./forms";
 export { purgeExpired, retentionImpact } from "./retention";
 export { erasePerson, exportPerson, findByConversations, findPerson } from "./internal/person";
 export type { ErasedLead, LeadExport, LeadMatch, LeadMatchReason, LeadSearch } from "./internal/person";
-export type { FormConfig, SetWebhookInput, TestWebhookResult } from "./forms";
+export type { FormConfig, LabeledField, SetWebhookInput, TestWebhookResult } from "./forms";
 export { captureLead, deleteLead, exportCsv, getLead, listLeads, resendLead } from "./leads";
 export type { CaptureLeadInput, CaptureResult, Lead, LeadDetail, LeadFilters, LeadsExport, ListLeadsInput } from "./leads";
 export type { DefineFormInput, FieldType, FormField } from "./internal/fields";

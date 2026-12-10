@@ -230,6 +230,14 @@ export async function ownerOf(botId: string): Promise<{ clientId: string } | nul
 /** Most ids one grouped read may name: the pages of the panel have 100 rows at most. */
 const MAX_GROUP_IDS = 200;
 
+/** `ownerOf` for a list of bots, in one read: client id by bot id. A malformed or unknown id is absent. */
+export async function ownersOf(botIds: readonly string[]): Promise<Record<string, string>> {
+  const named = botIds.filter(isUuid);
+  if (named.length === 0) return {};
+  const rows = await getDb().select({ id: botBots.id, clientId: botBots.clientId }).from(botBots).where(inArray(botBots.id, named));
+  return Object.fromEntries(rows.map((bot) => [bot.id, bot.clientId]));
+}
+
 const ofClientsSchema = z.strictObject({
   clientIds: z.array(z.string().max(128)).max(MAX_GROUP_IDS),
   perClient: pageLimitSchema,
