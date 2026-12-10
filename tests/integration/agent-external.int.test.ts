@@ -411,15 +411,15 @@ describe("the limit on calls with effects", () => {
     expect(await rows(sql`select 1 from led_leads where conversation_id = ${c.conversationId}`)).toEqual([]);
   });
 
-  it("refuses a bot's 301st call of the hour, whatever the session", async () => {
+  it("puts no ceiling on a bot: after 300 calls of other sessions in the hour, this session's call still runs", async () => {
     resetLimits({ now: () => Date.UTC(2026, 11, 9, 10, 0, 0) });
     const c = await bot();
     for (let index = 0; index < 300; index++) await admitToolCall({ clientId: c.clientId, botId: c.botId, conversationId: randomUUID(), personalData: false });
     const deps = toolsOf([webhook()]);
-    await c.turn([answerWithToolCalls([call("call_1", "check_stock", { reference: "A-1" })]), answerWith(["No."])], deps);
-    expect(deps.callTool).not.toHaveBeenCalled();
-    expect(await c.toolCalls()).toMatchObject([{ status: "error", code: "rate_limited" }]);
-    expect(await c.events("conversations.tool_rate_limited")).toEqual([{ data: { limit: "bot" } }]);
+    await c.turn([answerWithToolCalls([call("call_1", "check_stock", { reference: "A-1" })]), answerWith(["Yes."])], deps);
+    expect(deps.callTool).toHaveBeenCalledOnce();
+    expect(await c.toolCalls()).toMatchObject([{ status: "ok" }]);
+    expect(await c.events("conversations.tool_rate_limited")).toEqual([]);
   });
 
   it("refuses the 6th personal-data call of a session within the hour, though the notice was shown", async () => {

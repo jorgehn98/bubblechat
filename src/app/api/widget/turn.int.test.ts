@@ -265,10 +265,10 @@ describe("a turn that is not allowed", () => {
     },
   );
 
-  it("rejects the 601st request of an IP in the hour before reading its body, readable by the origin", async () => {
+  it("rejects the 6001st request of an IP in the hour before reading its body, readable by the origin", async () => {
     const ip = freshIp();
     // The token is bad: what counts is that the read budget is spent before anything else is looked at.
-    for (let i = 0; i < 600; i++) expect((await turn("not-a-token", { text: "Hi", language: "en" }, { ip })).status).toBe(401);
+    for (let i = 0; i < 6000; i++) expect((await turn("not-a-token", { text: "Hi", language: "en" }, { ip })).status).toBe(401);
     const response = await turn("not-a-token", "{not json", { ip });
     expect(response.status).toBe(429);
     expect(await response.json()).toEqual({ error: { code: "rate_limited" } });

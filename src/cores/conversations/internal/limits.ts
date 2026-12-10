@@ -11,10 +11,10 @@ import { clientIdSchema } from "./rules";
 // In-memory limits: BubbleChat runs a single replica (CNV-D5). Counters reset
 // when the process restarts; moving them to Postgres is the path if it scales.
 
-export type RateLimit = "ip" | "session" | "bot";
+export type RateLimit = "ip" | "session";
 
-/** What `admitToolCall` can refuse on: the session's calls, its personal-data calls, the bot's calls, or the bot's personal-data calls. */
-export type ToolRateLimit = "session" | "personal" | "bot" | "bot_personal";
+/** What `admitToolCall` can refuse on: the session's calls or its personal-data calls. */
+export type ToolRateLimit = "session" | "personal";
 
 export type ToolAdmission = { ok: true } | { ok: false; limit: ToolRateLimit };
 
@@ -30,25 +30,23 @@ export type TurnAdmission =
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-const SESSIONS_PER_IP = { max: 10, windowMs: HOUR };
+// Only limits per visitor (IP, network, session): a bot has no ceiling of its own, so a big site's visitors never
+// take each other's turn (owner order of 2026-12-10). An IP is high because an office or a mobile carrier puts many
+// visitors behind one (CGNAT).
+const SESSIONS_PER_IP = { max: 100, windowMs: HOUR };
 // One IPv6 holder usually gets a whole /48: without this tier, rotating /64s
-// inside it would get 10 sessions each and fill the /64 map for everyone.
-const SESSIONS_PER_NET48 = { max: 50, windowMs: HOUR };
-const SESSIONS_PER_BOT = { max: 300, windowMs: HOUR };
-const TURNS_PER_IP = { max: 120, windowMs: HOUR };
-const TURNS_PER_NET48 = { max: 600, windowMs: HOUR };
+// inside it would get 100 sessions each and fill the /64 map for everyone.
+const SESSIONS_PER_NET48 = { max: 500, windowMs: HOUR };
+const TURNS_PER_IP = { max: 1000, windowMs: HOUR };
+const TURNS_PER_NET48 = { max: 5000, windowMs: HOUR };
 const TURNS_PER_SESSION = { max: 20, windowMs: 10 * MINUTE };
-const TURNS_PER_BOT = { max: 1000, windowMs: HOUR };
 // Cheap reads (config, history) carry no client attribution, so they get their own IP tiers.
-const READS_PER_IP = { max: 600, windowMs: HOUR };
-const READS_PER_NET48 = { max: 3000, windowMs: HOUR };
+const READS_PER_IP = { max: 6000, windowMs: HOUR };
+const READS_PER_NET48 = { max: 30_000, windowMs: HOUR };
 // Calls that can have effects outside (external tools and save_contact). Personal-data tools could be used to send
 // emails to arbitrary addresses through the client's own flow, so they get a tighter sub-limit of the session's.
 const TOOL_CALLS_PER_SESSION = { max: 15, windowMs: HOUR };
 const PERSONAL_TOOL_CALLS_PER_SESSION = { max: 5, windowMs: HOUR };
-// Many sessions could each spend their 5: this bounds what the whole bot can relay as personal data.
-const PERSONAL_TOOL_CALLS_PER_BOT = { max: 60, windowMs: HOUR };
-const TOOL_CALLS_PER_BOT = { max: 300, windowMs: HOUR };
 
 // A second turn of a session while one is running gets this retry-after.
 const IN_FLIGHT_RETRY_MS = 2_000;
@@ -56,11 +54,9 @@ const IN_FLIGHT_RETRY_MS = 2_000;
 // A turn has no time limit (AGT-D4): it renews the lock while it runs, well within this time.
 const IN_FLIGHT_TTL_MS = 5 * MINUTE;
 
-const MAX_KEYS = 50_000;
-const FULL_RETRY_MS = MINUTE;
+// Keys a counter holds. Past it the oldest window goes to make room, so a new visitor is never refused for lack of room.
+const MAX_KEYS = 1_000_000;
 const SWEEP_INTERVAL_MS = MINUTE;
-// While a map is full, each new key would scan it; once a second is enough.
-const FULL_SWEEP_INTERVAL_MS = 1_000;
 
 interface Window {
   count: number;
@@ -72,15 +68,17 @@ interface Window {
 interface Block<L extends string = RateLimit> {
   limit: L;
   resetAt: number;
-  /** The window that is exhausted; absent for a turn in flight or a full map, which record no event. */
+  /** The window that is exhausted; absent for a turn in flight, which records no event. */
   window?: Window;
 }
 
-/** Fixed windows per key, starting at the key's first hit. */
+/**
+ * Fixed windows per key, starting at the key's first hit. The map keeps them in the order they started, which is the
+ * order they end (every key of a counter has the same window), so sweeping and making room both take from the front.
+ */
 class Counter<L extends string = RateLimit> {
   private readonly windows = new Map<string, Window>();
   private lastSweep: number;
-  private lastFullWarning = -Infinity;
 
   constructor(
     readonly name: string,
@@ -102,30 +100,34 @@ class Counter<L extends string = RateLimit> {
   }
 
   private sweep(now: number): void {
-    for (const [key, window] of this.windows) if (window.resetAt <= now) this.windows.delete(key);
+    for (const [key, window] of this.windows) {
+      if (window.resetAt > now) break;
+      this.windows.delete(key);
+    }
     this.lastSweep = now;
   }
 
   /** Why one more hit on the key would be rejected, or undefined if it fits. */
   check(key: string, now: number): Block<L> | undefined {
     const window = this.live(key, now);
-    if (window) return window.count >= this.rule.max ? { limit: this.limit, resetAt: window.resetAt, window } : undefined;
-    // An expired window of the same key reuses its slot; only a new key needs room.
-    if (this.windows.has(key) || this.windows.size < this.maxKeys) return undefined;
-    if (now - this.lastSweep >= FULL_SWEEP_INTERVAL_MS) this.sweep(now);
-    if (this.windows.size < this.maxKeys) return undefined;
-    if (now - this.lastFullWarning >= SWEEP_INTERVAL_MS) {
-      this.lastFullWarning = now;
-      console.warn(`Rate limit map ${this.name} is full; new keys are rejected`);
-    }
-    return { limit: this.limit, resetAt: now + FULL_RETRY_MS };
+    return window && window.count >= this.rule.max ? { limit: this.limit, resetAt: window.resetAt, window } : undefined;
   }
 
   hit(key: string, now: number): void {
     if (now - this.lastSweep >= SWEEP_INTERVAL_MS) this.sweep(now);
     const window = this.live(key, now);
-    if (window) window.count += 1;
-    else this.windows.set(key, { count: 1, resetAt: now + this.rule.windowMs, notified: false });
+    if (window) {
+      window.count += 1;
+      return;
+    }
+    // Delete first, so the key's new window goes to the end, where the newest are.
+    this.windows.delete(key);
+    // A full map gives up its oldest window, which ends soonest, instead of refusing the newcomer.
+    if (this.windows.size >= this.maxKeys) {
+      const [oldest] = this.windows.keys();
+      if (oldest !== undefined) this.windows.delete(oldest);
+    }
+    this.windows.set(key, { count: 1, resetAt: now + this.rule.windowMs, notified: false });
   }
 }
 
@@ -232,31 +234,23 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
     new Counter<L>(name, limit, rule, maxKeys, start);
   const sessionsPerIp = newCounter("sessions_per_ip", "ip", SESSIONS_PER_IP);
   const sessionsPerNet48 = newCounter("sessions_per_net48", "ip", SESSIONS_PER_NET48);
-  const sessionsPerBot = newCounter("sessions_per_bot", "bot", SESSIONS_PER_BOT);
   const turnsPerIp = newCounter("turns_per_ip", "ip", TURNS_PER_IP);
   const turnsPerNet48 = newCounter("turns_per_net48", "ip", TURNS_PER_NET48);
   const turnsPerSession = newCounter("turns_per_session", "session", TURNS_PER_SESSION);
-  const turnsPerBot = newCounter("turns_per_bot", "bot", TURNS_PER_BOT);
   const readsPerIp = newCounter("reads_per_ip", "ip", READS_PER_IP);
   const readsPerNet48 = newCounter("reads_per_net48", "ip", READS_PER_NET48);
   const toolCallsPerSession = newCounter("tool_calls_per_session", "session", TOOL_CALLS_PER_SESSION);
   const personalToolCallsPerSession = newCounter("personal_tool_calls_per_session", "personal", PERSONAL_TOOL_CALLS_PER_SESSION);
-  const toolCallsPerBot = newCounter("tool_calls_per_bot", "bot", TOOL_CALLS_PER_BOT);
-  const personalToolCallsPerBot = newCounter("personal_tool_calls_per_bot", "bot_personal", PERSONAL_TOOL_CALLS_PER_BOT);
   const counters: Counter<string>[] = [
     sessionsPerIp,
     sessionsPerNet48,
-    sessionsPerBot,
     turnsPerIp,
     turnsPerNet48,
     turnsPerSession,
-    turnsPerBot,
     readsPerIp,
     readsPerNet48,
     toolCallsPerSession,
     personalToolCallsPerSession,
-    toolCallsPerBot,
-    personalToolCallsPerBot,
   ];
 
   // Conversation id -> its lock, which stops counting at `until`. Expired locks are swept
@@ -302,7 +296,7 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
     async admitSession(input) {
       const { ip, clientId, botId } = parseRecord(sessionInputSchema, input, "session admission");
       const at = now();
-      const blocks = admit([...ipHits(ip, sessionsPerIp, sessionsPerNet48), [sessionsPerBot, botId]], [], at);
+      const blocks = admit(ipHits(ip, sessionsPerIp, sessionsPerNet48), [], at);
       return blocks.length === 0 ? { ok: true, release: noop } : reject(blocks, at, { clientId, botId });
     },
 
@@ -313,7 +307,7 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
       const held = inFlight.get(conversationId);
       const running = held !== undefined && held.until > at;
       const blocks = admit(
-        [...ipHits(ip, turnsPerIp, turnsPerNet48), [turnsPerSession, conversationId], [turnsPerBot, botId]],
+        [...ipHits(ip, turnsPerIp, turnsPerNet48), [turnsPerSession, conversationId]],
         running ? [{ limit: "session", resetAt: at + IN_FLIGHT_RETRY_MS }] : [],
         at,
       );
@@ -352,8 +346,6 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
       const hits: Hit<ToolRateLimit>[] = [
         [toolCallsPerSession, conversationId],
         ...(personalData ? [[personalToolCallsPerSession, conversationId] as Hit<ToolRateLimit>] : []),
-        [toolCallsPerBot, botId],
-        ...(personalData ? [[personalToolCallsPerBot, botId] as Hit<ToolRateLimit>] : []),
       ];
       const blocks = admit(hits, [], at);
       const [first] = blocks;
