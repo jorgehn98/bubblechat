@@ -147,7 +147,7 @@ The host is your `BUBBLECHAT_PUBLIC_URL`. The widget stores nothing in the visit
 
 ### Knowledge
 
-**Knowledge → Documents** (for the admin, the bot's **Knowledge** tab) holds what the assistant looks up to answer. **Add document** takes a file or pasted text. Only the text is extracted: tables and images are lost (a DOCX gets a warning) and the original file is not kept.
+**Knowledge → Documents** (for the admin, the bot's **Knowledge** tab) holds what the assistant looks up to answer. **Add document** takes a file or pasted text. Only the text is extracted: tables and images are lost (a DOCX gets a warning) and the original file is not kept: a PDF or DOCX is stored only until its text has been read, and then deleted.
 
 | | Limit |
 | --- | --- |
@@ -162,9 +162,9 @@ The host is your `BUBBLECHAT_PUBLIC_URL`. The widget stores nothing in the visit
 - A file with fewer than 100 characters of text is rejected: **scanned PDFs have no OCR**; upload a version with text.
 - The type comes from the extension and has to match the file's first bytes.
 - **Replace by name**: adding a document with the name of an existing one (compared without capitals or surrounding spaces) replaces it once the new one is **Ready**. The old one keeps answering meanwhile and stays if the new one fails.
-- States are Processing, Ready, Failed and Replacing. A failed document can be opened to see why and retried; a retry pays for the embeddings again.
+- States are Queued, Processing, Ready, Failed and Replacing. A failed document can be opened to see why and retried; a retry pays for the embeddings again, except when the file itself could not be read (password protected, scanned, too many pages…): that one has no text to retry and is uploaded again.
 - An hourly sweep also takes documents left in Processing with no sign of life for 30 minutes (a restart that lost the job, say): it queues them again while they have attempts left, four in all, and otherwise marks them Failed so they can be retried by hand.
-- Reading PDF and DOCX files runs one at a time in the whole instance (a 30 s limit each, at most two more waiting), and at most two uploads are read at once, one per user. Otherwise the panel says "Another extraction is running"; try again in a few seconds.
+- Reading PDF and DOCX files runs two at a time in the whole instance (a 30 s limit each). The rest are accepted anyway and wait their turn as **Queued** documents; the page updates itself. Each user sends one upload at a time and may have at most 20 files waiting: with a second upload at once the panel says to try again in a few seconds, and with 20 already waiting it says so and asks to retry once some have been processed. The instance as a whole has no cap.
 - **Use in the agent** (administrator only, on by default) switches the tool off without deleting anything.
 
 Details: [knowledge](docs/cores/knowledge.md).
@@ -271,7 +271,7 @@ The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged 
 
 What the app expects from where it runs:
 
-- **Memory limit.** The compose `app` service sets `mem_limit: 1g`. Reading a PDF or DOCX starts a child process with a 256 MB V8 heap, but that flag does not bound memory outside the heap (a DOCX can lie about its size and inflate to gigabytes). With a container limit, the kernel kills the child first (the app raises its `oom_score_adj`) and the app stays up; without one, a hostile file can use the host's memory for up to the 30 s extraction deadline. About 1 GB covers the app and one extraction; keep a limit if you run the image another way ([KNO-D2](docs/cores/knowledge.md)). A catalogue import holds its file in memory (about 400 MB more for a 100,000-row file, and rows are not limited, so 1.5 million very short rows of a 15 MB file took over 3 GB in a test): for catalogues of that size raise `mem_limit` ([CAT-D7](docs/cores/catalogue.md)). The child runs with an empty environment and Node's permission model (it can only read the image's `cli/` directory); raising its OOM score is best effort and needs Linux's `/proc`.
+- **Memory limit.** The compose `app` service sets `mem_limit: 1g`. Reading a PDF or DOCX starts a child process with a 256 MB V8 heap, but that flag does not bound memory outside the heap (a DOCX can lie about its size and inflate to gigabytes). With a container limit, the kernel kills the child first (the app raises its `oom_score_adj`) and the app stays up; without one, a hostile file can use the host's memory for up to the 30 s extraction deadline. About 1 GB covers the app and two extractions of ordinary files (two hostile ones at once can exceed it, and then the kernel takes the children first); keep a limit if you run the image another way ([KNO-D2](docs/cores/knowledge.md)). A catalogue import holds its file in memory (about 400 MB more for a 100,000-row file, and rows are not limited, so 1.5 million very short rows of a 15 MB file took over 3 GB in a test): for catalogues of that size raise `mem_limit` ([CAT-D7](docs/cores/catalogue.md)). The child runs with an empty environment and Node's permission model (it can only read the image's `cli/` directory); raising its OOM score is best effort and needs Linux's `/proc`.
 - **Upload size.** The knowledge and catalogue uploads go to routes that accept bodies of about 20 MB, so the reverse proxy in front must allow that (nginx: `client_max_body_size 20m;` at least; its default is 1 MB).
 - **Storage.** Uploaded files are not stored: Postgres keeps the extracted text, its chunks and embeddings (`halfvec(1536)` with an HNSW index), the catalogue and the contacts, so size and back up the database accordingly. There is no other volume.
 - **Webhooks to your own services.** A receiver on the compose network (such as an n8n) is on a private address, which the SSRF rules refuse until the admin lists its host in **Settings → Internal hosts**.

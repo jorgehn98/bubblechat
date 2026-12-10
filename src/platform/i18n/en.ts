@@ -819,6 +819,7 @@ export const en = {
     changes: {
       added: "Document added: {name}.",
       removed: "Document deleted: {name}.",
+      queued: "Queued: {name}.",
       processing: "Processing: {name}.",
       ready: "Ready: {name}.",
       failed: "Could not be processed: {name}.",
@@ -827,7 +828,7 @@ export const en = {
     noBots: "You have no bots yet, so there is no knowledge to manage. Once your administrator creates one, you can add its documents here.",
     usage: "{documents} · {chunks}",
     failed: {
-      named: "“{name}” could not be processed. Open it to see why and retry.",
+      named: "“{name}” could not be processed. Open it to see why.",
       count: { one: "1 document could not be processed.", other: "{count} documents could not be processed." },
     },
     outdated: { one: "1 document was indexed with another embedding model and the assistant does not consult it. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.", other: "{count} documents were indexed with another embedding model and the assistant does not consult them. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again." },
@@ -852,7 +853,7 @@ export const en = {
     },
     texts: {
       document: {
-        status: { processing: "Processing", ready: "Ready", failed: "Failed", replacing: "Replacing" },
+        status: { queued: "Queued", processing: "Processing", ready: "Ready", failed: "Failed", replacing: "Replacing" },
         outdated: "Needs reindex",
         types: { text: "Text", txt: "TXT", md: "MD", pdf: "PDF", docx: "DOCX" },
       },
@@ -884,7 +885,7 @@ export const en = {
         trigger: "Add document",
         title: "Add a document",
         close: "Close",
-        note: "Only the text is extracted: tables and images are lost. The original file is not kept.",
+        note: "Only the text is extracted: tables and images are lost. The original file is kept only while it waits for its turn to be read, and is deleted when that is done.",
         modesLabel: "What to add",
         modes: { file: "File", text: "Pasted text" },
         file: {
@@ -895,7 +896,7 @@ export const en = {
         name: { label: "Name", help: "A document with this name is replaced once the new one is ready." },
         text: { label: "Text", help: "Up to 200,000 characters." },
         submit: "Add",
-        submitting: "Extracting the text…",
+        submitting: "Uploading the file…",
         errors: {
           too_large:
             "Over the limit: 2 MB for TXT and MD, 20 MB for PDF, 10 MB for DOCX and 200,000 characters of pasted text. Split it into parts.",
@@ -908,7 +909,8 @@ export const en = {
             "The DOCX is too compressed or holds too many files inside to read it safely. Save it again from Word or paste the text.",
           extraction_failed: "The text of the file could not be read. It may be damaged: open it, save it again and upload it again.",
           extraction_timeout: "Reading the file took too long and was stopped. Split it into parts or paste the text.",
-          extraction_busy: "Another extraction is running. Try again in a few seconds.",
+          extraction_busy: "You already have a file uploading. Try again in a few seconds.",
+          too_many_queued: "You already have 20 files waiting for their turn to be read. Wait for some to be processed and try again.",
         },
       },
       agent: {
@@ -931,6 +933,7 @@ export const en = {
           images_lost: "It had images: they were dropped, and any text inside them is missing.",
           truncated: "The text was longer than the limit and was cut: what remains at the end is not used.",
         },
+        queued: "It is queued: it waits for its turn to have the text of the file read, two at a time. This page updates itself; if the file cannot be read, the reason will be shown here.",
         replacing:
           "A new version with this name is processing. Until it is ready the assistant keeps using this one; if the new one fails, this one stays.",
         outdated: "It was indexed with another embedding model, so the assistant does not consult it. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.",
@@ -946,6 +949,16 @@ export const en = {
             ingest_not_queued: "The document could not be queued for processing. Retry; if it fails again, tell the admin.",
             ingest_failed: "An internal failure stopped the document from being saved; it is not the embeddings service. Retry in a few minutes; if it fails again, tell the admin.",
             stuck: "Every attempt to process it was used up without one finishing. Retry; if it fails again, tell the admin.",
+            too_large: "It is over the limit: 20 MB for a PDF and 10 MB for a DOCX. Split it into parts and upload it again.",
+            too_many_pages: "The PDF has more than 300 pages. Split it into parts and upload them separately.",
+            encrypted: "The PDF is password protected. Save it without protection and upload it again.",
+            no_text: "There is no text to read: it looks like a scanned document and there is no OCR. Upload a version with text.",
+            too_much_text: "The extracted text is over 1,000,000 characters. Split it into parts and upload it again.",
+            unsupported_type: "The file is not of a type that can be read. Upload a PDF or a DOCX, or paste the text.",
+            docx_rejected:
+              "The DOCX is too compressed or holds too many files inside to read it safely. Save it again from Word or paste the text.",
+            extraction_failed: "The text of the file could not be read. It may be damaged: open it, save it again and upload it again.",
+            extraction_timeout: "Reading the file took too long and was stopped. Split it into parts or paste the text, and upload it again.",
           },
           unknown: "Something failed while splitting the text or computing its embeddings. Retry; if it fails again, tell the admin.",
           retry: "Retry",

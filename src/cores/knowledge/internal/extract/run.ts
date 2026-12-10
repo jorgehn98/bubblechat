@@ -12,7 +12,6 @@ import type { ChildResult, ExtractedKind } from "./protocol";
 export const EXTRACTION_TIMEOUT_MS = 30_000;
 /** The result of 1,000,000 characters is at most about 6 MB of JSON; a child writing more is out of control. */
 export const EXTRACTION_MAX_STDOUT_BYTES = 8 * 1024 * 1024;
-export const EXTRACTION_MAX_WAITING = 2;
 const HEAP_MB = 256;
 
 const resultSchema = z.union([
@@ -25,39 +24,6 @@ const resultSchema = z.union([
   }),
   z.strictObject({ ok: z.literal(false), code: z.enum(["encrypted", "too_many_pages", "too_much_text", "extraction_failed"]) }),
 ]);
-
-// One extraction at a time in the whole instance, first come first served, with a short queue (KNO-D2).
-// Next.js may load this module more than once, so the state lives on globalThis.
-interface Gate {
-  running: boolean;
-  waiting: (() => void)[];
-}
-const GATE_KEY = Symbol.for("bubblechat.knowledge.extraction");
-
-function gate(): Gate {
-  const holder = globalThis as { [GATE_KEY]?: Gate };
-  holder[GATE_KEY] ??= { running: false, waiting: [] };
-  return holder[GATE_KEY];
-}
-
-/** Waits for the turn to extract; throws extraction_busy when two others already wait. Release when done. */
-async function acquire(): Promise<() => void> {
-  const state = gate();
-  if (state.running) {
-    if (state.waiting.length >= EXTRACTION_MAX_WAITING) throw new AddDocumentError("extraction_busy");
-    await new Promise<void>((resolve) => state.waiting.push(resolve));
-  } else {
-    state.running = true;
-  }
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    const next = state.waiting.shift();
-    if (next) next();
-    else state.running = false;
-  };
-}
 
 /** The image carries the bundle in ./cli; a source checkout (development, tests) runs the source with type stripping. */
 export function childScript(cwd: string = process.cwd()): string {
@@ -125,19 +91,15 @@ export interface RunOptions {
  * Runs the extraction child on one PDF or DOCX. The child starts with an empty environment (it never sees
  * the database URL or a key), a 256 MB heap, a deadline and Node's permission model (it reads only its own
  * files; no write, network, process or worker), and anything it does wrong (crash, memory, time, output)
- * becomes an AddDocumentError, never a failure of this process.
+ * becomes an AddDocumentError, never a failure of this process. How many run at once is not decided here but by
+ * the concurrency of the `knowledge.extract` queue, its only caller (KNO-D2).
  */
 export async function runChild(kind: ExtractedKind, bytes: Uint8Array, options: RunOptions = {}): Promise<Extract<ChildResult, { ok: true }>> {
-  const release = await acquire();
-  try {
-    const { raw, exit } = await spawnAndRead(kind, bytes, options);
-    const parsed = resultSchema.safeParse(raw);
-    if (!parsed.success) throw new ExtractionError("extraction_failed", exit);
-    if (!parsed.data.ok) throw new ExtractionError(parsed.data.code, exit);
-    return parsed.data;
-  } finally {
-    release();
-  }
+  const { raw, exit } = await spawnAndRead(kind, bytes, options);
+  const parsed = resultSchema.safeParse(raw);
+  if (!parsed.success) throw new ExtractionError("extraction_failed", exit);
+  if (!parsed.data.ok) throw new ExtractionError(parsed.data.code, exit);
+  return parsed.data;
 }
 
 function spawnAndRead(kind: ExtractedKind, bytes: Uint8Array, options: RunOptions): Promise<{ raw: unknown; exit: ChildExit }> {

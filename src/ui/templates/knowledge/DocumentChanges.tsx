@@ -8,7 +8,7 @@ import { fill } from "../fill";
 import type { DocumentStatus } from "./DocumentStatus";
 
 /** One sentence per change; each takes `{name}`. */
-export type DocumentChangeTexts = { added: string; removed: string; processing: string; ready: string; failed: string };
+export type DocumentChangeTexts = { added: string; removed: string; queued: string; processing: string; ready: string; failed: string };
 
 /** `retry`: it has a retry button (failed or stuck). */
 type Document = { id: string; name: string; status: DocumentStatus; retry: boolean };

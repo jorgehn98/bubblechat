@@ -15,6 +15,7 @@ import { botOptions, documents, statusOf } from "./_sample";
 const STATES = [
   "ready",
   "empty",
+  "queued",
   "processing",
   "stuck",
   "failed",
@@ -28,7 +29,7 @@ const STATES = [
 ] as const;
 
 /**
- * KnowledgeDocumentsTemplate: ?state=ready | empty | processing | stuck (retry offered) | failed |
+ * KnowledgeDocumentsTemplate: ?state=ready | empty | queued | processing | stuck (retry offered) | failed |
  * replacing | add (dialog open) | add-error | add-question (the dialog open on the text form, with an unanswered
  * question already written) | client (no agent switch, bot switcher) | client-add-question | loading.
  */
@@ -56,7 +57,7 @@ export default async function KnowledgeGallery({ searchParams }: { searchParams:
             type: d.type,
             size: d.size[ctx.lang],
             // A new document has no chunks until its first ingest succeeds.
-            chunks: status === "processing" || status === "failed" ? undefined : count(ctx.lang, d.chunks),
+            chunks: status === "queued" || status === "processing" || status === "failed" ? undefined : count(ctx.lang, d.chunks),
             status,
             updated: d.updated[ctx.lang],
             retryAction: status === "failed" || (state === "stuck" && status === "processing") ? noop : undefined,

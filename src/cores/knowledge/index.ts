@@ -1,6 +1,7 @@
 export { addFile, addText, deleteDocument, retryDocument, setAgentEnabled } from "./internal/add";
 export {
   AddDocumentError,
+  isExtractionError,
   KNOWLEDGE_LIMITS,
   type AddDocumentErrorCode,
   type AddedDocument,
@@ -9,11 +10,13 @@ export {
   type DocumentSummary,
   type DocumentType,
   type DocumentWarning,
+  type ExtractionErrorCode,
   type IngestErrorCode,
   type KnowledgeHit,
   type KnowledgeOverview,
   type ListDocumentsInput,
 } from "./internal/contract";
+export { extractQueued, extractJob } from "./internal/extraction";
 export { ingest, ingestJob } from "./internal/ingest";
 export { agentStatus, getDocument, getOverview, listDocuments } from "./internal/read";
 export { countOutdatedEmbeddings, requeueOutdatedEmbeddings } from "./internal/reindex";

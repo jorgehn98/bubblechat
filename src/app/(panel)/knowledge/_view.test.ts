@@ -9,6 +9,7 @@ import {
   detailView,
   documentsHref,
   failedFinding,
+  canRetry,
   isWorking,
   rowView,
   sizeText,
@@ -126,7 +127,7 @@ describe("failedFinding", () => {
 
   it("names the document when it is the only one that failed, and links to it", () => {
     expect(failedFinding("es", 1, [list[0]!, list[1]!], es)).toEqual({
-      text: "«Dos.pdf» no se ha podido procesar. Ábrelo para ver el motivo y reintentarlo.",
+      text: "«Dos.pdf» no se ha podido procesar. Ábrelo para ver el motivo.",
       href: "/knowledge/documents/b",
       action: "Ver el documento",
     });
@@ -143,7 +144,8 @@ describe("failedFinding", () => {
 });
 
 describe("isWorking", () => {
-  it("is true while a document is processing or being replaced", () => {
+  it("is true while a document is waiting to be read, processing or being replaced", () => {
+    expect(isWorking([{ status: "ready" }, { status: "queued" }])).toBe(true);
     expect(isWorking([{ status: "ready" }, { status: "processing" }])).toBe(true);
     expect(isWorking([{ status: "replacing" }])).toBe(true);
   });
@@ -154,12 +156,23 @@ describe("isWorking", () => {
   });
 });
 
+describe("canRetry", () => {
+  it("offers a retry for a document that failed to be processed and for a lost job, never for a file that could not be read", () => {
+    expect(canRetry({ status: "failed", stale: false, errorCode: "models.call_failed" })).toBe(true);
+    expect(canRetry({ status: "processing", stale: true, errorCode: null })).toBe(true);
+    expect(canRetry({ status: "failed", stale: false, errorCode: "encrypted" })).toBe(false);
+    expect(canRetry({ status: "failed", stale: false, errorCode: "extraction_failed" })).toBe(false);
+    expect(canRetry({ status: "queued", stale: false, errorCode: null })).toBe(false);
+  });
+});
+
 describe("addErrorFromQuery", () => {
   const texts = { generic: "Algo falló", noFile: "Elige un fichero" };
 
   it("turns a known code of the file form into its error", () => {
     expect(addErrorFromQuery("file", "no_text", texts)).toEqual({ mode: "file", code: "no_text" });
     expect(addErrorFromQuery("file", "extraction_busy", texts)).toEqual({ mode: "file", code: "extraction_busy" });
+    expect(addErrorFromQuery("file", "too_many_queued", texts)).toEqual({ mode: "file", code: "too_many_queued" });
   });
 
   it("words the upload route's own refusal with the generic text", () => {

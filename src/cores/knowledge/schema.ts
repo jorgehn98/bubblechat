@@ -17,13 +17,19 @@ import {
 import { EMBEDDING_DIMENSIONS, KNOWLEDGE_LIMITS } from "./internal/limits";
 
 export const DOCUMENT_TYPES = ["text", "txt", "md", "pdf", "docx"] as const;
-/** Stored statuses; `replacing` is derived on read. */
-export const STORED_STATUSES = ["processing", "ready", "failed"] as const;
+/** Stored statuses; `replacing` is derived on read. `queued`: a PDF or DOCX waiting for its text to be extracted (KNO-D2). */
+export const STORED_STATUSES = ["queued", "processing", "ready", "failed"] as const;
 export const WARNINGS = ["tables_lost", "images_lost", "truncated"] as const;
 
 const inList = (values: readonly string[]) => sql.raw(values.map((value) => `'${value}'`).join(", "));
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType: () => "bytea",
+  // A view over the same memory: a 20 MB file is not copied to be sent.
+  toDriver: (value) => Buffer.from(value.buffer, value.byteOffset, value.byteLength),
+  fromDriver: (value) => new Uint8Array(value),
+});
 
 // bot_id references bot_bots(id) and client_id references cli_clients(id): the foreign keys are written
 // by hand in the migration, because a core may not import another core's schema.
@@ -81,6 +87,15 @@ export const knoDocuments = pgTable(
     index("kno_documents_bot_created_idx").on(table.botId, table.createdAt, table.id),
   ],
 );
+
+// An uploaded PDF or DOCX, kept only while its document is `queued`: the extraction job reads it and deletes it, and
+// deleting the document deletes it too (KNO-D4).
+export const knoUploads = pgTable("kno_uploads", {
+  documentId: uuid("document_id")
+    .primaryKey()
+    .references(() => knoDocuments.id, { onDelete: "cascade" }),
+  bytes: bytea("bytes").notNull(),
+});
 
 export const knoChunks = pgTable(
   "kno_chunks",

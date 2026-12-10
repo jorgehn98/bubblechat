@@ -17,8 +17,17 @@ export const KNOWLEDGE_LIMITS = {
   previewChars: 5_000,
 } as const;
 
+/** PDFs and DOCX read at once in the instance (KNO-D2): the `knowledge.extract` queue's local concurrency. */
+export const EXTRACTIONS_AT_ONCE = 2;
+
 /**
- * A document `processing` with no attempt started for this long has lost its job (a restart that dropped
+ * Files one panel user may have waiting for their turn to be read. Each is stored (up to 20 MB) until read, so a
+ * single account cannot fill the database; there is no ceiling for the instance as a whole (owner's order of 2026-12-10).
+ */
+export const QUEUED_PER_USER = 20;
+
+/**
+ * A document `queued` or `processing` with no attempt started for this long has lost its job (a restart that dropped
  * it, a database failure that stopped the last attempt from recording the failure): the hourly sweep takes
  * it (KNO-D11). It is the time an attempt is given before the queue expires it (30 minutes).
  */

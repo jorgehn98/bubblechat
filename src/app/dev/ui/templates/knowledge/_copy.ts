@@ -4,13 +4,13 @@ import type { KnowledgeDocumentsTexts } from "@/ui/templates/knowledge/Knowledge
 import type { Lang } from "../../_copy";
 
 export const documentTextsEs: DocumentTexts = {
-  status: { processing: "Procesando", ready: "Listo", failed: "Con error", replacing: "Reemplazando" },
+  status: { queued: "En cola", processing: "Procesando", ready: "Listo", failed: "Con error", replacing: "Reemplazando" },
   outdated: "Reindexar",
   types: { text: "Texto", txt: "TXT", md: "MD", pdf: "PDF", docx: "DOCX" },
 };
 
 export const documentTextsEn: DocumentTexts = {
-  status: { processing: "Processing", ready: "Ready", failed: "Failed", replacing: "Replacing" },
+  status: { queued: "Queued", processing: "Processing", ready: "Ready", failed: "Failed", replacing: "Replacing" },
   outdated: "Needs reindex",
   types: { text: "Text", txt: "TXT", md: "MD", pdf: "PDF", docx: "DOCX" },
 };
@@ -20,6 +20,7 @@ const es = {
     label: "Estados de la plantilla",
     ready: "Listos",
     empty: "Vacío",
+    queued: "En cola",
     processing: "Procesando",
     failed: "Con error",
     stuck: "Atascado",
@@ -70,7 +71,7 @@ const es = {
       trigger: "Añadir documento",
       title: "Añadir un documento",
       close: "Cerrar",
-      note: "Solo se extrae el texto: las tablas y las imágenes se pierden. El fichero original no se guarda.",
+      note: "Solo se extrae el texto: las tablas y las imágenes se pierden. El fichero original solo se guarda mientras espera su turno para leerse, y se borra al terminar.",
       modesLabel: "Qué añadir",
       modes: { file: "Fichero", text: "Texto pegado" },
       file: {
@@ -81,7 +82,7 @@ const es = {
       name: { label: "Nombre", help: "Si ya hay un documento con este nombre, se reemplaza cuando el nuevo esté listo." },
       text: { label: "Texto", help: "Hasta 200.000 caracteres." },
       submit: "Añadir",
-      submitting: "Extrayendo el texto…",
+      submitting: "Subiendo el fichero…",
       errors: {
         too_large:
           "Pasa del límite: 2 MB en TXT y MD, 20 MB en PDF, 10 MB en DOCX y 200.000 caracteres de texto pegado. Divídelo en partes.",
@@ -94,7 +95,8 @@ const es = {
           "El DOCX está demasiado comprimido o tiene demasiados ficheros dentro para leerlo con seguridad. Guárdalo de nuevo desde Word o pega el texto.",
         extraction_failed: "No se ha podido leer el texto del fichero. Puede estar dañado: ábrelo, guárdalo de nuevo y vuelve a subirlo.",
         extraction_timeout: "Leer el fichero tardaba demasiado y se ha cortado. Divídelo en partes o pega el texto.",
-        extraction_busy: "Hay otra extracción en curso. Inténtalo en unos segundos.",
+        extraction_busy: "Ya hay un fichero tuyo subiéndose. Inténtalo en unos segundos.",
+        too_many_queued: "Ya tienes 20 ficheros esperando su turno para leerse. Espera a que se procesen algunos y vuelve a intentarlo.",
       },
     },
     agent: {
@@ -113,6 +115,7 @@ const en: typeof es = {
     label: "Template states",
     ready: "Ready",
     empty: "Empty",
+    queued: "Queued",
     processing: "Processing",
     failed: "Failed",
     stuck: "Stuck",
@@ -162,7 +165,7 @@ const en: typeof es = {
       trigger: "Add document",
       title: "Add a document",
       close: "Close",
-      note: "Only the text is extracted: tables and images are lost. The original file is not kept.",
+      note: "Only the text is extracted: tables and images are lost. The original file is kept only while it waits for its turn to be read, and is deleted when that is done.",
       modesLabel: "What to add",
       modes: { file: "File", text: "Pasted text" },
       file: {
@@ -173,7 +176,7 @@ const en: typeof es = {
       name: { label: "Name", help: "A document with this name is replaced once the new one is ready." },
       text: { label: "Text", help: "Up to 200,000 characters." },
       submit: "Add",
-      submitting: "Extracting the text…",
+      submitting: "Uploading the file…",
       errors: {
         too_large:
           "Over the limit: 2 MB for TXT and MD, 20 MB for PDF, 10 MB for DOCX and 200,000 characters of pasted text. Split it into parts.",
@@ -186,7 +189,8 @@ const en: typeof es = {
           "The DOCX is too compressed or holds too many files inside to read it safely. Save it again from Word or paste the text.",
         extraction_failed: "The text of the file could not be read. It may be damaged: open it, save it again and upload it again.",
         extraction_timeout: "Reading the file took too long and was stopped. Split it into parts or paste the text.",
-        extraction_busy: "Another extraction is running. Try again in a few seconds.",
+        extraction_busy: "You already have a file uploading. Try again in a few seconds.",
+        too_many_queued: "You already have 20 files waiting for their turn to be read. Wait for some to be processed and try again.",
       },
     },
     agent: {

@@ -56,6 +56,13 @@ describe("DocumentChanges", () => {
     expect(said()).toBe("");
   });
 
+  it("says that a queued file is now being processed, politely and without taking the focus", async () => {
+    await render([doc("a", "queued")]);
+    await render([doc("a", "processing")]);
+    expect(said()).toBe("Procesando: a.md.");
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it.each([
     ["ready", "Listo: a.md."],
     ["failed", "No se ha podido procesar: a.md."],

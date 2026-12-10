@@ -24,8 +24,10 @@ export type AddDocumentErrorCode =
   | "docx_rejected"
   | "extraction_failed"
   | "extraction_timeout"
-  /** Another extraction is running and the queue is full. */
-  | "extraction_busy";
+  /** The user already has a file uploading. */
+  | "extraction_busy"
+  /** The user already has 20 files waiting for their turn to be read. */
+  | "too_many_queued";
 
 export type AddDocumentTexts = {
   trigger: string;

@@ -28,6 +28,8 @@ export type DocumentDetailTexts = {
   /** Admin only, e.g. "Embedding: {model}". */
   embedding: string;
   warnings: Record<DocumentWarning, string>;
+  /** A PDF or DOCX waiting for its turn to be read. */
+  queued: string;
   replacing: string;
   /** A ready document embedded with another model: it does not answer until it is reindexed. */
   outdated: string;
@@ -175,8 +177,9 @@ export function DocumentDetailTemplate({
           {t.stuck.text}
         </Finding>
       )}
-      {(d.status === "replacing" || d.outdated === true || d.warnings.length > 0) && (
+      {(d.status === "queued" || d.status === "replacing" || d.outdated === true || d.warnings.length > 0) && (
         <div className={styles.stack}>
+          {d.status === "queued" && <InlineAlert tone="info">{t.queued}</InlineAlert>}
           {d.status === "replacing" && <InlineAlert tone="info">{t.replacing}</InlineAlert>}
           {d.outdated === true && <InlineAlert tone="warn">{t.outdated}</InlineAlert>}
           {d.warnings.map((w) => (
