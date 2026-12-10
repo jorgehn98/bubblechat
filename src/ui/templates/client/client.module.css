@@ -11,9 +11,13 @@
   gap: var(--bc-space-2);
 }
 
+/* A long user name wraps by words, as the address beside it does, and keeps a name's width. */
 .strong {
+  display: inline-block;
+  min-width: var(--bc-measure-name);
+  max-width: var(--bc-measure-label);
   font-weight: var(--bc-weight-strong);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .name {
