@@ -1,0 +1,80 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - Unreleased
+
+First release. The date is set when the `v1.0.0` tag is created.
+
+### Added
+
+#### Panel and access
+
+- Panel for a single administrator and for client users, in Spanish or English, light or dark, with a tablet and phone layout.
+- Clients with their users: temporary passwords that must be changed, deactivation, and archive and restore of a client. The admin is created from `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+- Sign-in limit of 10 attempts per address every 5 minutes. Client users only ever receive their own client's data.
+- White label: panel name, accent colour, logo and default signature.
+- Content Security Policy with a nonce on panel pages, and `/source` with the running version and the source link (AGPL).
+- Keyboard, focus, announcement and contrast work in the panel and the widget following WCAG 2.2 AA (not tried with a real screen reader).
+
+#### Bots and appearances
+
+- Bots with system prompt, any OpenRouter model, up to 3 fallbacks, zero data retention option and pause.
+- Appearances with allowed domains, colour, theme, position, rounding, logo and avatar, texts in Spanish and English, and optional "Powered by". Client users can edit the texts.
+
+#### Widget
+
+- One script tag, rendered in a Shadow DOM, under 40 KB gzip, with streamed answers and safe Markdown.
+- AI notice and first privacy layer, welcome buttons, status messages, and nothing stored in the browser before the visitor opens it.
+- Server-side origin check and rate limits per address, session and bot.
+
+#### Knowledge, catalogue and contacts
+
+- Documents from pasted text, `.txt`, `.md`, PDF and DOCX, searched by meaning and by words, with replacement by name, retry and an hourly sweep of stuck ingestions. No OCR.
+- Product catalogue per bot: CSV import with a preview of the differences, row editor, hidden columns, search by reference and typo-tolerant text, and CSV export.
+- Contact form captured in the conversation after a privacy notice, delivered by webhook (envelope or flat body, retries, idempotency key, encrypted secret headers) and exportable as CSV.
+- Conversations with transcript and tool calls, for the admin and the client.
+
+#### Webhook and MCP tools
+
+- The admin's own webhook tools and MCP servers per bot, with approval of each MCP tool and re-approval when it changes.
+- Outbound calls refuse non-public addresses unless the admin lists the host.
+
+#### Privacy
+
+- Retention of conversations and contacts per bot with a daily purge.
+- Search, JSON export and erasure of one person.
+- Requests to OpenRouter ask for providers that do not collect data.
+- Legal templates in [`docs/legal`](docs/legal/README.md) (Spanish, not legal advice).
+
+#### Activity
+
+- Operational events and a log of changes, kept for 12 months and carrying ids and codes only (plus the internal hosts added or removed).
+
+#### Money and reconciliation
+
+- Optional monthly spend cap per bot with an hourly ceiling.
+- Optional OpenRouter workspace and key per client, or a pasted key; daily reconciliation of each client's cost with OpenRouter, and warnings of unusual spend.
+- Optional Railway connector for infrastructure cost, or a manual amount.
+- Monthly fee, margin and OpenRouter fee in EUR or USD with European Central Bank rates, monthly close with revisions, and an estimated total and forecast for the client.
+
+#### Analytics
+
+- Metrics per bot and appearance.
+- Optional AI analysis of conversations (off by default): summary, intent, topics, sentiment, resolution, flags and unanswered questions that can be answered into the knowledge.
+
+#### Admin MCP
+
+- Read-only MCP endpoint at `/api/mcp` (protocol versions 2026-07-28 and 2025-11-25) with revocable tokens, personal data off by default, and eight tools.
+
+#### Command line
+
+- `reset-admin`, `purge-now`, `reconcile-now` and `reindex-knowledge`, shipped in the image.
+
+#### Deployment
+
+- Docker image on GHCR (linux/amd64) published by `v*` tags with provenance, never as `latest`, and a Docker Compose example with Postgres and pgvector.
+- Migrations on start under an advisory lock, and `/healthz` checking the database and the job worker.
+- Guides for [Docker Compose](docs/guides/deploy.md) and [Railway](docs/guides/railway.md).
+
+[1.0.0]: https://github.com/jorgehn98/bubblechat/releases/tag/v1.0.0

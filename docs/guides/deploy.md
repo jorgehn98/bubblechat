@@ -14,7 +14,7 @@ This guide covers running BubbleChat on one machine with Docker Compose, behind 
 Release tags (`v*`) publish an image to GitHub Container Registry:
 
 ```text
-ghcr.io/<owner>/bubblechat:<version>      # package.json version, without the "v": tag v0.3.0 is :0.3.0
+ghcr.io/<owner>/bubblechat:<version>      # package.json version, without the "v": tag v1.0.0 is :1.0.0
 ghcr.io/<owner>/bubblechat:sha-<7 chars>  # the same build, by commit
 ```
 
@@ -23,16 +23,16 @@ There is no `latest` tag, on purpose: always name a version. The release workflo
 Provenance: every image carries BuildKit provenance, which is **unsigned** (it describes how the image was built). Once the repository is public, releases also get a signed GitHub build attestation, which you can check before running an image:
 
 ```sh
-gh attestation verify oci://ghcr.io/<owner>/bubblechat:0.3.0 --owner <owner>
+gh attestation verify oci://ghcr.io/<owner>/bubblechat:1.0.0 --owner <owner>
 ```
 
 A registry tag is technically mutable even though the workflow never overwrites one, so pin the app by **digest** and keep the digest of the version you leave. The release's job summary prints the digest of each image; you can also read it with:
 
 ```sh
-docker buildx imagetools inspect ghcr.io/<owner>/bubblechat:0.3.0     # the "Digest:" line
+docker buildx imagetools inspect ghcr.io/<owner>/bubblechat:1.0.0     # the "Digest:" line
 ```
 
-and then write the reference as `ghcr.io/<owner>/bubblechat:0.3.0@sha256:<digest>` (the tag stays readable; the digest is what Docker pulls). Record each digest you deploy: it is what you set again to roll back.
+and then write the reference as `ghcr.io/<owner>/bubblechat:1.0.0@sha256:<digest>` (the tag stays readable; the digest is what Docker pulls). Record each digest you deploy: it is what you set again to roll back.
 
 GHCR creates the package private on its first publish. If you publish your own build and want others to pull it without credentials, make it public under GitHub → Packages → bubblechat → Package settings → Change visibility. Otherwise `docker login ghcr.io` with a token that has only `read:packages`, created for this host and stored in your password manager; it is not needed once the package is public.
 
@@ -69,7 +69,7 @@ The base file publishes Postgres on `127.0.0.1:55432` for local development and 
 Then pass both files on every command, with the version in the environment (or in `.env`):
 
 ```sh
-export BUBBLECHAT_IMAGE=ghcr.io/<owner>/bubblechat:0.3.0@sha256:<digest>
+export BUBBLECHAT_IMAGE=ghcr.io/<owner>/bubblechat:1.0.0@sha256:<digest>
 docker compose -f docker-compose.yml -f docker-compose.prod.yml pull app
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
 ```

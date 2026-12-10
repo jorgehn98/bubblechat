@@ -2,28 +2,62 @@
 
 Open source, self-hosted AI chat widgets for people who build chatbots for their clients. One Docker image and Postgres; no third-party accounts beyond the model provider (OpenRouter).
 
-> **Status:** early development. Stages 1 to 4 are done: the base, the panel and the widget; the content tools (knowledge, catalogue, contacts and the agent's built-in tools); external tools, privacy and the deployment; and money and information (cost per client, daily reconciliation with OpenRouter, the Railway connector, analytics and metrics). It is not yet running in production.
+> **Status:** 1.0.0 is the first release. See the [changelog](CHANGELOG.md).
+
+## What it does
+
+One instance serves an operator (an agency or a freelancer), who is its only administrator, and the operator's clients, each with their own bots and users.
+
+- **Embeddable widget.** One script tag, Spanish and English, streamed answers, always labelled as AI, one or more appearances per bot with their allowed domains.
+- **Panel** for the administrator and for the client's users, in Spanish or English, light or dark, with the instance's own name, accent and logo.
+- **Content the agent works with:** documents (text, Markdown, PDF, DOCX), a product catalogue imported from CSV and a contact form delivered by webhook.
+- **External tools:** the administrator's own webhooks and MCP servers.
+- **Control:** an optional monthly spend cap per bot, rate limits, retention periods, and search, export and erasure of one person's data.
+- **Money:** AI cost per client reconciled daily with OpenRouter, optional Railway infrastructure cost, and a monthly figure with fee and margin.
+- **Information:** metrics, and optional AI analysis of conversations with the questions the bot could not answer.
+- **Operation:** a read-only MCP endpoint for the administrator, command line tools and a health check.
+
+Legal templates for operators and clients (in Spanish, not legal advice) are in [`docs/legal`](docs/legal/README.md).
 
 ## Requirements
 
-- [pnpm](https://pnpm.io) 12. The project pins pnpm 12.28.0 in `packageManager` and Node.js 26.14.0 in `devEngines.runtime`: any recent pnpm switches to the pinned version and downloads that Node.js on install, so the Node.js on your system does not matter. Check with `pnpm exec node -v`.
-- Docker with Compose, for Postgres (`pgvector/pgvector:1.0.0-pg19`) and to build the image.
+To run an instance:
 
-## Getting started
+- Docker with Compose, or a platform that runs a container image such as [Railway](docs/guides/railway.md). The published image is linux/amd64 only; on arm64 build it from source.
+- Postgres with the `vector` and `pg_trgm` extensions. The compose file and the Railway guide use `pgvector/pgvector:1.0.0-pg19`.
+- A public `https` address behind a reverse proxy (not needed on `localhost`).
+- An [OpenRouter](https://openrouter.ai) key. The app starts without one, but no bot can answer.
+- One app instance: the widget's rate limits are kept in memory.
+
+To work on the code, see [Development](#development).
+
+## Installation
+
+### Docker Compose, building from source
 
 ```sh
-pnpm install
-cp .env.example .env     # then fill in every empty value (see below)
-pnpm db:up               # Postgres with pgvector on 127.0.0.1:55432
-pnpm build:widget        # generates public/widget.js, which the embed snippet loads (not committed)
-pnpm dev                 # http://localhost:3000
+git clone https://github.com/jorgehn98/bubblechat.git
+cd bubblechat
+git checkout v1.0.0
+cp .env.example .env     # fill in every empty value, see Configuration
+docker compose up -d --build
 ```
 
-Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`; the panel asks for a new password straight away. Then see [Using the panel](#using-the-panel).
+The panel is on `http://localhost:3000` (published on loopback only). Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`; it asks for a new password straight away. Then see [Using the panel](#using-the-panel). Before anyone else can reach the instance, change `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD`, before the first start: they only take effect on an empty volume.
 
-Reading PDF and DOCX files for the knowledge tool runs in a child process (see [KNO-D2](docs/cores/knowledge.md)). In a checkout (`pnpm dev`, tests) the child runs from source with Node's type stripping, so `pnpm build:cli` is **not** needed there. The standalone server and the Docker image have no `src/`: they use the bundle `cli/knowledge-extract.mjs` (and its `assets/`), which `pnpm build:cli` writes to `dist/cli/`. The image already copies it to `cli/`; outside Docker, copy `dist/cli` to `cli/` next to `server.js`, because the server looks for `./cli/knowledge-extract.mjs` in its working directory.
+### The published image
 
-On start the server validates its configuration (and exits with the list of invalid variables, without printing their values), applies pending database migrations, starts the job queue and, if there is no admin yet, creates it from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If any of these steps fails it exits instead of serving. Once the admin exists, changing those two variables has no effect: use `reset-admin` (below) to recover access.
+Release tags publish `ghcr.io/jorgehn98/bubblechat:<version>` (`:1.0.0` for tag `v1.0.0`; a fork publishes under its own owner). There is no `latest`: always name a version, ideally with its digest. To run it, keep the same checkout, add the `docker-compose.prod.yml` override from [the deployment guide](docs/guides/deploy.md#using-the-published-image-instead-of-building) and then:
+
+```sh
+export BUBBLECHAT_IMAGE=ghcr.io/jorgehn98/bubblechat:1.0.0
+docker compose -f docker-compose.yml -f docker-compose.prod.yml pull app
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
+```
+
+For a real deployment follow [docs/guides/deploy.md](docs/guides/deploy.md) (Docker Compose: TLS reverse proxy, secrets, backups, upgrades) or [docs/guides/railway.md](docs/guides/railway.md) (Railway). Both cover how the app finds each visitor's IP behind a proxy (`BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER`), which sign-in and widget rate limits depend on.
+
+On start the server validates its configuration (and exits with the list of invalid variables, without printing their values), applies pending database migrations, starts the job queue and, if there is no admin yet, creates it from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If any of these steps fails it exits instead of serving. Once the admin exists, changing those two variables has no effect: use [`reset-admin`](#recovering-the-admin) to recover access.
 
 ## Configuration
 
@@ -61,10 +95,12 @@ The panel is in Spanish or English (language switch in the panel menu); the labe
 
 | | Administrator | Client user |
 | --- | --- | --- |
-| Menu | Clients, Bots, Conversations, Settings | Home, Bots, Conversations, Knowledge, Contacts |
+| Menu | Clients, Bots, Conversations, Privacy, Activity, Settings | Home, Bots, Conversations, Unanswered, Knowledge, Contacts, Your account |
 | Sees | Every client and bot of the instance | Only the bots, conversations, documents, catalogue and contacts of its own client |
-| Can | Everything below | Add and delete documents, edit and import the catalogue, read, export and delete contacts, read and delete conversations, edit the texts of an appearance |
-| Cannot | | Create or configure bots (prompt, model, tools), change an appearance's identity, style or signature, set up the contact form and webhook, switch tools on or off, see cost breakdowns (their home page shows only an estimated total, which is not an invoice) |
+| Can | Everything below | Add and delete documents, edit and import the catalogue, read, export and delete contacts, read and delete conversations, edit the texts of an appearance, see unanswered questions |
+| Cannot | | Create or configure bots (prompt, model, tools), change an appearance's identity, style or signature, set up the contact form and webhook, switch tools on or off, add external tools, see cost breakdowns (their home page shows only an estimated total, which is not an invoice) |
+
+**Settings** also holds the instance's white label (panel name, accent colour, logo and default signature), the source code link and the internal hosts, with tabs for billing, Railway, analytics and MCP access.
 
 A client user never receives the data of other clients or the admin-only fields: the reads are scoped on the server, not just hidden on screen.
 
@@ -76,7 +112,7 @@ A client user never receives the data of other clients or the admin-only fields:
 
 ### Bots
 
-**Bots → New bot** takes a name and a client (it cannot change later). The bot page has the tabs Summary, Agent, Appearances, Conversations, Knowledge and Contacts. The **Agent** tab is for the administrator only:
+**Bots → New bot** takes a name and a client (it cannot change later). The bot page has the tabs Summary, Agent, Settings, Appearances, Conversations, Knowledge and Contacts. **Agent** and **Settings** are for the administrator only. The Agent tab:
 
 | Field | What it does |
 | --- | --- |
@@ -100,7 +136,7 @@ An appearance is one widget configuration of a bot, for one site. The administra
 <script src="https://chat.example.com/widget.js" data-appearance="<appearance id>" async></script>
 ```
 
-The host is your `BUBBLECHAT_PUBLIC_URL`. The wire contract of the widget is in [`docs/widget-api.md`](docs/widget-api.md); the cores are described in [appearances](docs/cores/appearances.md) and [bots](docs/cores/bots.md).
+The host is your `BUBBLECHAT_PUBLIC_URL`. The widget stores nothing in the visitor's browser until they open the chat. The wire contract of the widget is in [`docs/widget-api.md`](docs/widget-api.md); the cores are described in [appearances](docs/cores/appearances.md) and [bots](docs/cores/bots.md).
 
 ### Knowledge
 
@@ -120,6 +156,7 @@ The host is your `BUBBLECHAT_PUBLIC_URL`. The wire contract of the widget is in 
 - The type comes from the extension and has to match the file's first bytes.
 - **Replace by name**: adding a document with the name of an existing one (compared without capitals or surrounding spaces) replaces it once the new one is **Ready**. The old one keeps answering meanwhile and stays if the new one fails.
 - States are Processing, Ready, Failed and Replacing. A failed document can be opened to see why and retried; a retry pays for the embeddings again.
+- An hourly sweep also takes documents left in Processing with no sign of life for 30 minutes (a restart that lost the job, say): it queues them again while they have attempts left, four in all, and otherwise marks them Failed so they can be retried by hand.
 - Reading PDF and DOCX files runs one at a time in the whole instance (a 30 s limit each, at most two more waiting), and at most two uploads are read at once, one per user. Otherwise the panel says "Another extraction is running"; try again in a few seconds.
 - **Use in the agent** (administrator only, on by default) switches the tool off without deleting anything.
 
@@ -169,15 +206,130 @@ The **Built-in tools** card on the Agent tab shows each tool as Active, Off or N
 
 A turn has at most 5 model steps and 8 tool calls. Whatever a tool returns (a document, a catalogue row) reaches the model marked as untrusted data, never as instructions. Details: [agent](docs/cores/agent.md).
 
+### External tools
+
+The administrator gives a bot its own tools from the **Agent** tab. Client users never see their configuration, and in a transcript they read a plain summary of each call.
+
+- **Webhook tools** call your URL with `POST` or `GET`. You write the description the model reads and a restricted JSON Schema for the input, and can add headers (secret ones are stored encrypted) and a timeout from 1 to 20 s (10 by default). The screen has a test call.
+- **MCP servers**, up to 5 per bot. Their tools arrive switched off and you approve each one; if its description or schema later changes, it is switched off until you approve it again. Listings are refreshed daily.
+
+A bot has at most 20 enabled external tools, webhooks and MCP together. Calls follow the same [outbound safety](#contacts-and-the-webhook) rules as the contact webhook, and are rate limited per conversation and per bot. Details: [tools](docs/cores/tools.md).
+
 ### Conversations
 
-**Conversations** lists them with filters for bot, appearance and dates; the administrator also sees an estimate of the cost. A conversation shows the transcript, and in it each tool call the assistant made, with its result (OK or Error) and details. The details keep only what the model asked: for `save_contact` that is the field names, never the values, and the output of a tool is never stored. Both users can **Delete conversation**; usage records stay, with ids only.
+**Conversations** lists them with filters for bot, appearance and dates; the administrator also sees an estimate of the cost. A conversation shows the transcript, and in it each tool call the assistant made: the administrator gets its result (OK or Error) and details, a client user a readable summary. The details keep only what the model asked: for `save_contact` that is the field names, never the values, and the output of a tool is never stored. Both users can **Delete conversation**; usage records stay, with ids only.
+
+### Spend cap, retention and privacy
+
+The bot's **Settings** tab (administrator only) holds:
+
+- **Monthly spend cap**, optional and off by default, in USD credits, with an hourly ceiling derived from it (10% of the cap, at least 0.50 USD). When reached, the widget shows the limit notice and the bot stops calling the model. It brakes rather than cuts exactly: a cost counts once it is known.
+- **Retention** of conversations (12 months by default) and contacts (24 months), enforced by a daily purge.
+
+**Privacy** (administrator) finds a person by email, phone or conversation id, exports what is stored about them as JSON and erases it, and says what stays outside (webhooks and external tools that already received data). Details: [privacy](docs/cores/privacy.md).
+
+### Activity
+
+**Activity** (administrator) has two logs kept for 12 months: **Events**, what bots, tools and jobs reported (errors, warnings and notices), and **Changes**, who changed what. Both carry ids and codes, not conversation text.
+
+### Cost, analytics and metrics
+
+- **Cost per client:** monthly fee, infrastructure (Railway usage or a manual amount), AI cost with the OpenRouter fee, and margin, in EUR or USD at the European Central Bank's rates, closed monthly. A client user sees the total and a forecast, marked as an estimate and not an invoice. See [AI cost and reconciliation](docs/guides/deploy.md#ai-cost-and-reconciliation) and the sections after it.
+- **Conversation analytics**, off until the admin sets a model: summary, intent, topics, sentiment, resolution, unanswered questions and a flag. Client users get an **Unanswered** page and can add the answer to the knowledge. It sends transcripts to that model: read [the guide](docs/guides/deploy.md#conversation-analytics) first.
+- **Metrics** per bot and appearance: conversations, messages, contacts and tokens.
 
 ### MCP access
 
 The administrator can connect an AI assistant (Claude Code, OpenCode or any MCP client) to a read-only endpoint, `/api/mcp`, with a token created in **Settings → MCP access**. Tokens read no visitor text and no contact fields unless you say so. See [docs/guides/mcp.md](docs/guides/mcp.md).
 
-## Scripts
+## Operation
+
+### Health check
+
+`GET /healthz` answers `200 {"status":"ok"}` when the database responds and the job worker has beaten in the last 3 minutes, and `503` with `{"status":"error","checks":{"database":"ok"|"fail","worker":"ok"|"stale"|"fail"}}` otherwise. The heartbeat is written by whichever process runs the worker.
+
+### Worker and background jobs
+
+Jobs run on pg-boss in the same database, inside the app process (leave `BUBBLECHAT_WORKER_ENABLED` unset). Platform jobs (the worker heartbeat every minute and the daily purge of events and audit entries older than 12 months) are registered by the platform itself. Core jobs (for example `models.settle-call`, `leads.deliver`, `knowledge.ingest` and `knowledge.vacuum-chunks`, which cleans the search index a few minutes after documents are deleted or replaced) are registered with `registerJob` from composition, in `src/instrumentation.ts` before it calls `startNodeServer()`, because the platform cannot import cores. Job payloads carry ids only.
+
+### The container
+
+The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged `node` user on port 3000; the code belongs to `root` and is read-only for that user, which only writes to `.next/cache`. The compose `app` service has a healthcheck on `/healthz`: Docker shows it as `healthy` after the first probe that gets a 200 and as `unhealthy` after 3 consecutive failures. It probes every 5 seconds during the first 60 seconds, where failures do not count while the app migrates and the worker has not beaten yet, and every 30 seconds afterwards. Nothing restarts the container because of it (`restart: unless-stopped` only covers the process exiting): it is a status for `docker compose ps` and for anything that waits on it, such as `docker compose up --wait`.
+
+What the app expects from where it runs:
+
+- **Memory limit.** The compose `app` service sets `mem_limit: 1g`. Reading a PDF or DOCX starts a child process with a 256 MB V8 heap, but that flag does not bound memory outside the heap (a DOCX can lie about its size and inflate to gigabytes). With a container limit, the kernel kills the child first (the app raises its `oom_score_adj`) and the app stays up; without one, a hostile file can use the host's memory for up to the 30 s extraction deadline. About 1 GB covers the app and one extraction; keep a limit if you run the image another way ([KNO-D2](docs/cores/knowledge.md)). The child runs with an empty environment and Node's permission model (it can only read the image's `cli/` directory); raising its OOM score is best effort and needs Linux's `/proc`.
+- **Upload size.** The knowledge and catalogue uploads go to routes that accept bodies of about 20 MB, so the reverse proxy in front must allow that (nginx: `client_max_body_size 20m;` at least; its default is 1 MB).
+- **Storage.** Uploaded files are not stored: Postgres keeps the extracted text, its chunks and embeddings (`halfvec(1536)` with an HNSW index), the catalogue and the contacts, so size and back up the database accordingly. There is no other volume.
+- **Webhooks to your own services.** A receiver on the compose network (such as an n8n) is on a private address, which the SSRF rules refuse until the admin lists its host in **Settings → Internal hosts**.
+
+### Backups
+
+The database is the only state. Take encrypted `pg_dump` copies ([Docker Compose](docs/guides/deploy.md#backups)) or Railway's volume backups ([Railway](docs/guides/railway.md#backups)), keep them at most as long as your privacy texts say (the templates say 27 days), and test a restore. Keep `BUBBLECHAT_SECRET_KEY` in a password manager, apart from the copies: without it the stored secrets cannot be decrypted, and there is no key rotation.
+
+### Logs
+
+The app writes to standard output and error (`docker compose logs app`, or the service logs on Railway). Its own startup and job messages carry error codes rather than messages or values. What an operator usually needs is also in the panel's [Activity](#activity) page.
+
+### Operation commands
+
+`cli/purge-now.mjs`, `cli/reconcile-now.mjs` and `cli/reindex-knowledge.mjs` run the retention purge, the spend reconciliation and the reindex of the knowledge after a change of embedding model, on demand, inside the container:
+
+```sh
+docker compose exec app node cli/purge-now.mjs --dry-run              # without --dry-run it deletes for good
+docker compose exec app node cli/reconcile-now.mjs                    # [--client <uuid>] [--day YYYY-MM-DD]
+docker compose exec app node cli/reindex-knowledge.mjs                # counts only; --confirm queues, [--bot <uuid>]
+```
+
+Options, costs and exit codes are in [the deploy guide](docs/guides/deploy.md#operation-commands).
+
+### Recovering the admin
+
+If the admin password is lost, set a temporary one from inside the container:
+
+```sh
+docker compose exec app node cli/reset-admin.mjs
+```
+
+It prints a temporary password once and nowhere else, ends every admin session, and the panel asks for a new password at the next sign-in. Outside Docker, run `pnpm build:cli` and then `node dist/cli/reset-admin.mjs` with the same environment as the server.
+
+## Upgrading
+
+Releases are listed in the [changelog](CHANGELOG.md). To move to a new one with the published image:
+
+1. Read its notes and **back up the database**.
+2. Write down the version and digest you run now.
+3. Set `BUBBLECHAT_IMAGE` to the new version and run `docker compose pull app` and `docker compose up -d --no-build` (with the production override, as in [Installation](#the-published-image)). Building from source: check out the new tag and run `docker compose up -d --build`. On Railway: change the image tag and deploy.
+4. Check that `docker compose ps` shows the app as `healthy`.
+
+**Migrations apply on start**, before the app serves, under a Postgres advisory lock: only one process applies them at a time, and one that starts meanwhile waits and then finds nothing to do. Pending migrations run in a single transaction, and if one fails the process exits instead of serving.
+
+**Rolling back** means running the previous image tag again. Migrations are never reversed: the older app runs against the newer schema, which works because releases follow expand and contract ([decision 0011](docs/decisions/0011-topologia-railway-por-cliente.md), which replaces 0008): a release only adds what the previous one can ignore, and removals ship one release later. That covers going back one release; do not count on it further back. Restoring the backup is for lost or damaged data, or for that longer way back, and it loses what was written since the copy and brings back what was deleted ([after a restore](docs/guides/deploy.md#restoring)). 1.0.0 is the first release, so it has no earlier image to return to.
+
+After moving to a release that changes the embedding model, run [`reindex-knowledge`](docs/guides/deploy.md#reindexing-the-knowledge).
+
+## Development
+
+You need:
+
+- [pnpm](https://pnpm.io) 12. The project pins pnpm 12.28.0 in `packageManager` and Node.js 26.14.0 in `devEngines.runtime`: any recent pnpm switches to the pinned version and downloads that Node.js on install, so the Node.js on your system does not matter. Check with `pnpm exec node -v`.
+- Docker with Compose, for Postgres (`pgvector/pgvector:1.0.0-pg19`) and to build the image.
+
+### Getting started
+
+```sh
+pnpm install
+cp .env.example .env     # then fill in every empty value (see below)
+pnpm db:up               # Postgres with pgvector on 127.0.0.1:55432
+pnpm build:widget        # generates public/widget.js, which the embed snippet loads (not committed)
+pnpm dev                 # http://localhost:3000
+```
+
+Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`; the panel asks for a new password straight away. Then see [Using the panel](#using-the-panel). Starting the server does what it does [in production](#installation): validate, migrate, start the jobs and create the admin.
+
+Reading PDF and DOCX files for the knowledge tool runs in a child process (see [KNO-D2](docs/cores/knowledge.md)). In a checkout (`pnpm dev`, tests) the child runs from source with Node's type stripping, so `pnpm build:cli` is **not** needed there. The standalone server and the Docker image have no `src/`: they use the bundle `cli/knowledge-extract.mjs` (and its `assets/`), which `pnpm build:cli` writes to `dist/cli/`. The image already copies it to `cli/`; outside Docker, copy `dist/cli` to `cli/` next to `server.js`, because the server looks for `./cli/knowledge-extract.mjs` in its working directory.
+
+### Scripts
 
 | Command | What it does |
 | --- | --- |
@@ -209,7 +361,7 @@ The first migration creates them only if they are missing, so it succeeds withou
 
 Integration tests connect to the server in `TEST_DATABASE_URL` (default `postgres://bubblechat:bubblechat@127.0.0.1:55432/postgres`), create a fresh database for each run and drop it at the end, so runs never share state or touch development data. Inside a test, read that run's database URL with `inject("testDatabaseUrl")`.
 
-## Database migrations
+### Database migrations
 
 Each owner (`platform` or a core) declares its tables in its own `schema.ts`, with its table prefix (`plt_` for the platform). After changing one, generate the migration and commit it:
 
@@ -219,49 +371,6 @@ pnpm db:generate --custom --name platform_something_sql   # empty file for hand-
 ```
 
 Name every migration `<owner>_<description>` and keep it to that owner's tables. Migrations are immutable once merged; the journal in `drizzle/meta/` keeps their order. The server applies pending migrations on start, under a Postgres advisory lock, so several instances starting together apply each one once.
-
-## Background jobs
-
-Jobs run on pg-boss in the same database. Platform jobs (the worker heartbeat every minute and the daily purge of events and audit entries older than 12 months) are registered by the platform itself. Core jobs (for example `models.settle-call`, `leads.deliver`, `knowledge.ingest` and `knowledge.vacuum-chunks`, which cleans the search index a few minutes after documents are deleted or replaced) are registered with `registerJob` from composition, in `src/instrumentation.ts` before it calls `startNodeServer()`, because the platform cannot import cores. Job payloads carry ids only.
-
-## Health check
-
-`GET /healthz` answers `200 {"status":"ok"}` when the database responds and the job worker has beaten in the last 3 minutes, and `503` with `{"status":"error","checks":{"database":"ok"|"fail","worker":"ok"|"stale"|"fail"}}` otherwise. The heartbeat is written by whichever process runs the worker.
-
-## Docker
-
-```sh
-cp .env.example .env     # fill in the secrets
-docker compose up --build
-```
-
-The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged `node` user on port 3000; the code belongs to `root` and is read-only for that user, which only writes to `.next/cache`. The compose `app` service has a healthcheck on `/healthz`: Docker shows it as `healthy` after the first probe that gets a 200 and as `unhealthy` after 3 consecutive failures. It probes every 5 seconds during the first 60 seconds, where failures do not count while the app migrates and the worker has not beaten yet, and every 30 seconds afterwards. Nothing restarts the container because of it (`restart: unless-stopped` only covers the process exiting): it is a status for `docker compose ps` and for anything that waits on it, such as `docker compose up --wait`. Change `POSTGRES_PASSWORD` for any deployment reachable by others.
-
-What the app expects from where it runs:
-
-- **Migrations** apply on start, under a Postgres advisory lock, so an update is "pull the new image and restart"; the app exits instead of serving if one fails.
-- **Memory limit.** The compose `app` service sets `mem_limit: 1g`. Reading a PDF or DOCX starts a child process with a 256 MB V8 heap, but that flag does not bound memory outside the heap (a DOCX can lie about its size and inflate to gigabytes). With a container limit, the kernel kills the child first (the app raises its `oom_score_adj`) and the app stays up; without one, a hostile file can use the host's memory for up to the 30 s extraction deadline. About 1 GB covers the app and one extraction; keep a limit if you run the image another way ([KNO-D2](docs/cores/knowledge.md)). The child runs with an empty environment and Node's permission model (it can only read the image's `cli/` directory); raising its OOM score is best effort and needs Linux's `/proc`.
-- **Upload size.** The knowledge and catalogue uploads go to routes that accept bodies of about 20 MB, so the reverse proxy in front must allow that (nginx: `client_max_body_size 20m;` at least; its default is 1 MB).
-- **Storage.** Uploaded files are not stored: Postgres keeps the extracted text, its chunks and embeddings (`halfvec(1536)` with an HNSW index), the catalogue and the contacts, so size and back up the database accordingly. There is no other volume.
-- **Webhooks to your own services.** A receiver on the compose network (such as an n8n) is on a private address, which the SSRF rules refuse until the admin lists its host in **Settings → Internal hosts**.
-
-### Deploying
-
-To run it for real, with published images, a TLS reverse proxy, backups and upgrades, follow [docs/guides/deploy.md](docs/guides/deploy.md) (Docker Compose) or [docs/guides/railway.md](docs/guides/railway.md) (Railway). Release tags publish `ghcr.io/<owner>/bubblechat:<version>`; there is no `latest`. Both guides cover how the app finds each visitor's IP behind a proxy (`BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER`), which sign-in and widget rate limits depend on.
-
-### Operation commands
-
-`cli/purge-now.mjs`, `cli/reconcile-now.mjs` and `cli/reindex-knowledge.mjs` run the retention purge, the spend reconciliation and the reindex of the knowledge after a change of embedding model, on demand, inside the container: see [the deploy guide](docs/guides/deploy.md#operation-commands).
-
-### Recovering the admin
-
-If the admin password is lost, set a temporary one from inside the container:
-
-```sh
-docker compose exec app node cli/reset-admin.mjs
-```
-
-It prints a temporary password once and nowhere else, ends every admin session, and the panel asks for a new password at the next sign-in. Outside Docker, run `pnpm build:cli` and then `node dist/cli/reset-admin.mjs` with the same environment as the server.
 
 ## Source code
 
@@ -273,6 +382,8 @@ The code is organised by domain ("cores") with guarded boundaries:
 
 - `src/cores/` — one folder per core; others use only its `index.ts`.
 - `src/platform/` — shared infrastructure (configuration, database, jobs, events…); never imports a core.
+- `src/crosscut/` — what spans several cores (privacy, metrics).
+- `src/cli/` — the operation commands.
 - `src/app/` — Next.js: panel, widget API (`/api/widget`, the contract is in [`docs/widget-api.md`](docs/widget-api.md)) and other surfaces; composition only.
 - `src/ui/` — panel UI components.
 - `src/styles/` — design tokens (`tokens.css`, the single source of design values) and fonts.
