@@ -1594,17 +1594,17 @@ export const es: Messages = {
       },
       images: {
         title: "Imágenes",
-        help: "PNG, JPEG o WebP, de hasta 256 KB. No se admite SVG.",
+        help: "PNG, JPEG o WebP, de hasta 256 KB. No se admite SVG. El widget muestra el avatar; si no hay, el logo; y sin ninguno, la inicial del nombre visible.",
         logo: {
           label: "Logo",
           current: "Logo actual",
-          none: "Todavía no hay logo: el widget muestra solo el nombre.",
+          none: "Todavía no hay logo. Solo se ve cuando falta el avatar.",
           remove: "Quitar el logo actual",
         },
         avatar: {
           label: "Avatar del asistente",
           current: "Avatar actual",
-          none: "Todavía no hay avatar: el widget muestra la inicial del asistente.",
+          none: "Todavía no hay avatar: el widget muestra el logo o, si no hay, la inicial del nombre visible.",
           remove: "Quitar el avatar actual",
         },
       },

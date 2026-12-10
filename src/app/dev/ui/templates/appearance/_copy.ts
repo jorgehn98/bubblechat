@@ -59,18 +59,18 @@ const es = {
     },
     images: {
       title: "Imágenes",
-      help: "PNG, JPEG o WebP, de hasta 256 KB. No se admite SVG.",
+      help: "PNG, JPEG o WebP, de hasta 256 KB. No se admite SVG. El widget muestra el avatar; si no hay, el logo; y sin ninguno, la inicial del nombre visible.",
       file: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
       logo: {
         label: "Logo",
         current: "Logo actual",
-        none: "Todavía no hay logo: el widget muestra solo el nombre.",
+        none: "Todavía no hay logo. Solo se ve cuando falta el avatar.",
         remove: "Quitar el logo actual",
       },
       avatar: {
         label: "Avatar del asistente",
         current: "Avatar actual",
-        none: "Todavía no hay avatar: el widget muestra la inicial del asistente.",
+        none: "Todavía no hay avatar: el widget muestra el logo o, si no hay, la inicial del nombre visible.",
         remove: "Quitar el avatar actual",
       },
     },
@@ -181,18 +181,18 @@ const en: typeof es = {
     },
     images: {
       title: "Images",
-      help: "PNG, JPEG or WebP, up to 256 KB. SVG is not accepted.",
+      help: "PNG, JPEG or WebP, up to 256 KB. SVG is not accepted. The widget shows the avatar; without one, the logo; with neither, the initial of the visible name.",
       file: { choose: "Choose file", none: "No file chosen" },
       logo: {
         label: "Logo",
         current: "Current logo",
-        none: "No logo yet: the widget shows only the name.",
+        none: "No logo yet. It only shows when there is no avatar.",
         remove: "Remove the current logo",
       },
       avatar: {
         label: "Assistant avatar",
         current: "Current avatar",
-        none: "No avatar yet: the widget shows the assistant's initial.",
+        none: "No avatar yet: the widget shows the logo or, without one, the initial of the visible name.",
         remove: "Remove the current avatar",
       },
     },

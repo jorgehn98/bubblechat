@@ -1593,17 +1593,17 @@ export const en = {
       },
       images: {
         title: "Images",
-        help: "PNG, JPEG or WebP, up to 256 KB. SVG is not accepted.",
+        help: "PNG, JPEG or WebP, up to 256 KB. SVG is not accepted. The widget shows the avatar; without one, the logo; with neither, the initial of the visible name.",
         logo: {
           label: "Logo",
           current: "Current logo",
-          none: "No logo yet: the widget shows only the name.",
+          none: "No logo yet. It only shows when there is no avatar.",
           remove: "Remove the current logo",
         },
         avatar: {
           label: "Assistant avatar",
           current: "Current avatar",
-          none: "No avatar yet: the widget shows the assistant's initial.",
+          none: "No avatar yet: the widget shows the logo or, without one, the initial of the visible name.",
           remove: "Remove the current avatar",
         },
       },
