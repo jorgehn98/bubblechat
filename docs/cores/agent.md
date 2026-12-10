@@ -129,7 +129,8 @@ Las descripciones y los esquemas de las herramientas son de `agent`, en inglés,
 - catálogo: comprobar con `search_catalogue` o `get_catalogue_item` antes de afirmar que una referencia existe, está disponible o cuánto cuesta, y no inventar referencias, precios ni datos que las herramientas no devolvieron;
 - contacto: llamar a `begin_contact` antes de pedir cualquier dato de contacto y no pedirlos de otro modo, pedir solo los campos que devuelve, no inventar ni adivinar datos del visitante, guardar solo lo que escribió, pedir el teléfono con prefijo internacional y no repetir el aviso; con el aviso ya mostrado en un turno anterior (AGT-D13) la regla no nombra `begin_contact`: pedir datos solo para guardarlos con `save_contact`, solo los campos de esa herramienta, y no volver a mostrar el aviso;
 - conocimiento: responder las preguntas sobre el negocio (políticas, condiciones, guías, cómo funciona) con los resultados de `search_knowledge`, buscando antes de responderlas, y no afirmar lo que los documentos no dicen;
-- con cualquier herramienta (una sola vez, `SEARCH_RULE`): si lo que devuelven no responde a la pregunta, decirlo en vez de adivinar.
+- con cualquier herramienta (una sola vez, `SEARCH_RULE`): si lo que devuelven no responde a la pregunta, decirlo en vez de adivinar;
+- con cualquier herramienta (una sola vez, `LANGUAGE_RULE`): escribir en el idioma de la conversación, también el texto que acompaña a una llamada (algunos modelos la anunciaban en inglés).
 
 Tests: `src/cores/agent/internal/builtin/*.test.ts` (esquema de `save_contact`, el aviso contra el renderizador, saneado de etiquetas) y `tests/integration/agent-builtin.int.test.ts` (`runTurn` contra Postgres y el OpenRouter simulado: activación por el estado de cada núcleo, encadenado, aviso una vez por conversación, respaldo y puerta del mismo turno, límites, redacción del registro, fila con instrucciones inyectadas).
 
