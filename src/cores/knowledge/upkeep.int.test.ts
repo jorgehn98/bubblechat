@@ -194,6 +194,24 @@ describe("knowledge.requeue-stuck", () => {
     expect(await rows(sql`select 1 from kno_uploads where document_id = ${spent}`)).toEqual([]);
   });
 
+  it("does not queue a second extraction for a file that is only waiting its turn, however many sweeps pass", async () => {
+    const botId = await seedBot();
+    const pdf = new Uint8Array(readFileSync(fileURLToPath(new URL("./fixtures/normal.pdf", import.meta.url))));
+    const { id } = await addFile(admin, { botId, file: { name: "waiting.pdf", bytes: pdf } });
+    const jobsOf = async () => (await rows(sql`select 1 from pgboss.job where name = ${extractJob.name} and data->>'documentId' = ${id}`)).length;
+    expect(await jobsOf()).toBe(1);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    for (let sweep = 0; sweep < 2; sweep++) {
+      await age(id, 45);
+      expect(await requeueStuck()).toEqual({ requeued: 0, failed: 0 });
+    }
+
+    error.mockRestore();
+    expect(await jobsOf()).toBe(1);
+    expect(await stateOf(id)).toMatchObject({ status: "queued", error_code: null });
+  });
+
   it("queues each stuck document once when two sweeps run at the same time", async () => {
     const botId = await seedBot();
     const ids: string[] = [];

@@ -16,14 +16,15 @@ export const extractJob = {
   name: "knowledge.extract",
   // That many workers poll this queue, so that many children run in the instance and the rest of the files wait
   // their turn as queued documents (KNO-D2). A child is cut at 30 s, far under the expiry.
-  options: { localConcurrency: EXTRACTIONS_AT_ONCE, retryLimit: INGEST_RETRIES, retryDelay: 30, retryBackoff: true, expireInSeconds: 300 },
+  // `stately` with the document as key: the sweep sending again a file that is only waiting its turn does not queue a second job.
+  options: { policy: "stately", localConcurrency: EXTRACTIONS_AT_ONCE, retryLimit: INGEST_RETRIES, retryDelay: 30, retryBackoff: true, expireInSeconds: 300 },
 } as const satisfies { name: string; options: JobOptions };
 
-/** Sends the extraction job of a queued document. False, with only a code logged, when the queue did not take it: the sweep will (KNO-D11). */
+/** Sends the extraction job of a queued document. False, with only a code logged, when the queue did not take it, or already holds one for the document. */
 export async function sendExtract(documentId: string): Promise<boolean> {
   try {
-    if ((await sendJob(extractJob.name, { documentId })) !== null) return true;
-    console.error(`Knowledge extraction of ${documentId} was not queued: no job`);
+    if ((await sendJob(extractJob.name, { documentId }, { singletonKey: documentId })) !== null) return true;
+    console.error(`Knowledge extraction of ${documentId} got no new job (one may be queued already)`);
   } catch (error) {
     console.error(`Knowledge extraction of ${documentId} could not be queued: ${safeErrorCode(error)}`);
   }

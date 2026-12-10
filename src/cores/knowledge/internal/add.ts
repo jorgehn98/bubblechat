@@ -9,7 +9,7 @@ import { knoChunks, knoDocuments, knoSettings, knoUploads } from "../schema";
 import { AddDocumentError, KNOWLEDGE_LIMITS, type AddedDocument } from "./contract";
 import { sendExtract } from "./extraction";
 import { extractFile, prepareText, screenFile, type ExtractedDocument } from "./extract/extract";
-import { queueIngest } from "./ingest";
+import { markFailed, queueIngest } from "./ingest";
 import { QUEUED_PER_USER } from "./limits";
 import { guarded, lockBot, staleBefore, visibleBot } from "./store";
 import { nameKeyOf, sanitizeName } from "./text";
@@ -43,13 +43,6 @@ async function addFileCommand(scope: Scope, input: { botId: string; file: { name
   const owner = await visibleBot(scope, botId);
   const type = screenFile(name, file.bytes);
   if (type === "pdf" || type === "docx") {
-    // Reading it takes a turn among the extractions of the instance (KNO-D2): the file is kept until then, so
-    // one user may have only so many waiting. The instance as a whole has no ceiling.
-    const [line] = await getDb()
-      .select({ waiting: count() })
-      .from(knoDocuments)
-      .where(and(eq(knoDocuments.status, "queued"), eq(knoDocuments.createdBy, scope.userId)));
-    if ((line?.waiting ?? 0) >= QUEUED_PER_USER) throw new AddDocumentError("too_many_queued");
     return create(scope, botId, owner.clientId, {
       name,
       bytes: file.bytes.length,
@@ -81,6 +74,18 @@ async function create(
     const stale = same.filter((row) => row.id !== current?.id).map((row) => row.id);
     if (stale.length > 0) await tx.delete(knoDocuments).where(inArray(knoDocuments.id, stale));
 
+    if (upload) {
+      // Reading it takes a turn among the extractions of the instance (KNO-D2): the file is kept until then, so one
+      // user may have only so many waiting; the instance as a whole has no ceiling. Counted and inserted under a lock
+      // of the user, so that two uploads at once cannot both pass (the replaced versions are already gone).
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`kno_queued:${scope.userId}`}, 0))`);
+      const [line] = await tx
+        .select({ waiting: count() })
+        .from(knoDocuments)
+        .where(and(eq(knoDocuments.status, "queued"), eq(knoDocuments.createdBy, scope.userId)));
+      if ((line?.waiting ?? 0) >= QUEUED_PER_USER) throw new AddDocumentError("too_many_queued");
+    }
+
     const [row] = await tx
       .insert(knoDocuments)
       .values({
@@ -111,10 +116,10 @@ async function create(
     return row;
   });
 
-  // Queueing the ingest may fail the document at once (ingest_not_queued); the caller reads its state with getDocument.
-  // A queued file whose job was not sent waits for the sweep (KNO-D11).
-  if (upload) await sendExtract(created.id);
-  else await queueIngest(created.id);
+  // Queueing may fail the document at once (ingest_not_queued, which drops the file of a queued one); the caller reads
+  // its state with getDocument. A file has no text to retry from: the user uploads it again.
+  if (!upload) await queueIngest(created.id);
+  else if (!(await sendExtract(created.id))) await markFailed(getDb(), created.id, "ingest_not_queued");
   return { id: created.id };
 }
 

@@ -370,6 +370,22 @@ describe("addFile", () => {
   });
 });
 
+describe("the waiting files of one user, sent at the same time", () => {
+  it("never pass the cap, whatever the interleaving", async () => {
+    const { botId } = await seed();
+    const user: Scope = { kind: "admin", userId: randomUUID() };
+    const results = await Promise.allSettled(
+      Array.from({ length: QUEUED_PER_USER + 6 }, (_unused, index) => addFileCore(user, { botId, file: { name: `race-${index}.pdf`, bytes: fixture("normal.pdf") } })),
+    );
+    try {
+      expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(QUEUED_PER_USER);
+      expect(await rows(sql`select 1 from kno_documents where bot_id = ${botId} and status = 'queued'`)).toHaveLength(QUEUED_PER_USER);
+    } finally {
+      await db.execute(sql`delete from kno_documents where bot_id = ${botId}`);
+    }
+  });
+});
+
 describe("replacing a document by name", () => {
   it("keeps answering with the old version until the new one is ready, then swaps them in one step", async () => {
     const seeded = await seed();
@@ -490,6 +506,14 @@ describe("failures of the ingest job", () => {
     await retryDocument(admin, added.id);
     await run(added.id);
     expect(await getDocument(admin, added.id)).toMatchObject({ status: "ready" });
+  });
+
+  it("fails a queued file the queue did not take at once, and drops its bytes, instead of leaving it queued for the sweep", async () => {
+    const { botId } = await seed();
+    hoisted.sendFails = true;
+    const added = await addFile(admin, { botId, file: { name: "manual.pdf", bytes: fixture("normal.pdf") } });
+    expect(added).toMatchObject({ status: "failed", errorCode: "ingest_not_queued" });
+    expect(await rows(sql`select 1 from kno_uploads where document_id = ${added.id}`)).toEqual([]);
   });
 
   it("cleans control and bidi characters out of a name, so a NUL cannot make the insert fail", async () => {
