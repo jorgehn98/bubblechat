@@ -6,12 +6,21 @@ const KNOWLEDGE_RULE =
 const CATALOGUE_RULE =
   "Before you say that a catalogue reference exists, is available, or what its price or details are, check it with search_catalogue or get_catalogue_item. Never invent references, prices, availability or any data that the tools did not return.";
 
-const CONTACT_RULE =
-  "Call begin_contact before you ask the visitor for any contact detail, and never ask for contact data otherwise. Ask only for the fields it returns, never invent or guess the visitor's data, and save only what the visitor wrote with save_contact. Ask for phone numbers with the international prefix (+ or 00). The tool shows the privacy notice to the visitor: do not repeat it.";
+/**
+ * The sentence about phones depends on the form: told to ask for a prefix, a model asks for a phone
+ * number the form does not have. Without a field of that type, a text field may still ask for one.
+ */
+const phoneRule = (hasPhone: boolean) =>
+  hasPhone
+    ? "Ask for phone numbers with the international prefix (+ or 00)."
+    : "Unless one of those fields asks for it, do not ask for a phone number, even if the visitor wants to be called.";
+
+const contactRule = (hasPhone: boolean) =>
+  `Call begin_contact before you ask the visitor for any contact detail, and never ask for contact data otherwise. Ask only for the fields it returns and never ask for any detail that is not one of those fields, never invent or guess the visitor's data, and save only what the visitor wrote with save_contact. ${phoneRule(hasPhone)} The tool shows the privacy notice to the visitor: do not repeat it.`;
 
 /** When the notice was shown in an earlier turn `begin_contact` is not offered, so the rule drops it and says not to show the notice again. */
-const CONTACT_RULE_NOTICE_SHOWN =
-  "Ask the visitor for contact details only to save them with save_contact, and never ask for contact data otherwise. The privacy notice was already shown to the visitor in an earlier message: do not show it again. Ask only for the fields of save_contact, never invent or guess the visitor's data, and save only what the visitor wrote. Ask for phone numbers with the international prefix (+ or 00).";
+const contactRuleNoticeShown = (hasPhone: boolean) =>
+  `Ask the visitor for contact details only to save them with save_contact, and never ask for contact data otherwise. The privacy notice was already shown to the visitor in an earlier message: do not show it again. Ask only for the fields of save_contact and never ask for any detail that is not one of those fields, never invent or guess the visitor's data, and save only what the visitor wrote. ${phoneRule(hasPhone)}`;
 
 const SEARCH_RULE = "If what a tool returns does not answer the visitor's question, say so plainly instead of guessing.";
 
@@ -37,13 +46,15 @@ export function toolRules(active: {
   knowledge: boolean;
   catalogue: boolean;
   contact: boolean;
+  /** The contact form has a field of type phone. */
+  contactPhone: boolean;
   /** The bot has external tools in this turn, and whether any of them sends personal data. */
   external: boolean;
   externalPersonalData: boolean;
   /** The contact notice was shown in an earlier turn. */
   contactNoticeShown: boolean;
 }): string[] {
-  const contact = active.contactNoticeShown ? CONTACT_RULE_NOTICE_SHOWN : CONTACT_RULE;
+  const contact = (active.contactNoticeShown ? contactRuleNoticeShown : contactRule)(active.contactPhone);
   const personal = active.contactNoticeShown ? EXTERNAL_PERSONAL_RULE_NOTICE_SHOWN : EXTERNAL_PERSONAL_RULE;
   const rules = [
     ...(active.knowledge ? [KNOWLEDGE_RULE] : []),

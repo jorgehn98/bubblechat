@@ -77,6 +77,7 @@ export function activeToolsWith(external: ExternalTools): (turn: BuiltinTurn) =>
         knowledge: knowledge !== null,
         catalogue: catalogue !== null,
         contact: contact !== null,
+        contactPhone: form?.some((field) => field?.type === "phone") === true,
         external: externals.length > 0,
         externalPersonalData: externals.some((tool) => tool.limited?.personalData === true),
         contactNoticeShown: notice.shown,

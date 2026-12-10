@@ -613,7 +613,7 @@ describe("the capture budget of a conversation", () => {
 });
 
 describe("the phone hint of begin_contact", () => {
-  it("is given only when the form has a phone field", async () => {
+  it("is given only when the form has a phone field, in the tools and in the prompt", async () => {
     const withPhone = await bot({ form: true });
     const a = await withPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
     expect(JSON.stringify(toolResults(a.requests[1]!)[0]!.data)).toContain("international prefix");
@@ -622,6 +622,9 @@ describe("the phone hint of begin_contact", () => {
     const b = await withoutPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
     expect(JSON.stringify(toolResults(b.requests[1]!)[0]!.data)).not.toMatch(/prefix|phone/i);
     expect(JSON.stringify(b.requests[0]!.body.tools)).not.toMatch(/international prefix/);
+    expect(systemOf(a.requests[0]!)).toMatch(/international prefix/);
+    expect(systemOf(b.requests[0]!)).not.toMatch(/international prefix/);
+    expect(systemOf(b.requests[0]!)).toMatch(/do not ask for a phone number/);
   });
 });
 

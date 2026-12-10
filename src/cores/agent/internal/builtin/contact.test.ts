@@ -78,13 +78,25 @@ describe("the contact tools of a turn, by whether the notice was shown in an ear
     expect(named(true, form.filter((field) => field.type !== "phone")).save_contact).not.toMatch(/prefix/);
   });
 
+  it("speaks of the international prefix only when the form has a phone field, and never asks for what the form does not have", () => {
+    for (const contactNoticeShown of [false, true]) {
+      const rule = (contactPhone: boolean) =>
+        toolRules({ knowledge: false, catalogue: false, contact: true, contactPhone, external: false, externalPersonalData: false, contactNoticeShown })[0];
+      expect(rule(true)).toMatch(/never ask for any detail that is not one of those fields/);
+      expect(rule(true)).toMatch(/phone numbers with the international prefix \(\+ or 00\)/);
+      expect(rule(false)).toMatch(/never ask for any detail that is not one of those fields/);
+      expect(rule(false)).toMatch(/Unless one of those fields asks for it, do not ask for a phone number/);
+      expect(rule(false)).not.toMatch(/prefix/);
+    }
+  });
+
   it("gives the prompt a rule that does not mention begin_contact or the notice's text once it was shown, and the usual one before", () => {
-    const [before] = toolRules({ knowledge: false, catalogue: false, contact: true, external: false, externalPersonalData: false, contactNoticeShown: false });
+    const [before] = toolRules({ knowledge: false, catalogue: false, contact: true, contactPhone: true, external: false, externalPersonalData: false, contactNoticeShown: false });
     expect(before).toMatch(/Call begin_contact before you ask/);
-    const [after] = toolRules({ knowledge: false, catalogue: false, contact: true, external: false, externalPersonalData: false, contactNoticeShown: true });
+    const [after] = toolRules({ knowledge: false, catalogue: false, contact: true, contactPhone: true, external: false, externalPersonalData: false, contactNoticeShown: true });
     expect(after).toMatch(/already shown.*do not show it again.*only for the fields of save_contact/);
     expect(after).not.toMatch(/begin_contact/);
     expect(after).toMatch(/international prefix/);
-    expect(toolRules({ knowledge: false, catalogue: false, contact: false, external: false, externalPersonalData: false, contactNoticeShown: true })).toEqual([]);
+    expect(toolRules({ knowledge: false, catalogue: false, contact: false, contactPhone: false, external: false, externalPersonalData: false, contactNoticeShown: true })).toEqual([]);
   });
 });
