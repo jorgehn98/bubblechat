@@ -983,7 +983,7 @@ export const es: Messages = {
       closedOn: "Cerrado el {date} · revisión {revision}",
       provisionalNote: "Provisional: se calcula en vivo hasta que el cierre del día 3 guarde el mes.",
       provisionalUncovered:
-        "Provisional: no se cerrará mientras falte la infraestructura de esos días. Si sabes cuánto costó, cambia la fuente del cliente a un importe manual, cierra el mes con «Cerrar ahora» y vuelve a vincular Railway.",
+        "Provisional: no se cerrará mientras falte la infraestructura de esos días. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior. Si aun así falta y sabes cuánto costó, cambia la fuente del cliente a un importe manual, cierra el mes con «Cerrar ahora» y vuelve a vincular Railway.",
       notBilled: "Este mes no se factura a este cliente",
       missing: "Sin dato",
       notes: {
@@ -1070,7 +1070,7 @@ export const es: Messages = {
       unclosed:
         "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Si el precio nuevo es solo para después, espera a que se cierre (desde el día 3) o ciérralo antes con «Cerrar ahora».",
       unclosedUncovered:
-        "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Railway no lo cubre entero, así que no se cerrará solo.",
+        "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Railway no lo cubre entero, así que no se cerrará solo. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior.",
       submit: "Guardar precio",
       submitting: "Guardando…",
     },
@@ -1106,7 +1106,7 @@ export const es: Messages = {
       unclosed:
         "El mes de {month} todavía no está cerrado: la fuente que guardes ahora también se le aplica. Si el cambio es solo para después, espera a que se cierre (desde el día 3) o ciérralo antes con «Cerrar ahora».",
       unclosedUncovered:
-        "El mes de {month} todavía no está cerrado y Railway no lo cubre entero: la fuente que guardes ahora también se le aplica. Si sabes cuánto costó, guarda un importe manual, ciérralo con «Cerrar ahora» y después vuelve a vincular Railway.",
+        "El mes de {month} todavía no está cerrado y Railway no lo cubre entero: la fuente que guardes ahora también se le aplica. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior. Si aun así falta y sabes cuánto costó, guarda un importe manual, ciérralo con «Cerrar ahora» y después vuelve a vincular Railway.",
       submit: "Guardar fuente",
       submitting: "Guardando…",
     },
@@ -1394,7 +1394,7 @@ export const es: Messages = {
       },
       zdr: {
         label: "Retención cero (ZDR)",
-        description: "Pide a OpenRouter solo endpoints con retención cero; puede dejar fuera algunos modelos. Según OpenRouter, los proveedores con «Safety Retention» pueden guardar el texto para prevenir abusos, salvo que la cuenta esté en «ZDR only» (Settings › Privacy), cosa que decide quien opera la instancia.",
+        description: "Pide a OpenRouter solo endpoints con retención cero; puede dejar fuera algunos modelos. Según OpenRouter, con «Safety Retention» pueden guardar el texto OpenRouter o el proveedor para prevenir abusos, salvo que la cuenta de la clave esté en «ZDR only» (Settings › Privacy): la del operador o, con una clave pegada, la del cliente. Aun así, OpenRouter puede conservar lo que marque como abuso sexual infantil.",
       },
       policy:
         "Política de datos de los proveedores: por defecto, solo proveedores que no recogen los datos (data_collection: deny).",
@@ -2372,7 +2372,7 @@ export const es: Messages = {
       possible: "Contactos cuyo envío a un webhook estaba en curso al borrarlos, así que el receptor puede tenerlos aunque la app no llegara a ver la respuesta (último intento: {list}).",
       external: "El bot llamó a herramientas externas, cuyos dueños conservan lo que se les envió: {list}.",
       noExternal: "El bot no llamó a ninguna herramienta externa en estas conversaciones.",
-      providers: "Los proveedores de modelos recibieron el texto de los mensajes. Su conservación es suya: por defecto no se permite recopilar datos, y cada bot puede pedir endpoints con retención cero (ZDR), lo que no excluye que un proveedor guarde el texto para prevenir abusos salvo en una cuenta de OpenRouter «ZDR only».",
+      providers: "Los proveedores de modelos recibieron el texto de los mensajes. Su conservación es suya: por defecto no se permite recopilar datos, y cada bot puede pedir endpoints con retención cero (ZDR), lo que no excluye que OpenRouter o el proveedor guarden el texto para prevenir abusos salvo en una cuenta de OpenRouter «ZDR only».",
       backups: "Las copias de seguridad conservan lo borrado hasta 27 días.",
       idRecords: "El registro de eventos, la auditoría y el de llamadas a modelos solo guardan ids y códigos, y se quedan.",
       browserSession: "El navegador del visitante guarda su token de sesión hasta que cierra la pestaña.",

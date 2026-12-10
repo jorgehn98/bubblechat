@@ -982,7 +982,7 @@ export const en = {
       closedOn: "Closed on {date} · revision {revision}",
       provisionalNote: "Provisional: computed live until the close on day 3 saves the month.",
       provisionalUncovered:
-        "Provisional: it will not close while the infrastructure of those days is missing. If you know what it cost, change the client's source to a manual amount, close the month with “Close now” and link Railway again.",
+        "Provisional: it will not close while the infrastructure of those days is missing. If Railway is disconnected, connect it and sync first: that recovers the previous month. If it is still missing and you know what it cost, change the client's source to a manual amount, close the month with “Close now” and link Railway again.",
       notBilled: "This month is not billed to this client",
       missing: "No data",
       notes: {
@@ -1069,7 +1069,7 @@ export const en = {
       unclosed:
         "{month} is not closed yet: the fee and margin you save now apply to it as well. If the new price is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
       unclosedUncovered:
-        "{month} is not closed yet: the fee and margin you save now apply to it as well. Railway does not cover it whole, so it will not close by itself.",
+        "{month} is not closed yet: the fee and margin you save now apply to it as well. Railway does not cover it whole, so it will not close by itself. If Railway is disconnected, connect it and sync first: that recovers the previous month.",
       submit: "Save price",
       submitting: "Saving…",
     },
@@ -1105,7 +1105,7 @@ export const en = {
       unclosed:
         "{month} is not closed yet: the source you save now applies to it as well. If the change is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
       unclosedUncovered:
-        "{month} is not closed yet and Railway does not cover it whole: the source you save now applies to it as well. If you know what it cost, save a manual amount, close it with “Close now” and then link Railway again.",
+        "{month} is not closed yet and Railway does not cover it whole: the source you save now applies to it as well. If Railway is disconnected, connect it and sync first: that recovers the previous month. If it is still missing and you know what it cost, save a manual amount, close it with “Close now” and then link Railway again.",
       submit: "Save source",
       submitting: "Saving…",
     },
@@ -1393,7 +1393,7 @@ export const en = {
       },
       zdr: {
         label: "Zero data retention (ZDR)",
-        description: "Asks OpenRouter for zero data retention endpoints only; it may rule out some models. According to OpenRouter, providers with “Safety Retention” may keep the text to prevent abuse, unless the account is set to “ZDR only” (Settings › Privacy), which is up to whoever runs the instance.",
+        description: "Asks OpenRouter for zero data retention endpoints only; it may rule out some models. According to OpenRouter, with “Safety Retention” OpenRouter or the provider may keep the text to prevent abuse, unless the key's account is set to “ZDR only” (Settings › Privacy): the operator's or, with a pasted key, the client's. Even then, OpenRouter may keep what it flags as child sexual abuse material.",
       },
       policy:
         "Provider data policy: by default, only providers that do not collect the data (data_collection: deny).",
@@ -2369,7 +2369,7 @@ export const en = {
       possible: "Contacts whose delivery to a webhook was running when they were deleted, so the receiver may have them even though the app never saw the answer (last attempt: {list}).",
       external: "The bot called external tools, whose owners keep what was sent: {list}.",
       noExternal: "The bot did not call any external tool in these conversations.",
-      providers: "Model providers received the text of the messages. Their retention is theirs: by default no data collection is allowed, and each bot can ask for zero data retention (ZDR) endpoints, which does not stop a provider from keeping the text to prevent abuse unless the OpenRouter account is “ZDR only”.",
+      providers: "Model providers received the text of the messages. Their retention is theirs: by default no data collection is allowed, and each bot can ask for zero data retention (ZDR) endpoints, which does not stop OpenRouter or the provider from keeping the text to prevent abuse unless the OpenRouter account is “ZDR only”.",
       backups: "The backups keep what was deleted for up to 27 days.",
       idRecords: "The event log, the audit log and the model-call records only hold ids and codes, and stay.",
       browserSession: "The visitor's browser keeps its session token until the tab is closed.",

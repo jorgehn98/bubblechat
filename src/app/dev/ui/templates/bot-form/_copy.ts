@@ -35,7 +35,7 @@ const es = {
     },
     zdr: {
       label: "Retención cero (ZDR)",
-      description: "Pide a OpenRouter solo endpoints con retención cero; puede dejar fuera algunos modelos. Según OpenRouter, los proveedores con «Safety Retention» pueden guardar el texto para prevenir abusos, salvo que la cuenta esté en «ZDR only» (Settings › Privacy), cosa que decide quien opera la instancia.",
+      description: "Pide a OpenRouter solo endpoints con retención cero; puede dejar fuera algunos modelos. Según OpenRouter, con «Safety Retention» pueden guardar el texto OpenRouter o el proveedor para prevenir abusos, salvo que la cuenta de la clave esté en «ZDR only» (Settings › Privacy): la del operador o, con una clave pegada, la del cliente. Aun así, OpenRouter puede conservar lo que marque como abuso sexual infantil.",
     },
     policy:
       "Política de datos de los proveedores: por defecto, solo proveedores que no recogen los datos (data_collection: deny).",
@@ -77,7 +77,7 @@ const en: typeof es = {
     },
     zdr: {
       label: "Zero data retention (ZDR)",
-      description: "Asks OpenRouter for zero data retention endpoints only; it may rule out some models. According to OpenRouter, providers with “Safety Retention” may keep the text to prevent abuse, unless the account is set to “ZDR only” (Settings › Privacy), which is up to whoever runs the instance.",
+      description: "Asks OpenRouter for zero data retention endpoints only; it may rule out some models. According to OpenRouter, with “Safety Retention” OpenRouter or the provider may keep the text to prevent abuse, unless the key's account is set to “ZDR only” (Settings › Privacy): the operator's or, with a pasted key, the client's. Even then, OpenRouter may keep what it flags as child sexual abuse material.",
     },
     policy:
       "Provider data policy: by default, only providers that do not collect the data (data_collection: deny).",
