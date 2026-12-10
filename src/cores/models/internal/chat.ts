@@ -22,7 +22,7 @@ export interface CallResult {
   text: string;
   /**
    * Why the model stopped in its last finished step; null if no step finished. A `completed` call
-   * with `length` or `content-filter` was cut by the provider: its text is not a whole answer.
+   * with `length`, `content-filter` or `error` was cut by the provider: its text is not a whole answer.
    */
   finishReason: FinishReason | null;
   /** The model that answered the last finished step (a fallback may have), if OpenRouter said which. */
@@ -241,7 +241,9 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
           const calledTools = stepCalls.length > 0;
           appendStepText();
           if (calledTools && text !== "") separateNextText = true;
-          finishReason = part.finishReason;
+          // The provider's SDK gives `other` both to OpenRouter's `error` and to a stream that ended
+          // without a reason: neither finished. A reason of a model's own (`eos`…) stays `other`.
+          finishReason = part.finishReason === "other" && (part.rawFinishReason ?? "error") === "error" ? "error" : part.finishReason;
           model = live.model ?? null;
           const usage = part.providerMetadata?.openrouter?.usage;
           steps.push({

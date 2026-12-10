@@ -187,7 +187,9 @@ Días UTC `YYYY-MM-DD`, `from` y `to` incluidos, con 400 días de diferencia com
 
 ## MDL-D24. Por qué paró el modelo viaja en `CallResult`
 
-`CallResult.finishReason` es el motivo de parada del último paso terminado (nulo si no terminó ninguno). Una llamada que el proveedor corta con `length` o `content-filter` sigue siendo `completed` en `mdl_calls`: terminó, se cobró y su coste se cierra como cualquier otro. Que el texto no sea una respuesta entera lo decide quien llama (AGT-D5 en `agent`; en `generateObject` es `output_truncated`, MDL-D17).
+`CallResult.finishReason` es el motivo de parada del último paso terminado (nulo si no terminó ninguno). OpenRouter normaliza `finish_reason` a `stop`, `length`, `tool_calls`, `content_filter` y `error`. Su SDK no reconoce `error` y lo entrega como `other`, igual que un stream que termina sin decir por qué: `models` convierte esos dos casos en `error`, porque la respuesta no terminó. Un `other` con cualquier otro valor (el nombre propio de un modelo para una parada normal) se deja como está y cuenta como respuesta entera: tratarlo como corte estropearía todas las respuestas de ese modelo.
+
+Una llamada que el proveedor corta con `length`, `content-filter` o `error` (sin objeto de error en el stream; con él, la llamada ya es `failed`) sigue siendo `completed` en `mdl_calls`: terminó, se cobró y su coste se cierra como cualquier otro. Que el texto no sea una respuesta entera lo decide quien llama (AGT-D5 en `agent`; en `generateObject` es `output_truncated`, MDL-D17).
 
 ## Limitaciones conocidas
 

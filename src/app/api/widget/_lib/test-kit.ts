@@ -64,7 +64,7 @@ export type Answer = (res: ServerResponse, request: FakeRequest) => void | Promi
 const writeEvent = (res: ServerResponse, data: unknown) => res.write(`data: ${JSON.stringify(data)}\n\n`);
 
 /** An OpenRouter SSE answer: text deltas, a finish chunk and a usage chunk. */
-export function answerWith(text: string[], id = `gen-${randomUUID()}`, finishReason = "stop"): Answer {
+export function answerWith(text: string[], id = `gen-${randomUUID()}`, finishReason: string | null = "stop"): Answer {
   return (res) => {
     const head = { id, model: "openai/gpt-x", provider: "OpenAI" };
     res.writeHead(200, { "content-type": "text/event-stream" });

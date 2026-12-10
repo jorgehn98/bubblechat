@@ -171,7 +171,7 @@ function fail(conversationId: string, code: string): TurnResult {
  */
 type AnswerOutcome = CallOutcome | "cut" | "empty";
 
-const wasCut = ({ finishReason }: CallResult) => finishReason === "length" || finishReason === "content-filter";
+const wasCut = ({ finishReason }: CallResult) => finishReason === "length" || finishReason === "content-filter" || finishReason === "error";
 
 function answerOutcome(result: CallResult): AnswerOutcome {
   if (result.outcome !== "completed") return result.outcome;

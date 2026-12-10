@@ -313,7 +313,14 @@ describe("a turn that is not allowed", () => {
 });
 
 describe("an answer the model did not finish", () => {
-  it.each(["length", "content_filter"])("ends in an error and is stored incomplete when the provider stops with %s", async (finishReason) => {
+  it.each([
+    ["length", "length"],
+    ["content_filter", "content_filter"],
+    // OpenRouter's own, with no error object in the stream.
+    ["error", "error"],
+    // The stream ended without ever saying why: it was interrupted.
+    [null, "error"],
+  ])("ends in an error and is stored incomplete when the provider stops with %s", async (finishReason, reason) => {
     const conversation = await open();
     fake.answer = answerWith(["the third ", "cu"], undefined, finishReason);
     const response = await say(conversation, "A long one");
@@ -328,8 +335,16 @@ describe("an answer the model did not finish", () => {
     // The provider call itself finished and was billed.
     expect(await callsOf(conversation.botId)).toMatchObject([{ outcome: "completed", cost_state: "known" }]);
     expect(await incompleteEvents(conversation)).toEqual([
-      { level: "warn", subject_type: "conversation", data: { botId: conversation.botId, model: "openai:gpt-x", reason: finishReason.replace("-", "_"), empty: false } },
+      { level: "warn", subject_type: "conversation", data: { botId: conversation.botId, model: "openai:gpt-x", reason, empty: false } },
     ]);
+  });
+
+  it("takes a reason of the provider's own as a normal end", async () => {
+    const conversation = await open();
+    fake.answer = answerWith(["Done."], undefined, "eos");
+    expect(await readBody(await say(conversation, "Hi"))).toEqual({ text: "Done." });
+    expect(await messages(conversation.appearanceId)).toContainEqual(["assistant", "Done.", true]);
+    expect(await incompleteEvents(conversation)).toEqual([]);
   });
 
   // A reasoning model can spend the whole output limit thinking: billed, `completed`, and not a word.
