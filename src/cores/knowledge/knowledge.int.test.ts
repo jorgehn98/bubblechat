@@ -18,6 +18,7 @@ import {
   addText as addTextCore,
   agentStatus,
   deleteDocument,
+  extractQueued,
   getDocument,
   getOverview,
   ingest,
@@ -30,6 +31,7 @@ import {
   type DocumentSummary,
 } from "./index";
 import { INGEST_ATTEMPTS } from "./internal/ingest";
+import { EXTRACTION_QUEUE_MAX } from "./internal/limits";
 import { startFakeEmbeddings, type FakeEmbeddings } from "./internal/test-kit";
 
 const hoisted = vi.hoisted(() => ({
@@ -123,6 +125,7 @@ async function seed(): Promise<Seeded> {
 
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
 const run = (documentId: string) => ingest({ documentId });
+const extract = (documentId: string) => extractQueued({ documentId });
 const texts = (hits: { content: string }[]) => hits.map((hit) => hit.content).join("\n");
 
 /** A document of `paragraphs` paragraphs under one heading, each unique and about 300 characters. */
@@ -239,36 +242,122 @@ describe("addFile", () => {
     expect(fake.requests[0]?.input[0]).toMatch(/^guide\.md\nGuide > Sizes\n\nBoots run small/);
   });
 
-  it("adds a PDF with its pages and a DOCX with its warnings", async () => {
+  it("stores a PDF and a DOCX as queued documents with their bytes; the extraction job reads them, keeps the text, drops the bytes and hands them to the ingest", async () => {
     const { botId } = await seed();
     const pdf = await addFile(admin, { botId, file: { name: "manual.pdf", bytes: fixture("normal.pdf") } });
-    expect(pdf).toMatchObject({ type: "pdf", pages: 3 });
     const docx = await addFile(admin, { botId, file: { name: "guide.docx", bytes: fixture("guide.docx") } });
+    expect(pdf).toMatchObject({ type: "pdf", status: "queued", bytes: fixture("normal.pdf").length, pages: null, characters: 0, chunks: 0 });
+    expect(hoisted.sent.map((job) => job.name)).toEqual(["knowledge.extract", "knowledge.extract"]);
+    const stored = await rows<{ bytes: Uint8Array }>(sql`select bytes from kno_uploads where document_id = ${pdf.id}`);
+    expect(Buffer.compare(stored[0]?.bytes ?? new Uint8Array(), fixture("normal.pdf"))).toBe(0);
+
+    hoisted.sent.length = 0;
+    await Promise.all([extract(pdf.id), extract(docx.id)]);
+    expect(hoisted.sent.map((job) => job.name)).toEqual(["knowledge.ingest", "knowledge.ingest"]);
+    expect(await rows(sql`select 1 from kno_uploads where document_id in (${pdf.id}, ${docx.id})`)).toEqual([]);
+    expect(await getDocument(admin, pdf.id)).toMatchObject({ status: "processing", pages: 3 });
+    // Reading it counted as an attempt, and the ingest starts with all of its own.
+    expect(await rows(sql`select 1 from kno_documents where id = ${pdf.id} and ingest_attempts = 0`)).toHaveLength(1);
     await Promise.all([run(pdf.id), run(docx.id)]);
-    const [stored] = await rows<{ page_starts: number[]; page: number }>(sql`
+    const [first] = await rows<{ page_starts: number[]; page: number }>(sql`
       select d.page_starts, c.page from kno_documents d join kno_chunks c on c.document_id = d.id where d.id = ${pdf.id} order by c.position limit 1`);
-    expect(stored?.page_starts).toHaveLength(3);
-    expect(stored?.page).toBe(1);
+    expect(first?.page_starts).toHaveLength(3);
+    expect(first?.page).toBe(1);
     expect(await getDocument(admin, docx.id)).toMatchObject({ type: "docx", status: "ready", warnings: expect.arrayContaining(["tables_lost", "images_lost"]) });
     expect((await getDocument(admin, docx.id))?.preview).toContain("# Product guide");
   });
 
-  it("refuses what cannot be read and stores nothing, naming the reason", async () => {
+  it("refuses at once what needs no reading to refuse, and stores nothing", async () => {
     const { botId } = await seed();
     const refuse = (name: string, bytes: Uint8Array) => addFile(admin, { botId, file: { name, bytes } }).catch((error: unknown) => (error as AddDocumentError).code);
-    expect(await refuse("locked.pdf", fixture("encrypted.pdf"))).toBe("encrypted");
-    expect(await refuse("scan.pdf", fixture("blank.pdf"))).toBe("no_text");
     expect(await refuse("notes.rtf", Buffer.from("{\\rtf1 hello}"))).toBe("unsupported_type");
+    expect(await refuse("fake.pdf", Buffer.from("not a pdf"))).toBe("unsupported_type");
+    expect(await refuse("fake.docx", Buffer.from("not a zip"))).toBe("unsupported_type");
+    expect(await refuse("hollow.docx", Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(40)]))).toBe("docx_rejected");
+    expect(await refuse("huge.pdf", Buffer.concat([Buffer.from("%PDF-"), Buffer.alloc(20 * 1024 * 1024)]))).toBe("too_large");
     expect(await rows(sql`select 1 from kno_documents where bot_id = ${botId}`)).toHaveLength(0);
-    expect(await rows(sql`select 1 from plt_events where code = 'knowledge.extraction_failed'`)).toHaveLength(0);
+    expect(await rows(sql`select 1 from kno_uploads`)).toEqual([]);
+    expect(hoisted.sent).toEqual([]);
+  });
+
+  it.each([
+    ["locked.pdf", "encrypted.pdf", "encrypted"],
+    ["scan.pdf", "blank.pdf", "no_text"],
+  ])("fails a queued %s that cannot be read with the reason as its code, drops its bytes and offers no retry: only a new upload fixes it", async (name, file, code) => {
+    const { botId } = await seed();
+    const added = await addFile(admin, { botId, file: { name, bytes: fixture(file) } });
+    await extract(added.id);
+    expect(await getDocument(admin, added.id)).toMatchObject({ status: "failed", errorCode: code });
+    expect(await rows(sql`select 1 from kno_uploads where document_id = ${added.id}`)).toEqual([]);
+    // A reason of the file, not a fault of the instance: no event, and nothing to ingest again.
+    expect(await rows(sql`select 1 from plt_events where code = 'knowledge.extraction_failed' and subject_id = ${botId}`)).toEqual([]);
+    await expect(retryDocument(admin, added.id)).rejects.toMatchObject({ code: "not_failed" });
+    expect(hoisted.sent.map((job) => job.name)).toEqual(["knowledge.extract"]);
   });
 
   it("records an event with the code and how the child ended, and nothing of the file, when the extraction itself fails", async () => {
     const { botId } = await seed();
-    await expect(addFile(admin, { botId, file: { name: "broken.pdf", bytes: Buffer.from("%PDF-1.4 nothing here") } })).rejects.toMatchObject({ code: "extraction_failed" });
+    const added = await addFile(admin, { botId, file: { name: "broken.pdf", bytes: Buffer.from("%PDF-1.4 nothing here") } });
+    await extract(added.id);
+    expect(await getDocument(admin, added.id)).toMatchObject({ status: "failed", errorCode: "extraction_failed" });
     const [event] = await rows<{ data: unknown; subject_id: string }>(sql`select data, subject_id from plt_events where code = 'knowledge.extraction_failed' and subject_id = ${botId}`);
     // The child answered, so it exited 0: a broken file, not a broken image.
     expect(event?.data).toEqual({ errorCode: "extraction_failed", exitCode: 0, signal: null, spawnError: null });
+  });
+
+  it("leaves a deleted, replaced or already read document alone, and fails one whose bytes are gone", async () => {
+    const { botId } = await seed();
+    const deleted = await addFile(admin, { botId, file: { name: "gone.pdf", bytes: fixture("normal.pdf") } });
+    await deleteDocument(admin, deleted.id);
+    expect(await rows(sql`select 1 from kno_uploads where document_id = ${deleted.id}`)).toEqual([]);
+    await extract(deleted.id);
+    await extract(randomUUID());
+
+    const replaced = await addFile(admin, { botId, file: { name: "same.pdf", bytes: fixture("normal.pdf") } });
+    const newer = await addFile(admin, { botId, file: { name: "SAME.pdf", bytes: fixture("normal.pdf") } });
+    expect(await getDocument(admin, replaced.id)).toBeNull();
+    expect(await rows(sql`select 1 from kno_uploads`)).toHaveLength(1);
+    await extract(replaced.id);
+
+    await extract(newer.id);
+    hoisted.sent.length = 0;
+    // A second job for a document that was already read does nothing: it is no longer queued.
+    await extract(newer.id);
+    expect(hoisted.sent).toEqual([]);
+    expect(await getDocument(admin, newer.id)).toMatchObject({ status: "processing" });
+
+    const lost = await addFile(admin, { botId, file: { name: "lost.pdf", bytes: fixture("normal.pdf") } });
+    await db.execute(sql`delete from kno_uploads where document_id = ${lost.id}`);
+    await extract(lost.id);
+    expect(await getDocument(admin, lost.id)).toMatchObject({ status: "failed", errorCode: "extraction_failed" });
+  });
+
+  it("keeps a ready document answering while its queued replacement waits, lists it as replacing and swaps when the new one is read and ingested", async () => {
+    const { botId } = await seed();
+    const original = await addFile(admin, { botId, file: { name: "manual.pdf", bytes: fixture("normal.pdf") } });
+    await extract(original.id);
+    await run(original.id);
+    const replacement = await addFile(admin, { botId, file: { name: "manual.pdf", bytes: fixture("normal.pdf") } });
+    expect(replacement.status).toBe("queued");
+    const page = await listDocuments(admin, { botId, limit: 10 });
+    expect(page.items.map((d) => [d.id, d.status])).toEqual([[original.id, "replacing"]]);
+    await extract(replacement.id);
+    await run(replacement.id);
+    expect((await listDocuments(admin, { botId, limit: 10 })).items.map((d) => [d.id, d.status])).toEqual([[replacement.id, "ready"]]);
+  });
+
+  it("makes room in the line only up to its ceiling: past EXTRACTION_QUEUE_MAX waiting files, one more is told to come back", async () => {
+    const { botId } = await seed();
+    const [waiting] = await rows<{ n: number }>(sql`select count(*)::int as n from kno_documents where status = 'queued'`);
+    const pdf = fixture("normal.pdf");
+    try {
+      for (let index = (waiting?.n ?? 0); index < EXTRACTION_QUEUE_MAX; index++) await addFile(admin, { botId, file: { name: `file-${index}.pdf`, bytes: pdf } });
+      await expect(addFileCore(admin, { botId, file: { name: "one-more.pdf", bytes: pdf } })).rejects.toMatchObject({ code: "extraction_busy" });
+      // Text files do not wait in that line.
+      await expect(addFileCore(admin, { botId, file: { name: "notes.md", bytes: Buffer.from(`# Notes\n\n${FAQ}\n`) } })).resolves.toHaveProperty("id");
+    } finally {
+      await db.execute(sql`delete from kno_documents where bot_id = ${botId}`);
+    }
   });
 });
 

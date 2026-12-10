@@ -1,4 +1,4 @@
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 
 import { agentConfig } from "@/cores/bots";
 import { embed, MissingApiKeyError, ModelCallError } from "@/cores/models";
@@ -7,9 +7,9 @@ import { isUuid } from "@/platform/domain";
 import { record, type IdRecord } from "@/platform/events";
 import { sendJob, type JobOptions } from "@/platform/jobs";
 
-import { knoChunks, knoDocuments } from "../schema";
+import { knoChunks, knoDocuments, knoUploads } from "../schema";
 import { chunkDocument, embeddingInput, type Chunk } from "./chunk";
-import type { DocumentType, IngestErrorCode } from "./contract";
+import type { DocumentType, ExtractionErrorCode, IngestErrorCode } from "./contract";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "./limits";
 import { lockBot } from "./store";
 import { normalizeSearchText } from "./text";
@@ -51,14 +51,22 @@ export async function sendIngest(documentId: string): Promise<boolean> {
   return false;
 }
 
-export async function markFailed(db: Executor, documentId: string, code: IngestErrorCode): Promise<boolean> {
+/** Sends the ingest job; if it cannot be queued the document fails at once, with its text kept, so it can be retried. */
+export async function queueIngest(documentId: string): Promise<void> {
+  if (!(await sendIngest(documentId))) await markFailed(getDb(), documentId, "ingest_not_queued");
+}
+
+/** Fails a document that is queued or processing; the sweep's `stuck` is the one that may find it still queued. */
+export async function markFailed(db: Executor, documentId: string, code: IngestErrorCode | ExtractionErrorCode): Promise<boolean> {
   const failed = await db
     .update(knoDocuments)
     .set({ status: "failed", errorCode: code, updatedAt: sql`now()` })
-    .where(and(eq(knoDocuments.id, documentId), eq(knoDocuments.status, "processing")))
+    .where(and(eq(knoDocuments.id, documentId), inArray(knoDocuments.status, ["queued", "processing"])))
     .returning({ botId: knoDocuments.botId, clientId: knoDocuments.clientId });
   const [row] = failed;
   if (row) {
+    // A file still waiting to be read is of no use to a failed document.
+    await db.delete(knoUploads).where(eq(knoUploads.documentId, documentId));
     // Ids and a code only (KNO-D4).
     await record({
       level: "error",

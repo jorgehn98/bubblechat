@@ -819,6 +819,7 @@ export const es: Messages = {
     changes: {
       added: "Documento añadido: {name}.",
       removed: "Documento borrado: {name}.",
+      queued: "En cola: {name}.",
       processing: "Procesando: {name}.",
       ready: "Listo: {name}.",
       failed: "No se ha podido procesar: {name}.",
@@ -827,7 +828,7 @@ export const es: Messages = {
     noBots: "Todavía no tienes bots, así que no hay conocimiento que gestionar. Cuando tu administrador cree uno, podrás añadir aquí sus documentos.",
     usage: "{documents} · {chunks}",
     failed: {
-      named: "«{name}» no se ha podido procesar. Ábrelo para ver el motivo y reintentarlo.",
+      named: "«{name}» no se ha podido procesar. Ábrelo para ver el motivo.",
       count: { one: "1 documento no se ha podido procesar.", other: "{count} documentos no se han podido procesar." },
     },
     outdated: { one: "1 documento se indexó con otro modelo de embeddings y el asistente no lo consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.", other: "{count} documentos se indexaron con otro modelo de embeddings y el asistente no los consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada." },
@@ -852,7 +853,7 @@ export const es: Messages = {
     },
     texts: {
       document: {
-        status: { processing: "Procesando", ready: "Listo", failed: "Con error", replacing: "Reemplazando" },
+        status: { queued: "En cola", processing: "Procesando", ready: "Listo", failed: "Con error", replacing: "Reemplazando" },
         outdated: "Reindexar",
         types: { text: "Texto", txt: "TXT", md: "MD", pdf: "PDF", docx: "DOCX" },
       },
@@ -885,7 +886,7 @@ export const es: Messages = {
         trigger: "Añadir documento",
         title: "Añadir un documento",
         close: "Cerrar",
-        note: "Solo se extrae el texto: las tablas y las imágenes se pierden. El fichero original no se guarda.",
+        note: "Solo se extrae el texto: las tablas y las imágenes se pierden. El fichero original solo se guarda mientras espera su turno para leerse, y se borra al terminar.",
         modesLabel: "Qué añadir",
         modes: { file: "Fichero", text: "Texto pegado" },
         file: {
@@ -896,7 +897,7 @@ export const es: Messages = {
         name: { label: "Nombre", help: "Si ya hay un documento con este nombre, se reemplaza cuando el nuevo esté listo." },
         text: { label: "Texto", help: "Hasta 200.000 caracteres." },
         submit: "Añadir",
-        submitting: "Extrayendo el texto…",
+        submitting: "Subiendo el fichero…",
         errors: {
           too_large:
             "Pasa del límite: 2 MB en TXT y MD, 20 MB en PDF, 10 MB en DOCX y 200.000 caracteres de texto pegado. Divídelo en partes.",
@@ -909,7 +910,7 @@ export const es: Messages = {
             "El DOCX está demasiado comprimido o tiene demasiados ficheros dentro para leerlo con seguridad. Guárdalo de nuevo desde Word o pega el texto.",
           extraction_failed: "No se ha podido leer el texto del fichero. Puede estar dañado: ábrelo, guárdalo de nuevo y vuelve a subirlo.",
           extraction_timeout: "Leer el fichero tardaba demasiado y se ha cortado. Divídelo en partes o pega el texto.",
-          extraction_busy: "Hay otra extracción en curso. Inténtalo en unos segundos.",
+          extraction_busy: "Ya hay un fichero tuyo subiéndose, o hay demasiados esperando su turno. Inténtalo en unos segundos.",
         },
       },
       agent: {
@@ -932,6 +933,7 @@ export const es: Messages = {
           images_lost: "Tenía imágenes: se han descartado, y el texto que hubiera dentro de ellas no está.",
           truncated: "El texto era más largo que el límite y se ha recortado: lo que queda al final no se usa.",
         },
+        queued: "Está en cola: espera su turno para leer el texto del fichero, de dos en dos. Esta página se actualiza sola; si el fichero no se puede leer, aquí se dirá el motivo.",
         replacing:
           "Hay una versión nueva con este nombre procesándose. Hasta que esté lista, el asistente sigue usando esta; si la nueva falla, esta se queda.",
         outdated: "Se indexó con otro modelo de embeddings, así que el asistente no lo consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.",
@@ -947,6 +949,16 @@ export const es: Messages = {
             ingest_not_queued: "El documento no ha podido ponerse en cola para procesarse. Reinténtalo; si vuelve a fallar, avisa al admin.",
             ingest_failed: "Un fallo interno impidió guardar el documento, y no es del servicio de embeddings. Reinténtalo en unos minutos; si vuelve a fallar, avisa al admin.",
             stuck: "Se han agotado los intentos de procesarlo sin que ninguno terminara. Reinténtalo; si vuelve a fallar, avisa al admin.",
+            too_large: "Pasa del límite: 20 MB en PDF y 10 MB en DOCX. Divídelo en partes y vuelve a subirlo.",
+            too_many_pages: "El PDF tiene más de 300 páginas. Divídelo en partes y súbelas por separado.",
+            encrypted: "El PDF está protegido con contraseña. Guárdalo sin protección y vuelve a subirlo.",
+            no_text: "No hay texto que leer: parece un documento escaneado y no hacemos OCR. Sube una versión con texto.",
+            too_much_text: "El texto extraído pasa de 1.000.000 de caracteres. Divídelo en partes y vuelve a subirlo.",
+            unsupported_type: "El fichero no es de un tipo que se pueda leer. Sube un PDF o un DOCX, o pega el texto.",
+            docx_rejected:
+              "El DOCX está demasiado comprimido o tiene demasiados ficheros dentro para leerlo con seguridad. Guárdalo de nuevo desde Word o pega el texto.",
+            extraction_failed: "No se ha podido leer el texto del fichero. Puede estar dañado: ábrelo, guárdalo de nuevo y vuelve a subirlo.",
+            extraction_timeout: "Leer el fichero tardaba demasiado y se ha cortado. Divídelo en partes o pega el texto, y vuelve a subirlo.",
           },
           unknown: "Algo falló al trocear el texto o al calcular sus embeddings. Reinténtalo; si vuelve a fallar, avisa al admin.",
           retry: "Reintentar",

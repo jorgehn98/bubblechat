@@ -47,13 +47,24 @@ export function prepareText(text: string): ExtractedDocument {
 }
 
 /**
- * Extracts the text of an uploaded file. The type comes from the extension and must agree with the first
- * bytes; the size is checked before anything is read or spawned (KNO-D3).
+ * The cheap refusals that need no extraction: the type comes from the extension and must agree with the first
+ * bytes, the size is within its type's limit and a DOCX's zip directory is safe (KNO-D3, KNO-D4). Returns the type.
  */
-export async function extractFile(fileName: string, bytes: Uint8Array, options: RunOptions = {}): Promise<ExtractedDocument> {
+export function screenFile(fileName: string, bytes: Uint8Array): FileType {
   const type = fileTypeOf(fileName);
   if (type === null) throw new AddDocumentError("unsupported_type");
   if (bytes.length > SIZE_LIMITS[type]) throw new AddDocumentError("too_large");
+  if (type === "pdf" && !startsWith(bytes, PDF_MAGIC)) throw new AddDocumentError("unsupported_type");
+  if (type === "docx") {
+    if (!startsWith(bytes, ZIP_MAGIC)) throw new AddDocumentError("unsupported_type");
+    if (!zipLooksSafe(bytes)) throw new AddDocumentError("docx_rejected");
+  }
+  return type;
+}
+
+/** Extracts the text of an uploaded file after the checks of `screenFile`, which it repeats: the queued job reads bytes it stored earlier. */
+export async function extractFile(fileName: string, bytes: Uint8Array, options: RunOptions = {}): Promise<ExtractedDocument> {
+  const type = screenFile(fileName, bytes);
 
   if (type === "txt" || type === "md") {
     // A binary file renamed .txt: a PDF or zip header, or NUL bytes (UTF-16 text decodes to garbage with them).
@@ -65,7 +76,6 @@ export async function extractFile(fileName: string, bytes: Uint8Array, options: 
   }
 
   if (type === "pdf") {
-    if (!startsWith(bytes, PDF_MAGIC)) throw new AddDocumentError("unsupported_type");
     const { pages } = (await runChild("pdf", bytes, options)) as { pages: string[] };
     // Each page is normalized on its own so the offsets where pages start stay exact.
     let text = "";
@@ -80,8 +90,6 @@ export async function extractFile(fileName: string, bytes: Uint8Array, options: 
     return { type, text: checked(text, { requireUseful: true }), pages: pages.length, pageStarts, warnings: [] };
   }
 
-  if (!startsWith(bytes, ZIP_MAGIC)) throw new AddDocumentError("unsupported_type");
-  if (!zipLooksSafe(bytes)) throw new AddDocumentError("docx_rejected");
   const result = await runChild("docx", bytes, options);
   const { markdown, warnings } = result as { markdown: string; warnings: DocumentWarning[] };
   return { type, text: checked(normalizeText(markdown), { requireUseful: true }), pages: null, pageStarts: null, warnings };

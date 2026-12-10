@@ -16,8 +16,8 @@ const listSchema = z.strictObject({
   limit: pageLimitSchema,
 });
 
-/** What the list shows: a processing replacement is hidden behind the document it will replace; a failed one is not. */
-const listed = sql`not (${knoDocuments.replacesId} is not null and ${knoDocuments.status} = 'processing')`;
+/** What the list shows: a queued or processing replacement is hidden behind the document it will replace; a failed one is not. */
+const listed = sql`not (${knoDocuments.replacesId} is not null and ${knoDocuments.status} in ('queued', 'processing'))`;
 
 /**
  * The documents of one bot, newest first. A bot the scope cannot see is an empty page, the same as one

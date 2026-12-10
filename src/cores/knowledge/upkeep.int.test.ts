@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
@@ -10,9 +12,11 @@ import { NotFoundError, type AdminScope } from "@/platform/domain";
 import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
 import {
+  addFile,
   addText,
   countOutdatedEmbeddings,
   deleteDocument,
+  extractJob,
   getDocument,
   getOverview,
   ingest,
@@ -42,6 +46,7 @@ beforeAll(async () => {
   process.env.OPENROUTER_API_KEY = "test-key";
   await runMigrations(url);
   registerJob(ingestJob.name, (data) => ingest(data), ingestJob.options);
+  registerJob(extractJob.name, async () => {}, extractJob.options);
   await startQueue();
 });
 
@@ -56,7 +61,7 @@ afterAll(async () => {
 beforeEach(async () => {
   fake.mode = "ok";
   await db.execute(sql`delete from kno_documents`);
-  await db.execute(sql`delete from pgboss.job where name = ${ingestJob.name}`);
+  await db.execute(sql`delete from pgboss.job where name in (${ingestJob.name}, ${extractJob.name})`);
   fake.requests.length = 0;
 });
 
@@ -72,7 +77,7 @@ async function seedBot(): Promise<string> {
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
 
 /** Drops the jobs queued so far, so that only what the operation under test sends is left. */
-const clearJobs = () => db.execute(sql`delete from pgboss.job where name = ${ingestJob.name}`);
+const clearJobs = () => db.execute(sql`delete from pgboss.job where name in (${ingestJob.name}, ${extractJob.name})`);
 
 /** The document ids of the queued ingest jobs, sorted: a document queued twice appears twice. */
 async function queued(): Promise<string[]> {
@@ -161,6 +166,32 @@ describe("knowledge.requeue-stuck", () => {
     expect(await queued()).toEqual([lost]);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
+  });
+
+  it("takes a queued file that lost its job the same way: its extraction is queued again, or it fails as unreadable and drops its bytes", async () => {
+    const botId = await seedBot();
+    const pdf = new Uint8Array(readFileSync(fileURLToPath(new URL("./fixtures/normal.pdf", import.meta.url))));
+    const queuedFile = async (name: string) => (await addFile(admin, { botId, file: { name, bytes: pdf } })).id;
+    const waiting = await queuedFile("waiting.pdf");
+    const lost = await queuedFile("lost.pdf");
+    const spent = await queuedFile("spent.pdf");
+    await age(waiting, 29);
+    await age(lost, 31);
+    await age(spent, 31, INGEST_ATTEMPTS);
+    await clearJobs();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await requeueStuck()).toEqual({ requeued: 1, failed: 1 });
+
+    warn.mockRestore();
+    const jobs = await rows<{ id: string }>(sql`select data->>'documentId' as id from pgboss.job where name = ${extractJob.name}`);
+    expect(jobs).toEqual([{ id: lost }]);
+    expect(await stateOf(lost)).toMatchObject({ status: "queued", error_code: null, fresh: true });
+    expect(await stateOf(waiting)).toMatchObject({ status: "queued", fresh: false });
+    // Nothing to retry (there is no text): the reason says to upload it again.
+    expect(await stateOf(spent)).toMatchObject({ status: "failed", error_code: "extraction_failed" });
+    expect(await rows(sql`select document_id from kno_uploads order by document_id`)).toHaveLength(2);
+    expect(await rows(sql`select 1 from kno_uploads where document_id = ${spent}`)).toEqual([]);
   });
 
   it("queues each stuck document once when two sweeps run at the same time", async () => {

@@ -9,6 +9,7 @@ import {
   detailView,
   documentsHref,
   failedFinding,
+  canRetry,
   isWorking,
   rowView,
   sizeText,
@@ -126,7 +127,7 @@ describe("failedFinding", () => {
 
   it("names the document when it is the only one that failed, and links to it", () => {
     expect(failedFinding("es", 1, [list[0]!, list[1]!], es)).toEqual({
-      text: "«Dos.pdf» no se ha podido procesar. Ábrelo para ver el motivo y reintentarlo.",
+      text: "«Dos.pdf» no se ha podido procesar. Ábrelo para ver el motivo.",
       href: "/knowledge/documents/b",
       action: "Ver el documento",
     });
@@ -143,7 +144,8 @@ describe("failedFinding", () => {
 });
 
 describe("isWorking", () => {
-  it("is true while a document is processing or being replaced", () => {
+  it("is true while a document is waiting to be read, processing or being replaced", () => {
+    expect(isWorking([{ status: "ready" }, { status: "queued" }])).toBe(true);
     expect(isWorking([{ status: "ready" }, { status: "processing" }])).toBe(true);
     expect(isWorking([{ status: "replacing" }])).toBe(true);
   });
@@ -151,6 +153,16 @@ describe("isWorking", () => {
   it("is false when every document is settled", () => {
     expect(isWorking([{ status: "ready" }, { status: "failed" }])).toBe(false);
     expect(isWorking([])).toBe(false);
+  });
+});
+
+describe("canRetry", () => {
+  it("offers a retry for a document that failed to be processed and for a lost job, never for a file that could not be read", () => {
+    expect(canRetry({ status: "failed", stale: false, errorCode: "models.call_failed" })).toBe(true);
+    expect(canRetry({ status: "processing", stale: true, errorCode: null })).toBe(true);
+    expect(canRetry({ status: "failed", stale: false, errorCode: "encrypted" })).toBe(false);
+    expect(canRetry({ status: "failed", stale: false, errorCode: "extraction_failed" })).toBe(false);
+    expect(canRetry({ status: "queued", stale: false, errorCode: null })).toBe(false);
   });
 });
 

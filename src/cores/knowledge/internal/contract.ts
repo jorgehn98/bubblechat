@@ -4,10 +4,11 @@ export { KNOWLEDGE_LIMITS } from "./limits";
 
 export type DocumentType = "text" | "txt" | "md" | "pdf" | "docx";
 /**
- * `replacing`: derived, a ready document whose new version is processing (it still answers). A document that
+ * `queued`: a PDF or DOCX that waits for its turn to be read, or is being read (KNO-D2).
+ * `replacing`: derived, a ready document whose new version is queued or processing (it still answers). A document that
  * no longer answers (a reindex running or failed) with a new version processing shows as `processing`.
  */
-export type DocumentStatus = "processing" | "ready" | "failed" | "replacing";
+export type DocumentStatus = "queued" | "processing" | "ready" | "failed" | "replacing";
 export type DocumentWarning = "tables_lost" | "images_lost" | "truncated";
 
 /** Why addText/addFile refused a document; nothing is stored. */
@@ -21,8 +22,26 @@ export type AddDocumentErrorCode =
   | "docx_rejected"
   | "extraction_failed"
   | "extraction_timeout"
-  /** Another extraction is running and the queue is full: try again in a moment. */
+  /** The user already has a file uploading, or too many files wait for their turn to be read: try again in a moment. */
   | "extraction_busy";
+
+/** Why the text of a queued PDF or DOCX could not be read: the same reasons addFile refuses a file, now found after it was accepted. */
+export type ExtractionErrorCode = Exclude<AddDocumentErrorCode, "extraction_busy">;
+
+const EXTRACTION_ERROR_CODES: ReadonlySet<string> = new Set<ExtractionErrorCode>([
+  "too_large",
+  "too_many_pages",
+  "encrypted",
+  "no_text",
+  "too_much_text",
+  "unsupported_type",
+  "docx_rejected",
+  "extraction_failed",
+  "extraction_timeout",
+]);
+
+/** True for a failure of the extraction: the document has no text and the file is gone, so it can only be uploaded again, not retried. */
+export const isExtractionError = (code: string | null): code is ExtractionErrorCode => code !== null && EXTRACTION_ERROR_CODES.has(code);
 
 /** Why an accepted document failed to process (DocumentSummary.errorCode); the text is kept and it can be retried. */
 export type IngestErrorCode =
@@ -66,8 +85,8 @@ export interface DocumentSummary {
   characters: number;
   /** Chunks stored (0 while processing). */
   chunks: number;
-  /** Code of a failed ingest. */
-  errorCode: IngestErrorCode | null;
+  /** Code of a failed extraction or ingest. */
+  errorCode: IngestErrorCode | ExtractionErrorCode | null;
   /** Set when this row is a new version of a ready document still answering. */
   replacesId: string | null;
   /**

@@ -12,7 +12,7 @@ import { requireScope } from "../../../_auth/access";
 import { PanelShell } from "../../../_shell/PanelShell";
 import { retryDocumentAction } from "../../actions";
 import { AutoRefresh } from "../../AutoRefresh";
-import { detailView, documentHref, documentsHref, isWorking } from "../../_view";
+import { canRetry, detailView, documentHref, documentsHref, isWorking } from "../../_view";
 import { deleteAndReturnAction } from "./actions";
 
 // A document carries its text: the title and the page read it once per request.
@@ -45,7 +45,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         document={detailView(locale, doc, admin, k)}
         scope={admin ? "admin" : "client"}
         backHref={documentsHref(doc.botId)}
-        retryAction={doc.status === "failed" || doc.stale ? retryDocumentAction.bind(null, doc.id) : undefined}
+        retryAction={canRetry(doc) ? retryDocumentAction.bind(null, doc.id) : undefined}
         deleteAction={deleteAndReturnAction.bind(null, doc.id, doc.botId)}
         texts={{ ...k.detail.texts, document: k.texts.document, changes: k.changes }}
       />

@@ -5,7 +5,7 @@ import { safeErrorCode, type Executor } from "@/platform/db";
 import { DomainError, NotFoundError, type Scope } from "@/platform/domain";
 
 import { knoDocuments } from "../schema";
-import type { DocumentDetail, DocumentSummary, IngestErrorCode } from "./contract";
+import type { DocumentDetail, DocumentSummary, ExtractionErrorCode, IngestErrorCode } from "./contract";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, PROCESSING_STALE_SECONDS } from "./limits";
 
 /**
@@ -38,9 +38,9 @@ export async function lockBot(tx: Executor, botId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`knowledge:${botId.toLowerCase()}`}, 0))`);
 }
 
-/** True for a document whose new version is processing. */
+/** True for a document whose new version is queued or processing. */
 // Written out: Drizzle drops the table name from a column in a single-table query, and the subquery would read r.id.
-export const replacingSql = sql<boolean>`exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id and r.status = 'processing')`;
+export const replacingSql = sql<boolean>`exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id and r.status in ('queued', 'processing'))`;
 
 /** True for a ready document whose vectors are of another embedding model or size than the current one: search does not read them (KNO-D12). */
 export const otherModelSql = sql<boolean>`coalesce(
@@ -78,7 +78,7 @@ type SummaryRow = {
   botId: string;
   name: string;
   type: DocumentSummary["type"];
-  stored: "processing" | "ready" | "failed";
+  stored: "queued" | "processing" | "ready" | "failed";
   bytes: number | null;
   pages: number | null;
   characters: number;
@@ -106,7 +106,7 @@ export function toSummary({ stored, errorCode, ...row }: SummaryRow, { replacing
     // A document being replaced is told apart by its new version, which is what will answer.
     outdated: otherModel && status === "ready",
     status,
-    errorCode: status === "failed" ? (errorCode as IngestErrorCode | null) : null,
+    errorCode: status === "failed" ? (errorCode as IngestErrorCode | ExtractionErrorCode | null) : null,
   };
 }
 

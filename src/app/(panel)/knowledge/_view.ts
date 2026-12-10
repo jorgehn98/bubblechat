@@ -1,4 +1,4 @@
-import type { DocumentDetail, DocumentSummary, KnowledgeOverview } from "@/cores/knowledge";
+import { isExtractionError, type DocumentDetail, type DocumentSummary, type KnowledgeOverview } from "@/cores/knowledge";
 import { plural, type Locale, type Messages } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 import type { AddDocumentError, AddDocumentErrorCode } from "@/ui/templates/knowledge/AddDocumentDialog";
@@ -116,9 +116,17 @@ export function failedFinding(
   return { text: plural(locale, k.failed.count, failed), href, action };
 }
 
-/** Whether a page should poll: something is being extracted or replaced. */
+/** Whether a page should poll: something is waiting to be read, being processed or replaced. */
 export function isWorking(documents: Pick<DocumentSummary, "status">[]): boolean {
-  return documents.some((d) => d.status === "processing" || d.status === "replacing");
+  return documents.some((d) => d.status === "queued" || d.status === "processing" || d.status === "replacing");
+}
+
+/**
+ * Whether the retry button is offered: a failed document, or one whose job was lost (stuck for hours). A document
+ * whose file could not be read has no text to try again: it is uploaded again instead.
+ */
+export function canRetry(doc: Pick<DocumentSummary, "status" | "stale" | "errorCode">): boolean {
+  return (doc.status === "failed" && !isExtractionError(doc.errorCode)) || doc.stale;
 }
 
 /**

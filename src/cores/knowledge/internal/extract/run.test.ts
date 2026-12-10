@@ -175,17 +175,6 @@ describe("runChild", () => {
     expect(result).toEqual({ ok: true, kind: "docx", markdown: "hi", warnings: [] });
   });
 
-  it("runs one extraction at a time, queues two more and refuses a fourth with extraction_busy", async () => {
-    const slow = script("slow.mjs", `setTimeout(() => process.stdout.write('${ok}'), 500)`);
-    const started = Date.now();
-    const outcomes = await Promise.all(Array.from({ length: 4 }, () => codeOf({ script: slow })));
-    expect(outcomes.toSorted()).toEqual(["extraction_busy", "no error", "no error", "no error"]);
-    // Three ran one after another, not at the same time.
-    expect(Date.now() - started).toBeGreaterThanOrEqual(1_400);
-    // The line is free again afterwards.
-    expect(await codeOf({ script: slow })).toBe("no error");
-  }, 30_000);
-
   it("runs the real child on a PDF of blank pages", async () => {
     const result = await runChild("pdf", blankPdf(2));
     expect(result).toEqual({ ok: true, kind: "pdf", pages: ["", ""] });

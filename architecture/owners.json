@@ -157,6 +157,8 @@
         "getOverview",
         "agentStatus",
         "search",
+        "extractQueued",
+        "extractJob",
         "ingest",
         "ingestJob",
         "requeueStuck",
@@ -166,6 +168,7 @@
         { "name": "countOutdatedEmbeddings", "consumers": ["cli"] },
         { "name": "requeueOutdatedEmbeddings", "consumers": ["cli"] },
         "AddDocumentError",
+        "isExtractionError",
         "KNOWLEDGE_LIMITS"
       ]
     },

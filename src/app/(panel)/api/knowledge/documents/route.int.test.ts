@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
@@ -8,10 +10,10 @@ import type { Scope } from "@/platform/domain";
 import type * as Jobs from "@/platform/jobs";
 
 import { clientUser, documentsOf, seedBot } from "../../../knowledge/_seed.int";
-import { MAX_PARALLEL_UPLOADS, uploadSlots } from "../../_slots";
+import { readTurns, userUploads } from "./_intake";
 import { POST } from "./route";
 
-const hoisted = vi.hoisted(() => ({ sent: [] as { name: string; data: unknown }[] }));
+const hoisted = vi.hoisted(() => ({ sent: [] as { name: string; data: unknown }[], scopes: [] as Scope[] }));
 
 // The queue is not running in tests: the document stays processing and the job is only recorded.
 vi.mock("@/platform/jobs", async (original) => ({
@@ -29,7 +31,8 @@ vi.mock("@/app/_chrome/chrome", () => ({ getLocale: async () => "es" }));
 
 // Needs the real knowledge core: the route only needs who is asking.
 let current: Scope;
-vi.mock("../../../_auth/access", () => ({ requireScope: async () => ({ scope: current }) }));
+// `hoisted.scopes` hands a different user to each of the next requests, for the tests that send several at once.
+vi.mock("../../../_auth/access", () => ({ requireScope: async () => ({ scope: hoisted.scopes.shift() ?? current }) }));
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
 // tests/integration/setup-env.ts sets BUBBLECHAT_PUBLIC_URL to this origin.
@@ -39,6 +42,7 @@ beforeAll(() => runMigrations(inject("testDatabaseUrl")));
 afterAll(() => closeDb());
 beforeEach(() => {
   hoisted.sent.length = 0;
+  hoisted.scopes.length = 0;
   current = admin;
 });
 
@@ -153,23 +157,29 @@ describe("POST /api/knowledge/documents", () => {
     expect(response.headers.get("location")).toBe(`/knowledge?bot=${botId}&add=file&error=too_large`);
   });
 
-  it("tells an upload to come back, without reading it, when every place is taken; and frees the place after each upload", async () => {
+  it("does not refuse uploads that arrive together: five users sending a PDF at once all get their document, queued", async () => {
     const { botId } = await seedBot(admin);
-    const taken = Array.from({ length: MAX_PARALLEL_UPLOADS }, (_unused, index) => uploadSlots.tryAcquire(`holder-${index}`));
-    expect(taken.every((release) => release !== null)).toBe(true);
-    const busy = await upload(botId, markdown(GUIDE));
-    expect(busy.status).toBe(303);
-    expect(busy.headers.get("location")).toBe(`/knowledge?bot=${botId}&add=file&error=extraction_busy`);
-    expect(await documentsOf(admin, botId)).toEqual([]);
-    for (const release of taken) release?.();
+    const pdf = new Uint8Array(readFileSync(fileURLToPath(new URL("../../../../../cores/knowledge/fixtures/normal.pdf", import.meta.url))));
+    const users = Array.from({ length: 5 }, () => ({ kind: "admin", userId: randomUUID() }) satisfies Scope);
+    hoisted.scopes.push(...users);
+    const responses = await Promise.all(users.map((_user, index) => upload(botId, new File([pdf], `manual-${index}.pdf`, { type: "application/pdf" }))));
+    expect(responses.map((response) => response.headers.get("location"))).toEqual(Array.from({ length: 5 }, () => `/knowledge?bot=${botId}`));
+    const documents = await documentsOf(admin, botId);
+    expect(documents.map((d) => d.status)).toEqual(Array.from({ length: 5 }, () => "queued"));
+    expect(hoisted.sent.map((job) => job.name)).toEqual(Array.from({ length: 5 }, () => "knowledge.extract"));
+  });
 
-    expect((await upload(botId, markdown(GUIDE))).headers.get("location")).toBe(`/knowledge?bot=${botId}`);
-    // A refused file, and a body that is not a form, free their place too: all the places are free again.
+  it("frees the user's place and its turn after every upload, whether it was stored, refused or not a form", async () => {
+    const { botId } = await seedBot(admin);
+    await upload(botId, markdown(GUIDE));
     await upload(botId, new File(["x"], "notes.exe"));
     await POST(new Request(`${ORIGIN}/api/knowledge/documents?bot=${botId}`, { method: "POST", headers: { origin: ORIGIN, "content-type": "text/plain", "content-length": "1" }, body: "x" }));
-    const again = Array.from({ length: MAX_PARALLEL_UPLOADS }, (_unused, index) => uploadSlots.tryAcquire(`holder-${index}`));
-    expect(again.every((release) => release !== null)).toBe(true);
-    for (const release of again) release?.();
+    const again = userUploads.tryAcquire(admin.userId);
+    expect(again).not.toBeNull();
+    again?.();
+    // Both turns can be taken at once, and a third waits: nothing is left held.
+    const turns = await Promise.all([readTurns.take(), readTurns.take()]);
+    for (const release of turns) release();
   });
 
   it("cuts a body that never ends, frees the place and answers with a code", async () => {
@@ -189,16 +199,18 @@ describe("POST /api/knowledge/documents", () => {
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(`/knowledge?bot=${botId}&add=file&error=extraction_timeout`);
-    // The place is free again: every place can be taken.
-    const again = Array.from({ length: MAX_PARALLEL_UPLOADS }, (_unused, index) => uploadSlots.tryAcquire(`after-${index}`));
-    expect(again.every((release) => release !== null)).toBe(true);
-    for (const release of again) release?.();
+    // Its place and its turn are free again.
+    const turns = await Promise.all([readTurns.take(), readTurns.take()]);
+    for (const release of turns) release();
+    const place = userUploads.tryAcquire(admin.userId);
+    expect(place).not.toBeNull();
+    place?.();
   });
 
   it("gives a user one place: a second upload of the same account is told to come back, another account is not", async () => {
     current = admin;
     const { botId } = await seedBot(admin);
-    const held = uploadSlots.tryAcquire(admin.userId);
+    const held = userUploads.tryAcquire(admin.userId);
     expect(held).not.toBeNull();
     try {
       const refused = await upload(botId, markdown(GUIDE));
