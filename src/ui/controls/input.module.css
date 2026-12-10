@@ -4,7 +4,7 @@
   height: var(--bc-control-h);
   padding: 0 var(--bc-space-3);
   border-radius: var(--bc-radius-sm);
-  border: var(--bc-border-width) solid var(--bc-border-strong);
+  border: var(--bc-border-width) solid var(--bc-border-control);
   background: var(--bc-bg);
   color: var(--bc-text-1);
   font-size: var(--bc-text-md);

@@ -42,7 +42,7 @@ Todos en `tokens.css`, sección 3, con una versión por tema (`[data-theme="ligh
 | Hoja | `--bc-bg` | Hoja del panel, tarjetas, widget |
 | Superficie 2 | `--bc-surface-2` | Bloque rebajado dentro de la hoja (hallazgo, privacidad del widget, mensaje del bot) |
 | Hover | `--bc-hover` | Fondo de fila de navegación y botón secundario al pasar |
-| Bordes | `--bc-border`, `--bc-border-strong` | Reglas de 1 px; el fuerte para controles y el marco del ámbito |
+| Bordes | `--bc-border`, `--bc-border-strong`, `--bc-border-control` | Reglas de 1 px; el fuerte para botones secundarios y el marco del ámbito; el de control (3:1) para el borde de campos, selects y la pista apagada del interruptor (Aprobado, 2026-12-10) |
 | Texto | `--bc-text-1`, `--bc-text-2`, `--bc-text-3` | Identidad y cifras clave; cuerpo; meta y etiquetas. Los tres pasan 4,5:1 sobre hoja, marco y superficie 2 |
 | Estados | `--bc-success`, `--bc-warning`, `--bc-danger` y sus `-soft` | Píldoras, contadores, icono del hallazgo. El `-soft` de aviso en claro sale del ámbar `--bc-amber` (`--bc-warning-wash`, 16 %) y no del marrón del texto, para que no se confunda con el de error; en oscuro sale del propio `--bc-warning` |
 | Esqueleto | `--bc-skeleton` | Barras de carga |
@@ -154,6 +154,7 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 ## 11. Accesibilidad
 
 - 4,5:1 en todo el texto, incluidos placeholders, meta y la firma; 3:1 para cifras grandes. La tabla de `system.html` lo mide en vivo con el tema y el acento activos.
+- 3:1 para lo que identifica un control: el borde de campos y selects y la pista del interruptor usan `--bc-border-control`, que lo cumple sobre hoja, marco, superficie 2 y hover en los dos temas (`contrast.test.ts`).
 - Foco visible siempre: `outline` de `--bc-focus-width` con `--bc-focus-offset`, color `--bc-focus-color`; sobre un relleno de acento, en tinta. Nunca se quita.
 - Objetivos táctiles de `--bc-touch` en móvil.
 - El color nunca es la única señal: las píldoras llevan palabra, los errores frase y el hallazgo icono.

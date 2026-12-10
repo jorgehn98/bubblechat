@@ -124,6 +124,13 @@ describe.each(Object.entries(themes))("tokens.css, %s theme", (themeName, roles)
     expect(contrastRatio(color(text), color("--bc-hover"))).toBeGreaterThanOrEqual(MIN);
   });
 
+  // WCAG 1.4.11: the edge of a field, a select and the switch track identifies the control.
+  it("--bc-border-control reaches 3:1 on bg, frame, surface 2 and hover", () => {
+    for (const surface of ["--bc-bg", "--bc-frame", "--bc-surface-2", "--bc-hover"]) {
+      expect(contrastRatio(color("--bc-border-control"), color(surface)), `control edge on ${surface}`).toBeGreaterThanOrEqual(MIN_NON_TEXT);
+    }
+  });
+
   /** The lowest contrast of the three texts on the tint of a selected row. */
   const onTint = (accent: string) => {
     const { tint } = deriveAccent(accent, theme, constants);

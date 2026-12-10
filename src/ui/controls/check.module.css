@@ -36,7 +36,7 @@
   height: var(--bc-switch-h);
   padding: var(--bc-space-0-5);
   border-radius: var(--bc-radius-pill);
-  background: var(--bc-border-strong);
+  background: var(--bc-border-control);
   transition: background-color var(--bc-dur-micro) var(--bc-ease);
 }
 
