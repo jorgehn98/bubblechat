@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - Unreleased
+
+### Added
+
+- `OPENROUTER_WORKSPACE_ID`: every new client gets its OpenRouter key inside one existing workspace instead of a workspace of its own, so the management key can be a Custom key without access to workspaces (decision 0017).
+
 ## [1.0.0] - 2026-12-10
 
 First release.
@@ -87,4 +93,5 @@ First release.
 - Graceful stop: on `SIGTERM` the app takes no new requests and waits for the answers in progress up to `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS` (default 120); what is still running then is cut by the app (the model call is aborted and the partial answer stored as incomplete before the connection closes), and half-sent requests never hold the stop. Compose waits 150 s and Railway is told to (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS`), the drain time plus 30 s.
 - Guides for [Docker Compose](docs/guides/deploy.md) and [Railway](docs/guides/railway.md).
 
+[1.0.1]: https://github.com/jorgehn98/bubblechat/releases/tag/v1.0.1
 [1.0.0]: https://github.com/jorgehn98/bubblechat/releases/tag/v1.0.0

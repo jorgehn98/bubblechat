@@ -88,8 +88,8 @@ const provisionSchema = z.strictObject({
 const existing = (column: Parameters<typeof current>[1]): SQL => current(mdlClientAccounts, column);
 
 /**
- * Leaves the client's account `pending` and queues the job that creates its workspace and key, so the
- * caller does not wait for an external API. Without `OPENROUTER_MANAGEMENT_KEY` it does nothing and the
+ * Leaves the client's account `pending` and queues the job that creates its key, in the shared workspace
+ * (`OPENROUTER_WORKSPACE_ID`) or in a workspace of its own, so the caller does not wait for an external API. Without `OPENROUTER_MANAGEMENT_KEY` it does nothing and the
  * client keeps using the instance key. A retry (`failed` or still `pending`) uses the same call; an
  * account that already has a key is a ConflictError.
  */
@@ -98,8 +98,12 @@ export async function provisionClientAccount(
   input: { clientId: string; clientName: string; workspaceId?: string },
 ): Promise<{ queued: boolean }> {
   assertAdmin(scope);
-  const { clientId, clientName, workspaceId } = parseInput(provisionSchema, input);
-  if (!getEnv().OPENROUTER_MANAGEMENT_KEY) return { queued: false };
+  const parsed = parseInput(provisionSchema, input);
+  const { clientId, clientName } = parsed;
+  const env = getEnv();
+  if (!env.OPENROUTER_MANAGEMENT_KEY) return { queued: false };
+  // A workspace given in the panel wins over the instance's shared one (decision 0017).
+  const workspaceId = parsed.workspaceId ?? env.OPENROUTER_WORKSPACE_ID;
 
   const db = getDb();
   const base = workspaceSlugBase(clientName, clientId);

@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by 0017
 date: 2026-12-08
 decision-makers: dueño (admin)
 supersedes: 0012

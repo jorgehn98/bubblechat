@@ -18,14 +18,13 @@
 | [0012](0012-servicios-externos-openrouter-por-cliente.md) | OpenRouter con una organización y un workspace y una clave por cliente; secretos cifrados | superseded by 0015 |
 | [0013](0013-gasto-por-cliente-v2.md) | Gasto por cliente con estimación en directo y cuadre diario con OpenRouter | accepted |
 | [0014](0014-seguridad-privacidad-cumplimiento.md) | Seguridad, privacidad y cumplimiento: IA identificada, plantillas legales | accepted |
-| [0015](0015-openrouter-cuenta-personal-workspaces.md) | OpenRouter con la cuenta personal y un workspace `bc-<cliente>` por cliente | accepted |
+| [0015](0015-openrouter-cuenta-personal-workspaces.md) | OpenRouter con la cuenta personal y un workspace `bc-<cliente>` por cliente | superseded by 0017 |
 | [0016](0016-nombre-repositorio-y-dominios.md) | Repositorio jorgehn98/bubblechat; landing en jorgex.si; instancia en bubblechat.jorgex.si | accepted |
+| [0017](0017-openrouter-un-workspace-clave-custom.md) | OpenRouter: un solo workspace con una clave por cliente y una clave de gestión Custom | accepted |
 
 ## Pendientes
 
-- Verificar al implementar cómo se indica el workspace al crear una clave de OpenRouter (0015).
 - Verificar al implementar qué tipo de token de Railway permite leer el uso con el mínimo de permisos (0013).
-- Crear la clave de gestión de la cuenta personal de OpenRouter al desplegar y verificar si puede crear workspaces (0015). Responsable: dueño.
 - Prueba de restauración y confirmación de la región EU West, antes de activar el cliente de referencia (0011).
 - Avisos de seguridad y OpenSSF Scorecard de las dependencias al montar el esqueleto (0002).
 - Riesgos abiertos aceptados: marcado del texto de IA (art. 50.2), marca blanca y Marco de Privacidad (0014).

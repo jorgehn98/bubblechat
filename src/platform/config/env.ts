@@ -55,6 +55,16 @@ export const envSchema = z
     OPENROUTER_API_KEY: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
     // Creates a workspace and a key per client (models core). Unset, every client uses the instance key.
     OPENROUTER_MANAGEMENT_KEY: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
+    // One existing workspace for every client's key, instead of a workspace per client. Same shape as the ids
+    // OpenRouter returns (models core).
+    OPENROUTER_WORKSPACE_ID: z.preprocess(
+      emptyAsUndefined,
+      z
+        .string()
+        .trim()
+        .regex(/^(?!\.+$)[A-Za-z0-9_.-]{1,128}$/, "must be an OpenRouter workspace id")
+        .optional(),
+    ),
     // Another OpenRouter-compatible endpoint (a proxy, a test server). The models core owns the default.
     OPENROUTER_BASE_URL: z.preprocess(emptyAsUndefined, apiBaseUrl.optional()),
     // Another source of the ECB's USD/EUR reference rates (billing core): a mirror or a test server.
