@@ -411,4 +411,10 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 
-[GNU Affero General Public License v3.0](LICENSE). If you run a modified version as a network service, you must offer its source code to its users.
+Copyright (C) 2026 Jorge Hernández
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, version 3 only (AGPL-3.0-only).
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [GNU Affero General Public License v3.0](LICENSE) for more details.
+
+If you run a modified version as a network service, you must offer its source code to its users.
