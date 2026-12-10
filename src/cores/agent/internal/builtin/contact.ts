@@ -85,6 +85,9 @@ export function contactTools(
 
   let earlier: Promise<number> | undefined;
   let reached = 0;
+  // Of this turn's captures: those still running, and those that ended without saving (they take nothing from the conversation's limit).
+  let running = 0;
+  let failed = 0;
   // Whether each capture of this turn saved; the calls of one step run at once, so one may still be running.
   const captures: Promise<boolean>[] = [];
 
@@ -133,14 +136,27 @@ export function contactTools(
       // Saves of earlier turns, counted once; this turn's own are counted as they start.
       earlier ??= countToolCalls({ conversationId, name: "save_contact", status: "ok", withResults: true });
       const saved = await earlier;
-      const spent = saved + reached >= MAX_CAPTURES_PER_CONVERSATION;
+      // A capture still running may yet save, so it counts; but the conversation's limit is only reached once the ones before it are settled.
+      const spentNow = () => saved + reached - failed >= MAX_CAPTURES_PER_CONVERSATION;
+      const stillRunning = () => running > 0;
+      while (spentNow() && stillRunning()) await Promise.all(captures);
+      const spent = spentNow();
       if (spent || reached >= MAX_CAPTURES_PER_TURN) {
         const kept = (await Promise.all(captures)).includes(true);
         return { data: { saved: false, errors: { _form: "limit" }, instruction: limitInstruction(spent, kept) } };
       }
       reached += 1;
+      running += 1;
       const capture = captureLead({ botId, conversationId, appearanceId, language, fields });
-      captures.push(capture.then((outcome) => outcome.saved, () => false));
+      captures.push(
+        capture
+          .then((outcome) => outcome.saved, () => false)
+          .then((didSave) => {
+            running -= 1;
+            if (!didSave) failed += 1;
+            return didSave;
+          }),
+      );
       const result = await capture;
       // Only a save counts towards the conversation's limit: a refused one is already bounded by the turn's.
       return { data: result, resultCount: result.saved ? 1 : 0 };

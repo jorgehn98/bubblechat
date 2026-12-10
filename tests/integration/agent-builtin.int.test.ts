@@ -452,6 +452,24 @@ describe("save_contact", () => {
       expect(toolResults(refused.requests[1]!)[0]!.data).toMatchObject({ saved: false, errors: { _form: "limit" }, instruction: expect.stringMatching(/in this conversation.*could not be saved/) });
       expect((await c.leads())[0]!.data.email).toBe("a@example.com");
     });
+
+    it("gives the conversation's limit only when it is reached: a failed attempt does not use up the last capture", async () => {
+      const c = await bot({ form: true });
+      await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+      for (let index = 0; index < 9; index++) {
+        await recordToolCall({ conversationId: c.conversationId, turnId: randomUUID(), name: "save_contact", status: "ok", durationMs: 1, resultCount: 1 });
+      }
+      // The first call of the step fails and the second, which runs at once, is the tenth capture.
+      const parallel = await c.turn([
+        answerWithToolCalls([save("s1", { email: "not-an-email" }), save("s2", { email: "a@example.com" })]),
+        answerWith(["Saved."]),
+      ]);
+      expect(toolResults(parallel.requests[1]!).map((result) => result.data)).toEqual([{ saved: false, errors: { email: "invalid" } }, { saved: true }]);
+
+      // Now the conversation has had its ten: the next one is refused for that, not for the turn's.
+      const refused = await c.turn([answerWithToolCalls([save("s3", { email: "b@example.com" })]), answerWith(["Sorry."])]);
+      expect(toolResults(refused.requests[1]!)[0]!.data).toMatchObject({ errors: { _form: "limit" }, instruction: expect.stringMatching(/in this conversation/) });
+    });
   });
 });
 
