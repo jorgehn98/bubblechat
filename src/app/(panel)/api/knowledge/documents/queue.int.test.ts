@@ -100,6 +100,7 @@ describe("the extraction queue", () => {
     expect(documents.map((d) => d.status)).toEqual(Array.from({ length: 5 }, () => "ready"));
     expect(documents.every((d) => d.pages === 3 && d.chunks > 0)).toBe(true);
     expect(hoisted.mostRunning).toBe(2);
-    expect([...(await db.execute(sql`select 1 from kno_uploads`))]).toEqual([]);
+    // Only this test's files: other files of the run share the database and may have left theirs.
+    expect([...(await db.execute(sql`select 1 from kno_uploads where document_id in (select id from kno_documents where bot_id = ${botId})`))]).toEqual([]);
   });
 });
