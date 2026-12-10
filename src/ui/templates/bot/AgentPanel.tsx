@@ -18,7 +18,7 @@ import { AgentLimits } from "./AgentLimits";
 import type { AgentLimitErrors, AgentLimitsTexts, AgentLimitValues } from "./AgentLimits";
 import styles from "./bot.module.css";
 
-/** The built-in tools the agent gets from each core (stage-02 §5). */
+/** The built-in tools the agent gets from each core. */
 export type BuiltinToolKey = "knowledge" | "catalogue" | "leads";
 
 /**
@@ -190,9 +190,9 @@ export type AgentPanelProps = {
   notice?: { tone: "success" | "danger"; text: string };
   /** The built-in tools summary, in the side column. */
   tools?: BuiltinTool[];
-  /** The bot's webhook tools, below the built-in ones (admin only; T32). */
+  /** The bot's webhook tools, below the built-in ones (admin only). */
   webhooks?: { items: WebhookToolRow[]; addHref: string };
-  /** The bot's MCP servers, below the webhooks (admin only; T33). */
+  /** The bot's MCP servers, below the webhooks (admin only). */
   /** `addHref` is absent when the bot already has the most servers. */
   mcpServers?: { items: McpServerRow[]; addHref?: string };
   /** Changes with every save: the uncontrolled fields mount again with the values the result carries. */

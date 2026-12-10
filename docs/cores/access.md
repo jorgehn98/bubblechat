@@ -10,7 +10,7 @@ Las órdenes de usuarios (`createClientUser`, `setTemporaryPassword`, `disableUs
 El inicio de sesión no consulta el estado del usuario ni del cliente: `getScope` devuelve `denied` en la primera petición. Así el login no distingue esos casos de una contraseña correcta, y la denegación vive en un solo sitio. Las sesiones abiertas mientras tanto no reviven: `enableUser` las borra, y la composición del restaurado de un cliente llama a `revokeClientSessions` tras `clients.restoreClient`.
 
 ## ACC-D4. El tipo `Scope` vive en la plataforma
-Desviación pequeña de core.md (que hace a `access` dueño de `Scope`): `clients` e `instance` (nivel 0) lo reciben y no pueden importar `access` (nivel 1), así que el tipo, `assertAdmin`, `actorOf` y los errores de órdenes están en `src/platform/domain`. `access.getScope` sigue siendo el único que lo fabrica.
+Desviación pequeña del diseño inicial (que hacía a `access` dueño de `Scope`): `clients` e `instance` (nivel 0) lo reciben y no pueden importar `access` (nivel 1), así que el tipo, `assertAdmin`, `actorOf` y los errores de órdenes están en `src/platform/domain`. `access.getScope` sigue siendo el único que lo fabrica.
 
 ## ACC-D5. La IP del límite de intentos sale de la conexión TCP (2026-12-09)
 Next.js solo rellena `X-Forwarded-For` con la dirección del socket cuando el cliente no la envía (`??=` en `base-server`), así que, tal como llega, la elige el cliente. La imagen arranca el servidor con un preload (`node --import ./cli/client-ip-preload.mjs server.js`, código en `src/platform/http/client-ip.ts`) que se suscribe a `http.server.request.start` de `diagnostics_channel` y reescribe la cabecera con la dirección del par TCP:

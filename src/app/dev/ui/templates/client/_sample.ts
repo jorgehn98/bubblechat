@@ -56,7 +56,7 @@ export const accounts = {
   "or-instance": { ...account, source: "instance", status: null, workspaceId: null, workspaceSlug: null, keyLabel: null, managementAvailable: false },
 } as const satisfies Record<string, ClientAccount>;
 
-// ---- Gasto tab. Ciclos Alameda, December 2026, day 8 of 31 (the canonical amounts of the T51 brief) ----
+// ---- Gasto tab. Ciclos Alameda, December 2026, day 8 of 31 (the canonical amounts of the money sample) ----
 
 const T = {
   es: {

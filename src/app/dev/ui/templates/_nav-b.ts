@@ -1,8 +1,8 @@
 // Navigation of the writer-B template pages (bots, bot, appearance,
 // conversations, transcript). Copied from shell/page.tsx, plus a
-// "Conversaciones" entry for the admin, which stage 1 needs. Stage 2 adds
-// the client's "Contactos" and "Conocimiento" pages; the admin reaches them
-// from the bot's tabs. Stage 3 adds the admin's "Actividad" and "Privacidad".
+// "Conversaciones" entry for the admin. The client's "Contactos" and
+// "Conocimiento" pages are reached by the admin from the bot's tabs, and the
+// admin also has "Actividad" and "Privacidad".
 import type { IconName } from "@/ui/icons/Icon";
 import type { NavItem } from "@/ui/shell/AppShell";
 

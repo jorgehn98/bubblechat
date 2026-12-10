@@ -1,4 +1,4 @@
-// The activity template's contract with the page that wires it (T37): the level, the raw code
+// The activity template's contract with the page that wires it: the level, the raw code
 // and the subject's link, the two actors that are not people, and the empty states.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";

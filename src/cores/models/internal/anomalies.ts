@@ -15,7 +15,7 @@ export const detectAnomaliesJob = {
   options: { cron: "10 * * * *", retryLimit: 1, expireInSeconds: 300 },
 } as const satisfies { name: string; options: JobOptions };
 
-// What counts as unusual spend (MDL-D23); to be reviewed with the first real week (T59).
+// What counts as unusual spend (MDL-D23); to be reviewed with the first real week.
 const BASELINE_DAYS = 14;
 const HISTORY_DAYS = 7;
 const TIMES_BASELINE = 3;

@@ -1,4 +1,4 @@
-/** stage-02 §8. */
+/** Limits of the catalogue import and its rows. */
 export const CATALOGUE_LIMITS = {
   maxBytes: 20 * 1024 * 1024,
   maxRows: 50_000,

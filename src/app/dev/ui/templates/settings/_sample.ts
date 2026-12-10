@@ -34,7 +34,7 @@ export function projects(lang: Lang): RailwayProjectRow[] {
   ];
 }
 
-/** Railway's published Pro prices turned into the unit of each measure (stage-04 §3.3), at nine fixed decimals. */
+/** Railway's published Pro prices turned into the unit of each measure at nine fixed decimals. */
 export function prices(lang: Lang, fromStart: string): RailwayPriceRow[] {
   const rows: Array<[string, string, string, number]> = [
     ["CPU_USAGE", "CPU", lang === "es" ? "vCPU·minuto" : "vCPU·minute", 20 / 43200],

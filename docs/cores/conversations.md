@@ -32,7 +32,7 @@ Nivel 4, prefijo `cnv_`. Importa `bots` (`ownerOf`, para comprobar que el bot ex
 
 ## CNV-D3. Dos escrituras separadas por turno
 
-No hay transacción abierta a lo largo del streaming (core.md, problema 6). `appendVisitorMessage` guarda el mensaje del visitante en su propia escritura, confirmada antes de llamar al modelo, así que un turno fallido nunca lo pierde. `appendAssistantMessage` guarda la respuesta en otra escritura cuando termina el stream. Las dos aceptan el pool (`Db`), nunca una transacción del llamante, y en una transacción corta propia insertan el mensaje y adelantan `last_message_at` con `greatest`, que nunca lo hace retroceder.
+No hay transacción abierta a lo largo del streaming. `appendVisitorMessage` guarda el mensaje del visitante en su propia escritura, confirmada antes de llamar al modelo, así que un turno fallido nunca lo pierde. `appendAssistantMessage` guarda la respuesta en otra escritura cuando termina el stream. Las dos aceptan el pool (`Db`), nunca una transacción del llamante, y en una transacción corta propia insertan el mensaje y adelantan `last_message_at` con `greatest`, que nunca lo hace retroceder.
 
 El texto del visitante se recorta con `trim()` y debe tener entre 1 y 2000 unidades UTF-16 (`.length` de JavaScript, el contrato del widget). Además no puede contener U+0000 (Postgres no lo admite en `text`) ni sustitutos sueltos (se guardarían como U+FFFD y el texto guardado no sería el enviado). Si incumple alguna regla, se lanza `InvalidMessageError`, cuyo mensaje nombra la regla y nunca el texto.
 

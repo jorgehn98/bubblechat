@@ -12,7 +12,7 @@
 }
 
 /* A long user name wraps by words, as the address beside it does. No minimum width: with one, short rows
-   no longer fit at 1280 px (T68 visual pass); a single word longer than the cap still breaks. */
+   no longer fit at 1280 px; a single word longer than the cap still breaks. */
 .strong {
   display: inline-block;
   max-width: var(--bc-measure-label);

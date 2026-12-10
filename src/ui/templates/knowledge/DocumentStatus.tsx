@@ -1,6 +1,6 @@
 import { StatusPill } from "../../feedback/StatusPill";
 
-/** `replacing`: a new version is processing while this one still answers (stage-02 §3.1). */
+/** `replacing`: a new version is processing while this one still answers. */
 export type DocumentStatus = "processing" | "ready" | "failed" | "replacing";
 export type DocumentType = "text" | "txt" | "md" | "pdf" | "docx";
 

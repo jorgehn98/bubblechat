@@ -24,7 +24,7 @@ import { ImportOptions } from "./ImportOptions";
 import type { ImportOptionsTexts } from "./ImportOptions";
 import styles from "./catalogue.module.css";
 
-/** Why a file cannot be read (stage-02 §8 limits and platform/csv). Texts may use `{line}`. */
+/** Why a file cannot be read (the catalogue limits and platform/csv). Texts may use `{line}`. */
 export type ImportFileError =
   | "too_large"
   | "too_many_rows"

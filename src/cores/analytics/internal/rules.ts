@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { isModelSlug } from "@/cores/models";
 
-/** The closed list of intents, so they can be counted across conversations; the topics stay free (stage-04 §3.5). */
+/** The closed list of intents, so they can be counted across conversations; the topics stay free. */
 export const INTENTS = ["product_info", "price", "availability", "order_status", "technical", "contact_request", "complaint", "other"] as const;
 export const SENTIMENTS = ["negative", "neutral", "positive"] as const;
 export const RESOLUTIONS = ["resolved", "unresolved", "unclear"] as const;

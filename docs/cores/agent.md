@@ -21,7 +21,7 @@ El paso 1 también rechaza un texto con NUL (U+0000) o con sustitutos sueltos (`
 
 ## AGT-D3. El mensaje del visitante se guarda antes del modelo y el candado se libera al final del turno
 
-`appendVisitorMessage` se ejecuta antes de llamar al modelo (core.md, problema 6): un turno que falla no pierde lo que escribió el visitante. Cualquier excepción antes de tener el stream (bot desconocido o de otro cliente, error de base de datos, `MissingApiKeyError`, `ModelCallError`, fallo del primer registro de `models`) es `failed`, con el mensaje ya guardado si llegó a guardarse.
+`appendVisitorMessage` se ejecuta antes de llamar al modelo: un turno que falla no pierde lo que escribió el visitante. Cualquier excepción antes de tener el stream (bot desconocido o de otro cliente, error de base de datos, `MissingApiKeyError`, `ModelCallError`, fallo del primer registro de `models`) es `failed`, con el mensaje ya guardado si llegó a guardarse.
 
 Antes de devolver el stream, `runTurn` lee el primer trozo del modelo. `streamChat` devuelve el stream sin esperar al proveedor, así que un rechazo HTTP (402, 500…) solo aparece en esa primera lectura. Si falla, o si la llamada termina sin ningún texto (un tiempo agotado, una cancelación, o una llamada `completed` que no dijo nada), no se produjo nada: el turno es `failed` (en HTTP, un `500 internal` en JSON con CORS), el mensaje del visitante queda guardado, no se guarda respuesta y el candado se libera. Si llega un trozo, el stream devuelto lo emite el primero. En el log solo va un código (`safeErrorCode`) y el id de la conversación, nunca el texto ni `console.error(error)`.
 
@@ -180,4 +180,4 @@ Tests: `src/cores/agent/internal/builtin/*.test.ts` (esquema de `save_contact`, 
 
 ## Fuera de alcance ahora
 
-Si `agent` crece, se divide en "prompt" y "ejecución" sin cambiar sus canales (core.md).
+Si `agent` crece, se divide en "prompt" y "ejecución" sin cambiar sus canales.

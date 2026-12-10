@@ -46,7 +46,7 @@ Dos lecturas con `Scope` para que una página de lista (hasta 100 filas) pida lo
 
 Las dos aceptan hasta 200 ids (más lanza `InvalidInputError`); sin ids, o con ids mal formados, devuelven `{}` sin consultar. Guardián 5: `botsOfClients` está en `scopedLookups` (el id de otro cliente, uno inexistente y uno mal formado responden lo mismo, `{}`, y el resultado propio trae los nombres sembrados y ninguno del otro); `agentModels` está en `adminOnlyReads`.
 
-`ownersOf(botIds)` (T64) es `ownerOf` por lote, también sin ámbito y para núcleos superiores: `{ [botId]: clientId }` en una consulta, sin los ids mal formados o desconocidos. Lo usa `leads.formLabelsOfBots` (LED-D14).
+`ownersOf(botIds)` es `ownerOf` por lote, también sin ámbito y para núcleos superiores: `{ [botId]: clientId }` en una consulta, sin los ids mal formados o desconocidos. Lo usa `leads.formLabelsOfBots` (LED-D14).
 
 ## BOT-D12. Esfuerzo de razonamiento y límites opcionales del agente: todos apagados por defecto
 

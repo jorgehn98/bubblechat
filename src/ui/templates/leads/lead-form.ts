@@ -134,7 +134,7 @@ export type LeadFormTemplateProps = {
   retention: { text: string; href: string };
   /** Field labels are asked for in each of these. */
   locales: Array<{ code: string; label: string }>;
-  /** The `led_forms` limit (stage-02 §8), email included. */
+  /** The `led_forms` limit, email included. */
   maxFields: number;
   /**
    * Saves everything. Fields: enabled, fields.<i>.{key,type,required,labels.<code>},

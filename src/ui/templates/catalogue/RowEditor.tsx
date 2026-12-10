@@ -16,7 +16,7 @@ import { SubmitButton } from "../SubmitButton";
 import type { CatalogueColumn } from "./column";
 import styles from "./catalogue.module.css";
 
-/** stage-02 §8: a reference up to 200 characters, a cell up to 5,000. */
+/** A reference up to 200 characters, a cell up to 5,000. */
 const REF_MAX = 200;
 const CELL_MAX = 5000;
 /** Longer values get a text area. */

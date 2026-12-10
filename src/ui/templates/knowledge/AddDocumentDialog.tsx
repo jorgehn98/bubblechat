@@ -12,7 +12,7 @@ import { SubmitButton } from "../SubmitButton";
 import { UploadForm } from "./UploadForm";
 import styles from "./knowledge.module.css";
 
-/** Why an upload was refused; nothing is stored (stage-02 §8). */
+/** Why an upload was refused; nothing is stored. */
 export type AddDocumentErrorCode =
   | "too_large"
   | "too_many_pages"
@@ -96,7 +96,7 @@ export type AddDocumentProps = FileSubmit & {
    * from an unanswered question, whose `values` come already written.
    */
   initialMode?: "file" | "text";
-  /** `text`: the most characters of pasted text (stage-02 §8). */
+  /** `text`: the most characters of pasted text. */
   limits: { text: number };
 };
 

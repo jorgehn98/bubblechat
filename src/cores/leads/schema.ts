@@ -9,7 +9,7 @@ import type { FormField } from "./internal/fields";
 export const DELIVERY_STATES = ["none", "pending", "delivered", "failed"] as const;
 export type DeliveryState = (typeof DELIVERY_STATES)[number];
 
-/** Months a bot's leads are kept when its form has none set (the purge itself arrives in stage 3). */
+/** Months a bot's leads are kept when its form has none set (the daily purge applies it). */
 export const DEFAULT_RETENTION_MONTHS = 24;
 
 // bot_id and client_id reference bot_bots(id) and cli_clients(id): the foreign keys are written by
@@ -71,7 +71,7 @@ export const ledLeads = pgTable(
     index("led_leads_client_created_idx").on(table.clientId, table.createdAt, table.id),
     index("led_leads_bot_created_idx").on(table.botId, table.createdAt, table.id),
     index("led_leads_email_norm_idx").on(table.emailNorm),
-    // For the stage-3 person search (findPerson, erasePerson); nothing in stage 2 reads it.
+    // For the person search (findPerson, erasePerson).
     index("led_leads_phone_norm_idx").on(table.phoneNorm),
   ],
 );

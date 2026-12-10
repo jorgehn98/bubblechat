@@ -171,7 +171,7 @@ export const timeoutOf = (tool: Pick<AgentTool, "external">, toolTimeoutMs: numb
  * would only fill the log; a call the SDK rejects (unknown tool, input that fails the schema) never gets here.
  * A recording that fails never changes what the model gets: it leaves an event and the turn goes on.
  *
- * Order of a call (stage 3, section 5): the turn's call count, then, for an `external` tool that did not answer
+ * Order of a call: the turn's call count, then, for an `external` tool that did not answer
  * earlier in the turn, nothing more (`not_retried`); then, for a `limited` tool, the conversation's
  * limit, then, for one with personal data, the contact `notice` (a tool of that kind with no gate never runs),
  * then `run` within the tool's time, whose result is wrapped as untrusted content. A call the limit or the notice

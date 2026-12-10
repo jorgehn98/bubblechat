@@ -12,7 +12,7 @@ import type { Scope } from "@/platform/domain";
 
 import { publicStatus } from ".";
 
-// Stage 1 has no spend caps, so the budget answer is the only thing simulated: everything else is real.
+// The spend caps are not under test here, so the budget answer is the only thing simulated: everything else is real.
 vi.mock("@/cores/models", async (importOriginal) => ({ ...(await importOriginal<typeof Models>()), checkBudget: vi.fn<typeof Models.checkBudget>() }));
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };

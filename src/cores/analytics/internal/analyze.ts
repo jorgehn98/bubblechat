@@ -18,7 +18,7 @@ import { readSettings } from "./settings";
 export const analyzeIdleJob = {
   name: "analytics.analyze-idle",
   // Every 5 minutes. No retries: the next pass takes up what is left. A pass that runs longer than the tick keeps
-  // the one in progress alone (`running`); the plan keeps a single replica (core.md, §8).
+  // the one in progress alone (`running`); there is a single replica.
   options: { cron: "*/5 * * * *", retryLimit: 0, expireInSeconds: 1800 },
 } as const satisfies { name: string; options: JobOptions };
 

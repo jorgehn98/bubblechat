@@ -115,7 +115,7 @@ export type TranscriptTemplateProps = {
   /** The analysis block above the details; without it the conversation page has none (analytics not wired). */
   analysis?: TranscriptAnalysisProps;
   backHref?: string;
-  /** Without it there is no delete button (T06 decides who may delete). */
+  /** Without it there is no delete button (the page decides who may delete). */
   deleteAction?: FormAction;
   texts: TranscriptTexts;
 };

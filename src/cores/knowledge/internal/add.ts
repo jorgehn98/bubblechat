@@ -224,7 +224,7 @@ export const retryDocument = (scope: Scope, documentId: string): Promise<void> =
 /** Deletes a document, its chunks and any new version of it that is still waiting (KNO-D5). */
 export const deleteDocument = (scope: Scope, documentId: string): Promise<void> => guarded(() => deleteDocumentCommand(scope, documentId));
 
-/** Turns the knowledge tool of a bot's agent on or off. Admin only (core.md §7). */
+/** Turns the knowledge tool of a bot's agent on or off. Admin only. */
 export async function setAgentEnabled(scope: AdminScope, botId: string, enabled: boolean): Promise<void> {
   assertAdmin(scope);
   const wanted = parseInput(z.boolean(), enabled);

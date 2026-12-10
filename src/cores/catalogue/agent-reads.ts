@@ -119,7 +119,7 @@ function candidatesOf(index: number, { where, score, order }: Tier, botId: strin
 }
 
 /**
- * Tiered search (stage-02 §8) in one query: the tiers are in order, a row counts once at its best tier, and
+ * Tiered search in one query: the tiers are in order, a row counts once at its best tier, and
  * every tier is capped. 1 reference equals the query, 2 its letters and digits equal, 3 the reference starts
  * with them, 4 it contains them, 5 the searchable text contains every word, 6 the searchable text is
  * trigram-close to the query (word similarity ≥ 0.4, which forgives a typo or two). A row with every word is a

@@ -27,7 +27,7 @@ const STATES = [
 /**
  * ConversationsListTemplate: ?state=admin | client (Todas, with the analysis pill, intent and flag) |
  * unresolved | flagged (the admin's tabs) | client-unresolved | client-flagged | unresolved-empty |
- * flagged-empty (a tab with nothing in it) | analytics-off (stage 3: no tabs, no pills) | empty | loading | error.
+ * flagged-empty (a tab with nothing in it) | analytics-off (no tabs, no pills) | empty | loading | error.
  */
 export default async function ConversationsGallery({ searchParams }: { searchParams: SearchParams }) {
   const path = `${T}/conversations`;
@@ -42,7 +42,7 @@ export default async function ConversationsGallery({ searchParams }: { searchPar
   const transcript = stateHref(ctx, scope, `${T}/transcript`);
 
   const all = analyticsOff ? (admin ? allConversations(ctx.lang) : faroConversations(ctx.lang)) : admin ? analysedAll(ctx.lang) : analysedFaro(ctx.lang);
-  // Stage 3 had a status from the first sample; with analytics off there is none.
+  // With analytics off the rows carry no status.
   const base = analyticsOff ? all.map((row) => ({ ...row, status: undefined, topic: undefined })) : all;
   const shown = tab === "unresolved" ? unresolvedOnly(base) : tab === "flagged" ? flaggedOnly(base) : base;
   const rows = (tabEmpty ? [] : shown).map((row) => ({

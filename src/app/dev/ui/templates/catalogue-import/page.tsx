@@ -12,7 +12,7 @@ import { T } from "../_sample-b";
 import { fileColumns, sampleRows } from "../catalogue/_sample";
 import { copy } from "./_copy";
 
-// Client users import too (stage-02 §3.2); the admin view is enough to show the steps.
+// Client users import too; the admin view is enough to show the steps.
 const ROLE = "admin" as const;
 const STATES = ["file", "file-error", "preview", "preview-delete", "preview-errors", "result", "stale", "stale-expired"] as const;
 

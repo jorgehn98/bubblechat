@@ -66,7 +66,7 @@ const es = {
   insightsEmptyAction: "Ver las apariencias",
   months: { "2026-12": "Diciembre de 2026", "2026-11": "Noviembre de 2026", "2026-10": "Octubre de 2026" },
   subtitle: "Asistente de Ciclos Alameda en 3 webs",
-  /** The 7-day strip of stage 3; the tools gallery still shows it. */
+  /** The 7-day strip; the tools gallery still shows it. */
   kpis: [
     { label: "Conversaciones", delta: "+3 frente a los 7 días anteriores (11)" },
     { label: "Resueltas por Faro", delta: "De las 14 conversaciones" },

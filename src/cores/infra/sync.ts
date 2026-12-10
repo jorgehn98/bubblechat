@@ -130,7 +130,7 @@ async function markFailed(workspaceId: string, code: string): Promise<void> {
 }
 
 /**
- * The job `infra.sync`, and what the CLI of stage 5 calls (it starts no queue): asks Railway for the usage of each UTC
+ * The job `infra.sync`, and what the CLI calls (it starts no queue): asks Railway for the usage of each UTC
  * day from the day before the last one synced to today, or from the first day of the previous month if none, at most
  * 62 requests, and rewrites each day in its own transaction. The day before is asked again because Railway may complete a
  * day after it ended (INF-D6). Without a connection it does nothing.

@@ -59,7 +59,7 @@ const admin: AdminScope = { kind: "admin", userId: randomUUID() };
 
 // A fictitious shop: documents with headings, and the questions its customers ask, each with the sentence
 // that answers it. The stand-in embedding is lexical, so this measures the whole retrieval path (chunking,
-// storage, both branches, fusion) and not the quality of a real model, which T28 measures with real data.
+// storage, both branches, fusion) and not the quality of a real model, which is measured with real data.
 const SHOP: Record<string, string> = {
   "Returns policy": `# Returns policy
 

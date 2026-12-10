@@ -6,7 +6,7 @@ import { accentStyle } from "@/ui/brand/accent";
 import { useTheme } from "@/ui/theme/ThemeController";
 
 /**
- * The gallery's themed scope. The root layout belongs to the panel (T03), so
+ * The gallery's themed scope. The root layout belongs to the panel, so
  * the gallery cannot put `data-theme` on `<html>` on the server: this
  * wrapper carries it for the first paint and follows the ThemeController
  * afterwards (which also sets it on `<html>`).

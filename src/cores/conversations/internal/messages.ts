@@ -49,8 +49,7 @@ function append(db: Db, message: typeof cnvMessages.$inferInsert): Promise<Store
 
 /**
  * Stores the visitor's message, trimmed, in its own write. The turn calls it
- * before the model, so a failed turn never loses the message (core.md,
- * problem 6). Throws InvalidMessageError if the text breaks a rule (length,
+ * before the model, so a failed turn never loses the message. Throws InvalidMessageError if the text breaks a rule (length,
  * NUL, lone surrogates) and ConversationsStoreError if the write fails.
  * Takes the pool, never a transaction that the turn would hold open.
  */
