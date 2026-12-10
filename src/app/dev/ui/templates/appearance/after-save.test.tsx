@@ -61,7 +61,6 @@ describe("AppearanceEditorTemplate after its action ends", () => {
           sharedSuffixes={[]}
           initial={{ ...appearance, theme: "light", radius: "md" }}
           locales={c.locales}
-          assistantName="Faro"
           instanceName="BubbleChat"
           snippet={snippet}
           action={async (data) => {
@@ -106,7 +105,6 @@ describe("AppearanceEditorTemplate after its action ends", () => {
           sharedSuffixes={[]}
           initial={appearance}
           locales={c.locales}
-          assistantName="Faro"
           instanceName="BubbleChat"
           images={{ logo: "/appearance-images/x/logo?v=1" }}
           action={async () => {}}

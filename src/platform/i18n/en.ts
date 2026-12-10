@@ -1569,7 +1569,7 @@ export const en = {
       identity: {
         title: "Identity",
         name: "Visible name",
-        nameHelp: "Shown in the widget header, under the assistant's name.",
+        nameHelp: "It is the title in the widget header. With no avatar or logo, its initial stands in for the avatar.",
         domains: "Allowed domains",
         domainsHelp: "The widget only loads on these hosts and their subdomains. Any other origin is rejected.",
         domainsEmpty: "No domains yet: the widget will not load on any site.",
@@ -1658,9 +1658,6 @@ export const en = {
         language: "Preview language",
         show: "Show preview",
         hide: "Hide preview",
-        aiTag: "AI",
-        inputPlaceholder: "Type your question",
-        poweredBy: "Powered by",
       },
       save: "Save",
       saving: "Saving…",

@@ -1570,7 +1570,7 @@ export const es: Messages = {
       identity: {
         title: "Identidad",
         name: "Nombre visible",
-        nameHelp: "Aparece en la cabecera del widget, debajo del nombre del asistente.",
+        nameHelp: "Es el título de la cabecera del widget. Sin avatar ni logo, su inicial hace de avatar.",
         domains: "Dominios permitidos",
         domainsHelp: "El widget solo carga en estos hosts y sus subdominios. Cualquier otro origen se rechaza.",
         domainsEmpty: "Ningún dominio todavía: el widget no cargará en ninguna web.",
@@ -1659,9 +1659,6 @@ export const es: Messages = {
         language: "Idioma de la vista previa",
         show: "Ver vista previa",
         hide: "Ocultar vista previa",
-        aiTag: "IA",
-        inputPlaceholder: "Escribe tu pregunta",
-        poweredBy: "Funciona con",
       },
       save: "Guardar",
       saving: "Guardando…",

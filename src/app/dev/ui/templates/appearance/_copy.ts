@@ -2,6 +2,12 @@ import type { AppearanceEditorTexts } from "@/ui/templates/appearance/Appearance
 
 import type { Lang } from "../../_copy";
 
+/** What the widget writes by itself in each language. */
+const widgetWords = {
+  es: { ai: "IA", poweredBy: "Funciona con", privacy: "Política de privacidad", legal: "Aviso legal", inputPlaceholder: "Escribe tu mensaje…" },
+  en: { ai: "AI", poweredBy: "Powered by", privacy: "Privacy policy", legal: "Legal notice", inputPlaceholder: "Type your message…" },
+};
+
 const es = {
   states: {
     label: "Estados de la plantilla",
@@ -18,8 +24,8 @@ const es = {
   },
   subtitle: "Apariencia de Faro en lumbrenorte.example",
   locales: [
-    { code: "es", label: "Español" },
-    { code: "en", label: "Inglés" },
+    { code: "es", label: "Español", widget: widgetWords.es },
+    { code: "en", label: "Inglés", widget: widgetWords.en },
   ],
   saveError: "No se ha guardado: revisa los 4 campos marcados en rojo.",
   domainError: "«lumbre norte.example» no es un dominio: escribe solo el host, sin espacios, como lumbrenorte.example.",
@@ -30,7 +36,7 @@ const es = {
     identity: {
       title: "Identidad",
       name: "Nombre visible",
-      nameHelp: "Aparece en la cabecera del widget, debajo del nombre del asistente.",
+      nameHelp: "Es el título de la cabecera del widget. Sin avatar ni logo, su inicial hace de avatar.",
       domains: "Dominios permitidos",
       domainsHelp: "El widget solo carga en estos hosts y sus subdominios. Cualquier otro origen se rechaza.",
       domainsEmpty: "Ningún dominio todavía: el widget no cargará en ninguna web.",
@@ -119,9 +125,6 @@ const es = {
       language: "Idioma de la vista previa",
       show: "Ver vista previa",
       hide: "Ocultar vista previa",
-      aiTag: "IA",
-      inputPlaceholder: "Escribe tu pregunta",
-      poweredBy: "Funciona con",
     },
     save: "Guardar",
     saving: "Guardando…",
@@ -144,8 +147,8 @@ const en: typeof es = {
   },
   subtitle: "Faro's appearance on lumbrenorte.example",
   locales: [
-    { code: "es", label: "Spanish" },
-    { code: "en", label: "English" },
+    { code: "es", label: "Spanish", widget: widgetWords.es },
+    { code: "en", label: "English", widget: widgetWords.en },
   ],
   saveError: "Not saved: check the 4 fields marked in red.",
   domainError: "«lumbre norte.example» is not a domain: write only the host, without spaces, like lumbrenorte.example.",
@@ -155,7 +158,7 @@ const en: typeof es = {
     identity: {
       title: "Identity",
       name: "Visible name",
-      nameHelp: "Shown in the widget header, under the assistant's name.",
+      nameHelp: "It is the title in the widget header. With no avatar or logo, its initial stands in for the avatar.",
       domains: "Allowed domains",
       domainsHelp: "The widget only loads on these hosts and their subdomains. Any other origin is rejected.",
       domainsEmpty: "No domains yet: the widget will not load on any site.",
@@ -244,9 +247,6 @@ const en: typeof es = {
       language: "Preview language",
       show: "Show preview",
       hide: "Hide preview",
-      aiTag: "AI",
-      inputPlaceholder: "Type your question",
-      poweredBy: "Powered by",
     },
     save: "Save",
     saving: "Saving…",

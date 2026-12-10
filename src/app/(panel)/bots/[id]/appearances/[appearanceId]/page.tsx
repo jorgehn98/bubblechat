@@ -53,7 +53,6 @@ export default async function AppearancePage({ params }: { params: Promise<{ id:
         initial={editorValues(appearance)}
         sharedSuffixes={SHARED_HOSTING_SUFFIXES}
         locales={editorLocales(appearance.languages, m.common.languages)}
-        assistantName={bot.name}
         instanceName={instanceName}
         snippet={embedSnippet(appearance.id)}
         images={{ logo: image("logo"), avatar: image("avatar") }}

@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { Fragment, type CSSProperties } from "react";
 
 import { parseHexColor } from "../brand/accent";
 import { Mark } from "../brand/Mark";
@@ -20,12 +20,16 @@ export type WidgetPreviewProps = {
   open?: boolean;
   /** Language of the appearance's texts (notice, privacy, welcome, buttons); the rest is in the page's. */
   lang?: string;
-  assistantName: string;
-  siteName: string;
+  /** The header's title: the appearance's visible name. */
+  title: string;
+  /** The avatar or, failing that, the logo; without it the title's initial. */
+  image?: string;
   /** The "IA" tag and the AI notice: always visible, never removed. */
   aiTag: string;
   aiNotice: string;
   privacy?: string;
+  /** Names of the legal links that follow the privacy text. */
+  links?: string[];
   welcome?: string;
   buttons?: string[];
   inputPlaceholder: string;
@@ -45,11 +49,12 @@ export function WidgetPreview({
   radius = "lg",
   open = true,
   lang,
-  assistantName,
-  siteName,
+  title,
+  image,
   aiTag,
   aiNotice,
   privacy,
+  links = [],
   welcome,
   buttons = [],
   inputPlaceholder,
@@ -71,11 +76,16 @@ export function WidgetPreview({
           <div className={styles.head}>
             <div className={styles.headRow}>
               <span className={styles.avatar} aria-hidden="true">
-                {assistantName.charAt(0)}
+                {image === undefined ? (
+                  title.trim().charAt(0).toUpperCase()
+                ) : (
+                  // A same-origin file served by the appearance image route, not a build asset.
+                  // oxlint-disable-next-line nextjs/no-img-element
+                  <img src={image} alt="" />
+                )}
               </span>
               <p className={styles.name}>
-                <b>{assistantName}</b>
-                <span>{siteName}</span>
+                <b>{title}</b>
               </p>
               <span className={styles.close} aria-hidden="true">
                 <Icon name="x" />
@@ -93,7 +103,15 @@ export function WidgetPreview({
             {privacy && (
               <p className={styles.privacy}>
                 <Icon name="shield" size="sm" />
-                <span lang={lang}>{privacy}</span>
+                <span lang={lang}>
+                  {privacy}
+                  {links.map((link, i) => (
+                    <Fragment key={link}>
+                      {i === 0 ? " " : " · "}
+                      <span className={styles.link}>{link}</span>
+                    </Fragment>
+                  ))}
+                </span>
               </p>
             )}
             {welcome && (

@@ -62,6 +62,13 @@ export type AppearanceValues = {
   poweredBy: { mode: "inherit" | "override" | "hide"; name: string; url: string };
 };
 
+/** A language of the editor, with the words the widget itself writes in it (the preview shows them). */
+export type PreviewLocale = {
+  code: string;
+  label: string;
+  widget: { ai: string; poweredBy: string; privacy: string; legal: string; inputPlaceholder: string };
+};
+
 export type AppearanceImageTexts = {
   /** The file field's label. */
   label: string;
@@ -156,9 +163,6 @@ export type AppearanceEditorTexts = {
     language: string;
     show: string;
     hide: string;
-    aiTag: string;
-    inputPlaceholder: string;
-    poweredBy: string;
   };
   save: string;
   saving: string;
@@ -174,9 +178,7 @@ export type AppearanceEditorTemplateProps = {
   initial: AppearanceValues;
   /** Domains that would authorise other people's sites: listing one warns, and still saves. */
   sharedSuffixes: readonly string[];
-  locales: Array<{ code: string; label: string }>;
-  /** Shown in the preview header. */
-  assistantName: string;
+  locales: PreviewLocale[];
   /** The instance's signature, used when the appearance inherits it. */
   instanceName: string;
   /**
@@ -245,7 +247,6 @@ export function AppearanceEditorTemplate({
   initial,
   sharedSuffixes,
   locales,
-  assistantName,
   instanceName,
   snippet,
   images,
@@ -266,11 +267,17 @@ export function AppearanceEditorTemplate({
     setValues((v) => ({ ...v, texts: { ...v.texts, [code]: { ...v.texts[code]!, ...patch } } }));
 
   const shown = values.texts[previewCode];
+  const words = (locales.find((l) => l.code === previewCode) ?? locales[0])?.widget;
+  // As the widget: only an https link is shown.
+  const links = [
+    [words?.privacy, shown?.privacyUrl],
+    [words?.legal, shown?.legalUrl],
+  ].flatMap(([label, url]) => (label && url?.trim().startsWith("https://") ? [label] : []));
   const powered =
     values.poweredBy.mode === "hide"
       ? undefined
       : {
-          label: texts.preview.poweredBy,
+          label: words?.poweredBy ?? "",
           name: (values.poweredBy.mode === "override" && values.poweredBy.name.trim()) || instanceName,
         };
   const coatError = parseHexColor(values.coat) === null ? texts.style.coatInvalid : errors?.coat;
@@ -326,14 +333,16 @@ export function AppearanceEditorTemplate({
               position={values.position}
               radius={values.radius}
               lang={previewCode}
-              assistantName={assistantName}
-              siteName={values.name}
-              aiTag={texts.preview.aiTag}
+              title={values.name}
+              // The saved images, in the widget's order: a file chosen and not yet saved is not shown.
+              image={images?.avatar ?? images?.logo}
+              aiTag={words?.ai ?? ""}
               aiNotice={shown?.aiNotice ?? ""}
               privacy={shown?.privacy}
+              links={links}
               welcome={shown?.welcome}
               buttons={shown?.buttons.map((b) => b.label).filter(Boolean)}
-              inputPlaceholder={texts.preview.inputPlaceholder}
+              inputPlaceholder={words?.inputPlaceholder ?? ""}
               poweredBy={powered}
             />
           </div>

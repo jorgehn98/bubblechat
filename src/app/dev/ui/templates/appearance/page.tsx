@@ -54,7 +54,6 @@ export default async function AppearanceGallery({ searchParams }: { searchParams
         initial={{ ...initial, radius }}
         sharedSuffixes={["github.io"]}
         locales={c.locales}
-        assistantName={sample.bot}
         instanceName={sample.instance}
         snippet={create ? undefined : snippet}
         images={create ? undefined : state === "noImages" ? {} : images}

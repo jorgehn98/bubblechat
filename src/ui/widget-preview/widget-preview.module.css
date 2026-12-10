@@ -65,6 +65,13 @@
   color: var(--w-ink);
   font-family: var(--bc-font-display);
   font-weight: var(--bc-weight-bold);
+  overflow: hidden;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 /* With a coat the header already wears the fill: the avatar turns to the sheet. */
@@ -81,11 +88,6 @@
   display: block;
   font-weight: var(--bc-weight-bold);
   line-height: var(--bc-leading-tight);
-}
-
-.name span {
-  font-size: var(--bc-text-xs);
-  color: var(--w-head-ink-2);
 }
 
 .close {
@@ -142,6 +144,12 @@
 .privacy svg {
   margin-top: var(--bc-space-0-5);
   color: var(--w-text-3);
+}
+
+/* A picture of a link: nothing in the preview takes focus. */
+.link {
+  color: var(--w-text-1);
+  text-decoration: underline;
 }
 
 .msg {

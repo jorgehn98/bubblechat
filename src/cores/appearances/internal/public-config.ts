@@ -61,6 +61,9 @@ export function fitLanguage(requested: unknown, languages: readonly string[]): s
 export const imageUrl = (publicUrl: string, appearanceId: string, kind: ImageKind, version: number) =>
   `${publicUrl}/appearance-images/${appearanceId}/${kind}?v=${version}`;
 
+/** The input field's text of a language: not stored, so the panel's preview reads it from here too. */
+export const inputPlaceholderFor = (language: string) => defaultTexts[isLanguage(language) ? language : LANGUAGES[0]].inputPlaceholder;
+
 /**
  * The public configuration of an appearance. Pure: it picks fields one by one, so a column added
  * to the appearance never reaches the widget by accident (no prompt, model, ids or domains).
@@ -98,7 +101,7 @@ export function toPublicConfig(
       ...(t.privacyUrl === "" ? {} : { privacyUrl: t.privacyUrl }),
       ...(t.legalUrl === "" ? {} : { legalUrl: t.legalUrl }),
       welcome: t.welcome,
-      inputPlaceholder: fallback.inputPlaceholder,
+      inputPlaceholder: inputPlaceholderFor(language),
       buttons: t.buttons.map(({ label, kind, value }) => ({ label, kind, value })),
     },
     poweredBy:

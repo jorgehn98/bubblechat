@@ -1,6 +1,6 @@
 # Núcleo `appearances`: registro de decisiones
 
-Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`) y `clients` (`clientStatus`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `brandFor` (`agent`), `statusMessages` (`publication`), `embedSnippet`, `defaultTexts` (textos iniciales, para la pantalla de nueva apariencia), `SHARED_HOSTING_SUFFIXES` (aviso de dominio compartido, APP-D16).
+Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`) y `clients` (`clientStatus`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `brandFor` (`agent`), `statusMessages` (`publication`), `embedSnippet`, `defaultTexts` (textos iniciales, para la pantalla de nueva apariencia), `SHARED_HOSTING_SUFFIXES` (aviso de dominio compartido, APP-D16), `inputPlaceholderFor` (el texto del campo del widget, para la vista previa del editor).
 
 ## APP-D1. Idiomas fijos: `es` y `en`
 

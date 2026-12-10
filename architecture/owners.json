@@ -460,6 +460,7 @@
         "publicConfig",
         "embedSnippet",
         "defaultTexts",
+        "inputPlaceholderFor",
         "SHARED_HOSTING_SUFFIXES"
       ]
     },

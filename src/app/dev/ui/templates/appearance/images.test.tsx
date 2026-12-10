@@ -20,7 +20,6 @@ function props(extra: Partial<AppearanceEditorTemplateProps>): AppearanceEditorT
     initial: appearance,
     sharedSuffixes: [],
     locales: c.locales,
-    assistantName: "Faro",
     instanceName: "BubbleChat",
     action: noop,
     texts: c.texts,
@@ -40,6 +39,10 @@ function disabled(html: string, name: string): boolean {
   return stack.some(Boolean);
 }
 
+/** The markup of the widget preview alone. */
+const preview = (extra: Partial<AppearanceEditorTemplateProps>) =>
+  /<figure.*<\/figure>/s.exec(renderToStaticMarkup(<AppearanceEditorTemplate {...props(extra)} />))![0];
+
 describe("AppearanceEditorTemplate images", () => {
   it("keeps the images editable and the style disabled for a client user", () => {
     const html = renderToStaticMarkup(<AppearanceEditorTemplate {...props({ canEditStyle: false, images, snippet })} />);
@@ -53,6 +56,18 @@ describe("AppearanceEditorTemplate images", () => {
     expect(html).toContain('name="logo.remove"');
     expect(html).not.toContain('name="avatar.remove"');
     expect(html).toContain('name="avatar"');
+  });
+
+  it("previews the widget's header and field: the visible name, the avatar before the logo, the legal links", () => {
+    const both = { logo: "/logo-sample", avatar: "/avatar-sample" };
+    const html = preview({ images: both });
+    expect(html).toContain(`<b>${appearance.name}</b>`);
+    expect(html).toContain('src="/avatar-sample"');
+    expect(html).not.toContain("/logo-sample");
+    expect(html).toContain("Escribe tu mensaje…");
+    expect(html).toContain("Política de privacidad");
+    expect(html).toContain("Aviso legal");
+    expect(preview({ images: { logo: both.logo } })).toContain('src="/logo-sample"');
   });
 
   it("renders neither the images card nor the snippet while creating", () => {

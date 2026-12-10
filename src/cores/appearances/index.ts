@@ -23,6 +23,7 @@ export {
   type StatusMessages,
 } from "./appearances";
 export { SHARED_HOSTING_SUFFIXES } from "./internal/domains";
+export { inputPlaceholderFor } from "./internal/public-config";
 export type { AppearancePublicConfig, ImageKind, PoweredByMode } from "./internal/public-config";
 export type { AppearancePatch, CreateAppearanceInput, DefaultBrandingInput } from "./internal/rules";
 export { initialTexts as defaultTexts } from "./internal/texts";
