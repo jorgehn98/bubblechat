@@ -219,6 +219,16 @@ export async function startSender({ url }: { url: string }): Promise<void> {
   current.boss = boss;
 }
 
+/**
+ * Stops taking jobs and leaves the queue open, so `sendJob` keeps working: for a server that is
+ * shutting down but still answering requests. Resolves once the jobs already running have finished.
+ */
+export async function stopFetching(): Promise<void> {
+  const { boss, jobs } = state();
+  // A send-only process works none of them, and offWork on a queue without workers does nothing.
+  await Promise.all([HEARTBEAT_JOB, ...jobs.keys()].map((name) => boss?.offWork(name)));
+}
+
 /** Stops fetching jobs, lets running ones finish up to `timeoutMs`, and closes the pool. */
 export async function stopWorker({ timeoutMs = 20_000 }: { timeoutMs?: number } = {}): Promise<void> {
   const current = state();

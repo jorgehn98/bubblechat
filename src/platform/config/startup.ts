@@ -2,7 +2,7 @@ import { purgeExpiredAudit } from "@/platform/audit";
 import { getDb, runMigrations, safeErrorCode } from "@/platform/db";
 import { purgeExpiredEvents } from "@/platform/events";
 import { clientIpChannelInstalled } from "@/platform/http";
-import { registerJob, startSender, startWorker, stopWorker } from "@/platform/jobs";
+import { registerJob, startSender, startWorker, stopFetching } from "@/platform/jobs";
 
 import { getEnv, InvalidEnvError } from "./env";
 
@@ -47,10 +47,11 @@ export async function startNodeServer(): Promise<void> {
       await startWorker({ url: env.DATABASE_URL, db: getDb() });
     }
 
-    // Next.js exits on SIGTERM once its HTTP server has closed, which may come
-    // before this finishes; jobs are idempotent and pg-boss retries one cut short.
+    // On SIGTERM Next.js still answers the requests in progress, and exits once its HTTP server has
+    // closed. Those requests may queue jobs (a contact's delivery, a call's cost), so the queue only
+    // stops taking work here: the exit closes it. Jobs are idempotent and pg-boss retries one cut short.
     process.once("SIGTERM", () => {
-      stopWorker().catch((error: unknown) => console.error(`Job queue did not stop cleanly: ${safeErrorCode(error)}`));
+      stopFetching().catch((error: unknown) => console.error(`Job queue did not stop cleanly: ${safeErrorCode(error)}`));
     });
   } catch (error) {
     if (error instanceof InvalidEnvError) console.error(error.message);

@@ -11,6 +11,7 @@ const jobs = vi.hoisted(() => ({
   registerJob: vi.fn<typeof JobsModule.registerJob>(),
   startSender: vi.fn<typeof JobsModule.startSender>(),
   startWorker: vi.fn<typeof JobsModule.startWorker>(),
+  stopFetching: vi.fn<typeof JobsModule.stopFetching>(),
   stopWorker: vi.fn<typeof JobsModule.stopWorker>(),
 }));
 
@@ -105,6 +106,15 @@ describe("startNodeServer", () => {
     expect(jobs.registerJob).toHaveBeenCalledWith("platform.purge-logs", expect.any(Function), { cron: "17 3 * * *" });
     expect(jobs.startWorker).toHaveBeenCalledOnce();
     expect(jobs.startSender).not.toHaveBeenCalled();
+  });
+
+  it("on SIGTERM stops taking jobs but leaves the queue open for the requests still being answered", async () => {
+    jobs.stopFetching.mockResolvedValue();
+    await freshStart();
+    const [, onSigterm] = vi.mocked(process.once).mock.calls.find(([signal]) => signal === "SIGTERM") ?? [];
+    (onSigterm as () => void)();
+    expect(jobs.stopFetching).toHaveBeenCalledOnce();
+    expect(jobs.stopWorker).not.toHaveBeenCalled();
   });
 
   it("only queues jobs when the worker is disabled: no purge, no worker", async () => {

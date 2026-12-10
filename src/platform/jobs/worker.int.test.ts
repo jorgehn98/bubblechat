@@ -8,7 +8,7 @@ import type { IdRecord } from "@/platform/events/codes";
 
 import { beat, workerHealth } from "./heartbeat";
 import { pltWorkerHeartbeat } from "./schema";
-import { registerJob, sendJob, startWorker, stopWorker, type JobMeta } from "./worker";
+import { registerJob, sendJob, startWorker, stopFetching, stopWorker, type JobMeta } from "./worker";
 
 const url = inject("testDatabaseUrl");
 const db = createDb(url, { max: 2 });
@@ -71,6 +71,7 @@ describe("worker", () => {
   const received: IdRecord[] = [];
   const metas: JobMeta[] = [];
   let running = 0;
+  const slow = { started: false, release: () => {} };
   let together!: () => void;
   const bothRunning = new Promise<void>((resolve) => {
     together = resolve;
@@ -111,6 +112,10 @@ describe("worker", () => {
       { localConcurrency: 2, retryLimit: 0 },
     );
     registerJob("test.nightly", async () => {}, { cron: "0 2 * * *" });
+    registerJob("test.slow", async () => {
+      slow.started = true;
+      await new Promise<void>((resolve) => (slow.release = resolve));
+    });
     await startWorker({ url, db });
   });
 
@@ -189,5 +194,24 @@ describe("worker", () => {
     } finally {
       logged.mockRestore();
     }
+  });
+
+  // Last: nothing is worked after it. What a server does on SIGTERM while it still answers requests.
+  it("stops taking jobs and still queues them, letting the one running finish", { timeout: 60_000 }, async () => {
+    const busy = (await sendJob("test.slow", { n: 1 })) ?? "";
+    await waitFor(async () => slow.started, 30_000);
+
+    const stopped = stopFetching();
+    expect(await sendJob("test.echo", { documentId: "doc_during" })).toBeTruthy();
+    slow.release();
+    await stopped;
+    await waitFor(async () => (await jobRow("test.slow", busy))?.state === "completed", 10_000);
+
+    const before = received.length;
+    const queued = (await sendJob("test.echo", { documentId: "doc_after" })) ?? "";
+    // Longer than the 2 s a worker waits between fetches.
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    expect((await jobRow("test.echo", queued))?.state).toBe("created");
+    expect(received).toHaveLength(before);
   });
 });

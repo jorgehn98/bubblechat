@@ -4,6 +4,7 @@ export {
   sendJob,
   startSender,
   startWorker,
+  stopFetching,
   stopWorker,
   type JobHandler,
   type JobMeta,
