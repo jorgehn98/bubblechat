@@ -5,7 +5,7 @@ import type { AdminScope } from "@/platform/domain";
 import { dictionary } from "@/platform/i18n";
 
 import { requireAdmin } from "../../_auth/access";
-import { addMonths, mediumDate, monthYear, rate, utcDay } from "../../_billing/format";
+import { addMonths, decimalValue, mediumDate, monthYear, rate, utcDay } from "../../_billing/format";
 import { PanelShell } from "../../_shell/PanelShell";
 import { SETTINGS_HREFS } from "../_hrefs";
 import { billingSettingsAction } from "./actions";
@@ -37,7 +37,13 @@ export default async function BillingSettingsPage() {
       <BillingSettingsScreen
         texts={{ frame: m.settingsFrame, form: m.billingSettings.form, fx: m.billingSettings.fx }}
         hrefs={SETTINGS_HREFS}
-        values={{ currency, openrouterFeePct, defaultMonthlyFee, defaultMarginPct, taxes }}
+        values={{
+          currency,
+          openrouterFeePct: decimalValue(locale, openrouterFeePct),
+          defaultMonthlyFee: decimalValue(locale, defaultMonthlyFee),
+          defaultMarginPct: decimalValue(locale, defaultMarginPct),
+          taxes,
+        }}
         fx={lastFx === null ? null : { rate: rate(locale, lastFx.usdPerEur), date: mediumDate(locale, lastFx.day) }}
         unclosed={unclosed === null ? null : monthYear(locale, unclosed)}
         action={billingSettingsAction}

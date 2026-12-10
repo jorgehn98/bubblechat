@@ -90,6 +90,9 @@ export const rate = (locale: Locale, usdPerEur: string): string =>
 /** A table's own entry, so a code such as "constructor" finds nothing. */
 export const own = <T>(table: Record<string, T>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
 
+/** A stored decimal ("5.50") as an input shows it in the language ("5,50" in Spanish); `decimalInput` reads it back. */
+export const decimalValue = (locale: Locale, value: string): string => (locale === "es" ? value.replace(".", ",") : value);
+
 /** What an admin typed in a decimal field, with a decimal comma read as a point; the core validates the rest. */
 export function decimalInput(value: FormDataEntryValue | null): string {
   const text = String(value ?? "").trim();

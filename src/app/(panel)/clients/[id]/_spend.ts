@@ -11,6 +11,7 @@ import {
   ago,
   dayOfMonth,
   daysInMonth,
+  decimalValue,
   mediumDate,
   money,
   monthYear,
@@ -72,14 +73,15 @@ export function spendBlock({
         revision: close?.revision ?? null,
         billable: data.billable,
       },
+      // A month charged to nobody shows what it cost, and no fee, margin or total as if they were owed.
       lines: {
-        fee: amount(amounts.fee),
+        fee: data.billable ? amount(amounts.fee) : null,
         infra: amount(amounts.infra),
         ai: amount(amounts.ai),
         commission: amount(amounts.commission),
-        margin: amount(amounts.margin),
+        margin: data.billable ? amount(amounts.margin) : null,
       },
-      total: amount(amounts.total),
+      total: data.billable ? amount(amounts.total) : null,
       // Nothing is forecast of a month that is charged to nobody.
       forecast: data.billable ? amount(data.forecast) : null,
       rates: { commission: percent(locale, data.feePct), margin: percent(locale, data.marginPct) },
@@ -90,7 +92,7 @@ export function spendBlock({
         noFx: !closed && data.missing === "no_rate" && amounts.total === null,
         uncovered: !closed && data.missing === "infra_uncovered" && amounts.infra === null,
         unpriced: !closed && data.missing === "infra_unpriced" && amounts.infra === null,
-        defaultFee: flags.defaultFee,
+        defaultFee: data.billable && flags.defaultFee,
       },
       freshness: {
         openrouter: freshness.reconciledThrough === null ? null : shortDay(locale, freshness.reconciledThrough),
@@ -120,8 +122,8 @@ export function spendPricingView(locale: Locale, pricing: ClientPricing, instanc
   return {
     unclosed: open ? monthYear(locale, open.month) : null,
     currency: instance.currency,
-    fee: { value: pricing.monthlyFee ?? "", defaultLabel: money(locale, instance.defaultMonthlyFee, instance.currency) ?? "" },
-    margin: { value: pricing.marginPct ?? "", defaultLabel: percent(locale, instance.defaultMarginPct) },
+    fee: { value: decimalValue(locale, pricing.monthlyFee ?? ""), defaultLabel: money(locale, instance.defaultMonthlyFee, instance.currency) ?? "" },
+    margin: { value: decimalValue(locale, pricing.marginPct ?? ""), defaultLabel: percent(locale, instance.defaultMarginPct) },
   };
 }
 
@@ -192,7 +194,7 @@ export function spendSourceView({
       refreshedAt: refreshed === null ? null : ago(locale, refreshed, now),
       projects: options,
     },
-    manual: { amount: mine?.manualAmount ?? "", currency: mine?.manualCurrency ?? currency },
+    manual: { amount: decimalValue(locale, mine?.manualAmount ?? ""), currency: mine?.manualCurrency ?? currency },
     confirmUnlink: linked,
   };
 }

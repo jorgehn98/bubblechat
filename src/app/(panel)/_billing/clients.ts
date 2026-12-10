@@ -165,6 +165,9 @@ export function clientsMoneyView(input: ClientsMoneyInput): {
     freshness.push(fx === null ? f.ecbNone : fill(f.ecb, { date: shortDay(locale, fx.day), rate: rate(locale, fx.usdPerEur) }));
   }
 
+  const billedClients = clients.filter((client) => client.billable);
+  // With no source anywhere every row is a dash, and the sum of nothing known is not a cost of 0.
+  const noSources = billedClients.length > 0 && billedClients.every((client) => client.flags.noInfraSource && client.amounts.infra === null);
   const listedIds = new Set(listed);
   const total: ClientsBilling["total"] =
     totals === null
@@ -175,7 +178,7 @@ export function clientsMoneyView(input: ClientsMoneyInput): {
           bots: number.format(botsBilled),
           conversations: count(conversationsBilled) ?? "—",
           fee: money(locale, totals.fee, currency),
-          infra: money(locale, totals.infra, currency),
+          infra: noSources ? null : money(locale, totals.infra, currency),
           ai: money(locale, totals.ai, currency),
           today: money(locale, totals.total, currency),
           forecast: money(locale, totals.forecast, currency),

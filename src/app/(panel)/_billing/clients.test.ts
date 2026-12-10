@@ -75,6 +75,13 @@ describe("clients money view", () => {
     expect(view({ listed: ["a"] }).billing.total?.label).toBe("Total de los 2 clientes facturados este mes");
   });
 
+  it("leaves the infrastructure of the total row as a dash when no client has a source", () => {
+    const none = (id: string) =>
+      month(id, { amounts: { fee: "100.00", infra: null, ai: "2.11", commission: "0.12", margin: "0.45", total: "102.68" }, flags: { estimatedDays: 0, instanceKey: false, noInfraSource: true, defaultFee: false, defaultMargin: false } });
+    expect(view({ breakdown: breakdown([none("a"), none("b")]) }).billing.total?.infra).toBeNull();
+    expect(view({ breakdown: breakdown([none("a"), month("b")]) }).billing.total?.infra).toBe(eur("9,00"));
+  });
+
   it("never passes an unknown cost off as 0", () => {
     const noSource = month("a", { amounts: { fee: "100.00", infra: null, ai: "2.11", commission: "0.12", margin: "0.45", total: "102.68" }, flags: { estimatedDays: 0, instanceKey: true, noInfraSource: true, defaultFee: false, defaultMargin: false } });
     const noRate = month("b", { missing: "no_rate", forecast: null, amounts: { fee: "100.00", infra: null, ai: null, commission: null, margin: null, total: null } });

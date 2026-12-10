@@ -78,6 +78,8 @@ describe("the Gasto tab's view", () => {
     const open = { month: "2026-11-01", currency: "EUR" as const, total: "1.00", status: "provisional" as const, close: null };
     expect(spendPricingView("es", pricing, instance, [open, ...data.months]).unclosed).toBe("noviembre de 2026");
     expect(spendPricingView("es", pricing, instance, data.months).unclosed).toBeNull();
+    // The inputs hold the figure as the language writes it.
+    expect(spendPricingView("es", { monthlyFee: "49.00", marginPct: "5.50" } as ClientPricing, instance, [])).toMatchObject({ fee: { value: "49,00" }, margin: { value: "5,50" } });
   });
 
   it("names the bots and purposes of the splits and keeps what cannot be attributed", () => {
@@ -107,13 +109,16 @@ describe("the Gasto tab's view", () => {
     expect(view({ ...open, missing: "infra_unpriced", amounts: unknown }).flags).toMatchObject({ noFx: false, unpriced: true });
   });
 
-  it.each(["open", "provisional"] as const)("says an %s month is not billed instead of its status and forecast, and keeps the amounts", (status) => {
+  it.each(["open", "provisional"] as const)("says an %s month is not billed instead of its status and forecast, and shows costs but no charge", (status) => {
     const month = view({ status, close: null, billable: false, forecast: "150.00" });
     expect(month.forecast).toBeNull();
     const html = renderToStaticMarkup(createElement(SpendBreakdown, { texts: m.spend.breakdown, monthLabel: "noviembre", block: { status: "ready", view: month } }));
     expect(html).toContain("Este mes no se factura a este cliente");
     for (const text of ["En curso", "Provisional", "Previsión a fin de mes", "Estimación de consumo"]) expect(html).not.toContain(text);
-    expect(html).toContain(eur("112,48"));
+    // What it cost stays; the fee, the margin and the total are owed by nobody.
+    expect(month.lines).toMatchObject({ fee: null, margin: null, ai: eur("3,98") });
+    expect(month.total).toBeNull();
+    expect(html).not.toContain(eur("112,48"));
   });
 
   it("offers to close by hand only an ended month the client is billed that was never closed", () => {

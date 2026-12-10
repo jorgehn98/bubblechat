@@ -116,7 +116,7 @@ Se leen el mes UTC en curso y los 12 anteriores; fuera de eso es `month: out_of_
 
 `variable` es total − cuota. **Totales de `breakdown`:** suma de los componentes ya redondeados de los clientes facturados en la moneda de la instancia; un cierre en otra moneda queda fuera y se cuenta en `excluded`. Un cliente sin fuente suma 0 de infraestructura; si a algún cliente incluido le falta un componente por `missing`, ese total es nulo. `cost` es infraestructura + IA.
 
-**Facturado** (`billable`): el cliente está en `clientIdsForBilling` del mes, o el mes tiene un cierre. Sin `clientIds`, `breakdown` toma esa lista. Con ellos calcula los que se le piden, existieran o no ese mes: los no facturados llevan `billable: false`, quedan fuera de los totales y se cuentan en `notBilled` (sus importes son lo que costarían, no se le cobran a nadie).
+**Facturado** (`billable`): el cliente está en `clientIdsForBilling` del mes, o el mes tiene un cierre. Sin `clientIds`, `breakdown` toma esa lista. Con ellos calcula los que se le piden, existieran o no ese mes: los no facturados llevan `billable: false`, quedan fuera de los totales y se cuentan en `notBilled` (sus importes son lo que costarían, no se le cobran a nadie). La pestaña Gasto de un mes así enseña los costes (infraestructura, IA y comisión) y deja con un guion la cuota, el margen y el total, para que no parezcan cobrados.
 
 **Meses listados** (`previous` del cliente y `months` del admin): hacia atrás hasta 12, los cerrados y, mientras no lo esté, el mes anterior si el cliente se factura en él, tenga o no coste o cuota (la misma regla que el cierre). Un mes más antiguo sin cerrar no aparece en la lista.
 
