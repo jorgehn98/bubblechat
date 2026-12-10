@@ -121,7 +121,8 @@ describe("detectAnomalies", () => {
         code: "models.spend_anomaly",
         subjectType: "bot",
         subjectId: bot.botId,
-        data: { day: TODAY, spentUsd: "6.000000000000", baselineUsd: "0.000000000000" },
+        // Rounded to cents in the event; the row above keeps the exact figure.
+        data: { day: TODAY, spentUsd: "6.00", baselineUsd: "0.00" },
       },
     ]);
   });

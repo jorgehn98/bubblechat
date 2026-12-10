@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/platform/db";
 import { assertAdmin, InvalidInputError, parseInput, type Scope } from "@/platform/domain";
 import type { JobOptions } from "@/platform/jobs";
+import { round } from "@/platform/money";
 
 import { mdlSpendAnomalies } from "../schema";
 import { safeRecord } from "./calls";
@@ -71,7 +72,9 @@ export async function detectAnomalies({ now = new Date() }: { now?: Date } = {})
         .onConflictDoNothing()
         .returning({ botId: mdlSpendAnomalies.botId });
       if (inserted.length > 0) {
-        await safeRecord({ level: "warn", code: "models.spend_anomaly", clientId, subjectType: "bot", subjectId: botId, data: { day, spentUsd, baselineUsd } }, tx);
+        // The event is read by a person in the activity log: cents there, the exact figures in the table.
+        const data = { day, spentUsd: round(spentUsd, 2), baselineUsd: round(baselineUsd, 2) };
+        await safeRecord({ level: "warn", code: "models.spend_anomaly", clientId, subjectType: "bot", subjectId: botId, data }, tx);
         return;
       }
       await tx
