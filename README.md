@@ -173,6 +173,10 @@ A turn has at most 5 model steps and 8 tool calls. Whatever a tool returns (a do
 
 **Conversations** lists them with filters for bot, appearance and dates; the administrator also sees an estimate of the cost. A conversation shows the transcript, and in it each tool call the assistant made, with its result (OK or Error) and details. The details keep only what the model asked: for `save_contact` that is the field names, never the values, and the output of a tool is never stored. Both users can **Delete conversation**; usage records stay, with ids only.
 
+### MCP access
+
+The administrator can connect an AI assistant (Claude Code, OpenCode or any MCP client) to a read-only endpoint, `/api/mcp`, with a token created in **Settings → MCP access**. Tokens read no personal data unless you say so. See [docs/guides/mcp.md](docs/guides/mcp.md).
+
 ## Scripts
 
 | Command | What it does |
