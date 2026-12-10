@@ -18,7 +18,7 @@ const jobs = vi.hoisted(() => ({
 
 const http = vi.hoisted(() => ({
   closeStalledConnections: vi.fn<() => void>(),
-  abortPendingResponses: vi.fn<() => void>(),
+  endDrain: vi.fn<() => void>(),
   closeAllConnections: vi.fn<() => void>(),
 }));
 
@@ -125,7 +125,7 @@ describe("startNodeServer", () => {
     expect(jobs.stopWorker).not.toHaveBeenCalled();
   });
 
-  it("on SIGTERM cuts what will not be answered after 10 s, aborts what is still running after the drain time and closes it after 5 s more", async () => {
+  it("on SIGTERM cuts what will not be answered after 10 s, fires the drain signal after the drain time and closes it after 5 s more", async () => {
     vi.useFakeTimers();
     try {
       vi.stubEnv("BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS", "60");
@@ -138,9 +138,9 @@ describe("startNodeServer", () => {
       vi.advanceTimersByTime(1);
       expect(http.closeStalledConnections).toHaveBeenCalledOnce();
       vi.advanceTimersByTime(49_999);
-      expect(http.abortPendingResponses).not.toHaveBeenCalled();
+      expect(http.endDrain).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
-      expect(http.abortPendingResponses).toHaveBeenCalledOnce();
+      expect(http.endDrain).toHaveBeenCalledOnce();
       expect(http.closeAllConnections).not.toHaveBeenCalled();
       vi.advanceTimersByTime(5_000);
       expect(http.closeAllConnections).toHaveBeenCalledOnce();

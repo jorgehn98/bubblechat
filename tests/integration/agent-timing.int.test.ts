@@ -4,9 +4,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from
 import { answerWith, admin, freshIp, hang, ORIGIN, seed, startFakeModel, type FakeModel } from "@/app/api/widget/_lib/test-kit";
 import { runTurnWith, type Timing } from "@/cores/agent/internal/turn";
 import { updateAgentConfig } from "@/cores/bots";
+import { settleCallJob } from "@/cores/models";
 import { openSession } from "@/cores/conversations";
 import { resetLimits } from "@/cores/conversations/internal/limits";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
+import { endDrain } from "@/platform/http";
+import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
 // A turn has no time limit of its own (AGT-D4, AGT-D5): it ends when the model does, the visitor goes away or the
 // bot's own timeout (BOT-D12) cuts it. What it must never do is hold the session's lock or the connection to the
@@ -24,17 +27,26 @@ beforeAll(async () => {
   process.env.OPENROUTER_BASE_URL = fake.baseUrl;
   process.env.OPENROUTER_API_KEY = "test-key";
   await runMigrations(url);
+  registerJob(settleCallJob.name, async () => {}, settleCallJob.options);
+  await startSender({ url });
 });
 
 afterAll(async () => {
+  await stopWorker({ timeoutMs: 5_000 });
   await fake.close();
   await db.$client.end({ timeout: 5 });
   await closeDb();
 });
 
-afterEach(() => resetLimits());
+afterEach(() => {
+  resetLimits();
+  // endDrain fires a signal that lives on globalThis for the life of a server; dropping it gives the next test a fresh one.
+  delete (globalThis as Record<symbol, unknown>)[Symbol.for("bubblechat.drain")];
+});
 
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
+
+const settlements = (turnId: string) => rows(sql`select data from pgboss.job where name = ${settleCallJob.name} and data->>'turnId' = ${turnId}`);
 
 const patient: Timing = { lockRenewMs: 60_000 };
 
@@ -50,7 +62,8 @@ async function conversation() {
         where c.appearance_id = ${seeded.appearanceId} order by m.id`)
     ).map(({ role, text, complete }) => [role, text, complete]);
   const limits = (patch: Parameters<typeof updateAgentConfig>[2]) => updateAgentConfig(admin, seeded.botId, patch);
-  return { turn, messages, limits };
+  const call = async () => (await rows<{ turn_id: string; outcome: string }>(sql`select turn_id, outcome from mdl_calls where bot_id = ${seeded.botId}`))[0];
+  return { turn, messages, limits, call, settlements };
 }
 
 /** The turn's stream, or a failure that says what the turn was instead. */
@@ -194,6 +207,43 @@ describe("a visitor who goes away", () => {
     expect(await messages()).toEqual([["user", "Question", true]]);
     fake.answer = answerWith(["Fine"]);
     expect((await turn("Next")).kind).toBe("stream");
+  });
+});
+
+describe("a stop of the server that has waited as long as it will", () => {
+  it("cuts a turn still running through the drain signal: the answer so far is stored as incomplete, the call aborted and its settlement queued before the stream errors", async () => {
+    const { turn, messages, call } = await conversation();
+    const slow = hang("Written");
+    fake.answer = slow.answer;
+    // The request is still connected: its own signal never fires, only the platform's does.
+    const visitor = new AbortController();
+    const reader = streamOf(await turn("Question", patient, visitor.signal)).getReader();
+    expect(await reader.read()).toEqual({ done: false, value: "Written" });
+
+    endDrain();
+
+    await expect(reader.read()).rejects.toThrow("answer_incomplete");
+    await slow.closed;
+    // The stream ended after the answer was stored: nothing to wait for once it errors (AGT-D5).
+    expect(await messages()).toEqual([
+      ["user", "Question", true],
+      ["assistant", "Written", false],
+    ]);
+    const cut = await call();
+    expect(cut?.outcome).toBe("aborted");
+    expect(await settlements(cut!.turn_id)).toHaveLength(1);
+    expect(visitor.signal.aborted).toBe(false);
+  });
+
+  it("fails a turn that starts once the drain ended, before it calls the model", async () => {
+    const { turn, messages } = await conversation();
+    endDrain();
+    const requests = fake.requests.length;
+    fake.answer = answerWith(["Never"]);
+
+    expect(await turn("Question")).toEqual({ kind: "failed" });
+    expect(fake.requests.length).toBe(requests);
+    expect(await messages()).toEqual([["user", "Question", true]]);
   });
 });
 

@@ -14,6 +14,7 @@ import { streamChat, type CallOutcome, type CallResult } from "@/cores/models";
 import { publicStatus, type PublicStatus } from "@/cores/publication";
 import { safeErrorCode } from "@/platform/db";
 import { record } from "@/platform/events";
+import { drainSignal } from "@/platform/http";
 
 import { bindSession } from "./bind";
 import { activeTools, type BuiltinTurn, type TurnTools } from "./builtin";
@@ -164,10 +165,14 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
   }
 }
 
-/** What aborts the model call: the visitor going away and the bot's turn timeout, if it has one; with neither, nothing does. */
-function abortOf(turnTimeoutSeconds: number | null, visitor: AbortSignal | undefined): { abortSignal?: AbortSignal } {
-  const signals = [...(turnTimeoutSeconds === null ? [] : [AbortSignal.timeout(turnTimeoutSeconds * 1000)]), ...(visitor ? [visitor] : [])];
-  return signals.length === 0 ? {} : { abortSignal: AbortSignal.any(signals) };
+/**
+ * What aborts the model call: the visitor going away, the bot's turn timeout if it has one, and a stop of the server
+ * that has waited as long as it will (the platform's drain signal). The last one ends the turn like the first, with
+ * the answer so far stored as incomplete, but while the connection is still open: the stream errors only after that.
+ */
+function abortOf(turnTimeoutSeconds: number | null, visitor: AbortSignal | undefined): { abortSignal: AbortSignal } {
+  const signals = [drainSignal(), ...(turnTimeoutSeconds === null ? [] : [AbortSignal.timeout(turnTimeoutSeconds * 1000)]), ...(visitor ? [visitor] : [])];
+  return { abortSignal: AbortSignal.any(signals) };
 }
 
 /** Marks the contact notice as shown. A failure leaves it unmarked, so it is shown again: only a log and an event, ids and codes. */

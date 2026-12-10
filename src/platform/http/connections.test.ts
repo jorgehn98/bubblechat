@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { connect, type AddressInfo, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { abortPendingResponses, closeAllConnections, closeStalledConnections, stalledSockets, trackConnections } from "./connections";
+import { closeAllConnections, closeStalledConnections, stalledSockets, trackConnections } from "./connections";
 
 describe("stalledSockets", () => {
   it("keeps only the sockets holding a request that arrived whole", () => {
@@ -71,7 +71,7 @@ describe("closeStalledConnections on a server that is shutting down", () => {
   });
 });
 
-describe("abortPendingResponses and closeAllConnections", () => {
+describe("closeAllConnections", () => {
   let server: Server;
   let client: Socket;
   afterEach(() => {
@@ -80,16 +80,11 @@ describe("abortPendingResponses and closeAllConnections", () => {
     server.close();
   });
 
-  it("tells a request in progress its client left while keeping the connection, then closes it", async () => {
+  it("closes a connection whose request is still being answered", async () => {
     trackConnections();
     let arrived!: () => void;
     const requestArrived = new Promise<void>((resolve) => (arrived = resolve));
-    let sawClose!: () => void;
-    const handlerSawClose = new Promise<void>((resolve) => (sawClose = resolve));
-    server = createServer((_request, response) => {
-      response.once("close", sawClose);
-      arrived();
-    });
+    server = createServer(() => arrived());
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     client = connect((server.address() as AddressInfo).port, "127.0.0.1");
@@ -97,12 +92,9 @@ describe("abortPendingResponses and closeAllConnections", () => {
     client.write("GET /turn HTTP/1.1\r\nHost: x\r\n\r\n");
     await requestArrived;
 
-    abortPendingResponses();
-    await handlerSawClose;
-    expect(client.destroyed).toBe(false);
-
     const closed = once(client, "close");
     closeAllConnections();
     await closed;
+    expect(client.destroyed).toBe(true);
   });
 });

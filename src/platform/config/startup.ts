@@ -1,14 +1,14 @@
 import { purgeExpiredAudit } from "@/platform/audit";
 import { getDb, runMigrations, safeErrorCode } from "@/platform/db";
 import { purgeExpiredEvents } from "@/platform/events";
-import { abortPendingResponses, clientIpChannelInstalled, closeAllConnections, closeStalledConnections, trackConnections } from "@/platform/http";
+import { clientIpChannelInstalled, closeAllConnections, closeStalledConnections, endDrain, trackConnections } from "@/platform/http";
 import { registerJob, startSender, startWorker, stopFetching } from "@/platform/jobs";
 
 import { getEnv, InvalidEnvError } from "./env";
 
 const STALLED_CONNECTIONS_GRACE_MS = 10_000;
-// Between telling the requests in progress that they are cut and closing their connections: time to store a
-// partial answer and queue its settlement. Count it in the orchestrator's grace period (docs/guides/deploy.md).
+// Between the drain signal and closing what is left: time for the turns it cut to store their partial answer and
+// queue its settlement. Count it in the orchestrator's grace period (docs/guides/deploy.md).
 const ABORT_SETTLE_MS = 5_000;
 
 /**
@@ -59,12 +59,14 @@ export async function startNodeServer(): Promise<void> {
     // Timers keep the stop inside the orchestrator's grace period, so the app ends it and not SIGKILL:
     // - Node stops checking header and request timeouts once the HTTP server closes, so a request sent only
     //   in part would hold the stop. After a short wait for requests still arriving, those connections are cut.
-    // - After the drain time, the requests still being answered are told their client left (an answer
-    //   aborts and is stored incomplete), and after a moment their connections are closed.
+    // - After the drain time the drain signal fires: a turn still running aborts its model call, stores the partial
+    //   answer as incomplete and ends its stream, so its connection closes by itself (an agent turn combines the
+    //   signal with its request's). Closing the connection first would make Next.js exit before the turn saves.
+    //   What is still open a moment later is destroyed.
     const drainMs = env.BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS * 1000;
     process.once("SIGTERM", () => {
       setTimeout(closeStalledConnections, STALLED_CONNECTIONS_GRACE_MS).unref();
-      setTimeout(abortPendingResponses, drainMs).unref();
+      setTimeout(endDrain, drainMs).unref();
       setTimeout(closeAllConnections, drainMs + ABORT_SETTLE_MS).unref();
       stopFetching().catch((error: unknown) => console.error(`Job queue did not stop cleanly: ${safeErrorCode(error)}`));
     });

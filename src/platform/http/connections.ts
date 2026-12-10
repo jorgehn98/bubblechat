@@ -48,17 +48,7 @@ export function closeStalledConnections(): void {
   for (const socket of stalledSockets(sockets, requests)) socket.destroy();
 }
 
-/**
- * Tells every request still being answered that its client is gone, without closing its connection.
- * Next.js builds `request.signal` from the response's `close` event and stops piping a stream when it
- * fires, which is what a visitor leaving does: the handler aborts and saves what it has. Closing the
- * socket instead would let Next.js exit the moment the server is empty, before that work finishes.
- */
-export function abortPendingResponses(): void {
-  for (const { response } of pending) response.emit("close");
-}
-
-/** Destroys every connection still open: what did not finish by now is cut, and the client sees the response abort. */
+/** Destroys every connection still open: what did not finish by now (after the drain signal fired, see drain.ts) is cut, and the client sees the response abort. */
 export function closeAllConnections(): void {
   for (const socket of sockets) socket.destroy();
 }

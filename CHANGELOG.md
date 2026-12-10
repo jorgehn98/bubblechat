@@ -79,7 +79,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 
 - Docker image on GHCR (linux/amd64) published by `v*` tags with provenance, never as `latest`, and a Docker Compose example with Postgres and pgvector.
 - Migrations on start under an advisory lock, and `/healthz` checking the database and the job worker.
-- Graceful stop: on `SIGTERM` the app takes no new requests and waits for the answers in progress up to `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS` (default 120); what is still running then is cut by the app, which stores the partial answer as incomplete, and half-sent requests never hold the stop. Compose waits 150 s and Railway is told to (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS`), the drain time plus 30 s.
+- Graceful stop: on `SIGTERM` the app takes no new requests and waits for the answers in progress up to `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS` (default 120); what is still running then is cut by the app (the model call is aborted and the partial answer stored as incomplete before the connection closes), and half-sent requests never hold the stop. Compose waits 150 s and Railway is told to (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS`), the drain time plus 30 s.
 - Guides for [Docker Compose](docs/guides/deploy.md) and [Railway](docs/guides/railway.md).
 
 [1.0.0]: https://github.com/jorgehn98/bubblechat/releases/tag/v1.0.0
