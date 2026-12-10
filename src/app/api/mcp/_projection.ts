@@ -56,11 +56,13 @@ export const projectBot = (
   appearances: ReadonlyArray<{ id: string; name: string }>,
   publicState: PublicStatus["state"] | null,
   spendCap: "near" | "reached" | null,
+  moreAppearances: boolean,
 ) => ({
   ...pick(bot, ["id", "clientId", "name", "status", "createdAt"]),
   publicState,
   spendCap,
   appearances: appearances.map((appearance) => pick(appearance, ["id", "name"])),
+  moreAppearances,
 });
 
 /** get_spend, every client */
@@ -94,8 +96,53 @@ export const projectInsights = (insights: BotInsights) => ({
   topIntents: insights.topIntents.map((entry) => pick(entry, ["intent", "count"])),
 });
 
-/** list_events: `data` holds ids, codes and numbers only (platform/events enforces it). */
-export const projectEvent = (event: EventEntry) => pick(event, ["id", "at", "level", "code", "clientId", "subjectType", "subjectId", "data"]);
+/**
+ * The keys of an event's `data` that leave: ids, codes, numbers and booleans the app produces itself.
+ * `platform/events` only checks the shape of a value, so a name someone else wrote passes it and stays here:
+ * `toolName` (the model's, steered by a visitor), `key` and `measurement` (a third party's) and `workspaceId`
+ * (OpenRouter's). So does a key a core adds later, until it is listed.
+ */
+const EVENT_DATA = new Set([
+  "action",
+  "actualUsd",
+  "attempts",
+  "baselineUsd",
+  "botId",
+  "cap",
+  "checked",
+  "code",
+  "complete",
+  "conversations",
+  "count",
+  "day",
+  "deleted",
+  "durationMs",
+  "errorCode",
+  "estimateUsd",
+  "exitCode",
+  "ignored",
+  "inserted",
+  "leads",
+  "level",
+  "limit",
+  "month",
+  "monthlyUsd",
+  "refusedSincePrevious",
+  "run",
+  "signal",
+  "spawnError",
+  "spentUsd",
+  "step",
+  "tool",
+  "unchanged",
+  "updated",
+]);
+
+/** list_events */
+export const projectEvent = (event: EventEntry) => ({
+  ...pick(event, ["id", "at", "level", "code", "clientId", "subjectType", "subjectId"]),
+  data: Object.fromEntries(Object.entries(event.data).filter(([key]) => EVENT_DATA.has(key))),
+});
 
 // ---------------------------------------------------------------- with and without personal data
 

@@ -21,7 +21,7 @@ const MODERN = "2026-07-28";
 const LEGACY = "2025-11-25";
 const TOOLS = ["get_conversation", "get_metrics", "get_spend", "list_bots", "list_clients", "list_conversations", "list_events", "list_leads"];
 
-/** Unique strings written into every field that holds a visitor's words, and into the admin's secrets. */
+/** Unique strings written into every field that holds a visitor's words, and into what never leaves. */
 const marker = (name: string) => `mk-${name}-${randomUUID().slice(0, 8)}`;
 const visitor = {
   question: marker("question"),
@@ -34,7 +34,15 @@ const visitor = {
   topic: marker("topic"),
   unanswered: marker("unanswered"),
 };
-const secret = { prompt: marker("prompt"), webhook: marker("webhook"), header: marker("header"), domain: `${marker("domain")}.example` };
+const secret = {
+  prompt: marker("prompt"),
+  webhook: marker("webhook"),
+  header: marker("header"),
+  domain: `${marker("domain")}.example`,
+  // Names others wrote that reach an event's data: the model's (steered by a visitor) and a third party's.
+  toolName: marker("toolname"),
+  toolKey: marker("toolkey"),
+};
 
 let admin: Scope;
 const seeded = { clientId: "", botId: "", appearanceId: "", conversationId: "", leadId: "" };
@@ -130,6 +138,9 @@ beforeAll(async () => {
     values (${seeded.botId}, ${seeded.clientId}, ${today}, 9, 1)`);
   await setBotSpendCap(admin, { clientId: seeded.clientId, botId: seeded.botId, monthlyUsd: "1" });
   await recordEvent({ level: "warn", code: "tools.call_failed", clientId: seeded.clientId, subjectType: "bot", subjectId: seeded.botId, data: { code: "timeout" } });
+  const turn = { level: "warn", clientId: seeded.clientId, subjectType: "conversation", subjectId: seeded.conversationId } as const;
+  await recordEvent({ ...turn, code: "models.tool_call_rejected", data: { botId: seeded.botId, step: 1, toolName: secret.toolName } });
+  await recordEvent({ ...turn, code: "agent.tool_name_conflict", data: { key: secret.toolKey } });
 });
 
 afterAll(async () => {
@@ -166,6 +177,7 @@ interface Output {
   items: Array<{ id: string; analysis: unknown; contact: { data: { email: string } } } & Record<string, unknown>>;
   clients: unknown[];
   anomalies: unknown[];
+  anomaliesIncomplete: boolean;
   byBot: unknown[];
   conversation: object;
   messages: Array<{ role: string; text: { data: string } }>;
@@ -417,14 +429,19 @@ describe("the eight tools", () => {
     const client = (await one("list_clients")).items.find((item) => item.id === seeded.clientId);
     expect(client).toMatchObject({ bots: 1, users: 0, billing: { clientId: seeded.clientId, status: "open" } });
     expect((await one("list_bots")).items).toMatchObject([
-      { id: seeded.botId, publicState: "limit_reached", spendCap: "reached", appearances: [{ id: seeded.appearanceId, name: "Bot web" }] },
+      { id: seeded.botId, publicState: "limit_reached", spendCap: "reached", appearances: [{ id: seeded.appearanceId, name: "Bot web" }], moreAppearances: false },
     ]);
 
     const spend = await one("get_spend");
     expect(spend.clients).toEqual(expect.arrayContaining([expect.objectContaining({ clientId: seeded.clientId })]));
     expect(spend.anomalies).toEqual(expect.arrayContaining([expect.objectContaining({ botId: seeded.botId, day: today })]));
     const ofClient = (await call(token, "get_spend", { clientId: seeded.clientId })).output;
-    expect(ofClient).toMatchObject({ month: `${month}-01`, client: { clientId: seeded.clientId }, anomalies: [{ botId: seeded.botId }] });
+    expect(ofClient).toMatchObject({
+      month: `${month}-01`,
+      client: { clientId: seeded.clientId },
+      anomalies: [{ botId: seeded.botId }],
+      anomaliesIncomplete: false,
+    });
     expect(ofClient.byBot).toEqual([expect.objectContaining({ key: seeded.botId })]);
 
     const totals = { conversations: 1, messages: 2, contacts: 1, inputTokens: 100, outputTokens: 40 };
@@ -432,7 +449,12 @@ describe("the eight tools", () => {
     expect((await call(token, "get_metrics", { botId: seeded.botId })).output).toMatchObject({ totals, byBot: [] });
 
     expect((await one("list_events")).items).toEqual(
-      expect.arrayContaining([expect.objectContaining({ code: "tools.call_failed", data: { code: "timeout" } })]),
+      expect.arrayContaining([
+        expect.objectContaining({ code: "tools.call_failed", data: { code: "timeout" } }),
+        // The event leaves, the names in its data do not.
+        expect.objectContaining({ code: "models.tool_call_rejected", data: { botId: seeded.botId, step: 1 } }),
+        expect.objectContaining({ code: "agent.tool_name_conflict", data: {} }),
+      ]),
     );
     expect((await call(token, "list_events", { clientId: seeded.clientId, level: "error", codePrefix: "tools" })).output.items).toEqual([]);
   });
@@ -575,5 +597,65 @@ describe("output over 64 KB", () => {
     expect(Buffer.byteLength(text)).toBeLessThanOrEqual(64 * 1024);
     expect(output.truncated).toBe(true);
     expect(output.messages.map((message) => message.text.data)).toEqual([2, 3, 4].map((i) => `${i}`.repeat(20_000)));
+  });
+});
+
+/** What a tool says of arguments it refuses, before it runs. */
+async function refusal(token: string, name: string, args: Record<string, unknown>): Promise<string> {
+  const { result } = await messageOf(await legacy("tools/call", { name, arguments: args }, { token }));
+  return result?.isError ? result.content![0]!.text : "not refused";
+}
+
+describe("the bounds of the reads", () => {
+  it("list_events takes from included and to excluded; a date is its first instant", async () => {
+    const clientId = randomUUID();
+    for (const at of ["2026-03-09T23:59:59Z", "2026-03-10T00:00:00Z"]) {
+      await getDb().execute(sql`insert into plt_events (at, level, code, client_id) values (${at}, 'info', 'tools.call_slow', ${clientId})`);
+    }
+    const { token } = await newToken();
+    const times = async (bounds: Record<string, string>) =>
+      (await call(token, "list_events", { clientId, ...bounds })).output.items.map((event) => event.at);
+    for (const bound of ["2026-03-10T00:00:00Z", "2026-03-10"]) {
+      expect(await times({ from: bound })).toEqual(["2026-03-10T00:00:00.000Z"]);
+      expect(await times({ to: bound })).toEqual(["2026-03-09T23:59:59.000Z"]);
+    }
+  });
+
+  it("refuse a year outside 1970 to 2999 as invalid arguments", async () => {
+    const { token } = await newToken();
+    for (const name of ["list_events", "list_leads"]) {
+      for (const args of [{ from: "0000-01-01" }, { to: "1969-12-31" }, { from: "3000-01-01T00:00:00Z" }]) {
+        expect(await refusal(token, name, args)).toContain("Year out of range");
+      }
+      expect((await call(token, name, { from: "1970-01-01", to: "2999-12-31" })).isError).toBe(false);
+    }
+  });
+
+  it("list_bots names 20 appearances of a bot and says there are more", async () => {
+    const { botId } = await seedBot("Many");
+    const add = (index: number) =>
+      createAppearance(admin, botId, { name: `Site ${index}`, domains: ["many.example"], accent: "#5b5bd6", theme: "auto", position: "right" });
+    for (let i = 1; i < 20; i++) await add(i);
+    const { token } = await newToken();
+    const many = async () => (await call(token, "list_bots", { search: "Many" })).output.items[0]!;
+    expect(await many()).toMatchObject({ moreAppearances: false });
+    await add(20);
+    const bot = await many();
+    expect(bot.moreAppearances).toBe(true);
+    expect(bot.appearances).toHaveLength(20);
+  });
+
+  it("get_spend says the anomalies may be incomplete when the core returned all it can", async () => {
+    const { token } = await newToken();
+    // Newer than the seeded one, so they push it out of the core's 200.
+    await getDb().execute(sql`
+      insert into mdl_spend_anomalies (bot_id, client_id, day, spent_usd, baseline_usd, updated_at)
+      select 'other-' || n, ${randomUUID()}, ${today}, 9, 1, now() + interval '1 minute' from generate_series(1, 200) n`);
+    try {
+      const { output } = await call(token, "get_spend", { clientId: seeded.clientId });
+      expect(output).toMatchObject({ anomalies: [], anomaliesIncomplete: true });
+    } finally {
+      await getDb().execute(sql`delete from mdl_spend_anomalies where bot_id like 'other-%'`);
+    }
   });
 });

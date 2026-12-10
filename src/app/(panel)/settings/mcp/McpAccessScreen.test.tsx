@@ -51,7 +51,7 @@ describe("McpAccessScreen", () => {
     const examples = [...host.querySelectorAll("dialog pre")].map((pre) => pre.textContent);
     expect(examples).toEqual([
       `claude mcp add --transport http bubblechat ${MCP_ENDPOINT} --header "Authorization: Bearer ${MCP_SAMPLE}"`,
-      `{"mcp":{"bubblechat":{"type":"remote","url":"${MCP_ENDPOINT}","headers":{"Authorization":"Bearer ${MCP_SAMPLE}"}}}}`,
+      `{"mcp":{"servers":{"bubblechat":{"type":"remote","url":"${MCP_ENDPOINT}","headers":{"Authorization":"Bearer ${MCP_SAMPLE}"}}}}}`,
     ]);
 
     await submitCreation();

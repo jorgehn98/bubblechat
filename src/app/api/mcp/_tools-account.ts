@@ -23,10 +23,11 @@ import {
 } from "./_projection";
 import { id, instant, month, monthStart, pageInput, type Register } from "./_tool";
 
-/** Appearances named per bot. */
+/** Appearances named per bot; `moreAppearances` says there are others. */
 const APPEARANCES_PER_BOT = 20;
-/** `models.spendAnomalies` reads no further back. */
+/** `models.spendAnomalies` reads no further back, and returns at most this many, over all clients and days. */
 const ANOMALY_DAYS = 90;
+const ANOMALY_LIMIT = 200;
 
 /** The tools about the agency's own data: the same with and without personal data. */
 export function accountTools(register: Register, { scope }: McpAccess): void {
@@ -61,7 +62,7 @@ export function accountTools(register: Register, { scope }: McpAccess): void {
         const page = await listBots(scope, { clientId, status, search, cursor, limit: size });
         const botIds = page.items.map((bot) => bot.id);
         const [appearances, caps] = await Promise.all([
-          appearancesOfBots(scope, { botIds, perBot: APPEARANCES_PER_BOT }),
+          appearancesOfBots(scope, { botIds, perBot: APPEARANCES_PER_BOT + 1 }),
           capStates(scope, botIds),
         ]);
         const items = await Promise.all(
@@ -69,8 +70,12 @@ export function accountTools(register: Register, { scope }: McpAccess): void {
             const own = appearances[bot.id] ?? [];
             // Availability is the bot's and its client's: any of its appearances answers the same.
             const first = own[0];
+            // Not purely a read: through `models.checkBudget` it may record the month's near or reached spend-cap event
+            // and mark it in `mdl_bot_caps`, as a visit to the widget does. Kept because the design composes
+            // `publicStatus`, so that this is exactly what visitors see.
             const state = first ? (await publicStatus({ appearanceId: first.id, language: "en" })).state : null;
-            return projectBot(bot, own, state, caps.get(bot.id) ?? null);
+            const named = own.slice(0, APPEARANCES_PER_BOT);
+            return projectBot(bot, named, state, caps.get(bot.id) ?? null, own.length > named.length);
           }),
         );
         return { ...page, items };
@@ -79,7 +84,7 @@ export function accountTools(register: Register, { scope }: McpAccess): void {
 
   register(
     "get_spend",
-    "The cost of a UTC month, of every billed client or of one (with its split by bot, model and purpose), and the unusual spend detected in it (last 90 days only). An estimate until the month is closed.",
+    "The cost of a UTC month, of every billed client or of one (with its split by bot, model and purpose), and the unusual spend detected in it (last 90 days only). anomaliesIncomplete: true means there were too many to read them all, so some of this month or client may be missing. An estimate until the month is closed.",
     z.strictObject({ month, clientId: id.optional() }),
     async ({ month: asked, clientId }) => {
       const first = monthStart(asked);
@@ -87,10 +92,12 @@ export function accountTools(register: Register, { scope }: McpAccess): void {
       const money = clientId
         ? projectClientBreakdown(await clientBreakdown(scope, { clientId, month: first }))
         : projectBreakdown(await breakdown(scope, { month: first }));
-      const anomalies = (await spendAnomalies(scope, { since: first > oldest ? first : oldest }))
+      const read = await spendAnomalies(scope, { since: first > oldest ? first : oldest });
+      const anomalies = read
         .filter((anomaly) => anomaly.day.startsWith(first.slice(0, 7)) && (!clientId || anomaly.clientId === clientId))
         .map(projectAnomaly);
-      const output = { ...money, anomalies };
+      // The month and the client are filtered here, after the core's cap: a full read may have left some of them out.
+      const output = { ...money, anomalies, anomaliesIncomplete: read.length >= ANOMALY_LIMIT };
       return "clients" in output
         ? cutLists(output, ["clients", "anomalies"])
         : cutLists(output, ["anomalies", "months", "byModel", "byBot"]);

@@ -10,7 +10,7 @@ export function mcpExamples(endpoint: string, token = "<token>"): Array<{ label:
     },
     {
       label: "OpenCode (opencode.json)",
-      code: JSON.stringify({ mcp: { bubblechat: { type: "remote", url: endpoint, headers: { Authorization: `Bearer ${token}` } } } }),
+      code: JSON.stringify({ mcp: { servers: { bubblechat: { type: "remote", url: endpoint, headers: { Authorization: `Bearer ${token}` } } } } }),
     },
   ];
 }

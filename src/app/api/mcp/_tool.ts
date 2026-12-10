@@ -12,8 +12,11 @@ export const pageInput = {
   cursor: z.string().max(512).optional().describe("nextCursor of the previous page, with the same filters"),
 };
 
-/** An ISO 8601 date (a UTC day) or datetime with an offset. */
-export const instant = z.union([z.iso.date(), z.iso.datetime({ offset: true })]);
+/** An ISO 8601 date (a UTC day) or datetime with an offset, in the years `conversations` accepts: Postgres refuses some outside them. */
+export const instant = z.union([z.iso.date(), z.iso.datetime({ offset: true })]).refine((value) => {
+  const year = Number(value.slice(0, 4));
+  return year >= 1970 && year <= 2999;
+}, "Year out of range (1970 to 2999)");
 
 export const month = z
   .string()
