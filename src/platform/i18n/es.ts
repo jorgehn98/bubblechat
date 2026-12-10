@@ -1007,7 +1007,7 @@ export const es: Messages = {
       closedOn: "Cerrado el {date} · revisión {revision}",
       provisionalNote: "Provisional: se calcula en vivo hasta que el cierre del día 3 guarde el mes.",
       provisionalUncovered:
-        "Provisional: no se cerrará mientras falte la infraestructura de esos días. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior. Si aun así falta y sabes cuánto costó, cambia la fuente del cliente a un importe manual, cierra el mes con «Cerrar ahora» y vuelve a vincular Railway.",
+        "Provisional: no se cerrará mientras falte la infraestructura de esos días. Si Railway está desconectado, conéctalo y sincroniza primero: solo recupera el mes en curso y el anterior. Si aun así falta y sabes cuánto costó, cambia la fuente del cliente a un importe manual, cierra el mes con «Cerrar ahora» y vuelve a vincular Railway.",
       notBilled: "Este mes no se factura a este cliente",
       missing: "Sin dato",
       notes: {
@@ -1094,7 +1094,7 @@ export const es: Messages = {
       unclosed:
         "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Si el precio nuevo es solo para después, espera a que se cierre (desde el día 3) o ciérralo antes con «Cerrar ahora».",
       unclosedUncovered:
-        "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Railway no lo cubre entero, así que no se cerrará solo. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior.",
+        "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Railway no lo cubre entero, así que no se cerrará solo. Si Railway está desconectado, conéctalo y sincroniza primero: solo recupera el mes en curso y el anterior.",
       submit: "Guardar precio",
       submitting: "Guardando…",
     },
@@ -1130,7 +1130,7 @@ export const es: Messages = {
       unclosed:
         "El mes de {month} todavía no está cerrado: la fuente que guardes ahora también se le aplica. Si el cambio es solo para después, espera a que se cierre (desde el día 3) o ciérralo antes con «Cerrar ahora».",
       unclosedUncovered:
-        "El mes de {month} todavía no está cerrado y Railway no lo cubre entero: la fuente que guardes ahora también se le aplica. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior. Si aun así falta y sabes cuánto costó, guarda un importe manual, ciérralo con «Cerrar ahora» y después vuelve a vincular Railway.",
+        "El mes de {month} todavía no está cerrado y Railway no lo cubre entero: la fuente que guardes ahora también se le aplica. Si Railway está desconectado, conéctalo y sincroniza primero: solo recupera el mes en curso y el anterior. Si aun así falta y sabes cuánto costó, guarda un importe manual, ciérralo con «Cerrar ahora» y después vuelve a vincular Railway.",
       submit: "Guardar fuente",
       submitting: "Guardando…",
     },

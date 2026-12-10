@@ -1006,7 +1006,7 @@ export const en = {
       closedOn: "Closed on {date} · revision {revision}",
       provisionalNote: "Provisional: computed live until the close on day 3 saves the month.",
       provisionalUncovered:
-        "Provisional: it will not close while the infrastructure of those days is missing. If Railway is disconnected, connect it and sync first: that recovers the previous month. If it is still missing and you know what it cost, change the client's source to a manual amount, close the month with “Close now” and link Railway again.",
+        "Provisional: it will not close while the infrastructure of those days is missing. If Railway is disconnected, connect it and sync first: that only recovers the current and the previous month. If it is still missing and you know what it cost, change the client's source to a manual amount, close the month with “Close now” and link Railway again.",
       notBilled: "This month is not billed to this client",
       missing: "No data",
       notes: {
@@ -1093,7 +1093,7 @@ export const en = {
       unclosed:
         "{month} is not closed yet: the fee and margin you save now apply to it as well. If the new price is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
       unclosedUncovered:
-        "{month} is not closed yet: the fee and margin you save now apply to it as well. Railway does not cover it whole, so it will not close by itself. If Railway is disconnected, connect it and sync first: that recovers the previous month.",
+        "{month} is not closed yet: the fee and margin you save now apply to it as well. Railway does not cover it whole, so it will not close by itself. If Railway is disconnected, connect it and sync first: that only recovers the current and the previous month.",
       submit: "Save price",
       submitting: "Saving…",
     },
@@ -1129,7 +1129,7 @@ export const en = {
       unclosed:
         "{month} is not closed yet: the source you save now applies to it as well. If the change is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
       unclosedUncovered:
-        "{month} is not closed yet and Railway does not cover it whole: the source you save now applies to it as well. If Railway is disconnected, connect it and sync first: that recovers the previous month. If it is still missing and you know what it cost, save a manual amount, close it with “Close now” and then link Railway again.",
+        "{month} is not closed yet and Railway does not cover it whole: the source you save now applies to it as well. If Railway is disconnected, connect it and sync first: that only recovers the current and the previous month. If it is still missing and you know what it cost, save a manual amount, close it with “Close now” and then link Railway again.",
       submit: "Save source",
       submitting: "Saving…",
     },
