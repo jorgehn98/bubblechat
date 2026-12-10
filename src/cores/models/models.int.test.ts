@@ -257,6 +257,19 @@ describe("streamChat", () => {
     expect(chatRequests.at(-1)?.body).toMatchObject({ plugins: [{ id: "context-compression" }] });
   });
 
+  it("keys OpenRouter's sticky routing on the conversation and asks for automatic prompt caching (MDL-D26)", async () => {
+    answerChat = answerWith({ id: "gen-cache-1", model: "openai/gpt-x", provider: "OpenAI", text: ["ok"], usage: { cost: 0.0001 } });
+    const input = chatInput();
+    await (await startChat(input, { db, transport })).done;
+    expect(chatRequests.at(-1)?.body).toMatchObject({ session_id: input.conversationId, cache_control: { type: "ephemeral" } });
+  });
+
+  it("sends no session when the call belongs to no conversation", async () => {
+    answerChat = answerWith({ id: "gen-nosession-1", model: "openai/gpt-x", provider: "OpenAI", text: ["ok"], usage: { cost: 0.0001 } });
+    await (await startChat(chatInput({ conversationId: undefined }), { db, transport })).done;
+    expect(chatRequests.at(-1)?.body).not.toHaveProperty("session_id");
+  });
+
   it("sends the output limit as max_tokens when the call has one", async () => {
     answerChat = answerWith({ id: "gen-limit-1", model: "openai/gpt-x", provider: "OpenAI", text: ["ok"], usage: { cost: 0.0001 } });
     await (await startChat(chatInput({ maxOutputTokens: 300 }), { db, transport })).done;
@@ -566,6 +579,18 @@ describe("streamChat with tools", () => {
     expect(first?.body.tools).toMatchObject([{ type: "function", function: { name: "lookup", description: "Look something up" } }]);
     expect(JSON.stringify(second?.body.messages)).toContain("call_1");
     expect(JSON.stringify(second?.body.messages)).toContain("10 EUR");
+  });
+
+  it("sends the session and the caching directive on every step of a call (MDL-D26)", async () => {
+    answerInOrder([
+      answerWithTools({ id: "gen-cache-s1", calls: [{ id: "call_c", name: "lookup", args: { q: "x" } }] }),
+      answerWith({ id: "gen-cache-s2", model: "openai/gpt-x", text: ["ok"], usage: { cost: 0.002 } }),
+    ]);
+    const input = toolPrompt([lookupSpec(async () => ({ output: {} }))]);
+    await (await startChat(input, { db, transport })).done;
+    const steps = chatRequests.slice(-2);
+    expect(steps).toHaveLength(2);
+    for (const { body } of steps) expect(body).toMatchObject({ session_id: input.conversationId, cache_control: { type: "ephemeral" } });
   });
 
   it("offers a JSON Schema tool as it is and runs it with the model's arguments, unvalidated", async () => {

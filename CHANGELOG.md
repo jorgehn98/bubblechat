@@ -60,6 +60,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 #### Money and reconciliation
 
 - Optional monthly spend cap per bot with an hourly ceiling.
+- Prompt caching: every chat request carries the conversation as its OpenRouter session (so its requests reach the provider that holds the cache) and asks for automatic caching, and the contact tools and rules read the same before and after the privacy notice so the cached prompt is not lost mid-conversation. In a real six-turn conversation with a small Claude model the share of input tokens read from cache went from 0% to 86–98%, and with DeepSeek from 48% to 85%.
 - Optional OpenRouter workspace and key per client, or a pasted key; daily reconciliation of each client's cost with OpenRouter, and warnings of unusual spend.
 - Optional Railway connector for infrastructure cost, or a manual amount.
 - Monthly fee, margin and OpenRouter fee in EUR or USD with European Central Bank rates, monthly close with revisions, and an estimated total and forecast for the client.

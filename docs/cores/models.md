@@ -204,6 +204,17 @@ Una llamada que el proveedor corta con `length`, `content-filter` o `error` (sin
 
 `ChatInput.maxOutputTokens` (opcional, hasta 200 000) se envía como `max_tokens` solo si existe. Todo esto lo rellena `agent` desde los ajustes del bot (BOT-D12); `models` no decide nada. Tests: `models.int.test.ts` (el cuerpo de la petición al OpenRouter simulado) y `input.test.ts`.
 
+## MDL-D26. Caché de prompts: `session_id` y `cache_control` en cada petición de chat
+
+**Orden del propietario de 2026-12-10** (guía: https://openrouter.ai/docs/guides/best-practices/prompt-caching.md). Dos campos más en cada petición de `streamChat`, cada paso de un turno:
+
+- `session_id`: el `conversationId` de la entrada (si no hay, no se manda). Con un `session_id` OpenRouter lo usa como clave de su enrutado pegajoso por proveedor desde la primera petición, sin esperar a ver un acierto de caché; así los pasos y turnos de una conversación llegan al proveedor que guarda su caché. Va en el cuerpo (la guía admite también la cabecera `x-session-id`; si van las dos, gana el cuerpo; máximo 256 caracteres, los ids tienen como mucho 128) y por `extraBody`, porque los ajustes tipados del chat del SDK no lo tienen (MDL-D25). Es un id opaco nuestro: no lleva datos del visitante. `generateObject` lo manda también cuando tiene `conversationId`, para agrupar el análisis con los turnos en los registros de OpenRouter.
+- `cache_control: { "type": "ephemeral" }` de primer nivel (caché automática; ajuste tipado `cache_control` del SDK, TTL de 5 minutos por defecto). Los proveedores que cachean por bloques (Anthropic, Vertex, Azure, Bedrock) cachean hasta el último bloque y desplazan el punto al crecer la conversación; los demás (DeepSeek, OpenAI, Gemini, Qwen, Grok, Z.AI…) cachean solos por prefijo e ignoran el campo. Se manda **siempre**, sin mirar el modelo: no hay catálogo de modelos (MDL-D16) y una petición mínima con ambos campos a 17 modelos de 17 autores devolvió 200 en todos (informe en `material privado, no versionado`). `generateObject` **no** lo manda: es una llamada única y la escritura de la caché de Anthropic cuesta 1,25 × el precio de entrada sin nadie que la lea después. El mismo motivo explica el coste que asumimos: una conversación de un solo turno con un modelo Anthropic paga esa escritura; desde el segundo turno la lectura (0,1 ×) la compensa.
+
+**Lo que rompe la caché lo decide quien llama.** La caché es por prefijo (herramientas, prompt de sistema, mensajes): `models` no lo cambia, pero `agent` debe mandar lo mismo turno a turno (AGT-D13, AGT-D14). Medido con el camino real (`runTurn`) contra OpenRouter: con Claude Haiku 5.5, de 0 % a 86–98 % de los tokens de entrada leídos de caché y un tercio del coste; con DeepSeek, de 48 % a 85 %. Un `historyMessages` más corto que la conversación mueve el primer mensaje en cada turno y rompe la caché de los mensajes (no la de herramientas y sistema); el plugin `context-compression` rompe la de los turnos en que recorta.
+
+`mdl_calls` no guarda los tokens leídos de caché: harían falta columnas nuevas; se ven en OpenRouter. Tests: `models.int.test.ts` y `object.int.test.ts` (el cuerpo de la petición al OpenRouter simulado, también en cada paso con herramientas).
+
 ## Limitaciones conocidas
 
 - Un fallo entre `POST /keys` y la escritura de la fila (el proceso muere, o un tiempo agotado tras crear la clave) deja en OpenRouter una clave que nada de aquí conoce (MDL-D13); el admin la ve en OpenRouter por su nombre `bubblechat <clientId>`.

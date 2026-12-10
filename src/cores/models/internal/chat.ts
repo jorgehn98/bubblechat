@@ -134,12 +134,16 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
           data_collection: input.privacy?.dataCollection ?? "deny",
           ...(input.privacy?.zdr ? { zdr: true } : {}),
         },
-        // `extraBody` goes into the request as it is, which the SDK's types do not allow for these two: its plugins have no
-        // `context-compression` and its `reasoning.effort` no "max".
+        // Automatic prompt caching (MDL-D26): Anthropic-style providers cache the conversation up to its last block; the rest ignore it.
+        cache_control: { type: "ephemeral" },
+        // `extraBody` goes into the request as it is, which the SDK's types do not allow for these: its plugins have no
+        // `context-compression`, its `reasoning.effort` no "max" and its chat settings no `session_id`.
         extraBody: {
           // A conversation that does not fit the model is OpenRouter's to fit: it removes or truncates from the middle (AGT-D4).
           plugins: [{ id: "context-compression" }],
           ...(input.reasoningEffort ? { reasoning: { effort: input.reasoningEffort } } : {}),
+          // The conversation is the session OpenRouter's sticky routing keys on: every request of it reaches the provider that holds its cache.
+          ...(input.conversationId === undefined ? {} : { session_id: input.conversationId }),
         },
       }),
       instructions: input.instructions,

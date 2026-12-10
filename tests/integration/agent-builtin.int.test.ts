@@ -187,7 +187,7 @@ describe("which built-in tools a turn offers", () => {
     const { requests } = await on.turn([answerWith(["Hi."])]);
     expect(toolNames(requests[0]!)).toEqual(["begin_contact", "save_contact"]);
     const system = systemOf(requests[0]!);
-    expect(system).toMatch(/Call begin_contact before you ask the visitor for any contact detail/);
+    expect(system).toMatch(/call begin_contact first/);
     expect(system).toMatch(/international prefix/);
     expect(system).not.toMatch(/search_catalogue/);
   });
@@ -275,13 +275,15 @@ describe("begin_contact", () => {
     });
     expect(JSON.stringify(result)).not.toContain(NOTICE_EN);
 
-    // Shown in an earlier turn: begin_contact is not offered again and the prompt says the notice was already shown.
+    // Shown in an earlier turn: the request is the same as before the notice (it is the prefix the provider caches, MDL-D26)...
     const second = await c.turn([answerWith(["Go ahead."])]);
     expect(second.text).toBe("Go ahead.");
-    expect(toolNames(second.requests[0]!)).toEqual(["save_contact"]);
-    expect(systemOf(second.requests[0]!)).toMatch(/already shown to the visitor.*do not show it again/);
-    expect(systemOf(second.requests[0]!)).not.toMatch(/begin_contact/);
-    expect((await c.messages()).map(([, text]) => text).join("\n")).toContain(NOTICE_EN);
+    expect(systemOf(second.requests[0]!)).toBe(systemOf(first.requests[0]!));
+    expect(second.requests[0]!.body.tools).toEqual(first.requests[0]!.body.tools);
+    // ...and a model that calls begin_contact again gets the fields and no second notice.
+    const third = await c.turn([answerWithToolCalls([call("b2", "begin_contact", {})]), answerWith(["Go ahead."])]);
+    expect(toolResults(third.requests[1]!)[0]!.data).toMatchObject({ noticeShown: true, fields: expect.any(Array) });
+    expect(third.text).toBe("Go ahead.");
     expect(count((await c.messages()).map(([, text]) => text).join("\n"), NOTICE_EN)).toBe(1);
   });
 
@@ -505,7 +507,7 @@ describe("when the notice does not reach the visitor, the conversation is not ma
     // The timeout was only for that turn: with no limit again, the next turn runs the tool as it is.
     await updateAgentConfig(admin, c.botId, { toolTimeoutSeconds: null });
     const later = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Please confirm."])]);
-    // Not marked, so the notice still has to be shown: begin_contact is offered again.
+    // Not marked, so the notice still has to be shown.
     expect(toolNames(later.requests[0]!)).toEqual(["begin_contact", "save_contact"]);
     expect(await c.leads()).toEqual([]);
     expect(later.text).toBe(`*${NOTICE_EN}*\n\nPlease confirm.`);
@@ -648,13 +650,12 @@ describe("the phone hint of begin_contact", () => {
 });
 
 describe("the contact tools once the notice was shown", () => {
-  it("keep the phone hint in save_contact only when the form has a phone field, since begin_contact is gone", async () => {
+  it("keep the phone hint in save_contact only when the form has a phone field", async () => {
     const withPhone = await bot({ form: true });
     await withPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
     const { requests } = await withPhone.turn([answerWith(["Anything else?"])]);
-    expect(toolNames(requests[0]!)).toEqual(["save_contact"]);
+    expect(toolNames(requests[0]!)).toEqual(["begin_contact", "save_contact"]);
     expect(descriptionOf(requests[0]!, "save_contact")).toMatch(/international prefix/);
-    expect(descriptionOf(requests[0]!, "save_contact")).not.toMatch(/Call begin_contact first/);
 
     const withoutPhone = await bot({ form: true, fields: [FORM.fields[0]!, FORM.fields[1]!] });
     await withoutPhone.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
