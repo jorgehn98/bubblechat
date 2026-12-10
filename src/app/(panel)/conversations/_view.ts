@@ -96,6 +96,9 @@ export type CallTexts = {
 
 const OUTCOME_TONE = { started: "neutral", completed: "ok", aborted: "warn", failed: "danger" } as const;
 
+/** A null count is unknown, not zero: a call cut before the provider answered spent an unknown amount. */
+const tokenText = (number: Intl.NumberFormat, tokens: number | null) => (tokens === null ? "—" : number.format(tokens));
+
 /**
  * The admin's rows for a conversation's model requests: the provider that answered and each cost in USD credits (the
  * currency OpenRouter bills in; the converted total is the one beside the table), or a word when it is not known yet.
@@ -109,7 +112,7 @@ export function callRows(locale: Locale, calls: readonly ConversationCall[], tex
     purpose: texts.purpose[call.purpose],
     model: call.model,
     provider: call.provider,
-    tokens: `${number.format(call.inputTokens ?? 0)} / ${number.format(call.outputTokens ?? 0)}`,
+    tokens: call.inputTokens === null && call.outputTokens === null ? "—" : `${tokenText(number, call.inputTokens)} / ${tokenText(number, call.outputTokens)}`,
     cost: call.costUsd === null ? (call.costState === "known" ? "—" : texts.costState[call.costState]) : smallMoneyText(locale, call.costUsd, "USD", true, texts),
     outcome: { label: texts.outcome[call.outcome], tone: OUTCOME_TONE[call.outcome] },
   }));

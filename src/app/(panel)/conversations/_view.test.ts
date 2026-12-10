@@ -78,7 +78,12 @@ describe("callRows", () => {
   const call = { at: new Date("2026-12-08T09:00:01Z"), step: 0, purpose: "chat" as const, model: "m/x", provider: "River", inputTokens: 12000, outputTokens: null, costUsd: "0.0021", costState: "known" as const, outcome: "completed" as const };
 
   it("gives the provider, the tokens and the cost of each call in USD credits", () => {
-    expect(callRows("es", [call], texts)[0]).toMatchObject({ purpose: "Respuesta", model: "m/x", provider: "River", tokens: "12.000 / 0", cost: "0,0021\u00a0US$", outcome: { label: "Completa", tone: "ok" } });
+    expect(callRows("es", [call], texts)[0]).toMatchObject({ purpose: "Respuesta", model: "m/x", provider: "River", tokens: "12.000 / —", cost: "0,0021\u00a0US$", outcome: { label: "Completa", tone: "ok" } });
+  });
+
+  it("shows a dash, not 0 / 0, for a call that never reported tokens", () => {
+    expect(callRows("en", [{ ...call, inputTokens: null, outputTokens: null, costUsd: null, costState: "unavailable", outcome: "failed" }], texts)[0]?.tokens).toBe("—");
+    expect(callRows("en", [{ ...call, inputTokens: 0, outputTokens: 0 }], texts)[0]?.tokens).toBe("0 / 0");
   });
 
   it("says a cost that is not known instead of a figure, and keeps a missing provider null", () => {
