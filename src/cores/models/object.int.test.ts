@@ -163,6 +163,17 @@ describe("generateObject", () => {
     expect(request?.body).not.toHaveProperty("max_completion_tokens");
   });
 
+  it("groups the analysis with its conversation's requests by session, and sends no caching directive (MDL-D26)", async () => {
+    const input = objectInput();
+    await startObject(input, { db, transport });
+    await startObject(objectInput({ conversationId: undefined }), { db, transport });
+
+    const [grouped, alone] = fake.to("POST /chat/completions");
+    expect(grouped?.body).toMatchObject({ session_id: input.conversationId });
+    expect(grouped?.body).not.toHaveProperty("cache_control");
+    expect(alone?.body).not.toHaveProperty("session_id");
+  });
+
   it("sends zdr only when asked and data_collection allow only when asked", async () => {
     await startObject(objectInput({ privacy: { zdr: true } }), { db, transport });
     await startObject(objectInput({ privacy: { dataCollection: "allow" } }), { db, transport });

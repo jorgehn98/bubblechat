@@ -71,6 +71,8 @@ export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S
     const result = await generateText({
       model: openrouter(input.model, {
         provider: { data_collection: input.privacy?.dataCollection ?? "deny", ...(input.privacy?.zdr ? { zdr: true } : {}) },
+        // Groups the analysis with the conversation's chat requests in OpenRouter's logs (MDL-D26); `extraBody` because the chat settings have no `session_id`.
+        ...(input.conversationId === undefined ? {} : { extraBody: { session_id: input.conversationId } }),
       }),
       instructions: input.system,
       prompt: input.prompt,
