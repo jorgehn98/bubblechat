@@ -357,6 +357,7 @@ docker compose exec app node cli/reindex-knowledge.mjs --confirm
 ```
 
 - **Cost.** The first run prints `documents`, `chunks`, `estimated_tokens` and `skipped`. Multiply the tokens by the model's price on OpenRouter; each client's documents are charged to its key. The estimate is rough and on the low side (about four characters per token, without headings or the overlap between chunks), and a retry pays again.
+- With no document to reindex, the first run says `nothing to reindex` (still exit 0) instead of suggesting `--confirm`.
 - **The server must be running with its job worker** (`BUBBLECHAT_WORKER_ENABLED` not off): `--confirm` only queues, the server processes the documents one after another and they show as Processing in the panel until then.
 - A document with a newer version of the same name processing or failed is skipped and counted in `skipped`: retry or delete that version first. One whose reindex failed is taken again when you repeat the command.
 - Documents of paused and archived clients are included and charged like the rest, so that they still answer if the client comes back. A run that queues something shows in the panel's activity log.
