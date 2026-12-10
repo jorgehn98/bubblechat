@@ -90,7 +90,7 @@ Escala en `tokens.css` (`--bc-text-*`): seis pasos de interfaz, uno de 16 px par
 
 - Sentence case siempre. Nada por debajo de 12 px salvo la firma «Funciona con» (11 px, `--bc-text-3`, 4,5:1).
 - La mono nunca en texto largo. Las flechas son iconos SVG, no el carácter.
-- Las fuentes se sirven desde la propia instalación (Fontsource), con respaldo de métricas; nada de CDN de terceros en producción (Propuesto; la página de sistema usa jsDelivr solo para la maqueta).
+- Las fuentes se sirven desde la propia instalación (Fontsource), con respaldo de métricas (`Outfit Fallback` e `Inter Fallback` en `src/styles/fonts.css`: Arial escalada al ancho de cada fuente, para que el cambio de fuente no mueva la página); nada de CDN de terceros en producción (Propuesto; la página de sistema usa jsDelivr solo para la maqueta).
 
 ## 6. Shell y composición
 

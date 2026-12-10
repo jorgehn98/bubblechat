@@ -24,8 +24,8 @@
 :root {
   /* Families: Outfit (headings), Inter (body and controls),
      JetBrains Mono (small figures, code, logotype). */
-  --bc-font-display: 'Outfit Variable', 'Outfit', system-ui, sans-serif;
-  --bc-font-body: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --bc-font-display: 'Outfit Variable', 'Outfit', 'Outfit Fallback', system-ui, sans-serif;
+  --bc-font-body: 'Inter Variable', 'Inter', 'Inter Fallback', system-ui, sans-serif;
   --bc-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
 
   /* Type scale: six UI steps + 16 px for touch fields */
