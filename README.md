@@ -126,7 +126,7 @@ A client user never receives the data of other clients or the admin-only fields:
 
 An appearance is one widget configuration of a bot, for one site. The administrator creates it from the bot page (**New appearance**):
 
-- **Identity**: visible name and **Allowed domains** (1 to 20, host only, like `example.com`; it also allows its subdomains). The widget refuses to load on any other origin.
+- **Identity**: visible name and **Allowed domains** (1 to 20, host only, like `example.com`; it also allows its subdomains; IP addresses are not accepted). The site must be served over `https`. The widget refuses to load on any other origin.
 - **Style**: coat colour, light/dark/visitor's theme, launcher position and corner rounding. **Images**: logo and avatar, PNG, JPEG or WebP up to 256 KB. The client user can change these.
 - **Texts by language** (Spanish and English): welcome message and buttons, the AI notice (required, it cannot be removed), the first privacy layer, the **notice before asking for contact details** and the status messages. The client user can edit these.
 - **Powered by**: the instance's signature, another one, or none. Hiding it does not hide the AI notice.

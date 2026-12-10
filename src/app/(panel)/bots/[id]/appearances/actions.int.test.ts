@@ -97,6 +97,7 @@ describe("saveAppearanceAction", () => {
     expect(state.notice).toEqual({ tone: "danger", text: "Not saved: check the fields marked in red." });
     expect(Object.keys(state.errors ?? {}).toSorted()).toEqual(["avatar", "domains", "logo", "texts.es.aiNotice"]);
     expect(state.errors?.logo).toBe("The image is over 256 KB: use a smaller one.");
+    expect(state.errors?.domains).toMatch(/^Not valid: not a domain\. /);
   });
 
   it("answers an appearance that does not exist (or is another client's) like a missing one", async () => {

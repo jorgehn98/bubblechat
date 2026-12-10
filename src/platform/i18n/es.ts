@@ -110,7 +110,7 @@ export const es: Messages = {
       clientId: { required: "Elige un cliente.", invalid: "Elige un cliente de la lista." },
       domains: {
         required: "Añade al menos un dominio: sin él, el widget no cargará en ninguna web.",
-        invalid: "Un dominio no es válido: escribe solo el host, sin esquema, puerto ni ruta, como ejemplo.com.",
+        invalid: "No es válido: {domain}. Escribe solo el nombre del dominio, sin esquema, puerto ni ruta, como ejemplo.com; no valen direcciones IP.",
         too_many: "Hasta 20 dominios.",
       },
       appearanceName: { required: "Escribe el nombre visible de la apariencia.", too_long: "Usa como máximo 80 caracteres." },
@@ -1572,7 +1572,7 @@ export const es: Messages = {
         name: "Nombre visible",
         nameHelp: "Es el título de la cabecera del widget. Sin avatar ni logo, su inicial hace de avatar.",
         domains: "Dominios permitidos",
-        domainsHelp: "El widget solo carga en estos hosts y sus subdominios. Cualquier otro origen se rechaza.",
+        domainsHelp: "El widget solo carga en estos hosts y sus subdominios, y la web tiene que servirse por https. No valen direcciones IP. Cualquier otro origen se rechaza.",
         domainsEmpty: "Ningún dominio todavía: el widget no cargará en ninguna web.",
         domainAdd: "Añadir un dominio",
         domainAddButton: "Añadir",

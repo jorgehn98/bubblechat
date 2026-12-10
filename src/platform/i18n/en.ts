@@ -113,7 +113,7 @@ export const en = {
       clientId: { required: "Choose a client.", invalid: "Choose a client from the list." },
       domains: {
         required: "Add at least one domain: without one, the widget will not load on any site.",
-        invalid: "A domain is not valid: write only the host, without scheme, port or path, like example.com.",
+        invalid: "Not valid: {domain}. Write only the domain name, without scheme, port or path, like example.com; IP addresses are not accepted.",
         too_many: "Up to 20 domains.",
       },
       appearanceName: { required: "Write the appearance's visible name.", too_long: "Use at most 80 characters." },
@@ -1571,7 +1571,7 @@ export const en = {
         name: "Visible name",
         nameHelp: "It is the title in the widget header. With no avatar or logo, its initial stands in for the avatar.",
         domains: "Allowed domains",
-        domainsHelp: "The widget only loads on these hosts and their subdomains. Any other origin is rejected.",
+        domainsHelp: "The widget only loads on these hosts and their subdomains, and the site has to be served over https. IP addresses are not accepted. Any other origin is rejected.",
         domainsEmpty: "No domains yet: the widget will not load on any site.",
         domainAdd: "Add a domain",
         domainAddButton: "Add",

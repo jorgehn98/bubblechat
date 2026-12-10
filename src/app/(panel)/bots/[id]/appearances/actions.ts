@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { createAppearance, setAppearanceImage, updateAppearance } from "@/cores/appearances";
+import { InvalidInputError } from "@/platform/domain";
 import { dictionary, type Messages } from "@/platform/i18n";
+import { fill } from "@/ui/templates/fill";
 
 import { requireAdmin, requireScope } from "../../../_auth/access";
 import { describePathErrors } from "../../../_errors";
@@ -17,8 +19,19 @@ export type AppearanceFormState = {
   notice?: { tone: "success" | "danger"; text: string };
 };
 
+/** The posted domains the core refused: it names each by its place in the list (`domains.2`). */
+function refusedDomains(errors: unknown[], formData: FormData): string[] {
+  const posted = formData.getAll("domains");
+  return errors
+    .flatMap((error) => (error instanceof InvalidInputError ? Object.entries(error.fields) : []))
+    .flatMap(([path, code]) => {
+      const index = /^domains\.(\d+)$/.exec(path)?.[1];
+      return index === undefined || code !== "invalid" ? [] : [String(posted[Number(index)])];
+    });
+}
+
 /** The state of a failed attempt, from what the core said; any other error is rethrown. */
-function failure(m: Messages, errors: unknown[]): AppearanceFormState {
+function failure(m: Messages, errors: unknown[], formData: FormData): AppearanceFormState {
   const fields: Partial<Record<string, string>> = {};
   let form: string | undefined;
   for (const error of errors) {
@@ -27,6 +40,8 @@ function failure(m: Messages, errors: unknown[]): AppearanceFormState {
     Object.assign(fields, described.fields);
     form ??= described.form;
   }
+  const domains = refusedDomains(errors, formData);
+  if (domains.length > 0) fields.domains = fill(m.errors.fields.domains.invalid, { domain: domains.join(", ") });
   const text = Object.keys(fields).length > 0 ? m.appearances.saveError : (form ?? m.errors.generic);
   return { errors: fields, notice: { tone: "danger", text } };
 }
@@ -43,7 +58,7 @@ export async function createAppearanceAction(botId: unknown, _previous: Appearan
   try {
     ({ id } = await createAppearance(scope, bot, createInput(formData)));
   } catch (error) {
-    return failure(dictionary(await getLocale()), [error]);
+    return failure(dictionary(await getLocale()), [error], formData);
   }
   redirect(`/bots/${encodeURIComponent(bot)}/appearances/${id}`);
 }
@@ -76,6 +91,6 @@ export async function saveAppearanceAction(appearanceId: unknown, _previous: App
   }
   // What was saved shows even when something else was refused (image versions, thumbnails).
   refresh();
-  if (errors.length > 0) return failure(m, errors);
+  if (errors.length > 0) return failure(m, errors, formData);
   return { notice: { tone: "success", text: m.appearances.saved } };
 }
