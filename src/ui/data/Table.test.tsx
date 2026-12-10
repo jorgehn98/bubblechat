@@ -34,7 +34,25 @@ describe("Table", () => {
       root!.render(<Table caption="Contacts" columns={columns} rows={rows} rowKey={(r) => r.id} />);
     });
     const roles = (selector: string) => [...host!.querySelectorAll(selector)].map((cell) => cell.getAttribute("data-phone"));
-    expect(roles("tbody td")).toEqual([null, "title", "side", "hidden"]);
+    expect(roles("tbody tr > *")).toEqual([null, "title", "side", "hidden"]);
     expect(roles("thead th")).toEqual([null, "title", "side", "hidden"]);
+  });
+
+  it.each<[string, Column<Row>[], string]>([
+    ["the phone title, even after an emphasised column", [{ ...columns[0]!, emphasis: true }, columns[1]!], "ana@example.com"],
+    ["without one, the emphasised text column", [columns[0]!, { ...columns[2]!, phone: undefined, emphasis: true }], "Sent"],
+    ["without either, the first column, past an emphasised figure", [columns[0]!, { ...columns[3]!, phone: undefined, emphasis: true, numeric: true }], "Today"],
+  ])("names a row and the total row with %s", async (_rule, chosen, name) => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const total = Object.fromEntries(chosen.map((column) => [column.key, `Total ${column.key}`]));
+    await act(async () => {
+      root!.render(<Table caption="Contacts" columns={chosen} rows={rows} rowKey={(r) => r.id} total={total} />);
+    });
+    const headers = (part: string) => [...host!.querySelectorAll(`${part} th[scope="row"]`)].map((cell) => cell.textContent);
+    expect(headers("tbody")).toEqual([name]);
+    expect(headers("tfoot")).toHaveLength(1);
+    expect(host.querySelectorAll("tbody tr > *")).toHaveLength(chosen.length);
   });
 });

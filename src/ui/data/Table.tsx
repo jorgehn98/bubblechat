@@ -80,6 +80,9 @@ export function Table<Row>({
       column.phone === "hidden" && styles.phoneHidden,
     );
   const list = columns.some((column) => column.phone !== undefined);
+  // The cell that names its row: the phone title, else the identity in primary colour, else the first column.
+  const rowHeader =
+    columns.find((column) => column.phone === "title") ?? columns.find((column) => column.emphasis && !column.numeric) ?? columns[0];
   const missing = (
     <span className={styles.missing}>
       <span aria-hidden="true">—</span>
@@ -113,10 +116,11 @@ export function Table<Row>({
         <tr key={key} className={rowClassName?.(row)} aria-current={key === selectedKey ? "true" : undefined}>
           {columns.map((column) => {
             const value = column.render(row);
+            const Cell = column === rowHeader ? "th" : "td";
             return (
-              <td key={column.key} className={cellClass(column)} data-phone={column.phone}>
+              <Cell key={column.key} scope={column === rowHeader ? "row" : undefined} className={cellClass(column)} data-phone={column.phone}>
                 {value ?? missing}
-              </td>
+              </Cell>
             );
           })}
         </tr>
@@ -146,11 +150,16 @@ export function Table<Row>({
           {total && !loading && rows.length > 0 && (
             <tfoot>
               <tr>
-                {columns.map((column) => (
-                  <td key={column.key} className={cellClass(column)} data-phone={column.phone}>
-                    {total[column.key]}
-                  </td>
-                ))}
+                {columns.map((column) => {
+                  // Only when it says something: an empty header would name nothing.
+                  const names = column === rowHeader && total[column.key] != null;
+                  const Cell = names ? "th" : "td";
+                  return (
+                    <Cell key={column.key} scope={names ? "row" : undefined} className={cellClass(column)} data-phone={column.phone}>
+                      {total[column.key]}
+                    </Cell>
+                  );
+                })}
               </tr>
             </tfoot>
           )}

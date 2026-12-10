@@ -24,8 +24,9 @@ function render(lang: "es" | "en", state: SpendState): Document {
 
 /** The cells of the breakdown table's row whose first cell starts with `label`. */
 function rowOf(doc: Document, label: string): string[] {
-  const row = [...doc.querySelectorAll("tr")].find((tr) => tr.querySelector("td")?.textContent?.startsWith(label));
-  return [...(row?.querySelectorAll("td") ?? [])].map((td) => td.textContent ?? "");
+  // The first cell of a row is its header (`th`), the rest are `td`.
+  const row = [...doc.querySelectorAll("tr")].find((tr) => tr.firstElementChild?.textContent?.startsWith(label));
+  return [...(row?.children ?? [])].map((cell) => cell.textContent ?? "");
 }
 
 /** The text of the month's breakdown card, the first of the tab. */
