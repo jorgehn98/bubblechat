@@ -377,9 +377,11 @@
 }
 
 /* Short: the body keeps room to read, and if header and footer leave less than that
-   the whole panel scrolls. Nothing is dropped. */
+   the whole panel scrolls. Nothing is dropped. The header stays at the top of that scroll,
+   so the AI notice is in view wherever the visitor has scrolled to (the field, for one). */
 @media (max-height: 480px) {
   .w { overflow: auto; }
+  .w-head { position: sticky; top: 0; z-index: var(--bc-z-sticky); }
   .w-body { min-height: var(--bc-widget-body-min); }
 }
 
