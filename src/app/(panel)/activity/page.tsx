@@ -3,7 +3,7 @@ import { userNames } from "@/cores/access";
 import { getClients, listClients, type Client } from "@/cores/clients";
 import { listAudit } from "@/platform/audit";
 import { isUuid } from "@/platform/domain";
-import { InvalidCursorError, safeErrorCode, type Page } from "@/platform/db";
+import { InvalidCursorError, safeErrorCode, type CappedPage, type Page } from "@/platform/db";
 import { listEvents } from "@/platform/events";
 import { dictionary, eventCores, subjectTypes } from "@/platform/i18n";
 import { ActivityTemplate } from "@/ui/templates/activity/ActivityTemplate";
@@ -30,9 +30,9 @@ const CLIENT_OPTIONS = 100;
  * error's code is logged.
  */
 async function pageOf<T>(
-  read: (cursor: string | undefined) => Promise<Page<T>>,
+  read: (cursor: string | undefined) => Promise<CappedPage<T>>,
   cursor: string | undefined,
-): Promise<{ page: Page<T>; cursor: string | undefined } | null> {
+): Promise<{ page: CappedPage<T>; cursor: string | undefined } | null> {
   try {
     try {
       const page = await read(cursor);
@@ -148,7 +148,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Sea
     pagination: page
       ? {
           label: a.pages.label,
-          status: fill(a.pages.status, { count: number.format(rowCount), total: number.format(page.total) }),
+          status: fill(page.totalCapped ? a.pages.statusCapped : a.pages.status, { count: number.format(rowCount), total: number.format(page.total) }),
           previous: { label: a.pages.previous, href: query.cursor ? activityHref({ ...query, cursor: undefined }) : undefined },
           next: { label: a.pages.next, href: page.nextCursor ? activityHref({ ...query, cursor: page.nextCursor }) : undefined },
         }

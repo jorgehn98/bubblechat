@@ -2,8 +2,8 @@ import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, lte, or, sql, t
 import { z } from "zod";
 
 import { record } from "@/platform/audit";
-import { getDb, type Page } from "@/platform/db";
-import { afterCursor, cursorAt, pageLimitSchema, toPage } from "@/platform/db/cursor";
+import { getDb, type CappedPage } from "@/platform/db";
+import { afterCursor, cappedCount, cursorAt, pageLimitSchema, totalCapSchema, toPage } from "@/platform/db/cursor";
 import { actorOf, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
 import { idSchema } from "@/platform/events/codes";
 
@@ -114,6 +114,8 @@ const listSchema = z.strictObject({
   to: boundSchema.optional(),
   cursor: z.string().max(512).optional(),
   limit: pageLimitSchema,
+  /** Where `total` stops counting: 10 000 unless a test lowers it. */
+  totalCap: totalCapSchema,
 });
 
 export type ListConversationsInput = z.input<typeof listSchema>;
@@ -156,7 +158,7 @@ function summaryOf(row: {
   return { ...row, lastMessageAt: row.lastMessageAt ?? row.startedAt, question: excerpt(row.question), answer: excerpt(row.answer) };
 }
 
-const emptyPage = (): Page<ConversationSummary> => ({ items: [], nextCursor: null, total: 0 });
+const emptyPage = (): CappedPage<ConversationSummary> => ({ items: [], nextCursor: null, total: 0, totalCapped: false });
 
 /**
  * A client scope without a valid client id sees nothing. Scopes come from
@@ -177,10 +179,12 @@ const unusable = (scope: Scope): boolean => scope.kind === "client" && !isUuid(s
  * `ids` (100 at most) keeps only those conversations: a malformed id is dropped,
  * and one the scope cannot see is absent like an unknown one. An empty list, or
  * one with nothing valid, is an empty page. The order stays the usual one.
+ *
+ * `total` counts up to 10 000 matching conversations; `totalCapped` says there are more.
  */
-export async function listConversations(scope: Scope, input: ListConversationsInput): Promise<Page<ConversationSummary>> {
+export async function listConversations(scope: Scope, input: ListConversationsInput): Promise<CappedPage<ConversationSummary>> {
   if (unusable(scope)) return emptyPage();
-  const { clientId: requested, botId, appearanceId, ids, from, to, cursor, limit } = parseInput(listSchema, input);
+  const { clientId: requested, botId, appearanceId, ids, from, to, cursor, limit, totalCap } = parseInput(listSchema, input);
   const clientId = scope.kind === "client" ? scope.clientId : requested;
   if (clientId !== undefined && !isUuid(clientId)) return emptyPage();
   if ([botId, appearanceId].some((id) => id !== undefined && !idSchema.safeParse(id).success)) return emptyPage();
@@ -199,7 +203,7 @@ export async function listConversations(scope: Scope, input: ListConversationsIn
   // Decoded before the query, so a bad cursor is InvalidCursorError and not a store error.
   const after = afterCursor(cnvConversations.lastMessageAt, cnvConversations.id, cursor, clientId ?? "", isUuid);
   const db = getDb();
-  const [rows, [totalRow]] = await guarded(() =>
+  const [rows, { total, totalCapped }] = await guarded(() =>
     Promise.all([
       db
         .select({ ...summaryColumns, cursorAt: cursorAt(cnvConversations.lastMessageAt) })
@@ -207,10 +211,10 @@ export async function listConversations(scope: Scope, input: ListConversationsIn
         .where(and(filter, after))
         .orderBy(desc(cnvConversations.lastMessageAt), desc(cnvConversations.id))
         .limit(limit + 1),
-      db.select({ total: count() }).from(cnvConversations).where(filter),
+      cappedCount(db, cnvConversations, filter, totalCap),
     ]),
   );
-  return toPage(rows, limit, totalRow?.total ?? 0, ({ cursorAt: _cursor, ...row }) => summaryOf(row), clientId ?? "");
+  return { ...toPage(rows, limit, total, ({ cursorAt: _cursor, ...row }) => summaryOf(row), clientId ?? ""), totalCapped };
 }
 
 const ownedBy = (scope: Scope, id: string): SQL | undefined =>

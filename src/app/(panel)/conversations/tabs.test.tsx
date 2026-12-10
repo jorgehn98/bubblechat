@@ -38,6 +38,15 @@ beforeEach(() => {
   analytics.analyticsStatus.mockResolvedValue({ enabled: true, idleMinutes: 30 });
 });
 
+describe("a capped total of Todas", () => {
+  it("says there are more, in the pager and in the heading", async () => {
+    conversations.listConversations.mockResolvedValue({ items: [conversation("c1", "Primera")], total: 10_000, totalCapped: true, nextCursor: "n" });
+    const html = await page({});
+    expect(html).toContain("1 de más de 10.000");
+    expect(html).toContain("Más de 10.000 conversaciones");
+  });
+});
+
 describe("the analysis tabs", () => {
   it("list in the analyses' order with one read of each kind, and drop a conversation deleted meanwhile", async () => {
     const html = await page({ tab: "unresolved", bot: "b1", from: "2026-12-01", to: "2026-12-31", appearance: "a1" });

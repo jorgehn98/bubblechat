@@ -456,7 +456,7 @@ describe("the eight tools", () => {
         expect.objectContaining({ code: "agent.tool_name_conflict", data: {} }),
       ]),
     );
-    expect((await call(token, "list_events", { clientId: seeded.clientId, level: "error", codePrefix: "tools" })).output.items).toEqual([]);
+    expect((await call(token, "list_events", { clientId: seeded.clientId, level: "error", codePrefix: "tools" })).output).toMatchObject({ items: [], total: 0, totalCapped: false });
   });
 
   it("without personal data, give no visitor text and no contact field", async () => {

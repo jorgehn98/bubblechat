@@ -1,12 +1,45 @@
-import { sql, type SQL } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { count, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
+
+import type { Executor } from "./client";
 
 /** One page of a read model: deterministic order, opaque cursor and the total without the cursor. */
 export interface Page<T> {
   items: T[];
   nextCursor: string | null;
   total: number;
+}
+
+/** A page of a list that grows without bound: with `totalCapped`, there are more rows than `total`. */
+export interface CappedPage<T> extends Page<T> {
+  totalCapped: boolean;
+}
+
+/** Where the totals of those lists stop counting. */
+export const TOTAL_CAP = 10_000;
+
+export const totalCapSchema = z.number().int().min(1).max(TOTAL_CAP).optional();
+
+/** The rows of `table` that match, counted up to `cap`: it never reads more than `cap + 1` of them. */
+export async function cappedCount(
+  db: Executor,
+  table: PgTable,
+  filter: SQL | undefined,
+  cap: number = TOTAL_CAP,
+): Promise<{ total: number; totalCapped: boolean }> {
+  const [row] = await db
+    .select({ found: count() })
+    .from(
+      db
+        .select({ one: sql`1`.as("one") })
+        .from(table)
+        .where(filter)
+        .limit(cap + 1)
+        .as("capped"),
+    );
+  const found = row?.found ?? 0;
+  return { total: Math.min(found, cap), totalCapped: found > cap };
 }
 
 /**

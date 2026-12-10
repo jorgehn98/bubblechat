@@ -28,6 +28,8 @@ const clamp = (value: string | undefined, max: number): string | undefined => va
 type Rows = {
   items: ConversationSummary[];
   total: number;
+  /** Of "Todas", whose total stops counting at a cap; the tabs' is exact. */
+  totalCapped?: boolean;
   nextCursor: string | null;
   /** Of the tabs, which read them to find their conversations; "Todas" reads them after. */
   analyses?: Map<string, Analysis>;
@@ -211,7 +213,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
           page && (query.cursor || page.nextCursor)
             ? {
                 label: c.pages.label,
-                status: fill(c.pages.status, { count: number.format(rows.length), total: number.format(total) }),
+                status: fill(page.totalCapped ? c.pages.statusCapped : c.pages.status, { count: number.format(rows.length), total: number.format(total) }),
                 previous: { label: c.pages.previous, href: query.cursor ? firstPageHref : undefined },
                 next: { label: c.pages.next, href: page.nextCursor ? conversationsHref({ ...filters, cursor: page.nextCursor }) : undefined },
               }
@@ -222,7 +224,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
           ...c.list,
           filters: { ...c.list.filters, status: c.tabs.label },
           list: { ...c.list.list, ...resolutionTexts(c.analysis), flagged: c.analysis.flagged },
-          listMeta: page ? plural(locale, c.count, total) : undefined,
+          listMeta: page ? (page.totalCapped ? fill(c.countCapped, { count: number.format(total) }) : plural(locale, c.count, total)) : undefined,
           empty: empty.text,
         }}
       />

@@ -151,6 +151,17 @@ describe("events", () => {
   });
 });
 
+describe("listEvents total", () => {
+  it("is exact with as many rows as the cap, and capped with one more", async () => {
+    const add = (n: number) => db.insert(pltEvents).values(Array.from({ length: n }, () => ({ level: "info" as const, code: "widget.opened", data: {} })));
+    await add(3);
+    expect(await listEvents({ limit: 1, totalCap: 3 }, db)).toMatchObject({ total: 3, totalCapped: false });
+    await add(1);
+    expect(await listEvents({ limit: 1, totalCap: 3 }, db)).toMatchObject({ total: 3, totalCapped: true });
+    expect(await listEvents({ limit: 1 }, db)).toMatchObject({ total: 4, totalCapped: false });
+  });
+});
+
 describe("countRecentErrors", () => {
   it("counts the errors of the last 24 hours only, and says when there are more than the cap", async () => {
     await db.insert(pltEvents).values([
