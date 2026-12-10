@@ -247,7 +247,7 @@ export function KnowledgeDocumentsTemplate({
       {t.changes && !loading && (
         <DocumentChanges
           key={sections.documents}
-          documents={documents.map(({ id, name, status }) => ({ id, name, status }))}
+          documents={documents.map(({ id, name, status, retryAction }) => ({ id, name, status, retry: retryAction !== undefined }))}
           texts={t.changes}
         />
       )}

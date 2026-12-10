@@ -161,7 +161,7 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 - Contenido real en el DOM; nada se cuenta solo con una imagen.
 - Cada pantalla tiene título propio: «<título> · <instancia>».
 - Los avisos de resultado van en una región de estado siempre montada: una que llega a la vez que su texto muchas veces no se anuncia.
-- Si una acción quita el control que tenía el foco, el foco va al aviso o al encabezado del bloque.
+- Si una acción quita el control que tenía el foco, el foco va al aviso o al encabezado del bloque. Un cambio que nadie ha pedido (el sondeo de documentos) solo se anuncia: no mueve el foco.
 - En el widget el historial es un `log` silencioso y una región aparte anuncia la respuesta completa cuando termina.
 
 ## 12. Movimiento

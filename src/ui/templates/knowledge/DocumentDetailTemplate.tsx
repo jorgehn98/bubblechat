@@ -94,6 +94,7 @@ export function DocumentDetailTemplate({
   texts: t,
 }: DocumentDetailTemplateProps) {
   const failed = d.status === "failed";
+  const retry = retryAction !== undefined && (failed || d.stale === true);
   const codeText = d.errorCode === undefined ? t.failed.unknown : (t.failed.codes[d.errorCode] ?? t.failed.unknown);
 
   return (
@@ -130,7 +131,7 @@ export function DocumentDetailTemplate({
           />
         }
       />
-      {t.changes && <DocumentChanges key={d.name} documents={[{ id: d.name, name: d.name, status: d.status }]} texts={t.changes} />}
+      {t.changes && <DocumentChanges key={d.name} documents={[{ id: d.name, name: d.name, status: d.status, retry }]} texts={t.changes} />}
       {failed && (
         <Finding
           tone="danger"
