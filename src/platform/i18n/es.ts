@@ -1116,7 +1116,7 @@ export const es: Messages = {
         label: "Minutos de inactividad",
         help: "Una conversación se analiza cuando lleva este tiempo sin mensajes. De 10 a 240; 30 por defecto.",
       },
-      cost: "El gasto de la analítica se cuenta aparte, como «analítica», en el desglose de cada cliente, y suma al tope de gasto de su bot.",
+      cost: "La analítica es de toda la instancia: todos los clientes y bots. Al encenderla analiza también las conversaciones inactivas de los últimos 7 días, y envía su transcripción al proveedor del modelo, con la política de datos de cada bot (sin recopilación de datos y, si el bot la tiene activada, retención cero). El gasto se cuenta aparte, como «analítica», en el desglose de cada cliente, y suma al tope de gasto de su bot.",
       submit: "Guardar",
       submitting: "Guardando…",
     },
