@@ -805,7 +805,7 @@ export const scopedLookups: ScopedLookup[] = [
         const exported = await exportLeadsCsv(clientScope(scope), filters, { locale: "en" });
         let csv = "";
         for await (const piece of exported.chunks) csv += piece;
-        return { rowCount: exported.rowCount, truncated: exported.truncated, csv };
+        return { rowCount: exported.rowCount, csv };
       };
       return { ofBot: await read({ botId: id }), every: await read({}) };
     },

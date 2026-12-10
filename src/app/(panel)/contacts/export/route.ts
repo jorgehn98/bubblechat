@@ -27,7 +27,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
   const locale = await getLocale();
-  const { chunks, truncated } = await exportCsv(scope, filtersOf(query), { locale });
+  const { chunks } = await exportCsv(scope, filtersOf(query), { locale });
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -40,15 +40,13 @@ export async function GET(request: NextRequest): Promise<Response> {
       await chunks.return();
     },
   });
-  // A cut export says so where a download shows it, in its name, and where a script reads it, in a header.
-  const name = `contacts-${new Date().toISOString().slice(0, 10)}${truncated ? "-truncated" : ""}`;
+  const name = `contacts-${new Date().toISOString().slice(0, 10)}`;
   return new Response(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${name}.csv"`,
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
-      ...(truncated ? { "X-Export-Truncated": "1" } : {}),
     },
   });
 }
