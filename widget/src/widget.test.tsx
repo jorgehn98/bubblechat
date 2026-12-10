@@ -656,6 +656,27 @@ describe("screen readers", () => {
     await vi.waitFor(() => expect(focused()).toBe(field()));
   });
 
+  it("explains a rate-limited start with the wait, and offers the retry only once it has passed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    routes["POST session"] = [
+      () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "3122" }),
+      () => session(),
+    ];
+    await openWidget();
+    const limited = "Ahora mismo no se pueden abrir más chats. Vuelve a intentarlo en unos 52 minutos.";
+    await vi.waitFor(() => expect(text()).toContain(limited));
+    await vi.waitFor(() => expect(announced()).toBe(limited));
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(3_121_000);
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+    activate(buttonNamed("Reintentar"));
+    await waitForField();
+  });
+
   it("does not repeat an announcement when the chat is closed and reopened", async () => {
     routes["POST turn"] = textReply("Hecho.");
     await openWidget();

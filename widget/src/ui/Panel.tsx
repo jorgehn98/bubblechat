@@ -207,10 +207,12 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
             {chat.phase === "loading" && <p class="w-note">{t.loading}</p>}
             {chat.phase === "failed" && (
               <div class="w-error">
-                <p>{t.startError}</p>
-                <button type="button" onClick={() => void chat.start()}>
-                  {t.retry}
-                </button>
+                <p>{chat.failure.text}</p>
+                {chat.failure.retry && (
+                  <button type="button" onClick={() => void chat.start()}>
+                    {t.retry}
+                  </button>
+                )}
               </div>
             )}
           </>

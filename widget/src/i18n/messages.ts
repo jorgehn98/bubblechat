@@ -2,6 +2,15 @@ import type { PublicStatus } from "../api/types";
 
 type InactiveState = Exclude<PublicStatus["state"], "active">;
 
+/** The words for a wait: seconds up to a minute, then rounded minutes. */
+const waitFor = (seconds: number, minute: string, minutes: (count: number) => string) => {
+  if (seconds <= 60) return `${seconds} s`;
+  const count = Math.round(seconds / 60);
+  return count === 1 ? minute : minutes(count);
+};
+const waitEn = (seconds: number) => waitFor(seconds, "about a minute", (count) => `about ${count} minutes`);
+const waitEs = (seconds: number) => waitFor(seconds, "un minuto", (count) => `unos ${count} minutos`);
+
 // The widget's own interface texts. Appearance texts come localized in the config.
 const en = {
   ai: "AI",
@@ -25,7 +34,11 @@ const en = {
   rateLimited: (seconds?: number) =>
     seconds === undefined
       ? "You have sent too many messages. Please wait a moment and try again."
-      : `You have sent too many messages. Please try again in ${seconds} s.`,
+      : `You have sent too many messages. Please try again in ${waitEn(seconds)}.`,
+  startLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "No more chats can be opened right now. Please wait a moment and try again."
+      : `No more chats can be opened right now. Please try again in ${waitEn(seconds)}.`,
   privacy: "Privacy policy",
   legal: "Legal notice",
   status: {
@@ -59,7 +72,11 @@ const es: Messages = {
   rateLimited: (seconds?: number) =>
     seconds === undefined
       ? "Has enviado demasiados mensajes. Espera un momento y vuelve a intentarlo."
-      : `Has enviado demasiados mensajes. Vuelve a intentarlo en ${seconds} s.`,
+      : `Has enviado demasiados mensajes. Vuelve a intentarlo en ${waitEs(seconds)}.`,
+  startLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "Ahora mismo no se pueden abrir más chats. Espera un momento y vuelve a intentarlo."
+      : `Ahora mismo no se pueden abrir más chats. Vuelve a intentarlo en ${waitEs(seconds)}.`,
   privacy: "Política de privacidad",
   legal: "Aviso legal",
   status: {

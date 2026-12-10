@@ -17,6 +17,9 @@ export type ChatItem =
  */
 export type ChatPhase = "idle" | "loading" | "ready" | "status" | "failed";
 
+/** Why a `failed` chat did not start, and whether trying again can already work. */
+export type StartFailure = { text: string; retry: boolean };
+
 /** Something a screen reader must hear once; `spoken` is set by the region that read it. */
 export type Notice = { text: string; spoken?: boolean };
 
@@ -61,6 +64,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   const [items, setItems] = useState<ChatItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [failure, setFailure] = useState<StartFailure>({ text: t.startError, retry: true });
   // A new object each time, so the same text is heard again.
   const announce = (text: string) => setNotice({ text });
   // Refs: async flows must see the latest values, not the render they started in.
@@ -111,8 +115,14 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     } catch (error) {
       const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
       if (inactive) return showStatus(inactive);
+      const limited = error instanceof ApiError && error.httpStatus === 429;
+      const text = limited ? t.startLimited(error.retryAfter) : t.startError;
+      const wait = limited ? error.retryAfter : undefined;
+      setFailure({ text, retry: !wait });
+      // A retry before the server's wait is over would only be refused again.
+      if (wait) setTimeout(() => setFailure({ text: t.startError, retry: true }), wait * 1000);
       setPhase("failed");
-      announce(t.startError);
+      announce(text);
     }
   }
 
@@ -190,7 +200,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     return true;
   }
 
-  return { phase, status, items, busy, notice, start, send };
+  return { phase, status, items, busy, notice, failure, start, send };
 }
 
 export type Chat = ReturnType<typeof useChat>;
