@@ -3,7 +3,7 @@ import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Serv
 import type { AddressInfo } from "node:net";
 
 import { sql, TransactionRollbackError } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished, vi } from "vitest";
 
 import { createAppearance } from "@/cores/appearances";
 import { createBot } from "@/cores/bots";
@@ -1164,6 +1164,10 @@ describe("leads: export", () => {
 describe("leads: export without a row limit", () => {
   it("writes every lead past the old 50,000 cut, newest first, in batches of a thousand", async () => {
     const seeded = await seedBot({ webhook: false });
+    // The files of a run share the database: leaving 50,001 rows would slow every later admin export without filters.
+    onTestFinished(async () => {
+      await getDb().execute(sql`delete from led_leads where bot_id = ${seeded.botId}`);
+    });
     await getDb().execute(sql`
       insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm, created_at)
       select ${seeded.botId}, ${seeded.clientId}, gen_random_uuid(), ${seeded.appearanceId}, 'es',

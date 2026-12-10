@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, onTestFinished, vi } from "vitest";
 
 import { NextRequest } from "next/server";
 
@@ -64,6 +64,11 @@ describe("GET /contacts/export", () => {
       select ${seeded.botId}, ${seeded.clientId}, gen_random_uuid(), ${seeded.appearanceId}, 'es',
         jsonb_build_object('email', 'p' || n || '@example.test'), 'p' || n || '@example.test', now() - make_interval(secs => n)
       from generate_series(1, 50000) as n`);
+    // The files and tests of a run share the database: without this cleanup the 50,000 rows stay in every later
+    // admin export without a bot filter, which then reads the whole lot (seconds on a slow runner).
+    onTestFinished(async () => {
+      await getDb().execute(sql`delete from led_leads where bot_id = ${seeded.botId}`);
+    });
     const response = await get(`?bot=${seeded.botId}`);
     expect(response.headers.has("x-export-truncated")).toBe(false);
     expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="contacts-\d{4}-\d{2}-\d{2}\.csv"$/);
