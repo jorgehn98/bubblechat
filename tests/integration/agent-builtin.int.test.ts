@@ -876,18 +876,19 @@ const SECTION = (index: number) =>
 describe("search_knowledge: output and attribution", () => {
   const LONG = `# Refund policy\n\n${Array.from({ length: 10 }, (_, index) => SECTION(index)).join("\n\n")}`;
 
-  it("keeps what the model gets under the wrapper's limit: whole passages that fit, how many were left out, and no cut JSON", async () => {
+  it("gives the model every passage the search found, whole, inside the untrusted wrapper", async () => {
     const c = await bot({ knowledge: { "Refund policy": LONG } });
     const { requests } = await c.turn([answerWithToolCalls([call("k1", "search_knowledge", { query: "refund of an unopened product" })]), answerWith(["Done."])]);
 
     const [message] = toolMessages(requests[1]!);
-    expect(message!.length).toBeLessThanOrEqual(8000);
     const result = JSON.parse(message!) as { source: string; untrusted: boolean; data: { results: Array<{ content: string }>; omitted?: number } };
     expect(Object.keys(result)).toEqual(["source", "untrusted", "data"]);
-    expect(result.data.omitted).toBeGreaterThan(0);
+    expect(Object.keys(result.data)).toEqual(["results"]);
+    expect(message!.length).toBeGreaterThan(8000);
+    expect(result.data.results).toHaveLength(6);
+    expect(result.data.results.every((passage) => !passage.content.endsWith("…"))).toBe(true);
     const [stored] = await c.toolCalls();
-    expect(stored!.result_count).toBe(result.data.results.length);
-    expect(result.data.results.length + result.data.omitted!).toBe(6);
+    expect(stored!.result_count).toBe(6);
   });
 
   it("cuts a query over 300 characters instead of refusing the call, and records the cut query", async () => {
