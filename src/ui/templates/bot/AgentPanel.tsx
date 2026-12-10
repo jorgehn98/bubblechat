@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 
 import { Button } from "../../controls/Button";
 import { Card } from "../../data/Card";
@@ -13,6 +14,8 @@ import type { BotStatus } from "../bots/BotsListTemplate";
 import { SubmitButton } from "../SubmitButton";
 import { AgentFields } from "./AgentFields";
 import type { AgentFieldsTexts, AgentValues } from "./AgentFields";
+import { AgentLimits } from "./AgentLimits";
+import type { AgentLimitErrors, AgentLimitsTexts, AgentLimitValues } from "./AgentLimits";
 import styles from "./bot.module.css";
 
 /** The built-in tools the agent gets from each core (stage-02 §5). */
@@ -146,7 +149,7 @@ function ExternalToolsCard<S extends string>({
   );
 }
 
-export type AgentPanelTexts = AgentFieldsTexts & {
+export type AgentPanelTexts = AgentFieldsTexts & AgentLimitsTexts & {
   title: string;
   meta?: string;
   save: string;
@@ -171,16 +174,16 @@ export type AgentPanelTexts = AgentFieldsTexts & {
 };
 
 export type AgentPanelProps = {
-  values: AgentValues;
+  values: AgentValues & AgentLimitValues;
   /** The list of models the admin looks an id up in; opens in a new tab. */
   modelsUrl: string;
   status: BotStatus;
-  /** Saves prompt, model, fallbacks and ZDR (fields systemPrompt, model, fallbackModels[], zdr). */
+  /** Saves prompt, model, fallbacks, ZDR and the optional settings (fields systemPrompt, model, fallbackModels[], zdr, reasoningEffort, maxOutputTokens, turnTimeoutSeconds, toolTimeoutSeconds, maxSteps, maxToolCalls). */
   action: FormAction;
   pauseAction: FormAction;
   resumeAction: FormAction;
   /** Server-side errors by field name. */
-  errors?: { systemPrompt?: string; model?: string; fallbackModels?: string };
+  errors?: { systemPrompt?: string; model?: string; fallbackModels?: string } & AgentLimitErrors;
   /** A failure that is not about one field. */
   formError?: string;
   /** Result of the last save, pause or resume. */
@@ -232,7 +235,11 @@ export function AgentPanel({
             <div className={styles.fields}>
               <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
               <StatusSlot tone="danger">{formError}</StatusSlot>
-              <AgentFields key={formKey} values={values} modelsUrl={modelsUrl} errors={errors} texts={texts} />
+              {/* One key for both: the uncontrolled fields mount again together with the saved values. */}
+              <Fragment key={formKey}>
+                <AgentFields values={values} modelsUrl={modelsUrl} errors={errors} texts={texts} />
+                <AgentLimits values={values} errors={errors} texts={texts} />
+              </Fragment>
             </div>
           </Card>
         </form>

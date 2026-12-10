@@ -8,7 +8,7 @@ export { embed, type EmbedResult } from "./internal/embed";
 export { generateObject, type ObjectResult } from "./internal/object";
 export { streamChat, type CallOutcome, type CallResult, type ChatStream } from "./internal/chat";
 export { MissingApiKeyError, ModelCallError, ModelsStoreError } from "./internal/errors";
-export { isModelSlug, type ChatInput, type EmbedInput, type JsonSchemaInput, type ObjectInput, type ToolContext, type ToolOutcome, type ToolSpec } from "./internal/input";
+export { isModelSlug, REASONING_EFFORTS, type ChatInput, type ReasoningEffort, type EmbedInput, type JsonSchemaInput, type ObjectInput, type ToolContext, type ToolOutcome, type ToolSpec } from "./internal/input";
 export { resolveCall } from "./internal/resolve";
 export { reconcileClient, reconcileClientDay, reconcileJob, type ReconcileResult } from "./internal/reconcile";
 export { daysToReconcile, reconcilableClients, reconcileAll, reconcileAllJob, reconcileNow } from "./internal/reconcile-all";

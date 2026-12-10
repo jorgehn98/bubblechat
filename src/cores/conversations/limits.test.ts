@@ -198,6 +198,41 @@ describe("turn in flight", () => {
     expect((await turn("192.0.2.1", conversation)).ok).toBe(true);
   });
 
+  it("keeps the lock of a turn that renews it, however long the turn runs, and lets go 5 minutes after the last renewal", async () => {
+    const conversation = randomUUID();
+    const running = await turn("192.0.2.1", conversation);
+    if (!running.ok) throw new Error("expected the turn to be admitted");
+    for (let minute = 0; minute < 30; minute++) {
+      clock += MINUTE;
+      running.renew();
+      expect(await turn("192.0.2.1", conversation)).toMatchObject({ ok: false, limit: "session", retryAfterSeconds: 2 });
+    }
+    clock += 5 * MINUTE;
+    expect((await turn("192.0.2.1", conversation)).ok).toBe(true);
+  });
+
+  it("does not let a turn that outlived its lock renew or release the one of a later turn", async () => {
+    const conversation = randomUUID();
+    const stale = await turn("192.0.2.1", conversation);
+    clock += 5 * MINUTE;
+    const later = await turn("192.0.2.1", conversation);
+    if (!stale.ok || !later.ok) throw new Error("expected both turns to be admitted");
+    clock += 4 * MINUTE;
+    stale.renew();
+    clock += 2 * MINUTE;
+    // The later turn's lock ran out at 5 minutes; the stale turn's renewal did not extend it.
+    expect((await turn("192.0.2.1", conversation)).ok).toBe(true);
+  });
+
+  it("does not renew a lock that was released", async () => {
+    const conversation = randomUUID();
+    const done = await turn("192.0.2.1", conversation);
+    if (!done.ok) throw new Error("expected the turn to be admitted");
+    done.release();
+    done.renew();
+    expect((await turn("192.0.2.1", conversation)).ok).toBe(true);
+  });
+
   it("sweeps a lock that was never released once its TTL has passed", async () => {
     await turn("192.0.2.1", randomUUID());
     expect(limiter.sizes().in_flight).toBe(1);

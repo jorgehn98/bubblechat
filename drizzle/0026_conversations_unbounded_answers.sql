@@ -1,0 +1,1 @@
+ALTER TABLE "cnv_messages" DROP CONSTRAINT "cnv_messages_text_check";

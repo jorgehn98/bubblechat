@@ -28,6 +28,14 @@ export const agentValues = {
   model: "deepseek/deepseek-v4.1-flash-1017",
   fallbackModels: ["qwen/qwen4-35b-a3b", "meta/muse-ember-1.1:free"],
   zdr: false,
+  // The optional settings are off by default: empty fields.
+  reasoningEffort: "",
+  maxOutputTokens: "",
+  turnTimeoutSeconds: "",
+  toolTimeoutSeconds: "",
+  maxSteps: "",
+  maxToolCalls: "",
+  historyMessages: "",
 };
 
 /**

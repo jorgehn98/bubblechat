@@ -9,6 +9,7 @@ import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput,
 
 import { agentPatchSchema, checkFallbacks, createBotSchema, type AgentConfigPatch, type CreateBotInput } from "./internal/rules";
 import { botBots } from "./schema";
+import type { ReasoningEffort } from "@/cores/models";
 
 export type BotStatus = "active" | "paused";
 
@@ -27,6 +28,15 @@ export interface AgentSettings {
   model: string;
   fallbackModels: string[];
   zdr: boolean;
+  /** Null in each of these is "not set": nothing is sent to the model and nothing is applied (BOT-D12). */
+  reasoningEffort: ReasoningEffort | null;
+  maxOutputTokens: number | null;
+  turnTimeoutSeconds: number | null;
+  toolTimeoutSeconds: number | null;
+  maxSteps: number | null;
+  maxToolCalls: number | null;
+  /** Only this many of the newest messages of the conversation go to the model; null sends them all (AGT-D4). */
+  historyMessages: number | null;
 }
 
 const listSchema = z.strictObject({
@@ -52,6 +62,13 @@ const agentColumns = {
   model: botBots.model,
   fallbackModels: botBots.fallbackModels,
   zdr: botBots.zdr,
+  reasoningEffort: botBots.reasoningEffort,
+  maxOutputTokens: botBots.maxOutputTokens,
+  turnTimeoutSeconds: botBots.turnTimeoutSeconds,
+  toolTimeoutSeconds: botBots.toolTimeoutSeconds,
+  maxSteps: botBots.maxSteps,
+  maxToolCalls: botBots.maxToolCalls,
+  historyMessages: botBots.historyMessages,
 };
 
 const subject = (id: string, clientId: string) => ({ type: "bot", id, clientId });
@@ -110,6 +127,14 @@ export async function updateAgentConfig(scope: Scope, id: string, input: AgentCo
       model: patch.model ?? bot.model,
       fallbackModels: patch.fallbackModels ?? bot.fallbackModels,
       zdr: patch.zdr ?? bot.zdr,
+      // Absent keeps the stored value; null clears it.
+      reasoningEffort: patch.reasoningEffort === undefined ? bot.reasoningEffort : patch.reasoningEffort,
+      maxOutputTokens: patch.maxOutputTokens === undefined ? bot.maxOutputTokens : patch.maxOutputTokens,
+      turnTimeoutSeconds: patch.turnTimeoutSeconds === undefined ? bot.turnTimeoutSeconds : patch.turnTimeoutSeconds,
+      toolTimeoutSeconds: patch.toolTimeoutSeconds === undefined ? bot.toolTimeoutSeconds : patch.toolTimeoutSeconds,
+      maxSteps: patch.maxSteps === undefined ? bot.maxSteps : patch.maxSteps,
+      maxToolCalls: patch.maxToolCalls === undefined ? bot.maxToolCalls : patch.maxToolCalls,
+      historyMessages: patch.historyMessages === undefined ? bot.historyMessages : patch.historyMessages,
     };
     checkFallbacks(next.model, next.fallbackModels);
     const changed = (Object.keys(next) as (keyof AgentSettings)[]).filter(

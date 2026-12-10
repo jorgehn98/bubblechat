@@ -74,11 +74,26 @@ describe("analyzeIdle with the real model call", () => {
     expect(cost).toMatchObject({ clientId, botId, purpose: "analytics", outcome: "completed", costState: "known", costUsd: "0.001200000000", inputTokens: 120, outputTokens: 80 });
   });
 
-  it.each([
-    ["an intent outside the list", { intent: "gossip" }],
-    // Nothing is cut to size: the whole answer is lost, and it was paid for.
-    ["a summary one character over the limit", { summaryEs: "a".repeat(401) }],
-  ])("saves a failed run with schema_mismatch for %s, keeping its cost", async (_what, wrong) => {
+  it("clips an answer that is too long to what the table takes, instead of losing a paid run (ANA-D3)", async () => {
+    const clientId = await newClient(db);
+    const botId = await newBot(db, clientId);
+    const id = await newConversation(db, { clientId, botId });
+    fake.answer = JSON.stringify({
+      ...goodObject(),
+      summaryEs: "a".repeat(500),
+      summaryEn: `${"b".repeat(399)}😀tail`,
+      topics: Array.from({ length: 8 }, (_, index) => `${index}${"t".repeat(60)}`),
+      unanswered: Array.from({ length: 7 }, (_, index) => `${index}${"q".repeat(300)}`),
+    });
+
+    await analyzeIdle();
+    const row = await analysisRow(db, id);
+    expect(row).toMatchObject({ status: "done", errorCode: null, runs: 1, summaryEs: "a".repeat(400), summaryEn: "b".repeat(399) });
+    expect(row?.topics).toEqual(Array.from({ length: 5 }, (_, index) => `${index}${"t".repeat(39)}`));
+    expect(row?.unanswered).toEqual(Array.from({ length: 5 }, (_, index) => `${index}${"q".repeat(199)}`));
+  });
+
+  it.each([["an intent outside the list", { intent: "gossip" }]])("saves a failed run with schema_mismatch for %s, keeping its cost", async (_what, wrong) => {
     const clientId = await newClient(db);
     const botId = await newBot(db, clientId);
     const id = await newConversation(db, { clientId, botId });

@@ -134,22 +134,30 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
           data_collection: input.privacy?.dataCollection ?? "deny",
           ...(input.privacy?.zdr ? { zdr: true } : {}),
         },
+        // `extraBody` goes into the request as it is, which the SDK's types do not allow for these two: its plugins have no
+        // `context-compression` and its `reasoning.effort` no "max".
+        extraBody: {
+          // A conversation that does not fit the model is OpenRouter's to fit: it removes or truncates from the middle (AGT-D4).
+          plugins: [{ id: "context-compression" }],
+          ...(input.reasoningEffort ? { reasoning: { effort: input.reasoningEffort } } : {}),
+        },
       }),
       instructions: input.instructions,
       messages: input.messages,
-      maxOutputTokens: input.maxOutputTokens,
-      ...(toolRuntime && input.maxSteps
+      ...(input.maxOutputTokens === undefined ? {} : { maxOutputTokens: input.maxOutputTokens }),
+      ...(toolRuntime
         ? {
             tools: toolRuntime.sdkTools,
-            stopWhen: stepCountIs(input.maxSteps),
+            // Without a step cap the loop goes on while the model asks for tools and ends when it answers in text.
+            stopWhen: input.maxSteps === undefined ? [] : stepCountIs(input.maxSteps),
             prepareStep: async ({ stepNumber }: { stepNumber: number }) => {
               // Every step has its row before its request (MDL-D2); if this write fails, the step is not made.
               if (stepNumber > 0) {
                 await db.insert(mdlCalls).values({ ...call, step: stepNumber, outcome: "started", costState: "pending" }).onConflictDoNothing();
                 startedSteps = Math.max(startedSteps, stepNumber + 1);
               }
-              // The last step the budget allows must answer with text: another tool call would end the call with none.
-              return stepNumber === input.maxSteps! - 1 ? { toolChoice: "none" as const } : undefined;
+              // With a cap, its last step must answer with text: another tool call would end the call with none.
+              return input.maxSteps !== undefined && stepNumber === input.maxSteps - 1 ? { toolChoice: "none" as const } : undefined;
             },
           }
         : {}),

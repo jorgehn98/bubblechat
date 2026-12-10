@@ -52,6 +52,8 @@ export interface FakeRequest {
     model: string;
     models?: string[];
     max_tokens?: number;
+    reasoning?: { effort?: string };
+    plugins?: unknown[];
     messages: { role: string; content?: unknown; tool_calls?: unknown }[];
     tools?: unknown[];
     tool_choice?: unknown;

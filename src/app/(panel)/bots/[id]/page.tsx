@@ -30,6 +30,7 @@ import { PanelShell } from "../../_shell/PanelShell";
 import { canAddServer, mcpRows } from "./mcp/_list";
 import { webhookRows } from "./tools/_list";
 import { botAgentAction } from "./actions";
+import { agentFormValues } from "./_agent-form";
 import { botMonthCost } from "./_cost";
 import { botInsightsBlock } from "./_insights";
 import { spendView } from "./_spend";
@@ -233,7 +234,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           settings === null
             ? undefined
             : {
-                values: settings,
+                values: agentFormValues(settings),
                 modelsUrl: MODELS_CATALOGUE_URL,
                 texts: { ...b.fields, ...b.agent, webhooks: m.tools.list, mcpServers: { ...m.tools.mcp.list, full: fill(m.tools.mcp.list.full, { max: String(TOOL_LIMITS.maxServers) }) } },
                 tools: builtinTools,

@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
-import { setAdminStatus } from "@/cores/bots";
+import { setAdminStatus, updateAgentConfig } from "@/cores/bots";
 import { archiveClient } from "@/cores/clients";
 import { settleCallJob } from "@/cores/models";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
@@ -154,7 +154,7 @@ describe("a turn that goes well", () => {
     ]);
   });
 
-  it("sends the model the rendered prompt, the bot's models, a token cap and the conversation so far", async () => {
+  it("sends the model the rendered prompt, the bot's models, no token cap and the conversation so far", async () => {
     const conversation = await open();
     await readBody(await say(conversation, "First question"));
     fake.answer = answerWith(["Second answer"]);
@@ -165,10 +165,13 @@ describe("a turn that goes well", () => {
     expect(request?.body).toMatchObject({
       model: "openai/gpt-x",
       models: ["anthropic/claude-y"],
-      max_tokens: 2048,
       stream: true,
       provider: { data_collection: "deny" },
+      // A conversation that does not fit the model is OpenRouter's to shorten.
+      plugins: [{ id: "context-compression" }],
     });
+    // The bot has no limits set: nothing of the kind is sent (BOT-D12).
+    for (const key of ["max_tokens", "max_completion_tokens", "reasoning"]) expect(request?.body).not.toHaveProperty(key);
     const sent = JSON.stringify(request?.body.messages);
     expect(sent).toContain("You help visitors of Acme. Answer in English (en).");
     expect(sent).toContain("Never claim or imply that you are a human");
@@ -177,6 +180,36 @@ describe("a turn that goes well", () => {
       ["assistant", "ok"],
       ["user", "Second question"],
     ]);
+  });
+
+  it("sends the whole conversation, however long, and only the newest messages when the bot sets a window", async () => {
+    const conversation = await open();
+    for (let index = 0; index < 13; index++) await readBody(await say(conversation, `Question ${index}`));
+    const roles = (index: number) => ((fake.requests[index]?.body.messages ?? []) as { role: string; content: unknown }[]).slice(1);
+
+    // 13 questions and 12 answers before the last one: more than the 20 messages a turn used to send.
+    const whole = fake.requests.length - 1;
+    expect(roles(whole)).toHaveLength(25);
+    expect(roles(whole)[0]).toEqual({ role: "user", content: "Question 0" });
+
+    await updateAgentConfig(admin, conversation.botId, { historyMessages: 4 });
+    await readBody(await say(conversation, "Question 13"));
+    expect(roles(fake.requests.length - 1).map(({ content }) => content)).toEqual(["Question 11", "ok", "Question 12", "ok", "Question 13"].slice(-4));
+
+    await updateAgentConfig(admin, conversation.botId, { historyMessages: null });
+    await readBody(await say(conversation, "Question 14"));
+    expect(roles(fake.requests.length - 1)).toHaveLength(29);
+  });
+
+  it("sends the output limit and the reasoning effort the bot sets, as set, and stops sending them when the admin clears them", async () => {
+    const conversation = await open();
+    await updateAgentConfig(admin, conversation.botId, { maxOutputTokens: 1500, reasoningEffort: "xhigh" });
+    await readBody(await say(conversation, "With limits"));
+    expect(fake.requests.at(-1)?.body).toMatchObject({ max_tokens: 1500, reasoning: { effort: "xhigh" } });
+
+    await updateAgentConfig(admin, conversation.botId, { maxOutputTokens: null, reasoningEffort: null });
+    await readBody(await say(conversation, "Without them"));
+    for (const key of ["max_tokens", "reasoning"]) expect(fake.requests.at(-1)?.body).not.toHaveProperty(key);
   });
 
   it("accepts 2000 UTF-16 code units after trim and refuses 2001, without calling the model or storing anything", async () => {

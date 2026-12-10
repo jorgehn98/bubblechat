@@ -47,5 +47,11 @@ export const TOOL_LIMITS = {
   maxExposedNameChars: 64,
 } as const;
 
+/**
+ * The deadline of a call made for the model when the caller gives none: the largest a timer takes, which is no limit in
+ * practice. The admin's own actions (a test, refreshing the tool list) keep the tool's `timeoutMs`.
+ */
+export const NO_TIMEOUT_MS = 2_147_483_647;
+
 /** A call slower than this is worth an event even when it works. */
 export const SLOW_CALL_MS = 5000;

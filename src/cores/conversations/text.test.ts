@@ -40,10 +40,9 @@ describe("visitorText", () => {
 });
 
 describe("assistantText", () => {
-  it("keeps a text within the ceiling and its completeness", () => {
+  it("keeps a text and its completeness", () => {
     expect(assistantText("Hola", true)).toEqual({ text: "Hola", complete: true });
     expect(assistantText("Hol", false)).toEqual({ text: "Hol", complete: false });
-    expect(assistantText("x".repeat(50_000), true)).toEqual({ text: "x".repeat(50_000), complete: true });
   });
 
   it("returns null for an empty text", () => {
@@ -57,20 +56,13 @@ describe("assistantText", () => {
     expect(assistantText("Hola 😀", true)).toEqual({ text: "Hola 😀", complete: true });
   });
 
-  it("measures the text after removing NUL", () => {
-    expect(assistantText(`${"x".repeat(50_000)}\u0000`, true)).toEqual({ text: "x".repeat(50_000), complete: true });
-  });
-
-  it("truncates a text over 50000 code units and marks it incomplete", () => {
-    expect(assistantText("x".repeat(50_001), true)).toEqual({ text: "x".repeat(50_000), complete: false });
-  });
-
-  it("never splits a surrogate pair when truncating", () => {
-    // The emoji spans code units 49999 and 50000: it is dropped whole.
-    const result = assistantText(`${"x".repeat(49_999)}😀tail`, true);
-    expect(result).toEqual({ text: "x".repeat(49_999), complete: false });
+  it("stores a long answer whole and complete: it is never cut (CNV-D3)", () => {
+    expect(assistantText("x".repeat(50_001), true)).toEqual({ text: "x".repeat(50_001), complete: true });
+    const long = `${"x".repeat(49_999)}😀tail${"y".repeat(500_000)}`;
+    expect(assistantText(long, true)).toEqual({ text: long, complete: true });
   });
 });
+
 describe("excerpt", () => {
   it("keeps a short text and passes null through", () => {
     expect(excerpt("Hola")).toBe("Hola");

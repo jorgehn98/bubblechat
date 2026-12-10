@@ -8,6 +8,7 @@ import { runTurn, type TurnResult } from "@/cores/agent";
 import { activeTools } from "@/cores/agent/internal/builtin";
 import { runTurnWith, type Timing, type ToolSource } from "@/cores/agent/internal/turn";
 import { updateAppearance } from "@/cores/appearances";
+import { updateAgentConfig } from "@/cores/bots";
 import { applyImport, previewImport, setAgentEnabled } from "@/cores/catalogue";
 import { openSession, recordToolCall } from "@/cores/conversations";
 import { defineForm, type DefineFormInput } from "@/cores/leads";
@@ -455,8 +456,8 @@ describe("save_contact", () => {
   });
 });
 
-const timing: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 300 };
-/** begin_contact does its work, so the notice is claimed, and then hangs past the tool's time limit. */
+const timing: Timing = { lockRenewMs: 60_000 };
+/** begin_contact does its work, so the notice is claimed, and then hangs past the bot's tool timeout. */
 const hangsAfterNotice: ToolSource = async (turn) => {
   const built = await activeTools(turn);
   return {
@@ -476,8 +477,9 @@ const hangsAfterNotice: ToolSource = async (turn) => {
 };
 
 describe("when the notice does not reach the visitor, the conversation is not marked as having shown it", () => {
-  it("cut by the tool's time limit after producing the notice: the answer has no notice, the mark stays unset and a later save saves nothing", async () => {
+  it("cut by the bot's tool timeout after producing the notice: the answer has no notice, the mark stays unset and a later save saves nothing", async () => {
     const c = await bot({ form: true });
+    await updateAgentConfig(admin, c.botId, { toolTimeoutSeconds: 1 });
     await updateAppearance(admin, c.appearanceId, { texts: { en: { contactNotice: NOTICE_EN } } });
     const cut = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Sorry, what was it?"])], "Hello", { source: hangsAfterNotice, timing });
 
@@ -485,6 +487,8 @@ describe("when the notice does not reach the visitor, the conversation is not ma
     expect(await c.toolCalls()).toMatchObject([{ name: "begin_contact", status: "error", code: "timeout" }]);
     expect(await c.noticeAt()).toBeNull();
 
+    // The timeout was only for that turn: with no limit again, the next turn runs the tool as it is.
+    await updateAgentConfig(admin, c.botId, { toolTimeoutSeconds: null });
     const later = await c.turn([answerWithToolCalls([save("s1", { email: "ana@example.com" })]), answerWith(["Please confirm."])]);
     // Not marked, so the notice still has to be shown: begin_contact is offered again.
     expect(toolNames(later.requests[0]!)).toEqual(["begin_contact", "save_contact"]);
@@ -502,15 +506,15 @@ describe("when the notice does not reach the visitor, the conversation is not ma
     expect(toolResults(later.requests[1]!)[0]!.data).toEqual({ saved: true });
   });
 
-  it("streamed but cut from the stored answer by the store's length limit: the mark stays unset", async () => {
+  it("streamed after a very long step: the answer is stored whole with the notice, so the conversation is marked", async () => {
     const c = await bot({ form: true });
     await updateAppearance(admin, c.appearanceId, { texts: { en: { contactNotice: NOTICE_EN } } });
-    // The step's own text fills the stored answer's 50 000 units, so the notice appended after it is cut.
-    const long = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})], "x".repeat(50_000)), answerWith(["Email?"])]);
+    // Nothing cuts a stored answer (CNV-D3): the notice appended after 60 000 units is in it.
+    const long = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})], "x".repeat(60_000)), answerWith(["Email?"])]);
     expect(long.text).toContain(NOTICE_EN);
     const [[, stored]] = (await c.messages()).filter(([role]) => role === "assistant") as [[string, string]];
-    expect(stored).not.toContain(NOTICE_EN);
-    expect(await c.noticeAt()).toBeNull();
+    expect(stored).toContain(NOTICE_EN);
+    expect(await c.noticeAt()).not.toBeNull();
   });
 
   it("whose notice cannot be read (the appearance's text is broken) fails the call and leaves the mark unset", async () => {

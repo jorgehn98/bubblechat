@@ -54,6 +54,7 @@
         "tokenUsage",
         "usageByConversation",
         "isModelSlug",
+        "REASONING_EFFORTS",
         "MODELS_CATALOGUE_URL"
       ]
     },
@@ -225,6 +226,7 @@
         "exportPerson",
         "findPerson",
         "history",
+        "conversationMessages",
         { "name": "holdConversation", "consumers": ["leads"] },
         { "name": "idleForAnalysis", "consumers": ["analytics"] },
         "InvalidMessageError",

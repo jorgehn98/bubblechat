@@ -39,7 +39,7 @@ afterEach(async () => {
   for (const server of servers.splice(0)) await server.close();
 });
 
-const patient: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 10_000 };
+const patient: Timing = { lockRenewMs: 60_000 };
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
 
 /** A bot with an MCP server (`crm`) on a fake one, listed, with `echo` (recording only `text`) and `fail` enabled, and an open conversation. */

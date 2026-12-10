@@ -8,7 +8,7 @@ import { record as recordEvent } from "@/platform/events";
 import { dataOf, sendWebhook, type WebhookOutcome } from "./internal/call";
 import { httpKey, type ToolCallContext, type ToolCallResult, type ToolDefinition } from "./internal/contract";
 import { inputToZod } from "./internal/input-schema";
-import { SLOW_CALL_MS } from "./internal/limits";
+import { NO_TIMEOUT_MS, SLOW_CALL_MS } from "./internal/limits";
 import { contextValues, logIds, logServerIds, quietly, validContext } from "./internal/store";
 import { callMcpTool, mcpToolset } from "./mcp-calls";
 import { tolHttpTools } from "./schema";
@@ -21,6 +21,8 @@ export interface CallToolInput {
   context: ToolCallContext;
   /** `http:<toolId>` or `mcp:<serverId>:<remoteName>`. Checked before anything leaves and passed on to the request, which it cuts short (TOL-D8). */
   signal?: AbortSignal;
+  /** How long the call may take, in ms: the bot's limit (BOT-D12). Absent, the call is not cut short, whatever the tool's own `timeoutMs` (that one is for the admin's tests and refreshes). */
+  timeoutMs?: number;
 }
 
 const notFound = { ok: false, code: "not_found" } as const;
@@ -48,7 +50,6 @@ export async function toolset(botId: string): Promise<ToolDefinition[]> {
           name: row.name,
           description: row.description,
           inputSchema: { zod: inputToZod(row.inputSchema) },
-          timeoutMs: row.timeoutMs,
           personalData: row.personalData,
           recordFields: row.recordFields,
         },
@@ -98,8 +99,8 @@ async function settle(tool: typeof tolHttpTools.$inferSelect, outcome: WebhookOu
   }
 }
 
-async function run({ botId, key, input, context, signal }: CallToolInput): Promise<ToolCallResult> {
-  if (key.startsWith("mcp:")) return callMcpTool(botId, key, input, context, signal);
+async function run({ botId, key, input, context, signal, timeoutMs }: CallToolInput): Promise<ToolCallResult> {
+  if (key.startsWith("mcp:")) return callMcpTool(botId, key, input, context, signal, timeoutMs ?? NO_TIMEOUT_MS);
   const toolId = key.startsWith("http:") ? key.slice("http:".length) : "";
   if (!isUuid(toolId) || !isUuid(botId)) return notFound;
   // Its values go into a header, a body and a query: only short printable text is let through.
@@ -114,7 +115,7 @@ async function run({ botId, key, input, context, signal }: CallToolInput): Promi
   const parsed = inputToZod(tool.inputSchema).safeParse(input);
   if (!parsed.success) return { ok: false, code: "invalid_input" };
   const values = { ...parsed.data, ...contextValues(tool.contextFields, botId, context) };
-  const outcome = await sendWebhook(tool, values, `${context.turnId}:${context.toolCallId}`, await internalHosts(), signal);
+  const outcome = await sendWebhook({ ...tool, timeoutMs: timeoutMs ?? NO_TIMEOUT_MS }, values, `${context.turnId}:${context.toolCallId}`, await internalHosts(), signal);
   // A call the caller cut short says nothing about the tool: no last error, no event.
   if (!outcome.ok && outcome.code === "aborted") return { ok: false, code: "aborted" };
   await settle(tool, outcome);

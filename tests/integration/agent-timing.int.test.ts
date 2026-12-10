@@ -1,13 +1,17 @@
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
-import { answerWith, freshIp, hang, ORIGIN, seed, startFakeModel, type FakeModel } from "@/app/api/widget/_lib/test-kit";
+import { answerWith, admin, freshIp, hang, ORIGIN, seed, startFakeModel, type FakeModel } from "@/app/api/widget/_lib/test-kit";
 import { runTurnWith, type Timing } from "@/cores/agent/internal/turn";
+import { updateAgentConfig } from "@/cores/bots";
 import { openSession } from "@/cores/conversations";
+import { resetLimits } from "@/cores/conversations/internal/limits";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 
-// The time limits of a turn (120 s for the model, 150 s for delivery) are shortened through runTurnWith,
-// which only this test and runTurn reach: the public channel of agent has no way to change them.
+// A turn has no time limit of its own (AGT-D4, AGT-D5): it ends when the model does, the visitor goes away or the
+// bot's own timeout (BOT-D12) cuts it. What it must never do is hold the session's lock or the connection to the
+// model after that, nor lose the lock to a second turn while it still runs. `lockRenewMs` is the one value tests
+// shorten, through runTurnWith, which only this test and runTurn reach.
 // It lives outside src/ because it imports an internal of the core, which the guardians forbid to every other owner.
 
 const url = inject("testDatabaseUrl");
@@ -28,31 +32,74 @@ afterAll(async () => {
   await closeDb();
 });
 
+afterEach(() => resetLimits());
+
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
+
+const patient: Timing = { lockRenewMs: 60_000 };
 
 async function conversation() {
   const seeded = await seed();
   const { token } = await openSession({ ...seeded, language: "en" });
-  const turn = (text: string, timing: Timing) => runTurnWith({ token, origin: ORIGIN, ip: freshIp(), text, language: "en" }, timing);
+  const turn = (text: string, timing: Timing = patient, signal?: AbortSignal) =>
+    runTurnWith({ token, origin: ORIGIN, ip: freshIp(), text, language: "en", signal }, timing);
   const messages = async () =>
     (
       await rows<{ role: string; text: string; complete: boolean }>(sql`
         select m.role, m.text, m.complete from cnv_messages m join cnv_conversations c on c.id = m.conversation_id
         where c.appearance_id = ${seeded.appearanceId} order by m.id`)
     ).map(({ role, text, complete }) => [role, text, complete]);
-  return { turn, messages };
+  const limits = (patch: Parameters<typeof updateAgentConfig>[2]) => updateAgentConfig(admin, seeded.botId, patch);
+  return { turn, messages, limits };
 }
 
-const patient: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 10_000 };
+/** The turn's stream, or a failure that says what the turn was instead. */
+function streamOf(result: Awaited<ReturnType<typeof runTurnWith>>) {
+  if (result.kind !== "stream") throw new Error(`expected a stream, got ${result.kind}`);
+  return result.stream;
+}
 
-describe("a turn that outlives its limits", () => {
-  it("errors the stream, never closes it cleanly, when the model call times out while the visitor is still reading", async () => {
+describe("a turn with no limit of its own", () => {
+  it("waits for a slow model as long as it takes, then closes the stream clean with the whole answer stored", async () => {
     const { turn, messages } = await conversation();
+    const slow = hang("Slow ");
+    fake.answer = slow.answer;
+    const reader = streamOf(await turn("Question")).getReader();
+    expect(await reader.read()).toEqual({ done: false, value: "Slow " });
+    // Longer than any silence a test would allow if the turn had a default timeout of its own.
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    slow.release();
+    expect(await reader.read()).toEqual({ done: true, value: undefined });
+    expect(await messages()).toEqual([
+      ["user", "Question", true],
+      ["assistant", "Slow ", true],
+    ]);
+  });
+
+  it("does not hold the model call or the lock for a visitor that stays connected without reading: the answer is stored when the model ends", async () => {
+    const { turn, messages } = await conversation();
+    fake.answer = answerWith(["All ", "there"]);
+    const stream = streamOf(await turn("Question"));
+    // Nobody reads the stream, which stays open: the answer is stored whole and the lock is free anyway.
+    await vi.waitFor(async () => {
+      expect(await messages()).toEqual([
+        ["user", "Question", true],
+        ["assistant", "All there", true],
+      ]);
+    });
+    fake.answer = answerWith(["Fine"]);
+    expect((await turn("Next")).kind).toBe("stream");
+    await stream.cancel();
+  });
+});
+
+describe("the bot's turn timeout", () => {
+  it("errors the stream, never closes it cleanly, when the model call times out while the visitor is still reading", async () => {
+    const { turn, messages, limits } = await conversation();
+    await limits({ turnTimeoutSeconds: 5 });
     const slow = hang("Partial");
     fake.answer = slow.answer;
-    const result = await turn("Question", { ...patient, turnTimeoutMs: 300 });
-    if (result.kind !== "stream") throw new Error(`expected a stream, got ${result.kind}`);
-    const reader = result.stream.getReader();
+    const reader = streamOf(await turn("Question")).getReader();
     expect(await reader.read()).toEqual({ done: false, value: "Partial" });
     await expect(reader.read()).rejects.toThrow("answer_incomplete");
     await slow.closed;
@@ -63,10 +110,71 @@ describe("a turn that outlives its limits", () => {
     ]);
     // The lock was released with the answer stored: the next turn is not a 429.
     fake.answer = answerWith(["Fine"]);
-    expect((await turn("Next", patient)).kind).toBe("stream");
-  });
+    expect((await turn("Next")).kind).toBe("stream");
+  }, 15_000);
 
   it("fails the turn instead of opening an empty stream when the model call times out before saying anything", async () => {
+    const { turn, messages, limits } = await conversation();
+    await limits({ turnTimeoutSeconds: 5 });
+    let closed!: () => void;
+    const upstreamClosed = new Promise<void>((resolve) => (closed = resolve));
+    fake.answer = async (res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.on("close", closed);
+      await upstreamClosed;
+    };
+    expect(await turn("Question")).toEqual({ kind: "failed" });
+    // The visitor's message stays, there is no answer, and the lock is free.
+    expect(await messages()).toEqual([["user", "Question", true]]);
+    fake.answer = answerWith(["Fine"]);
+    expect((await turn("Next")).kind).toBe("stream");
+  }, 15_000);
+});
+
+describe("a visitor who goes away", () => {
+  it("aborts the model call and frees the lock when the request is aborted while the answer streams, keeping what was written as incomplete", async () => {
+    const { turn, messages } = await conversation();
+    const slow = hang("Written");
+    fake.answer = slow.answer;
+    const visitor = new AbortController();
+    const reader = streamOf(await turn("Question", patient, visitor.signal)).getReader();
+    expect(await reader.read()).toEqual({ done: false, value: "Written" });
+
+    visitor.abort();
+    // The connection to the model is closed, not left to run until the model ends.
+    await slow.closed;
+    await vi.waitFor(async () => {
+      expect(await messages()).toEqual([
+        ["user", "Question", true],
+        ["assistant", "Written", false],
+      ]);
+    });
+    await expect(reader.read()).rejects.toThrow("answer_incomplete");
+    fake.answer = answerWith(["Fine"]);
+    expect((await turn("Next")).kind).toBe("stream");
+  });
+
+  it("aborts the model call and frees the lock when the response stream is cancelled", async () => {
+    const { turn, messages } = await conversation();
+    const slow = hang("Written");
+    fake.answer = slow.answer;
+    const stream = streamOf(await turn("Question"));
+    const reader = stream.getReader();
+    expect(await reader.read()).toEqual({ done: false, value: "Written" });
+
+    await reader.cancel();
+    await slow.closed;
+    await vi.waitFor(async () => {
+      expect(await messages()).toEqual([
+        ["user", "Question", true],
+        ["assistant", "Written", false],
+      ]);
+    });
+    fake.answer = answerWith(["Fine"]);
+    expect((await turn("Next")).kind).toBe("stream");
+  });
+
+  it("fails the turn, aborts the call and frees the lock when the request is aborted before the model said anything", async () => {
     const { turn, messages } = await conversation();
     let closed!: () => void;
     const upstreamClosed = new Promise<void>((resolve) => (closed = resolve));
@@ -75,44 +183,49 @@ describe("a turn that outlives its limits", () => {
       res.on("close", closed);
       await upstreamClosed;
     };
-    expect(await turn("Question", { ...patient, turnTimeoutMs: 300 })).toEqual({ kind: "failed" });
-    // The visitor's message stays, there is no answer, and the lock is free.
+    const visitor = new AbortController();
+    const requests = fake.requests.length;
+    const running = turn("Question", patient, visitor.signal);
+    await vi.waitFor(() => expect(fake.requests.length).toBeGreaterThan(requests));
+    visitor.abort();
+
+    expect(await running).toEqual({ kind: "failed" });
+    await upstreamClosed;
     expect(await messages()).toEqual([["user", "Question", true]]);
     fake.answer = answerWith(["Fine"]);
-    expect((await turn("Next", patient)).kind).toBe("stream");
+    expect((await turn("Next")).kind).toBe("stream");
   });
+});
 
-  it("cuts off a visitor that stops reading: the model call is cancelled, the stream errors and the answer is stored as incomplete", async () => {
-    const { turn, messages } = await conversation();
-    const slow = hang("Unread");
+describe("the session's lock while a turn with no time limit runs", () => {
+  const MINUTE = 60_000;
+
+  /** Starts a turn that stays in flight, then lets `minutes` of the limiter's clock go by in two halves, so a renewal falls between them. */
+  async function secondTurnAfter(lockRenewMs: number) {
+    let clock = Date.UTC(2026, 11, 10, 10, 0, 0);
+    resetLimits({ now: () => clock });
+    const { turn } = await conversation();
+    const slow = hang("Working");
     fake.answer = slow.answer;
-    const result = await turn("Question", { ...patient, deliveryDeadlineMs: 300 });
-    if (result.kind !== "stream") throw new Error(`expected a stream, got ${result.kind}`);
-    // Nobody reads. The model call is cancelled by the deadline, not by the client or the model.
-    await slow.closed;
-    await vi.waitFor(async () => {
-      expect(await messages()).toEqual([
-        ["user", "Question", true],
-        ["assistant", "Unread", false],
-      ]);
-    });
-    await expect(result.stream.getReader().read()).rejects.toThrow("delivery_deadline");
-    fake.answer = answerWith(["Fine"]);
-    expect((await turn("Next", patient)).kind).toBe("stream");
+    const first = streamOf(await turn("First", { lockRenewMs }));
+    const reader = first.getReader();
+    await reader.read();
+
+    clock += 4 * MINUTE;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    clock += 4 * MINUTE;
+    const second = await turn("Second", { lockRenewMs });
+
+    slow.release();
+    while (!(await reader.read()).done);
+    return second;
+  }
+
+  it("keeps the lock past its 5 minutes: a second turn is refused while the first still runs", async () => {
+    expect(await secondTurnAfter(50)).toMatchObject({ kind: "rate_limited" });
   });
 
-  it("does not cut off an answer that was read in time", async () => {
-    const { turn, messages } = await conversation();
-    fake.answer = answerWith(["All ", "there"]);
-    const result = await turn("Question", { ...patient, deliveryDeadlineMs: 300 });
-    if (result.kind !== "stream") throw new Error(`expected a stream, got ${result.kind}`);
-    let text = "";
-    for await (const part of result.stream) text += part;
-    expect(text).toBe("All there");
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(await messages()).toEqual([
-      ["user", "Question", true],
-      ["assistant", "All there", true],
-    ]);
+  it("is what makes the difference: a turn that does not renew loses the lock after 5 minutes", async () => {
+    expect((await secondTurnAfter(3_600_000)).kind).toBe("stream");
   });
 });

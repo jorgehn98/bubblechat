@@ -1,10 +1,12 @@
 import { z } from "zod";
 
-import { isModelSlug } from "@/cores/models";
+import { isModelSlug, REASONING_EFFORTS } from "@/cores/models";
 import { InvalidInputError } from "@/platform/domain";
 
+import { BOT_LIMITS } from "./limits";
+
 export const MAX_NAME_CHARS = 120;
-export const MAX_PROMPT_CHARS = 20_000;
+export const MAX_PROMPT_CHARS = BOT_LIMITS.promptChars;
 // OpenRouter documents at most 3 fallback models per request.
 export const MAX_FALLBACK_MODELS = 3;
 
@@ -14,6 +16,11 @@ const fallbackSchema = z.string().trim().refine(isModelSlug, "invalid");
 // An empty main model is "required" (the first issue of a field is the one reported), anything else that is not an id "invalid".
 const modelSchema = z.string().trim().min(1, "required").refine(isModelSlug, "invalid");
 const fallbacksSchema = z.array(fallbackSchema).max(MAX_FALLBACK_MODELS, "too_many");
+
+// The optional settings of the agent: null is "not set" and an invalid value is `invalid`, out of range `too_small` or `too_large`.
+const reasoningEffortSchema = z.enum(REASONING_EFFORTS, "invalid").nullable();
+const limitSchema = ({ min, max }: { min: number; max: number }) =>
+  z.int("invalid").min(min, "too_small").max(max, "too_large").nullable();
 
 export const createBotSchema = z.strictObject({
   // Not shape-checked here: clients.clientStatus answers a malformed id as an unknown one.
@@ -31,6 +38,13 @@ export const agentPatchSchema = z.strictObject({
   model: modelSchema.optional(),
   fallbackModels: fallbacksSchema.optional(),
   zdr: z.boolean().optional(),
+  reasoningEffort: reasoningEffortSchema.optional(),
+  maxOutputTokens: limitSchema(BOT_LIMITS.maxOutputTokens).optional(),
+  turnTimeoutSeconds: limitSchema(BOT_LIMITS.turnTimeoutSeconds).optional(),
+  toolTimeoutSeconds: limitSchema(BOT_LIMITS.toolTimeoutSeconds).optional(),
+  maxSteps: limitSchema(BOT_LIMITS.maxSteps).optional(),
+  maxToolCalls: limitSchema(BOT_LIMITS.maxToolCalls).optional(),
+  historyMessages: limitSchema(BOT_LIMITS.historyMessages).optional(),
 });
 
 export type CreateBotInput = z.input<typeof createBotSchema>;

@@ -48,8 +48,8 @@ function validInput(input: unknown, schema: Record<string, unknown>): input is R
 }
 
 /**
- * One call to a tool of a server: a client of its own, closed afterwards, and the server's `timeoutMs` as the deadline
- * of the whole call (the handshake and the call), together with the caller's signal (TOL-D16). A failure is a code
+ * One call to a tool of a server: a client of its own, closed afterwards, and the endpoint's `timeoutMs` (the bot's limit for a
+ * call for the model, the server's own for an admin's test) as the deadline of the whole call (the handshake and the call), together with the caller's signal (TOL-D16). A failure is a code
  * from `classifyMcpError`, never the message, the URL or the body.
  *
  * The SDK sends the same `tools/call` again when the server answers `input_required`: once one round was answered the
@@ -79,7 +79,7 @@ async function invoke(target: McpTarget, remoteName: string, input: Record<strin
  */
 export async function mcpToolset(botId: string): Promise<ToolDefinition[]> {
   const servers = await getDb()
-    .select({ id: tolMcpServers.id, tools: tolMcpServers.tools, timeoutMs: tolMcpServers.timeoutMs })
+    .select({ id: tolMcpServers.id, tools: tolMcpServers.tools })
     .from(tolMcpServers)
     .where(and(eq(tolMcpServers.botId, botId), eq(tolMcpServers.enabled, true)))
     .orderBy(asc(tolMcpServers.createdAt), asc(tolMcpServers.id));
@@ -95,7 +95,6 @@ export async function mcpToolset(botId: string): Promise<ToolDefinition[]> {
             name: tool.exposedName,
             description: tool.description,
             inputSchema: { jsonSchema: tool.inputSchema },
-            timeoutMs: server.timeoutMs,
             personalData: tool.personalData,
             recordFields: tool.recordFields,
           }),
@@ -159,6 +158,7 @@ export async function callMcpTool(
   input: unknown,
   context: ToolCallContext,
   signal: AbortSignal | undefined,
+  timeoutMs: number,
 ): Promise<ToolCallResult> {
   const parsed = parseKey(key);
   if (!parsed || !isUuid(botId)) return notFound;
@@ -172,7 +172,6 @@ export async function callMcpTool(
       clientId: tolMcpServers.clientId,
       url: tolMcpServers.url,
       tools: tolMcpServers.tools,
-      timeoutMs: tolMcpServers.timeoutMs,
     })
     .from(tolMcpServers)
     .where(and(eq(tolMcpServers.id, parsed.serverId), eq(tolMcpServers.botId, botId), eq(tolMcpServers.enabled, true)));
@@ -191,7 +190,7 @@ export async function callMcpTool(
       .where(and(eq(tolMcpServers.id, server.id), eq(tolMcpServers.enabled, true)));
     if (!secret || secret.url !== server.url) return notFound;
     // Our own failures (the database) throw here and answer `internal`: they are not the server's.
-    const prepared = await prepareTarget({ id: server.id, botId: server.botId, timeoutMs: server.timeoutMs, ...secret });
+    const prepared = await prepareTarget({ id: server.id, botId: server.botId, timeoutMs, ...secret });
     outcome = prepared.ok ? await invoke(prepared.target, entry.remoteName, input, signal) : { ok: false, code: prepared.code, durationMs: 0 };
   } finally {
     breaker.release(server.id);

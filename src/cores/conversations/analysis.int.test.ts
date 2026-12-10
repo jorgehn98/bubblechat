@@ -118,30 +118,30 @@ describe("idleForAnalysis", () => {
 });
 
 describe("analysisInput", () => {
-  it("gives the role and text of the most recent 30 messages, oldest first, with the last message's date", async () => {
+  it("gives the role and text of every message that fits, oldest first, with the last message's date: no limit on how many", async () => {
     const client = await newClient();
-    const id = await conversation(client, tag(), Array.from({ length: 34 }, (_, index) => (index % 2 === 0 ? "user" : "assistant")), 60);
+    const id = await conversation(client, tag(), Array.from({ length: 134 }, (_, index) => (index % 2 === 0 ? "user" : "assistant")), 60);
     const input = await analysisInput(id);
-    expect(input?.messages).toHaveLength(30);
-    expect(input?.messages[0]).toEqual({ role: "user", text: "message 4" });
-    expect(input?.messages.at(-1)).toEqual({ role: "assistant", text: "message 33" });
+    expect(input?.messages).toHaveLength(134);
+    expect(input?.messages[0]).toEqual({ role: "user", text: "message 0" });
+    expect(input?.messages.at(-1)).toEqual({ role: "assistant", text: "message 133" });
     const [row] = await db.select({ at: sql<string>`floor(extract(epoch from date_trunc('milliseconds', last_message_at)) * 1000)::bigint` }).from(cnvConversations).where(eq(cnvConversations.id, id));
     expect(input?.lastMessageAt.getTime()).toBe(Number(row?.at));
   });
 
-  it("keeps the most recent messages within 12,000 characters and cuts a single newer one that is longer", async () => {
+  it("keeps the most recent messages within 100,000 characters and cuts a single newer one that is longer", async () => {
     const client = await newClient();
     const { conversationId } = await openSession({ clientId: client, botId: tag(), appearanceId: "app_x", language: "es" }, db);
     await appendVisitorMessage({ conversationId, text: "old question" }, db);
-    for (const letter of ["a", "b", "c"]) await appendAssistantMessage({ conversationId, text: letter.repeat(5000), complete: true }, db);
+    for (const letter of ["a", "b", "c"]) await appendAssistantMessage({ conversationId, text: letter.repeat(40_000), complete: true }, db);
     const input = await analysisInput(conversationId);
     expect(input?.messages.map((message) => message.text[0])).toEqual(["b", "c"]);
-    expect(input?.messages.reduce((total, message) => total + message.text.length, 0)).toBeLessThanOrEqual(12_000);
+    expect(input?.messages.reduce((total, message) => total + message.text.length, 0)).toBeLessThanOrEqual(100_000);
 
-    await appendAssistantMessage({ conversationId, text: "z".repeat(20_000), complete: false }, db);
+    await appendAssistantMessage({ conversationId, text: "z".repeat(150_000), complete: false }, db);
     const long = await analysisInput(conversationId);
     expect(long?.messages).toHaveLength(1);
-    expect(long?.messages[0]?.text).toHaveLength(12_000);
+    expect(long?.messages[0]?.text).toHaveLength(100_000);
   });
 
   it("is null for an unknown id and for a conversation without messages, and rejects a malformed id", async () => {

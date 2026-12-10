@@ -1,4 +1,4 @@
-import { MAX_STORED_TEXT_LENGTH, MAX_VISITOR_TEXT_LENGTH } from "./rules";
+import { MAX_VISITOR_TEXT_LENGTH } from "./rules";
 
 /** The visitor's text breaks a rule. The message names the rule, never the text. */
 export class InvalidMessageError extends Error {
@@ -41,16 +41,10 @@ export function excerpt(text: string | null): string | null {
 /**
  * The assistant's answer as stored, or null when there is nothing to store.
  * It was already shown to the visitor, so it is repaired, never rejected: NUL
- * is removed, lone surrogates become U+FFFD, and over the column's ceiling it
- * is truncated and marked incomplete.
+ * is removed and lone surrogates become U+FFFD. A long answer is stored whole: the
+ * model's own limit is the only one (CNV-D3).
  */
 export function assistantText(text: string, complete: boolean): { text: string; complete: boolean } | null {
   const clean = text.replaceAll("\u0000", "").toWellFormed();
-  if (clean.length === 0) return null;
-  if (clean.length <= MAX_STORED_TEXT_LENGTH) return { text: clean, complete };
-  let end = MAX_STORED_TEXT_LENGTH;
-  // Cutting between the halves of a pair would leave a lone high surrogate.
-  const last = clean.charCodeAt(end - 1);
-  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
-  return { text: clean.slice(0, end), complete: false };
+  return clean.length === 0 ? null : { text: clean, complete };
 }

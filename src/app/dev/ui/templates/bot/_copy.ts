@@ -132,6 +132,49 @@ const es = {
     },
     policy:
       "Política de datos de los proveedores: por defecto, solo proveedores que no recogen los datos (data_collection: deny).",
+    reasoning: {
+      label: "Esfuerzo de razonamiento",
+      help: "Cuánto piensa el modelo antes de responder. «Lo que decida el modelo» no envía nada y el modelo decide. No todos los modelos aceptan todos los niveles: si el que elijas se rechaza, el visitante recibe un error, así que pruébalo después de cambiarlo. «Ninguno» apaga el razonamiento en los modelos que lo permiten.",
+      default: "Lo que decida el modelo",
+      options: {
+        max: "Máximo (max)",
+        xhigh: "Muy alto (xhigh)",
+        high: "Alto (high)",
+        medium: "Medio (medium)",
+        low: "Bajo (low)",
+        minimal: "Mínimo (minimal)",
+        none: "Ninguno (none)",
+      },
+    },
+    limits: {
+      title: "Límites",
+      help: "Todos desactivados por defecto: BubbleChat no pone ningún límite a lo que hace el modelo y solo valen los del propio modelo. Rellena un campo para aplicarlo desde el siguiente mensaje del widget; vacíalo para quitarlo.",
+      off: "Sin límite",
+      maxOutputTokens: {
+        label: "Tokens de salida por respuesta",
+        help: "Lo máximo que puede tener una respuesta, razonamiento incluido, enviado al modelo. Un modelo que los gasta todos razonando no escribe nada.",
+      },
+      turnTimeoutSeconds: {
+        label: "Tiempo máximo de la respuesta (segundos)",
+        help: "La llamada al modelo se corta pasado este tiempo. Lo que había escrito se conserva, marcado como incompleto.",
+      },
+      toolTimeoutSeconds: {
+        label: "Tiempo máximo de las herramientas (segundos)",
+        help: "Lo que puede tardar una llamada a un webhook o a una herramienta MCP del bot. Una llamada que se pasa falla y se le dice al modelo que la herramienta no ha funcionado.",
+      },
+      maxSteps: {
+        label: "Pasos por respuesta",
+        help: "Las peticiones al modelo que puede hacer una respuesta, una por cada ronda de herramientas. La última no puede usar herramientas, así que responde.",
+      },
+      historyMessages: {
+        label: "Mensajes de la conversación que se envían al modelo",
+        help: "Vacío, el modelo lee la conversación entera y OpenRouter la acorta por el medio si no cabe en el modelo. Con un número, solo van los últimos mensajes de ese número.",
+      },
+      maxToolCalls: {
+        label: "Llamadas a herramientas por respuesta",
+        help: "Las llamadas a herramientas que puede hacer una respuesta; las que pasan se rechazan y se le dice al modelo que la herramienta no ha funcionado.",
+      },
+    },
     save: "Guardar",
     saving: "Guardando…",
     state: {
@@ -287,6 +330,49 @@ const en: typeof es = {
     },
     policy:
       "Provider data policy: by default, only providers that do not collect the data (data_collection: deny).",
+    reasoning: {
+      label: "Reasoning effort",
+      help: "How much the model thinks before it answers. “Model default” sends nothing and the model decides. Not every model accepts every level: if the one you pick is refused, the visitor gets an error, so test it after changing it. “None” turns reasoning off where the model supports it.",
+      default: "Model default",
+      options: {
+        max: "Maximum (max)",
+        xhigh: "Very high (xhigh)",
+        high: "High (high)",
+        medium: "Medium (medium)",
+        low: "Low (low)",
+        minimal: "Minimal (minimal)",
+        none: "None (none)",
+      },
+    },
+    limits: {
+      title: "Limits",
+      help: "All off by default: BubbleChat puts no limit on what the model does, and only the model's own apply. Fill in a field to apply it from the widget's next message; empty it to remove it.",
+      off: "No limit",
+      maxOutputTokens: {
+        label: "Output tokens per answer",
+        help: "The most tokens an answer may have, reasoning included, sent to the model. A model that spends them all reasoning writes nothing.",
+      },
+      turnTimeoutSeconds: {
+        label: "Answer timeout (seconds)",
+        help: "The call to the model is cut after this long. What it had written is kept, marked incomplete.",
+      },
+      toolTimeoutSeconds: {
+        label: "Tools timeout (seconds)",
+        help: "How long a call to one of the bot's webhooks or MCP tools may take. A call over it fails, and the model is told the tool did not work.",
+      },
+      maxSteps: {
+        label: "Steps per answer",
+        help: "The most requests to the model in one answer, one for each round of tools. The last one cannot use tools, so it answers.",
+      },
+      historyMessages: {
+        label: "Messages of the conversation sent to the model",
+        help: "Empty, the model reads the whole conversation, and OpenRouter shortens it from the middle if it does not fit the model. With a number, only that many of the newest messages go.",
+      },
+      maxToolCalls: {
+        label: "Tool calls per answer",
+        help: "The most tool calls in one answer; the ones over it are refused and the model is told the tool did not work.",
+      },
+    },
     save: "Save",
     saving: "Saving…",
     state: {

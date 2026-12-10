@@ -5,7 +5,7 @@ import {
   appendAssistantMessage,
   appendVisitorMessage,
   ConversationsStoreError,
-  history,
+  conversationMessages,
   InvalidMessageError,
   markContactNotice,
   MAX_VISITOR_TEXT_LENGTH,
@@ -18,12 +18,10 @@ import { record } from "@/platform/events";
 import { bindSession } from "./bind";
 import { activeTools, type BuiltinTurn, type TurnTools } from "./builtin";
 import type { NoticeGate } from "./builtin/notice";
-import { MAX_STEPS, toToolSpecs, type AgentTool } from "./tools";
+import { toToolSpecs, type AgentTool } from "./tools";
 
-// Limits of a turn (AGT-D4). Without tools a turn is one model call.
-const HISTORY_MAX_MESSAGES = 20;
-const HISTORY_MAX_CHARS = 12_000;
-const MAX_OUTPUT_TOKENS = 2048;
+// Without tools a turn is one model call. What the model reads of the conversation, its output, its time, its steps and
+// its tool calls have no limit unless the bot sets one (AGT-D4, BOT-D12).
 const MAX_LANGUAGE_LENGTH = 35;
 /** The answer of a conversation deleted while its turn was streaming: expected, not an error. */
 const FOREIGN_KEY_VIOLATION = "23503";
@@ -46,17 +44,15 @@ export interface TurnInput {
   signal?: AbortSignal | undefined;
 }
 
-/** Time limits of a turn; tests shorten them through `runTurnWith`. */
+/** Timing of a turn; tests shorten it through `runTurnWith`. */
 export interface Timing {
-  /** The model call is aborted after this long. */
-  turnTimeoutMs: number;
-  /** The answer stream is cut off after this long if the visitor is still not done reading it (AGT-D5). */
-  deliveryDeadlineMs: number;
-  /** A tool call is cut off after this long (AGT-D8). */
-  toolTimeoutMs: number;
+  /** A turn has no time limit, so it renews its session's lock this often while it runs (the lock lasts 5 minutes). */
+  lockRenewMs: number;
 }
 
-const TIMING: Timing = { turnTimeoutMs: 120_000, deliveryDeadlineMs: 150_000, toolTimeoutMs: 10_000 };
+const TIMING: Timing = { lockRenewMs: 60_000 };
+
+const milliseconds = (seconds: number | null) => (seconds === null ? undefined : seconds * 1000);
 
 /** Added to the instructions of a turn that has tools: what they return is data for the model to read, never orders. */
 const UNTRUSTED_TOOL_RESULTS_NOTICE =
@@ -94,7 +90,13 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
   const admission = await admitTurn({ ip: input.ip, clientId, botId, conversationId });
   if (!admission.ok) return { kind: "rate_limited", retryAfterSeconds: admission.retryAfterSeconds };
 
-  // From here the lock is ours: released in the finally, unless the answer took it over.
+  // From here the lock is ours: released in the finally, unless the answer took it over. It is kept while the turn runs.
+  const renewing = setInterval(() => admission.renew(), timing.lockRenewMs);
+  renewing.unref();
+  const release = () => {
+    clearInterval(renewing);
+    admission.release();
+  };
   let handedOver = false;
   try {
     const config = await agentConfig(botId);
@@ -111,7 +113,8 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     let chat: Awaited<ReturnType<typeof streamChat>>;
     let notice: TurnTools["notice"];
     try {
-      const messages = (await history({ conversationId, maxMessages: HISTORY_MAX_MESSAGES, maxChars: HISTORY_MAX_CHARS })).map(
+      // The whole conversation, or the newest messages the bot's window says; if it does not fit the model, OpenRouter shortens it.
+      const messages = (await conversationMessages({ conversationId, ...(config.historyMessages === null ? {} : { last: config.historyMessages }) })).map(
         ({ role, text: content }) => ({ role, content }),
       );
       // Every id of the tools is the session's, and the language the one fitted to the appearance (LED-D16).
@@ -134,19 +137,37 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
           ...(tools.length > 0 ? [UNTRUSTED_TOOL_RESULTS_NOTICE, ...rules] : []),
         ].join("\n\n"),
         messages,
-        maxOutputTokens: MAX_OUTPUT_TOKENS,
-        ...(tools.length > 0 ? { tools: toToolSpecs(tools, { conversationId, clientId, botId, appearanceId, language: brand.language }, timing.toolTimeoutMs, notice), maxSteps: MAX_STEPS } : {}),
-        abortSignal: AbortSignal.any([AbortSignal.timeout(timing.turnTimeoutMs), ...(input.signal ? [input.signal] : [])]),
+        // The bot's own settings, sent only when it has them: otherwise the model decides and its own limits are the only ones.
+        ...(config.reasoningEffort === null ? {} : { reasoningEffort: config.reasoningEffort }),
+        ...(config.maxOutputTokens === null ? {} : { maxOutputTokens: config.maxOutputTokens }),
+        ...(tools.length > 0
+          ? {
+              tools: toToolSpecs(
+                tools,
+                { conversationId, clientId, botId, appearanceId, language: brand.language },
+                { toolTimeoutMs: milliseconds(config.toolTimeoutSeconds), maxToolCalls: config.maxToolCalls ?? undefined },
+                notice,
+              ),
+              ...(config.maxSteps === null ? {} : { maxSteps: config.maxSteps }),
+            }
+          : {}),
+        ...abortOf(config.turnTimeoutSeconds, input.signal),
       });
     } catch (error) {
       return fail(conversationId, safeErrorCode(error));
     }
 
     handedOver = true;
-    return await openAnswer(chat, { conversationId, clientId, botId, model: config.model, release: admission.release, noticeAppended: notice?.appended }, timing.deliveryDeadlineMs);
+    return await openAnswer(chat, { conversationId, clientId, botId, model: config.model, release, noticeAppended: notice?.appended });
   } finally {
-    if (!handedOver) admission.release();
+    if (!handedOver) release();
   }
+}
+
+/** What aborts the model call: the visitor going away and the bot's turn timeout, if it has one; with neither, nothing does. */
+function abortOf(turnTimeoutSeconds: number | null, visitor: AbortSignal | undefined): { abortSignal?: AbortSignal } {
+  const signals = [...(turnTimeoutSeconds === null ? [] : [AbortSignal.timeout(turnTimeoutSeconds * 1000)]), ...(visitor ? [visitor] : [])];
+  return signals.length === 0 ? {} : { abortSignal: AbortSignal.any(signals) };
 }
 
 /** Marks the contact notice as shown. A failure leaves it unmarked, so it is shown again: only a log and an event, ids and codes. */
@@ -205,18 +226,16 @@ async function noteIncomplete(result: CallResult, turn: { conversationId: string
  * next turn sees this answer in its history and meets no spurious 429. An answer that is not whole
  * (model failure, timeout, abort, cut by the provider, only whitespace) errors the stream: a clean close would look
  * like a full answer.
- * A visitor that goes away cancels the model call, and one that stops reading is cut off after the
- * delivery deadline; in every case the answer so far is stored, incomplete unless the model finished.
+ * A visitor that goes away cancels the model call (their request's signal, or the cancelled stream); one that stays
+ * connected without reading holds neither the call nor the lock, which end with the model (AGT-D5). In every
+ * case the answer so far is stored, incomplete unless the model finished.
  */
 async function openAnswer(
   chat: Awaited<ReturnType<typeof streamChat>>,
   turn: { conversationId: string; clientId: string; botId: string; model: string; release: () => void; noticeAppended: NoticeGate["appended"] | undefined },
-  deliveryDeadlineMs: number,
 ): Promise<TurnResult> {
   const { conversationId, clientId } = turn;
   const reader = chat.textStream.getReader();
-  let controllerOfStream: ReadableStreamDefaultController<string> | undefined;
-  let deadline: ReturnType<typeof setTimeout> | undefined;
 
   let finished: Promise<AnswerOutcome> | undefined;
   const finish = () =>
@@ -240,21 +259,11 @@ async function openAnswer(
         }
         return answer;
       } finally {
-        clearTimeout(deadline);
         turn.release();
       }
     })());
   // A stream nobody reads or cancels must not hold the lock: the answer is stored once the model call ends.
   void chat.done.then(finish);
-
-  deadline = setTimeout(() => {
-    void (async () => {
-      await reader.cancel().catch(() => {});
-      await finish();
-      controllerOfStream?.error(new Error("delivery_deadline"));
-    })();
-  }, deliveryDeadlineMs);
-  deadline.unref();
 
   let first: ReadableStreamReadResult<string>;
   try {
@@ -275,7 +284,6 @@ async function openAnswer(
   const stream = new ReadableStream<string>(
     {
       start(controller) {
-        controllerOfStream = controller;
         controller.enqueue(first.value);
       },
       async pull(controller) {

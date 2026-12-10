@@ -119,8 +119,8 @@ const context = (over: Partial<ToolCallContext> = {}): ToolCallContext => ({
   appearanceId: randomUUID(),
   ...over,
 });
-const call = (seeded: Seeded, toolId: string, callInput: unknown = { stock_ref: "AB-1" }, over: Partial<ToolCallContext> = {}) =>
-  callTool({ botId: seeded.botId, key: `http:${toolId}`, input: callInput, context: context(over) });
+const call = (seeded: Seeded, toolId: string, callInput: unknown = { stock_ref: "AB-1" }, over: Partial<ToolCallContext> = {}, timeoutMs?: number) =>
+  callTool({ botId: seeded.botId, key: `http:${toolId}`, input: callInput, context: context(over), ...(timeoutMs === undefined ? {} : { timeoutMs }) });
 
 const rowOf = async (id: string) => [...(await getDb().execute<Record<string, unknown>>(sql`select * from tol_http_tools where id = ${id}`))][0] as Record<string, unknown>;
 const auditOf = async (toolId: string) =>
@@ -460,7 +460,6 @@ describe("tools: toolset", () => {
         name: "on_tool",
         description: "Looks up the stock of a product",
         inputSchema: { zod: expect.anything() },
-        timeoutMs: 3000,
         personalData: true,
         recordFields: ["stock_ref"],
       },
@@ -590,7 +589,8 @@ describe("tools: callTool", () => {
     const seeded = await seedBot();
     const id = await create(seeded, { timeoutMs: 1000 });
     answer = () => {};
-    expect(await call(seeded, id)).toEqual({ ok: false, code: "timeout" });
+    // The deadline is the caller's: the bot's tool timeout (BOT-D12).
+    expect(await call(seeded, id, undefined, {}, 1000)).toEqual({ ok: false, code: "timeout" });
     answer = reply(200, "x".repeat(64 * 1024 + 1));
     expect(await call(seeded, id)).toEqual({ ok: false, code: "response_too_large" });
     answer = reply(200, "x".repeat(64 * 1024));
@@ -604,6 +604,16 @@ describe("tools: callTool", () => {
     const refused = await create(seeded, { url: closedUrl });
     expect(await call(seeded, refused)).toEqual({ ok: false, code: "network" });
     expect((await eventsOf(seeded.clientId)).map((event) => event.data.code)).toEqual(["network", "redirect_refused", "response_too_large", "timeout"]);
+  }, 20_000);
+
+  it("puts no time limit on a call for the model unless the caller gives one, whatever the tool's own timeoutMs says", async () => {
+    resetServer();
+    const seeded = await seedBot();
+    // The tool's own 1 s is for the admin's test and refresh; the server takes longer than that to answer.
+    const id = await create(seeded, { timeoutMs: 1000 });
+    answer = (res) => void setTimeout(() => reply(200, JSON.stringify({ late: true }), { "content-type": "application/json" })(res), 1500);
+    expect(await call(seeded, id)).toEqual({ ok: true, data: { late: true } });
+    expect(await call(seeded, id, undefined, {}, 1000)).toEqual({ ok: false, code: "timeout" });
   }, 20_000);
 
   it("blocks localhost and private addresses unless the host is in the instance's internal list", async () => {
