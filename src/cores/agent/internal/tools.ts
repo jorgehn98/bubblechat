@@ -183,11 +183,13 @@ export const timeoutOf = (tool: Pick<AgentTool, "external">, toolTimeoutMs: numb
  */
 export function toToolSpecs(
   tools: readonly AgentTool[],
-  turn: Omit<AgentToolContext, "signal" | "turnId" | "toolCallId">,
+  turn: Omit<AgentToolContext, "signal" | "turnId" | "toolCallId"> & { ip: string },
   limits: ToolLimits,
   notice?: NoticeGate,
 ): ToolSpec[] {
-  const { conversationId, clientId, botId } = turn;
+  // The visitor's address is for the limiter only: a tool never reads it.
+  const { ip, ...context } = turn;
+  const { conversationId, clientId, botId } = context;
   let calls = 0;
   let rateLimitRecorded = false;
   const unanswered = new Set<string>();
@@ -238,7 +240,7 @@ export function toToolSpecs(
         const { personalData } = tool.limited;
         let admission: Awaited<ReturnType<typeof admitToolCall>>;
         try {
-          admission = await admitToolCall({ clientId, botId, conversationId, personalData });
+          admission = await admitToolCall({ ip, clientId, botId, conversationId, personalData });
         } catch {
           return abandon("tool_failed");
         }
@@ -275,7 +277,7 @@ export function toToolSpecs(
       let result: Awaited<ReturnType<AgentTool["run"]>>;
       let output: Record<string, unknown>;
       try {
-        result = await untilAborted(() => tool.run(input, { ...turn, turnId, toolCallId, signal, ...(limits.toolTimeoutMs === undefined ? {} : { timeoutMs: limits.toolTimeoutMs }), ...(limits.mcpConcurrentCalls === undefined ? {} : { mcpConcurrentCalls: limits.mcpConcurrentCalls }) }), signal);
+        result = await untilAborted(() => tool.run(input, { ...context, turnId, toolCallId, signal, ...(limits.toolTimeoutMs === undefined ? {} : { timeoutMs: limits.toolTimeoutMs }), ...(limits.mcpConcurrentCalls === undefined ? {} : { mcpConcurrentCalls: limits.mcpConcurrentCalls }) }), signal);
         output = wrapOutput(tool.name, result.data);
       } catch (error) {
         const code = timeout?.aborted ? "timeout" : error instanceof ToolFailure && SAFE_CODE.test(error.code) ? error.code : "tool_failed";

@@ -175,7 +175,7 @@ type PreviewStep = {
   moreErrors?: string;
   /** Lines with fewer cells than the header, already worded: a warning that blocks nothing. */
   shortNotice?: string;
-  /** Another reason applying is refused (e.g. the catalogue would pass its row limit): shown above the counts, and Aplicar is disabled. */
+  /** Another reason applying is refused (e.g. the catalogue would pass its size limit): shown above the counts, and Aplicar is disabled. */
   blockedNotice?: string;
   /** The lines the import will insert, update, delete or ignore, and the ones that block, a page of one list at a time. */
   lines?: {

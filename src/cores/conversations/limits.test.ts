@@ -45,6 +45,8 @@ async function repeat<T>(times: number, run: (i: number) => Promise<T>): Promise
 
 /** Distinct IPv4 addresses. */
 const v4 = (i: number) => `10.0.${Math.floor(i / 100)}.${i % 100}`;
+/** Distinct addresses in 10.0.0.0/8, up to sixteen million. */
+const tenNet = (i: number) => `10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`;
 /** One address in each of the /64s of 2001:db8:1::/48. */
 const v6 = (net64: number) => `2001:db8:1:${net64.toString(16)}::1`;
 
@@ -314,10 +316,11 @@ describe("memory bound", () => {
     expect(limiter.sizes().sessions_per_ip).toBe(6);
   });
 
-  it("holds a million keys before it evicts", async () => {
+  it("keeps at most 200,000 keys in a map by address, and gives up the oldest for a newcomer instead of refusing it", async () => {
     limiter = createLimiter({ now, record });
-    await repeat(5, (i) => session(v4(i)));
-    expect(limiter.sizes().sessions_per_ip).toBe(5);
+    for (let i = 0; i < 200_005; i++) await read(tenNet(i));
+    expect(limiter.sizes().reads_per_ip).toBe(200_000);
+    expect((await read("10.255.255.255")).ok).toBe(true);
   });
 
   it("never creates /64 keys once their /48 is exhausted", async () => {
@@ -330,7 +333,13 @@ describe("memory bound", () => {
   });
 });
 
-const call = (conversationId: string, personalData = false, ids = bot) => limiter.admitToolCall({ conversationId, personalData, ...ids });
+// A visitor of its own for each session unless the test says whose it is: the limits per session are the ones tried.
+const visitors = new Map<string, string>();
+const visitorOf = (conversationId: string) => {
+  if (!visitors.has(conversationId)) visitors.set(conversationId, v4(visitors.size));
+  return visitors.get(conversationId) as string;
+};
+const call = (conversationId: string, personalData = false, ids = bot, ip = visitorOf(conversationId)) => limiter.admitToolCall({ ip, conversationId, personalData, ...ids });
 const toolEvents = () => events.filter((event) => event.code === "conversations.tool_rate_limited");
 
 describe("tool calls", () => {
@@ -380,6 +389,35 @@ describe("tool calls", () => {
     clock += HOUR;
     await repeat(16, () => call(conversation));
     expect(toolEvents()).toHaveLength(2);
+  });
+
+  it("admits 500 calls an hour per IP across any number of sessions, and refuses the 501st of that IP only", async () => {
+    const ip = "192.0.2.9";
+    expect(allOk(await repeat(500, () => call(randomUUID(), false, bot, ip)))).toBe(true);
+    expect(await call(randomUUID(), false, bot, ip)).toEqual({ ok: false, limit: "ip" });
+    expect((await call(randomUUID(), false, bot, "192.0.2.10")).ok).toBe(true);
+    // Refused, so nothing was spent at the session either: a fresh session of another IP is whole.
+    clock += HOUR;
+    expect((await call(randomUUID(), false, bot, ip)).ok).toBe(true);
+  });
+
+  it("admits 100 personal-data calls an hour per IP, and the calls that are not personal still fit under the 500", async () => {
+    const ip = "192.0.2.9";
+    expect(allOk(await repeat(100, () => call(randomUUID(), true, bot, ip)))).toBe(true);
+    expect(await call(randomUUID(), true, bot, ip)).toEqual({ ok: false, limit: "personal_ip" });
+    expect((await call(randomUUID(), false, bot, ip)).ok).toBe(true);
+    expect(toolEvents().map((event) => event.data)).toEqual([{ limit: "personal_ip" }]);
+  });
+
+  it("counts an IPv6 visitor by /64 and by /48: 2,500 calls and 500 personal-data calls an hour for the whole /48", async () => {
+    // Each call from another /64 of the same /48, so only the /48 tier can refuse.
+    expect(allOk(await repeat(2500, (i) => call(randomUUID(), false, bot, v6(i))))).toBe(true);
+    expect(await call(randomUUID(), false, bot, v6(2500))).toEqual({ ok: false, limit: "ip" });
+    expect((await call(randomUUID(), false, bot, "2001:db8:2::1")).ok).toBe(true);
+
+    clock += HOUR;
+    expect(allOk(await repeat(500, (i) => call(randomUUID(), true, bot, v6(i))))).toBe(true);
+    expect(await call(randomUUID(), true, bot, v6(500))).toEqual({ ok: false, limit: "personal_ip" });
   });
 
   it("records the personal window apart from the session's", async () => {

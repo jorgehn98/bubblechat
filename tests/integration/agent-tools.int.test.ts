@@ -354,7 +354,7 @@ describe("a tool call whose signal is already aborted", () => {
     process.on("unhandledRejection", onUnhandled);
     try {
       const run = vi.fn<Run>(() => Promise.reject(new Error("late failure")));
-      const [spec] = toToolSpecs([lookup(run)], { conversationId: randomUUID(), clientId: "cli_x", botId: "bot_x", appearanceId: randomUUID(), language: "en" }, {});
+      const [spec] = toToolSpecs([lookup(run)], { conversationId: randomUUID(), clientId: "cli_x", botId: "bot_x", appearanceId: randomUUID(), language: "en", ip: freshIp() }, {});
       const aborted = AbortSignal.abort();
       await expect(spec!.execute({ q: "x" }, { abortSignal: aborted, turnId: randomUUID(), toolCallId: "call_1" })).rejects.toThrow("tool_failed");
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -393,12 +393,13 @@ async function limited() {
   resetLimits({ now: () => Date.UTC(2026, 11, 9, 10, 0, 0) });
   const seeded = await seed();
   const { conversationId } = await openSession({ ...seeded, language: "en" });
-  const turn = { conversationId, clientId: seeded.clientId, botId: seeded.botId, appearanceId: seeded.appearanceId, language: "en" };
+  const ip = freshIp();
+  const turn = { conversationId, clientId: seeded.clientId, botId: seeded.botId, appearanceId: seeded.appearanceId, language: "en", ip };
   const calls = () =>
     rows<{ name: string; status: string; code: string | null }>(sql`select name, status, code from cnv_tool_calls where conversation_id = ${conversationId} order by at, id`);
   const room = async () => {
     let admitted = 0;
-    while ((await admitToolCall({ clientId: seeded.clientId, botId: seeded.botId, conversationId, personalData: false })).ok) admitted += 1;
+    while ((await admitToolCall({ ip, clientId: seeded.clientId, botId: seeded.botId, conversationId, personalData: false })).ok) admitted += 1;
     return admitted;
   };
   return { ...seeded, turn, calls, room };

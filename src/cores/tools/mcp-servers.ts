@@ -95,7 +95,7 @@ function renamed(tools: readonly McpToolEntry[], prefix: string, taken: Readonly
 
 /**
  * Creates or updates an MCP server of a bot. The URL is checked against the SSRF policy and the instance's internal
- * hosts, and the prefix, the limit of 5 servers per bot and the headers are checked under the bot's lock. A secret
+ * hosts, and the prefix and the headers are checked under the bot's lock. A secret
  * header's value is encrypted and never read back; if the URL's scheme, host or port changes, the stored secrets are
  * dropped and each must be typed again (`headers.<i>.value: secrets_reentry_required`). Any change of URL empties the cache
  * (the tools, what the last refresh negotiated and the last error) and resets the server's switch: a different endpoint

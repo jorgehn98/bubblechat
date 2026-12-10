@@ -75,18 +75,19 @@ async function* body(source: CsvSource, maxBytes: number): AsyncGenerator<Uint8A
   if (!decided && head.length > 0) yield* afterBom(head);
 }
 
+/** Whether the strict decoder refuses: the only thing that means "not UTF-8" (a source that fails to be read is that failure, not an encoding). */
+function refused(decode: () => unknown): boolean {
+  try {
+    decode();
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 /** UTF-8 when every byte of the file is valid UTF-8, else Windows-1252: the whole file or nothing. */
 async function sniffEncoding(source: CsvSource, maxBytes: number): Promise<CsvEncoding> {
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  // Only the decoder's refusal means "not UTF-8": a source that fails to be read is that failure, not an encoding.
-  const refused = (decode: () => unknown) => {
-    try {
-      decode();
-      return false;
-    } catch {
-      return true;
-    }
-  };
   for await (const chunk of body(source, maxBytes)) {
     if (refused(() => decoder.decode(chunk, { stream: true }))) return "windows-1252";
   }

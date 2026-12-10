@@ -346,7 +346,7 @@ describe("a tool that did not answer is not run again in the turn", () => {
     expect(toolMessages(requests[2]!).at(-1)).toBe("Error: Tool execution failed");
     expect((await c.toolCalls()).map((row) => [row.name, row.code])).toEqual([["check_stock", code], ["check_stock", "not_retried"], ["other_tool", code]]);
     // Two of the session's 15 calls an hour were spent, not three.
-    const admit = () => admitToolCall({ clientId: c.clientId, botId: c.botId, conversationId: c.conversationId, personalData: false });
+    const admit = () => admitToolCall({ ip: freshIp(), clientId: c.clientId, botId: c.botId, conversationId: c.conversationId, personalData: false });
     for (let index = 0; index < 13; index++) expect(await admit()).toEqual({ ok: true });
     expect(await admit()).toMatchObject({ ok: false });
 
@@ -402,7 +402,7 @@ describe("the limit on calls with effects", () => {
     resetLimits({ now: () => Date.UTC(2026, 11, 9, 10, 0, 0) });
     const c = await bot({ form: true });
     await markContactNotice(c.conversationId);
-    for (let index = 0; index < 15; index++) await admitToolCall({ clientId: c.clientId, botId: c.botId, conversationId: c.conversationId, personalData: false });
+    for (let index = 0; index < 15; index++) await admitToolCall({ ip: freshIp(), clientId: c.clientId, botId: c.botId, conversationId: c.conversationId, personalData: false });
     const { requests } = await c.turn(
       [answerWithToolCalls([call("s1", "save_contact", { fields: { email: "ana@example.com" } })]), answerWith(["Sorry."])],
       toolsOf([]),
@@ -414,7 +414,7 @@ describe("the limit on calls with effects", () => {
   it("puts no ceiling on a bot: after 300 calls of other sessions in the hour, this session's call still runs", async () => {
     resetLimits({ now: () => Date.UTC(2026, 11, 9, 10, 0, 0) });
     const c = await bot();
-    for (let index = 0; index < 300; index++) await admitToolCall({ clientId: c.clientId, botId: c.botId, conversationId: randomUUID(), personalData: false });
+    for (let index = 0; index < 300; index++) await admitToolCall({ ip: freshIp(), clientId: c.clientId, botId: c.botId, conversationId: randomUUID(), personalData: false });
     const deps = toolsOf([webhook()]);
     await c.turn([answerWithToolCalls([call("call_1", "check_stock", { reference: "A-1" })]), answerWith(["Yes."])], deps);
     expect(deps.callTool).toHaveBeenCalledOnce();

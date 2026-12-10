@@ -112,7 +112,7 @@ export const catImportRows = pgTable(
     line: integer("line").notNull(),
     /** The cells as cleaned for storage, one string per column of the file that the line has. */
     cells: jsonb("cells").$type<string[]>().notNull(),
-    /** The normalised reference (a long one is replaced by a key, see `refKeyOf`); null for a line without reference. */
+    /** The normalised reference (a long one is replaced by `LONG_REF_PREFIX` and its hash, see `classifyRow` in `internal/diff.ts`); null for a line without reference. */
     refNorm: text("ref_norm"),
     /** A `STAGED_ERRORS` value, or null. */
     err: smallint("err"),
