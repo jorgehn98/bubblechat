@@ -32,7 +32,8 @@ afterAll(async () => {
   await db.execute(sql.raw("vacuum full kno_chunks"));
   await db.$client.end({ timeout: 5 });
   await closeDb();
-});
+  // Rewriting 8,000 chunks and their HNSW index can pass the default 10 s on a loaded machine.
+}, 60_000);
 
 /** Two bots of one client with a ready document of `PER_BOT` chunks each, whose embeddings are random. */
 async function seedTwoBots(): Promise<string> {

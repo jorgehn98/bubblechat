@@ -2,19 +2,19 @@ import { and, count, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { record as audit } from "@/platform/audit";
-import { getDb, safeErrorCode } from "@/platform/db";
+import { getDb } from "@/platform/db";
 import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
 import { record as logEvent } from "@/platform/events";
-import { sendJob } from "@/platform/jobs";
 
-import { knoDocuments, knoSettings } from "../schema";
+import { knoChunks, knoDocuments, knoSettings } from "../schema";
 import { chunkDocument } from "./chunk";
 import { AddDocumentError, KNOWLEDGE_LIMITS, type AddedDocument } from "./contract";
 import { extractFile, prepareText, type ExtractedDocument } from "./extract/extract";
 import { ExtractionError } from "./extract/run";
-import { ingestJob, markFailed } from "./ingest";
+import { markFailed, sendIngest } from "./ingest";
 import { guarded, lockBot, readyChunks, staleBefore, visibleBot } from "./store";
 import { nameKeyOf, sanitizeName } from "./text";
+import { queueVacuum } from "./vacuum";
 
 const nameSchema = z
   .string()
@@ -90,16 +90,18 @@ async function create(
   const created = await getDb().transaction(async (tx) => {
     await lockBot(tx, botId);
     const same = await tx
-      .select({ id: knoDocuments.id, status: knoDocuments.status, chunks: knoDocuments.chunkCount })
+      .select({ id: knoDocuments.id, embeddingModel: knoDocuments.embeddingModel })
       .from(knoDocuments)
       .where(and(eq(knoDocuments.botId, botId), eq(knoDocuments.nameKey, nameKey)));
-    const ready = same.find((row) => row.status === "ready") ?? null;
-    // A pending or failed replacement, or a failed or processing first version, is dropped for the new upload.
-    const stale = same.filter((row) => row.status !== "ready").map((row) => row.id);
+    // The version that has been ready, if any: the one answering, or one a reindex sent back through the
+    // ingest, which still holds its text and chunks (KNO-D5). Only it ever has an embedding model.
+    const current = same.find((row) => row.embeddingModel !== null) ?? null;
+    // The rest never was: a pending or failed replacement or first version, dropped for the new upload.
+    const stale = same.filter((row) => row.id !== current?.id).map((row) => row.id);
     if (stale.length > 0) await tx.delete(knoDocuments).where(inArray(knoDocuments.id, stale));
 
-    if ((await readyChunks(tx, botId, ready?.id ?? null)) + chunks > KNOWLEDGE_LIMITS.chunksPerBot) throw new AddDocumentError("too_many_chunks");
-    if (ready === null) {
+    if ((await readyChunks(tx, botId, current?.id ?? null)) + chunks > KNOWLEDGE_LIMITS.chunksPerBot) throw new AddDocumentError("too_many_chunks");
+    if (current === null) {
       const [live] = await tx
         .select({ total: count() })
         .from(knoDocuments)
@@ -121,7 +123,7 @@ async function create(
         text: extracted.text,
         pageStarts: extracted.pageStarts,
         warnings: extracted.warnings,
-        replacesId: ready?.id ?? null,
+        replacesId: current?.id ?? null,
         createdBy: scope.userId,
       })
       .returning({ id: knoDocuments.id });
@@ -129,7 +131,7 @@ async function create(
     await audit(
       actorOf(scope),
       subject(row.id, clientId),
-      { action: ready ? "knowledge.replace_document" : "knowledge.add_document", fields: ["name", "type", "text"] },
+      { action: current ? "knowledge.replace_document" : "knowledge.add_document", fields: ["name", "type", "text"] },
       tx,
     );
     return row;
@@ -140,19 +142,9 @@ async function create(
   return { id: created.id };
 }
 
-/**
- * Sends the ingest job; if it cannot be queued the document fails at once, with its text kept, so it can be
- * retried. A queue that answers with no job (it dropped the send, or a job with the same key is still
- * there) is the same case: nobody would ingest the document.
- */
+/** Sends the ingest job; if it cannot be queued the document fails at once, with its text kept, so it can be retried. */
 async function queue(documentId: string): Promise<void> {
-  try {
-    if ((await sendJob(ingestJob.name, { documentId }, { singletonKey: documentId })) !== null) return;
-    console.error(`Knowledge ingest of ${documentId} was not queued: no job`);
-  } catch (error) {
-    console.error(`Knowledge ingest of ${documentId} could not be queued: ${safeErrorCode(error)}`);
-  }
-  await markFailed(getDb(), documentId, "ingest_not_queued");
+  if (!(await sendIngest(documentId))) await markFailed(getDb(), documentId, "ingest_not_queued");
 }
 
 /** The document, if the scope sees it; the same NotFoundError as for a missing one. */
@@ -171,17 +163,23 @@ async function retryDocumentCommand(scope: Scope, documentId: string): Promise<v
   const retried = await getDb().transaction(async (tx) => {
     await lockBot(tx, known.botId);
     // The document itself, or the new version that is replacing it: failed, or processing for so long that its job is lost.
-    const [row] = await tx
-      .update(knoDocuments)
-      .set({ status: "processing", errorCode: null, ingestAttempts: 0, updatedAt: sql`now()` })
+    const candidates = await tx
+      .select({ id: knoDocuments.id })
+      .from(knoDocuments)
       .where(
         and(
           or(eq(knoDocuments.id, documentId), eq(knoDocuments.replacesId, documentId)),
           or(eq(knoDocuments.status, "failed"), and(eq(knoDocuments.status, "processing"), lt(knoDocuments.updatedAt, staleBefore))),
         ),
       )
-      .returning({ id: knoDocuments.id });
+      .for("update");
+    // Both can be, after a failed reindex: the new version goes first, since it is what will stay.
+    const row = candidates.find((candidate) => candidate.id !== documentId.toLowerCase()) ?? candidates[0];
     if (!row) throw new ConflictError("not_failed");
+    await tx
+      .update(knoDocuments)
+      .set({ status: "processing", errorCode: null, ingestAttempts: 0, updatedAt: sql`now()` })
+      .where(eq(knoDocuments.id, row.id));
     await audit(actorOf(scope), subject(row.id, known.clientId), { action: "knowledge.retry_document", fields: ["status"] }, tx);
     return row.id;
   });
@@ -190,15 +188,20 @@ async function retryDocumentCommand(scope: Scope, documentId: string): Promise<v
 
 async function deleteDocumentCommand(scope: Scope, documentId: string): Promise<void> {
   const known = await visibleDocument(scope, documentId);
-  await getDb().transaction(async (tx) => {
+  const deletedChunks = await getDb().transaction(async (tx) => {
     await lockBot(tx, known.botId);
-    const deleted = await tx
-      .delete(knoDocuments)
-      .where(and(eq(knoDocuments.botId, known.botId), sql`(${knoDocuments.id} = ${documentId} or ${knoDocuments.replacesId} = ${documentId})`))
-      .returning({ id: knoDocuments.id });
-    if (!deleted.some((row) => row.id === documentId)) throw new NotFoundError();
-    await audit(actorOf(scope), subject(documentId, known.clientId), { action: "knowledge.delete_document", fields: ["document"] }, tx);
+    const mine = and(eq(knoDocuments.botId, known.botId), or(eq(knoDocuments.id, documentId), eq(knoDocuments.replacesId, documentId)));
+    // The chunks first, to know whether there were any: the cascade would not say.
+    const chunks = await tx
+      .delete(knoChunks)
+      .where(and(eq(knoChunks.botId, known.botId), inArray(knoChunks.documentId, tx.select({ id: knoDocuments.id }).from(knoDocuments).where(mine))));
+    const deleted = await tx.delete(knoDocuments).where(mine).returning({ id: knoDocuments.id });
+    if (!deleted.some((row) => row.id === known.id)) throw new NotFoundError();
+    // The stored id, not the one received: an upper-case id must not leave an audit entry that matches no other.
+    await audit(actorOf(scope), subject(known.id, known.clientId), { action: "knowledge.delete_document", fields: ["document"] }, tx);
+    return chunks.count > 0;
   });
+  if (deletedChunks) await queueVacuum();
 }
 
 /*

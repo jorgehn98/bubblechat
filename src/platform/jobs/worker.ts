@@ -48,7 +48,10 @@ export interface JobOptions {
 }
 
 export interface SendOptions {
-  /** Only one queued job per key at a time. */
+  /**
+   * Groups the jobs of one key. It only deduplicates in a queue with the `stately` policy (see
+   * `JobOptions.policy`): in a `standard` queue every send queues another job.
+   */
   singletonKey?: string;
   /** Delay before the job may run, in seconds. */
   startAfterSeconds?: number;

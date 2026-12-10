@@ -82,6 +82,13 @@ export async function retentionImpact(scope: Scope, botId: string, months: numbe
   return rows[0]?.total ?? 0;
 }
 
+/** What the purge deletes. One fragment for the delete and the count, so the two cannot drift. */
+const duePurge = sql`
+  cnv_conversations c
+  left join cnv_bot_settings s on s.bot_id = c.bot_id
+  where coalesce(c.last_message_at, c.created_at) < now() - make_interval(months => coalesce(s.retention_months, ${DEFAULT_RETENTION_MONTHS}::int))
+    or (c.last_message_at is null and c.expires_at < now() - interval '1 day')`;
+
 /**
  * One batch of the daily purge (CNV-D13): deletes up to `limit` (500 at most) conversations that are
  * past their own bot's retention, counted from the last message (from the opening when there was none),
@@ -89,19 +96,24 @@ export async function retentionImpact(scope: Scope, botId: string, months: numbe
  * with them by cascade. The dates are computed in the database with `now()`, and rows another
  * transaction holds are skipped, so it neither waits nor races a live conversation. A job channel: it
  * takes no scope and returns a count, never data. Call it again while it returns `limit` rows.
+ *
+ * With `countOnly` it deletes nothing and returns how many rows are due now, all of them, not a batch.
  */
-export async function purgeExpired({ limit }: { limit: number }): Promise<{ deleted: number }> {
-  const batch = parseInput(purgeSchema, { limit }).limit;
+export function purgeExpired(input: { limit: number }): Promise<{ deleted: number }>;
+export function purgeExpired(input: { countOnly: true }): Promise<{ due: number }>;
+export async function purgeExpired(input: { limit: number } | { countOnly: true }): Promise<{ deleted: number } | { due: number }> {
+  if ("countOnly" in input) {
+    const rows = await guarded(() => getDb().execute<{ due: number }>(sql`select count(*)::int as due from ${duePurge}`));
+    return { due: rows[0]?.due ?? 0 };
+  }
+  const batch = parseInput(purgeSchema, input).limit;
   const result = await guarded(() =>
     getDb().transaction(async (tx) => {
       // set_config(..., true) is SET LOCAL with a bound value: it ends with this transaction.
       await tx.execute(sql`select set_config('statement_timeout', ${PURGE_STATEMENT_TIMEOUT}, true)`);
       return tx.execute(sql`
         with picked as (
-          select c.id from cnv_conversations c
-          left join cnv_bot_settings s on s.bot_id = c.bot_id
-          where coalesce(c.last_message_at, c.created_at) < now() - make_interval(months => coalesce(s.retention_months, ${DEFAULT_RETENTION_MONTHS}::int))
-            or (c.last_message_at is null and c.expires_at < now() - interval '1 day')
+          select c.id from ${duePurge}
           limit ${batch}
           for update of c skip locked)
         delete from cnv_conversations d using picked p where d.id = p.id`);

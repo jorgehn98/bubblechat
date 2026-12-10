@@ -20,10 +20,16 @@ export const KNOWLEDGE_LIMITS = {
 } as const;
 
 /**
- * A document still `processing` after this long has lost its job (a restart that dropped it, a database
- * failure that stopped the last attempt from recording the failure). The longest a job can live is four
- * attempts of its 30 minutes plus the backoff, a little over two hours, so three hours is past it.
- * `retryDocument` accepts such a document, and `DocumentSummary.stale` says so.
+ * A document `processing` with no attempt started for this long has lost its job (a restart that dropped
+ * it, a database failure that stopped the last attempt from recording the failure): the hourly sweep takes
+ * it (KNO-D11). It is the time an attempt is given before the queue expires it (30 minutes).
+ */
+export const STUCK_AFTER_MINUTES = 30;
+
+/**
+ * A document still `processing` this long after its last attempt started, or after it was last queued,
+ * can be retried by hand: `retryDocument` accepts it and `DocumentSummary.stale` says so. The sweep acts
+ * long before, so this is only reached when the sweep itself does not run.
  */
 export const PROCESSING_STALE_SECONDS = 3 * 60 * 60;
 

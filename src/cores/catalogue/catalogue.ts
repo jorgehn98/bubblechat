@@ -152,7 +152,7 @@ function slug(name: string, fallback: string): string {
  *
  * An export is the catalogue at one version: if a write lands while it runs, reading `chunks` throws and
  * the download fails, instead of handing out a file that mixes two states. No transaction or connection is
- * held between batches, so a slow download costs the pool nothing (CAT-D10).
+ * held between batches, so a slow download costs the pool nothing (CAT-D15).
  */
 export async function exportCsv(
   scope: Scope,

@@ -94,7 +94,8 @@ export async function getOverview(scope: Scope, botId: string): Promise<Knowledg
       .select({
         documents: sql<number>`count(*) filter (where ${listed})::int`,
         chunks: sql<number>`coalesce(sum(${knoDocuments.chunkCount}) filter (where ${knoDocuments.status} = 'ready'), 0)::int`,
-        failed: sql<number>`count(*) filter (where ${knoDocuments.status} = 'failed')::int`,
+        // As listed: a failed reindex with a new version on its way shows as processing.
+        failed: sql<number>`count(*) filter (where ${knoDocuments.status} = 'failed' and not ${replacingSql})::int`,
         ready: sql<boolean>`coalesce(bool_or(${knoDocuments.status} = 'ready'), false)`,
       })
       .from(knoDocuments)

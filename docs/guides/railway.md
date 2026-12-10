@@ -223,6 +223,20 @@ On Railway, set the token's workspace to the one that holds the client projects,
 2. In the app service, change the image to the new version tag and deploy. The new container applies pending migrations under a Postgres advisory lock before it serves and the healthcheck holds the old deployment until it is healthy.
 3. Rollback: use Railway's rollback to the previous deployment, which restores the previous image and variables. The window depends on the plan: Free/Trial 24 hours, Hobby 72 hours, Pro 120 hours. After that, set the previous version tag by hand. Migrations follow expand and contract ([decision 0011](../decisions/0011-topologia-railway-por-cliente.md)), so the previous version starts against the newer schema; you do not restore the database to roll back. [Deployment actions](https://docs.railway.com/deployments/deployment-actions)
 
+## Operation commands
+
+`purge-now`, `reconcile-now` and `reindex-knowledge` run in the app service, like `reset-admin` below:
+
+```sh
+railway ssh --service <app-service> -- sh -c 'cd /app && node cli/purge-now.mjs --dry-run'
+railway ssh --service <app-service> -- sh -c 'cd /app && node cli/reconcile-now.mjs'
+railway ssh --service <app-service> -- sh -c 'cd /app && node cli/reindex-knowledge.mjs'
+```
+
+What each one does, its options and its exit codes (0 all well, 1 a step failed, 2 it did not start) are in [the Docker guide](deploy.md#operation-commands). They are safe to run while the app and its job worker are running. A real `purge-now` cannot be undone: run it with `--dry-run` first. As with `reset-admin`, they need the service's variables in the shell.
+
+`reindex-knowledge` is for after an upgrade that changes the embedding model: as above it only counts and estimates the tokens, and with `--confirm` it queues the documents for the app's job worker, which must be running. Read [Reindexing the knowledge](deploy.md#reindexing-the-knowledge) first: it costs money on each client's OpenRouter key.
+
 ## Recovering the admin
 
 ```sh

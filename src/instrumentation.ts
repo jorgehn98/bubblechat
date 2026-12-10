@@ -16,8 +16,10 @@ export async function register() {
       registerJob(detectAnomaliesJob.name, () => detectAnomalies(), detectAnomaliesJob.options);
       const { deliverLead, deliverLeadJob } = await import("./cores/leads");
       registerJob(deliverLeadJob.name, deliverLead, deliverLeadJob.options);
-      const { ingest, ingestJob } = await import("./cores/knowledge");
+      const { ingest, ingestJob, requeueStuck, requeueStuckJob, vacuumChunks, vacuumChunksJob } = await import("./cores/knowledge");
       registerJob(ingestJob.name, (data) => ingest(data), ingestJob.options);
+      registerJob(requeueStuckJob.name, async () => void (await requeueStuck()), requeueStuckJob.options);
+      registerJob(vacuumChunksJob.name, async () => void (await vacuumChunks()), vacuumChunksJob.options);
 
       const { refreshMcpJob, refreshMcpServers } = await import("./cores/tools");
       registerJob(refreshMcpJob.name, async () => void (await refreshMcpServers()), refreshMcpJob.options);
@@ -27,12 +29,14 @@ export async function register() {
       registerJob(closeMonthJob.name, async () => void (await closePreviousMonth()), closeMonthJob.options);
       const { syncJob, syncRailway } = await import("./cores/infra");
       registerJob(syncJob.name, async () => void (await syncRailway()), syncJob.options);
+      const { purgeStaleImports, purgeStaleImportsJob } = await import("./cores/catalogue");
+      registerJob(purgeStaleImportsJob.name, async () => void (await purgeStaleImports()), purgeStaleImportsJob.options);
       const { analyzeIdle, analyzeIdleJob, purgeOrphans, purgeOrphansJob } = await import("./cores/analytics");
       registerJob(analyzeIdleJob.name, async () => void (await analyzeIdle()), analyzeIdleJob.options);
       registerJob(purgeOrphansJob.name, async () => void (await purgeOrphans()), purgeOrphansJob.options);
 
       const { purgeDue, purgeDueJob } = await import("./crosscut/privacy");
-      registerJob(purgeDueJob.name, () => purgeDue(), purgeDueJob.options);
+      registerJob(purgeDueJob.name, async () => void (await purgeDue()), purgeDueJob.options);
 
       const { startNodeServer } = await import("./platform/config/startup");
       await startNodeServer();

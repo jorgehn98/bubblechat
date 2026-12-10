@@ -20,12 +20,24 @@ const DEFAULT_BUDGET_MS = 5 * 60 * 1000;
 export interface PurgeDueOptions {
   /** Time each purge may keep going; 5 minutes by default. A test shortens it. */
   budgetMs?: number;
+  /** Counts what the purge would delete now, with its own predicate: nothing is deleted or recorded. */
+  dryRun?: boolean;
 }
 
-/** Thrown after the failure is recorded, so the job shows as failed. Carries the step only. */
-class PurgeFailedError extends Error {
+export interface PurgeDueResult {
+  conversations: number;
+  leads: number;
+  /** False when a step ran out of time and left rows for the next run. */
+  complete: boolean;
+}
+
+/** Thrown after the failure is recorded, so the job shows as failed. Carries the first step that failed and what was deleted: no rows, no cause. */
+export class PurgeFailedError extends Error {
   readonly code = "purge_failed";
-  constructor(readonly step: string) {
+  constructor(
+    readonly step: string,
+    readonly counts: PurgeDueResult,
+  ) {
     super(`Purge failed at ${step}`);
     this.name = "PurgeFailedError";
   }
@@ -57,9 +69,15 @@ async function drain(purge: (input: { limit: number }) => Promise<{ deleted: num
  * `privacy.purged` with the counts, or `privacy.purge_failed` (and fails the job) with the step, the
  * error code and what was deleted before it failed. A failure in the conversations does not stop the
  * leads, and a failure to record an event neither hides the error nor stops a step. Only counts and codes
- * are recorded: the rows deleted are not named.
+ * are recorded: the rows deleted are not named. Returns the same counts; with `dryRun` they are what is
+ * due now. The daily job and the CLI both call it, and two runs at once are safe: each skips the rows the
+ * other holds.
  */
-export async function purgeDue({ budgetMs = DEFAULT_BUDGET_MS }: PurgeDueOptions = {}): Promise<void> {
+export async function purgeDue({ budgetMs = DEFAULT_BUDGET_MS, dryRun = false }: PurgeDueOptions = {}): Promise<PurgeDueResult> {
+  if (dryRun) {
+    const [conversations, leads] = await Promise.all([purgeConversations({ countOnly: true }), purgeLeads({ countOnly: true })]);
+    return { conversations: conversations.due, leads: leads.due, complete: true };
+  }
   const counts = { conversations: 0, leads: 0, complete: true };
   let failed: string | undefined;
   for (const [step, purge] of [["conversations", purgeConversations], ["leads", purgeLeads]] as const) {
@@ -76,6 +94,7 @@ export async function purgeDue({ budgetMs = DEFAULT_BUDGET_MS }: PurgeDueOptions
     }
     counts[step] = progress.deleted;
   }
-  if (failed !== undefined) throw new PurgeFailedError(failed);
+  if (failed !== undefined) throw new PurgeFailedError(failed, counts);
   await noteEvent({ level: "info", code: "privacy.purged", data: counts });
+  return counts;
 }

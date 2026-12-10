@@ -30,8 +30,14 @@ beforeAll(async () => {
   process.env.OPENROUTER_BASE_URL = fake.baseUrl;
   process.env.OPENROUTER_API_KEY = "test-key";
   await runMigrations(url);
+  // The files of a run share the database, and some delete every document (upkeep.int.test.ts, vacuum.int.test.ts).
+  // An HNSW graph keeps the entries of deleted rows until a vacuum, and a vacuum repairs the graph around them
+  // without rebuilding it, so the comparisons with an exact scan below would depend on which files ran first.
+  // VACUUM FULL rewrites the table and builds the index afresh from the rows that are left. Production queues
+  // `knowledge.vacuum-chunks` after deletions (KNO-D1).
+  await db.execute(sql`vacuum full kno_chunks`);
   await seedShops();
-});
+}, 60_000);
 
 afterAll(async () => {
   await fake.close();

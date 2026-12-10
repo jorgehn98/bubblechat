@@ -1,11 +1,11 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 
 import { agentConfig } from "@/cores/bots";
 import { embed, MissingApiKeyError, ModelCallError } from "@/cores/models";
 import { getDb, safeErrorCode, type Db, type Executor } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
 import { record, type IdRecord } from "@/platform/events";
-import type { JobOptions } from "@/platform/jobs";
+import { sendJob, type JobOptions } from "@/platform/jobs";
 
 import { knoChunks, knoDocuments } from "../schema";
 import { chunkDocument, embeddingInput, type Chunk } from "./chunk";
@@ -13,6 +13,7 @@ import type { DocumentType, IngestErrorCode } from "./contract";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, KNOWLEDGE_LIMITS } from "./limits";
 import { lockBot, readyChunks } from "./store";
 import { normalizeSearchText } from "./text";
+import { queueVacuum } from "./vacuum";
 
 /** pg-boss retries 3 times after the first attempt; the last one marks the document failed instead of throwing. */
 export const INGEST_RETRIES = 3;
@@ -42,6 +43,20 @@ function failureOf(error: unknown): { code: IngestErrorCode; permanent: boolean 
   if (error instanceof ModelCallError) return { code: "models.call_failed", permanent: PERMANENT_MODEL_CODE.test(error.code) };
   // Anything else (a lost connection) is retried and, on the last attempt, reported as a generic failure.
   return { code: "ingest_failed", permanent: false };
+}
+
+/**
+ * Sends the ingest job of a document. False, with only a code logged, when the queue did not take it: it
+ * threw, or it answered with no job.
+ */
+export async function sendIngest(documentId: string): Promise<boolean> {
+  try {
+    if ((await sendJob(ingestJob.name, { documentId }, { singletonKey: documentId })) !== null) return true;
+    console.error(`Knowledge ingest of ${documentId} was not queued: no job`);
+  } catch (error) {
+    console.error(`Knowledge ingest of ${documentId} could not be queued: ${safeErrorCode(error)}`);
+  }
+  return false;
 }
 
 export async function markFailed(db: Executor, documentId: string, code: IngestErrorCode): Promise<boolean> {
@@ -77,8 +92,9 @@ interface Pending {
 }
 
 /**
- * The `knowledge.ingest` job. Idempotent: a document that is missing or no longer processing is left
- * alone. Chunks it, embeds the chunks in batches and, in one transaction, stores them, marks the
+ * The `knowledge.ingest` job. Idempotent: a document that is missing, no longer processing or out of
+ * attempts is left alone. Each run counts as an attempt and sets `updated_at`, which is how the sweep
+ * tells a running one from a lost one (KNO-D11). Chunks it, embeds the chunks in batches and, in one transaction, stores them, marks the
  * document ready and deletes the version it replaces; if anything fails before that, the old version
  * keeps answering (KNO-D5).
  */
@@ -87,8 +103,9 @@ export async function ingest(data: IdRecord, db: Db = getDb()): Promise<void> {
   if (!isUuid(documentId)) return;
   const [pending] = await db
     .update(knoDocuments)
-    .set({ ingestAttempts: sql`${knoDocuments.ingestAttempts} + 1` })
-    .where(and(eq(knoDocuments.id, documentId), eq(knoDocuments.status, "processing")))
+    .set({ ingestAttempts: sql`${knoDocuments.ingestAttempts} + 1`, updatedAt: sql`now()` })
+    // A duplicate or late job past the budget does nothing: the sweep fails the document.
+    .where(and(eq(knoDocuments.id, documentId), eq(knoDocuments.status, "processing"), lt(knoDocuments.ingestAttempts, INGEST_ATTEMPTS)))
     .returning({
       id: knoDocuments.id,
       botId: knoDocuments.botId,
@@ -111,8 +128,7 @@ export async function ingest(data: IdRecord, db: Db = getDb()): Promise<void> {
       await markFailed(db, documentId, code);
     } catch (markError) {
       // The failure could not be recorded (the database is the likely cause). Do not swallow it: ending the
-      // job in error keeps the failure visible in the queue, and the document, still processing, becomes
-      // stale and can be retried from the panel.
+      // job in error keeps the failure visible in the queue, and the sweep takes the document, still processing.
       console.error(`Knowledge ingest of ${documentId} could not record its failure: ${safeErrorCode(markError)}`);
       throw error;
     }
@@ -145,13 +161,18 @@ async function ingestDocument(db: Db, document: Pending): Promise<void> {
       privacy: { zdr: config.zdr },
     });
     vectors.push(...embeddings);
+    // A long attempt is alive, not lost: the sweep goes by updated_at (KNO-D11).
+    await db
+      .update(knoDocuments)
+      .set({ updatedAt: sql`now()` })
+      .where(and(eq(knoDocuments.id, document.id), eq(knoDocuments.status, "processing")));
   }
   await swapIn(db, document, chunks, vectors);
 }
 
 /** The one transaction that makes the new version visible and retires the old one. */
 async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: number[][]): Promise<void> {
-  await db.transaction(async (tx) => {
+  const deletedChunks = await db.transaction(async (tx) => {
     await lockBot(tx, document.botId);
     const [current] = await tx
       .select({ status: knoDocuments.status, replacesId: knoDocuments.replacesId })
@@ -159,10 +180,12 @@ async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: numbe
       .where(eq(knoDocuments.id, document.id))
       .for("update");
     // Deleted, replaced by a newer upload or already settled while the embeddings were being made.
-    if (!current || current.status !== "processing") return;
+    if (!current || current.status !== "processing") return false;
     if ((await readyChunks(tx, document.botId, current.replacesId)) + chunks.length > KNOWLEDGE_LIMITS.chunksPerBot) {
       throw new IngestFailure("too_many_chunks");
     }
+    // A reindexed document still holds the chunks of the other model (KNO-D12).
+    const own = await tx.delete(knoChunks).where(and(eq(knoChunks.botId, document.botId), eq(knoChunks.documentId, document.id)));
     for (let from = 0; from < chunks.length; from += INSERT_BATCH) {
       await tx.insert(knoChunks).values(
         chunks.slice(from, from + INSERT_BATCH).map((chunk, offset) => ({
@@ -191,5 +214,8 @@ async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: numbe
         updatedAt: sql`now()`,
       })
       .where(eq(knoDocuments.id, document.id));
+    // A version that is replaced has been ready, so it had chunks.
+    return own.count > 0 || current.replacesId !== null;
   });
+  if (deletedChunks) await queueVacuum();
 }
