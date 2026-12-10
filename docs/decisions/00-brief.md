@@ -1,6 +1,6 @@
 # 00 — Brief
 
-Fecha: 2026-12-08. El alcance funcional completo está en un PRD de trabajo que no se versiona; este documento solo fija lo que condiciona la arquitectura.
+Fecha: 2026-12-08. El alcance funcional completo está en un documento de trabajo que no se versiona; este documento solo fija lo que condiciona la arquitectura.
 
 ## Propósito
 
@@ -13,7 +13,7 @@ Producto open source y autoalojado para que una persona o agencia pequeña ofrez
 ## Usuarios, escala y dispositivos
 
 - Un admin por instancia, varios usuarios por cliente (panel, escritorio sobre todo) y visitantes anónimos en el widget (móvil y escritorio, incluida red móvil: el peso del widget importa).
-- **Escala de la instancia de referencia a 12-18 meses (confirmada por el dueño):** hasta unos 20 clientes, unos 50 bots y algunos cientos de conversaciones al día en total. Hoy el bot de referencia recibe unos 12 mensajes por semana.
+- **Escala de la instancia de referencia a 12-18 meses (confirmada por el dueño):** hasta unos 20 clientes, unos 50 bots y algunos cientos de conversaciones al día en total.
 - **Máquina mínima para quien instale el proyecto (confirmada):** 1 vCPU y 1 GB de RAM para la app y Postgres juntos.
 
 ## Datos y sensibilidad
@@ -37,7 +37,7 @@ Producto open source y autoalojado para que una persona o agencia pequeña ofrez
 - Una imagen Docker y Postgres con pgvector como único servicio externo. Sin Redis obligatorio.
 - Solo OpenRouter como proveedor de modelos.
 - TypeScript y Vercel AI SDK.
-- **Hosting de la instancia de referencia:** Railway, en el mismo proyecto que n8n (red privada). Presupuesto máximo de 20 $/mes para app y Postgres, sin contar el gasto en modelos.
+- **Hosting de la instancia de referencia:** Railway, en el mismo proyecto de Railway que los servicios de automatización existentes (red privada). Presupuesto máximo de 20 $/mes para app y Postgres, sin contar el gasto en modelos.
 - Sin dependencia de Supabase ni Vercel.
 
 ## Equipo y mantenimiento
@@ -49,7 +49,7 @@ Producto open source y autoalojado para que una persona o agencia pequeña ofrez
 
 - **Stack del proyecto nuevo:** ninguno (repositorio nuevo).
 - **Referencia privada:** la versión actual de BubbleChat (Next.js 16, Supabase, Vercel). Se consulta para conocer los riesgos que ya encontró, no se copia.
-- **Infraestructura:** proyecto de Railway con n8n 2.50.7 (Primary y Worker en modo cola, Redis, Postgres 16).
+- **Infraestructura:** un proyecto de Railway que ya aloja servicios de automatización.
 - **Web del proyecto:** página en jorgex.si. No hace falta dominio propio.
 
 ## Mapa de datos (para la fase legal)
@@ -57,7 +57,7 @@ Producto open source y autoalojado para que una persona o agencia pequeña ofrez
 - **Público y jurisdicción:** visitantes de webs de clientes en la UE (España sobre todo). La instancia de referencia se aloja en Railway.
 - **Datos personales:** sí (conversaciones y leads). Datos sensibles: no. Ventas en la app: no.
 - **Roles:** el cliente del admin es responsable del tratamiento de sus visitantes y quien despliega es encargado. `[NEED: legal review]`.
-- **Región de Railway para la instancia de referencia:** `[NEED: confirmar región UE al desplegar]`.
+- **Región de Railway para la instancia de referencia:** EU West, decidida en [0008](0008-despliegue-y-operacion.md)..
 
 ## Triaje de fases
 
