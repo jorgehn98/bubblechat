@@ -33,7 +33,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 #### Knowledge, catalogue and contacts
 
 - Documents from pasted text, `.txt`, `.md`, PDF and DOCX, searched by meaning and by words, with replacement by name, retry and an hourly sweep of stuck ingestions. No OCR.
-- Product catalogue per bot: CSV import with a preview of the differences, row editor, hidden columns, search by reference and typo-tolerant text, and CSV export.
+- Product catalogue per bot: CSV import with a preview of the differences, row editor, hidden columns, search by reference and typo-tolerant text (the assistant gets up to 8 rows with whole cells, up to 5,000 characters), and CSV export.
 - Contact form captured in the conversation after a privacy notice, delivered by webhook (envelope or flat body, retries, idempotency key, encrypted secret headers) and exportable as CSV, at most 10 contacts saved per conversation and no limit per message.
 - Conversations with transcript and tool calls, for the admin and the client.
 

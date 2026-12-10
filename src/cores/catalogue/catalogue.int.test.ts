@@ -658,10 +658,10 @@ describe("catalogue: scope", () => {
   });
 });
 
-/** A catalogue for the agent reads: a hidden column, a renamed one and a value over 500 characters. */
+/** A catalogue for the agent reads: a hidden column, a renamed one and a value longer than the old 500-character cut. */
 async function seeded() {
   const { botId } = await newBot();
-  const long = "d".repeat(600);
+  const long = "d".repeat(5_000);
   await importFile(
     admin,
     botId,
@@ -795,10 +795,10 @@ describe("catalogue: agent reads", () => {
     expect((await search(botId, "hexagonal m8", { limit: 1 })).total).toBe(2);
   });
 
-  it("gives the model only the visible columns by label, with values cut to 500 characters", async () => {
+  it("gives the model only the visible columns by label, with a 5,000-character value whole", async () => {
     const botId = await seeded();
     const { rows } = await search(botId, "LONG-1");
-    expect(rows[0]).toEqual({ ref: "LONG-1", values: { sku: "LONG-1", Nombre: "Largo", description: "d".repeat(500) } });
+    expect(rows[0]).toEqual({ ref: "LONG-1", values: { sku: "LONG-1", Nombre: "Largo", description: "d".repeat(5_000) } });
     expect(JSON.stringify(rows)).not.toContain("cost");
     // Hidden columns are not searched either.
     expect(await search(botId, "cost 1")).toEqual({ total: 0, rows: [] });
