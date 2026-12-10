@@ -75,6 +75,14 @@ it("scrolls a focused field the tab bar covers clear of it, which the browser do
   expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
 });
 
+it("also scrolls a field that ends just above the bar when its focus ring would go under it", async () => {
+  const { field, scroll } = placeFocusable({ fieldBottom: 784 });
+  field.style.outline = "2px solid";
+  field.style.outlineOffset = "2px";
+  await act(async () => field.focus());
+  expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+});
+
 it("leaves alone a field above the bar, one inside a dialog and every field above the phone width", async () => {
   const above = placeFocusable({ fieldBottom: 700 });
   await act(async () => above.field.focus());
