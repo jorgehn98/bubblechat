@@ -94,7 +94,7 @@ Escala en `tokens.css` (`--bc-text-*`): seis pasos de interfaz, uno de 16 px par
 
 ## 6. Shell y composición
 
-- **Escritorio (Aprobado de C, refinado):** marco grafito (`--bc-frame`) con una hoja blanca (`--bc-bg`) de radio `--bc-radius-lg` y sin sombra. Barra lateral de `--bc-sidebar-w` sobre el marco, pegajosa arriba, con: logo de la instancia, ámbito (cliente con su muestra, o «Instancia» para el admin), navegación con etiqueta del grupo y, **justo debajo**, la persona y salir. La persona ya no se ancla al pie: así desaparece el hueco entre navegación y pie que tenía C (Propuesto).
+- **Escritorio (Aprobado de C, refinado):** marco grafito (`--bc-frame`) con una hoja blanca (`--bc-bg`) de radio `--bc-radius-lg` y sin sombra. Barra lateral de `--bc-sidebar-w` sobre el marco, pegajosa arriba, con: logo de la instancia, ámbito (cliente con su muestra, o «Instancia» para el admin), navegación con etiqueta del grupo y, **justo debajo**, la persona y salir. La persona ya no se ancla al pie: así desaparece el hueco entre navegación y pie que tenía C (Propuesto). Con ventanas de 640 px de alto o menos la barra deja de ser pegajosa y se desplaza con la página, para que los últimos destinos se alcancen con zoom o en una tableta apaisada.
 - Navegación: filas de `--bc-row-h`, icono de contorno en `--bc-text-3`, activa en píldora de la hoja con aro de 1 px. Nunca barra oscura ni píldora de color.
 - **Un solo gutter** (`--bc-gutter`) horizontal y vertical dentro de la hoja; la hoja tiene `--bc-space-6` de relleno.
 - **Medidas.** Los anchos que se dan en caracteres o em (columna de texto libre, campo de búsqueda, frase de un vacío, columna de fecha, campo de color, campo numérico corto, prefijo de las herramientas de un servidor MCP, botón con su explicación debajo, descripción de una herramienta remota, columna fija del nombre, hueco del título, texto de una llamada en la transcripción) son `--bc-measure-*` en `tokens.css`, y la altura de una barra de carga `--bc-skeleton-h`: la regla es que ninguna hoja de estilo escriba `ch`, `em` ni `rem` a mano para un ancho. La única excepción es el `0.2em` de `text-underline-offset` en `base.css`, que no es un ancho; lo vigila `tests/unit/stylesheet-units.test.ts`. Los valores se leen en la fuente del propio elemento, así que `ch` sigue siendo el ancho de su cifra.
@@ -131,7 +131,7 @@ Todo en `system.html`, sección «Componentes y estados». Los estados hover y f
 - **Firma «Funciona con»:** marca de 12 px + nombre de la instancia en mono, `--bc-text-micro`, texto 3, centrada al pie. En una instancia con marca blanca muestra el nombre y la marca de esa instancia. Se configura por apariencia: heredada de la instancia, sobrescrita u oculta (§16).
 - **Mensajes:** los del asistente en superficie 2 con la esquina inferior izquierda recta (`--bc-radius-tail`); los del visitante en el relleno del abrigo con la esquina inferior derecha recta.
 - **Lanzador:** burbuja de `--bc-launcher` con la esquina recta abajo a la izquierda, icono de chat; abierto, cambia a una flecha hacia abajo. Sin globos de saludo automáticos, sin contadores que laten.
-- **Tamaño:** `--bc-widget-w` × hasta `--bc-widget-h`, radio `--bc-radius-lg`, sombra `--bc-shadow-float`, capa `--bc-z-widget`. Vive en Shadow DOM: no hereda nada de la web anfitriona.
+- **Tamaño:** `--bc-widget-w` × hasta `--bc-widget-h`, radio `--bc-radius-lg`, sombra `--bc-shadow-float`, capa `--bc-z-widget`. Vive en Shadow DOM: no hereda nada de la web anfitriona. En pantallas estrechas o bajas ocupa la pantalla (§13).
 - El widget sigue el tema que declare el bot (claro por defecto). No aplica el suelo de luz del panel, porque el abrigo es la marca del cliente.
 
 ## 9. Marca blanca
@@ -159,6 +159,10 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 - El color nunca es la única señal: las píldoras llevan palabra, los errores frase y el hallazgo icono.
 - El widget es un `dialog` con nombre; el lanzador lleva `aria-expanded`; la marca es decorativa (`aria-hidden`) junto a un texto con el nombre.
 - Contenido real en el DOM; nada se cuenta solo con una imagen.
+- Cada pantalla tiene título propio: «<título> · <instancia>».
+- Los avisos de resultado van en una región de estado siempre montada: una que llega a la vez que su texto muchas veces no se anuncia.
+- Si una acción quita el control que tenía el foco, el foco va al aviso o al encabezado del bloque.
+- En el widget el historial es un `log` silencioso y una región aparte anuncia la respuesta completa cuando termina.
 
 ## 12. Movimiento
 
@@ -170,7 +174,7 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 
 - Hasta 640 px el panel recompone: barra superior de `--bc-topbar-h` (marca, ámbito y menú) y barra inferior de `--bc-tabbar-h` con cinco destinos (Inicio, Charlas, Contactos, Sin respuesta con su contador, Más). Márgenes `--bc-gutter-phone`.
 - Las apariencias pasan a lista; el hallazgo apila frase y acción a todo el ancho; KPIs en dos columnas; lo que acompaña a un título (la píldora de estado de la cabecera, el texto de referencia de un bloque) va debajo de él y no al lado, para que su sitio no dependa del ancho de la fuente que haya cargado; conversaciones en filas de dos líneas sin perder campos (la hora y el abrigo arriba). Una tabla que no cabe se convierte en lista o se desplaza dentro de su caja con la primera columna fija; la página nunca se desplaza de lado.
-- Por debajo de 480 px el widget ocupa la pantalla, con texto y campo a `--bc-text-base`. La línea de IA, la privacidad y la firma no se quitan.
+- Por debajo de 480 px de ancho, o con 480 px de alto o menos, el widget ocupa la pantalla como diálogo modal: el resto de la página no se alcanza con Tab. Por debajo de 480 px de ancho, el texto y el campo van a `--bc-text-base`. Con poca altura el cuerpo guarda al menos `--bc-widget-body-min` y, si no cabe, se desplaza el panel entero. La línea de IA, la privacidad y la firma no se quitan.
 - **Banda de tableta (641–1024 px, Aprobado):**
   - **Barra lateral:** plegada a iconos, de `--bc-sidebar-w-rail`. Cada destino conserva su nombre accesible y muestra un tooltip con hover y con foco de teclado, que se puede pasar con el puntero y se descarta con Escape. El ámbito muestra su nombre del mismo modo. Los contadores son una insignia en la esquina del icono, dentro del objetivo táctil.
   - **Composición:** la rejilla pasa a una columna, con la columna lateral debajo. Si la acción de la cabecera no cabe junto al título, baja debajo de él.
