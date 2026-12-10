@@ -35,10 +35,10 @@ const es = {
     },
     zdr: {
       label: "Retención cero (ZDR)",
-      description: "Solo proveedores que no guardan ni los mensajes ni las respuestas. Puede dejar fuera algunos modelos.",
+      description: "Pide a OpenRouter solo endpoints con retención cero; puede dejar fuera algunos modelos. Según OpenRouter, con «Safety Retention» pueden guardar el texto OpenRouter o el proveedor para prevenir abusos, salvo que la cuenta de la clave esté en «ZDR only» (Settings › Privacy): la del operador o, con una clave pegada, la del cliente. Aun así, OpenRouter puede conservar lo que marque como abuso sexual infantil.",
     },
     policy:
-      "Política de datos de los proveedores: por defecto, solo proveedores que no guardan ni entrenan con los datos (data_collection: deny).",
+      "Política de datos de los proveedores: por defecto, solo proveedores que no recogen los datos (data_collection: deny).",
     submit: "Crear bot",
     submitting: "Creando…",
   } satisfies BotFormTexts,
@@ -77,10 +77,10 @@ const en: typeof es = {
     },
     zdr: {
       label: "Zero data retention (ZDR)",
-      description: "Only providers that keep neither the messages nor the answers. It may rule out some models.",
+      description: "Asks OpenRouter for zero data retention endpoints only; it may rule out some models. According to OpenRouter, with “Safety Retention” OpenRouter or the provider may keep the text to prevent abuse, unless the key's account is set to “ZDR only” (Settings › Privacy): the operator's or, with a pasted key, the client's. Even then, OpenRouter may keep what it flags as child sexual abuse material.",
     },
     policy:
-      "Provider data policy: by default, only providers that neither keep nor train on the data (data_collection: deny).",
+      "Provider data policy: by default, only providers that do not collect the data (data_collection: deny).",
     submit: "Create bot",
     submitting: "Creating…",
   },

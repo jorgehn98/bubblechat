@@ -111,6 +111,7 @@ To change the password later, start `psql` the same way and run `\password bubbl
    | `ADMIN_EMAIL` | The admin's email | no |
    | `ADMIN_PASSWORD` | 12 to 128 characters. Creates the admin on the first start; after that it is validated at every start but never used, so it cannot be removed, and you can replace it with any other random 12+ character value once you have signed in and changed the password | yes |
    | `OPENROUTER_API_KEY` | Optional | yes |
+   | `OPENROUTER_MANAGEMENT_KEY` | Optional: [per-client keys and their reconciliation](deploy.md#ai-cost-and-reconciliation) | yes |
    | `BUBBLECHAT_CLIENT_IP_HEADER` | Set after the check in [Client IP](#client-ip-and-its-verification) | no |
 
    Notes:
@@ -216,6 +217,8 @@ BubbleChat can read each client's Railway usage and price it per client. It is o
 **What the figure is.** It is the gross usage of the projects linked to the client, valued with the published Railway prices. The usage credit included in the Pro plan, and any project shared by several clients, are not split between clients: the monthly fee covers them. If you prefer not to connect Railway, set a **manual amount** for the client instead (EUR or USD, per month).
 
 On Railway, set the token's workspace to the one that holds the client projects, not the one that holds the BubbleChat app and its database, unless you accept the risk above. The optional `RAILWAY_API_URL` variable only exists to point the app at a test server; leave it unset.
+
+The management key, the exchange rates, the monthly close and the conversation analytics work the same on Railway: see [AI cost and reconciliation](deploy.md#ai-cost-and-reconciliation), [Exchange rates](deploy.md#exchange-rates), [Monthly close](deploy.md#monthly-close-and-what-the-client-sees) and [Conversation analytics](deploy.md#conversation-analytics).
 
 ## Upgrading and rolling back
 

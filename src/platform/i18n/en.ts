@@ -39,6 +39,8 @@ export const en = {
       not_connected: "Railway is not connected.",
       infra_unpriced: "A Railway price is missing for some day of the month, so it cannot be computed. Check the price table in Settings · Railway.",
       infra_stale: "Railway has not synced the whole month: sync in Settings · Railway and try again.",
+      infra_uncovered:
+        "Railway has not read that month from its first day, so its cost is unknown and the month cannot be closed with it. If you know what it was, change the client's source to a manual amount, close the month and link Railway again.",
       not_billed: "This client is not billed for that month and it was never closed: there is nothing to close.",
       same_as_current: "It is the same as the current one: choose a different one.",
       unsupported_type: "Use a PNG, JPEG or WebP image.",
@@ -327,6 +329,7 @@ export const en = {
           unreconciled: "Includes unreconciled days (estimate)",
           "instance-key": "Uses the instance key",
           "no-rate": "No exchange rate",
+          "infra-uncovered": "Railway does not cover this month",
           "infra-unpriced": "A Railway price is missing",
           archived: "Archived",
         },
@@ -341,7 +344,7 @@ export const en = {
         meta: "1 to {day}, all clients",
         toDate: "To bill so far",
         forecast: "Forecast for {date}",
-        cost: "Real cost (infra + AI)",
+        cost: "Cost (infra + AI, without commission)",
         conversations: "Conversations",
         toDateNote: "Fees {fee} + usage with margin {usage}",
         forecastNote: "If the last 14 days' pace holds",
@@ -362,7 +365,7 @@ export const en = {
       },
       notices: {
         railwayOff: {
-          text: "Railway is not connected: the infrastructure of the linked clients is not being read, so what you bill so far may fall short.",
+          text: "Railway is not connected: the infrastructure of the linked clients is unknown, so their amounts and the list's totals are not shown.",
           action: "Connect Railway",
         },
         railwayFailed: { text: "The last read of Railway failed: {error}", action: "See Settings · Railway" },
@@ -371,6 +374,7 @@ export const en = {
           text: "No ECB exchange rate: AI and infrastructure are not computed, so the totals are not shown.",
           action: "See billing settings",
         },
+        uncovered: { text: "Railway does not cover this whole month for some clients: their infrastructure and total are not shown.", action: "See Settings · Railway" },
         unpriced: { text: "Some Railway usage has no price: the affected amounts are not shown.", action: "See the prices" },
         error: { text: "The month's amounts could not be read.", action: "Retry" },
       },
@@ -543,9 +547,9 @@ export const en = {
         },
         key: {
           title: "Paste a key",
-          help: "A regular key of the client's own OpenRouter account. It is checked with OpenRouter before it is saved and it is never shown again.",
+          help: "A regular key of the client's own OpenRouter account. Use it only in BubbleChat and for this client: everything it spends counts as their usage. It is checked with OpenRouter before it is saved and it is never shown again.",
           helpManaged:
-            "It replaces the key the app created, and the app disables the old one in OpenRouter (if that fails, an event is recorded). The pasted key is checked before it is saved and never shown again.",
+            "It replaces the key the app created, and the app disables the old one in OpenRouter (if that fails, an event is recorded). Use the pasted key only in BubbleChat and for this client: everything it spends counts as their usage. The pasted key is checked before it is saved and never shown again.",
           label: "OpenRouter key",
           submit: "Save the key",
           submitting: "Checking…",
@@ -777,7 +781,11 @@ export const en = {
       chunks: { one: "1 chunk", other: "{count} chunks" },
     },
     agentSaved: "Agent setting saved.",
-    answer: { missing: "Write the answer below the question.", nameTaken: "There is already a document with this name. Change it so you do not replace it." },
+    answer: {
+      missing: "Write the answer below the question.",
+      nameTaken: "There is already a document with this name. Change it so you do not replace it.",
+      nameHelp: "It cannot be the name of a document that already exists: nothing is replaced from here.",
+    },
     tool: {
       off: "Off: the agent does not look the documents up. Switch it on with \"Use in the agent\".",
       empty: "The agent does not look them up until a document is ready.",
@@ -936,7 +944,7 @@ export const en = {
       note: "Usage estimate, not an invoice.",
       taxes: { excluded: "Taxes not included.", included: "Taxes included." },
       noRate: "No exchange rate: the total will appear as soon as there is one. Closed months do not change.",
-      incomplete: "Some data is still missing to compute the total: it will appear once it is complete. Closed months do not change.",
+      incomplete: "Some data is missing to compute the total. Closed months do not change.",
       missing: "No data",
       retry: "Retry",
       day: "Day {day} of {days}",
@@ -945,7 +953,7 @@ export const en = {
     },
   },
   spend: {
-    month: { label: "Month", submit: "Show" },
+    month: { label: "Month", submit: "View" },
     progress: "day {day} of {days}",
     refresh: { label: "Update now", pending: "Updating…" },
     purposes: { chat: "Chat", analytics: "Analytics", embedding: "Embeddings" },
@@ -970,6 +978,8 @@ export const en = {
       status: { open: "In progress", provisional: "Provisional", closed: "Closed" },
       closedOn: "Closed on {date} · revision {revision}",
       provisionalNote: "Provisional: computed live until the close on day 3 saves the month.",
+      provisionalUncovered:
+        "Provisional: it will not close while the infrastructure of those days is missing. If Railway is disconnected, connect it and sync first: that recovers the previous month. If it is still missing and you know what it cost, change the client's source to a manual amount, close the month with “Close now” and link Railway again.",
       notBilled: "This month is not billed to this client",
       missing: "No data",
       notes: {
@@ -981,6 +991,7 @@ export const en = {
         noInfraSource: "No infrastructure source: this is not a 0",
         noFx: "No exchange rate",
         unpriced: "A Railway measure has no price",
+        uncovered: "Railway does not have this month's usage from its first day: it is not 0",
       },
       freshness: {
         openrouter: { read: "OpenRouter reconciled up to {when}", none: "OpenRouter: not reconciled yet" },
@@ -1023,10 +1034,10 @@ export const en = {
     },
     months: {
       title: "Closed months",
-      rule: "A month closes on day 3 of the next one",
+      rule: "A month closes from day 3 of the next one, once its data is complete",
       columns: { month: "Month", total: "Total", closedAt: "Closed on", revision: "Revision", actions: "Actions" },
       provisional: "Provisional",
-      empty: "No closed months yet. The first one is saved on day 3 of the next month.",
+      empty: "No closed months yet. The first one is saved from day 3 of the next month, once its data is complete.",
       reclose: {
         trigger: "Recompute",
         title: "Recompute {month}?",
@@ -1052,6 +1063,10 @@ export const en = {
       usesDefault: "Empty: uses the instance default ({value}).",
       ownValue: "Clear it to use the instance default ({value}).",
       note: "A change of fee or margin applies to the whole month until it closes.",
+      unclosed:
+        "{month} is not closed yet: the fee and margin you save now apply to it as well. If the new price is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
+      unclosedUncovered:
+        "{month} is not closed yet: the fee and margin you save now apply to it as well. Railway does not cover it whole, so it will not close by itself. If Railway is disconnected, connect it and sync first: that recovers the previous month.",
       submit: "Save price",
       submitting: "Saving…",
     },
@@ -1084,6 +1099,10 @@ export const en = {
       },
       deleted: "{name} (deleted)",
       confirm: "I confirm that this client's Railway links are deleted when switching to a manual amount or to no source.",
+      unclosed:
+        "{month} is not closed yet: the source you save now applies to it as well. If the change is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
+      unclosedUncovered:
+        "{month} is not closed yet and Railway does not cover it whole: the source you save now applies to it as well. If Railway is disconnected, connect it and sync first: that recovers the previous month. If it is still missing and you know what it cost, save a manual amount, close it with “Close now” and then link Railway again.",
       submit: "Save source",
       submitting: "Saving…",
     },
@@ -1177,7 +1196,7 @@ export const en = {
         label: "Idle minutes",
         help: "A conversation is analysed once it has had no messages for this long. From 10 to 240; 30 by default.",
       },
-      cost: "Analytics spend is counted apart, as “analytics”, in each client's breakdown, and adds to its bot's spend cap.",
+      cost: "Analytics covers the whole instance: every active client and its bots. Switching it on also analyses the idle conversations of the last 7 days, and sends their transcript to the model's provider, under each bot's data policy (no data collection and, if the bot has ZDR on, asking for zero data retention endpoints only, which does not rule out “Safety Retention” unless the account is “ZDR only”). Its spend is counted apart, as “analytics”, in each client's breakdown, and adds to its bot's spend cap.",
       submit: "Save",
       submitting: "Saving…",
     },
@@ -1187,6 +1206,8 @@ export const en = {
     saved: "Billing settings saved.",
     form: {
       title: "Price and currency",
+      unclosed:
+        "{month} is not closed yet for some client: the currency, OpenRouter fee, fee and margin you save now apply to it as well. If they are only for later, close it first on the client's Spend tab or wait until it closes (from day 3); a month Railway does not cover whole does not close by itself.",
       currency: {
         label: "Currency",
         warning:
@@ -1268,7 +1289,7 @@ export const en = {
         title: "New price",
         measurement: "Measure",
         price: "Price (USD per unit)",
-        priceHelp: "A decimal with a dot, for example 0.000500.",
+        priceHelp: "In USD, with up to 12 decimals, for example 0.000500.",
         effective: "It applies from {date}, the first day of the current month. Closed months do not change.",
         submit: "Save price",
         submitting: "Saving…",
@@ -1369,10 +1390,10 @@ export const en = {
       },
       zdr: {
         label: "Zero data retention (ZDR)",
-        description: "Only providers that keep neither the messages nor the answers. It may rule out some models.",
+        description: "Asks OpenRouter for zero data retention endpoints only; it may rule out some models. According to OpenRouter, with “Safety Retention” OpenRouter or the provider may keep the text to prevent abuse, unless the key's account is set to “ZDR only” (Settings › Privacy): the operator's or, with a pasted key, the client's. Even then, OpenRouter may keep what it flags as child sexual abuse material.",
       },
       policy:
-        "Provider data policy: by default, only providers that neither keep nor train on the data (data_collection: deny).",
+        "Provider data policy: by default, only providers that do not collect the data (data_collection: deny).",
     },
     agent: {
       title: "Agent",
@@ -1473,6 +1494,7 @@ export const en = {
         sentimentWords: { positive: "Positive", somewhatPositive: "Slightly positive", neutral: "Neutral", somewhatNegative: "Slightly negative", negative: "Negative" },
         noAppearance: "No appearance",
         noneInMonth: "No conversation was analysed in this month.",
+        emptyEnded: "There was no activity this month.",
         emptyAction: "See the appearances",
         block: {
           filter: { label: "Choose the month", month: "Month", apply: "View" },
@@ -1498,6 +1520,7 @@ export const en = {
             contacts: "Contacts",
             tokens: "Tokens",
             total: "Total",
+            noneNote: "“No appearance” is embedding tokens (preparing the documents and searching them), which are not tied to an appearance.",
           },
           cost: { title: "Cost of the month" },
           missing: "No data",
@@ -2343,7 +2366,7 @@ export const en = {
       possible: "Contacts whose delivery to a webhook was running when they were deleted, so the receiver may have them even though the app never saw the answer (last attempt: {list}).",
       external: "The bot called external tools, whose owners keep what was sent: {list}.",
       noExternal: "The bot did not call any external tool in these conversations.",
-      providers: "Model providers received the text of the messages. Their retention is theirs: by default no data collection is allowed, and zero data retention is optional.",
+      providers: "Model providers received the text of the messages. Their retention is theirs: by default no data collection is allowed, and each bot can ask for zero data retention (ZDR) endpoints, which does not stop OpenRouter or the provider from keeping the text to prevent abuse unless the OpenRouter account is “ZDR only”.",
       backups: "The backups keep what was deleted for up to 27 days.",
       idRecords: "The event log, the audit log and the model-call records only hold ids and codes, and stay.",
       browserSession: "The visitor's browser keeps its session token until the tab is closed.",

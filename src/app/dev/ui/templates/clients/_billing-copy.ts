@@ -45,7 +45,7 @@ const es: BillingCopy = {
   kpis: {
     title: "Diciembre hasta hoy",
     meta: "del 1 al 8, todos los clientes",
-    labels: ["A cobrar hasta hoy", "Previsto a 31 de diciembre", "Coste real (infra + IA)", "Conversaciones"],
+    labels: ["A cobrar hasta hoy", "Previsto a 31 de diciembre", "Coste (infra + IA, sin comisión)", "Conversaciones"],
     toDate: (fee, usage) => `Cuotas ${fee} + uso con margen ${usage}`,
     forecast: "Si sigue el ritmo de los últimos 14 días",
     margin: (margin) => `Margen ganado: ${margin}`,
@@ -94,7 +94,7 @@ const en: BillingCopy = {
   kpis: {
     title: "December so far",
     meta: "1 to 8, all clients",
-    labels: ["To bill so far", "Forecast for 31 December", "Real cost (infra + AI)", "Conversations"],
+    labels: ["To bill so far", "Forecast for 31 December", "Cost (infra + AI, without commission)", "Conversations"],
     toDate: (fee, usage) => `Fees ${fee} + usage with margin ${usage}`,
     forecast: "If the last 14 days' pace holds",
     margin: (margin) => `Margin earned: ${margin}`,

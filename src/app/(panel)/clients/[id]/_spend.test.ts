@@ -2,11 +2,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import type { ClientBreakdown } from "@/cores/billing";
+import type { ClientBreakdown, ClientPricing, InstanceBilling } from "@/cores/billing";
 import { dictionary } from "@/platform/i18n";
 import { SpendBreakdown } from "@/ui/templates/client/SpendBreakdown";
 
-import { linksFrom, spendBlock, spendMonth, spendSourceView } from "./_spend";
+import { linksFrom, spendBlock, spendMonth, spendPricingView, spendSourceView } from "./_spend";
 
 const m = dictionary("es");
 const eur = (amount: string) => `${amount} €`;
@@ -30,7 +30,7 @@ const data: ClientBreakdown = {
     byModel: [{ key: "vendor/model", amount: "3.98" }],
     byPurpose: [{ key: "chat", amount: "3.60" }, { key: "embedding", amount: "0.38" }],
   },
-  months: [{ month: "2026-10-01", currency: "USD", total: null, status: "closed", close: { revision: 1, closedAt: new Date("2026-11-03T06:00:00Z"), closedBy: "job" } }],
+  months: [{ month: "2026-10-01", currency: "USD", total: null, status: "closed", close: { revision: 1, closedAt: new Date("2026-11-03T06:00:00Z"), closedBy: "job" }, missing: null }],
   freshness: { reconciledThrough: "2026-12-07", railway: null, fx: null },
 };
 
@@ -65,19 +65,44 @@ describe("the Gasto tab's view", () => {
     for (const value of ["2025-11", "2027-01", "x", undefined]) expect(spendMonth("es", value, "2026-12-08").month).toBe("2026-12-01");
   });
 
+  it("marks a month Railway never read, and does not offer to close it", () => {
+    const amounts = { ...data.amounts, infra: null, margin: null, total: null };
+    const month = view({ status: "provisional", close: null, missing: "infra_uncovered", amounts });
+    expect(month.flags.uncovered).toBe(true);
+    expect(month.closeNow).toBeNull();
+    // Nor does the card promise that the close of day 3 will save it.
+    const html = renderToStaticMarkup(createElement(SpendBreakdown, { texts: m.spend.breakdown, monthLabel: "noviembre", block: { status: "ready", view: month } }));
+    expect(html).toContain(m.spend.breakdown.provisionalUncovered.split(".")[0]);
+    expect(html).not.toContain(m.spend.breakdown.provisionalNote);
+  });
+
+  it("warns on the price form only while the month before is not closed", () => {
+    const pricing = { monthlyFee: null, marginPct: null } as ClientPricing;
+    const instance = { currency: "EUR", defaultMonthlyFee: "100.00", defaultMarginPct: "0.00" } as InstanceBilling;
+    const open = { month: "2026-11-01", currency: "EUR" as const, total: "1.00", status: "provisional" as const, close: null, missing: null };
+    expect(spendPricingView("es", pricing, instance, [open, ...data.months]).unclosed).toEqual({ month: "noviembre de 2026", uncovered: false });
+    const uncovered = { ...open, total: null, missing: "infra_uncovered" as const };
+    expect(spendPricingView("es", pricing, instance, [uncovered]).unclosed).toMatchObject({ uncovered: true });
+    // Nor is it offered to be closed from the list of months.
+    expect(spendBlock({ locale: "es", m, data: { ...data, months: [uncovered] }, botNames: new Map(), today: "2026-12-08", now: new Date() }).closes[0]?.uncovered).toBe(true);
+    expect(spendPricingView("es", pricing, instance, data.months).unclosed).toBeNull();
+    // The inputs hold the figure as the language writes it.
+    expect(spendPricingView("es", { monthlyFee: "49.00", marginPct: "5.50" } as ClientPricing, instance, [])).toMatchObject({ fee: { value: "49,00" }, margin: { value: "5,50" } });
+  });
+
   it("names the bots and purposes of the splits and keeps what cannot be attributed", () => {
     const block = spendBlock({ locale: "es", m, data, botNames: new Map([["faro", "Faro"]]), today: "2026-12-08", now: new Date() });
     expect(block.splits.byBot.rows.map((row) => row.label)).toEqual(["Faro", "Bot eliminado"]);
     expect(block.splits.byBot).toMatchObject({ unattributed: eur("0,24"), total: eur("3,98") });
     expect(block.splits.byPurpose.rows.map((row) => row.label)).toEqual(["Chat", "Embeddings"]);
     expect(block.view.period).toMatchObject({ status: "closed", progress: null, revision: 2 });
-    expect(block.closes).toEqual([{ id: "2026-10", label: "octubre de 2026", total: null, status: "closed", closedAt: "3 nov 2026", revision: 1 }]);
+    expect(block.closes).toEqual([{ id: "2026-10", label: "octubre de 2026", total: null, status: "closed", closedAt: "3 nov 2026", revision: 1, uncovered: false }]);
   });
 
   it("shows a closed month as its photo, with no note about how the client stands today", () => {
     const closed = view({ flags: live });
     expect(closed.lines).toEqual({ fee: eur("100,00"), infra: eur("6,20"), ai: eur("3,98"), commission: eur("0,22"), margin: eur("2,08") });
-    expect(closed.flags).toEqual({ estimatedDays: 0, instanceKey: false, noInfraSource: false, noFx: false, unpriced: false, defaultFee: false });
+    expect(closed.flags).toEqual({ estimatedDays: 0, instanceKey: false, noInfraSource: false, noFx: false, uncovered: false, unpriced: false, defaultFee: false });
     // The one thing the photo says of the source: it had none.
     expect(view({ amounts: { ...data.amounts, infra: null } }).flags.noInfraSource).toBe(true);
   });
@@ -92,13 +117,16 @@ describe("the Gasto tab's view", () => {
     expect(view({ ...open, missing: "infra_unpriced", amounts: unknown }).flags).toMatchObject({ noFx: false, unpriced: true });
   });
 
-  it.each(["open", "provisional"] as const)("says an %s month is not billed instead of its status and forecast, and keeps the amounts", (status) => {
+  it.each(["open", "provisional"] as const)("says an %s month is not billed instead of its status and forecast, and shows costs but no charge", (status) => {
     const month = view({ status, close: null, billable: false, forecast: "150.00" });
     expect(month.forecast).toBeNull();
     const html = renderToStaticMarkup(createElement(SpendBreakdown, { texts: m.spend.breakdown, monthLabel: "noviembre", block: { status: "ready", view: month } }));
     expect(html).toContain("Este mes no se factura a este cliente");
     for (const text of ["En curso", "Provisional", "Previsión a fin de mes", "Estimación de consumo"]) expect(html).not.toContain(text);
-    expect(html).toContain(eur("112,48"));
+    // What it cost stays; the fee, the margin and the total are owed by nobody.
+    expect(month.lines).toMatchObject({ fee: null, margin: null, ai: eur("3,98") });
+    expect(month.total).toBeNull();
+    expect(html).not.toContain(eur("112,48"));
   });
 
   it("offers to close by hand only an ended month the client is billed that was never closed", () => {

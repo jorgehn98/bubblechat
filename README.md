@@ -2,7 +2,7 @@
 
 Open source, self-hosted AI chat widgets for people who build chatbots for their clients. One Docker image and Postgres; no third-party accounts beyond the model provider (OpenRouter).
 
-> **Status:** early development. Stages 1 and 2 are done: the base, the panel and the widget, and the content tools (knowledge, catalogue, contacts and the agent's built-in tools). It is still not ready for production.
+> **Status:** early development. Stages 1 to 4 are done: the base, the panel and the widget; the content tools (knowledge, catalogue, contacts and the agent's built-in tools); external tools, privacy and the deployment; and money and information (cost per client, daily reconciliation with OpenRouter, the Railway connector, analytics and metrics). It is not yet running in production.
 
 ## Requirements
 
@@ -37,7 +37,7 @@ On start the server validates its configuration (and exits with the list of inva
 | `ADMIN_EMAIL` | yes | Email of the single admin account, created on first start. |
 | `ADMIN_PASSWORD` | yes | Initial admin password, 12 to 128 characters. It only works until the first sign-in, which asks for a new one. |
 | `OPENROUTER_API_KEY` | no | A single OpenRouter key for the whole instance. The server starts without it, but then no bot can answer and no document can be indexed (the embeddings go through OpenRouter too): the chat fails and documents end as failed with "no OpenRouter key configured". |
-| `OPENROUTER_MANAGEMENT_KEY` | no | An OpenRouter management key. With it, each new client gets its own workspace and API key, and its daily cost is checked against what OpenRouter reports; without it, every client uses the instance key. |
+| `OPENROUTER_MANAGEMENT_KEY` | no | An OpenRouter management key. With it, each new client gets its own workspace and API key, and its daily cost is checked against what OpenRouter reports; without it, clients use the instance key unless the admin pastes a key for each one. See [AI cost and reconciliation](docs/guides/deploy.md#ai-cost-and-reconciliation). |
 | `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible base URL, such as a proxy: `https` (`http` only for `localhost`, `127.0.0.1` or `::1`), without credentials, query or fragment. Default: OpenRouter's API. |
 | `ECB_API_URL` | no | Another source of the ECB's daily USD/EUR reference rates, with the same rules as `OPENROUTER_BASE_URL`. Default: the ECB's data API. |
 | `RAILWAY_API_URL` | no | Another Railway GraphQL endpoint, for a test server: `https` (`http` only for `localhost`, `127.0.0.1` or `::1`), without credentials, query or fragment. Default: Railway's public API. |
@@ -64,7 +64,7 @@ The panel is in Spanish or English (language switch in the panel menu); the labe
 | Menu | Clients, Bots, Conversations, Settings | Home, Bots, Conversations, Knowledge, Contacts |
 | Sees | Every client and bot of the instance | Only the bots, conversations, documents, catalogue and contacts of its own client |
 | Can | Everything below | Add and delete documents, edit and import the catalogue, read, export and delete contacts, read and delete conversations, edit the texts of an appearance |
-| Cannot | | Create or configure bots (prompt, model, tools), change an appearance's identity, style or signature, set up the contact form and webhook, switch tools on or off, see costs |
+| Cannot | | Create or configure bots (prompt, model, tools), change an appearance's identity, style or signature, set up the contact form and webhook, switch tools on or off, see cost breakdowns (their home page shows only an estimated total, which is not an invoice) |
 
 A client user never receives the data of other clients or the admin-only fields: the reads are scoped on the server, not just hidden on screen.
 
@@ -83,7 +83,7 @@ A client user never receives the data of other clients or the admin-only fields:
 | System prompt | Up to 20,000 characters. `{{brand_name}}` and `{{language}}` are replaced per conversation. A fixed rule that the assistant is an AI and never claims to be human is always appended after it. |
 | Model | Any OpenRouter model id in the form `provider/model`; the list is only a suggestion and the id is not checked until the first call. |
 | Fallback models | From 0 to 3, different from each other and from the main model, tried in order if it fails. |
-| Zero data retention (ZDR) | Only providers that keep neither messages nor answers. Without it, requests still ask for providers that neither keep nor train on the data (`data_collection: deny`). |
+| Zero data retention (ZDR) | Asks OpenRouter for zero data retention endpoints only. According to OpenRouter, "Safety Retention" endpoints, where OpenRouter or the provider may keep the text to prevent abuse, are still used unless the account is set to "ZDR only" in Settings › Privacy, and flagged child sexual abuse material may be kept even then ([deployment guide](docs/guides/deploy.md#models-and-the-providers-that-receive-the-text)). With or without it, requests ask for providers that do not collect the data (`data_collection: deny`). |
 | Pause the bot | The widget shows the paused message on every appearance until you **Resume the bot**. |
 
 ### Appearances and the embed snippet
@@ -146,7 +146,7 @@ Details: [catalogue](docs/cores/catalogue.md).
 The contact form is administrator-only: **Agent → Built-in tools → Contacts** on the bot page.
 
 - **Form**: up to 12 fields. `email` is always first and required. Each other field has a key (lowercase letters, digits and underscores, starting with a letter), a label in **both** languages (up to 60 characters), a type (Text, Email, Phone, Long text) and Required. A phone number must come with an international prefix (`+34…` or `0034…`). Removing a field does not delete data already stored.
-- The agent asks for details only after the appearance's **notice before asking for contact details** has been shown in an earlier turn of the conversation, so a contact is never saved without it. A turn makes at most 2 save attempts and a conversation keeps at most 10 saved ones; a visitor correcting their data updates the same contact instead of creating another. The **retention** value (24 months) is not applied yet.
+- The agent asks for details only after the appearance's **notice before asking for contact details** has been shown in an earlier turn of the conversation, so a contact is never saved without it. A turn makes at most 2 save attempts and a conversation keeps at most 10 saved ones; a visitor correcting their data updates the same contact instead of creating another. Contacts older than the **retention** value (24 months by default, per bot) are deleted by the daily purge.
 - **Webhook**: an `https` URL (up to 2,048 characters) and up to 10 headers. A header marked **Secret** is stored encrypted and never shown again ("Saved · not shown"); to change it, replace it. Names must be valid HTTP header names; `Content-Type`, `Idempotency-Key`, `Host`, `Content-Length`, `Proxy-*` and other framing headers are reserved. Values are visible ASCII up to 1,000 characters.
 - **Body format**: **Envelope** (default) sends `{ event, lead: { id, revision, createdAt, updatedAt, language, fields }, bot, brand, conversationId }`. **Flat**, for flows such as n8n, sends the fields at the root: `{ ...fields, visitor_id, conversation_id, event, revision }`, where `visitor_id` and `conversation_id` are both the conversation's id. Flat leaves out the lead id, bot, brand and language; the `Idempotency-Key` (`<leadId>:<revision>`) still identifies the lead. A system key never overwrites a field of your form: if a field is called like one (`event`, say), the system value is sent as `bc_event` (`bc_bc_event` if that is also a field), so read it from there and do not trust the unprefixed key. Headers, the `Idempotency-Key`, the safety rules and the retries are the same in both formats.
 - **Test delivery** sends a sample contact (`"test": true`) in the chosen body format to the saved URL with the saved headers, even while the webhook is off, and reports the status and the time. Save your changes first.

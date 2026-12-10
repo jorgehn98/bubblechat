@@ -27,7 +27,6 @@ export const eventLabels: Readonly<Record<string, Label>> = {
   "agent.tool_status_failed": { es: "Herramienta fuera del turno por un fallo", en: "Tool left out of the turn after a failure" },
   "analytics.analysis_error": { es: "Error al analizar una conversación", en: "Error while analysing a conversation" },
   "analytics.analysis_failed": { es: "Análisis de una conversación fallido", en: "Conversation analysis failed" },
-  "analytics.hints_truncated": { es: "Demasiadas conversaciones analizadas para recordarlas todas", en: "Too many analysed conversations to remember them all" },
   "analytics.orphans_purged": { es: "Análisis de conversaciones borradas eliminados", en: "Analyses of deleted conversations removed" },
   "analytics.purge_failed": { es: "Fallo al limpiar análisis de conversaciones borradas", en: "Cleaning analyses of deleted conversations failed" },
   "billing.close_failed": { es: "No se pudo cerrar el mes de un cliente", en: "A client's month could not be closed" },

@@ -74,11 +74,15 @@ describe("analyzeIdle with the real model call", () => {
     expect(cost).toMatchObject({ clientId, botId, purpose: "analytics", outcome: "completed", costState: "known", costUsd: "0.001200000000", inputTokens: 120, outputTokens: 80 });
   });
 
-  it("saves a failed run with schema_mismatch when the model's answer does not fit, keeping its cost", async () => {
+  it.each([
+    ["an intent outside the list", { intent: "gossip" }],
+    // Nothing is cut to size: the whole answer is lost, and it was paid for.
+    ["a summary one character over the limit", { summaryEs: "a".repeat(401) }],
+  ])("saves a failed run with schema_mismatch for %s, keeping its cost", async (_what, wrong) => {
     const clientId = await newClient(db);
     const botId = await newBot(db, clientId);
     const id = await newConversation(db, { clientId, botId });
-    fake.answer = JSON.stringify({ ...goodObject(), intent: "gossip" });
+    fake.answer = JSON.stringify({ ...goodObject(), ...wrong });
 
     await analyzeIdle();
     expect(await analysisRow(db, id)).toMatchObject({ status: "failed", errorCode: "schema_mismatch", runs: 1, summaryEs: null });

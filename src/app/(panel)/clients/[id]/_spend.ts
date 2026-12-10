@@ -11,6 +11,7 @@ import {
   ago,
   dayOfMonth,
   daysInMonth,
+  decimalValue,
   mediumDate,
   money,
   monthYear,
@@ -62,7 +63,8 @@ export function spendBlock({
     status: "ready",
     view: {
       // The list only has the month before; an older one the job could not close is closed from here.
-      closeNow: data.status === "provisional" && data.billable ? data.month.slice(0, 7) : null,
+      // A month Railway never read cannot be closed with it, so the button is not offered.
+      closeNow: data.status === "provisional" && data.billable && data.missing !== "infra_uncovered" ? data.month.slice(0, 7) : null,
       period: {
         status: data.status,
         label: monthYear(locale, data.month),
@@ -71,14 +73,15 @@ export function spendBlock({
         revision: close?.revision ?? null,
         billable: data.billable,
       },
+      // A month charged to nobody shows what it cost, and no fee, margin or total as if they were owed.
       lines: {
-        fee: amount(amounts.fee),
+        fee: data.billable ? amount(amounts.fee) : null,
         infra: amount(amounts.infra),
         ai: amount(amounts.ai),
         commission: amount(amounts.commission),
-        margin: amount(amounts.margin),
+        margin: data.billable ? amount(amounts.margin) : null,
       },
-      total: amount(amounts.total),
+      total: data.billable ? amount(amounts.total) : null,
       // Nothing is forecast of a month that is charged to nobody.
       forecast: data.billable ? amount(data.forecast) : null,
       rates: { commission: percent(locale, data.feePct), margin: percent(locale, data.marginPct) },
@@ -87,8 +90,9 @@ export function spendBlock({
         instanceKey: flags.instanceKey,
         noInfraSource: flags.noInfraSource && amounts.infra === null,
         noFx: !closed && data.missing === "no_rate" && amounts.total === null,
+        uncovered: !closed && data.missing === "infra_uncovered" && amounts.infra === null,
         unpriced: !closed && data.missing === "infra_unpriced" && amounts.infra === null,
-        defaultFee: flags.defaultFee,
+        defaultFee: data.billable && flags.defaultFee,
       },
       freshness: {
         openrouter: freshness.reconciledThrough === null ? null : shortDay(locale, freshness.reconciledThrough),
@@ -108,15 +112,19 @@ export function spendBlock({
       status: entry.status,
       closedAt: entry.close ? mediumDate(locale, entry.close.closedAt) : null,
       revision: entry.close?.revision ?? null,
+      uncovered: entry.missing === "infra_uncovered",
     })),
   };
 }
 
-export function spendPricingView(locale: Locale, pricing: ClientPricing, instance: InstanceBilling): SpendTabProps["pricing"] {
+export function spendPricingView(locale: Locale, pricing: ClientPricing, instance: InstanceBilling, months: ClientBreakdown["months"]): SpendTabProps["pricing"] {
+  // Only the month before is ever listed as provisional, and a new price reaches it until it closes (BIL-D5).
+  const open = months.find((entry) => entry.status === "provisional");
   return {
+    unclosed: open ? { month: monthYear(locale, open.month), uncovered: open.missing === "infra_uncovered" } : null,
     currency: instance.currency,
-    fee: { value: pricing.monthlyFee ?? "", defaultLabel: money(locale, instance.defaultMonthlyFee, instance.currency) ?? "" },
-    margin: { value: pricing.marginPct ?? "", defaultLabel: percent(locale, instance.defaultMarginPct) },
+    fee: { value: decimalValue(locale, pricing.monthlyFee ?? ""), defaultLabel: money(locale, instance.defaultMonthlyFee, instance.currency) ?? "" },
+    margin: { value: decimalValue(locale, pricing.marginPct ?? ""), defaultLabel: percent(locale, instance.defaultMarginPct) },
   };
 }
 
@@ -187,7 +195,7 @@ export function spendSourceView({
       refreshedAt: refreshed === null ? null : ago(locale, refreshed, now),
       projects: options,
     },
-    manual: { amount: mine?.manualAmount ?? "", currency: mine?.manualCurrency ?? currency },
+    manual: { amount: decimalValue(locale, mine?.manualAmount ?? ""), currency: mine?.manualCurrency ?? currency },
     confirmUnlink: linked,
   };
 }

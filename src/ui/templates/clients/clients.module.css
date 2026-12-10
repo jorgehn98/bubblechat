@@ -145,6 +145,12 @@
 }
 
 @media (max-width: 640px) {
+  .name {
+    display: flex;
+    align-items: center;
+    min-height: var(--bc-touch);
+  }
+
   .notices {
     padding-inline: var(--bc-gutter-phone);
   }

@@ -15,6 +15,8 @@ export type BillingSettingsTexts = {
   frame: SettingsFrameTexts;
   form: {
     title: string;
+    /** The month before is still open for some client; takes `{month}`. */
+    unclosed: string;
     currency: { label: string; /** Changing it does not convert the fees. */ warning: string };
     openrouterFee: { label: string; help: string };
     /** `label` takes `{currency}`. */
@@ -53,19 +55,26 @@ export type BillingSettingsTemplateProps = {
   errors?: Partial<Record<"openrouterFeePct" | "defaultMonthlyFee" | "defaultMarginPct", string>>;
   /** The latest ECB rate, preformatted; null while none has been saved. */
   fx: { rate: string; date: string } | null;
+  /** The month before while some client has it open, preformatted. */
+  unclosed?: string | null;
   /** Fields currency, openrouterFeePct, defaultMonthlyFee, defaultMarginPct and taxes. */
   action: FormAction;
   notice?: { tone: "success" | "danger"; text: string };
 };
 
 /** Ajustes · Facturación: the instance's currency, OpenRouter fee, default price and taxes, and the ECB rate in use. */
-export function BillingSettingsTemplate({ texts, hrefs, values, errors = {}, fx, action, notice }: BillingSettingsTemplateProps) {
+export function BillingSettingsTemplate({ texts, hrefs, values, errors = {}, fx, unclosed, action, notice }: BillingSettingsTemplateProps) {
   const f = texts.form;
   return (
     <SettingsFrame texts={texts.frame} current="billing" hrefs={hrefs} notice={notice}>
       <form action={action}>
         <Card title={f.title} footer={<SubmitButton pendingLabel={f.submitting}>{f.submit}</SubmitButton>}>
           <div className={styles.fields}>
+            {unclosed && (
+              <InlineAlert tone="warn" className={styles.full}>
+                {fill(f.unclosed, { month: unclosed })}
+              </InlineAlert>
+            )}
             <Field label={f.currency.label}>
               {(p) => (
                 <Select {...p} name="currency" defaultValue={values.currency}>

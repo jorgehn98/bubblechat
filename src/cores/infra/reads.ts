@@ -137,6 +137,11 @@ export type ClientInfraCost =
   | {
       clientId: string;
       source: "railway";
+      /**
+       * The first day from which the connection has read every day (`synced_from`): a month that starts before it is
+       * unknown, not 0, whatever an earlier connection left stored. Null without a connection or before its first sync.
+       */
+      coveredFrom: string | null;
       /** The days with usage, oldest first; a day without any is not listed and costs 0. */
       days: Array<{
         day: string;
@@ -157,9 +162,10 @@ export async function dailyCost(input: DailyCostInput): Promise<ClientInfraCost[
   if (clientIds.length === 0) return [];
   const db = getDb();
   const ids = sql.join(clientIds.map((clientId) => sql`${clientId}::uuid`), sql`, `);
-  const [sourceRows, linkedRows, costRows] = await Promise.all([
+  const [sourceRows, linkedRows, [coverage], costRows] = await Promise.all([
     db.select().from(infClientSources).where(inArray(infClientSources.clientId, clientIds)),
     db.selectDistinct({ clientId: infClientLinks.clientId }).from(infClientLinks).where(inArray(infClientLinks.clientId, clientIds)),
+    db.select({ from: infConnection.syncedFrom }).from(infConnection).where(eq(infConnection.id, CONNECTION_ID)),
     db.execute<{ client_id: string; day: string; usd: string | null }>(sql`
       select l.client_id, u.day::text as day,
         case when bool_or(p.usd_per_unit is null) then null else round(sum(u.quantity * p.usd_per_unit), 12)::text end as usd
@@ -185,6 +191,7 @@ export async function dailyCost(input: DailyCostInput): Promise<ClientInfraCost[
     if (source.kind === "manual" && source.manualAmount !== null && source.manualCurrency !== null) {
       return { clientId, source: "manual", amount: source.manualAmount, currency: source.manualCurrency };
     }
-    return { clientId, source: "railway", days: (byClient.get(clientId) ?? []).map((row) => ({ day: row.day, usd: row.usd })) };
+    const days = (byClient.get(clientId) ?? []).map((row) => ({ day: row.day, usd: row.usd }));
+    return { clientId, source: "railway", coveredFrom: coverage?.from ?? null, days };
   });
 }

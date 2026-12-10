@@ -91,6 +91,9 @@ async function connect(workspaceId = WORKSPACE) {
 /** Makes the next pass ask for `day` only, as if everything before it were synced. */
 const resumeAt = (day: string) => getDb().execute(sql`update inf_connection set synced_through = ${day}::date`);
 
+/** Options of a pass run at noon of `day`. */
+const passAt = (day: string) => ({ now: () => new Date(`${day}T12:00:00Z`) });
+
 const use = (day: string, ...rows: Array<[string, string | null, string, number]>) =>
   fake.usage.set(
     day,
@@ -816,8 +819,72 @@ describe("infra.dailyCost: what billing reads", () => {
 
     expect(await dailyCost({ from: "2026-11-01", to: "2026-11-30", clientIds: [empty, linked] })).toEqual([
       { clientId: empty, source: "none" },
-      { clientId: linked, source: "railway", days: [] },
+      { clientId: linked, source: "railway", coveredFrom: null, days: [] },
     ]);
+  });
+
+  it("covers every day from where the connection's sync started, with no holes", async () => {
+    await connect();
+    const client = await newClient();
+    await setClientSource(admin, { clientId: client, kind: "railway" });
+    await linkClient(admin, { clientId: client, links: [{ projectId: "proj-a" }] });
+    const coveredFrom = async () => {
+      const [entry] = await dailyCost({ from: "2026-11-01", to: "2026-11-30", clientIds: [client] });
+      return entry?.source === "railway" ? entry.coveredFrom : undefined;
+    };
+
+    // The first pass asks from the first day of the previous month, whether or not anything was used then.
+    expect(await coveredFrom()).toBeNull();
+    use("2026-11-20", ["proj-a", "svc-a-web", "CPU_USAGE", 1]);
+    await pass();
+    expect(await coveredFrom()).toBe("2026-11-01");
+    await pass(passAt("2026-12-11"));
+    expect(await coveredFrom()).toBe("2026-11-01");
+
+    // A new token for the same workspace reads on from where it was.
+    await connect();
+    expect(await coveredFrom()).toBe("2026-11-01");
+
+    // Disconnected and connected again months later: the days in between were never read, though November is stored.
+    await disconnectRailway(admin);
+    expect(await coveredFrom()).toBeNull();
+    await connect();
+    expect(await coveredFrom()).toBeNull();
+    await pass(passAt("2027-03-10"));
+    expect(await coveredFrom()).toBe("2027-02-01");
+  });
+
+  it("starts the coverage again after a gap too long to read back", async () => {
+    await connect();
+    const client = await newClient();
+    await setClientSource(admin, { clientId: client, kind: "railway" });
+    await linkClient(admin, { clientId: client, links: [{ projectId: "proj-a" }] });
+    const coveredFrom = async () => {
+      const [entry] = await dailyCost({ from: "2026-11-01", to: "2026-11-30", clientIds: [client] });
+      return entry?.source === "railway" ? entry.coveredFrom : undefined;
+    };
+    await pass();
+
+    // 61 days after the last one stored, that day can still be read again: no hole.
+    await pass(passAt("2027-02-09"));
+    expect(await coveredFrom()).toBe("2026-11-01");
+    // 62 days after 2027-02-09 it cannot: the pass starts at 2027-02-10, and so does the coverage.
+    await pass(passAt("2027-04-12"));
+    expect(await coveredFrom()).toBe("2027-02-10");
+    await pass(passAt("2027-04-13"));
+    expect(await coveredFrom()).toBe("2027-02-10");
+  });
+
+  it("starts the coverage over for another workspace", async () => {
+    await connect();
+    const client = await newClient();
+    await pass();
+    await connectRailway(admin, { token: fake.token, workspaceId: "ws-other" });
+    await setClientSource(admin, { clientId: client, kind: "railway" });
+    await linkClient(admin, { clientId: client, links: [{ projectId: "proj-a" }] });
+
+    const [entry] = await dailyCost({ from: "2026-11-01", to: "2026-11-30", clientIds: [client] });
+    expect(entry).toMatchObject({ source: "railway", coveredFrom: null });
   });
 
   it("marks a day without a price in force for a measurement it used as unpriced, never as 0, and follows a price from a date on", async () => {

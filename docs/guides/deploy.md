@@ -96,7 +96,7 @@ The server validates this file at start and exits listing the invalid variable n
 | `POSTGRES_SUPERUSER_PASSWORD` | yes, for any deployment reachable by others | Password of the `postgres` superuser. `openssl rand -hex 32`. The app never uses it; it initialises the volume and you use it for backups. The base file falls back to the development default `postgres`; the production override refuses to start without it. |
 | `DATABASE_URL` | yes | Compose overrides it for the app container (`postgres://bubblechat:${POSTGRES_PASSWORD}@db:5432/bubblechat`), so the value in `.env` only matters outside compose. |
 | `OPENROUTER_API_KEY` | no | One OpenRouter key for the instance. |
-| `OPENROUTER_MANAGEMENT_KEY` | no | An OpenRouter management key. With it, the app creates a workspace and an API key for each new client and compares each day's cost with what OpenRouter reports for that key; without it, every client uses the instance key. |
+| `OPENROUTER_MANAGEMENT_KEY` | no | An OpenRouter management key. With it, the app creates a workspace and an API key for each new client and reads that key's daily cost from OpenRouter; without it, clients use the instance key unless you paste a key for each one. See [AI cost and reconciliation](#ai-cost-and-reconciliation). |
 | `OPENROUTER_BASE_URL` | no | Another OpenRouter-compatible endpoint: `https`, no credentials, query or fragment. |
 | `ECB_API_URL` | no | Another source of the ECB's daily USD/EUR reference rates, with the same rules. Default: the ECB's data API. |
 | `RAILWAY_API_URL` | no | Another Railway GraphQL endpoint, for a test server: `https`, no credentials, query or fragment. Leave it unset to use Railway's public API. |
@@ -266,6 +266,31 @@ Set the previous version and the digest you recorded in `BUBBLECHAT_IMAGE` and r
 
 `GET /healthz` answers `200` when the database responds and the worker has beaten in the last 3 minutes, and `503` otherwise. Nothing restarts the container because of it. Point an external probe (UptimeRobot or similar) at `https://chat.example.com/healthz` and send the alert to an address you read.
 
+## Models and the providers that receive the text
+
+You choose **models**; the app does not choose or restrict the **providers** that serve them. Every request to OpenRouter (chat, embeddings and analytics) carries `data_collection: "deny"`, and `zdr: true` for a bot with zero data retention. Among the providers that serve the model and pass those two filters, OpenRouter picks: there can be many (17 for one model in a test of this project), in any country.
+
+**Restrict them before real visitors**, for the whole account, at [OpenRouter → Settings → Privacy](https://openrouter.ai/settings/privacy):
+
+- **Account-Wide Allowed Providers** and **Account-Wide Ignored Providers** apply to every API request of the account ([provider selection](https://openrouter.ai/docs/guides/routing/provider-selection)). Check afterwards that each model you use still has a provider left: a request no provider satisfies fails.
+- Zero data retention can be enforced there too. Enforced there or per bot, OpenRouter still allows "Safety Retention" endpoints, where **OpenRouter or the provider** may keep prompts and responses, flagged or not, only to detect, investigate and prevent abuse, **unless the account is set to "ZDR only"** (chosen apart for Google models and for the rest); self-serve accounts allow them by default. Without zero data retention they are eligible too: `data_collection: "deny"` is not the same as no retention ([zero data retention](https://openrouter.ai/docs/guides/features/zdr)).
+- "ZDR only" does not remove one exception: OpenRouter announced that from 27 October 2026 it screens every request, zero data retention ones included, for child sexual abuse material, and may keep what it flags for human review, reporting and preservation required by law (not for general retention or training).
+- A key pasted from **a client's own OpenRouter account** follows that account's settings, not yours: its allowed providers and its "ZDR only" are decided there, so set them there as well.
+
+The providers you allow are the ones you declare, with their countries, in [`docs/legal`](../legal/README.md). **Without a restriction, any provider of the model may receive the text, transcripts included, in any country**: declare exactly that, and have a professional validate the transfer.
+
+## AI cost and reconciliation
+
+The app records the cost of each model call as OpenRouter reports it. Until a day is reconciled, that figure is an **estimate**. Every night at 02:30 UTC the app reconciles, for each client that has its own key, the complete UTC days among the last 30 that are still missing:
+
+| The client's key | How it is reconciled |
+| --- | --- |
+| Created by the app (needs `OPENROUTER_MANAGEMENT_KEY`) | With OpenRouter's `GET /api/v1/activity` for that key, read with the management key. This is OpenRouter's API, not the panel's Activity page. |
+| Pasted by you (client page → OpenRouter tab → Paste a key) | From the key's own running total (`GET /api/v1/key`). No management key needed. The day you paste it keeps its estimate. Use that key only in BubbleChat and only for that client: everything it spends is counted as theirs. |
+| The instance key (`OPENROUTER_API_KEY`) | Never: those costs stay estimates. |
+
+The management key can create and delete keys of your OpenRouter account, so treat it as a secret. With it set, a new client's bots are unavailable until its account is ready; an existing client gets one with **Create its workspace and key** on its OpenRouter tab. If you remove the variable later, the accounts it created can no longer be reconciled. A day that cannot be reconciled is reported in the panel's Activity page, and the client's Spend tab says how many days of the month include an estimate. OpenRouter serves only the last 30 days, so fix a failing key before then.
+
 ## Infrastructure cost
 
 BubbleChat can read each client's Railway usage and price it per client. It is optional: without it, each client can have a fixed monthly amount that you type in, or none.
@@ -277,6 +302,31 @@ BubbleChat can read each client's Railway usage and price it per client. It is o
 **What the figure is.** It is the gross usage of the projects linked to the client, valued with the published Railway prices. The usage credit included in the Pro plan, and any project shared by several clients, are not split between clients: the monthly fee covers them. If you prefer not to connect Railway, set a **manual amount** for the client instead (EUR or USD, per month).
 
 The token and the usage data are the only things this feature stores. To stop, use Disconnect in the panel: it deletes the token and keeps the usage and the prices already stored.
+
+## Exchange rates
+
+OpenRouter and Railway charge in USD. The app converts with the European Central Bank's daily USD/EUR reference rate, downloaded at 15:30 and 21:30 UTC (and at start if one is missing). Nothing but a date range and the program's name and version is sent. A day without a published rate uses the last one before it; with no rate at all, the amounts that need conversion show as missing instead of being guessed. `ECB_API_URL` is optional and only changes where the rates are read from. Settings → Billing shows the latest rate with "Source: European Central Bank": the ECB publishes these rates **for information only**, so do not present a converted figure as the rate your bank or card applied.
+
+## Monthly close and what the client sees
+
+Set the currency, the OpenRouter fee, the default monthly fee and margin, and the tax wording in Settings → Billing; each client can override its fee and margin on its Spend tab. The `billing.close-month` job runs daily at 06:00 UTC and, **from day 3**, saves the previous month of every client billed in it that is still open. A closed month does not change when a price, a rate or a fee changes later. A month that cannot be closed (no exchange rate yet, or Railway usage not read past its last day, not read from its first day, or not priced) stays provisional, is reported in Activity and is tried again the next day. The job only looks at the previous month, so close a stuck one by hand with **Close now** on the client's Spend tab.
+
+A month **Railway does not cover from its first day** does not close with it, by itself or by hand: Railway is read from the first day of the previous month of each (re)connection, and a gap of more than 62 days without a sync starts the coverage again. Its infrastructure and total show as missing, not as 0. If you know what it cost (from Railway's invoice), set the client's source to a **manual amount**, close the month with **Close now**, and then link its Railway projects again. **Recompute** adds a new revision with today's data (for example after a late reconciliation), keeps the earlier ones and changes what the client sees for that month.
+
+A client user sees on their home page the month's total so far, a forecast and previous months, with no breakdown, labelled as an estimate and not an invoice, and with "Taxes not included" (the default) or "Taxes included". That setting only changes the wording: the app does not calculate taxes.
+
+## Conversation analytics
+
+Analytics is **off** until the admin pastes an OpenRouter model id in Settings → Analytics (clearing it turns it off again; existing analyses stay until their conversation is deleted). A cheap model is enough: `deepseek/deepseek-v4.1-flash-1017` is the one the project tested, with synthetic conversations ([ANA-D3](../cores/analytics.md)).
+
+Read this before turning it on:
+
+- It is one setting for the **whole instance**, with no switch per client or bot. Each transcript (the last 30 messages, 12,000 characters at most) goes to that model through OpenRouter, with `data_collection: "deny"` and the bot's zero data retention setting. A bot with zero data retention needs a model that offers it, or its analyses fail. An archived client's conversations are not sent.
+- Which provider receives a transcript is OpenRouter's choice unless you restrict the account's providers ([Models and the providers that receive the text](#models-and-the-providers-that-receive-the-text)). Do it before turning analytics on.
+- It also analyses conversations whose last message is up to 7 days old. Agree it with each client and update the privacy texts in [`docs/legal`](../legal/README.md) first.
+- A conversation is analysed after 30 minutes without messages (10 to 240, configurable), up to 25 per pass every 5 minutes, and 3 times at most.
+- Its cost appears as "Analytics" in each client's breakdown and counts towards the bot's spend cap.
+- The result only informs; it changes nothing. Deleting a conversation or a person deletes its analysis, and a daily job at 03:30 UTC removes those of conversations purged by retention.
 
 ## Operation commands
 

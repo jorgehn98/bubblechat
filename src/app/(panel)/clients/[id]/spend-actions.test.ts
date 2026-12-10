@@ -99,6 +99,7 @@ describe("the other Gasto commands", () => {
   it.each([
     ["infra_unpriced", "Falta un precio de Railway para algún día del mes, así que no se puede calcular. Revisa la tabla de precios de Ajustes · Railway."],
     ["infra_stale", "Railway no ha sincronizado el mes entero"],
+    ["infra_uncovered", "Railway no ha leído ese mes desde su primer día"],
     ["not_billed", "Ese mes no se factura a este cliente"],
   ])("words why a month cannot be closed again: %s", async (code, text) => {
     billing.recloseMonth.mockRejectedValue(new ConflictError(code));
@@ -108,8 +109,8 @@ describe("the other Gasto commands", () => {
 
   it("tells a first close, of a month the job could not close, from a recomputed one", async () => {
     for (const [revision, text] of [
-      [1, "noviembre de 2026 cerrado: revisión 1."],
-      [2, "noviembre de 2026 recalculado: revisión 2."],
+      [1, "Noviembre de 2026 cerrado: revisión 1."],
+      [2, "Noviembre de 2026 recalculado: revisión 2."],
     ] as const) {
       billing.recloseMonth.mockResolvedValue({ status: "closed", revision });
       expect((await run({ intent: "reclose", month: "2026-11" })).notice).toEqual({ tone: "success", text });

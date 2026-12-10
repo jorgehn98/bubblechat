@@ -12,7 +12,7 @@ import { dictionary, type Messages } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 
 import { requireAdmin } from "../../_auth/access";
-import { decimalInput, monthYear } from "../../_billing/format";
+import { capitalize, decimalInput, monthYear } from "../../_billing/format";
 import { describeError } from "../../_errors";
 import { linksFrom } from "./_spend";
 
@@ -117,7 +117,8 @@ export async function spendAction(clientId: unknown, _previous: SpendState, form
           state = danger(fill(m.spend.notices.recloseNoRate, { month: name }));
         } else {
           const text = result.revision === 1 ? m.spend.notices.closed : m.spend.notices.reclosed;
-          state = success(fill(text, { month: name, revision: String(result.revision) }));
+          // The sentence starts with the month's name, which Spanish writes in lower case.
+          state = success(capitalize(locale, fill(text, { month: name, revision: String(result.revision) })));
         }
         break;
       }

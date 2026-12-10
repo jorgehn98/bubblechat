@@ -76,6 +76,8 @@
 
 .a {
   display: flex;
+  /* A long bot name takes its own line instead of squeezing the answer into a column of one letter. */
+  flex-wrap: wrap;
   gap: var(--bc-space-1-5);
   margin-top: var(--bc-space-0-5);
   font-size: var(--bc-text-sm);
@@ -84,7 +86,7 @@
 }
 
 .a b {
-  flex: none;
+  flex: 0 1 auto;
   font-weight: var(--bc-weight-medium);
   color: var(--bc-text-3);
 }

@@ -4,6 +4,8 @@
 export type MissingReason =
   /** A USD cost has no ECB rate on or before its day (EUR instance before the first fetch). */
   | "no_rate"
+  /** The Railway usage was not read from the start of the period: the sync began later, or has not run. */
+  | "infra_uncovered"
   /** A Railway day used a measurement with no price in force. */
   | "infra_unpriced";
 

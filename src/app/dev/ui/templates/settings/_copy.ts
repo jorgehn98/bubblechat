@@ -99,28 +99,7 @@ const es: SettingsCopy = {
     projects: dictionary("es").railwaySettings.projects,
     prices: dictionary("es").railwaySettings.prices,
   },
-  analytics: {
-    frame: frame("es"),
-    title: "Analítica con IA",
-    status: { on: "Encendida", off: "Apagada" },
-    explain: {
-      on: "Cuando una conversación lleva un rato inactiva, el modelo la resume y anota su intención, su sentimiento y las preguntas sin respuesta.",
-      off: "Apagada: no se analiza ninguna conversación y no se gasta nada. Pega un modelo para encenderla.",
-    },
-    model: {
-      label: "Modelo de analítica",
-      help: "Id del modelo de OpenRouter con la forma proveedor/modelo (por ejemplo qwen/qwen4-35b-a3b). Vacío apaga la analítica. Un modelo barato basta.",
-      link: "Ver los modelos en OpenRouter",
-      newTab: "(se abre en una pestaña nueva)",
-    },
-    idle: {
-      label: "Minutos de inactividad",
-      help: "Una conversación se analiza cuando lleva este tiempo sin mensajes. De 10 a 240; 30 por defecto.",
-    },
-    cost: "El gasto de la analítica se cuenta aparte, como «analítica», en el desglose de cada cliente, y suma al tope de gasto de su bot.",
-    submit: "Guardar",
-    submitting: "Guardando…",
-  },
+  analytics: { frame: frame("es"), ...dictionary("es").analyticsSettings.form },
   mcp: {
     frame: frame("es"),
     tokens: {
@@ -238,28 +217,7 @@ const en: SettingsCopy = {
     projects: dictionary("en").railwaySettings.projects,
     prices: dictionary("en").railwaySettings.prices,
   },
-  analytics: {
-    frame: frame("en"),
-    title: "AI analytics",
-    status: { on: "On", off: "Off" },
-    explain: {
-      on: "Once a conversation has been idle for a while, the model summarises it and notes its intent, sentiment and unanswered questions.",
-      off: "Off: no conversation is analysed and nothing is spent. Paste a model to switch it on.",
-    },
-    model: {
-      label: "Analytics model",
-      help: "The id of the OpenRouter model in the form provider/model (for example qwen/qwen4-35b-a3b). Empty switches analytics off. A cheap model is enough.",
-      link: "Browse the models on OpenRouter",
-      newTab: "(opens in a new tab)",
-    },
-    idle: {
-      label: "Idle minutes",
-      help: "A conversation is analysed once it has had no messages for this long. From 10 to 240; 30 by default.",
-    },
-    cost: "Analytics spend is counted apart, as “analytics”, in each client's breakdown, and adds to its bot's spend cap.",
-    submit: "Save",
-    submitting: "Saving…",
-  },
+  analytics: { frame: frame("en"), ...dictionary("en").analyticsSettings.form },
   mcp: {
     frame: frame("en"),
     tokens: {

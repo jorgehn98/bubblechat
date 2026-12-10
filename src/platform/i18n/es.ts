@@ -37,6 +37,8 @@ export const es: Messages = {
       not_connected: "Railway no está conectado.",
       infra_unpriced: "Falta un precio de Railway para algún día del mes, así que no se puede calcular. Revisa la tabla de precios de Ajustes · Railway.",
       infra_stale: "Railway no ha sincronizado el mes entero: sincroniza en Ajustes · Railway y vuelve a intentarlo.",
+      infra_uncovered:
+        "Railway no ha leído ese mes desde su primer día, así que su coste no se conoce y no se puede cerrar con él. Si sabes cuánto fue, cambia la fuente del cliente a un importe manual, cierra el mes y vuelve a vincular Railway.",
       not_billed: "Ese mes no se factura a este cliente y nunca se cerró: no hay nada que cerrar.",
       same_as_current: "Es igual que la actual: elige otra distinta.",
       unsupported_type: "Usa una imagen PNG, JPEG o WebP.",
@@ -66,7 +68,7 @@ export const es: Messages = {
       defaultMarginPct: { invalid: "Escribe un porcentaje como 15 o 12,5, con dos decimales como mucho.", out_of_range: "Escribe un porcentaje entre -100 y 1000." },
       openrouterFeePct: { invalid: "Escribe un porcentaje como 5,5, con dos decimales como mucho.", out_of_range: "Escribe un número entre 0 y 100." },
       manualAmount: { required: "Escribe el importe mensual.", invalid: "Escribe un importe de 0 o más, con dos decimales como mucho." },
-      usdPerUnit: { required: "Escribe el precio.", invalid: "Escribe un precio en USD de 0 o más, como 0.0005, con hasta 12 decimales." },
+      usdPerUnit: { required: "Escribe el precio.", invalid: "Escribe un precio en USD de 0 o más, como 0,0005, con hasta 12 decimales." },
       links: {
         unknown_project: "Un proyecto marcado ya no está en Railway: desmárcalo para guardar.",
         unknown_service: "Un servicio marcado ya no está en Railway: desmárcalo para guardar.",
@@ -326,6 +328,7 @@ export const es: Messages = {
           unreconciled: "Incluye días sin cuadrar (estimación)",
           "instance-key": "Usa la clave de la instancia",
           "no-rate": "Sin tipo de cambio",
+          "infra-uncovered": "Railway no cubre este mes",
           "infra-unpriced": "Falta un precio de Railway",
           archived: "Archivado",
         },
@@ -340,7 +343,7 @@ export const es: Messages = {
         meta: "del 1 al {day}, todos los clientes",
         toDate: "A cobrar hasta hoy",
         forecast: "Previsto a {date}",
-        cost: "Coste real (infra + IA)",
+        cost: "Coste (infra + IA, sin comisión)",
         conversations: "Conversaciones",
         toDateNote: "Cuotas {fee} + uso con margen {usage}",
         forecastNote: "Si sigue el ritmo de los últimos 14 días",
@@ -361,7 +364,7 @@ export const es: Messages = {
       },
       notices: {
         railwayOff: {
-          text: "Railway no está conectado: la infraestructura de los clientes vinculados no se está leyendo, así que lo que cobras hasta hoy puede quedarse corto.",
+          text: "Railway no está conectado: la infraestructura de los clientes vinculados no se conoce, así que sus importes y los totales de la lista no se muestran.",
           action: "Conectar Railway",
         },
         railwayFailed: { text: "La última lectura de Railway falló: {error}", action: "Ver Ajustes · Railway" },
@@ -370,6 +373,7 @@ export const es: Messages = {
           text: "Sin tipo de cambio del BCE: no se calcula la IA ni la infraestructura, así que los totales no se muestran.",
           action: "Ver los ajustes de facturación",
         },
+        uncovered: { text: "Railway no cubre este mes entero para algunos clientes: su infraestructura y su total no se muestran.", action: "Ver Ajustes · Railway" },
         unpriced: { text: "Hay uso de Railway sin precio: los importes afectados no se muestran.", action: "Ver los precios" },
         error: { text: "No se han podido leer los importes del mes.", action: "Reintentar" },
       },
@@ -542,9 +546,9 @@ export const es: Messages = {
         },
         key: {
           title: "Pegar clave",
-          help: "Una clave normal de la cuenta de OpenRouter del propio cliente. Se comprueba con OpenRouter antes de guardarla y no se vuelve a mostrar.",
+          help: "Una clave normal de la cuenta de OpenRouter del propio cliente. Úsala solo en BubbleChat y para este cliente: todo lo que gaste se cuenta en su consumo. Se comprueba con OpenRouter antes de guardarla y no se vuelve a mostrar.",
           helpManaged:
-            "Sustituye a la clave que creó la app, y la app desactiva la antigua en OpenRouter (si falla, se registra un evento). La clave pegada se comprueba antes de guardarla y no se vuelve a mostrar.",
+            "Sustituye a la clave que creó la app, y la app desactiva la antigua en OpenRouter (si falla, se registra un evento). Usa la clave pegada solo en BubbleChat y para este cliente: todo lo que gaste se cuenta en su consumo. Se comprueba antes de guardarla y no se vuelve a mostrar.",
           label: "Clave de OpenRouter",
           submit: "Guardar la clave",
           submitting: "Comprobando…",
@@ -776,7 +780,11 @@ export const es: Messages = {
       chunks: { one: "1 trozo", other: "{count} trozos" },
     },
     agentSaved: "Ajuste del agente guardado.",
-    answer: { missing: "Escribe la respuesta debajo de la pregunta.", nameTaken: "Ya hay un documento con este nombre. Cámbialo para no reemplazarlo." },
+    answer: {
+      missing: "Escribe la respuesta debajo de la pregunta.",
+      nameTaken: "Ya hay un documento con este nombre. Cámbialo para no reemplazarlo.",
+      nameHelp: "No puede ser el de un documento que ya existe: aquí no se reemplaza ninguno.",
+    },
     tool: {
       off: "Desactivado: el agente no consulta los documentos. Se activa con «Usar en el agente».",
       empty: "El agente no los consulta hasta que haya un documento listo.",
@@ -936,7 +944,7 @@ export const es: Messages = {
       note: "Estimación de consumo, no es una factura.",
       taxes: { excluded: "Impuestos no incluidos.", included: "Impuestos incluidos." },
       noRate: "Sin tipo de cambio: el total aparecerá en cuanto haya uno. Los meses cerrados no cambian.",
-      incomplete: "Todavía faltan datos para calcular el total: aparecerá en cuanto estén completos. Los meses cerrados no cambian.",
+      incomplete: "Faltan datos para calcular el total. Los meses cerrados no cambian.",
       missing: "Sin dato",
       retry: "Reintentar",
       day: "Día {day} de {days}",
@@ -970,6 +978,8 @@ export const es: Messages = {
       status: { open: "En curso", provisional: "Provisional", closed: "Cerrado" },
       closedOn: "Cerrado el {date} · revisión {revision}",
       provisionalNote: "Provisional: se calcula en vivo hasta que el cierre del día 3 guarde el mes.",
+      provisionalUncovered:
+        "Provisional: no se cerrará mientras falte la infraestructura de esos días. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior. Si aun así falta y sabes cuánto costó, cambia la fuente del cliente a un importe manual, cierra el mes con «Cerrar ahora» y vuelve a vincular Railway.",
       notBilled: "Este mes no se factura a este cliente",
       missing: "Sin dato",
       notes: {
@@ -981,6 +991,7 @@ export const es: Messages = {
         noInfraSource: "Sin fuente de infraestructura: no es un 0",
         noFx: "Sin tipo de cambio",
         unpriced: "Falta el precio de alguna medida de Railway",
+        uncovered: "Railway no tiene el uso de este mes desde su primer día: no es un 0",
       },
       freshness: {
         openrouter: { read: "OpenRouter cuadrado hasta el {when}", none: "OpenRouter: sin cuadrar todavía" },
@@ -1023,10 +1034,10 @@ export const es: Messages = {
     },
     months: {
       title: "Meses cerrados",
-      rule: "Un mes se cierra el día 3 del siguiente",
+      rule: "Un mes se cierra desde el día 3 del siguiente, si tiene todos sus datos",
       columns: { month: "Mes", total: "Total", closedAt: "Cerrado el", revision: "Revisión", actions: "Acciones" },
       provisional: "Provisional",
-      empty: "Aún no hay meses cerrados. El primero se guarda el día 3 del mes siguiente.",
+      empty: "Aún no hay meses cerrados. El primero se guarda desde el día 3 del mes siguiente, si tiene todos sus datos.",
       reclose: {
         trigger: "Recalcular",
         title: "¿Recalcular {month}?",
@@ -1052,6 +1063,10 @@ export const es: Messages = {
       usesDefault: "Vacío: usa el valor por defecto de la instancia ({value}).",
       ownValue: "Vacíalo para usar el valor por defecto de la instancia ({value}).",
       note: "Un cambio de cuota o de margen se aplica al mes entero hasta su cierre.",
+      unclosed:
+        "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Si el precio nuevo es solo para después, espera a que se cierre (desde el día 3) o ciérralo antes con «Cerrar ahora».",
+      unclosedUncovered:
+        "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Railway no lo cubre entero, así que no se cerrará solo. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior.",
       submit: "Guardar precio",
       submitting: "Guardando…",
     },
@@ -1084,6 +1099,10 @@ export const es: Messages = {
       },
       deleted: "{name} (eliminado)",
       confirm: "Confirmo que se borran los vínculos de Railway de este cliente al pasar a importe manual o a ninguna fuente.",
+      unclosed:
+        "El mes de {month} todavía no está cerrado: la fuente que guardes ahora también se le aplica. Si el cambio es solo para después, espera a que se cierre (desde el día 3) o ciérralo antes con «Cerrar ahora».",
+      unclosedUncovered:
+        "El mes de {month} todavía no está cerrado y Railway no lo cubre entero: la fuente que guardes ahora también se le aplica. Si Railway está desconectado, conéctalo y sincroniza primero: recupera el mes anterior. Si aun así falta y sabes cuánto costó, guarda un importe manual, ciérralo con «Cerrar ahora» y después vuelve a vincular Railway.",
       submit: "Guardar fuente",
       submitting: "Guardando…",
     },
@@ -1177,7 +1196,7 @@ export const es: Messages = {
         label: "Minutos de inactividad",
         help: "Una conversación se analiza cuando lleva este tiempo sin mensajes. De 10 a 240; 30 por defecto.",
       },
-      cost: "El gasto de la analítica se cuenta aparte, como «analítica», en el desglose de cada cliente, y suma al tope de gasto de su bot.",
+      cost: "La analítica es de toda la instancia: todos los clientes activos y sus bots. Al encenderla analiza también las conversaciones inactivas de los últimos 7 días, y envía su transcripción al proveedor del modelo, con la política de datos de cada bot (sin recopilación de datos y, si el bot tiene ZDR, pidiendo solo endpoints con retención cero, lo que no excluye la «Safety Retention» salvo en una cuenta «ZDR only»). El gasto se cuenta aparte, como «analítica», en el desglose de cada cliente, y suma al tope de gasto de su bot.",
       submit: "Guardar",
       submitting: "Guardando…",
     },
@@ -1187,6 +1206,8 @@ export const es: Messages = {
     saved: "Ajustes de facturación guardados.",
     form: {
       title: "Precio y moneda",
+      unclosed:
+        "El mes de {month} todavía no está cerrado para algún cliente: la moneda, la comisión, la cuota y el margen que guardes ahora también se le aplican. Si son solo para después, ciérralo antes en la pestaña Gasto del cliente o espera a su cierre (desde el día 3); un mes que Railway no cubre entero no se cierra solo.",
       currency: {
         label: "Moneda",
         warning:
@@ -1268,7 +1289,7 @@ export const es: Messages = {
         title: "Precio nuevo",
         measurement: "Medida",
         price: "Precio (USD por unidad)",
-        priceHelp: "Un decimal con punto, por ejemplo 0.000500.",
+        priceHelp: "En USD, con hasta 12 decimales y coma o punto, por ejemplo 0,000500.",
         effective: "Se aplica desde el {date}, el primer día del mes en curso. Los meses cerrados no cambian.",
         submit: "Guardar precio",
         submitting: "Guardando…",
@@ -1369,10 +1390,10 @@ export const es: Messages = {
       },
       zdr: {
         label: "Retención cero (ZDR)",
-        description: "Solo proveedores que no guardan ni los mensajes ni las respuestas. Puede dejar fuera algunos modelos.",
+        description: "Pide a OpenRouter solo endpoints con retención cero; puede dejar fuera algunos modelos. Según OpenRouter, con «Safety Retention» pueden guardar el texto OpenRouter o el proveedor para prevenir abusos, salvo que la cuenta de la clave esté en «ZDR only» (Settings › Privacy): la del operador o, con una clave pegada, la del cliente. Aun así, OpenRouter puede conservar lo que marque como abuso sexual infantil.",
       },
       policy:
-        "Política de datos de los proveedores: por defecto, solo proveedores que no guardan ni entrenan con los datos (data_collection: deny).",
+        "Política de datos de los proveedores: por defecto, solo proveedores que no recogen los datos (data_collection: deny).",
     },
     agent: {
       title: "Agente",
@@ -1473,6 +1494,7 @@ export const es: Messages = {
         sentimentWords: { positive: "Positivo", somewhatPositive: "Algo positivo", neutral: "Neutro", somewhatNegative: "Algo negativo", negative: "Negativo" },
         noAppearance: "Sin apariencia",
         noneInMonth: "No se analizó ninguna conversación en este mes.",
+        emptyEnded: "No hubo actividad este mes.",
         emptyAction: "Ver las apariencias",
         block: {
           filter: { label: "Elegir el mes", month: "Mes", apply: "Ver" },
@@ -1498,6 +1520,7 @@ export const es: Messages = {
             contacts: "Contactos",
             tokens: "Tokens",
             total: "Total",
+            noneNote: "«Sin apariencia» son tokens de embeddings (preparar los documentos y buscar en ellos), que no van ligados a una apariencia.",
           },
           cost: { title: "Coste del mes" },
           missing: "Sin dato",
@@ -2345,7 +2368,7 @@ export const es: Messages = {
       possible: "Contactos cuyo envío a un webhook estaba en curso al borrarlos, así que el receptor puede tenerlos aunque la app no llegara a ver la respuesta (último intento: {list}).",
       external: "El bot llamó a herramientas externas, cuyos dueños conservan lo que se les envió: {list}.",
       noExternal: "El bot no llamó a ninguna herramienta externa en estas conversaciones.",
-      providers: "Los proveedores de modelos recibieron el texto de los mensajes. Su conservación es suya: por defecto no se permite recopilar datos y la retención cero es opcional.",
+      providers: "Los proveedores de modelos recibieron el texto de los mensajes. Su conservación es suya: por defecto no se permite recopilar datos, y cada bot puede pedir endpoints con retención cero (ZDR), lo que no excluye que OpenRouter o el proveedor guarden el texto para prevenir abusos salvo en una cuenta de OpenRouter «ZDR only».",
       backups: "Las copias de seguridad conservan lo borrado hasta 27 días.",
       idRecords: "El registro de eventos, la auditoría y el de llamadas a modelos solo guardan ids y códigos, y se quedan.",
       browserSession: "El navegador del visitante guarda su token de sesión hasta que cierra la pestaña.",

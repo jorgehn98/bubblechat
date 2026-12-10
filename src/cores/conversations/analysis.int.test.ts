@@ -92,19 +92,28 @@ describe("idleForAnalysis", () => {
     expect((await idleForAnalysis({ ...base, analyzed, maxRuns: 4 })).map((row) => row.id)).toContain(capped);
   });
 
-  it("honours the limit, the ids and the bots to skip, and rejects bad input", async () => {
+  it("honours the limit, goes on after a conversation, leaves bots out, and rejects bad input", async () => {
     const client = await newClient();
     const bot = tag();
     const first = await conversation(client, bot, ["user", "assistant"], 200);
     const second = await conversation(client, bot, ["user", "assistant"], 100);
     expect((await idleForAnalysis(base)).filter((row) => row.botId === bot).map((row) => row.id)).toEqual([first, second]);
-    expect((await idleForAnalysis({ ...base, skip: [first] })).filter((row) => row.botId === bot).map((row) => row.id)).toEqual([second]);
+    const [head] = (await idleForAnalysis(base)).filter((row) => row.id === first);
+    const after = { position: head!.position, id: head!.id };
+    // The one it is given does not come back, although the database keeps microseconds the date does not hold.
+    expect((await idleForAnalysis({ ...base, after })).filter((row) => row.botId === bot).map((row) => row.id)).toEqual([second]);
+    // Conversations with the same instant are told apart by id: none is lost between two pages.
+    await db.execute(sql`update cnv_conversations set last_message_at = (select last_message_at from cnv_conversations where id = ${first}) where id = ${second}`);
+    const [low, high] = [first, second].toSorted() as [string, string];
+    const tied = (await idleForAnalysis(base)).filter((row) => row.botId === bot);
+    expect(tied.map((row) => row.id)).toEqual([low, high]);
+    expect((await idleForAnalysis({ ...base, after: { position: tied[0]!.position, id: low } })).filter((row) => row.botId === bot).map((row) => row.id)).toEqual([high]);
     expect((await idleForAnalysis({ ...base, skipBots: [bot] })).filter((row) => row.botId === bot)).toEqual([]);
     expect(await idleForAnalysis({ ...base, limit: 1 })).toHaveLength(1);
     await expect(idleForAnalysis({ ...base, skipBots: Array.from({ length: 201 }, tag) })).rejects.toThrow(InvalidInputError);
     await expect(idleForAnalysis({ ...base, idleMinutes: 0 })).rejects.toThrow(InvalidInputError);
     await expect(idleForAnalysis({ ...base, limit: 101 })).rejects.toThrow(InvalidInputError);
-    await expect(idleForAnalysis({ ...base, skip: ["x"] })).rejects.toThrow(InvalidInputError);
+    await expect(idleForAnalysis({ ...base, after: { position: "yesterday", id: first } })).rejects.toThrow(InvalidInputError);
   });
 });
 

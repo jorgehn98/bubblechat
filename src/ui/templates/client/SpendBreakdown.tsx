@@ -53,6 +53,8 @@ export type SpendMonthView = {
     noFx: boolean;
     /** Some infrastructure usage of the month has no price. */
     unpriced?: boolean;
+    /** Railway was not read from the month's first day. */
+    uncovered?: boolean;
     /** The fee is the instance default, not the client's own. */
     defaultFee: boolean;
   };
@@ -73,6 +75,8 @@ export type SpendBreakdownTexts = {
   /** Takes `{date}` and `{revision}`. */
   closedOn: string;
   provisionalNote: string;
+  /** In its place on a month Railway does not cover, which no close will save. */
+  provisionalUncovered: string;
   /** In place of the status and its note on a month the client is not billed. */
   notBilled: string;
   missing: string;
@@ -88,6 +92,7 @@ export type SpendBreakdownTexts = {
     noInfraSource: string;
     noFx: string;
     unpriced: string;
+    uncovered: string;
   };
   /** Each source says what it was last read, or that it has not been (`read` takes `{when}`). */
   freshness: {
@@ -100,6 +105,11 @@ export type SpendBreakdownTexts = {
 };
 
 type Row = { key: keyof SpendLines; label: string; amount: string | null; notes: string[] };
+
+/** Why the infrastructure, and with it the total, is a dash: no rate, usage never read, or a missing price. */
+function infraNotes({ flags }: SpendMonthView, n: SpendBreakdownTexts["notes"]): string[] {
+  return flags.noFx ? [n.noFx] : flags.uncovered ? [n.uncovered] : flags.unpriced ? [n.unpriced] : [];
+}
 
 function rows(view: SpendMonthView, t: SpendBreakdownTexts): Row[] {
   const { flags, rates, lines } = view;
@@ -114,7 +124,7 @@ function rows(view: SpendMonthView, t: SpendBreakdownTexts): Row[] {
       key: "infra",
       label: t.lines.infra,
       amount: lines.infra,
-      notes: flags.noInfraSource ? [n.noInfraSource] : flags.noFx ? [n.noFx] : flags.unpriced ? [n.unpriced] : [],
+      notes: flags.noInfraSource ? [n.noInfraSource] : infraNotes(view, n),
     },
     {
       key: "ai",
@@ -247,7 +257,9 @@ export function SpendBreakdown({ texts, monthLabel, block, refresh, close }: Spe
                   <span className={styles.forecastValue}>{view.forecast ?? <Missing label={texts.missing} />}</span>
                 </p>
               )}
-              <p className={styles.small}>{!billed ? texts.notBilled : period.status === "provisional" ? texts.provisionalNote : texts.forecastNote}</p>
+              <p className={styles.small}>
+                {!billed ? texts.notBilled : period.status !== "provisional" ? texts.forecastNote : view.flags.uncovered ? texts.provisionalUncovered : texts.provisionalNote}
+              </p>
               <ul className={styles.freshness}>
                 {sources.map(([key, text, when]) => (
                   <li key={key}>{when === null ? text.none : fill(text.read, { when })}</li>
@@ -272,7 +284,7 @@ export function SpendBreakdown({ texts, monthLabel, block, refresh, close }: Spe
         rowKey={(row) => row.key}
         missingLabel={texts.missing}
         total={{
-          concept: <Concept label={totalLabel} notes={view.flags.noFx ? [texts.notes.noFx] : view.flags.unpriced ? [texts.notes.unpriced] : []} />,
+          concept: <Concept label={totalLabel} notes={infraNotes(view, texts.notes)} />,
           amount: view.total ?? <Missing label={texts.missing} />,
         }}
       />

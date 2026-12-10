@@ -96,7 +96,7 @@ export type BotInsightsTexts = {
   intents: { title: string; intent: string; conversations: string; share: string };
   sentiment: { title: string; sentiment: string; conversations: string; share: string };
   attention: { title: string; flagged: string; unresolved: string; unanswered: string; open: string };
-  appearances: { title: string; meta: string; name: string; conversations: string; messages: string; contacts: string; tokens: string; total: string };
+  appearances: { title: string; meta: string; name: string; conversations: string; messages: string; contacts: string; tokens: string; total: string; /** What the row of no appearance holds. */ noneNote: string };
   cost: { title: string; label: string; note: string };
   /** Shown in place of the figures of a missing value. */
   missing: string;
@@ -295,7 +295,13 @@ function Ready({ view, showCost, texts }: { view: Extract<BotInsightsView, { sta
           <Card title={texts.intents.title} headingLevel={3} aside={ready?.analyzed} flush>
             {ready ? breakdown(ready.intents, { first: texts.intents.intent, conversations: texts.intents.conversations, share: texts.intents.share }, texts.intents.title) : noAnalysis}
           </Card>
-          <Card title={texts.appearances.title} headingLevel={3} aside={texts.appearances.meta} flush>
+          <Card
+            title={texts.appearances.title}
+            headingLevel={3}
+            aside={texts.appearances.meta}
+            flush
+            footer={metrics.appearances.some((a) => a.id === "none") ? <p className={styles.note}>{texts.appearances.noneNote}</p> : undefined}
+          >
             <Table
               caption={texts.appearances.title}
               captionHidden

@@ -18,6 +18,8 @@ export type ClosedMonth = {
   status: "closed" | "provisional";
   closedAt: string | null;
   revision: number | null;
+  /** A provisional month Railway does not cover: closing it would be refused, so it is not offered. */
+  uncovered?: boolean;
 };
 
 export type SpendMonthsTexts = {
@@ -88,7 +90,7 @@ export function SpendMonths({ texts, months, state, unavailable, reclose }: Spen
       skeleton: "8ch",
       render: (row) =>
         row.status === "provisional" ? (
-          <CloseNowDialog texts={texts} label={row.label} action={reclose(row.id)} />
+          row.uncovered ? null : <CloseNowDialog texts={texts} label={row.label} action={reclose(row.id)} />
         ) : (
           <ConfirmDialog
             trigger={{ label: texts.reclose.trigger, icon: "refresh", size: "sm" }}

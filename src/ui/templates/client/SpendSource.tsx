@@ -11,7 +11,7 @@ import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import styles from "./spend.module.css";
 import { projectAvailability } from "./spend";
-import type { RailwayProjectOption } from "./spend";
+import type { RailwayProjectOption, UnclosedMonth } from "./spend";
 
 export type InfraSourceKind = "none" | "railway" | "manual";
 
@@ -53,6 +53,9 @@ export type SpendSourceTexts = {
   manual: { title: string; help: string; amount: string; currency: string };
   /** The box of `confirmUnlink`. */
   confirm: string;
+  /** The month before is still open, so a change reaches it too; both take `{month}`. */
+  unclosed: string;
+  unclosedUncovered: string;
   submit: string;
   submitting: string;
 };
@@ -60,6 +63,7 @@ export type SpendSourceTexts = {
 type SpendSourceProps = {
   texts: SpendSourceTexts;
   source: SpendSourceView;
+  unclosed?: UnclosedMonth | null;
   /** Fields kind, links[], manualAmount, manualCurrency and confirmUnlink. */
   action: FormAction;
 };
@@ -110,7 +114,7 @@ function Picker({ texts, projects }: { texts: SpendSourceTexts["railway"]; proje
 }
 
 /** Where a client's infrastructure cost comes from: nothing, Railway projects and services, or a manual monthly amount. */
-export function SpendSource({ texts, source, action }: SpendSourceProps) {
+export function SpendSource({ texts, source, unclosed, action }: SpendSourceProps) {
   const { railway } = source;
   const disconnected = railway.status === "disconnected";
   return (
@@ -124,6 +128,7 @@ export function SpendSource({ texts, source, action }: SpendSourceProps) {
         }
       >
         <div className={styles.stack}>
+          {unclosed && <InlineAlert tone="warn">{fill(unclosed.uncovered ? texts.unclosedUncovered : texts.unclosed, { month: unclosed.month })}</InlineAlert>}
           <Field label={texts.kind.label} help={texts.kind.help}>
             {(p) => (
               <Select {...p} name="kind" defaultValue={source.kind}>

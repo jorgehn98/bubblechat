@@ -205,7 +205,7 @@ export function UnansweredTemplate({ back, title, subtitle, bots, month, view, l
         {bots !== undefined && bots.options.length > 1 && (
           <Field label={bots.label}>
             {(p) => (
-              <Select {...p} name={bots.name} defaultValue={bots.value}>
+              <Select {...p} key={bots.value} name={bots.name} defaultValue={bots.value} autoComplete="off">
                 {bots.options.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}

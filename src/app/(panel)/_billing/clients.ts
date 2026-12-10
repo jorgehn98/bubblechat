@@ -37,6 +37,7 @@ function marksOf(month: ClientMonth): ClientMark[] {
   const dash = total === null || (month.status === "open" && month.forecast === null);
   if (month.flags.noInfraSource && infra === null) marks.push("no-source");
   if (month.missing === "no_rate" && dash) marks.push("no-rate");
+  if (month.missing === "infra_uncovered" && (dash || infra === null)) marks.push("infra-uncovered");
   if (month.missing === "infra_unpriced" && (dash || infra === null)) marks.push("infra-unpriced");
   if (month.flags.estimatedDays > 0) marks.push("unreconciled");
   if (month.flags.instanceKey) marks.push("instance-key");
@@ -140,6 +141,10 @@ export function clientsMoneyView(input: ClientsMoneyInput): {
       });
     }
     if (noRate) notices.push({ tone: "warn", text: t.notices.noRate.text, action: { label: t.notices.noRate.action, href: "/settings/billing" } });
+    // Disconnected, the notice above already says it.
+    if (railway !== null && clients.some((client) => marksOf(client).includes("infra-uncovered"))) {
+      notices.push({ tone: "warn", text: t.notices.uncovered.text, action: { label: t.notices.uncovered.action, href: "/settings/railway" } });
+    }
     if (clients.some((client) => marksOf(client).includes("infra-unpriced"))) {
       notices.push({ tone: "warn", text: t.notices.unpriced.text, action: { label: t.notices.unpriced.action, href: "/settings/railway" } });
     }
@@ -164,6 +169,9 @@ export function clientsMoneyView(input: ClientsMoneyInput): {
     freshness.push(fx === null ? f.ecbNone : fill(f.ecb, { date: shortDay(locale, fx.day), rate: rate(locale, fx.usdPerEur) }));
   }
 
+  const billedClients = clients.filter((client) => client.billable);
+  // With no source anywhere every row is a dash, and the sum of nothing known is not a cost of 0.
+  const noSources = billedClients.length > 0 && billedClients.every((client) => client.flags.noInfraSource && client.amounts.infra === null);
   const listedIds = new Set(listed);
   const total: ClientsBilling["total"] =
     totals === null
@@ -174,7 +182,7 @@ export function clientsMoneyView(input: ClientsMoneyInput): {
           bots: number.format(botsBilled),
           conversations: count(conversationsBilled) ?? "—",
           fee: money(locale, totals.fee, currency),
-          infra: money(locale, totals.infra, currency),
+          infra: noSources ? null : money(locale, totals.infra, currency),
           ai: money(locale, totals.ai, currency),
           today: money(locale, totals.total, currency),
           forecast: money(locale, totals.forecast, currency),

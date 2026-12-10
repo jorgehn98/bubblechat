@@ -18,9 +18,8 @@ export const MAX_EXISTING_IDS = 500;
 export const ANALYSIS_MAX_MESSAGES = 30;
 export const ANALYSIS_MAX_CHARS = 12_000;
 
-/** Most already-analysed conversations `analytics` may name in one call, and most it may ask to skip. */
+/** Most already-analysed conversations `analytics` may name in one call, and most bots it may ask to leave out. */
 const MAX_ANALYZED = 10_000;
-const MAX_SKIPPED = 500;
 const MAX_SKIPPED_BOTS = 200;
 
 const existingSchema = uuidListSchema(MAX_EXISTING_IDS);
@@ -44,8 +43,8 @@ const idleSchema = z.strictObject({
   /** What `analytics` already has: a conversation is left out when its last message is already analysed or it ran out of runs. */
   analyzed: z.array(z.strictObject({ id: z.uuid("invalid"), analyzedUntil: z.date("invalid"), runs: z.int("invalid").min(0, "invalid").max(1000, "invalid") }), "invalid").max(MAX_ANALYZED, "too_many"),
   maxRuns: z.int("invalid").min(1, "too_small").max(100, "too_large"),
-  /** Conversations `analytics` already looked at in this pass and left for a later one (budget denied). */
-  skip: z.array(z.uuid("invalid"), "invalid").max(MAX_SKIPPED, "too_many").default([]),
+  /** The last conversation of the page before: only the ones after it in this order come back. */
+  after: z.strictObject({ position: z.string("invalid").regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/, "invalid"), id: z.uuid("invalid") }).optional(),
   /** Bots whose conversations `analytics` cannot analyse in this pass (budget denied, no key, gone): all of theirs are left out, so they cannot fill the page. */
   skipBots: z.array(z.string().max(128), "invalid").max(MAX_SKIPPED_BOTS, "too_many").default([]),
 });
@@ -59,6 +58,8 @@ export interface IdleConversation {
   appearanceId: string;
   /** Whole milliseconds, which is what `analytics` stores and compares (CNV-D15). */
   lastMessageAt: Date;
+  /** `last_message_at` with its microseconds, to ask for what follows this one (`after`). */
+  position: string;
   visitorMessages: number;
   assistantMessages: number;
 }
@@ -69,6 +70,7 @@ interface IdleRow extends Record<string, unknown> {
   bot_id: string;
   appearance_id: string;
   last_ms: string;
+  position: string;
   visitor: number;
   assistant: number;
 }
@@ -77,13 +79,16 @@ interface IdleRow extends Record<string, unknown> {
  * The conversations that are ready to analyse, oldest last message first: last message at or after `since`
  * and at least `idleMinutes` ago (by the database's clock), with a message from the visitor and an answer,
  * and not in `analyzed` with the same last message or `maxRuns` runs. It returns ids, dates and counts,
- * never text. `analytics` names what it has (`analyzed`) so this core never reads `ana_*`.
+ * never text. `analytics` names what it has (`analyzed`) so this core never reads `ana_*`. With `after` it
+ * goes on from a conversation of an earlier page, so a caller walks the whole window however much of it it discards.
  *
  * The instants are compared in whole milliseconds, because a JavaScript date cannot hold the microseconds
  * of `last_message_at`: an entry saved with the date this function returned is the same as the row.
  */
 export async function idleForAnalysis(input: IdleForAnalysisInput): Promise<IdleConversation[]> {
-  const { idleMinutes, since, limit, analyzed, maxRuns, skip, skipBots } = parseInput(idleSchema, input);
+  const { idleMinutes, since, limit, analyzed, maxRuns, after, skipBots } = parseInput(idleSchema, input);
+  // A row comparison, so that the index of the order serves it. With microseconds: in milliseconds the same row would come back.
+  const following = after ? sql`and (c.last_message_at, c.id) > (${after.position}::timestamptz, ${after.id}::uuid)` : sql``;
   const seen = JSON.stringify(analyzed.map((entry) => ({ id: entry.id, until: entry.analyzedUntil.toISOString(), runs: entry.runs })));
   const rows = await guarded(() =>
     getDb().execute<IdleRow>(sql`
@@ -91,6 +96,7 @@ export async function idleForAnalysis(input: IdleForAnalysisInput): Promise<Idle
         select id, until, runs from jsonb_to_recordset(${seen}::jsonb) as s(id uuid, until timestamptz, runs int))
       select c.id, c.client_id, c.bot_id, c.appearance_id,
         floor(extract(epoch from date_trunc('milliseconds', c.last_message_at)) * 1000)::bigint as last_ms,
+        to_char(c.last_message_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as position,
         k.visitor, k.assistant
       from cnv_conversations c
       cross join lateral (
@@ -99,7 +105,7 @@ export async function idleForAnalysis(input: IdleForAnalysisInput): Promise<Idle
       where c.last_message_at >= ${since.toISOString()}::timestamptz
         and c.last_message_at <= now() - make_interval(mins => ${idleMinutes}::int)
         and k.visitor >= 1 and k.assistant >= 1
-        and not exists (select 1 from jsonb_array_elements_text(${JSON.stringify(skip)}::jsonb) as skipped(id) where skipped.id = c.id::text)
+        ${following}
         and not exists (select 1 from jsonb_array_elements_text(${JSON.stringify(skipBots)}::jsonb) as skipped(id) where skipped.id = c.bot_id)
         and not exists (
           select 1 from seen s
@@ -113,6 +119,7 @@ export async function idleForAnalysis(input: IdleForAnalysisInput): Promise<Idle
     botId: row.bot_id,
     appearanceId: row.appearance_id,
     lastMessageAt: new Date(Number(row.last_ms)),
+    position: row.position,
     visitorMessages: row.visitor,
     assistantMessages: row.assistant,
   }));
