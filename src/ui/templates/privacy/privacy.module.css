@@ -68,7 +68,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--bc-space-1-5);
-  max-width: 40ch;
+  max-width: var(--bc-measure-action);
 }
 
 .help {

@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { cx } from "../cx";
+import { ScrollRow } from "./ScrollRow";
 import styles from "./tabs.module.css";
 
 type LinkTabsProps = {
@@ -27,19 +28,21 @@ export function LinkTabs({ label, tabs }: LinkTabsProps) {
   }, [current]);
   return (
     <nav aria-label={label}>
-      <ul ref={list} className={styles.list}>
-        {tabs.map((tab) => (
-          <li key={tab.href}>
-            <Link
-              href={tab.href}
-              aria-current={tab.current ? "page" : undefined}
-              className={cx(styles.tab, tab.current && styles.current)}
-            >
-              {tab.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <ScrollRow>
+        <ul ref={list} className={styles.list}>
+          {tabs.map((tab) => (
+            <li key={tab.href}>
+              <Link
+                href={tab.href}
+                aria-current={tab.current ? "page" : undefined}
+                className={cx(styles.tab, tab.current && styles.current)}
+              >
+                {tab.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </ScrollRow>
     </nav>
   );
 }

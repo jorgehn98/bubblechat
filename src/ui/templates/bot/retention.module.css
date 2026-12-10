@@ -34,7 +34,7 @@
 }
 
 .months {
-  max-width: 12ch;
+  max-width: var(--bc-measure-number);
 }
 
 /* As far from the first block's rule as the fields below it are. */

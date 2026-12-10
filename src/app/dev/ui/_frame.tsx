@@ -26,7 +26,7 @@ export function GalleryFrame({ ctx, children }: { ctx: GalleryContext; children:
       // The gallery is development-only (404 in production), so it never runs over https.
       secureCookies={false}
     >
-      <ThemeScope accent={ctx.accent} lang={ctx.lang} className={styles.frame} tablet={ctx.param("tablet") !== "off"}>
+      <ThemeScope accent={ctx.accent} lang={ctx.lang} className={styles.frame}>
         <Toaster closeLabel={t.toast.close}>
           <header className={styles.toolbar}>
             <Link href={ctx.href({ view: undefined }, "/dev/ui")} className={styles.home}>

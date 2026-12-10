@@ -2,7 +2,7 @@
 import type { GalleryContext } from "../_context";
 
 /**
- * A gallery URL (this page or `path`) that keeps lang/theme/accent/tablet and sets
+ * A gallery URL (this page or `path`) that keeps lang/theme/accent and sets
  * `?state=`; no state means the page's default one.
  */
 export function stateHref(
@@ -17,7 +17,7 @@ export function stateHref(
 /** The gallery's own parameters, for a GET form (a filter) to carry them through its submit. */
 export function keptParams(ctx: GalleryContext): Record<string, string> {
   return Object.fromEntries(
-    (["lang", "theme", "accent", "tablet"] as const).flatMap((key) => {
+    (["lang", "theme", "accent"] as const).flatMap((key) => {
       const value = ctx.param(key);
       return value ? [[key, value]] : [];
     }),

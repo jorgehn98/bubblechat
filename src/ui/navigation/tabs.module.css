@@ -1,4 +1,9 @@
 /* Tabs in ink: the accent never marks a tab (DESIGN.md §15). */
+.row {
+  position: relative;
+  min-width: 0;
+}
+
 .list {
   display: flex;
   gap: var(--bc-space-5);
@@ -6,13 +11,42 @@
   /* overflow-x: auto makes overflow-y auto too, and the tab's -1px margin then adds a vertical scrollbar. */
   overflow-y: hidden;
   border-bottom: var(--bc-border-width) solid var(--bc-border);
-  /* A row that scrolls shows a shade at the edge that has more (Lea Verou's scrolling shadows): the sheet-coloured
-     covers move with the content and hide the fixed shades while the row is at that end. */
-  background:
-    linear-gradient(to right, var(--bc-bg) 30%, transparent) left center / var(--bc-space-5) 100% no-repeat local,
-    linear-gradient(to left, var(--bc-bg) 30%, transparent) right center / var(--bc-space-5) 100% no-repeat local,
-    linear-gradient(to right, var(--bc-border-strong), transparent) left center / var(--bc-space-3) 100% no-repeat scroll,
-    linear-gradient(to left, var(--bc-border-strong), transparent) right center / var(--bc-space-3) 100% no-repeat scroll;
+  /* The chevrons take the scrollbar's place: a classic one would sit under their fades. */
+  scrollbar-width: none;
+  /* The width of a chevron: a focused tab is scrolled clear of it (ScrollRow reads this). */
+  scroll-padding-inline: var(--bc-touch);
+}
+
+/* The side that has more: the row fades into the sheet under a chevron, a touch target wide on every screen.
+   It stops above the row's rule. */
+.more {
+  position: absolute;
+  top: 0;
+  bottom: var(--bc-border-width);
+  display: flex;
+  align-items: center;
+  width: var(--bc-touch);
+  padding: 0;
+  border: 0;
+  color: var(--bc-text-2);
+  cursor: pointer;
+  transition: color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.more:hover {
+  color: var(--bc-text-1);
+}
+
+.moreBefore {
+  left: 0;
+  justify-content: flex-start;
+  background: linear-gradient(to left, transparent, var(--bc-bg) 55%);
+}
+
+.moreAfter {
+  right: 0;
+  justify-content: flex-end;
+  background: linear-gradient(to right, transparent, var(--bc-bg) 55%);
 }
 
 .tab {

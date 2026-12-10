@@ -114,6 +114,10 @@
   --bc-measure-prose: 52ch;       /* a sentence in an empty state */
   --bc-measure-time: 8ch;         /* a date or time column (the loading bars of a conversation row) */
   --bc-measure-hex: 14ch;         /* a #RRGGBB field */
+  --bc-measure-number: 12ch;      /* a short number field: months of retention, a timeout in seconds */
+  --bc-measure-prefix: 16ch;      /* the field of an MCP server's tool prefix */
+  --bc-measure-action: 40ch;      /* a button with its explanation below (privacy actions) */
+  --bc-measure-description: 48ch; /* a remote tool's description, clamped or whole */
   --bc-measure-name: 9em;         /* a pinned name column, so it stays readable when its table scrolls */
   --bc-measure-title: 20rem;      /* the room a page title keeps for its subtitle before the aside wraps */
   --bc-measure-what: 14rem;       /* the room a tool call's description keeps in the transcript before its detail wraps below it */

@@ -107,20 +107,20 @@ td.numeric {
   border-top: 0;
 }
 
-/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. The scroll shade of the phone
+/* Tablet band (641–1024 px, DESIGN.md §13). The scroll shade of the phone
    block below, for every table: in this band a table with `phone` columns is still a table. */
 @media (min-width: 641px) and (max-width: 1024px) {
-  :global([data-bc-tablet]) .scroll {
+  .scroll {
     background:
       linear-gradient(to left, var(--bc-bg) 30%, transparent) right center / var(--bc-space-5) 100% no-repeat local,
       linear-gradient(to left, var(--bc-scroll-shade), transparent) right center / var(--bc-space-3) 100% no-repeat scroll;
   }
 
-  :global([data-bc-tablet]) .table tr:not(:hover, [aria-current="true"]) {
+  .table tr:not(:hover, [aria-current="true"]) {
     background: transparent;
   }
 
-  :global([data-bc-tablet]) .table tr:not(:hover, [aria-current="true"]) > :first-child {
+  .table tr:not(:hover, [aria-current="true"]) > :first-child {
     background: var(--bc-bg);
   }
 }
@@ -136,8 +136,8 @@ td.numeric {
     padding-right: var(--bc-gutter-phone);
   }
 
-  /* A table that scrolls shows a shade at its right edge while there is more to see (the scrolling shadows of
-     tabs.module.css): the sheet-coloured cover moves with the content and hides the fixed shade at the end, and
+  /* A table that scrolls shows a shade at its right edge while there is more to see (Lea Verou's scrolling
+     shadows): the sheet-coloured cover moves with the content and hides the fixed shade at the end, and
      when nothing overflows the cover sits on it all the time. The first column is pinned, so the left edge needs
      none. The rows are transparent so the shade shows through them; the pinned column keeps the sheet colour,
      and the hover and current rows (opaque) have their own colours, which the pinned column then inherits. */
