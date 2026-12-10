@@ -57,6 +57,7 @@
   outline-offset: var(--bc-focus-offset);
 }
 .w-head :focus-visible { outline-color: var(--w-head-ink); }
+.w-body:focus-visible { outline-offset: calc(-1 * var(--bc-focus-width)); }
 
 .i {
   width: var(--bc-icon);
@@ -95,6 +96,12 @@
 }
 .launcher .i { width: var(--bc-space-5); height: var(--bc-space-5); }
 .bc-widget[data-position="left"] .launcher { right: auto; left: var(--w-edge); }
+/* The ring sits on a page of unknown colour: ink inside a band of the widget's ground,
+   so one of the two contrasts with whatever is behind. */
+.bc-widget .launcher:focus-visible {
+  outline-color: var(--w-text-1);
+  box-shadow: 0 0 0 calc(var(--bc-focus-offset) + 2 * var(--bc-focus-width)) var(--w-bg), var(--bc-shadow-float);
+}
 
 /* Panel */
 .w {
@@ -118,6 +125,7 @@
   animation: bc-open var(--bc-dur-ui) var(--bc-ease);
 }
 .bc-widget[data-position="left"] .w { inset: auto auto calc(var(--w-edge) + var(--bc-launcher) + var(--bc-space-3)) var(--w-edge); }
+.w::backdrop { background: transparent; }
 @keyframes bc-open {
   from { opacity: 0; transform: translateY(var(--bc-move-ui)); }
 }
@@ -191,6 +199,8 @@
 }
 
 .w-body {
+  /* Holds the visually hidden texts of the messages, so they scroll with them. */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -200,6 +210,7 @@
   gap: var(--w-gap);
   background: var(--w-bg);
 }
+.w-live { top: 0; left: 0; }
 .w-log { display: flex; flex-direction: column; gap: var(--w-gap); }
 .w-privacy {
   display: flex;
@@ -244,7 +255,7 @@
 .w-md code { font-family: var(--bc-font-mono); font-size: var(--bc-text-sm); }
 .w-md pre { overflow: auto; white-space: pre-wrap; }
 /* A table scrolls sideways inside the bubble instead of stretching it. */
-.w-md .md-table { overflow-x: auto; }
+.w-md .md-table { position: relative; overflow-x: auto; }
 .w-md li > .md-table { margin-top: var(--bc-space-2); }
 .w-md table { border-collapse: collapse; font-size: var(--bc-text-sm); }
 .w-md th, .w-md td {
@@ -262,9 +273,12 @@
 .w-md [data-align="right"] { text-align: end; white-space: nowrap; }
 
 .w-quick { display: flex; flex-wrap: wrap; gap: var(--bc-space-2); }
-.w-quick button {
-  height: var(--w-quick);
-  padding: 0 var(--bc-space-3);
+.w-quick :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--w-quick);
+  padding: var(--bc-space-1) var(--bc-space-3);
+  text-decoration: none;
   border-radius: var(--bc-radius-sm);
   border: var(--bc-border-width) solid var(--w-border);
   background: var(--w-bg);
@@ -273,7 +287,7 @@
   font-weight: var(--bc-weight-medium);
   transition: border-color var(--bc-dur-micro) var(--bc-ease);
 }
-.w-quick button:hover { border-color: var(--w-text-2); }
+.w-quick :is(button, a):hover { border-color: var(--w-text-2); }
 .w-quick button:disabled { color: var(--w-text-3); }
 
 .w-error {
@@ -289,8 +303,8 @@
 .w-error button {
   margin-left: auto;
   flex: none;
-  height: var(--w-quick);
-  padding: 0 var(--bc-space-3);
+  min-height: var(--w-quick);
+  padding: var(--bc-space-1) var(--bc-space-3);
   border-radius: var(--bc-radius-sm);
   border: var(--bc-border-width) solid var(--bc-border-strong);
   background: var(--w-bg);
@@ -310,7 +324,7 @@
   height: var(--w-control);
   padding: 0 var(--bc-space-3);
   border-radius: var(--bc-radius-sm);
-  border: var(--bc-border-width) solid var(--w-border);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
   background: var(--w-bg);
   color: var(--w-text-1);
   font-size: var(--bc-text-md);
@@ -337,13 +351,20 @@
   font-size: var(--bc-text-micro);
   color: var(--w-text-3);
 }
-.w-pow a { color: inherit; text-decoration: none; }
+.w-pow a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--bc-space-5);
+  color: inherit;
+  text-decoration: none;
+}
 .w-pow b { font-family: var(--bc-font-mono); font-weight: var(--bc-weight-medium); }
 .w-mark { width: var(--bc-space-3); height: var(--bc-space-3); flex: none; }
 
-/* Phones: the panel takes the screen (DESIGN §13). */
-@media (width < 480px) {
-  .w {
+/* Phones (DESIGN §13) and short screens (200 % zoom, landscape): the panel takes the
+   screen. useFullScreen has the same conditions and makes it modal. */
+@media (width < 480px), (max-height: 480px) {
+  .w, .bc-widget[data-position="left"] .w {
     inset: 0;
     width: 100%;
     height: 100%;
@@ -351,15 +372,24 @@
     border-radius: 0;
     box-shadow: none;
   }
-  .bc-widget[data-position="left"] .w { inset: 0; }
   /* The full-screen panel would sit under the launcher; its header × closes it. */
   .bc-widget[data-open] .launcher { display: none; }
+}
+
+/* Short: the body keeps room to read, and if header and footer leave less than that
+   the whole panel scrolls. Nothing is dropped. */
+@media (max-height: 480px) {
+  .w { overflow: auto; }
+  .w-body { min-height: var(--bc-widget-body-min); }
+}
+
+@media (width < 480px) {
   .w-head { padding: var(--bc-space-3) var(--bc-space-2) var(--bc-space-3) var(--bc-gutter-phone); }
   .w-x { width: var(--bc-touch); height: var(--bc-touch); }
   .w-body { padding: var(--bc-gutter-phone); font-size: var(--bc-text-base); }
   .w-privacy { font-size: var(--bc-text-sm); }
   .bc-widget { --w-control: var(--bc-touch); --w-quick: var(--bc-touch); }
-  .w-quick button { font-size: var(--bc-text-md); }
+  .w-quick :is(button, a) { font-size: var(--bc-text-md); }
   .w-foot { padding: var(--bc-space-3) var(--bc-gutter-phone); }
   .w-input input { font-size: var(--bc-text-base); }
 }

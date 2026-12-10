@@ -89,8 +89,43 @@ const shadow = () => {
 const launcher = () => shadow().querySelector<HTMLButtonElement>("button[aria-expanded]");
 const dialog = () => shadow().querySelector("dialog");
 const field = () => shadow().querySelector<HTMLInputElement>("input");
-const log = () => shadow().querySelector("[aria-live]");
-const text = () => dialog()?.textContent ?? "";
+const log = () => shadow().querySelector("[role=log]");
+const liveRegion = () => shadow().querySelector("output");
+const announced = () => liveRegion()?.textContent ?? "";
+/** What the panel shows, leaving out what only the live region says. */
+const text = () =>
+  [...(dialog()?.children ?? [])]
+    .filter((child) => child !== liveRegion())
+    .map((child) => child.textContent)
+    .join("");
+
+type Viewport = { width?: number; height?: number };
+const setViewport = (viewport: Viewport) =>
+  (window as unknown as { happyDOM: { setViewport: (viewport: Viewport) => void } }).happyDOM.setViewport(viewport);
+
+/** Everything written to the live region from now on, emptyings included. */
+function recordAnnouncements(): string[] {
+  const region = liveRegion();
+  if (!region) throw new Error("no live region");
+  const heard: string[] = [];
+  new MutationObserver(() => heard.push(region.textContent ?? "")).observe(region, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+  return heard;
+}
+
+const focused = () => shadow().activeElement;
+const pressEscape = (target: Element | null | undefined) =>
+  target?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+/** Clicks as a keyboard user does: with the focus on the control. */
+function activate(button: HTMLButtonElement | null | undefined) {
+  button?.focus();
+  expect(focused()).toBe(button);
+  button?.click();
+}
+const sendButton = () => shadow().querySelector<HTMLButtonElement>("button[type=submit]");
 const buttonNamed = (name: string) =>
   [...shadow().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === name);
 
@@ -115,8 +150,8 @@ async function sendMessage(message: string) {
   if (!input) throw new Error("no field");
   input.value = message;
   input.dispatchEvent(new Event("input", { bubbles: true }));
-  await vi.waitFor(() => expect(shadow().querySelector<HTMLButtonElement>("button[type=submit]")?.disabled).toBe(false));
-  shadow().querySelector<HTMLButtonElement>("button[type=submit]")?.click();
+  await vi.waitFor(() => expect(sendButton()?.disabled).toBe(false));
+  activate(sendButton());
 }
 
 beforeEach(() => {
@@ -141,6 +176,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  setViewport({ width: 1024, height: 768 });
 });
 
 describe("loading on the host page", () => {
@@ -341,7 +377,7 @@ describe("conversation", () => {
 
     expect(log()?.getAttribute("aria-busy")).toBe("true");
     stream.push("Sí, a toda");
-    await vi.waitFor(() => expect(log()?.lastElementChild?.textContent).toBe("Sí, a toda"));
+    await vi.waitFor(() => expect(log()?.lastElementChild?.textContent).toBe("Asistente: Sí, a toda"));
     expect(log()?.getAttribute("aria-busy")).toBe("true");
     stream.push(" España.");
     stream.end();
@@ -483,14 +519,234 @@ describe("welcome buttons", () => {
     expect(buttonNamed("Ver catálogo")).toBeUndefined();
   });
 
-  it("opens https links in a new tab and leaves out any other link", async () => {
+  it("offers https links as links that open in a new tab and leaves out any other link", async () => {
     routes["GET config"] = () => json(makeConfig({}, { buttons }));
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
     await openWidget();
 
-    expect(buttonNamed("Catálogo inseguro")).toBeUndefined();
-    buttonNamed("Ver catálogo")?.click();
+    const link = shadow().querySelector<HTMLAnchorElement>('a[href="https://acme.example/catalogo"]');
+    expect(link?.textContent).toBe("Ver catálogo (se abre en otra pestaña)");
+    expect(link?.target).toBe("_blank");
+    expect(link?.rel).toBe("noopener noreferrer");
+    expect(text()).not.toContain("Catálogo inseguro");
+  });
 
-    expect(open).toHaveBeenCalledWith("https://acme.example/catalogo", "_blank", "noopener,noreferrer");
+  it("moves the focus to the field when a message button sends and disappears", async () => {
+    routes["GET config"] = () => json(makeConfig({}, { buttons }));
+    routes["POST turn"] = textReply("Te cuento.");
+    await openWidget();
+    await waitForField();
+
+    activate(buttonNamed("Hablar de precios"));
+
+    await vi.waitFor(() => expect(buttonNamed("Hablar de precios")).toBeUndefined());
+    expect(focused()).toBe(field());
+  });
+});
+
+describe("screen readers", () => {
+  it("announces that a reply is coming and then the whole reply once, as plain text", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    await openWidget();
+    await vi.waitFor(() => expect(announced()).toBe("Cargando…"));
+    await waitForField();
+    const heard = recordAnnouncements();
+
+    await sendMessage("¿Hacéis envíos?");
+    // The focus was on Send, which is now disabled.
+    expect(focused()).toBe(field());
+    await vi.waitFor(() => expect(announced()).toBe("Escribiendo…"));
+    stream.push("**Sí**, a toda");
+    await vi.waitFor(() => expect(text()).toContain("Sí, a toda"));
+    stream.push(" España.");
+    stream.end();
+
+    await vi.waitFor(() => expect(announced()).toBe("Sí, a toda España."));
+    expect(heard.filter(Boolean)).toEqual(["Escribiendo…", "Sí, a toda España."]);
+    expect(log()?.getAttribute("aria-live")).toBe("off");
+    expect(log()?.getAttribute("aria-label")).toBe("Conversación");
+  });
+
+  it("announces a cut reply, and the same failure again when it repeats", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = [() => stream.response(), () => json({}, 500), () => json({}, 500)];
+    await openWidget();
+
+    await sendMessage("Cuéntame más");
+    stream.push("La tira IP65 sirve");
+    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
+    stream.fail();
+    await vi.waitFor(() =>
+      expect(announced()).toBe("Respuesta incompleta. No se ha podido enviar el mensaje. Inténtalo de nuevo."),
+    );
+
+    activate(buttonNamed("Reintentar"));
+    expect(focused()).toBe(field());
+    const failure = "No se ha podido enviar el mensaje. Inténtalo de nuevo.";
+    await vi.waitFor(() => expect(announced()).toBe(failure));
+    const heard = recordAnnouncements();
+    activate(buttonNamed("Reintentar"));
+    await vi.waitFor(() => expect(heard.at(-1)).toBe(failure));
+    expect(heard).toContain("");
+  });
+
+  it("announces why the field went away and adds it to the dialog's description", async () => {
+    routes["POST turn"] = () => json({ error: { code: "not_active" }, status: { state: "paused" } }, 409);
+    await openWidget();
+
+    await sendMessage("Hola");
+
+    await vi.waitFor(() => expect(announced()).toBe("Este chat está en pausa. Vuelve más tarde."));
+    expect(field()).toBeNull();
+    const described = (dialog()?.getAttribute("aria-describedby") ?? "").split(" ");
+    expect(described.map((id) => shadow().getElementById(id)?.textContent)).toEqual([
+      "IA Hablas con un asistente de IA de Acme Lighting.",
+      "Este chat está en pausa. Vuelve más tarde.",
+    ]);
+    await vi.waitFor(() => expect(focused()).toBe(dialog()));
+  });
+
+  it("announces a failed start and keeps the focus in the panel through the retry", async () => {
+    routes["POST session"] = [() => json({}, 500), () => session()];
+    await openWidget();
+    await vi.waitFor(() => expect(announced()).toBe("No se ha podido iniciar el chat. Inténtalo de nuevo."));
+
+    activate(buttonNamed("Reintentar"));
+
+    await waitForField();
+    await vi.waitFor(() => expect(focused()).toBe(field()));
+  });
+
+  it("does not repeat an announcement when the chat is closed and reopened", async () => {
+    routes["POST turn"] = textReply("Hecho.");
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(announced()).toBe("Hecho."));
+    pressEscape(field());
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+
+    launcher()?.click();
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    const heard = recordAnnouncements();
+    // Longer than the region's own delay.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(heard).toEqual([]);
+    expect(announced()).toBe("");
+  });
+
+  it("says who wrote each message, in the widget's language", async () => {
+    document.documentElement.lang = "en";
+    routes["GET config"] = () => json(makeConfig({ language: "en" }, { welcome: "Hello" }));
+    routes["POST turn"] = textReply("Yes.");
+    await openWidget();
+    expect(field()?.getAttribute("aria-describedby")).toBe("bc-privacy");
+
+    await sendMessage("Do you ship?");
+
+    await vi.waitFor(() => expect(announced()).toBe("Yes."));
+    expect([...shadow().querySelectorAll(".msg")].map((message) => message.textContent)).toEqual([
+      "Assistant: Hello",
+      "You: Do you ship?",
+      "Assistant: Yes.",
+    ]);
+    // The privacy layer describes the field only until the first message.
+    expect(field()?.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("names the box of a reply's table and says that its links open a new tab", async () => {
+    routes["POST turn"] = textReply("| Ref |\n|---|\n| [A1](https://acme.example/a1) |");
+    await openWidget();
+
+    await sendMessage("Precios");
+
+    await vi.waitFor(() => expect(announced()).toBe("Ref; A1"));
+    const box = log()?.querySelector(".md-table");
+    expect(box?.getAttribute("tabindex")).toBe("0");
+    expect(box?.getAttribute("role")).toBe("region");
+    expect(box?.getAttribute("aria-label")).toBe("Tabla");
+    expect(box?.querySelector("a")?.textContent).toBe("A1 (se abre en otra pestaña)");
+  });
+});
+
+describe("keyboard and small screens", () => {
+  it("closes on Escape with the focus on the launcher", async () => {
+    await openWidget();
+    launcher()?.focus();
+
+    pressEscape(launcher());
+
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(focused()).toBe(launcher());
+  });
+
+  it("follows a growing reply only while the visitor is reading its end", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    await openWidget();
+    await sendMessage("Hola");
+    // happy-dom has no layout: give the body a scrollable size.
+    const body = log()?.parentElement as HTMLElement;
+    Object.defineProperty(body, "scrollHeight", { value: 1000 });
+    Object.defineProperty(body, "clientHeight", { value: 200 });
+
+    body.scrollTop = 100;
+    body.dispatchEvent(new Event("scroll"));
+    stream.push("uno");
+    await vi.waitFor(() => expect(text()).toContain("uno"));
+    expect(body.scrollTop).toBe(100);
+
+    body.scrollTop = 790;
+    body.dispatchEvent(new Event("scroll"));
+    stream.push(" dos");
+    await vi.waitFor(() => expect(text()).toContain("uno dos"));
+    expect(body.scrollTop).toBe(1000);
+    stream.end();
+  });
+
+  it.each([
+    ["a phone", { width: 375, height: 700 }],
+    ["a short screen", { width: 900, height: 400 }],
+  ])("opens as a modal dialog on %s and closes on its cancel", async (_, viewport) => {
+    setViewport(viewport);
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+
+    await openWidget();
+
+    expect(showModal).toHaveBeenCalledTimes(1);
+    dialog()?.dispatchEvent(new Event("cancel", { cancelable: true }));
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+  });
+
+  it("focuses the panel, not the field, when it does not fit, so it opens at the AI notice", async () => {
+    // happy-dom has no layout: make the panel overflow.
+    Object.defineProperty(HTMLDialogElement.prototype, "scrollHeight", { configurable: true, get: () => 400 });
+    try {
+      setViewport({ width: 320, height: 256 });
+
+      await openWidget();
+      await waitForField();
+
+      expect(focused()).toBe(dialog());
+    } finally {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, "scrollHeight");
+    }
+  });
+
+  it("is not modal on a large screen and changes mode with the viewport, keeping the focus", async () => {
+    const show = vi.spyOn(HTMLDialogElement.prototype, "show");
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    await openWidget();
+    await waitForField();
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(showModal).not.toHaveBeenCalled();
+    const close = shadow().querySelector<HTMLButtonElement>(".w-x");
+    close?.focus();
+
+    setViewport({ width: 375 });
+
+    await vi.waitFor(() => expect(showModal).toHaveBeenCalledTimes(1));
+    expect(dialog()?.open).toBe(true);
+    expect(focused()).toBe(close);
   });
 });

@@ -2,6 +2,26 @@ import { useEffect, useState } from "preact/hooks";
 import type { ThemeMode } from "../api/types";
 
 /** `auto` follows the visitor's system and its changes; otherwise fixed. */
+// The conditions of the widget.css media query where the panel takes the screen.
+const FULL_SCREEN_QUERIES = ["(width < 480px)", "(max-height: 480px)"];
+
+const isFullScreen = (): boolean => FULL_SCREEN_QUERIES.some((query) => matchMedia(query).matches);
+
+/** True where the panel covers the page, so it must behave as a modal dialog. */
+export function useFullScreen(): boolean {
+  const [full, setFull] = useState(isFullScreen);
+  useEffect(() => {
+    const lists = FULL_SCREEN_QUERIES.map((query) => matchMedia(query));
+    const update = () => setFull(isFullScreen());
+    update();
+    for (const list of lists) list.addEventListener("change", update);
+    return () => {
+      for (const list of lists) list.removeEventListener("change", update);
+    };
+  }, []);
+  return full;
+}
+
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 export function useColorScheme(mode: ThemeMode): "light" | "dark" {

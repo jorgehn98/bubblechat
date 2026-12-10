@@ -24,6 +24,7 @@ export function App({ config, api, apiOrigin, language }: Props) {
   const chat = useChat({ api, store, appearanceId: config.appearanceId, language, t });
   const [open, setOpen] = useState(false);
   const launcherRef = useRef<HTMLButtonElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const toggle = () => {
     // Nothing is stored or read from storage until this first click.
@@ -31,8 +32,21 @@ export function App({ config, api, apiOrigin, language }: Props) {
     setOpen(!open);
   };
 
-  // Stable: the panel binds Escape and moves the focus only when it opens.
   const close = useCallback(() => setOpen(false), []);
+
+  // On the widget's root, so Escape also works with the focus on the launcher.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!open || !root) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Stops a modal dialog from also handling it as its own close request.
+      event.preventDefault();
+      close();
+    };
+    root.addEventListener("keydown", onKeyDown);
+    return () => root.removeEventListener("keydown", onKeyDown);
+  }, [open, close]);
 
   // Back to the launcher once it is shown again (it is hidden on phones while open).
   const wasOpenRef = useRef(false);
@@ -43,6 +57,7 @@ export function App({ config, api, apiOrigin, language }: Props) {
 
   return (
     <div
+      ref={rootRef}
       class="bc-widget"
       lang={language}
       data-theme={scheme}

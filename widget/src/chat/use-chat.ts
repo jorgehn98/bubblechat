@@ -1,7 +1,8 @@
 import { useRef, useState } from "preact/hooks";
+import { markdownText } from "../../../src/markdown/text";
 import { ApiError, isUnauthorized, type WidgetApi } from "../api/client";
 import { MAX_TURN_CHARS, type HistoryMessage, type PublicStatus } from "../api/types";
-import type { Messages } from "../i18n/messages";
+import { type Messages, statusMessage } from "../i18n/messages";
 import type { SessionStore } from "./session-store";
 
 export type ChatItem =
@@ -15,6 +16,9 @@ export type ChatItem =
  * failed: the chat could not start (session or history).
  */
 export type ChatPhase = "idle" | "loading" | "ready" | "status" | "failed";
+
+/** Something a screen reader must hear once; `spoken` is set by the region that read it. */
+export type Notice = { text: string; spoken?: boolean };
 
 type Options = {
   api: WidgetApi;
@@ -56,6 +60,9 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   const [status, setStatus] = useState<PublicStatus | null>(null);
   const [items, setItems] = useState<ChatItem[]>([]);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // A new object each time, so the same text is heard again.
+  const announce = (text: string) => setNotice({ text });
   // Refs: async flows must see the latest values, not the render they started in.
   const tokenRef = useRef<string | null>(null);
   const busyRef = useRef(false);
@@ -63,6 +70,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   const showStatus = (next: PublicStatus) => {
     setStatus(next);
     setPhase("status");
+    announce(statusMessage(next, t));
   };
 
   const patch = (id: number, change: (item: ChatItem) => ChatItem | null) =>
@@ -83,6 +91,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   /** First open in this page: resume the tab's conversation or create one. */
   async function start(): Promise<void> {
     setPhase("loading");
+    announce(t.loading);
     try {
       const saved = store.read();
       if (saved) {
@@ -101,8 +110,9 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       if (await newSession()) setPhase("ready");
     } catch (error) {
       const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
-      if (inactive) showStatus(inactive);
-      else setPhase("failed");
+      if (inactive) return showStatus(inactive);
+      setPhase("failed");
+      announce(t.startError);
     }
   }
 
@@ -140,6 +150,8 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       if (!received) throw new StreamError("empty reply");
       const reply = received;
       patch(replyId, () => ({ id: replyId, kind: "assistant", text: reply }));
+      // Only the whole reply, once: announcing each chunk would talk over itself.
+      announce(markdownText(reply));
     } catch (error) {
       const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
       if (inactive) {
@@ -150,6 +162,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       patch(replyId, () => (partial ? { id: replyId, kind: "assistant", text: partial, incomplete: true } : null));
       const message = error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : t.error;
       setItems((list) => [...list, { id: newId(), kind: "error", text: message, retry: text }]);
+      announce(partial ? `${t.incomplete}. ${message}` : message);
     }
   }
 
@@ -162,6 +175,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     if (!text || text.length > MAX_TURN_CHARS || busyRef.current || phase !== "ready") return false;
     busyRef.current = true;
     setBusy(true);
+    announce(t.typing);
     const replyId = newId();
     const reply: ChatItem = { id: replyId, kind: "assistant", text: "", streaming: true };
     // Older failures go away with the new turn: their retry would resend stale text.
@@ -176,7 +190,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     return true;
   }
 
-  return { phase, status, items, busy, start, send };
+  return { phase, status, items, busy, notice, start, send };
 }
 
 export type Chat = ReturnType<typeof useChat>;
