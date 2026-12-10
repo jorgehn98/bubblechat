@@ -305,6 +305,20 @@ describe("analyzeIdle", () => {
     expect(await analysisRow(db, foreign)).toBeUndefined();
   });
 
+  it("sends no transcript of an archived client to the model, counts no run, and takes it up once restored", async () => {
+    const { clientId, botId } = await setup();
+    const id = await newConversation(db, { clientId, botId });
+    await db.execute(sql`update cli_clients set status = 'archived', archived_at = now() where id = ${clientId}`);
+    const model = fakeModel();
+
+    expect(await analyzeIdle({ generateObject: model.generateObject })).toEqual({ done: 0, failed: 0, skipped: 1 });
+    expect(model.calls).toEqual([]);
+    expect(await analysisRow(db, id)).toBeUndefined();
+
+    await db.execute(sql`update cli_clients set status = 'active', archived_at = null where id = ${clientId}`);
+    expect((await analyzeIdle({ generateObject: model.generateObject })).done).toBe(1);
+  });
+
   it("saves a failed run with its code when the answer does not fit the schema, tries it again only after 30 minutes and stops at 3 runs", async () => {
     const { clientId, botId } = await setup();
     const id = await newConversation(db, { clientId, botId });

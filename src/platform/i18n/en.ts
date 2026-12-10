@@ -1196,7 +1196,7 @@ export const en = {
         label: "Idle minutes",
         help: "A conversation is analysed once it has had no messages for this long. From 10 to 240; 30 by default.",
       },
-      cost: "Analytics covers the whole instance: every client and bot. Switching it on also analyses the idle conversations of the last 7 days, and sends their transcript to the model's provider, under each bot's data policy (no data collection and, if the bot has it on, zero data retention). Its spend is counted apart, as “analytics”, in each client's breakdown, and adds to its bot's spend cap.",
+      cost: "Analytics covers the whole instance: every active client and its bots. Switching it on also analyses the idle conversations of the last 7 days, and sends their transcript to the model's provider, under each bot's data policy (no data collection and, if the bot has it on, zero data retention). Its spend is counted apart, as “analytics”, in each client's breakdown, and adds to its bot's spend cap.",
       submit: "Save",
       submitting: "Saving…",
     },

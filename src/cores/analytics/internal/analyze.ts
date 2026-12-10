@@ -1,6 +1,7 @@
 import { desc, eq, gte, sql } from "drizzle-orm";
 
 import { agentConfig } from "@/cores/bots";
+import { clientStatus } from "@/cores/clients";
 import { analysisInput, existingIds, idleForAnalysis, type IdleConversation } from "@/cores/conversations";
 import { checkBudget, generateObject, MissingApiKeyError, ModelCallError } from "@/cores/models";
 import { getDb, safeErrorCode } from "@/platform/db";
@@ -202,6 +203,8 @@ async function analyzeOne(conversation: IdleConversation, model: string, deps: D
   if (!bot) return { result: "skipped", denyBot: true };
   // A conversation whose client is not the bot's owner is not trusted with the bot's privacy settings: left alone, and only it.
   if (bot.clientId !== conversation.clientId) return { result: "skipped" };
+  // Archiving a client switches its service off: its transcripts go to no model. Restored within the window, they are analysed.
+  if ((await clientStatus(bot.clientId)) !== "active") return { result: "skipped", denyBot: true };
   if (!(await checkBudget({ clientId: conversation.clientId, botId: conversation.botId })).allowed) return { result: "skipped", denyBot: true };
 
   const input = await deps.analysisInput(conversation.id);
