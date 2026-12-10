@@ -44,6 +44,7 @@ const ADD_ERROR_CODES: Record<AddDocumentErrorCode, true> = {
   extraction_failed: true,
   extraction_timeout: true,
   extraction_busy: true,
+  too_many_queued: true,
 };
 
 /**

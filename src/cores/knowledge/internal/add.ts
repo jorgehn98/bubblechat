@@ -10,7 +10,7 @@ import { AddDocumentError, KNOWLEDGE_LIMITS, type AddedDocument } from "./contra
 import { sendExtract } from "./extraction";
 import { extractFile, prepareText, screenFile, type ExtractedDocument } from "./extract/extract";
 import { queueIngest } from "./ingest";
-import { EXTRACTION_QUEUE_MAX } from "./limits";
+import { QUEUED_PER_USER } from "./limits";
 import { guarded, lockBot, staleBefore, visibleBot } from "./store";
 import { nameKeyOf, sanitizeName } from "./text";
 import { queueVacuum } from "./vacuum";
@@ -43,9 +43,13 @@ async function addFileCommand(scope: Scope, input: { botId: string; file: { name
   const owner = await visibleBot(scope, botId);
   const type = screenFile(name, file.bytes);
   if (type === "pdf" || type === "docx") {
-    // Reading it takes a turn among the extractions of the instance (KNO-D2): the file is kept until then.
-    const [line] = await getDb().select({ waiting: count() }).from(knoDocuments).where(eq(knoDocuments.status, "queued"));
-    if ((line?.waiting ?? 0) >= EXTRACTION_QUEUE_MAX) throw new AddDocumentError("extraction_busy");
+    // Reading it takes a turn among the extractions of the instance (KNO-D2): the file is kept until then, so
+    // one user may have only so many waiting. The instance as a whole has no ceiling.
+    const [line] = await getDb()
+      .select({ waiting: count() })
+      .from(knoDocuments)
+      .where(and(eq(knoDocuments.status, "queued"), eq(knoDocuments.createdBy, scope.userId)));
+    if ((line?.waiting ?? 0) >= QUEUED_PER_USER) throw new AddDocumentError("too_many_queued");
     return create(scope, botId, owner.clientId, {
       name,
       bytes: file.bytes.length,

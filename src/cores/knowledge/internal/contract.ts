@@ -22,11 +22,13 @@ export type AddDocumentErrorCode =
   | "docx_rejected"
   | "extraction_failed"
   | "extraction_timeout"
-  /** The user already has a file uploading, or too many files wait for their turn to be read: try again in a moment. */
-  | "extraction_busy";
+  /** The user already has a file uploading: try again in a moment. */
+  | "extraction_busy"
+  /** The user already has QUEUED_PER_USER files waiting for their turn to be read: try again when some have been. */
+  | "too_many_queued";
 
 /** Why the text of a queued PDF or DOCX could not be read: the same reasons addFile refuses a file, now found after it was accepted. */
-export type ExtractionErrorCode = Exclude<AddDocumentErrorCode, "extraction_busy">;
+export type ExtractionErrorCode = Exclude<AddDocumentErrorCode, "extraction_busy" | "too_many_queued">;
 
 const EXTRACTION_ERROR_CODES: ReadonlySet<string> = new Set<ExtractionErrorCode>([
   "too_large",

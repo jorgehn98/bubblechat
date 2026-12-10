@@ -21,10 +21,10 @@ export const KNOWLEDGE_LIMITS = {
 export const EXTRACTIONS_AT_ONCE = 2;
 
 /**
- * Files waiting for their turn to be read, in the instance. Each is stored (up to 20 MB) until read, so the
- * line has a ceiling; two at a time read a file in well under a minute, so this is a few minutes of wait at most.
+ * Files one panel user may have waiting for their turn to be read. Each is stored (up to 20 MB) until read, so a
+ * single account cannot fill the database; there is no ceiling for the instance as a whole (owner's order of 2026-12-10).
  */
-export const EXTRACTION_QUEUE_MAX = 50;
+export const QUEUED_PER_USER = 20;
 
 /**
  * A document `queued` or `processing` with no attempt started for this long has lost its job (a restart that dropped

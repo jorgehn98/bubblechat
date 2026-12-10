@@ -909,7 +909,8 @@ export const en = {
             "The DOCX is too compressed or holds too many files inside to read it safely. Save it again from Word or paste the text.",
           extraction_failed: "The text of the file could not be read. It may be damaged: open it, save it again and upload it again.",
           extraction_timeout: "Reading the file took too long and was stopped. Split it into parts or paste the text.",
-          extraction_busy: "You already have a file uploading, or too many are waiting for their turn. Try again in a few seconds.",
+          extraction_busy: "You already have a file uploading. Try again in a few seconds.",
+          too_many_queued: "You already have 20 files waiting for their turn to be read. Wait for some to be processed and try again.",
         },
       },
       agent: {

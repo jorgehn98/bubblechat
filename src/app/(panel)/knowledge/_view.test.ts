@@ -172,6 +172,7 @@ describe("addErrorFromQuery", () => {
   it("turns a known code of the file form into its error", () => {
     expect(addErrorFromQuery("file", "no_text", texts)).toEqual({ mode: "file", code: "no_text" });
     expect(addErrorFromQuery("file", "extraction_busy", texts)).toEqual({ mode: "file", code: "extraction_busy" });
+    expect(addErrorFromQuery("file", "too_many_queued", texts)).toEqual({ mode: "file", code: "too_many_queued" });
   });
 
   it("words the upload route's own refusal with the generic text", () => {

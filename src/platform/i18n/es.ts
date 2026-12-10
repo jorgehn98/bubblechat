@@ -910,7 +910,8 @@ export const es: Messages = {
             "El DOCX está demasiado comprimido o tiene demasiados ficheros dentro para leerlo con seguridad. Guárdalo de nuevo desde Word o pega el texto.",
           extraction_failed: "No se ha podido leer el texto del fichero. Puede estar dañado: ábrelo, guárdalo de nuevo y vuelve a subirlo.",
           extraction_timeout: "Leer el fichero tardaba demasiado y se ha cortado. Divídelo en partes o pega el texto.",
-          extraction_busy: "Ya hay un fichero tuyo subiéndose, o hay demasiados esperando su turno. Inténtalo en unos segundos.",
+          extraction_busy: "Ya hay un fichero tuyo subiéndose. Inténtalo en unos segundos.",
+          too_many_queued: "Ya tienes 20 ficheros esperando su turno para leerse. Espera a que se procesen algunos y vuelve a intentarlo.",
         },
       },
       agent: {

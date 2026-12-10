@@ -31,7 +31,7 @@ import {
   type DocumentSummary,
 } from "./index";
 import { INGEST_ATTEMPTS } from "./internal/ingest";
-import { EXTRACTION_QUEUE_MAX } from "./internal/limits";
+import { QUEUED_PER_USER } from "./internal/limits";
 import { startFakeEmbeddings, type FakeEmbeddings } from "./internal/test-kit";
 
 const hoisted = vi.hoisted(() => ({
@@ -346,15 +346,24 @@ describe("addFile", () => {
     expect((await listDocuments(admin, { botId, limit: 10 })).items.map((d) => [d.id, d.status])).toEqual([[replacement.id, "ready"]]);
   });
 
-  it("makes room in the line only up to its ceiling: past EXTRACTION_QUEUE_MAX waiting files, one more is told to come back", async () => {
+  it("lets one user have 20 files waiting and refuses the 21st, while another user can still queue and text files do not count; the instance has no ceiling", async () => {
     const { botId } = await seed();
-    const [waiting] = await rows<{ n: number }>(sql`select count(*)::int as n from kno_documents where status = 'queued'`);
     const pdf = fixture("normal.pdf");
+    const userA: Scope = { kind: "admin", userId: randomUUID() };
+    const userB: Scope = { kind: "admin", userId: randomUUID() };
     try {
-      for (let index = (waiting?.n ?? 0); index < EXTRACTION_QUEUE_MAX; index++) await addFile(admin, { botId, file: { name: `file-${index}.pdf`, bytes: pdf } });
-      await expect(addFileCore(admin, { botId, file: { name: "one-more.pdf", bytes: pdf } })).rejects.toMatchObject({ code: "extraction_busy" });
-      // Text files do not wait in that line.
-      await expect(addFileCore(admin, { botId, file: { name: "notes.md", bytes: Buffer.from(`# Notes\n\n${FAQ}\n`) } })).resolves.toHaveProperty("id");
+      for (let index = 0; index < QUEUED_PER_USER; index++) await addFileCore(userA, { botId, file: { name: `a-${index}.pdf`, bytes: pdf } });
+      await expect(addFileCore(userA, { botId, file: { name: "a-more.pdf", bytes: pdf } })).rejects.toMatchObject({ code: "too_many_queued" });
+      expect(await rows(sql`select 1 from kno_documents where bot_id = ${botId} and name = 'a-more.pdf'`)).toEqual([]);
+      // A text file does not wait in that line.
+      await expect(addFileCore(userA, { botId, file: { name: "notes.md", bytes: Buffer.from(`# Notes\n\n${FAQ}\n`) } })).resolves.toHaveProperty("id");
+      // Another user is not held back by the first one, however many wait in the instance.
+      for (let index = 0; index < QUEUED_PER_USER; index++) await addFileCore(userB, { botId, file: { name: `b-${index}.pdf`, bytes: pdf } });
+      await expect(addFileCore(userB, { botId, file: { name: "b-more.pdf", bytes: pdf } })).rejects.toMatchObject({ code: "too_many_queued" });
+      // Reading one frees a place for its user.
+      const [first] = await rows<{ id: string }>(sql`select id from kno_documents where bot_id = ${botId} and name = 'a-1.pdf'`);
+      await extract(first?.id ?? "");
+      await expect(addFileCore(userA, { botId, file: { name: "a-more.pdf", bytes: pdf } })).resolves.toHaveProperty("id");
     } finally {
       await db.execute(sql`delete from kno_documents where bot_id = ${botId}`);
     }
