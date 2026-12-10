@@ -30,10 +30,10 @@ export const ANALYTICS_LIMITS = {
   /** Only conversations whose last message is this recent are analysed. */
   windowDays: 7,
   /**
-   * Output budget of one analysis, reasoning tokens included. Stage-04 §3.5/§7 say 800, but measured with the
-   * real model (ANA-D3) 8 of 40 first attempts hit the limit with 800 and none of 30 with 2000 (largest answer 1752 tokens).
+   * Output budget of one analysis, reasoning tokens included. Stage-04 §3.5/§7 say 800, but measured with the real
+   * model (ANA-D3) it cut 8 of 40 first attempts, and 2000 still cut 3 of 15 of conversations in English (T59).
    */
-  maxOutputTokens: 2000,
+  maxOutputTokens: 4000,
   /** A failed run is tried again only after this long, so a short outage of the provider does not spend the 3 runs. */
   failedRetryMinutes: 30,
   /** Entries of what is already analysed that one pass passes to `idleForAnalysis`. */
