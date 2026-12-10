@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
@@ -10,7 +10,7 @@ import { createClient } from "@/cores/clients";
 import { appendAssistantMessage, appendVisitorMessage, openSession, recordToolCall } from "@/cores/conversations";
 import { captureLead, defineForm, setWebhook } from "@/cores/leads";
 import { setBotSpendCap } from "@/cores/models";
-import { closeDb, getDb, runMigrations } from "@/platform/db";
+import { closeDb, createDb, getDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 import { record as recordEvent } from "@/platform/events";
 
@@ -62,8 +62,18 @@ async function seedConversation(texts: { question: string; answer: string }) {
   return conversationId;
 }
 
+// A database of this file's own: its tools read the whole instance, so what other files left in the run's database
+// would change the answers, and what this one seeds would change theirs.
+const server = createDb(inject("testDatabaseUrl"), { max: 1 });
+const database = `bubblechat_test_mcp_${randomBytes(6).toString("hex")}`;
+
 beforeAll(async () => {
-  await runMigrations(inject("testDatabaseUrl"));
+  await server.execute(sql.raw(`create database "${database}"`));
+  const url = new URL(inject("testDatabaseUrl"));
+  url.pathname = `/${database}`;
+  // Before anything reads the configuration, which is cached on first use.
+  process.env.DATABASE_URL = url.toString();
+  await runMigrations(url.toString());
   await bootstrapAdmin("admin@example.test", "admin-password-for-tests");
   const [user] = await rows<{ id: string }>(sql`select id from acc_user where role = 'admin'`);
   admin = { kind: "admin", userId: user!.id };
@@ -123,10 +133,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await getDb().execute(sql`delete from acc_mcp_tokens`);
-  // The other files of the run expect to bootstrap their own admin.
-  await getDb().execute(sql`delete from acc_user where role = 'admin'`);
   await closeDb();
+  await server.execute(sql.raw(`drop database if exists "${database}" with (force)`));
+  await server.$client.end({ timeout: 5 });
 });
 
 // ------------------------------------------------------------------------------------------------ requests
