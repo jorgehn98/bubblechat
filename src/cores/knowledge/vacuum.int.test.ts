@@ -123,12 +123,14 @@ describe("knowledge.vacuum-chunks", () => {
     await db.execute(sql`delete from kno_chunks`);
     await db.execute(sql`vacuum kno_chunks`);
   });
-  // The files of a run share the database: leave no dead entries to the ones that compare searches.
+  // The files of a run share the database: leave the ones that compare searches a graph built afresh. A plain
+  // vacuum repairs the graph around thousands of deleted entries but does not rebuild it; VACUUM FULL does, as
+  // in plan.int.test.ts.
   afterAll(async () => {
     await db.execute(sql`delete from kno_chunks`);
-    await db.execute(sql`vacuum kno_chunks`);
     await db.execute(sql`alter table kno_chunks reset (autovacuum_enabled)`);
-  });
+    await db.execute(sql`vacuum full kno_chunks`);
+  }, 60_000);
 
   it("makes the index answer like an exact scan again after a mass deletion", { timeout: 60_000 }, async () => {
     const { botId, questions } = await churn();
