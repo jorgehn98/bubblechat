@@ -28,6 +28,10 @@ export const run = defineCommand({
     if (!confirm) {
       const { documents, chunks, estimatedTokens, skipped } = await countOutdatedEmbeddings({ botId });
       print(`reindex-knowledge: documents=${documents} chunks=${chunks} estimated_tokens=${estimatedTokens} skipped=${skipped}`);
+      if (documents === 0) {
+        print(`reindex-knowledge: nothing to reindex${skipped > 0 ? "; the skipped ones have a newer version processing or failed" : ""}`);
+        return true;
+      }
       print("reindex-knowledge: nothing was queued; run it again with --confirm to queue these documents");
       return true;
     }

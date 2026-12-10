@@ -101,6 +101,7 @@ The server validates this file at start and exits listing the invalid variable n
 | `ECB_API_URL` | no | Another source of the ECB's daily USD/EUR reference rates, with the same rules. Default: the ECB's data API. |
 | `RAILWAY_API_URL` | no | Another Railway GraphQL endpoint, for a test server: `https`, no credentials, query or fragment. Leave it unset to use Railway's public API. |
 | `BUBBLECHAT_TRUSTED_PROXIES`, `BUBBLECHAT_CLIENT_IP_HEADER` | see below | How the app learns each visitor's IP behind your proxy. |
+| `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS` | no | Seconds a stop waits for the answers in progress before cutting them (default `120`, `0` to 3600). The orchestrator's grace period must be this plus 30 s: [upgrading](#upgrading). |
 | `BUBBLECHAT_WORKER_ENABLED` | no | Leave unset. `false` makes this process only queue jobs, and a separate worker process must then run them and keep `/healthz` green. |
 | `APP_PORT`, `POSTGRES_PORT` | no | Host ports, published on `127.0.0.1` only (defaults 3000 and 55432). The production override above stops publishing the Postgres one. |
 
@@ -256,7 +257,9 @@ The volume name is `<project>_db-data`; the compose project is `bubblechat`, but
 
 3. The new container applies pending migrations before it serves, under a Postgres advisory lock, so even two instances starting together apply each one once. `/healthz` answers 503 until the migrations are done and the worker has beaten once; the container healthcheck allows 60 seconds before failures count. A migration that fails makes the process exit, so `docker compose logs app` tells you why.
 
-Stopping or replacing the app (`stop`, `restart`, `up` with a new image) can take up to 150 seconds: it takes no new requests and lets the answers in progress finish and be stored (`stop_grace_period` in `docker-compose.yml`). With none in progress it stops at once. If your own compose file or orchestrator sets another limit, keep it at 150 seconds or more.
+Stopping or replacing the app (`stop`, `restart`, `up` with a new image) takes no new requests and lets the answers in progress finish and be stored, for up to `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS` (120 by default; an answer lasts as long as the model takes). With none in progress it stops at once. When that time runs out, the app itself cuts what is still running: each answer is stored as incomplete (the widget shows it as such), its cost is settled by the queue, and the process exits with code 143. Ten seconds after the signal it also closes any connection that is not being answered: idle ones, and requests whose headers or body never finished arriving (Node stops timing those out once the server closes), so a stalled client cannot hold the stop.
+
+The orchestrator's own limit must be longer than the drain time, or it kills the process before the app can cut cleanly: **drain time + 30 seconds**. `stop_grace_period` in `docker-compose.yml` is 150 seconds, which matches the default; if you raise `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS`, raise it by the same amount, and likewise in your own compose file or orchestrator (on Railway, `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`).
 
 Always name a version. Do not use `latest`: none is published.
 
@@ -354,6 +357,7 @@ docker compose exec app node cli/reindex-knowledge.mjs --confirm
 ```
 
 - **Cost.** The first run prints `documents`, `chunks`, `estimated_tokens` and `skipped`. Multiply the tokens by the model's price on OpenRouter; each client's documents are charged to its key. The estimate is rough and on the low side (about four characters per token, without headings or the overlap between chunks), and a retry pays again.
+- With no document to reindex, the first run says `nothing to reindex` (still exit 0) instead of suggesting `--confirm`.
 - **The server must be running with its job worker** (`BUBBLECHAT_WORKER_ENABLED` not off): `--confirm` only queues, the server processes the documents one after another and they show as Processing in the panel until then.
 - A document with a newer version of the same name processing or failed is skipped and counted in `skipped`: retry or delete that version first. One whose reindex failed is taken again when you repeat the command.
 - Documents of paused and archived clients are included and charged like the rest, so that they still answer if the client comes back. A run that queues something shows in the panel's activity log.

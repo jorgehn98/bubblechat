@@ -30,9 +30,11 @@ services:
       start_interval: 5s
     # Bounds the memory outside the extraction child's heap, which --max-old-space-size does not (KNO-D2 in docs/cores/knowledge.md).
     mem_limit: 1g
-    # On SIGTERM the app takes no new requests and waits for the answers in progress. A turn calls the model
-    # for 120 s at most and its answer is delivered within 150 s (AGT-D4 in docs/cores/agent.md); Docker's
-    # default of 10 s would kill it and lose what it had written. With nothing in progress it stops at once.
+    # On SIGTERM the app takes no new requests and waits for the answers in progress for
+    # BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS (default 120), then cuts what is left, storing the partial answers, and exits
+    # (src/platform/config/startup.ts). This must be longer than that: drain + 30 s. Docker's default of 10 s
+    # would kill an answer and lose what it had written. With nothing in progress it stops at once, and a
+    # connection with a half-sent request is cut 10 s after the signal.
     stop_grace_period: 150s
     restart: unless-stopped
 

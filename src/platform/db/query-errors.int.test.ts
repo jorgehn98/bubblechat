@@ -2,11 +2,12 @@ import { inspect } from "node:util";
 
 import { eq, sql } from "drizzle-orm";
 import { pgTable, text, uuid } from "drizzle-orm/pg-core";
-import { PostgresError } from "postgres";
+import postgres, { PostgresError } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createDb, type Db } from "./client";
 import { isUniqueViolation, safeErrorCode } from "./errors";
+import { openDrizzle } from "./query-errors";
 
 // Values that must not appear anywhere a logger can look: a session token and personal data.
 const TOKEN = "canary-session-token-9f2c";
@@ -124,6 +125,45 @@ describe("the error of a failed query", () => {
       expect(error.cause).toMatchObject({ name: "PostgresError", code: "23505" });
     } finally {
       Object.defineProperty(PostgresError, "name", original);
+    }
+  });
+
+  // The driver's errors that are not the server's (QUERY_TIMEOUT, a cancelled statement, a lost connection)
+  // carry the failed query's parameters as hidden properties, and the transaction rethrows them as they are.
+  it("sanitizes a client-side failure the transaction rethrows, keeping its code", async () => {
+    const client = postgres(process.env.DATABASE_URL!, { max: 1, query_timeout: 1 });
+    const timed = openDrizzle(client);
+    try {
+      const error = await failureOf(() =>
+        timed.transaction(async (tx) => {
+          await tx.execute(sql`select pg_sleep(3), ${TOKEN}`).catch(() => {});
+        }),
+      );
+      expect(everything(error)).not.toContain(TOKEN);
+      expect(inspect(error, { depth: 10, showHidden: true })).not.toContain(TOKEN);
+      expect(error.message).toBe("Failed transaction");
+      expect(safeErrorCode(error)).toBe("QUERY_TIMEOUT");
+    } finally {
+      await client.end({ timeout: 1 });
+    }
+  });
+
+  it("keeps the code of a connection lost inside a transaction", async () => {
+    const own = createDb(process.env.DATABASE_URL!, { max: 1 });
+    try {
+      const error = await failureOf(() =>
+        own.transaction(async (tx) => {
+          await tx.execute(sql`select 1`);
+          void own.$client.end({ timeout: 0 });
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          await tx.execute(sql`select ${TOKEN}`).catch(() => {});
+        }),
+      );
+      expect(everything(error)).not.toContain(TOKEN);
+      expect(error.message).toBe("Failed transaction");
+      expect(error.cause).toMatchObject({ code: "CONNECTION_CLOSED", errno: "CONNECTION_CLOSED", port: expect.any(Number) });
+    } finally {
+      await own.$client.end({ timeout: 1 });
     }
   });
 

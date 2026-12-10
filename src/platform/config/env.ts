@@ -60,6 +60,9 @@ export const envSchema = z
     RAILWAY_API_URL: z.preprocess(emptyAsUndefined, apiBaseUrl.optional()),
     // Turns off the in-process job worker (decision 0005); the web server keeps running.
     BUBBLECHAT_WORKER_ENABLED: z.preprocess(emptyAsUndefined, z.stringbool().default(true)),
+    // How long a stop waits for the requests in progress (an answer takes what the model takes) before
+    // cutting them. The orchestrator's own grace period must be longer: see docs/guides/deploy.md.
+    BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS: z.preprocess(emptyAsUndefined, z.coerce.number().int().min(0).max(3600).default(120)),
     // A header with the client IP that the reverse proxy sets and overwrites (cf-connecting-ip...).
     // Unset, the client IP comes from the TCP peer through x-forwarded-for, rewritten by the
     // client IP preload (src/platform/http/client-ip.ts).
