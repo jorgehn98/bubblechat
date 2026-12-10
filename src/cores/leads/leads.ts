@@ -249,15 +249,17 @@ export async function listLeads(scope: Scope, input: ListLeadsInput): Promise<Pa
 const visibleLead = (scope: Scope, id: string) => and(eq(ledLeads.id, id), scope.kind === "client" ? eq(ledLeads.clientId, scope.clientId) : undefined);
 
 export type LeadDetail = Lead & {
-  /** The delivery failed for good, so `resendLead` applies. The one thing of the state a client user learns beyond LED-D10. */
+  /** The delivery failed for good, so `resendLead` applies. With `localOnly`, all a client user learns of the state beyond LED-D10. */
   deliveryFailed: boolean;
+  /** No delivery is planned: captured, or last changed, with no webhook on. It only lives in the panel. */
+  localOnly: boolean;
 };
 
 /** One lead: the admin sees any, a client user only its own; anything else is null, like a missing id. */
 export async function getLead(scope: Scope, id: string): Promise<LeadDetail | null> {
   if (!isUuid(id)) return null;
   const [row] = await getDb().select(columnsFor(scope)).from(ledLeads).where(visibleLead(scope, id));
-  return row ? { ...toLead(scope, row), deliveryFailed: row.delivery === "failed" } : null;
+  return row ? { ...toLead(scope, row), deliveryFailed: row.delivery === "failed", localOnly: row.delivery === "none" } : null;
 }
 
 /**

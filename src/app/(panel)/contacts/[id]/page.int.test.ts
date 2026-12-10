@@ -84,3 +84,12 @@ describe.each(["admin", "client"] as const)("/contacts/[id] for the %s", (role) 
     expect(await render(leadId, "not_failed")).toContain(leads.resend.not_failed);
   });
 });
+
+it("shows a client user no delivery card for a contact that is not sent anywhere", async () => {
+  const seeded = await seedContact();
+  await getDb().execute(sql`update led_leads set delivery = 'none' where id = ${seeded.leadId}`);
+  current = signedIn(seeded.client);
+  const html = await render(seeded.leadId);
+  expect(html).not.toContain(leads.detail.delivery.clientTitle);
+  expect(html).not.toContain(leads.detail.delivery.undelivered);
+});

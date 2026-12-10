@@ -12,8 +12,8 @@ export const exportLabels: Record<
     bot: "Bot",
     conversation: "Conversación",
     delivery: "Envío",
-    states: { none: "Sin webhook", pending: "Pendiente", delivered: "Enviado", failed: "Fallido" },
-    undelivered: "Sin enviar",
+    states: { none: "Sin webhook", pending: "Pendiente", delivered: "Entregado", failed: "Fallido" },
+    undelivered: "Sin entregar",
   },
   en: {
     date: "Date",

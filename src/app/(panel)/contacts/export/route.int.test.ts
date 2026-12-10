@@ -90,7 +90,7 @@ describe("GET /contacts/export", () => {
     await getDb().execute(sql`update led_leads set delivery = 'failed', last_error_code = 'http_502' where id = ${mine.leadId}`);
     current = signedIn(mine.client);
     const csv = await body(await get());
-    expect(csv).toContain(";Sin enviar\r\n");
+    expect(csv).toContain(";Sin entregar\r\n");
     expect(csv).not.toMatch(/Fallido|Pendiente|Sin webhook|http_502/);
     current = signedIn(admin);
     expect(await body(await get(`?bot=${mine.botId}`))).toContain(";Fallido\r\n");

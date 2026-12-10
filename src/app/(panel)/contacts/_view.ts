@@ -52,11 +52,12 @@ const whenText = (locale: Locale, date: Date) => new Intl.DateTimeFormat(locale,
 
 /**
  * The delivery card's data: when it was delivered is for both; attempts, error, the last attempt and
- * the revision are the admin's. A client user's page gets the state and that time, whatever the lead carries.
+ * the revision are the admin's. A client user's page gets the state and that time, whatever the lead carries,
+ * and `none` for a contact that will not be sent anywhere, which the page shows with no delivery card.
  */
-export function deliveryDetails(kind: Scope["kind"], lead: Lead, locale: Locale) {
+export function deliveryDetails(kind: Scope["kind"], lead: Lead & { localOnly?: boolean }, locale: Locale) {
   const deliveredAt = lead.deliveredAt ? whenText(locale, lead.deliveredAt) : undefined;
-  if (kind === "client") return { status: lead.delivery, deliveredAt };
+  if (kind === "client") return { status: lead.localOnly ? ("none" as const) : lead.delivery, deliveredAt };
   return {
     status: lead.delivery,
     deliveredAt,
