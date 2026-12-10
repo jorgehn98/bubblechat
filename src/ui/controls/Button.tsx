@@ -102,6 +102,15 @@ export function Button(props: ButtonProps) {
           face
         )}
       </button>
+      {/* The change of label is not announced by itself. Outside the button, so it stays out of its name, and
+          there before loading starts, which is what makes a screen reader announce it. */}
+      {(props.loading !== undefined || loadingLabel !== undefined) && (
+        // A plain polite live region; <output> would imply a calculation result.
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+        <span role="status" className="bc-sr-only">
+          {loading ? (loadingLabel ?? children) : null}
+        </span>
+      )}
       {explained && (
         <span id={reasonId} className={styles.reason}>
           {disabledReason}

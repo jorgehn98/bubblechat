@@ -35,8 +35,9 @@
   padding: var(--bc-space-4);
 }
 
+/* Not a fixed height: a white-label name may wrap onto several lines. */
 .lockup {
-  height: var(--bc-control-h-sm);
+  min-height: var(--bc-control-h-sm);
   padding: 0 var(--bc-space-2);
 }
 
@@ -267,7 +268,8 @@
     inset: 0 100% 0 calc(-1 * (var(--bc-space-2) + var(--bc-border-width)));
   }
 
-  .navLink:focus-visible:not([data-tip-off]) .navText {
+  .navLink:focus-visible:not([data-tip-off]) .navText,
+  .scope:focus-visible:not([data-tip-off]) > b {
     opacity: 1;
     pointer-events: auto;
   }
@@ -288,6 +290,14 @@
     text-align: center;
   }
 }
+/* A window too low for the whole sidebar: it scrolls with the page, so no destination stays stuck out of view with
+   focus on it. `relative` rather than `static` keeps the rail's z-index, and neither clips its tooltips or menu. */
+@media (min-width: 641px) and (max-height: 640px) {
+  .side {
+    position: relative;
+  }
+}
+
 /* Phone: top bar, sheet edge to edge, bottom tab bar. */
 @media (max-width: 640px) {
   .app {
@@ -331,7 +341,17 @@
     font-weight: var(--bc-weight-bold);
   }
 
+  /* A long white-label name wraps to two lines and is cut there: the bar keeps its height and its menu button. */
+  .topbar [data-bc-collapsible] {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: var(--bc-leading-snug);
+  }
+
   .menuButton {
+    flex: none;
     margin-left: auto;
   }
 
@@ -345,6 +365,11 @@
     padding: var(--bc-space-4) var(--bc-gutter-phone);
     overflow-y: auto;
     background: var(--bc-bg);
+  }
+
+  /* The panel fills the space between the bars: its ring goes inside. */
+  .menuPanel:focus-visible {
+    outline-offset: calc(-1 * var(--bc-focus-width));
   }
 
   .menuPanel[hidden] {
@@ -387,12 +412,14 @@
     gap: var(--bc-space-0-5);
     min-width: 0;
     min-height: var(--bc-touch);
-    padding: 0 var(--bc-space-1);
+    padding: 0 var(--bc-space-0-5);
     border: 0;
     background: none;
     color: var(--bc-text-3);
     font-size: var(--bc-text-xs);
+    text-align: center;
     text-decoration: none;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "../controls/Button";
@@ -23,9 +23,23 @@ type ConfirmDialogProps = {
   action?: FormAction;
 };
 
+/** The heading of the nearest block still on the page, else the main region. Headings of other dialogs are not on screen. */
+function focusNearby(blocks: Element[]) {
+  const main = document.getElementById("main");
+  const heading = blocks
+    .filter((block) => block.isConnected && block !== main)
+    .flatMap((block) => [...block.querySelectorAll<HTMLElement>("h1, h2, h3, h4")])
+    .find((candidate) => !candidate.closest("dialog, [hidden]"));
+  const target = heading ?? main;
+  if (!target) return;
+  if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+  target.focus();
+}
+
 /**
  * Native modal `<dialog>`: Escape closes it, focus starts on cancel and
- * returns to the trigger.
+ * returns to the trigger. When what was confirmed removes the trigger, focus
+ * moves to the heading of its block.
  */
 export function ConfirmDialog({
   trigger,
@@ -44,6 +58,21 @@ export function ConfirmDialog({
   const descriptionId = useId();
   const close = () => dialogRef.current?.close();
   const confirmVariant = destructive ? "danger" : "primary";
+
+  // The row goes away after the dialog has closed and given focus back to the trigger, so it is its removal that is
+  // watched: the cleanup still sees the trigger in place, and the microtask runs once it is gone.
+  useLayoutEffect(() => {
+    const button = triggerRef.current!;
+    const dialog = dialogRef.current!;
+    return () => {
+      if (document.activeElement !== button && !dialog.contains(document.activeElement)) return;
+      const blocks: Element[] = [];
+      for (let block = button.parentElement; block && block !== document.body; block = block.parentElement) blocks.push(block);
+      queueMicrotask(() => {
+        if (!button.isConnected) focusNearby(blocks);
+      });
+    };
+  }, []);
 
   return (
     <>
@@ -66,10 +95,7 @@ export function ConfirmDialog({
         className={styles.dialog}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        onClose={() => {
-          // The trigger may be gone (e.g. its row was removed by the action).
-          if (triggerRef.current?.isConnected) triggerRef.current.focus();
-        }}
+        onClose={() => triggerRef.current?.focus()}
       >
         <h2 id={titleId} className={styles.title}>
           {title}

@@ -45,7 +45,7 @@ export type AppShellProps = {
     /** The action is required: a sign-out button that does nothing is worse than none. */
     signOut?: { label: string; action: FormAction };
   };
-  labels: { navigation: string; openMenu: string; closeMenu: string; skipToContent: string; more: string };
+  labels: { navigation: string; menu: string; quickNavigation: string; skipToContent: string; more: string };
   children: ReactNode;
 };
 
@@ -82,8 +82,13 @@ export function AppShell({ brand, scope, navLabel, nav, mobileTabs, user, labels
     </nav>
   );
 
-  const scopeBlock = (
-    <div className={styles.scope} data-tip="">
+  // In the sidebar the block takes focus: on the tablet rail its name is a tooltip, which the keyboard must reach too.
+  const scopeBlock = (inSidebar: boolean) => (
+    <div
+      className={styles.scope}
+      data-tip=""
+      {...(inSidebar && { role: "group", "aria-label": `${scope.title}, ${scope.meta}`, tabIndex: 0 })}
+    >
       {scope.kind === "client" ? (
         <Coat color={scope.coat} size="lg" />
       ) : (
@@ -130,7 +135,7 @@ export function AppShell({ brand, scope, navLabel, nav, mobileTabs, user, labels
       </a>
       <RailSide>
         <Lockup name={brand.name} logoUrl={brand.logoUrl} markSize={28} className={styles.lockup} />
-        {scopeBlock}
+        {scopeBlock(true)}
         <div>
           <p className={styles.navLabel}>{navLabel}</p>
           {navigation}
@@ -149,15 +154,14 @@ export function AppShell({ brand, scope, navLabel, nav, mobileTabs, user, labels
         }
         menu={
           <>
-            {scopeBlock}
+            {scopeBlock(false)}
             {navigation}
             {viewer}
           </>
         }
         tabs={tabs}
-        navigationLabel={labels.navigation}
-        openLabel={labels.openMenu}
-        closeLabel={labels.closeMenu}
+        menuLabel={labels.menu}
+        tabsLabel={labels.quickNavigation}
         moreLabel={labels.more}
       >
         <main id="main" tabIndex={-1} className={styles.sheet}>

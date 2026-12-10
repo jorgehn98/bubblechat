@@ -249,8 +249,8 @@ export const en = {
   shell: {
     labels: {
       navigation: "Main navigation",
-      openMenu: "Open menu",
-      closeMenu: "Close menu",
+      menu: "Menu",
+      quickNavigation: "Quick links",
       skipToContent: "Skip to content",
       more: "More",
     },
@@ -509,6 +509,7 @@ export const en = {
         once: "Copy it now: it will not be shown again.",
         copy: "Copy",
         copied: "Copied",
+        copyFailed: "Could not copy. Select the password and copy it.",
       },
       bots: {
         title: "Bots",
@@ -1163,6 +1164,7 @@ export const en = {
         endpoint: "MCP server URL",
         copy: "Copy",
         copied: "Copied",
+        copyFailed: "Could not copy. Select the text and copy it.",
         copyWhat: { token: "the token", endpoint: "the URL", example: "the {label} example" },
       },
       connect: {
@@ -1639,6 +1641,7 @@ export const en = {
         help: "Paste it before </body> on the pages of the allowed domains.",
         copy: "Copy",
         copied: "Copied",
+        copyFailed: "Could not copy. Select the snippet and copy it.",
       },
       preview: {
         title: "Preview",

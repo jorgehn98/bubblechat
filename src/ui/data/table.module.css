@@ -7,6 +7,27 @@
   overscroll-behavior-x: contain;
 }
 
+/* The card around a flush table clips what leaves it: the region's ring goes inside. */
+.scroll:focus-visible {
+  outline-offset: calc(-1 * var(--bc-focus-width));
+}
+
+.frame {
+  position: relative;
+}
+
+/* Inside, the pinned first column paints over the ring: the same ring again, above it. */
+.frame:has(> .scroll:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* One above the pinned cells. */
+  z-index: 2;
+  outline: var(--bc-focus-width) solid var(--bc-focus-color);
+  outline-offset: calc(-1 * var(--bc-focus-width));
+  pointer-events: none;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -20,7 +41,7 @@
   color: var(--bc-text-3);
 }
 
-.table th {
+.table thead th {
   padding: 0 var(--bc-space-3) var(--bc-space-2);
   text-align: left;
   font-size: var(--bc-text-xs);
@@ -29,11 +50,18 @@
   white-space: nowrap;
 }
 
-.table td {
+/* A row header (a `th` in the body or the foot) looks like any other cell; `:where` keeps it as specific as `td`. */
+.table td,
+.table :where(tbody, tfoot) th {
   height: var(--bc-row-h-2);
   padding: var(--bc-space-2-5) var(--bc-space-3);
   border-top: var(--bc-border-width) solid var(--bc-border);
   vertical-align: middle;
+}
+
+.table :where(tbody, tfoot) th {
+  text-align: left;
+  font-weight: inherit;
 }
 
 .table th:first-child,
@@ -77,7 +105,8 @@
 }
 
 /* Figures only: headers keep the header type (DESIGN.md §7). */
-td.numeric {
+td.numeric,
+:where(tbody, tfoot) th.numeric {
   font-family: var(--bc-font-mono);
   font-size: var(--bc-text-sm);
   font-variant-numeric: tabular-nums;
@@ -85,7 +114,8 @@ td.numeric {
   color: var(--bc-text-2);
 }
 
-.table td.emphasis {
+.table td.emphasis,
+.table :where(tbody, tfoot) th.emphasis {
   color: var(--bc-text-1);
   font-weight: var(--bc-weight-medium);
 }
@@ -94,7 +124,7 @@ td.numeric {
   color: var(--bc-text-3);
 }
 
-.table tfoot td {
+.table tfoot :is(td, th) {
   height: var(--bc-row-h-total);
   border-top: var(--bc-border-width) solid var(--bc-text-1);
   font-weight: var(--bc-weight-bold);
@@ -186,7 +216,8 @@ td.numeric {
     flex-basis: 100%;
   }
 
-  .list .table td {
+  .list .table td,
+  .list .table :where(tbody, tfoot) th {
     display: block;
     height: auto;
     padding: 0;
@@ -195,12 +226,13 @@ td.numeric {
     margin-top: var(--bc-space-1);
   }
 
-  .list .table td:first-child {
+  .list .table td:first-child,
+  .list .table :where(tbody, tfoot) th:first-child {
     position: static;
     padding: 0;
   }
 
-  .list .table td.phoneTitle {
+  .list .table .phoneTitle {
     order: 1;
     flex: 1 1 0;
     min-width: 0;
@@ -208,19 +240,19 @@ td.numeric {
   }
 
   /* A long email or name is cut, not allowed to push the side column out. The cell stays unclipped: a field in it keeps its focus ring. */
-  .list .table td.phoneTitle > a {
+  .list .table .phoneTitle > a {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .list .table td.phoneSide {
+  .list .table .phoneSide {
     order: 2;
     margin-top: 0;
   }
 
-  .list .table td.phoneHidden,
-  .list .table td:has(> .missing):not(.phoneTitle, .phoneSide) {
+  .list .table .phoneHidden,
+  .list .table :is(td, th):has(> .missing):not(.phoneTitle, .phoneSide) {
     display: none;
   }
 

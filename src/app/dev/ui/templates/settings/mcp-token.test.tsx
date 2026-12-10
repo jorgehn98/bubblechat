@@ -63,7 +63,7 @@ describe("McpAccessTemplate", () => {
 
   it("writes out a token that was never used or does not expire", async () => {
     const el = await mount();
-    const [, , , , lastUsed, expires] = [...el.querySelectorAll("tbody tr")[1]!.querySelectorAll("td")].map((td) => td.textContent);
+    const [, , , , lastUsed, expires] = [...el.querySelectorAll("tbody tr")[1]!.children].map((td) => td.textContent);
     expect([lastUsed, expires]).toEqual(["Nunca", "Sin caducidad"]);
   });
 
