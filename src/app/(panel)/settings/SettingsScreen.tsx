@@ -11,7 +11,7 @@ import { Card } from "@/ui/data/Card";
 import { ConfirmDialog } from "@/ui/feedback/ConfirmDialog";
 import { InlineAlert } from "@/ui/feedback/InlineAlert";
 import { Col, Grid } from "@/ui/layout/Grid";
-import { CoatInput } from "@/ui/templates/clients/CoatInput";
+import { AccentField } from "@/ui/templates/settings/AccentField";
 import { SettingsFrame, type SettingsHrefs } from "@/ui/templates/settings/SettingsFrame";
 import { SubmitButton } from "@/ui/templates/SubmitButton";
 import type { Messages } from "@/platform/i18n";
@@ -32,8 +32,6 @@ type SettingsScreenProps = {
   fileTexts: FileInputTexts;
   values: SettingsValues;
   logoUrl?: string;
-  /** Set when the saved accent reads like the error red (DESIGN §9). */
-  accentWarning?: string;
   settingsAction: (previous: SettingsState, formData: FormData) => Promise<SettingsState>;
   logoAction: (previous: LogoState, formData: FormData) => Promise<LogoState>;
   /** The widgets' default Powered by, as stored (the factory default while never set). */
@@ -53,7 +51,6 @@ export function SettingsScreen({
   fileTexts,
   values,
   logoUrl,
-  accentWarning,
   settingsAction,
   logoAction,
   brandingValues,
@@ -72,7 +69,6 @@ export function SettingsScreen({
 
   return (
     <SettingsFrame texts={{ ...frame, subtitle: texts.subtitle }} current="general" hrefs={hrefs}>
-      {accentWarning !== undefined && <InlineAlert tone="warn">{accentWarning}</InlineAlert>}
       <Grid>
         <Col>
           <form action={formAction} className={styles.formWrap}>
@@ -93,9 +89,15 @@ export function SettingsScreen({
                 <Field label={texts.panelName} help={texts.panelNameHelp} error={errors.panelName}>
                   {(p) => <Input {...p} name="panelName" maxLength={60} autoComplete="off" defaultValue={shown.panelName} />}
                 </Field>
-                <Field label={texts.accent} help={texts.accentHelp} error={errors.accent}>
-                  {(p) => <CoatInput {...p} name="accent" required={false} defaultValue={shown.accent} placeholder="#RRGGBB" />}
-                </Field>
+                <AccentField
+                  label={texts.accent}
+                  help={texts.accentHelp}
+                  error={errors.accent}
+                  warning={texts.accentWarning}
+                  name="accent"
+                  placeholder="#RRGGBB"
+                  defaultValue={shown.accent}
+                />
                 <Field label={texts.sourceUrl} help={texts.sourceUrlHelp} error={errors.sourceUrl}>
                   {(p) => <Input {...p} name="sourceUrl" type="url" autoComplete="off" spellCheck={false} defaultValue={shown.sourceUrl} />}
                 </Field>

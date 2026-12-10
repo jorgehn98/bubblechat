@@ -48,7 +48,7 @@ Todos en `tokens.css`, sección 3, con una versión por tema (`[data-theme="ligh
 | Esqueleto | `--bc-skeleton` | Barras de carga |
 | Aro de muestra | `--bc-swatch-ring` | Aro de 1 px de las muestras de abrigo |
 | Sombra | `--bc-shadow-float` | Solo lo que flota: widget y lanzador |
-| Sombreado de borde | `--bc-scroll-shade` | Borde de una caja que se desplaza y tiene más contenido (tablas en móvil); en oscuro es claro, porque uno oscuro se pierde sobre el carbón |
+| Sombreado de borde | `--bc-scroll-shade` | Borde de una caja que se desplaza y tiene más contenido (tablas en móvil y tableta); en oscuro es claro, porque uno oscuro se pierde sobre el carbón |
 
 Reglas (Propuesto):
 - El acento ocupa menos del 5 % de una pantalla: el botón primario, el foco y los enlaces de acento. Un botón primario por pantalla.
@@ -97,7 +97,7 @@ Escala en `tokens.css` (`--bc-text-*`): seis pasos de interfaz, uno de 16 px par
 - **Escritorio (Aprobado de C, refinado):** marco grafito (`--bc-frame`) con una hoja blanca (`--bc-bg`) de radio `--bc-radius-lg` y sin sombra. Barra lateral de `--bc-sidebar-w` sobre el marco, pegajosa arriba, con: logo de la instancia, ámbito (cliente con su muestra, o «Instancia» para el admin), navegación con etiqueta del grupo y, **justo debajo**, la persona y salir. La persona ya no se ancla al pie: así desaparece el hueco entre navegación y pie que tenía C (Propuesto).
 - Navegación: filas de `--bc-row-h`, icono de contorno en `--bc-text-3`, activa en píldora de la hoja con aro de 1 px. Nunca barra oscura ni píldora de color.
 - **Un solo gutter** (`--bc-gutter`) horizontal y vertical dentro de la hoja; la hoja tiene `--bc-space-6` de relleno.
-- **Medidas.** Los anchos que se dan en caracteres o em (columna de texto libre, campo de búsqueda, frase de un vacío, columna de fecha, campo de color, columna fija del nombre, hueco del título, texto de una llamada en la transcripción) son `--bc-measure-*` en `tokens.css`, y la altura de una barra de carga `--bc-skeleton-h`: la regla es que ninguna hoja de estilo escriba `ch`, `em` ni `rem` a mano para un ancho. Quedan literales pendientes de sus dueños, que pasarán a token cuando esas hojas se toquen: `max-width` de `12ch`, `16ch` y `48ch` en `ui/templates/tools/tools.module.css`, `12ch` en `ui/templates/bot/retention.module.css` y `40ch` en `ui/templates/privacy/privacy.module.css`; el `0.2em` de `text-underline-offset` en `base.css` no es un ancho y se queda. Los valores se leen en la fuente del propio elemento, así que `ch` sigue siendo el ancho de su cifra.
+- **Medidas.** Los anchos que se dan en caracteres o em (columna de texto libre, campo de búsqueda, frase de un vacío, columna de fecha, campo de color, campo numérico corto, prefijo de las herramientas de un servidor MCP, botón con su explicación debajo, descripción de una herramienta remota, columna fija del nombre, hueco del título, texto de una llamada en la transcripción) son `--bc-measure-*` en `tokens.css`, y la altura de una barra de carga `--bc-skeleton-h`: la regla es que ninguna hoja de estilo escriba `ch`, `em` ni `rem` a mano para un ancho. La única excepción es el `0.2em` de `text-underline-offset` en `base.css`, que no es un ancho; lo vigila `tests/unit/stylesheet-units.test.ts`. Los valores se leen en la fuente del propio elemento, así que `ch` sigue siendo el ancho de su cifra.
 - Orden de la hoja: cabecera (`h1` + estado + subtítulo con datos; a la derecha, las apariencias o la acción secundaria), **hallazgo** con su acción primaria, franja de KPIs, y la rejilla `1fr + --bc-side-col` con las listas. Las tarjetas de una fila comparten borde inferior; solo un pie de acción se pega abajo.
 - La pantalla responde una pregunta. Cliente: «¿qué ha pasado y qué me toca hacer?». Admin · Clientes: «¿qué falla y cuánto cobro?».
 - Columnas según el número de cosas: cuatro KPIs, cuatro columnas.
@@ -166,12 +166,20 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 - Nada en bucle salvo el giro de «Guardando…». Sin entradas escalonadas, sin elevación al pasar sobre tarjetas.
 - `prefers-reduced-motion: reduce` deja las duraciones a casi cero y el desplazamiento a 0; el giro se para.
 
-## 13. Móvil
+## 13. Móvil y tableta
 
 - Hasta 640 px el panel recompone: barra superior de `--bc-topbar-h` (marca, ámbito y menú) y barra inferior de `--bc-tabbar-h` con cinco destinos (Inicio, Charlas, Contactos, Sin respuesta con su contador, Más). Márgenes `--bc-gutter-phone`.
 - Las apariencias pasan a lista; el hallazgo apila frase y acción a todo el ancho; KPIs en dos columnas; conversaciones en filas de dos líneas sin perder campos (la hora y el abrigo arriba). Una tabla que no cabe se convierte en lista o se desplaza dentro de su caja con la primera columna fija; la página nunca se desplaza de lado.
 - Por debajo de 480 px el widget ocupa la pantalla, con texto y campo a `--bc-text-base`. La línea de IA, la privacidad y la firma no se quitan.
-- Banda de tableta (641–1024 px): **pendiente de diseñar**; mientras, barra lateral plegada a iconos (Propuesto).
+- **Banda de tableta (641–1024 px, Aprobado):**
+  - **Barra lateral:** plegada a iconos, de `--bc-sidebar-w-rail`. Cada destino conserva su nombre accesible y muestra un tooltip con hover y con foco de teclado, que se puede pasar con el puntero y se descarta con Escape. El ámbito muestra su nombre del mismo modo. Los contadores son una insignia en la esquina del icono, dentro del objetivo táctil.
+  - **Composición:** la rejilla pasa a una columna, con la columna lateral debajo. Si la acción de la cabecera no cabe junto al título, baja debajo de él.
+  - **KPIs:** en una fila si caben; si no, en dos columnas, nunca en tres.
+  - **Tablas:** siguen siendo tablas. Se desplazan dentro de su caja con la primera columna fija y la sombra de «hay más», y las celdas que podrían partirse letra a letra tienen un ancho mínimo de medida.
+  - **Listas:** las de conversaciones pasan a dos líneas cuando la lista es estrecha, y los filtros van en varias filas sin cortar sus textos.
+  - **Editor de apariencia:** la vista previa se abre bajo demanda, con el lanzador junto al título del bloque.
+  - La página nunca se desplaza de lado.
+- **Pestañas (en todos los anchos):** una fila que no cabe se desplaza dentro de su caja. El lado que tiene más se difumina bajo un chevron de `--bc-touch` de ancho, en tinta, que desplaza la fila; es solo una ayuda para el puntero, y una pestaña enfocada con el teclado queda a la vista, sin taparla el chevron.
 
 ## 14. Logo
 
@@ -210,4 +218,4 @@ Archivos en `public/brand/` (Propuesto, a partir de lo aprobado):
 - **Tema del widget por apariencia**: claro, oscuro o según el visitante. Por defecto, claro.
 - **«Funciona con»:** se configura **por apariencia**, que hereda el valor por defecto de la instancia, lo sobrescribe o lo oculta (PRD). El aviso de IA no se puede ocultar nunca.
 - **Favicon en pestañas oscuras (resuelto en la etapa 2):** la marca va sobre una placa del color contrario con su silueta y un borde de 2 px (1 px a 16), sin cambiar el dibujo. Capturas internas (privadas).
-- **Pendiente:** la versión de tableta.
+- **Banda de tableta (2026-12-10):** entre 641 y 1024 px, la barra lateral va plegada a iconos con tooltip y las cifras en dos columnas cuando no caben en una fila (§13).

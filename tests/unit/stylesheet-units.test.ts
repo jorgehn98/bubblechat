@@ -8,23 +8,22 @@ import { repoRoot } from "../guardians/project";
 const ROOTS = ["src", "widget"];
 const TOKENS = "src/styles/tokens.css";
 
-// The literals DESIGN.md §6 names, one line per occurrence: a new one fails even if it repeats a value, and so does
-// a line left behind once its stylesheet moves to a token. This list only shrinks.
-const EXCEPTIONS = [
-  // Not a width: stays.
-  "src/styles/base.css: 0.2em",
-  // Pending from their owners: each becomes a token when its stylesheet is next touched.
-  "src/ui/templates/bot/retention.module.css: 12ch",
-  "src/ui/templates/privacy/privacy.module.css: 40ch",
-  "src/ui/templates/tools/tools.module.css: 12ch",
-  "src/ui/templates/tools/tools.module.css: 16ch",
-  "src/ui/templates/tools/tools.module.css: 48ch",
-  "src/ui/templates/tools/tools.module.css: 48ch",
-];
+// The only literal DESIGN.md §6 allows, by file and property: it is not a width. A second one fails.
+const EXCEPTIONS = ["src/styles/base.css: text-underline-offset: 0.2em"];
 
-/** The literal `ch`, `em` and `rem` lengths of a stylesheet, comments aside; token names such as `--x-2em` are not lengths. */
+/**
+ * The literal `ch`, `em` and `rem` lengths of a stylesheet as `property: length`, comments aside; token names such
+ * as `--x-2em` are not lengths.
+ */
 function literalUnits(css: string): string[] {
-  return css.replace(/\/\*[\s\S]*?\*\//g, " ").match(/(?<![\w.#-])-?(?:\d*\.)?\d+(?:ch|em|rem)(?![\w-])/gi) ?? [];
+  return css
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .split(/[;{}]/)
+    .flatMap((declaration) => {
+      const property = declaration.split(":")[0]!.trim();
+      const lengths = declaration.match(/(?<![\w.#-])-?(?:\d*\.)?\d+(?:ch|em|rem)(?![\w-])/gi) ?? [];
+      return lengths.map((length) => `${property}: ${length}`);
+    });
 }
 
 function stylesheets(dir: string): string[] {
@@ -45,7 +44,7 @@ describe("stylesheet units", () => {
     expect(files).toContain("widget/src/styles/widget.css");
   });
 
-  it("finds no hand-written ch, em or rem outside the tokens and the exceptions of DESIGN.md §6", () => {
+  it("finds no hand-written ch, em or rem outside the tokens and the exception of DESIGN.md §6", () => {
     const found = files
       .filter((file) => file !== TOKENS)
       .flatMap((file) => literalUnits(readFileSync(join(repoRoot, file), "utf8")).map((value) => `${file}: ${value}`));
@@ -53,10 +52,12 @@ describe("stylesheet units", () => {
   });
 
   it.each<[string, string[]]>([
-    [".a { max-width: 12ch; }", ["12ch"]],
-    [".a { margin: -0.5em 0 0 .25rem; }", ["-0.5em", ".25rem"]],
-    [".a { width: calc(100% - 2REM); }", ["2REM"]],
-    ["@media (min-width: 40em) { .a { gap: 1rem } }", ["40em", "1rem"]],
+    [".a { max-width: 12ch; }", ["max-width: 12ch"]],
+    [".a { margin: -0.5em 0 0 .25rem; }", ["margin: -0.5em", "margin: .25rem"]],
+    [".a { width: calc(100% - 2REM); }", ["width: 2REM"]],
+    ["@media (min-width: 40em) { .a { gap: 1rem } }", ["@media (min-width: 40em", "gap: 1rem"]],
+    // The value of the exception under another property is not excused.
+    ["a:hover { width: 0.2em }", ["width: 0.2em"]],
     [".a { max-width: var(--bc-measure-12ch); padding: var(--bc-space-2); }", []],
     [".a { /* was 12ch */ width: 4px; height: 2vh; }", []],
   ])("reads %j as %j", (css, expected) => {

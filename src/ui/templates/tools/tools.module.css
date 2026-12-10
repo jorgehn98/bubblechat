@@ -62,12 +62,12 @@
 }
 
 .seconds {
-  max-width: 12ch;
+  max-width: var(--bc-measure-number);
 }
 
 /* A prefix is at most 12 characters. */
 .prefix {
-  max-width: 16ch;
+  max-width: var(--bc-measure-prefix);
 }
 
 /* The schema is code: monospace, tall enough to read a few properties, and never wrapped. */
@@ -171,14 +171,14 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  max-width: 48ch;
+  max-width: var(--bc-measure-description);
   overflow: hidden;
   color: var(--bc-text-2);
 }
 
 /* A remote description, whole: third-party text as it came, with its line breaks. */
 .description {
-  max-width: 48ch;
+  max-width: var(--bc-measure-description);
   margin: 0;
   color: var(--bc-text-2);
   white-space: pre-wrap;
@@ -310,10 +310,10 @@
   }
 }
 
-/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. A description in the tools table
+/* Tablet band (641–1024 px, DESIGN.md §13). A description in the tools table
    may break anywhere, so a table that scrolls squeezed it and split its words. */
 @media (min-width: 641px) and (max-width: 1024px) {
-  :global([data-bc-tablet]) td > .description {
+  td > .description {
     display: block;
     min-width: var(--bc-measure-narrow);
   }

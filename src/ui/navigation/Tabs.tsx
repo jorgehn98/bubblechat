@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 
 import { cx } from "../cx";
+import { ScrollRow } from "./ScrollRow";
 import styles from "./tabs.module.css";
 
 export type TabItem = { id: string; label: ReactNode; panel: ReactNode };
@@ -41,32 +42,34 @@ export function Tabs({ label, tabs, defaultTab }: TabsProps) {
 
   return (
     <div>
-      {/* Roving tabindex: focus lives on the tabs, not on the list. */}
-      {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus */}
-      <div role="tablist" aria-label={label} className={styles.list} onKeyDown={onKeyDown}>
-        {tabs.map((tab) => {
-          const selected = tab.id === active;
-          return (
-            <button
-              key={tab.id}
-              ref={(node) => {
-                if (node) refs.current.set(tab.id, node);
-                else refs.current.delete(tab.id);
-              }}
-              type="button"
-              role="tab"
-              id={`${base}-tab-${tab.id}`}
-              aria-selected={selected}
-              aria-controls={`${base}-panel-${tab.id}`}
-              tabIndex={selected ? 0 : -1}
-              className={cx(styles.tab, selected && styles.current)}
-              onClick={() => setActive(tab.id)}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <ScrollRow>
+        {/* Roving tabindex: focus lives on the tabs, not on the list. */}
+        {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus */}
+        <div role="tablist" aria-label={label} className={styles.list} onKeyDown={onKeyDown}>
+          {tabs.map((tab) => {
+            const selected = tab.id === active;
+            return (
+              <button
+                key={tab.id}
+                ref={(node) => {
+                  if (node) refs.current.set(tab.id, node);
+                  else refs.current.delete(tab.id);
+                }}
+                type="button"
+                role="tab"
+                id={`${base}-tab-${tab.id}`}
+                aria-selected={selected}
+                aria-controls={`${base}-panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
+                className={cx(styles.tab, selected && styles.current)}
+                onClick={() => setActive(tab.id)}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </ScrollRow>
       {tabs.map((tab) => (
         <div
           key={tab.id}

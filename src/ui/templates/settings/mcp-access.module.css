@@ -127,21 +127,21 @@
   }
 }
 
-/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. */
+/* Tablet band (641–1024 px, DESIGN.md §13). */
 @media (min-width: 641px) and (max-width: 1024px) {
   /* The name may break anywhere, so a table that scrolls squeezed its pinned column to a few letters per line:
      it keeps a name's width. */
-  :global([data-bc-tablet]) .name {
+  .name {
     min-width: var(--bc-measure-name);
   }
 
   /* Eight columns: tighter cells let the whole table fit at 1024px with the name at its width. The first and
      last cells keep the card's gutter. */
-  :global([data-bc-tablet]) .tokens :is(th, td):not(:first-child) {
+  .tokens :is(th, td):not(:first-child) {
     padding-left: var(--bc-space-2);
   }
 
-  :global([data-bc-tablet]) .tokens :is(th, td):not(:last-child) {
+  .tokens :is(th, td):not(:last-child) {
     padding-right: var(--bc-space-2);
   }
 }

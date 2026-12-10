@@ -296,11 +296,11 @@
   color: var(--bc-danger);
 }
 
-/* Tablet proposal (T61), gated until the owner approves; T65 removes the gate. The preview is a block of its
+/* Tablet band (641–1024 px, DESIGN.md §13). The preview is a block of its
    own above the form: collapsed, the launcher sits beside the title and the button instead of floating alone;
    open, the window is centred at the widget's width, and its launcher still shows the chosen side. */
 @media (min-width: 641px) and (max-width: 1024px) {
-  :global([data-bc-tablet]) .previewCol {
+  .previewCol {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -310,37 +310,37 @@
     border-radius: var(--bc-radius-md);
   }
 
-  :global([data-bc-tablet]) .previewHead {
+  .previewHead {
     justify-content: flex-start;
   }
 
-  :global([data-bc-tablet]) .toggle {
+  .toggle {
     grid-column: 1;
     justify-self: start;
   }
 
-  :global([data-bc-tablet]) .stage {
+  .stage {
     grid-column: 1 / -1;
     width: 100%;
     max-width: var(--bc-widget-w);
     justify-self: center;
   }
 
-  :global([data-bc-tablet]) .stage.collapsed {
+  .stage.collapsed {
     grid-column: 2;
     grid-row: 1 / span 2;
     width: auto;
   }
 }
 
-/* Same proposal: below 900px the four columns of a welcome button cut the select's text, so the value takes
+/* Same band: below 900px the four columns of a welcome button cut the select's text, so the value takes
    a second line. */
 @media (min-width: 641px) and (max-width: 899px) {
-  :global([data-bc-tablet]) .buttonRow {
+  .buttonRow {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   }
 
-  :global([data-bc-tablet]) .buttonRow > :nth-last-child(2) {
+  .buttonRow > :nth-last-child(2) {
     grid-column: 1 / 3;
   }
 }

@@ -2,7 +2,6 @@ import { getBrand, getLocale } from "@/app/_chrome/chrome";
 import { getDefaultBranding } from "@/cores/appearances";
 import { getSettings } from "@/cores/instance";
 import { dictionary } from "@/platform/i18n";
-import { isNearDangerHue } from "@/ui/brand/accent";
 
 import { requireAdmin } from "../_auth/access";
 import { PanelShell } from "../_shell/PanelShell";
@@ -34,7 +33,6 @@ export default async function SettingsPage() {
           internalHosts: settings.internalHosts.join("\n"),
         }}
         logoUrl={settings.hasLogo ? brand.logoUrl : undefined}
-        accentWarning={isNearDangerHue(settings.accent) ? m.settings.accentWarning : undefined}
         settingsAction={settingsAction}
         logoAction={logoAction}
         brandingValues={branding}
