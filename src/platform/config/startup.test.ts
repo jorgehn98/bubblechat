@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as DbModule from "@/platform/db";
+import type * as HttpModule from "@/platform/http";
 import type * as JobsModule from "@/platform/jobs";
 
 const db = vi.hoisted(() => ({
@@ -15,6 +16,9 @@ const jobs = vi.hoisted(() => ({
   stopWorker: vi.fn<typeof JobsModule.stopWorker>(),
 }));
 
+const http = vi.hoisted(() => ({ closeStalledConnections: vi.fn<() => void>() }));
+
+vi.mock("@/platform/http", async (importOriginal) => ({ ...(await importOriginal<typeof HttpModule>()), ...http }));
 vi.mock("@/platform/db", async (importOriginal) => ({ ...(await importOriginal<typeof DbModule>()), ...db }));
 vi.mock("@/platform/jobs", () => jobs);
 
@@ -115,6 +119,22 @@ describe("startNodeServer", () => {
     (onSigterm as () => void)();
     expect(jobs.stopFetching).toHaveBeenCalledOnce();
     expect(jobs.stopWorker).not.toHaveBeenCalled();
+  });
+
+  it("on SIGTERM cuts the connections that will not be answered after a short wait, not at once", async () => {
+    vi.useFakeTimers();
+    try {
+      jobs.stopFetching.mockResolvedValue();
+      await freshStart();
+      const [, onSigterm] = vi.mocked(process.once).mock.calls.find(([signal]) => signal === "SIGTERM") ?? [];
+      (onSigterm as () => void)();
+      vi.advanceTimersByTime(5_000);
+      expect(http.closeStalledConnections).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(5_000);
+      expect(http.closeStalledConnections).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("only queues jobs when the worker is disabled: no purge, no worker", async () => {

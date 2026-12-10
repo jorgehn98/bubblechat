@@ -1,10 +1,12 @@
 import { purgeExpiredAudit } from "@/platform/audit";
 import { getDb, runMigrations, safeErrorCode } from "@/platform/db";
 import { purgeExpiredEvents } from "@/platform/events";
-import { clientIpChannelInstalled } from "@/platform/http";
+import { clientIpChannelInstalled, closeStalledConnections, trackConnections } from "@/platform/http";
 import { registerJob, startSender, startWorker, stopFetching } from "@/platform/jobs";
 
 import { getEnv, InvalidEnvError } from "./env";
+
+const STALLED_CONNECTIONS_GRACE_MS = 10_000;
 
 /**
  * Runs once when the Node.js server starts, before it handles requests:
@@ -17,6 +19,7 @@ import { getEnv, InvalidEnvError } from "./env";
  */
 export async function startNodeServer(): Promise<void> {
   let stage = "configuration";
+  trackConnections();
   try {
     const env = getEnv();
     // Without the preload, x-forwarded-for is whatever the client sends, and the sign-in
@@ -50,7 +53,11 @@ export async function startNodeServer(): Promise<void> {
     // On SIGTERM Next.js still answers the requests in progress, and exits once its HTTP server has
     // closed. Those requests may queue jobs (a contact's delivery, a call's cost), so the queue only
     // stops taking work here: the exit closes it. Jobs are idempotent and pg-boss retries one cut short.
+    // Node stops checking header and request timeouts once the HTTP server closes, so a request sent
+    // only in part would hold the stop until the orchestrator kills the process. After a short wait for
+    // requests that are still arriving, cut the connections that will not be answered.
     process.once("SIGTERM", () => {
+      setTimeout(closeStalledConnections, STALLED_CONNECTIONS_GRACE_MS).unref();
       stopFetching().catch((error: unknown) => console.error(`Job queue did not stop cleanly: ${safeErrorCode(error)}`));
     });
   } catch (error) {
