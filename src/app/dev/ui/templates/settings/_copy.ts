@@ -149,6 +149,7 @@ const es: SettingsCopy = {
       endpoint: "URL del servidor MCP",
       copy: "Copiar",
       copied: "Copiado",
+      copyFailed: "No se ha podido copiar. Selecciona el texto y cópialo.",
       copyWhat: { token: "el token", endpoint: "la URL", example: "el ejemplo de {label}" },
     },
     connect: {
@@ -267,6 +268,7 @@ const en: SettingsCopy = {
       endpoint: "MCP server URL",
       copy: "Copy",
       copied: "Copied",
+      copyFailed: "Could not copy. Select the text and copy it.",
       copyWhat: { token: "the token", endpoint: "the URL", example: "the {label} example" },
     },
     connect: {

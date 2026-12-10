@@ -149,7 +149,7 @@ export type AppearanceEditorTexts = {
     url: string;
     note: string;
   };
-  snippet: { title: string; help: string; copy: string; copied: string };
+  snippet: { title: string; help: string; copy: string; copied: string; copyFailed: string };
   preview: {
     title: string;
     label: string;
@@ -804,7 +804,7 @@ function LocaleFields({
 
 function Snippet({ code, texts }: { code: string; texts: AppearanceEditorTexts["snippet"] }) {
   return (
-    <Card title={texts.title} aside={<CopyButton value={code} label={texts.copy} copiedLabel={texts.copied} />}>
+    <Card title={texts.title} aside={<CopyButton value={code} label={texts.copy} copiedLabel={texts.copied} failedLabel={texts.copyFailed} />}>
       <div className={styles.stack}>
         <p className={styles.help}>{texts.help}</p>
         <pre className={styles.code}>

@@ -111,6 +111,7 @@ const es = {
       help: "Pégalo antes de </body> en las páginas de los dominios permitidos.",
       copy: "Copiar",
       copied: "Copiado",
+      copyFailed: "No se ha podido copiar. Selecciona el fragmento y cópialo.",
     },
     preview: {
       title: "Vista previa",
@@ -235,6 +236,7 @@ const en: typeof es = {
       help: "Paste it before </body> on the pages of the allowed domains.",
       copy: "Copy",
       copied: "Copied",
+      copyFailed: "Could not copy. Select the snippet and copy it.",
     },
     preview: {
       title: "Preview",

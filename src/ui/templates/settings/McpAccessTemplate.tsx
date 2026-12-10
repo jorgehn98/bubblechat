@@ -89,6 +89,7 @@ export type McpAccessTexts = {
     endpoint: string;
     copy: string;
     copied: string;
+    copyFailed: string;
     /** Read after `copy`, so each button says what it copies; `example` takes `{label}`. */
     copyWhat: { token: string; endpoint: string; example: string };
   };
@@ -210,6 +211,7 @@ export function McpAccessTemplate({
         </>
       }
       copiedLabel={texts.created.copied}
+      failedLabel={texts.created.copyFailed}
     />
   );
   const { copyWhat } = texts.created;

@@ -86,6 +86,7 @@ export type ClientDetailTexts = {
     once: string;
     copy: string;
     copied: string;
+    copyFailed: string;
   };
   bots: {
     title: string;
@@ -409,7 +410,14 @@ export function ClientDetailTemplate({
       <StatusSlot
         focusKey={oneTimePassword?.password}
         action={
-          oneTimePassword && <CopyButton value={oneTimePassword.password} label={texts.oneTime.copy} copiedLabel={texts.oneTime.copied} />
+          oneTimePassword && (
+            <CopyButton
+              value={oneTimePassword.password}
+              label={texts.oneTime.copy}
+              copiedLabel={texts.oneTime.copied}
+              failedLabel={texts.oneTime.copyFailed}
+            />
+          )
         }
       >
         {oneTimePassword && (

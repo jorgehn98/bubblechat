@@ -118,6 +118,7 @@ const es: ClientCopy = {
       once: "Cópiala ahora: no se volverá a mostrar.",
       copy: "Copiar",
       copied: "Copiada",
+      copyFailed: "No se ha podido copiar. Selecciona la contraseña y cópiala.",
     },
     bots: {
       title: "Bots",
@@ -212,6 +213,7 @@ const en: ClientCopy = {
       once: "Copy it now: it will not be shown again.",
       copy: "Copy",
       copied: "Copied",
+      copyFailed: "Could not copy. Select the password and copy it.",
     },
     bots: {
       title: "Bots",
