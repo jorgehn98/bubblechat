@@ -21,7 +21,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     if (error instanceof NotFoundError) return null;
     throw error;
   });
-  return { title: server?.botId === id ? server.prefix : undefined };
+  // A page that answers 404 must say so here too: a missing title in the streamed metadata empties the 404's own.
+  if (server?.botId !== id) notFound();
+  return { title: server.prefix };
 }
 
 /** The screen of a bot's MCP server, with its tools and test. Admin only: a client user, and a server of another bot, get a 404. */

@@ -75,8 +75,11 @@ async function monthBreakdown(scope: Scope, clientId: string, month: string): Pr
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const [{ scope }, { id }] = await Promise.all([requireScope(), params]);
-  // Without the object the page answers 404, which titles itself.
-  return { title: (await getBot(scope, id))?.name };
+  // Without the object the page answers 404. It must say so here too: a missing title in the streamed
+  // metadata empties the 404's own.
+  const bot = await getBot(scope, id);
+  if (bot === null) notFound();
+  return { title: bot.name };
 }
 
 export default async function BotPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {

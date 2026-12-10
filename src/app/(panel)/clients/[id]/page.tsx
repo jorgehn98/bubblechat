@@ -75,8 +75,11 @@ async function spendTab(
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const [{ scope }, { id }] = await Promise.all([requireAdmin(), params]);
-  // Without the object the page answers 404, which titles itself.
-  return { title: (await getClient(scope, id))?.name };
+  // Without the object the page answers 404. It must say so here too: a missing title in the streamed
+  // metadata empties the 404's own.
+  const client = await getClient(scope, id);
+  if (client === null) notFound();
+  return { title: client.name };
 }
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {

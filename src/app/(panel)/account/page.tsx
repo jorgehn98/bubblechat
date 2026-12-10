@@ -16,7 +16,9 @@ import { shownOf, userStatus, USER_TONE, type UserRow } from "../_users";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { scope } = await requireScope();
-  return { title: scope.kind === "client" ? (await getClient(scope, scope.clientId))?.name : undefined };
+  // A page that answers 404 must say so here too: a missing title in the streamed metadata empties the 404's own.
+  if (scope.kind !== "client") notFound();
+  return { title: (await getClient(scope, scope.clientId))?.name };
 }
 
 /**

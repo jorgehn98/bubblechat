@@ -17,7 +17,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const [{ scope }, { id, appearanceId }] = await Promise.all([requireScope(), params]);
   const appearance = await getAppearance(scope, appearanceId);
   // Of another bot, it is as missing as an unknown one.
-  return { title: appearance?.botId === id ? appearance.name : undefined };
+  // A page that answers 404 must say so here too: a missing title in the streamed metadata empties the 404's own.
+  if (appearance?.botId !== id) notFound();
+  return { title: appearance.name };
 }
 
 export default async function AppearancePage({ params }: { params: Promise<{ id: string; appearanceId: string }> }) {

@@ -21,7 +21,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     if (error instanceof NotFoundError) return null;
     throw error;
   });
-  return { title: tool?.botId === id ? tool.name : undefined };
+  // A page that answers 404 must say so here too: a missing title in the streamed metadata empties the 404's own.
+  if (tool?.botId !== id) notFound();
+  return { title: tool.name };
 }
 
 /** The editor of a bot's webhook, with its test. Admin only: a client user, and a tool of another bot, get a 404. */

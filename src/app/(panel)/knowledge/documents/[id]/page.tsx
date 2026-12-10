@@ -20,7 +20,10 @@ const readDocument = cache(getDocument);
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const [{ scope }, { id }] = await Promise.all([requireScope(), params]);
-  return { title: isUuid(id) ? (await readDocument(scope, id))?.name : undefined };
+  // A page that answers 404 must say so here too: a missing title in the streamed metadata empties the 404's own.
+  const doc = isUuid(id) ? await readDocument(scope, id) : null;
+  if (doc === null) notFound();
+  return { title: doc.name };
 }
 
 export default async function DocumentPage({ params }: { params: Promise<{ id: string }> }) {
