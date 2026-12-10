@@ -103,6 +103,7 @@ export type AccentConstants = {
   fillDarkMax: number; // --bc-k-fill-dark-max
   fillLightMin: number; // --bc-k-fill-light-min
   inkDarkL: number; // --bc-k-ink-dark-l
+  tintMin: number; // --bc-k-tint-min
 };
 
 export type DerivedAccent = { fill: string; ink: string; hover: string; text: string; tint: string };
@@ -134,7 +135,7 @@ export function deriveAccent(hex: string, theme: AccentTheme, k: AccentConstants
     c: Math.min(gateChroma(c), ACCENT_FORMULA.textChromaMax),
     h,
   };
-  const tint = mixOklab(oklchToOklab(fill), rgbToOklab(hexToRgb(theme.bg)), ACCENT_FORMULA.tintFill);
+  const tint = mixOklab(oklchToOklab({ ...fill, l: Math.max(fill.l, k.tintMin) }), rgbToOklab(hexToRgb(theme.bg)), ACCENT_FORMULA.tintFill);
   return {
     fill: oklchToHex(fill),
     ink: oklchToHex(ink),

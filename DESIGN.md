@@ -65,7 +65,7 @@ Reglas (Propuesto):
 | `--bc-accent-ink` | Texto e icono sobre el relleno | Blanco o carbón, el que pasa |
 | `--bc-accent-hover` | Hover del primario | Se aleja de la tinta: el contraste sube |
 | `--bc-accent-text` | Enlaces de acento, la C del logotipo, anillo de foco | Luz limitada por tema para 4,5:1 sobre la hoja |
-| `--bc-accent-tint` | Fila seleccionada | Mezcla pálida con la hoja |
+| `--bc-accent-tint` | Fila seleccionada | Mezcla pálida con la hoja; el relleno cuenta con una luz mínima (`--bc-k-tint-min`) para que un acento casi negro no dé un gris que el texto 3 lea a menos de 4,5:1 |
 
 - Las constantes `--bc-k-*` fijan el umbral y los límites. Los grises (croma muy baja) se fuerzan a croma 0, porque Chromium da su tono por nulo y un grafito saldría rosado.
 - Verificado en Chromium 157 con cian, `#e11d48`, `#FFCB00`, `#002d44`, `#22d3ee`, morado, verde, naranja y grises, en claro y en oscuro: todos los pares ≥ 4,5:1 (la tabla «Contraste medido» de la galería `/dev/ui` lo calcula en vivo).

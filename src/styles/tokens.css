@@ -171,6 +171,9 @@
   --bc-k-fill-dark-max: 0.53;
   --bc-k-fill-light-min: 0.62;
   --bc-k-ink-dark-l: 0.18;     /* charcoal ink lightness (≈ #101113) */
+  /* The selected row's tint is made from the fill, but never from one darker than this: a black
+     accent would give a grey (#d7d7d7) that text 3 reads at 4.3:1. */
+  --bc-k-tint-min: 0.15;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -276,7 +279,7 @@
     clamp(var(--bc-k-text-min), l, var(--bc-k-text-max))
     min(calc(c * clamp(0, (c - 0.022) * 1000, 1)), 0.14) h);
   /* Tint: pale background for a selection */
-  --bc-accent-tint: color-mix(in oklab, var(--bc-accent-fill) 12%, var(--bc-bg));
+  --bc-accent-tint: color-mix(in oklab, oklch(from var(--bc-accent-fill) max(l, var(--bc-k-tint-min)) c h) 12%, var(--bc-bg));
 
   --bc-focus-color: var(--bc-accent-text);
 
