@@ -26,6 +26,8 @@ ENV NODE_ENV=production \
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+# The image has no sources: the file tracer would copy src/.../child.ts (see outputFileTracingExcludes in next.config.ts).
+RUN test ! -e src
 # Migrations run at startup from drizzle/ under the working directory; the
 # standalone output does not trace SQL files, so they are copied here.
 COPY --from=builder /app/drizzle ./drizzle
