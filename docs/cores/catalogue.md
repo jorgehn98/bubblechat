@@ -97,13 +97,13 @@ Cada orden que cambia algo llama a `audit.record` en su transacción, con sujeto
 
 ## CAT-D13. El usuario del cliente decide qué columnas ve el agente
 
-Qué columnas del catálogo ve el agente lo decide el usuario del cliente, con «Visible para el agente» en el diálogo de columnas (`agentVisible`); confirmado por el dueño el 2026-12-09 (T41, hallazgo H-27 del recorrido de T28). El cliente conoce su catálogo y sabe qué columnas son útiles o sensibles (costes, notas internas); el agente solo lee lo que se le deja ver y no propone ni cambia columnas, y si el catálogo se ofrece o no al agente lo decide el admin con `setAgentEnabled`. Por eso el sistema no oculta ni muestra columnas por su cuenta (ni por el nombre ni por el contenido): la única columna siempre visible es la de referencia (CAT-D2).
+Qué columnas del catálogo ve el agente lo decide el usuario del cliente, con «Visible para el agente» en el diálogo de columnas (`agentVisible`); confirmado por el dueño el 2026-12-09. El cliente conoce su catálogo y sabe qué columnas son útiles o sensibles (costes, notas internas); el agente solo lee lo que se le deja ver y no propone ni cambia columnas, y si el catálogo se ofrece o no al agente lo decide el admin con `setAgentEnabled`. Por eso el sistema no oculta ni muestra columnas por su cuenta (ni por el nombre ni por el contenido): la única columna siempre visible es la de referencia (CAT-D2).
 
 ## CAT-D14. Barrido de las importaciones caducadas
 
 El trabajo `catalogue.purge-stale-imports` (`purgeStaleImports`, cron `45 3 * * *` UTC, sin reintentos) borra las importaciones **preparadas** cuyo `expires_at` ya pasó, con la fecha calculada por la base (`now()`), y con ellas el fichero parseado (hasta 20 MB). Solo registra cuántas borró. Es un canal de trabajo: sin ámbito, devuelve `{ deleted }`.
 
-- **Las aplicadas se quedan**, aunque hayan caducado (el diseño de etapa decía «las filas cuyo `expires_at` ya pasó»). Ya tienen `rows` vacío, hay como mucho una por bot y la siguiente vista previa la sustituye; sin ella, la página de su resultado diría que no se aplicó nada, porque para el panel una importación que no está es una caducada.
+- **Las aplicadas se quedan**, aunque hayan caducado (el primer diseño decía «las filas cuyo `expires_at` ya pasó»). Ya tienen `rows` vacío, hay como mucho una por bot y la siguiente vista previa la sustituye; sin ella, la página de su resultado diría que no se aplicó nada, porque para el panel una importación que no está es una caducada.
 - **Una preparada borrada se comporta como caducada:** `getImport` devuelve `null` y revisar o aplicar es `import_expired`; la pantalla ya pinta las dos cosas igual y manda a subir el fichero otra vez.
 - **No espera a nadie ni pisa trabajo en curso.** Vista previa, revisión y aplicación toman el bloqueo del bot (CAT-D5) y solo bloquean la fila de la importación en su última escritura: el barrido intenta ese mismo bloqueo (`pg_try_advisory_xact_lock`) y salta el bot si está ocupado, además de saltar las filas bloqueadas (`FOR UPDATE SKIP LOCKED`). Lo saltado se borra al día siguiente.
 

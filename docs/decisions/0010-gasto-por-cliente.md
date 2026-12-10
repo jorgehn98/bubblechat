@@ -7,7 +7,7 @@ revisit-if: hace falta emitir facturas desde la app, cambia el modelo de precios
 # 0010. Gasto por cliente: cuota fija más infraestructura más IA, con margen, en la moneda de la instancia
 
 ## Contexto
-El admin cobra a cada cliente fuera de la app y quiere que el importe se calcule solo. Un cliente cuesta dinero de dos formas, y las dos crecen con el uso: la IA (OpenRouter, en dólares, con coste por llamada) y la infraestructura propia del cliente (por ejemplo su n8n en Railway, que cobra por CPU, memoria, red y disco). Esto sustituye la decisión del PRD de que el coste solo lo viera el admin. Sigue sin haber pagos ni facturas dentro de la app.
+El admin cobra a cada cliente fuera de la app y quiere que el importe se calcule solo. Un cliente cuesta dinero de dos formas, y las dos crecen con el uso: la IA (OpenRouter, en dólares, con coste por llamada) y la infraestructura propia del cliente (por ejemplo su n8n en Railway, que cobra por CPU, memoria, red y disco). Esto sustituye la decisión inicial de que el coste solo lo viera el admin. Sigue sin haber pagos ni facturas dentro de la app.
 
 ## Opciones consideradas
 * Que la cuota fija cubra toda la infraestructura.
@@ -24,7 +24,7 @@ El admin cobra a cada cliente fuera de la app y quiere que el importe se calcule
 - **Conector de Railway (opcional).** El token de API se guarda cifrado. Cada cliente se vincula a uno o varios proyectos o servicios de Railway. La app lee el uso cada hora con la API pública de Railway (consulta de uso por proyecto, agrupable por servicio) y hay un botón de actualizar ahora. El coste se calcula con una tabla de precios de Railway editable en los ajustes, inicializada con los precios publicados (10 $/GB de RAM al mes, 20 $/vCPU al mes, 0,05 $/GB de salida, 0,15 $/GB de volumen al mes; https://docs.railway.app/pricing, leído el 2026-12-08).
   - **Verificado el 2026-12-08 contra la cuenta real del dueño:** la consulta GraphQL `usage(workspaceId, startDate, endDate, measurements: [CPU_USAGE, MEMORY_USAGE_GB, NETWORK_TX_GB, DISK_USAGE_GB, BACKUP_USAGE_GB], groupBy: [PROJECT_ID, SERVICE_ID])` devuelve CPU en vCPU·minuto, memoria y disco en GB·minuto y red en GB. Con los precios anteriores (mes = 43.200 minutos), la suma coincide al céntimo con el importe que muestra Railway: 8,98 $ en el periodo del 15-nov al 15-dic. Consultar por `projectId` en lugar de `workspaceId` devolvió cifras incompletas, así que se usa `workspaceId`. `estimatedUsage` respondió "Not Authorized" con el token de la CLI, y el conector no lo usa.
   - **La API solo guarda 90 días de uso**, así que el conector guarda totales diarios por servicio para conservar el histórico. El periodo de facturación de Railway va del día 15 al 15, pero la app consulta por meses naturales UTC usando `startDate` y `endDate`.
-  - `[NEED: confirmar al implementar qué tipo de token de Railway (de cuenta o de workspace) permite esta consulta con el mínimo de permisos]`
+  - Resuelto al implementar: la consulta funciona con un token de workspace. Railway no ofrece un token de solo lectura, así que no hay un mínimo de permisos posible; la guía [`docs/guides/railway.md`](../guides/railway.md) lo advierte.
 - **Importe manual mensual** por cliente, para quien despliegue en otro sitio.
 
 **Moneda:** el admin elige la moneda de la instancia (EUR o USD). Los costes en dólares se convierten con el tipo de referencia diario del Banco Central Europeo, que se guarda por día; los días sin publicación usan el último tipo disponible. Los meses se cuentan en UTC, igual que OpenRouter.

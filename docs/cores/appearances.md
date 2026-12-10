@@ -34,7 +34,7 @@ Modos `inherit` (nombre y enlace por defecto de la instancia), `override` (nombr
 
 ## APP-D8. La configuración pública sale de una función pura que elige campo a campo
 
-`toPublicConfig` copia cada campo del contrato y nada más, de modo que una columna nueva no llega al widget por accidente: no hay prompt, modelo, ids de bot o cliente, dominios ni claves (guardián 7, con un productor de una apariencia completa). El idioma es el exacto, después el subtag primario y si no el primero de `languages`. Los textos opcionales vacíos se omiten y no se emiten `subtitle` ni `style.density`. `AppearancePublicConfig` replica `PublicConfig` sin `status` porque un núcleo no puede importar `widget/`; `tests/unit/public-config-contract.test.ts` falla al compilar si los tipos se separan y comprueba en ejecución las claves de una configuración real. `status` lo añade `publication` (T05b).
+`toPublicConfig` copia cada campo del contrato y nada más, de modo que una columna nueva no llega al widget por accidente: no hay prompt, modelo, ids de bot o cliente, dominios ni claves (guardián 7, con un productor de una apariencia completa). El idioma es el exacto, después el subtag primario y si no el primero de `languages`. Los textos opcionales vacíos se omiten y no se emiten `subtitle` ni `style.density`. `AppearancePublicConfig` replica `PublicConfig` sin `status` porque un núcleo no puede importar `widget/`; `tests/unit/public-config-contract.test.ts` falla al compilar si los tipos se separan y comprueba en ejecución las claves de una configuración real. `status` lo añade `publication`.
 
 ## APP-D9. Claves foráneas escritas a mano y `client_id` copiado
 
@@ -70,7 +70,7 @@ Las dos dan `null` para un id mal formado o desconocido y no reciben `Scope`: el
 
 ## APP-D15. `appearancesOfBots` para la lista de bots
 
-`appearancesOfBots(scope, { botIds, perBot })` devuelve `{ [botId]: AppearanceSummary[] }`: las `perBot` apariencias más nuevas de cada bot, en el orden y con los campos de `listAppearances`, en una sola lectura con `row_number` por `bot_id`. Sustituye a una `listAppearances` por fila en la página de bots y, desde la T64, en la pestaña de bots de un cliente y en los nombres de las listas de conversaciones y contactos. El usuario de cliente solo ve las de sus bots, aunque nombre otros; un bot sin apariencias no aparece (se lee como lista vacía). Hasta 200 ids (más lanza `InvalidInputError`); sin ids o con ids mal formados devuelve `{}` sin consultar. Guardián 5: registrada en `scopedLookups` por el id del bot (uno ajeno, uno inexistente y uno mal formado responden `{}`).
+`appearancesOfBots(scope, { botIds, perBot })` devuelve `{ [botId]: AppearanceSummary[] }`: las `perBot` apariencias más nuevas de cada bot, en el orden y con los campos de `listAppearances`, en una sola lectura con `row_number` por `bot_id`. Sustituye a una `listAppearances` por fila en la página de bots y también en la pestaña de bots de un cliente y en los nombres de las listas de conversaciones y contactos. El usuario de cliente solo ve las de sus bots, aunque nombre otros; un bot sin apariencias no aparece (se lee como lista vacía). Hasta 200 ids (más lanza `InvalidInputError`); sin ids o con ids mal formados devuelve `{}` sin consultar. Guardián 5: registrada en `scopedLookups` por el id del bot (uno ajeno, uno inexistente y uno mal formado responden `{}`).
 
 ## APP-D16. Aviso para un dominio que es un alojamiento compartido
 

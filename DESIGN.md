@@ -221,6 +221,6 @@ Archivos en `public/brand/` (Propuesto, a partir de lo aprobado):
 - **Previsión de fin de mes visible para el cliente**, junto al total acumulado y sin desglose, rotulada como estimación de consumo, no factura, con la indicación de impuestos.
 - **La «C» del logotipo va en el color de acento**, con la misma lógica que la X de JorgeX. En marca blanca toma el acento de la instancia.
 - **Tema del widget por apariencia**: claro, oscuro o según el visitante. Por defecto, claro.
-- **«Funciona con»:** se configura **por apariencia**, que hereda el valor por defecto de la instancia, lo sobrescribe o lo oculta (PRD). El aviso de IA no se puede ocultar nunca.
-- **Favicon en pestañas oscuras (resuelto en la etapa 2):** la marca va sobre una placa del color contrario con su silueta y un borde de 2 px (1 px a 16), sin cambiar el dibujo.
+- **«Funciona con»:** se configura **por apariencia**, que hereda el valor por defecto de la instancia, lo sobrescribe o lo oculta. El aviso de IA no se puede ocultar nunca.
+- **Favicon en pestañas oscuras:** la marca va sobre una placa del color contrario con su silueta y un borde de 2 px (1 px a 16), sin cambiar el dibujo.
 - **Banda de tableta (2026-12-10):** entre 641 y 1024 px, la barra lateral va plegada a iconos con tooltip y las cifras en dos columnas cuando no caben en una fila (§13).

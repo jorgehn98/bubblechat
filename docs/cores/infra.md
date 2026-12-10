@@ -2,7 +2,7 @@
 
 Nivel 1, prefijo `inf_`. Guarda el uso diario de Railway por proyecto, servicio y medida, la tabla de precios y la fuente del coste de infraestructura de cada cliente (Railway o un importe manual). Todo es del admin: ninguna orden ni lectura con `Scope` acepta un ámbito de cliente (`ForbiddenError`). Depende solo de `clients` (nivel 0) para comprobar que un cliente existe.
 
-Canales: las órdenes `connectRailway`, `disconnectRailway`, `refreshProjects`, `syncNow`, `setClientSource`, `linkClient` y `setPrice`; las lecturas `connection`, `lastSync`, `projects`, `sources` y `priceTable` (solo admin, registradas en `adminOnlyReads` del guardián 5); los canales sin `Scope` `dailyCost` y `syncedThrough` (INF-D8); y el trabajo `syncJob` con su manejador `syncRailway` (registrado desde `src/instrumentation.ts`, y el que llamará la CLI de la etapa 5, que no arranca la cola). `MEASUREMENTS` lista las cinco medidas.
+Canales: las órdenes `connectRailway`, `disconnectRailway`, `refreshProjects`, `syncNow`, `setClientSource`, `linkClient` y `setPrice`; las lecturas `connection`, `lastSync`, `projects`, `sources` y `priceTable` (solo admin, registradas en `adminOnlyReads` del guardián 5); los canales sin `Scope` `dailyCost` y `syncedThrough` (INF-D8); y el trabajo `syncJob` con su manejador `syncRailway` (registrado desde `src/instrumentation.ts`, y el que llama la CLI, que no arranca la cola). `MEASUREMENTS` lista las cinco medidas.
 
 ## INF-D1. Cliente GraphQL propio: códigos seguros y el token en ningún sitio
 
@@ -12,7 +12,7 @@ Railway contesta **200** con `errors` ante una denegación de autorización (com
 
 **`Retry-After`.** Un 429 con `Retry-After` de 0 a 30 segundos (solo segundos enteros) se espera una vez y se reintenta; si falta, es una fecha, es mayor o el reintento vuelve a dar 429, falla con `rate_limited` y la pasada se corta. La espera es inyectable (`syncRailway({ sleep })`) para que el test no duerma.
 
-El texto de las dos consultas (`PROJECTS_QUERY`, `USAGE_QUERY`) está aislado arriba de `railway.ts`; la forma es la confirmada el 2026-12-09 con la introspección pública y la CLI oficial (`usage(workspaceId, startDate, endDate, measurements, groupBy: [PROJECT_ID, SERVICE_ID], includeDeleted: true)`). Si la API deja de aceptar `workspaceId` en `usage` o las unidades no coinciden con 0013, hay que escalar (spec de la T54).
+El texto de las dos consultas (`PROJECTS_QUERY`, `USAGE_QUERY`) está aislado arriba de `railway.ts`; la forma es la confirmada el 2026-12-09 con la introspección pública y la CLI oficial (`usage(workspaceId, startDate, endDate, measurements, groupBy: [PROJECT_ID, SERVICE_ID], includeDeleted: true)`). Si la API deja de aceptar `workspaceId` en `usage` o las unidades no coinciden con 0013, hay que escalar.
 
 ## INF-D2. La conexión: una fila, el token cifrado con AAD, validado al conectar
 
@@ -87,7 +87,7 @@ El coste de cada día sale redondeado a 12 decimales (`cantidad numeric(20,8) ×
 
 `syncedThrough()` es el otro canal sin `Scope`: devuelve `inf_connection.synced_through`, o nulo sin conexión o sin ninguna pasada. `billing` no cierra el mes de un cliente con Railway mientras no sea posterior a su último día: como cada pasada vuelve a pedir el día anterior (INF-D6), solo entonces ese último día se ha leído después de acabar. De los días anteriores a la primera sincronización habla `coveredFrom` (arriba).
 
-**Solo `billing` los importa:** `owners.json` los declara con `"consumers": ["billing"]`, y el guardián de importaciones (T52) falla si otro dueño, la composición o un transversal lo importa.
+**Solo `billing` los importa:** `owners.json` los declara con `"consumers": ["billing"]`, y el guardián de importaciones falla si otro dueño, la composición o un transversal lo importa.
 
 ## INF-D9. Ámbito, auditoría y eventos
 
