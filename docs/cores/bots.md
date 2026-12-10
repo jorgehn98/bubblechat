@@ -62,7 +62,7 @@ Las dos aceptan hasta 200 ids (más lanza `InvalidInputError`); sin ids, o con i
 | `toolTimeoutSeconds` | Lo que puede tardar una llamada a un webhook o a una herramienta MCP | 1 a 600 |
 | `maxSteps` | Peticiones al modelo por turno; la última va sin herramientas | 2 a 100 |
 | `maxToolCalls` | Llamadas a herramientas por turno | 1 a 100 |
-| `historyMessages` | Solo los últimos N mensajes de la conversación van al modelo; vacío, va entera (AGT-D4) | 1 a 1 000 |
+| `historyMessages` | Solo los últimos N mensajes de la conversación van al modelo, sin los del asistente con que abriría la ventana (empieza por un mensaje del visitante); vacío, va entera (AGT-D4) | 1 a 1 000 |
 
 Reglas:
 - **Validación en el servidor** (`agentPatchSchema`): un valor que no es un entero, o un nivel que no está en la lista, es `invalid`; fuera de rango, `too_small` o `too_large`; `null` lo quita y una clave ausente lo conserva. La lista de niveles es `REASONING_EFFORTS` de `models` (un solo sitio; el CHECK de la tabla la repite y `bots.int.test.ts` comprueba que aceptan los mismos). `createBot` no los recibe: un bot nace sin ajustes y se ponen en su pestaña Agente.

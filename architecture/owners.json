@@ -227,7 +227,7 @@
         "exportPerson",
         "findPerson",
         "history",
-        "conversationMessages",
+        { "name": "conversationMessages", "consumers": ["agent"] },
         { "name": "holdConversation", "consumers": ["leads"] },
         { "name": "idleForAnalysis", "consumers": ["analytics"] },
         "InvalidMessageError",

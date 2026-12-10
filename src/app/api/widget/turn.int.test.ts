@@ -194,7 +194,7 @@ describe("a turn that goes well", () => {
 
     await updateAgentConfig(admin, conversation.botId, { historyMessages: 4 });
     await readBody(await say(conversation, "Question 13"));
-    expect(roles(fake.requests.length - 1).map(({ content }) => content)).toEqual(["Question 11", "ok", "Question 12", "ok", "Question 13"].slice(-4));
+    expect(roles(fake.requests.length - 1).map(({ content }) => content)).toEqual(["Question 12", "ok", "Question 13"]);
 
     await updateAgentConfig(admin, conversation.botId, { historyMessages: null });
     await readBody(await say(conversation, "Question 14"));

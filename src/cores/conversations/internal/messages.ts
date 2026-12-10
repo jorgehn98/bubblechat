@@ -73,8 +73,9 @@ export async function appendAssistantMessage(
 
 /**
  * What the model reads of a conversation: every message, oldest first, or only the newest `last` ones when the bot sets
- * a window (BOT-D12). No other bound: a conversation too long for the model is for OpenRouter to compress (AGT-D4).
- * An unknown conversation has no messages.
+ * a window (BOT-D12), without the assistant messages the window would open with: a conversation the model reads
+ * starts with the visitor. No other bound: a conversation too long for the model is for OpenRouter to compress
+ * (AGT-D4). An unknown conversation has no messages.
  */
 export async function conversationMessages(input: { conversationId: string; last?: number }, db?: Db): Promise<HistoryMessage[]> {
   const { conversationId, last } = parseRecord(messagesSchema, input, "conversation messages query");
@@ -92,7 +93,8 @@ export async function conversationMessages(input: { conversationId: string; last
       ? handle.select(select).from(cnvMessages).where(eq(cnvMessages.conversationId, conversationId)).orderBy(asc(cnvMessages.id))
       : handle.select().from(newest.limit(last).as("newest")).orderBy(asc(sql`id`)),
   );
-  return rows.map(({ role, text, at, complete }) => ({ role, text, at, complete }));
+  const first = last === undefined ? 0 : rows.findIndex((row) => row.role !== "assistant");
+  return (first < 0 ? [] : rows.slice(first)).map(({ role, text, at, complete }) => ({ role, text, at, complete }));
 }
 
 /**

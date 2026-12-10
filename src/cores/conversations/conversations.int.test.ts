@@ -253,8 +253,15 @@ describe("conversationMessages", () => {
 
   it("gives only the newest messages, still oldest first, when a window is asked for, and all of them when it is larger", async () => {
     const conversationId = await seeded(6);
-    expect(texts(await conversationMessages({ conversationId, last: 3 }, db))).toEqual(["a03", "m04", "a05"]);
+    expect(texts(await conversationMessages({ conversationId, last: 4 }, db))).toEqual(["m02", "a03", "m04", "a05"]);
     expect(texts(await conversationMessages({ conversationId, last: 100 }, db))).toHaveLength(6);
+  });
+
+  it("does not open a window with an assistant message, so the model reads the conversation from a visitor message", async () => {
+    const conversationId = await seeded(6);
+    expect(texts(await conversationMessages({ conversationId, last: 3 }, db))).toEqual(["m04", "a05"]);
+    expect(texts(await conversationMessages({ conversationId, last: 5 }, db))).toEqual(["m02", "a03", "m04", "a05"]);
+    expect(texts(await conversationMessages({ conversationId, last: 1 }, db))).toEqual([]);
   });
 
   it("refuses a window that is not a whole number of at least 1, and answers nothing for an unknown conversation", async () => {
