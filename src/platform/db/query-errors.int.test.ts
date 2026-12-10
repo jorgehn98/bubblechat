@@ -1,6 +1,7 @@
 import { inspect } from "node:util";
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createDb, type Db } from "./client";
@@ -9,6 +10,9 @@ import { isUniqueViolation, safeErrorCode } from "./errors";
 // Values that must not appear anywhere a logger can look: a session token and personal data.
 const TOKEN = "canary-session-token-9f2c";
 const EMAIL = "canary.person@example.test";
+
+/** The temporary table, for the query builder: the path Better Auth's adapter takes. */
+const canary = pgTable("canary", { email: text("email"), id: uuid("id") });
 
 let db: Db;
 beforeAll(async () => {
@@ -48,6 +52,21 @@ describe("the error of a failed query", () => {
     expect(error.cause).toMatchObject({ name: "PostgresError", code: "23505", constraint_name: "canary_email_key", message: expect.stringContaining("duplicate key") });
     expect(safeErrorCode(error)).toBe("23505");
     expect(isUniqueViolation(error, "canary_email_key")).toBe(true);
+  });
+
+  // Drizzle runs built queries through another branch than `execute`; if an upgrade stops going
+  // through the hooked method on either, this is what notices.
+  it("does the same for a built select and a built insert", async () => {
+    const select = await failureOf(() => db.select().from(canary).where(eq(canary.id, TOKEN)));
+    expect(everything(select)).not.toContain(TOKEN);
+    expect(select.message).toBe('Failed query: select "email", "id" from "canary" where "canary"."id" = $1');
+    expect(safeErrorCode(select)).toBe("22P02");
+
+    const email = `built.${EMAIL}`;
+    await db.insert(canary).values({ email });
+    const repeated = await failureOf(() => db.insert(canary).values({ email }).returning());
+    expect(everything(repeated)).not.toContain(EMAIL);
+    expect(safeErrorCode(repeated)).toBe("23505");
   });
 
   it("drops the whole row Postgres quotes when a check fails", async () => {

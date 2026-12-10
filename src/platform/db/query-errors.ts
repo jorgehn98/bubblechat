@@ -51,8 +51,9 @@ const SAFE = Symbol.for("bubblechat.db.safeQueryErrors");
 
 /**
  * Every Drizzle query on Postgres, in or out of a transaction, ends in `queryWithCache`, which is
- * where the error with the parameters is thrown. It is internal to Drizzle and has no public
- * hook: if an upgrade removes it, this fails at once instead of letting the values through.
+ * where the error with the parameters is thrown. It is internal to Drizzle and has no public hook.
+ * Opening the database fails if the method is gone, but not if an upgrade keeps it and stops using
+ * it: the version is pinned and query-errors.int.test.ts is what catches that.
  */
 function sanitizeQueryErrors(): void {
   const prototype = PgPreparedQuery.prototype as unknown as { queryWithCache?: RunQuery; [SAFE]?: true };
