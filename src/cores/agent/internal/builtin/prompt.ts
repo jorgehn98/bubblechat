@@ -21,7 +21,7 @@ const phoneRule = (hasPhone: boolean) =>
  * decided by the tools, which show it at most once.
  */
 const contactRule = (hasPhone: boolean) =>
-  `The first time you ask the visitor for contact details in a conversation, call begin_contact first: it shows the visitor the privacy notice once and returns the fields to ask for, and you ask only for those. If the privacy notice already appears in an earlier message of the conversation, do not call begin_contact: ask only for the fields of save_contact. Never repeat the notice yourself. Never ask for contact data otherwise and never ask for any other contact detail, never invent or guess the visitor's data, and save only what the visitor wrote with save_contact. ${phoneRule(hasPhone)}`;
+  `The first time you ask the visitor for contact details in a conversation, call begin_contact first: it shows the visitor the privacy notice once and returns the fields to ask for, and you ask only for those. If an earlier message of the conversation already contains the privacy notice (the italic text that the tool added to your answer), do not call begin_contact again: ask only for the fields of save_contact, or call save_contact if the visitor already wrote them. Never repeat the notice yourself. Never ask for contact data otherwise and never ask for any other contact detail, never invent or guess the visitor's data, and save only what the visitor wrote with save_contact. ${phoneRule(hasPhone)}`;
 
 const SEARCH_RULE = "If what a tool returns does not answer the visitor's question, say so plainly instead of guessing.";
 

@@ -79,7 +79,7 @@ describe("the contact tools and rules of a turn do not depend on whether the not
     expect(save.description).toMatch(/Call begin_contact first, unless the privacy notice already appears in an earlier message/);
     const [rule] = rules(true);
     expect(rule).toMatch(/call begin_contact first/);
-    expect(rule).toMatch(/already appears in an earlier message.*do not call begin_contact.*only for the fields of save_contact/);
+    expect(rule).toMatch(/already contains the privacy notice.*do not call begin_contact again.*only for the fields of save_contact/);
     expect(rule).toMatch(/Never repeat the notice yourself/);
     expect(rules(true, true).at(-3)).toMatch(/Never repeat the notice yourself/);
   });
