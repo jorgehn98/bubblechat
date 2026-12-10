@@ -24,8 +24,12 @@ export function agentFormValues(settings: AgentSettings): AgentFormValues {
   } as AgentFormValues;
 }
 
-/** An empty field is "not set"; anything else goes to the core as typed, where text that is not a whole number is `invalid`. */
-const optional = (typed: string) => (typed.trim() === "" ? null : Number(typed.trim()));
+/** An empty field is "not set"; anything else goes to the core, where what is not a whole number is `invalid` ("1e3" and "0x10" are not typed whole numbers, whatever `Number` makes of them). */
+const optional = (typed: string) => {
+  const trimmed = typed.trim();
+  if (trimmed === "") return null;
+  return /^-?\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+};
 
 /** What the Agente form posted: as typed (to show it again after an error) and as the core takes it. */
 export function readAgentForm(formData: FormData): { values: AgentFormValues; patch: AgentConfigPatch } {

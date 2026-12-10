@@ -178,7 +178,7 @@ export type AgentPanelProps = {
   /** The list of models the admin looks an id up in; opens in a new tab. */
   modelsUrl: string;
   status: BotStatus;
-  /** Saves prompt, model, fallbacks, ZDR and the optional settings (fields systemPrompt, model, fallbackModels[], zdr, reasoningEffort, maxOutputTokens, turnTimeoutSeconds, toolTimeoutSeconds, maxSteps, maxToolCalls). */
+  /** Saves prompt, model, fallbacks, ZDR and the optional settings (fields systemPrompt, model, fallbackModels[], zdr, reasoningEffort, maxOutputTokens, turnTimeoutSeconds, toolTimeoutSeconds, maxSteps, maxToolCalls, historyMessages). */
   action: FormAction;
   pauseAction: FormAction;
   resumeAction: FormAction;

@@ -265,7 +265,7 @@ Always name a version. Do not use `latest`: none is published.
 
 ## Rolling back
 
-Set the previous version and the digest you recorded in `BUBBLECHAT_IMAGE` and run the same `pull` and `up -d --no-build`. Schema changes follow expand and contract: a release only adds what the previous one can ignore, and removals ship a release later, so the previous version starts against the newer schema. You do not restore the database for a normal rollback. A restore is for data loss, not for returning to an older version.
+Set the previous version and the digest you recorded in `BUBBLECHAT_IMAGE` and run the same `pull` and `up -d --no-build`. Schema changes follow expand and contract: a release only adds what the previous one can ignore, and removals ship a release later, so the previous version starts against the newer schema. You do not restore the database for a normal rollback. Going back to the image before the 1.0.0 limits were lifted is safe; undoing their migrations by hand is not possible once a bot has a prompt over 20,000 characters or a stored answer over 50,000, because the old size checks would fail on them. A restore is for data loss, not for returning to an older version.
 
 ## Health and monitoring
 

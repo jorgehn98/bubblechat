@@ -37,7 +37,11 @@ describe("closeStalledConnections on a server that is shutting down", () => {
     trackConnections();
     let release!: () => void;
     const released = new Promise<void>((resolve) => (release = resolve));
+    let parsed!: () => void;
+    const bothParsed = new Promise<void>((resolve) => (parsed = resolve));
+    let seen = 0;
     server = createServer((request, response) => {
+      if (++seen === 2) parsed();
       if (request.url === "/slow") void released.then(() => response.end("done"));
       else request.resume();
     });
@@ -53,7 +57,7 @@ describe("closeStalledConnections on a server that is shutting down", () => {
     const silent = await open();
 
     // Wait until the server has parsed the two requests whose headers are complete.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await bothParsed;
     const closed = [headers, body, silent].map((client) => once(client, "close"));
     const reply = new Promise<string>((resolve) => answered.once("data", (chunk: Buffer) => resolve(chunk.toString())));
 
@@ -78,20 +82,23 @@ describe("abortPendingResponses and closeAllConnections", () => {
 
   it("tells a request in progress its client left while keeping the connection, then closes it", async () => {
     trackConnections();
-    let handlerSawClose = false;
+    let arrived!: () => void;
+    const requestArrived = new Promise<void>((resolve) => (arrived = resolve));
+    let sawClose!: () => void;
+    const handlerSawClose = new Promise<void>((resolve) => (sawClose = resolve));
     server = createServer((_request, response) => {
-      response.once("close", () => (handlerSawClose = true));
+      response.once("close", sawClose);
+      arrived();
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     client = connect((server.address() as AddressInfo).port, "127.0.0.1");
     await once(client, "connect");
     client.write("GET /turn HTTP/1.1\r\nHost: x\r\n\r\n");
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await requestArrived;
 
     abortPendingResponses();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(handlerSawClose).toBe(true);
+    await handlerSawClose;
     expect(client.destroyed).toBe(false);
 
     const closed = once(client, "close");
