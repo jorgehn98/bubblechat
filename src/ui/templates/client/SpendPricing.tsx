@@ -6,7 +6,7 @@ import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import styles from "./spend.module.css";
-import { pricingUsesDefault } from "./spend";
+import { pricingUsesDefault, type UnclosedMonth } from "./spend";
 
 export type SpendPricingTexts = {
   title: string;
@@ -19,8 +19,9 @@ export type SpendPricingTexts = {
   ownValue: string;
   /** A change applies to the whole month until it closes. */
   note: string;
-  /** The month before is still open, so a change reaches it too; takes `{month}`. */
+  /** The month before is still open, so a change reaches it too; both take `{month}`. */
   unclosed: string;
+  unclosedUncovered: string;
   submit: string;
   submitting: string;
 };
@@ -39,8 +40,7 @@ type SpendPricingProps = {
   currency: string;
   fee: SpendPricingField;
   margin: SpendPricingField;
-  /** The month before while it is not closed, preformatted. */
-  unclosed?: string | null;
+  unclosed?: UnclosedMonth | null;
   /** Fields monthlyFee and marginPct, each empty for the instance default. */
   action: FormAction;
 };
@@ -62,7 +62,7 @@ export function SpendPricing({ texts, currency, fee, margin, unclosed, action }:
         }
       >
         <div className={styles.stack}>
-          {unclosed && <InlineAlert tone="warn">{fill(texts.unclosed, { month: unclosed })}</InlineAlert>}
+          {unclosed && <InlineAlert tone="warn">{fill(unclosed.uncovered ? texts.unclosedUncovered : texts.unclosed, { month: unclosed.month })}</InlineAlert>}
           <div className={styles.twoCols}>
             <Field label={fill(texts.fee, { currency })} help={helpFor(texts, fee)} error={fee.error}>
               {(p) => <Input {...p} name="monthlyFee" inputMode="decimal" autoComplete="off" defaultValue={fee.value} />}

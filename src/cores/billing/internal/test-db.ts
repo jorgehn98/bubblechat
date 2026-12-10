@@ -55,6 +55,11 @@ export async function newClient(createdAt = "2000-01-01T00:00:00Z"): Promise<str
   return id;
 }
 
+/** Railway connected and read from `from`, with no word on up to when: what a month's coverage needs and a close does not accept. */
+export async function connected(from = "2000-01-01"): Promise<void> {
+  await getDb().execute(sql`insert into inf_connection (token_enc, workspace_id, synced_from) values ('x', 'ws', ${from}::date)`);
+}
+
 /** Railway connected, with its usage read from `from` (by default before any test's month) up to `through`. */
 export async function synced(through: string, from = "2000-01-01"): Promise<void> {
   await getDb().execute(

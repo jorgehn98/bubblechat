@@ -141,6 +141,10 @@ export function clientsMoneyView(input: ClientsMoneyInput): {
       });
     }
     if (noRate) notices.push({ tone: "warn", text: t.notices.noRate.text, action: { label: t.notices.noRate.action, href: "/settings/billing" } });
+    // Disconnected, the notice above already says it.
+    if (railway !== null && clients.some((client) => marksOf(client).includes("infra-uncovered"))) {
+      notices.push({ tone: "warn", text: t.notices.uncovered.text, action: { label: t.notices.uncovered.action, href: "/settings/railway" } });
+    }
     if (clients.some((client) => marksOf(client).includes("infra-unpriced"))) {
       notices.push({ tone: "warn", text: t.notices.unpriced.text, action: { label: t.notices.unpriced.action, href: "/settings/railway" } });
     }

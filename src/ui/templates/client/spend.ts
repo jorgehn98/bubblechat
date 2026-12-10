@@ -54,3 +54,11 @@ export function projectAvailability(option: RailwayProjectOption): ProjectAvaila
 export function pricingUsesDefault(value: string): boolean {
   return value.trim() === "";
 }
+
+/** The month before while it is not closed, so that what the forms save reaches it too. */
+export type UnclosedMonth = {
+  /** As people read it. */
+  month: string;
+  /** Railway does not cover it whole: it will not close by itself. */
+  uncovered: boolean;
+};

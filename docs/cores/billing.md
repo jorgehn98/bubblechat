@@ -101,7 +101,7 @@ El trabajo de cierre no tiene ámbito y no debe fabricar uno. `clientIdsForBilli
 **Lo que no se puede calcular** es nulo con su motivo en `missing`, nunca 0:
 
 - `no_rate`: queda solo la cuota (BIL-D2); infraestructura, IA, comisión, margen, total y previsión son nulos.
-- `infra_uncovered` (fuente Railway y el periodo empieza antes de `coveredFrom`, INF-D8, o nunca se ha leído nada): el uso de ese periodo no se conoce y **no es 0**. Infraestructura, margen, total y previsión son nulos; cuota, IA y comisión se calculan. La pantalla lo marca («Railway no ha leído este mes desde su primer día») y no ofrece «Cerrar ahora» en el desglose del mes.
+- `infra_uncovered` (fuente Railway y el periodo empieza antes de `coveredFrom`, INF-D8; sin conexión, o antes de la primera pasada, no hay cobertura): el uso de ese periodo no se conoce y **no es 0**. Infraestructura, margen, total y previsión son nulos; cuota, IA y comisión se calculan. La pantalla lo marca («Railway no tiene el uso de este mes desde su primer día») y no ofrece «Cerrar ahora», ni en el desglose del mes ni en la lista de meses. Con Railway desconectado el uso guardado sigue en la base, pero esos importes no se enseñan.
 - `infra_unpriced` (un día de Railway sin precio): infraestructura, margen, total y previsión son nulos; cuota, IA y comisión se calculan. Si el día sin precio cae solo en la ventana de la previsión (BIL-D15), el mes hasta hoy se calcula y solo la previsión es nula, con el mismo motivo.
 
 ## BIL-D14. Mes abierto, provisional y cerrado
@@ -140,7 +140,7 @@ No se congela un mes incompleto. El trabajo salta al cliente y `recloseMonth` la
 - `infra_uncovered`: el mes empieza antes del primer día desde el que se conoce el uso del cliente (BIL-D13). Congelarlo guardaría una infraestructura de 0 que el cliente vería. Ese mes no se puede cerrar con Railway: el admin, si sabe el coste, cambia la fuente a un importe manual, lo cierra y vuelve a vincular. Un cliente manual o sin fuente no cambia.
 - `infra_unpriced`: un día sin precio quedaría congelado como si costara 0. `infra.setPrice` no admite fechas anteriores al mes en curso, así que en un mes pasado solo se arregla en la base de datos (hoy no puede ocurrir: las cinco medidas tienen precio desde 1970).
 
-**Eventos** (avisos, sin importes ni mensajes): un `billing.close_failed` por cliente que falla, con su `clientId` y `{ code }` (`no_rate`, `infra_stale`, `infra_unpriced` o un código seguro); y un `billing.close_run_failed` con `{ code }` cuando falla la lista de clientes o la lectura de un lote, no uno por cliente. Un cliente que falla no detiene a los demás. Sin reintentos dentro del día.
+**Eventos** (avisos, sin importes ni mensajes): un `billing.close_failed` por cliente que falla, con su `clientId` y `{ code }` (`no_rate`, `infra_stale`, `infra_uncovered`, `infra_unpriced` o un código seguro); y un `billing.close_run_failed` con `{ code }` cuando falla la lista de clientes o la lectura de un lote, no uno por cliente. Un cliente que falla no detiene a los demás. Sin reintentos dentro del día.
 
 **`recloseMonth`** además rechaza con `ConflictError("not_billed")` el primer cierre de un mes de un cliente que no se factura en él (corregir un cierre que existe sí se puede). Lee los costes y el reparto **con el candado del mes ya tomado**, así la revisión posterior nunca tiene costes más viejos. Como esa lectura usa el pool mientras la transacción retiene una de sus conexiones, las correcciones de un proceso van **de una en una**: sin esa cola, con tantas esperando el candado como conexiones tiene el pool, la que lo tiene no podría leer y ninguna terminaría. Un error que no es del dominio sale solo con su código (`BillingStoreError`): el de la base de datos lleva los parámetros, importes incluidos.
 
@@ -151,8 +151,8 @@ No se congela un mes incompleto. El trabajo salta al cliente y `recloseMonth` la
 ## Limitaciones conocidas
 
 - El trabajo de cierre solo mira el mes anterior: si la instancia no corre ningún día entre el 3 y el fin de mes, ese mes no se cierra solo y deja de listarse al pasar al siguiente. Un mes atascado lo cierra el admin en la pestaña Gasto del cliente con «Cerrar ahora» (`recloseMonth`): en su fila provisional mientras sea el mes anterior y, también después, eligiéndolo en el selector de mes, en el desglose (hasta 12 meses atrás).
-- Un hueco de más de 62 días en la sincronización (INF-D6) no se detecta: esos meses se cierran sin ese uso.
-- `coveredFrom` es del cliente y no de cada vínculo: añadir hoy un proyecto atribuye también su uso pasado ya leído, y un proyecto cuyo uso se leyó antes por una conexión anterior da por conocidos los meses desde ese día.
+- La cobertura de Railway (INF-D8) es de la conexión: tras reconectar o tras un hueco de más de 62 días, «Recalcular» un mes anterior ya cerrado se rechaza con `infra_uncovered` (la foto se conserva), aunque su uso siga guardado.
+- Añadir hoy un vínculo atribuye al cliente también el uso pasado ya leído de ese proyecto.
 - Un cliente archivado antes de un mes y restaurado después del día 3 pasa a contar como facturado en él (BIL-D11), y la pasada siguiente lo cierra con la cuota de ese momento.
 - `fx_last_day` es el día del último *tipo* usado, no el último día con datos.
 - El disparador de solo inserciones de `bil_month_closes` bloquea también cualquier relleno o borrado futuro con `UPDATE`/`DELETE` (una migración de relleno, o el borrado de los datos de un cliente): un cambio así necesita una migración que trate el disparador de forma explícita (desactivarlo, cambiar y volver a crearlo).

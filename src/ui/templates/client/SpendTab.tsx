@@ -12,6 +12,7 @@ import { SpendSource } from "./SpendSource";
 import type { SpendSourceTexts, SpendSourceView } from "./SpendSource";
 import { SpendSplitCard } from "./SpendSplits";
 import type { SpendSplit, SpendSplitTexts } from "./SpendSplits";
+import type { UnclosedMonth } from "./spend";
 
 export type SpendTexts = {
   /** "Actualizar ahora", only used with `actions.refresh`. */
@@ -41,7 +42,7 @@ export type SpendTabProps = {
     | { status: "loading" }
     | { status: "error"; lastGood: string | null; retryHref: string }
     | { status: "ready"; view: SpendMonthView; splits: { byBot: SpendSplit; byModel: SpendSplit; byPurpose: SpendSplit }; closes: ClosedMonth[] };
-  pricing: { currency: string; fee: SpendPricingField; margin: SpendPricingField; unclosed?: string | null };
+  pricing: { currency: string; fee: SpendPricingField; margin: SpendPricingField; unclosed?: UnclosedMonth | null };
   source: SpendSourceView;
   actions: {
     /** Per month: a Server Function bound to its id (`recloseMonth`). */
@@ -99,7 +100,7 @@ export function SpendTab({ texts, month, block, pricing, source, actions }: Spen
       />
 
       <SpendPricing texts={texts.pricing} {...pricing} action={actions.savePricing} />
-      <SpendSource texts={texts.source} source={source} action={actions.saveSource} />
+      <SpendSource texts={texts.source} source={source} unclosed={pricing.unclosed} action={actions.saveSource} />
     </>
   );
 }

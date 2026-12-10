@@ -82,6 +82,16 @@ describe("clients money view", () => {
     expect(view({ breakdown: breakdown([none("a"), month("b")]) }).billing.total?.infra).toBe(eur("9,00"));
   });
 
+  it("marks a month Railway does not cover, with a notice that leads to its settings", () => {
+    const uncovered = month("a", { status: "provisional", forecast: null, missing: "infra_uncovered", amounts: { fee: "100.00", infra: null, ai: "2.11", commission: "0.12", margin: null, total: null } });
+    const connected = breakdown([uncovered], { freshness: { reconciledThrough: null, railway: { at: null, status: "ready", errorCode: null }, fx: null } });
+    const { billing, moneyOf } = view({ breakdown: connected, railwayInUse: true });
+    expect(moneyOf("a").marks).toContain("infra-uncovered");
+    expect(billing.notices).toContainEqual(expect.objectContaining({ action: { label: "Ver Ajustes · Railway", href: "/settings/railway" } }));
+    // Disconnected, one notice is enough.
+    expect(view({ breakdown: breakdown([uncovered]), railwayInUse: true }).billing.notices).toHaveLength(1);
+  });
+
   it("never passes an unknown cost off as 0", () => {
     const noSource = month("a", { amounts: { fee: "100.00", infra: null, ai: "2.11", commission: "0.12", margin: "0.45", total: "102.68" }, flags: { estimatedDays: 0, instanceKey: true, noInfraSource: true, defaultFee: false, defaultMargin: false } });
     const noRate = month("b", { missing: "no_rate", forecast: null, amounts: { fee: "100.00", infra: null, ai: null, commission: null, margin: null, total: null } });

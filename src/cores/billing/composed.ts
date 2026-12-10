@@ -129,6 +129,8 @@ export interface MonthListEntry {
   total: string | null;
   status: "provisional" | "closed";
   close: ClosedInfo | null;
+  /** Why a provisional month has no total; null for a closed one. */
+  missing: MissingReason | null;
 }
 
 export interface ClientBreakdown extends ClientMonth {
@@ -235,8 +237,6 @@ const isBilled = async (clientId: string, month: string): Promise<boolean> => (a
 const isPending = async (clientId: string, month: string, closes: ReadonlyMap<string, MonthClose>): Promise<boolean> =>
   !closes.has(month) && (await isBilled(clientId, month));
 
-type ListedMonth = MonthListEntry & { missing: MissingReason | null };
-
 /** The ended months of a client, newest first: every closed one and, while `pending`, the month before. */
 function listedMonths(
   context: Omit<MonthContext, "month">,
@@ -245,9 +245,9 @@ function listedMonths(
   pending: boolean,
   costs: ClientCosts,
   pricing: PricingTerms,
-): ListedMonth[] {
+): MonthListEntry[] {
   const window = monthsBefore(monthOf(context.today), MONTHS_BACK);
-  return window.flatMap((month, index): ListedMonth[] => {
+  return window.flatMap((month, index): MonthListEntry[] => {
     const close = closes.get(month);
     if (close) return [{ month, currency: close.currency, total: close.total, status: "closed", close: closedInfo(close), missing: null }];
     if (index > 0 || !pending) return [];
@@ -435,7 +435,7 @@ export async function clientBreakdown(scope: Scope, input: { clientId: string; m
     splits: close
       ? splitsFromStored(close.breakdown)
       : splitsOf(figures.amounts.ai, await costBreakdown({ clientId, from: month, to: periodEnd })),
-    months: listedMonths(context, clientId, closes, pending, costs, pricing).map(({ missing: _missing, ...entry }) => entry),
+    months: listedMonths(context, clientId, closes, pending, costs, pricing),
     freshness: await billingFreshness(scope, [costs], lastFx),
   };
 }

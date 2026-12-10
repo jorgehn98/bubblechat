@@ -89,8 +89,11 @@ async function reportUnknown(workspaceId: string, key: string): Promise<boolean>
   });
 }
 
-/** Rewrites one day. False if the connection is gone or points to another workspace than the one read: then nothing is written. */
-async function storeDay(workspaceId: string, day: string, rows: ReturnType<typeof rowsOfDay>): Promise<boolean> {
+/**
+ * Rewrites one day. False if the connection is gone or points to another workspace than the one read: then nothing is
+ * written. `resumedAt` is set by a pass that left days it can no longer read: the coverage starts again there.
+ */
+async function storeDay(workspaceId: string, day: string, rows: ReturnType<typeof rowsOfDay>, resumedAt: string | null): Promise<boolean> {
   return getDb().transaction(async (tx) => {
     // The lock orders two passes at once: the second rewrites the day after the first.
     const [current] = await tx.select({ workspaceId: infConnection.workspaceId }).from(infConnection).where(eq(infConnection.id, CONNECTION_ID)).for("update");
@@ -100,8 +103,8 @@ async function storeDay(workspaceId: string, day: string, rows: ReturnType<typeo
     await tx
       .update(infConnection)
       .set({
-        // `least` and `greatest` ignore a null: the first day stored sets both.
-        syncedFrom: sql`least(${infConnection.syncedFrom}, ${day}::date)`,
+        // `least` and `greatest` ignore a null: the first day stored sets both. The coverage has no holes (INF-D8).
+        syncedFrom: sql`greatest(least(${infConnection.syncedFrom}, ${day}::date), ${resumedAt}::date)`,
         syncedThrough: sql`greatest(${infConnection.syncedThrough}, ${day}::date)`,
         lastSyncAt: new Date(),
       })
@@ -155,6 +158,8 @@ export async function syncRailway(options: SyncOptions = {}): Promise<SyncResult
   const today = dayOf((options.now ?? (() => new Date()))());
   const earliest = addDays(today, -(MAX_DAYS - 1));
   const first = connection.syncedThrough === null ? firstOfPreviousMonth(today) : addDays(connection.syncedThrough, -1);
+  // The last day stored is older than anything this pass may ask for: what lies between is lost.
+  const resumedAt = connection.syncedThrough !== null && connection.syncedThrough < earliest ? earliest : null;
   const api = railwayApi(connection.token, workspaceId, options.sleep ? { sleep: options.sleep } : {});
   const seen = new Set<string>();
   let events = 0;
@@ -169,7 +174,7 @@ export async function syncRailway(options: SyncOptions = {}): Promise<SyncResult
         if (await reportUnknown(workspaceId, key)) events++;
       }
       // The connection changed or went while the day was read: the pass has no connection to report on.
-      if (!(await storeDay(workspaceId, day, rows))) return { days };
+      if (!(await storeDay(workspaceId, day, rows, resumedAt))) return { days };
       days++;
     }
     await getDb().update(infConnection).set({ status: "ready", lastErrorCode: null, updatedAt: new Date() }).where(eq(infConnection.workspaceId, workspaceId));

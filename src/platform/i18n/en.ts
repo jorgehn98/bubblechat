@@ -369,7 +369,7 @@ export const en = {
       },
       notices: {
         railwayOff: {
-          text: "Railway is not connected: the infrastructure of the linked clients is not being read, so what you bill so far may fall short.",
+          text: "Railway is not connected: the infrastructure of the linked clients is unknown, so their amounts and the list's totals are not shown.",
           action: "Connect Railway",
         },
         railwayFailed: { text: "The last read of Railway failed: {error}", action: "See Settings · Railway" },
@@ -378,6 +378,7 @@ export const en = {
           text: "No ECB exchange rate: AI and infrastructure are not computed, so the totals are not shown.",
           action: "See billing settings",
         },
+        uncovered: { text: "Railway does not cover this whole month for some clients: their infrastructure and total are not shown.", action: "See Settings · Railway" },
         unpriced: { text: "Some Railway usage has no price: the affected amounts are not shown.", action: "See the prices" },
         error: { text: "The month's amounts could not be read.", action: "Retry" },
       },
@@ -945,7 +946,7 @@ export const en = {
       note: "Usage estimate, not an invoice.",
       taxes: { excluded: "Taxes not included.", included: "Taxes included." },
       noRate: "No exchange rate: the total will appear as soon as there is one. Closed months do not change.",
-      incomplete: "Some data is still missing to compute the total: it will appear once it is complete. Closed months do not change.",
+      incomplete: "Some data is missing to compute the total. Closed months do not change.",
       missing: "No data",
       retry: "Retry",
       day: "Day {day} of {days}",
@@ -990,7 +991,7 @@ export const en = {
         noInfraSource: "No infrastructure source: this is not a 0",
         noFx: "No exchange rate",
         unpriced: "A Railway measure has no price",
-        uncovered: "Railway has not read this month from its first day: it is not 0",
+        uncovered: "Railway does not have this month's usage from its first day: it is not 0",
       },
       freshness: {
         openrouter: { read: "OpenRouter reconciled up to {when}", none: "OpenRouter: not reconciled yet" },
@@ -1064,6 +1065,8 @@ export const en = {
       note: "A change of fee or margin applies to the whole month until it closes.",
       unclosed:
         "{month} is not closed yet: the fee and margin you save now apply to it as well. If the new price is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
+      unclosedUncovered:
+        "{month} is not closed yet: the fee and margin you save now apply to it as well. Railway does not cover it whole, so it will not close by itself.",
       submit: "Save price",
       submitting: "Saving…",
     },
@@ -1096,6 +1099,10 @@ export const en = {
       },
       deleted: "{name} (deleted)",
       confirm: "I confirm that this client's Railway links are deleted when switching to a manual amount or to no source.",
+      unclosed:
+        "{month} is not closed yet: the source you save now applies to it as well. If the change is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
+      unclosedUncovered:
+        "{month} is not closed yet and Railway does not cover it whole: the source you save now applies to it as well. If you know what it cost, save a manual amount, close it with “Close now” and then link Railway again.",
       submit: "Save source",
       submitting: "Saving…",
     },
@@ -1200,7 +1207,7 @@ export const en = {
     form: {
       title: "Price and currency",
       unclosed:
-        "{month} is not closed yet for some client: the OpenRouter fee, fee and margin you save now apply to it as well. If they are only for later, wait until it closes (from day 3) or close it first on the client's Spend tab.",
+        "{month} is not closed yet for some client: the currency, OpenRouter fee, fee and margin you save now apply to it as well. If they are only for later, close it first on the client's Spend tab or wait until it closes (from day 3); a month Railway does not cover whole does not close by itself.",
       currency: {
         label: "Currency",
         warning:

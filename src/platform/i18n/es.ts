@@ -369,7 +369,7 @@ export const es: Messages = {
       },
       notices: {
         railwayOff: {
-          text: "Railway no está conectado: la infraestructura de los clientes vinculados no se está leyendo, así que lo que cobras hasta hoy puede quedarse corto.",
+          text: "Railway no está conectado: la infraestructura de los clientes vinculados no se conoce, así que sus importes y los totales de la lista no se muestran.",
           action: "Conectar Railway",
         },
         railwayFailed: { text: "La última lectura de Railway falló: {error}", action: "Ver Ajustes · Railway" },
@@ -378,6 +378,7 @@ export const es: Messages = {
           text: "Sin tipo de cambio del BCE: no se calcula la IA ni la infraestructura, así que los totales no se muestran.",
           action: "Ver los ajustes de facturación",
         },
+        uncovered: { text: "Railway no cubre este mes entero para algunos clientes: su infraestructura y su total no se muestran.", action: "Ver Ajustes · Railway" },
         unpriced: { text: "Hay uso de Railway sin precio: los importes afectados no se muestran.", action: "Ver los precios" },
         error: { text: "No se han podido leer los importes del mes.", action: "Reintentar" },
       },
@@ -946,7 +947,7 @@ export const es: Messages = {
       note: "Estimación de consumo, no es una factura.",
       taxes: { excluded: "Impuestos no incluidos.", included: "Impuestos incluidos." },
       noRate: "Sin tipo de cambio: el total aparecerá en cuanto haya uno. Los meses cerrados no cambian.",
-      incomplete: "Todavía faltan datos para calcular el total: aparecerá en cuanto estén completos. Los meses cerrados no cambian.",
+      incomplete: "Faltan datos para calcular el total. Los meses cerrados no cambian.",
       missing: "Sin dato",
       retry: "Reintentar",
       day: "Día {day} de {days}",
@@ -991,7 +992,7 @@ export const es: Messages = {
         noInfraSource: "Sin fuente de infraestructura: no es un 0",
         noFx: "Sin tipo de cambio",
         unpriced: "Falta el precio de alguna medida de Railway",
-        uncovered: "Railway no ha leído este mes desde su primer día: no es un 0",
+        uncovered: "Railway no tiene el uso de este mes desde su primer día: no es un 0",
       },
       freshness: {
         openrouter: { read: "OpenRouter cuadrado hasta el {when}", none: "OpenRouter: sin cuadrar todavía" },
@@ -1065,6 +1066,8 @@ export const es: Messages = {
       note: "Un cambio de cuota o de margen se aplica al mes entero hasta su cierre.",
       unclosed:
         "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Si el precio nuevo es solo para después, espera a que se cierre (desde el día 3) o ciérralo antes con «Cerrar ahora».",
+      unclosedUncovered:
+        "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Railway no lo cubre entero, así que no se cerrará solo.",
       submit: "Guardar precio",
       submitting: "Guardando…",
     },
@@ -1097,6 +1100,10 @@ export const es: Messages = {
       },
       deleted: "{name} (eliminado)",
       confirm: "Confirmo que se borran los vínculos de Railway de este cliente al pasar a importe manual o a ninguna fuente.",
+      unclosed:
+        "El mes de {month} todavía no está cerrado: la fuente que guardes ahora también se le aplica. Si el cambio es solo para después, espera a que se cierre (desde el día 3) o ciérralo antes con «Cerrar ahora».",
+      unclosedUncovered:
+        "El mes de {month} todavía no está cerrado y Railway no lo cubre entero: la fuente que guardes ahora también se le aplica. Si sabes cuánto costó, guarda un importe manual, ciérralo con «Cerrar ahora» y después vuelve a vincular Railway.",
       submit: "Guardar fuente",
       submitting: "Guardando…",
     },
@@ -1201,7 +1208,7 @@ export const es: Messages = {
     form: {
       title: "Precio y moneda",
       unclosed:
-        "El mes de {month} todavía no está cerrado para algún cliente: la comisión, la cuota y el margen que guardes ahora también se le aplican. Si son solo para después, espera a que se cierre (desde el día 3) o ciérralo antes en la pestaña Gasto del cliente.",
+        "El mes de {month} todavía no está cerrado para algún cliente: la moneda, la comisión, la cuota y el margen que guardes ahora también se le aplican. Si son solo para después, ciérralo antes en la pestaña Gasto del cliente o espera a su cierre (desde el día 3); un mes que Railway no cubre entero no se cierra solo.",
       currency: {
         label: "Moneda",
         warning:

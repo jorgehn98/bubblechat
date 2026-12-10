@@ -112,6 +112,7 @@ export function spendBlock({
       status: entry.status,
       closedAt: entry.close ? mediumDate(locale, entry.close.closedAt) : null,
       revision: entry.close?.revision ?? null,
+      uncovered: entry.missing === "infra_uncovered",
     })),
   };
 }
@@ -120,7 +121,7 @@ export function spendPricingView(locale: Locale, pricing: ClientPricing, instanc
   // Only the month before is ever listed as provisional, and a new price reaches it until it closes (BIL-D5).
   const open = months.find((entry) => entry.status === "provisional");
   return {
-    unclosed: open ? monthYear(locale, open.month) : null,
+    unclosed: open ? { month: monthYear(locale, open.month), uncovered: open.missing === "infra_uncovered" } : null,
     currency: instance.currency,
     fee: { value: decimalValue(locale, pricing.monthlyFee ?? ""), defaultLabel: money(locale, instance.defaultMonthlyFee, instance.currency) ?? "" },
     margin: { value: decimalValue(locale, pricing.marginPct ?? ""), defaultLabel: percent(locale, instance.defaultMarginPct) },
