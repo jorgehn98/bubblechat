@@ -72,7 +72,7 @@ export const es: Messages = {
       defaultMarginPct: { invalid: "Escribe un porcentaje como 15 o 12,5, con dos decimales como mucho.", out_of_range: "Escribe un porcentaje entre -100 y 1000." },
       openrouterFeePct: { invalid: "Escribe un porcentaje como 5,5, con dos decimales como mucho.", out_of_range: "Escribe un número entre 0 y 100." },
       manualAmount: { required: "Escribe el importe mensual.", invalid: "Escribe un importe de 0 o más, con dos decimales como mucho." },
-      usdPerUnit: { required: "Escribe el precio.", invalid: "Escribe un precio en USD de 0 o más, como 0.0005, con hasta 12 decimales." },
+      usdPerUnit: { required: "Escribe el precio.", invalid: "Escribe un precio en USD de 0 o más, como 0,0005, con hasta 12 decimales." },
       links: {
         unknown_project: "Un proyecto marcado ya no está en Railway: desmárcalo para guardar.",
         unknown_service: "Un servicio marcado ya no está en Railway: desmárcalo para guardar.",
@@ -781,7 +781,11 @@ export const es: Messages = {
       chunks: { one: "1 trozo", other: "{count} trozos" },
     },
     agentSaved: "Ajuste del agente guardado.",
-    answer: { missing: "Escribe la respuesta debajo de la pregunta.", nameTaken: "Ya hay un documento con este nombre. Cámbialo para no reemplazarlo." },
+    answer: {
+      missing: "Escribe la respuesta debajo de la pregunta.",
+      nameTaken: "Ya hay un documento con este nombre. Cámbialo para no reemplazarlo.",
+      nameHelp: "No puede ser el de un documento que ya existe: aquí no se reemplaza ninguno.",
+    },
     tool: {
       off: "Desactivado: el agente no consulta los documentos. Se activa con «Usar en el agente».",
       empty: "El agente no los consulta hasta que haya un documento listo.",
@@ -1213,7 +1217,7 @@ export const es: Messages = {
         title: "Precio nuevo",
         measurement: "Medida",
         price: "Precio (USD por unidad)",
-        priceHelp: "Un decimal con punto, por ejemplo 0.000500.",
+        priceHelp: "En USD, con hasta 12 decimales y coma o punto, por ejemplo 0,000500.",
         effective: "Se aplica desde el {date}, el primer día del mes en curso. Los meses cerrados no cambian.",
         submit: "Guardar precio",
         submitting: "Guardando…",
@@ -1418,6 +1422,7 @@ export const es: Messages = {
         sentimentWords: { positive: "Positivo", somewhatPositive: "Algo positivo", neutral: "Neutro", somewhatNegative: "Algo negativo", negative: "Negativo" },
         noAppearance: "Sin apariencia",
         noneInMonth: "No se analizó ninguna conversación en este mes.",
+        emptyEnded: "No hubo actividad este mes.",
         emptyAction: "Ver las apariencias",
         block: {
           filter: { label: "Elegir el mes", month: "Mes", apply: "Ver" },
@@ -1443,6 +1448,7 @@ export const es: Messages = {
             contacts: "Contactos",
             tokens: "Tokens",
             total: "Total",
+            noneNote: "«Sin apariencia» son tokens de embeddings (preparar los documentos y buscar en ellos), que no van ligados a una apariencia.",
           },
           cost: { title: "Coste del mes" },
           missing: "Sin dato",

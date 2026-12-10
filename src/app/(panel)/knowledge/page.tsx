@@ -112,7 +112,8 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
         textAction={question === undefined ? addTextAction.bind(null, bot.id) : addAnswerAction.bind(null, bot.id, question)}
         canEditAgent={admin}
         agent={admin ? { enabled: overview.agentEnabled, inUse: overview.inUse, action: agentAction.bind(null, bot.id) } : undefined}
-        texts={k.texts}
+        // Started from a question, a taken name is refused instead of replacing that document, and the help says so.
+        texts={question === undefined ? k.texts : { ...k.texts, add: { ...k.texts.add, name: { ...k.texts.add.name, help: k.answer.nameHelp } } }}
       />
       <AutoRefresh active={isWorking(documents)} />
     </PanelShell>

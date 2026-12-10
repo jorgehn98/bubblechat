@@ -173,7 +173,14 @@ export function SettingsScreen({
             </div>
           </Card>
           <form action={brandingFormAction} className={styles.formWrap}>
-            <Card title={b.title} footer={<SubmitButton pendingLabel={b.submitting}>{b.submit}</SubmitButton>}>
+            <Card
+              title={b.title}
+              footer={
+                <SubmitButton variant="secondary" pendingLabel={b.submitting}>
+                  {b.submit}
+                </SubmitButton>
+              }
+            >
               <div className={styles.fields}>
                 <p className={styles.help}>{b.help}</p>
                 {brandingState.notice !== undefined && (

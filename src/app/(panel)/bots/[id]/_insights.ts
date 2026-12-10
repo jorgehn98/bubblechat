@@ -164,6 +164,8 @@ export function botInsightsBlock({
       offSettings: admin ? t.block.offSettings : "",
       // A client user's page does not even get the words of the cost card.
       cost: shown ? { title: t.block.cost.title, label: m.bots.detail.monthCost.label, note: shown.note } : { title: "", label: "", note: "" },
+      // An ended month gets no more figures either.
+      empty: current ? t.block.empty : t.emptyEnded,
       // "Not analysed yet" is only true of the running month: an ended one gets no more analyses.
       waiting: current && status !== null ? t.block.waiting : t.noneInMonth,
     },

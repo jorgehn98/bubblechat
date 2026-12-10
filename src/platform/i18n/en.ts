@@ -781,7 +781,11 @@ export const en = {
       chunks: { one: "1 chunk", other: "{count} chunks" },
     },
     agentSaved: "Agent setting saved.",
-    answer: { missing: "Write the answer below the question.", nameTaken: "There is already a document with this name. Change it so you do not replace it." },
+    answer: {
+      missing: "Write the answer below the question.",
+      nameTaken: "There is already a document with this name. Change it so you do not replace it.",
+      nameHelp: "It cannot be the name of a document that already exists: nothing is replaced from here.",
+    },
     tool: {
       off: "Off: the agent does not look the documents up. Switch it on with \"Use in the agent\".",
       empty: "The agent does not look them up until a document is ready.",
@@ -948,7 +952,7 @@ export const en = {
     },
   },
   spend: {
-    month: { label: "Month", submit: "Show" },
+    month: { label: "Month", submit: "View" },
     progress: "day {day} of {days}",
     refresh: { label: "Update now", pending: "Updating…" },
     purposes: { chat: "Chat", analytics: "Analytics", embedding: "Embeddings" },
@@ -1212,7 +1216,7 @@ export const en = {
         title: "New price",
         measurement: "Measure",
         price: "Price (USD per unit)",
-        priceHelp: "A decimal with a dot, for example 0.000500.",
+        priceHelp: "In USD, with up to 12 decimals, for example 0.000500.",
         effective: "It applies from {date}, the first day of the current month. Closed months do not change.",
         submit: "Save price",
         submitting: "Saving…",
@@ -1417,6 +1421,7 @@ export const en = {
         sentimentWords: { positive: "Positive", somewhatPositive: "Slightly positive", neutral: "Neutral", somewhatNegative: "Slightly negative", negative: "Negative" },
         noAppearance: "No appearance",
         noneInMonth: "No conversation was analysed in this month.",
+        emptyEnded: "There was no activity this month.",
         emptyAction: "See the appearances",
         block: {
           filter: { label: "Choose the month", month: "Month", apply: "View" },
@@ -1442,6 +1447,7 @@ export const en = {
             contacts: "Contacts",
             tokens: "Tokens",
             total: "Total",
+            noneNote: "“No appearance” is embedding tokens (preparing the documents and searching them), which are not tied to an appearance.",
           },
           cost: { title: "Cost of the month" },
           missing: "No data",
