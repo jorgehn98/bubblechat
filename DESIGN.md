@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-08. Alcance: panel de admin, panel de cliente, login y estilo por defecto del widget.
 
-Este archivo explica la intención y las reglas. **Los valores exactos viven solo en [`src/styles/tokens.css`](src/styles/tokens.css)**; aquí se nombran tokens, nunca se copian. La referencia renderizada es una página de referencia (privada) (admite `#light`, `#dark` y `#accent=%23RRGGBB`), con capturas internas (privadas). Los recursos del logo están en [`public/brand/`](public/brand/).
+Este archivo explica la intención y las reglas. **Los valores exactos viven solo en [`src/styles/tokens.css`](src/styles/tokens.css)**; aquí se nombran tokens, nunca se copian. La referencia renderizada es la galería de la app, `/dev/ui` ([`src/app/dev/ui/`](src/app/dev/ui/)), solo en desarrollo (`pnpm dev`; en producción responde 404); admite `?theme=light|dark`, `?lang=es|en` y `?accent=%23RRGGBB`. Los recursos del logo están en [`public/brand/`](public/brand/).
 
 Estados: **Aprobado** (lo decidió el dueño), **Propuesto** (sale de este desarrollo y espera su visto bueno), **Observado** (medido en una fuente que se cita). Si una decisión aprobada aún no tiene verificación técnica, se dice aparte.
 
@@ -68,7 +68,7 @@ Reglas (Propuesto):
 | `--bc-accent-tint` | Fila seleccionada | Mezcla pálida con la hoja |
 
 - Las constantes `--bc-k-*` fijan el umbral y los límites. Los grises (croma muy baja) se fuerzan a croma 0, porque Chromium da su tono por nulo y un grafito saldría rosado.
-- Verificado en Chromium 157 con cian, `#e11d48`, `#FFCB00`, `#002d44`, `#22d3ee`, morado, verde, naranja y grises, en claro y en oscuro: todos los pares ≥ 4,5:1 (la tabla «Contraste medido» de `system.html` lo calcula en vivo).
+- Verificado en Chromium 157 con cian, `#e11d48`, `#FFCB00`, `#002d44`, `#22d3ee`, morado, verde, naranja y grises, en claro y en oscuro: todos los pares ≥ 4,5:1 (la tabla «Contraste medido» de la galería `/dev/ui` lo calcula en vivo).
 - El corte de luz que elige tinta blanca o carbón es un escalón real, `round(up, clamp(0, (l − split) × 1000, 1), 1)`, en el relleno y la tinta del panel y del widget. Sin `round()` la `clamp` era una rampa de 0,001 de ancho: un acento con luz entre 0,600 y 0,601 caía en la franja muerta con tinta blanca (hasta 3,82:1).
 - Necesita navegadores con sintaxis de color relativa completa (los canales como números dentro de `calc()`) y `round()`: Chrome/Edge 125+, Safari 18+ y Firefox 128+. Safari 16.4–17 entiende `oklch(from …)` pero no estas fórmulas: ahí, igual que en cualquier navegador sin una de las dos, el panel cae al acento por defecto con valores precalculados en `tokens.css` (`@supports not`, que prueba la misma sintaxis que usan las fórmulas); el widget no tiene ese respaldo.
 
@@ -104,7 +104,7 @@ Escala en `tokens.css` (`--bc-text-*`): seis pasos de interfaz, uno de 16 px par
 
 ## 7. Componentes y estados
 
-Todo en `system.html`, sección «Componentes y estados». Los estados hover y foco se fuerzan allí con `.is-hover` / `.is-focus` solo para mirarlos.
+Se ven en la galería `/dev/ui` («Componentes y estados» y sus plantillas).
 
 - **Botón** primario (relleno de acento, tinta derivada), secundario (hoja + borde fuerte), destructivo (texto y borde de error), enlace en tinta. Estados: normal, hover (sube contraste), foco (anillo `--bc-focus-color`; en tinta sobre el primario), desactivado (superficie 2, texto 3, y una frase que diga por qué), cargando (giro y texto «Guardando…», sin cambiar el ancho). Alto `--bc-control-h`, compacto `--bc-control-h-sm`, táctil `--bc-touch`.
 - **Campo**: etiqueta encima, ayuda debajo; normal, hover, foco, con valor, error (borde y ayuda en error, con la solución), desactivado (con el motivo). El placeholder nunca es la etiqueta.
@@ -153,7 +153,7 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 
 ## 11. Accesibilidad
 
-- 4,5:1 en todo el texto, incluidos placeholders, meta y la firma; 3:1 para cifras grandes. La tabla de `system.html` lo mide en vivo con el tema y el acento activos.
+- 4,5:1 en todo el texto, incluidos placeholders, meta y la firma; 3:1 para cifras grandes. La tabla de contraste de la galería `/dev/ui` lo mide en vivo con el tema y el acento activos.
 - 3:1 para lo que identifica un control: el borde de campos y selects y la pista del interruptor usan `--bc-border-control`, que lo cumple sobre hoja, marco, superficie 2 y hover en los dos temas (`contrast.test.ts`).
 - Foco visible siempre: `outline` de `--bc-focus-width` con `--bc-focus-offset`, color `--bc-focus-color`; sobre un relleno de acento, en tinta. Nunca se quita.
 - Objetivos táctiles de `--bc-touch` en móvil.
@@ -222,5 +222,5 @@ Archivos en `public/brand/` (Propuesto, a partir de lo aprobado):
 - **La «C» del logotipo va en el color de acento**, con la misma lógica que la X de JorgeX. En marca blanca toma el acento de la instancia.
 - **Tema del widget por apariencia**: claro, oscuro o según el visitante. Por defecto, claro.
 - **«Funciona con»:** se configura **por apariencia**, que hereda el valor por defecto de la instancia, lo sobrescribe o lo oculta (PRD). El aviso de IA no se puede ocultar nunca.
-- **Favicon en pestañas oscuras (resuelto en la etapa 2):** la marca va sobre una placa del color contrario con su silueta y un borde de 2 px (1 px a 16), sin cambiar el dibujo. Capturas internas (privadas).
+- **Favicon en pestañas oscuras (resuelto en la etapa 2):** la marca va sobre una placa del color contrario con su silueta y un borde de 2 px (1 px a 16), sin cambiar el dibujo.
 - **Banda de tableta (2026-12-10):** entre 641 y 1024 px, la barra lateral va plegada a iconos con tooltip y las cifras en dos columnas cuando no caben en una fila (§13).

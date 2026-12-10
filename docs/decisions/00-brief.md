@@ -1,6 +1,6 @@
 # 00 — Brief
 
-Fecha: 2026-12-08. Alcance funcional completo en el PRD (privado); este documento solo fija lo que condiciona la arquitectura.
+Fecha: 2026-12-08. El alcance funcional completo está en un PRD de trabajo que no se versiona; este documento solo fija lo que condiciona la arquitectura.
 
 ## Propósito
 
