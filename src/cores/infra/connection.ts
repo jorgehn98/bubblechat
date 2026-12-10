@@ -79,6 +79,7 @@ export async function connectRailway(scope: Scope, input: ConnectRailwayInput): 
           status: "ready",
           lastErrorCode: null,
           // Another workspace is another history.
+          syncedFrom: sql`case when ${infConnection.workspaceId} = ${wanted.workspaceId} then ${infConnection.syncedFrom} else null end`,
           syncedThrough: sql`case when ${infConnection.workspaceId} = ${wanted.workspaceId} then ${infConnection.syncedThrough} else null end`,
           updatedBy: scope.userId,
           updatedAt: new Date(),

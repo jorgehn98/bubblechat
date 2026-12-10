@@ -65,6 +65,13 @@ describe("the Gasto tab's view", () => {
     for (const value of ["2025-11", "2027-01", "x", undefined]) expect(spendMonth("es", value, "2026-12-08").month).toBe("2026-12-01");
   });
 
+  it("marks a month Railway never read, and does not offer to close it", () => {
+    const amounts = { ...data.amounts, infra: null, margin: null, total: null };
+    const month = view({ status: "provisional", close: null, missing: "infra_uncovered", amounts });
+    expect(month.flags.uncovered).toBe(true);
+    expect(month.closeNow).toBeNull();
+  });
+
   it("warns on the price form only while the month before is not closed", () => {
     const pricing = { monthlyFee: null, marginPct: null } as ClientPricing;
     const instance = { currency: "EUR", defaultMonthlyFee: "100.00", defaultMarginPct: "0.00" } as InstanceBilling;
@@ -85,7 +92,7 @@ describe("the Gasto tab's view", () => {
   it("shows a closed month as its photo, with no note about how the client stands today", () => {
     const closed = view({ flags: live });
     expect(closed.lines).toEqual({ fee: eur("100,00"), infra: eur("6,20"), ai: eur("3,98"), commission: eur("0,22"), margin: eur("2,08") });
-    expect(closed.flags).toEqual({ estimatedDays: 0, instanceKey: false, noInfraSource: false, noFx: false, unpriced: false, defaultFee: false });
+    expect(closed.flags).toEqual({ estimatedDays: 0, instanceKey: false, noInfraSource: false, noFx: false, uncovered: false, unpriced: false, defaultFee: false });
     // The one thing the photo says of the source: it had none.
     expect(view({ amounts: { ...data.amounts, infra: null } }).flags.noInfraSource).toBe(true);
   });

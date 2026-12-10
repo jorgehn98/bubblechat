@@ -145,6 +145,17 @@ describe("billing.close-month", () => {
     expect(await latestClose(linked, NOV)).toMatchObject({ infra: "8.00" });
   });
 
+  it("does not close a Railway client whose month was not read from its first day", async () => {
+    const linked = await newClient();
+    await railwayInfra(linked);
+    // The first sync ran late and starts in the middle of the month to close.
+    await synced("2001-12-02", "2001-11-15");
+
+    expect(await closePreviousMonth()).toEqual({ closed: 0, failed: 1 });
+    expect(await latestClose(linked, NOV)).toBeNull();
+    expect(await failures()).toEqual([failed(linked, "infra_uncovered")]);
+  });
+
   it("closes the others when one client fails or has an unpriced day, and tells each", async () => {
     const [unpriced, failing, fine] = [await newClient(), await newClient(), await newClient()];
     await railwayInfra(unpriced);

@@ -79,11 +79,13 @@ El cliente debe tener la fuente `railway` (`source: not_railway`): vincular sin 
 - `{ source: "manual", amount, currency }`: el importe mensual en su moneda, para contarlo entero en el mes;
 - `{ source: "railway", days: [{ day, usd }] }`, con al menos un vínculo: por cada día con uso, cantidad × precio vigente ese día, sumado en SQL con `numeric` y devuelto como texto. `usd` es **nulo** si alguna medida usada ese día no tiene precio vigente: el día está «sin precio» y nunca vale 0. Un día sin uso no aparece y vale 0.
 
+**Desde cuándo se conoce.** La entrada `railway` lleva `coveredFrom`: el menor entre `inf_connection.synced_from` (el primer día que una sincronización de este workspace guardó, tuviera uso o no) y el primer día con uso de lo que el cliente tiene vinculado (que pudo leer una conexión anterior: desconectar borra la fila, no el uso). Nulo si nunca se ha leído nada. `billing` trata un mes que empieza antes como coste desconocido, no como 0 (BIL-D13). `synced_from` se reinicia al conectar otro workspace; la migración lo rellena con el día de uso más antiguo en las conexiones que ya existían. No se usa solo el primer uso del cliente: un proyecto que nace a mitad de mes dejaría ese mes sin poder cerrarse para siempre.
+
 Un vínculo de proyecto entero cuenta todas las filas del proyecto (las de `service_id = ''` incluidas); uno de servicio, solo las de ese servicio. El rango es de 1 a 366 días UTC, ambos incluidos. El dinero nunca pasa por `Number`.
 
 El coste de cada día sale redondeado a 12 decimales (`cantidad numeric(20,8) × precio numeric(16,12)` da 20, y `platform/money` no admite más de 12).
 
-`syncedThrough()` es el otro canal sin `Scope`: devuelve `inf_connection.synced_through`, o nulo sin conexión o sin ninguna pasada. `billing` no cierra el mes de un cliente con Railway mientras no sea posterior a su último día: como cada pasada vuelve a pedir el día anterior (INF-D6), solo entonces ese último día se ha leído después de acabar. No dice nada de los días anteriores a la primera sincronización.
+`syncedThrough()` es el otro canal sin `Scope`: devuelve `inf_connection.synced_through`, o nulo sin conexión o sin ninguna pasada. `billing` no cierra el mes de un cliente con Railway mientras no sea posterior a su último día: como cada pasada vuelve a pedir el día anterior (INF-D6), solo entonces ese último día se ha leído después de acabar. De los días anteriores a la primera sincronización habla `coveredFrom` (arriba).
 
 **Solo `billing` los importa:** `owners.json` los declara con `"consumers": ["billing"]`, y el guardián de importaciones (T52) falla si otro dueño, la composición o un transversal lo importa.
 

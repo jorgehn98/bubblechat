@@ -62,7 +62,8 @@ export function spendBlock({
     status: "ready",
     view: {
       // The list only has the month before; an older one the job could not close is closed from here.
-      closeNow: data.status === "provisional" && data.billable ? data.month.slice(0, 7) : null,
+      // A month Railway never read cannot be closed with it, so the button is not offered.
+      closeNow: data.status === "provisional" && data.billable && data.missing !== "infra_uncovered" ? data.month.slice(0, 7) : null,
       period: {
         status: data.status,
         label: monthYear(locale, data.month),
@@ -87,6 +88,7 @@ export function spendBlock({
         instanceKey: flags.instanceKey,
         noInfraSource: flags.noInfraSource && amounts.infra === null,
         noFx: !closed && data.missing === "no_rate" && amounts.total === null,
+        uncovered: !closed && data.missing === "infra_uncovered" && amounts.infra === null,
         unpriced: !closed && data.missing === "infra_unpriced" && amounts.infra === null,
         defaultFee: flags.defaultFee,
       },

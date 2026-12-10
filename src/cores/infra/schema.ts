@@ -17,6 +17,8 @@ export const infConnection = pgTable(
     tokenEnc: text("token_enc").notNull(),
     workspaceId: text("workspace_id").notNull(),
     status: text("status", { enum: ["ready", "failed"] }).notNull().default("ready"),
+    /** The first day a sync of this workspace stored: Railway was never asked about an earlier one (INF-D8). */
+    syncedFrom: date("synced_from", { mode: "string" }),
     /** The last day whose usage was stored by a sync; the next pass starts at it, included (INF-D6). */
     syncedThrough: date("synced_through", { mode: "string" }),
     lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),

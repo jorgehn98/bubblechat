@@ -483,7 +483,7 @@ class BillingStoreError extends Error {
 /**
  * Closes again an ended month with the costs read now and the pricing and rates in force now: a new revision,
  * the earlier ones kept. Admin only, audited. ConflictError when the month cannot be frozen: `infra_stale` (its
- * Railway usage is not complete yet), `infra_unpriced` (some of it has no price) or `not_billed` (never closed, of a
+ * Railway usage is not complete yet), `infra_uncovered` (it was not read from the month's first day), `infra_unpriced` (some of it has no price) or `not_billed` (never closed, of a
  * client not billed that month). Any other failure carries only its code: a database error holds the amounts.
  */
 export async function recloseMonth(

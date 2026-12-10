@@ -43,6 +43,8 @@ export const en = {
       not_connected: "Railway is not connected.",
       infra_unpriced: "A Railway price is missing for some day of the month, so it cannot be computed. Check the price table in Settings · Railway.",
       infra_stale: "Railway has not synced the whole month: sync in Settings · Railway and try again.",
+      infra_uncovered:
+        "Railway has not read that month from its first day, so its cost is unknown and the month cannot be closed with it. If you know what it was, change the client's source to a manual amount, close the month and link Railway again.",
       not_billed: "This client is not billed for that month and it was never closed: there is nothing to close.",
       same_as_current: "It is the same as the current one: choose a different one.",
       unsupported_type: "Use a PNG, JPEG or WebP image.",
@@ -329,6 +331,7 @@ export const en = {
           unreconciled: "Includes unreconciled days (estimate)",
           "instance-key": "Uses the instance key",
           "no-rate": "No exchange rate",
+          "infra-uncovered": "Railway does not cover this month",
           "infra-unpriced": "A Railway price is missing",
           archived: "Archived",
         },
@@ -981,6 +984,7 @@ export const en = {
         noInfraSource: "No infrastructure source: this is not a 0",
         noFx: "No exchange rate",
         unpriced: "A Railway measure has no price",
+        uncovered: "Railway has not read this month from its first day: it is not 0",
       },
       freshness: {
         openrouter: { read: "OpenRouter reconciled up to {when}", none: "OpenRouter: not reconciled yet" },

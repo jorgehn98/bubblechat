@@ -137,6 +137,12 @@ export type ClientInfraCost =
   | {
       clientId: string;
       source: "railway";
+      /**
+       * The first day the usage of this client is known from: the earlier of the first day a sync asked for and the
+       * first day with usage of what it has linked (which an earlier connection may have read). A month that starts
+       * before it is unknown, not 0. Null when nothing was ever read.
+       */
+      coveredFrom: string | null;
       /** The days with usage, oldest first; a day without any is not listed and costs 0. */
       days: Array<{
         day: string;
@@ -159,7 +165,13 @@ export async function dailyCost(input: DailyCostInput): Promise<ClientInfraCost[
   const ids = sql.join(clientIds.map((clientId) => sql`${clientId}::uuid`), sql`, `);
   const [sourceRows, linkedRows, costRows] = await Promise.all([
     db.select().from(infClientSources).where(inArray(infClientSources.clientId, clientIds)),
-    db.selectDistinct({ clientId: infClientLinks.clientId }).from(infClientLinks).where(inArray(infClientLinks.clientId, clientIds)),
+    // The clients with something linked, and since when its usage is known. `least` ignores a null.
+    db.execute<{ client_id: string; covered_from: string | null }>(sql`
+      select l.client_id, least(min(u.day), (select synced_from from inf_connection where id = ${CONNECTION_ID}))::text as covered_from
+      from inf_client_links l
+      left join inf_usage_daily u on u.project_id = l.project_id and (l.service_id = '' or l.service_id = u.service_id)
+      where l.client_id in (${ids})
+      group by l.client_id`),
     db.execute<{ client_id: string; day: string; usd: string | null }>(sql`
       select l.client_id, u.day::text as day,
         case when bool_or(p.usd_per_unit is null) then null else round(sum(u.quantity * p.usd_per_unit), 12)::text end as usd
@@ -176,7 +188,7 @@ export async function dailyCost(input: DailyCostInput): Promise<ClientInfraCost[
       order by l.client_id, u.day`),
   ]);
   const byClient = Map.groupBy(costRows, (row) => row.client_id);
-  const linked = new Set(linkedRows.map((row) => row.clientId));
+  const linked = new Map(linkedRows.map((row) => [row.client_id, row.covered_from]));
   const kindOf = new Map(sourceRows.map((row) => [row.clientId, row]));
   return clientIds.map((clientId): ClientInfraCost => {
     const source = kindOf.get(clientId);
@@ -185,6 +197,7 @@ export async function dailyCost(input: DailyCostInput): Promise<ClientInfraCost[
     if (source.kind === "manual" && source.manualAmount !== null && source.manualCurrency !== null) {
       return { clientId, source: "manual", amount: source.manualAmount, currency: source.manualCurrency };
     }
-    return { clientId, source: "railway", days: (byClient.get(clientId) ?? []).map((row) => ({ day: row.day, usd: row.usd })) };
+    const days = (byClient.get(clientId) ?? []).map((row) => ({ day: row.day, usd: row.usd }));
+    return { clientId, source: "railway", coveredFrom: linked.get(clientId) ?? null, days };
   });
 }

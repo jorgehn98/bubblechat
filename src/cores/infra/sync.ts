@@ -99,7 +99,12 @@ async function storeDay(workspaceId: string, day: string, rows: ReturnType<typeo
     if (rows.length > 0) await tx.insert(infUsageDaily).values(rows);
     await tx
       .update(infConnection)
-      .set({ syncedThrough: sql`greatest(coalesce(${infConnection.syncedThrough}, ${day}::date), ${day}::date)`, lastSyncAt: new Date() })
+      .set({
+        // `least` and `greatest` ignore a null: the first day stored sets both.
+        syncedFrom: sql`least(${infConnection.syncedFrom}, ${day}::date)`,
+        syncedThrough: sql`greatest(${infConnection.syncedThrough}, ${day}::date)`,
+        lastSyncAt: new Date(),
+      })
       .where(eq(infConnection.id, CONNECTION_ID));
     return true;
   });

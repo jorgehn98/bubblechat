@@ -162,6 +162,13 @@
       "when": 1796850710597,
       "tag": "0022_platform_audit_hosts",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796865673550,
+      "tag": "0023_infra_synced_from",
+      "breakpoints": true
     }
   ]
 }

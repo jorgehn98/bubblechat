@@ -60,6 +60,8 @@ beforeEach(async () => {
 
   await setClientPricing(admin, { clientId: a, monthlyFee: "20", marginPct: "10" });
   await railwayInfra(a);
+  // Its usage is known from long before every month read here.
+  await usage(a, "2000-01-01", "0");
   await aiDay(a, "2001-11-10", "25");
   await usage(a, "2001-11-10", "12.5");
   await aiDay(a, "2001-12-05", "10");
@@ -507,6 +509,26 @@ describe("recloseMonth", () => {
     expect(await recloseMonth(admin, { clientId: b, month: NOV })).toEqual({ status: "closed", revision: 1 });
     await synced("2001-12-01");
     expect(await recloseMonth(admin, { clientId: a, month: NOV })).toEqual({ status: "closed", revision: 1 });
+  });
+
+  it("neither shows as 0 nor freezes a month that started before Railway was read", async () => {
+    // Connected in November: the sync starts on its first day, and this client's usage on the 12th.
+    await synced("2001-12-09", "2001-11-01");
+    const d = await newClient();
+    await railwayInfra(d);
+    await usage(d, "2001-11-12", "5");
+
+    const october = await rowsOf(OCT, [d, b, c]);
+    expect(october.of(d)).toMatchObject({ amounts: { infra: null, total: null }, missing: "infra_uncovered" });
+    expect(october.totals).toMatchObject({ infra: null, total: null });
+    await expect(recloseMonth(admin, { clientId: d, month: OCT })).rejects.toThrow(new ConflictError("infra_uncovered"));
+    // A manual amount and no source do not depend on Railway.
+    expect(october.of(b)).toMatchObject({ amounts: { infra: "25.00" }, missing: null });
+    expect(october.of(c)).toMatchObject({ amounts: { infra: null }, missing: null, flags: { noInfraSource: true } });
+
+    // November was read from its first day, whenever the project began to use anything.
+    expect((await rowsOf(NOV, [d])).of(d)).toMatchObject({ amounts: { infra: "4.00" }, missing: null });
+    expect(await recloseMonth(admin, { clientId: d, month: NOV })).toEqual({ status: "closed", revision: 1 });
   });
 
   it("gives no first close to a month the client is not billed for, and corrects one that exists", async () => {

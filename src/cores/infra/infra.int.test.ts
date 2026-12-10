@@ -816,8 +816,33 @@ describe("infra.dailyCost: what billing reads", () => {
 
     expect(await dailyCost({ from: "2026-11-01", to: "2026-11-30", clientIds: [empty, linked] })).toEqual([
       { clientId: empty, source: "none" },
-      { clientId: linked, source: "railway", days: [] },
+      { clientId: linked, source: "railway", coveredFrom: null, days: [] },
     ]);
+  });
+
+  it("says since when a client's usage is known: where the sync started, or its own older usage", async () => {
+    await connect();
+    const client = await newClient();
+    await setClientSource(admin, { clientId: client, kind: "railway" });
+    await linkClient(admin, { clientId: client, links: [{ projectId: "proj-a" }] });
+    const coveredFrom = async () => {
+      const [entry] = await dailyCost({ from: "2026-11-01", to: "2026-11-30", clientIds: [client] });
+      return entry?.source === "railway" ? entry.coveredFrom : undefined;
+    };
+
+    // The first pass asks from the first day of the previous month, whether or not anything was used then.
+    use("2026-11-20", ["proj-a", "svc-a-web", "CPU_USAGE", 1]);
+    await pass();
+    expect(await coveredFrom()).toBe("2026-11-01");
+    await pass();
+    expect(await coveredFrom()).toBe("2026-11-01");
+
+    // A new connection starts over, and the usage an earlier one read still counts.
+    await disconnectRailway(admin);
+    await connect();
+    expect(await coveredFrom()).toBe("2026-11-20");
+    await pass({ now: () => new Date("2027-01-10T12:00:00Z") });
+    expect(await coveredFrom()).toBe("2026-11-20");
   });
 
   it("marks a day without a price in force for a measurement it used as unpriced, never as 0, and follows a price from a date on", async () => {

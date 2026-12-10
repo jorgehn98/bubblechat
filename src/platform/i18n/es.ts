@@ -42,6 +42,8 @@ export const es: Messages = {
       not_connected: "Railway no está conectado.",
       infra_unpriced: "Falta un precio de Railway para algún día del mes, así que no se puede calcular. Revisa la tabla de precios de Ajustes · Railway.",
       infra_stale: "Railway no ha sincronizado el mes entero: sincroniza en Ajustes · Railway y vuelve a intentarlo.",
+      infra_uncovered:
+        "Railway no ha leído ese mes desde su primer día, así que su coste no se conoce y no se puede cerrar con él. Si sabes cuánto fue, cambia la fuente del cliente a un importe manual, cierra el mes y vuelve a vincular Railway.",
       not_billed: "Ese mes no se factura a este cliente y nunca se cerró: no hay nada que cerrar.",
       same_as_current: "Es igual que la actual: elige otra distinta.",
       unsupported_type: "Usa una imagen PNG, JPEG o WebP.",
@@ -329,6 +331,7 @@ export const es: Messages = {
           unreconciled: "Incluye días sin cuadrar (estimación)",
           "instance-key": "Usa la clave de la instancia",
           "no-rate": "Sin tipo de cambio",
+          "infra-uncovered": "Railway no cubre este mes",
           "infra-unpriced": "Falta un precio de Railway",
           archived: "Archivado",
         },
@@ -982,6 +985,7 @@ export const es: Messages = {
         noInfraSource: "Sin fuente de infraestructura: no es un 0",
         noFx: "Sin tipo de cambio",
         unpriced: "Falta el precio de alguna medida de Railway",
+        uncovered: "Railway no ha leído este mes desde su primer día: no es un 0",
       },
       freshness: {
         openrouter: { read: "OpenRouter cuadrado hasta el {when}", none: "OpenRouter: sin cuadrar todavía" },

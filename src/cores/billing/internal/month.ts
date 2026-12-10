@@ -36,6 +36,8 @@ export interface PeriodCosts {
   manual: { amount: string; currency: Currency } | null;
   /** Some Railway day has no price: its cost is unknown, and `days` carries 0 for it. */
   unpriced: boolean;
+  /** The Railway usage is not known from `from`: the sync started later, or never read. Not a cost of 0. */
+  uncovered: boolean;
   noInfraSource: boolean;
   ai: DailyCost[];
 }
@@ -57,17 +59,25 @@ export function periodCosts({ ai, infra }: ClientCosts, from: string, to: string
     })),
     manual: infra.source === "manual" ? { amount: infra.amount, currency: infra.currency } : null,
     unpriced: infraDays.some((entry) => entry.usd === null),
+    uncovered: infra.source === "railway" && (infra.coveredFrom === null || from < infra.coveredFrom),
     noInfraSource: infra.source === "none",
     ai: aiDays,
   };
 }
 
 /**
- * Why the month ending on `lastDay` cannot be frozen yet: its Railway usage has not been read again since it ended
- * (`syncedThrough` is the last day a sync stored), or some of it has no price. Either would be frozen short.
+ * Why the month ending on `lastDay` cannot be frozen: its Railway usage has not been read again since it ended
+ * (`syncedThrough` is the last day a sync stored), was never read from its first day, or some of it has no price.
+ * Any of them would be frozen short.
  */
-export function freezeBlocker(costs: ClientCosts, period: PeriodCosts, syncedThrough: string | null, lastDay: string): "infra_stale" | "infra_unpriced" | null {
+export function freezeBlocker(
+  costs: ClientCosts,
+  period: PeriodCosts,
+  syncedThrough: string | null,
+  lastDay: string,
+): "infra_stale" | "infra_uncovered" | "infra_unpriced" | null {
   if (costs.infra.source === "railway" && (syncedThrough === null || syncedThrough <= lastDay)) return "infra_stale";
+  if (period.uncovered) return "infra_uncovered";
   return period.unpriced ? "infra_unpriced" : null;
 }
 
@@ -90,7 +100,8 @@ export function amountsOf(terms: Terms, period: PeriodCosts, periodEnd: string):
     return { amounts: { fee: result.fee, infra: null, ai: null, commission: null, margin: null, total: null }, missing: "no_rate" };
   }
   const { fee, infra, ai, commission, margin, total } = result;
-  if (period.unpriced) return { amounts: { fee, infra: null, ai, commission, margin: null, total: null }, missing: "infra_unpriced" };
+  const unknownInfra = period.uncovered ? "infra_uncovered" : period.unpriced ? "infra_unpriced" : null;
+  if (unknownInfra) return { amounts: { fee, infra: null, ai, commission, margin: null, total: null }, missing: unknownInfra };
   // Without a source the infrastructure counts 0 in the total and shows as unknown.
   return { amounts: { fee, infra: period.noInfraSource ? null : infra, ai, commission, margin, total }, missing: null };
 }
@@ -110,6 +121,7 @@ export function forecastOf(
 ): { forecast: string | null; missing: MissingReason | null } {
   const window = forecastWindow(today).filter((day) => day >= createdDay);
   const past = periodCosts(costs, window[0] ?? today, window.at(-1) ?? createdDay);
+  if (toDate.uncovered || (window.length > 0 && past.uncovered)) return { forecast: null, missing: "infra_uncovered" };
   if (toDate.unpriced || (window.length > 0 && past.unpriced)) return { forecast: null, missing: "infra_unpriced" };
   const costOf = new Map(past.days.map((day) => [day.day, day]));
   const history = window.map((day) => ({ day, aiUsd: costOf.get(day)?.aiUsd ?? "0", infraUsd: costOf.get(day)?.infraUsd ?? "0" }));

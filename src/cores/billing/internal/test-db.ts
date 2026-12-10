@@ -55,11 +55,11 @@ export async function newClient(createdAt = "2000-01-01T00:00:00Z"): Promise<str
   return id;
 }
 
-/** Railway connected, with its usage stored up to `through`. */
-export async function synced(through: string): Promise<void> {
+/** Railway connected, with its usage read from `from` (by default before any test's month) up to `through`. */
+export async function synced(through: string, from = "2000-01-01"): Promise<void> {
   await getDb().execute(
-    sql`insert into inf_connection (token_enc, workspace_id, synced_through) values ('x', 'ws', ${through}::date)
-      on conflict (id) do update set synced_through = excluded.synced_through`,
+    sql`insert into inf_connection (token_enc, workspace_id, synced_from, synced_through) values ('x', 'ws', ${from}::date, ${through}::date)
+      on conflict (id) do update set synced_from = excluded.synced_from, synced_through = excluded.synced_through`,
   );
 }
 
