@@ -30,7 +30,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 - AI notice and first privacy layer, welcome buttons, status messages, and nothing stored in the browser before the visitor opens it.
 - A «New conversation» button in the header, to start over or to leave a reply that hangs. The widget never cuts a reply for being slow or quiet.
 - After a cut or failed reply the widget reads the conversation back: an answer that was stored is shown (marked incomplete if it was cut, also on reload) and never offered for a paid retry.
-- Server-side origin check and rate limits per address, session and bot.
+- Server-side origin check and rate limits per address (high enough for an office or a mobile carrier sharing one) and per session. A bot has no ceiling of its own, so a site with many visitors at once works, and a full memory of limits drops the oldest window instead of turning visitors away.
 
 #### Knowledge, catalogue and contacts
 
@@ -65,7 +65,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 #### Analytics
 
 - Metrics per bot and appearance.
-- Optional AI analysis of conversations (off by default): summary, intent, topics, sentiment, resolution, flags and unanswered questions that can be answered into the knowledge.
+- Optional AI analysis of conversations (off by default): summary, intent, topics, sentiment, resolution, flags and unanswered questions that can be answered into the knowledge. Up to 100 conversations are analysed per pass, two at a time.
 
 #### Admin MCP
 
@@ -78,6 +78,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 #### Deployment
 
 - Docker image on GHCR (linux/amd64) published by `v*` tags with provenance, never as `latest`, and a Docker Compose example with Postgres and pgvector.
+- `DATABASE_POOL_MAX` sets the size of the app's Postgres pool (10 by default, 1 to 200), for a site with many visitors at once.
 - Migrations on start under an advisory lock, and `/healthz` checking the database and the job worker.
 - Graceful stop: on `SIGTERM` the app takes no new requests and waits for the answers in progress up to `BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS` (default 120); what is still running then is cut by the app (the model call is aborted and the partial answer stored as incomplete before the connection closes), and half-sent requests never hold the stop. Compose waits 150 s and Railway is told to (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS`), the drain time plus 30 s.
 - Guides for [Docker Compose](docs/guides/deploy.md) and [Railway](docs/guides/railway.md).

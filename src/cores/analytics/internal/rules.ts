@@ -27,7 +27,7 @@ export const ANALYTICS_LIMITS = {
   /** The most characters of the prompt of one analysis: the ceiling of `models.generateObject` (MDL-D17), which the transcript's own 100,000 and its wrapper can pass. */
   promptChars: 100_000,
   /** Conversations analysed per pass, and at once. */
-  perPass: 25,
+  perPass: 100,
   concurrency: 2,
   /** Only conversations whose last message is this recent are analysed. */
   windowDays: 7,

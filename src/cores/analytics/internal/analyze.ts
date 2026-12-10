@@ -292,7 +292,7 @@ async function inPool<T, R>(items: readonly T[], size: number, fn: (item: T) => 
 
 /**
  * One pass of the analysis (ANA-D3). With a model set, it takes the conversations of the last 7 days that have been
- * idle long enough and have no analysis of their last message, and analyses up to 25 of them, 2 at a time: the
+ * idle long enough and have no analysis of their last message, and analyses up to 100 of them, 2 at a time: the
  * budget of the bot first (a bot at its cap, or a client without a ready account, is left for a later pass and
  * counts no run), then the text, then one call to `models.generateObject` (cost with the purpose `analytics` and the
  * conversation's attribution), then the save, which counts the run. A conversation is analysed 3 times at most.
