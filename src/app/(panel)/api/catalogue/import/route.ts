@@ -1,6 +1,6 @@
 import { getLocale } from "@/app/_chrome/chrome";
 import { CATALOGUE_LIMITS, ImportFileError, previewImport } from "@/cores/catalogue";
-import { InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
+import { ConflictError, InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
 
 import { requireScope } from "../../../_auth/access";
 import { importHref } from "../../../knowledge/catalogue/_query";
@@ -66,6 +66,8 @@ export async function POST(request: Request): Promise<Response> {
     } catch (error) {
       if (error instanceof ImportFileError) return see(importHref({ bot, error: error.code, line: error.line }));
       if (error instanceof NotFoundError) return refuse(404);
+      // Another import of the bot holds its lock: come back in a moment, like any other "busy".
+      if (error instanceof ConflictError && error.code === "catalogue_busy") return see(importHref({ bot, error: "busy" }));
       // What the core refuses in the file's shape is a file problem, never a server error.
       if (error instanceof InvalidInputError) return see(importHref({ bot, error: "empty_file" }));
       throw error;

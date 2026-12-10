@@ -47,6 +47,17 @@ describe("openCsv", () => {
     expect(mismatches).toEqual([]);
   });
 
+  it("passes on a failure of the source instead of taking it for a file that is not UTF-8", async () => {
+    const source = {
+      size: 100,
+      async *open() {
+        yield utf8("ref,name\n");
+        throw new Error("the disk went away");
+      },
+    };
+    await expect(openCsv(source, limits)).rejects.toThrow("the disk went away");
+  });
+
   it("falls back to Windows-1252 for the whole file when a byte far from the start is not UTF-8", async () => {
     const bytes = new Uint8Array([...utf8("name;price\ncaf\u00e9;1\n"), ...utf8("x;2\ncaf"), 0xe9, 0x3b, 0x80]);
     const read = await readAll(bytes, 4);

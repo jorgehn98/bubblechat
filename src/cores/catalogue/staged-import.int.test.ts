@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 import { createBot } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
@@ -53,6 +53,18 @@ async function pages(botId: string, importId: string, kind: ImportListKind, scop
   } while (cursor);
   return out;
 }
+
+describe("the statistics of the staging table", () => {
+  it("are gathered by the app's own role, once the lines are staged, and not by the diff's transaction", async () => {
+    const { botId } = await newBot();
+    await previewImport(admin, { botId, file: csv(["sku", "name"], [["A1", "x"], ["B2", "y"]]) });
+    // A manual ANALYZE of a table the role does not own would only warn and leave this empty.
+    await vi.waitFor(async () => {
+      const [row] = await getDb().execute<{ analyzed: boolean }>(sql`select last_analyze is not null as analyzed from pg_stat_user_tables where relname = 'cat_import_rows'`);
+      expect(row?.analyzed).toBe(true);
+    });
+  });
+});
 
 describe("staged imports: the paged diff gives what the whole-file diff gives", () => {
   // A small deterministic generator: the same rounds on every run.
@@ -244,7 +256,7 @@ describe("staged imports: pages of the preview", () => {
 
   it("refuses a cursor that does not look like one, and answers null for an import that is not there or not the caller's", async () => {
     const { botId, client, preview } = await bigImport();
-    for (const [kind, cursor] of [["inserted", "abc"], ["inserted", "0"], ["errors", "3"], ["errors", "3:9"], ["deleted", ""]] as const) {
+    for (const [kind, cursor] of [["inserted", "abc"], ["inserted", "0"], ["errors", "3"], ["errors", "3:9"], ["inserted", "9999999999"], ["errors", "2147483648:1"], ["deleted", ""]] as const) {
       expect(await errorOf(listImportLines(admin, { botId, importId: preview.importId, kind, cursor })), `${kind} ${cursor}`).toBeInstanceOf(InvalidInputError);
     }
     expect(await listImportLines(admin, { botId, importId: randomUUID(), kind: "inserted" })).toBeNull();

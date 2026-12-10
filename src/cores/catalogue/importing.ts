@@ -97,15 +97,14 @@ function previewOf(diff: StagedDiff, locked: boolean, setup: DiffSetup): StoredP
  */
 async function planStaged(tx: Executor, row: { id: string; botId: string; headers: string[]; refIndex: number }, catalogue: CatalogueRecord, options: ImportOptions) {
   const setup = setupDiff(catalogue.columns, row.headers, options);
-  await analyzeStaged(tx);
+  // A catalogue keeps adding columns across imports; the file's own limit is checked when reading it. Before the diff, which is the slow part.
+  if (setup.columns.length > CATALOGUE_LIMITS.maxColumns) throw new ImportFileError("too_many_columns", 0);
   if (setup.refIndex !== row.refIndex) {
     await reclassify(tx, row.id, setup.refIndex, row.headers.length);
     await tx.update(catImports).set({ refIndex: setup.refIndex }).where(eq(catImports.id, row.id));
   }
   await markDuplicates(tx, row.id);
   const diff = await diffStaged(tx, { importId: row.id, botId: row.botId, setup });
-  // A catalogue keeps adding columns across imports; the file's own limit is checked when reading it.
-  if (setup.columns.length > CATALOGUE_LIMITS.maxColumns) throw new ImportFileError("too_many_columns", 0);
   return { setup, diff };
 }
 
@@ -181,6 +180,8 @@ export async function previewImport(
       return refIndex;
     });
     const lines = await stageFile(db, importId, opened, staged);
+    // Outside the transactions that hold the bot's lock: it takes a lock on the table that another import's ANALYZE waits for.
+    await analyzeStaged(db);
     return await db.transaction(async (tx) => {
       await lockBot(tx, botId);
       const [staging] = await tx.select().from(catImports).where(and(eq(catImports.id, importId), eq(catImports.status, "staging"))).for("update");

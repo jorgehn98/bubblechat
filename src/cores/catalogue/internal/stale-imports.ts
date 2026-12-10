@@ -7,8 +7,9 @@ import { LOCK_NAMESPACE } from "./store";
 
 export const purgeStaleImportsJob = {
   name: "catalogue.purge-stale-imports",
-  // Daily at 03:45 UTC. No retries: what is left is deleted the next day. The cascade over the staged lines of a large import takes seconds.
-  options: { cron: "45 3 * * *", retryLimit: 0, expireInSeconds: 900 },
+  // Every hour, at minute 45 UTC: an import is due after its hour, and what it staged can weigh about a gigabyte per bot
+  // (CAT-D17). No retries: the next hour takes what is left. The cascade over the staged lines of a large import takes seconds.
+  options: { cron: "45 * * * *", retryLimit: 0, expireInSeconds: 900 },
 } as const satisfies { name: string; options: JobOptions };
 
 /**

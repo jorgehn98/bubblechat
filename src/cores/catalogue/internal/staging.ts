@@ -55,7 +55,9 @@ export async function stageRows(db: Executor, importId: string, rows: readonly C
  * Brings the planner's statistics of the staging table up to date. A table just filled has none for its import (or
  * stale ones, after another import's lines were deleted), and from them Postgres plans the joins below as if the
  * import had one line: a nested loop that repeats the grouping once per line, which took minutes at 1.5 million
- * lines. Called before anything joins the staged lines (CAT-D17).
+ * lines. Called after staging and before anything joins the staged lines, and never inside the long transaction of a
+ * diff: its lock on the table (which any other ANALYZE or VACUUM of it waits for) would make the imports of other
+ * bots wait for this one (CAT-D17).
  */
 export async function analyzeStaged(tx: Executor): Promise<void> {
   await tx.execute(sql`analyze cat_import_rows`);
@@ -282,10 +284,17 @@ const LIST_LIMIT = 20;
 /** What a cursor of each list may look like: a line, a `line:rank` pair, or a normalised reference. */
 const LINE_CURSOR = /^[1-9]\d{0,9}$/;
 const ERROR_CURSOR = /^[1-9]\d{0,9}:[123]$/;
+/** `line` is an `integer` column: a larger number would be a database error and not a refused cursor. */
+const MAX_LINE = 2_147_483_647;
+const lineOf = (cursor: string) => Number(cursor.split(":")[0]);
 const REF_CURSOR_MAX = 400;
 
 export const isListCursor = (kind: ImportListKind, cursor: string): boolean =>
-  kind === "errors" ? ERROR_CURSOR.test(cursor) : kind === "deleted" ? cursor.length >= 1 && cursor.length <= REF_CURSOR_MAX : LINE_CURSOR.test(cursor);
+  kind === "errors"
+    ? ERROR_CURSOR.test(cursor) && lineOf(cursor) <= MAX_LINE
+    : kind === "deleted"
+      ? cursor.length >= 1 && cursor.length <= REF_CURSOR_MAX
+      : LINE_CURSOR.test(cursor) && lineOf(cursor) <= MAX_LINE;
 
 const cut = (cells: readonly string[]) => cells.map((cell) => cell.slice(0, LIST_CELL_CHARS).toWellFormed());
 

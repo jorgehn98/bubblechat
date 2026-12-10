@@ -33,7 +33,7 @@ import {
   type ImportOptions,
 } from ".";
 import { storedBytes } from "./internal/normalize";
-import { lockBot } from "./internal/store";
+import { lockBot, lockWait } from "./internal/store";
 import { catImports } from "./schema";
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
@@ -433,6 +433,36 @@ describe("catalogue: prepared imports, versions and the lock", () => {
     await edit;
     expect(settled).toBe(true);
     expect(await errorOf(applyImport(admin, { botId, importId: prepared.importId, options: prepared.options, confirmLargeDelete: false }))).toEqual(new ConflictError("stale_import"));
+  });
+
+  it("gives up on a bot's lock that stays held, with catalogue_busy, instead of holding a connection while a long import runs", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, productsFile());
+    const prepared = await previewImport(admin, { botId, file: csvFile(["sku", "name", "price"], [...products, ["BUSY-1", "x", "1"]]) });
+    const waited = lockWait.ms;
+    lockWait.ms = 300;
+    try {
+      await getDb().transaction(async (tx) => {
+        await lockBot(tx, botId);
+        const started = performance.now();
+        const refused = [
+          errorOf(upsertRow(admin, { botId, values: { sku: "BUSY-2", name: "y", price: "2" } })),
+          errorOf(applyImport(admin, { botId, importId: prepared.importId, options: prepared.options, confirmLargeDelete: false })),
+          errorOf(previewImport(admin, { botId, file: productsFile() })),
+        ];
+        expect(await Promise.all(refused)).toEqual([new ConflictError("catalogue_busy"), new ConflictError("catalogue_busy"), new ConflictError("catalogue_busy")]);
+        expect(performance.now() - started).toBeLessThan(3_000);
+      });
+    } finally {
+      lockWait.ms = waited;
+    }
+    // Nothing was left half-done, and the bot's commands work again once the lock is free.
+    await upsertRow(admin, { botId, values: { sku: "BUSY-2", name: "y", price: "2" } });
+    // The limit is for waiting only: a command that holds the lock is not cut by it.
+    await getDb().transaction(async (tx) => {
+      await lockBot(tx, botId);
+      expect([...(await tx.execute(sql`show lock_timeout`))]).toEqual([{ lock_timeout: "0" }]);
+    });
   });
 
   it("lets exactly one of two concurrent applies of the same import write", async () => {
