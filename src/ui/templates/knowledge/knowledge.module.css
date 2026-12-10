@@ -124,3 +124,13 @@
     flex-direction: column;
   }
 }
+
+/* Phones: the name is the row's only way in, so its link is a touch target. `align-content` centres it as the block
+   the list pattern makes it (table.module.css). */
+@media (max-width: 640px) {
+  .name {
+    display: block;
+    min-height: var(--bc-touch);
+    align-content: center;
+  }
+}
