@@ -13,8 +13,6 @@ export const KNOWLEDGE_LIMITS = {
   /** The largest file of any type: what an upload route may read. */
   maxUploadBytes: 20 * 1024 * 1024,
   extractedChars: 1_000_000,
-  documentsPerBot: 200,
-  chunksPerBot: 20_000,
   /** Characters of extracted text getDocument returns for the preview. */
   previewChars: 5_000,
 } as const;

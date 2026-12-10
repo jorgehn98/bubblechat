@@ -171,13 +171,13 @@ describe("which external tools a turn offers", () => {
     ]);
   });
 
-  it("never offers more than 32 tools in all", async () => {
+  it("offers every tool, with no ceiling on their number", async () => {
     const c = await bot({ form: true });
     const many = Array.from({ length: 40 }, (_, index) => webhook({ name: `tool_${index}` }));
     const { requests } = await c.turn([answerWith(["Ok."])], toolsOf(many));
-    // The five built-in names are reserved whether or not each is on (here two are): 27 are left for the 40.
-    expect(toolNames(requests[0]!)).toHaveLength(29);
-    expect((await c.events("agent.tool_status_failed")).filter((event) => (event.data as { errorCode: string }).errorCode === "too_many_tools")).toHaveLength(13);
+    // The two built-ins that are on, and all 40.
+    expect(toolNames(requests[0]!)).toHaveLength(42);
+    expect(await c.events("agent.tool_status_failed")).toEqual([]);
   });
 
   it("keeps the built-ins when the toolset fails, with an event", async () => {

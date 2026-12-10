@@ -20,10 +20,6 @@ export type AddDocumentErrorCode =
   | "no_text"
   | "too_much_text"
   | "unsupported_type"
-  /** The bot already has 200 documents. */
-  | "too_many_documents"
-  /** The bot would pass 20,000 chunks. */
-  | "too_many_chunks"
   /** The DOCX failed the zip central directory check (size, compression ratio, entries). */
   | "docx_rejected"
   | "extraction_failed"

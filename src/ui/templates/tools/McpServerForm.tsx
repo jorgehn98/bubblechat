@@ -24,7 +24,7 @@ type McpServerFormProps = {
   /** A page-level result, shown when the form has none of its own. */
   notice?: Notice;
   savedUrl?: string;
-  limits: { maxActive: string; timeoutMin: string; timeoutMax: string };
+  limits: { timeoutMin: string; timeoutMax: string };
   texts: McpServerTexts;
   action: McpServerFormAction;
 };
@@ -157,7 +157,7 @@ function ServerFields({
           <StatusSlot tone="warn">{moved && t.server.reentry}</StatusSlot>
           <Headers initial={initial.headers} errors={errors} texts={t.headers} prefix="headers" />
           <div>
-            <Switch name="enabled" label={t.server.enabled} description={fill(t.server.enabledHelp, { max: limits.maxActive })} defaultChecked={initial.enabled} />
+            <Switch name="enabled" label={t.server.enabled} description={t.server.enabledHelp} defaultChecked={initial.enabled} />
             <StatusSlot tone="danger">{errors?.enabled}</StatusSlot>
           </div>
         </div>

@@ -40,9 +40,9 @@ Las claves de columna son el texto de la cabecera recortado. Una cabecera vacía
 - Las lecturas que solo pintan la vista previa (`getImport` y las relecturas tras `previewImport` o `reviewImport`) no cargan `rows` (hasta 20 MB de celdas): solo lo hacen `reviewImport` y `applyImport`, que recalculan. Los `lines` de un `duplicate_ref` se acotan a 20 en la vista previa.
 - `stale` se calcula al leer: `expired` si pasó la hora, `changed` si `version` del catálogo ya no es la base, `null` si está aplicada.
 - `reviewImport` recalcula con otras opciones contra el catálogo de ahora y mueve la base a la versión actual (es también el «reintentar» tras `changed`). No alarga la hora.
-- `applyImport` comprueba, en este orden: `import_expired`, `stale_import`, `options_changed`, `import_blocked`, `too_many_rows`, `catalogue_too_large` y la confirmación del borrado grande (`InvalidInputError({ confirmLargeDelete: "required" })`). Desde `import_blocked` salen de la vista previa guardada; después vuelve a derivar la diferencia de las filas guardadas (la versión no se movió, así que es la misma) y, por si acaso, si los recuentos no coinciden falla con `stale_import` sin escribir nada.
+- `applyImport` comprueba, en este orden: `import_expired`, `stale_import`, `options_changed`, `import_blocked`, `catalogue_too_large` y la confirmación del borrado grande (`InvalidInputError({ confirmLargeDelete: "required" })`). Desde `import_blocked` salen de la vista previa guardada; después vuelve a derivar la diferencia de las filas guardadas (la versión no se movió, así que es la misma) y, por si acaso, si los recuentos no coinciden falla con `stale_import` sin escribir nada.
 - Aplicada, la fila de `cat_imports` se queda con `status = applied` y el `result`, y vacía `rows`: aplicarla otra vez devuelve el resultado y no cambia nada (aunque lleguen dos aplicaciones a la vez: la segunda espera al bloqueo y encuentra el resultado). Una importación sin aplicar y caducada la borra el barrido diario (CAT-D14).
-- Además del contrato: `ImportPreview.exceedsRowLimit` avisa en la vista previa de que el catálogo pasaría de 50.000 filas, y `reviewImport` de una importación ya aplicada es `ConflictError("import_applied")`.
+- Además del contrato: `reviewImport` de una importación ya aplicada es `ConflictError("import_applied")`.
 
 ## CAT-D5. Bloqueo por bot y versión
 
@@ -60,7 +60,7 @@ El registro `cat_catalogues` nace vacío (versión 0) con la primera escritura o
 
 ## CAT-D7. Límites
 
-`CATALOGUE_LIMITS`: 20 MB, 50.000 filas, 60 columnas, celdas de 5.000 caracteres, referencias de 200, etiquetas de 120 y 80 MB de datos por catálogo (CAT-D16). Los cuatro primeros los aplica `parseCsv` (el que llama debe además acotar el cuerpo antes de leerlo entero) y salen como `ImportFileError` (`too_large`, `too_many_rows`, `too_many_columns`, `cell_too_long`); `CsvError` `empty` es `empty_file` y `unsupported_encoding`, `bad_encoding`. `upsertRow` y `applyImport` rechazan pasar de 50.000 (`too_many_rows`); la base repite el tamaño de la referencia con un `CHECK`. La vista previa de una cabecera nueva que llevaría el catálogo por encima de 60 columnas es `too_many_columns`.
+`CATALOGUE_LIMITS`: 20 MB, 60 columnas, celdas de 5.000 caracteres, referencias de 200, etiquetas de 120 y 80 MB de datos por catálogo (CAT-D16). Los cuatro primeros los aplica `parseCsv` (el que llama debe además acotar el cuerpo antes de leerlo entero) y salen como `ImportFileError` (`too_large`, `too_many_columns`, `cell_too_long`); `CsvError` `empty` es `empty_file` y `unsupported_encoding`, `bad_encoding`. **No hay tope de filas por catálogo.** Hasta la decisión del dueño del 2026-12-10 eran 50.000 (`maxRows`, `too_many_rows` en `parseCsv`, `upsertRow` y `applyImport`, y `ImportPreview.exceedsRowLimit`); todo eso se ha quitado y `parseCsv` admite no pasar `maxRows` (la tasa de cambio de divisas de `billing` sigue poniendo el suyo). Lo que acota una importación sigue siendo el tamaño del fichero (20 MB) y los 80 MB de datos (CAT-D16), no el número de filas: con filas muy cortas un fichero de 15 MB trae más de un millón (ver «Medidas»). La base repite el tamaño de la referencia con un `CHECK`. La vista previa de una cabecera nueva que llevaría el catálogo por encima de 60 columnas es `too_many_columns`.
 
 ## CAT-D8. Exportar y volver a importar da todo «igual»
 
@@ -123,17 +123,19 @@ Los `data` de un catálogo suman como mucho 80 MB (`maxDataBytes`), medidos como
 
 ## Códigos que debe tratar quien llama
 
-- `ImportFileError(code, line)`: `too_large`, `too_many_rows`, `too_many_columns`, `cell_too_long`, `bad_encoding`, `empty_file`, `bad_header`, `unterminated_quote`, `missing_ref_column`.
-- `ConflictError`: `no_columns`, `columns_changed`, `import_expired`, `import_applied`, `stale_import`, `options_changed`, `import_blocked`, `too_many_rows`, `catalogue_too_large`.
+- `ImportFileError(code, line)`: `too_large`, `too_many_columns`, `cell_too_long`, `bad_encoding`, `empty_file`, `bad_header`, `unterminated_quote`, `missing_ref_column`.
+- `ConflictError`: `no_columns`, `columns_changed`, `import_expired`, `import_applied`, `stale_import`, `options_changed`, `import_blocked`, `catalogue_too_large`.
 - `InvalidInputError.fields`: por clave de columna (`required`, `too_long`, `duplicate_ref`, `unknown_column`), `label.<clave>` (`required`, `too_long`), `remove` (`confirm_required`, `ref_column`, `invalid`), `refColumn` (`invalid`, `locked`), `confirmLargeDelete` (`required`), `search` (`too_long`).
 
 ## Medidas (local, Postgres 127.0.0.1:55432, datos sintéticos de 8 columnas)
 
-Con 7.000 filas (CSV con `;`, saltos de línea y acentos): vista previa de 150 a 210 ms y aplicación de 500 a 820 ms la primera vez; la segunda importación del mismo fichero da 0 insertadas y 0 actualizadas (vista previa unos 90 ms y aplicación unos 50 ms); exportar, 20 a 45 ms. Con 50.000 filas: vista previa de 0,8 a 1,7 s y aplicación de 4,3 a 4,6 s. El test de integración `import-timing.int.test.ts` repite lo de 7.000 y exige menos de 30 s entre vista previa y aplicación.
+Con 7.000 filas (CSV con `;`, saltos de línea y acentos): vista previa de 150 a 210 ms y aplicación de 500 a 820 ms la primera vez; la segunda importación del mismo fichero da 0 insertadas y 0 actualizadas (vista previa unos 90 ms y aplicación unos 50 ms); exportar, 20 a 45 ms. Con 50.000 filas: vista previa de 0,8 a 1,7 s y aplicación de 4,3 a 4,6 s. El test de integración `import-timing.int.test.ts` repite lo de 7.000 y exige menos de 30 s entre vista previa y aplicación; además importa 100.000 filas (12 MB, 8 columnas) y exige menos de 60 s.
+
+Sin tope de filas (2026-12-10), con 100.000 filas: vista previa 1,1 s, aplicación 5,7 s, segunda vista previa del mismo fichero (todo «igual») 1,1 s y exportación 0,2 s; el proceso crece unos 420 MB de memoria residente entre la vista previa y el final de la aplicación. Con un fichero de 19,7 MB de 100.000 filas largas (8 columnas con descripción) la vista previa tarda 1,1 s y la aplicación 5,6 s, con unos 300 MB más de memoria residente en cada fase. El peor caso del límite de 20 MB son filas muy cortas: 1.500.000 filas de 2 columnas (15 MB) tardaron 7 s de vista previa y 55 s de aplicación, con un pico de 3,2 GB de memoria residente; la exportación de las mismas filas, por lotes, tardó 8,7 s y no pasó de +27 MB. La memoria de una importación crece, pues, unos 2 a 3 KB por fila (el fichero analizado, el guardado en `cat_imports`, la comparación y las escrituras), y la de una exportación no crece.
 
 ## Limitaciones conocidas
 
-- La comparación de una importación carga en memoria las filas actuales (hasta 50.000 y, si el fichero no trae todas las columnas, con sus `data`, acotados por CAT-D16). La exportación va por lotes.
+- La comparación de una importación carga en memoria el fichero entero (filas y celdas, ya analizado), las filas actuales (referencia, hash y tamaño; con sus `data` si el fichero no trae todas las columnas, acotados por CAT-D16) y las escrituras que va a hacer; solo la escritura es por lotes de 1.000 (`WRITE_BATCH`) y la exportación va por lotes. La memoria crece con el número de filas, no con los bytes: ver «Medidas». Si hacen falta catálogos de varios millones de filas, el cambio es guardar el fichero por lotes en una tabla de importación y comparar por consultas paginadas, no subir el tope.
 - Los niveles 5 (todas las palabras) y 6 (difuso) calculan la similitud de todos los candidatos del nivel. Con 50.000 filas casi idénticas (todas con las mismas palabras) tardó de 1 a 2 s; con 7.000, unos 150 a 400 ms. Una referencia exacta o parcial tarda unos 5 ms. La herramienta del agente tiene 10 s.
 - `total` de `search` es un mínimo cuando un nivel llega a 100 candidatos.
 - La ruta de subida del panel procesa como mucho 2 ficheros a la vez por proceso: el resto se redirigen sin leer su cuerpo con `error=busy` (un código de la página, no del núcleo).

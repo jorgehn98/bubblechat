@@ -85,7 +85,7 @@ export type WebhookEditorProps = {
   /** The notice a page opens with (a created tool). */
   notice?: Notice;
   /** The limits the texts quote, already formatted. */
-  limits: { reserved: string; maxActive: string; maxProperties: string; maxContext: string; timeoutMin: string; timeoutMax: string };
+  limits: { reserved: string; maxProperties: string; maxContext: string; timeoutMin: string; timeoutMax: string };
   texts: Texts;
   action: WebhookFormAction;
   /** The result the editor opens with: errors, a schema path or a notice (the gallery shows its states with it). */
@@ -235,7 +235,7 @@ function ToolForm({
             <Switch
               name="enabled"
               label={t.tool.enabled}
-              description={fill(t.tool.enabledHelp, { max: limits.maxActive })}
+              description={t.tool.enabledHelp}
               defaultChecked={initial.enabled}
             />
             <Refusal>{errors?.enabled}</Refusal>

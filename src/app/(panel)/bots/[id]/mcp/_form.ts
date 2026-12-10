@@ -70,7 +70,6 @@ export const NEW_SERVER: McpServerValues<WebhookHeader> = {
 /** The limits the form's texts and controls quote, from the constants the core enforces. */
 export function serverLimits() {
   return {
-    maxActive: String(TOOL_LIMITS.maxActive),
     timeoutMin: String(TOOL_LIMITS.timeoutMs.min / 1000),
     timeoutMax: String(TOOL_LIMITS.timeoutMs.max / 1000),
   };
@@ -86,10 +85,6 @@ export function serverTarget(path: string): ErrorTarget | undefined {
       return { key: "prefix", wording: "mcpPrefix" };
     case "timeoutMs":
       return { key: "timeoutSeconds", wording: "toolTimeout" };
-    case "enabled":
-      return { key: "enabled", wording: "toolEnabled" };
-    case "servers":
-      return { key: "servers", wording: "mcpServers" };
     case "headers":
       if (second === undefined || third === undefined) return undefined;
       return third === "name" ? { key: `headers.${second}.name`, wording: "headerName" } : { key: `headers.${second}.value`, wording: "headerValue" };
@@ -100,7 +95,7 @@ export function serverTarget(path: string): ErrorTarget | undefined {
 
 export type ServerRefusal = {
   errors: Partial<Record<string, string>>;
-  /** A refusal with no field to mark (the limit of servers, or a code the form does not place). */
+  /** A refusal with no field to mark (a code the form does not place). */
   form?: string;
   /** The headers whose secret the host change dropped, by row. */
   reentry: Set<number>;
@@ -111,9 +106,7 @@ export function describeServerRefusal(m: Messages, error: unknown): ServerRefusa
   if (!(error instanceof InvalidInputError)) return null;
   const described = describePathErrors(m, error, serverTarget);
   if (described === null) return null;
-  // The limit of servers is about the bot, not a field: it is the form's own message.
-  const { servers, ...fields } = described.fields;
-  return { errors: fields, form: servers ?? described.form, reentry: reentryRows(error.fields) };
+  return { errors: described.fields, form: described.form, reentry: reentryRows(error.fields) };
 }
 
 /** The words of every code a listing or a call can end with: the outbound ones, the webhooks' and the servers' own. */
@@ -289,7 +282,7 @@ export function readOptionsForm(formData: FormData): { remoteName: string; optio
 }
 
 /** What the page says after a refused save of a tool: the key of `tools.mcp.editor.problems`. */
-export type ToolProblem = "unsupported" | "stale" | "too_many_active" | "record_invalid" | "record_too_many" | "gone";
+export type ToolProblem = "unsupported" | "stale" | "record_invalid" | "record_too_many" | "gone";
 
 /** Whether a query value is one of the problems the page words (it comes from a URL). */
 export const isToolProblem = (m: Messages, value: string | undefined): value is ToolProblem => value !== undefined && Object.hasOwn(m.tools.mcp.editor.problems, value);
@@ -301,7 +294,6 @@ export function problemOf(error: unknown): ToolProblem | null {
   // The row always sends the fingerprint, so a missing one is a page that is not the current one.
   if (codes.has("enabled.stale") || codes.has("fingerprint.required")) return "stale";
   if (codes.has("enabled.unsupported")) return "unsupported";
-  if (codes.has("enabled.too_many_active")) return "too_many_active";
   if (codes.has("recordFields.invalid")) return "record_invalid";
   if (codes.has("recordFields.too_many")) return "record_too_many";
   return null;

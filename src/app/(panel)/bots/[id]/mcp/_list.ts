@@ -1,4 +1,4 @@
-import { TOOL_LIMITS, type McpServerSummary, type ToolSummary } from "@/cores/tools";
+import type { McpServerSummary, ToolSummary } from "@/cores/tools";
 import type { Locale, Messages } from "@/platform/i18n";
 import type { McpServerRow } from "@/ui/templates/bot/AgentPanel";
 import { fill } from "@/ui/templates/fill";
@@ -31,6 +31,3 @@ export function mcpRows(m: Messages, locale: Locale, botId: string, tools: reado
       href: `/bots/${botId}/mcp/${server.id}`,
     }));
 }
-
-/** Whether the bot can still get another server. */
-export const canAddServer = (tools: readonly ToolSummary[]): boolean => tools.filter((tool) => tool.kind === "mcp").length < TOOL_LIMITS.maxServers;

@@ -19,7 +19,6 @@ export interface ParsedFile {
 
 const CSV_CODES = {
   too_large: "too_large",
-  too_many_rows: "too_many_rows",
   too_many_columns: "too_many_columns",
   cell_too_long: "cell_too_long",
   unterminated_quote: "unterminated_quote",
@@ -46,14 +45,14 @@ export function parseFile(file: { name: string; bytes: Uint8Array }): ParsedFile
       file.bytes,
       {
         maxBytes: CATALOGUE_LIMITS.maxBytes,
-        maxRows: CATALOGUE_LIMITS.maxRows,
         maxColumns: CATALOGUE_LIMITS.maxColumns,
         maxCellChars: CATALOGUE_LIMITS.maxCellChars,
       },
       { unescapeFormulas: true },
     );
   } catch (error) {
-    if (error instanceof CsvError) throw new ImportFileError(CSV_CODES[error.code], error.line);
+    // No row limit is passed, so `too_many_rows` cannot happen.
+    if (error instanceof CsvError && error.code !== "too_many_rows") throw new ImportFileError(CSV_CODES[error.code], error.line);
     throw error;
   }
   const headers = parsed.headers.map((header) => cleanText(header).trim());

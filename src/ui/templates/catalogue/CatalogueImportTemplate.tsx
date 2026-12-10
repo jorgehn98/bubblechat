@@ -27,7 +27,6 @@ import styles from "./catalogue.module.css";
 /** Why a file cannot be read (the catalogue limits and platform/csv). Texts may use `{line}`. */
 export type ImportFileError =
   | "too_large"
-  | "too_many_rows"
   | "too_many_columns"
   | "cell_too_long"
   | "bad_encoding"
@@ -56,7 +55,7 @@ export type CatalogueImportTexts = {
     label: string;
     /** The file field's button and its line before a file is chosen, in the panel's language. */
     picker: FileInputTexts;
-    /** The limits, e.g. "Hasta 20 MB, 50.000 filas…". */
+    /** The limits, e.g. "Hasta 20 MB y 60 columnas…". */
     help: string;
     submit: string;
     pending: string;

@@ -37,7 +37,7 @@ const es = {
     client: "Lo que tu asistente consulta para responder",
   },
   bots: { label: "Bot", submit: "Ver" },
-  usage: (docs: string, chunks: string) => `${docs} de 200 documentos · ${chunks} de 20.000 trozos`,
+  usage: (docs: string, chunks: string) => `${docs} documentos · ${chunks} trozos`,
   failed: "«Ficha CASC-URB-M.pdf» no se ha podido procesar: el servicio de embeddings no respondió.",
   texts: {
     document: documentTextsEs,
@@ -90,8 +90,6 @@ const es = {
         no_text: "No hay texto que leer: parece un documento escaneado y no hacemos OCR. Sube una versión con texto.",
         too_much_text: "El texto extraído pasa de 1.000.000 de caracteres. Divídelo en partes.",
         unsupported_type: "Ese tipo de fichero no se admite. Sube TXT, MD, PDF o DOCX, o pega el texto.",
-        too_many_documents: "Este bot ya tiene 200 documentos, el máximo. Borra los que no uses o reemplaza uno con el mismo nombre.",
-        too_many_chunks: "Con este documento el bot pasaría de 20.000 trozos, el máximo. Borra documentos que no uses o súbelo más corto.",
         docx_rejected:
           "El DOCX está demasiado comprimido o tiene demasiados ficheros dentro para leerlo con seguridad. Guárdalo de nuevo desde Word o pega el texto.",
         extraction_failed: "No se ha podido leer el texto del fichero. Puede estar dañado: ábrelo, guárdalo de nuevo y vuelve a subirlo.",
@@ -132,7 +130,7 @@ const en: typeof es = {
     client: "What your assistant looks up to answer",
   },
   bots: { label: "Bot", submit: "Show" },
-  usage: (docs: string, chunks: string) => `${docs} of 200 documents · ${chunks} of 20,000 chunks`,
+  usage: (docs: string, chunks: string) => `${docs} documents · ${chunks} chunks`,
   failed: "“Ficha CASC-URB-M.pdf” could not be processed: the embeddings service did not answer.",
   texts: {
     document: documentTextsEn,
@@ -184,8 +182,6 @@ const en: typeof es = {
         no_text: "There is no text to read: it looks like a scanned document and there is no OCR. Upload a version with text.",
         too_much_text: "The extracted text is over 1,000,000 characters. Split it into parts.",
         unsupported_type: "That file type is not supported. Upload TXT, MD, PDF or DOCX, or paste the text.",
-        too_many_documents: "This bot already has 200 documents, the maximum. Delete the ones you do not use or replace one with the same name.",
-        too_many_chunks: "With this document the bot would pass 20,000 chunks, the maximum. Delete documents you do not use or upload a shorter one.",
         docx_rejected:
           "The DOCX is too compressed or holds too many files inside to read it safely. Save it again from Word or paste the text.",
         extraction_failed: "The text of the file could not be read. It may be damaged: open it, save it again and upload it again.",

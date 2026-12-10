@@ -9,7 +9,6 @@ import {
   MAX_OUTPUT_TOKENS,
   isModelSlug,
   MAX_TOOL_DESCRIPTION_CHARS,
-  MAX_TOOLS,
   modelSlugSchema,
   REASONING_EFFORTS,
   type ToolSpec,
@@ -124,7 +123,8 @@ describe("chat input with tools", () => {
     expect(accepts({ tools: [spec()] })).toBe(true);
     expect(accepts({ tools: [spec()], maxSteps: 2 })).toBe(true);
     expect(accepts({ tools: [spec({ name: "a", description: "x".repeat(MAX_TOOL_DESCRIPTION_CHARS) })], maxSteps: 10 })).toBe(true);
-    const many = Array.from({ length: MAX_TOOLS }, (_, i) => spec({ name: `tool_${i}` }));
+    // No ceiling on the list: the provider decides how many tools it takes.
+    const many = Array.from({ length: 150 }, (_, i) => spec({ name: `tool_${i}` }));
     expect(accepts({ tools: many, maxSteps: 3 })).toBe(true);
   });
 
@@ -150,7 +150,6 @@ describe("chat input with tools", () => {
     ["maxSteps over 100", { tools: [spec()], maxSteps: 101 }],
     ["a fractional maxSteps", { tools: [spec()], maxSteps: 1.5 }],
     ["repeated names", { tools: [spec(), spec()], maxSteps: 3 }],
-    ["more than 32 tools", { tools: Array.from({ length: MAX_TOOLS + 1 }, (_, i) => spec({ name: `tool_${i}` })), maxSteps: 3 }],
     ["an uppercase name", { tools: [spec({ name: "Search" })], maxSteps: 3 }],
     ["a name that starts with a digit", { tools: [spec({ name: "1search" })], maxSteps: 3 }],
     ["a name with a dash", { tools: [spec({ name: "search-knowledge" })], maxSteps: 3 }],

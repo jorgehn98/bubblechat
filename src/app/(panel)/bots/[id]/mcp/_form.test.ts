@@ -97,10 +97,10 @@ describe("echoOf", () => {
 });
 
 describe("describeServerRefusal", () => {
-  it("puts each code under its field with the server's own words, and the limit of servers in the form's message", () => {
+  it("puts each code under its field with the server's own words, and nothing in the form's message", () => {
     const refusal = describeServerRefusal(
       en,
-      new InvalidInputError({ prefix: "duplicate", url: "blocked_address", timeoutMs: "invalid", servers: "too_many", "headers.1.value": "secrets_reentry_required" }),
+      new InvalidInputError({ prefix: "duplicate", url: "blocked_address", timeoutMs: "invalid", "headers.1.value": "secrets_reentry_required" }),
     );
 
     expect(refusal?.errors).toStrictEqual({
@@ -109,7 +109,7 @@ describe("describeServerRefusal", () => {
       timeoutSeconds: "Use a time from 1 to 20 seconds.",
       "headers.1.value": expect.stringContaining("type the value again"),
     });
-    expect(refusal?.form).toBe("A bot can have up to 5 MCP servers: delete one first.");
+    expect(refusal?.form).toBeUndefined();
     expect([...(refusal?.reentry ?? [])]).toStrictEqual([1]);
   });
 
@@ -122,7 +122,6 @@ describe("problemOf", () => {
   it("names the refusal of a tool save by the most important code, and a missing fingerprint is a stale page", () => {
     expect(problemOf(new InvalidInputError({ enabled: "stale", fingerprint: "required" }))).toBe("stale");
     expect(problemOf(new InvalidInputError({ fingerprint: "required" }))).toBe("stale");
-    expect(problemOf(new InvalidInputError({ enabled: "too_many_active", recordFields: "invalid" }))).toBe("too_many_active");
     expect(problemOf(new InvalidInputError({ enabled: "unsupported" }))).toBe("unsupported");
     expect(problemOf(new InvalidInputError({ recordFields: "invalid" }))).toBe("record_invalid");
     expect(problemOf(new InvalidInputError({ recordFields: "too_many" }))).toBe("record_too_many");

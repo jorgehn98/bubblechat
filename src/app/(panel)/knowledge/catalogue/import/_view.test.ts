@@ -32,7 +32,6 @@ function preview(over: Partial<ImportPreview> = {}): ImportPreview {
     largeDelete: null,
     errors: [],
     errorCount: 0,
-    exceedsRowLimit: false,
     exceedsSizeLimit: false,
     sample: { columns: ["referencia"], rows: [["A-1"]] },
     result: null,
@@ -168,11 +167,8 @@ describe("importState: lines with fewer cells", () => {
   });
 });
 
-describe("importState: the row limit", () => {
-  it("blocks applying with its own notice when the catalogue would pass its row limit", () => {
-    expect(state(preview({ exceedsRowLimit: true }))).toMatchObject({
-      blockedNotice: "With this import the catalogue would pass 50,000 rows, so it cannot be applied. Split the file or delete catalogue rows first.",
-    });
+describe("importState: the size limit", () => {
+  it("blocks applying with a notice only when the data would pass its limit", () => {
     expect(state(preview())).toHaveProperty("blockedNotice", undefined);
   });
 

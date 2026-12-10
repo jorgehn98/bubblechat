@@ -90,8 +90,6 @@ export type McpServersTexts = {
   title: string;
   meta?: string;
   add: string;
-  /** Shown instead of the add link when the bot has the most servers (`addHref` absent). */
-  full?: string;
   empty: string;
   states: Record<McpServerState, string>;
 };
@@ -107,7 +105,7 @@ function ExternalToolsCard<S extends string>({
   addHref,
   tones,
 }: {
-  texts: { title: string; meta?: string; add: string; full?: string; empty: string; states: Record<S, string> };
+  texts: { title: string; meta?: string; add: string; empty: string; states: Record<S, string> };
   items: Array<ExternalTool<S>>;
   addHref?: string;
   tones: Record<S, "ok" | "warn" | "danger" | "neutral">;
@@ -118,12 +116,10 @@ function ExternalToolsCard<S extends string>({
       aside={texts.meta}
       flush
       footer={
-        addHref !== undefined ? (
+        addHref !== undefined && (
           <Button variant="ink" href={addHref} icon="plus">
             {texts.add}
           </Button>
-        ) : (
-          texts.full !== undefined && <span className={styles.reason}>{texts.full}</span>
         )
       }
     >

@@ -132,7 +132,7 @@ A client user never receives the data of other clients or the admin-only fields:
 
 An appearance is one widget configuration of a bot, for one site. The administrator creates it from the bot page (**New appearance**):
 
-- **Identity**: visible name and **Allowed domains** (1 to 20, host only, like `example.com`; it also allows its subdomains; IP addresses are not accepted). The site must be served over `https`. The widget refuses to load on any other origin.
+- **Identity**: visible name and **Allowed domains** (at least one, host only, like `example.com`; it also allows its subdomains; IP addresses are not accepted). The site must be served over `https`. The widget refuses to load on any other origin.
 - **Style** (administrator only): coat colour, light/dark/visitor's theme, launcher position and corner rounding.
 - **Images**: logo and avatar, PNG, JPEG or WebP up to 256 KB. The client user can change these.
 - **Texts by language** (Spanish and English): welcome message and buttons, the AI notice (required, it cannot be removed), the first privacy layer, the **notice before asking for contact details** and the status messages. The client user can edit these.
@@ -156,7 +156,7 @@ The host is your `BUBBLECHAT_PUBLIC_URL`. The widget stores nothing in the visit
 | DOCX | 10 MB; headings and lists are kept, tables are flattened to text |
 | Pasted text | 200,000 characters |
 | Extracted text, per document | 1,000,000 characters (more is refused, never cut) |
-| Per bot | 200 documents and 20,000 chunks |
+| Per bot | No limit of documents or chunks |
 | Name | 200 characters |
 
 - A file with fewer than 100 characters of text is rejected: **scanned PDFs have no OCR**; upload a version with text.
@@ -173,7 +173,7 @@ Details: [knowledge](docs/cores/knowledge.md).
 
 **Knowledge → Catalogue** is a table of products, with one catalogue per bot, filled from a CSV and searched by the agent by reference, partial reference and typo-tolerant text.
 
-1. **Import CSV** and choose the file: up to 20 MB, 50,000 rows, 60 columns, 5,000 characters per cell. The encoding (UTF-8 with or without BOM, otherwise Windows-1252) and the separator (comma, semicolon or tab, from the header line) are detected. The first row holds the column names.
+1. **Import CSV** and choose the file: up to 20 MB, 60 columns, 5,000 characters per cell, and no limit of rows (a catalogue of 100,000 rows previews in about a second and applies in about 6; the import holds the file in memory, roughly 3 KB per row, so keep [the app's memory limit](#the-container) in mind for catalogues of that size). The encoding (UTF-8 with or without BOM, otherwise Windows-1252) and the separator (comma, semicolon or tab, from the header line) are detected. The first row holds the column names.
 2. **Preview**: nothing changes yet. It shows what will be Inserted, Updated, Unchanged, Deleted and Ignored (no reference), the first rows, and any line that blocks the import (repeated reference, reference over 200 characters, more cells than the header). A line with fewer cells does not block: the preview says which they are, and the columns they lack are left empty. The preview lasts one hour and is void if someone edits the catalogue meanwhile; recompute it then.
 3. **Apply the import**.
 
@@ -199,7 +199,7 @@ The contact form is administrator-only: **Agent → Built-in tools → Contacts*
 
 **Outbound safety (SSRF).** The URL must be `https`. The server resolves the host itself and refuses the call if any address is not public (loopback, private ranges, link-local, carrier-grade NAT, cloud metadata and the like), so a name that later points inside cannot get through. To reach a service on a private network, such as an n8n in the same compose network, the administrator lists its host in **Settings → Internal hosts** (one per line, host name or IP without scheme or port, up to 32). A listed host skips every address check and may use `http` on any port, so list only hosts you trust; `0.0.0.0`, `::`, `169.254.x.x` and `metadata.google.internal` are refused.
 
-Contacts are listed per bot (administrator, **Contacts** tab) or in **Contacts** (client user), with filters for bot, appearance, dates and delivery. **Export CSV** writes the same format as the catalogue's (up to the 50,000 newest, marked in the file name if cut) and a contact can be deleted; what was already sent to a webhook cannot be recalled from here. Details: [leads](docs/cores/leads.md).
+Contacts are listed per bot (administrator, **Contacts** tab) or in **Contacts** (client user), with filters for bot, appearance, dates and delivery. **Export CSV** writes the same format as the catalogue's, every contact the filters match, streamed in batches so a large export never sits in memory, and a contact can be deleted; what was already sent to a webhook cannot be recalled from here. Details: [leads](docs/cores/leads.md).
 
 ### What the agent can do
 
@@ -218,9 +218,9 @@ A turn has no cap on model steps or tool calls unless the bot sets them under Li
 The administrator gives a bot its own tools from the **Agent** tab. Client users never see their configuration, and in a transcript they read a plain summary of each call.
 
 - **Webhook tools** call your URL with `POST` or `GET`. You write the description the model reads and a restricted JSON Schema for the input, and can add headers (secret ones are stored encrypted) and a timeout from 1 to 20 s (10 by default) for the screen's test call; a call while the bot answers has no time limit unless the bot sets a tools timeout under Limits. The screen has a test call.
-- **MCP servers**, up to 5 per bot. Their tools arrive switched off and you approve each one; if its description or schema later changes, it is switched off until you approve it again. Listings are refreshed daily.
+- **MCP servers**, as many as the bot needs. Their tools arrive switched off and you approve each one; if its description or schema later changes, it is switched off until you approve it again. Listings are refreshed daily.
 
-A bot has at most 20 enabled external tools, webhooks and MCP together. Calls follow the same [outbound safety](#contacts-and-the-webhook) rules as the contact webhook, and are rate limited per conversation. Details: [tools](docs/cores/tools.md).
+A bot has no limit of external tools, webhooks and MCP servers; the model provider decides how many tools it accepts in one request (OpenAI documents 128), and each tool adds its description and schema to every request. Calls follow the same [outbound safety](#contacts-and-the-webhook) rules as the contact webhook, and are rate limited per conversation. Details: [tools](docs/cores/tools.md).
 
 ### Conversations
 
@@ -271,7 +271,7 @@ The image (`Dockerfile`) runs the Next.js standalone server as the unprivileged 
 
 What the app expects from where it runs:
 
-- **Memory limit.** The compose `app` service sets `mem_limit: 1g`. Reading a PDF or DOCX starts a child process with a 256 MB V8 heap, but that flag does not bound memory outside the heap (a DOCX can lie about its size and inflate to gigabytes). With a container limit, the kernel kills the child first (the app raises its `oom_score_adj`) and the app stays up; without one, a hostile file can use the host's memory for up to the 30 s extraction deadline. About 1 GB covers the app and one extraction; keep a limit if you run the image another way ([KNO-D2](docs/cores/knowledge.md)). The child runs with an empty environment and Node's permission model (it can only read the image's `cli/` directory); raising its OOM score is best effort and needs Linux's `/proc`.
+- **Memory limit.** The compose `app` service sets `mem_limit: 1g`. Reading a PDF or DOCX starts a child process with a 256 MB V8 heap, but that flag does not bound memory outside the heap (a DOCX can lie about its size and inflate to gigabytes). With a container limit, the kernel kills the child first (the app raises its `oom_score_adj`) and the app stays up; without one, a hostile file can use the host's memory for up to the 30 s extraction deadline. About 1 GB covers the app and one extraction; keep a limit if you run the image another way ([KNO-D2](docs/cores/knowledge.md)). A catalogue import holds its file in memory (about 400 MB more for a 100,000-row file, and rows are not limited, so 1.5 million very short rows of a 15 MB file took over 3 GB in a test): for catalogues of that size raise `mem_limit` ([CAT-D7](docs/cores/catalogue.md)). The child runs with an empty environment and Node's permission model (it can only read the image's `cli/` directory); raising its OOM score is best effort and needs Linux's `/proc`.
 - **Upload size.** The knowledge and catalogue uploads go to routes that accept bodies of about 20 MB, so the reverse proxy in front must allow that (nginx: `client_max_body_size 20m;` at least; its default is 1 MB).
 - **Storage.** Uploaded files are not stored: Postgres keeps the extracted text, its chunks and embeddings (`halfvec(1536)` with an HNSW index), the catalogue and the contacts, so size and back up the database accordingly. There is no other volume.
 - **Webhooks to your own services.** A receiver on the compose network (such as an n8n) is on a private address, which the SSRF rules refuse until the admin lists its host in **Settings → Internal hosts**.

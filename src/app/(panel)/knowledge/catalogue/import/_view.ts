@@ -72,7 +72,7 @@ export function importState(preview: ImportPreview | null, locale: Locale, m: Me
       preview.shortLineCount > 0
         ? fill(plural(locale, i.shortNote, preview.shortLineCount), { lines: someLines(preview.shortLines, preview.shortLineCount) })
         : undefined,
-    blockedNotice: preview.exceedsRowLimit ? i.rowLimit : preview.exceedsSizeLimit ? i.sizeLimit : undefined,
+    blockedNotice: preview.exceedsSizeLimit ? i.sizeLimit : undefined,
     moreErrors: preview.errorCount > preview.errors.length ? n(preview.errorCount - preview.errors.length) : undefined,
     sample: preview.sample,
     applyAction: actions.apply,

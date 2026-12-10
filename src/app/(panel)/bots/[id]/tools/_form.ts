@@ -160,8 +160,6 @@ export function toolTarget(posted: PostedTool): (path: string) => ErrorTarget | 
         return { key: "timeoutSeconds", wording: "toolTimeout" };
       case "inputSchema":
         return { key: "inputSchema", wording: "toolSchema" };
-      case "enabled":
-        return { key: "enabled", wording: "toolEnabled" };
       case "recordFields":
         return { key: "recordFields", wording: "toolRecord" };
       case "contextFields": {
@@ -255,7 +253,6 @@ export function exampleInput(schemaText: string): string {
 export function editorLimits() {
   return {
     reserved: TOOL_LIMITS.reservedNames.join(", "),
-    maxActive: String(TOOL_LIMITS.maxActive),
     maxProperties: String(TOOL_LIMITS.maxProperties),
     maxContext: String(TOOL_LIMITS.maxContextFields),
     timeoutMin: String(TOOL_LIMITS.timeoutMs.min / 1000),

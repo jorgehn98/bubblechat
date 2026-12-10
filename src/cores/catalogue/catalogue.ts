@@ -204,7 +204,7 @@ const upsertSchema = z.strictObject({
  * Creates (`rowId` absent) or replaces a row. `values` by column key; unknown keys are InvalidInputError
  * (`unknown_column`). Field errors are keyed by column key: `required` (empty reference), `too_long`
  * (ref > 200 or cell > 5,000), `duplicate_ref` (another row has the same normalised reference).
- * ConflictError("no_columns") before the first import, ConflictError("too_many_rows") past 50,000 and
+ * ConflictError("no_columns") before the first import and
  * ConflictError("catalogue_too_large") for a save that grows the data past `maxDataBytes`.
  * NotFoundError for an unknown bot or a row of another bot. Saving what is already stored changes and records nothing.
  */
@@ -244,7 +244,6 @@ export async function upsertRow(scope: Scope, input: { botId: string; rowId?: st
       contentHash: hash,
       searchText: searchTextOf(data, searchKeys(catalogue.columns)),
     };
-    if (!existing && (await countRows(tx, botId)) >= CATALOGUE_LIMITS.maxRows) throw new ConflictError("too_many_rows");
     // Only a save that grows the row can be refused, so the others do not add up the catalogue.
     const growth = storedBytes(data) - (existing?.bytes ?? 0);
     if (growth > 0) {

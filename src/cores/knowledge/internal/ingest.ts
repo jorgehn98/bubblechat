@@ -10,8 +10,8 @@ import { sendJob, type JobOptions } from "@/platform/jobs";
 import { knoChunks, knoDocuments } from "../schema";
 import { chunkDocument, embeddingInput, type Chunk } from "./chunk";
 import type { DocumentType, IngestErrorCode } from "./contract";
-import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, KNOWLEDGE_LIMITS } from "./limits";
-import { lockBot, readyChunks } from "./store";
+import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "./limits";
+import { lockBot } from "./store";
 import { normalizeSearchText } from "./text";
 import { queueVacuum } from "./vacuum";
 
@@ -27,18 +27,10 @@ export const ingestJob = {
   options: { retryLimit: INGEST_RETRIES, retryDelay: 30, retryBackoff: true, expireInSeconds: 1800 },
 } as const satisfies { name: string; options: JobOptions };
 
-/** A failure the job does not retry. */
-class IngestFailure extends Error {
-  constructor(readonly code: IngestErrorCode) {
-    super(code);
-  }
-}
-
 /** HTTP statuses of OpenRouter that repeating the same request will not fix, except for rate limiting and timeouts. */
 const PERMANENT_MODEL_CODE = /^(http_4(?!08$|29$)\d\d|dimensions_mismatch|order_mismatch)$/;
 
 function failureOf(error: unknown): { code: IngestErrorCode; permanent: boolean } {
-  if (error instanceof IngestFailure) return { code: error.code, permanent: true };
   if (error instanceof MissingApiKeyError) return { code: "models.missing_key", permanent: true };
   if (error instanceof ModelCallError) return { code: "models.call_failed", permanent: PERMANENT_MODEL_CODE.test(error.code) };
   // Anything else (a lost connection) is retried and, on the last attempt, reported as a generic failure.
@@ -141,13 +133,6 @@ async function ingestDocument(db: Db, document: Pending): Promise<void> {
   // A bot that no longer exists takes its documents with it.
   if (!config) return;
 
-  const [current] = await db
-    .select({ replacesId: knoDocuments.replacesId })
-    .from(knoDocuments)
-    .where(eq(knoDocuments.id, document.id));
-  if ((await readyChunks(db, document.botId, current?.replacesId ?? null)) + chunks.length > KNOWLEDGE_LIMITS.chunksPerBot) {
-    throw new IngestFailure("too_many_chunks");
-  }
 
   const inputs = chunks.map((chunk) => embeddingInput(document.name, chunk));
   const vectors: number[][] = [];
@@ -181,9 +166,6 @@ async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: numbe
       .for("update");
     // Deleted, replaced by a newer upload or already settled while the embeddings were being made.
     if (!current || current.status !== "processing") return false;
-    if ((await readyChunks(tx, document.botId, current.replacesId)) + chunks.length > KNOWLEDGE_LIMITS.chunksPerBot) {
-      throw new IngestFailure("too_many_chunks");
-    }
     // A reindexed document still holds the chunks of the other model (KNO-D12).
     const own = await tx.delete(knoChunks).where(and(eq(knoChunks.botId, document.botId), eq(knoChunks.documentId, document.id)));
     for (let from = 0; from < chunks.length; from += INSERT_BATCH) {

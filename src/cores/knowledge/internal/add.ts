@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { record as audit } from "@/platform/audit";
@@ -7,12 +7,11 @@ import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput,
 import { record as logEvent } from "@/platform/events";
 
 import { knoChunks, knoDocuments, knoSettings } from "../schema";
-import { chunkDocument } from "./chunk";
 import { AddDocumentError, KNOWLEDGE_LIMITS, type AddedDocument } from "./contract";
 import { extractFile, prepareText, type ExtractedDocument } from "./extract/extract";
 import { ExtractionError } from "./extract/run";
 import { markFailed, sendIngest } from "./ingest";
-import { guarded, lockBot, readyChunks, staleBefore, visibleBot } from "./store";
+import { guarded, lockBot, staleBefore, visibleBot } from "./store";
 import { nameKeyOf, sanitizeName } from "./text";
 import { queueVacuum } from "./vacuum";
 
@@ -34,7 +33,6 @@ const subject = (id: string, clientId: string) => ({ type: "knowledge_document",
 async function addTextCommand(scope: Scope, input: { botId: string; name: string; text: string }): Promise<AddedDocument> {
   const { botId, name, text } = parseInput(textInputSchema, input);
   const owner = await visibleBot(scope, botId);
-  await assertRoom(botId, name);
   return create(scope, botId, owner.clientId, { name, bytes: null, extracted: prepareText(text) });
 }
 
@@ -43,8 +41,6 @@ async function addFileCommand(scope: Scope, input: { botId: string; file: { name
   // Only the last segment: browsers differ on whether the name carries a path.
   const name = parseInput(nameSchema, file.name.split(/[\\/]/).pop() ?? "");
   const owner = await visibleBot(scope, botId);
-  // Before the extraction, which is the expensive part: a bot at its limit gets its answer at once.
-  await assertRoom(botId, name);
   let extracted: ExtractedDocument;
   try {
     extracted = await extractFile(name, file.bytes);
@@ -65,19 +61,6 @@ async function addFileCommand(scope: Scope, input: { botId: string; file: { name
   return create(scope, botId, owner.clientId, { name, bytes: file.bytes.length, extracted });
 }
 
-/**
- * Refuses a new document when the bot is at its limit and the name would not replace one. A first look,
- * without the lock, so that no extraction is spent on a refusal; `create` checks again inside the transaction.
- */
-async function assertRoom(botId: string, name: string): Promise<void> {
-  const nameKey = nameKeyOf(name);
-  const [row] = await getDb()
-    .select({ total: count(), same: sql<number>`count(*) filter (where ${knoDocuments.nameKey} = ${nameKey})::int` })
-    .from(knoDocuments)
-    .where(and(eq(knoDocuments.botId, botId), isNull(knoDocuments.replacesId)));
-  if ((row?.total ?? 0) >= KNOWLEDGE_LIMITS.documentsPerBot && (row?.same ?? 0) === 0) throw new AddDocumentError("too_many_documents");
-}
-
 async function create(
   scope: Scope,
   botId: string,
@@ -85,7 +68,6 @@ async function create(
   { name, bytes, extracted }: { name: string; bytes: number | null; extracted: ExtractedDocument },
 ): Promise<AddedDocument> {
   const nameKey = nameKeyOf(name);
-  const chunks = chunkDocument(extracted.text, { pageStarts: extracted.pageStarts, markdown: extracted.type !== "pdf" }).length;
 
   const created = await getDb().transaction(async (tx) => {
     await lockBot(tx, botId);
@@ -99,15 +81,6 @@ async function create(
     // The rest never was: a pending or failed replacement or first version, dropped for the new upload.
     const stale = same.filter((row) => row.id !== current?.id).map((row) => row.id);
     if (stale.length > 0) await tx.delete(knoDocuments).where(inArray(knoDocuments.id, stale));
-
-    if ((await readyChunks(tx, botId, current?.id ?? null)) + chunks > KNOWLEDGE_LIMITS.chunksPerBot) throw new AddDocumentError("too_many_chunks");
-    if (current === null) {
-      const [live] = await tx
-        .select({ total: count() })
-        .from(knoDocuments)
-        .where(and(eq(knoDocuments.botId, botId), isNull(knoDocuments.replacesId)));
-      if ((live?.total ?? 0) + 1 > KNOWLEDGE_LIMITS.documentsPerBot) throw new AddDocumentError("too_many_documents");
-    }
 
     const [row] = await tx
       .insert(knoDocuments)

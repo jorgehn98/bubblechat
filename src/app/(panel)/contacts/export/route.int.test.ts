@@ -57,7 +57,7 @@ describe("GET /contacts/export", () => {
     expect(text).toContain("ana@example.test;Ana;+34600111222;");
   });
 
-  it("says in a header and in the file name that the export was cut at the core's limit", async () => {
+  it("streams every contact past the old 50,000 cut: pieces as they are read, a plain file name and no truncation header", async () => {
     const seeded = await seedClient("ana@example.test");
     await getDb().execute(sql`
       insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm, created_at)
@@ -65,10 +65,17 @@ describe("GET /contacts/export", () => {
         jsonb_build_object('email', 'p' || n || '@example.test'), 'p' || n || '@example.test', now() - make_interval(secs => n)
       from generate_series(1, 50000) as n`);
     const response = await get(`?bot=${seeded.botId}`);
-    expect(response.headers.get("x-export-truncated")).toBe("1");
-    expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="contacts-\d{4}-\d{2}-\d{2}-truncated\.csv"$/);
-    expect((await body(response)).split(/\r\n/)).toHaveLength(50_000 + 2);
-  }, 30_000);
+    expect(response.headers.has("x-export-truncated")).toBe(false);
+    expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="contacts-\d{4}-\d{2}-\d{2}\.csv"$/);
+    // The body is a stream read batch by batch: the header and one piece per thousand rows, never one string.
+    const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+    const decoder = new TextDecoder();
+    const pieces: string[] = [];
+    for (let next = await reader.read(); !next.done; next = await reader.read()) pieces.push(decoder.decode(next.value, { stream: true }));
+    expect(pieces.length).toBeGreaterThanOrEqual(52);
+    expect(Math.max(...pieces.map((piece) => piece.length))).toBeLessThan(500_000);
+    expect(pieces.join("").replace(/^\uFEFF/, "").split(/\r\n/)).toHaveLength(50_001 + 2);
+  }, 60_000);
 
   it("refuses a request the browser says comes from another site, and exports for the panel's own page, a typed address and a client without the header", async () => {
     const seeded = await seedClient("ana@example.test");

@@ -16,8 +16,6 @@ export const TOOL_LIMITS = {
   reservedNames: RESERVED_NAMES,
   descriptionMax: 2000,
   urlMax: 2048,
-  /** Enabled tools per bot, whatever their kind. */
-  maxActive: 20,
   timeoutMs: { min: 1000, max: 20_000, default: 10_000 },
   maxContextFields: 4,
   /** Input schema: properties, characters of the JSON text, and of a property's description. */
@@ -34,8 +32,6 @@ export const TOOL_LIMITS = {
   previewBytes: 4096,
   /** An MCP server's prefix must match this. */
   prefixPattern: PREFIX_PATTERN,
-  /** MCP servers per bot. */
-  maxServers: 5,
   /** Cached tools per server, and bytes of the whole listing. */
   maxMcpTools: 100,
   maxListingBytes: 256 * 1024,

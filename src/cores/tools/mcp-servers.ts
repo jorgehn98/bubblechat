@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-import { and, asc, count, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { internalHosts } from "@/cores/instance";
@@ -14,7 +14,7 @@ import type { McpServerConfig, McpServerSummary, McpToolEntry } from "./internal
 import { breaker } from "./internal/breaker";
 import { exposedNameOf } from "./internal/mcp-cache";
 import { mcpHeaderAad } from "./internal/mcp-client";
-import { activeCount, takenNames } from "./internal/names";
+import { takenNames } from "./internal/names";
 import { TOOL_LIMITS } from "./internal/limits";
 import { lockBot, visibleBot } from "./internal/store";
 import { attempt, checkUrl } from "./internal/validation";
@@ -122,10 +122,6 @@ export async function upsertMcpServer(scope: Scope, botId: string, input: McpSer
       .from(tolMcpServers)
       .where(and(eq(tolMcpServers.botId, botId), eq(tolMcpServers.prefix, wanted.prefix), ne(tolMcpServers.id, serverId)));
     if (samePrefix) errors.prefix = "duplicate";
-    if (!existing) {
-      const [servers] = await tx.select({ total: count() }).from(tolMcpServers).where(eq(tolMcpServers.botId, botId));
-      if ((servers?.total ?? 0) >= TOOL_LIMITS.maxServers) errors.servers = "too_many";
-    }
     const headers = attempt(errors, () => toStoredHeadersFor(url ?? null, wanted.headers, existing, mcpHeaderAad(serverId)));
     if (Object.keys(errors).length > 0 || url === undefined || !headers) throw new InvalidInputError(errors);
 
@@ -183,8 +179,7 @@ export async function deleteMcpServer(scope: Scope, id: string): Promise<void> {
  * Sets what the admin allows of one cached tool: whether the model may use it, whether it handles personal data (so
  * the contact notice comes first) and which input values the call log keeps. Enabling an unsupported tool is
  * `enabled: unsupported`; `recordFields` must be top-level properties of the tool's schema, without repeats
- * (`recordFields: invalid`); enabling checks the bot's limit of 20 active tools across webhooks and MCP tools
- * (`enabled: too_many_active`) and clears `previous`: the admin approved the text now cached, and the `fingerprint` they
+ * (`recordFields: invalid`); enabling clears `previous`: the admin approved the text now cached, and the `fingerprint` they
  * send proves it is the text they saw (missing: `fingerprint: required`; not the current one: `enabled: stale`, nothing changes). An unknown tool is
  * NotFoundError. Saving without a change writes nothing. Admin only.
  */
@@ -205,9 +200,6 @@ export async function setMcpToolOptions(scope: Scope, serverId: string, remoteNa
     const properties = Object.keys((entry.inputSchema["properties"] as Record<string, unknown> | undefined) ?? {});
     if (new Set(wanted.recordFields).size !== wanted.recordFields.length || wanted.recordFields.some((field) => !properties.includes(field))) {
       errors.recordFields = "invalid";
-    }
-    if (wanted.enabled && !entry.enabled && !errors.enabled && !errors.fingerprint) {
-      if ((await activeCount(tx, current.botId, { mcp: { serverId: current.id, remoteName } })) >= TOOL_LIMITS.maxActive) errors.enabled = "too_many_active";
     }
     if (Object.keys(errors).length > 0) throw new InvalidInputError(errors);
 

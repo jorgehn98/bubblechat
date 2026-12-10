@@ -36,7 +36,6 @@ export interface CatalogueRow {
 
 export type ImportFileErrorCode =
   | "too_large"
-  | "too_many_rows"
   | "too_many_columns"
   | "cell_too_long"
   | "bad_encoding"
@@ -112,8 +111,6 @@ export interface ImportPreview {
   shortLineCount: number;
   /** The first 5 data rows of the file, raw cells by file column (each cut to 500 characters). */
   sample: { columns: string[]; rows: string[][] };
-  /** Applying would leave the catalogue above the row limit (it is refused with `too_many_rows`). Not in the original contract. */
-  exceedsRowLimit: boolean;
   /** Applying would grow the catalogue's data past `maxDataBytes` (it is refused with `catalogue_too_large`). */
   exceedsSizeLimit: boolean;
   /** Set once applied. */

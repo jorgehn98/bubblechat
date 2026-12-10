@@ -127,16 +127,15 @@ describe("createServerAction", () => {
     expect(await listTools(admin, botId)).toStrictEqual([]);
   });
 
-  it("answers a repeated prefix under its field and the sixth server in the form's message", async () => {
+  it("answers a repeated prefix under its field, and takes more than five servers", async () => {
     const { botId } = await seedBot();
     const fake = await useFake();
     await create(botId, server(fake.url));
     expect((await createServerAction(botId, {}, form(server(fake.url)))).errors).toStrictEqual({ prefix: expect.stringContaining("already uses this prefix") });
 
     for (const prefix of ["a", "b", "c", "d"]) await create(botId, server(fake.url, [["prefix", prefix]]));
-    const sixth = await createServerAction(botId, {}, form(server(fake.url, [["prefix", "e"]])));
-    expect(sixth.errors).toStrictEqual({});
-    expect(sixth.notice).toStrictEqual({ tone: "danger", text: "A bot can have up to 5 MCP servers: delete one first." });
+    await create(botId, server(fake.url, [["prefix", "e"]]));
+    expect(await listTools(admin, botId)).toHaveLength(6);
   });
 
   it("hands no secret back when a refusal is about a header: the typed one comes back pending, still a secret", async () => {

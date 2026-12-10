@@ -8,7 +8,7 @@ Toda apariencia tiene los dos idiomas, y el primero (`es`) es el predeterminado.
 
 ## APP-D2. Dominios
 
-Cada entrada es un nombre de host en minúsculas, normalizado con el analizador de URL de WHATWG (IDN a punycode), sin esquema, puerto, ruta, credenciales ni comodín; `localhost` es el único host sin punto y las IP (y grafías como `127.1` o `0x7f000001`) se rechazan. De 1 a 20 entradas, sin duplicados. Una entrada `example.com` autoriza ese host y cualquier subdominio, y nunca `badexample.com` ni `example.com.evil.net`.
+Cada entrada es un nombre de host en minúsculas, normalizado con el analizador de URL de WHATWG (IDN a punycode), sin esquema, puerto, ruta, credenciales ni comodín; `localhost` es el único host sin punto y las IP (y grafías como `127.1` o `0x7f000001`) se rechazan. Al menos una entrada y sin duplicados; no hay máximo (hasta la decisión del dueño del 2026-12-10 eran 20: `MAX_DOMAINS`, el error `too_many` y el `CHECK` `between 1 and 20`, que la migración 0028 deja en `>= 1`). Una entrada `example.com` autoriza ese host y cualquier subdominio, y nunca `badexample.com` ni `example.com.evil.net`.
 
 ## APP-D3. Validación del origen
 

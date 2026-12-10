@@ -139,11 +139,11 @@ describe("the MCP server page", () => {
     expect(at(failed, "could not be listed (server_changed)")).toBeLessThan(at(failed, "Server tools"));
     expect(failed).toMatch(/role="alert"[^>]*>(?:(?!<\/div>)[\s\S])*could not be listed/);
 
-    const refused = await serverPage(botId, id, { problem: "too_many_active" });
-    expect(refused).toContain("this bot already has 20 tools on");
+    const refused = await serverPage(botId, id, { problem: "unsupported" });
+    expect(refused).toContain("This tool is unavailable, so it cannot be turned on.");
     // Over the table, where the admin was, and not at the top of the server's card.
-    expect(at(refused, "already has 20 tools on")).toBeGreaterThan(at(refused, "Server tools"));
-    expect(refused).toMatch(/role="alert"[^>]*>(?:(?!<\/div>)[\s\S])*already has 20 tools on/);
+    expect(at(refused, "This tool is unavailable")).toBeGreaterThan(at(refused, "Server tools"));
+    expect(refused).toMatch(/role="alert"[^>]*>(?:(?!<\/div>)[\s\S])*This tool is unavailable/);
 
     const saved = await serverPage(botId, id, { done: "saved" });
     expect(saved).toContain("Tool saved.");
@@ -228,7 +228,7 @@ describe("the Agente tab", () => {
     for (const html of [await agentTab(botId), await agentTab(botId, { deleted: "constructor" })]) expect(html).not.toContain("deleted.");
   });
 
-  it("says 'to review' for a server with a changed tool, and offers no way to add a sixth", async () => {
+  it("says 'to review' for a server with a changed tool, and still offers to add a sixth server", async () => {
     const seeded = await listed();
     const { botId, id, fake } = seeded;
     await enable(id, "echo");
@@ -239,8 +239,7 @@ describe("the Agente tab", () => {
     const html = await agentTab(botId);
 
     expect(html).toContain("1 to review");
-    expect(html).not.toContain(`href="/bots/${botId}/mcp/new"`);
-    expect(html).toContain("This bot already has the maximum of 5 MCP servers.");
+    expect(html).toContain(`href="/bots/${botId}/mcp/new"`);
   });
 
   it("shows a client user the summary and never reads or lists MCP servers", async () => {

@@ -152,7 +152,7 @@ export function McpServerTemplate({
               </span>
             </InlineAlert>
           )}
-          <McpToolsCard tools={saved?.tools ?? []} unsaved={saved === undefined} limits={limits} texts={t} optionsAction={saved?.optionsAction} notice={toolsNotice} />
+          <McpToolsCard tools={saved?.tools ?? []} unsaved={saved === undefined} texts={t} optionsAction={saved?.optionsAction} notice={toolsNotice} />
         </div>
         {saved !== undefined && (
           <div className={styles.side}>

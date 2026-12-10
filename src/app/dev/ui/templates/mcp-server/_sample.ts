@@ -12,7 +12,7 @@ export const serverUrl = "https://mcp.ciclosalameda.example/inventory";
 export const host = "mcp.ciclosalameda.example";
 export const prefix = "alameda";
 
-export const limits = { maxActive: "20", timeoutMin: "1", timeoutMax: "20" };
+export const limits = { timeoutMin: "1", timeoutMax: "20" };
 
 /** A server that does not exist yet. */
 export const newServer: McpServerValues = { prefix: "", url: "", headers: [], timeoutSeconds: "10", enabled: false };

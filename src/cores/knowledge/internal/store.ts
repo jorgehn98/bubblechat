@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 import { ownerOf } from "@/cores/bots";
 import { safeErrorCode, type Executor } from "@/platform/db";
@@ -36,15 +36,6 @@ export async function visibleBot(scope: Scope, botId: string): Promise<{ clientI
  */
 export async function lockBot(tx: Executor, botId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`knowledge:${botId.toLowerCase()}`}, 0))`);
-}
-
-/** Chunks of the bot's ready documents, not counting one that is about to be replaced. */
-export async function readyChunks(tx: Executor, botId: string, except: string | null): Promise<number> {
-  const [row] = await tx
-    .select({ total: sql<number>`coalesce(sum(${knoDocuments.chunkCount}), 0)::int` })
-    .from(knoDocuments)
-    .where(and(eq(knoDocuments.botId, botId), eq(knoDocuments.status, "ready"), except === null ? undefined : sql`${knoDocuments.id} <> ${except}`));
-  return row?.total ?? 0;
 }
 
 /** True for a document whose new version is processing. */

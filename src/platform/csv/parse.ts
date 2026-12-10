@@ -3,7 +3,8 @@ export type CsvEncoding = "utf-8" | "windows-1252";
 
 export interface CsvLimits {
   maxBytes: number;
-  maxRows: number;
+  /** No limit when absent. */
+  maxRows?: number;
   maxColumns: number;
   /** Counted in UTF-16 code units (`string.length`), so an emoji counts as 2. */
   maxCellChars: number;
@@ -196,7 +197,7 @@ export function parseCsv(bytes: Uint8Array, limits: CsvLimits, options: { unesca
       headers = clean(record.cells);
       continue;
     }
-    if (rows.length >= limits.maxRows) throw new CsvError("too_many_rows", record.line);
+    if (limits.maxRows !== undefined && rows.length >= limits.maxRows) throw new CsvError("too_many_rows", record.line);
     if (record.cells.length !== headers.length) issues.push({ code: "column_count", line: record.line });
     rows.push({ line: record.line, cells: clean(record.cells) });
   }

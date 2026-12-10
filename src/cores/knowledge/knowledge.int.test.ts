@@ -349,19 +349,6 @@ describe("replacing a document by name", () => {
     expect(live).toHaveLength(1);
     expect([a.id, b.id]).toContain(live[0]?.id);
   });
-
-  it("a replacement that grows past the chunk limit fails and leaves the old one answering", async () => {
-    const seeded = await seed();
-    const original = await readyDocument(seeded, "Limit.txt", FAQ);
-    const replacement = await addText(admin, { botId: seeded.botId, name: "Limit.txt", text: FAQ_NEW });
-    // Another document now holds almost every chunk the bot may have.
-    await db.execute(sql`
-      insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions, chunk_count)
-      values (${seeded.botId}, ${seeded.clientId}, 'huge', 'huge', 'text', 4, 'huge', 'ready', 'qwen/qwen3-embedding-8b', 1536, 20000)`);
-    await run(replacement.id);
-    expect(await getDocument(admin, replacement.id)).toMatchObject({ status: "failed", errorCode: "too_many_chunks" });
-    expect(await getDocument(admin, original.id)).toMatchObject({ status: "ready" });
-  });
 });
 
 describe("failures of the ingest job", () => {
@@ -393,15 +380,6 @@ describe("failures of the ingest job", () => {
     expect(await rows(sql`select data from plt_events where code = 'knowledge.ingest_failed' and subject_id = ${added.id}`)).toEqual([
       { data: { botId: seeded.botId, errorCode: "ingest_failed" } },
     ]);
-  });
-
-  it("refuses a document that would take the bot over its chunk limit, at the add, before any embedding, and stores nothing", async () => {
-    const seeded = await seed();
-    await db.execute(sql`
-      insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions, chunk_count)
-      values (${seeded.botId}, ${seeded.clientId}, 'huge', 'huge', 'text', 4, 'huge', 'ready', 'qwen/qwen3-embedding-8b', 1536, 20000)`);
-    await expect(addText(admin, { botId: seeded.botId, name: "one more", text: FAQ })).rejects.toMatchObject({ code: "too_many_chunks" });
-    expect(await rows(sql`select 1 from kno_documents where bot_id = ${seeded.botId} and name = 'one more'`)).toHaveLength(0);
   });
 
   it("fails a document that could not be queued, with its text kept, and retries it", async () => {
@@ -637,50 +615,19 @@ describe("races while a document is being ingested", () => {
     expect(await rows(sql`select 1 from kno_chunks where bot_id = ${seeded.botId}`)).toHaveLength(1);
     expect(texts(await search(seeded.botId, "gift cards refunded", {}))).toContain("Gift cards");
   });
-
-  it("fails with too_many_chunks at the swap when another document took the room while its embeddings were made", async () => {
-    const seeded = await seed();
-    // 19,999 chunks of a ready document: room for exactly one more chunk.
-    await db.execute(sql`
-      insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions, chunk_count)
-      values (${seeded.botId}, ${seeded.clientId}, 'huge', 'huge', 'text', 4, 'huge', 'ready', 'qwen/qwen3-embedding-8b', 1536, 19999)`);
-    const first = await addText(admin, { botId: seeded.botId, name: "first", text: FAQ });
-    const second = await addText(admin, { botId: seeded.botId, name: "second", text: FAQ_NEW });
-    // Both pass the early check; while the second's embeddings are made, the first becomes ready and takes the last chunk.
-    hoisted.beforeEmbed = () => run(first.id);
-    await run(second.id);
-    expect(await getDocument(admin, first.id)).toMatchObject({ status: "ready", chunks: 1 });
-    expect(await getDocument(admin, second.id)).toMatchObject({ status: "failed", errorCode: "too_many_chunks" });
-    expect(await chunksOf(second.id)).toBe(0);
-    expect((await getOverview(admin, seeded.botId))?.chunks).toBe(20_000);
-  });
 });
 
 describe("limits and lists", () => {
-  it("refuses a 201st document and counts only first versions", async () => {
+  it("has no ceiling per bot: documents and chunks past the old limits are accepted and ingested", async () => {
     const seeded = await seed();
     await db.execute(sql`
       insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions, chunk_count)
-      select ${seeded.botId}, ${seeded.clientId}, 'doc ' || n, 'doc ' || n, 'text', 4, 'text', 'ready', 'qwen/qwen3-embedding-8b', 1536, 1 from generate_series(1, 200) n`);
-    await expect(addText(admin, { botId: seeded.botId, name: "one more", text: FAQ })).rejects.toMatchObject({ code: "too_many_documents" });
-    // Replacing one of the 200 is not a new document.
-    await expect(addText(admin, { botId: seeded.botId, name: "doc 7", text: FAQ })).resolves.toMatchObject({ status: "processing" });
-  });
-
-  it("refuses a file for a bot at its limit before extracting it, unless its name replaces a document", async () => {
-    const seeded = await seed();
-    await db.execute(sql`
-      insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions, chunk_count)
-      select ${seeded.botId}, ${seeded.clientId}, 'doc ' || n, 'doc ' || n, 'text', 4, 'text', 'ready', 'qwen/qwen3-embedding-8b', 1536, 1 from generate_series(1, 199) n`);
-    await db.execute(sql`
-      insert into kno_documents (bot_id, client_id, name, name_key, type, characters, text, status, embedding_model, embedding_dimensions, chunk_count)
-      values (${seeded.botId}, ${seeded.clientId}, 'guide.md', 'guide.md', 'md', 4, 'text', 'ready', 'qwen/qwen3-embedding-8b', 1536, 1)`);
-    // A PDF that would fail in the child: had it been extracted, the answer would be extraction_failed.
-    const broken = Buffer.from("%PDF-1.4 nothing here");
-    await expect(addFile(admin, { botId: seeded.botId, file: { name: "new.pdf", bytes: broken } })).rejects.toMatchObject({ code: "too_many_documents" });
-    expect(await rows(sql`select 1 from plt_events where code = 'knowledge.extraction_failed' and subject_id = ${seeded.botId}`)).toHaveLength(0);
-    // Its name replaces one of the 200: it goes on to the extraction.
-    await expect(addFile(admin, { botId: seeded.botId, file: { name: "Guide.MD", bytes: Buffer.from(FAQ) } })).resolves.toMatchObject({ status: "processing" });
+      select ${seeded.botId}, ${seeded.clientId}, 'doc ' || n, 'doc ' || n, 'text', 4, 'text', 'ready', 'qwen/qwen3-embedding-8b', 1536, 100 from generate_series(1, 250) n`);
+    const added = await addText(admin, { botId: seeded.botId, name: "one more", text: FAQ });
+    await run(added.id);
+    expect(await getDocument(admin, added.id)).toMatchObject({ status: "ready" });
+    expect(await getOverview(admin, seeded.botId)).toMatchObject({ documents: 251 });
+    expect((await getOverview(admin, seeded.botId))?.chunks).toBeGreaterThan(25_000);
   });
 
   it("lists newest first, pages by cursor and reports the total", async () => {

@@ -40,8 +40,6 @@ const ADD_ERROR_CODES: Record<AddDocumentErrorCode, true> = {
   no_text: true,
   too_much_text: true,
   unsupported_type: true,
-  too_many_documents: true,
-  too_many_chunks: true,
   docx_rejected: true,
   extraction_failed: true,
   extraction_timeout: true,
@@ -98,15 +96,9 @@ export function rowView(locale: Locale, doc: DocumentSummary, k: Texts): RowView
   };
 }
 
-/** "3 de 200 documentos · 412 de 20.000 trozos". */
-export function usageText(locale: Locale, overview: Pick<KnowledgeOverview, "documents" | "chunks">, limits: { documents: number; chunks: number }, k: Texts): string {
-  const number = new Intl.NumberFormat(locale);
-  return fill(k.usage, {
-    documents: number.format(overview.documents),
-    maxDocuments: number.format(limits.documents),
-    chunks: number.format(overview.chunks),
-    maxChunks: number.format(limits.chunks),
-  });
+/** "3 documentos · 412 trozos". */
+export function usageText(locale: Locale, overview: Pick<KnowledgeOverview, "documents" | "chunks">, k: Texts): string {
+  return fill(k.usage, { documents: plural(locale, k.counts.documents, overview.documents), chunks: plural(locale, k.counts.chunks, overview.chunks) });
 }
 
 /** The finding above the list: the failed document by name when it is the only one, else the count; the link goes to the first failed one in the list, and its text says so. */

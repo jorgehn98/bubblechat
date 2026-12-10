@@ -150,7 +150,6 @@ describe("describeToolRefusal", () => {
       new InvalidInputError({
         name: "reserved",
         timeoutMs: "invalid",
-        enabled: "too_many_active",
         "contextFields.bad key": "invalid",
         "headers.0.name": "forbidden",
         "headers.1.value": "secrets_reentry_required",
@@ -159,7 +158,6 @@ describe("describeToolRefusal", () => {
     );
     expect(Object.keys(refusal?.errors ?? {}).toSorted()).toStrictEqual([
       "context.1.key",
-      "enabled",
       "headers.0.name",
       "headers.1.value",
       "name",
