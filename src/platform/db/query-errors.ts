@@ -73,11 +73,23 @@ function sanitizeQueryErrors(): void {
   prototype[SAFE] = true;
 }
 
+/**
+ * An error of the driver itself, not of the callback: a server error has a severity, a lost connection a
+ * string errno (the driver sets it to the code; Node's own system errors carry a number), and one that
+ * failed a query (QUERY_TIMEOUT, a cancelled statement) carries that query's `parameters`, hidden.
+ * Recognised by these and not by class, which the build renames.
+ */
+function isDriverError(error: unknown): error is Error {
+  if (!(error instanceof Error)) return false;
+  return "severity" in error || "parameters" in error || ("code" in error && "errno" in error && typeof error.errno === "string");
+}
+
 type RunTransaction = (this: unknown, ...args: unknown[]) => Promise<unknown>;
 
 /**
  * A transaction (or a savepoint) can throw the driver's own error, which never went through Drizzle:
- * postgres.js rethrows it when the callback swallowed the failed query, and a failed commit is one too.
+ * postgres.js rethrows it when the callback swallowed the failed query, and a failed commit or a lost
+ * connection is one too. Whatever its kind, it can carry the parameters of the query it failed.
  * Anything else the callback throws goes through as it is.
  */
 function sanitizeTransactionErrors(): void {
@@ -89,8 +101,7 @@ function sanitizeTransactionErrors(): void {
       try {
         return await original.apply(this, args);
       } catch (error) {
-        // Recognised by its severity, as safeCause does: the class name does not survive minification.
-        if (!(error instanceof Error) || !("severity" in error)) throw error;
+        if (!isDriverError(error)) throw error;
         const safe = new Error("Failed transaction", { cause: safeCause(error) });
         withFramesOf(safe, error);
         throw safe;
