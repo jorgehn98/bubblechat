@@ -26,6 +26,8 @@ First release. The date is set when the `v1.0.0` tag is created.
 
 - One script tag, rendered in a Shadow DOM, under 40 KB gzip, with streamed answers and safe Markdown.
 - AI notice and first privacy layer, welcome buttons, status messages, and nothing stored in the browser before the visitor opens it.
+- A «New conversation» button in the header, to start over or to leave a reply that hangs.
+- After a cut or failed reply the widget reads the conversation back: an answer that was stored is shown (marked incomplete if it was cut, also on reload) and never offered for a paid retry.
 - Server-side origin check and rate limits per address, session and bot.
 
 #### Knowledge, catalogue and contacts

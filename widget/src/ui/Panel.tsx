@@ -94,6 +94,14 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
     send(text, undefined, button.matches(":focus-visible") ? inputRef.current : held ? panelRef.current : null);
   };
 
+  // The button goes away while the new conversation loads, so the focus is put on the field first.
+  const newConversation = () => {
+    void chat.restart();
+    setDraft("");
+    followRef.current = true;
+    inputRef.current?.focus();
+  };
+
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (send(draft)) setDraft("");
@@ -122,6 +130,11 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
             <b id="bc-title">{texts.title}</b>
             {texts.subtitle && <span>{texts.subtitle}</span>}
           </div>
+          {chat.phase === "ready" && (
+            <button class="w-new" type="button" aria-label={t.newConversation} title={t.newConversation} onClick={newConversation}>
+              <Icon name="restart" />
+            </button>
+          )}
           <button class="w-x" type="button" aria-label={t.close} onClick={onClose}>
             <Icon name="x" />
           </button>

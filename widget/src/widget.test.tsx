@@ -620,6 +620,98 @@ describe("conversation", () => {
   });
 });
 
+const newButton = () => shadow().querySelector<HTMLButtonElement>(".w-new");
+
+describe("new conversation", () => {
+  it("is not offered while the chat is not active", async () => {
+    routes["POST session"] = () => json({ token: null, expiresAt: null, status: { state: "paused" } });
+    await openWidget();
+    await vi.waitFor(() => expect(text()).toContain("Este chat está en pausa."));
+    expect(newButton()).toBeNull();
+  });
+
+  it.each([
+    ["es", "Nueva conversación"],
+    ["en", "New conversation"],
+  ])("offers it in %s, operable from the keyboard", async (lang, name) => {
+    document.documentElement.lang = lang;
+    await openWidget();
+    await waitForField();
+
+    expect(newButton()?.getAttribute("aria-label")).toBe(name);
+    expect(newButton()?.title).toBe(name);
+    expect(newButton()?.type).toBe("button");
+  });
+
+  it("drops the stored session, opens a new one, and leaves the field focused and the old messages gone", async () => {
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = textReply("Hola.");
+    await openWidget();
+    await sendMessage("Primera pregunta");
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
+    const heard = recordAnnouncements();
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    await waitForField();
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(text()).not.toContain("Primera pregunta");
+    expect(log()?.children).toHaveLength(0);
+    expect(focused()).toBe(field());
+    await vi.waitFor(() => expect(heard).toContain("Nueva conversación iniciada."));
+
+    routes["POST turn"] = textReply("De nuevo.");
+    await sendMessage("Otra");
+    await vi.waitFor(() => expect(text()).toContain("De nuevo."));
+    expect(callsTo("POST turn").map(authOf)).toEqual(["Bearer tok_1", "Bearer tok_2"]);
+  });
+
+  it("leaves a reply that hangs: the turn is aborted, and what it sends later does not show up", async () => {
+    const stream = controlledStream();
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = () => stream.response();
+    await openWidget();
+    await sendMessage("¿Hacéis envíos?");
+    stream.push("Sí, a toda");
+    await vi.waitFor(() => expect(text()).toContain("Sí, a toda"));
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(stream.state.cancelled).toBe(true));
+    expect(callsTo("POST turn")[0]?.init.signal?.aborted).toBe(true);
+    await waitForField();
+    expect(text()).not.toContain("¿Hacéis envíos?");
+    expect(text()).not.toContain("Sí, a toda");
+    expect(text()).not.toContain("No se ha podido");
+    expect(callsTo("GET history")).toHaveLength(0);
+    expect(log()?.hasAttribute("aria-busy")).toBe(false);
+    expect(sendButton()?.disabled).toBe(false);
+  });
+
+  it("shows the wait of the session rate limit and lets the visitor retry after it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    routes["POST session"] = [
+      () => session("tok_1"),
+      () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" }),
+      () => session("tok_2"),
+    ];
+    await openWidget();
+    await waitForField();
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(text()).toContain("Ahora mismo no se pueden abrir más chats. Vuelve a intentarlo en 30 s."));
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    expect(newButton()).toBeNull();
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+    buttonNamed("Reintentar")?.click();
+
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+  });
+});
 describe("welcome buttons", () => {
   const buttons: PublicConfig["texts"]["buttons"] = [
     { label: "Ver catálogo", kind: "link", value: "https://acme.example/catalogo" },
