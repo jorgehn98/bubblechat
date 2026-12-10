@@ -169,7 +169,7 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 ## 13. Móvil y tableta
 
 - Hasta 640 px el panel recompone: barra superior de `--bc-topbar-h` (marca, ámbito y menú) y barra inferior de `--bc-tabbar-h` con cinco destinos (Inicio, Charlas, Contactos, Sin respuesta con su contador, Más). Márgenes `--bc-gutter-phone`.
-- Las apariencias pasan a lista; el hallazgo apila frase y acción a todo el ancho; KPIs en dos columnas; conversaciones en filas de dos líneas sin perder campos (la hora y el abrigo arriba). Una tabla que no cabe se convierte en lista o se desplaza dentro de su caja con la primera columna fija; la página nunca se desplaza de lado.
+- Las apariencias pasan a lista; el hallazgo apila frase y acción a todo el ancho; KPIs en dos columnas; lo que acompaña a un título (la píldora de estado de la cabecera, el texto de referencia de un bloque) va debajo de él y no al lado, para que su sitio no dependa del ancho de la fuente que haya cargado; conversaciones en filas de dos líneas sin perder campos (la hora y el abrigo arriba). Una tabla que no cabe se convierte en lista o se desplaza dentro de su caja con la primera columna fija; la página nunca se desplaza de lado.
 - Por debajo de 480 px el widget ocupa la pantalla, con texto y campo a `--bc-text-base`. La línea de IA, la privacidad y la firma no se quitan.
 - **Banda de tableta (641–1024 px, Aprobado):**
   - **Barra lateral:** plegada a iconos, de `--bc-sidebar-w-rail`. Cada destino conserva su nombre accesible y muestra un tooltip con hover y con foco de teclado, que se puede pasar con el puntero y se descarta con Escape. El ámbito muestra su nombre del mismo modo. Los contadores son una insignia en la esquina del icono, dentro del objetivo táctil.
