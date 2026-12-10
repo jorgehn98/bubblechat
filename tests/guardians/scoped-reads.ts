@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import type { Sql } from "postgres";
 
-import { analyticsSettings, analyticsStatus, botInsights, clientInsights, conversationAnalyses, listAnalyses } from "@/cores/analytics";
-import { countUsers, createClientUser, listUsers, setTemporaryPassword, userNames } from "@/cores/access";
+import { analyticsSettings, analyticsStatus, botInsights, clientInsights, conversationAnalyses, listAnalyses, unansweredQuestions } from "@/cores/analytics";
+import { countUsers, createClientUser, createMcpToken, listMcpTokens, listUsers, setTemporaryPassword, userNames } from "@/cores/access";
 import { appearancesOfBots, getAppearance, getDefaultBranding, listAppearances } from "@/cores/appearances";
 import {
   breakdown,
@@ -137,11 +137,11 @@ async function seedConversation(db: Sql, clientId: string, minutesAgo: number): 
   return { id, markers };
 }
 
-/** An analysis that worked, whose two summaries hold the marker (the reads project them); `minutesAgo` orders the client's. */
+/** An analysis that worked, whose summaries and unanswered question hold the marker (the reads project them); `minutesAgo` orders the client's. */
 async function seedAnalysisRow(db: Sql, clientId: string, botId: string, marker: string, minutesAgo: number): Promise<string> {
   const [row] = await db<{ conversation_id: string }[]>`
-    insert into ana_analyses (conversation_id, client_id, bot_id, appearance_id, analyzed_until, analyzed_at, status, summary_es, summary_en, intent, sentiment, resolution, model)
-    values (gen_random_uuid(), ${clientId}, ${botId}, 'app_guardian', now(), now() - make_interval(mins => ${minutesAgo}), 'done', ${marker}, ${marker}, 'price', 'neutral', 'resolved', 'vendor/model')
+    insert into ana_analyses (conversation_id, client_id, bot_id, appearance_id, analyzed_until, analyzed_at, status, summary_es, summary_en, intent, sentiment, resolution, unanswered, model)
+    values (gen_random_uuid(), ${clientId}, ${botId}, 'app_guardian', now(), now() - make_interval(mins => ${minutesAgo}), 'done', ${marker}, ${marker}, 'price', 'neutral', 'resolved', array[${marker}::text], 'vendor/model')
     returning conversation_id`;
   return (row as { conversation_id: string }).conversation_id;
 }
@@ -555,6 +555,21 @@ export const scopedLookups: ScopedLookup[] = [
       return { a: a.id, b: b.id, markers: { a: [a.marker], b: [b.marker] } };
     },
     lookup: (_db, scope, id) => conversationAnalyses(clientScope(scope), [id]),
+  },
+  {
+    // A bot's unanswered questions: another client's bot, an unknown one and a malformed id all answer an empty list.
+    name: "analytics.unansweredQuestions",
+    async seed(db, clientA, clientB) {
+      const of = async (clientId: string) => {
+        const botId = `bot_${randomUUID()}`;
+        const marker = `marker-${randomUUID()}`;
+        await seedAnalysisRow(db, clientId, botId, marker, 1);
+        return { botId, marker };
+      };
+      const [a, b] = [await of(clientA), await of(clientB)];
+      return { a: a.botId, b: b.botId, markers: { a: [a.marker], b: [b.marker] } };
+    },
+    lookup: (_db, scope, id) => unansweredQuestions(clientScope(scope), { botId: id, ...anyTime }),
   },
   {
     name: "appearances.getAppearance",
@@ -1048,6 +1063,9 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   },
   { name: "access.setTemporaryPassword", call: (scope) => setTemporaryPassword(scope, placeholderUser()) },
   { name: "access.userNames", call: (scope) => userNames(scope, [randomUUID()]) },
+  // A command that hands back the token; an empty name fails its validation after the scope check, so nothing is written.
+  { name: "access.createMcpToken", call: (scope) => createMcpToken(scope, { name: "", personalData: false }) },
+  { name: "access.listMcpTokens", call: (scope) => listMcpTokens(scope) },
   { name: "appearances.getDefaultBranding", call: (scope) => getDefaultBranding(scope) },
   { name: "billing.instanceBilling", call: (scope) => instanceBilling(scope) },
   // The placeholder client does not exist, so the call ends in NotFoundError after the scope check.
@@ -1174,6 +1192,7 @@ export const scopedExempt: Record<string, string> = {
   "access.disableUser": "admin-only (assertAdmin): blocks one client user and ends their sessions; returns nothing",
   "access.enableUser": "admin-only (assertAdmin): unblocks one client user; returns nothing",
   "access.revokeClientSessions": "admin-only (assertAdmin): ends every session of one client; returns nothing",
+  "access.revokeMcpToken": "admin-only (assertAdmin): revokes one MCP token; returns nothing",
   "appearances.createAppearance": "admin-only (assertAdmin): creates an appearance for a bot; returns only its id",
   "appearances.setAppearanceImage": `a client user may change the images of its own appearance; another client's id is NotFoundError, ${provedBy(foreignAppearance)}; returns nothing`,
   "appearances.setDefaultBranding": "admin-only (assertAdmin): sets the instance's default Powered by; returns nothing",

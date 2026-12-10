@@ -101,3 +101,29 @@ export const accRateLimit = pgTable("acc_rate_limit", {
   count: integer("count").notNull(),
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
+
+// Read-only credentials of the MCP surface (ACC-D14). Only the hash of a token is stored.
+export const accMcpTokens = pgTable(
+  "acc_mcp_tokens",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    name: text("name").notNull(),
+    // Hex SHA-256 of the token.
+    tokenHash: text("token_hash").notNull().unique("acc_mcp_tokens_token_hash_key"),
+    // The first characters of the token, to recognise it in the panel.
+    prefix: text("prefix").notNull(),
+    personalData: boolean("personal_data").notNull().default(false),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => accUser.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [
+    check("acc_mcp_tokens_name_check", sql`char_length(${table.name}) between 1 and 60`),
+    // The active ones, for the cap. Expiry depends on the clock, so it cannot be part of the predicate.
+    index("acc_mcp_tokens_active_idx").on(table.expiresAt).where(sql`${table.revokedAt} is null`),
+  ],
+);

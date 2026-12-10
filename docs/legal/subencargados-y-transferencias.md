@@ -35,6 +35,14 @@ El proveedor que respondió realmente cada vez queda registrado en la aplicació
 
 Si el administrador de la instancia configura un modelo de analítica, cada conversación inactiva se envía **una vez** a ese modelo (los últimos 30 mensajes, hasta 12.000 caracteres, sin salidas de herramientas) para obtener un resumen, la intención, el sentimiento y si quedó resuelta. Es una transferencia más a OpenRouter y al proveedor del modelo elegido, con las mismas medidas que arriba (`data_collection: "deny"` y ZDR si el bot la tiene activada). El modelo de analítica es un ajuste de la instancia y puede ser distinto del de los bots: [MODELO DE ANALÍTICA Y PROVEEDOR]. Sin modelo configurado, no se envía nada. Los resultados son datos personales y se conservan, exportan y borran con su conversación.
 
+## Acceso MCP del OPERADOR (opcional)
+
+El administrador de la instancia puede conectar un asistente de IA propio a un acceso MCP de solo lectura. **Siempre que se use**, el asistente y el proveedor del modelo que use son destinatarios: aun sin datos personales activados reciben datos seudonimizados (identificadores, fechas, idioma, longitud de los mensajes y etiquetas del análisis). **La marca de datos personales** del token (desactivada por defecto) solo añade categorías: texto de los visitantes (conversaciones, resúmenes del análisis y entradas de herramientas) y campos de los contactos. Usarlo es decisión del OPERADOR y supone un destinatario y una transferencia más: antes hay que añadirlos a la tabla siguiente y avisar al CLIENTE según la cláusula 5 del contrato. Lo recibido por el asistente queda fuera de los plazos de conservación y de la supresión de la aplicación. [Un profesional debe confirmar si es subencargado también sin datos personales activados.]
+
+| Asistente (cliente MCP) | Proveedor del modelo | País | Mecanismo | Datos personales activados |
+|---|---|---|---|---|
+| [CLIENTE MCP / NO SE USA] | [PROVEEDOR] | [PAÍS] | [CCT / OTRO: VERIFICAR] | [sí/no] |
+
 ## Fuera de esta lista
 
 Los destinos que el CLIENTE conecte (webhooks de contactos, n8n, servidores MCP, CRM) son **encargados o destinatarios propios del CLIENTE**. El OPERADOR no responde de ellos ni los puede borrar: lo que se envía allí sale del control de la aplicación. El CLIENTE debe tener con ellos su propio contrato del art. 28 y su propia base para la transferencia.

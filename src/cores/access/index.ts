@@ -4,6 +4,7 @@
 // Restoring is composed the same way: clients.restoreClient, then
 // access.revokeClientSessions, so sessions opened while archived do not revive.
 export { bootstrapAdmin, resetAdmin } from "./admin";
+export { createMcpToken, listMcpTokens, MCP_TOKEN_LIMITS, revokeMcpToken, validMcpToken, type McpAccess, type McpToken, type NewMcpToken } from "./mcp-tokens";
 export { getScope, handleAuthRequest, type Account, type ScopeResult } from "./session";
 export { signIn, signOut, type SignInResult } from "./sign-in";
 export {

@@ -82,11 +82,14 @@ describe("proxy", () => {
     }
   });
 
-  it("keeps conversation, contact and privacy pages out of caches and out of referrers, on any answer", () => {
+  it("keeps conversation, unanswered-question, contact and privacy pages out of caches and out of referrers, on any answer", () => {
     for (const path of [
       "/conversations",
       "/conversations?bot=b1",
       "/conversations/2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11",
+      "/unanswered",
+      "/unanswered?bot=b1&month=2026-11",
+      "/knowledge?bot=b1&question=2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11&n=0",
       "/contacts",
       "/contacts?delivery=failed",
       "/contacts/export?bot=b1",
@@ -103,7 +106,7 @@ describe("proxy", () => {
       }
     }
     // Only that path: the rest of the panel and look-alike prefixes are left to Next.
-    for (const path of ["/clients", "/conversationsx", "/contactsx", "/privacyx", "/activityx", "/bots/b1", "/bots/b1/contact-form", "/login"]) {
+    for (const path of ["/clients", "/conversationsx", "/contactsx", "/privacyx", "/activityx", "/unansweredx", "/knowledge?bot=b1", "/knowledge/catalogue?bot=b1&question=x", "/bots/b1", "/bots/b1/contact-form", "/login"]) {
       expect(proxy(request(path, session)).headers.get("cache-control")).toBeNull();
     }
   });

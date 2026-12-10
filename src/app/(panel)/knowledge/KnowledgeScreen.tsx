@@ -15,6 +15,9 @@ type KnowledgeScreenProps = Omit<KnowledgeDocumentsTemplateProps, "add" | "agent
     /** A file refusal the upload route redirected back with, and the constant key that opens the dialog on load. */
     error?: AddDocumentError;
     openKey?: string;
+    /** From an unanswered question: the dialog opens on the text form with these already written. */
+    initialMode?: "text";
+    values?: { name: string; text: string };
   };
   /** The page binds the bot. */
   textAction: (previous: AddTextState, formData: FormData) => Promise<AddTextState>;
@@ -38,7 +41,9 @@ export function KnowledgeScreen({ add, textAction, agent, ...template }: Knowled
         // A failed text add reopens the dialog with its own key and the fields as they were typed.
         openKey: text.openKey ?? add.openKey,
         error: text.error ?? add.error,
-        values: text.values,
+        initialMode: add.initialMode,
+        // What was typed in a refused add wins over what the question started the form with.
+        values: text.values ?? add.values,
         limits: add.limits,
       }}
       agent={agent && { enabled: agent.enabled, inUse: agent.inUse, action: dispatchAgent, notice: saved.notice }}

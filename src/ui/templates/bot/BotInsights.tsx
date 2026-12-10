@@ -59,7 +59,7 @@ export type InsightsAnalysis =
       attention: {
         flagged: { count: string; href: string };
         unresolved: { count: string; href: string };
-        /** Without `href` the row is a figure and not a link: there is no page of its own yet (T58). */
+        /** `href` is the bot's page of unanswered questions; without it the row is a figure and not a link. */
         unanswered: { count: string; href?: string };
       };
     }
