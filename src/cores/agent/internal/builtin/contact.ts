@@ -10,8 +10,7 @@ import type { NoticeGate } from "./notice";
 import { quoted } from "./quote";
 import type { BuiltinTurn } from "./types";
 
-/** Captures a turn may make, and a conversation (LED-D16); over either, the visitor's data is not saved. */
-export const MAX_CAPTURES_PER_TURN = 2;
+/** Contacts a conversation may save (LED-D16, anti-spam); over it, the visitor's data is not saved. A turn has no limit of its own. */
 export const MAX_CAPTURES_PER_CONVERSATION = 10;
 
 /** The same limits the core enforces on a value: 500 characters, 2000 in a textarea. */
@@ -48,19 +47,14 @@ export function contactSchema(fields: readonly FormField[], locale: Locale) {
 const noInput = z.strictObject({});
 
 /**
- * What the model reads when a capture is over a limit. It repeats it to the visitor: a turn's limit must
- * not sound like the conversation's, nor say that nothing is saved when an earlier call of the turn saved.
+ * What the model reads when the conversation's limit is reached. It repeats it to the visitor, so it must not
+ * say that nothing is saved when an earlier call of the turn saved.
  */
-function limitInstruction(spent: boolean, kept: boolean): string {
-  const savedAlready = "Details were saved earlier in this message: tell the visitor that those are saved and that only this last attempt is not.";
-  if (spent) {
-    const outcome = kept ? savedAlready : "Tell the visitor that their details could not be saved here.";
-    return `Too many attempts to save in this conversation. Do not call save_contact again. ${outcome}`;
-  }
+function limitInstruction(kept: boolean): string {
   const outcome = kept
-    ? `${savedAlready} If something still has to be changed or added,`
-    : "The form is not blocked: tell the visitor that their details are not saved yet, ask for whatever is still missing or for them to try again, and";
-  return `No more attempts to save can be made in this message, so do not call save_contact again now. ${outcome} call save_contact when they reply in their next message.`;
+    ? "Details were saved earlier in this message: tell the visitor that those are saved and that only this last attempt is not."
+    : "Tell the visitor that their details could not be saved here.";
+  return `The limit of contacts that can be saved in this conversation has been reached. Do not call save_contact again. ${outcome}`;
 }
 
 /**
@@ -140,10 +134,9 @@ export function contactTools(
       const spentNow = () => saved + reached - failed >= MAX_CAPTURES_PER_CONVERSATION;
       const stillRunning = () => running > 0;
       while (spentNow() && stillRunning()) await Promise.all(captures);
-      const spent = spentNow();
-      if (spent || reached >= MAX_CAPTURES_PER_TURN) {
+      if (spentNow()) {
         const kept = (await Promise.all(captures)).includes(true);
-        return { data: { saved: false, errors: { _form: "limit" }, instruction: limitInstruction(spent, kept) } };
+        return { data: { saved: false, errors: { _form: "limit" }, instruction: limitInstruction(kept) } };
       }
       reached += 1;
       running += 1;
@@ -158,7 +151,7 @@ export function contactTools(
           }),
       );
       const result = await capture;
-      // Only a save counts towards the conversation's limit: a refused one is already bounded by the turn's.
+      // Only a save counts towards the conversation's limit: a refused one is not a contact.
       return { data: result, resultCount: result.saved ? 1 : 0 };
     },
     // Only which fields were given: their values are the visitor's personal data and the client reads this log.

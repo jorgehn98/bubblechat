@@ -400,7 +400,7 @@ describe("save_contact", () => {
   });
 
   describe("limits", () => {
-    it("lets a turn reach the core twice and refuses the third, without calling the form blocked or the saved details lost", async () => {
+    it("does not limit a turn: every capture of one message saves, up to the conversation's limit", async () => {
       const c = await bot({ form: true });
       await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
       const { requests } = await c.turn([
@@ -408,34 +408,31 @@ describe("save_contact", () => {
         answerWith(["Done."]),
       ]);
 
-      const results = toolResults(requests[1]!).map((result) => result.data);
-      expect(results.filter((data) => (data as { saved: boolean }).saved)).toHaveLength(2);
-      const refused = results.find((data) => !(data as { saved: boolean }).saved) as { errors: unknown; instruction: string };
-      expect(refused.errors).toEqual({ _form: "limit" });
-      // The first two are in the core: what the model reads here it tells the visitor.
-      expect(refused.instruction).toMatch(/in this message.*were saved earlier in this message.*only this last attempt is not.*next message/);
-      expect(refused.instruction).not.toMatch(/not saved yet/);
-      // The limit was the turn's: the next one saves.
-      const next = await c.turn([answerWithToolCalls([save("s4", { email: "d@example.com" })]), answerWith(["Saved."])]);
-      expect(toolResults(next.requests[1]!)[0]!.data).toEqual({ saved: true });
+      expect(toolResults(requests[1]!).map((result) => result.data)).toEqual([{ saved: true }, { saved: true }, { saved: true }]);
       expect(await c.leads()).toHaveLength(1);
       expect(await c.toolCalls()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "save_contact", result_count: 1 })]));
     });
 
-    it("says nothing is saved when the turn's two attempts were both refused", async () => {
+    it("stops at the conversation's limit within one message and says what was saved before the refusal", async () => {
       const c = await bot({ form: true });
       await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);
+      for (let index = 0; index < 9; index++) {
+        await recordToolCall({ conversationId: c.conversationId, turnId: randomUUID(), name: "save_contact", status: "ok", durationMs: 1, resultCount: 1 });
+      }
       const { requests } = await c.turn([
-        answerWithToolCalls([save("s1", { email: "no" }), save("s2", { email: "neither" }), save("s3", { email: "c@example.com" })]),
-        answerWith(["Sorry."]),
+        answerWithToolCalls([save("s1", { email: "a@example.com" }), save("s2", { email: "b@example.com" }), save("s3", { email: "c@example.com" })]),
+        answerWith(["Done."]),
       ]);
 
-      expect(await c.leads()).toEqual([]);
-      expect(toolResults(requests[1]!).map((result) => result.data)).toContainEqual(
-        expect.objectContaining({ errors: { _form: "limit" }, instruction: expect.stringMatching(/in this message.*not blocked.*not saved yet.*next message/) }),
-      );
+      const results = toolResults(requests[1]!).map((result) => result.data);
+      expect(results.filter((data) => (data as { saved: boolean }).saved)).toHaveLength(1);
+      const refused = results.filter((data) => !(data as { saved: boolean }).saved) as { errors: unknown; instruction: string }[];
+      expect(refused).toHaveLength(2);
+      for (const { errors, instruction } of refused) {
+        expect(errors).toEqual({ _form: "limit" });
+        expect(instruction).toMatch(/in this conversation.*saved earlier in this message.*only this last attempt is not/);
+      }
     });
-
     it("refuses once the conversation has had 10 captures, and does not count a call that did not reach the core", async () => {
       const c = await bot({ form: true });
       await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["Email?"])]);

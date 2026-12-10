@@ -26,7 +26,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 
 - One script tag, rendered in a Shadow DOM, under 40 KB gzip, with streamed answers and safe Markdown.
 - AI notice and first privacy layer, welcome buttons, status messages, and nothing stored in the browser before the visitor opens it.
-- A «New conversation» button in the header, to start over or to leave a reply that hangs.
+- A «New conversation» button in the header, to start over or to leave a reply that hangs. The widget never cuts a reply for being slow or quiet.
 - After a cut or failed reply the widget reads the conversation back: an answer that was stored is shown (marked incomplete if it was cut, also on reload) and never offered for a paid retry.
 - Server-side origin check and rate limits per address, session and bot.
 
@@ -34,7 +34,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 
 - Documents from pasted text, `.txt`, `.md`, PDF and DOCX, searched by meaning and by words, with replacement by name, retry and an hourly sweep of stuck ingestions. No OCR.
 - Product catalogue per bot: CSV import with a preview of the differences, row editor, hidden columns, search by reference and typo-tolerant text, and CSV export.
-- Contact form captured in the conversation after a privacy notice, delivered by webhook (envelope or flat body, retries, idempotency key, encrypted secret headers) and exportable as CSV.
+- Contact form captured in the conversation after a privacy notice, delivered by webhook (envelope or flat body, retries, idempotency key, encrypted secret headers) and exportable as CSV, at most 10 contacts saved per conversation and no limit per message.
 - Conversations with transcript and tool calls, for the admin and the client.
 
 #### Webhook and MCP tools
