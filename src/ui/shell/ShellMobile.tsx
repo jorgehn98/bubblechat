@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { IconButton } from "../controls/IconButton";
 import { Icon } from "../icons/Icon";
@@ -15,9 +15,10 @@ type ShellMobileProps = {
   menu: ReactNode;
   /** Tab bar links (up to four); a "more" button that opens the menu is added. */
   tabs: ReactNode;
-  navigationLabel: string;
-  openLabel: string;
-  closeLabel: string;
+  /** Name of the menu button and of the panel it opens. */
+  menuLabel: string;
+  /** Name of the bottom bar: not the same as the navigation inside the menu. */
+  tabsLabel: string;
   moreLabel: string;
   /** The sheet, kept between the bars in document order. */
   children: ReactNode;
@@ -28,9 +29,8 @@ export function ShellMobile({
   top,
   menu,
   tabs,
-  navigationLabel,
-  openLabel,
-  closeLabel,
+  menuLabel,
+  tabsLabel,
   moreLabel,
   children,
 }: ShellMobileProps) {
@@ -38,19 +38,50 @@ export function ShellMobile({
   const pathname = usePathname();
   const [openAt, setOpenAt] = useState<string | null>(null);
   const open = openAt === pathname;
-  const setOpen = (value: boolean) => setOpenAt(value ? pathname : null);
   const panelId = useId();
-  const menuButton = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const toggle = (event: MouseEvent<HTMLButtonElement>) => {
+    if (!open) opener.current = event.currentTarget;
+    setOpenAt(open ? null : pathname);
+  };
 
   useEffect(() => {
     if (!open) return;
+    const panel = panelRef.current!;
+    const tabsBar = tabsRef.current!;
+    // The sheet, under the panel: out of reach of the keyboard and of screen readers while it is covered.
+    const covered = panel.nextElementSibling as HTMLElement;
+    const wide = window.matchMedia("(min-width: 641px)");
+    const close = () => setOpenAt(null);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpenAt(null);
-      menuButton.current?.focus();
+      if (event.key === "Escape") close();
     };
+    // Any link closes it, also the one of the current page, which navigates nowhere.
+    const onClick = (event: Event) => {
+      if ((event.target as Element).closest("a")) close();
+    };
+    // Above 640px the panel and its buttons are gone, and nothing else would lift `inert`.
+    const onWide = () => {
+      if (wide.matches) close();
+    };
+    covered.setAttribute("inert", "");
+    panel.focus();
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    panel.addEventListener("click", onClick);
+    tabsBar.addEventListener("click", onClick);
+    wide.addEventListener("change", onWide);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      panel.removeEventListener("click", onClick);
+      tabsBar.removeEventListener("click", onClick);
+      wide.removeEventListener("change", onWide);
+      covered.removeAttribute("inert");
+      // Focus inside the panel being hidden (or already dropped by the browser) goes back to who opened it.
+      const focused = document.activeElement;
+      if (panel.contains(focused) || focused === document.body) (wide.matches ? covered : opener.current)?.focus();
+    };
   }, [open]);
 
   return (
@@ -58,27 +89,28 @@ export function ShellMobile({
       <header className={styles.topbar}>
         {top}
         <IconButton
-          ref={menuButton}
           icon={open ? "x" : "menu"}
-          label={open ? closeLabel : openLabel}
+          label={menuLabel}
           aria-expanded={open}
           aria-controls={panelId}
           className={styles.menuButton}
-          onClick={() => setOpen(!open)}
+          onClick={toggle}
         />
       </header>
-      <div id={panelId} className={styles.menuPanel} hidden={!open}>
+      {/* A plain named container that takes focus when it opens; a fieldset is for form controls. */}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+      <div ref={panelRef} id={panelId} role="group" aria-label={menuLabel} tabIndex={-1} className={styles.menuPanel} hidden={!open}>
         {menu}
       </div>
       {children}
-      <nav aria-label={navigationLabel} className={styles.tabbar}>
+      <nav ref={tabsRef} aria-label={tabsLabel} className={styles.tabbar}>
         {tabs}
         <button
           type="button"
           className={styles.tab}
           aria-expanded={open}
           aria-controls={panelId}
-          onClick={() => setOpen(!open)}
+          onClick={toggle}
         >
           <Icon name="more" />
           {moreLabel}

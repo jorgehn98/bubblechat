@@ -54,6 +54,8 @@ export async function PanelShell({
       item("/activity", s.admin.nav.activity, "receipt", "activity"),
       item("/settings", s.admin.nav.settings, "gear", "settings"),
     ];
+    // The bar's first four, with the same short name for conversations as the client's: the long one does not fit a fifth of a phone.
+    mobileTabs = [nav[0]!, nav[1]!, { ...nav[2]!, label: s.client.tabConversations }, nav[3]!];
     navLabel = s.admin.navLabel;
     role = s.admin.role;
   } else {

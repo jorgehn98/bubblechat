@@ -246,8 +246,8 @@ export const es: Messages = {
   shell: {
     labels: {
       navigation: "Navegación principal",
-      openMenu: "Abrir menú",
-      closeMenu: "Cerrar menú",
+      menu: "Menú",
+      quickNavigation: "Accesos rápidos",
       skipToContent: "Saltar al contenido",
       more: "Más",
     },

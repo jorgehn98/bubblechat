@@ -7,6 +7,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--bc-space-2-5);
+  min-width: 0;
   color: var(--bc-logo-ink);
   font-size: var(--bc-text-base);
   text-decoration: none;
@@ -23,7 +24,9 @@
   font-weight: var(--bc-weight-medium);
   letter-spacing: var(--bc-tracking-logo);
   color: var(--bc-logo-ink);
-  white-space: nowrap;
+  /* A white-label name may be long and unbroken. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .accent {

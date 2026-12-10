@@ -249,8 +249,8 @@ export const en = {
   shell: {
     labels: {
       navigation: "Main navigation",
-      openMenu: "Open menu",
-      closeMenu: "Close menu",
+      menu: "Menu",
+      quickNavigation: "Quick links",
       skipToContent: "Skip to content",
       more: "More",
     },

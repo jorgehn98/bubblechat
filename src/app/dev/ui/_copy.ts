@@ -225,8 +225,8 @@ const es = {
     views: { client: "Vista de cliente", admin: "Vista de admin" },
     labels: {
       navigation: "Navegación",
-      openMenu: "Abrir el menú",
-      closeMenu: "Cerrar el menú",
+      menu: "Menú",
+      quickNavigation: "Accesos rápidos",
       skipToContent: "Saltar al contenido",
       more: "Más",
     },
@@ -505,8 +505,8 @@ const en: Copy = {
     views: { client: "Client view", admin: "Admin view" },
     labels: {
       navigation: "Navigation",
-      openMenu: "Open the menu",
-      closeMenu: "Close the menu",
+      menu: "Menu",
+      quickNavigation: "Quick links",
       skipToContent: "Skip to content",
       more: "More",
     },
