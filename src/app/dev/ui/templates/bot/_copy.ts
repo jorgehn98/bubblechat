@@ -207,7 +207,7 @@ const en: typeof es = {
       total: "Total",
       noneNote: "“No appearance” is embedding tokens (preparing the documents and searching them), which are not tied to an appearance.",
     },
-    cost: { title: "Cost this month", label: "AI at cost", note: "OpenRouter's cost, without its commission." },
+    cost: { title: "Cost this month", label: "AI at cost", note: "OpenRouter's cost, without the OpenRouter fee." },
     missing: "No data",
     empty: "There were no conversations this month. When someone writes in the chat on one of the sites, the month's figures will show up here.",
     error: "The month's summary could not be loaded at 10:44.",

@@ -552,7 +552,7 @@ const en: Copy = {
       toChargeDelta: (fees: string, usage: string) => `Fees ${fees} + usage with margin ${usage}`,
       projected: "Projected to 31 December",
       projectedDelta: "If the last 7 days' pace holds",
-      cost: "Cost (infra + AI, without commission)",
+      cost: "Cost (infra + AI, without OpenRouter fee)",
       costDelta: (margin: string) => `Margin earned: ${margin}`,
       conversations: "Conversations",
       conversationsDelta: "Across 7 bots",

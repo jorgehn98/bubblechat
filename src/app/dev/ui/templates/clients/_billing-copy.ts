@@ -94,7 +94,7 @@ const en: BillingCopy = {
   kpis: {
     title: "December so far",
     meta: "1 to 8, all clients",
-    labels: ["To bill so far", "Forecast for 31 December", "Cost (infra + AI, without commission)", "Conversations"],
+    labels: ["To bill so far", "Forecast for 31 December", "Cost (infra + AI, without OpenRouter fee)", "Conversations"],
     toDate: (fee, usage) => `Fees ${fee} + usage with margin ${usage}`,
     forecast: "If the last 14 days' pace holds",
     margin: (margin) => `Margin earned: ${margin}`,
