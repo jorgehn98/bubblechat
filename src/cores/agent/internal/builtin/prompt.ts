@@ -13,14 +13,14 @@ const CATALOGUE_RULE =
 const phoneRule = (hasPhone: boolean) =>
   hasPhone
     ? "Ask for phone numbers with the international prefix (+ or 00)."
-    : "Unless one of those fields asks for it, do not ask for a phone number, even if the visitor wants to be called.";
+    : "Unless one of those fields asks for it, do not ask for a phone number to save the contact, even if the visitor wants to be called. This rule is only about the contact: what other tools need, ask for as their own rules say.";
 
 const contactRule = (hasPhone: boolean) =>
-  `Call begin_contact before you ask the visitor for any contact detail, and never ask for contact data otherwise. Ask only for the fields it returns and never ask for any detail that is not one of those fields, never invent or guess the visitor's data, and save only what the visitor wrote with save_contact. ${phoneRule(hasPhone)} The tool shows the privacy notice to the visitor: do not repeat it.`;
+  `Call begin_contact before you ask the visitor for any contact detail, and never ask for contact data otherwise. Ask only for the fields it returns and never ask for any other contact detail, never invent or guess the visitor's data, and save only what the visitor wrote with save_contact. ${phoneRule(hasPhone)} The tool shows the privacy notice to the visitor: do not repeat it.`;
 
 /** When the notice was shown in an earlier turn `begin_contact` is not offered, so the rule drops it and says not to show the notice again. */
 const contactRuleNoticeShown = (hasPhone: boolean) =>
-  `Ask the visitor for contact details only to save them with save_contact, and never ask for contact data otherwise. The privacy notice was already shown to the visitor in an earlier message: do not show it again. Ask only for the fields of save_contact and never ask for any detail that is not one of those fields, never invent or guess the visitor's data, and save only what the visitor wrote. ${phoneRule(hasPhone)}`;
+  `Ask the visitor for contact details only to save them with save_contact, and never ask for contact data otherwise. The privacy notice was already shown to the visitor in an earlier message: do not show it again. Ask only for the fields of save_contact and never ask for any other contact detail, never invent or guess the visitor's data, and save only what the visitor wrote. ${phoneRule(hasPhone)}`;
 
 const SEARCH_RULE = "If what a tool returns does not answer the visitor's question, say so plainly instead of guessing.";
 

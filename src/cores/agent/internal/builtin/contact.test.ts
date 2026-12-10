@@ -82,11 +82,13 @@ describe("the contact tools of a turn, by whether the notice was shown in an ear
     for (const contactNoticeShown of [false, true]) {
       const rule = (contactPhone: boolean) =>
         toolRules({ knowledge: false, catalogue: false, contact: true, contactPhone, external: false, externalPersonalData: false, contactNoticeShown })[0];
-      expect(rule(true)).toMatch(/never ask for any detail that is not one of those fields/);
+      expect(rule(true)).toMatch(/never ask for any other contact detail/);
       expect(rule(true)).toMatch(/phone numbers with the international prefix \(\+ or 00\)/);
-      expect(rule(false)).toMatch(/never ask for any detail that is not one of those fields/);
+      expect(rule(false)).toMatch(/never ask for any other contact detail/);
       expect(rule(false)).toMatch(/Unless one of those fields asks for it, do not ask for a phone number/);
       expect(rule(false)).not.toMatch(/prefix/);
+      // Scoped to the contact, so it does not contradict an external tool that needs another detail (an order number, a phone to call).
+      expect(rule(false)).toMatch(/only about the contact/);
     }
   });
 
