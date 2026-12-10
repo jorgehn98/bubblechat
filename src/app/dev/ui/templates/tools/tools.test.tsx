@@ -207,12 +207,7 @@ describe("the connection and the page notice", () => {
     expect(failed).not.toContain('role="alert"');
     const down = page({ saved: saved({ status: "down", downSince: "11:20" }) });
     expect(down).toContain("11:20");
-<<<<<<< HEAD
-    // The buttons keep an empty status region for their loading label; none says anything.
-    expect(down).not.toMatch(/role="status"[^>]*>(?!<\/span>)/);
-=======
-    // The page's status regions are mounted empty, ready for a result: none holds the connection's state.
-    expect(down).not.toMatch(/role="status"[^>]*>(?!<\/div>)/);
->>>>>>> bubblechat-v1-t66-panel
+    // Status regions are mounted empty, ready for a result (a button's loading label, a page's message): none holds the connection's state.
+    expect(down).not.toMatch(/role="status"[^>]*>(?!<\/(?:span|div)>)/);
   });
 });
