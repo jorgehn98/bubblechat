@@ -241,7 +241,7 @@ describe("messages", () => {
 });
 
 describe("conversationMessages", () => {
-  it("gives every message of a long conversation, oldest first, however many and however long (AGT-D4)", async () => {
+  it("gives every message of a long conversation, oldest first, however many and however long within the fuse (AGT-D4)", async () => {
     const conversationId = await seeded(60);
     const all = await conversationMessages({ conversationId }, db);
     expect(all).toHaveLength(60);
@@ -261,7 +261,21 @@ describe("conversationMessages", () => {
     const conversationId = await seeded(6);
     expect(texts(await conversationMessages({ conversationId, last: 3 }, db))).toEqual(["m04", "a05"]);
     expect(texts(await conversationMessages({ conversationId, last: 5 }, db))).toEqual(["m02", "a03", "m04", "a05"]);
-    expect(texts(await conversationMessages({ conversationId, last: 1 }, db))).toEqual([]);
+    expect(texts(await conversationMessages({ conversationId, last: 1 }, db))).toEqual(["a05"]);
+  });
+
+  it("drops the oldest messages beyond the memory fuse and keeps the newest", async () => {
+    const { conversationId } = await open();
+    const big = "x".repeat(1_500_000);
+    await appendVisitorMessage({ conversationId, text: "first" }, db);
+    await appendAssistantMessage({ conversationId, text: big, complete: true }, db);
+    await appendVisitorMessage({ conversationId, text: "second" }, db);
+    await appendAssistantMessage({ conversationId, text: big, complete: true }, db);
+    await appendVisitorMessage({ conversationId, text: "third" }, db);
+
+    const kept = await conversationMessages({ conversationId }, db);
+
+    expect(kept.map(({ text }) => text.slice(0, 6))).toEqual(["second", "xxxxxx", "third"]);
   });
 
   it("refuses a window that is not a whole number of at least 1, and answers nothing for an unknown conversation", async () => {

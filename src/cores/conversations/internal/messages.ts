@@ -72,29 +72,48 @@ export async function appendAssistantMessage(
 }
 
 /**
- * What the model reads of a conversation: every message, oldest first, or only the newest `last` ones when the bot sets
- * a window (BOT-D12), without the assistant messages the window would open with: a conversation the model reads
- * starts with the visitor. No other bound: a conversation too long for the model is for OpenRouter to compress
+ * Anti-abuse fuse of what the model reads, in characters (Unicode code points). It is not a limit of the model's
+ * work: OpenRouter compresses a conversation long before this (AGT-D4). It is there because answers have no length
+ * limit and a visitor can ask for very long ones many times, so reading a whole conversation into memory, into the
+ * request body and into the SDK's copies could take the process down. Normal use never reaches it.
+ */
+const MAX_MODEL_CONVERSATION_CHARS = 2_000_000;
+
+/**
+ * What the model reads of a conversation, oldest first: the whole conversation, or only the newest `last` messages
+ * when the bot sets a window (BOT-D12). It does not open with assistant messages (the conversation the model reads
+ * starts with the visitor), and beyond MAX_MODEL_CONVERSATION_CHARS the oldest messages are dropped; the newest
+ * message always stays. No other bound: a conversation too long for the model is for OpenRouter to compress
  * (AGT-D4). An unknown conversation has no messages.
  */
 export async function conversationMessages(input: { conversationId: string; last?: number }, db?: Db): Promise<HistoryMessage[]> {
   const { conversationId, last } = parseRecord(messagesSchema, input, "conversation messages query");
   const handle = db ?? getDb();
-  const select = {
-    id: cnvMessages.id,
-    role: cnvMessages.role,
-    text: cnvMessages.text,
-    at: cnvMessages.at,
-    complete: cnvMessages.complete,
-  };
-  const newest = handle.select(select).from(cnvMessages).where(eq(cnvMessages.conversationId, conversationId)).orderBy(desc(cnvMessages.id));
+  const newest = handle
+    .select({
+      id: cnvMessages.id,
+      role: cnvMessages.role,
+      text: cnvMessages.text,
+      at: cnvMessages.at,
+      complete: cnvMessages.complete,
+      chars: sql<number>`sum(char_length(${cnvMessages.text})) over (order by ${cnvMessages.id} desc)`.as("chars"),
+      rank: sql<number>`row_number() over (order by ${cnvMessages.id} desc)`.as("rank"),
+    })
+    .from(cnvMessages)
+    .where(eq(cnvMessages.conversationId, conversationId))
+    .orderBy(desc(cnvMessages.id))
+    .$dynamic();
+  const recent = (last === undefined ? newest : newest.limit(last)).as("recent");
   const rows = await guarded(() =>
-    last === undefined
-      ? handle.select(select).from(cnvMessages).where(eq(cnvMessages.conversationId, conversationId)).orderBy(asc(cnvMessages.id))
-      : handle.select().from(newest.limit(last).as("newest")).orderBy(asc(sql`id`)),
+    handle
+      .select({ role: recent.role, text: recent.text, at: recent.at, complete: recent.complete })
+      .from(recent)
+      .where(or(lte(recent.chars, MAX_MODEL_CONVERSATION_CHARS), eq(recent.rank, 1)))
+      .orderBy(asc(recent.id)),
   );
-  const first = last === undefined ? 0 : rows.findIndex((row) => row.role !== "assistant");
-  return (first < 0 ? [] : rows.slice(first)).map(({ role, text, at, complete }) => ({ role, text, at, complete }));
+  // Never drops the newest message, so the model always has something to answer.
+  const first = rows.slice(0, -1).findIndex((row) => row.role !== "assistant");
+  return rows.slice(first < 0 ? Math.max(rows.length - 1, 0) : first);
 }
 
 /**
