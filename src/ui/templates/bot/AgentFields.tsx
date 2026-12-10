@@ -52,11 +52,11 @@ export function AgentFields({ values = {}, modelsUrl, errors, texts }: AgentFiel
         help={<span className={styles.help}>{withVariables(texts.prompt.help)}</span>}
         error={errors?.systemPrompt}
       >
-        {(p) => <Textarea {...p} name="systemPrompt" rows={10} defaultValue={values.systemPrompt} className={styles.prompt} />}
+        {(p) => <Textarea {...p} name="systemPrompt" required rows={10} defaultValue={values.systemPrompt} className={styles.prompt} />}
       </Field>
       <div className={styles.modelGroup}>
         <Field label={texts.model.label} help={texts.model.help} error={errors?.model}>
-          {(p) => <Input {...p} name="model" defaultValue={values.model} className={styles.modelInput} autoComplete="off" spellCheck={false} />}
+          {(p) => <Input {...p} name="model" required defaultValue={values.model} className={styles.modelInput} autoComplete="off" spellCheck={false} />}
         </Field>
         {/* Outside the Field's help, which an error replaces: the admin needs the list most when the id is wrong. A new tab on purpose: the admin copies an id from there and comes back to the form. */}
         <p className={styles.modelLink}>
