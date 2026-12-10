@@ -104,10 +104,12 @@ Header `Authorization: Bearer <token>`. Resumes the conversation in the same tab
 
 ```ts
 type HistoryResponse = {
-  messages: { role: "user" | "assistant"; text: string; at: string }[]; // at: ISO 8601
+  messages: { role: "user" | "assistant"; text: string; at: string; complete: boolean }[]; // at: ISO 8601
   status: PublicStatus;
 };
 ```
+
+`complete` is `false` for an assistant answer that was stored cut short (the failures listed under `turn`), and `true` for every other message. The widget marks an incomplete answer on reload exactly as it does live, and it re-reads this route after a broken turn to learn whether the answer was stored.
 
 ### `POST /api/widget/turn`
 
@@ -121,7 +123,9 @@ Errors are reported before the stream starts, with the codes above; `not_active`
 
 On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. `no-transform` and `X-Accel-Buffering` keep reverse proxies and compression middleware from buffering the stream, which would turn it into one late block. The body is the assistant's answer in limited Markdown, sent in chunks as it is generated; the widget renders it progressively.
 
-If generation fails midway, or the provider cuts the answer short (the output token limit, a content filter), the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. The widget keeps the text received so far, marks it incomplete and offers a retry. It treats the same way a `200` whose stream ends without any text, and a reply that sends nothing for 30 seconds. The server always stores the visitor's message before answering, so a failed turn never loses it.
+If generation fails midway, or the provider cuts the answer short (the output token limit, a content filter), the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. It treats the same way a `200` whose stream ends without any text, and a reply that sends nothing for 30 seconds. The server always stores the visitor's message before answering, so a failed turn never loses it, and it stores the answer so far (incomplete) when the connection breaks.
+
+Because of that, after a broken stream or a `5xx` the widget reads `history` before it offers anything. If the answer is stored, it shows that stored answer (marked incomplete if `complete` is `false`) and offers no retry: sending the same text again would be a second, paid turn for a question that was answered. If only the visitor's message is stored, it says the reply could not be produced and offers a retry, which sends the text again (the conversation then holds that message twice: avoiding it would need a new field in `TurnRequest`). If `history` cannot be read it says the same, and never that the message was not sent. A `429` or `401` happens before the message is stored, so those skip the read.
 
 ## Server limits
 

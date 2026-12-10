@@ -156,7 +156,12 @@ async function sendMessage(message: string) {
 
 beforeEach(() => {
   calls = [];
-  routes = { "GET config": () => json(makeConfig()), "POST session": () => session() };
+  routes = {
+    "GET config": () => json(makeConfig()),
+    "POST session": () => session(),
+    // What a turn that broke finds stored: nothing, unless the test says otherwise.
+    "GET history": () => json({ messages: [], status: { state: "active" } }),
+  };
   vi.stubGlobal("fetch", vi.fn(fakeFetch));
   document.documentElement.lang = "es";
   sessionStorage.clear();
@@ -325,8 +330,8 @@ describe("opening the chat", () => {
     routes["GET history"] = () =>
       json({
         messages: [
-          { role: "user", text: "¿Tenéis tiras LED?", at: "2026-12-08T10:00:00Z" },
-          { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z" },
+          { role: "user", text: "¿Tenéis tiras LED?", at: "2026-12-08T10:00:00Z", complete: true },
+          { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z", complete: true },
         ],
         status: { state: "active" },
       });
@@ -335,8 +340,33 @@ describe("opening the chat", () => {
 
     await vi.waitFor(() => expect(text()).toContain("Sí, de 24 V."));
     expect(text()).toContain("¿Tenéis tiras LED?");
+    expect(text()).not.toContain("Respuesta incompleta");
     expect(authOf(callsTo("GET history")[0])).toBe("Bearer tok_old");
     expect(callsTo("POST session")).toHaveLength(0);
+  });
+
+  it("marks an incomplete answer on reload, and shows no empty bubble for one of only spaces", async () => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Cuéntame más", at: "2026-12-08T10:00:00Z", complete: true },
+          { role: "assistant", text: "La tira IP65 sirve", at: "2026-12-08T10:00:02Z", complete: false },
+          { role: "user", text: "¿Y la otra?", at: "2026-12-08T10:01:00Z", complete: true },
+          { role: "assistant", text: "  \n", at: "2026-12-08T10:01:02Z", complete: false },
+        ],
+        status: { state: "active" },
+      });
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
+    const bubbles = [...(log()?.querySelectorAll(".msg-bot") ?? [])];
+    expect(bubbles.map((bubble) => bubble.textContent)).toEqual([
+      "Asistente: La tira IP65 sirveRespuesta incompleta",
+      "Asistente: Respuesta incompleta",
+    ]);
+    expect(log()?.querySelectorAll(".w-md")).toHaveLength(1);
   });
 
   it("starts a new conversation when the stored token is rejected", async () => {
@@ -486,6 +516,80 @@ describe("conversation", () => {
     expect(text()).not.toContain("No se ha podido enviar el mensaje.");
     expect(callsTo("POST turn").map((call) => bodyOf(call).text)).toEqual(["¿Precio?", "¿Precio?"]);
     expect(text().split("¿Precio?")).toHaveLength(2);
+  });
+
+  it("shows the answer the server stored after a cut, and does not offer to pay for it again", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Cuéntame más", at: "2026-12-08T10:00:00Z", complete: true },
+          { role: "assistant", text: "La tira IP65 sirve para exterior", at: "2026-12-08T10:00:02Z", complete: false },
+        ],
+        status: { state: "active" },
+      });
+    await openWidget();
+
+    await sendMessage("Cuéntame más");
+    stream.push("La tira IP65");
+    await vi.waitFor(() => expect(text()).toContain("La tira IP65"));
+    stream.fail();
+
+    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve para exterior"));
+    expect(text()).toContain("Respuesta incompleta");
+    expect(text()).not.toContain("No se ha podido");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    expect(callsTo("POST turn")).toHaveLength(1);
+    expect(authOf(callsTo("GET history")[0])).toBe("Bearer tok_1");
+    await waitForField();
+  });
+
+  it("shows a whole answer the server stored although the connection broke", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Hola", at: "2026-12-08T10:00:00Z", complete: true },
+          { role: "assistant", text: "Hola, ¿qué tal?", at: "2026-12-08T10:00:02Z", complete: true },
+        ],
+        status: { state: "active" },
+      });
+    await openWidget();
+
+    await sendMessage("Hola");
+    stream.fail();
+
+    await vi.waitFor(() => expect(text()).toContain("Hola, ¿qué tal?"));
+    expect(text()).not.toContain("Respuesta incompleta");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    await vi.waitFor(() => expect(announced()).toBe("Hola, ¿qué tal?"));
+  });
+
+  it("says the reply is missing, not that the message was lost, when only the message was stored", async () => {
+    routes["POST turn"] = [() => json({ error: { code: "internal" } }, 500), textReply("Ahora sí.")];
+    routes["GET history"] = () =>
+      json({ messages: [{ role: "user", text: "¿Precio?", at: "2026-12-08T10:00:00Z", complete: true }], status: { state: "active" } });
+    await openWidget();
+
+    await sendMessage("¿Precio?");
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido obtener la respuesta."));
+    expect(text()).not.toContain("No se ha podido enviar");
+    buttonNamed("Reintentar")?.click();
+    await vi.waitFor(() => expect(text()).toContain("Ahora sí."));
+  });
+
+  it("does not claim the message was not sent when the history cannot be read", async () => {
+    routes["POST turn"] = () => json({ error: { code: "internal" } }, 500);
+    routes["GET history"] = () => json({ error: { code: "internal" } }, 500);
+    await openWidget();
+
+    await sendMessage("¿Precio?");
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido obtener la respuesta."));
+    expect(buttonNamed("Reintentar")).toBeDefined();
   });
 
   it("keeps a reply cut mid-stream, marked incomplete, with a retry", async () => {

@@ -56,7 +56,7 @@ const newId = () => ++nextId;
 const fromHistory = (message: HistoryMessage): ChatItem =>
   message.role === "user"
     ? { id: newId(), kind: "user", text: message.text }
-    : { id: newId(), kind: "assistant", text: message.text };
+    : { id: newId(), kind: "assistant", text: message.text, ...(message.complete ? {} : { incomplete: true }) };
 
 export function useChat({ api, store, appearanceId, language, t }: Options) {
   const [phase, setPhase] = useState<ChatPhase>("idle");
@@ -126,6 +126,23 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     }
   }
 
+  /**
+   * What the server holds after a broken turn: the visitor's message, and its answer if one was stored.
+   * Undefined when the history cannot be read. The server stores the message before it answers, and
+   * the answer even when the connection broke, so a broken stream says nothing about either.
+   */
+  async function readStored(text: string): Promise<{ visitor: boolean; answer?: HistoryMessage } | undefined> {
+    try {
+      const { messages } = await api.history(tokenRef.current ?? "");
+      const [visitor, answer] = messages.slice(-2);
+      if (answer?.role === "assistant" && visitor?.role === "user" && visitor.text === text) return { visitor: true, answer };
+      const last = messages.at(-1);
+      return { visitor: last?.role === "user" && last.text === text };
+    } catch {
+      return undefined;
+    }
+  }
+
   async function runTurn(text: string, replyId: number): Promise<void> {
     let received = "";
     const abort = new AbortController();
@@ -168,9 +185,19 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         patch(replyId, () => null);
         return showStatus(inactive);
       }
+      // Refused before the visitor's message was stored: nothing to look up.
+      const refused = error instanceof ApiError && (error.httpStatus === 429 || error.httpStatus === 401);
+      const stored = refused ? { visitor: false } : await readStored(text);
+      if (stored?.answer) {
+        // Stored already: show it as the history would, and never offer to pay for it twice.
+        const { text: answer, complete } = stored.answer;
+        patch(replyId, () => ({ id: replyId, kind: "assistant", text: answer, ...(complete ? {} : { incomplete: true }) }));
+        return announce(complete ? markdownText(answer) : t.incomplete);
+      }
       const partial = received;
       patch(replyId, () => (partial ? { id: replyId, kind: "assistant", text: partial, incomplete: true } : null));
-      const message = error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : t.error;
+      const message =
+        error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : stored?.visitor === false ? t.error : t.noAnswer;
       setItems((list) => [...list, { id: newId(), kind: "error", text: message, retry: text }]);
       announce(partial ? `${t.incomplete}. ${message}` : message);
     }

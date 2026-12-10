@@ -316,11 +316,13 @@ function Item({ item, t, onRetry }: { item: ChatItem; t: Messages; onRetry: (tex
   return (
     <div class="msg msg-bot">
       <Speaker name={t.assistant} />
-      {item.streaming && !item.text ? (
+      {item.streaming && !item.text.trim() ? (
         <span class="w-note">{t.typing}</span>
       ) : (
-        // renderMarkdown escapes the text: this is the widget's only HTML injection.
-        <div class="w-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text, t) }} />
+        item.text.trim() && (
+          // renderMarkdown escapes the text: this is the widget's only HTML injection.
+          <div class="w-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text, t) }} />
+        )
       )}
       {item.incomplete && <span class="w-note">{t.incomplete}</span>}
     </div>
