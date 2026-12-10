@@ -63,16 +63,15 @@ function limitInstruction(kept: boolean): string {
  * by an EARLIER turn (`shownBefore`, which the caller read once with `contactNoticeShown`): the visitor must have
  * seen it before the data is kept (LED-D4). The tools never mark it: a notice is shown once it is in the stored
  * answer, and `agent` marks it then (AGT-D13), so a call that is cut, a turn that aborts or an answer that is not
- * stored leaves it unmarked and it is shown again. When it was shown before, `begin_contact` is not offered (it would only repeat
- * itself every turn) and `save_contact` carries the phone hint `begin_contact` would have given. Built per turn;
- * its state is the turn's.
+ * stored leaves it unmarked and it is shown again. Both tools are offered in every turn, with the same descriptions: the
+ * tools are part of the prompt prefix the provider caches (MDL-D26), so the notice changing state must not change them.
+ * `begin_contact` after the notice only returns the fields. Built per turn; its state is the turn's.
  */
 export function contactTools(
   turn: BuiltinTurn,
   form: readonly FormField[],
   gate: NoticeGate,
 ): AgentTool[] {
-  const { shownBefore } = gate;
   const { conversationId, clientId, botId, appearanceId, language } = turn;
   const locale: Locale = isLocale(language) ? language : "en";
   const claimNotice = () => gate.claim();
@@ -104,9 +103,7 @@ export function contactTools(
     name: "save_contact",
     description:
       "Save the contact details the visitor has written in this conversation. " +
-      (shownBefore
-        ? `The visitor has already seen the privacy notice, so ask only for the fields of this tool. ${hasPhone ? PHONE_HINT : ""}`
-        : "Call begin_contact first: nothing is saved until the visitor has seen the privacy notice in an earlier message, and then you will be told to ask the visitor to confirm the details and to call save_contact again after they reply. ") +
+      `Call begin_contact first, unless the privacy notice already appears in an earlier message: nothing is saved until the visitor has seen it in an earlier message, and if this tool says that it has just been shown, ask the visitor to confirm the details and call save_contact again after they reply. ${hasPhone ? PHONE_HINT : ""}` +
       "Pass only values the visitor wrote; never invent or guess one. Returns saved true, or saved false with the code (required, invalid, too_long) of each field that failed, or with _form: limit (too many attempts: follow its instruction) or _form: disabled (the form is off).",
     inputSchema: saveInput,
     // Counted with the other calls that may have effects (conversations.admitToolCall). Its own capture limits
@@ -157,5 +154,5 @@ export function contactTools(
     // Only which fields were given: their values are the visitor's personal data and the client reads this log.
     recordInput: ({ fields }) => ({ fields: Object.keys(fields) }),
   };
-  return shownBefore ? [save] : [begin, save];
+  return [begin, save];
 }

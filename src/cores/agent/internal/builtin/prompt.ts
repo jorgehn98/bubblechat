@@ -15,12 +15,13 @@ const phoneRule = (hasPhone: boolean) =>
     ? "Ask for phone numbers with the international prefix (+ or 00)."
     : "Unless one of those fields asks for it, do not ask for a phone number to save the contact, even if the visitor wants to be called. This rule is only about the contact: what other tools need, ask for as their own rules say.";
 
+/**
+ * The same text in every turn of a conversation: the prompt is the prefix the provider caches (MDL-D26), so it must not change
+ * when the notice is shown. Whether it was is told by the conversation itself (the notice is part of the stored answer) and
+ * decided by the tools, which show it at most once.
+ */
 const contactRule = (hasPhone: boolean) =>
-  `Call begin_contact before you ask the visitor for any contact detail, and never ask for contact data otherwise. Ask only for the fields it returns and never ask for any other contact detail, never invent or guess the visitor's data, and save only what the visitor wrote with save_contact. ${phoneRule(hasPhone)} The tool shows the privacy notice to the visitor: do not repeat it.`;
-
-/** When the notice was shown in an earlier turn `begin_contact` is not offered, so the rule drops it and says not to show the notice again. */
-const contactRuleNoticeShown = (hasPhone: boolean) =>
-  `Ask the visitor for contact details only to save them with save_contact, and never ask for contact data otherwise. The privacy notice was already shown to the visitor in an earlier message: do not show it again. Ask only for the fields of save_contact and never ask for any other contact detail, never invent or guess the visitor's data, and save only what the visitor wrote. ${phoneRule(hasPhone)}`;
+  `The first time you ask the visitor for contact details in a conversation, call begin_contact first: it shows the visitor the privacy notice once and returns the fields to ask for, and you ask only for those. If the privacy notice already appears in an earlier message of the conversation, do not call begin_contact: ask only for the fields of save_contact. Never repeat the notice yourself. Never ask for contact data otherwise and never ask for any other contact detail, never invent or guess the visitor's data, and save only what the visitor wrote with save_contact. ${phoneRule(hasPhone)}`;
 
 const SEARCH_RULE = "If what a tool returns does not answer the visitor's question, say so plainly instead of guessing.";
 
@@ -35,11 +36,9 @@ const EXTERNAL_RULE =
 const EXTERNAL_CATALOGUE_RULE =
   "Before you pass a catalogue reference to one of those tools, check it with search_catalogue or get_catalogue_item, and pass the reference as they return it.";
 
-/** A tool that sends the visitor's details on waits for the notice, like save_contact; the rule changes once it was shown. */
+/** A tool that sends the visitor's details on waits for the notice, like save_contact. */
 const EXTERNAL_PERSONAL_RULE =
-  "A tool that sends the visitor's details somewhere shows the visitor the privacy notice the first time you call it and does not run: then confirm the details with the visitor and call it again after they reply.";
-const EXTERNAL_PERSONAL_RULE_NOTICE_SHOWN =
-  "Before you call a tool that sends the visitor's details somewhere, confirm the details with the visitor. The privacy notice was already shown in an earlier message: do not show it again.";
+  "Before you call a tool that sends the visitor's details somewhere, confirm the details with the visitor. The first time in a conversation, such a tool shows the visitor the privacy notice and does not run: call it again after the visitor replies. Never repeat the notice yourself.";
 
 /** The rules of the active tools, in order; nothing when none is active. SEARCH_RULE and LANGUAGE_RULE cover every tool, so no tool repeats them. */
 export function toolRules(active: {
@@ -51,18 +50,14 @@ export function toolRules(active: {
   /** The bot has external tools in this turn, and whether any of them sends personal data. */
   external: boolean;
   externalPersonalData: boolean;
-  /** The contact notice was shown in an earlier turn. */
-  contactNoticeShown: boolean;
 }): string[] {
-  const contact = (active.contactNoticeShown ? contactRuleNoticeShown : contactRule)(active.contactPhone);
-  const personal = active.contactNoticeShown ? EXTERNAL_PERSONAL_RULE_NOTICE_SHOWN : EXTERNAL_PERSONAL_RULE;
   const rules = [
     ...(active.knowledge ? [KNOWLEDGE_RULE] : []),
     ...(active.catalogue ? [CATALOGUE_RULE] : []),
-    ...(active.contact ? [contact] : []),
+    ...(active.contact ? [contactRule(active.contactPhone)] : []),
     ...(active.external ? [EXTERNAL_RULE] : []),
     ...(active.external && active.catalogue ? [EXTERNAL_CATALOGUE_RULE] : []),
-    ...(active.externalPersonalData ? [personal] : []),
+    ...(active.externalPersonalData ? [EXTERNAL_PERSONAL_RULE] : []),
   ];
   return rules.length > 0 ? [...rules, SEARCH_RULE, LANGUAGE_RULE] : [];
 }

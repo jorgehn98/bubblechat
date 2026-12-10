@@ -137,7 +137,7 @@ describe("which external tools a turn offers", () => {
 
     const personal = await bot();
     const second = await personal.turn([answerWith(["Hi."])], toolsOf([webhook({ personalData: true })]));
-    expect(systemOf(second.requests[0]!)).toMatch(/shows the visitor the privacy notice the first time you call it and does not run/);
+    expect(systemOf(second.requests[0]!)).toMatch(/The first time in a conversation, such a tool shows the visitor the privacy notice and does not run/);
   });
 
   it("drops a tool that repeats a built-in's name or an earlier tool's, with an event of ids, and still answers", async () => {

@@ -60,45 +60,41 @@ describe("the input of save_contact, built from the form", () => {
   });
 });
 
-describe("the contact tools of a turn, by whether the notice was shown in an earlier turn", () => {
-  const turn = { conversationId: "c", clientId: "cl", botId: "b", appearanceId: "a", language: "en" };
-  const named = (shownBefore: boolean, fields = form) => Object.fromEntries(contactTools(turn, fields, createNoticeGate({ appearanceId: turn.appearanceId, language: turn.language, shownBefore })).map((tool) => [tool.name, tool.description]));
+const rules = (contactPhone: boolean, externalPersonalData = false) =>
+  toolRules({ knowledge: false, catalogue: false, contact: true, contactPhone, external: externalPersonalData, externalPersonalData });
 
-  it("offers begin_contact and a save_contact that sends the model to it while the notice has not been shown", () => {
-    const tools = named(false);
-    expect(Object.keys(tools)).toEqual(["begin_contact", "save_contact"]);
-    expect(tools.save_contact).toMatch(/Call begin_contact first/);
+describe("the contact tools and rules of a turn do not depend on whether the notice was shown (MDL-D26)", () => {
+  const turn = { conversationId: "c", clientId: "cl", botId: "b", appearanceId: "a", language: "en" };
+  const offered = (shownBefore: boolean, fields = form) =>
+    contactTools(turn, fields, createNoticeGate({ appearanceId: turn.appearanceId, language: turn.language, shownBefore })).map(({ name, description, inputSchema }) => ({ name, description, input: z.toJSONSchema(inputSchema as z.ZodType) }));
+
+  it("offers the same two tools, described the same, before and after the notice: they are part of the prefix the provider caches", () => {
+    const before = offered(false);
+    expect(before.map((tool) => tool.name)).toEqual(["begin_contact", "save_contact"]);
+    expect(offered(true)).toEqual(before);
   });
 
-  it("does not offer begin_contact once the notice was shown: save_contact stands alone and carries the phone hint", () => {
-    const tools = named(true);
-    expect(Object.keys(tools)).toEqual(["save_contact"]);
-    expect(tools.save_contact).not.toMatch(/begin_contact/);
-    expect(tools.save_contact).toMatch(/already seen the privacy notice.*international prefix \(\+ or 00\)/);
-    expect(named(true, form.filter((field) => field.type !== "phone")).save_contact).not.toMatch(/prefix/);
+  it("tells the model to skip begin_contact when the notice is already in the conversation, and never to repeat it", () => {
+    const save = offered(false).find((tool) => tool.name === "save_contact")!;
+    expect(save.description).toMatch(/Call begin_contact first, unless the privacy notice already appears in an earlier message/);
+    const [rule] = rules(true);
+    expect(rule).toMatch(/call begin_contact first/);
+    expect(rule).toMatch(/already appears in an earlier message.*do not call begin_contact.*only for the fields of save_contact/);
+    expect(rule).toMatch(/Never repeat the notice yourself/);
+    expect(rules(true, true).at(-3)).toMatch(/Never repeat the notice yourself/);
   });
 
   it("speaks of the international prefix only when the form has a phone field, and never asks for what the form does not have", () => {
-    for (const contactNoticeShown of [false, true]) {
-      const rule = (contactPhone: boolean) =>
-        toolRules({ knowledge: false, catalogue: false, contact: true, contactPhone, external: false, externalPersonalData: false, contactNoticeShown })[0];
-      expect(rule(true)).toMatch(/never ask for any other contact detail/);
-      expect(rule(true)).toMatch(/phone numbers with the international prefix \(\+ or 00\)/);
-      expect(rule(false)).toMatch(/never ask for any other contact detail/);
-      expect(rule(false)).toMatch(/Unless one of those fields asks for it, do not ask for a phone number/);
-      expect(rule(false)).not.toMatch(/prefix/);
-      // Scoped to the contact, so it does not contradict an external tool that needs another detail (an order number, a phone to call).
-      expect(rule(false)).toMatch(/only about the contact/);
+    for (const shownBefore of [false, true]) {
+      expect(offered(shownBefore).find((tool) => tool.name === "save_contact")!.description).toMatch(/international prefix/);
+      expect(offered(shownBefore, form.filter((field) => field.type !== "phone")).find((tool) => tool.name === "save_contact")!.description).not.toMatch(/prefix/);
     }
-  });
-
-  it("gives the prompt a rule that does not mention begin_contact or the notice's text once it was shown, and the usual one before", () => {
-    const [before] = toolRules({ knowledge: false, catalogue: false, contact: true, contactPhone: true, external: false, externalPersonalData: false, contactNoticeShown: false });
-    expect(before).toMatch(/Call begin_contact before you ask/);
-    const [after] = toolRules({ knowledge: false, catalogue: false, contact: true, contactPhone: true, external: false, externalPersonalData: false, contactNoticeShown: true });
-    expect(after).toMatch(/already shown.*do not show it again.*only for the fields of save_contact/);
-    expect(after).not.toMatch(/begin_contact/);
-    expect(after).toMatch(/international prefix/);
-    expect(toolRules({ knowledge: false, catalogue: false, contact: false, contactPhone: false, external: false, externalPersonalData: false, contactNoticeShown: true })).toEqual([]);
+    expect(rules(true)[0]).toMatch(/never ask for any other contact detail/);
+    expect(rules(true)[0]).toMatch(/phone numbers with the international prefix \(\+ or 00\)/);
+    expect(rules(false)[0]).toMatch(/never ask for any other contact detail/);
+    expect(rules(false)[0]).toMatch(/Unless one of those fields asks for it, do not ask for a phone number/);
+    expect(rules(false)[0]).not.toMatch(/prefix/);
+    // Scoped to the contact, so it does not contradict an external tool that needs another detail (an order number, a phone to call).
+    expect(rules(false)[0]).toMatch(/only about the contact/);
   });
 });
