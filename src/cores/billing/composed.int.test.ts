@@ -479,9 +479,10 @@ describe("recloseMonth", () => {
     expect(await recloseMonth(admin, { clientId: a, month: NOV })).toEqual({ status: "closed", revision: 2 });
     expect((await rowsOf(NOV)).of(a)).toMatchObject({ status: "closed", amounts: { ai: "30.00" }, close: { revision: 2, closedBy: "admin" } });
     const audit = (await auditFor({ type: "billing.month_close", id: NOV }, { limit: 50 })).items.filter((entry) => entry.subject.clientId === a);
+    // Newest first: the correction, then the first close.
     expect(audit.map((entry) => entry.change)).toEqual([
       { action: "billing.month_reclose", fields: ["revision"] },
-      { action: "billing.month_reclose", fields: ["revision"] },
+      { action: "billing.month_close", fields: ["revision"] },
     ]);
   });
 

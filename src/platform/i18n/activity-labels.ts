@@ -87,6 +87,7 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
   "appearance.image_set": { es: "Imagen de apariencia cambiada", en: "Appearance image changed" },
   "appearance.update": { es: "Apariencia editada", en: "Appearance edited" },
   "appearances.default_branding": { es: "«Powered by» por defecto cambiado", en: "Default “Powered by” changed" },
+  "billing.month_close": { es: "Mes de un cliente cerrado", en: "Client's month closed" },
   "billing.month_reclose": { es: "Mes de un cliente cerrado de nuevo", en: "Client's month closed again" },
   "billing.pricing_update": { es: "Cuota y margen del cliente cambiados", en: "Client's fee and margin changed" },
   "billing.settings_update": { es: "Ajustes de facturación cambiados", en: "Billing settings changed" },

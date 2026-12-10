@@ -230,6 +230,8 @@ describe("recloseMonthWith", () => {
 
   it("closes a month never closed as its revision 1, and the job then leaves it alone", async () => {
     expect(await reclose()).toEqual({ status: "closed", revision: 1 });
+    // A first close, not a close made again.
+    expect((await auditFor({ type: "billing.month_close", id: MONTH }, { limit: 10 })).items.map((entry) => entry.change)).toContainEqual({ action: "billing.month_close", fields: ["revision"] });
     expect(await closeMonth(request)).toEqual({ status: "exists" });
     expect(await rows()).toHaveLength(1);
   });

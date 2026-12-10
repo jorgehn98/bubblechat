@@ -233,7 +233,7 @@ export async function recloseMonthWith(
         closedBy: "admin",
         closedByUser: scope.userId,
       });
-      await record(actorOf(scope), { type: "billing.month_close", id: month, clientId }, { action: "billing.month_reclose", fields: ["revision"] }, tx);
+      await record(actorOf(scope), { type: "billing.month_close", id: month, clientId }, { action: revision === 1 ? "billing.month_close" : "billing.month_reclose", fields: ["revision"] }, tx);
       return { status: "closed", revision } as const;
     }),
   );
