@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { botsOfClients, type Bot } from "@/cores/bots";
@@ -68,6 +69,12 @@ async function botsByClient(scope: AdminScope, clientIds: string[]): Promise<Rec
     groups.push(botsOfClients(scope, { clientIds: clientIds.slice(i, i + GROUP), perClient: BOT_NAMES }));
   }
   return Object.assign({}, ...(await Promise.all(groups)));
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdmin();
+  const m = dictionary(await getLocale());
+  return { title: m.clients.list.title };
 }
 
 export default async function ClientsPage({ searchParams }: { searchParams: SearchParams }) {

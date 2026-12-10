@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { getLocale } from "@/app/_chrome/chrome";
 import { userNames } from "@/cores/access";
 import { getClients, listClients, type Client } from "@/cores/clients";
@@ -57,6 +59,12 @@ async function cosmetic<T>(what: string, read: () => Promise<T>, fallback: T): P
     console.error(`Reading ${what} for the activity failed: ${safeErrorCode(error)}`);
     return fallback;
   }
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdmin();
+  const m = dictionary(await getLocale());
+  return { title: m.activity.title };
 }
 
 /** Admin only: a client user asking for it gets a 404. Events and changes hold ids and codes, never text of a conversation. */

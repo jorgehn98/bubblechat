@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { getBrand, getLocale } from "@/app/_chrome/chrome";
 import { getDefaultBranding } from "@/cores/appearances";
 import { getSettings } from "@/cores/instance";
@@ -8,6 +10,12 @@ import { PanelShell } from "../_shell/PanelShell";
 import { SETTINGS_HREFS } from "./_hrefs";
 import { brandingAction, logoAction, settingsAction } from "./actions";
 import { SettingsScreen } from "./SettingsScreen";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdmin();
+  const m = dictionary(await getLocale());
+  return { title: m.settingsFrame.title };
+}
 
 export default async function SettingsPage() {
   const signed = await requireAdmin();

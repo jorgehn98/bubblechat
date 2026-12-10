@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { getLocale } from "@/app/_chrome/chrome";
 import { listMcpTokens, MCP_TOKEN_LIMITS } from "@/cores/access";
 import { getEnv } from "@/platform/config/env";
@@ -10,6 +12,12 @@ import { PanelShell } from "../../_shell/PanelShell";
 import { SETTINGS_HREFS } from "../_hrefs";
 import { createMcpTokenAction, revokeMcpTokenAction } from "./actions";
 import { McpAccessScreen } from "./McpAccessScreen";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdmin();
+  const m = dictionary(await getLocale());
+  return { title: `${m.settingsFrame.tabs.mcp} · ${m.settingsFrame.title}` };
+}
 
 export default async function McpAccessPage() {
   const signed = await requireAdmin();

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -14,6 +15,13 @@ import { deleteOn, deliveryDetails, detailFields, fieldsOf } from "../_view";
 
 /** What `resendContactAction` comes back with; any other value of the query says nothing. */
 const RESEND_OUTCOMES = ["queued", "not_failed", "webhook_disabled", "enqueue_failed"] as const;
+
+// The h1 is the contact's email: a person's data stays out of the title, which the browser keeps in its history.
+export async function generateMetadata(): Promise<Metadata> {
+  await requireScope();
+  const m = dictionary(await getLocale());
+  return { title: m.leads.detail.data.title };
+}
 
 export default async function ContactPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ resend?: string | string[] }> }) {
   const signed = await requireScope();

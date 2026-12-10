@@ -1,8 +1,14 @@
+import type { Metadata } from "next";
+
 import { authChrome, getLocale } from "@/app/_chrome/chrome";
 import { dictionary } from "@/platform/i18n";
 import { Button } from "@/ui/controls/Button";
 import { PageHeader } from "@/ui/layout/PageHeader";
 import { AuthLayout } from "@/ui/templates/auth/AuthLayout";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: dictionary(await getLocale()).notFound.title };
+}
 
 /**
  * Every 404 of the app, also the answer to an id the scope cannot see. Styled from CSS

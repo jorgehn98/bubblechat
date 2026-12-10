@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { getLocale } from "@/app/_chrome/chrome";
 import { getClients } from "@/cores/clients";
 import { connection, priceTable, projects, sources } from "@/cores/infra";
@@ -9,6 +11,12 @@ import { SETTINGS_HREFS } from "../_hrefs";
 import { railwayView } from "./_view";
 import { railwaySettingsAction } from "./actions";
 import { RailwaySettingsScreen } from "./RailwaySettingsScreen";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdmin();
+  const m = dictionary(await getLocale());
+  return { title: `${m.settingsFrame.tabs.railway} · ${m.settingsFrame.title}` };
+}
 
 export default async function RailwaySettingsPage() {
   const signed = await requireAdmin();

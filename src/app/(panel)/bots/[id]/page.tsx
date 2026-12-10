@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -70,6 +71,12 @@ async function monthBreakdown(scope: Scope, clientId: string, month: string): Pr
     console.error(`Reading a bot's month cost failed: ${safeErrorCode(error)}`);
     return null;
   }
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const [{ scope }, { id }] = await Promise.all([requireScope(), params]);
+  // Without the object the page answers 404, which titles itself.
+  return { title: (await getBot(scope, id))?.name };
 }
 
 export default async function BotPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {

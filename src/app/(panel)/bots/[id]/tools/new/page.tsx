@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -10,6 +11,12 @@ import { PanelShell } from "../../../../_shell/PanelShell";
 import { editorLimits, NEW_TOOL } from "../_form";
 import { createToolAction } from "../actions";
 import { WebhookEditorTemplate } from "@/ui/templates/tools/WebhookEditorTemplate";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdmin();
+  const m = dictionary(await getLocale());
+  return { title: m.tools.editor.newTitle };
+}
 
 /** A new webhook of a bot. Admin only: a client user asking for it gets a 404. */
 export default async function NewToolPage({ params }: { params: Promise<{ id: string }> }) {

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -13,6 +14,15 @@ import { first, type SearchParams } from "../../../../_params";
 import { PanelShell } from "../../../../_shell/PanelShell";
 import { connectionOf, isRefreshCode, isToolProblem, listedCounts, mcpCodeText, removedNames, serverLimits, toolRows, valuesOf } from "../_form";
 import { deleteServerAction, refreshServerAction, saveServerAction, testToolAction, toolOptionsAction } from "../actions";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string; serverId: string }> }): Promise<Metadata> {
+  const [{ scope }, { id, serverId }] = await Promise.all([requireAdmin(), params]);
+  const server = await getMcpServer(scope, serverId).catch((error: unknown) => {
+    if (error instanceof NotFoundError) return null;
+    throw error;
+  });
+  return { title: server?.botId === id ? server.prefix : undefined };
+}
 
 /** The screen of a bot's MCP server, with its tools and test. Admin only: a client user, and a server of another bot, get a 404. */
 export default async function McpServerPage({ params, searchParams }: { params: Promise<{ id: string; serverId: string }>; searchParams: SearchParams }) {

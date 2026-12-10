@@ -16,8 +16,10 @@ import "@/styles/base.css";
 export async function generateMetadata(): Promise<Metadata> {
   // The tab shows the instance name (white label), read per request, never at build time.
   await connection();
+  const { name } = await getBrand();
   return {
-    title: (await getBrand()).name,
+    // Each page gives its own title (its h1), which is also what the route announcer reads on navigation.
+    title: { default: name, template: `%s · ${name}` },
     icons: {
       icon: [
         { url: "/brand/favicon-32.svg", type: "image/svg+xml", sizes: "32x32" },

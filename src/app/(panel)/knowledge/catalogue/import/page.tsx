@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -16,6 +17,11 @@ import { sectionTabs } from "../../_view";
 import { CATALOGUE_PATH, catalogueHref, fileErrorParam, importHref, lineParam, problemParam } from "../_query";
 import { applyImportAction, retryImportAction, reviewImportAction } from "./actions";
 import { importState, importTexts } from "./_view";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireScope();
+  return { title: dictionary(await getLocale()).catalogue.import.title };
+}
 
 /** Importar CSV: the file step, then the preview of one prepared import and its result. */
 export default async function ImportPage({ searchParams }: { searchParams: SearchParams }) {
