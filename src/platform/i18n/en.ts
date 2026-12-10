@@ -980,6 +980,8 @@ export const en = {
       status: { open: "In progress", provisional: "Provisional", closed: "Closed" },
       closedOn: "Closed on {date} · revision {revision}",
       provisionalNote: "Provisional: computed live until the close on day 3 saves the month.",
+      provisionalUncovered:
+        "Provisional: it will not close while the infrastructure of those days is missing. If you know what it cost, change the client's source to a manual amount, close the month with “Close now” and link Railway again.",
       notBilled: "This month is not billed to this client",
       missing: "No data",
       notes: {
@@ -1034,10 +1036,10 @@ export const en = {
     },
     months: {
       title: "Closed months",
-      rule: "A month closes on day 3 of the next one",
+      rule: "A month closes from day 3 of the next one, once its data is complete",
       columns: { month: "Month", total: "Total", closedAt: "Closed on", revision: "Revision", actions: "Actions" },
       provisional: "Provisional",
-      empty: "No closed months yet. The first one is saved on day 3 of the next month.",
+      empty: "No closed months yet. The first one is saved from day 3 of the next month, once its data is complete.",
       reclose: {
         trigger: "Recompute",
         title: "Recompute {month}?",

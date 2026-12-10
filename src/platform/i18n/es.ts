@@ -981,6 +981,8 @@ export const es: Messages = {
       status: { open: "En curso", provisional: "Provisional", closed: "Cerrado" },
       closedOn: "Cerrado el {date} · revisión {revision}",
       provisionalNote: "Provisional: se calcula en vivo hasta que el cierre del día 3 guarde el mes.",
+      provisionalUncovered:
+        "Provisional: no se cerrará mientras falte la infraestructura de esos días. Si sabes cuánto costó, cambia la fuente del cliente a un importe manual, cierra el mes con «Cerrar ahora» y vuelve a vincular Railway.",
       notBilled: "Este mes no se factura a este cliente",
       missing: "Sin dato",
       notes: {
@@ -1035,10 +1037,10 @@ export const es: Messages = {
     },
     months: {
       title: "Meses cerrados",
-      rule: "Un mes se cierra el día 3 del siguiente",
+      rule: "Un mes se cierra desde el día 3 del siguiente, si tiene todos sus datos",
       columns: { month: "Mes", total: "Total", closedAt: "Cerrado el", revision: "Revisión", actions: "Acciones" },
       provisional: "Provisional",
-      empty: "Aún no hay meses cerrados. El primero se guarda el día 3 del mes siguiente.",
+      empty: "Aún no hay meses cerrados. El primero se guarda desde el día 3 del mes siguiente, si tiene todos sus datos.",
       reclose: {
         trigger: "Recalcular",
         title: "¿Recalcular {month}?",

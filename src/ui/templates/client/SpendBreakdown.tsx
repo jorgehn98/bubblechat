@@ -75,6 +75,8 @@ export type SpendBreakdownTexts = {
   /** Takes `{date}` and `{revision}`. */
   closedOn: string;
   provisionalNote: string;
+  /** In its place on a month Railway does not cover, which no close will save. */
+  provisionalUncovered: string;
   /** In place of the status and its note on a month the client is not billed. */
   notBilled: string;
   missing: string;
@@ -255,7 +257,9 @@ export function SpendBreakdown({ texts, monthLabel, block, refresh, close }: Spe
                   <span className={styles.forecastValue}>{view.forecast ?? <Missing label={texts.missing} />}</span>
                 </p>
               )}
-              <p className={styles.small}>{!billed ? texts.notBilled : period.status === "provisional" ? texts.provisionalNote : texts.forecastNote}</p>
+              <p className={styles.small}>
+                {!billed ? texts.notBilled : period.status !== "provisional" ? texts.forecastNote : view.flags.uncovered ? texts.provisionalUncovered : texts.provisionalNote}
+              </p>
               <ul className={styles.freshness}>
                 {sources.map(([key, text, when]) => (
                   <li key={key}>{when === null ? text.none : fill(text.read, { when })}</li>

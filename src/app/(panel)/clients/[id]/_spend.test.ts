@@ -70,6 +70,10 @@ describe("the Gasto tab's view", () => {
     const month = view({ status: "provisional", close: null, missing: "infra_uncovered", amounts });
     expect(month.flags.uncovered).toBe(true);
     expect(month.closeNow).toBeNull();
+    // Nor does the card promise that the close of day 3 will save it.
+    const html = renderToStaticMarkup(createElement(SpendBreakdown, { texts: m.spend.breakdown, monthLabel: "noviembre", block: { status: "ready", view: month } }));
+    expect(html).toContain(m.spend.breakdown.provisionalUncovered.split(".")[0]);
+    expect(html).not.toContain(m.spend.breakdown.provisionalNote);
   });
 
   it("warns on the price form only while the month before is not closed", () => {
