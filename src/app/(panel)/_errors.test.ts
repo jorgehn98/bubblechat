@@ -71,7 +71,8 @@ describe("describePathErrors", () => {
       fields: {
         "texts.es.aiNotice": "Fill in this field.",
         "texts.en.privacy": "It is too long: shorten it.",
-        domains: "A domain is not valid: write only the host, without scheme, port or path, like example.com.",
+        // The editor's action puts the refused entries in `{domain}`.
+        domains: "Not valid: {domain}. Write only the domain name, without scheme, port or path, like example.com; IP addresses are not accepted.",
       },
       form: "This value is not valid: check it.",
     });
