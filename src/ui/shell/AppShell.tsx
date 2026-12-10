@@ -82,12 +82,13 @@ export function AppShell({ brand, scope, navLabel, nav, mobileTabs, user, labels
     </nav>
   );
 
-  // In the sidebar the block takes focus: on the tablet rail its name is a tooltip, which the keyboard must reach too.
+  // In the sidebar the block is a named group. On the tablet rail its name is a tooltip the keyboard must reach
+  // too, so RailSide makes it focusable in that band only (elsewhere it would be an empty tab stop).
   const scopeBlock = (inSidebar: boolean) => (
     <div
       className={styles.scope}
       data-tip=""
-      {...(inSidebar && { role: "group", "aria-label": `${scope.title}, ${scope.meta}`, tabIndex: 0 })}
+      {...(inSidebar && { role: "group", "aria-label": `${scope.title}, ${scope.meta}`, "data-rail-focus": "" })}
     >
       {scope.kind === "client" ? (
         <Coat color={scope.coat} size="lg" />

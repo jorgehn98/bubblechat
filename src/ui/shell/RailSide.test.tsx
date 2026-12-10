@@ -3,7 +3,7 @@
 // The pointer half of the rule is not here: happy-dom never matches `:hover`.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { RailSide } from "./RailSide";
 
@@ -14,6 +14,7 @@ let host: HTMLElement | undefined;
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
+  vi.unstubAllGlobals();
 });
 
 it("dismisses the focused link's tooltip on Escape and keeps focus there; other links keep theirs", async () => {
@@ -42,4 +43,30 @@ it("dismisses the focused link's tooltip on Escape and keeps focus there; other 
 
   two!.focus();
   expect(dismissed()).toEqual([false, false]);
+});
+it("makes the scope block a tab stop in the tablet band only, and follows the band when the window changes", async () => {
+  // A controllable MediaQueryList for the band RailSide asks about.
+  const listeners = new Set<() => void>();
+  const band = { matches: false, addEventListener: (_: string, f: () => void) => listeners.add(f), removeEventListener: (_: string, f: () => void) => listeners.delete(f) };
+  vi.stubGlobal("matchMedia", () => band);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () =>
+    root?.render(
+      <RailSide>
+        <div aria-label="Instance, Administration" data-rail-focus="" />
+      </RailSide>,
+    ),
+  );
+  const scope = host.querySelector("[data-rail-focus]")!;
+  expect(scope.hasAttribute("tabindex")).toBe(false);
+
+  band.matches = true;
+  act(() => listeners.forEach((f) => f()));
+  expect(scope.getAttribute("tabindex")).toBe("0");
+
+  band.matches = false;
+  act(() => listeners.forEach((f) => f()));
+  expect(scope.hasAttribute("tabindex")).toBe(false);
 });
