@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getAppearance } from "@/cores/appearances";
@@ -8,6 +9,7 @@ import { getBot } from "@/cores/bots";
 import { ConversationsStoreError, transcript, type ConversationTranscript } from "@/cores/conversations";
 import { callsOfConversation, usageByConversation } from "@/cores/models";
 import { safeErrorCode } from "@/platform/db";
+import type { Scope } from "@/platform/domain";
 import { dictionary, isLocale, plural } from "@/platform/i18n";
 import type { TranscriptItem } from "@/ui/templates/transcript/TranscriptTemplate";
 import { TranscriptTemplate } from "@/ui/templates/transcript/TranscriptTemplate";
@@ -30,9 +32,26 @@ async function named<T>(lookup: Promise<T | null>): Promise<T | null> {
   }
 }
 
+/**
+ * The conversation with its messages, read once per request: the title and the page need the same one. The same null
+ * for a malformed id, an unknown one, another client's and an empty conversation.
+ */
+const readTranscript = cache(async (scope: Scope, id: string): Promise<ConversationTranscript | null> => {
+  try {
+    return await transcript(scope, id);
+  } catch (error) {
+    if (!(error instanceof ConversationsStoreError)) throw error;
+    console.error(`Reading a conversation failed: ${safeErrorCode(error)}`);
+    // The store error only carries a code; the error boundary shows its generic screen.
+    throw new Error("The conversation could not be loaded", { cause: error });
+  }
+});
+
 // The h1 is usually the visitor's own question: their words stay out of the title, which the browser keeps in its history.
-export async function generateMetadata(): Promise<Metadata> {
-  await requireScope();
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const [{ scope }, { id }] = await Promise.all([requireScope(), params]);
+  // A page that answers 404 must say so here too: a missing title in the streamed metadata empties the 404's own.
+  if ((await readTranscript(scope, id)) === null) notFound();
   const m = dictionary(await getLocale());
   return { title: m.conversations.detail.texts.thread.title };
 }
@@ -41,16 +60,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   const signed = await requireScope();
   const { id } = await params;
   const { scope } = signed;
-  // The same null for a malformed id, an unknown one, another client's and an empty conversation.
-  let found: ConversationTranscript | null;
-  try {
-    found = await transcript(scope, id);
-  } catch (error) {
-    if (!(error instanceof ConversationsStoreError)) throw error;
-    console.error(`Reading a conversation failed: ${safeErrorCode(error)}`);
-    // The store error only carries a code; the error boundary shows its generic screen.
-    throw new Error("The conversation could not be loaded", { cause: error });
-  }
+  const found = await readTranscript(scope, id);
   if (found === null) notFound();
   const { conversation, messages, truncated, toolCalls, toolCallCount } = found;
   const [bot, appearance, locale] = await Promise.all([
