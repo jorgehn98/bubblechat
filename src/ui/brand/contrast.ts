@@ -102,6 +102,8 @@ export type AccentConstants = {
   split: number; // --bc-k-split
   fillDarkMax: number; // --bc-k-fill-dark-max
   fillLightMin: number; // --bc-k-fill-light-min
+  fillLiftFrom: number; // --bc-k-fill-lift-from
+  fillLift: number; // --bc-k-fill-lift
   inkDarkL: number; // --bc-k-ink-dark-l
 };
 
@@ -147,7 +149,8 @@ export function deriveAccent(hex: string, theme: AccentTheme, k: AccentConstants
 // Shared by the panel accent and the widget coat; the widget has no floor.
 function fillFor({ l, c, h }: OkLch, floor: number, k: AccentConstants): OkLch {
   const s = step(l - k.split);
-  return { l: Math.max(floor, s * Math.max(l, k.fillLightMin) + (1 - s) * Math.min(l, k.fillDarkMax)), c: gateChroma(c), h };
+  const lightMin = k.fillLightMin + k.fillLift * Math.max(0, c - k.fillLiftFrom);
+  return { l: Math.max(floor, s * Math.max(l, lightMin) + (1 - s) * Math.min(l, k.fillDarkMax)), c: gateChroma(c), h };
 }
 
 function inkFor(fill: OkLch, k: AccentConstants): OkLch {
