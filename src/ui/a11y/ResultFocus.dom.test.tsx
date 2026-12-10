@@ -66,6 +66,14 @@ describe("ResultFocus", () => {
     expect(document.activeElement?.textContent).toBe("Guardado");
   });
 
+  it("takes the focus back from the heading a closing dialog left it on", async () => {
+    await render(<Screen result={0} />);
+    q("button").dataset.focusRescue = "";
+    q("button").focus();
+    await render(<Screen result={1} notice="Guardado" />);
+    expect(document.activeElement?.textContent).toBe("Guardado");
+  });
+
   it("leaves a focus that is still there", async () => {
     await render(<Screen result={0} />);
     q("button").focus();

@@ -1,12 +1,13 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "../controls/Button";
 import type { IconName } from "../icons/Icon";
 import type { FormAction } from "../templates/form-action";
 import styles from "./dialog.module.css";
+import { useFocusAfterRemoval } from "./focus-after-removal";
 
 type ConfirmDialogProps = {
   trigger: { label: ReactNode; variant?: "secondary" | "danger"; icon?: IconName; size?: "md" | "sm" };
@@ -22,19 +23,6 @@ type ConfirmDialogProps = {
   /** Or a Server Function submitted on confirm. */
   action?: FormAction;
 };
-
-/** The heading of the nearest block still on the page, else the main region. Headings of other dialogs are not on screen. */
-function focusNearby(blocks: Element[]) {
-  const main = document.getElementById("main");
-  const heading = blocks
-    .filter((block) => block.isConnected && block !== main)
-    .flatMap((block) => [...block.querySelectorAll<HTMLElement>("h1, h2, h3, h4")])
-    .find((candidate) => !candidate.closest("dialog, [hidden]"));
-  const target = heading ?? main;
-  if (!target) return;
-  if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
-  target.focus();
-}
 
 /**
  * Native modal `<dialog>`: Escape closes it, focus starts on cancel and
@@ -59,20 +47,7 @@ export function ConfirmDialog({
   const close = () => dialogRef.current?.close();
   const confirmVariant = destructive ? "danger" : "primary";
 
-  // The row goes away after the dialog has closed and given focus back to the trigger, so it is its removal that is
-  // watched: the cleanup still sees the trigger in place, and the microtask runs once it is gone.
-  useLayoutEffect(() => {
-    const button = triggerRef.current!;
-    const dialog = dialogRef.current!;
-    return () => {
-      if (document.activeElement !== button && !dialog.contains(document.activeElement)) return;
-      const blocks: Element[] = [];
-      for (let block = button.parentElement; block && block !== document.body; block = block.parentElement) blocks.push(block);
-      queueMicrotask(() => {
-        if (!button.isConnected) focusNearby(blocks);
-      });
-    };
-  }, []);
+  useFocusAfterRemoval(triggerRef, dialogRef);
 
   return (
     <>

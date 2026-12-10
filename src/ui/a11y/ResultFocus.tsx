@@ -18,7 +18,8 @@ function focusFirst(root: HTMLElement, selector: string): boolean {
 /**
  * After each new `result` of a form action, keeps the keyboard where the result is: on the first field it marks
  * invalid or, when the element that had the focus is gone (a form mounted again, a deleted row), on the result
- * message (`data-result-focus`), then on `data-focus-fallback`. A focus that is still somewhere is not moved.
+ * message (`data-result-focus`), then on `data-focus-fallback`. A focus that is still somewhere is not moved, unless it
+ * is the heading a closing dialog left it on for want of anything better (`data-focus-rescue`).
  * The first render is not a result, unless `onLoad` says the page already comes with one.
  */
 export function useResultFocus<E extends HTMLElement>(result: unknown, { onLoad = false }: { onLoad?: boolean } = {}): RefObject<E | null> {
@@ -29,7 +30,8 @@ export function useResultFocus<E extends HTMLElement>(result: unknown, { onLoad 
     seen.current = result;
     const root = ref.current;
     if (root === null || focusFirst(root, '[aria-invalid="true"]')) return;
-    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && !active.hasAttribute("data-focus-rescue")) return;
     if (!focusFirst(root, "[data-result-focus]")) focusFirst(root, "[data-focus-fallback]");
   }, [result]);
   return ref;

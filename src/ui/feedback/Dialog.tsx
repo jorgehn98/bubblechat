@@ -8,6 +8,7 @@ import { IconButton } from "../controls/IconButton";
 import { cx } from "../cx";
 import type { IconName } from "../icons/Icon";
 import styles from "./dialog.module.css";
+import { useFocusAfterRemoval } from "./focus-after-removal";
 
 type DialogProps = {
   trigger: {
@@ -35,13 +36,15 @@ type DialogProps = {
 
 /**
  * Native modal `<dialog>` with a trigger: Escape and the close button close
- * it, focus returns to the trigger. For a yes/no question use ConfirmDialog.
+ * it, focus returns to the trigger, or to the heading of its block when what
+ * was done removes the trigger. For a yes/no question use ConfirmDialog.
  */
 export function Dialog({ trigger, title, description, closeLabel, children, openKey, wide = false }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const descriptionId = useId();
+  useFocusAfterRemoval(triggerRef, dialogRef);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -65,9 +68,7 @@ export function Dialog({ trigger, title, description, closeLabel, children, open
         className={cx(styles.dialog, wide && styles.wide)}
         aria-labelledby={titleId}
         aria-describedby={description === undefined ? undefined : descriptionId}
-        onClose={() => {
-          if (triggerRef.current?.isConnected) triggerRef.current.focus();
-        }}
+        onClose={() => triggerRef.current?.focus()}
         // Only valid submissions get here: the browser validates before the event.
         onSubmit={() => dialogRef.current?.close()}
       >
