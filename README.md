@@ -175,7 +175,7 @@ A turn has at most 5 model steps and 8 tool calls. Whatever a tool returns (a do
 
 ### MCP access
 
-The administrator can connect an AI assistant (Claude Code, OpenCode or any MCP client) to a read-only endpoint, `/api/mcp`, with a token created in **Settings → MCP access**. Tokens read no personal data unless you say so. See [docs/guides/mcp.md](docs/guides/mcp.md).
+The administrator can connect an AI assistant (Claude Code, OpenCode or any MCP client) to a read-only endpoint, `/api/mcp`, with a token created in **Settings → MCP access**. Tokens read no visitor text and no contact fields unless you say so. See [docs/guides/mcp.md](docs/guides/mcp.md).
 
 ## Scripts
 
