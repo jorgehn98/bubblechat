@@ -49,7 +49,7 @@ The panel is on `http://localhost:3000` (published on loopback only). Sign in wi
 
 ### The published image
 
-Release tags publish `ghcr.io/jorgehn98/bubblechat:<version>` (`:1.0.0` for tag `v1.0.0`; a fork publishes under its own owner). There is no `latest`: always name a version, ideally with its digest. To run it, keep the same checkout, add the `docker-compose.prod.yml` override from [the deployment guide](docs/guides/deploy.md#using-the-published-image-instead-of-building), set `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` in `.env` **before the first start** (both only take effect on an empty volume, and the override refuses to start without them) and then:
+Release tags publish `ghcr.io/jorgehn98/bubblechat:<version>` (`:1.0.0` for tag `v1.0.0`; a fork publishes under its own owner). There is no `latest`: always name a version, ideally with its digest. To run it, keep the same checkout, add the `docker-compose.prod.yml` override from [the deployment guide](docs/guides/deploy.md#using-the-published-image-instead-of-building), set `POSTGRES_PASSWORD` and `POSTGRES_SUPERUSER_PASSWORD` in `.env` **before the first start** to your own random values, not the development defaults that `.env.example` ships with (both only take effect on an empty volume; the override refuses to start without them, but it cannot tell a default from a secret) and then:
 
 ```sh
 export BUBBLECHAT_IMAGE=ghcr.io/jorgehn98/bubblechat:1.0.0
