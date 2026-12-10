@@ -56,6 +56,17 @@ describe("unansweredQuestions: grouping", () => {
     expect(rows[1]?.question).toBe("¿Hacéis envíos, a Canarias?");
   });
 
+  it("groups with and without accents, and keeps ñ apart, wording it as someone really did", async () => {
+    const bot = await newSubject();
+    await ask(bot, ["que garantia tiene"], 1);
+    // The accent typed as a separate mark (NFD) is the same too.
+    await ask(bot, ["QUE GARANTI\u0301A TIENE"], 2);
+    await ask(bot, ["¿Qué garantía tiene?"], 3);
+    await ask(bot, ["¿Cuántos años?"], 4);
+    await ask(bot, ["¿Cuántos anos?"], 5);
+    expect(await counts(bot.botId)).toEqual([["¿Qué garantía tiene?", 3], ["¿Cuántos anos?", 1], ["¿Cuántos años?", 1]]);
+  });
+
   it("keeps the symbols that end a question's words, which are not punctuation of the sentence", async () => {
     const bot = await newSubject();
     for (const question of ["¿Usáis C?", "¿Usáis C++?", "¿Usáis C#?", "¿Cobráis en €?", "¿Cobráis en $?"]) await ask(bot, [question]);

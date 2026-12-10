@@ -247,7 +247,10 @@ export interface UnansweredQuestion {
   index: number;
 }
 
-// Applied in this order: blank runs to one space, lower case, opening ¿ ¡ and spaces, then closing sentence marks and spaces.
+// The combining marks of the Latin accents, taken off the decomposed text so that «garantia» and «garantía» are one. The
+// tilde (U+0303) stays: «año» and «ano» are different words.
+const ACCENTS = "[\u0300-\u0302\u0304-\u036f]";
+// Applied in this order: accents off, blank runs to one space, lower case, opening ¿ ¡ and spaces, then closing sentence marks and spaces.
 // Passed as parameters, so no backslash goes through the SQL text.
 const SPACES = String.raw`\s+`;
 const OPENING = String.raw`^[\s¿¡]+`;
@@ -271,7 +274,7 @@ export async function unansweredQuestions(scope: Scope, input: UnansweredQuestio
       -- and sorting every row by the locale is not paid (ANA-D11).
       with asked as materialized (
         select ${anaAnalyses.conversationId} as conversation_id, ${anaAnalyses.analyzedUntil} as analyzed_until, u.question, u.ord,
-          regexp_replace(regexp_replace(lower(regexp_replace(u.question, ${SPACES}, ' ', 'g')), ${OPENING}, ''), ${CLOSING}, '') collate "C" as key
+          regexp_replace(regexp_replace(lower(regexp_replace(regexp_replace(normalize(u.question, NFD), ${ACCENTS}, '', 'g'), ${SPACES}, ' ', 'g')), ${OPENING}, ''), ${CLOSING}, '') collate "C" as key
         from ${anaAnalyses} cross join lateral unnest(${anaAnalyses.unanswered}) with ordinality as u(question, ord)
         where ${where}
       )
