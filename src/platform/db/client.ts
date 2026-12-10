@@ -6,6 +6,7 @@ import postgres from "postgres";
 
 import { getEnv } from "@/platform/config/env";
 
+import { withinHealthDeadline } from "./deadline";
 import { safeErrorCode } from "./errors";
 import { openDrizzle } from "./query-errors";
 
@@ -38,10 +39,10 @@ export async function closeDb(): Promise<void> {
   await current?.$client.end({ timeout: 5 });
 }
 
-/** True when the database answers a trivial query. */
+/** True when the database answers a trivial query within the health deadline. */
 export async function ping(db: Executor = getDb()): Promise<boolean> {
   try {
-    await db.execute(sql`select 1`);
+    await withinHealthDeadline(db.execute(sql`select 1`));
     return true;
   } catch (error) {
     console.error(`Database ping failed: ${safeErrorCode(error)}`);

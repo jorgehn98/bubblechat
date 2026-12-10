@@ -246,7 +246,7 @@ The administrator can connect an AI assistant (Claude Code, OpenCode or any MCP 
 
 ### Health check
 
-`GET /healthz` answers `200 {"status":"ok"}` when the database responds and the job worker has beaten in the last 3 minutes, and `503` with `{"status":"error","checks":{"database":"ok"|"fail","worker":"ok"|"stale"|"fail"}}` otherwise. The heartbeat is written by whichever process runs the worker.
+`GET /healthz` answers `200 {"status":"ok"}` when the database responds (each check waits 3 seconds at most, so a frozen database is a 503 and not a hang) and the job worker has beaten in the last 3 minutes, and `503` with `{"status":"error","checks":{"database":"ok"|"fail","worker":"ok"|"stale"|"fail"}}` otherwise. The heartbeat is written by whichever process runs the worker.
 
 ### Worker and background jobs
 
