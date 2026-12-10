@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { coversColumns, diffImport, refTarget, targetKeys, type CurrentRow, type DiffInput } from "./diff";
+import { classifyRow, coversColumns, planRow, refIndexOf, refTarget, setupDiff, targetKeys } from "./diff";
+import { diffImport, type CurrentRow, type DiffInput } from "./diff.test-kit";
 import { compactData, contentHash, normalizeRef, storedBytes } from "./normalize";
 import type { CatalogueColumn } from "./types";
 
@@ -248,5 +249,49 @@ describe("diffImport: the size of the data", () => {
     const diff = run({ columns, current: kept, ...file(["sku", "name"], ["B2", ""]), options: { ...options, removeMissingColumns: true } });
     // Row A1 keeps {"sku": "A1", "name": "Mug"}: 28 bytes.
     expect(diff).toMatchObject({ bytesBefore: 57, bytesAfter: 28 + 13 });
+  });
+});
+
+describe("classifyRow", () => {
+  it("tells a line with no reference, an ordinary one, one with too many cells and one with a reference over 200 characters", () => {
+    expect(classifyRow(["", "x"], 0, 2)).toEqual({ norm: null, err: null });
+    expect(classifyRow(["  "], 0, 1)).toEqual({ norm: null, err: null });
+    expect(classifyRow(["name"], 1, 2)).toEqual({ norm: null, err: null });
+    expect(classifyRow([" A-1 ", "x"], 0, 2)).toEqual({ norm: "a-1", err: null });
+    expect(classifyRow(["A", "x", "y"], 0, 2)).toEqual({ norm: "a", err: 2 });
+    expect(classifyRow(["x".repeat(201)], 0, 1).err).toBe(1);
+  });
+
+  it("stages a long reference under a key that is short, equal for equal references and never a stored reference", () => {
+    const long = classifyRow(["x".repeat(300)], 0, 1);
+    expect(long.norm).toMatch(/^\ufdd0long:[0-9a-f]{64}$/);
+    expect(classifyRow(["x".repeat(300)], 0, 1).norm).toBe(long.norm);
+    expect(classifyRow(["x".repeat(301)], 0, 1).norm).not.toBe(long.norm);
+    // Too long as written, short once its spaces collapse: it keeps its normalised reference.
+    expect(classifyRow([`a${" ".repeat(250)}b`], 0, 1)).toEqual({ norm: "a b", err: 1 });
+  });
+});
+
+describe("setupDiff and planRow", () => {
+  const columns = [column("sku"), column("name"), column("note")];
+  const importOptions = { refColumn: "sku", deleteMissingRows: false, removeMissingColumns: true };
+
+  it("finds the reference column among the file's headers, whatever the case of the catalogue's key", () => {
+    expect(refIndexOf(["name", "SKU"], columns, "SKU")).toBe(1);
+    expect(refIndexOf(["name"], columns, "sku")).toBe(-1);
+    expect(setupDiff(columns, ["name", "SKU"], importOptions)).toMatchObject({ refKey: "sku", refIndex: 1, covers: false, missingColumns: ["note"] });
+  });
+
+  it("plans an update of a row the file lacks a column of, and weighs the row without the column being removed", () => {
+    const setup = setupDiff(columns, ["sku", "name"], importOptions);
+    const match = { id: "1", contentHash: "h", bytes: storedBytes({ sku: "A1", name: "Mug", note: "keep me" }), data: { sku: "A1", name: "Mug", note: "keep me" } };
+    const plan = planRow(setup, ["A1", "Mug XL"], match);
+    expect(plan).toMatchObject({ action: "update", write: { data: { sku: "A1", name: "Mug XL" } }, oldBytes: storedBytes({ sku: "A1", name: "Mug" }) });
+    expect(planRow(setup, ["A1", "Mug"], match)).toEqual({ action: "unchanged" });
+    expect(planRow(setup, ["B2", "Cup"], undefined)).toMatchObject({ action: "insert", write: { ref: "B2", refNorm: "b2", data: { sku: "B2", name: "Cup" } } });
+  });
+
+  it("throws, as the whole-file diff did, when the reference column is not in the file", () => {
+    expect(() => setupDiff(columns, ["name"], importOptions)).toThrow("reference column is not in the file");
   });
 });

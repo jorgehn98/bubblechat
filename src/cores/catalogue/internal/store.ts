@@ -1,10 +1,10 @@
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, sql } from "drizzle-orm";
 
 import { ownerOf } from "@/cores/bots";
 import type { Executor } from "@/platform/db";
 import { isUuid, type Scope } from "@/platform/domain";
 
-import type { CurrentRow, RowWrite } from "./diff";
+import type { RowWrite } from "./diff";
 import { WRITE_BATCH } from "./limits";
 import { compactRef, contentHash, searchTextOf } from "./normalize";
 import { searchKeys } from "./rules";
@@ -90,15 +90,6 @@ export function toRow(row: Pick<typeof catRows.$inferSelect, "id" | "botId" | "r
   return { id: row.id, botId: row.botId, ref: row.ref, values: row.data, updatedAt: row.updatedAt };
 }
 
-/** Every row of the bot as the diff reads it; `withData` only when the file lacks some column. */
-export async function loadCurrent(tx: Executor, botId: string, withData: boolean): Promise<CurrentRow[]> {
-  const rows = await tx
-    .select({ id: catRows.id, refNorm: catRows.refNorm, contentHash: catRows.contentHash, bytes: dataBytesColumn, data: withData ? catRows.data : sql<null>`null` })
-    .from(catRows)
-    .where(eq(catRows.botId, botId));
-  return rows;
-}
-
 function chunks<T>(items: readonly T[]): T[][] {
   const result: T[][] = [];
   for (let at = 0; at < items.length; at += WRITE_BATCH) result.push(items.slice(at, at + WRITE_BATCH));
@@ -162,8 +153,4 @@ export async function rewriteRows(tx: Executor, botId: string, columns: readonly
     }
     await updateRows(tx, botId, changed);
   }
-}
-
-export async function deleteRows(tx: Executor, botId: string, ids: readonly string[]): Promise<void> {
-  for (const batch of chunks(ids)) await tx.delete(catRows).where(and(eq(catRows.botId, botId), inArray(catRows.id, batch)));
 }

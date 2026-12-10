@@ -39,3 +39,5 @@ export const WRITE_BATCH = 1_000;
 export const PREVIEW_LIST = 20;
 export const SAMPLE_ROWS = 5;
 export const SAMPLE_CELL_CHARS = 500;
+/** Characters of a cell in a page of a list of the preview, whose pages are 20 lines. */
+export const LIST_CELL_CHARS = 120;
