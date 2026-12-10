@@ -174,6 +174,17 @@ describe("renderMarkdown tables", () => {
   });
 });
 
+describe("renderMarkdown labels", () => {
+  const labels = { table: 'Table "<x>"', newTab: "(new <tab>)" };
+
+  it("makes a table's box focusable and named, and tells that a link opens a new tab, escaping both texts", () => {
+    expect(renderMarkdown("[docs](https://a.com)\n\n| a |\n|---|", labels)).toBe(
+      `<p><a href="https://a.com" ${LINK}>docs<span class="sr-only"> (new &lt;tab&gt;)</span></a></p>` +
+        '<div class="md-table" tabindex="0" role="region" aria-label="Table &quot;&lt;x&gt;&quot;"><table><thead><tr><th>a</th></tr></thead></table></div>',
+    );
+  });
+});
+
 describe("renderMarkdown on partial streaming input", () => {
   it.each([
     ["```js\nlet a = 1;\n**x", "<pre><code>let a = 1;\n**x</code></pre>"],
