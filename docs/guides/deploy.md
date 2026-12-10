@@ -360,6 +360,7 @@ docker compose exec app node cli/reindex-knowledge.mjs --confirm
 - With no document to reindex, the first run says `nothing to reindex` (still exit 0) instead of suggesting `--confirm`.
 - **The server must be running with its job worker** (`BUBBLECHAT_WORKER_ENABLED` not off): `--confirm` only queues, the server processes the documents one after another and they show as Processing in the panel until then.
 - A document with a newer version of the same name processing or failed is skipped and counted in `skipped`: retry or delete that version first. One whose reindex failed is taken again when you repeat the command.
+- Until you run it, the panel marks each of those documents "Needs reindex" instead of "Ready" and shows a notice above the list, so nobody reads the silence of the search as a bug.
 - Documents of paused and archived clients are included and charged like the rest, so that they still answer if the client comes back. A run that queues something shows in the panel's activity log.
 - `queued` lower than `documents` (exit 1) loses nothing: those stay Processing and the server queues them again within about 90 minutes.
 

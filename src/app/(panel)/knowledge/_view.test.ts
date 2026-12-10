@@ -35,6 +35,7 @@ function summary(overrides: Partial<DocumentSummary> = {}): DocumentSummary {
     errorCode: null,
     replacesId: null,
     stale: false,
+    outdated: false,
     createdAt: new Date("2026-12-01T09:00:00"),
     updatedAt: new Date("2026-12-09T10:42:00"),
     ...overrides,
@@ -83,7 +84,8 @@ describe("rowView", () => {
   });
 
   it("shows the chunks of a ready document and of one being replaced, which still answers", () => {
-    expect(rowView("es", summary({ chunks: 12_000 }), es).chunks).toBe("12.000");
+    expect(rowView("es", summary({ chunks: 12_000 }), es)).toMatchObject({ chunks: "12.000", chunksPhrase: "12.000 trozos" });
+    expect(rowView("es", summary({ chunks: 1 }), es).chunksPhrase).toBe("1 trozo");
     expect(rowView("en", summary({ status: "replacing", chunks: 21 }), en).chunks).toBe("21");
   });
 

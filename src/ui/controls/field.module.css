@@ -11,6 +11,14 @@
   color: var(--bc-text-1);
 }
 
+/* The browser refuses these empty, so the mark says exactly which fields they are. The word comes from the root
+   layout (the page's language); assistive technology already reads the control as required, hence the empty alternative. */
+.field:has(:required) > .label::after {
+  content: " (" var(--bc-word-required) ")" / "";
+  font-weight: var(--bc-weight-regular);
+  color: var(--bc-text-3);
+}
+
 .message {
   display: flex;
   align-items: flex-start;

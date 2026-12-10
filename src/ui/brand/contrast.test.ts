@@ -31,6 +31,7 @@ const constants: AccentConstants = {
   fillDarkMax: num(scales, "--bc-k-fill-dark-max"),
   fillLightMin: num(scales, "--bc-k-fill-light-min"),
   inkDarkL: num(scales, "--bc-k-ink-dark-l"),
+  tintMin: num(scales, "--bc-k-tint-min"),
 };
 
 const themes = {
@@ -98,9 +99,6 @@ const MIN = 4.5;
 /** Non-text contrast (WCAG 1.4.11): the focus ring. */
 const MIN_NON_TEXT = 3;
 
-// Known and awaiting a decision: --bc-text-3 on the selected row of a black accent measures 4.31:1 in the light theme.
-const BLACK_ON_LIGHT_TINT = "#000000";
-
 describe.each(Object.entries(themes))("tokens.css, %s theme", (themeName, roles) => {
   const color = (name: string) => {
     const value = roles[name];
@@ -136,12 +134,7 @@ describe.each(Object.entries(themes))("tokens.css, %s theme", (themeName, roles)
     const { tint } = deriveAccent(accent, theme, constants);
     return Math.min(...["--bc-text-1", "--bc-text-2", "--bc-text-3"].map((text) => contrastRatio(color(text), tint)));
   };
-  const failing = themeName === "light" ? [BLACK_ON_LIGHT_TINT] : [];
-  it.each(ACCENTS.filter((accent) => !failing.includes(accent)))("accent %s: texts 1 to 3 on the selected row", (accent) => {
-    expect(onTint(accent)).toBeGreaterThanOrEqual(MIN);
-  });
-  // Turns red once the pair passes: delete it then.
-  it.fails.each(failing)("accent %s: texts 1 to 3 on the selected row (known failure)", (accent) => {
+  it.each(SWEEP)("accent %s: texts 1 to 3 on the selected row", (accent) => {
     expect(onTint(accent)).toBeGreaterThanOrEqual(MIN);
   });
 
@@ -224,7 +217,7 @@ describe("tokens.css and contrast.ts stay in step", () => {
       `color-mix(in oklab, var(--bc-accent-fill) ${ACCENT_FORMULA.hoverFill * 100}%, var(--bc-accent-anti))`,
     );
     expect(derivatives["--bc-accent-tint"]).toBe(
-      `color-mix(in oklab, var(--bc-accent-fill) ${ACCENT_FORMULA.tintFill * 100}%, var(--bc-bg))`,
+      `color-mix(in oklab, oklch(from var(--bc-accent-fill) max(l, var(--bc-k-tint-min)) c h) ${ACCENT_FORMULA.tintFill * 100}%, var(--bc-bg))`,
     );
   });
 

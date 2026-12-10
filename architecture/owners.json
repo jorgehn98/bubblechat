@@ -18,6 +18,7 @@
       "publicSurface": "src/cores/models/index.ts",
       "channels": [
         "botSpendCap",
+        "callsOfConversation",
         "cappedBots",
         "capStates",
         "checkBudget",

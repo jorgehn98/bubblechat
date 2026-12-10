@@ -65,7 +65,7 @@ Reglas (Propuesto):
 | `--bc-accent-ink` | Texto e icono sobre el relleno | Blanco o carbón, el que pasa |
 | `--bc-accent-hover` | Hover del primario | Se aleja de la tinta: el contraste sube |
 | `--bc-accent-text` | Enlaces de acento, la C del logotipo, anillo de foco | Luz limitada por tema para 4,5:1 sobre la hoja |
-| `--bc-accent-tint` | Fila seleccionada | Mezcla pálida con la hoja |
+| `--bc-accent-tint` | Fila seleccionada | Mezcla pálida con la hoja; el relleno cuenta con una luz mínima (`--bc-k-tint-min`) para que un acento casi negro no dé un gris que el texto 3 lea a menos de 4,5:1 |
 
 - Las constantes `--bc-k-*` fijan el umbral y los límites. Los grises (croma muy baja) se fuerzan a croma 0, porque Chromium da su tono por nulo y un grafito saldría rosado.
 - Verificado en Chromium 157 con cian, `#e11d48`, `#22d3ee`, morado, verde, naranja y grises, en claro y en oscuro: todos los pares ≥ 4,5:1 (la tabla «Contraste medido» de la galería `/dev/ui` lo calcula en vivo).
@@ -157,6 +157,8 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 - 3:1 para lo que identifica un control: el borde de campos y selects y la pista del interruptor usan `--bc-border-control`, que lo cumple sobre hoja, marco, superficie 2 y hover en los dos temas (`contrast.test.ts`).
 - Foco visible siempre: `outline` de `--bc-focus-width` con `--bc-focus-offset`, color `--bc-focus-color`; sobre un relleno de acento, en tinta. Nunca se quita.
 - Objetivos táctiles de `--bc-touch` en móvil.
+- Un campo que el navegador no acepta vacío (`required`) lleva «(obligatorio)» junto a su etiqueta, en texto 3 y peso normal. Lo pone `Field` desde CSS (`:has(:required)`), con la palabra que el `<html>` lleva en `--bc-word-required` según el idioma; el lector de pantalla ya oye el `required` del control, así que el texto generado no se lee. Un campo que solo se valida en el servidor no lleva la marca.
+- Un campo que toma el foco no queda tapado por la barra inferior del móvil: el navegador no desplaza un campo que ya está dentro de la ventana aunque la barra lo cubra y `scroll-padding` solo actúa cuando algo desplaza, así que `ShellMobile` lo lleva por encima de la barra al recibir el foco (2.4.12).
 - El color nunca es la única señal: las píldoras llevan palabra, los errores frase y el hallazgo icono.
 - El widget es un `dialog` con nombre; el lanzador lleva `aria-expanded`; la marca es decorativa (`aria-hidden`) junto a un texto con el nombre.
 - Contenido real en el DOM; nada se cuenta solo con una imagen.

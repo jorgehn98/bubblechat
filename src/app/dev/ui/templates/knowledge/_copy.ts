@@ -5,11 +5,13 @@ import type { Lang } from "../../_copy";
 
 export const documentTextsEs: DocumentTexts = {
   status: { processing: "Procesando", ready: "Listo", failed: "Con error", replacing: "Reemplazando" },
+  outdated: "Reindexar",
   types: { text: "Texto", txt: "TXT", md: "MD", pdf: "PDF", docx: "DOCX" },
 };
 
 export const documentTextsEn: DocumentTexts = {
   status: { processing: "Processing", ready: "Ready", failed: "Failed", replacing: "Replacing" },
+  outdated: "Needs reindex",
   types: { text: "Text", txt: "TXT", md: "MD", pdf: "PDF", docx: "DOCX" },
 };
 
@@ -55,6 +57,7 @@ const es = {
     empty:
       "Todavía no hay documentos. Sube manuales, fichas o preguntas frecuentes y el asistente los consultará para responder.",
     finding: { label: "Documentos con error", action: "Ver el documento", actionMany: "Ver el primero" },
+    outdatedLabel: "Hay que reindexar",
     retry: "Reintentar",
     remove: {
       trigger: "Borrar",
@@ -148,6 +151,7 @@ const en: typeof es = {
     missing: "No data",
     empty: "No documents yet. Upload manuals, data sheets or FAQs and the assistant will look them up to answer.",
     finding: { label: "Documents that failed", action: "See the document", actionMany: "See the first one" },
+    outdatedLabel: "A reindex is needed",
     retry: "Retry",
     remove: {
       trigger: "Delete",

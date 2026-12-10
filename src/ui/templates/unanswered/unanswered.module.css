@@ -17,6 +17,11 @@
   max-width: var(--bc-measure-prose);
 }
 
+/* A date and time on one line: squeezed by the question beside it, it broke into three at tablet width. */
+.when {
+  white-space: nowrap;
+}
+
 .actions {
   display: inline-flex;
   align-items: center;

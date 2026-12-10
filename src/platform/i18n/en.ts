@@ -224,6 +224,7 @@ export const en = {
     languages: { es: "Español", en: "English" },
     source: "Source code (AGPL-3.0)",
     missing: "No data",
+    required: "required",
     file: { choose: "Choose file", none: "No file chosen" },
   },
   source: {
@@ -698,6 +699,16 @@ export const en = {
       started: "Started {date}",
       truncated: "only the latest",
       incomplete: "incomplete answer",
+      // The admin's table of model requests, with provider and cost.
+      calls: {
+        title: "Model calls",
+        truncated: "only the first {count}",
+        missing: "No data",
+        columns: { time: "Time", model: "Model", provider: "Provider", purpose: "For", tokens: "Tokens (input / output)", cost: "Cost (USD credits)", outcome: "Result" },
+        purpose: { chat: "Answer", analytics: "Analysis", embedding: "Embeddings" },
+        outcome: { started: "In progress", completed: "Complete", aborted: "Cancelled", failed: "Failed" },
+        costState: { pending: "Pending", unavailable: "Unavailable" },
+      },
       // What a client user reads of a tool call: no internal name, no JSON (the admin gets both).
       tools: {
         withValue: "{action}: “{value}”",
@@ -787,6 +798,7 @@ export const en = {
       named: "“{name}” could not be processed. Open it to see why and retry.",
       count: { one: "1 document could not be processed.", other: "{count} documents could not be processed." },
     },
+    outdated: { one: "1 document was indexed with another embedding model and the assistant does not consult it. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.", other: "{count} documents were indexed with another embedding model and the assistant does not consult them. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again." },
     counts: {
       pages: { one: "1 page", other: "{count} pages" },
       characters: { one: "1 character", other: "{count} characters" },
@@ -808,6 +820,7 @@ export const en = {
     texts: {
       document: {
         status: { processing: "Processing", ready: "Ready", failed: "Failed", replacing: "Replacing" },
+        outdated: "Needs reindex",
         types: { text: "Text", txt: "TXT", md: "MD", pdf: "PDF", docx: "DOCX" },
       },
       sectionsLabel: "Knowledge sections",
@@ -825,6 +838,7 @@ export const en = {
       missing: "No data",
       empty: "No documents yet. Upload manuals, data sheets or FAQs and the assistant will look them up to answer.",
       finding: { label: "Documents that failed", action: "See the document", actionMany: "See the first one" },
+      outdatedLabel: "A reindex is needed",
       retry: "Retry",
       remove: {
         trigger: "Delete",
@@ -888,6 +902,7 @@ export const en = {
         },
         replacing:
           "A new version with this name is processing. Until it is ready the assistant keeps using this one; if the new one fails, this one stays.",
+        outdated: "It was indexed with another embedding model, so the assistant does not consult it. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.",
         stuck: {
           label: "Stuck",
           text: "It has been processing for hours and its job was lost (this includes the new version of this document). Retrying puts it back in the queue.",
@@ -991,7 +1006,7 @@ export const en = {
       closedOn: "Closed on {date} · revision {revision}",
       provisionalNote: "Provisional: computed live until the close on day 3 saves the month.",
       provisionalUncovered:
-        "Provisional: it will not close while the infrastructure of those days is missing. If Railway is disconnected, connect it and sync first: that recovers the previous month. If it is still missing and you know what it cost, change the client's source to a manual amount, close the month with “Close now” and link Railway again.",
+        "Provisional: it will not close while the infrastructure of those days is missing. If Railway is disconnected, connect it and sync first: that only recovers the current and the previous month. If it is still missing and you know what it cost, change the client's source to a manual amount, close the month with “Close now” and link Railway again.",
       notBilled: "This month is not billed to this client",
       missing: "No data",
       notes: {
@@ -1078,7 +1093,7 @@ export const en = {
       unclosed:
         "{month} is not closed yet: the fee and margin you save now apply to it as well. If the new price is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
       unclosedUncovered:
-        "{month} is not closed yet: the fee and margin you save now apply to it as well. Railway does not cover it whole, so it will not close by itself. If Railway is disconnected, connect it and sync first: that recovers the previous month.",
+        "{month} is not closed yet: the fee and margin you save now apply to it as well. Railway does not cover it whole, so it will not close by itself. If Railway is disconnected, connect it and sync first: that only recovers the current and the previous month.",
       submit: "Save price",
       submitting: "Saving…",
     },
@@ -1114,7 +1129,7 @@ export const en = {
       unclosed:
         "{month} is not closed yet: the source you save now applies to it as well. If the change is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
       unclosedUncovered:
-        "{month} is not closed yet and Railway does not cover it whole: the source you save now applies to it as well. If Railway is disconnected, connect it and sync first: that recovers the previous month. If it is still missing and you know what it cost, save a manual amount, close it with “Close now” and then link Railway again.",
+        "{month} is not closed yet and Railway does not cover it whole: the source you save now applies to it as well. If Railway is disconnected, connect it and sync first: that only recovers the current and the previous month. If it is still missing and you know what it cost, save a manual amount, close it with “Close now” and then link Railway again.",
       submit: "Save source",
       submitting: "Saving…",
     },

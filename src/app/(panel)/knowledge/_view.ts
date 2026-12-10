@@ -83,14 +83,17 @@ export type RowView = Omit<DocumentRow, "retryAction" | "deleteAction">;
 
 /** A list row without its actions, which the page binds to the document. Chunks are left out while there are none. */
 export function rowView(locale: Locale, doc: DocumentSummary, k: Texts): RowView {
+  const hasChunks = doc.status !== "processing" && doc.chunks !== 0;
   return {
     id: doc.id,
     name: doc.name,
     href: documentHref(doc.id),
     type: doc.type,
     size: sizeText(locale, doc, k),
-    chunks: doc.status === "processing" || doc.chunks === 0 ? undefined : new Intl.NumberFormat(locale).format(doc.chunks),
+    chunks: hasChunks ? new Intl.NumberFormat(locale).format(doc.chunks) : undefined,
+    chunksPhrase: hasChunks ? plural(locale, k.counts.chunks, doc.chunks) : undefined,
     status: doc.status,
+    outdated: doc.outdated,
     updated: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(doc.updatedAt),
   };
 }
@@ -140,6 +143,7 @@ export function detailView(locale: Locale, doc: DocumentDetail, admin: boolean, 
   return {
     name: doc.name,
     status: doc.status,
+    outdated: doc.outdated,
     type: doc.type,
     size: sizes.length === 0 ? k.texts.missing : sizes.join(" · "),
     characters: plural(locale, k.counts.characters, doc.characters),

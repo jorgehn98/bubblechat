@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { dictionary } from "@/platform/i18n";
+import { dictionary, plural } from "@/platform/i18n";
 
 import { KnowledgeScreen } from "./KnowledgeScreen";
 
@@ -9,7 +9,7 @@ const k = dictionary("es").knowledge;
 const BOT = "0b6a1f0e-7c1e-4f0e-9d53-2d6f6f1d0a11";
 const action = async () => {};
 
-function page(options: { admin: boolean; error?: { mode: "file"; code: "no_text" } }) {
+function page(options: { admin: boolean; error?: { mode: "file"; code: "no_text" }; outdated?: boolean }) {
   return renderToStaticMarkup(
     <KnowledgeScreen
       title="Faro"
@@ -22,7 +22,8 @@ function page(options: { admin: boolean; error?: { mode: "file"; code: "no_text"
           type: "pdf",
           size: "48 páginas",
           chunks: "52",
-          status: "failed",
+          status: options.outdated ? "ready" : "failed",
+          outdated: options.outdated,
           updated: "hoy",
           retryAction: action,
           deleteAction: action,
@@ -35,6 +36,7 @@ function page(options: { admin: boolean; error?: { mode: "file"; code: "no_text"
         openKey: options.error && "file-error",
       }}
       textAction={async () => ({})}
+      outdated={options.outdated ? plural("es", k.outdated, 1) : undefined}
       canEditAgent={options.admin}
       agent={options.admin ? { enabled: true, inUse: true, action: async () => ({}) } : undefined}
       texts={k.texts}
@@ -64,6 +66,14 @@ describe("KnowledgeScreen", () => {
     expect(client).toContain("Guía.pdf");
     expect(client).not.toContain('name="agentEnabled"');
     expect(client).not.toContain(k.texts.agent.label);
+  });
+
+  it("tells a ready document of another embedding model to be reindexed, instead of saying it is ready", () => {
+    const html = page({ admin: false, outdated: true });
+    expect(html).toContain(k.texts.document.outdated);
+    expect(html).not.toContain(k.texts.document.status.ready);
+    expect(html).toContain(k.texts.outdatedLabel);
+    expect(html).toContain("reindex-knowledge");
   });
 
   it("reopens the dialog with the refusal the upload route redirected with", () => {

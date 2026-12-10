@@ -15,4 +15,4 @@ export { daysToReconcile, reconcilableClients, reconcileAll, reconcileAllJob, re
 export { costBreakdown, dailyCostByClient, type CostBreakdown, type CostPart, type DailyCost } from "./internal/costs";
 export { detectAnomalies, detectAnomaliesJob, spendAnomalies, type SpendAnomaly } from "./internal/anomalies";
 export type { CapState } from "./internal/spend";
-export { tokenUsage, usageByConversation, type ConversationUsage, type TokenCount } from "./internal/usage";
+export { callsOfConversation, tokenUsage, usageByConversation, type ConversationCall, type ConversationUsage, type TokenCount } from "./internal/usage";

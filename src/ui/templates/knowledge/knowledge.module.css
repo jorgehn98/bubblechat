@@ -36,6 +36,21 @@
   color: var(--bc-text-2);
 }
 
+/* The list is a column of two-line rows on phones, without headers: the figure then comes with its unit. */
+.chunkPhrase {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .chunkFigure {
+    display: none;
+  }
+
+  .chunkPhrase {
+    display: inline;
+  }
+}
+
 .rowActions {
   display: inline-flex;
   justify-content: flex-end;

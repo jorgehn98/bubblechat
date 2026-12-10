@@ -14,7 +14,7 @@ import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 import { InvalidInputError } from "@/platform/domain";
 import { InvalidRecordError } from "@/platform/events/codes";
 
-import { MissingApiKeyError, ModelCallError, settleCallJob, usageByConversation } from "./index";
+import { callsOfConversation, MissingApiKeyError, ModelCallError, settleCallJob, usageByConversation } from "./index";
 import { startChat } from "./internal/chat";
 import { startEmbed } from "./internal/embed";
 import type { ChatInput, EmbedInput, ToolSpec } from "./internal/input";
@@ -1176,5 +1176,48 @@ describe("usageByConversation", () => {
     const ids = Array.from({ length: 101 }, (_, i) => `cnv_usage_many_${i}`);
     expect((await usageByConversation(admin, ids.slice(0, 100))).size).toBe(0);
     await expect(usageByConversation(admin, ids)).rejects.toBeInstanceOf(InvalidInputError);
+  });
+});
+
+describe("callsOfConversation", () => {
+  const admin = { kind: "admin", userId: "11111111-1111-4111-8111-111111111111" } as const;
+  const client = { kind: "client", userId: "22222222-2222-4222-8222-222222222222", clientId: "33333333-3333-4333-8333-333333333333" } as const;
+  const base = {
+    clientId: "cli_calls",
+    botId: "bot_calls",
+    purpose: "chat" as const,
+    keyMode: "instance" as const,
+    modelRequested: "openai/gpt-x",
+    outcome: "completed" as const,
+    costState: "known" as const,
+  };
+
+  it("lists each request with the provider that answered and its own cost, oldest first", async () => {
+    await db.insert(mdlCalls).values([
+      { ...base, turnId: crypto.randomUUID(), step: 1, at: new Date("2026-12-08T09:00:02Z"), conversationId: "cnv_calls_a", modelUsed: "Vendor/Model-B", providerName: "River", costUsd: "0.0021", inputTokens: 40, outputTokens: 9 },
+      { ...base, turnId: crypto.randomUUID(), step: 0, at: new Date("2026-12-08T09:00:01Z"), conversationId: "cnv_calls_a", modelUsed: null, providerName: null, costUsd: null, costState: "pending", inputTokens: null, outputTokens: null, outcome: "started" },
+      { ...base, turnId: crypto.randomUUID(), step: 0, at: new Date("2026-12-08T09:00:03Z"), conversationId: "cnv_calls_a", purpose: "embedding", modelUsed: "qwen/embed", providerName: "Wafer", costUsd: "0.5", costState: "unavailable", inputTokens: 7, outputTokens: 0 },
+      { ...base, turnId: crypto.randomUUID(), step: 0, conversationId: "cnv_calls_other", costUsd: "9" },
+    ]);
+    const { calls, truncated } = await callsOfConversation(admin, "cnv_calls_a");
+    expect(truncated).toBe(false);
+    expect(calls.map(({ at: _at, ...call }) => call)).toEqual([
+      { step: 0, purpose: "chat", model: "openai/gpt-x", provider: null, inputTokens: null, outputTokens: null, costUsd: null, costState: "pending", outcome: "started" },
+      { step: 1, purpose: "chat", model: "Vendor/Model-B", provider: "River", inputTokens: 40, outputTokens: 9, costUsd: "0.002100000000", costState: "known", outcome: "completed" },
+      // A cost that is not known is never handed out, even if the row carries a figure.
+      { step: 0, purpose: "embedding", model: "qwen/embed", provider: "Wafer", inputTokens: 7, outputTokens: 0, costUsd: null, costState: "unavailable", outcome: "completed" },
+    ]);
+  });
+
+  it("cuts a very long conversation and says so", async () => {
+    await db.insert(mdlCalls).values(Array.from({ length: 201 }, (_, step) => ({ ...base, turnId: crypto.randomUUID(), step, conversationId: "cnv_calls_long", costUsd: "0.1" })));
+    const { calls, truncated } = await callsOfConversation(admin, "cnv_calls_long");
+    expect([calls.length, truncated, calls.at(-1)?.step]).toEqual([200, true, 199]);
+  });
+
+  it("gives nothing for an unknown or malformed id, and refuses a client scope", async () => {
+    expect(await callsOfConversation(admin, "cnv_calls_missing")).toEqual({ calls: [], truncated: false });
+    expect(await callsOfConversation(admin, "' or 1=1 --")).toEqual({ calls: [], truncated: false });
+    await expect(callsOfConversation(client, "cnv_calls_a")).rejects.toMatchObject({ code: "forbidden" });
   });
 });

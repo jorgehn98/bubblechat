@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { getBrand, getLocale } from "@/app/_chrome/chrome";
 import { LocaleProvider } from "@/app/_chrome/locale-context";
 import { getNonce } from "@/app/_security/nonce";
+import { dictionary } from "@/platform/i18n";
 import { themeFromCookies } from "@/ui/theme/theme";
 import { ThemeController } from "@/ui/theme/ThemeController";
 
@@ -38,7 +39,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const theme = themeFromCookies((name) => store.get(name)?.value);
   const secureCookies = URL.parse(process.env.BUBBLECHAT_PUBLIC_URL ?? "")?.protocol === "https:";
   return (
-    <html lang={locale} data-theme={theme.resolved}>
+    // The word beside a required field's label (ui/controls/field.module.css) is text, so it comes from the dictionary.
+    <html lang={locale} data-theme={theme.resolved} style={{ "--bc-word-required": `"${dictionary(locale).common.required}"` } as CSSProperties}>
       <body>
         <ThemeController preference={theme.preference} resolved={theme.resolved} secureCookies={secureCookies}>
           <LocaleProvider locale={locale}>{children}</LocaleProvider>

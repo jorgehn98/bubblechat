@@ -6,7 +6,7 @@ import { DomainError, NotFoundError, type Scope } from "@/platform/domain";
 
 import { knoDocuments } from "../schema";
 import type { DocumentDetail, DocumentSummary, IngestErrorCode } from "./contract";
-import { PROCESSING_STALE_SECONDS } from "./limits";
+import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, PROCESSING_STALE_SECONDS } from "./limits";
 
 /**
  * Runs a command and lets only domain errors out as they are. Anything else (a driver error carries the
@@ -51,6 +51,12 @@ export async function readyChunks(tx: Executor, botId: string, except: string | 
 // Written out: Drizzle drops the table name from a column in a single-table query, and the subquery would read r.id.
 export const replacingSql = sql<boolean>`exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id and r.status = 'processing')`;
 
+/** True for a ready document whose vectors are of another embedding model or size than the current one: search does not read them (KNO-D12). */
+export const otherModelSql = sql<boolean>`coalesce(
+  kno_documents.status = 'ready' and (kno_documents.embedding_model <> ${EMBEDDING_MODEL} or kno_documents.embedding_dimensions <> ${EMBEDDING_DIMENSIONS}),
+  false
+)`;
+
 /** Before this instant, a document that is still `processing` is stale. */
 export const staleBefore = sql`now() - make_interval(secs => ${PROCESSING_STALE_SECONDS})`;
 
@@ -92,19 +98,22 @@ type SummaryRow = {
   updatedAt: Date;
 };
 
-/** What a row does not say by itself: whether a new version of it is processing, and whether a job was lost. */
+/** What a row does not say by itself: whether a new version of it is processing, whether a job was lost and whether its vectors are of another model. */
 export interface Derived {
   replacing: boolean;
   stale: boolean;
+  otherModel: boolean;
 }
 
-export function toSummary({ stored, errorCode, ...row }: SummaryRow, { replacing, stale }: Derived): DocumentSummary {
+export function toSummary({ stored, errorCode, ...row }: SummaryRow, { replacing, stale, otherModel }: Derived): DocumentSummary {
   // With a new version on its way, a ready document is `replacing`; one that no longer answers (a reindex
   // that is still running or failed) is just `processing`.
   const status = replacing ? (stored === "ready" ? "replacing" : "processing") : stored;
   return {
     ...row,
     stale,
+    // A document being replaced is told apart by its new version, which is what will answer.
+    outdated: otherModel && status === "ready",
     status,
     errorCode: status === "failed" ? (errorCode as IngestErrorCode | null) : null,
   };

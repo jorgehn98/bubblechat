@@ -33,7 +33,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 - Documents from pasted text, `.txt`, `.md`, PDF and DOCX, searched by meaning and by words, with replacement by name, retry and an hourly sweep of stuck ingestions. No OCR.
 - Product catalogue per bot: CSV import with a preview of the differences, row editor, hidden columns, search by reference and typo-tolerant text, and CSV export.
 - Contact form captured in the conversation after a privacy notice, delivered by webhook (envelope or flat body, retries, idempotency key, encrypted secret headers) and exportable as CSV.
-- Conversations with transcript and tool calls, for the admin and the client.
+- Conversations with transcript and tool calls, for the admin and the client. The admin also sees each model call of a conversation with the provider that answered, its tokens and its cost.
 
 #### Webhook and MCP tools
 
@@ -69,7 +69,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 
 #### Command line
 
-- `reset-admin`, `purge-now`, `reconcile-now` and `reindex-knowledge`, shipped in the image.
+- `reset-admin`, `purge-now`, `reconcile-now` and `reindex-knowledge`, shipped in the image. After the embedding model changes, the Knowledge screen marks the documents embedded with the old one as needing a reindex, instead of saying they are ready.
 
 #### Deployment
 

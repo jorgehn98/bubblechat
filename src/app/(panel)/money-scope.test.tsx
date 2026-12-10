@@ -15,7 +15,7 @@ const billing = vi.hoisted(() => ({
   instanceBilling: vi.fn<Double>(),
   clientPricing: vi.fn<Double>(),
 }));
-const models = vi.hoisted(() => ({ usageByConversation: vi.fn<Double>(), botSpendCap: vi.fn<Double>() }));
+const models = vi.hoisted(() => ({ usageByConversation: vi.fn<Double>(), callsOfConversation: vi.fn<Double>(), botSpendCap: vi.fn<Double>() }));
 const infra = vi.hoisted(() => ({ connection: vi.fn<Double>(), projects: vi.fn<Double>(), sources: vi.fn<Double>(), priceTable: vi.fn<Double>() }));
 const analytics = vi.hoisted(() => ({
   conversationAnalyses: vi.fn<Double>(),
@@ -114,6 +114,18 @@ const ADMIN_ONLY = [
   ...Object.values(infra),
   analytics.analyticsSettings,
 ];
+const call = {
+  at: new Date("2026-12-08T09:00:01Z"),
+  step: 0,
+  purpose: "chat",
+  model: "vendor/secret-model",
+  provider: "Secret Provider",
+  inputTokens: 1200,
+  outputTokens: 300,
+  costUsd: "0.036800000000",
+  costState: "known",
+  outcome: "completed",
+};
 const usage = { calls: 1, models: ["vendor/secret-model"], inputTokens: 1200, outputTokens: 300, costUsd: "0.036800000000", costComplete: true };
 const transcriptPage = () => render(ConversationPage({ params: Promise.resolve({ id: "v1" }) }));
 const listPage = (query: Record<string, string> = {}) => render(ConversationsPage({ searchParams: Promise.resolve(query) }));
@@ -206,6 +218,7 @@ beforeEach(() => {
   billing.toInstanceCurrency.mockResolvedValue({ kind: "ok", amount: "0.033973", currency: "EUR" });
   // A cost there is to leak: a page that read it would paint it.
   models.usageByConversation.mockResolvedValue(new Map([["v1", usage]]));
+  models.callsOfConversation.mockResolvedValue({ calls: [call], truncated: false });
   conversations.listConversations.mockResolvedValue({ items: [summary("v1"), summary("v2")], total: 2, nextCursor: null });
   analytics.conversationAnalyses.mockResolvedValue([analysis]);
   analytics.listAnalyses.mockResolvedValue({ items: [analysis], total: 1, nextCursor: null });
@@ -328,6 +341,10 @@ describe("a client user's money", () => {
     auth.scope = { kind: "admin", userId: "u0" };
     const html = await transcriptPage();
     for (const text of ["secret-model", "0,033973", "0,0368\u00a0US$ en créditos"]) expect(html).toContain(text);
+    // Each model request with the provider that answered and its own cost.
+    expect(html).toContain("Llamadas al modelo");
+    expect(html.match(/<tr[^>]*>(?:(?!<\/tr>).)*Secret Provider(?:(?!<\/tr>).)*<\/tr>/)?.[0]).toMatch(/vendor\/secret-model.*Secret Provider.*0,0368\u00a0US\$/);
+    expect(models.callsOfConversation).toHaveBeenCalledWith(auth.scope, "v1");
   });
 
   it("is not what the admin lands on", async () => {
