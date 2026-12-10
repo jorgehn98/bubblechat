@@ -41,7 +41,7 @@ export type SpendTabProps = {
     | { status: "loading" }
     | { status: "error"; lastGood: string | null; retryHref: string }
     | { status: "ready"; view: SpendMonthView; splits: { byBot: SpendSplit; byModel: SpendSplit; byPurpose: SpendSplit }; closes: ClosedMonth[] };
-  pricing: { currency: string; fee: SpendPricingField; margin: SpendPricingField };
+  pricing: { currency: string; fee: SpendPricingField; margin: SpendPricingField; unclosed?: string | null };
   source: SpendSourceView;
   actions: {
     /** Per month: a Server Function bound to its id (`recloseMonth`). */
@@ -98,7 +98,7 @@ export function SpendTab({ texts, month, block, pricing, source, actions }: Spen
         reclose={actions.reclose}
       />
 
-      <SpendPricing texts={texts.pricing} currency={pricing.currency} fee={pricing.fee} margin={pricing.margin} action={actions.savePricing} />
+      <SpendPricing texts={texts.pricing} {...pricing} action={actions.savePricing} />
       <SpendSource texts={texts.source} source={source} action={actions.saveSource} />
     </>
   );

@@ -1053,6 +1053,8 @@ export const es: Messages = {
       usesDefault: "Vacío: usa el valor por defecto de la instancia ({value}).",
       ownValue: "Vacíalo para usar el valor por defecto de la instancia ({value}).",
       note: "Un cambio de cuota o de margen se aplica al mes entero hasta su cierre.",
+      unclosed:
+        "El mes de {month} todavía no está cerrado: la cuota y el margen que guardes ahora también se le aplican. Si el precio nuevo es solo para después, espera a que se cierre (desde el día 3) o ciérralo antes con «Cerrar ahora».",
       submit: "Guardar precio",
       submitting: "Guardando…",
     },
@@ -1124,6 +1126,8 @@ export const es: Messages = {
     saved: "Ajustes de facturación guardados.",
     form: {
       title: "Precio y moneda",
+      unclosed:
+        "El mes de {month} todavía no está cerrado para algún cliente: la comisión, la cuota y el margen que guardes ahora también se le aplican. Si son solo para después, espera a que se cierre (desde el día 3) o ciérralo antes en la pestaña Gasto del cliente.",
       currency: {
         label: "Moneda",
         warning:

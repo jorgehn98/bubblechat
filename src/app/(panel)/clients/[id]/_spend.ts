@@ -112,8 +112,11 @@ export function spendBlock({
   };
 }
 
-export function spendPricingView(locale: Locale, pricing: ClientPricing, instance: InstanceBilling): SpendTabProps["pricing"] {
+export function spendPricingView(locale: Locale, pricing: ClientPricing, instance: InstanceBilling, months: ClientBreakdown["months"]): SpendTabProps["pricing"] {
+  // Only the month before is ever listed as provisional, and a new price reaches it until it closes (BIL-D5).
+  const open = months.find((entry) => entry.status === "provisional");
   return {
+    unclosed: open ? monthYear(locale, open.month) : null,
     currency: instance.currency,
     fee: { value: pricing.monthlyFee ?? "", defaultLabel: money(locale, instance.defaultMonthlyFee, instance.currency) ?? "" },
     margin: { value: pricing.marginPct ?? "", defaultLabel: percent(locale, instance.defaultMarginPct) },

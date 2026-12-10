@@ -57,7 +57,7 @@ async function spendTab(
       data === null
         ? { status: "error", lastGood: null, retryHref: `${base}?tab=spend&month=${picker.value}` }
         : spendBlock({ locale, m, data, botNames, today, now }),
-    pricing: spendPricingView(locale, pricing, instance),
+    pricing: spendPricingView(locale, pricing, instance, data?.months ?? []),
     source: spendSourceView({
       locale,
       m,

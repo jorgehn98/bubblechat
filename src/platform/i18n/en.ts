@@ -1052,6 +1052,8 @@ export const en = {
       usesDefault: "Empty: uses the instance default ({value}).",
       ownValue: "Clear it to use the instance default ({value}).",
       note: "A change of fee or margin applies to the whole month until it closes.",
+      unclosed:
+        "{month} is not closed yet: the fee and margin you save now apply to it as well. If the new price is only for later, wait until it closes (from day 3) or close it first with “Close now”.",
       submit: "Save price",
       submitting: "Saving…",
     },
@@ -1123,6 +1125,8 @@ export const en = {
     saved: "Billing settings saved.",
     form: {
       title: "Price and currency",
+      unclosed:
+        "{month} is not closed yet for some client: the OpenRouter fee, fee and margin you save now apply to it as well. If they are only for later, wait until it closes (from day 3) or close it first on the client's Spend tab.",
       currency: {
         label: "Currency",
         warning:

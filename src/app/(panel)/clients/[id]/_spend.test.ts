@@ -2,11 +2,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import type { ClientBreakdown } from "@/cores/billing";
+import type { ClientBreakdown, ClientPricing, InstanceBilling } from "@/cores/billing";
 import { dictionary } from "@/platform/i18n";
 import { SpendBreakdown } from "@/ui/templates/client/SpendBreakdown";
 
-import { linksFrom, spendBlock, spendMonth, spendSourceView } from "./_spend";
+import { linksFrom, spendBlock, spendMonth, spendPricingView, spendSourceView } from "./_spend";
 
 const m = dictionary("es");
 const eur = (amount: string) => `${amount} €`;
@@ -63,6 +63,14 @@ describe("the Gasto tab's view", () => {
     expect(picker.options).toHaveLength(13);
     expect(picker.options.at(-1)?.value).toBe("2025-12");
     for (const value of ["2025-11", "2027-01", "x", undefined]) expect(spendMonth("es", value, "2026-12-08").month).toBe("2026-12-01");
+  });
+
+  it("warns on the price form only while the month before is not closed", () => {
+    const pricing = { monthlyFee: null, marginPct: null } as ClientPricing;
+    const instance = { currency: "EUR", defaultMonthlyFee: "100.00", defaultMarginPct: "0.00" } as InstanceBilling;
+    const open = { month: "2026-11-01", currency: "EUR" as const, total: "1.00", status: "provisional" as const, close: null };
+    expect(spendPricingView("es", pricing, instance, [open, ...data.months]).unclosed).toBe("noviembre de 2026");
+    expect(spendPricingView("es", pricing, instance, data.months).unclosed).toBeNull();
   });
 
   it("names the bots and purposes of the splits and keeps what cannot be attributed", () => {
