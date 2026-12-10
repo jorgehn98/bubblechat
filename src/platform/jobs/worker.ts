@@ -5,6 +5,7 @@ import { safeErrorCode } from "@/platform/db/errors";
 import { idRecordSchema, parseRecord, type IdRecord } from "@/platform/events/codes";
 
 import { beat } from "./heartbeat";
+import { queueErrorLog } from "./queue-errors";
 
 /** Where a run stands in its retries, from pg-boss: the first run has `retryCount` 0 and the last one has `retryCount === retryLimit`. */
 export interface JobMeta {
@@ -137,7 +138,7 @@ async function openBoss(url: string, mode: "worker" | "send-only"): Promise<PgBo
     schedule: !sendOnly,
     supervise: !sendOnly,
   });
-  boss.on("error", (error) => console.error(`Job queue error: ${safeErrorCode(error)}`));
+  boss.on("error", queueErrorLog());
   await boss.start();
   return boss;
 }
