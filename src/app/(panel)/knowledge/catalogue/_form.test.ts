@@ -17,7 +17,7 @@ describe("rowValues", () => {
   it("reads the `col.<key>` fields by their key, whole, and nothing else", () => {
     const values = rowValues(
       form([
-        ["col.referencia", "TIRA-24V"],
+        ["col.referencia", "EBIKE-KIT"],
         ["col.precio.sin.iva", "38,50"],
         ["col.notas", ""],
         // The editor also posts the row, but the page binds it; a file is not a cell.
@@ -26,7 +26,7 @@ describe("rowValues", () => {
         ["bot", "another"],
       ]),
     );
-    expect(values).toEqual({ referencia: "TIRA-24V", "precio.sin.iva": "38,50", notas: "" });
+    expect(values).toEqual({ referencia: "EBIKE-KIT", "precio.sin.iva": "38,50", notas: "" });
   });
 
   it("keeps a key such as __proto__ as data, not as a prototype", () => {

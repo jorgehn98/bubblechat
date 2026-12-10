@@ -707,7 +707,7 @@ describe("the language search_catalogue tells the model to query in", () => {
   it("is the catalogue's, guessed from its rows, and a generic one when they do not say", async () => {
     const spanish = await bot({
       catalogue: true,
-      csv: ["sku,name", "D-1,Downlight empotrable negro 15W 3000K con driver", "D-2,Panel de aluminio para techo"].join("\n"),
+      csv: ["sku,name", "D-1,Cargador portátil negro 15W 12V con cable", "D-2,Soporte de aluminio para manillar"].join("\n"),
     });
     const { requests } = await spanish.turn([answerWith(["Hi."])]);
     expect(descriptionOf(requests[0]!, "search_catalogue")).toMatch(/written in Spanish: write the query in Spanish, translating the visitor's words/);

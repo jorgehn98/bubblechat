@@ -65,8 +65,8 @@ function soft(state: string, roles: Record<string, string>): { base: string; sha
 const ACCENTS = [
   "#0891b2", // default
   "#e11d48",
-  "#FFCB00",
-  "#002d44",
+  "#15803D",
+  "#6b21a8",
   "#22d3ee",
   "#7c3aed", // purple
   "#16a34a", // green

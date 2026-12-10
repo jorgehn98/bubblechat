@@ -2,7 +2,7 @@ import { Button } from "../../controls/Button";
 import { Finding } from "../../feedback/Finding";
 
 export type ActionFindingProps = {
-  /** The whole sentence, preformatted by the caller: "El bot Faro de Lumbre Norte lleva 4,10 USD hoy, 6 veces su media". */
+  /** The whole sentence, preformatted by the caller: "El bot Faro de Ciclos Alameda lleva 4,10 USD hoy, 6 veces su media". */
   text: string;
   /** Short label above the sentence. */
   label: string;

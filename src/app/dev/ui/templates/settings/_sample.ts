@@ -21,7 +21,7 @@ export const WORKSPACE_ID = "ws_8Hk2q";
 
 export function projects(lang: Lang): RailwayProjectRow[] {
   return [
-    { id: "p-lumbre", name: "lumbre-norte-prod", services: ["web", "worker"], clients: [sample.client.name], deleted: false },
+    { id: "p-alameda", name: "ciclos-alameda-prod", services: ["web", "worker"], clients: [sample.client.name], deleted: false },
     {
       id: "p-shared",
       name: "herramientas-compartidas",

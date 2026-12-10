@@ -22,8 +22,8 @@ export function sampleReply(question: string, language: Language): string {
       "",
       "| Referencia | Producto | Stock | Precio |",
       "|---|---|--:|--:|",
-      "| `LN-DL-015-30-N` | Downlight Brasa S1 15 W 3000 K negro, IP20 | 8 | 19,77 € |",
-      "| `LN-DL3-015-30-N` | Downlight Brasa S3 15 W 3000 K negro, IP44 | 25 | 25,37 € |",
+      "| `CA-URB-M-N` | Casco urbano Brisa S1 talla M negro | 8 | 19,77 € |",
+      "| `CA-URB-L-N` | Casco urbano Brisa S3 talla L negro | 25 | 25,37 € |",
       "",
       "Escribe `/xss`, `/fail`, `/429`, `/409`, `/401` o `/500` para probar los casos de error.",
     ].join("\n");
@@ -39,8 +39,8 @@ export function sampleReply(question: string, language: Language): string {
     "",
     "| Reference | Product | Stock | Price |",
     "|---|---|--:|--:|",
-    "| `LN-DL-015-30-N` | Brasa S1 downlight 15 W 3000 K black, IP20 | 8 | €19.77 |",
-    "| `LN-DL3-015-30-N` | Brasa S3 downlight 15 W 3000 K black, IP44 | 25 | €25.37 |",
+    "| `CA-URB-M-N` | Brisa S1 urban helmet size M black | 8 | €19.77 |",
+    "| `CA-URB-L-N` | Brisa S3 urban helmet size L black | 25 | €25.37 |",
     "",
     "Type `/xss`, `/fail`, `/429`, `/409`, `/401` or `/500` to try the error cases.",
   ].join("\n");

@@ -19,16 +19,16 @@ const refs = (loaded: Awaited<ReturnType<typeof loadRows>>) => loaded.page.items
 describe("loadRows", () => {
   it("returns the matches of a search, and the closest rows only when it matches nothing", async () => {
     const { botId } = await seedBot(admin);
-    await importCsv(admin, botId, "referencia,nombre\nTIRA-07-IP65,Tira LED exterior\nTIRA-08-IP20,Tira LED interior\nCAJA-01,Caja\n");
+    await importCsv(admin, botId, "referencia,nombre\nCAND-07-U90,Candado reforzado exterior\nCAND-08-U60,Candado reforzado interior\nCAJA-01,Caja\n");
 
-    const exact = await loadRows(admin, botId, "TIRA-07", undefined);
-    expect(refs(exact)).toEqual(["TIRA-07-IP65"]);
+    const exact = await loadRows(admin, botId, "CAND-07", undefined);
+    expect(refs(exact)).toEqual(["CAND-07-U90"]);
     expect(exact.similar).toBe(false);
 
-    for (const typo of ["TIRA-07-IP65x", "TRIA-07-IP65", "tira led exteriro"]) {
+    for (const typo of ["CAND-07-U90x", "CADN-07-U90", "candado reforzado exteriro"]) {
       const loaded = await loadRows(admin, botId, typo, undefined);
       expect(loaded.similar).toBe(true);
-      expect(refs(loaded)[0]).toBe("TIRA-07-IP65");
+      expect(refs(loaded)[0]).toBe("CAND-07-U90");
       expect(loaded.page.nextCursor).toBeNull();
     }
 

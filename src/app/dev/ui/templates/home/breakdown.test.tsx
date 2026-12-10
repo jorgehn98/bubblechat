@@ -24,6 +24,6 @@ describe("ClientHomeTemplate", () => {
   it("titles the page with the client, not a greeting", () => {
     const html = renderToStaticMarkup(<ClientHomeTemplate {...homeProps("es", "default", (p) => p)} />);
     // The coat comes first inside the title, then the name.
-    expect(html).toMatch(/<h1[^>]*><span[^>]*><span[^>]*aria-hidden="true"><\/span>Lumbre Norte<\/span><\/h1>/);
+    expect(html).toMatch(/<h1[^>]*><span[^>]*><span[^>]*aria-hidden="true"><\/span>Ciclos Alameda<\/span><\/h1>/);
   });
 });

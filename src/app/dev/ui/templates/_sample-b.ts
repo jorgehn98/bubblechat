@@ -12,9 +12,9 @@ type ByLang = Record<Lang, string>;
 export const T = "/dev/ui/templates";
 
 export const appearances = [
-  { id: "lumbre", name: "Lumbre Norte", domain: "lumbrenorte.example", coat: "#002d44", conversations30d: 41 },
-  { id: "claraluz", name: "Claraluz", domain: "claraluz.example", coat: "#FFCB00", conversations30d: 9 },
-  { id: "contrata", name: "Contrata Luz", domain: "contrataluz.example", coat: "#3a3c44", conversations30d: 3 },
+  { id: "alameda", name: "Ciclos Alameda", domain: "ciclosalameda.example", coat: "#6b21a8", conversations30d: 41 },
+  { id: "pedalea", name: "Pedalea", domain: "pedalea.example", coat: "#15803D", conversations30d: 9 },
+  { id: "rutas", name: "Rutas Alameda", domain: "rutasalameda.example", coat: "#0e7490", conversations30d: 3 },
 ] as const;
 
 export const otherClients = {
@@ -46,8 +46,8 @@ const faro: Conv[] = [
     dateTime: "2026-12-08T10:42",
     appearance: ap(0),
     bot: sample.bot,
-    question: "¿Tenéis stock de la BOMB-E27-RGB-9W?",
-    answer: "Sí, hay stock de BOMB-E27-RGB-9W. ¿Quieres la ficha técnica?",
+    question: "¿Tenéis stock del CASC-URB-M?",
+    answer: "Sí, hay stock de CASC-URB-M. ¿Quieres la ficha técnica?",
     status: "resolved",
     topic: { es: "Stock", en: "Stock" },
     messages: 6,
@@ -59,10 +59,10 @@ const faro: Conv[] = [
     dateTime: "2026-12-08T09:15",
     appearance: ap(0),
     bot: sample.bot,
-    question: "Necesito un panel para un hueco rectangular de 620 x 300",
-    answer: "No encuentro referencias para 620 x 300. Te paso con el equipo.",
+    question: "Necesito un portabultos para una rueda de 16 pulgadas",
+    answer: "No encuentro referencias para ruedas de 16 pulgadas. Te paso con el equipo.",
     status: "unresolved",
-    topic: { es: "Guía de cortes", en: "Cutting guide" },
+    topic: { es: "Guía de compatibilidad", en: "Compatibility" },
     messages: 8,
     cost: { es: "0,034 €", en: "€0.034" },
   },
@@ -72,7 +72,7 @@ const faro: Conv[] = [
     dateTime: "2026-12-07T18:03",
     appearance: ap(1),
     bot: sample.bot,
-    question: "¿Me mandáis el manual de sincronización del mando?",
+    question: "¿Me mandáis el manual de montaje del kit de motor?",
     answer: "Te lo he enviado a tu email.",
     status: "resolved",
     topic: { es: "Manuales", en: "Manuals" },
@@ -85,8 +85,8 @@ const faro: Conv[] = [
     dateTime: "2026-12-07T12:30",
     appearance: ap(0),
     bot: sample.bot,
-    question: "Precio de la tira LED 24V por metro",
-    answer: "La TIRA-24V-IP65 está a 8,90 €/m (sin IVA).",
+    question: "Precio del kit de motor de 250 W",
+    answer: "El EBIKE-KIT-250 está a 389,00 € (sin IVA).",
     status: "resolved",
     topic: { es: "Precios", en: "Prices" },
     messages: 4,
@@ -155,7 +155,7 @@ const toRow = (lang: Lang) => (c: Conv): ConversationRow => ({
   cost: c.cost[lang],
 });
 
-/** Faro's conversations (what a Lumbre Norte user sees). */
+/** Faro's conversations (what a Ciclos Alameda user sees). */
 export function faroConversations(lang: Lang): ConversationRow[] {
   return faro.map(toRow(lang));
 }

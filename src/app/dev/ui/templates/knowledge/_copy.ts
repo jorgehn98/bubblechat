@@ -36,7 +36,7 @@ const es = {
   },
   bots: { label: "Bot", submit: "Ver" },
   usage: (docs: string, chunks: string) => `${docs} de 200 documentos · ${chunks} de 20.000 trozos`,
-  failed: "«Ficha BOMB-E27-RGB-9W.pdf» no se ha podido procesar: el servicio de embeddings no respondió.",
+  failed: "«Ficha CASC-URB-M.pdf» no se ha podido procesar: el servicio de embeddings no respondió.",
   texts: {
     document: documentTextsEs,
     sectionsLabel: "Secciones del conocimiento",
@@ -130,7 +130,7 @@ const en: typeof es = {
   },
   bots: { label: "Bot", submit: "Show" },
   usage: (docs: string, chunks: string) => `${docs} of 200 documents · ${chunks} of 20,000 chunks`,
-  failed: "“Ficha BOMB-E27-RGB-9W.pdf” could not be processed: the embeddings service did not answer.",
+  failed: "“Ficha CASC-URB-M.pdf” could not be processed: the embeddings service did not answer.",
   texts: {
     document: documentTextsEn,
     sectionsLabel: "Knowledge sections",

@@ -72,7 +72,7 @@ export type McpServerState = "active" | "off" | "error" | "down";
 
 export type McpServerRow = {
   id: string;
-  /** The prefix the model sees its tools under (`lumbre`), or the server's name. */
+  /** The prefix the model sees its tools under (`alameda`), or the server's name. */
   name: string;
   /** Preformatted, e.g. "mcp.example.com · 3 de 7 herramientas activas". */
   summary: string;

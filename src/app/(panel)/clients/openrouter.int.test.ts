@@ -92,10 +92,10 @@ async function readyManaged(clientId: string) {
 
 describe("createClientAction", () => {
   it("creates the client, starts its account and opens it; without a management key the client keeps the instance key", async () => {
-    const error = await createClientAction({}, form([["name", "Lumbre"]])).catch((e: Error) => e);
+    const error = await createClientAction({}, form([["name", "Alameda"]])).catch((e: Error) => e);
     const id = (error as Error).message.replace("redirect:/clients/", "");
     expect(await clientAccount(admin, id)).toMatchObject({ source: "instance", status: null, managementAvailable: false });
-    expect(vi.mocked(provisionClientAccount)).toHaveBeenLastCalledWith(admin, { clientId: id, clientName: "Lumbre" });
+    expect(vi.mocked(provisionClientAccount)).toHaveBeenLastCalledWith(admin, { clientId: id, clientName: "Alameda" });
   });
 
   it("still opens the new client when its account could not be started, and logs only a code", async () => {

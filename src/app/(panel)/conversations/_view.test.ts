@@ -174,12 +174,12 @@ const quotedEn = (query: string) => toolSummary(call({ input: { query } }), en);
 describe("toolSummary", () => {
   it("reads each built-in tool in the panel's language, with the recorded value quoted", () => {
     const said = (c: Partial<Call>) => toolSummary(call(c), es);
-    expect(said({ input: { query: "downlight negro" } })).toBe("Buscó en el catálogo: “downlight negro”");
+    expect(said({ input: { query: "cargador negro" } })).toBe("Buscó en el catálogo: “cargador negro”");
     expect(said({ name: "search_knowledge", input: { query: "envío a Canarias" } })).toBe("Consultó el conocimiento: “envío a Canarias”");
     expect(said({ name: "get_catalogue_item", input: { reference: "DL-100" } })).toBe("Consultó una referencia del catálogo: “DL-100”");
     expect(said({ name: "begin_contact" })).toBe("Mostró el aviso de privacidad y pidió los datos de contacto");
     expect(said({ name: "save_contact", input: { fields: ["email"] }, resultCount: 1 })).toBe("Registró un contacto");
-    expect(toolSummary(call({ input: { query: "black downlight" } }), en)).toBe("Searched the catalogue: “black downlight”");
+    expect(toolSummary(call({ input: { query: "black charger" } }), en)).toBe("Searched the catalogue: “black charger”");
     expect(toolSummary(call({ name: "save_contact", resultCount: 1 }), en)).toBe("Saved a contact");
   });
 
@@ -196,7 +196,7 @@ describe("toolSummary", () => {
   });
 
   it("reads a failed call as a failed attempt, in every case", () => {
-    expect(toolSummary(call({ status: "error", input: { query: "downlight negro" } }), es)).toBe("No pudo buscar en el catálogo: “downlight negro”");
+    expect(toolSummary(call({ status: "error", input: { query: "cargador negro" } }), es)).toBe("No pudo buscar en el catálogo: “cargador negro”");
     expect(toolSummary(call({ name: "search_knowledge", status: "error" }), es)).toBe("No pudo consultar el conocimiento");
     expect(toolSummary(call({ name: "get_catalogue_item", status: "error", input: { reference: "X" } }), es)).toBe(
       "No pudo consultar la referencia del catálogo: “X”",
@@ -208,7 +208,7 @@ describe("toolSummary", () => {
   });
 
   it("strips control and format characters from the quote, so a bidi override cannot reorder the line", () => {
-    expect(quotedEn("black \u202Edownlight\u202C bolt")).toBe("Searched the catalogue: “black downlight bolt”");
+    expect(quotedEn("black \u202Echarger\u202C bolt")).toBe("Searched the catalogue: “black charger bolt”");
     expect(quotedEn("a\u2066b\u2069c\u200Bd\u0007e\nf")).toBe("Searched the catalogue: “abcde f”");
     // The joiners of some scripts and emoji stay.
     expect(quotedEn("👩\u200D👩 \u200Cx")).toBe("Searched the catalogue: “👩\u200D👩 \u200Cx”");
@@ -217,13 +217,13 @@ describe("toolSummary", () => {
   });
 
   it("leaves the quote out when the recorded value is not usable text", () => {
-    const inputs: unknown[] = [null, undefined, {}, [], "downlight", 5, { query: 5 }, { query: null }, { query: { a: 1 } }, { query: "  \n " }, { omitted: "too_long" }, { reference: "x" }];
+    const inputs: unknown[] = [null, undefined, {}, [], "cargador", 5, { query: 5 }, { query: null }, { query: { a: 1 } }, { query: "  \n " }, { omitted: "too_long" }, { reference: "x" }];
     for (const input of inputs) expect(toolSummary(call({ input }), es)).toBe("Buscó en el catálogo");
     expect(toolSummary(call({ name: "get_catalogue_item", input: { query: "x" } }), es)).toBe("Consultó una referencia del catálogo");
   });
 
   it("trims the value, collapses its whitespace and shortens it to 120 characters with an ellipsis", () => {
-    expect(toolSummary(call({ input: { query: "  panel \n  led\t60  " } }), es)).toBe("Buscó en el catálogo: “panel led 60”");
+    expect(toolSummary(call({ input: { query: "  cargador \n  rápido\t60  " } }), es)).toBe("Buscó en el catálogo: “cargador rápido 60”");
     const exact = "a".repeat(120);
     expect(toolSummary(call({ input: { query: exact } }), es)).toBe(`Buscó en el catálogo: “${exact}”`);
     expect(toolSummary(call({ input: { query: "a".repeat(300) } }), es)).toBe(`Buscó en el catálogo: “${"a".repeat(119)}…”`);
@@ -264,7 +264,7 @@ describe("toolItem", () => {
     status: "error" as const,
     code: "timeout",
     durationMs: 1234,
-    input: { query: "downlight negro" },
+    input: { query: "cargador negro" },
     resultCount: 3,
   };
 
@@ -272,7 +272,7 @@ describe("toolItem", () => {
     expect(toolItem(recorded, { admin: true, locale: "es", texts: es })).toEqual({
       kind: "tool",
       id: "tc_1",
-      summary: "No pudo buscar en el catálogo: “downlight negro”",
+      summary: "No pudo buscar en el catálogo: “cargador negro”",
       name: "search_catalogue",
       duration: "1,2 s",
       ok: false,
@@ -282,7 +282,7 @@ describe("toolItem", () => {
 
   it("gives a client user the summary alone: no name, no details, nothing of the JSON", () => {
     const item = toolItem(recorded, { admin: false, locale: "es", texts: es });
-    expect(item).toEqual({ kind: "tool", id: "tc_1", summary: "No pudo buscar en el catálogo: “downlight negro”", duration: "1,2 s", ok: false });
+    expect(item).toEqual({ kind: "tool", id: "tc_1", summary: "No pudo buscar en el catálogo: “cargador negro”", duration: "1,2 s", ok: false });
     expect(item).not.toHaveProperty("name");
     expect(item).not.toHaveProperty("details");
     // Whatever serialises the item (props of a client component, the RSC payload) carries none of these either.

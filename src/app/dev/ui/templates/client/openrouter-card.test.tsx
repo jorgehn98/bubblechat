@@ -17,7 +17,7 @@ const noop = () => {};
 const base: OpenRouterCardProps = {
   source: "managed",
   status: "ready",
-  workspace: "bc-lumbre · ws_1",
+  workspace: "bc-alameda · ws_1",
   keyLabel: "sk-or-v1-3f2...a9c",
   error: null,
   managementAvailable: true,

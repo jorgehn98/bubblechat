@@ -69,7 +69,7 @@ function extraFaro(lang: Lang): Record<"c-1058" | "c-1130" | "c-0720", Conversat
       time: t("5 dic", "5 Dec"),
       dateTime: "2026-12-05T07:20",
       appearance: ap(0),
-      question: "¿Qué driver necesito para una tira de 5 m a 24 V?",
+      question: "¿Qué cargador necesito para una batería de 36 V?",
       answer: "No encuentro ese dato en la ficha. ¿Quieres que lo consulte el equipo?",
       messages: t("9 mensajes", "9 messages"),
       cost: t("0,027 €", "€0.027"),
@@ -88,7 +88,7 @@ function analysed(lang: Lang, rows: ConversationRow[]): ConversationRow[] {
   });
 }
 
-/** Faro's conversations with their analysis (what a Lumbre Norte user sees), newest first. */
+/** Faro's conversations with their analysis (what a Ciclos Alameda user sees), newest first. */
 export function analysedFaro(lang: Lang): ConversationRow[] {
   const x = extraFaro(lang);
   const [c1042, c0915, c1803, c1230, c0612] = faroConversations(lang) as [ConversationRow, ConversationRow, ConversationRow, ConversationRow, ConversationRow];

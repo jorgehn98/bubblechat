@@ -11,7 +11,7 @@ import { T } from "../_sample-b";
 type ByLang = Record<Lang, string>;
 
 const clients = {
-  lumbre: sample.client.name,
+  alameda: sample.client.name,
   ribera: "Panadería Ribera (muestra)",
   sol: "Clínica Dental Sol (muestra)",
   orbe: "Talleres Orbe (muestra)",
@@ -55,7 +55,7 @@ const events: Event[] = [
     level: "error",
     label: { es: "Tope de gasto alcanzado", en: "Spend cap reached" },
     code: "models.spend_cap_reached",
-    client: clients.lumbre,
+    client: clients.alameda,
     subject: ["bot", "bot_4k9x2m7q"],
     data: [
       { key: "period", value: "2026-12" },
@@ -106,7 +106,7 @@ const events: Event[] = [
     level: "warn",
     label: { es: "Envío de contacto fallido", en: "Contact delivery failed" },
     code: "leads.delivery_failed",
-    client: clients.lumbre,
+    client: clients.alameda,
     subject: ["lead", "led_6m1z9c"],
     data: [{ key: "code", value: "http_502" }],
   },
@@ -129,7 +129,7 @@ const events: Event[] = [
     // An event the catalogue has no label for: the row falls back to the raw code.
     label: { es: "conversations.transcript_viewed", en: "conversations.transcript_viewed" },
     code: "conversations.transcript_viewed",
-    client: clients.lumbre,
+    client: clients.alameda,
     subject: ["conversation", "cnv_8h5r1b"],
     data: [],
   },

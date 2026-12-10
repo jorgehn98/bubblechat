@@ -15,7 +15,7 @@ type Base = { id: string; bots: number; conversations: number; fee: number; infr
 
 /** Inputs per client. `forecast` is the prediction to the 31st (the forecast is not computed here). */
 const base: Base[] = [
-  { id: "lumbre", bots: 1, conversations: 16, fee: 100, infra: 1.4, ai: 2.11, marginPct: 20, errors: 0, forecast: 108.41 },
+  { id: "alameda", bots: 1, conversations: 16, fee: 100, infra: 1.4, ai: 2.11, marginPct: 20, errors: 0, forecast: 108.41 },
   { id: "ribera", bots: 2, conversations: 38, fee: 60, infra: 0.62, ai: 0.31, marginPct: 15, errors: 3, forecast: 63.7 },
   { id: "sol", bots: 1, conversations: 22, fee: 80, infra: 2.35, ai: 3.12, marginPct: 25, errors: 0, forecast: 94.2 },
   { id: "orbe", bots: 3, conversations: 7, fee: 120, infra: 3.05, ai: 2.86, marginPct: 20, errors: 0, forecast: 136.1 },
@@ -58,7 +58,7 @@ export const isBilling = (state: string): state is BillingState => (BILLING_STAT
 const MARKS: Partial<Record<BillingState, Record<string, ClientMark[]>>> = {
   "billing-unreconciled": { sol: ["unreconciled"], orbe: ["unreconciled"] },
   "billing-marks": { orbe: ["no-source"], sol: ["unreconciled"], ribera: ["instance-key"] },
-  "billing-no-rate": { lumbre: ["no-rate"], ribera: ["no-rate"], sol: ["no-rate"], orbe: ["no-rate"] },
+  "billing-no-rate": { alameda: ["no-rate"], ribera: ["no-rate"], sol: ["no-rate"], orbe: ["no-rate"] },
 };
 
 export function moneyById(lang: Lang, state: BillingState): Record<string, ClientMoney> {

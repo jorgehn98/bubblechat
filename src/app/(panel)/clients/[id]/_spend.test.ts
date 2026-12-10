@@ -39,7 +39,7 @@ const source = (links: Array<{ projectId: string; serviceId: string }>) =>
   spendSourceView({
     locale: "es",
     m,
-    client: { id: "c", name: "Lumbre" },
+    client: { id: "c", name: "Alameda" },
     sources: [
       { clientId: "c", kind: "railway", manualAmount: null, manualCurrency: null, links },
       { clientId: "o", kind: "railway", manualAmount: null, manualCurrency: null, links: [{ projectId: "p", serviceId: "web" }] },
@@ -149,8 +149,8 @@ describe("the Gasto tab's view", () => {
       { projectId: "gone", serviceId: "" },
       { projectId: "p", serviceId: "old" },
     ]).railway;
-    expect(projects[0]?.services.at(-1)).toEqual({ id: "old", name: "old (eliminado)", link: { own: true, clientName: "Lumbre" } });
-    expect(projects[1]).toEqual({ id: "gone", name: "gone (eliminado)", link: { own: true, clientName: "Lumbre" }, services: [] });
+    expect(projects[0]?.services.at(-1)).toEqual({ id: "old", name: "old (eliminado)", link: { own: true, clientName: "Alameda" } });
+    expect(projects[1]).toEqual({ id: "gone", name: "gone (eliminado)", link: { own: true, clientName: "Alameda" }, services: [] });
   });
 
   it("reads the ticked boxes and drops anything else", () => {

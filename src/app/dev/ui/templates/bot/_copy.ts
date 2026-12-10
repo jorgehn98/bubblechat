@@ -65,7 +65,7 @@ const es = {
   insightsMeta: "Mes UTC · hasta el 8 de diciembre",
   insightsEmptyAction: "Ver las apariencias",
   months: { "2026-12": "Diciembre de 2026", "2026-11": "Noviembre de 2026", "2026-10": "Octubre de 2026" },
-  subtitle: "Asistente de Lumbre Norte en 3 webs",
+  subtitle: "Asistente de Ciclos Alameda en 3 webs",
   /** The 7-day strip of stage 3; the tools gallery still shows it. */
   kpis: [
     { label: "Conversaciones", delta: "+3 frente a los 7 días anteriores (11)" },
@@ -141,7 +141,7 @@ const es = {
       pause: "Pausar el bot",
       pauseTitle: "¿Pausar a Faro?",
       pauseDescription:
-        "El widget dejará de responder en lumbrenorte.example, claraluz.example y contrataluz.example y mostrará el mensaje de pausa. Puedes reactivarlo cuando quieras.",
+        "El widget dejará de responder en ciclosalameda.example, pedalea.example y rutasalameda.example y mostrará el mensaje de pausa. Puedes reactivarlo cuando quieras.",
       pauseConfirm: "Pausar",
       cancel: "Cancelar",
       resume: "Reactivar el bot",
@@ -221,7 +221,7 @@ const en: typeof es = {
   insightsMeta: "UTC month · up to 8 December",
   insightsEmptyAction: "See the appearances",
   months: { "2026-12": "December 2026", "2026-11": "November 2026", "2026-10": "October 2026" },
-  subtitle: "Lumbre Norte's assistant on 3 sites",
+  subtitle: "Ciclos Alameda's assistant on 3 sites",
   kpis: [
     { label: "Conversations", delta: "+3 on the previous 7 days (11)" },
     { label: "Resolved by Faro", delta: "Of the 14 conversations" },
@@ -296,7 +296,7 @@ const en: typeof es = {
       pause: "Pause the bot",
       pauseTitle: "Pause Faro?",
       pauseDescription:
-        "The widget will stop answering on lumbrenorte.example, claraluz.example and contrataluz.example and will show the paused message. You can resume it at any time.",
+        "The widget will stop answering on ciclosalameda.example, pedalea.example and rutasalameda.example and will show the paused message. You can resume it at any time.",
       pauseConfirm: "Pause",
       cancel: "Cancel",
       resume: "Resume the bot",

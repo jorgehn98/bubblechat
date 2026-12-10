@@ -20,13 +20,13 @@ function makeConfig(overrides: Partial<PublicConfig> = {}, texts: Partial<Public
     languages: ["es", "en"],
     theme: "light",
     style: { accent: "#0a7d4f", radius: "lg", position: "right" },
-    brand: { name: "Acme Lighting" },
+    brand: { name: "Acme Cycles" },
     texts: {
-      launcherLabel: "Abrir el chat de Acme Lighting",
-      title: "Asistente de Acme Lighting",
+      launcherLabel: "Abrir el chat de Acme Cycles",
+      title: "Asistente de Acme Cycles",
       subtitle: "acme.example",
-      aiNotice: "Hablas con un asistente de IA de Acme Lighting.",
-      privacyFirstLayer: "Acme Lighting trata tus mensajes para responderte.",
+      aiNotice: "Hablas con un asistente de IA de Acme Cycles.",
+      privacyFirstLayer: "Acme Cycles trata tus mensajes para responderte.",
       privacyUrl: "https://acme.example/privacidad",
       legalUrl: "https://acme.example/aviso-legal",
       welcome: "Hola, ¿en qué te ayudo?",
@@ -188,7 +188,7 @@ describe("loading on the host page", () => {
     expect(calls.map((call) => `${call.method} ${call.url.href}`)).toEqual([
       "GET https://bc.example/api/widget/config?a=app_1&lang=es",
     ]);
-    expect(launcher()?.getAttribute("aria-label")).toBe("Abrir el chat de Acme Lighting");
+    expect(launcher()?.getAttribute("aria-label")).toBe("Abrir el chat de Acme Cycles");
     expect(launcher()?.getAttribute("aria-expanded")).toBe("false");
     expect(sessionStorage.length).toBe(0);
     expect(localStorage.length).toBe(0);
@@ -259,10 +259,10 @@ describe("opening the chat", () => {
     const panel = dialog();
     const description = shadow().getElementById(panel?.getAttribute("aria-describedby") ?? "");
     expect(shadow().getElementById(panel?.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(
-      "Asistente de Acme Lighting",
+      "Asistente de Acme Cycles",
     );
-    expect(description?.textContent).toBe("IA Hablas con un asistente de IA de Acme Lighting.");
-    expect(text()).toContain("Acme Lighting trata tus mensajes para responderte.");
+    expect(description?.textContent).toBe("IA Hablas con un asistente de IA de Acme Cycles.");
+    expect(text()).toContain("Acme Cycles trata tus mensajes para responderte.");
     const links = [...shadow().querySelectorAll("a")].map((link) => link.getAttribute("href"));
     expect(links).toEqual(["https://acme.example/privacidad", "https://acme.example/aviso-legal"]);
   });
@@ -325,7 +325,7 @@ describe("opening the chat", () => {
     routes["GET history"] = () =>
       json({
         messages: [
-          { role: "user", text: "¿Tenéis tiras LED?", at: "2026-12-08T10:00:00Z" },
+          { role: "user", text: "¿Tenéis cascos?", at: "2026-12-08T10:00:00Z" },
           { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z" },
         ],
         status: { state: "active" },
@@ -334,7 +334,7 @@ describe("opening the chat", () => {
     await openWidget();
 
     await vi.waitFor(() => expect(text()).toContain("Sí, de 24 V."));
-    expect(text()).toContain("¿Tenéis tiras LED?");
+    expect(text()).toContain("¿Tenéis cascos?");
     expect(authOf(callsTo("GET history")[0])).toBe("Bearer tok_old");
     expect(callsTo("POST session")).toHaveLength(0);
   });
@@ -454,8 +454,8 @@ describe("conversation", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
     await sendMessage("Cuéntame más");
-    stream.push("La tira IP65 sirve");
-    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
+    stream.push("El casco urbano sirve");
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve"));
     await vi.advanceTimersByTimeAsync(STREAM_IDLE_MS);
 
     await vi.waitFor(() => expect(text()).toContain("Respuesta incompleta"));
@@ -494,12 +494,12 @@ describe("conversation", () => {
     await openWidget();
 
     await sendMessage("Cuéntame más");
-    stream.push("La tira IP65 sirve");
-    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
+    stream.push("El casco urbano sirve");
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve"));
     stream.fail();
 
     await vi.waitFor(() => expect(text()).toContain("Respuesta incompleta"));
-    expect(text()).toContain("La tira IP65 sirve");
+    expect(text()).toContain("El casco urbano sirve");
     expect(buttonNamed("Reintentar")).toBeDefined();
   });
 
@@ -612,8 +612,8 @@ describe("screen readers", () => {
     await openWidget();
 
     await sendMessage("Cuéntame más");
-    stream.push("La tira IP65 sirve");
-    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
+    stream.push("El casco urbano sirve");
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve"));
     stream.fail();
     await vi.waitFor(() =>
       expect(announced()).toBe("Respuesta incompleta. No se ha podido enviar el mensaje. Inténtalo de nuevo."),
@@ -639,7 +639,7 @@ describe("screen readers", () => {
     expect(field()).toBeNull();
     const described = (dialog()?.getAttribute("aria-describedby") ?? "").split(" ");
     expect(described.map((id) => shadow().getElementById(id)?.textContent)).toEqual([
-      "IA Hablas con un asistente de IA de Acme Lighting.",
+      "IA Hablas con un asistente de IA de Acme Cycles.",
       "Este chat está en pausa. Vuelve más tarde.",
     ]);
     await vi.waitFor(() => expect(focused()).toBe(dialog()));

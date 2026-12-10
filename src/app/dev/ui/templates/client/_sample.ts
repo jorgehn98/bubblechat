@@ -43,7 +43,7 @@ export const bots: ClientBotRow[] = [
 /** Shown once, right after the user is created. Not a real secret. */
 export const oneTime = { email: "jon@example.com", password: "faro-7Kq9-tz42" }; // gitleaks:allow (sample)
 
-const account = { workspaceId: "ws_8Hk2q", workspaceSlug: "bc-lumbre-norte", keyLabel: "sk-or-v1-3f2...a9c", lastErrorCode: null, updatedAt: null, managementAvailable: true };
+const account = { workspaceId: "ws_8Hk2q", workspaceSlug: "bc-ciclos-alameda", keyLabel: "sk-or-v1-3f2...a9c", lastErrorCode: null, updatedAt: null, managementAvailable: true };
 
 /** The OpenRouter card in each of its states, as `clientAccount` reads it: never a key, only its obfuscated label. */
 export const accounts = {
@@ -56,7 +56,7 @@ export const accounts = {
   "or-instance": { ...account, source: "instance", status: null, workspaceId: null, workspaceSlug: null, keyLabel: null, managementAvailable: false },
 } as const satisfies Record<string, ClientAccount>;
 
-// ---- Gasto tab. Lumbre Norte, December 2026, day 8 of 31 (the canonical amounts of the T51 brief) ----
+// ---- Gasto tab. Ciclos Alameda, December 2026, day 8 of 31 (the canonical amounts of the T51 brief) ----
 
 const T = {
   es: {
@@ -151,8 +151,8 @@ function railwayProjects(own: "whole" | "services" | "none"): RailwayProjectOpti
   const ribera = { clientName: "Panadería Ribera (muestra)", own: false };
   return [
     {
-      id: "p-lumbre",
-      name: "lumbre-norte-prod",
+      id: "p-alameda",
+      name: "ciclos-alameda-prod",
       link: own === "whole" ? me : null,
       services: [
         { id: "web", name: "web", link: null },
@@ -220,7 +220,7 @@ export function spendSample(
       break;
     case "spend-no-source": {
       // No source: infra is a dash with its mark, not a zero. The rest comes from the rule of the clients list.
-      const without = withoutInfraSource("lumbre");
+      const without = withoutInfraSource("alameda");
       view = {
         ...december,
         lines: { ...december.lines, infra: null, margin: e(without.margin) },

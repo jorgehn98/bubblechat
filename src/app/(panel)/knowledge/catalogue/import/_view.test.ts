@@ -127,7 +127,7 @@ describe("importState: the preview", () => {
   it("lists the lines that block, with the other lines of a repeated reference, and how many are not shown", () => {
     const blocked = preview({
       errors: [
-        { line: 412, code: "duplicate_ref", ref: "TIRA-24V-IP65", lines: [412, 3_120, 5_007] },
+        { line: 412, code: "duplicate_ref", ref: "EBIKE-KIT-250", lines: [412, 3_120, 5_007] },
         { line: 6_250, code: "ref_too_long" },
         { line: 6_300, code: "column_count" },
       ],
@@ -135,7 +135,7 @@ describe("importState: the preview", () => {
     });
     expect(state(blocked)).toMatchObject({
       errors: [
-        { line: "412", code: "duplicate_ref", ref: "TIRA-24V-IP65", lines: "3,120 and 5,007" },
+        { line: "412", code: "duplicate_ref", ref: "EBIKE-KIT-250", lines: "3,120 and 5,007" },
         { line: "6,250", code: "ref_too_long" },
         { line: "6,300", code: "column_count" },
       ],

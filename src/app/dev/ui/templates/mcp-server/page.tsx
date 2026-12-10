@@ -48,7 +48,7 @@ export default async function McpServerGallery({ searchParams }: { searchParams:
   }
   if (state === "errors") {
     initial = {
-      prefix: "Lumbre-1",
+      prefix: "Alameda-1",
       url: serverUrl.replace("https:", "http:"),
       headers: [
         { name: "Authorization", secret: true, pending: true },
@@ -99,7 +99,7 @@ export default async function McpServerGallery({ searchParams }: { searchParams:
                 name: savedServer.prefix,
                 connection: connection(ctx.lang, kind),
                 tools: state === "never" ? [] : tools(ctx.lang, state === "changed" ? "changed" : "listed"),
-                removed: state === "removed" ? ["lumbre_old_stock", "lumbre_ping"] : [],
+                removed: state === "removed" ? ["alameda_old_stock", "alameda_ping"] : [],
                 refreshAction: noop,
                 optionsAction: noop,
                 testAction: keepState,

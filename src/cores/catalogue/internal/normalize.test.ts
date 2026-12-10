@@ -31,10 +31,10 @@ describe("foldText", () => {
 
 describe("queryTerms", () => {
   it("gives a quantity both spellings, whether the query glued it or split it", () => {
-    expect(queryTerms("downlight 15w 3000k negro")).toEqual([
-      { joined: "downlight", split: "downlight" },
+    expect(queryTerms("cargador 15w 12v negro")).toEqual([
+      { joined: "cargador", split: "cargador" },
       { joined: "15w", split: "15 w" },
-      { joined: "3000k", split: "3000 k" },
+      { joined: "12v", split: "12 v" },
       { joined: "negro", split: "negro" },
     ]);
     expect(queryTerms("15 w 1,5 mm")).toEqual([
@@ -44,12 +44,12 @@ describe("queryTerms", () => {
   });
 
   it("leaves references, bare numbers and long words alone", () => {
-    expect(queryTerms("p6000n 20 modelo 12 lamparas")).toEqual([
+    expect(queryTerms("p6000n 20 modelo 12 mesas")).toEqual([
       { joined: "p6000n", split: "p6000n" },
       { joined: "20", split: "20" },
       { joined: "modelo", split: "modelo" },
       { joined: "12", split: "12" },
-      { joined: "lamparas", split: "lamparas" },
+      { joined: "mesas", split: "mesas" },
     ]);
   });
 });

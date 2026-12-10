@@ -12,9 +12,9 @@ export { appearances, faroConversations } from "../_sample-b";
 /** Six appearances, to see the header with more than it can show. */
 export const manyAppearances = [
   ...appearances,
-  { id: "norte-tienda", name: "Lumbre Norte Tienda", domain: "tienda.lumbrenorte.example", coat: "#0f766e", conversations30d: 12 },
-  { id: "norte-pro", name: "Lumbre Norte Profesionales", domain: "profesionales.lumbrenorte.example", coat: "#b45309", conversations30d: 5 },
-  { id: "norte-blog", name: "Lumbre Norte Blog", domain: "blog.lumbrenorte.example", coat: "#4338ca", conversations30d: 2 },
+  { id: "alameda-tienda", name: "Ciclos Alameda Tienda", domain: "tienda.ciclosalameda.example", coat: "#0f766e", conversations30d: 12 },
+  { id: "alameda-taller", name: "Ciclos Alameda Taller", domain: "taller.ciclosalameda.example", coat: "#b45309", conversations30d: 5 },
+  { id: "alameda-blog", name: "Ciclos Alameda Blog", domain: "blog.ciclosalameda.example", coat: "#4338ca", conversations30d: 2 },
 ] as const;
 
 export const kpiValues: Array<{ value: number; unit?: string }> = [{ value: 14 }, { value: 79, unit: "%" }, { value: 2 }, { value: 23 }];
@@ -24,7 +24,7 @@ export const MODELS_URL = "https://example.com/models";
 
 export const agentValues = {
   systemPrompt:
-    "Eres Faro, el asistente de {{brand_name}}. Respondes en {{language}} a instaladores y particulares sobre iluminación LED: stock, precios sin IVA, manuales y cortes a medida.\n\nUsa las herramientas para consultar el catálogo (por ejemplo BOMB-E27-RGB-9W o TIRA-24V-IP65) y no inventes referencias. Si no sabes algo, ofrece pasar la consulta al equipo.",
+    "Eres Faro, el asistente de {{brand_name}}. Respondes en {{language}} a ciclistas y talleres sobre bicicletas y accesorios: stock, precios sin IVA, manuales y montaje a medida.\n\nUsa las herramientas para consultar el catálogo (por ejemplo CASC-URB-M o EBIKE-KIT-250) y no inventes referencias. Si no sabes algo, ofrece pasar la consulta al equipo.",
   model: "deepseek/deepseek-v4.1-flash-1017",
   fallbackModels: ["qwen/qwen4-35b-a3b", "meta/muse-ember-1.1:free"],
   zdr: false,
@@ -78,9 +78,9 @@ export function insightsReady(lang: Lang, links: { flagged: string; unresolved: 
       conversations: count(lang, summary.conversations),
       contacts: count(lang, summary.contacts),
       appearances: [
-        { id: "lumbre", name: appearances[0].name, coat: appearances[0].coat, conversations: count(lang, 11), messages: count(lang, 64), contacts: count(lang, 3), tokens: tokens(lang, 61_300) },
-        { id: "claraluz", name: appearances[1].name, coat: appearances[1].coat, conversations: count(lang, 3), messages: count(lang, 20), contacts: count(lang, 1), tokens: tokens(lang, 15_100) },
-        { id: "contrata", name: appearances[2].name, coat: appearances[2].coat, conversations: count(lang, 2), messages: count(lang, 14), contacts: count(lang, 0), tokens: tokens(lang, 9_800) },
+        { id: "alameda", name: appearances[0].name, coat: appearances[0].coat, conversations: count(lang, 11), messages: count(lang, 64), contacts: count(lang, 3), tokens: tokens(lang, 61_300) },
+        { id: "pedalea", name: appearances[1].name, coat: appearances[1].coat, conversations: count(lang, 3), messages: count(lang, 20), contacts: count(lang, 1), tokens: tokens(lang, 15_100) },
+        { id: "rutas", name: appearances[2].name, coat: appearances[2].coat, conversations: count(lang, 2), messages: count(lang, 14), contacts: count(lang, 0), tokens: tokens(lang, 9_800) },
       ],
       total: { conversations: count(lang, summary.conversations), messages: count(lang, 98), contacts: count(lang, summary.contacts), tokens: tokens(lang, 86_200) },
     },

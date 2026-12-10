@@ -8,9 +8,9 @@ import { copy } from "./_copy";
 
 type ByLang = Record<Lang, string>;
 
-export const serverUrl = "https://mcp.lumbrenorte.example/inventory";
-export const host = "mcp.lumbrenorte.example";
-export const prefix = "lumbre";
+export const serverUrl = "https://mcp.ciclosalameda.example/inventory";
+export const host = "mcp.ciclosalameda.example";
+export const prefix = "alameda";
 
 export const limits = { maxActive: "20", timeoutMin: "1", timeoutMax: "20" };
 
@@ -55,8 +55,8 @@ export function tools(lang: Lang, variant: Variant = "listed"): McpToolRow[] {
   return [
     {
       remoteName: "search_items",
-      exposedName: "lumbre_search_items",
-      description: "Search the stock of the Lumbre Norte warehouse by reference or free text. Returns the reference, name and units in stock.",
+      exposedName: "alameda_search_items",
+      description: "Search the stock of the Ciclos Alameda warehouse by reference or free text. Returns the reference, name and units in stock.",
       state: "active",
       inputSchema: schema({ query: { type: "string" }, limit: { type: "integer", minimum: 1 } }, ["query"]),
       fingerprint: "fp-search-items",
@@ -67,7 +67,7 @@ export function tools(lang: Lang, variant: Variant = "listed"): McpToolRow[] {
     },
     {
       remoteName: "get_item",
-      exposedName: "lumbre_get_item",
+      exposedName: "alameda_get_item",
       description: "Get one item of the warehouse by its reference, with its location and the date of the last count.",
       state: "active",
       inputSchema: schema({ reference: { type: "string" } }, ["reference"]),
@@ -80,7 +80,7 @@ export function tools(lang: Lang, variant: Variant = "listed"): McpToolRow[] {
     changed
       ? {
           remoteName: "reserve_item",
-          exposedName: "lumbre_reserve_item",
+          exposedName: "alameda_reserve_item",
           description: reserveAfter.description,
           state: "changed",
           inputSchema: reserveAfter.inputSchema,
@@ -94,7 +94,7 @@ export function tools(lang: Lang, variant: Variant = "listed"): McpToolRow[] {
         }
       : {
           remoteName: "reserve_item",
-          exposedName: "lumbre_reserve_item",
+          exposedName: "alameda_reserve_item",
           description: reserveBefore.description,
           state: "off",
           inputSchema: reserveBefore.inputSchema,
@@ -106,7 +106,7 @@ export function tools(lang: Lang, variant: Variant = "listed"): McpToolRow[] {
         },
     {
       remoteName: "list_warehouses",
-      exposedName: "lumbre_list_warehouses",
+      exposedName: "alameda_list_warehouses",
       description: "List the warehouses with their opening hours.",
       state: "off",
       inputSchema: schema({}),
@@ -118,7 +118,7 @@ export function tools(lang: Lang, variant: Variant = "listed"): McpToolRow[] {
     },
     {
       remoteName: "price_history",
-      exposedName: "lumbre_price_history",
+      exposedName: "alameda_price_history",
       description: "The prices an item has had in the last twelve months, one per month.",
       state: "off",
       inputSchema: schema({ reference: { type: "string" } }, ["reference"]),
@@ -130,7 +130,7 @@ export function tools(lang: Lang, variant: Variant = "listed"): McpToolRow[] {
     },
     {
       remoteName: "export_catalogue",
-      exposedName: "lumbre_export_catalogue",
+      exposedName: "alameda_export_catalogue",
       description: "Export the whole catalogue with every attribute of every item. The input schema describes each attribute of each family.",
       state: "unsupported",
       reason: { code: "schema_too_large", text: reasons.schema_too_large },
@@ -143,7 +143,7 @@ export function tools(lang: Lang, variant: Variant = "listed"): McpToolRow[] {
     },
     {
       remoteName: "Search-Items",
-      exposedName: "lumbre_search_items",
+      exposedName: "alameda_search_items",
       description: "Search the items of the outlet by text. Its name normalises to the same one as search_items.",
       state: "unsupported",
       reason: { code: "name_conflict", text: reasons.name_conflict },
@@ -166,7 +166,7 @@ const summary: ByLang = { es: "7 herramientas, 2 activas", en: "7 tools, 2 activ
 function listed(lang: Lang, legacy = false): McpListed {
   return legacy
     ? { protocol: "2025-06-18", server: "Almacén Faro 1.9.0", refreshedAt: refreshed[lang], summary: summary[lang] }
-    : { protocol: "2026-07-28", server: "Inventario Lumbre 2.4.1", refreshedAt: refreshed[lang], summary: summary[lang] };
+    : { protocol: "2026-07-28", server: "Inventario Alameda 2.4.1", refreshedAt: refreshed[lang], summary: summary[lang] };
 }
 
 export function connection(lang: Lang, kind: "never" | "connected" | "legacy" | "failed" | "down"): McpConnection {
@@ -185,4 +185,4 @@ export function connection(lang: Lang, kind: "never" | "connected" | "legacy" | 
   }
 }
 
-export const preview = JSON.stringify({ results: [{ reference: "LN-2041", name: "Lámpara de mesa Brisa", stock: 14 }] }, null, 2);
+export const preview = JSON.stringify({ results: [{ reference: "CA-2041", name: "Casco urbano Brisa", stock: 14 }] }, null, 2);

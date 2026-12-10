@@ -32,7 +32,7 @@ export default async function AppearanceGallery({ searchParams }: { searchParams
     : error
       ? {
           ...appearance,
-          domains: [...appearance.domains, "lumbre norte.example"],
+          domains: [...appearance.domains, "ciclos alameda.example"],
           texts: { ...appearance.texts, es: { ...es, aiNotice: "" } },
         }
       : appearance;

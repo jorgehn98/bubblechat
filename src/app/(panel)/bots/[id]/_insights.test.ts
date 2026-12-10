@@ -43,7 +43,7 @@ const block = (over: Partial<Parameters<typeof botInsightsBlock>[0]> = {}) =>
     requestedMonth: "2026-11",
     today: "2026-12-09",
     appearances: [
-      { id: "a1", name: "Lumbre", accent: "#000000" },
+      { id: "a1", name: "Alameda", accent: "#000000" },
       { id: "a2", name: "Quieta", accent: "#ffffff" },
     ],
     metrics,
@@ -64,7 +64,7 @@ describe("a bot's month", () => {
   it("shows every appearance, with what has no listed one, so the rows add up to the total", () => {
     const { metrics: shown } = ready();
     expect(shown.appearances.map((row) => [row.name, row.conversations, row.tokens])).toEqual([
-      ["Lumbre", "2", "1200"],
+      ["Alameda", "2", "1200"],
       ["Quieta", "0", "0"],
       ["Apariencia desconocida", "1", "700"],
       ["Sin apariencia", null, "100"],

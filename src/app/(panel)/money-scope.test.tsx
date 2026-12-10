@@ -47,7 +47,7 @@ vi.mock("next/navigation", () => ({
     throw new Error("not found");
   },
 }));
-vi.mock("@/cores/clients", () => ({ getClient: async () => ({ id: "c1", name: "Lumbre Norte" }) }));
+vi.mock("@/cores/clients", () => ({ getClient: async () => ({ id: "c1", name: "Ciclos Alameda" }) }));
 vi.mock("@/cores/bots", () => ({
   listBots: async () => ({ items: [{ id: "b1", name: "Faro", clientId: "c1", status: "active" }], total: 1 }),
   getBot: async () => ({ id: "b1", name: "Faro", clientId: "c1", status: "active" }),

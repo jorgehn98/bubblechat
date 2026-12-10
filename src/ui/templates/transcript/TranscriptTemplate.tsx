@@ -19,7 +19,7 @@ export type TranscriptItem =
   | {
       kind: "tool";
       id: string;
-      /** What the call did, as one translated line, e.g. "Buscó en el catálogo: “downlight negro”". Plain text. */
+      /** What the call did, as one translated line, e.g. "Buscó en el catálogo: “cargador negro”". Plain text. */
       summary: string;
       /** Admin only: the tool's internal name, e.g. "search_catalogue". A client user's item must not carry it. */
       name?: string;

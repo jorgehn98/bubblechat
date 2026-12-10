@@ -15,7 +15,7 @@ const created: Record<Lang, string[]> = {
 export function clientRows(lang: Lang, clientHref: (path: string) => string): ClientRow[] {
   const dates = created[lang];
   return [
-    { id: "lumbre", name: "Lumbre Norte", coat: "#002d44", bots: ["Faro"], users: 3, conversations30d: 53, created: dates[0]! },
+    { id: "alameda", name: "Ciclos Alameda", coat: "#6b21a8", bots: ["Faro"], users: 3, conversations30d: 53, created: dates[0]! },
     {
       id: "ribera",
       name: "Panadería Ribera (muestra)",
@@ -45,4 +45,4 @@ export function clientRows(lang: Lang, clientHref: (path: string) => string): Cl
   }));
 }
 
-export const search = { noMatch: "lumbrera", invalidCoat: "#02d44", name: "Lumbre Norte" };
+export const search = { noMatch: "alamedera", invalidCoat: "#6b21a", name: "Ciclos Alameda" };

@@ -13,7 +13,7 @@ vi.mock("@/cores/bots", () => ({
   getBot: async (_scope: unknown, id: string) => ({ id, name: id === "faro" ? "Faro" : "Citas" }),
   botsOfClients: bots.botsOfClients,
 }));
-vi.mock("@/cores/clients", () => ({ getClient: async () => ({ name: "Lumbre Norte" }) }));
+vi.mock("@/cores/clients", () => ({ getClient: async () => ({ name: "Ciclos Alameda" }) }));
 
 import { adminFinding, uncappedFinding } from "./findings";
 
@@ -48,7 +48,7 @@ describe("the admin's finding that cannot wait", () => {
     const finding = await find(3);
     expect(models.spendAnomalies).toHaveBeenCalledWith(scope, { since: "2026-12-07" });
     expect(finding?.kind).toBe("action");
-    expect(finding?.props).toMatchObject({ href: "/bots/faro", text: "El bot Faro de Lumbre Norte lleva 4,10\u00a0US$ hoy, 6 veces su media." });
+    expect(finding?.props).toMatchObject({ href: "/bots/faro", text: "El bot Faro de Ciclos Alameda lleva 4,10\u00a0US$ hoy, 6 veces su media." });
   });
 
   it("then the errors of the last day, and without either none, with no read per client", async () => {

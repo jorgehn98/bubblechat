@@ -746,7 +746,7 @@ describe("catalogue: agent reads", () => {
     expect((await agentStatus(botId))?.language).toBeNull();
 
     const spanish = (await newBot()).botId;
-    await importFile(admin, spanish, csvFile(["sku", "name"], [["S-1", "Lámpara colgante con pantalla para el salón"], ["S-2", "Tuerca de acero"]]));
+    await importFile(admin, spanish, csvFile(["sku", "name"], [["S-1", "Estantería colgante con repisas para el salón"], ["S-2", "Tuerca de acero"]]));
     expect((await agentStatus(spanish))?.language).toBe("es");
   });
 
@@ -828,27 +828,27 @@ describe("catalogue: agent reads", () => {
   });
 });
 
-/** Lighting rows with the number and the unit written both ways: "15 W" in a column, "15W" in a description. */
-async function lighting() {
+/** Charger rows with the number and the unit written both ways: "15 W" in a column, "15W" in a description. */
+async function chargers() {
   const { botId } = await newBot();
   const powers = [9, 12, 20, 24, 30];
   const decoys = powers.flatMap((watts) =>
     ["negro", "blanco", "gris"].map((colour) => [
-      `DL-${watts}-${colour.slice(0, 2)}`, `Downlight ${colour}`, `${watts} W`, `${watts % 2 === 0 ? 3000 : 4000} K`, `Downlight empotrable ${colour} ${watts} W`,
+      `CH-${watts}-${colour.slice(0, 2)}`, `Cargador ${colour}`, `${watts} W`, `${watts % 2 === 0 ? 12 : 24} V`, `Cargador portátil ${colour} ${watts} W`,
     ]),
   );
   await importFile(
     admin,
     botId,
-    csvFile(["sku", "name", "power", "temp", "description"], [
+    csvFile(["sku", "name", "power", "voltage", "description"], [
       ...decoys,
-      ["DL-15-NE-3K", "Downlight negro", "15 W", "3000 K", "Downlight empotrable negro 15 W 3000 K"],
-      ["DL-15-BL-3K", "Downlight blanco", "15 W", "3000 K", "Downlight empotrable blanco 15 W 3000 K"],
-      ["DL-15-NE-4K", "Downlight negro", "15 W", "4000 K", "Downlight empotrable negro 15 W 4000 K"],
-      ["TR-30-BL-4K", "Foco carril", "", "", "Foco para carril trifásico blanco 30W 4000K"],
-      ["TR-18-BL-4K", "Foco carril", "", "", "Foco para carril trifásico blanco 18W 4000K"],
-      ["TR-30-BL-3K", "Foco carril", "", "", "Foco para carril trifásico blanco 30W 3000K"],
-      ["TR-30-NE-4K", "Foco carril", "", "", "Foco para carril trifásico negro 30W 4000K"],
+      ["CH-15-NE-12V", "Cargador negro", "15 W", "12 V", "Cargador portátil negro 15 W 12 V"],
+      ["CH-15-BL-12V", "Cargador blanco", "15 W", "12 V", "Cargador portátil blanco 15 W 12 V"],
+      ["CH-15-NE-24V", "Cargador negro", "15 W", "24 V", "Cargador portátil negro 15 W 24 V"],
+      ["BT-30-BL-24V", "Batería plegable", "", "", "Batería para bicicleta plegable blanco 30W 24V"],
+      ["BT-18-BL-24V", "Batería plegable", "", "", "Batería para bicicleta plegable blanco 18W 24V"],
+      ["BT-30-BL-12V", "Batería plegable", "", "", "Batería para bicicleta plegable blanco 30W 12V"],
+      ["BT-30-NE-24V", "Batería plegable", "", "", "Batería para bicicleta plegable negro 30W 24V"],
     ]),
   );
   return botId;
@@ -856,56 +856,56 @@ async function lighting() {
 
 describe("catalogue: another bot's rows never answer", () => {
   it("does not return a row of another bot, whatever the spelling of a quantity in the query", async () => {
-    const mine = await lighting();
+    const mine = await chargers();
     const other = await newBot();
     await importFile(
       admin,
       other.botId,
-      csvFile(["sku", "name", "power", "temp", "description"], [
-        ["OTHER-15-NE-3K", "Downlight negro", "15 W", "3000 K", "Downlight empotrable negro 15 W 3000 K"],
-        ["OTHER-15-NE-3K-B", "Downlight negro", "15 W", "3000 K", "Downlight empotrable negro 15 W 3000 K"],
+      csvFile(["sku", "name", "power", "voltage", "description"], [
+        ["OTHER-15-NE-12V", "Cargador negro", "15 W", "12 V", "Cargador portátil negro 15 W 12 V"],
+        ["OTHER-15-NE-12V-B", "Cargador negro", "15 W", "12 V", "Cargador portátil negro 15 W 12 V"],
       ]),
     );
-    for (const query of ["downlight 15W 3000K negro", "downlight 15 W 3000 K negro", "15w", "OTHER-15-NE-3K", "other 15 ne 3k"]) {
+    for (const query of ["cargador 15W 12V negro", "cargador 15 W 12 V negro", "15w", "OTHER-15-NE-12V", "other 15 ne 12v"]) {
       const result = await search(mine, query);
       expect(result.rows.map((row) => row.ref).filter((ref) => ref.startsWith("OTHER"))).toEqual([]);
     }
     // Its own similar row may be suggested; the other bot's never is.
-    const byRef = await getByRef(mine, "OTHER-15-NE-3K");
+    const byRef = await getByRef(mine, "OTHER-15-NE-12V");
     expect(byRef).toMatchObject({ found: false });
     expect((byRef as { suggestions: string[] }).suggestions.filter((ref) => ref.startsWith("OTHER"))).toEqual([]);
-    expect((await search(other.botId, "downlight 15W 3000K negro")).rows.map((row) => row.ref).toSorted()).toEqual(["OTHER-15-NE-3K", "OTHER-15-NE-3K-B"]);
+    expect((await search(other.botId, "cargador 15W 12V negro")).rows.map((row) => row.ref).toSorted()).toEqual(["OTHER-15-NE-12V", "OTHER-15-NE-12V-B"]);
   });
 });
 
 describe("catalogue: a row with every word beats a fuzzy one", () => {
   it("puts the rows that contain all the words first, whatever else is similar to the query", async () => {
     const { botId } = await newBot();
-    // Near misses: each is one word away from "downlight negro 15W 3000K" and shorter than the real rows, so they are closer by similarity.
+    // Near misses: each is one word away from "cargador negro 15W 12V" and shorter than the real rows, so they are closer by similarity.
     const nearMisses = [
-      ...[8, 9, 10, 11, 12, 13].map((watts) => [`NM-${watts}`, "Downlight negro", `${watts} W`, "3000 K", ""]),
-      ["NM-BL", "Downlight blanco", "15 W", "3000 K", ""],
-      ["NM-4K", "Downlight negro", "15 W", "4000 K", ""],
-      ["NM-35", "Downlight negro", "15 W", "3500 K", ""],
-      ["NM-27", "Downlight negro", "15 W", "2700 K", ""],
+      ...[8, 9, 10, 11, 12, 13].map((watts) => [`NM-${watts}`, "Cargador negro", `${watts} W`, "12 V", ""]),
+      ["NM-BL", "Cargador blanco", "15 W", "12 V", ""],
+      ["NM-24V", "Cargador negro", "15 W", "24 V", ""],
+      ["NM-36", "Cargador negro", "15 W", "36 V", ""],
+      ["NM-48", "Cargador negro", "15 W", "48 V", ""],
     ];
     await importFile(
       admin,
       botId,
-      csvFile(["sku", "name", "power", "temp", "description"], [
+      csvFile(["sku", "name", "power", "voltage", "description"], [
         ...nearMisses,
-        ["ZZ-REAL-20", "Panel empotrable", "15 W", "3000 K", "Luminaria downlight de superficie, acabado negro, apta para oficinas y comercios"],
-        ["ZZ-REAL-25", "Panel empotrable", "15 W", "3000 K", "Luminaria downlight de superficie, acabado negro, apta para viviendas y hoteles"],
-        ["ZZ-REAL-45", "Panel empotrable", "15 W", "3000 K", "Luminaria downlight de superficie, acabado negro, apta para pasillos y locales"],
+        ["ZZ-REAL-20", "Estación de carga", "15 W", "12 V", "Cargador de pared, acabado negro, apto para tiendas y talleres"],
+        ["ZZ-REAL-25", "Estación de carga", "15 W", "12 V", "Cargador de pared, acabado negro, apto para hogares y oficinas"],
+        ["ZZ-REAL-45", "Estación de carga", "15 W", "12 V", "Cargador de pared, acabado negro, apto para garajes y trasteros"],
       ]),
     );
-    expect((await refsOf(botId, "downlight negro 15W 3000K")).slice(0, 3).toSorted()).toEqual(["ZZ-REAL-20", "ZZ-REAL-25", "ZZ-REAL-45"]);
+    expect((await refsOf(botId, "cargador negro 15W 12V")).slice(0, 3).toSorted()).toEqual(["ZZ-REAL-20", "ZZ-REAL-25", "ZZ-REAL-45"]);
   });
 
   it("still falls back to the fuzzy tier for a typo, and keeps a single word working", async () => {
-    const botId = await lighting();
-    expect((await refsOf(botId, "downlihgt 15W 3000K negro"))[0]).toContain("DL-15");
-    expect((await refsOf(botId, "carril"))[0]).toMatch(/^TR-/);
+    const botId = await chargers();
+    expect((await refsOf(botId, "cargadro 15W 12V negro"))[0]).toContain("CH-15");
+    expect((await refsOf(botId, "plegable"))[0]).toMatch(/^BT-/);
   });
 });
 
@@ -927,25 +927,25 @@ describe("catalogue: a long query", () => {
 
 describe("catalogue: a quantity matches with or without a space before its unit", () => {
   it("finds the unit written apart when the query glues it", async () => {
-    const botId = await lighting();
-    expect((await refsOf(botId, "downlight 15W 3000K negro"))[0]).toBe("DL-15-NE-3K");
-    expect((await refsOf(botId, "15W 3000K")).slice(0, 2).toSorted()).toEqual(["DL-15-BL-3K", "DL-15-NE-3K"]);
-    expect((await refsOf(botId, "15w")).slice(0, 3).toSorted()).toEqual(["DL-15-BL-3K", "DL-15-NE-3K", "DL-15-NE-4K"]);
-    // The black 3000 K rows (12, 15, 20, 24 and 30 W) come before the 4000 K ones.
-    expect((await refsOf(botId, "3000k negro")).slice(0, 5).toSorted()).toEqual(["DL-12-ne", "DL-15-NE-3K", "DL-20-ne", "DL-24-ne", "DL-30-ne"]);
+    const botId = await chargers();
+    expect((await refsOf(botId, "cargador 15W 12V negro"))[0]).toBe("CH-15-NE-12V");
+    expect((await refsOf(botId, "15W 12V")).slice(0, 2).toSorted()).toEqual(["CH-15-BL-12V", "CH-15-NE-12V"]);
+    expect((await refsOf(botId, "15w")).slice(0, 3).toSorted()).toEqual(["CH-15-BL-12V", "CH-15-NE-12V", "CH-15-NE-24V"]);
+    // The black 12 V rows (12, 15, 20, 24 and 30 W) come before the 24 V ones.
+    expect((await refsOf(botId, "12v negro")).slice(0, 5).toSorted()).toEqual(["CH-12-ne", "CH-15-NE-12V", "CH-20-ne", "CH-24-ne", "CH-30-ne"]);
   });
 
   it("finds the unit glued when the query writes it apart", async () => {
-    const botId = await lighting();
-    expect((await refsOf(botId, "foco para carril trifásico 30 W 4000 K blanco"))[0]).toBe("TR-30-BL-4K");
-    expect((await refsOf(botId, "foco para carril trifásico 30W 4000K blanco"))[0]).toBe("TR-30-BL-4K");
-    expect((await refsOf(botId, "carril 30 W 4000 K negro"))[0]).toBe("TR-30-NE-4K");
+    const botId = await chargers();
+    expect((await refsOf(botId, "batería para bicicleta plegable 30 W 24 V blanco"))[0]).toBe("BT-30-BL-24V");
+    expect((await refsOf(botId, "batería para bicicleta plegable 30W 24V blanco"))[0]).toBe("BT-30-BL-24V");
+    expect((await refsOf(botId, "plegable 30 W 24 V negro"))[0]).toBe("BT-30-NE-24V");
   });
 
   it("ranks the row with every word above rows that only share some, whatever their reference", async () => {
-    const botId = await lighting();
-    // "DL-12-…" sort before "DL-15-…", and 30 W rows share the words "downlight empotrable negro".
-    expect((await refsOf(botId, "downlight empotrable negro 15W 4000K"))[0]).toBe("DL-15-NE-4K");
+    const botId = await chargers();
+    // "CH-12-…" sort before "CH-15-…", and 30 W rows share the words "cargador portátil negro".
+    expect((await refsOf(botId, "cargador portátil negro 15W 24V"))[0]).toBe("CH-15-NE-24V");
   });
 });
 
@@ -1006,25 +1006,25 @@ describe("catalogue: hidden columns, odd queries and similar rows", () => {
 
   it("suggests similar rows when a search matches none: a typo of a reference or of a word, within the scope", async () => {
     const mine = await newBot();
-    await importFile(admin, mine.botId, csvFile(["sku", "name"], [["TIRA-07-IP65", "Tira LED exterior"], ["TIRA-08-IP20", "Tira LED interior"], ["CAJA-01", "Caja de empalmes"]]));
+    await importFile(admin, mine.botId, csvFile(["sku", "name"], [["CAND-07-U90", "Candado reforzado exterior"], ["CAND-08-U60", "Candado reforzado interior"], ["CAJA-01", "Caja de empalmes"]]));
     expect((await listRows(admin, { botId: mine.botId, search: "TRIA-007", limit: 5 })).total).toBe(0);
     const refs = async (term: string, scope: Scope = admin, botId = mine.botId) => (await similarRows(scope, { botId, search: term })).map((row) => row.ref);
-    expect((await refs("TIRA-07-IP65"))[0]).toBe("TIRA-07-IP65");
-    expect(await refs("TRIA-07-IP65")).toContain("TIRA-07-IP65");
-    expect((await refs("tra led exteriror"))[0]).toBe("TIRA-07-IP65");
+    expect((await refs("CAND-07-U90"))[0]).toBe("CAND-07-U90");
+    expect(await refs("CADN-07-U90")).toContain("CAND-07-U90");
+    expect((await refs("cando reforzado exteriror"))[0]).toBe("CAND-07-U90");
     expect(await refs("zzzzzzzz")).toEqual([]);
     expect(await refs("ti")).toEqual([]);
     expect(await refs("\u0301\u0301\u0301")).toEqual([]);
-    expect((await similarRows(admin, { botId: mine.botId, search: "tira", limit: 1 })).length).toBe(1);
+    expect((await similarRows(admin, { botId: mine.botId, search: "candado", limit: 1 })).length).toBe(1);
     expect(await fieldsOf(similarRows(admin, { botId: mine.botId, search: "x".repeat(201) }))).toEqual({ search: "too_long" });
 
     // Another client sees nothing, exactly as for a bot that does not exist.
     const other = await newBot();
-    expect(await refs("TRIA-07-IP65", other.client)).toEqual([]);
-    expect(await refs("TRIA-07-IP65", other.client, other.botId)).toEqual([]);
-    expect(await refs("TRIA-07-IP65", mine.client)).toContain("TIRA-07-IP65");
-    expect(await refs("TRIA-07-IP65", admin, randomUUID())).toEqual([]);
-    expect(await refs("TRIA-07-IP65", admin, "nope")).toEqual([]);
+    expect(await refs("CADN-07-U90", other.client)).toEqual([]);
+    expect(await refs("CADN-07-U90", other.client, other.botId)).toEqual([]);
+    expect(await refs("CADN-07-U90", mine.client)).toContain("CAND-07-U90");
+    expect(await refs("CADN-07-U90", admin, randomUUID())).toEqual([]);
+    expect(await refs("CADN-07-U90", admin, "nope")).toEqual([]);
   });
 });
 
