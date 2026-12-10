@@ -29,7 +29,7 @@ BubbleChat is run by an **operator** (an agency or freelancer) for its **clients
 
 ## Features these templates assume
 
-The templates describe the product as of stage 4, and every feature in the table below is implemented in this version. **A client must never sign a promise the running version cannot keep:** if you run an older version, delete or rewrite the sentences that depend on a feature it lacks before signing.
+The templates describe the product as of version 1.0.0, and every feature in the table below is implemented in this version. **A client must never sign a promise the running version cannot keep:** if you run an older version, delete or rewrite the sentences that depend on a feature it lacks before signing.
 
 | Feature | Arrives in | Where the templates rely on it |
 |---|---|---|
@@ -51,9 +51,9 @@ The templates assume one model, from the deployment decisions: Railway scheduled
 ## Placeholders
 
 - `[LIKE THIS]` (square brackets, usually upper case) is a value to fill in, or a choice (`[ELEGIR: A / B]`) to make, or a block to delete.
-- `[VERIFICAR]` and `[REVISAR]` mark points that need a professional or a fresh check (for example the status of the EU-US Data Privacy Framework).
+- `[VERIFICAR]`, `[REVISAR]` and `[Un profesional debe confirmar …]` mark points that need a professional or a fresh check (for example the status of the EU-US Data Privacy Framework, or whether the assistant connected to the admin MCP access is a subprocessor). They are confirmed when the templates are filled in for a real client, by the professional who reviews them, and removed from the signed copy.
 - Generic names stand for the parties: `[OPERADOR]`, `[NOMBRE DEL CLIENTE]`, `[FECHA]`. Do not commit real client names, domains or contact data to this public repository; keep the filled-in copies elsewhere.
 
 ## Keeping them true
 
-The templates describe the product as of stage 4 (retention defaults, backups, security measures, the Privacy page, the analytics and the usage estimate). When the product changes, update the affected template and the matching decision record.
+The templates describe the product as of version 1.0.0 (retention defaults, backups, security measures, the Privacy page, the analytics, the usage estimate and the admin MCP access). When the product changes, update the affected template and the matching decision record.

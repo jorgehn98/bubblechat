@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-BubbleChat is in early development. Only the latest commit on `main` receives security fixes until the first tagged release.
+Security fixes are released for the latest tagged version.
 
 ## Reporting a vulnerability
 

@@ -401,6 +401,10 @@ The code is organised by domain ("cores") with guarded boundaries:
 - `widget/` — the embeddable widget (Preact, built to `public/widget.js`).
 - `docs/decisions/` — architecture decision records, and `docs/cores/` — one decision log per core (`knowledge`, `catalogue`, `leads`, `agent`…), both in Spanish.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) to report a vulnerability.

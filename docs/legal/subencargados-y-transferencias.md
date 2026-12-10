@@ -18,7 +18,7 @@ El Marco de Privacidad está bajo presión (recurso *Latombe*, T-553/23, y carta
 
 Completar al elegir los modelos. Se copia una fila por modelo y bot.
 
-**La lista de proveedores y países la fija el OPERADOR**, restringiéndola para toda su cuenta de OpenRouter en Settings › Privacy (`https://openrouter.ai/settings/privacy`, «Account-Wide Allowed Providers» y «Account-Wide Ignored Providers»): la aplicación no elige ni limita proveedores. Los permitidos ahí son los que se declaran en la tabla. **Si no la restringe**, el texto puede llegar a cualquier proveedor que sirva el modelo, en cualquier país, y así debe declararlo [Un profesional debe validar la transferencia]. Una clave pegada de la cuenta de OpenRouter de un cliente sigue los ajustes de esa cuenta.
+**La lista de proveedores y países la fija el OPERADOR**, restringiéndola para toda su cuenta de OpenRouter en Settings › Privacy (`https://openrouter.ai/settings/privacy`, «Account-Wide Allowed Providers» y «Account-Wide Ignored Providers»): la aplicación no elige ni limita proveedores. Los permitidos ahí son los que se declaran en la tabla. **Si no la restringe**, el texto puede llegar a cualquier proveedor que sirva el modelo, en cualquier país, y así debe declararlo [Un profesional debe confirmar la transferencia.] Una clave pegada de la cuenta de OpenRouter de un cliente sigue los ajustes de esa cuenta.
 
 | Bot | Modelo | Proveedores permitidos | Países | Mecanismo | ZDR |
 |---|---|---|---|---|---|

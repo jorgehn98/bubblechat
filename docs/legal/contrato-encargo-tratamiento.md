@@ -69,7 +69,7 @@ Estas medidas no cubren los sistemas propios del CLIENTE (su web, su n8n, su CRM
 
 5.1. El CLIENTE da una **autorización general** para los subencargados de la lista vigente de `subencargados-y-transferencias.md`, que se entrega como anexo.
 
-5.2. El OPERADOR avisará al CLIENTE de cualquier alta o sustitución con [15] días de antelación, por [MEDIO]. El CLIENTE puede oponerse por escrito y de forma motivada; si no hay acuerdo, cualquiera de las partes puede resolver el servicio sin penalización. En los proveedores de modelos, la lista de proveedores y países es la que el OPERADOR fija en la restricción de proveedores de su cuenta de OpenRouter, y es la que declara; permitir uno nuevo es un alta. Si no la restringe, la lista debe decir que puede ser cualquier proveedor del modelo, en cualquier país [Un profesional debe validar esa transferencia].
+5.2. El OPERADOR avisará al CLIENTE de cualquier alta o sustitución con [15] días de antelación, por [MEDIO]. El CLIENTE puede oponerse por escrito y de forma motivada; si no hay acuerdo, cualquiera de las partes puede resolver el servicio sin penalización. En los proveedores de modelos, la lista de proveedores y países es la que el OPERADOR fija en la restricción de proveedores de su cuenta de OpenRouter, y es la que declara; permitir uno nuevo es un alta. Si no la restringe, la lista debe decir que puede ser cualquier proveedor del modelo, en cualquier país [Un profesional debe confirmar esa transferencia.]
 
 5.3. El OPERADOR impone a cada subencargado obligaciones equivalentes a estas y responde ante el CLIENTE de su cumplimiento (art. 28.4 RGPD). Las transferencias fuera del EEE se apoyan en el mecanismo indicado en esa lista.
 
