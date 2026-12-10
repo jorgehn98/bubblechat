@@ -574,7 +574,7 @@ describe("scope", () => {
     const seeded = await seed();
     await readyDocument(seeded, "a.txt", FAQ);
     await expect(setAgentEnabled(seeded.asClient as never, seeded.botId, false)).rejects.toBeInstanceOf(ForbiddenError);
-    expect(await getOverview(seeded.asClient, seeded.botId)).toEqual({ botId: seeded.botId, agentEnabled: true, inUse: true, documents: 1, chunks: 1, failed: 0 });
+    expect(await getOverview(seeded.asClient, seeded.botId)).toEqual({ botId: seeded.botId, agentEnabled: true, inUse: true, documents: 1, chunks: 1, failed: 0, outdated: 0 });
     expect(texts(await search(seeded.botId, "returns accepted days", {}))).toContain("thirty days");
     await setAgentEnabled(admin, seeded.botId, false);
     // Switched off, search itself answers nothing, and does not even embed the question.

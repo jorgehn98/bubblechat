@@ -6,8 +6,8 @@ import { record } from "@/platform/events";
 
 import { knoDocuments } from "../schema";
 import { sendIngest } from "./ingest";
-import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "./limits";
-import { lockBot } from "./store";
+import { EMBEDDING_MODEL } from "./limits";
+import { lockBot, otherModelSql } from "./store";
 
 // The reindex (KNO-D6, KNO-D12). No Scope: it is the operator's, run from the command line.
 
@@ -24,7 +24,7 @@ function outdated(botId: string | undefined) {
   return sql`
     kno_documents.status <> 'processing'
     and (
-      (kno_documents.status = 'ready' and (kno_documents.embedding_model <> ${EMBEDDING_MODEL} or kno_documents.embedding_dimensions <> ${EMBEDDING_DIMENSIONS}))
+      ${otherModelSql}
       or exists (select 1 from kno_chunks c where c.bot_id = kno_documents.bot_id and c.document_id = kno_documents.id and c.embedding_model <> ${EMBEDDING_MODEL})
     )
     ${botId === undefined ? sql`` : sql`and kno_documents.bot_id = ${botId}`}`;

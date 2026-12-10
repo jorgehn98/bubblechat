@@ -35,6 +35,7 @@ function summary(overrides: Partial<DocumentSummary> = {}): DocumentSummary {
     errorCode: null,
     replacesId: null,
     stale: false,
+    outdated: false,
     createdAt: new Date("2026-12-01T09:00:00"),
     updatedAt: new Date("2026-12-09T10:42:00"),
     ...overrides,

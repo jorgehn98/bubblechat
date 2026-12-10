@@ -5,7 +5,7 @@ import { getLocale } from "@/app/_chrome/chrome";
 import { getBot, listBots, type Bot } from "@/cores/bots";
 import { getOverview, KNOWLEDGE_LIMITS } from "@/cores/knowledge";
 import { isUuid, type Scope } from "@/platform/domain";
-import { dictionary } from "@/platform/i18n";
+import { dictionary, plural } from "@/platform/i18n";
 import { Card } from "@/ui/data/Card";
 import { EmptyState } from "@/ui/feedback/EmptyState";
 import { PageHeader } from "@/ui/layout/PageHeader";
@@ -111,6 +111,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
         }))}
         usage={usageText(locale, overview, { documents: KNOWLEDGE_LIMITS.documentsPerBot, chunks: KNOWLEDGE_LIMITS.chunksPerBot }, k)}
         failed={failedFinding(locale, overview.failed, documents, k)}
+        outdated={overview.outdated > 0 ? plural(locale, k.outdated, overview.outdated) : undefined}
         add={{
           uploadUrl: uploadUrl(bot.id),
           limits: { text: KNOWLEDGE_LIMITS.textChars },

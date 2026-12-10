@@ -91,6 +91,7 @@ export function rowView(locale: Locale, doc: DocumentSummary, k: Texts): RowView
     size: sizeText(locale, doc, k),
     chunks: doc.status === "processing" || doc.chunks === 0 ? undefined : new Intl.NumberFormat(locale).format(doc.chunks),
     status: doc.status,
+    outdated: doc.outdated,
     updated: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(doc.updatedAt),
   };
 }
@@ -140,6 +141,7 @@ export function detailView(locale: Locale, doc: DocumentDetail, admin: boolean, 
   return {
     name: doc.name,
     status: doc.status,
+    outdated: doc.outdated,
     type: doc.type,
     size: sizes.length === 0 ? k.texts.missing : sizes.join(" · "),
     characters: plural(locale, k.counts.characters, doc.characters),

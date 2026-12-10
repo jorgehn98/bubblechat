@@ -238,6 +238,37 @@ describe("knowledge.requeue-stuck", () => {
 });
 
 describe("reindex of documents of another embedding model", () => {
+  it("shows in the reads that a ready document of another model needs a reindex, and that it does not put the knowledge in use", async () => {
+    const botId = await seedBot();
+    const current = await ready(botId, "current");
+    const old = await ready(botId, "old");
+    const narrow = await ready(botId, "narrow");
+    const replaced = await ready(botId, "replaced");
+    await makeOutdated(old);
+    await db.execute(sql`update kno_documents set embedding_dimensions = 768 where id = ${narrow}`);
+    await makeOutdated(replaced);
+    await addText(admin, { botId, name: "replaced", text: FAQ });
+
+    const listed = new Map((await listDocuments(admin, { botId, limit: 10 })).items.map((doc) => [doc.id, doc]));
+    expect([current, old, narrow, replaced].map((id) => [listed.get(id)?.status, listed.get(id)?.outdated])).toEqual([
+      ["ready", false],
+      ["ready", true],
+      ["ready", true],
+      // Its new version is the one that will answer: it is not said to need a reindex too.
+      ["replacing", false],
+    ]);
+    expect(await getDocument(admin, old)).toMatchObject({ status: "ready", outdated: true });
+    expect(await getOverview(admin, botId)).toMatchObject({ outdated: 2, inUse: true });
+
+    await db.execute(sql`delete from kno_documents where id = ${current}`);
+    // Only documents search cannot read are left: nothing is in use, and the screen says why.
+    expect(await getOverview(admin, botId)).toMatchObject({ outdated: 2, inUse: false });
+
+    await requeueOutdatedEmbeddings({ botId });
+    expect(await getOverview(admin, botId)).toMatchObject({ outdated: 0 });
+    expect((await getDocument(admin, old))?.outdated).toBe(false);
+  });
+
   it("counts documents, chunks and estimated tokens of what a requeue would take, without writing", async () => {
     const botId = await seedBot();
     const otherBot = await seedBot();

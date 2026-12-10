@@ -69,7 +69,7 @@ First release. The date is set when the `v1.0.0` tag is created.
 
 #### Command line
 
-- `reset-admin`, `purge-now`, `reconcile-now` and `reindex-knowledge`, shipped in the image.
+- `reset-admin`, `purge-now`, `reconcile-now` and `reindex-knowledge`, shipped in the image. After the embedding model changes, the Knowledge screen marks the documents embedded with the old one as needing a reindex, instead of saying they are ready.
 
 #### Deployment
 

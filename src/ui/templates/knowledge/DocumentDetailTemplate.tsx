@@ -29,6 +29,8 @@ export type DocumentDetailTexts = {
   embedding: string;
   warnings: Record<DocumentWarning, string>;
   replacing: string;
+  /** A ready document embedded with another model: it does not answer until it is reindexed. */
+  outdated: string;
   failed: {
     label: string;
     /** By error code; `unknown` for a code without its own text. */
@@ -52,6 +54,8 @@ export type DocumentDetailTexts = {
 export type DocumentDetail = {
   name: string;
   status: DocumentStatus;
+  /** Ready but embedded with another model. */
+  outdated?: boolean;
   type: DocumentType;
   /** Preformatted: "2,3 MB · 48 páginas". */
   size: string;
@@ -106,7 +110,7 @@ export function DocumentDetailTemplate({
       </div>
       <PageHeader
         title={d.name}
-        status={<DocumentStatusPill status={d.status} texts={t.document} />}
+        status={<DocumentStatusPill status={d.status} outdated={d.outdated} texts={t.document} />}
         subtitle={
           <span className={styles.sub}>
             <span>{t.document.types[d.type]}</span>
@@ -171,9 +175,10 @@ export function DocumentDetailTemplate({
           {t.stuck.text}
         </Finding>
       )}
-      {(d.status === "replacing" || d.warnings.length > 0) && (
+      {(d.status === "replacing" || d.outdated === true || d.warnings.length > 0) && (
         <div className={styles.stack}>
           {d.status === "replacing" && <InlineAlert tone="info">{t.replacing}</InlineAlert>}
+          {d.outdated === true && <InlineAlert tone="warn">{t.outdated}</InlineAlert>}
           {d.warnings.map((w) => (
             <InlineAlert key={w} tone="warn">
               {t.warnings[w]}

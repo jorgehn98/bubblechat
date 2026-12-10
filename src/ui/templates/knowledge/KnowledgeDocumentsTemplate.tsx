@@ -34,6 +34,8 @@ export type DocumentRow = {
   /** Preformatted; omitted while there are none yet (a grey dash). */
   chunks?: string;
   status: DocumentStatus;
+  /** Ready but embedded with another model: it is not read until it is reindexed. */
+  outdated?: boolean;
   /** Preformatted, e.g. "hoy 10:42". */
   updated: string;
   /** Rendered when given: for a failed document, or one whose processing job was lost (stuck for hours). */
@@ -52,6 +54,8 @@ export type KnowledgeDocumentsTexts = {
   empty: string;
   /** `actionMany` is the button when several documents failed. */
   finding: { label: string; action: string; actionMany: string };
+  /** The heading of the finding that says documents need a reindex. */
+  outdatedLabel: string;
   retry: string;
   /** `{name}` is the document's name. */
   remove: { trigger: string; title: string; description: string; confirm: string; cancel: string };
@@ -94,6 +98,8 @@ export type KnowledgeDocumentsTemplateProps = {
   usage?: string;
   /** Shown when some documents failed: one sentence and, if there is one, the failed document's page. `action` words the button when the default does not fit. */
   failed?: { text: string; href?: string; action?: string };
+  /** Shown when ready documents were embedded with another model: one sentence saying they do not answer and how to fix it. */
+  outdated?: string;
   loading?: boolean;
   add: AddDocumentProps;
   /** Client users never see the agent switch, even if `agent` is passed. */
@@ -113,6 +119,7 @@ export function KnowledgeDocumentsTemplate({
   documents,
   usage,
   failed,
+  outdated,
   loading = false,
   add,
   canEditAgent,
@@ -145,7 +152,7 @@ export function KnowledgeDocumentsTemplate({
       header: t.columns.status,
       phone: "side",
       skeleton: "10ch",
-      render: (d) => <DocumentStatusPill status={d.status} texts={t.document} />,
+      render: (d) => <DocumentStatusPill status={d.status} outdated={d.outdated} texts={t.document} />,
     },
     {
       key: "updated",
@@ -242,6 +249,11 @@ export function KnowledgeDocumentsTemplate({
           }
         >
           {failed.text}
+        </Finding>
+      )}
+      {outdated !== undefined && !loading && (
+        <Finding tone="warn" label={t.outdatedLabel}>
+          {outdated}
         </Finding>
       )}
       {showAgent && <AgentCard agent={agent} texts={t.agent} />}

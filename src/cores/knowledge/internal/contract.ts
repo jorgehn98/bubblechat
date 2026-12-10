@@ -79,6 +79,11 @@ export interface DocumentSummary {
    * and `retryDocument` will queue it again. Only then; a document that is merely slow is not stale.
    */
   stale: boolean;
+  /**
+   * Ready, but its vectors are of another embedding model than the current one (the model changed with an upgrade):
+   * search does not read it until the operator runs `reindex-knowledge` (KNO-D12).
+   */
+  outdated: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -100,11 +105,13 @@ export interface DocumentDetail extends DocumentSummary {
 export interface KnowledgeOverview {
   botId: string;
   agentEnabled: boolean;
-  /** Enabled and at least one ready document. */
+  /** Enabled and at least one ready document that search can read (not an outdated one). */
   inUse: boolean;
   documents: number;
   chunks: number;
   failed: number;
+  /** Ready documents whose vectors are of another embedding model (`DocumentSummary.outdated`). */
+  outdated: number;
 }
 
 export interface KnowledgeHit {

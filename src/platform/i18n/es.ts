@@ -796,6 +796,7 @@ export const es: Messages = {
       named: "«{name}» no se ha podido procesar. Ábrelo para ver el motivo y reintentarlo.",
       count: { one: "1 documento no se ha podido procesar.", other: "{count} documentos no se han podido procesar." },
     },
+    outdated: { one: "1 documento se indexó con otro modelo de embeddings y el asistente no lo consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.", other: "{count} documentos se indexaron con otro modelo de embeddings y el asistente no los consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada." },
     counts: {
       pages: { one: "1 página", other: "{count} páginas" },
       characters: { one: "1 carácter", other: "{count} caracteres" },
@@ -817,6 +818,7 @@ export const es: Messages = {
     texts: {
       document: {
         status: { processing: "Procesando", ready: "Listo", failed: "Con error", replacing: "Reemplazando" },
+        outdated: "Reindexar",
         types: { text: "Texto", txt: "TXT", md: "MD", pdf: "PDF", docx: "DOCX" },
       },
       sectionsLabel: "Secciones del conocimiento",
@@ -835,6 +837,7 @@ export const es: Messages = {
       empty:
         "Todavía no hay documentos. Sube manuales, fichas o preguntas frecuentes y el asistente los consultará para responder.",
       finding: { label: "Documentos con error", action: "Ver el documento", actionMany: "Ver el primero" },
+      outdatedLabel: "Hay que reindexar",
       retry: "Reintentar",
       remove: {
         trigger: "Borrar",
@@ -898,6 +901,7 @@ export const es: Messages = {
         },
         replacing:
           "Hay una versión nueva con este nombre procesándose. Hasta que esté lista, el asistente sigue usando esta; si la nueva falla, esta se queda.",
+        outdated: "Se indexó con otro modelo de embeddings, así que el asistente no lo consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.",
         stuck: {
           label: "Atascado",
           text: "Lleva horas procesándose y su tarea se ha perdido (también si es la nueva versión de este documento). Reintentar lo vuelve a poner en cola.",
