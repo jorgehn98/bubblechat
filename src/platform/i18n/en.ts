@@ -1565,7 +1565,7 @@ export const en = {
     saveError: "Not saved: check the fields marked in red.",
     create: { title: "New appearance", subtitle: "A new appearance for {bot}", save: "Create appearance", saving: "Creating…" },
     editor: {
-      readOnly: "Your agency manages this appearance's identity, style and signature. You can change the texts in each language.",
+      readOnly: "Your agency manages this appearance's identity, style and signature. You can change the texts in each language, the logo and the avatar.",
       identity: {
         title: "Identity",
         name: "Visible name",

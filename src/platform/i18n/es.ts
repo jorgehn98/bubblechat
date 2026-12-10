@@ -1566,7 +1566,7 @@ export const es: Messages = {
     create: { title: "Nueva apariencia", subtitle: "Una apariencia nueva para {bot}", save: "Crear apariencia", saving: "Creando…" },
     editor: {
       readOnly:
-        "Tu agencia gestiona la identidad, el estilo y la firma de esta apariencia. Tú puedes cambiar los textos de cada idioma.",
+        "Tu agencia gestiona la identidad, el estilo y la firma de esta apariencia. Tú puedes cambiar los textos de cada idioma, el logo y el avatar.",
       identity: {
         title: "Identidad",
         name: "Nombre visible",

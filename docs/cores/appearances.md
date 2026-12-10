@@ -14,7 +14,9 @@ Cada entrada es un nombre de host en minúsculas, normalizado con el analizador 
 
 `authorizeOrigin(appearanceId, origin)` exige que `origin` sea exactamente la serialización de un origen (`url.origin === origin`): sin ruta, credenciales, consulta ni mayúsculas, y `null` o ausente se deniegan. El esquema es `https`; el puerto se ignora, salvo un puerto explícito no estándar (`https://example.com:443` escrito así no coincide, porque `url.origin` lo omite; los navegadores nunca lo envían). `https://example.com:8443` sí autoriza a `example.com`. `http` solo se acepta si `NODE_ENV !== "production"`, con host `localhost`, `127.0.0.1` o `[::1]` y únicamente si la apariencia tiene la entrada `localhost`. Una apariencia desconocida o con id mal formado devuelve `null`, igual que un origen no autorizado, para que no se puedan enumerar ids (contrato del widget). `NODE_ENV` se lee en cada llamada. La tabla de casos está en `internal/domains.test.ts`. `authorizeOrigin` devuelve el `appearanceId` guardado (`row.id`), no el recibido: un uuid en mayúsculas no produce otra clave para la misma apariencia, y los consumidores pueden usar el valor como clave (límites, sesiones, caché).
 
-## APP-D4. El usuario del cliente solo edita textos (y falla cerrado)
+## APP-D4. El usuario del cliente solo edita textos e imágenes (y falla cerrado)
+
+Las imágenes van aparte: `setAppearanceImage` admite al usuario del cliente en sus apariencias.
 
 `updateAppearance` con ámbito de cliente solo admite la clave `texts`: cualquier otra clave con valor, también si viene junto a `texts` o si no existe, es `ForbiddenError` antes de tocar nada. Una clave con valor `undefined` cuenta como ausente. Con las claves ausentes se conserva el valor guardado: nunca se interpreta como «borrar», porque un `fieldset disabled` no envía sus campos. Un id ajeno, desconocido o mal formado es `NotFoundError`.
 

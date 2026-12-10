@@ -32,7 +32,7 @@ const es = {
   texts: {
     back: "Faro",
     readOnly:
-      "Tu agencia gestiona la identidad, el estilo y la firma de esta apariencia. Tú puedes cambiar los textos de cada idioma.",
+      "Tu agencia gestiona la identidad, el estilo y la firma de esta apariencia. Tú puedes cambiar los textos de cada idioma, el logo y el avatar.",
     identity: {
       title: "Identidad",
       name: "Nombre visible",
@@ -154,7 +154,7 @@ const en: typeof es = {
   domainError: "«lumbre norte.example» is not a domain: write only the host, without spaces, like lumbrenorte.example.",
   texts: {
     back: "Faro",
-    readOnly: "Your agency manages this appearance's identity, style and signature. You can change the texts in each language.",
+    readOnly: "Your agency manages this appearance's identity, style and signature. You can change the texts in each language, the logo and the avatar.",
     identity: {
       title: "Identity",
       name: "Visible name",
