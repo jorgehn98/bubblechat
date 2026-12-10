@@ -40,6 +40,13 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...valid, OPENROUTER_MANAGEMENT_KEY: "sk-or-mgmt-1" }).OPENROUTER_MANAGEMENT_KEY).toBe("sk-or-mgmt-1");
   });
 
+  it("accepts an OpenRouter workspace id, trimmed, and treats an empty one as absent", () => {
+    expect(parseEnv(valid).OPENROUTER_WORKSPACE_ID).toBeUndefined();
+    expect(parseEnv({ ...valid, OPENROUTER_WORKSPACE_ID: "" }).OPENROUTER_WORKSPACE_ID).toBeUndefined();
+    expect(parseEnv({ ...valid, OPENROUTER_WORKSPACE_ID: " 7c1d2e3f-0a1b-4c5d-8e9f-0123456789ab " }).OPENROUTER_WORKSPACE_ID).toBe("7c1d2e3f-0a1b-4c5d-8e9f-0123456789ab");
+    for (const bad of ["ws/../x", "..", "has space"]) expect(() => parseEnv({ ...valid, OPENROUTER_WORKSPACE_ID: bad })).toThrow("OPENROUTER_WORKSPACE_ID");
+  });
+
   it("accepts an https OpenRouter base URL, or http only on the loopback", () => {
     expect(parseEnv(valid).OPENROUTER_BASE_URL).toBeUndefined();
     expect(parseEnv({ ...valid, OPENROUTER_BASE_URL: "" }).OPENROUTER_BASE_URL).toBeUndefined();

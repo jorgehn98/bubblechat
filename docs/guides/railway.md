@@ -112,6 +112,7 @@ To change the password later, start `psql` the same way and run `\password bubbl
    | `ADMIN_PASSWORD` | 12 to 128 characters. Creates the admin on the first start; after that it is validated at every start but never used, so it cannot be removed, and you can replace it with any other random 12+ character value once you have signed in and changed the password | yes |
    | `OPENROUTER_API_KEY` | Optional | yes |
    | `OPENROUTER_MANAGEMENT_KEY` | Optional: [per-client keys and their reconciliation](deploy.md#ai-cost-and-reconciliation) | yes |
+   | `OPENROUTER_WORKSPACE_ID` | Optional: one OpenRouter workspace for every client's key | no |
    | `BUBBLECHAT_CLIENT_IP_HEADER` | Set after the check in [Client IP](#client-ip-and-its-verification) | no |
 
    Notes:

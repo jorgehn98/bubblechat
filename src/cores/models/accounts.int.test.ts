@@ -214,6 +214,27 @@ describe("the models.provision-account job", () => {
     expect((await accountOf(client.clientId))?.status).toBe("ready");
   });
 
+  it("puts every new client's key in the shared workspace when OPENROUTER_WORKSPACE_ID is set, and a workspace given by hand still wins", async () => {
+    const real = env.getEnv();
+    const spy = vi.spyOn(env, "getEnv").mockReturnValue({ ...real, OPENROUTER_WORKSPACE_ID: "ws_shared" });
+    const [one, two, own] = [newClient(), newClient(), newClient()];
+    try {
+      await provisionClientAccount(admin, one);
+      await provisionClientAccount(admin, two);
+      await provisionClientAccount(admin, { ...own, workspaceId: "ws_own" });
+    } finally {
+      spy.mockRestore();
+    }
+    for (const client of [one, two, own]) await provisionAccount({ clientId: client.clientId }, first);
+
+    expect(fake.to("GET /workspaces/:id")).toEqual([]);
+    expect(fake.to("POST /workspaces")).toEqual([]);
+    expect(fake.to("POST /keys").map((request) => (request.body as { workspace_id?: string }).workspace_id)).toEqual(["ws_shared", "ws_shared", "ws_own"]);
+    expect(await accountOf(one.clientId)).toMatchObject({ status: "ready", workspaceId: "ws_shared", workspaceSlug: null });
+    expect(await accountOf(two.clientId)).toMatchObject({ status: "ready", workspaceId: "ws_shared", workspaceSlug: null });
+    expect(await accountOf(own.clientId)).toMatchObject({ status: "ready", workspaceId: "ws_own" });
+  });
+
   it("does nothing twice: a second run of a finished account makes no request and no second key", async () => {
     const client = await readyClient();
     const requests = fake.requests.length;
