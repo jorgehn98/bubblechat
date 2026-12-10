@@ -21,7 +21,13 @@ vi.mock("@/platform/jobs", async (original) => ({
   sendJob: async () => "job",
 }));
 
-const url = inject("testDatabaseUrl");
+// A database of its own. The other files of a run share one, and what they leave in `kno_chunks` changes the HNSW
+// graph the comparison with an exact scan walks (KNO-D1): live chunks of other bots, and deleted ones, which not
+// even VACUUM FULL drops while a transaction of that database can still see them.
+const runUrl = inject("testDatabaseUrl");
+const database = `${new URL(runUrl).pathname.slice(1)}_search`;
+const url = Object.assign(new URL(runUrl), { pathname: `/${database}` }).toString();
+const server = createDb(runUrl, { max: 1 });
 const db = createDb(url, { max: 4 });
 let fake: FakeEmbeddings;
 
@@ -29,13 +35,10 @@ beforeAll(async () => {
   fake = await startFakeEmbeddings();
   process.env.OPENROUTER_BASE_URL = fake.baseUrl;
   process.env.OPENROUTER_API_KEY = "test-key";
+  // The cores read it on their first query, so every one of them lands in this file's database.
+  process.env.DATABASE_URL = url;
+  await server.execute(sql.raw(`create database "${database}"`));
   await runMigrations(url);
-  // The files of a run share the database, and some delete every document (upkeep.int.test.ts, vacuum.int.test.ts).
-  // An HNSW graph keeps the entries of deleted rows until a vacuum, and a vacuum repairs the graph around them
-  // without rebuilding it, so the comparisons with an exact scan below would depend on which files ran first.
-  // VACUUM FULL rewrites the table and builds the index afresh from the rows that are left. Production queues
-  // `knowledge.vacuum-chunks` after deletions (KNO-D1).
-  await db.execute(sql`vacuum full kno_chunks`);
   await seedShops();
 }, 60_000);
 
@@ -43,6 +46,8 @@ afterAll(async () => {
   await fake.close();
   await db.$client.end({ timeout: 5 });
   await closeDb();
+  await server.execute(sql.raw(`drop database if exists "${database}" with (force)`));
+  await server.$client.end({ timeout: 5 });
 });
 
 beforeEach(() => {
