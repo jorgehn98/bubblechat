@@ -3,6 +3,7 @@
 import { useActionState, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { ResultFocus } from "../../a11y/ResultFocus";
 import { Button } from "../../controls/Button";
 import { Checkbox } from "../../controls/Checkbox";
 import { Field } from "../../controls/Field";
@@ -14,6 +15,7 @@ import { Textarea } from "../../controls/Textarea";
 import { Card } from "../../data/Card";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
 import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { PageHeader } from "../../layout/PageHeader";
 import { useAttempts } from "../attempts";
 import type { FormAction } from "../form-action";
@@ -118,6 +120,7 @@ export function WebhookEditorForm({
   saved,
 }: WebhookEditorProps) {
   const [state, save] = useActionState(action, initialState ?? {});
+  const shown = state.notice ?? notice;
   // Every save result remounts the editor from the state the action sends back: React resets a form once its
   // action ends, and a fresh mount renders what the state says (as the contact form's editor does).
   const [attempt] = useAttempts(state);
@@ -131,18 +134,23 @@ export function WebhookEditorForm({
       </div>
       <PageHeader title={title} subtitle={subtitle} />
       <div className={saved === undefined ? `${styles.layout} ${styles.alone}` : styles.layout}>
-        <ToolForm
-          key={attempt}
-          initial={state.values ?? initial}
-          // Once a result has rebuilt the editor, its own URL is the one the secrets belong to.
-          savedUrl={state.values === undefined ? savedUrl : undefined}
-          errors={state.errors}
-          schemaPath={state.schemaPath}
-          notice={state.notice ?? notice}
-          limits={limits}
-          texts={texts}
-          action={save}
-        />
+        <div className={styles.form}>
+          {/* Outside what each result mounts again, so its live region is already there. */}
+          <ResultFocus result={state}>
+            <StatusSlot tone={shown?.tone}>{shown?.text}</StatusSlot>
+            <ToolForm
+              key={attempt}
+              initial={state.values ?? initial}
+              // Once a result has rebuilt the editor, its own URL is the one the secrets belong to.
+              savedUrl={state.values === undefined ? savedUrl : undefined}
+              errors={state.errors}
+              schemaPath={state.schemaPath}
+              limits={limits}
+              texts={texts}
+              action={save}
+            />
+          </ResultFocus>
+        </div>
         {saved !== undefined && (
           <div className={styles.side}>
             {/* A new saved schema starts the test over: its example, and no result of the old one. */}
@@ -181,11 +189,7 @@ function originOf(url: string): string | null {
 
 /** A refusal under a control that has no field of its own (a switch, a group). */
 function Refusal({ children }: { children: string | undefined }) {
-  return children === undefined ? null : (
-    <InlineAlert tone="danger" role="alert">
-      {children}
-    </InlineAlert>
-  );
+  return <StatusSlot tone="danger">{children}</StatusSlot>;
 }
 
 function ToolForm({
@@ -193,7 +197,6 @@ function ToolForm({
   savedUrl,
   errors,
   schemaPath,
-  notice,
   limits,
   texts: t,
   action,
@@ -202,7 +205,6 @@ function ToolForm({
   savedUrl?: string;
   errors?: Partial<Record<string, string>>;
   schemaPath?: string;
-  notice?: Notice;
   limits: WebhookEditorProps["limits"];
   texts: Texts;
   action: (formData: FormData) => void;
@@ -222,13 +224,6 @@ function ToolForm({
   return (
     // noValidate: the panel words its own refusals (es/en), not the browser's bubbles.
     <form action={action} noValidate className={styles.form}>
-      {notice && (
-        // InlineAlert's role prop, not a DOM element that could be an <output>.
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-        <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
-          {notice.text}
-        </InlineAlert>
-      )}
       <Card title={t.tool.title} aside={t.tool.meta}>
         <div className={styles.stack}>
           <Field label={t.tool.name} help={fill(t.tool.nameHelp, { reserved: limits.reserved })} error={errors?.name}>

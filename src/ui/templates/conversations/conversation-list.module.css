@@ -148,7 +148,8 @@
   color: var(--bc-text-3);
 }
 
-/* Phones (DESIGN.md §13): two lines, time and coat on top, status at the right. */
+/* Phones (DESIGN.md §13): time and coat on top with the status at the right, then the message; topic and
+   count keep their own line, no field is dropped. */
 @media (max-width: 640px) {
   .list,
   .withCost {
@@ -172,17 +173,26 @@
     margin-top: 0;
   }
 
+  /* The status stays on the first line; the topic follows the message. */
   .side {
-    grid-row: 1;
-    grid-column: 2;
+    display: contents;
   }
 
-  .topic {
-    display: none;
+  .side > :not(.topic) {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+    align-self: start;
   }
 
   .body {
     grid-column: 1 / -1;
+  }
+
+  .topic {
+    grid-column: 1 / -1;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .cost {

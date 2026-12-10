@@ -767,6 +767,14 @@ export const es: Messages = {
       admin: "Conocimiento: lo que {bot} consulta para responder",
       client: "Lo que tu asistente consulta para responder",
     },
+    /** Said when a document on screen is added, deleted or changes state. */
+    changes: {
+      added: "Documento añadido: {name}.",
+      removed: "Documento borrado: {name}.",
+      processing: "Procesando: {name}.",
+      ready: "Listo: {name}.",
+      failed: "No se ha podido procesar: {name}.",
+    },
     bots: { label: "Bot", submit: "Ver" },
     noBots: "Todavía no tienes bots, así que no hay conocimiento que gestionar. Cuando tu administrador cree uno, podrás añadir aquí sus documentos.",
     usage: "{documents} de {maxDocuments} documentos · {chunks} de {maxChunks} trozos",
@@ -1830,7 +1838,7 @@ export const es: Messages = {
           },
           options: {
             title: "Columnas y opciones",
-            meta: "Al cambiarlas se recalcula la vista previa",
+            meta: "Si las cambias, pulsa «Recalcular» antes de aplicar",
             refColumn: "Columna de referencia",
             refColumnHelp: "La que identifica cada fila. No puede repetirse en el fichero.",
             refColumnChoose: "Elige la columna de referencia",

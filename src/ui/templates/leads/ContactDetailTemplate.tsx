@@ -1,8 +1,9 @@
+import { ResultFocus } from "../../a11y/ResultFocus";
 import { Button } from "../../controls/Button";
 import { Card } from "../../data/Card";
 import { CoatTag } from "../../data/Coat";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
-import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { Col, Grid } from "../../layout/Grid";
 import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
@@ -130,7 +131,8 @@ export function ContactDetailTemplate({
   );
 
   return (
-    <>
+    // A resend comes back as the same page with its notice, and the button may be gone.
+    <ResultFocus result={resendNotice?.text}>
       {backHref !== undefined && texts.back !== undefined && (
         <div>
           <Button variant="ink" href={backHref} icon="chevron-left">
@@ -187,11 +189,7 @@ export function ContactDetailTemplate({
               }
             >
               <div className={styles.stack}>
-                {resendNotice !== undefined && (
-                  <InlineAlert tone={resendNotice.tone} role={resendNotice.tone === "danger" ? "alert" : "status"}>
-                    {resendNotice.text}
-                  </InlineAlert>
-                )}
+                <StatusSlot tone={resendNotice?.tone}>{resendNotice?.text}</StatusSlot>
                 {admin ? (
                   delivery.status === "none" ? (
                     <div className={styles.stack}>
@@ -246,6 +244,6 @@ export function ContactDetailTemplate({
           </Card>
         </Col>
       </Grid>
-    </>
+    </ResultFocus>
   );
 }

@@ -91,5 +91,7 @@ describe("RetentionScreen", () => {
     expect(posted.at(-1)).toEqual({ kind: "contacts", intent: "cancel" });
     expect(host.querySelector("[role=alert]")).toBeNull();
     expect(host.textContent).not.toContain("Guardado.");
+    // The button that had the focus is gone with the question: it goes back to that period's field.
+    expect(document.activeElement).toBe(contactsForm().querySelector("input[name=months]"));
   });
 });

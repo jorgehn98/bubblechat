@@ -42,13 +42,15 @@ export type AnalyticsSettingsTemplateProps = {
   /** Fields model and idleMinutes. */
   action: FormAction;
   notice?: { tone: "success" | "danger"; text: string };
+  /** Changes with every result: the form's fields are uncontrolled and mount again with what it carries. */
+  formKey?: number;
 };
 
 /** Ajustes · Analítica: the model that analyses idle conversations (empty = off) and how long a conversation is idle. */
-export function AnalyticsSettingsTemplate({ texts, hrefs, values, on = values.model.trim() !== "", errors = {}, modelsUrl, action, notice }: AnalyticsSettingsTemplateProps) {
+export function AnalyticsSettingsTemplate({ texts, hrefs, values, on = values.model.trim() !== "", errors = {}, modelsUrl, action, notice, formKey }: AnalyticsSettingsTemplateProps) {
   return (
     <SettingsFrame texts={texts.frame} current="analytics" hrefs={hrefs} notice={notice}>
-      <form action={action}>
+      <form key={formKey} action={action}>
         <Card
           title={texts.title}
           aside={<StatusPill tone={on ? "ok" : "neutral"}>{on ? texts.status.on : texts.status.off}</StatusPill>}

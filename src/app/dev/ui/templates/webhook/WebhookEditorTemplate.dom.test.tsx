@@ -149,7 +149,8 @@ describe("WebhookEditorTemplate", () => {
       const region = q<HTMLElement>("section[tabindex]");
       expect(host?.querySelector(`[id="${region.getAttribute("aria-labelledby")}"]`)?.textContent).toBe(texts.test.preview);
       expect(region.textContent).toBe("pong");
-      expect(host?.querySelectorAll("[role=status], [role=alert]")).toHaveLength(1);
+      // The status regions are mounted from the start; only one of them has something to say.
+      expect([...(host?.querySelectorAll("[role=status], [role=alert]") ?? [])].filter((node) => node.textContent !== "")).toHaveLength(1);
       expect(has("[aria-live]")).toBe(false);
     });
 

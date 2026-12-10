@@ -13,6 +13,7 @@ import { ConfirmDialog } from "../../feedback/ConfirmDialog";
 import { Dialog } from "../../feedback/Dialog";
 import { EmptyState } from "../../feedback/EmptyState";
 import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { StatusPill } from "../../feedback/StatusPill";
 import { Col, Grid } from "../../layout/Grid";
 import { fill } from "../fill";
@@ -123,6 +124,8 @@ export type McpAccessTemplateProps = {
     revoke: (tokenId: string) => FormAction;
   };
   notice?: { tone: "success" | "danger"; text: string };
+  /** Changes with every result: the create form's fields are uncontrolled and mount again with what it carries. */
+  formKey?: number;
 };
 
 /** A date of a token's row, or in grey what its absence means. */
@@ -142,6 +145,7 @@ export function McpAccessTemplate({
   limitReached = false,
   actions,
   notice,
+  formKey,
 }: McpAccessTemplateProps) {
   const warningId = useId();
   const limitId = useId();
@@ -269,7 +273,7 @@ export function McpAccessTemplate({
 
       <Grid>
         <Col>
-          <form action={actions.create} className={styles.formWrap}>
+          <form key={formKey} action={actions.create} className={styles.formWrap}>
             {/* At the limit nothing can be typed or pressed, so Enter cannot send it either. No control can be
                 focused to read why, so the reason describes the group. */}
             <fieldset className={styles.fieldset} disabled={limitReached} aria-describedby={limitReached ? limitId : undefined}>
@@ -289,11 +293,7 @@ export function McpAccessTemplate({
                 }
               >
                 <div className={styles.stack}>
-                  {errors.form !== undefined && (
-                    <InlineAlert tone="danger" role="alert">
-                      {errors.form}
-                    </InlineAlert>
-                  )}
+                  <StatusSlot tone="danger">{errors.form}</StatusSlot>
                   <Field label={c.name.label} help={c.name.help} error={errors.name}>
                     {(p) => <Input {...p} name="name" required maxLength={60} autoComplete="off" defaultValue={values.name} />}
                   </Field>

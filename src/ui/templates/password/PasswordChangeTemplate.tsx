@@ -1,7 +1,7 @@
 import { Button } from "../../controls/Button";
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
-import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { PageHeader } from "../../layout/PageHeader";
 import { AuthLayout } from "../auth/AuthLayout";
 import type { AuthLayoutProps } from "../auth/AuthLayout";
@@ -62,11 +62,7 @@ export function PasswordChangeTemplate({
       <form action={action} className={styles.form}>
         {/* Password managers need the account next to the new password (Chromium asks for it). */}
         <input type="text" autoComplete="username" value={account} readOnly hidden />
-        {formError !== undefined && (
-          <InlineAlert tone="danger" role="alert">
-            {formError}
-          </InlineAlert>
-        )}
+        <StatusSlot tone="danger">{formError}</StatusSlot>
         <Field label={texts.current} error={errors.current}>
           {(p) => <Input {...p} type="password" name="current" autoComplete="current-password" required />}
         </Field>

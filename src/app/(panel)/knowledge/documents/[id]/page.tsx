@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getDocument } from "@/cores/knowledge";
@@ -13,13 +15,21 @@ import { AutoRefresh } from "../../AutoRefresh";
 import { detailView, documentHref, documentsHref, isWorking } from "../../_view";
 import { deleteAndReturnAction } from "./actions";
 
+// A document carries its text: the title and the page read it once per request.
+const readDocument = cache(getDocument);
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const [{ scope }, { id }] = await Promise.all([requireScope(), params]);
+  return { title: isUuid(id) ? (await readDocument(scope, id))?.name : undefined };
+}
+
 export default async function DocumentPage({ params }: { params: Promise<{ id: string }> }) {
   const signed = await requireScope();
   const { id } = await params;
   const { scope } = signed;
   if (!isUuid(id)) notFound();
   // Null for an unknown document and for one the scope cannot see, all the same.
-  const doc = await getDocument(scope, id);
+  const doc = await readDocument(scope, id);
   if (doc === null) notFound();
   const admin = scope.kind === "admin";
   const locale = await getLocale();
@@ -34,7 +44,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         backHref={documentsHref(doc.botId)}
         retryAction={doc.status === "failed" || doc.stale ? retryDocumentAction.bind(null, doc.id) : undefined}
         deleteAction={deleteAndReturnAction.bind(null, doc.id, doc.botId)}
-        texts={{ ...k.detail.texts, document: k.texts.document }}
+        texts={{ ...k.detail.texts, document: k.texts.document, changes: k.changes }}
       />
       <AutoRefresh active={isWorking([doc])} />
     </PanelShell>

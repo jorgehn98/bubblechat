@@ -1,3 +1,4 @@
+import { ResultFocus } from "../../a11y/ResultFocus";
 import { Field } from "../../controls/Field";
 import { FileInput } from "../../controls/FileInput";
 import type { FileInputTexts } from "../../controls/FileInput";
@@ -135,53 +136,56 @@ export function AddDocumentDialog({
   );
 
   return (
-    <Dialog
-      trigger={{ label: texts.trigger, icon: "plus", variant: "primary" }}
-      title={texts.title}
-      closeLabel={texts.close}
-      openKey={openKey}
-      wide
-    >
-      <div className={styles.stack}>
-        <InlineAlert tone="info">{texts.note}</InlineAlert>
-        <Tabs
-          label={texts.modesLabel}
-          defaultTab={error?.mode ?? initialMode}
-          tabs={[
-            {
-              id: "file",
-              label: texts.modes.file,
-              panel:
-                upload === undefined ? (
-                  <form action={fileAction} noValidate className={styles.stack}>
-                    {fileFields}
+    // Around the dialog: its effect opens it first, then the focus goes to what was refused.
+    <ResultFocus result={openKey} onLoad={error !== undefined}>
+      <Dialog
+        trigger={{ label: texts.trigger, icon: "plus", variant: "primary" }}
+        title={texts.title}
+        closeLabel={texts.close}
+        openKey={openKey}
+        wide
+      >
+        <div className={styles.stack}>
+          <InlineAlert tone="info">{texts.note}</InlineAlert>
+          <Tabs
+            label={texts.modesLabel}
+            defaultTab={error?.mode ?? initialMode}
+            tabs={[
+              {
+                id: "file",
+                label: texts.modes.file,
+                panel:
+                  upload === undefined ? (
+                    <form action={fileAction} noValidate className={styles.stack}>
+                      {fileFields}
+                      {submit}
+                    </form>
+                  ) : (
+                    <UploadForm url={upload.url} hidden={upload.hidden} submitLabel={texts.submit} pendingLabel={texts.submitting}>
+                      {fileFields}
+                    </UploadForm>
+                  ),
+              },
+              {
+                id: "text",
+                label: texts.modes.text,
+                panel: (
+                  <form action={textAction} noValidate className={styles.stack}>
+                    {alert("text")}
+                    <Field label={texts.name.label} help={texts.name.help} error={error?.mode === "text" ? fields?.name : undefined}>
+                      {(p) => <Input {...p} name="name" defaultValue={values?.name} required />}
+                    </Field>
+                    <Field label={texts.text.label} help={texts.text.help} error={error?.mode === "text" ? fields?.text : undefined}>
+                      {(p) => <Textarea {...p} name="text" rows={10} defaultValue={values?.text} maxLength={limits.text} required />}
+                    </Field>
                     {submit}
                   </form>
-                ) : (
-                  <UploadForm url={upload.url} hidden={upload.hidden} submitLabel={texts.submit} pendingLabel={texts.submitting}>
-                    {fileFields}
-                  </UploadForm>
                 ),
-            },
-            {
-              id: "text",
-              label: texts.modes.text,
-              panel: (
-                <form action={textAction} noValidate className={styles.stack}>
-                  {alert("text")}
-                  <Field label={texts.name.label} help={texts.name.help} error={error?.mode === "text" ? fields?.name : undefined}>
-                    {(p) => <Input {...p} name="name" defaultValue={values?.name} required />}
-                  </Field>
-                  <Field label={texts.text.label} help={texts.text.help} error={error?.mode === "text" ? fields?.text : undefined}>
-                    {(p) => <Textarea {...p} name="text" rows={10} defaultValue={values?.text} maxLength={limits.text} required />}
-                  </Field>
-                  {submit}
-                </form>
-              ),
-            },
-          ]}
-        />
-      </div>
-    </Dialog>
+              },
+            ]}
+          />
+        </div>
+      </Dialog>
+    </ResultFocus>
   );
 }

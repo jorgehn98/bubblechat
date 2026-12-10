@@ -20,6 +20,7 @@ import { cx } from "../../cx";
 import { Card } from "../../data/Card";
 import { Coat } from "../../data/Coat";
 import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { Icon } from "../../icons/Icon";
 import { PageHeader } from "../../layout/PageHeader";
 import { Tabs } from "../../navigation/Tabs";
@@ -341,13 +342,7 @@ export function AppearanceEditorTemplate({
         {/* The server validates and says which field to fix: the browser's own check would block the
             submit with no message when the bad value sits in a hidden language tab. */}
         <form action={action} onReset={keepControlledFields} noValidate className={styles.form}>
-          {notice && (
-            // InlineAlert's role prop, not a DOM element that could be an <output>.
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-            <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
-              {notice.text}
-            </InlineAlert>
-          )}
+          <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
           {!canEditStyle && <InlineAlert tone="info">{texts.readOnly}</InlineAlert>}
 
           <Card title={texts.identity.title}>
@@ -702,9 +697,9 @@ function LocaleFields({
     <Field label={label} help={opts.help} error={errors?.[name(key)]}>
       {(f) =>
         opts.long ? (
-          <Textarea {...f} name={name(key)} rows={3} value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+          <Textarea {...f} lang={code} name={name(key)} rows={3} value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
         ) : (
-          <Input {...f} type={opts.type} name={name(key)} value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+          <Input {...f} lang={opts.type === "url" ? undefined : code} type={opts.type} name={name(key)} value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
         )
       }
     </Field>
@@ -720,8 +715,9 @@ function LocaleFields({
     (i < value.buttons.length - 1 ? removeButtons.current[i] : addButton.current)?.focus();
   };
 
+  // `lang` goes on what is written in that language, not on the panel's labels, help and errors around it.
   return (
-    <div className={styles.stack} lang={code}>
+    <div className={styles.stack}>
       {text("welcome", t.welcome, { long: true })}
 
       <fieldset className={styles.plain}>
@@ -731,7 +727,7 @@ function LocaleFields({
             <legend className="bc-sr-only">{`${t.button} ${i + 1}`}</legend>
             <Field label={t.buttonLabel}>
               {(f) => (
-                <Input {...f} name={name(`buttons.${i}.label`)} value={b.label} onChange={(e) => setButton(i, { label: e.target.value })} />
+                <Input {...f} lang={code} name={name(`buttons.${i}.label`)} value={b.label} onChange={(e) => setButton(i, { label: e.target.value })} />
               )}
             </Field>
             <Field label={t.buttonKind}>
@@ -751,6 +747,7 @@ function LocaleFields({
               {(f) => (
                 <Input
                   {...f}
+                  lang={b.kind === "link" ? undefined : code}
                   type={b.kind === "link" ? "url" : "text"}
                   name={name(`buttons.${i}.value`)}
                   value={b.value}
@@ -784,7 +781,7 @@ function LocaleFields({
 
       <Field label={t.aiNotice} help={t.aiNoticeHelp} error={aiEmpty ? t.aiNoticeRequired : errors?.[name("aiNotice")]}>
         {(f) => (
-          <Input {...f} name={name("aiNotice")} value={value.aiNotice} onChange={(e) => onChange({ aiNotice: e.target.value })} />
+          <Input {...f} lang={code} name={name("aiNotice")} value={value.aiNotice} onChange={(e) => onChange({ aiNotice: e.target.value })} />
         )}
       </Field>
       {text("privacy", t.privacy, { help: t.privacyHelp, long: true })}

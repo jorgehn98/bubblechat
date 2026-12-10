@@ -1,9 +1,12 @@
 "use client";
 
+import { useState } from "react";
+
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Card } from "../../data/Card";
 import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import type { FormAction } from "../form-action";
 import { Hidden } from "../Hidden";
 import { SubmitButton } from "../SubmitButton";
@@ -53,6 +56,10 @@ export type RetentionCardProps = {
  * period saves on its own; lowering one that would delete something asks first, with the number the next daily purge would delete.
  */
 export function RetentionCard({ values, action, result, texts }: RetentionCardProps) {
+  // Dropping a question answers with no period: remember which one it was about.
+  const [last, setLast] = useState(result.kind);
+  if (result.kind !== undefined && result.kind !== last) setLast(result.kind);
+
   return (
     <Card title={texts.title} aside={texts.meta}>
       <div className={styles.blocks}>
@@ -75,21 +82,19 @@ export function RetentionCard({ values, action, result, texts }: RetentionCardPr
                       inputMode="numeric"
                       required
                       defaultValue={mine.typed ?? values[kind]}
+                      // Where the focus goes after a result with no message (the question was dropped).
+                      data-focus-fallback={last === kind ? "" : undefined}
                       className={styles.months}
                     />
                   )}
                 </Field>
                 <SubmitButton variant="secondary" pendingLabel={texts.saving}>
                   {texts.save}
+                  {/* Two periods, two buttons: each says which one it saves. */}
+                  <span className="bc-sr-only"> {texts.kinds[kind].label}</span>
                 </SubmitButton>
               </form>
-              {mine.notice && (
-                // InlineAlert's role prop, not a DOM element that could be an <output>.
-                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-                <InlineAlert tone={mine.notice.tone} role={mine.notice.tone === "danger" ? "alert" : "status"}>
-                  {mine.notice.text}
-                </InlineAlert>
-              )}
+              <StatusSlot tone={mine.notice?.tone}>{mine.notice?.text}</StatusSlot>
               {mine.confirm && (
                 <>
                   <InlineAlert tone="warn" role="alert">

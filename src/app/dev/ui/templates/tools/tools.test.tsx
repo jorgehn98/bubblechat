@@ -207,6 +207,7 @@ describe("the connection and the page notice", () => {
     expect(failed).not.toContain('role="alert"');
     const down = page({ saved: saved({ status: "down", downSince: "11:20" }) });
     expect(down).toContain("11:20");
-    expect(down).not.toContain('role="status"');
+    // The page's status regions are mounted empty, ready for a result: none holds the connection's state.
+    expect(down).not.toMatch(/role="status"[^>]*>(?!<\/div>)/);
   });
 });

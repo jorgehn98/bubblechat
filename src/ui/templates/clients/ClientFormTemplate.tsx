@@ -2,7 +2,7 @@ import { Button } from "../../controls/Button";
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Card } from "../../data/Card";
-import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { Col, Grid } from "../../layout/Grid";
 import { PageHeader } from "../../layout/PageHeader";
 import type { FormAction } from "../form-action";
@@ -69,11 +69,9 @@ export function ClientFormTemplate({
               }
             >
               <div className={styles.fields}>
-                {formError !== undefined && (
-                  <InlineAlert tone="danger" role="alert" className={styles.full}>
-                    {formError}
-                  </InlineAlert>
-                )}
+                <StatusSlot tone="danger" className={styles.full}>
+                  {formError}
+                </StatusSlot>
                 <Field label={texts.name} error={errors.name}>
                   {(p) => (
                     <Input

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 
+import { useResultFocus } from "@/ui/a11y/ResultFocus";
 import { Field } from "@/ui/controls/Field";
 import { FileInput } from "@/ui/controls/FileInput";
 import type { FileInputTexts } from "@/ui/controls/FileInput";
@@ -9,7 +10,7 @@ import { Input } from "@/ui/controls/Input";
 import { Textarea } from "@/ui/controls/Textarea";
 import { Card } from "@/ui/data/Card";
 import { ConfirmDialog } from "@/ui/feedback/ConfirmDialog";
-import { InlineAlert } from "@/ui/feedback/InlineAlert";
+import { StatusSlot } from "@/ui/feedback/StatusSlot";
 import { Col, Grid } from "@/ui/layout/Grid";
 import { AccentField } from "@/ui/templates/settings/AccentField";
 import { SettingsFrame, type SettingsHrefs } from "@/ui/templates/settings/SettingsFrame";
@@ -66,26 +67,20 @@ export function SettingsScreen({
   const shown = state.values ?? values;
   const errors = state.errors ?? {};
   const logoError = tooBig ? tooLarge : logoState.error;
+  // A ref on each block rather than a wrapper: the column stretches its last child.
+  const formRef = useResultFocus<HTMLFormElement>(state);
+  const logoRef = useResultFocus<HTMLDivElement>(logoState);
+  const brandingRef = useResultFocus<HTMLFormElement>(brandingState);
 
   return (
     <SettingsFrame texts={{ ...frame, subtitle: texts.subtitle }} current="general" hrefs={hrefs}>
       <Grid>
         <Col>
-          <form action={formAction} className={styles.formWrap}>
+          <form ref={formRef} action={formAction} className={styles.formWrap}>
             <Card title={texts.formTitle} footer={<SubmitButton pendingLabel={texts.submitting}>{texts.submit}</SubmitButton>}>
               <div className={styles.fields}>
-                {state.notice !== undefined && (
-                  // InlineAlert's role prop, not a DOM element that could be an <output>.
-                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-                  <InlineAlert tone="success" role="status">
-                    {state.notice}
-                  </InlineAlert>
-                )}
-                {state.formError !== undefined && (
-                  <InlineAlert tone="danger" role="alert">
-                    {state.formError}
-                  </InlineAlert>
-                )}
+                <StatusSlot>{state.notice}</StatusSlot>
+                <StatusSlot tone="danger">{state.formError}</StatusSlot>
                 <Field label={texts.panelName} help={texts.panelNameHelp} error={errors.panelName}>
                   {(p) => <Input {...p} name="panelName" maxLength={60} autoComplete="off" defaultValue={shown.panelName} />}
                 </Field>
@@ -120,14 +115,9 @@ export function SettingsScreen({
         </Col>
         <Col>
           <Card title={texts.logo.title}>
-            <div className={styles.logo}>
+            <div ref={logoRef} className={styles.logo}>
               <p className={styles.help}>{texts.logo.help}</p>
-              {logoState.notice !== undefined && (
-                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-                <InlineAlert tone="success" role="status">
-                  {logoState.notice}
-                </InlineAlert>
-              )}
+              <StatusSlot>{logoState.notice}</StatusSlot>
               {logoUrl === undefined ? (
                 <p className={styles.help}>{texts.logo.none}</p>
               ) : (
@@ -174,7 +164,7 @@ export function SettingsScreen({
               )}
             </div>
           </Card>
-          <form action={brandingFormAction} className={styles.formWrap}>
+          <form ref={brandingRef} action={brandingFormAction} className={styles.formWrap}>
             <Card
               title={b.title}
               footer={
@@ -185,17 +175,8 @@ export function SettingsScreen({
             >
               <div className={styles.fields}>
                 <p className={styles.help}>{b.help}</p>
-                {brandingState.notice !== undefined && (
-                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-                  <InlineAlert tone="success" role="status">
-                    {brandingState.notice}
-                  </InlineAlert>
-                )}
-                {brandingState.formError !== undefined && (
-                  <InlineAlert tone="danger" role="alert">
-                    {brandingState.formError}
-                  </InlineAlert>
-                )}
+                <StatusSlot>{brandingState.notice}</StatusSlot>
+                <StatusSlot tone="danger">{brandingState.formError}</StatusSlot>
                 <Field label={b.name} help={b.nameHelp} error={brandingErrors.name}>
                   {(p) => <Input {...p} name="name" maxLength={60} autoComplete="off" defaultValue={branding.name} />}
                 </Field>

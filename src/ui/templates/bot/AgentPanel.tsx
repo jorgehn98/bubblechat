@@ -4,7 +4,7 @@ import { Button } from "../../controls/Button";
 import { Card } from "../../data/Card";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
 import { EmptyState } from "../../feedback/EmptyState";
-import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { StatusPill } from "../../feedback/StatusPill";
 import { Icon } from "../../icons/Icon";
 import { Col, Grid } from "../../layout/Grid";
@@ -192,6 +192,8 @@ export type AgentPanelProps = {
   /** The bot's MCP servers, below the webhooks (admin only; T33). */
   /** `addHref` is absent when the bot already has the most servers. */
   mcpServers?: { items: McpServerRow[]; addHref?: string };
+  /** Changes with every save: the uncontrolled fields mount again with the values the result carries. */
+  formKey?: number;
   texts: AgentPanelTexts;
 };
 
@@ -209,6 +211,7 @@ export function AgentPanel({
   tools,
   webhooks,
   mcpServers,
+  formKey,
   texts,
 }: AgentPanelProps) {
   const s = texts.state;
@@ -227,19 +230,9 @@ export function AgentPanel({
             }
           >
             <div className={styles.fields}>
-              {notice && (
-                // InlineAlert's role prop, not a DOM element that could be an <output>.
-                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-                <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
-                  {notice.text}
-                </InlineAlert>
-              )}
-              {formError !== undefined && (
-                <InlineAlert tone="danger" role="alert">
-                  {formError}
-                </InlineAlert>
-              )}
-              <AgentFields values={values} modelsUrl={modelsUrl} errors={errors} texts={texts} />
+              <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
+              <StatusSlot tone="danger">{formError}</StatusSlot>
+              <AgentFields key={formKey} values={values} modelsUrl={modelsUrl} errors={errors} texts={texts} />
             </div>
           </Card>
         </form>

@@ -18,7 +18,7 @@ export type WidgetPreviewProps = {
   radius?: "sm" | "md" | "lg";
   /** Show the open window above the launcher. */
   open?: boolean;
-  /** Language of the texts shown. */
+  /** Language of the appearance's texts (notice, privacy, welcome, buttons); the rest is in the page's. */
   lang?: string;
   assistantName: string;
   siteName: string;
@@ -64,7 +64,6 @@ export function WidgetPreview({
       data-radius={radius}
       style={hex === null ? undefined : ({ "--bc-widget-accent": hex } as CSSProperties)}
       aria-label={label}
-      lang={lang}
     >
       {open && (
         // data-bc-window: a stable hook for layouts that collapse the preview to its launcher.
@@ -87,19 +86,23 @@ export function WidgetPreview({
                 <Icon name="bot" size="sm" />
                 {aiTag}
               </span>
-              {aiNotice}
+              <span lang={lang}>{aiNotice}</span>
             </p>
           </div>
           <div className={styles.body}>
             {privacy && (
               <p className={styles.privacy}>
                 <Icon name="shield" size="sm" />
-                <span>{privacy}</span>
+                <span lang={lang}>{privacy}</span>
               </p>
             )}
-            {welcome && <p className={cx(styles.msg, styles.bot)}>{welcome}</p>}
+            {welcome && (
+              <p className={cx(styles.msg, styles.bot)} lang={lang}>
+                {welcome}
+              </p>
+            )}
             {buttons.length > 0 && (
-              <ul className={styles.quick}>
+              <ul className={styles.quick} lang={lang}>
                 {buttons.map((b, i) => (
                   <li key={i}>{b}</li>
                 ))}

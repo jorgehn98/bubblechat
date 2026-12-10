@@ -107,11 +107,11 @@ export function languageName(locale: Locale, code: string): string {
 export function noticesOf(
   appearance: Pick<Appearance, "languages" | "texts">,
   language: string,
-): { aiNotice: string; privacy: string } | undefined {
+): { aiNotice: string; privacy: string; lang?: Language } | undefined {
   const primary = language.split("-")[0]?.toLowerCase();
   const lang = (appearance.languages.find((l) => l === primary) ?? appearance.languages[0]) as Language | undefined;
   const texts = lang === undefined ? undefined : appearance.texts[lang];
-  return texts && { aiNotice: texts.aiNotice, privacy: texts.privacy };
+  return texts && { aiNotice: texts.aiNotice, privacy: texts.privacy, lang };
 }
 
 

@@ -7,6 +7,8 @@ import { Select } from "../../controls/Select";
 import { Card } from "../../data/Card";
 import type { FormAction } from "../form-action";
 import { Hidden } from "../Hidden";
+import { optionsKey } from "./import-options-key";
+import { useImportDraft } from "./ImportDraft";
 import styles from "./catalogue.module.css";
 
 export type ImportOptionsTexts = {
@@ -55,9 +57,8 @@ function ColumnList({ columns, none }: { columns: string[]; none: string }) {
 }
 
 /**
- * The options the preview was computed with. Any change resubmits at once
- * (the counts above must always match what Aplicar applies); the button is
- * the fallback without script.
+ * The options the preview was computed with. Changing one only marks the preview as out of date (Aplicar waits):
+ * "Recalcular" is what sends them, so using a control never submits by itself.
  */
 export function ImportOptions({
   importId,
@@ -70,10 +71,19 @@ export function ImportOptions({
   action,
   texts,
 }: ImportOptionsProps) {
+  const { applied, change } = useImportDraft();
   // Not in the file: ask for one rather than silently picking the first column.
   const known = fileColumns.includes(refColumn);
   return (
-    <form action={action} onChange={(e) => e.currentTarget.requestSubmit()}>
+    <form
+      action={action}
+      onChange={(e) => {
+        const data = new FormData(e.currentTarget);
+        change(optionsKey(String(data.get("refColumn") ?? ""), data.has("deleteAbsent"), data.has("removeMissingColumns")));
+      }}
+      // A reset (React's, after a refused "Recalcular") puts the preview's options back on screen.
+      onReset={() => change(applied)}
+    >
       <Hidden values={{ importId }} />
       <Card
         title={texts.title}
@@ -87,7 +97,8 @@ export function ImportOptions({
           </>
         }
       >
-        <div className={styles.options}>
+        {/* Mounted again with each new preview: the reset React does after the action would show the first one's choices. */}
+        <div key={applied} className={styles.options}>
           <div className={styles.optionGroup}>
             <Field label={texts.refColumn} help={texts.refColumnHelp}>
               {(p) => (

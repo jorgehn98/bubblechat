@@ -47,11 +47,19 @@ type SpendMonthsProps = {
   reclose: (month: string) => FormAction;
 };
 
+/** A row action's label with the month for screen readers: otherwise every row's button reads the same. */
+const named = (label: string, month: string) => (
+  <>
+    {label}
+    <span className="bc-sr-only"> {month}</span>
+  </>
+);
+
 /** The confirmed close of a month that never was: on its provisional row, and on its own breakdown. */
 export function CloseNowDialog({ texts, label, action }: { texts: SpendMonthsTexts; /** The month, as people read it. */ label: string; action: FormAction }) {
   return (
     <ConfirmDialog
-      trigger={{ label: texts.closeNow.trigger, icon: "check", size: "sm" }}
+      trigger={{ label: named(texts.closeNow.trigger, label), icon: "check", size: "sm" }}
       title={fill(texts.closeNow.title, { month: label })}
       description={texts.closeNow.description}
       confirmLabel={texts.closeNow.confirm}
@@ -73,7 +81,17 @@ export function SpendMonths({ texts, months, state, unavailable, reclose }: Spen
       key: "closedAt",
       header: texts.columns.closedAt,
       skeleton: "8ch",
-      render: (row) => (row.status === "provisional" ? <StatusPill tone="warn">{texts.provisional}</StatusPill> : row.closedAt),
+      render: (row) =>
+        row.status === "provisional" ? (
+          <StatusPill tone="warn">{texts.provisional}</StatusPill>
+        ) : (
+          row.closedAt && (
+            <>
+              <span className={styles.phoneLabel}>{texts.columns.closedAt}: </span>
+              {row.closedAt}
+            </>
+          )
+        ),
     },
     {
       key: "revision",
@@ -81,7 +99,14 @@ export function SpendMonths({ texts, months, state, unavailable, reclose }: Spen
       numeric: true,
       align: "end",
       skeleton: "2ch",
-      render: (row) => (row.revision === null ? null : String(row.revision)),
+      // On phones the header is hidden: a bare figure would not say what it counts.
+      render: (row) =>
+        row.revision === null ? null : (
+          <>
+            <span className={styles.phoneLabel}>{texts.columns.revision}: </span>
+            {String(row.revision)}
+          </>
+        ),
     },
     {
       key: "actions",
@@ -93,7 +118,7 @@ export function SpendMonths({ texts, months, state, unavailable, reclose }: Spen
           row.uncovered ? null : <CloseNowDialog texts={texts} label={row.label} action={reclose(row.id)} />
         ) : (
           <ConfirmDialog
-            trigger={{ label: texts.reclose.trigger, icon: "refresh", size: "sm" }}
+            trigger={{ label: named(texts.reclose.trigger, row.label), icon: "refresh", size: "sm" }}
             title={fill(texts.reclose.title, { month: row.label })}
             description={texts.reclose.description}
             confirmLabel={texts.reclose.confirm}

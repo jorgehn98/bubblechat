@@ -3,7 +3,7 @@ import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Select } from "../../controls/Select";
 import { Card } from "../../data/Card";
-import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { Col, Grid } from "../../layout/Grid";
 import { PageHeader } from "../../layout/PageHeader";
 import type { FormAction } from "../form-action";
@@ -67,11 +67,7 @@ export function BotFormTemplate({ action, backHref, clients, modelsUrl, values =
               }
             >
               <div className={styles.fields}>
-                {formError !== undefined && (
-                  <InlineAlert tone="danger" role="alert">
-                    {formError}
-                  </InlineAlert>
-                )}
+                <StatusSlot tone="danger">{formError}</StatusSlot>
                 <Field label={texts.name.label} help={texts.name.help} error={errors.name}>
                   {(p) => <Input {...p} name="name" required maxLength={120} defaultValue={values.name} />}
                 </Field>

@@ -68,7 +68,11 @@ export type TranscriptTemplateProps = {
   /** The bot's name, used as the assistant's label. */
   bot: string;
   /** What the visitor saw before the first message (DESIGN.md §8). Without it the two system lines are not shown. */
-  notices?: { aiNotice: string; privacy: string };
+  notices?: { aiNotice: string; privacy: string; /** The language they are written in. */ lang?: string };
+  /** The conversation's language tag: the messages are in it, whatever the panel's is. */
+  lang?: string;
+  /** Set when the title is the visitor's own question. */
+  titleLang?: string;
   items: TranscriptItem[];
   counts: { messages: string; toolCalls: string };
   /** Admin only: never pass `showCost` for a client user. */
@@ -122,6 +126,8 @@ export function TranscriptTemplate({
   started,
   bot,
   notices,
+  lang,
+  titleLang,
   items,
   counts,
   showCost = false,
@@ -142,7 +148,7 @@ export function TranscriptTemplate({
         </div>
       )}
       <PageHeader
-        title={title}
+        title={titleLang === undefined ? title : <span lang={titleLang}>{title}</span>}
         status={status !== undefined ? <ResolutionPill status={status} texts={texts} /> : undefined}
         subtitle={
           <span className={styles.sub}>
@@ -164,12 +170,12 @@ export function TranscriptTemplate({
                       <Icon name="bot" size="sm" />
                       {texts.system.aiNotice}
                     </span>
-                    <span>{notices.aiNotice}</span>
+                    <span lang={notices.lang}>{notices.aiNotice}</span>
                   </li>
                   <li className={styles.system}>
                     <Icon name="shield" size="sm" />
                     <span>
-                      <b>{texts.system.privacy}</b> {notices.privacy}
+                      <b>{texts.system.privacy}</b> <span lang={notices.lang}>{notices.privacy}</span>
                     </span>
                   </li>
                 </>
@@ -184,9 +190,11 @@ export function TranscriptTemplate({
                     {item.from === "assistant" ? (
                       // renderMarkdown escapes the whole text first and builds every tag itself:
                       // it is the transcript's only HTML injection, as in the widget.
-                      <div className={`${styles.msg} ${styles.md}`} dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text) }} />
+                      <div className={`${styles.msg} ${styles.md}`} lang={lang} dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text) }} />
                     ) : (
-                      <p className={styles.msg}>{item.text}</p>
+                      <p className={styles.msg} lang={lang}>
+                        {item.text}
+                      </p>
                     )}
                   </li>
                 ) : (

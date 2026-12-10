@@ -43,5 +43,7 @@
     display: inline-flex;
     align-items: center;
     min-height: var(--bc-touch);
+    /* A long name wraps instead of being cut (WCAG 1.4.10). */
+    overflow-wrap: anywhere;
   }
 }

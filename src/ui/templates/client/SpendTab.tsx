@@ -52,6 +52,8 @@ export type SpendTabProps = {
     /** Without it there is no "Actualizar ahora". */
     refresh?: FormAction;
   };
+  /** Changes with every result: the price and source forms are uncontrolled and mount again with what it carries. */
+  formKey?: number;
 };
 
 /**
@@ -59,7 +61,7 @@ export type SpendTabProps = {
  * closed months, and the client's price and infrastructure source. Takes the admin's figures only: the
  * client's own screens have no such props.
  */
-export function SpendTab({ texts, month, block, pricing, source, actions }: SpendTabProps) {
+export function SpendTab({ texts, month, block, pricing, source, actions, formKey }: SpendTabProps) {
   const state = block.status === "ready" ? ("ready" as const) : block.status;
   const split = (pick: keyof SpendTexts["splits"]) =>
     block.status === "ready" ? { split: block.splits[pick] } : block.status;
@@ -99,8 +101,8 @@ export function SpendTab({ texts, month, block, pricing, source, actions }: Spen
         reclose={actions.reclose}
       />
 
-      <SpendPricing texts={texts.pricing} {...pricing} action={actions.savePricing} />
-      <SpendSource texts={texts.source} source={source} unclosed={pricing.unclosed} action={actions.saveSource} />
+      <SpendPricing key={`pricing-${formKey}`} texts={texts.pricing} {...pricing} action={actions.savePricing} />
+      <SpendSource key={`source-${formKey}`} texts={texts.source} source={source} unclosed={pricing.unclosed} action={actions.saveSource} />
     </>
   );
 }

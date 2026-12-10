@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -27,6 +28,13 @@ async function named<T>(lookup: Promise<T | null>): Promise<T | null> {
     console.error(`Reading a bot or appearance name failed: ${safeErrorCode(error)}`);
     return null;
   }
+}
+
+// The h1 is usually the visitor's own question: their words stay out of the title, which the browser keeps in its history.
+export async function generateMetadata(): Promise<Metadata> {
+  await requireScope();
+  const m = dictionary(await getLocale());
+  return { title: m.conversations.detail.texts.thread.title };
 }
 
 export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
@@ -119,6 +127,8 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
             : { name: c.unknownAppearance, coat: "", domain: "" }
         }
         notices={appearance ? noticesOf(appearance, conversation.language) : undefined}
+        lang={conversation.language}
+        titleLang={conversation.question ? conversation.language : undefined}
         language={languageName(locale, conversation.language)}
         started={fill(c.detail.started, { date: started })}
         bot={bot?.name ?? c.unknownBot}

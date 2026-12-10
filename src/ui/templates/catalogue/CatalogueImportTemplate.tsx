@@ -17,6 +17,8 @@ import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { Hidden } from "../Hidden";
 import { SubmitButton } from "../SubmitButton";
+import { optionsKey } from "./import-options-key";
+import { ImportApply, ImportDraft } from "./ImportDraft";
 import { ImportOptions } from "./ImportOptions";
 import type { ImportOptionsTexts } from "./ImportOptions";
 import styles from "./catalogue.module.css";
@@ -233,7 +235,11 @@ export function CatalogueImportTemplate({ title, subtitle, catalogueHref, sectio
         </InlineAlert>
       )}
       {state.step === "file" && <FileForm {...state} texts={texts.file} />}
-      {state.step === "preview" && <Preview {...state} fileHref={fileHref} texts={texts.preview} />}
+      {state.step === "preview" && (
+        <ImportDraft applied={optionsKey(state.refColumn, state.deleteAbsent, state.removeMissingColumns)}>
+          <Preview {...state} fileHref={fileHref} texts={texts.preview} />
+        </ImportDraft>
+      )}
       {state.step === "result" && (
         <>
           <Finding tone="calm" label={texts.result.label}>
@@ -431,7 +437,9 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
               {texts.apply}
             </Button>
           ) : (
-            <SubmitButton pendingLabel={texts.applying}>{texts.apply}</SubmitButton>
+            <ImportApply label={texts.apply} reason={texts.options.meta}>
+              <SubmitButton pendingLabel={texts.applying}>{texts.apply}</SubmitButton>
+            </ImportApply>
           )}
         </div>
       </form>

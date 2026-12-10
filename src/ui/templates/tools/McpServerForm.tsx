@@ -6,7 +6,9 @@ import { Input } from "../../controls/Input";
 import { Switch } from "../../controls/Switch";
 import { Field } from "../../controls/Field";
 import { Card } from "../../data/Card";
+import { ResultFocus } from "../../a11y/ResultFocus";
 import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { useAttempts } from "../attempts";
 import { fill } from "../fill";
 import { Headers } from "../leads/LeadFormEditor";
@@ -49,22 +51,25 @@ function sameUrl(a: string, b: string): boolean {
 /** The client part of McpServerTemplate: rendered only through it, which makes the headers safe first. */
 export function McpServerForm({ initial, initialState, notice, savedUrl, limits, texts: t, action }: McpServerFormProps) {
   const [state, save] = useActionState(action, initialState ?? {});
+  const shown = state.notice ?? notice;
   // Every save result remounts the form from the state the action sends back: React resets a form once its
   // action ends, and a fresh mount renders what the state says.
   const [attempt] = useAttempts(state);
 
   return (
-    <ServerFields
-      key={attempt}
-      initial={state.values ?? initial}
-      // A save has rebuilt the form from the stored server: its URL is the stored one. A refusal stored nothing.
-      savedUrl={state.values !== undefined && state.errors === undefined ? state.values.url : savedUrl}
-      errors={state.errors}
-      notice={state.notice ?? notice}
-      limits={limits}
-      texts={t}
-      action={save}
-    />
+    <ResultFocus result={state}>
+      <StatusSlot tone={shown?.tone}>{shown?.text}</StatusSlot>
+      <ServerFields
+        key={attempt}
+        initial={state.values ?? initial}
+        // A save has rebuilt the form from the stored server: its URL is the stored one. A refusal stored nothing.
+        savedUrl={state.values !== undefined && state.errors === undefined ? state.values.url : savedUrl}
+        errors={state.errors}
+        limits={limits}
+        texts={t}
+        action={save}
+      />
+    </ResultFocus>
   );
 }
 
@@ -72,7 +77,6 @@ function ServerFields({
   initial,
   savedUrl,
   errors,
-  notice,
   limits,
   texts: t,
   action,
@@ -80,7 +84,6 @@ function ServerFields({
   initial: McpServerFormValues;
   savedUrl?: string;
   errors?: Partial<Record<string, string>>;
-  notice?: Notice;
   limits: McpServerFormProps["limits"];
   texts: McpServerTexts;
   action: (formData: FormData) => void;
@@ -108,13 +111,6 @@ function ServerFields({
         }
       >
         <div className={styles.stack}>
-          {notice && (
-            // InlineAlert's role prop, not a DOM element that could be an <output>.
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-            <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
-              {notice.text}
-            </InlineAlert>
-          )}
           <Field label={t.server.url} help={t.server.urlHelp} error={errors?.url}>
             {(p) => (
               <Input
@@ -175,11 +171,7 @@ function ServerFields({
           <Headers initial={initial.headers} errors={errors} texts={t.headers} prefix="headers" />
           <div>
             <Switch name="enabled" label={t.server.enabled} description={fill(t.server.enabledHelp, { max: limits.maxActive })} defaultChecked={initial.enabled} />
-            {errors?.enabled !== undefined && (
-              <InlineAlert tone="danger" role="alert">
-                {errors.enabled}
-              </InlineAlert>
-            )}
+            <StatusSlot tone="danger">{errors?.enabled}</StatusSlot>
           </div>
         </div>
       </Card>

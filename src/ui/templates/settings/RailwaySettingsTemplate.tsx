@@ -121,6 +121,8 @@ export type RailwaySettingsTemplateProps = {
     setPrice: FormAction;
   };
   notice?: { tone: "success" | "danger"; text: string };
+  /** Changes with every result: the forms' fields are uncontrolled and mount again with what it carries. */
+  formKey?: number;
 };
 
 /** Ajustes · Railway: the workspace token, the sync state, the cached projects and the price table. */
@@ -135,6 +137,7 @@ export function RailwaySettingsTemplate({
   priceValues,
   actions,
   notice,
+  formKey,
 }: RailwaySettingsTemplateProps) {
   const c = texts.connection;
   const p = texts.projects;
@@ -222,7 +225,7 @@ export function RailwaySettingsTemplate({
             </div>
           )}
           {status !== "connected" && (
-            <form action={actions.connect} className={styles.section}>
+            <form key={formKey} action={actions.connect} className={styles.section}>
               <h3 className={styles.subtitle}>{c.connect.title}</h3>
               {errors.form !== undefined && (
                 <InlineAlert tone="danger" role="alert">
@@ -279,7 +282,7 @@ export function RailwaySettingsTemplate({
         <Table caption={pr.title} captionHidden columns={priceColumns} rows={prices.rows} rowKey={(row) => row.id} />
       </Card>
 
-      <form action={actions.setPrice}>
+      <form key={formKey} action={actions.setPrice}>
         <Card title={pr.form.title} footer={<SubmitButton variant="secondary" pendingLabel={pr.form.submitting}>{pr.form.submit}</SubmitButton>}>
           <div className={styles.stack}>
             <div className={styles.fields}>
