@@ -56,5 +56,8 @@ describe("ToolTestPanel with a tool selector", () => {
 
     await act(async () => form.requestSubmit(q<HTMLButtonElement>('form button[type="submit"]')));
     expect(host.textContent).toContain("pong");
+    // React resets a form after its action: the select must not go back to the first tool.
+    expect(select.value).toBe("two");
+    expect(q<HTMLTextAreaElement>('textarea[name="input"]').value).toBe('{"b":2}');
   });
 });

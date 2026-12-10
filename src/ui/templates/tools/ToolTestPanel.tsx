@@ -9,6 +9,7 @@ import { Textarea } from "../../controls/Textarea";
 import { Card } from "../../data/Card";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusSlot } from "../../feedback/StatusSlot";
+import { useAttempts } from "../attempts";
 import { fill } from "../fill";
 import { SubmitButton } from "../SubmitButton";
 import styles from "./tools.module.css";
@@ -77,6 +78,7 @@ export function ToolTestPanel({ texts: t, example, action, initial, selector }: 
   const state = answer === dismissed ? {} : answer;
   const [input, setInput] = useState(example);
   const [chosen, setChosen] = useState(selector?.tools[0]?.remoteName ?? "");
+  const [attempt] = useAttempts(answer);
   const captionId = useId();
   const { result } = state;
 
@@ -90,8 +92,11 @@ export function ToolTestPanel({ texts: t, example, action, initial, selector }: 
               {(p) => (
                 <Select
                   {...p}
+                  // Mounted again with each answer, as the chosen tool: the reset React does after the action
+                  // would put the select back on the first one.
+                  key={attempt}
                   name="remoteName"
-                  value={chosen}
+                  defaultValue={chosen}
                   onChange={(e) => {
                     setChosen(e.target.value);
                     setDismissed(answer);
