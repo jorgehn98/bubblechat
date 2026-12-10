@@ -1,0 +1,405 @@
+import { randomUUID } from "node:crypto";
+
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
+
+import { createBot, setAdminStatus } from "@/cores/bots";
+import { archiveClient } from "@/cores/clients";
+import { closeDb, createDb, runMigrations } from "@/platform/db";
+
+import { GET as configGet, OPTIONS as configOptions } from "./config/route";
+import { GET as historyGet, OPTIONS as historyOptions } from "./history/route";
+import { GET as unknownGet, POST as unknownPost } from "./[[...path]]/route";
+import { OPTIONS as sessionOptions, POST as sessionPost } from "./session/route";
+import { answerWith, admin, freshIp, ORIGIN, readBody, seed, startFakeModel, widgetRequest, type FakeModel } from "./_lib/test-kit";
+import { OPTIONS as turnOptions, POST as turnPost } from "./turn/route";
+
+const url = inject("testDatabaseUrl");
+const db = createDb(url, { max: 3 });
+let fake: FakeModel;
+
+beforeAll(async () => {
+  // Before the first getEnv() of this file, which caches what it reads.
+  fake = await startFakeModel();
+  process.env.OPENROUTER_BASE_URL = fake.baseUrl;
+  process.env.OPENROUTER_API_KEY = "test-key";
+  await runMigrations(url);
+});
+
+afterAll(async () => {
+  await fake.close();
+  await db.$client.end({ timeout: 5 });
+  await closeDb();
+});
+
+const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
+
+/** `origin: null` sends no Origin header; leaving it out sends the allowed one. */
+interface Options {
+  origin?: string | null;
+  ip?: string;
+}
+const originOf = ({ origin = ORIGIN }: Options) => origin ?? undefined;
+
+const config = (appearanceId: string, options: Options & { lang?: string } = {}) =>
+  configGet(widgetRequest("GET", `config?a=${appearanceId}&lang=${options.lang ?? "es"}`, { origin: originOf(options), ip: options.ip ?? freshIp() }));
+
+const session = (body: unknown, options: Options = {}) =>
+  sessionPost(widgetRequest("POST", "session", { origin: originOf(options), ip: options.ip ?? freshIp(), body }));
+
+async function openToken(appearanceId: string, origin = ORIGIN): Promise<string> {
+  const body = (await (await session({ appearanceId, language: "es" }, { origin })).json()) as { token: string };
+  expect(body.token).toBeTypeOf("string");
+  return body.token;
+}
+
+const history = (token: string | undefined, options: Options = {}) =>
+  historyGet(widgetRequest("GET", "history", { origin: originOf(options), ip: options.ip ?? freshIp(), ...(token === undefined ? {} : { token }) }));
+
+const denied = { error: { code: "origin_denied" } };
+
+/** The headers a response to an authorized origin must carry. */
+function expectCors(response: Response, origin = ORIGIN) {
+  expect(response.headers.get("access-control-allow-origin")).toBe(origin);
+  expect(response.headers.get("vary")).toBe("Origin");
+  expect(response.headers.get("access-control-expose-headers")).toBe("Retry-After");
+  expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+}
+
+function expectNoCors(response: Response) {
+  expect(response.headers.get("access-control-allow-origin")).toBeNull();
+  expect(response.headers.get("access-control-expose-headers")).toBeNull();
+  expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+}
+
+const behindProxy = (visitor: string) =>
+  configGet(widgetRequest("GET", "config?a=not-a-uuid", { origin: ORIGIN, headers: { "x-forwarded-for": `${visitor}, 192.0.2.9` } }));
+
+describe("GET /api/widget/config", () => {
+  it("gives the public config with its status to an authorized origin, never cached", async () => {
+    const { appearanceId, clientId, botId } = await seed();
+    const response = await config(appearanceId, { lang: "en-GB" });
+    expect(response.status).toBe(200);
+    expectCors(response);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("content-type")).toMatch(/^application\/json/);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ appearanceId, language: "en", languages: ["es", "en"], brand: { name: "Acme" }, status: { state: "active" } });
+    expect(body.status).not.toHaveProperty("message");
+    expect(JSON.stringify(body)).not.toMatch(new RegExp(`${clientId}|${botId}|acme.example|openai/gpt-x`));
+  });
+
+  it("fits the language: the primary subtag, else the appearance's first", async () => {
+    const { appearanceId } = await seed();
+    expect(((await (await config(appearanceId, { lang: "en-US" })).json()) as { language: string }).language).toBe("en");
+    expect(((await (await config(appearanceId, { lang: "fr" })).json()) as { language: string }).language).toBe("es");
+  });
+
+  it("embeds the status of the moment, with the appearance's text in the fitted language", async () => {
+    const { appearanceId, botId, clientId } = await seed();
+    await setAdminStatus(admin, botId, "paused");
+    const paused = (await (await config(appearanceId, { lang: "en" })).json()) as { status: unknown };
+    expect(paused.status).toEqual({ state: "paused", message: "The assistant is paused right now. Please try again later." });
+    await archiveClient(admin, clientId);
+    const archived = (await (await config(appearanceId, { lang: "es" })).json()) as { status: { state: string } };
+    expect(archived.status.state).toBe("unavailable");
+  });
+
+  it("answers the same 403 without CORS for no Origin, a foreign Origin, an unknown appearance and a malformed one", async () => {
+    const { appearanceId } = await seed();
+    const answers = await Promise.all([
+      config(appearanceId, { origin: null }),
+      config(appearanceId, { origin: "https://evil.example" }),
+      config(appearanceId, { origin: "null" }),
+      config(randomUUID()),
+      config("not-a-uuid"),
+      configGet(widgetRequest("GET", "config", { origin: ORIGIN, ip: freshIp() })),
+    ]);
+    for (const response of answers) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual(denied);
+      expectNoCors(response);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+  });
+
+  it("rejects the 601st read of an IP in the hour, readable by the asking origin, with Retry-After", async () => {
+    const ip = freshIp();
+    for (let i = 0; i < 600; i++) await config("not-a-uuid", { ip });
+    const response = await config("not-a-uuid", { ip });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: { code: "rate_limited" } });
+    expectCors(response);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(3500);
+    expect(Number(response.headers.get("retry-after"))).toBeLessThanOrEqual(3600);
+  });
+
+  it("fails closed with a 500 when the client IP cannot be told", async () => {
+    const { appearanceId } = await seed();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await configGet(widgetRequest("GET", `config?a=${appearanceId}`, { origin: ORIGIN }));
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: { code: "internal" } });
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("tells two visitors behind the same trusted proxy apart: one exhausting its reads does not limit the other", async () => {
+    const [a, b] = [freshIp(), freshIp()];
+    // 192.0.2.0/24 is the trusted proxy of the test environment: the visitor is the entry before it.
+    for (let i = 0; i < 600; i++) await behindProxy(a);
+    expect((await behindProxy(a)).status).toBe(429);
+    expect((await behindProxy(b)).status).toBe(403);
+  });
+});
+
+describe("OPTIONS preflight", () => {
+  it.each([
+    ["config", configOptions],
+    ["session", sessionOptions],
+    ["history", historyOptions],
+    ["turn", turnOptions],
+  ])("answers %s with 204 and the headers of the contract, for any origin", async (path, handler) => {
+    const response = await handler(widgetRequest("OPTIONS", path, { origin: "https://anything.example" }));
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      "access-control-allow-origin": "https://anything.example",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": "Authorization, Content-Type",
+      "access-control-max-age": "600",
+      vary: "Origin",
+    });
+    expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+  });
+
+  it("answers a preflight without Origin with the 403 of every route", async () => {
+    const response = await configOptions(widgetRequest("OPTIONS", "config"));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual(denied);
+    expectNoCors(response);
+  });
+});
+
+describe("unknown routes", () => {
+  it("answer 404 not_found in JSON for every method, without CORS", async () => {
+    const get = unknownGet();
+    const post = unknownPost();
+    for (const response of [get, post]) {
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: { code: "not_found" } });
+      expectNoCors(response);
+    }
+  });
+});
+
+describe("POST /api/widget/session", () => {
+  it("opens a session for the appearance's own client and bot, never the body's, in the fitted language", async () => {
+    const { appearanceId, clientId, botId } = await seed();
+    const other = await seed();
+    const before = Date.now();
+    const response = await session({ appearanceId, language: "en-GB", clientId: other.clientId, botId: other.botId });
+    expect(response.status).toBe(200);
+    expectCors(response);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = (await response.json()) as { token: string; expiresAt: string; status: unknown };
+    expect(body.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(body.status).toEqual({ state: "active" });
+    expect(new Date(body.expiresAt).getTime() - before).toBeGreaterThan(24 * 3_600_000 - 5_000);
+    expect(new Date(body.expiresAt).getTime() - before).toBeLessThan(24 * 3_600_000 + 5_000);
+    expect(await rows(sql`select client_id, bot_id, appearance_id, language from cnv_conversations where appearance_id = ${appearanceId}`)).toEqual([
+      { client_id: clientId, bot_id: botId, appearance_id: appearanceId, language: "en" },
+    ]);
+  });
+
+  it("stores the appearance's id, not the spelling the body used", async () => {
+    const { appearanceId } = await seed();
+    expect((await session({ appearanceId: appearanceId.toUpperCase(), language: "es" })).status).toBe(200);
+    expect(await rows(sql`select appearance_id from cnv_conversations where appearance_id = ${appearanceId}`)).toHaveLength(1);
+  });
+
+  it("creates no session, and gives no token, for a paused bot, with the status to show", async () => {
+    const { appearanceId, botId } = await seed();
+    await setAdminStatus(admin, botId, "paused");
+    const response = await session({ appearanceId, language: "en" });
+    expect(response.status).toBe(200);
+    expectCors(response);
+    expect(await response.json()).toEqual({
+      token: null,
+      expiresAt: null,
+      status: { state: "paused", message: "The assistant is paused right now. Please try again later." },
+    });
+    expect(await rows(sql`select 1 from cnv_conversations where appearance_id = ${appearanceId}`)).toEqual([]);
+  });
+
+  it("creates no session, and gives no token, for an archived client, without saying why", async () => {
+    const { appearanceId, clientId } = await seed();
+    await archiveClient(admin, clientId);
+    const body = (await (await session({ appearanceId, language: "es" })).json()) as { token: unknown; expiresAt: unknown; status: { state: string } };
+    expect(body).toMatchObject({ token: null, expiresAt: null, status: { state: "unavailable" } });
+    expect(await rows(sql`select 1 from cnv_conversations where appearance_id = ${appearanceId}`)).toEqual([]);
+  });
+
+  it("rejects the 11th session of an IP in the hour with Retry-After, readable by the origin", async () => {
+    const { appearanceId } = await seed();
+    const ip = freshIp();
+    for (let i = 0; i < 10; i++) expect((await session({ appearanceId, language: "es" }, { ip })).status).toBe(200);
+    const response = await session({ appearanceId, language: "es" }, { ip });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: { code: "rate_limited" } });
+    expectCors(response);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(3500);
+    expect(await rows(sql`select 1 from cnv_conversations where appearance_id = ${appearanceId}`)).toHaveLength(10);
+  });
+
+  it("answers an origin of another appearance, an unknown appearance and a non-string id with the same 403 and no CORS", async () => {
+    const { appearanceId } = await seed();
+    const answers = await Promise.all([
+      session({ appearanceId, language: "es" }, { origin: "https://evil.example" }),
+      session({ appearanceId, language: "es" }, { origin: null }),
+      session({ appearanceId: randomUUID(), language: "es" }),
+      session({ appearanceId: 7, language: "es" }),
+      session({ language: "es" }),
+    ]);
+    for (const response of answers) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual(denied);
+      expectNoCors(response);
+    }
+  });
+
+  it.each([
+    ["invalid JSON", "{not json"],
+    ["an array", "[]"],
+    ["null", "null"],
+    ["a body over 16 KB", JSON.stringify({ appearanceId: "x", language: "x".repeat(20_000) })],
+    ["no body", undefined],
+  ])("answers 400 without CORS for %s", async (_, body) => {
+    const response = await sessionPost(widgetRequest("POST", "session", { origin: ORIGIN, ip: freshIp(), ...(body === undefined ? {} : { body }) }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: { code: "invalid" } });
+    expectNoCors(response);
+  });
+
+  it("answers 400 with CORS when the origin is authorized but the language is not a string", async () => {
+    const { appearanceId } = await seed();
+    for (const language of [undefined, 5, null, ["es"]]) {
+      const response = await session({ appearanceId, language });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: { code: "invalid" } });
+      expectCors(response);
+    }
+    expect(await rows(sql`select 1 from cnv_conversations where appearance_id = ${appearanceId}`)).toEqual([]);
+  });
+
+  it("rejects the 601st request of an IP in the hour before reading its body, readable by the origin", async () => {
+    const ip = freshIp();
+    // The body is never valid here: what counts is that the read budget is spent before it is looked at.
+    for (let i = 0; i < 600; i++) expect((await session("{not json", { ip })).status).toBe(400);
+    const response = await session({ appearanceId: randomUUID(), language: "es" }, { ip });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: { code: "rate_limited" } });
+    expectCors(response);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(3500);
+  });
+
+  it("fails closed with a 500 when the client IP cannot be told, before any session is created", async () => {
+    const { appearanceId } = await seed();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await sessionPost(widgetRequest("POST", "session", { origin: ORIGIN, body: { appearanceId, language: "es" } }));
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: { code: "internal" } });
+      expect(await rows(sql`select 1 from cnv_conversations where appearance_id = ${appearanceId}`)).toEqual([]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});
+
+async function conversation() {
+  const seeded = await seed();
+  const token = await openToken(seeded.appearanceId);
+  return { ...seeded, token };
+}
+
+describe("GET /api/widget/history", () => {
+  it("resumes the conversation of the token with its status", async () => {
+    const { appearanceId, token } = await conversation();
+    expect(await (await history(token)).json()).toEqual({ messages: [], status: { state: "active" } });
+
+    fake.answer = answerWith(["Hola", ", mundo"]);
+    const turn = await turnPost(widgetRequest("POST", "turn", { origin: ORIGIN, ip: freshIp(), token, body: { text: "  Buenas  ", language: "es" } }));
+    expect((await readBody(turn)).text).toBe("Hola, mundo");
+
+    const response = await history(token);
+    expect(response.status).toBe(200);
+    expectCors(response);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = (await response.json()) as { messages: { role: string; text: string; at: string }[]; status: unknown };
+    expect(body.messages.map(({ role, text }) => [role, text])).toEqual([
+      ["user", "Buenas"],
+      ["assistant", "Hola, mundo"],
+    ]);
+    for (const { at } of body.messages) expect(new Date(at).toISOString()).toBe(at);
+    expect(Object.keys(body.messages[0] ?? {}).toSorted()).toEqual(["at", "role", "text"]);
+
+    await setAdminStatus(admin, (await rows<{ bot_id: string }>(sql`select bot_id from app_appearances where id = ${appearanceId}`))[0]?.bot_id ?? "", "paused");
+    const paused = (await (await history(token)).json()) as { messages: unknown[]; status: { state: string } };
+    expect(paused.status.state).toBe("paused");
+    expect(paused.messages).toHaveLength(2);
+  });
+
+  it("answers the same 401, readable by the origin, for every token that is not good for this origin", async () => {
+    const mine = await conversation();
+    const foreign = await seed({ domains: ["other.example"] });
+    const foreignToken = await openToken(foreign.appearanceId, "https://other.example");
+    const movedBot = await conversation();
+    const spare = (await createBot(admin, { clientId: movedBot.clientId, name: "Spare", systemPrompt: "p", model: "openai/gpt-x" })).id;
+    await db.execute(sql`update app_appearances set bot_id = ${spare} where id = ${movedBot.appearanceId}`);
+    const expired = await conversation();
+    await db.execute(sql`update cnv_conversations set created_at = now() - interval '2 days', expires_at = now() - interval '1 day' where appearance_id = ${expired.appearanceId}`);
+
+    const answers = await Promise.all([
+      history(undefined),
+      history("not-a-token"),
+      history(randomUUID().replaceAll("-", "").repeat(2).slice(0, 43)),
+      history(mine.token, { origin: "https://evil.example" }),
+      // The token of another appearance, used from the origin of the one it belongs to or from this one's.
+      history(foreignToken, { origin: ORIGIN }),
+      history(mine.token, { origin: "https://other.example" }),
+      history(movedBot.token),
+      history(expired.token),
+    ]);
+    for (const response of answers) {
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ error: { code: "unauthorized" } });
+    }
+    expectCors(answers[0] as Response);
+    // A 401 before the origin is authorized echoes the asking origin: its body is generic.
+    expectCors(answers[3] as Response, "https://evil.example");
+    expectCors(answers[5] as Response, "https://other.example");
+    // The right token from the right origin still works.
+    expect((await history(foreignToken, { origin: "https://other.example" })).status).toBe(200);
+  });
+
+  it("answers 403 without CORS when the request has no Origin, even with a good token", async () => {
+    const { token } = await conversation();
+    const response = await history(token, { origin: null });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual(denied);
+    expectNoCors(response);
+  });
+
+  it("rejects the 601st read of an IP in the hour with Retry-After, readable by the origin", async () => {
+    const ip = freshIp();
+    for (let i = 0; i < 600; i++) await history("not-a-token", { ip });
+    const response = await history("not-a-token", { ip });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: { code: "rate_limited" } });
+    expectCors(response);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(3500);
+  });
+});

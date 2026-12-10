@@ -1,0 +1,68 @@
+.finding {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--bc-space-4);
+  align-items: center;
+  padding: var(--bc-space-4) var(--bc-gutter);
+  background: var(--bc-surface-2);
+  border-radius: var(--bc-radius-md);
+}
+
+.icon {
+  width: var(--bc-finding-icon);
+  height: var(--bc-finding-icon);
+  display: grid;
+  place-items: center;
+  border-radius: var(--bc-radius-sm);
+}
+
+.finding[data-tone="warn"] .icon {
+  background: var(--bc-warning-soft);
+  color: var(--bc-warning);
+}
+
+.finding[data-tone="danger"] .icon {
+  background: var(--bc-danger-soft);
+  color: var(--bc-danger);
+}
+
+.finding[data-tone="calm"] .icon {
+  background: var(--bc-success-soft);
+  color: var(--bc-success);
+}
+
+.label {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.text {
+  font-family: var(--bc-font-display);
+  font-weight: var(--bc-weight-medium);
+  font-size: var(--bc-text-lg);
+  line-height: var(--bc-leading-snug);
+  letter-spacing: var(--bc-tracking-snug);
+  text-wrap: pretty;
+}
+
+@media (max-width: 640px) {
+  .finding {
+    grid-template-columns: auto 1fr;
+    padding: var(--bc-space-4);
+  }
+
+  .icon {
+    align-self: start;
+  }
+
+  .text {
+    font-size: var(--bc-text-base);
+  }
+
+  /* Sentence and action stack; the action takes the full width. */
+  .action {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+  }
+}

@@ -1,0 +1,36 @@
+import { inputPlaceholderFor, type Appearance } from "@/cores/appearances";
+import type { Messages } from "@/platform/i18n";
+import type { AppearanceValues, PreviewLocale } from "@/ui/templates/appearance/AppearanceEditorTemplate";
+
+import { messagesFor } from "../../../../../../widget/src/i18n/messages";
+
+/** The core's appearance as the editor holds it (its `visitor` theme is the core's `auto`, its `coat` the core's `accent`). */
+export function editorValues(appearance: Appearance): AppearanceValues {
+  return {
+    name: appearance.name,
+    domains: appearance.domains,
+    coat: appearance.accent,
+    theme: appearance.theme === "auto" ? "visitor" : appearance.theme,
+    position: appearance.position,
+    radius: appearance.radius,
+    texts: appearance.texts,
+    poweredBy: {
+      mode: appearance.poweredBy.mode,
+      name: appearance.poweredBy.name ?? "",
+      url: appearance.poweredBy.url ?? "",
+    },
+  };
+}
+
+/** The editor's languages: their names in the panel's language, and the widget's own words in each for the preview. */
+export function editorLocales(codes: readonly string[], names: Messages["common"]["languages"]): PreviewLocale[] {
+  return codes.map((code) => {
+    // Picked one by one: the widget's dictionary holds functions, which cannot cross to a client component.
+    const { ai, poweredBy, privacy, legal } = messagesFor(code);
+    return {
+      code,
+      label: (names as Partial<Record<string, string>>)[code] ?? code,
+      widget: { ai, poweredBy, privacy, legal, inputPlaceholder: inputPlaceholderFor(code) },
+    };
+  });
+}

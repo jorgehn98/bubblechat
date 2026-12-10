@@ -1,0 +1,47 @@
+export { admitRead, admitSession, admitToolCall, admitTurn, type Admission, type RateLimit, type ToolAdmission, type ToolRateLimit } from "./internal/limits";
+export {
+  appendAssistantMessage,
+  appendVisitorMessage,
+  history,
+  type HistoryMessage,
+  type StoredMessage,
+} from "./internal/messages";
+export {
+  conversationClient,
+  deleteConversation,
+  listConversations,
+  transcript,
+  type ConversationSummary,
+  type ConversationTranscript,
+  type ListConversationsInput,
+  type TranscriptMessage,
+  type TranscriptToolCall,
+} from "./internal/panel";
+export { contactNoticeShown, markContactNotice } from "./internal/contact-notice";
+export {
+  analysisInput,
+  existingIds,
+  idleForAnalysis,
+  type AnalysisInput,
+  type AnalysisMessage,
+  type IdleConversation,
+  type IdleForAnalysisInput,
+} from "./internal/analysis";
+export { countConversations, countMessages, type CountConversationsInput, type CountMessagesInput } from "./internal/counts";
+export { countToolCalls, recordToolCall } from "./internal/tool-calls";
+export { authenticate, holdConversation, openSession, type OpenedSession, type SessionInfo } from "./internal/session";
+export {
+  erasePerson,
+  exportPerson,
+  findPerson,
+  type FindPersonInput,
+  type FindPersonOptions,
+  type PersonConversation,
+  type PersonConversationExport,
+  type PersonMatchReason,
+  type PersonSearch,
+} from "./internal/person";
+export { purgeExpired, retentionFor, retentionImpact, setRetention } from "./internal/retention";
+export { ConversationsStoreError } from "./internal/errors";
+export { MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";
+export { InvalidMessageError } from "./internal/text";

@@ -1,0 +1,56 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-md);
+  background: var(--bc-bg);
+  /* Rows and tables reach the edges: clip them to the rounded corners.
+     clip (not hidden) does not create a scroll container, so sticky
+     table columns keep working. */
+  overflow: clip;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-4) var(--bc-gutter) var(--bc-space-3);
+}
+
+.title {
+  font-family: var(--bc-font-display);
+  font-weight: var(--bc-weight-bold);
+  font-size: var(--bc-text-lg);
+  line-height: var(--bc-leading-snug);
+  letter-spacing: var(--bc-tracking-display);
+}
+
+.aside {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-3);
+  text-align: right;
+}
+
+.body {
+  padding: 0 var(--bc-gutter) var(--bc-space-4);
+}
+
+.footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-3) var(--bc-gutter);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+@media (max-width: 640px) {
+  .header,
+  .body,
+  .footer {
+    padding-inline: var(--bc-gutter-phone);
+  }
+}

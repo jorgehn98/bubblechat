@@ -1,0 +1,45 @@
+import { authorizeOrigin, brandFor } from "@/cores/appearances";
+import { admitRead, admitSession, openSession } from "@/cores/conversations";
+import { publicStatus } from "@/cores/publication";
+import { clientIp } from "@/platform/http";
+
+import { apiError, json, missingClientIp, originOf, preflight, route } from "../_lib/http";
+import { readJsonObject } from "../_lib/request";
+
+export const OPTIONS = preflight;
+
+export function POST(request: Request): Promise<Response> {
+  return route(async (context) => {
+    const origin = originOf(request);
+    if (origin === null) return apiError("origin_denied");
+    const ip = clientIp(request.headers);
+    if (ip === null) return missingClientIp(null);
+    // Before the body or any database access: whoever floods this route pays from the read budget first.
+    // A limit by IP says nothing about any appearance, so its answer may be read from the asking origin.
+    const read = await admitRead({ ip });
+    if (!read.ok) return apiError("rate_limited", { cors: origin, retryAfterSeconds: read.retryAfterSeconds });
+
+    // The origin is not authorized yet, so these two answers carry no CORS headers.
+    const body = await readJsonObject(request);
+    if (body === null) return apiError("invalid");
+    const { appearanceId, language } = body;
+    if (typeof appearanceId !== "string") return apiError("origin_denied");
+    const granted = await authorizeOrigin(appearanceId, origin);
+    if (granted === null) return apiError("origin_denied");
+    context.cors = origin;
+    if (typeof language !== "string") return apiError("invalid", { cors: origin });
+
+    const brand = await brandFor(granted.appearanceId, language);
+    if (brand === null) return apiError("origin_denied");
+    const status = await publicStatus({ appearanceId: granted.appearanceId, language: brand.language });
+    if (status.state !== "active") return json({ token: null, expiresAt: null, status }, { cors: origin });
+
+    // The client and the bot come from the appearance, never from the body.
+    const { clientId, botId } = granted;
+    const admission = await admitSession({ ip, clientId, botId });
+    if (!admission.ok) return apiError("rate_limited", { cors: origin, retryAfterSeconds: admission.retryAfterSeconds });
+
+    const session = await openSession({ clientId, botId, appearanceId: granted.appearanceId, language: brand.language });
+    return json({ token: session.token, expiresAt: session.expiresAt.toISOString(), status }, { cors: origin });
+  });
+}

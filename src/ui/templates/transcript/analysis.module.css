@@ -1,0 +1,78 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+
+/* The model's summary: plain text in the panel's language, wrapped, never rendered as Markdown. */
+.summary {
+  color: var(--bc-text-1);
+  line-height: var(--bc-leading-body);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-2) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.facts dt {
+  flex: none;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.facts dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+}
+
+/* The model's phrases, under their label: left-aligned, wrapped, never squeezed beside it. */
+.facts > .wide {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--bc-space-1);
+}
+
+.facts > .wide dd {
+  text-align: left;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+  text-wrap: pretty;
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+}
+
+.off {
+  color: var(--bc-text-2);
+}
+
+/* An ink link, never the accent (DESIGN.md §15); the target keeps the touch size on phones. */
+.link {
+  align-self: flex-start;
+  color: var(--bc-text-1);
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--bc-touch);
+  }
+}

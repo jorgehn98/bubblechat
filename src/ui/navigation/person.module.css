@@ -1,0 +1,39 @@
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2-5);
+  min-width: 0;
+  text-align: left;
+}
+
+.avatar {
+  width: var(--bc-avatar);
+  height: var(--bc-avatar);
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--bc-radius-pill);
+  background: var(--bc-bg);
+  box-shadow: 0 0 0 var(--bc-border-width) var(--bc-border-strong);
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-bold);
+  color: var(--bc-text-2);
+}
+
+.who {
+  min-width: 0;
+}
+
+.who b {
+  display: block;
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+}
+
+.who span {
+  display: block;
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}

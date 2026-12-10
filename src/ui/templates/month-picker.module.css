@@ -1,0 +1,13 @@
+/* A month select and its button, at the field's height. */
+.picker {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--bc-space-3);
+}
+
+@media (max-width: 640px) {
+  .picker > button {
+    min-height: var(--bc-touch);
+  }
+}

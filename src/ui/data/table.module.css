@@ -1,0 +1,273 @@
+.scroll {
+  /* The containing block of the visually hidden labels in the cells (.bc-sr-only is
+     absolutely positioned): without it they escape this box and widen the page on phones. */
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+/* The card around a flush table clips what leaves it: the region's ring goes inside. */
+.scroll:focus-visible {
+  outline-offset: calc(-1 * var(--bc-focus-width));
+}
+
+.frame {
+  position: relative;
+}
+
+/* Inside, the pinned first column paints over the ring: the same ring again, above it. */
+.frame:has(> .scroll:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* One above the pinned cells. */
+  z-index: 2;
+  outline: var(--bc-focus-width) solid var(--bc-focus-color);
+  outline-offset: calc(-1 * var(--bc-focus-width));
+  pointer-events: none;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--bc-text-md);
+}
+
+.caption {
+  padding: 0 var(--bc-gutter) var(--bc-space-3);
+  text-align: left;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-3);
+}
+
+.table thead th {
+  padding: 0 var(--bc-space-3) var(--bc-space-2);
+  text-align: left;
+  font-size: var(--bc-text-xs);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-3);
+  white-space: nowrap;
+}
+
+/* A row header (a `th` in the body or the foot) looks like any other cell; `:where` keeps it as specific as `td`. */
+.table td,
+.table :where(tbody, tfoot) th {
+  height: var(--bc-row-h-2);
+  padding: var(--bc-space-2-5) var(--bc-space-3);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+  vertical-align: middle;
+}
+
+.table :where(tbody, tfoot) th {
+  text-align: left;
+  font-weight: inherit;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: var(--bc-gutter);
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: var(--bc-gutter);
+}
+
+/* Rows carry the sheet colour so the pinned first column can inherit it. */
+.table tr {
+  background: var(--bc-bg);
+  transition: background-color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.table tbody tr:hover {
+  background: var(--bc-surface-2);
+}
+
+.table tbody tr[aria-current="true"] {
+  background: var(--bc-accent-tint);
+}
+
+.table th:first-child,
+.table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: inherit;
+}
+
+.end {
+  text-align: right;
+}
+
+.table th.end {
+  text-align: right;
+}
+
+/* Figures only: headers keep the header type (DESIGN.md §7). */
+td.numeric,
+:where(tbody, tfoot) th.numeric {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--bc-text-2);
+}
+
+.table td.emphasis,
+.table :where(tbody, tfoot) th.emphasis {
+  color: var(--bc-text-1);
+  font-weight: var(--bc-weight-medium);
+}
+
+.missing {
+  color: var(--bc-text-3);
+}
+
+.table tfoot :is(td, th) {
+  height: var(--bc-row-h-total);
+  border-top: var(--bc-border-width) solid var(--bc-text-1);
+  font-weight: var(--bc-weight-bold);
+  color: var(--bc-text-1);
+}
+
+.table td.emptyCell {
+  height: auto;
+  padding: 0;
+  border-top: 0;
+}
+
+/* Tablet band (641–1024 px, DESIGN.md §13). The scroll shade of the phone
+   block below, for every table: in this band a table with `phone` columns is still a table. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .scroll {
+    background:
+      linear-gradient(to left, var(--bc-bg) 30%, transparent) right center / var(--bc-space-5) 100% no-repeat local,
+      linear-gradient(to left, var(--bc-scroll-shade), transparent) right center / var(--bc-space-3) 100% no-repeat scroll;
+  }
+
+  .table tr:not(:hover, [aria-current="true"]) {
+    background: transparent;
+  }
+
+  .table tr:not(:hover, [aria-current="true"]) > :first-child {
+    background: var(--bc-bg);
+  }
+}
+
+@media (max-width: 640px) {
+  .table th:first-child,
+  .table td:first-child {
+    padding-left: var(--bc-gutter-phone);
+  }
+
+  .table th:last-child,
+  .table td:last-child {
+    padding-right: var(--bc-gutter-phone);
+  }
+
+  /* A table that scrolls shows a shade at its right edge while there is more to see (Lea Verou's scrolling
+     shadows): the sheet-coloured cover moves with the content and hides the fixed shade at the end, and
+     when nothing overflows the cover sits on it all the time. The first column is pinned, so the left edge needs
+     none. The rows are transparent so the shade shows through them; the pinned column keeps the sheet colour,
+     and the hover and current rows (opaque) have their own colours, which the pinned column then inherits. */
+  .frame:not(.list) .scroll {
+    background:
+      linear-gradient(to left, var(--bc-bg) 30%, transparent) right center / var(--bc-space-5) 100% no-repeat local,
+      linear-gradient(to left, var(--bc-scroll-shade), transparent) right center / var(--bc-space-3) 100% no-repeat scroll;
+  }
+
+  .frame:not(.list) .table tr:not(:hover, [aria-current="true"]) {
+    background: transparent;
+  }
+
+  .frame:not(.list) .table tr:not(:hover, [aria-current="true"]) > :first-child {
+    background: var(--bc-bg);
+  }
+
+  /* Two-line rows (the conversations list's pattern): identity and side on top, the rest below. */
+  .list .table,
+  .list tbody {
+    display: block;
+  }
+
+  /* The header stays for screen readers, clipped away. */
+  .list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .list tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--bc-space-3);
+    padding: var(--bc-space-3) var(--bc-gutter-phone);
+    border-top: var(--bc-border-width) solid var(--bc-border);
+  }
+
+  /* The line break between the first line and the rest. */
+  .list tbody tr::after {
+    content: "";
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .list .table td,
+  .list .table :where(tbody, tfoot) th {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    order: 4;
+    margin-top: var(--bc-space-1);
+  }
+
+  .list .table td:first-child,
+  .list .table :where(tbody, tfoot) th:first-child {
+    position: static;
+    padding: 0;
+  }
+
+  .list .table .phoneTitle {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+    margin-top: 0;
+  }
+
+  /* A long email or name is cut, not allowed to push the side column out. The cell stays unclipped: a field in it keeps its focus ring. */
+  .list .table .phoneTitle > a {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .list .table .phoneSide {
+    order: 2;
+    margin-top: 0;
+  }
+
+  .list .table .phoneHidden,
+  .list .table :is(td, th):has(> .missing):not(.phoneTitle, .phoneSide) {
+    display: none;
+  }
+
+  /* Actions sit at the end of the second line. */
+  .list .table td.end:not(.numeric) {
+    margin-left: auto;
+  }
+
+  .list .table td.emptyCell {
+    margin: 0;
+  }
+
+  .list tbody tr:has(td.emptyCell) {
+    display: block;
+    padding: 0;
+    border-top: 0;
+  }
+}

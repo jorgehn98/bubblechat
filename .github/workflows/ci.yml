@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        # Pinned by digest because tags can be rebuilt. Update tag and digest together.
+        image: pgvector/pgvector:1.0.0-pg19@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
+        env:
+          POSTGRES_USER: bubblechat
+          POSTGRES_PASSWORD: bubblechat
+          POSTGRES_DB: bubblechat
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bubblechat -d bubblechat"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://bubblechat:bubblechat@localhost:5432/postgres
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history so the ratchet check can read the base branch.
+          fetch-depth: 0
+      # Reads the pnpm version from packageManager; pnpm then installs the Node
+      # version pinned in devEngines.runtime.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec node --version
+      # Known guardian exceptions may only shrink: compare the ratchet with the base
+      # branch (pull requests) or main (pushes).
+      - name: Ratchet only shrinks
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || 'main' }}
+        run: pnpm exec node tests/guardians/ratchet-shrinks.ts "origin/${BASE_REF}"
+      - run: pnpm validate
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level high
+
+  # Scans the whole history of HEAD, not the event's commit range: the gitleaks action only sees
+  # the commits of the push or pull request (and misses the ones beyond its API page, merges,
+  # force-pushes and runs that were cancelled), while a full scan takes under a second here.
+  # --log-opts=HEAD keeps it to the ancestors of this checkout; the default would be --all,
+  # which includes every stale remote branch. .gitleaksignore is read from the source (/repo).
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Pinned by digest because tags can be rebuilt. Update tag and digest together.
+      - name: Scan the history for secrets
+        run: >-
+          docker run --rm -v "$GITHUB_WORKSPACE":/repo:ro
+          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git --redact --no-banner --log-opts=HEAD /repo

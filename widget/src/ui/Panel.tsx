@@ -1,0 +1,328 @@
+import type { ComponentChildren } from "preact";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { MAX_TURN_CHARS, type PublicConfig } from "../api/types";
+import type { Chat, ChatItem, Notice } from "../chat/use-chat";
+import { type Messages, statusMessage } from "../i18n/messages";
+import { renderMarkdown } from "../../../src/markdown/render";
+import { httpsUrl, imageUrl, useFullScreen } from "./appearance";
+import { Icon, Mark } from "./icons";
+
+/** How close to the end, in pixels, still counts as reading the latest message. */
+const NEAR_END_PX = 48;
+/** Gap between emptying the live region and writing it: a change in the same frame goes unread. */
+const ANNOUNCE_DELAY_MS = 100;
+
+type Props = {
+  config: PublicConfig;
+  apiOrigin: string;
+  chat: Chat;
+  t: Messages;
+  onClose: () => void;
+};
+
+export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
+  const { texts, brand } = config;
+  const panelRef = useRef<HTMLDialogElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLElement>(null);
+  const [draft, setDraft] = useState("");
+  const followRef = useRef(true);
+  // False once the visitor takes the focus out of the panel: then it is not the panel's to put back.
+  const holdsFocusRef = useRef(false);
+  const fullScreen = useFullScreen();
+
+  const showsField = chat.phase === "loading" || chat.phase === "ready";
+  const canSend = chat.phase === "ready" && !chat.busy;
+  const avatar = imageUrl(brand.avatarUrl ?? brand.logoUrl, apiOrigin);
+  const privacyUrl = httpsUrl(texts.privacyUrl);
+  const legalUrl = httpsUrl(texts.legalUrl);
+  const poweredByUrl = httpsUrl(config.poweredBy.url);
+  const visitorHasWritten = chat.items.some((item) => item.kind === "user");
+
+  // Modal where it covers the page, so the focus cannot go behind it. Switching mode needs a
+  // close first, and both ways of opening move the focus: it is put back.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const focused = (panel.getRootNode() as ShadowRoot).activeElement as HTMLElement | null;
+    if (panel.open) panel.close();
+    if (fullScreen) panel.showModal();
+    else panel.show();
+    // On a screen too short for the whole panel, focusing the field would open it scrolled past
+    // the AI notice: the panel takes the focus instead.
+    const fits = panel.scrollHeight <= panel.clientHeight;
+    (focused && panel.contains(focused) ? focused : ((fits && inputRef.current) || panel)).focus();
+  }, [fullScreen]);
+
+  const onFocusOut = (event: FocusEvent) => {
+    const control = event.target as HTMLElement;
+    // Looked at once the change is done: a control that is removed or disabled also loses the focus.
+    queueMicrotask(() => {
+      const panel = panelRef.current;
+      if (!panel || !control.isConnected || control.matches(":disabled")) return;
+      if (!panel.contains((panel.getRootNode() as ShadowRoot).activeElement)) holdsFocusRef.current = false;
+    });
+  };
+
+  // A control that goes away with the focus on it (field, start retry) drops it on the page's
+  // body, where Escape no longer reaches the widget. A focus the visitor moved elsewhere stays.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || !holdsFocusRef.current || (panel.getRootNode() as ShadowRoot).activeElement) return;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    (inputRef.current ?? panel).focus();
+  }, [chat.phase]);
+
+  // Layout effect: the new text and the scroll land together, so onScroll never sees them apart.
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (body && followRef.current) body.scrollTop = body.scrollHeight;
+  }, [chat.items]);
+
+  /** Sends and leaves the focus on `next`: the button used is about to be disabled or removed. */
+  const send = (text: string, retryOf?: number, next: HTMLElement | null = inputRef.current): boolean => {
+    if (!chat.send(text, retryOf)) return false;
+    followRef.current = true;
+    next?.focus();
+    return true;
+  };
+
+  // Only a keyboard goes on to the field: after a tap it would open the phone's keyboard, so the
+  // panel takes the focus the button holds. A browser that did not focus the button moves nothing.
+  const sendQuick = (text: string, button: HTMLButtonElement) => {
+    const held = (button.getRootNode() as ShadowRoot).activeElement === button;
+    send(text, undefined, button.matches(":focus-visible") ? inputRef.current : held ? panelRef.current : null);
+  };
+
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    if (send(draft)) setDraft("");
+  };
+
+  return (
+    <dialog
+      ref={panelRef}
+      class="w"
+      aria-labelledby="bc-title"
+      aria-describedby={chat.phase === "status" ? "bc-ai bc-status" : "bc-ai"}
+      tabIndex={-1}
+      onFocusIn={() => (holdsFocusRef.current = true)}
+      onFocusOut={onFocusOut}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <div class="w-head">
+        <div class="w-head-row">
+          <span class="w-av" aria-hidden="true">
+            {avatar ? <img src={avatar} alt="" /> : brand.name.trim().charAt(0).toUpperCase()}
+          </span>
+          <div class="w-name">
+            <b id="bc-title">{texts.title}</b>
+            {texts.subtitle && <span>{texts.subtitle}</span>}
+          </div>
+          <button class="w-x" type="button" aria-label={t.close} onClick={onClose}>
+            <Icon name="x" />
+          </button>
+        </div>
+        {/* AI Act art. 50: always visible, never hideable by configuration. */}
+        <p class="w-ai" id="bc-ai">
+          <span class="w-tag">
+            <Icon name="bot" small />
+            {t.ai}
+          </span>{" "}
+          <span class="w-ai-text">{texts.aiNotice.trim() || t.aiNotice}</span>
+        </p>
+      </div>
+
+      <section
+        class="w-body"
+        ref={bodyRef}
+        aria-label={t.content}
+        // Focusable so the keyboard can scroll it.
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        onScroll={({ currentTarget: body }) => {
+          followRef.current = body.scrollHeight - body.scrollTop - body.clientHeight <= NEAR_END_PX;
+        }}
+      >
+        {chat.phase === "status" && chat.status ? (
+          <p class="w-status" id="bc-status">
+            {statusMessage(chat.status, t)}
+          </p>
+        ) : (
+          <>
+            <div class="w-privacy">
+              <Icon name="shield" small />
+              <p id="bc-privacy">
+                {texts.privacyFirstLayer}
+                {privacyUrl && (
+                  <>
+                    {" "}
+                    <ExternalLink href={privacyUrl} t={t}>
+                      {t.privacy}
+                    </ExternalLink>
+                  </>
+                )}
+                {legalUrl && (
+                  <>
+                    {" · "}
+                    <ExternalLink href={legalUrl} t={t}>
+                      {t.legal}
+                    </ExternalLink>
+                  </>
+                )}
+              </p>
+            </div>
+            <p class="msg msg-bot">
+              <Speaker name={t.assistant} />
+              {texts.welcome}
+            </p>
+            {!visitorHasWritten && texts.buttons.length > 0 && (
+              <div class="w-quick">
+                {texts.buttons.map((button, index) => {
+                  if (button.kind === "message") {
+                    return (
+                      <button key={index} type="button" disabled={!canSend} onClick={(event) => sendQuick(button.value, event.currentTarget)}>
+                        {button.label}
+                      </button>
+                    );
+                  }
+                  const url = httpsUrl(button.value);
+                  return url ? (
+                    <ExternalLink key={index} href={url} t={t}>
+                      {button.label}
+                    </ExternalLink>
+                  ) : null;
+                })}
+              </div>
+            )}
+            {/* Not live: it would read the visitor's own message and every partial reply. LiveRegion does it. */}
+            <div class="w-log" role="log" aria-live="off" aria-label={t.conversation} aria-busy={chat.busy ? "true" : undefined}>
+              {chat.items.map((item) => (
+                <Item key={item.id} item={item} t={t} onRetry={(text) => send(text, item.id)} />
+              ))}
+            </div>
+            {chat.phase === "loading" && <p class="w-note">{t.loading}</p>}
+            {chat.phase === "failed" && (
+              <div class="w-error">
+                <p>{chat.failure.text}</p>
+                {chat.failure.retry && (
+                  <button type="button" onClick={() => void chat.start()}>
+                    {t.retry}
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <div class="w-foot">
+        {showsField && (
+          <form class="w-input" onSubmit={submit}>
+            <label class="sr-only" for="bc-input">
+              {t.message}
+            </label>
+            {/* readOnly, not disabled, while replying: a disabled field drops the focus. */}
+            <input
+              ref={inputRef}
+              id="bc-input"
+              value={draft}
+              onInput={(event) => setDraft(event.currentTarget.value)}
+              placeholder={texts.inputPlaceholder}
+              maxLength={MAX_TURN_CHARS}
+              autocomplete="off"
+              readOnly={!canSend}
+              aria-disabled={!canSend}
+              aria-describedby={!visitorHasWritten ? "bc-privacy" : undefined}
+            />
+            <button class="w-send" type="submit" aria-label={t.send} disabled={!canSend}>
+              <Icon name="send" />
+            </button>
+          </form>
+        )}
+        {config.poweredBy.show && (
+          <p class="w-pow">
+            {t.poweredBy}
+            <Mark />
+            {poweredByUrl ? (
+              <ExternalLink href={poweredByUrl} t={t}>
+                <b>{config.poweredBy.label || "BubbleChat"}</b>
+              </ExternalLink>
+            ) : (
+              <b>{config.poweredBy.label || "BubbleChat"}</b>
+            )}
+          </p>
+        )}
+      </div>
+      {/* Inside the dialog: while it is modal, the rest of the page is not read. */}
+      <LiveRegion notice={chat.notice} />
+    </dialog>
+  );
+}
+
+/** The widget's only live region; mounted for as long as the panel, whatever it shows. */
+function LiveRegion({ notice }: { notice: Notice | null }) {
+  const regionRef = useRef<HTMLOutputElement>(null);
+  useEffect(() => {
+    const region = regionRef.current;
+    // A notice already read is not repeated when the panel is closed and reopened.
+    if (!region || !notice || notice.spoken) return;
+    region.textContent = "";
+    const timer = setTimeout(() => {
+      region.textContent = notice.text;
+      notice.spoken = true;
+    }, ANNOUNCE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  return <output ref={regionRef} class="sr-only w-live" aria-live="polite" />;
+}
+
+function ExternalLink({ href, t, children }: { href: string; t: Messages; children: ComponentChildren }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+      <span class="sr-only"> {t.newTab}</span>
+    </a>
+  );
+}
+
+/** Who wrote a message, for readers that cannot see its side and colour. */
+function Speaker({ name }: { name: string }) {
+  return <span class="sr-only">{name} </span>;
+}
+
+function Item({ item, t, onRetry }: { item: ChatItem; t: Messages; onRetry: (text: string) => void }) {
+  if (item.kind === "user") {
+    return (
+      <p class="msg msg-me">
+        <Speaker name={t.you} />
+        {item.text}
+      </p>
+    );
+  }
+  if (item.kind === "error") {
+    return (
+      <div class="w-error">
+        <p>{item.text}</p>
+        <button type="button" onClick={() => onRetry(item.retry)}>
+          {t.retry}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div class="msg msg-bot">
+      <Speaker name={t.assistant} />
+      {item.streaming && !item.text ? (
+        <span class="w-note">{t.typing}</span>
+      ) : (
+        // renderMarkdown escapes the text: this is the widget's only HTML injection.
+        <div class="w-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text, t) }} />
+      )}
+      {item.incomplete && <span class="w-note">{t.incomplete}</span>}
+    </div>
+  );
+}

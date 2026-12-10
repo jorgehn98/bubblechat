@@ -1,0 +1,94 @@
+/* Layout glue for the client detail; everything else comes from the kit. */
+.named {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+}
+
+/* A long user name wraps by words, as the address beside it does. No minimum width: with one, short rows
+   no longer fit at 1280 px (T68 visual pass); a single word longer than the cap still breaks. */
+.strong {
+  display: inline-block;
+  max-width: var(--bc-measure-label);
+  font-weight: var(--bc-weight-strong);
+  overflow-wrap: break-word;
+}
+
+.name {
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+  text-decoration: none;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+/* An address has no spaces: it wraps anywhere past a cell's measure instead of pushing the last column out. */
+.email {
+  display: inline-block;
+  min-width: var(--bc-measure-label);
+  max-width: var(--bc-measure-cell);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: inline-flex;
+  gap: var(--bc-space-2);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-1-5) var(--bc-space-3);
+}
+
+/* The one-time password: mono, selectable as one word. */
+.secret {
+  font-family: var(--bc-font-mono);
+  font-weight: var(--bc-weight-medium);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--bc-space-4);
+  align-items: start;
+  padding-bottom: var(--bc-space-2);
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+/* Beside the fields, at the height of the controls: the password is generated, not typed. */
+.note {
+  align-self: end;
+  min-height: var(--bc-control-h);
+  display: flex;
+  align-items: center;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+@media (max-width: 1024px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

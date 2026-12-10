@@ -1,0 +1,43 @@
+{
+  "owners": {
+    "models": {
+      "kind": "core",
+      "level": 1,
+      "paths": [
+        "src/cores/models/**"
+      ],
+      "publicSurface": "src/cores/models/index.ts",
+      "channels": [
+        {
+          "name": "embed",
+          "consumers": [
+            "high",
+            "reports",
+            "app"
+          ]
+        }
+      ]
+    },
+    "high": {
+      "kind": "core",
+      "level": 2,
+      "paths": [
+        "src/cores/high/**"
+      ],
+      "publicSurface": "src/cores/high/index.ts",
+      "channels": []
+    },
+    "reports": {
+      "kind": "crosscut",
+      "paths": [
+        "src/crosscut/reports/**"
+      ]
+    },
+    "app": {
+      "kind": "composition",
+      "paths": [
+        "src/app/**"
+      ]
+    }
+  }
+}

@@ -1,0 +1,408 @@
+/* BubbleChat widget, inside its shadow root. Only --bc-* and --w-* values:
+   the tokens arrive rescoped to :host just before this file. */
+
+:host {
+  all: initial;
+  /* A page that also loads tokens.css must not dress the widget with its coat. */
+  --bc-widget-accent: initial;
+}
+
+.bc-widget {
+  --w-radius: var(--bc-radius-lg);
+  --w-edge: var(--bc-space-5);
+  --w-pad: var(--bc-space-4);
+  --w-gap: var(--bc-space-3);
+  --w-control: var(--bc-control-h);
+  --w-quick: var(--bc-control-h-sm);
+  /* Every inherited text property is set here: the page's rules reach the host
+     element (they beat :host) and would otherwise flow into the widget. */
+  font: var(--bc-weight-regular) var(--bc-text-md) / var(--bc-leading-body) var(--bc-font-body);
+  font-feature-settings: normal;
+  font-variation-settings: normal;
+  font-kerning: auto;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-indent: 0;
+  text-shadow: none;
+  text-align: start;
+  text-rendering: auto;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: manual;
+  quotes: auto;
+  list-style: none;
+  visibility: visible;
+  cursor: auto;
+  /* The layout uses physical sides (launcher right or left), so it stays LTR. */
+  direction: ltr;
+  writing-mode: horizontal-tb;
+  color: var(--w-text-1);
+}
+.bc-widget[data-radius="sm"] { --w-radius: var(--bc-radius-sm); }
+.bc-widget[data-radius="md"] { --w-radius: var(--bc-radius-md); }
+.bc-widget[data-density="compact"] {
+  --w-pad: var(--bc-space-3);
+  --w-gap: var(--bc-space-2);
+}
+.bc-widget *, .bc-widget *::before, .bc-widget *::after { box-sizing: border-box; }
+/* Resets at zero specificity (:where) so any component rule wins over them. */
+:where(.bc-widget) p { margin: 0; }
+:where(.bc-widget) :is(button, input) { font: inherit; color: inherit; letter-spacing: inherit; }
+:where(.bc-widget) button { cursor: pointer; }
+:where(.bc-widget) button:disabled { cursor: default; }
+.bc-widget :focus-visible {
+  outline: var(--bc-focus-width) solid var(--bc-focus-color);
+  outline-offset: var(--bc-focus-offset);
+}
+.w-head :focus-visible { outline-color: var(--w-head-ink); }
+.w-body:focus-visible { outline-offset: calc(-1 * var(--bc-focus-width)); }
+
+.i {
+  width: var(--bc-icon);
+  height: var(--bc-icon);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.i-sm { width: var(--bc-icon-sm); height: var(--bc-icon-sm); }
+.sr-only {
+  position: absolute;
+  width: var(--bc-border-width);
+  height: var(--bc-border-width);
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Launcher: the assistant's bubble, square bottom-left corner. */
+.launcher {
+  position: fixed;
+  z-index: var(--bc-z-widget);
+  bottom: var(--w-edge);
+  right: var(--w-edge);
+  width: var(--bc-launcher);
+  height: var(--bc-launcher);
+  border: 0;
+  border-radius: var(--bc-radius-bubble);
+  background: var(--w-fill);
+  color: var(--w-ink);
+  box-shadow: var(--bc-shadow-float);
+  display: grid;
+  place-items: center;
+}
+.launcher .i { width: var(--bc-space-5); height: var(--bc-space-5); }
+.bc-widget[data-position="left"] .launcher { right: auto; left: var(--w-edge); }
+/* The ring sits on a page of unknown colour: ink inside a band of the widget's ground,
+   so one of the two contrasts with whatever is behind. */
+.bc-widget .launcher:focus-visible {
+  outline-color: var(--w-text-1);
+  box-shadow: 0 0 0 calc(var(--bc-focus-offset) + 2 * var(--bc-focus-width)) var(--w-bg), var(--bc-shadow-float);
+}
+
+/* Panel */
+.w {
+  position: fixed;
+  z-index: var(--bc-z-widget);
+  inset: auto var(--w-edge) calc(var(--w-edge) + var(--bc-launcher) + var(--bc-space-3)) auto;
+  width: min(var(--bc-widget-w), calc(100vw - 2 * var(--w-edge)));
+  height: min(var(--bc-widget-h), calc(100dvh - 2 * var(--w-edge) - var(--bc-launcher) - var(--bc-space-3)));
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: var(--w-bg);
+  color: var(--w-text-1);
+  border: var(--bc-border-width) solid var(--w-border);
+  border-radius: var(--w-radius);
+  box-shadow: var(--bc-shadow-float);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: bc-open var(--bc-dur-ui) var(--bc-ease);
+}
+.bc-widget[data-position="left"] .w { inset: auto auto calc(var(--w-edge) + var(--bc-launcher) + var(--bc-space-3)) var(--w-edge); }
+.w::backdrop { background: transparent; }
+@keyframes bc-open {
+  from { opacity: 0; transform: translateY(var(--bc-move-ui)); }
+}
+
+.w-head {
+  flex: none;
+  background: var(--w-head-bg);
+  color: var(--w-head-ink);
+  border-bottom: var(--bc-border-width) solid var(--w-head-rule);
+  padding: var(--bc-space-3) var(--bc-space-3) var(--bc-space-3) var(--bc-space-4);
+}
+.w-head-row { display: flex; align-items: center; gap: var(--bc-space-3); }
+.w-av {
+  width: var(--bc-row-h);
+  height: var(--bc-row-h);
+  flex: none;
+  border-radius: var(--bc-radius-bubble);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--w-fill);
+  color: var(--w-ink);
+  font-family: var(--bc-font-display);
+  font-weight: var(--bc-weight-bold);
+  font-size: var(--bc-text-base);
+}
+.w-av img { width: 100%; height: 100%; object-fit: cover; }
+.bc-widget[data-bc-coat] .w-av { background: var(--w-bg); color: var(--w-text-1); }
+.w-name { min-width: 0; }
+.w-name b {
+  display: block;
+  font-weight: var(--bc-weight-bold);
+  font-size: var(--bc-text-base);
+  line-height: var(--bc-leading-tight);
+}
+.w-name span { display: block; font-size: var(--bc-text-xs); color: var(--w-head-ink-2); }
+.w-x {
+  margin-left: auto;
+  width: var(--bc-row-h);
+  height: var(--bc-row-h);
+  flex: none;
+  border: 0;
+  border-radius: var(--bc-radius-sm);
+  background: transparent;
+  color: var(--w-head-ink);
+  display: grid;
+  place-items: center;
+}
+/* Tag and notice side by side; a long notice wraps in its own column. */
+.w-ai {
+  margin-top: var(--bc-space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  font-size: var(--bc-text-xs);
+  line-height: var(--bc-leading-snug);
+  color: var(--w-head-ink-2);
+}
+.w-ai-text { flex: 1 1 auto; min-width: 0; }
+.w-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1);
+  height: calc(var(--bc-space-5) - var(--bc-space-1));
+  padding: 0 var(--bc-space-2);
+  border-radius: var(--bc-radius-pill);
+  border: var(--bc-border-width) solid currentColor;
+  font-weight: var(--bc-weight-bold);
+  color: var(--w-head-ink);
+}
+
+.w-body {
+  /* Holds the visually hidden texts of the messages, so they scroll with them. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--w-pad);
+  display: flex;
+  flex-direction: column;
+  gap: var(--w-gap);
+  background: var(--w-bg);
+}
+.w-live { top: 0; left: 0; }
+.w-log { display: flex; flex-direction: column; gap: var(--w-gap); }
+.w-privacy {
+  display: flex;
+  gap: var(--bc-space-2);
+  padding: var(--bc-space-2) var(--bc-space-3);
+  border-radius: var(--bc-radius-sm);
+  background: var(--w-surface);
+  font-size: var(--bc-text-xs);
+  line-height: var(--bc-leading-snug);
+  color: var(--w-text-2);
+}
+.w-privacy .i { margin-top: var(--bc-border-width); color: var(--w-text-3); }
+.w-privacy a { color: var(--w-text-1); }
+.w-status { display: block; color: var(--w-text-2); }
+.w-note { color: var(--w-text-3); font-size: var(--bc-text-sm); }
+.msg .w-note { display: block; }
+
+.msg {
+  max-width: calc(100% - var(--bc-space-7));
+  padding: var(--bc-space-2) var(--bc-space-3);
+  border-radius: var(--bc-radius-msg);
+  line-height: var(--bc-leading-body);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.msg-bot {
+  align-self: flex-start;
+  background: var(--w-surface);
+  color: var(--w-text-1);
+  border-bottom-left-radius: var(--bc-radius-tail);
+}
+.msg-me {
+  align-self: flex-end;
+  background: var(--w-fill);
+  color: var(--w-ink);
+  border-bottom-right-radius: var(--bc-radius-tail);
+}
+.w-md > * { margin: 0; }
+.w-md > * + * { margin-top: var(--bc-space-2); }
+.w-md ul, .w-md ol { padding-left: var(--bc-space-5); }
+.w-md a { color: inherit; }
+.w-md code { font-family: var(--bc-font-mono); font-size: var(--bc-text-sm); }
+.w-md pre { overflow: auto; white-space: pre-wrap; }
+/* A table scrolls sideways inside the bubble instead of stretching it. */
+.w-md .md-table { position: relative; overflow-x: auto; }
+.w-md li > .md-table { margin-top: var(--bc-space-2); }
+.w-md table { border-collapse: collapse; font-size: var(--bc-text-sm); }
+.w-md th, .w-md td {
+  padding: var(--bc-space-1) var(--bc-space-2);
+  border: var(--bc-border-width) solid var(--w-border);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+.w-md th { font-weight: var(--bc-weight-strong); }
+/* References (code) and numbers (right-aligned columns) never break: the table scrolls instead.
+   Free-text cells keep wrapping. */
+.w-md td code, .w-md th code { white-space: nowrap; }
+.w-md [data-align="center"] { text-align: center; }
+.w-md [data-align="right"] { text-align: end; white-space: nowrap; }
+
+.w-quick { display: flex; flex-wrap: wrap; gap: var(--bc-space-2); }
+.w-quick :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--w-quick);
+  padding: var(--bc-space-1) var(--bc-space-3);
+  text-decoration: none;
+  border-radius: var(--bc-radius-sm);
+  border: var(--bc-border-width) solid var(--w-border);
+  background: var(--w-bg);
+  color: var(--w-text-1);
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-medium);
+  transition: border-color var(--bc-dur-micro) var(--bc-ease);
+}
+.w-quick :is(button, a):hover { border-color: var(--w-text-2); }
+.w-quick button:disabled { color: var(--w-text-3); }
+
+.w-error {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-2) var(--bc-space-3);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-danger-soft);
+  color: var(--w-text-1);
+  font-size: var(--bc-text-sm);
+}
+.w-error button {
+  margin-left: auto;
+  flex: none;
+  min-height: var(--w-quick);
+  padding: var(--bc-space-1) var(--bc-space-3);
+  border-radius: var(--bc-radius-sm);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  background: var(--w-bg);
+  font-weight: var(--bc-weight-strong);
+}
+
+.w-foot {
+  flex: none;
+  padding: var(--bc-space-3) var(--bc-space-4) var(--bc-space-2);
+  border-top: var(--bc-border-width) solid var(--w-border);
+  background: var(--w-bg);
+}
+.w-input { display: flex; gap: var(--bc-space-2); }
+.w-input input {
+  flex: 1;
+  min-width: 0;
+  height: var(--w-control);
+  padding: 0 var(--bc-space-3);
+  border-radius: var(--bc-radius-sm);
+  border: var(--bc-border-width) solid var(--bc-border-control);
+  background: var(--w-bg);
+  color: var(--w-text-1);
+  font-size: var(--bc-text-md);
+}
+.w-input input::placeholder { color: var(--w-text-3); }
+.w-send {
+  width: var(--w-control);
+  height: var(--w-control);
+  flex: none;
+  border: 0;
+  border-radius: var(--bc-radius-sm);
+  background: var(--w-fill);
+  color: var(--w-ink);
+  display: grid;
+  place-items: center;
+}
+.w-send:disabled { background: var(--w-surface); color: var(--w-text-3); }
+.w-pow {
+  margin-top: var(--bc-space-2);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--bc-space-1);
+  font-size: var(--bc-text-micro);
+  color: var(--w-text-3);
+}
+.w-pow a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--bc-space-5);
+  color: inherit;
+  text-decoration: none;
+}
+.w-pow b { font-family: var(--bc-font-mono); font-weight: var(--bc-weight-medium); }
+.w-mark { width: var(--bc-space-3); height: var(--bc-space-3); flex: none; }
+
+/* Phones (DESIGN §13) and short screens (200 % zoom, landscape): the panel takes the
+   screen. useFullScreen has the same conditions and makes it modal. */
+@media (width < 480px), (max-height: 480px) {
+  .w, .bc-widget[data-position="left"] .w {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  /* The full-screen panel would sit under the launcher; its header × closes it. */
+  .bc-widget[data-open] .launcher { display: none; }
+}
+
+/* Short: the body keeps room to read, and if header and footer leave less than that
+   the whole panel scrolls. Nothing is dropped. */
+@media (max-height: 480px) {
+  .w { overflow: auto; }
+  .w-body { min-height: var(--bc-widget-body-min); }
+}
+
+@media (width < 480px) {
+  .w-head { padding: var(--bc-space-3) var(--bc-space-2) var(--bc-space-3) var(--bc-gutter-phone); }
+  .w-x { width: var(--bc-touch); height: var(--bc-touch); }
+  .w-body { padding: var(--bc-gutter-phone); font-size: var(--bc-text-base); }
+  .w-privacy { font-size: var(--bc-text-sm); }
+  .bc-widget { --w-control: var(--bc-touch); --w-quick: var(--bc-touch); }
+  .w-quick :is(button, a) { font-size: var(--bc-text-md); }
+  .w-foot { padding: var(--bc-space-3) var(--bc-gutter-phone); }
+  .w-input input { font-size: var(--bc-text-base); }
+}
+
+/* Without relative colour syntax the coat cannot be derived: stay neutral. */
+@supports not (color: oklch(from red l c h)) {
+  .bc-widget, .bc-widget[data-bc-coat] {
+    --w-fill: var(--bc-text-1);
+    --w-ink: var(--bc-bg);
+    --w-head-bg: var(--w-bg);
+    --w-head-ink: var(--w-text-1);
+    --w-head-ink-2: var(--w-text-2);
+    --w-head-rule: var(--w-border);
+  }
+  .bc-widget[data-bc-coat] .w-av { background: var(--w-fill); color: var(--w-ink); }
+}

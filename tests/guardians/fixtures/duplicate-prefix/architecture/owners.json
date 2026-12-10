@@ -1,0 +1,6 @@
+{
+  "owners": {
+    "platform": { "kind": "platform", "paths": ["src/platform/**"], "tablePrefix": "plt_" },
+    "reports": { "kind": "crosscut", "paths": ["src/crosscut/reports/**"], "tablePrefix": "plt_" }
+  }
+}

@@ -1,0 +1,524 @@
+{
+  "owners": {
+    "platform": {
+      "kind": "platform",
+      "paths": [
+        "src/platform/**",
+        "drizzle/meta/**"
+      ],
+      "tablePrefix": "plt_"
+    },
+    "models": {
+      "kind": "core",
+      "level": 1,
+      "paths": [
+        "src/cores/models/**"
+      ],
+      "tablePrefix": "mdl_",
+      "publicSurface": "src/cores/models/index.ts",
+      "channels": [
+        "botSpendCap",
+        "cappedBots",
+        "capStates",
+        "checkBudget",
+        "clientAccount",
+        "clientAccounts",
+        { "name": "costBreakdown", "consumers": ["billing"] },
+        { "name": "dailyCostByClient", "consumers": ["billing"] },
+        "detectAnomalies",
+        "detectAnomaliesJob",
+        { "name": "daysToReconcile", "consumers": ["cli"] },
+        "embed",
+        { "name": "forgetConversations", "consumers": ["privacy"] },
+        "generateObject",
+        "MissingApiKeyError",
+        "ModelCallError",
+        "ModelsStoreError",
+        "provisionAccount",
+        "provisionAccountJob",
+        "provisionClientAccount",
+        { "name": "reconcilableClients", "consumers": ["cli"] },
+        "reconcileAll",
+        "reconcileAllJob",
+        "reconcileClient",
+        "reconcileClientDay",
+        "reconcileJob",
+        "reconcileNow",
+        "resolveCall",
+        "setBotSpendCap",
+        "setClientKeyEnabled",
+        "setManualKey",
+        "settleCallJob",
+        "spendAnomalies",
+        "streamChat",
+        "tokenUsage",
+        "usageByConversation",
+        "isModelSlug",
+        "MODELS_CATALOGUE_URL"
+      ]
+    },
+    "clients": {
+      "kind": "core",
+      "level": 0,
+      "paths": [
+        "src/cores/clients/**"
+      ],
+      "tablePrefix": "cli_",
+      "publicSurface": "src/cores/clients/index.ts",
+      "channels": [
+        "createClient",
+        "renameClient",
+        "archiveClient",
+        "restoreClient",
+        "listClients",
+        "getClient",
+        "getClients",
+        "clientStatus",
+        { "name": "clientIdsForBilling", "consumers": ["billing"] }
+      ]
+    },
+    "infra": {
+      "kind": "core",
+      "level": 1,
+      "paths": [
+        "src/cores/infra/**"
+      ],
+      "tablePrefix": "inf_",
+      "publicSurface": "src/cores/infra/index.ts",
+      "channels": [
+        "connectRailway",
+        "connection",
+        { "name": "dailyCost", "consumers": ["billing"] },
+        "disconnectRailway",
+        "lastSync",
+        "linkClient",
+        "MEASUREMENTS",
+        "priceTable",
+        "projects",
+        "refreshProjects",
+        "setClientSource",
+        "setPrice",
+        "sources",
+        { "name": "syncedThrough", "consumers": ["billing"] },
+        "syncJob",
+        "syncNow",
+        "syncRailway"
+      ]
+    },
+    "access": {
+      "kind": "core",
+      "level": 1,
+      "paths": [
+        "src/cores/access/**"
+      ],
+      "tablePrefix": "acc_",
+      "publicSurface": "src/cores/access/index.ts",
+      "channels": [
+        "handleAuthRequest",
+        "getScope",
+        "signIn",
+        "signOut",
+        "bootstrapAdmin",
+        "resetAdmin",
+        "createClientUser",
+        "setTemporaryPassword",
+        "disableUser",
+        "enableUser",
+        "changeOwnPassword",
+        "revokeClientSessions",
+        "listUsers",
+        "countUsers",
+        "userNames",
+        "createMcpToken",
+        "revokeMcpToken",
+        "listMcpTokens",
+        "validMcpToken",
+        "MCP_TOKEN_LIMITS"
+      ]
+    },
+    "knowledge": {
+      "kind": "core",
+      "level": 3,
+      "paths": [
+        "src/cores/knowledge/**"
+      ],
+      "tablePrefix": "kno_",
+      "publicSurface": "src/cores/knowledge/index.ts",
+      "channels": [
+        "addText",
+        "addFile",
+        "retryDocument",
+        "deleteDocument",
+        "setAgentEnabled",
+        "listDocuments",
+        "getDocument",
+        "getOverview",
+        "agentStatus",
+        "search",
+        "ingest",
+        "ingestJob",
+        "requeueStuck",
+        "requeueStuckJob",
+        "vacuumChunks",
+        "vacuumChunksJob",
+        { "name": "countOutdatedEmbeddings", "consumers": ["cli"] },
+        { "name": "requeueOutdatedEmbeddings", "consumers": ["cli"] },
+        "AddDocumentError",
+        "KNOWLEDGE_LIMITS"
+      ]
+    },
+    "tools": {
+      "kind": "core",
+      "level": 3,
+      "paths": [
+        "src/cores/tools/**"
+      ],
+      "tablePrefix": "tol_",
+      "publicSurface": "src/cores/tools/index.ts",
+      "channels": [
+        "callTool",
+        "deleteHttpTool",
+        "deleteMcpServer",
+        "getHttpTool",
+        "getMcpServer",
+        "listTools",
+        "refreshMcpJob",
+        "refreshMcpServer",
+        "refreshMcpServers",
+        "setMcpToolOptions",
+        "TOOL_LIMITS",
+        "testHttpTool",
+        "testMcpTool",
+        "toolset",
+        "upsertHttpTool",
+        "upsertMcpServer",
+        "usableRemoteName",
+        "visibleText"
+      ]
+    },
+    "conversations": {
+      "kind": "core",
+      "level": 4,
+      "paths": [
+        "src/cores/conversations/**"
+      ],
+      "tablePrefix": "cnv_",
+      "publicSurface": "src/cores/conversations/index.ts",
+      "channels": [
+        "admitRead",
+        "admitSession",
+        "admitToolCall",
+        "admitTurn",
+        { "name": "analysisInput", "consumers": ["analytics"] },
+        "appendAssistantMessage",
+        "appendVisitorMessage",
+        "authenticate",
+        "contactNoticeShown",
+        "conversationClient",
+        "ConversationsStoreError",
+        "countConversations",
+        "countMessages",
+        "countToolCalls",
+        "deleteConversation",
+        "erasePerson",
+        { "name": "existingIds", "consumers": ["analytics"] },
+        "exportPerson",
+        "findPerson",
+        "history",
+        { "name": "holdConversation", "consumers": ["leads"] },
+        { "name": "idleForAnalysis", "consumers": ["analytics"] },
+        "InvalidMessageError",
+        "listConversations",
+        "markContactNotice",
+        "MAX_VISITOR_TEXT_LENGTH",
+        "openSession",
+        { "name": "purgeExpired", "consumers": ["privacy"] },
+        "recordToolCall",
+        "retentionFor",
+        "retentionImpact",
+        "setRetention",
+        "transcript"
+      ]
+    },
+    "leads": {
+      "kind": "core",
+      "level": 5,
+      "paths": [
+        "src/cores/leads/**"
+      ],
+      "tablePrefix": "led_",
+      "publicSurface": "src/cores/leads/index.ts",
+      "channels": [
+        "captureLead",
+        "contactRetention",
+        "countLeads",
+        "defineForm",
+        "deleteLead",
+        "deliverLead",
+        "deliverLeadJob",
+        "erasePerson",
+        "exportCsv",
+        "exportPerson",
+        "findByConversations",
+        "findPerson",
+        "formFields",
+        "formLabels",
+        "formLabelsOfBots",
+        "getForm",
+        "getLead",
+        "LEAD_FORM_LIMITS",
+        "LeadsStoreError",
+        "listLeads",
+        { "name": "purgeExpired", "consumers": ["privacy"] },
+        "resendLead",
+        "retentionImpact",
+        "setRetention",
+        "setWebhook",
+        "testWebhook",
+        "WEBHOOK_FORMATS"
+      ]
+    },
+    "analytics": {
+      "kind": "core",
+      "level": 5,
+      "paths": [
+        "src/cores/analytics/**"
+      ],
+      "tablePrefix": "ana_",
+      "publicSurface": "src/cores/analytics/index.ts",
+      "channels": [
+        "analyticsSettings",
+        "analyticsStatus",
+        "analyzeIdle",
+        "analyzeIdleJob",
+        "AnalyticsStoreError",
+        "ANALYTICS_LIMITS",
+        "botInsights",
+        "clientInsights",
+        "conversationAnalyses",
+        { "name": "exportConversations", "consumers": ["privacy"] },
+        "FLAGS",
+        { "name": "forgetConversations", "consumers": ["privacy"] },
+        "INTENTS",
+        "listAnalyses",
+        "purgeOrphans",
+        "purgeOrphansJob",
+        "RESOLUTIONS",
+        "SENTIMENTS",
+        "setAnalyticsSettings",
+        "unansweredQuestions"
+      ]
+    },
+    "publication": {
+      "kind": "core",
+      "level": 5,
+      "paths": [
+        "src/cores/publication/**"
+      ],
+      "publicSurface": "src/cores/publication/index.ts",
+      "channels": [
+        "publicStatus"
+      ]
+    },
+    "agent": {
+      "kind": "core",
+      "level": 6,
+      "paths": [
+        "src/cores/agent/**"
+      ],
+      "publicSurface": "src/cores/agent/index.ts",
+      "channels": [
+        "bindSession",
+        "runTurn"
+      ]
+    },
+    "privacy": {
+      "kind": "crosscut",
+      "paths": [
+        "src/crosscut/privacy/**"
+      ]
+    },
+    "metrics": {
+      "kind": "crosscut",
+      "paths": [
+        "src/crosscut/metrics/**"
+      ]
+    },
+    "app": {
+      "kind": "composition",
+      "paths": [
+        "src/app/**",
+        "src/instrumentation.ts",
+        "src/proxy.ts",
+        "src/proxy.test.ts"
+      ]
+    },
+    "cli": {
+      "kind": "composition",
+      "paths": [
+        "src/cli/**"
+      ]
+    },
+    "ui": {
+      "kind": "presentation",
+      "paths": [
+        "src/ui/**"
+      ],
+      "mayImport": [
+        "styles",
+        "markdown"
+      ]
+    },
+    "styles": {
+      "kind": "presentation",
+      "paths": [
+        "src/styles/**"
+      ]
+    },
+    "widget": {
+      "kind": "presentation",
+      "paths": [
+        "widget/**"
+      ],
+      "mayImport": [
+        "styles",
+        "markdown"
+      ]
+    },
+    "markdown": {
+      "kind": "presentation",
+      "paths": [
+        "src/markdown/**"
+      ]
+    },
+    "instance": {
+      "kind": "core",
+      "level": 0,
+      "paths": [
+        "src/cores/instance/**"
+      ],
+      "tablePrefix": "ins_",
+      "publicSurface": "src/cores/instance/index.ts",
+      "channels": [
+        "getSettings",
+        "updateSettings",
+        "setPanelLogo",
+        "removePanelLogo",
+        "panelBranding",
+        "panelLogo",
+        "sourceUrl",
+        "internalHosts"
+      ]
+    },
+    "bots": {
+      "kind": "core",
+      "level": 2,
+      "paths": [
+        "src/cores/bots/**"
+      ],
+      "tablePrefix": "bot_",
+      "publicSurface": "src/cores/bots/index.ts",
+      "channels": [
+        "agentConfig",
+        "botName",
+        "botStatus",
+        "createBot",
+        "updateAgentConfig",
+        "setAdminStatus",
+        "listBots",
+        "getBot",
+        "getAgentSettings",
+        "ownerOf",
+        "ownersOf",
+        "renderSystemPrompt",
+        "botsOfClients",
+        "agentModels"
+      ]
+    },
+    "appearances": {
+      "kind": "core",
+      "level": 3,
+      "paths": [
+        "src/cores/appearances/**"
+      ],
+      "tablePrefix": "app_",
+      "publicSurface": "src/cores/appearances/index.ts",
+      "channels": [
+        "createAppearance",
+        "updateAppearance",
+        "setAppearanceImage",
+        "listAppearances",
+        "appearancesOfBots",
+        "getAppearance",
+        "getDefaultBranding",
+        "setDefaultBranding",
+        "appearanceImage",
+        "authorizeOrigin",
+        "brandFor",
+        "contactNotice",
+        "statusMessages",
+        "publicConfig",
+        "embedSnippet",
+        "defaultTexts",
+        "inputPlaceholderFor",
+        "SHARED_HOSTING_SUFFIXES"
+      ]
+    },
+    "catalogue": {
+      "kind": "core",
+      "level": 3,
+      "paths": [
+        "src/cores/catalogue/**"
+      ],
+      "tablePrefix": "cat_",
+      "publicSurface": "src/cores/catalogue/index.ts",
+      "channels": [
+        "CATALOGUE_LIMITS",
+        "ImportFileError",
+        "agentStatus",
+        "applyImport",
+        "deleteRow",
+        "exportCsv",
+        "getByRef",
+        "getCatalogue",
+        "getImport",
+        "getRow",
+        "listRows",
+        "previewImport",
+        "purgeStaleImports",
+        "purgeStaleImportsJob",
+        "reviewImport",
+        "search",
+        "setAgentEnabled",
+        "similarRows",
+        "updateColumns",
+        "upsertRow"
+      ]
+    },
+    "billing": {
+      "kind": "core",
+      "level": 6,
+      "paths": [
+        "src/cores/billing/**"
+      ],
+      "tablePrefix": "bil_",
+      "publicSurface": "src/cores/billing/index.ts",
+      "channels": [
+        "breakdown",
+        "clientBreakdown",
+        "clientPricing",
+        "clientTotal",
+        "closeMonthJob",
+        "closePreviousMonth",
+        "ensureFxRates",
+        "fetchFxJob",
+        "fetchFxRates",
+        "instanceBilling",
+        "recloseMonth",
+        "setClientPricing",
+        "setInstanceBilling",
+        "toInstanceCurrency"
+      ]
+    }
+  }
+}

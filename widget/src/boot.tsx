@@ -1,0 +1,60 @@
+import { render } from "preact";
+import styles from "virtual:bubblechat-styles";
+import { createApi } from "./api/client";
+import { pickLanguage } from "./i18n/language";
+import { App } from "./ui/App";
+
+export const HOST_TAG = "bubblechat-widget";
+
+/** The embed tag; `currentScript` is only set while the script first runs. */
+function findScript(doc: Document): HTMLScriptElement | null {
+  // Through the prototype getter: named elements such as <img name="currentScript">
+  // shadow `document.currentScript` (DOM clobbering).
+  const current: unknown = Object.getOwnPropertyDescriptor(Document.prototype, "currentScript")?.get?.call(doc);
+  if (current instanceof HTMLScriptElement) return current;
+  const tags = doc.querySelectorAll<HTMLScriptElement>('script[data-appearance][src$="/widget.js"]');
+  return tags[tags.length - 1] ?? null;
+}
+
+/**
+ * Mounts the widget once per page. Before the visitor opens it, the only work is
+ * reading the public config: no session is created and nothing is stored.
+ */
+export function start(doc: Document = document): void {
+  const script = findScript(doc);
+  const appearanceId = script?.dataset.appearance;
+  if (!script || !appearanceId) {
+    console.warn("BubbleChat: embed <script> with data-appearance not found.");
+    return;
+  }
+  const apiOrigin = new URL(script.src).origin;
+  if (doc.body) void mount(doc, apiOrigin, appearanceId);
+  else doc.addEventListener("DOMContentLoaded", () => void mount(doc, apiOrigin, appearanceId), { once: true });
+}
+
+async function mount(doc: Document, apiOrigin: string, appearanceId: string): Promise<void> {
+  // The host goes in synchronously so a second copy of the script finds it.
+  if (doc.querySelector(HOST_TAG)) return;
+  const host = doc.createElement(HOST_TAG);
+  const root = host.attachShadow({ mode: "open" });
+  doc.body.append(host);
+
+  const candidate = doc.documentElement.lang || navigator.language || "";
+  const api = createApi(apiOrigin);
+  let config;
+  try {
+    config = await api.config(appearanceId, candidate);
+  } catch {
+    console.warn("BubbleChat: the chat is not available on this page.");
+    return;
+  }
+  const language = pickLanguage(candidate, config.languages) ?? config.language;
+
+  render(
+    <>
+      <style>{styles}</style>
+      <App config={config} api={api} apiOrigin={apiOrigin} language={language} />
+    </>,
+    root,
+  );
+}

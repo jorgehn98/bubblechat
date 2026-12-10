@@ -1,0 +1,149 @@
+import { randomUUID } from "node:crypto";
+
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
+
+import { getAgentSettings, getBot } from "@/cores/bots";
+import { archiveClient, createClient } from "@/cores/clients";
+import { botSpendCap } from "@/cores/models";
+import { closeDb, getDb, runMigrations } from "@/platform/db";
+import type { Scope } from "@/platform/domain";
+
+import { botAgentAction } from "./[id]/actions";
+import { createBotAction } from "./actions";
+
+// The actions only need who is asking, the locale and a way to leave the page: the cores are real.
+const admin: Scope = { kind: "admin", userId: randomUUID() };
+vi.mock("../_auth/access", () => ({ requireAdmin: async () => ({ scope: admin }) }));
+vi.mock("@/app/_chrome/chrome", () => ({ getLocale: async () => "en" }));
+vi.mock("next/cache", () => ({ refresh: () => {} }));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`redirect:${to}`);
+  },
+}));
+
+beforeAll(() => runMigrations(inject("testDatabaseUrl")));
+afterAll(() => closeDb());
+
+const form = (entries: Array<[string, string]>) => {
+  const data = new FormData();
+  for (const [name, value] of entries) data.append(name, value);
+  return data;
+};
+const newClient = async () => (await createClient(admin, { name: `Client ${randomUUID().slice(0, 8)}` })).id;
+const bot = (clientId: string, over: Array<[string, string]> = []) =>
+  form([["name", "Faro"], ["clientId", clientId], ["systemPrompt", "You are Faro."], ["model", "openai/gpt-5.5"], ...over]);
+
+async function created(clientId: string, over: Array<[string, string]> = []): Promise<string> {
+  const error = await createBotAction({}, bot(clientId, over)).catch((e: Error) => e);
+  if (!(error instanceof Error)) throw new Error("expected a redirect");
+  return error.message.replace("redirect:/bots/", "");
+}
+
+describe("createBotAction", () => {
+  it("creates the bot with its agent and opens it", async () => {
+    const id = await created(await newClient(), [["fallbackModels", "qwen/qwen4-35b-a3b"], ["zdr", "on"]]);
+    expect(await getAgentSettings(admin, id)).toEqual({ systemPrompt: "You are Faro.", model: "openai/gpt-5.5", fallbackModels: ["qwen/qwen4-35b-a3b"], zdr: true });
+  });
+
+  it("takes a pasted id as it is once trimmed, and the fallback inputs left empty as no model", async () => {
+    const id = await created(await newClient(), [["fallbackModels", ""], ["fallbackModels", "  qwen/qwen4-35b-a3b "], ["fallbackModels", "  "]]);
+    expect(await getAgentSettings(admin, id)).toMatchObject({ model: "openai/gpt-5.5", fallbackModels: ["qwen/qwen4-35b-a3b"] });
+  });
+
+  it("keeps what was typed and says which field to fix", async () => {
+    const state = await createBotAction({}, bot(await newClient(), [["fallbackModels", "openai/gpt-5.5"]]));
+    expect(state.errors).toEqual({ fallbackModels: "A fallback cannot be the main model: remove it from the list." });
+    expect(state.values).toMatchObject({ name: "Faro", fallbackModels: ["openai/gpt-5.5"] });
+  });
+
+  it("puts an archived or unknown client on the client field", async () => {
+    const archived = await newClient();
+    await archiveClient(admin, archived);
+    expect((await createBotAction({}, bot(archived))).errors).toEqual({ clientId: "The client is archived: restore it first." });
+    expect((await createBotAction({}, bot(randomUUID()))).errors?.clientId).toBe("It no longer exists or you do not have access to it.");
+  });
+});
+
+describe("botAgentAction", () => {
+  it("saves the agent's fields, with the switch off when it posts nothing", async () => {
+    const id = await created(await newClient(), [["zdr", "on"]]);
+    const state = await botAgentAction(id, {}, form([["intent", "save"], ["systemPrompt", "New prompt."], ["model", "qwen/qwen4-35b-a3b"]]));
+    expect(state.notice).toEqual({ tone: "success", text: "Agent saved." });
+    expect(await getAgentSettings(admin, id)).toEqual({ systemPrompt: "New prompt.", model: "qwen/qwen4-35b-a3b", fallbackModels: [], zdr: false });
+  });
+
+  it("saves a model pasted with spaces around it and drops the fallback inputs left empty", async () => {
+    const id = await created(await newClient(), [["fallbackModels", "qwen/qwen4-35b-a3b"]]);
+    const state = await botAgentAction(id, {}, form([["intent", "save"], ["systemPrompt", "Prompt"], ["model", " meta/muse-ember-1.1:free\n"], ["fallbackModels", ""], ["fallbackModels", ""]]));
+    expect(state.notice?.tone).toBe("success");
+    expect(await getAgentSettings(admin, id)).toMatchObject({ model: "meta/muse-ember-1.1:free", fallbackModels: [] });
+  });
+
+  it("answers a refused save with the typed values and the field to fix", async () => {
+    const id = await created(await newClient());
+    const state = await botAgentAction(id, {}, form([["intent", "save"], ["systemPrompt", "Typed"], ["model", "not a model!"]]));
+    expect(state.errors).toEqual({ model: "Use an OpenRouter model id in the form provider/model." });
+    expect(state.values).toMatchObject({ systemPrompt: "Typed" });
+    expect((await getAgentSettings(admin, id))?.systemPrompt).toBe("You are Faro.");
+  });
+
+  it("pauses and resumes, and leaves any other intent alone", async () => {
+    const id = await created(await newClient());
+    await botAgentAction(id, {}, form([["intent", "pause"]]));
+    expect((await getBot(admin, id))?.status).toBe("paused");
+    await botAgentAction(id, {}, form([["intent", "resume"]]));
+    expect((await getBot(admin, id))?.status).toBe("active");
+    expect(await botAgentAction(id, {}, form([["intent", "delete"]]))).toEqual({});
+  });
+});
+
+const monthly = async (id: string) => (await botSpendCap(admin, id)).monthlyUsd;
+
+describe("botAgentAction · spend cap", () => {
+  it("saves the amount typed with a comma as a decimal and says so", async () => {
+    const id = await created(await newClient());
+    const state = await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", " 12,5 "]]));
+    expect(state).toEqual({ intent: "cap-save", spend: { notice: { tone: "success", text: "Cap saved." } } });
+    expect(await monthly(id)).toBe("12.5000");
+    await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", "30"]]));
+    expect(await monthly(id)).toBe("30.0000");
+  });
+
+  it("keeps what was typed and says what to fix when the amount is not one, leaving the cap as it was", async () => {
+    const id = await created(await newClient());
+    await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", "10"]]));
+    for (const typed of ["abc", "", "0", "-5", "1,2,3", "1.23456", "100000000"]) {
+      const state = await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", typed]]));
+      expect(state.spend?.value).toBe(typed);
+      expect(state.spend?.error).toMatch(/^Write an amount above zero/);
+      expect(state.spend?.notice).toBeUndefined();
+    }
+    expect(await monthly(id)).toBe("10.0000");
+  });
+
+  it("takes the client of the cap from the bot and ignores a clientId in the form", async () => {
+    const clientId = await newClient();
+    const id = await created(clientId);
+    const other = await newClient();
+    await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", "10"], ["clientId", other]]));
+    const rows = [...(await getDb().execute<{ client_id: string }>(sql`select client_id from mdl_bot_caps where bot_id = ${id}`))];
+    expect(rows).toEqual([{ client_id: (await getBot(admin, id))?.clientId }]);
+    expect(rows[0]?.client_id).toBe(clientId);
+  });
+
+  it("removes the cap without reading the field, and does not mind a bot that has none", async () => {
+    const id = await created(await newClient());
+    await botAgentAction(id, {}, form([["intent", "cap-save"], ["monthlyUsd", "10"]]));
+    const removed = await botAgentAction(id, {}, form([["intent", "cap-remove"], ["monthlyUsd", "not read"]]));
+    expect(removed.spend?.notice).toEqual({ tone: "success", text: "Cap removed: the bot has no spend limit." });
+    expect(await monthly(id)).toBeNull();
+    expect((await botAgentAction(id, {}, form([["intent", "cap-remove"]]))).spend?.notice?.tone).toBe("success");
+  });
+
+  it("answers an unknown bot as not found and sets nothing", async () => {
+    const state = await botAgentAction(randomUUID(), {}, form([["intent", "cap-save"], ["monthlyUsd", "10"]]));
+    expect(state.spend?.notice).toEqual({ tone: "danger", text: "Not found." });
+  });
+});

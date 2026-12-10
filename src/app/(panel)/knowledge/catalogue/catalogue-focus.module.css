@@ -1,0 +1,4 @@
+/* The wrappers only give the focus a root: they take no part in the layout. */
+.contents {
+  display: contents;
+}

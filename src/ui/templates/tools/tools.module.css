@@ -1,0 +1,338 @@
+/* Layout glue for the webhook editor; its cards, fields and header rows come from the kit. */
+
+/* The form + the test beside it, which stays in view (as the contact form's). */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--bc-side-col);
+  gap: var(--bc-gutter);
+  align-items: start;
+}
+
+.alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.form,
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-gutter);
+  min-width: 0;
+}
+
+.side {
+  position: sticky;
+  top: var(--bc-space-6);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+.plain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.help {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.note {
+  color: var(--bc-text-2);
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+}
+
+.seconds {
+  max-width: var(--bc-measure-number);
+}
+
+/* A prefix is at most 12 characters. */
+.prefix {
+  max-width: var(--bc-measure-prefix);
+}
+
+/* The schema is code: monospace, tall enough to read a few properties, and never wrapped. */
+.schema {
+  min-height: calc(var(--bc-control-h) * 7);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow: auto;
+}
+
+.path {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  /* A name from a third party must not reorder the text around it, whatever direction it forces. */
+  unicode-bidi: isolate;
+}
+
+/* A notice over a flush table card: the card brings no padding of its own. */
+.cardNotice {
+  padding: 0 var(--bc-gutter) var(--bc-space-3);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-3);
+}
+
+.example summary {
+  cursor: pointer;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+/* A block of code or of a response: a lowered surface, read as text. */
+.code {
+  margin: 0;
+  padding: var(--bc-space-3);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+  color: var(--bc-text-1);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  line-height: var(--bc-leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The named region that scrolls; the response inside it is the code block. */
+.preview {
+  max-height: calc(var(--bc-control-h) * 8);
+  overflow: auto;
+  border-radius: var(--bc-radius-sm);
+}
+
+/* The connection's facts: label left, value right. */
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--bc-space-2) var(--bc-space-4);
+  margin: 0;
+  font-size: var(--bc-text-sm);
+}
+
+.facts dt {
+  color: var(--bc-text-3);
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+}
+
+/* The tools table: the name over where it comes from, the state over why it cannot be on. */
+.toolName,
+.statusCell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-0-5);
+  min-width: 0;
+}
+
+.statusCell {
+  align-items: flex-start;
+}
+
+.sub {
+  font-size: var(--bc-text-xs);
+  font-weight: var(--bc-weight-regular);
+  color: var(--bc-text-3);
+  overflow-wrap: anywhere;
+}
+
+/* A remote description can be long: two lines, the dialog has the rest. */
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-width: var(--bc-measure-description);
+  overflow: hidden;
+  color: var(--bc-text-2);
+}
+
+/* A remote description, whole: third-party text as it came, with its line breaks. */
+.description {
+  max-width: var(--bc-measure-description);
+  margin: 0;
+  color: var(--bc-text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.disclosure summary {
+  cursor: pointer;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.disclosure[open] summary {
+  margin-bottom: var(--bc-space-2);
+}
+
+/* Before and after of a changed tool: side by side, stacked on phones. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--bc-space-3);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+
+.item {
+  padding: var(--bc-space-3) var(--bc-space-4);
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-sm);
+}
+
+/* key | value | remove; cells align to the top so an error under one does not shift the others. */
+.contextRow {
+  --label-line: calc(var(--bc-text-sm) * var(--bc-leading-body) + var(--bc-space-1-5));
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--bc-space-3);
+  align-items: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The key and value fields of a context row. */
+.cell {
+  min-width: 0;
+}
+
+.remove {
+  margin-top: calc(var(--label-line) + (var(--bc-control-h) - var(--bc-icon-btn)) / 2);
+}
+
+.issues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--bc-text-sm);
+}
+
+/* The only action that sticks to the bottom (DESIGN.md §6). */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--bc-z-sticky);
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--bc-space-3) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+  background: var(--bc-bg);
+}
+
+@media (max-width: 1024px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .item {
+    padding-inline: var(--bc-space-3);
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dialogActions > * {
+    flex: 1;
+  }
+
+  .contextRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cell {
+    grid-column: 1;
+  }
+
+  .remove {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: var(--label-line);
+  }
+
+  .footer {
+    bottom: var(--bc-tabbar-h);
+  }
+
+  .footer > * {
+    flex: 1;
+  }
+}
+
+/* Tablet band (641–1024 px, DESIGN.md §13). A description in the tools table
+   may break anywhere, so a table that scrolls squeezed it and split its words. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  td > .description {
+    display: block;
+    min-width: var(--bc-measure-narrow);
+  }
+}
+
+/* A field that takes the focus must scroll clear of the sticky save bar (WCAG 2.4.11). */
+:global(html):has(.footer) {
+  scroll-padding-bottom: calc(var(--bc-control-h) + 2 * var(--bc-space-3) + var(--bc-space-2));
+}
+
+@media (max-width: 640px) {
+  :global(html):has(.footer) {
+    scroll-padding-bottom: calc(var(--bc-tabbar-h) + var(--bc-touch) + 2 * var(--bc-space-3) + var(--bc-space-2));
+  }
+}
+
+/* Phones: a remote tool's name has no space to break at; it wraps instead of being cut (WCAG 1.4.10). */
+@media (max-width: 640px) {
+  .toolName {
+    overflow-wrap: anywhere;
+  }
+}

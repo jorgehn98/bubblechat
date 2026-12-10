@@ -1,0 +1,78 @@
+/* Checkbox and Switch. Checked state in ink, never the accent. */
+.check {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--bc-space-2);
+  font-size: var(--bc-text-md);
+  color: var(--bc-text-1);
+  cursor: pointer;
+}
+
+.box {
+  flex: none;
+  width: var(--bc-icon-sm);
+  height: var(--bc-icon-sm);
+  margin: var(--bc-space-0-5) 0 0;
+  accent-color: var(--bc-text-1);
+  cursor: pointer;
+}
+
+.description {
+  display: block;
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.switchRow {
+  position: relative;
+  align-items: center;
+}
+
+.track {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  width: var(--bc-switch-w);
+  height: var(--bc-switch-h);
+  padding: var(--bc-space-0-5);
+  border-radius: var(--bc-radius-pill);
+  background: var(--bc-border-control);
+  transition: background-color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.knob {
+  width: calc(var(--bc-switch-h) - 2 * var(--bc-space-0-5));
+  height: calc(var(--bc-switch-h) - 2 * var(--bc-space-0-5));
+  border-radius: 50%;
+  background: var(--bc-bg);
+  transition: transform var(--bc-dur-micro) var(--bc-ease);
+}
+
+.switchInput:checked + .track {
+  background: var(--bc-text-1);
+}
+
+.switchInput:checked + .track .knob {
+  transform: translateX(calc(var(--bc-switch-w) - var(--bc-switch-h)));
+}
+
+.switchInput:focus-visible + .track {
+  outline: var(--bc-focus-width) solid var(--bc-focus-color);
+  outline-offset: var(--bc-focus-offset);
+}
+
+.switchInput:disabled + .track {
+  background: var(--bc-border);
+}
+
+.check:has(input:disabled) {
+  color: var(--bc-text-3);
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .check {
+    min-height: var(--bc-touch);
+    align-items: center;
+  }
+}

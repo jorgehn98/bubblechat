@@ -1,0 +1,23 @@
+{
+  "owners": {
+    "platform": { "kind": "platform", "paths": ["src/platform/**"], "tablePrefix": "plt_" },
+    "alpha": {
+      "kind": "core",
+      "level": 0,
+      "paths": ["src/cores/alpha/**", "src/cores/alpha-legacy/**"],
+      "tablePrefix": "alp_",
+      "publicSurface": "src/cores/alpha/index.ts",
+      "channels": ["run", "ghost"]
+    },
+    "beta": {
+      "kind": "core",
+      "level": 0,
+      "paths": ["src/cores/beta/**"],
+      "publicSurface": "src/cores/beta/index.ts",
+      "channels": []
+    },
+    "reports": { "kind": "crosscut", "paths": ["src/crosscut/reports/**"] },
+    "app": { "kind": "composition", "paths": ["src/app/**"] },
+    "ui": { "kind": "presentation", "paths": ["src/ui/**", "src/platform/ui/**"] }
+  }
+}

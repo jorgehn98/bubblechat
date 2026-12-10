@@ -1,0 +1,26 @@
+{
+  "owners": {
+    "models": {
+      "kind": "core",
+      "level": 1,
+      "paths": [
+        "src/cores/models/**"
+      ],
+      "publicSurface": "src/cores/models/index.ts",
+      "channels": [
+        {
+          "name": "embed",
+          "consumers": [
+            "platform"
+          ]
+        }
+      ]
+    },
+    "platform": {
+      "kind": "platform",
+      "paths": [
+        "src/platform/**"
+      ]
+    }
+  }
+}

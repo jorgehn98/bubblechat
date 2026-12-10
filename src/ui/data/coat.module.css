@@ -1,0 +1,33 @@
+.coat {
+  display: inline-block;
+  flex: none;
+  width: var(--bc-swatch);
+  height: var(--bc-swatch);
+  border-radius: var(--bc-radius-bubble);
+  background: var(--bc-coat);
+  box-shadow: 0 0 0 var(--bc-border-width) var(--bc-swatch-ring);
+}
+
+.lg {
+  width: var(--bc-swatch-lg);
+  height: var(--bc-swatch-lg);
+}
+
+/* No colour yet: a solid grey bubble, not an empty ring that reads as a missing image. */
+.neutral {
+  background: var(--bc-border-strong);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1-5);
+  font-size: var(--coat-tag-size, var(--bc-text-xs));
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+/* Centred on the line box, the bubble (14px against ~9px capitals) reads ~1px high: drop it by that much. */
+.tag > .coat {
+  translate: 0 calc(var(--bc-space-0-5) / 2);
+}

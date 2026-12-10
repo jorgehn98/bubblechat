@@ -1,0 +1,1 @@
+ALTER TABLE "cnv_conversations" ADD COLUMN "contact_notice_at" timestamp with time zone;

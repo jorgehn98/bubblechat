@@ -1,0 +1,53 @@
+import type { AppearanceValues } from "@/ui/templates/appearance/AppearanceEditorTemplate";
+
+import { sample } from "../../_sample";
+
+/** The Lumbre Norte appearance of Faro. Widget texts are content: es and en. */
+export const appearance: AppearanceValues = {
+  name: "Lumbre Norte",
+  domains: ["lumbrenorte.example", "tienda.lumbrenorte.example"],
+  coat: "#002d44",
+  theme: "light",
+  position: "right",
+  radius: "md",
+  texts: {
+    es: {
+      welcome: "Hola, soy Faro. ¿En qué te ayudo?",
+      buttons: [
+        { label: "Consultar stock", kind: "message", value: "¿Tenéis stock de esta referencia?" },
+        { label: "Productos y precios", kind: "message", value: "Quiero ver productos y precios" },
+        { label: "Hablar con una persona", kind: "link", value: "https://lumbrenorte.example/contacto" },
+      ],
+      aiNotice: "Estás hablando con un asistente de IA.",
+      privacy: `${sample.client.legal} trata tus mensajes para atender tu consulta. Más información en la política de privacidad.`,
+      contactNotice: "Usaremos tu email o teléfono solo para responder a esta consulta.",
+      statusPaused: "El asistente está en pausa. Escríbenos a hola@example.com.",
+      statusUnavailable: "Ahora no podemos responder. Inténtalo en unos minutos.",
+      statusLimit: "Hemos alcanzado el límite de consultas de hoy. Escríbenos a hola@example.com.",
+      privacyUrl: "https://lumbrenorte.example/privacidad",
+      legalUrl: "https://lumbrenorte.example/aviso-legal",
+    },
+    en: {
+      welcome: "Hi, I'm Faro. How can I help?",
+      buttons: [
+        { label: "Check stock", kind: "message", value: "Do you have this item in stock?" },
+        { label: "Talk to a person", kind: "link", value: "https://lumbrenorte.example/contact" },
+      ],
+      aiNotice: "You are chatting with an AI assistant.",
+      privacy: `${sample.client.legal} processes your messages to answer your question. More in the privacy policy.`,
+      contactNotice: "We will only use your email or phone to answer this question.",
+      statusPaused: "The assistant is paused. Write to hola@example.com.",
+      statusUnavailable: "We cannot answer right now. Try again in a few minutes.",
+      statusLimit: "We have reached today's question limit. Write to hola@example.com.",
+      privacyUrl: "https://lumbrenorte.example/privacy",
+      legalUrl: "https://lumbrenorte.example/legal",
+    },
+  },
+  poweredBy: { mode: "inherit", name: "", url: "" },
+};
+
+/** Same-origin sample files; the gallery serves one logo for both. */
+export const images = { logo: "/dev/ui/sample-logo.svg", avatar: "/dev/ui/sample-logo.svg" };
+
+export const snippet =
+  '<script src="https://chat.example.com/widget.js" data-appearance="ap_7f3k2q" async></script>';

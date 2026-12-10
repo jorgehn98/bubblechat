@@ -1,0 +1,14 @@
+{
+  "owners": {
+    "platform": { "kind": "platform", "paths": ["src/platform/**", "drizzle/meta/**"], "tablePrefix": "plt_" },
+    "conversations": {
+      "kind": "core",
+      "level": 4,
+      "paths": ["src/cores/conversations/**"],
+      "tablePrefix": "cnv_",
+      "publicSurface": "src/cores/conversations/index.ts",
+      "channels": []
+    },
+    "app": { "kind": "composition", "paths": ["src/app/**"] }
+  }
+}

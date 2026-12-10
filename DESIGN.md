@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-08. Alcance: panel de admin, panel de cliente, login y estilo por defecto del widget.
 
-Este archivo explica la intención y las reglas. **Los valores exactos viven solo en `tokens.css`**: hoy en un archivo privado, y desde la T01 en `src/styles/tokens.css` (la T01 actualiza este enlace); aquí se nombran tokens, nunca se copian. La referencia renderizada es una página de referencia (privada) (admite `#light`, `#dark` y `#accent=%23RRGGBB`), con capturas internas (privadas). Los recursos del logo están en la carpeta de marca (privada).
+Este archivo explica la intención y las reglas. **Los valores exactos viven solo en [`src/styles/tokens.css`](src/styles/tokens.css)**; aquí se nombran tokens, nunca se copian. La referencia renderizada es la galería de la app, `/dev/ui` ([`src/app/dev/ui/`](src/app/dev/ui/)), solo en desarrollo (`pnpm dev`; en producción responde 404); admite `?theme=light|dark`, `?lang=es|en` y `?accent=%23RRGGBB`. Los recursos del logo están en [`public/brand/`](public/brand/).
 
 Estados: **Aprobado** (lo decidió el dueño), **Propuesto** (sale de este desarrollo y espera su visto bueno), **Observado** (medido en una fuente que se cita). Si una decisión aprobada aún no tiene verificación técnica, se dice aparte.
 
@@ -42,12 +42,13 @@ Todos en `tokens.css`, sección 3, con una versión por tema (`[data-theme="ligh
 | Hoja | `--bc-bg` | Hoja del panel, tarjetas, widget |
 | Superficie 2 | `--bc-surface-2` | Bloque rebajado dentro de la hoja (hallazgo, privacidad del widget, mensaje del bot) |
 | Hover | `--bc-hover` | Fondo de fila de navegación y botón secundario al pasar |
-| Bordes | `--bc-border`, `--bc-border-strong` | Reglas de 1 px; el fuerte para controles y el marco del ámbito |
+| Bordes | `--bc-border`, `--bc-border-strong`, `--bc-border-control` | Reglas de 1 px; el fuerte para botones secundarios y el marco del ámbito; el de control (3:1) para el borde de campos, selects y la pista apagada del interruptor (Aprobado, 2026-12-10) |
 | Texto | `--bc-text-1`, `--bc-text-2`, `--bc-text-3` | Identidad y cifras clave; cuerpo; meta y etiquetas. Los tres pasan 4,5:1 sobre hoja, marco y superficie 2 |
-| Estados | `--bc-success`, `--bc-warning`, `--bc-danger` y sus `-soft` | Píldoras, contadores, icono del hallazgo |
+| Estados | `--bc-success`, `--bc-warning`, `--bc-danger` y sus `-soft` | Píldoras, contadores, icono del hallazgo. El `-soft` de aviso en claro sale del ámbar `--bc-amber` (`--bc-warning-wash`, 16 %) y no del marrón del texto, para que no se confunda con el de error; en oscuro sale del propio `--bc-warning` |
 | Esqueleto | `--bc-skeleton` | Barras de carga |
 | Aro de muestra | `--bc-swatch-ring` | Aro de 1 px de las muestras de abrigo |
 | Sombra | `--bc-shadow-float` | Solo lo que flota: widget y lanzador |
+| Sombreado de borde | `--bc-scroll-shade` | Borde de una caja que se desplaza y tiene más contenido (tablas en móvil y tableta); en oscuro es claro, porque uno oscuro se pierde sobre el carbón |
 
 Reglas (Propuesto):
 - El acento ocupa menos del 5 % de una pantalla: el botón primario, el foco y los enlaces de acento. Un botón primario por pantalla.
@@ -67,8 +68,9 @@ Reglas (Propuesto):
 | `--bc-accent-tint` | Fila seleccionada | Mezcla pálida con la hoja |
 
 - Las constantes `--bc-k-*` fijan el umbral y los límites. Los grises (croma muy baja) se fuerzan a croma 0, porque Chromium da su tono por nulo y un grafito saldría rosado.
-- Verificado en Chromium 157 con cian, `#e11d48`, `#FFCB00`, `#002d44`, `#22d3ee`, morado, verde, naranja y grises, en claro y en oscuro: todos los pares ≥ 4,5:1 (la tabla «Contraste medido» de `system.html` lo calcula en vivo).
-- Necesita navegadores con sintaxis de color relativa (Chrome/Edge 119+, Safari 16.4+, Firefox 128+). Sin ella, el panel debe caer al acento por defecto: **pendiente de verificación técnica** en la implementación.
+- Verificado en Chromium 157 con cian, `#e11d48`, `#FFCB00`, `#002d44`, `#22d3ee`, morado, verde, naranja y grises, en claro y en oscuro: todos los pares ≥ 4,5:1 (la tabla «Contraste medido» de la galería `/dev/ui` lo calcula en vivo).
+- El corte de luz que elige tinta blanca o carbón es un escalón real, `round(up, clamp(0, (l − split) × 1000, 1), 1)`, en el relleno y la tinta del panel y del widget. Sin `round()` la `clamp` era una rampa de 0,001 de ancho: un acento con luz entre 0,600 y 0,601 caía en la franja muerta con tinta blanca (hasta 3,82:1).
+- Necesita navegadores con sintaxis de color relativa completa (los canales como números dentro de `calc()`) y `round()`: Chrome/Edge 125+, Safari 18+ y Firefox 128+. Safari 16.4–17 entiende `oklch(from …)` pero no estas fórmulas: ahí, igual que en cualquier navegador sin una de las dos, el panel cae al acento por defecto con valores precalculados en `tokens.css` (`@supports not`, que prueba la misma sintaxis que usan las fórmulas); el widget no tiene ese respaldo.
 
 ## 5. Tipografía
 
@@ -88,29 +90,32 @@ Escala en `tokens.css` (`--bc-text-*`): seis pasos de interfaz, uno de 16 px par
 
 - Sentence case siempre. Nada por debajo de 12 px salvo la firma «Funciona con» (11 px, `--bc-text-3`, 4,5:1).
 - La mono nunca en texto largo. Las flechas son iconos SVG, no el carácter.
-- Las fuentes se sirven desde la propia instalación (Fontsource), con respaldo de métricas; nada de CDN de terceros en producción (Propuesto; la página de sistema usa jsDelivr solo para la maqueta).
+- Las fuentes se sirven desde la propia instalación (Fontsource), con respaldo de métricas (`Outfit Fallback` e `Inter Fallback` en `src/styles/fonts.css`: Arial escalada al ancho de cada fuente, para que el cambio de fuente no mueva la página); nada de CDN de terceros en producción (Propuesto; la página de sistema usa jsDelivr solo para la maqueta).
 
 ## 6. Shell y composición
 
-- **Escritorio (Aprobado de C, refinado):** marco grafito (`--bc-frame`) con una hoja blanca (`--bc-bg`) de radio `--bc-radius-lg` y sin sombra. Barra lateral de `--bc-sidebar-w` sobre el marco, pegajosa arriba, con: logo de la instancia, ámbito (cliente con su muestra, o «Instancia» para el admin), navegación con etiqueta del grupo y, **justo debajo**, la persona y salir. La persona ya no se ancla al pie: así desaparece el hueco entre navegación y pie que tenía C (Propuesto).
+- **Escritorio (Aprobado de C, refinado):** marco grafito (`--bc-frame`) con una hoja blanca (`--bc-bg`) de radio `--bc-radius-lg` y sin sombra. Barra lateral de `--bc-sidebar-w` sobre el marco, pegajosa arriba, con: logo de la instancia, ámbito (cliente con su muestra, o «Instancia» para el admin), navegación con etiqueta del grupo y, **justo debajo**, la persona y salir. La persona ya no se ancla al pie: así desaparece el hueco entre navegación y pie que tenía C (Propuesto). Con ventanas de 640 px de alto o menos la barra deja de ser pegajosa y se desplaza con la página, para que los últimos destinos se alcancen con zoom o en una tableta apaisada.
 - Navegación: filas de `--bc-row-h`, icono de contorno en `--bc-text-3`, activa en píldora de la hoja con aro de 1 px. Nunca barra oscura ni píldora de color.
 - **Un solo gutter** (`--bc-gutter`) horizontal y vertical dentro de la hoja; la hoja tiene `--bc-space-6` de relleno.
+- **Medidas.** Los anchos que se dan en caracteres o em (columna de texto libre, campo de búsqueda, frase de un vacío, columna de fecha, campo de color, campo numérico corto, prefijo de las herramientas de un servidor MCP, botón con su explicación debajo, descripción de una herramienta remota, columna fija del nombre, hueco del título, texto de una llamada en la transcripción) son `--bc-measure-*` en `tokens.css`, y la altura de una barra de carga `--bc-skeleton-h`: la regla es que ninguna hoja de estilo escriba `ch`, `em` ni `rem` a mano para un ancho. La única excepción es el `0.2em` de `text-underline-offset` en `base.css`, que no es un ancho; lo vigila `tests/unit/stylesheet-units.test.ts`. Los valores se leen en la fuente del propio elemento, así que `ch` sigue siendo el ancho de su cifra.
 - Orden de la hoja: cabecera (`h1` + estado + subtítulo con datos; a la derecha, las apariencias o la acción secundaria), **hallazgo** con su acción primaria, franja de KPIs, y la rejilla `1fr + --bc-side-col` con las listas. Las tarjetas de una fila comparten borde inferior; solo un pie de acción se pega abajo.
 - La pantalla responde una pregunta. Cliente: «¿qué ha pasado y qué me toca hacer?». Admin · Clientes: «¿qué falla y cuánto cobro?».
 - Columnas según el número de cosas: cuatro KPIs, cuatro columnas.
 
 ## 7. Componentes y estados
 
-Todo en `system.html`, sección «Componentes y estados». Los estados hover y foco se fuerzan allí con `.is-hover` / `.is-focus` solo para mirarlos.
+Se ven en la galería `/dev/ui` («Componentes y estados» y sus plantillas).
 
 - **Botón** primario (relleno de acento, tinta derivada), secundario (hoja + borde fuerte), destructivo (texto y borde de error), enlace en tinta. Estados: normal, hover (sube contraste), foco (anillo `--bc-focus-color`; en tinta sobre el primario), desactivado (superficie 2, texto 3, y una frase que diga por qué), cargando (giro y texto «Guardando…», sin cambiar el ancho). Alto `--bc-control-h`, compacto `--bc-control-h-sm`, táctil `--bc-touch`.
 - **Campo**: etiqueta encima, ayuda debajo; normal, hover, foco, con valor, error (borde y ayuda en error, con la solución), desactivado (con el motivo). El placeholder nunca es la etiqueta.
-- **Filas y tablas**: una línea de `--bc-row-h` o dos líneas; cabeceras en `--bc-text-xs` y texto 3; sin cebra; cifras a la derecha en mono tabular con decimales fijos; identidad y cifra clave en texto 1; dato ausente = guion gris; cero real = «0». Hover en superficie 2; seleccionada en `--bc-accent-tint`. Fila de total con regla en tinta. En vistas de resumen no hay paginación: «Ver las N».
+- **Campo de archivo**: botón secundario con el texto del panel y, a su lado, el nombre elegido o «Ningún archivo elegido»; el foco se ve en el botón. Nunca el control nativo, que habla el idioma del navegador y no el del panel. Es un `<input type="file">` real, oculto pero enfocable, dentro del formulario.
+- **Barra de guardado del editor de apariencia**: se pega al pie de la pantalla, en superficie 2 con regla fuerte arriba, para que lo que pasa por debajo se lea como tapado por la barra y no como una tarjeta cortada.
+- **Filas y tablas**: una línea de `--bc-row-h` o dos líneas; cabeceras en `--bc-text-xs` y texto 3; sin cebra; cifras a la derecha en mono tabular con decimales fijos, todas de la misma clase y color (texto 2) y sin negrita: la identidad y, solo si la pantalla tiene una cifra que la responde, esa cifra en texto 1 (`emphasis`); una cifra dentro de una frase se pone como la frase, con cifras tabulares; dato ausente = guion gris; cero real = «0». Hover en superficie 2; seleccionada en `--bc-accent-tint`. Fila de total con regla en tinta. En vistas de resumen no hay paginación: «Ver las N». El catálogo no tiene tipos de columna: una columna es de cifras cuando todos sus valores de la página lo son (coma o punto decimal, miles, signo menos, moneda o %), y entonces se alinea como cualquier cifra.
 - **Franja de KPIs**: sin tarjeta, reglas de 1 px; etiqueta encima del valor; la cifra que responde es la mayor; delta del tamaño de la etiqueta, con su base en palabras, gris si no es bueno ni malo. Cargando: misma maqueta con barras de esqueleto a su tamaño. Error: dentro del bloque.
 - **Hallazgo**: bloque en superficie 2 con icono en un cuadro del tono, etiqueta, una frase en Outfit y la acción que lo resuelve. Tres tonos: atención (`warn`), fallo (`danger`) y todo en orden (`calm`, sin acción). Uno por pantalla.
 - **Consumo del mes (cliente)**: barra del día del mes, «Total hasta hoy», meses cerrados y la nota «Estimación de consumo, no es una factura. Impuestos no incluidos.». Lleva además la **previsión a fin de mes** (Aprobado). **Sin desglose** para el cliente ([0013](docs/decisions/0013-gasto-por-cliente-v2.md)); el desglose cuota + infra + IA + margen solo lo ve el admin.
 - **Tabla de clientes (admin)**: cliente con muestra y bots, bots, conversaciones, cuota, infra, IA a coste, margen, hasta hoy, previsto y errores. Pie con la fórmula del ADR 0013 (`cuota + (infra + IA × (1 + comisión)) × (1 + margen)`) y la frescura del cuadre (OpenRouter, Railway).
-- **Muestra de abrigo**: burbuja (`--bc-radius-bubble`) de `--bc-swatch` en filas y `--bc-swatch-lg` en cabeceras, con aro `--bc-swatch-ring` para que el blanco o el marino sobre carbón se lean. Es el **único** sitio del panel con el color de un cliente: nunca fondo, botón, texto ni gráfica, nunca mayor de 22 px, una por fila.
+- **Muestra de abrigo**: burbuja (`--bc-radius-bubble`) de `--bc-swatch` en filas y `--bc-swatch-lg` en cabeceras, con aro `--bc-swatch-ring` para que el blanco o el marino sobre carbón se lean. Es el **único** sitio del panel con el color de un cliente: nunca fondo, botón, texto ni gráfica, nunca mayor de 22 px, una por fila. Sin color propio (los clientes, de momento) es una burbuja gris sólida, no un aro vacío. En la cabecera del bot van solo las muestras de sus apariencias (tres y «+N»): los nombres, dominios y cifras están en la tarjeta «Apariencias».
 - **Píldora de estado**: fondo `-soft` y texto del mismo tono; una por fila; nunca saturada con texto blanco.
 - **Contador de navegación**: solo en colas que piden acción («Sin respuesta», «Errores»), en mono, tono de aviso o error; un recuento neutro va en texto 3 sin fondo.
 - **Vacío**: el marco y la cabecera se quedan; una frase que explica cuándo se llenará y la primera acción.
@@ -126,7 +131,7 @@ Todo en `system.html`, sección «Componentes y estados». Los estados hover y f
 - **Firma «Funciona con»:** marca de 12 px + nombre de la instancia en mono, `--bc-text-micro`, texto 3, centrada al pie. En una instancia con marca blanca muestra el nombre y la marca de esa instancia. Se configura por apariencia: heredada de la instancia, sobrescrita u oculta (§16).
 - **Mensajes:** los del asistente en superficie 2 con la esquina inferior izquierda recta (`--bc-radius-tail`); los del visitante en el relleno del abrigo con la esquina inferior derecha recta.
 - **Lanzador:** burbuja de `--bc-launcher` con la esquina recta abajo a la izquierda, icono de chat; abierto, cambia a una flecha hacia abajo. Sin globos de saludo automáticos, sin contadores que laten.
-- **Tamaño:** `--bc-widget-w` × hasta `--bc-widget-h`, radio `--bc-radius-lg`, sombra `--bc-shadow-float`, capa `--bc-z-widget`. Vive en Shadow DOM: no hereda nada de la web anfitriona.
+- **Tamaño:** `--bc-widget-w` × hasta `--bc-widget-h`, radio `--bc-radius-lg`, sombra `--bc-shadow-float`, capa `--bc-z-widget`. Vive en Shadow DOM: no hereda nada de la web anfitriona. En pantallas estrechas o bajas ocupa la pantalla (§13).
 - El widget sigue el tema que declare el bot (claro por defecto). No aplica el suelo de luz del panel, porque el abrigo es la marca del cliente.
 
 ## 9. Marca blanca
@@ -148,12 +153,17 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 
 ## 11. Accesibilidad
 
-- 4,5:1 en todo el texto, incluidos placeholders, meta y la firma; 3:1 para cifras grandes. La tabla de `system.html` lo mide en vivo con el tema y el acento activos.
+- 4,5:1 en todo el texto, incluidos placeholders, meta y la firma; 3:1 para cifras grandes. La tabla de contraste de la galería `/dev/ui` lo mide en vivo con el tema y el acento activos.
+- 3:1 para lo que identifica un control: el borde de campos y selects y la pista del interruptor usan `--bc-border-control`, que lo cumple sobre hoja, marco, superficie 2 y hover en los dos temas (`contrast.test.ts`).
 - Foco visible siempre: `outline` de `--bc-focus-width` con `--bc-focus-offset`, color `--bc-focus-color`; sobre un relleno de acento, en tinta. Nunca se quita.
 - Objetivos táctiles de `--bc-touch` en móvil.
 - El color nunca es la única señal: las píldoras llevan palabra, los errores frase y el hallazgo icono.
 - El widget es un `dialog` con nombre; el lanzador lleva `aria-expanded`; la marca es decorativa (`aria-hidden`) junto a un texto con el nombre.
 - Contenido real en el DOM; nada se cuenta solo con una imagen.
+- Cada pantalla tiene título propio: «<título> · <instancia>».
+- Los avisos de resultado van en una región de estado siempre montada: una que llega a la vez que su texto muchas veces no se anuncia.
+- Si una acción quita el control que tenía el foco, el foco va al aviso o al encabezado del bloque. Un cambio que nadie ha pedido (el sondeo de documentos) solo se anuncia: no mueve el foco.
+- En el widget el historial es un `log` silencioso y una región aparte anuncia la respuesta completa cuando termina.
 
 ## 12. Movimiento
 
@@ -161,23 +171,31 @@ No puede cambiar: la estructura, los roles neutros, los estados (éxito, aviso, 
 - Nada en bucle salvo el giro de «Guardando…». Sin entradas escalonadas, sin elevación al pasar sobre tarjetas.
 - `prefers-reduced-motion: reduce` deja las duraciones a casi cero y el desplazamiento a 0; el giro se para.
 
-## 13. Móvil
+## 13. Móvil y tableta
 
 - Hasta 640 px el panel recompone: barra superior de `--bc-topbar-h` (marca, ámbito y menú) y barra inferior de `--bc-tabbar-h` con cinco destinos (Inicio, Charlas, Contactos, Sin respuesta con su contador, Más). Márgenes `--bc-gutter-phone`.
-- Las apariencias pasan a lista; el hallazgo apila frase y acción a todo el ancho; KPIs en dos columnas; conversaciones en filas de dos líneas sin perder campos (la hora y el abrigo arriba). Una tabla que no cabe se convierte en lista o se desplaza dentro de su caja con la primera columna fija; la página nunca se desplaza de lado.
-- Por debajo de 480 px el widget ocupa la pantalla, con texto y campo a `--bc-text-base`. La línea de IA, la privacidad y la firma no se quitan.
-- Banda de tableta (641–1024 px): **pendiente de diseñar**; mientras, barra lateral plegada a iconos (Propuesto).
+- Las apariencias pasan a lista; el hallazgo apila frase y acción a todo el ancho; KPIs en dos columnas; lo que acompaña a un título (la píldora de estado de la cabecera, el texto de referencia de un bloque) va debajo de él y no al lado, para que su sitio no dependa del ancho de la fuente que haya cargado; conversaciones en filas de dos líneas sin perder campos (la hora y el abrigo arriba). Una tabla que no cabe se convierte en lista o se desplaza dentro de su caja con la primera columna fija; la página nunca se desplaza de lado.
+- Por debajo de 480 px de ancho, o con 480 px de alto o menos, el widget ocupa la pantalla como diálogo modal: el resto de la página no se alcanza con Tab. Por debajo de 480 px de ancho, el texto y el campo van a `--bc-text-base`. Con poca altura el cuerpo guarda al menos `--bc-widget-body-min` y, si no cabe, se desplaza el panel entero. La línea de IA, la privacidad y la firma no se quitan.
+- **Banda de tableta (641–1024 px, Aprobado):**
+  - **Barra lateral:** plegada a iconos, de `--bc-sidebar-w-rail`. Cada destino conserva su nombre accesible y muestra un tooltip con hover y con foco de teclado, que se puede pasar con el puntero y se descarta con Escape. El ámbito muestra su nombre del mismo modo. Los contadores son una insignia en la esquina del icono, dentro del objetivo táctil.
+  - **Composición:** la rejilla pasa a una columna, con la columna lateral debajo. Si la acción de la cabecera no cabe junto al título, baja debajo de él.
+  - **KPIs:** en una fila si caben; si no, en dos columnas, nunca en tres.
+  - **Tablas:** siguen siendo tablas. Se desplazan dentro de su caja con la primera columna fija y la sombra de «hay más», y las celdas que podrían partirse letra a letra tienen un ancho mínimo de medida.
+  - **Listas:** las de conversaciones pasan a dos líneas cuando la lista es estrecha, y los filtros van en varias filas sin cortar sus textos.
+  - **Editor de apariencia:** la vista previa se abre bajo demanda, con el lanzador junto al título del bloque.
+  - La página nunca se desplaza de lado.
+- **Pestañas (en todos los anchos):** una fila que no cabe se desplaza dentro de su caja. El lado que tiene más se difumina bajo un chevron de `--bc-touch` de ancho, en tinta, que desplaza la fila; es solo una ayuda para el puntero, y una pestaña enfocada con el teclado queda a la vista, sin taparla el chevron.
 
 ## 14. Logo
 
-Archivos en la carpeta de marca (privada) (Propuesto, a partir de lo aprobado):
+Archivos en `public/brand/` (Propuesto, a partir de lo aprobado):
 
 | Archivo | Qué es |
 | --- | --- |
 | `bubblechat-mark.svg` | Marca completa, un color; cambia a claro con `prefers-color-scheme: dark` |
 | `bubblechat-wordmark-light.svg` | Marca + «BubbleChat» para fondos claros |
 | `bubblechat-wordmark-dark.svg` | Marca + «BubbleChat» para carbón |
-| `favicon-32.svg`, `favicon-16.svg` | Versiones simplificadas, con modo oscuro del navegador |
+| `favicon-32.svg`, `favicon-16.svg` | Versiones simplificadas, con modo oscuro del navegador. La marca va sobre una placa con su silueta y un borde del color contrario (blanco en claro, carbón en oscuro), así que se lee en pestañas oscuras aunque el sistema esté en claro, y al revés |
 
 - **Geometría.** El ojo es el trazado real de `jorgex.pro/public/images/logo-white.svg` (el mismo que usa `jorgex.si/public/favicon.svg`), solo escalado y trasladado, recortado en una burbuja con tres esquinas de radio amplio y la de abajo a la izquierda casi recta. Es un único trazado con regla par-impar: la burbuja en tinta, el ojo en el color del fondo, el iris y las pupilas otra vez en tinta. Sobre claro se ve como el ojo blanco de JorgeX sobre carbón; sobre oscuro, invertido, como en la dirección B.
 - **Tres tamaños de dibujo.** ≥ 48 px: completo. 20–47 px: sin el punto pequeño. ≤ 19 px: solo la silueta con su pico y una pupila agrandada; las cuñas del iris se emborronaban a 16 px.
@@ -204,4 +222,5 @@ Archivos en la carpeta de marca (privada) (Propuesto, a partir de lo aprobado):
 - **La «C» del logotipo va en el color de acento**, con la misma lógica que la X de JorgeX. En marca blanca toma el acento de la instancia.
 - **Tema del widget por apariencia**: claro, oscuro o según el visitante. Por defecto, claro.
 - **«Funciona con»:** se configura **por apariencia**, que hereda el valor por defecto de la instancia, lo sobrescribe o lo oculta (PRD). El aviso de IA no se puede ocultar nunca.
-- **Pendiente:** el favicon actual es oscuro y se pierde en pestañas con tema oscuro. Necesita una versión con contorno o clara. La versión de tableta también falta.
+- **Favicon en pestañas oscuras (resuelto en la etapa 2):** la marca va sobre una placa del color contrario con su silueta y un borde de 2 px (1 px a 16), sin cambiar el dibujo.
+- **Banda de tableta (2026-12-10):** entre 641 y 1024 px, la barra lateral va plegada a iconos con tooltip y las cifras en dos columnas cuando no caben en una fila (§13).

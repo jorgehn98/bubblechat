@@ -1,0 +1,24 @@
+.spinner {
+  display: inline-block;
+  flex: none;
+  width: var(--bc-spinner);
+  height: var(--bc-spinner);
+  border-radius: 50%;
+  border: var(--bc-spinner-stroke) solid currentColor;
+  border-right-color: transparent;
+  animation: spin var(--bc-dur-spin) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-right-color: currentColor;
+    opacity: 0.6;
+  }
+}

@@ -1,0 +1,206 @@
+import { useRef, useState } from "preact/hooks";
+import { markdownText } from "../../../src/markdown/text";
+import { ApiError, isUnauthorized, type WidgetApi } from "../api/client";
+import { MAX_TURN_CHARS, type HistoryMessage, type PublicStatus } from "../api/types";
+import { type Messages, statusMessage } from "../i18n/messages";
+import type { SessionStore } from "./session-store";
+
+export type ChatItem =
+  | { id: number; kind: "user"; text: string }
+  | { id: number; kind: "assistant"; text: string; streaming?: boolean; incomplete?: boolean }
+  /** A failed turn; `retry` is the visitor text to send again. */
+  | { id: number; kind: "error"; text: string; retry: string };
+
+/**
+ * idle: never opened in this page. status: the bot is not active (message, no field).
+ * failed: the chat could not start (session or history).
+ */
+export type ChatPhase = "idle" | "loading" | "ready" | "status" | "failed";
+
+/** Why a `failed` chat did not start, and whether trying again can already work. */
+export type StartFailure = { text: string; retry: boolean };
+
+/** Something a screen reader must hear once; `spoken` is set by the region that read it. */
+export type Notice = { text: string; spoken?: boolean };
+
+type Options = {
+  api: WidgetApi;
+  store: SessionStore;
+  appearanceId: string;
+  language: string;
+  t: Messages;
+};
+
+/** A reply that sends nothing for this long is treated as cut. */
+export const STREAM_IDLE_MS = 30_000;
+
+class StreamError extends Error {}
+
+/** Rejects if `work` takes longer than STREAM_IDLE_MS, after calling `onTimeout`. */
+function withinIdleLimit<T>(work: Promise<T>, onTimeout: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      // Reject first: cancelling the reader settles its pending read as done,
+      // and that must not win the race as a clean end.
+      reject(new StreamError("reply stream idle"));
+      onTimeout();
+    }, STREAM_IDLE_MS);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
+let nextId = 0;
+const newId = () => ++nextId;
+
+const fromHistory = (message: HistoryMessage): ChatItem =>
+  message.role === "user"
+    ? { id: newId(), kind: "user", text: message.text }
+    : { id: newId(), kind: "assistant", text: message.text };
+
+export function useChat({ api, store, appearanceId, language, t }: Options) {
+  const [phase, setPhase] = useState<ChatPhase>("idle");
+  const [status, setStatus] = useState<PublicStatus | null>(null);
+  const [items, setItems] = useState<ChatItem[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [failure, setFailure] = useState<StartFailure>({ text: t.startError, retry: true });
+  // A new object each time, so the same text is heard again.
+  const announce = (text: string) => setNotice({ text });
+  // Refs: async flows must see the latest values, not the render they started in.
+  const tokenRef = useRef<string | null>(null);
+  const busyRef = useRef(false);
+
+  const showStatus = (next: PublicStatus) => {
+    setStatus(next);
+    setPhase("status");
+    announce(statusMessage(next, t));
+  };
+
+  const patch = (id: number, change: (item: ChatItem) => ChatItem | null) =>
+    setItems((list) => list.flatMap((item) => (item.id === id ? (change(item) ?? []) : [item])));
+
+  /** Creates a conversation; false when the bot is not active (its status is shown). */
+  async function newSession(): Promise<boolean> {
+    const session = await api.session({ appearanceId, language });
+    if (!session.token) {
+      showStatus(session.status);
+      return false;
+    }
+    tokenRef.current = session.token;
+    store.write({ token: session.token, expiresAt: session.expiresAt });
+    return true;
+  }
+
+  /** First open in this page: resume the tab's conversation or create one. */
+  async function start(): Promise<void> {
+    setPhase("loading");
+    announce(t.loading);
+    try {
+      const saved = store.read();
+      if (saved) {
+        try {
+          const history = await api.history(saved.token);
+          tokenRef.current = saved.token;
+          if (history.status.state !== "active") return showStatus(history.status);
+          setItems(history.messages.map(fromHistory));
+          setPhase("ready");
+          return;
+        } catch (error) {
+          if (!isUnauthorized(error)) throw error;
+          store.clear();
+        }
+      }
+      if (await newSession()) setPhase("ready");
+    } catch (error) {
+      const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
+      if (inactive) return showStatus(inactive);
+      const limited = error instanceof ApiError && error.httpStatus === 429;
+      const text = limited ? t.startLimited(error.retryAfter) : t.startError;
+      const wait = limited ? error.retryAfter : undefined;
+      setFailure({ text, retry: !wait });
+      // A retry before the server's wait is over would only be refused again.
+      if (wait) setTimeout(() => setFailure({ text: t.startError, retry: true }), wait * 1000);
+      setPhase("failed");
+      announce(text);
+    }
+  }
+
+  async function runTurn(text: string, replyId: number): Promise<void> {
+    let received = "";
+    const abort = new AbortController();
+    const turn = () =>
+      withinIdleLimit(api.turn(tokenRef.current ?? "", { text, language }, abort.signal), () => abort.abort());
+    try {
+      let body: ReadableStream<Uint8Array>;
+      try {
+        body = await turn();
+      } catch (error) {
+        if (!isUnauthorized(error)) throw error;
+        // Expired or foreign token: start a fresh conversation and retry once.
+        store.clear();
+        if (!(await newSession())) return patch(replyId, () => null);
+        body = await turn();
+      }
+
+      const reader = body.getReader();
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { done, value } = await withinIdleLimit(reader.read(), () => {
+          abort.abort();
+          reader.cancel().catch(() => {});
+        });
+        if (done) break;
+        received += decoder.decode(value, { stream: true });
+        const sofar = received;
+        patch(replyId, (item) => ({ ...item, text: sofar }));
+      }
+      received += decoder.decode();
+      // A clean end with no text is a failed generation, not an empty answer.
+      if (!received) throw new StreamError("empty reply");
+      const reply = received;
+      patch(replyId, () => ({ id: replyId, kind: "assistant", text: reply }));
+      // Only the whole reply, once: announcing each chunk would talk over itself.
+      announce(markdownText(reply));
+    } catch (error) {
+      const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
+      if (inactive) {
+        patch(replyId, () => null);
+        return showStatus(inactive);
+      }
+      const partial = received;
+      patch(replyId, () => (partial ? { id: replyId, kind: "assistant", text: partial, incomplete: true } : null));
+      const message = error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : t.error;
+      setItems((list) => [...list, { id: newId(), kind: "error", text: message, retry: text }]);
+      announce(partial ? `${t.incomplete}. ${message}` : message);
+    }
+  }
+
+  /**
+   * Sends a visitor message; false if it was not accepted (empty, too long or a
+   * reply in progress). A retry (`retryOf`) does not repeat the visitor's bubble.
+   */
+  function send(raw: string, retryOf?: number): boolean {
+    const text = raw.trim();
+    if (!text || text.length > MAX_TURN_CHARS || busyRef.current || phase !== "ready") return false;
+    busyRef.current = true;
+    setBusy(true);
+    announce(t.typing);
+    const replyId = newId();
+    const reply: ChatItem = { id: replyId, kind: "assistant", text: "", streaming: true };
+    // Older failures go away with the new turn: their retry would resend stale text.
+    setItems((list) => {
+      const kept = list.filter((item) => item.kind !== "error");
+      return retryOf === undefined ? [...kept, { id: newId(), kind: "user", text }, reply] : [...kept, reply];
+    });
+    void runTurn(text, replyId).finally(() => {
+      busyRef.current = false;
+      setBusy(false);
+    });
+    return true;
+  }
+
+  return { phase, status, items, busy, notice, failure, start, send };
+}
+
+export type Chat = ReturnType<typeof useChat>;

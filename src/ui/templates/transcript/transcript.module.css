@@ -1,0 +1,392 @@
+.sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1) var(--bc-space-3);
+  font-size: var(--bc-text-sm);
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+}
+
+.num {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+
+/* What the visitor saw before the first message: system lines, not bubbles. */
+.system {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-2);
+  padding: var(--bc-space-2) var(--bc-space-3);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+}
+
+.system > svg {
+  margin-top: var(--bc-space-0-5);
+  color: var(--bc-text-3);
+}
+
+.system b {
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.aiTag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--bc-space-1);
+  height: var(--bc-pill-h);
+  padding: 0 var(--bc-space-2);
+  border: var(--bc-border-width) solid currentColor;
+  border-radius: var(--bc-radius-pill);
+  font-weight: var(--bc-weight-bold);
+  color: var(--bc-text-1);
+}
+
+.system:first-child {
+  align-items: center;
+}
+
+.assistant,
+.visitor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+  max-width: 86%;
+}
+
+.visitor {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.who {
+  display: flex;
+  gap: var(--bc-space-2);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.who b {
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-2);
+}
+
+/* The assistant keeps the square bottom-left corner; the visitor mirrors it.
+   The visitor bubble stays neutral: the panel never paints a client's colour. */
+.msg {
+  padding: var(--bc-space-2) var(--bc-space-3);
+  border-radius: var(--bc-radius-msg);
+  line-height: var(--bc-leading-body);
+  text-wrap: pretty;
+  white-space: pre-line;
+  /* A long URL breaks inside the bubble instead of widening it past a narrow column. */
+  overflow-wrap: anywhere;
+}
+
+.assistant .msg {
+  background: var(--bc-surface-2);
+  border-bottom-left-radius: var(--bc-radius-tail);
+}
+
+/* The assistant's Markdown (renderMarkdown output): breaks come as <br>, not newlines. */
+.md {
+  white-space: normal;
+}
+
+/* base.css does not reset <pre>: every rendered block starts at 0, then the rhythm below. */
+.md :where(p, ul, ol, pre) {
+  margin: 0;
+}
+
+.md > * + * {
+  margin-top: var(--bc-space-2);
+}
+
+.md ul,
+.md ol {
+  padding-left: var(--bc-space-5);
+}
+
+.md ul {
+  list-style: disc;
+}
+
+.md ol {
+  list-style: decimal;
+}
+
+.md strong {
+  font-weight: var(--bc-weight-strong);
+}
+
+.md em {
+  font-style: italic;
+}
+
+.md code {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+}
+
+.md pre {
+  padding: var(--bc-space-2);
+  overflow-x: auto;
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-bg);
+}
+
+/* A table scrolls sideways inside the bubble, so it is what overflows at 390 px and not the page.
+   The renderer's class is plain text, so it needs :global. While there is more to see on the right a
+   shade shows at that edge (the scrolling shadows of ui/data/table.module.css): the bubble-coloured
+   cover moves with the content and hides the fixed shade once the end is reached. */
+.md :global(.md-table) {
+  /* Keeps the hidden new-tab notes of its links inside the scrolling box, so they never widen the page. */
+  position: relative;
+  overflow-x: auto;
+  background:
+    linear-gradient(to left, var(--bc-surface-2) 30%, transparent) right center / var(--bc-space-5) 100% no-repeat local,
+    linear-gradient(to left, var(--bc-scroll-shade), transparent) right center / var(--bc-space-3) 100% no-repeat scroll;
+}
+
+/* A table under a list item sits inside it, below the item's text. */
+.md li > :global(.md-table) {
+  margin-top: var(--bc-space-2);
+}
+
+.md table {
+  border-collapse: collapse;
+  font-size: var(--bc-text-xs);
+}
+
+.md th,
+.md td {
+  padding: var(--bc-space-1) var(--bc-space-2);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.md th {
+  font-weight: var(--bc-weight-strong);
+}
+
+/* References (code) and numbers (right-aligned columns) never break: the table scrolls instead.
+   Free-text cells keep wrapping. */
+.md td code,
+.md th code {
+  white-space: nowrap;
+}
+
+.md [data-align="center"] {
+  text-align: center;
+}
+
+.md [data-align="right"] {
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* Colour and focus ring come from base.css; links in text stay underlined. */
+.md a {
+  text-decoration: underline;
+}
+
+.visitor .msg {
+  background: var(--bc-bg);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  border-bottom-right-radius: var(--bc-radius-tail);
+}
+
+/* A tool row: icon, what it did, then the time and outcome. The text takes the free width and the
+   outcome group wraps as a whole, so on a phone it drops to its own line instead of leaving one
+   word alone there. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1) var(--bc-space-2);
+  min-height: var(--bc-row-h);
+  padding: var(--bc-space-1) var(--bc-space-3);
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-sm);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+/* Only the admin's row opens: the client's has nothing behind it. */
+.expand {
+  list-style: none;
+  cursor: pointer;
+}
+
+.expand::-webkit-details-marker {
+  display: none;
+}
+
+.expand:hover {
+  background: var(--bc-surface-2);
+}
+
+.row > svg {
+  flex: none;
+  color: var(--bc-text-3);
+}
+
+.what {
+  display: flex;
+  flex: 1 1 var(--bc-measure-what);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--bc-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  color: var(--bc-text-1);
+}
+
+.what .mono {
+  color: var(--bc-text-3);
+}
+
+.outcome {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--bc-space-2);
+  margin-left: auto;
+}
+
+.duration {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--bc-text-3);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+}
+
+.more svg {
+  transition: transform var(--bc-dur-micro) var(--bc-ease);
+}
+
+.tool details[open] .more svg {
+  transform: rotate(180deg);
+}
+
+.details {
+  margin: var(--bc-space-2) 0 0;
+  padding: var(--bc-space-3);
+  overflow-x: auto;
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-surface-2);
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  line-height: var(--bc-leading-body);
+  color: var(--bc-text-2);
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.meta > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-2) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.meta > div:first-child {
+  border-top: 0;
+}
+
+.meta dt {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.meta dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+}
+
+/* Names (bot, appearance) stay on one line: a long one is cut with an ellipsis and
+   the dd's title carries it whole. The CoatTag inside keeps its swatch. */
+.meta dt {
+  flex: none;
+}
+
+.clip {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The CoatTag (swatch + name) shrinks with the dd; only its name is cut. */
+.clip > span {
+  max-width: 100%;
+}
+
+.clipText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cost {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--bc-space-1) var(--bc-space-2);
+}
+
+/* The same spend in USD credits, after the instance-currency figure. */
+.credits {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--bc-text-3);
+}
+
+@media (max-width: 640px) {
+  .assistant,
+  .visitor {
+    max-width: 100%;
+  }
+
+  .expand {
+    min-height: var(--bc-touch);
+  }
+}

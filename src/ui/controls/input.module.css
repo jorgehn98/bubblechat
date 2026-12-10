@@ -1,0 +1,104 @@
+/* Shared by Input, Textarea and Select. */
+.input {
+  width: 100%;
+  height: var(--bc-control-h);
+  padding: 0 var(--bc-space-3);
+  border-radius: var(--bc-radius-sm);
+  border: var(--bc-border-width) solid var(--bc-border-control);
+  background: var(--bc-bg);
+  color: var(--bc-text-1);
+  font-size: var(--bc-text-md);
+  transition: border-color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.input::placeholder {
+  color: var(--bc-text-3);
+  opacity: 1;
+}
+
+.input:hover:not(:disabled) {
+  border-color: var(--bc-text-3);
+}
+
+.input:focus-visible {
+  outline: var(--bc-focus-width) solid var(--bc-focus-color);
+  outline-offset: 0;
+  border-color: var(--bc-focus-color);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--bc-danger);
+}
+
+.input:disabled {
+  background: var(--bc-surface-2);
+  color: var(--bc-text-3);
+  border-color: var(--bc-border);
+  cursor: not-allowed;
+}
+
+/* File picker: the field keeps the control look, the native button the secondary one. */
+.input[type="file"] {
+  height: auto;
+  padding: var(--bc-space-1);
+  cursor: pointer;
+}
+
+.input::file-selector-button {
+  height: var(--bc-control-h-sm);
+  margin-right: var(--bc-space-3);
+  padding: 0 var(--bc-space-3);
+  border: var(--bc-border-width) solid var(--bc-border-strong);
+  border-radius: var(--bc-radius-sm);
+  background: var(--bc-bg);
+  color: var(--bc-text-1);
+  font: inherit;
+  font-weight: var(--bc-weight-strong);
+  cursor: pointer;
+}
+
+.input::file-selector-button:hover {
+  background: var(--bc-hover);
+}
+
+.textarea {
+  height: auto;
+  min-height: calc(var(--bc-control-h) * 2.5);
+  padding: var(--bc-space-2) var(--bc-space-3);
+  line-height: var(--bc-leading-body);
+  resize: vertical;
+}
+
+.selectWrap {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.select {
+  appearance: none;
+  /* The chevron sits at space-3 from the edge; the text stops a space-2 before it. */
+  padding-right: calc(var(--bc-space-3) + var(--bc-icon-sm) + var(--bc-space-2));
+  /* A text that still does not fit ends in an ellipsis instead of running under the chevron. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--bc-space-3);
+  translate: 0 -50%;
+  color: var(--bc-text-2);
+  pointer-events: none;
+}
+
+/* Phones: touch height and 16px text so iOS does not zoom. */
+@media (max-width: 640px) {
+  .input {
+    min-height: var(--bc-touch);
+    font-size: var(--bc-text-base);
+  }
+}

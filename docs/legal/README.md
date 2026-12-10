@@ -1,0 +1,59 @@
+# Legal templates
+
+**These files are templates, not legal advice.** They are a starting point, written from the research recorded in [ADR 0014](../decisions/0014-seguridad-privacidad-cumplimiento.md) (GDPR, LSSI-CE, Regulation (EU) 2024/1689, AGPL-3.0). The project has no legal adviser. A qualified professional must review and adapt them before anyone relies on them. Each file begins with a notice that says so.
+
+## Language
+
+The templates are in **Spanish**, because the reference deployment and its legal framework are Spanish (GDPR as applied by the AEPD, LSSI-CE). This README is in English. The privacy texts for the widget are given in Spanish and English, matching the widget's default texts (`src/cores/appearances/internal/texts.ts`).
+
+## Scope
+
+BubbleChat is run by an **operator** (an agency or freelancer) for its **clients**. The client's website visitors talk to the bot.
+
+- For visitor data the **client is the controller** and the **operator is the processor** (GDPR art. 28).
+- The templates cover what the operator and the client each need to publish, sign or keep. They do not cover the deployment of your own instance (see the decisions in `docs/decisions`) or any use outside the intended purpose.
+- If you install the project for your own site only, you are both operator and controller: use the privacy texts, the legal notice, the AI literacy guide, the purpose file and the rights and breach procedure, and skip the processing agreement.
+
+## Who fills what
+
+| File | Filled by | Used by |
+|---|---|---|
+| [`contrato-encargo-tratamiento.md`](contrato-encargo-tratamiento.md) | Operator and client | Signed by both |
+| [`subencargados-y-transferencias.md`](subencargados-y-transferencias.md) | Operator | Annex to the contract; sent to the client |
+| [`textos-privacidad-en-capas.md`](textos-privacidad-en-capas.md) | Client (with operator's help) | Client's website, widget appearance and privacy policy |
+| [`aviso-legal.md`](aviso-legal.md) | Operator | Operator's site (art. 10 LSSI-CE); clients publish their own |
+| [`alfabetizacion-ia.md`](alfabetizacion-ia.md) | Operator and client | Staff of both (AI Act art. 4) |
+| [`finalidad-y-usos-prohibidos.md`](finalidad-y-usos-prohibidos.md) | Operator | Annex to the contract |
+| [`registro-actividades.md`](registro-actividades.md) | Operator | Record of processing as processor (GDPR art. 30.2) |
+| [`procedimiento-derechos-y-brechas.md`](procedimiento-derechos-y-brechas.md) | Operator | Admin procedure for data subject rights and personal data breaches |
+
+## Features these templates assume
+
+The templates describe the product as of stage 4, and every feature in the table below is implemented in this version. **A client must never sign a promise the running version cannot keep:** if you run an older version, delete or rewrite the sentences that depend on a feature it lacks before signing.
+
+| Feature | Arrives in | Where the templates rely on it |
+|---|---|---|
+| Automatic daily retention purge of conversations and leads (defaults 12 and 24 months, per bot) | Stage 3 (implemented) | contract (retention, security measures), privacy texts, record of processing, rights procedure |
+| Admin Privacy page `/privacy` to search, export and erase a person | Stage 3 (implemented) | contract (erasure deadline, end of service), privacy texts, record of processing, rights procedure |
+| Optional monthly spend cap per bot | Stage 3 (implemented) | contract (security measures), record of processing |
+| MCP servers as bot tools | Stage 3 (implemented) | contract (secrets, SSRF, client's own processors), subprocessors, record of processing, rights procedure |
+| Per-client OpenRouter workspace and key (optional mode) | Stage 3 (implemented) | contract (clause 6.1), subprocessors, breach procedure |
+| Informative analytics of conversations (summary, intent, topics, sentiment, resolution, unanswered questions, flag), off until the admin sets a model | Stage 4 (implemented) | contract (description of processing, subprocessors, end of service), privacy texts, purpose and prohibited uses, subprocessors, record of processing, rights procedure |
+| Estimated usage total on the client user's home page | Stage 4 (implemented) | contract (clause 6.4), legal notice |
+| Admin MCP access (optional; personal data off by default per token) | Stage 5 (implemented) | subprocessors, record of processing |
+
+Two limits of the analytics change what you can sign. It is **one setting for the whole instance**: there is no switch per client or per bot, so turning it on analyses the conversations of every active client, archived ones excluded (if one of them does not agree, keep it off or give that client its own instance). And turning it on also analyses the conversations whose last message is **up to 7 days old**, which started before it was on: update the privacy texts before you turn it on.
+
+## Backups
+
+The templates assume one model, from the deployment decisions: Railway scheduled backups daily (kept 6 days) and weekly (kept 27 days), monthly disabled. Any extra dump the operator keeps is encrypted, access-restricted and rotates within 27 days. That is why the templates say "up to 27 days". **If you choose a longer rotation, update every "27 días" in these templates.**
+
+## Placeholders
+
+- `[LIKE THIS]` (square brackets, usually upper case) is a value to fill in, or a choice (`[ELEGIR: A / B]`) to make, or a block to delete.
+- `[VERIFICAR]` and `[REVISAR]` mark points that need a professional or a fresh check (for example the status of the EU-US Data Privacy Framework).
+- Generic names stand for the parties: `[OPERADOR]`, `[NOMBRE DEL CLIENTE]`, `[FECHA]`. Do not commit real client names, domains or contact data to this public repository; keep the filled-in copies elsewhere.
+
+## Keeping them true
+
+The templates describe the product as of stage 4 (retention defaults, backups, security measures, the Privacy page, the analytics and the usage estimate). When the product changes, update the affected template and the matching decision record.

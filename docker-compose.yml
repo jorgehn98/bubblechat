@@ -1,0 +1,66 @@
+# Example deployment: the app and Postgres with pgvector.
+# Copy .env.example to .env and fill in the secrets before the first start.
+name: bubblechat
+
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://bubblechat:${POSTGRES_PASSWORD:-bubblechat}@db:5432/bubblechat
+    # Loopback only: in production a TLS reverse proxy on the host publishes it (see docs/guides/deploy.md).
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # The image has no curl. /healthz answers 503 until the worker's first heartbeat,
+      # which follows the migrations: failures during start_period do not count, and
+      # start_interval probes quickly inside it so the app reports healthy as soon as it is.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:' + (process.env.PORT ?? 3000) + '/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 5s
+    # Bounds the memory outside the extraction child's heap, which --max-old-space-size does not (KNO-D2 in docs/cores/knowledge.md).
+    mem_limit: 1g
+    # On SIGTERM the app takes no new requests and waits for the answers in progress. A turn calls the model
+    # for 120 s at most and its answer is delivered within 150 s (AGT-D4 in docs/cores/agent.md); Docker's
+    # default of 10 s would kill it and lose what it had written. With nothing in progress it stops at once.
+    stop_grace_period: 150s
+    restart: unless-stopped
+
+  db:
+    # Pinned by digest because tags can be rebuilt. Update tag and digest together.
+    image: pgvector/pgvector:1.0.0-pg19@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
+    environment:
+      # The superuser only runs the init script and administration; the app
+      # connects as "bubblechat", which the init script creates without superuser rights.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
+      BUBBLECHAT_DB_PASSWORD: ${POSTGRES_PASSWORD:-bubblechat}
+    # Published on loopback only, for local development and tests.
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      # Postgres 18+ images keep PGDATA under a versioned subdirectory of this path.
+      - db-data:/var/lib/postgresql
+      # Runs only when the volume is empty. "z" lets SELinux hosts share the files with the container.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro,z
+    healthcheck:
+      # Over TCP: during initialisation the temporary server listens on the socket only,
+      # so this stays unhealthy until the init script has finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bubblechat -d bubblechat"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  db-data:

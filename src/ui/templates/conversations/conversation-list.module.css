@@ -1,0 +1,250 @@
+/* Port of .conv in system.html. Columns size to their content and line up
+   across rows through subgrid, so no fixed widths are needed. */
+.list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  column-gap: var(--bc-space-4);
+}
+
+.withCost {
+  grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
+}
+
+.conv {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: start;
+  padding: var(--bc-space-3) var(--bc-gutter);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+  transition: background-color var(--bc-dur-micro) var(--bc-ease);
+}
+
+.conv:has(.link):hover {
+  background: var(--bc-surface-2);
+}
+
+.when time {
+  display: block;
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-medium);
+  white-space: nowrap;
+}
+
+.when > :last-child {
+  margin-top: var(--bc-space-1);
+}
+
+.body {
+  min-width: 0;
+}
+
+.q {
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+  text-wrap: pretty;
+  /* A pasted product URL has no break opportunity and would overflow on a phone. */
+  overflow-wrap: anywhere;
+}
+
+/* Row link in ink, never the accent (DESIGN.md §15). Its box stretches over
+   the whole row, so the row is the touch target. */
+.link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: none;
+}
+
+.link:focus-visible::after {
+  outline: var(--bc-focus-width) solid var(--bc-focus-color);
+  outline-offset: calc(-1 * var(--bc-focus-width));
+}
+
+.a {
+  display: flex;
+  /* A long bot name takes its own line instead of squeezing the answer into a column of one letter. */
+  flex-wrap: wrap;
+  gap: var(--bc-space-1-5);
+  margin-top: var(--bc-space-0-5);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  overflow-wrap: anywhere;
+}
+
+.a b {
+  flex: 0 1 auto;
+  font-weight: var(--bc-weight-medium);
+  color: var(--bc-text-3);
+}
+
+/* What the analysis says about the row: the intent, then why it was flagged. Text, not a second pill. */
+.analysis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-0-5) var(--bc-space-3);
+  margin-top: var(--bc-space-1);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1);
+  color: var(--bc-text-2);
+}
+
+.flag svg {
+  flex: none;
+  color: var(--bc-warning);
+}
+
+.flag b {
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.side,
+.cost {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--bc-space-1);
+  text-align: right;
+}
+
+.topic {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+  white-space: nowrap;
+}
+
+.cost {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+.costLabel {
+  font-family: var(--bc-font-body);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+/* Phones (DESIGN.md §13): time and coat on top with the status at the right, then the message; topic and
+   count keep their own line, no field is dropped. */
+@media (max-width: 640px) {
+  .list,
+  .withCost {
+    display: block;
+  }
+
+  .conv {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--bc-space-1) var(--bc-space-3);
+    padding: var(--bc-space-3) var(--bc-gutter-phone);
+  }
+
+  .when {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--bc-space-1) var(--bc-space-3);
+  }
+
+  .when > :last-child {
+    margin-top: 0;
+  }
+
+  /* The status stays on the first line; the topic follows the message. */
+  .side {
+    display: contents;
+  }
+
+  .side > :not(.topic) {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+    align-self: start;
+  }
+
+  .body {
+    grid-column: 1 / -1;
+  }
+
+  .topic {
+    grid-column: 1 / -1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .cost {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--bc-space-1-5);
+  }
+}
+
+/* Tablet band (641–1024 px, DESIGN.md §13). A narrow list squeezes the
+   message between the three other columns: below 720px of list it takes the phone's two lines, keeping the
+   topic, which has room here. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .list {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 720px) {
+    .conv {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--bc-space-1) var(--bc-space-3);
+    }
+
+    .when {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--bc-space-1) var(--bc-space-3);
+    }
+
+    .when > :last-child {
+      margin-top: 0;
+    }
+
+    .side {
+      grid-row: 1;
+      grid-column: 2;
+      flex-direction: row;
+      align-items: center;
+      gap: var(--bc-space-3);
+    }
+
+    .body {
+      grid-column: 1 / -1;
+    }
+
+    .cost {
+      grid-column: 1 / -1;
+      flex-direction: row;
+      align-items: baseline;
+      gap: var(--bc-space-1-5);
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "owners": {
+    "platform": { "kind": "platform", "paths": ["src/platform/**"], "tablePrefix": "plt_" },
+    "alpha": {
+      "kind": "core",
+      "level": 0,
+      "paths": ["src/cores/alpha/**"],
+      "tablePrefix": "alp_",
+      "publicSurface": "src/cores/alpha/index.ts",
+      "channels": ["useEvents"]
+    },
+    "beta": {
+      "kind": "core",
+      "level": 1,
+      "paths": ["src/cores/beta/**"],
+      "tablePrefix": "bet_",
+      "publicSurface": "src/cores/beta/index.ts",
+      "channels": ["beta"]
+    }
+  }
+}

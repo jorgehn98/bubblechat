@@ -1,0 +1,114 @@
+.head {
+  display: grid;
+  /* The title keeps room for its subtitle; an aside wider than the rest wraps instead of pushing it. */
+  grid-template-columns: minmax(min(100%, var(--bc-measure-title)), 1fr) auto;
+  gap: var(--bc-space-6);
+  align-items: end;
+  padding-bottom: var(--bc-gutter);
+  border-bottom: var(--bc-border-width) solid var(--bc-border);
+}
+
+.headTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--bc-space-3);
+}
+
+.h1 {
+  font-family: var(--bc-font-display);
+  font-weight: var(--bc-weight-regular);
+  font-size: var(--bc-text-2xl);
+  line-height: var(--bc-leading-tight);
+  letter-spacing: var(--bc-tracking-title);
+  /* A title with no break opportunity wraps anywhere it must instead of widening the page. */
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  margin-top: var(--bc-space-1-5);
+  color: var(--bc-text-2);
+}
+
+.headAside {
+  min-width: 0;
+}
+
+.blockHead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--bc-space-3);
+  margin-bottom: var(--bc-space-3);
+}
+
+.h2 {
+  font-family: var(--bc-font-display);
+  font-weight: var(--bc-weight-bold);
+  font-size: var(--bc-text-lg);
+  line-height: var(--bc-leading-snug);
+  letter-spacing: var(--bc-tracking-display);
+}
+
+.meta {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-3);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--bc-side-col);
+  gap: var(--bc-gutter);
+  align-items: stretch;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-gutter);
+  min-width: 0;
+}
+
+.col > :last-child {
+  flex: 1;
+}
+
+@media (max-width: 1024px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tablet band (641–1024 px, DESIGN.md §13). An aside that does not fit
+   beside the title goes below it: two grid columns could only push the page sideways. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    row-gap: var(--bc-space-4);
+  }
+
+  .head > :first-child {
+    flex: 1 1 var(--bc-measure-title);
+    min-width: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--bc-space-4);
+    padding-bottom: var(--bc-space-5);
+  }
+
+  /* What follows a title takes its own line on a phone. Beside it, whether it fits depends on the width of the font,
+     and everything below jumps when the web font replaces the fallback. */
+  .headTitle,
+  .blockHead {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: var(--bc-space-1-5);
+  }
+}

@@ -1,0 +1,55 @@
+/* Self-hosted variable fonts (Fontsource). Never load fonts from a third-party CDN. */
+@import "@fontsource-variable/outfit/index.css";
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
+
+/*
+ * Metric fallbacks (DESIGN.md §5). Until a self-hosted font arrives (font-display: swap), its text is set in a local
+ * Arial (or a metric twin: Liberation Sans, Helvetica) scaled to the font's average width, so the swap barely moves
+ * the layout: without it, a long name in a mobile page header wrapped its status pill to a second line under the
+ * system fallback and pulled it back up when Outfit arrived (CLS 0.12–0.27 on six detail screens).
+ * Two faces per font, because a synthetic bold of the regular face is narrower than the real semibold: up to 549 on
+ * Arial, from 550 (--bc-weight-strong and --bc-weight-bold) on Arial Bold. The values are the font's width over
+ * Arial's on every text of both dictionaries (es.ts and en.ts), at 400 for the first face and 550–600 for the second,
+ * and the font's ascent and descent divided by that factor. Where none of the local faces exists (Android), the stack
+ * goes on to system-ui as before.
+ */
+@font-face {
+  font-family: "Outfit Fallback";
+  font-weight: 100 549;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"), local("Helvetica");
+  size-adjust: 98.2%;
+  ascent-override: 101.8%;
+  descent-override: 26.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Outfit Fallback";
+  font-weight: 550 900;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Helvetica Bold"), local("Helvetica-Bold");
+  size-adjust: 93.3%;
+  ascent-override: 107.2%;
+  descent-override: 27.9%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback";
+  font-weight: 100 549;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"), local("Helvetica");
+  size-adjust: 106.1%;
+  ascent-override: 91.3%;
+  descent-override: 22.8%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback";
+  font-weight: 550 900;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Helvetica Bold"), local("Helvetica-Bold");
+  size-adjust: 100.6%;
+  ascent-override: 96.3%;
+  descent-override: 24.1%;
+  line-gap-override: 0%;
+}

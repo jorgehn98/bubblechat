@@ -1,0 +1,163 @@
+import { z } from "zod";
+
+import { idSchema } from "@/platform/events/codes";
+
+import { PURPOSES } from "../schema";
+
+/**
+ * OpenRouter model ids: `author/slug`, with an optional `~` alias prefix
+ * (`~anthropic/claude-sonnet-latest`) and `:variant` suffixes (`:free`, `:nitro`).
+ */
+export const modelSlugSchema = z
+  .string()
+  .regex(/^~?[a-z0-9][a-z0-9._-]{0,63}\/[a-z0-9][a-z0-9._-]{0,127}(?::[a-z0-9-]{1,32}){0,3}$/, "must be an OpenRouter model id");
+
+export const isModelSlug = (value: unknown): value is string => modelSlugSchema.safeParse(value).success;
+
+// OpenRouter documents at most 3 fallback models; longer lists are rejected with a 400.
+export const MAX_FALLBACKS = 3;
+
+// Hard ceilings as defense in depth; the agent core sets the real, tighter turn limits.
+export const MAX_INSTRUCTIONS_CHARS = 100_000;
+export const MAX_MESSAGES = 500;
+export const MAX_MESSAGE_CHARS = 100_000;
+export const MAX_OUTPUT_TOKENS = 200_000;
+
+// What a tool name, description and the tool list may be; the model sees the first two.
+export const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+export const MAX_TOOL_DESCRIPTION_CHARS = 2000;
+export const MAX_TOOLS = 32;
+export const MAX_STEPS = 10;
+
+export interface ToolContext {
+  abortSignal: AbortSignal;
+  /** The `turn_id` of the call in mdl_calls, to attribute the tool call to its turn. */
+  turnId: string;
+  toolCallId: string;
+}
+
+export interface ToolOutcome {
+  /** What the model reads as the tool result; it must serialize to JSON. */
+  output: unknown;
+  /** Text added to the visitor's answer after the step that called the tool. */
+  appendText?: string;
+}
+
+/**
+ * A JSON Schema passed to the model as is, with no validation in this process: the tool's own server validates
+ * (MCP). It is never converted to Zod, which would run a third party's `pattern` regular expressions here.
+ */
+export interface JsonSchemaInput {
+  jsonSchema: Record<string, unknown>;
+}
+
+export interface ToolSpec<S extends z.ZodType | JsonSchemaInput = z.ZodType | JsonSchemaInput> {
+  name: string;
+  description: string;
+  inputSchema: S;
+  /** `input` is what the schema parsed (Zod), or what the model sent, unchecked (JSON Schema). */
+  execute(input: S extends z.ZodType ? z.output<S> : unknown, context: ToolContext): Promise<ToolOutcome>;
+}
+
+/** A plain object whose root is an object schema: what the model APIs require of a tool's parameters. */
+const isJsonSchemaInput = (value: unknown): value is JsonSchemaInput => {
+  if (typeof value !== "object" || value === null || !("jsonSchema" in value)) return false;
+  const { jsonSchema } = value;
+  return typeof jsonSchema === "object" && jsonSchema !== null && !Array.isArray(jsonSchema) && (jsonSchema as { type?: unknown }).type === "object";
+};
+
+function isToolSpec(value: unknown): value is ToolSpec {
+  if (typeof value !== "object" || value === null) return false;
+  const { name, description, inputSchema, execute } = value as Partial<ToolSpec>;
+  return (
+    typeof name === "string" &&
+    TOOL_NAME.test(name) &&
+    typeof description === "string" &&
+    description.length >= 1 &&
+    description.length <= MAX_TOOL_DESCRIPTION_CHARS &&
+    (inputSchema instanceof z.ZodType || isJsonSchemaInput(inputSchema)) &&
+    typeof execute === "function"
+  );
+}
+
+const toolSpecSchema = z.custom<ToolSpec>(
+  isToolSpec,
+  "must be a tool with a valid name, a description of 1 to 2000 characters, a Zod or JSON Schema input and execute",
+);
+
+export const privacySchema = z.strictObject({
+  dataCollection: z.enum(["deny", "allow"]).optional(),
+  zdr: z.boolean().optional(),
+});
+
+export const chatInputSchema = z
+  .strictObject({
+    clientId: idSchema,
+    botId: idSchema,
+    conversationId: idSchema.optional(),
+    appearanceId: idSchema.optional(),
+    purpose: z.enum(PURPOSES),
+    model: z.strictObject({
+      primary: modelSlugSchema,
+      fallbacks: z.array(modelSlugSchema).max(MAX_FALLBACKS).optional(),
+    }),
+    privacy: privacySchema.optional(),
+    instructions: z.string().max(MAX_INSTRUCTIONS_CHARS),
+    messages: z
+      .array(z.strictObject({ role: z.enum(["user", "assistant"]), content: z.string().max(MAX_MESSAGE_CHARS) }))
+      .min(1)
+      .max(MAX_MESSAGES),
+    maxOutputTokens: z.int().positive().max(MAX_OUTPUT_TOKENS).optional(),
+    tools: z.array(toolSpecSchema).max(MAX_TOOLS).optional(),
+    maxSteps: z.int().min(1).max(MAX_STEPS).optional(),
+    abortSignal: z.instanceof(AbortSignal).optional(),
+  })
+  .superRefine(({ tools = [], maxSteps }, context) => {
+    if (tools.length > 0 && maxSteps === undefined) context.addIssue({ code: "custom", path: ["maxSteps"], message: "is required when there are tools" });
+    // The last step runs with tool choice "none": with one step the tools would never be used.
+    else if (tools.length > 0 && maxSteps !== undefined && maxSteps < 2) context.addIssue({ code: "custom", path: ["maxSteps"], message: "must be at least 2 when there are tools" });
+    if (new Set(tools.map((tool) => tool.name)).size !== tools.length) context.addIssue({ code: "custom", path: ["tools"], message: "names must be unique" });
+  });
+
+export type ChatInput = z.input<typeof chatInputSchema>;
+
+// OpenRouter takes up to 2048 inputs per request; 128 keeps one call small and leaves batching to the caller.
+export const MAX_EMBED_VALUES = 128;
+export const MAX_EMBED_VALUE_CHARS = 100_000;
+export const MAX_DIMENSIONS = 4000;
+
+export const embedInputSchema = z.strictObject({
+  clientId: idSchema,
+  botId: idSchema,
+  conversationId: idSchema.optional(),
+  model: modelSlugSchema,
+  dimensions: z.int().min(1).max(MAX_DIMENSIONS),
+  values: z.array(z.string().min(1).max(MAX_EMBED_VALUE_CHARS)).min(1).max(MAX_EMBED_VALUES),
+  privacy: privacySchema.optional(),
+  abortSignal: z.instanceof(AbortSignal).optional(),
+});
+
+export type EmbedInput = z.input<typeof embedInputSchema>;
+
+// Ceilings of MDL-D17: generous for one analysis request, and well below the chat ones.
+export const MAX_OBJECT_SYSTEM_CHARS = 20_000;
+export const MAX_OBJECT_PROMPT_CHARS = 100_000;
+export const MAX_OBJECT_OUTPUT_TOKENS = 4000;
+
+export const objectInputSchema = z.strictObject({
+  clientId: idSchema,
+  botId: idSchema,
+  conversationId: idSchema.optional(),
+  appearanceId: idSchema.optional(),
+  purpose: z.literal("analytics"),
+  model: modelSlugSchema,
+  schema: z.instanceof(z.ZodObject),
+  system: z.string().min(1).max(MAX_OBJECT_SYSTEM_CHARS),
+  prompt: z.string().min(1).max(MAX_OBJECT_PROMPT_CHARS),
+  privacy: privacySchema.optional(),
+  maxOutputTokens: z.int().min(1).max(MAX_OBJECT_OUTPUT_TOKENS),
+  abortSignal: z.instanceof(AbortSignal).optional(),
+});
+
+/** What `generateObject` takes: the validated shape, with the caller's own Zod object so the result is typed from it. */
+export type ObjectInput<S extends z.ZodObject = z.ZodObject> = Omit<z.input<typeof objectInputSchema>, "schema"> & { schema: S };

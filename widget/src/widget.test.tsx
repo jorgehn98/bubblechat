@@ -1,0 +1,812 @@
+import { render } from "preact";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PublicConfig } from "./api/types";
+import { HOST_TAG, start } from "./boot";
+import { STREAM_IDLE_MS } from "./chat/use-chat";
+
+const API = "https://bc.example";
+const SESSION_KEY = "bubblechat:app_1:session";
+
+type Route = (init: RequestInit) => Response | Promise<Response>;
+type Call = { method: string; path: string; url: URL; init: RequestInit };
+
+let routes: Record<string, Route | Route[]>;
+let calls: Call[];
+
+function makeConfig(overrides: Partial<PublicConfig> = {}, texts: Partial<PublicConfig["texts"]> = {}): PublicConfig {
+  return {
+    appearanceId: "app_1",
+    language: "es",
+    languages: ["es", "en"],
+    theme: "light",
+    style: { accent: "#0a7d4f", radius: "lg", position: "right" },
+    brand: { name: "Acme Lighting" },
+    texts: {
+      launcherLabel: "Abrir el chat de Acme Lighting",
+      title: "Asistente de Acme Lighting",
+      subtitle: "acme.example",
+      aiNotice: "Hablas con un asistente de IA de Acme Lighting.",
+      privacyFirstLayer: "Acme Lighting trata tus mensajes para responderte.",
+      privacyUrl: "https://acme.example/privacidad",
+      legalUrl: "https://acme.example/aviso-legal",
+      welcome: "Hola, ¿en qué te ayudo?",
+      inputPlaceholder: "Escribe tu pregunta",
+      buttons: [],
+      ...texts,
+    },
+    poweredBy: { show: true },
+    status: { state: "active" },
+    ...overrides,
+  };
+}
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+
+const session = (token = "tok_1") => json({ token, expiresAt: "2099-01-01T00:00:00Z", status: { state: "active" } });
+
+/** A reply stream the test feeds chunk by chunk. */
+function controlledStream() {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const state = { cancelled: false };
+  const body = new ReadableStream<Uint8Array>({
+    start: (c) => void (controller = c),
+    cancel: () => void (state.cancelled = true),
+  });
+  const encoder = new TextEncoder();
+  return {
+    state,
+    response: () => new Response(body, { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } }),
+    push: (text: string) => controller.enqueue(encoder.encode(text)),
+    end: () => controller.close(),
+    fail: () => controller.error(new Error("connection lost")),
+  };
+}
+
+const textReply = (text: string) => () => new Response(text, { status: 200 });
+
+async function fakeFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const url = new URL(String(input));
+  const method = init.method ?? "GET";
+  const path = url.pathname.replace("/api/widget/", "");
+  calls.push({ method, path, url, init });
+  const route = routes[`${method} ${path}`];
+  const handler = Array.isArray(route) ? route.shift() : route;
+  if (!handler) throw new TypeError(`Unexpected request ${method} ${path}`);
+  return handler(init);
+}
+
+const callsTo = (key: string) => calls.filter((call) => `${call.method} ${call.path}` === key);
+const bodyOf = (call: Call | undefined) => JSON.parse(String(call?.init.body)) as Record<string, unknown>;
+const authOf = (call: Call | undefined) => new Headers(call?.init.headers).get("Authorization");
+
+const hosts = () => document.querySelectorAll(HOST_TAG);
+const shadow = () => {
+  const root = document.querySelector(HOST_TAG)?.shadowRoot;
+  if (!root) throw new Error("widget host not mounted");
+  return root;
+};
+const launcher = () => shadow().querySelector<HTMLButtonElement>("button[aria-expanded]");
+const dialog = () => shadow().querySelector("dialog");
+const field = () => shadow().querySelector<HTMLInputElement>("input");
+const log = () => shadow().querySelector("[role=log]");
+const liveRegion = () => shadow().querySelector("output");
+const announced = () => liveRegion()?.textContent ?? "";
+/** What the panel shows, leaving out what only the live region says. */
+const text = () =>
+  [...(dialog()?.children ?? [])]
+    .filter((child) => child !== liveRegion())
+    .map((child) => child.textContent)
+    .join("");
+
+type Viewport = { width?: number; height?: number };
+const setViewport = (viewport: Viewport) =>
+  (window as unknown as { happyDOM: { setViewport: (viewport: Viewport) => void } }).happyDOM.setViewport(viewport);
+
+/** Everything written to the live region from now on, emptyings included. */
+function recordAnnouncements(): string[] {
+  const region = liveRegion();
+  if (!region) throw new Error("no live region");
+  const heard: string[] = [];
+  new MutationObserver(() => heard.push(region.textContent ?? "")).observe(region, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+  return heard;
+}
+
+const focused = () => shadow().activeElement;
+const pressEscape = (target: Element | null | undefined) =>
+  target?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+/** Clicks as a keyboard user does: with the focus on the control. */
+function activate(button: HTMLButtonElement | null | undefined) {
+  button?.focus();
+  expect(focused()).toBe(button);
+  button?.click();
+}
+const sendButton = () => shadow().querySelector<HTMLButtonElement>("button[type=submit]");
+const buttonNamed = (name: string) =>
+  [...shadow().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === name);
+
+async function mountWidget() {
+  start(document);
+  await vi.waitFor(() => expect(launcher()).not.toBeNull());
+}
+
+async function openWidget() {
+  await mountWidget();
+  launcher()?.click();
+  await vi.waitFor(() => expect(dialog()).not.toBeNull());
+}
+
+async function waitForField() {
+  await vi.waitFor(() => expect(field()?.readOnly).toBe(false));
+}
+
+async function sendMessage(message: string) {
+  await waitForField();
+  const input = field();
+  if (!input) throw new Error("no field");
+  input.value = message;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await vi.waitFor(() => expect(sendButton()?.disabled).toBe(false));
+  activate(sendButton());
+}
+
+beforeEach(() => {
+  calls = [];
+  routes = { "GET config": () => json(makeConfig()), "POST session": () => session() };
+  vi.stubGlobal("fetch", vi.fn(fakeFetch));
+  document.documentElement.lang = "es";
+  sessionStorage.clear();
+  localStorage.clear();
+  const script = document.createElement("script");
+  script.src = `${API}/widget.js`;
+  script.dataset.appearance = "app_1";
+  document.head.append(script);
+});
+
+afterEach(() => {
+  for (const host of hosts()) {
+    if (host.shadowRoot) render(null, host.shadowRoot);
+    host.remove();
+  }
+  document.head.querySelectorAll("script").forEach((script) => script.remove());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  setViewport({ width: 1024, height: 768 });
+});
+
+describe("loading on the host page", () => {
+  it("paints the launcher from the public config and stores nothing until the visitor opens it", async () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem");
+
+    await mountWidget();
+
+    expect(calls.map((call) => `${call.method} ${call.url.href}`)).toEqual([
+      "GET https://bc.example/api/widget/config?a=app_1&lang=es",
+    ]);
+    expect(launcher()?.getAttribute("aria-label")).toBe("Abrir el chat de Acme Lighting");
+    expect(launcher()?.getAttribute("aria-expanded")).toBe("false");
+    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.length).toBe(0);
+    expect(document.cookie).toBe("");
+    expect(getItem).not.toHaveBeenCalled();
+
+    launcher()?.click();
+
+    await vi.waitFor(() => expect(sessionStorage.getItem(SESSION_KEY)).not.toBeNull());
+    expect(bodyOf(callsTo("POST session")[0])).toEqual({ appearanceId: "app_1", language: "es" });
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "")).toEqual({
+      token: "tok_1",
+      expiresAt: "2099-01-01T00:00:00Z",
+    });
+    expect(launcher()?.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("mounts a single widget when the script runs twice", async () => {
+    start(document);
+    start(document);
+    await mountWidget();
+
+    expect(hosts()).toHaveLength(1);
+    expect(callsTo("GET config")).toHaveLength(1);
+  });
+
+  it("paints nothing and warns once when the config is refused", async () => {
+    routes["GET config"] = () => json({ error: { code: "origin_denied" } }, 403);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    start(document);
+
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    expect(shadow().childNodes).toHaveLength(0);
+  });
+});
+
+describe("language", () => {
+  it("asks with the document language and fits the session to the appearance languages", async () => {
+    document.documentElement.lang = "es-MX";
+
+    await openWidget();
+
+    expect(callsTo("GET config")[0]?.url.searchParams.get("lang")).toBe("es-MX");
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
+    expect(bodyOf(callsTo("POST session")[0])).toMatchObject({ language: "es" });
+    expect(launcher()?.getAttribute("aria-label")).toBe("Cerrar el chat");
+  });
+
+  it("falls back to the browser language and to the first supported one", async () => {
+    document.documentElement.lang = "";
+    vi.spyOn(navigator, "language", "get").mockReturnValue("de-DE");
+    routes["GET config"] = () => json(makeConfig({ language: "en", languages: ["en", "es"] }));
+
+    await openWidget();
+
+    expect(callsTo("GET config")[0]?.url.searchParams.get("lang")).toBe("de-DE");
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
+    expect(bodyOf(callsTo("POST session")[0])).toMatchObject({ language: "en" });
+    expect(launcher()?.getAttribute("aria-label")).toBe("Close the chat");
+  });
+});
+
+describe("opening the chat", () => {
+  it("shows the AI notice in the dialog description and the first privacy layer", async () => {
+    await openWidget();
+
+    const panel = dialog();
+    const description = shadow().getElementById(panel?.getAttribute("aria-describedby") ?? "");
+    expect(shadow().getElementById(panel?.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(
+      "Asistente de Acme Lighting",
+    );
+    expect(description?.textContent).toBe("IA Hablas con un asistente de IA de Acme Lighting.");
+    expect(text()).toContain("Acme Lighting trata tus mensajes para responderte.");
+    const links = [...shadow().querySelectorAll("a")].map((link) => link.getAttribute("href"));
+    expect(links).toEqual(["https://acme.example/privacidad", "https://acme.example/aviso-legal"]);
+  });
+
+  it("keeps a default AI notice if the configured one is empty", async () => {
+    routes["GET config"] = () => json(makeConfig({}, { aiNotice: "  " }));
+
+    await openWidget();
+
+    expect(shadow().getElementById("bc-ai")?.textContent).toBe("IA Estás hablando con un asistente de IA.");
+  });
+
+  it("shows the status message without a field when the bot is paused", async () => {
+    routes["POST session"] = () =>
+      json({ token: null, expiresAt: null, status: { state: "paused", message: "Volvemos el lunes." } });
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("Volvemos el lunes."));
+    expect(field()).toBeNull();
+    expect(shadow().getElementById("bc-ai")).not.toBeNull();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("shows the status when creating the session answers 409", async () => {
+    routes["POST session"] = () =>
+      json({ error: { code: "not_active" }, status: { state: "unavailable", message: "Chat cerrado." } }, 409);
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("Chat cerrado."));
+    expect(field()).toBeNull();
+  });
+
+  it("ignores a status inside an error that is not a 409", async () => {
+    routes["POST session"] = () =>
+      json({ error: { code: "internal" }, status: { state: "paused", message: "No debe verse." } }, 500);
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido iniciar el chat."));
+    expect(text()).not.toContain("No debe verse.");
+  });
+
+  it("keeps the focus in the panel when the field goes away, so Escape still closes", async () => {
+    routes["POST session"] = () => json({ token: null, expiresAt: null, status: { state: "paused" } });
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("Este chat está en pausa."));
+    await vi.waitFor(() => expect(shadow().activeElement).toBe(dialog()));
+    shadow().activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(shadow().activeElement).toBe(launcher());
+  });
+
+  it("resumes the tab's conversation from its history", async () => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "¿Tenéis tiras LED?", at: "2026-12-08T10:00:00Z" },
+          { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z" },
+        ],
+        status: { state: "active" },
+      });
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("Sí, de 24 V."));
+    expect(text()).toContain("¿Tenéis tiras LED?");
+    expect(authOf(callsTo("GET history")[0])).toBe("Bearer tok_old");
+    expect(callsTo("POST session")).toHaveLength(0);
+  });
+
+  it("starts a new conversation when the stored token is rejected", async () => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
+    routes["GET history"] = () => json({ error: { code: "unauthorized" } }, 401);
+    routes["POST session"] = () => session("tok_new");
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_new"));
+  });
+
+  it("leaves the focus on the host page when the visitor moves there while the chat loads", async () => {
+    let answer!: (response: Response) => void;
+    routes["POST session"] = () => new Promise((resolve) => (answer = resolve));
+    await openWidget();
+    await vi.waitFor(() => expect(focused()).toBe(field()));
+
+    // A click on the page outside the widget, on nothing focusable.
+    field()?.blur();
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
+    answer(session());
+    await waitForField();
+    // Longer than Preact takes to run the effects of the new phase.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(focused()).toBeNull();
+  });
+
+  it("closes on Escape and gives the focus back to the launcher", async () => {
+    await openWidget();
+    await vi.waitFor(() => expect(shadow().activeElement).toBe(field()));
+
+    field()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(shadow().activeElement).toBe(launcher());
+    expect(launcher()?.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("conversation", () => {
+  it("streams the reply into one assistant message", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    await openWidget();
+
+    await sendMessage("  ¿Hacéis envíos?  ");
+
+    await vi.waitFor(() => expect(text()).toContain("Escribiendo…"));
+    expect(field()?.readOnly).toBe(true);
+    const turn = callsTo("POST turn")[0];
+    expect(bodyOf(turn)).toEqual({ text: "¿Hacéis envíos?", language: "es" });
+    expect(authOf(turn)).toBe("Bearer tok_1");
+
+    expect(log()?.getAttribute("aria-busy")).toBe("true");
+    stream.push("Sí, a toda");
+    await vi.waitFor(() => expect(log()?.lastElementChild?.textContent).toBe("Asistente: Sí, a toda"));
+    expect(log()?.getAttribute("aria-busy")).toBe("true");
+    stream.push(" España.");
+    stream.end();
+
+    await vi.waitFor(() => expect(log()?.hasAttribute("aria-busy")).toBe(false));
+    expect(text()).toContain("Sí, a toda España.");
+    expect(text()).not.toContain("Escribiendo…");
+    await waitForField();
+  });
+
+  it("explains a rate limit with the seconds to wait", async () => {
+    routes["POST turn"] = () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" });
+    await openWidget();
+
+    await sendMessage("Hola");
+
+    await vi.waitFor(() =>
+      expect(text()).toContain("Has enviado demasiados mensajes. Vuelve a intentarlo en 30 s."),
+    );
+  });
+
+  it("drops earlier failure notices when a new turn starts", async () => {
+    routes["POST turn"] = [
+      () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" }),
+      textReply("Ya puedes seguir."),
+    ];
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+
+    await sendMessage("¿Seguimos?");
+
+    await vi.waitFor(() => expect(text()).toContain("Ya puedes seguir."));
+    expect(text()).not.toContain("demasiados mensajes");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+  });
+
+  it("treats a reply stream that ends without text as a failure", async () => {
+    const empty = controlledStream();
+    routes["POST turn"] = [() => empty.response(), textReply("Ahora sí.")];
+    await openWidget();
+
+    await sendMessage("Hola");
+    empty.end();
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido enviar el mensaje."));
+    expect(log()?.querySelectorAll("div:empty")).toHaveLength(0);
+    buttonNamed("Reintentar")?.click();
+    await vi.waitFor(() => expect(text()).toContain("Ahora sí."));
+  });
+
+  it("gives up on a reply that stops sending text and offers a retry", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    await openWidget();
+    await waitForField();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    await sendMessage("Cuéntame más");
+    stream.push("La tira IP65 sirve");
+    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
+    await vi.advanceTimersByTimeAsync(STREAM_IDLE_MS);
+
+    await vi.waitFor(() => expect(text()).toContain("Respuesta incompleta"));
+    expect(buttonNamed("Reintentar")).toBeDefined();
+    expect(stream.state.cancelled).toBe(true);
+  });
+
+  it("switches to the status view when the bot stops mid-conversation", async () => {
+    routes["POST turn"] = () =>
+      json({ error: { code: "not_active" }, status: { state: "limit_reached", message: "Hemos llegado al límite." } }, 409);
+    await openWidget();
+
+    await sendMessage("Hola");
+
+    await vi.waitFor(() => expect(text()).toContain("Hemos llegado al límite."));
+    expect(field()).toBeNull();
+  });
+
+  it("offers to retry a failed turn and resends the same text", async () => {
+    routes["POST turn"] = [() => json({ error: { code: "internal" } }, 500), textReply("Ahora sí.")];
+    await openWidget();
+
+    await sendMessage("¿Precio?");
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido enviar el mensaje."));
+    buttonNamed("Reintentar")?.click();
+
+    await vi.waitFor(() => expect(text()).toContain("Ahora sí."));
+    expect(text()).not.toContain("No se ha podido enviar el mensaje.");
+    expect(callsTo("POST turn").map((call) => bodyOf(call).text)).toEqual(["¿Precio?", "¿Precio?"]);
+    expect(text().split("¿Precio?")).toHaveLength(2);
+  });
+
+  it("keeps a reply cut mid-stream, marked incomplete, with a retry", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    await openWidget();
+
+    await sendMessage("Cuéntame más");
+    stream.push("La tira IP65 sirve");
+    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
+    stream.fail();
+
+    await vi.waitFor(() => expect(text()).toContain("Respuesta incompleta"));
+    expect(text()).toContain("La tira IP65 sirve");
+    expect(buttonNamed("Reintentar")).toBeDefined();
+  });
+
+  it("renews an expired session once and repeats the turn", async () => {
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = [() => json({ error: { code: "unauthorized" } }, 401), textReply("Hecho.")];
+    await openWidget();
+
+    await sendMessage("Hola");
+
+    await vi.waitFor(() => expect(text()).toContain("Hecho."));
+    expect(callsTo("POST turn").map(authOf)).toEqual(["Bearer tok_1", "Bearer tok_2"]);
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2");
+  });
+});
+
+describe("welcome buttons", () => {
+  const buttons: PublicConfig["texts"]["buttons"] = [
+    { label: "Ver catálogo", kind: "link", value: "https://acme.example/catalogo" },
+    { label: "Catálogo inseguro", kind: "link", value: "http://acme.example/catalogo" },
+    { label: "Hablar de precios", kind: "message", value: "Quiero saber precios" },
+  ];
+
+  it("sends a message button as the visitor's message and then hides the buttons", async () => {
+    routes["GET config"] = () => json(makeConfig({}, { buttons }));
+    routes["POST turn"] = textReply("Te cuento.");
+    await openWidget();
+    await waitForField();
+
+    buttonNamed("Hablar de precios")?.click();
+
+    await vi.waitFor(() => expect(text()).toContain("Te cuento."));
+    expect(bodyOf(callsTo("POST turn")[0])).toMatchObject({ text: "Quiero saber precios" });
+    expect(buttonNamed("Ver catálogo")).toBeUndefined();
+  });
+
+  it("offers https links as links that open in a new tab and leaves out any other link", async () => {
+    routes["GET config"] = () => json(makeConfig({}, { buttons }));
+    await openWidget();
+
+    const link = shadow().querySelector<HTMLAnchorElement>('a[href="https://acme.example/catalogo"]');
+    expect(link?.textContent).toBe("Ver catálogo (se abre en otra pestaña)");
+    expect(link?.target).toBe("_blank");
+    expect(link?.rel).toBe("noopener noreferrer");
+    expect(text()).not.toContain("Catálogo inseguro");
+  });
+
+  // The button disappears with the focus on it. happy-dom takes any focus as visible: a pointer's is not.
+  it.each([
+    ["a keyboard", true, () => field()],
+    ["a pointer or a finger, so no phone keyboard opens", false, () => dialog()],
+  ])("keeps the focus in the panel when a message button is used with %s", async (_, visible, target) => {
+    routes["GET config"] = () => json(makeConfig({}, { buttons }));
+    routes["POST turn"] = textReply("Te cuento.");
+    await openWidget();
+    await waitForField();
+    const button = buttonNamed("Hablar de precios")!;
+    const matches = button.matches.bind(button);
+    Object.defineProperty(button, "matches", { value: (selector: string) => (selector === ":focus-visible" ? visible : matches(selector)) });
+
+    activate(button);
+
+    await vi.waitFor(() => expect(buttonNamed("Hablar de precios")).toBeUndefined());
+    expect(focused()).toBe(target());
+  });
+
+  it("does not move the focus when the message button used never had it", async () => {
+    routes["GET config"] = () => json(makeConfig({}, { buttons }));
+    routes["POST turn"] = textReply("Te cuento.");
+    await openWidget();
+    await waitForField();
+    const close = shadow().querySelector<HTMLButtonElement>(".w-x");
+    close?.focus();
+
+    // Safari does not focus a button that is clicked or tapped.
+    buttonNamed("Hablar de precios")?.click();
+
+    await vi.waitFor(() => expect(buttonNamed("Hablar de precios")).toBeUndefined());
+    expect(focused()).toBe(close);
+  });
+});
+
+describe("screen readers", () => {
+  it("announces that a reply is coming and then the whole reply once, as plain text", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    await openWidget();
+    await vi.waitFor(() => expect(announced()).toBe("Cargando…"));
+    await waitForField();
+    const heard = recordAnnouncements();
+
+    await sendMessage("¿Hacéis envíos?");
+    // The focus was on Send, which is now disabled.
+    expect(focused()).toBe(field());
+    await vi.waitFor(() => expect(announced()).toBe("Escribiendo…"));
+    stream.push("**Sí**, a toda");
+    await vi.waitFor(() => expect(text()).toContain("Sí, a toda"));
+    stream.push(" España.");
+    stream.end();
+
+    await vi.waitFor(() => expect(announced()).toBe("Sí, a toda España."));
+    expect(heard.filter(Boolean)).toEqual(["Escribiendo…", "Sí, a toda España."]);
+    expect(log()?.getAttribute("aria-live")).toBe("off");
+    expect(log()?.getAttribute("aria-label")).toBe("Conversación");
+  });
+
+  it("announces a cut reply, and the same failure again when it repeats", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = [() => stream.response(), () => json({}, 500), () => json({}, 500)];
+    await openWidget();
+
+    await sendMessage("Cuéntame más");
+    stream.push("La tira IP65 sirve");
+    await vi.waitFor(() => expect(text()).toContain("La tira IP65 sirve"));
+    stream.fail();
+    await vi.waitFor(() =>
+      expect(announced()).toBe("Respuesta incompleta. No se ha podido enviar el mensaje. Inténtalo de nuevo."),
+    );
+
+    activate(buttonNamed("Reintentar"));
+    expect(focused()).toBe(field());
+    const failure = "No se ha podido enviar el mensaje. Inténtalo de nuevo.";
+    await vi.waitFor(() => expect(announced()).toBe(failure));
+    const heard = recordAnnouncements();
+    activate(buttonNamed("Reintentar"));
+    await vi.waitFor(() => expect(heard.at(-1)).toBe(failure));
+    expect(heard).toContain("");
+  });
+
+  it("announces why the field went away and adds it to the dialog's description", async () => {
+    routes["POST turn"] = () => json({ error: { code: "not_active" }, status: { state: "paused" } }, 409);
+    await openWidget();
+
+    await sendMessage("Hola");
+
+    await vi.waitFor(() => expect(announced()).toBe("Este chat está en pausa. Vuelve más tarde."));
+    expect(field()).toBeNull();
+    const described = (dialog()?.getAttribute("aria-describedby") ?? "").split(" ");
+    expect(described.map((id) => shadow().getElementById(id)?.textContent)).toEqual([
+      "IA Hablas con un asistente de IA de Acme Lighting.",
+      "Este chat está en pausa. Vuelve más tarde.",
+    ]);
+    await vi.waitFor(() => expect(focused()).toBe(dialog()));
+  });
+
+  it("announces a failed start and keeps the focus in the panel through the retry", async () => {
+    routes["POST session"] = [() => json({}, 500), () => session()];
+    await openWidget();
+    await vi.waitFor(() => expect(announced()).toBe("No se ha podido iniciar el chat. Inténtalo de nuevo."));
+
+    activate(buttonNamed("Reintentar"));
+
+    await waitForField();
+    await vi.waitFor(() => expect(focused()).toBe(field()));
+  });
+
+  it("explains a rate-limited start with the wait, and offers the retry only once it has passed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    routes["POST session"] = [
+      () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "3122" }),
+      () => session(),
+    ];
+    await openWidget();
+    const limited = "Ahora mismo no se pueden abrir más chats. Vuelve a intentarlo en unos 52 minutos.";
+    await vi.waitFor(() => expect(text()).toContain(limited));
+    await vi.waitFor(() => expect(announced()).toBe(limited));
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(3_121_000);
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+    activate(buttonNamed("Reintentar"));
+    await waitForField();
+  });
+
+  it("does not repeat an announcement when the chat is closed and reopened", async () => {
+    routes["POST turn"] = textReply("Hecho.");
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(announced()).toBe("Hecho."));
+    pressEscape(field());
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+
+    launcher()?.click();
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    const heard = recordAnnouncements();
+    // Longer than the region's own delay.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(heard).toEqual([]);
+    expect(announced()).toBe("");
+  });
+
+  it("says who wrote each message, in the widget's language", async () => {
+    document.documentElement.lang = "en";
+    routes["GET config"] = () => json(makeConfig({ language: "en" }, { welcome: "Hello" }));
+    routes["POST turn"] = textReply("Yes.");
+    await openWidget();
+    expect(field()?.getAttribute("aria-describedby")).toBe("bc-privacy");
+
+    await sendMessage("Do you ship?");
+
+    await vi.waitFor(() => expect(announced()).toBe("Yes."));
+    expect([...shadow().querySelectorAll(".msg")].map((message) => message.textContent)).toEqual([
+      "Assistant: Hello",
+      "You: Do you ship?",
+      "Assistant: Yes.",
+    ]);
+    // The privacy layer describes the field only until the first message.
+    expect(field()?.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("names the box of a reply's table and says that its links open a new tab", async () => {
+    routes["POST turn"] = textReply("| Ref |\n|---|\n| [A1](https://acme.example/a1) |");
+    await openWidget();
+
+    await sendMessage("Precios");
+
+    await vi.waitFor(() => expect(announced()).toBe("Ref; A1"));
+    const box = log()?.querySelector(".md-table");
+    expect(box?.getAttribute("tabindex")).toBe("0");
+    expect(box?.getAttribute("role")).toBe("region");
+    expect(box?.getAttribute("aria-label")).toBe("Tabla");
+    expect(box?.querySelector("a")?.textContent).toBe("A1 (se abre en otra pestaña)");
+  });
+});
+
+describe("keyboard and small screens", () => {
+  it("closes on Escape with the focus on the launcher", async () => {
+    await openWidget();
+    launcher()?.focus();
+
+    pressEscape(launcher());
+
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(focused()).toBe(launcher());
+  });
+
+  it("follows a growing reply only while the visitor is reading its end", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    await openWidget();
+    await sendMessage("Hola");
+    // happy-dom has no layout: give the body a scrollable size.
+    const body = log()?.parentElement as HTMLElement;
+    Object.defineProperty(body, "scrollHeight", { value: 1000 });
+    Object.defineProperty(body, "clientHeight", { value: 200 });
+
+    body.scrollTop = 100;
+    body.dispatchEvent(new Event("scroll"));
+    stream.push("uno");
+    await vi.waitFor(() => expect(text()).toContain("uno"));
+    expect(body.scrollTop).toBe(100);
+
+    body.scrollTop = 790;
+    body.dispatchEvent(new Event("scroll"));
+    stream.push(" dos");
+    await vi.waitFor(() => expect(text()).toContain("uno dos"));
+    expect(body.scrollTop).toBe(1000);
+    stream.end();
+  });
+
+  it.each([
+    ["a phone", { width: 375, height: 700 }],
+    ["a short screen", { width: 900, height: 400 }],
+  ])("opens as a modal dialog on %s and closes on its cancel", async (_, viewport) => {
+    setViewport(viewport);
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+
+    await openWidget();
+
+    expect(showModal).toHaveBeenCalledTimes(1);
+    dialog()?.dispatchEvent(new Event("cancel", { cancelable: true }));
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+  });
+
+  it("focuses the panel, not the field, when it does not fit, so it opens at the AI notice", async () => {
+    // happy-dom has no layout: make the panel overflow.
+    Object.defineProperty(HTMLDialogElement.prototype, "scrollHeight", { configurable: true, get: () => 400 });
+    try {
+      setViewport({ width: 320, height: 256 });
+
+      await openWidget();
+      await waitForField();
+
+      expect(focused()).toBe(dialog());
+    } finally {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, "scrollHeight");
+    }
+  });
+
+  it("is not modal on a large screen and changes mode with the viewport, keeping the focus", async () => {
+    const show = vi.spyOn(HTMLDialogElement.prototype, "show");
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    await openWidget();
+    await waitForField();
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(showModal).not.toHaveBeenCalled();
+    const close = shadow().querySelector<HTMLButtonElement>(".w-x");
+    close?.focus();
+
+    setViewport({ width: 375 });
+
+    await vi.waitFor(() => expect(showModal).toHaveBeenCalledTimes(1));
+    expect(dialog()?.open).toBe(true);
+    expect(focused()).toBe(close);
+  });
+});

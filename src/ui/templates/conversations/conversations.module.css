@@ -1,0 +1,83 @@
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+/* Equal fields, the button at its own width. */
+.filterForm {
+  display: flex;
+  gap: var(--bc-space-4);
+  align-items: flex-end;
+}
+
+.filterForm > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.filterForm > button {
+  flex: none;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.pad {
+  padding: 0 var(--bc-gutter) var(--bc-space-4);
+}
+
+/* Loading: the row layout with bars at the size of the data. */
+.skRow {
+  display: grid;
+  grid-template-columns: var(--bc-measure-time) 1fr;
+  gap: var(--bc-space-4);
+  padding: var(--bc-space-3) var(--bc-gutter);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.skLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+}
+
+@media (max-width: 640px) {
+  .filterForm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .filterForm > button {
+    grid-column: 1 / -1;
+  }
+
+  .pad {
+    padding-inline: var(--bc-gutter-phone);
+  }
+
+  .skRow {
+    padding-inline: var(--bc-gutter-phone);
+  }
+}
+
+/* Tablet band (641–1024 px, DESIGN.md §13). Five fields in one row cut the
+   selects' text: the selects take the first line, the dates and the button the second. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .filterForm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  /* The appearance select after the bot one (admin), or alone (client user). */
+  .filterForm > :nth-child(2):has(select) {
+    grid-column: 2 / -1;
+  }
+
+  .filterForm > :first-child:not(:has(+ * select)) {
+    grid-column: 1 / -1;
+  }
+}

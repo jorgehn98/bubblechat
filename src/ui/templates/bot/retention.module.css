@@ -1,0 +1,66 @@
+/* Conservación de datos: one block per kind of data, a rule between them. */
+.blocks {
+  display: flex;
+  flex-direction: column;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  padding-block: var(--bc-space-4);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+/* The field and its save button on one line, the button level with the control (not with the help). */
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-3);
+}
+
+.row > button {
+  margin-top: calc(var(--bc-text-sm) * var(--bc-leading-body) + var(--bc-space-1-5));
+}
+
+/*
+ * Both fields take the same width, so the two Save buttons line up: a field as wide as its help text put
+ * each button wherever that text ended. The widest a one-field form row goes, as in the dialogs.
+ */
+.field {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: var(--bc-dialog-w);
+}
+
+.months {
+  max-width: var(--bc-measure-number);
+}
+
+/* As far from the first block's rule as the fields below it are. */
+.note {
+  padding-bottom: var(--bc-space-4);
+  color: var(--bc-text-2);
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2);
+}
+
+@media (max-width: 640px) {
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .row > button {
+    margin-top: 0;
+  }
+
+  .field {
+    flex: none;
+    max-width: none;
+  }
+}

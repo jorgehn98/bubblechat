@@ -1,0 +1,44 @@
+{
+  "owners": {
+    "platform": { "kind": "platform", "paths": ["src/platform/**"], "tablePrefix": "plt_" },
+    "low": {
+      "kind": "core",
+      "level": 0,
+      "paths": ["src/cores/low/**"],
+      "publicSurface": "src/cores/low/index.ts",
+      "channels": ["low", "helper"]
+    },
+    "peer": {
+      "kind": "core",
+      "level": 0,
+      "paths": ["src/cores/peer/**"],
+      "publicSurface": "src/cores/peer/index.ts",
+      "channels": ["peer"]
+    },
+    "vault": {
+      "kind": "core",
+      "level": 0,
+      "paths": ["src/cores/vault/**"],
+      "publicSurface": "src/cores/vault/index.ts",
+      "channels": ["open", { "name": "payout", "consumers": ["high"] }, { "name": "ledger", "consumers": ["high"] }]
+    },
+    "mid": {
+      "kind": "core",
+      "level": 1,
+      "paths": ["src/cores/mid/**"],
+      "publicSurface": "src/cores/mid/index.ts",
+      "channels": ["mid"]
+    },
+    "high": {
+      "kind": "core",
+      "level": 1,
+      "paths": ["src/cores/high/**"],
+      "publicSurface": "src/cores/high/index.ts",
+      "channels": ["high"]
+    },
+    "reports": { "kind": "crosscut", "paths": ["src/crosscut/reports/**"] },
+    "app": { "kind": "composition", "paths": ["src/app/**"] },
+    "ui": { "kind": "presentation", "paths": ["src/ui/**"], "mayImport": ["styles"] },
+    "styles": { "kind": "presentation", "paths": ["src/styles/**"] }
+  }
+}

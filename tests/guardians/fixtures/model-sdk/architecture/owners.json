@@ -1,0 +1,26 @@
+{
+  "owners": {
+    "models": {
+      "kind": "core",
+      "level": 1,
+      "paths": ["src/cores/models/**"],
+      "publicSurface": "src/cores/models/index.ts",
+      "channels": ["provider", "stream"]
+    },
+    "bots": {
+      "kind": "core",
+      "level": 2,
+      "paths": ["src/cores/bots/**"],
+      "publicSurface": "src/cores/bots/index.ts",
+      "channels": ["load"]
+    },
+    "tools": {
+      "kind": "core",
+      "level": 3,
+      "paths": ["src/cores/tools/**"],
+      "publicSurface": "src/cores/tools/index.ts",
+      "channels": ["connect"]
+    },
+    "app": { "kind": "composition", "paths": ["src/app/**"] }
+  }
+}

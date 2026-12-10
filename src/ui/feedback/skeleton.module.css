@@ -1,0 +1,9 @@
+.skeleton {
+  display: inline-block;
+  width: var(--bc-skeleton-w, 100%);
+  max-width: 100%;
+  height: var(--bc-skeleton-h);
+  border-radius: var(--bc-radius-xs);
+  background: var(--bc-skeleton);
+  vertical-align: middle;
+}

@@ -1,0 +1,132 @@
+/* Privacy: search, candidates, actions and the report. */
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-gutter);
+  min-width: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+/* Kind, value and the button on one line; the button level with the controls, not with the help. */
+.searchRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: var(--bc-space-4);
+  align-items: start;
+}
+
+.searchRow > button {
+  margin-top: calc(var(--bc-text-sm) * var(--bc-leading-body) + var(--bc-space-1-5));
+}
+
+.note {
+  color: var(--bc-text-2);
+}
+
+.date {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+.reasons {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.reasons li + li {
+  margin-top: var(--bc-space-0-5);
+}
+
+/* The row's check link: ink, underlined on hover, like the lists' row links. */
+.link {
+  color: var(--bc-text-1);
+  font-weight: var(--bc-weight-strong);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--bc-space-5);
+}
+
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--bc-space-1-5);
+  max-width: var(--bc-measure-action);
+}
+
+.help {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.dialogForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+/* The button and, while it is off, the reason beside it (below it when they do not fit). */
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--bc-space-2) var(--bc-space-3);
+}
+
+/* The report's facts: one rule between rows, the label in ink. */
+.facts li {
+  padding: var(--bc-space-3) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+  color: var(--bc-text-2);
+}
+
+.facts li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.facts li:last-child {
+  padding-bottom: 0;
+}
+
+@media (max-width: 1024px) {
+  .searchRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+
+  .searchRow > button {
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .searchRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--bc-touch);
+  }
+}

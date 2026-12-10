@@ -1,0 +1,105 @@
+import { createHash } from "node:crypto";
+
+// The one place that decides how references and searchable text are normalised. Writing a row
+// and querying use these same functions, so a query always normalises the way the data did.
+
+/** NFKD without the combining marks, lowercase, spaces collapsed: "Camión  Rojo" → "camion rojo". */
+export function foldText(text: string): string {
+  return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** The reference as compared exactly: NFKC, lowercase, spaces collapsed and trimmed. Accents stay. */
+export function normalizeRef(ref: string): string {
+  return ref.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** The reference with only letters and digits, accents removed: "AB-12 / é" → "ab12e". */
+export function compactRef(ref: string): string {
+  return foldText(ref).replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/** A query word with its two spellings: a quantity may be stored as "15w" or as "15 w", and a plain word has just one. */
+export interface QueryTerm {
+  joined: string;
+  split: string;
+}
+
+const NUMBER = /^\d+(?:[.,]\d+)?$/u;
+const UNIT = /^\p{L}{1,4}$/u;
+const GLUED_QUANTITY = /^(\d+(?:[.,]\d+)?)(\p{L}{1,4})$/u;
+
+/**
+ * The words of a folded query. A number meeting a short run of letters ("15w", or "15 w" as two words) is
+ * one term that carries both spellings, because the stored text has no fixed form for it: "15 W" in one
+ * column and "15W" in a description are the same power. Queries are the only side that changes, so rows
+ * already stored keep working without being recomputed.
+ */
+export function queryTerms(folded: string): QueryTerm[] {
+  const words = folded.split(" ").filter((word) => word !== "");
+  const terms: QueryTerm[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]!;
+    const next = words[i + 1];
+    const glued = GLUED_QUANTITY.exec(word);
+    if (glued) {
+      terms.push({ joined: word, split: `${glued[1]} ${glued[2]}` });
+    } else if (NUMBER.test(word) && next !== undefined && UNIT.test(next)) {
+      terms.push({ joined: word + next, split: `${word} ${next}` });
+      i++;
+    } else {
+      terms.push({ joined: word, split: word });
+    }
+  }
+  return terms;
+}
+
+/** The text a row is searched through: the values of its searchable columns, folded, in column order. */
+export function searchTextOf(data: Record<string, string>, searchableKeys: readonly string[]): string {
+  const parts: string[] = [];
+  for (const key of searchableKeys) {
+    const value = Object.hasOwn(data, key) ? foldText(data[key] ?? "") : "";
+    if (value !== "") parts.push(value);
+  }
+  return parts.join(" ");
+}
+
+/**
+ * Text as stored: no NUL (Postgres text cannot hold it) and no lone surrogates (jsonb rejects
+ * them). Everything a person or a file gives goes through this before it is compared or written.
+ */
+export function cleanText(text: string): string {
+  return text.replaceAll("\0", "").toWellFormed();
+}
+
+/**
+ * Bytes of `data` as Postgres writes it (`octet_length(data::text)`), which is the unit of the catalogue's
+ * size limit: jsonb puts a space after every colon and comma that `JSON.stringify` does not.
+ */
+export function storedBytes(data: Readonly<Record<string, string>>): number {
+  const entries = Object.keys(data).length;
+  return Buffer.byteLength(JSON.stringify(data), "utf8") + Math.max(0, 2 * entries - 1);
+}
+
+/** A stable SHA-256 of a row's values: keys sorted, empty values left out. */
+export function contentHash(data: Record<string, string>): string {
+  const sorted = Object.keys(data)
+    .filter((key) => data[key] !== "")
+    .toSorted()
+    .map((key) => [key, data[key]]);
+  return createHash("sha256").update(JSON.stringify(sorted)).digest("hex");
+}
+
+/** A value of a row: absent and empty are the same thing. */
+export function valueOf(data: Record<string, string>, key: string): string {
+  return Object.hasOwn(data, key) ? (data[key] ?? "") : "";
+}
+
+/** Only the non-empty values: what is stored in `data`. */
+export function compactData(data: Record<string, string>): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const key of Object.keys(data)) {
+    const value = data[key];
+    if (value !== undefined && value !== "") result[key] = value;
+  }
+  return result;
+}

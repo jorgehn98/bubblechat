@@ -1,0 +1,177 @@
+# Widget API
+
+The embeddable widget (`/widget.js`) talks to its BubbleChat instance through four JSON endpoints under `/api/widget/`. This page is the contract for people embedding the widget and for anyone implementing the server side. The TypeScript types live in [`widget/src/api/types.ts`](../widget/src/api/types.ts); this document mirrors them. Changes to the contract go through the project coordinator.
+
+## Embedding
+
+```html
+<script src="https://<instance>/widget.js" data-appearance="<appearanceId>" async></script>
+```
+
+The widget derives the API base URL from the origin of its own `<script src>`, so the same snippet works on any instance. It mounts once per page even if the script is included twice, inside a Shadow DOM attached to `document.body`, so the host page's CSS does not reach it.
+
+## CORS
+
+Every `/api/widget/*` route requires an `Origin` header that the appearance authorizes. A request without `Origin`, or from an origin that is not authorized, gets `403` with `origin_denied`.
+
+- Preflight `OPTIONS` answers `204` with `Access-Control-Allow-Origin` (the request origin echoed), `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age` and `Vary: Origin`.
+- Every response to an authorized origin, errors included, carries `Access-Control-Allow-Origin` (echoed), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After`.
+
+The routes that carry a token (`history`, `turn`) and the per-IP `429` of `config` answer before the origin can be authorized, so their `400`, `401` and `429` also echo the request's `Origin`: their body is generic and the widget has to read a `401` to drop a dead session. A `403` never carries CORS headers.
+
+`Access-Control-Expose-Headers: Retry-After` is part of the contract: without it the browser hides `Retry-After` from a cross-origin `fetch`, and the widget cannot tell the visitor when to try again after a `429`.
+
+## Errors
+
+Every error is JSON:
+
+```ts
+type ApiErrorBody = {
+  error: { code: ApiErrorCode; message?: string };
+  status?: PublicStatus; // only on not_active (409)
+};
+```
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `invalid` | 400 | Malformed body or parameters, or turn text empty or longer than 2000 characters (JavaScript `.length`, UTF-16 code units, after `trim()`). |
+| `unauthorized` | 401 | Bearer token missing, unknown, expired or issued for another appearance. |
+| `origin_denied` | 403 | `Origin` missing or not authorized, or the appearance does not exist. Both cases get the same answer so appearance ids cannot be enumerated from foreign origins. |
+| `not_found` | 404 | Unknown route, or a resource behind a valid token. |
+| `not_active` | 409 | The appearance is not accepting messages; `status` sits next to `error`. |
+| `rate_limited` | 429 | Too many requests; `Retry-After` says how many seconds to wait. |
+| `internal` | 500 | Unexpected server error. |
+
+`message` is optional and meant for developers, never shown as the reason for a status. Visitor-facing text comes from `status.message`.
+
+## Endpoints
+
+### `GET /api/widget/config?a=<appearanceId>&lang=<bcp47>`
+
+Public configuration of an appearance. It creates and stores nothing. `lang` is fitted to the closest supported language: exact match, then the primary subtag (`en-GB` → `en`), otherwise the appearance's first language. The texts come back in that language.
+
+```ts
+type PublicConfig = {
+  appearanceId: string;
+  language: string;    // the fitted language
+  languages: string[]; // supported languages, the first is the default
+  theme: "light" | "dark" | "auto";
+  style: {
+    accent: string;    // "#rrggbb" (six hex digits); anything else means a neutral accent
+    radius: "sm" | "md" | "lg";
+    position: "right" | "left";
+    density?: "comfortable" | "compact";
+  };
+  brand: { name: string; logoUrl?: string; avatarUrl?: string };
+  texts: {
+    launcherLabel: string;
+    title: string;
+    subtitle?: string;
+    aiNotice: string;          // never empty
+    privacyFirstLayer: string; // shown before the first message
+    privacyUrl?: string;
+    legalUrl?: string;
+    welcome: string;
+    inputPlaceholder: string;
+    buttons: { label: string; kind: "message" | "link"; value: string }[];
+  };
+  poweredBy: { show: boolean; label?: string; url?: string };
+  status: PublicStatus;
+};
+
+type PublicStatus = {
+  state: "active" | "paused" | "unavailable" | "limit_reached";
+  message?: string; // localized for the visitor, never the internal reason
+};
+```
+
+Style values are bounded to the design tokens by the server. `accent` must be exactly `#rrggbb` (`^#[0-9a-fA-F]{6}$`): the widget writes it into an inline style, so it treats any other value (shorthand `#abc`, color names, empty) as neutral instead of failing.
+
+### `POST /api/widget/session`
+
+Called only when the visitor opens the chat for the first time in the tab.
+
+```ts
+type SessionRequest = { appearanceId: string; language: string };
+type SessionResponse = { token: string | null; expiresAt: string | null; status: PublicStatus };
+```
+
+`token` is opaque and `expiresAt` is an ISO 8601 timestamp. When `status.state` is not `active` there is no session: `token` and `expiresAt` are `null` and the widget shows `status.message`.
+
+### `GET /api/widget/history`
+
+Header `Authorization: Bearer <token>`. Resumes the conversation in the same tab.
+
+```ts
+type HistoryResponse = {
+  messages: { role: "user" | "assistant"; text: string; at: string }[]; // at: ISO 8601
+  status: PublicStatus;
+};
+```
+
+### `POST /api/widget/turn`
+
+Header `Authorization: Bearer <token>`.
+
+```ts
+type TurnRequest = { text: string; language: string }; // text: 1 to 2000 after trim(), counted as JavaScript .length (UTF-16 code units)
+```
+
+Errors are reported before the stream starts, with the codes above; `not_active` includes `status`.
+
+On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. `no-transform` and `X-Accel-Buffering` keep reverse proxies and compression middleware from buffering the stream, which would turn it into one late block. The body is the assistant's answer in limited Markdown, sent in chunks as it is generated; the widget renders it progressively.
+
+If generation fails midway, or the provider cuts the answer short (the output token limit, a content filter), the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. The widget keeps the text received so far, marks it incomplete and offers a retry. It treats the same way a `200` whose stream ends without any text, and a reply that sends nothing for 30 seconds. The server always stores the visitor's message before answering, so a failed turn never loses it.
+
+## Server limits
+
+The server limits are fixed and kept in memory, per IP address (an IPv6 address counts by its /64, with a second limit per /48): sessions, turns and cheap reads each have their own hourly limit (every request to the four routes also spends one read, before its body is read), a session accepts one turn at a time and a limited number per ten minutes, and a bot has an hourly ceiling of sessions and turns. Going over any of them is a `429` with `Retry-After`. The client IP is the TCP peer, or what `BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER` make of the proxy's headers; if it cannot be told, the request fails with `500` instead of sharing one limit. With `BUBBLECHAT_CLIENT_IP_HEADER` the app must not be reachable except through that proxy: otherwise every request chooses its own IP and the limits mean nothing. Request bodies are limited to 16 KB.
+
+## Widget rules
+
+- **Requests.** Every call uses `credentials: "omit"` (the token travels in `Authorization`, cookies are never sent) and `referrerPolicy: "no-referrer"`, so the API never learns the URL of the page the visitor is on. Authorization relies on `Origin`, which the browser still sends.
+- **Browser storage.** Nothing is stored in the browser before the visitor opens the chat. The session token goes in `sessionStorage` under `bubblechat:<appearanceId>:session`, so it lives only as long as the tab. No cookies.
+- **AI notice.** `texts.aiNotice` is never empty: the visitor must always know they are talking to an AI.
+- **Markdown.** Answers support paragraphs, bold, italics, inline code, fenced code blocks, bulleted and numbered lists, `https:` links and GFM tables (a header row, a `|---|:-:|--:|` delimiter row with the same number of cells, up to 20 columns, optional outer pipes, `\|` for a literal pipe). Short body rows are padded and extra cells dropped. A table ends at the first line without a `|` (a blank line, a code fence or a list item also end it) and has at most 200 body rows; the lines after that go on as ordinary text. A table whose delimiter row has not arrived yet shows as text until it does. A table indented under a list item (`1. Option` followed by indented rows) stays inside that item, so the numbering goes on. The table scrolls sideways inside the message; code and right-aligned columns do not wrap. Headings, images, quotes and nested lists are shown as text.
+- **Links.** Only `https:` links are rendered as links, in Markdown answers, welcome buttons of kind `link`, `privacyUrl`, `legalUrl` and `poweredBy.url`. Raw HTML in answers is shown as text, never parsed.
+- **Language.** The widget asks for `document.documentElement.lang`, then `navigator.language`, and the server fits it to the appearance's languages as described in `/config`.
+
+## Development mock server
+
+`widget/dev/server.ts` implements this contract in memory, with canned streaming answers, so the widget can be built and walked through in a browser without the app or a database.
+
+```sh
+pnpm build:widget   # builds public/widget.js
+pnpm dev:widget     # starts the mock server; Ctrl+C stops it
+```
+
+| URL | What |
+| --- | --- |
+| `http://127.0.0.1:5181` | API (`/api/widget/*`) and `/widget.js`, served from `public/widget.js` with `Cache-Control: no-store`. Rebuild and reload to pick up changes. |
+| `http://localhost:5180` | Host page on the allowed origin. |
+| `http://localhost:5182` | The same host page on an origin that is not allowed: every API call gets `403 origin_denied`. |
+
+Ports can be changed with `WIDGET_DEV_API_PORT`, `WIDGET_DEV_HOST_PORT` and `WIDGET_DEV_DENIED_PORT`; the allowed origin follows `WIDGET_DEV_HOST_PORT`.
+
+The host page applies deliberately hostile CSS to check the Shadow DOM isolation and links to every useful variant. Its query parameters:
+
+| Parameter | Values |
+| --- | --- |
+| `a` | Appearance id: `demo` (light, neutral accent, right), `coat` (auto theme, left), `dark` (dark theme), `paused`; any other id tests the unknown-appearance answer (`403 origin_denied`). |
+| `lang` | `lang` attribute of the page. Empty means no attribute, to test `navigator.language`. |
+| `host` | `light` or `dark` background of the page itself. |
+| `twice` | `1` includes the script twice; the widget must mount once. |
+
+Every mock appearance supports `es` and `en`. Turn texts that trigger specific behavior:
+
+| Text | Result |
+| --- | --- |
+| `/429` | `429 rate_limited` with `Retry-After: 30`. |
+| `/409` | `409 not_active` with a `paused` status. |
+| `/500` | `500 internal`. |
+| `/401` | `401 unauthorized`; the session is dropped, as if it had expired. |
+| `/fail` | Starts streaming and drops the connection halfway. |
+| `/xss` | Streams Markdown with injection attempts (raw HTML, `javascript:` and `data:` links, an `http:` link, and a table whose header and cells hold raw HTML and a `javascript:` link) next to legitimate formatting. |
+| anything else | A Markdown answer in the turn's language that echoes the question, with bold, italics, a list, an https link, inline code and a table with code references and right-aligned numbers (to try the narrow-widget scroll). |
+
+Sessions last two hours and disappear when the server stops.

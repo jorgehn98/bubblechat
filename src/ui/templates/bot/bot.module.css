@@ -1,0 +1,228 @@
+/* The bot's coats side by side in the header: swatches only, the Appearances card has the details. */
+.coats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-2);
+}
+
+.coats li {
+  display: flex;
+}
+
+/* "+N" after the coats the header shows. */
+.coats li.more {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+/* A failed read of the latest conversations, inside the flush card. */
+.pad {
+  padding: 0 var(--bc-gutter) var(--bc-space-4);
+}
+
+.dom {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+/* A figure inside a sentence is set like the sentence (tabular so columns of them line up). */
+.n {
+  font-size: var(--bc-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--bc-text-2);
+}
+
+/* Appearances card: one row per appearance. */
+.appearances li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--bc-space-3);
+  align-items: start;
+  padding: var(--bc-space-2-5) var(--bc-gutter);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.appearances li:has(.link):hover {
+  background: var(--bc-surface-2);
+}
+
+.appearance {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.appearance b,
+.link {
+  font-weight: var(--bc-weight-strong);
+}
+
+/* Row link in ink, stretched over the row. */
+.link {
+  color: var(--bc-text-1);
+  text-decoration: none;
+}
+
+.link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+/* Agente tab */
+.form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.form > section {
+  flex: 1;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-5);
+}
+
+.prompt {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+}
+
+/* An OpenRouter model id is typed or pasted: set like code so its characters stay distinguishable. */
+.modelInput {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+}
+
+/* The model field and its link to OpenRouter's list stay together inside the fields' stack. */
+.modelGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1-5);
+}
+
+.modelLink {
+  margin: 0;
+  font-size: var(--bc-text-xs);
+}
+
+.helpLink {
+  color: var(--bc-text-1);
+  font-weight: var(--bc-weight-strong);
+  text-decoration: underline;
+}
+
+.help code,
+.helpText code {
+  font-family: var(--bc-font-mono);
+  color: var(--bc-text-2);
+}
+
+.fallback {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1-5);
+}
+
+.label {
+  padding: 0;
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+}
+
+.helpText {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-1-5);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-danger);
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--bc-space-4);
+}
+
+.state p {
+  color: var(--bc-text-2);
+}
+
+/* Built-in tools: one row per tool, its name links to the tool's screen. */
+.tools li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+  padding: var(--bc-space-2-5) var(--bc-gutter);
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.tools li:hover {
+  background: var(--bc-surface-2);
+}
+
+.toolHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bc-space-3);
+}
+
+.toolEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  flex: none;
+}
+
+.go {
+  color: var(--bc-text-3);
+}
+
+.tools li:hover .go {
+  color: var(--bc-text-1);
+}
+
+.reason {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+@media (max-width: 640px) {
+  .pad {
+    padding-inline: var(--bc-gutter-phone);
+  }
+
+  .tools li {
+    padding-inline: var(--bc-gutter-phone);
+    min-height: var(--bc-touch);
+  }
+
+  .appearances li {
+    padding-inline: var(--bc-gutter-phone);
+    min-height: var(--bc-touch);
+  }
+}

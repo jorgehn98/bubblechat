@@ -1,0 +1,482 @@
+/* Contacts list ------------------------------------------------------- */
+
+/* Equal filter fields, the button at its own width (as the conversations list). */
+.filterForm {
+  display: flex;
+  gap: var(--bc-space-4);
+  align-items: flex-end;
+}
+
+.filter {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.date {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+  white-space: nowrap;
+}
+
+/* The row's link to the detail: the email, in ink. */
+.email {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-1);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.email:hover {
+  text-decoration: underline;
+}
+
+.deliveryCell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  white-space: nowrap;
+}
+
+.code {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+}
+
+.mono {
+  font-family: var(--bc-font-mono);
+}
+
+.missing {
+  color: var(--bc-text-3);
+}
+
+.num {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Contact detail ------------------------------------------------------ */
+
+.title {
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1) var(--bc-space-3);
+  font-size: var(--bc-text-sm);
+  /* The appearance reads at the size of the facts beside it. */
+  --coat-tag-size: var(--bc-text-sm);
+}
+
+/* The data card's column: its height is its content's, not the delivery column's. */
+.start {
+  align-self: start;
+  min-width: 0;
+}
+
+/* The defined fields: label → value, one rule between rows. */
+.fields > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--bc-space-4);
+  padding: var(--bc-space-2-5) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.fields > div:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.fields dt {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.fields dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--bc-text-1);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Delivery facts: label left, value right (as the transcript's metadata). */
+.meta > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--bc-space-3);
+  padding: var(--bc-space-2) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+}
+
+.meta > div:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.meta dt {
+  flex: none;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.meta dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  color: var(--bc-text-1);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  color: var(--bc-text-2);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+/* A button with its disabled reason below it. */
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--bc-space-1-5);
+}
+
+/* The last error: the code is the row's value; its explanation, longer, wraps onto its own line below. */
+.meta > .wraps {
+  flex-wrap: wrap;
+  row-gap: var(--bc-space-1);
+}
+
+.meta > .wraps dd:last-child {
+  flex-basis: 100%;
+  text-align: left;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+/* Form and webhook editor --------------------------------------------- */
+
+/* The form, then the delivery test of the webhook it ends with (a form of its own, so it cannot sit inside the first). */
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-gutter);
+  min-width: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-gutter);
+  min-width: 0;
+}
+
+.plain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.help {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-3);
+}
+
+.item {
+  padding: var(--bc-space-3) var(--bc-space-4);
+  border: var(--bc-border-width) solid var(--bc-border);
+  border-radius: var(--bc-radius-sm);
+}
+
+/* The fixed email field: what it is, and that it cannot change. */
+.fixed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1) var(--bc-space-3);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.fixed .mono {
+  font-weight: var(--bc-weight-medium);
+  color: var(--bc-text-1);
+}
+
+/*
+ * key | type | required | remove, then the labels on their own line. Cells
+ * align to the top so an error under one field does not shift the others;
+ * the checkbox and the remove button skip the field label's line to sit
+ * beside the controls.
+ */
+.row,
+.headerRow {
+  --label-line: calc(var(--bc-text-sm) * var(--bc-leading-body) + var(--bc-space-1-5));
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  gap: var(--bc-space-3);
+  align-items: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.headerRow {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto;
+}
+
+.labels {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--bc-space-3);
+}
+
+.checkCell {
+  display: flex;
+  align-items: center;
+  min-height: var(--bc-control-h);
+  margin-top: var(--label-line);
+}
+
+.remove {
+  margin-top: calc(var(--label-line) + (var(--bc-control-h) - var(--bc-icon-btn)) / 2);
+}
+
+/* The retention period as text, with the link to where it is changed. */
+.retention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-1) var(--bc-space-3);
+  min-height: var(--bc-control-h);
+}
+
+.retentionValue {
+  font-family: var(--bc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A saved header shown as text, laid out like a field. */
+.readOnly {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1-5);
+  min-width: 0;
+}
+
+.fakeLabel {
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+.readOnlyValue {
+  display: flex;
+  align-items: center;
+  min-height: var(--bc-control-h);
+  font-family: var(--bc-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.secret,
+.valueRow {
+  display: flex;
+  align-items: center;
+  gap: var(--bc-space-2);
+  min-height: var(--bc-control-h);
+}
+
+.secret {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.grow {
+  flex: 1;
+}
+
+.savedText {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bc-space-1-5);
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+/* The only action that sticks to the bottom (DESIGN.md §6). */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--bc-z-sticky);
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--bc-space-3) 0;
+  border-top: var(--bc-border-width) solid var(--bc-border);
+  background: var(--bc-bg);
+}
+
+@media (max-width: 640px) {
+  /* The row's link is its touch target. */
+  .email {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--bc-touch);
+  }
+
+  /* Selects take the full width so their text fits (half of 390 px cut «Todas las apariencias»);
+     the two dates, which are short, stay side by side. */
+  .filterForm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .filter {
+    grid-column: 1 / -1;
+  }
+
+  .filterDate {
+    grid-column: auto;
+  }
+
+  /* The email (phone title) and the delivery (phone side) are the first line. Below, the date, the bot or
+     appearance and the fields keep their whole text and take as many lines as they need: sharing one line cut
+     all of them at once, with no way to read them but opening each contact. */
+  .contactRow > td:not([data-phone="title"], [data-phone="side"]) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .apply {
+    grid-column: 1 / -1;
+  }
+
+  .fields > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--bc-space-1);
+  }
+
+  .item {
+    padding-inline: var(--bc-space-3);
+  }
+
+  /* One column; the remove button stays top right. */
+  .row,
+  .headerRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cell {
+    grid-column: 1;
+  }
+
+  .checkCell {
+    min-height: var(--bc-touch);
+    margin-top: 0;
+  }
+
+  /* Beside the first field's control (touch height on phones). */
+  .remove {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: var(--label-line);
+  }
+
+  .labels {
+    grid-auto-flow: row;
+  }
+
+  .footer {
+    bottom: var(--bc-tabbar-h);
+  }
+
+  .footer > * {
+    flex: 1;
+  }
+}
+
+/* Tablet band (641–1024 px, DESIGN.md §13). The list scrolls, so a form
+   field keeps a name's width instead of breaking a phone number into four lines. Five or six filters in one row
+   cut their text: three per line, and with the bot select the appearance takes the rest of the first one, so the
+   dates stay together. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .fieldValue {
+    display: inline-block;
+    min-width: var(--bc-measure-name);
+  }
+
+  .filterForm {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .filter:not(.filterDate, :first-child):has(+ .filterDate) {
+    grid-column: span 2;
+  }
+
+  .apply {
+    justify-self: start;
+  }
+
+  /* Tighter cells, so the list still fits at 1024px; the first and last keep the card's gutter. */
+  .contacts :is(th, td):not(:first-child) {
+    padding-left: var(--bc-space-2);
+  }
+
+  .contacts :is(th, td):not(:last-child) {
+    padding-right: var(--bc-space-2);
+  }
+}
+
+/* A field that takes the focus must scroll clear of the sticky save bar (WCAG 2.4.11). */
+:global(html):has(.footer) {
+  scroll-padding-bottom: calc(var(--bc-control-h) + 2 * var(--bc-space-3) + var(--bc-space-2));
+}
+
+@media (max-width: 640px) {
+  :global(html):has(.footer) {
+    scroll-padding-bottom: calc(var(--bc-tabbar-h) + var(--bc-touch) + 2 * var(--bc-space-3) + var(--bc-space-2));
+  }
+}
+
+/* Phones: a long email wraps instead of being cut (WCAG 1.4.10). */
+@media (max-width: 640px) {
+  .email {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

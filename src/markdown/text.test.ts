@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+
+import { markdownText } from "./text";
+
+describe("markdownText", () => {
+  it("drops the markers and keeps what a reader sees", () => {
+    expect(markdownText("Respuesta **4** y *algo*, `code`.")).toBe("Respuesta 4 y algo, code.");
+    expect(markdownText("Ver [la guía](https://example.com/g).")).toBe("Ver la guía.");
+  });
+
+  it("separates the items of a list, and a paragraph from the list that follows it", () => {
+    expect(markdownText("Lista:\n\n1. uno\n2. dos")).toBe("Lista: uno; dos");
+    expect(markdownText("La tarifa cuesta 0,12 €/kWh:\n\n- Sin permanencia\n- Factura en un solo recibo\n\nVerla en [la web](https://example.com/t).")).toBe(
+      "La tarifa cuesta 0,12 €/kWh: Sin permanencia; Factura en un solo recibo; Verla en la web.",
+    );
+  });
+
+  it("does not add a semicolon after an item that already ends in punctuation, or after the last one", () => {
+    expect(markdownText("- Uno.\n- ¿Dos?\n- Tres;\n- Cuatro")).toBe("Uno. ¿Dos? Tres; Cuatro");
+    expect(markdownText("- solo uno")).toBe("solo uno");
+  });
+
+  it("reads a table as its cells separated by dots, with no delimiter row, and its rows like list items", () => {
+    expect(markdownText("| Ref | Price |\n|---|--:|\n| A1 | **10** € |\n| B2 | 20 € |")).toBe("Ref · Price; A1 · 10 €; B2 · 20 €");
+    expect(markdownText("Prices:\n\n| Ref | Price |\n|---|---|\n| A1 | 10 |\n\nAsk us.")).toBe("Prices: Ref · Price; A1 · 10; Ask us.");
+    expect(markdownText("| Ref | Price |\n|---|---|")).toBe("Ref · Price");
+    expect(markdownText("| Ref | Price |\n|---|---|\n| A1 |")).toBe("Ref · Price; A1 ·");
+  });
+
+  it("reads a table under a list item without gluing it to the item or doubling the separator", () => {
+    expect(markdownText("1. Option\n   | a | b |\n   |---|---|\n   | 1 | 2 |\n2. Next")).toBe("Option a · b; 1 · 2; Next");
+  });
+
+  it("reads a long run of spaces in linear time", () => {
+    const start = performance.now();
+    expect(markdownText("- a" + " ".repeat(200_000) + "b\n- c" + " ".repeat(200_000))).toBe("a b; c");
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
+
+  it("keeps the markers of a text that the input itself wrote as an item separator", () => {
+    expect(markdownText("Escribo <item-end> a mano")).toBe("Escribo <item-end> a mano");
+  });
+
+  it("gives back the input's own angle brackets as text, not as tags", () => {
+    expect(markdownText("<b>x</b> & <script>alert(1)</script>")).toBe("<b>x</b> & <script>alert(1)</script>");
+  });
+
+  it("is empty when nothing readable is left", () => {
+    expect(markdownText("```\n```")).toBe("");
+  });
+
+  it("copes with an excerpt cut in the middle of the markup, or of a list", () => {
+    expect(markdownText("Las **brocas para horm")).toBe("Las **brocas para horm");
+    expect(markdownText("- uno\n- dos\n- tr")).toBe("uno; dos; tr");
+    expect(markdownText("- uno\n- ")).toBe("uno");
+  });
+
+  it("never makes an excerpt cut at 200 characters longer: a separator is shorter than the marker it replaces", () => {
+    const list = Array.from({ length: 80 }, (_, i) => `- a${i}`).join("\n");
+    for (const length of [199, 200, 201]) {
+      const cut = list.slice(0, length);
+      expect(markdownText(cut).length).toBeLessThanOrEqual(cut.length);
+    }
+  });
+});
