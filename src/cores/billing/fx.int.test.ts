@@ -6,6 +6,8 @@ import { listEvents } from "@/platform/events";
 import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
 import { ensureFxRates, fetchFxJob, fetchFxRates } from ".";
+import { convert } from "./internal/conversion";
+import { loadRates } from "./internal/load";
 import { startFakeEcb, type FakeEcb } from "./internal/test-kit";
 
 const url = inject("testDatabaseUrl");
@@ -34,22 +36,43 @@ const stored = async () =>
   Object.fromEntries((await getDb().execute<{ day: string; rate: string }>(sql`select day::text as day, usd_per_eur::text as rate from bil_fx_rates order by day`)).map((row) => [row.day, row.rate]));
 const failures = async () => (await listEvents({ code: "billing.fx_failed", limit: 20 })).items;
 const at = (day: string) => new Date(`${day}T10:00:00Z`);
+/** 12 USD of that day in EUR, with the rates a close of its month would load. */
+const onFirstOf = async (day: string) => {
+  const { kind, amount } = convert("12", "USD", "EUR", await loadRates({ from: day, to: day }), day) as { kind: string; amount?: string };
+  return { kind, amount };
+};
 
 describe("fetchFxRates", () => {
-  it("fills an empty table from the first day of the previous month, up to today", async () => {
+  it("fills an empty table from 10 days before the previous month, up to today", async () => {
     ecb.rates.set("2026-11-30", "1.1");
     ecb.rates.set("2026-12-08", "1.0846");
     ecb.rates.set("2026-12-09", "1.088");
     expect(await fetchFxRates({ now: at("2026-12-09") })).toEqual({ inserted: 3 });
     expect(ecb.requests).toHaveLength(1);
-    expect(ecb.requests[0]).toMatchObject({ startPeriod: "2026-11-01", endPeriod: "2026-12-09" });
+    expect(ecb.requests[0]).toMatchObject({ startPeriod: "2026-10-22", endPeriod: "2026-12-09" });
     expect(await stored()).toEqual({ "2026-11-30": "1.1000", "2026-12-08": "1.0846", "2026-12-09": "1.0880" });
     expect(await failures()).toEqual([]);
   });
 
   it("starts the previous month in the previous year in January", async () => {
     await fetchFxRates({ now: at("2026-01-05") });
-    expect(ecb.requests[0]).toMatchObject({ startPeriod: "2025-12-01", endPeriod: "2026-01-05" });
+    expect(ecb.requests[0]).toMatchObject({ startPeriod: "2025-11-21", endPeriod: "2026-01-05" });
+  });
+
+  it("leaves a rate for the 1st of the previous month when it is a Sunday, even on the last day of the month", async () => {
+    // 2026-11-01 is a Sunday: without Friday 30 October the whole of November would have no exchange rate.
+    ecb.rates.set("2026-10-30", "1.2000");
+    ecb.rates.set("2026-11-02", "1.2100");
+    await fetchFxRates({ now: at("2026-12-02") });
+    expect(await onFirstOf("2026-11-01")).toEqual({ kind: "ok", amount: "10" });
+
+    // 2024-12-01 is a Sunday too, and 62 days before 2025-01-31 is Saturday 30 November.
+    await getDb().execute(sql`delete from bil_fx_rates`);
+    ecb.rates.clear();
+    ecb.rates.set("2024-11-29", "1.2000");
+    ecb.rates.set("2024-12-02", "1.2100");
+    await fetchFxRates({ now: at("2025-01-31") });
+    expect(await onFirstOf("2024-12-01")).toEqual({ kind: "ok", amount: "10" });
   });
 
   it("asks only for the last 10 days once there are rates", async () => {

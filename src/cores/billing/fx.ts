@@ -39,10 +39,12 @@ async function latestStoredDay(): Promise<string | null> {
 
 /**
  * Where a run starts asking: the last 10 days, or the day after the latest stored one when that is older (a gap
- * after a long stop), never more than 62 days back; an empty table starts at the first day of the previous month.
+ * after a long stop), never more than 62 days back. An empty table starts 10 days before the first day of the previous
+ * month, so that a month opening on a weekend or a holiday has an earlier rate to take (BIL-D4). That first fill is at
+ * most 71 days and the 62-day limit does not cut it: on the last days of a month it would leave no margin.
  */
 function fetchFrom(today: string, latest: string | null): string {
-  if (latest === null) return previousMonth(today);
+  if (latest === null) return addDays(previousMonth(today), -LOOKBACK_DAYS);
   const wanted = [addDays(today, -LOOKBACK_DAYS), addDays(latest, 1)].toSorted()[0] as string;
   const floor = addDays(today, -MAX_GAP_DAYS);
   return wanted < floor ? floor : wanted;
@@ -72,8 +74,8 @@ async function assertPlausible(rates: readonly FxRate[], from: string): Promise<
 }
 
 /**
- * Stores the ECB rates that are missing. Asks for the last 10 days, or, while the table is empty, from the
- * first day of the previous month. Days already stored are never overwritten: a rate does not change once
+ * Stores the ECB rates that are missing. Asks for the last 10 days, or, while the table is empty, from 10
+ * days before the first day of the previous month. Days already stored are never overwritten: a rate does not change once
  * published (BIL-D4). A failed request records `billing.fx_failed` with its code and returns: the stored rates
  * keep serving, and the next run tries again. Handler of `fetchFxJob`; `now` is a seam for tests.
  */
