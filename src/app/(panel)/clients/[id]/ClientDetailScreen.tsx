@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { ClientDetailTemplate, type ClientDetailTemplateProps } from "@/ui/templates/client/ClientDetailTemplate";
 import type { SpendTabProps } from "@/ui/templates/client/SpendTab";
 import type { FormAction } from "@/ui/templates/form-action";
@@ -61,11 +62,11 @@ function withTyped(spend: Omit<SpendTabProps, "actions">, state: SpendState, cli
 
 export function ClientDetailScreen({ action, intros, renameHref, texts, openrouter, spend, spendAction, ...template }: ClientDetailScreenProps) {
   const [state, dispatch] = useActionState(action, {});
-  // React resets a form when its action ends: a fresh mount after an OpenRouter command shows the typed
+  // React resets a form when its action ends: a fresh mount of the OpenRouter forms after a command shows the typed
   // workspace id again, while the key field, which is never given a value, comes back empty.
   const [attempt] = useAttempts(state, (result) => result.openrouter !== undefined);
   const [spendState, spendDispatch] = useActionState(spendAction, {});
-  // The Gasto forms are uncontrolled: each result mounts them again with what it carries or what is now stored.
+  // The Gasto price and source forms are uncontrolled: each result mounts them again with what it carries or what is now stored.
   const [spendAttempt] = useAttempts(spendState);
   const runSpend =
     (intent: SpendIntent, month?: string): FormAction =>
@@ -85,46 +86,50 @@ export function ClientDetailScreen({ action, intros, renameHref, texts, openrout
   const oneTime = state.oneTime;
 
   return (
-    <ClientDetailTemplate
-      key={attempt}
-      {...template}
-      texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
-      actions={{
-        renameHref,
-        archive: run("archive"),
-        restore: run("restore"),
-        resetPassword: (userId) => run("reset", userId),
-        deactivate: (userId) => run("deactivate", userId),
-        activate: (userId) => run("activate", userId),
-        createUser: run("create"),
-      }}
-      openrouter={{
-        ...openrouter,
-        actions: {
-          retry: run("or-retry"),
-          create: run("or-retry"),
-          enable: run("or-enable"),
-          useWorkspace: run("or-workspace"),
-          pasteKey: run("or-key"),
-        },
-        errors: state.openrouter?.errors,
-        workspaceId: state.openrouter?.workspaceId,
-      }}
-      spend={
-        spend && {
-          ...withTyped(spend, spendState, template.client.name),
-          attempt: spendAttempt,
-          actions: {
-            reclose: (month) => runSpend("reclose", month),
-            savePricing: runSpend("pricing"),
-            saveSource: runSpend("source"),
-            refresh: runSpend("refresh"),
-          },
-        }
-      }
-      notice={template.section === "spend" ? spendState.notice : state.notice}
-      oneTimePassword={oneTime && { email: oneTime.email, password: oneTime.password }}
-      newUser={state.newUser}
-    />
+    <ResultFocus result={state}>
+      <ResultFocus result={spendState}>
+        <ClientDetailTemplate
+          {...template}
+          texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
+          actions={{
+            renameHref,
+            archive: run("archive"),
+            restore: run("restore"),
+            resetPassword: (userId) => run("reset", userId),
+            deactivate: (userId) => run("deactivate", userId),
+            activate: (userId) => run("activate", userId),
+            createUser: run("create"),
+          }}
+          openrouter={{
+            ...openrouter,
+            actions: {
+              retry: run("or-retry"),
+              create: run("or-retry"),
+              enable: run("or-enable"),
+              useWorkspace: run("or-workspace"),
+              pasteKey: run("or-key"),
+            },
+            errors: state.openrouter?.errors,
+            workspaceId: state.openrouter?.workspaceId,
+            formKey: attempt,
+          }}
+          spend={
+            spend && {
+              ...withTyped(spend, spendState, template.client.name),
+              attempt: spendAttempt,
+              actions: {
+                reclose: (month) => runSpend("reclose", month),
+                savePricing: runSpend("pricing"),
+                saveSource: runSpend("source"),
+                refresh: runSpend("refresh"),
+              },
+            }
+          }
+          notice={template.section === "spend" ? spendState.notice : state.notice}
+          oneTimePassword={oneTime && { email: oneTime.email, password: oneTime.password }}
+          newUser={state.newUser}
+        />
+      </ResultFocus>
+    </ResultFocus>
   );
 }

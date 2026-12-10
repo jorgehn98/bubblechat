@@ -143,6 +143,28 @@ describe("PrivacyScreen", () => {
     expect(boxes().every((box) => !box.checked)).toBe(true);
   });
 
+  it("announces what a search found in a region that was already there, and moves the focus to the results", async () => {
+    const region = host.querySelector("p[role=status]")!;
+    expect(region.textContent).toBe("");
+    await search({ results: results() });
+    expect(host.querySelector("p[role=status]")).toBe(region);
+    expect(region.textContent).toBe("Candidatos: 1 contacto, 1 conversación");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(t.results.title);
+
+    await search({ results: { leads: [], conversations: [], truncated: false } }, "search-2");
+    expect(region.textContent).toBe(t.results.empty);
+    expect(document.activeElement?.textContent).toContain(t.results.empty);
+  });
+
+  it("announces the erasure and moves the focus to its report", async () => {
+    await search({ results: results() });
+    await click(boxes()[0] as HTMLInputElement);
+    next = () => ({ report: { erased: { leads: 1, conversations: 0 }, delivered: "", possible: "", external: "" } });
+    await submit(host.querySelector<HTMLInputElement>("input[name=confirm]")!.closest("form"));
+    expect(host.querySelector("p[role=status]")?.textContent).toContain("Borrado: 1 contacto");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(t.report.title);
+  });
+
   it("shows the report instead of the candidates after an erasure, with what stays outside, and goes back with the new search button", async () => {
     await search({ results: results() });
     next = (intent) =>

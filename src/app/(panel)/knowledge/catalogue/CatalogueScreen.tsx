@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { CatalogueTemplate, type CatalogueColumn, type CatalogueTemplateProps } from "@/ui/templates/catalogue/CatalogueTemplate";
 import type { FormAction } from "@/ui/templates/form-action";
 
@@ -30,18 +31,20 @@ export function CatalogueScreen({ openColumns, saveColumns, saveRow, editor, col
   const shown: CatalogueColumn[] = cols.columns ?? columns;
 
   return (
-    <CatalogueTemplate
-      {...template}
-      columns={shown}
-      notice={refused ? undefined : notice}
-      columnsForm={{
-        action: saveColumnsForm,
-        // A new key reopens the dialog after each refusal; "url" opens it on load.
-        openKey: cols.openKey ?? (openColumns ? "url" : undefined),
-        errors: cols.errors,
-        formError: cols.formError,
-      }}
-      editor={editor && { ...editor, values: row.values ?? editor.values, action: saveRowForm, errors: row.errors, formError: row.formError }}
-    />
+    <ResultFocus result={row}>
+      <CatalogueTemplate
+        {...template}
+        columns={shown}
+        notice={refused ? undefined : notice}
+        columnsForm={{
+          action: saveColumnsForm,
+          // A new key reopens the dialog after each refusal; "url" opens it on load.
+          openKey: cols.openKey ?? (openColumns ? "url" : undefined),
+          errors: cols.errors,
+          formError: cols.formError,
+        }}
+        editor={editor && { ...editor, values: row.values ?? editor.values, action: saveRowForm, errors: row.errors, formError: row.formError }}
+      />
+    </ResultFocus>
   );
 }

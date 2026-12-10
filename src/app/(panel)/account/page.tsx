@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -12,6 +13,11 @@ import { PageHeader } from "@/ui/layout/PageHeader";
 import { requireScope } from "../_auth/access";
 import { PanelShell } from "../_shell/PanelShell";
 import { shownOf, userStatus, USER_TONE, type UserRow } from "../_users";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { scope } = await requireScope();
+  return { title: scope.kind === "client" ? (await getClient(scope, scope.clientId))?.name : undefined };
+}
 
 /**
  * A client user's account page: its client and the client's users, read only.

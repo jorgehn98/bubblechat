@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getBrand, getLocale } from "@/app/_chrome/chrome";
@@ -14,6 +15,12 @@ import { AppearanceScreen } from "../AppearanceScreen";
 
 /** The panel accent's default (--bc-accent in tokens.css): the coat of an appearance until the admin picks one. */
 const DEFAULT_COAT = "#0891b2";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdmin();
+  const m = dictionary(await getLocale());
+  return { title: m.appearances.create.title };
+}
 
 export default async function NewAppearancePage({ params }: { params: Promise<{ id: string }> }) {
   const signed = await requireAdmin();

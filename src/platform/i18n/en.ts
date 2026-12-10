@@ -769,6 +769,14 @@ export const en = {
       admin: "Knowledge: what {bot} looks up to answer",
       client: "What your assistant looks up to answer",
     },
+    /** Said when a document on screen is added, deleted or changes state. */
+    changes: {
+      added: "Document added: {name}.",
+      removed: "Document deleted: {name}.",
+      processing: "Processing: {name}.",
+      ready: "Ready: {name}.",
+      failed: "Could not be processed: {name}.",
+    },
     bots: { label: "Bot", submit: "Show" },
     noBots: "You have no bots yet, so there is no knowledge to manage. Once your administrator creates one, you can add its documents here.",
     usage: "{documents} of {maxDocuments} documents · {chunks} of {maxChunks} chunks",
@@ -1832,7 +1840,7 @@ export const en = {
           },
           options: {
             title: "Columns and options",
-            meta: "Changing them recomputes the preview",
+            meta: "If you change them, press “Recompute” before applying",
             refColumn: "Reference column",
             refColumnHelp: "The one that identifies each row. It cannot repeat in the file.",
             refColumnChoose: "Choose the reference column",

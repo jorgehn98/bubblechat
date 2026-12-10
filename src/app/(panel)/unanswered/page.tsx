@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -29,6 +30,12 @@ async function monthQuestions(scope: Scope, botId: string, month: string): Promi
     console.error(`Reading a bot's unanswered questions failed: ${safeErrorCode(error)}`);
     return null;
   }
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireScope();
+  const m = dictionary(await getLocale());
+  return { title: m.unanswered.title };
 }
 
 export default async function UnansweredPage({ searchParams }: { searchParams: SearchParams }) {

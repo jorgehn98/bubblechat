@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 
+import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { AppearanceEditorTemplate, type AppearanceEditorTemplateProps } from "@/ui/templates/appearance/AppearanceEditorTemplate";
 
 import { useAttempts } from "../../../_attempts";
@@ -40,5 +41,9 @@ export function AppearanceScreen({ action, tooLarge, refused, ...template }: App
 
   // The last result ("saved") is no longer true of a form that was just refused.
   const notice = Object.keys(oversized).length > 0 ? ({ tone: "danger", text: refused } as const) : state.notice;
-  return <AppearanceEditorTemplate {...template} action={submit} errors={{ ...state.errors, ...oversized }} attempt={attempt} notice={notice} />;
+  return (
+    <ResultFocus result={state}>
+      <AppearanceEditorTemplate {...template} action={submit} errors={{ ...state.errors, ...oversized }} attempt={attempt} notice={notice} />
+    </ResultFocus>
+  );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "../../controls/Button";
@@ -14,6 +14,7 @@ import type { Column } from "../../data/Table";
 import { Dialog } from "../../feedback/Dialog";
 import { EmptyState } from "../../feedback/EmptyState";
 import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
@@ -160,11 +161,7 @@ export function PrivacyTemplate({ values, errors, formError, results, resultsKey
       <Card title={s.title} aside={s.meta}>
         <form key={formKey} action={action} className={styles.stack}>
           <Hidden values={{ intent: "search" }} />
-          {formError !== undefined && (
-            <InlineAlert tone="danger" role="alert">
-              {formError}
-            </InlineAlert>
-          )}
+          <StatusSlot tone="danger">{formError}</StatusSlot>
           <div className={styles.searchRow}>
             <Field label={s.kind}>
               {(p) => (
@@ -186,14 +183,51 @@ export function PrivacyTemplate({ values, errors, formError, results, resultsKey
           </div>
         </form>
       </Card>
+      {/* Mounted from the start, so what a search or an erasure did is announced. */}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+      <p role="status" className="bc-sr-only">
+        {summary(report, results, locale, texts)}
+      </p>
       {report !== undefined ? (
-        <Report report={report} action={action} locale={locale} texts={texts} />
+        <Block key="report" label={texts.report.title}>
+          <Report report={report} action={action} locale={locale} texts={texts} />
+        </Block>
       ) : (
         results !== undefined && (
-          <Results key={resultsKey} results={results} action={action} exportAction={exportAction} confirmWord={confirmWord} locale={locale} texts={texts} />
+          <Block key={resultsKey} label={texts.results.title}>
+            <Results results={results} action={action} exportAction={exportAction} confirmWord={confirmWord} locale={locale} texts={texts} />
+          </Block>
         )
       )}
     </div>
+  );
+}
+
+/** The outcome in a sentence: what was found, or what was erased. */
+function summary(report: ErasureView | undefined, results: PrivacyResults | undefined, locale: string, texts: PrivacyTexts): string {
+  if (report !== undefined) return erasedText(report, locale, texts);
+  if (results === undefined) return "";
+  if (results.leads.length + results.conversations.length === 0) return texts.results.empty;
+  const contacts = counted(locale, texts.counts.contacts, results.leads.length);
+  const conversations = counted(locale, texts.counts.conversations, results.conversations.length);
+  return `${texts.results.title}: ${contacts}, ${conversations}`;
+}
+
+function erasedText(report: ErasureView, locale: string, texts: PrivacyTexts): string {
+  return fill(texts.report.erased, {
+    contacts: counted(locale, texts.counts.contacts, report.erased.leads),
+    conversations: counted(locale, texts.counts.conversations, report.erased.conversations),
+  });
+}
+
+/** A result block: it takes the focus when it appears, since the form that asked for it was mounted again or is gone. */
+function Block({ label, children }: { label: string; children: ReactNode }) {
+  const block = useRef<HTMLElement>(null);
+  useEffect(() => block.current?.focus(), []);
+  return (
+    <section ref={block} tabIndex={-1} aria-label={label} className={styles.layout}>
+      {children}
+    </section>
   );
 }
 
@@ -405,12 +439,7 @@ function Report({ report, action, locale, texts: all }: { report: ErasureView; a
           </form>
         }
       >
-        <output>
-          {fill(texts.erased, {
-            contacts: counted(locale, all.counts.contacts, report.erased.leads),
-            conversations: counted(locale, all.counts.conversations, report.erased.conversations),
-          })}
-        </output>
+        <p>{erasedText(report, locale, all)}</p>
       </Card>
       <Card title={texts.outsideTitle} aside={texts.outsideMeta}>
         <ul className={styles.facts}>

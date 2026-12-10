@@ -389,3 +389,10 @@
     padding-inline: var(--bc-gutter-phone);
   }
 }
+
+/* The columns dialog scrolls under its sticky Guardar on phones: a focused field must stay clear of it (WCAG 2.4.11). */
+@media (max-width: 640px) {
+  :global(dialog):has(.stickyActions) {
+    scroll-padding-bottom: calc(var(--bc-touch) + 2 * var(--bc-space-3) + var(--bc-space-2));
+  }
+}

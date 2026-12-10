@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -11,6 +12,13 @@ import { PanelShell } from "../../../../_shell/PanelShell";
 import { editorLocales, editorValues } from "../_editor";
 import { saveAppearanceAction } from "../actions";
 import { AppearanceScreen } from "../AppearanceScreen";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string; appearanceId: string }> }): Promise<Metadata> {
+  const [{ scope }, { id, appearanceId }] = await Promise.all([requireScope(), params]);
+  const appearance = await getAppearance(scope, appearanceId);
+  // Of another bot, it is as missing as an unknown one.
+  return { title: appearance?.botId === id ? appearance.name : undefined };
+}
 
 export default async function AppearancePage({ params }: { params: Promise<{ id: string; appearanceId: string }> }) {
   const signed = await requireScope();

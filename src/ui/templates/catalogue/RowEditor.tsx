@@ -1,10 +1,14 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
 import { Button } from "../../controls/Button";
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Textarea } from "../../controls/Textarea";
 import { Card } from "../../data/Card";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
-import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { cx } from "../../cx";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
@@ -56,6 +60,9 @@ export type RowEditorProps = {
 export function RowEditor({ columns, refKey, rowId, values, action, deleteAction, errors, formError, cancelHref, texts }: RowEditorProps) {
   const ref = values[refKey] ?? "";
   const editing = rowId !== undefined;
+  // "Añadir fila" and "Editar" are links: without this the focus stays nowhere once the editor opens.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>('input:not([type="hidden"]), textarea')?.focus(), []);
   return (
     <Card
       title={editing ? fill(texts.editTitle, { ref }) : texts.newTitle}
@@ -73,13 +80,11 @@ export function RowEditor({ columns, refKey, rowId, values, action, deleteAction
         ) : undefined
       }
     >
-      <form action={action} noValidate className={styles.editor}>
+      <form ref={form} action={action} noValidate className={styles.editor}>
         {editing && <input type="hidden" name="rowId" value={rowId} />}
-        {formError !== undefined && (
-          <InlineAlert tone="danger" role="alert" className={styles.wideField}>
-            {formError}
-          </InlineAlert>
-        )}
+        <StatusSlot tone="danger" className={styles.wideField}>
+          {formError}
+        </StatusSlot>
         {columns.map((column) => {
           const isRef = column.key === refKey;
           const value = values[column.key] ?? "";

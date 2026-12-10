@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -10,6 +11,12 @@ import { requireAdmin } from "../../../../_auth/access";
 import { PanelShell } from "../../../../_shell/PanelShell";
 import { NEW_SERVER, serverLimits } from "../_form";
 import { createServerAction } from "../actions";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdmin();
+  const m = dictionary(await getLocale());
+  return { title: m.tools.mcp.editor.newTitle };
+}
 
 /** A new MCP server of a bot. Admin only: a client user asking for it gets a 404. */
 export default async function NewMcpServerPage({ params }: { params: Promise<{ id: string }> }) {

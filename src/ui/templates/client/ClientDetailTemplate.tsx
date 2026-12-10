@@ -13,6 +13,7 @@ import { ConfirmDialog } from "../../feedback/ConfirmDialog";
 import { EmptyState } from "../../feedback/EmptyState";
 import { Finding } from "../../feedback/Finding";
 import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { StatusPill } from "../../feedback/StatusPill";
 import { PageHeader } from "../../layout/PageHeader";
 import { LinkTabs } from "../../navigation/LinkTabs";
@@ -145,7 +146,7 @@ export type ClientDetailTemplateProps = {
   };
   /**
    * The Gasto tab: the month's spend, price and infrastructure source of the client, given while it is the section.
-   * Admin only, like the page. `attempt` mounts the tab again, and only it, when it changes: its forms are
+   * Admin only, like the page. `attempt` mounts the price and source forms again when it changes: they are
    * uncontrolled and a result may carry other values.
    */
   spend?: SpendTabProps & { attempt?: number };
@@ -156,6 +157,14 @@ export type ClientDetailTemplateProps = {
 };
 
 const USER_TONE = { temporary: "warn", active: "ok", disabled: "neutral" } as const;
+
+/** A row action's label with the row's name for screen readers: otherwise every row's button reads the same. */
+const named = (label: string, name: string) => (
+  <>
+    {label}
+    <span className="bc-sr-only"> {name}</span>
+  </>
+);
 
 export function ClientDetailTemplate({
   texts,
@@ -198,7 +207,7 @@ export function ClientDetailTemplate({
       render: (row) => (
         <span className={styles.rowActions}>
           <ConfirmDialog
-            trigger={{ label: u.resetPassword.trigger, icon: "lock", size: "sm" }}
+            trigger={{ label: named(u.resetPassword.trigger, row.name), icon: "lock", size: "sm" }}
             title={fill(u.resetPassword.title, { name: row.name })}
             description={u.resetPassword.description}
             confirmLabel={u.resetPassword.confirm}
@@ -208,12 +217,12 @@ export function ClientDetailTemplate({
           {row.status === "disabled" ? (
             <form action={actions.activate(row.id)}>
               <SubmitButton variant="secondary" size="sm" pendingLabel={u.activate}>
-                {u.activate}
+                {named(u.activate, row.name)}
               </SubmitButton>
             </form>
           ) : (
             <ConfirmDialog
-              trigger={{ label: u.deactivate.trigger, size: "sm" }}
+              trigger={{ label: named(u.deactivate.trigger, row.name), size: "sm" }}
               title={fill(u.deactivate.title, { name: row.name })}
               description={u.deactivate.description}
               confirmLabel={u.deactivate.confirm}
@@ -269,7 +278,7 @@ export function ClientDetailTemplate({
     body = <OpenRouterCard {...card} clientActive={!archived} actions={orActions} texts={texts.openrouter} />;
   } else if (section === "spend" && spend !== undefined && tabs.spend !== undefined) {
     const { attempt, ...tab } = spend;
-    body = <SpendTab key={attempt} {...tab} />;
+    body = <SpendTab {...tab} formKey={attempt} />;
   } else if (section === "bots") {
     body = (
       <Card title={texts.bots.title} aside={meta.bots} flush>
@@ -381,13 +390,7 @@ export function ClientDetailTemplate({
           </span>
         }
       />
-      {notice && (
-        // InlineAlert's role prop, not a DOM element that could be an <output>.
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-        <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
-          {notice.text}
-        </InlineAlert>
-      )}
+      <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
       {archived && (
         <InlineAlert
           tone="warn"
@@ -402,18 +405,20 @@ export function ClientDetailTemplate({
           {texts.archived}
         </InlineAlert>
       )}
-      {oneTimePassword && (
-        <InlineAlert
-          tone="success"
-          // InlineAlert's role prop, not a DOM element that could be an <output>.
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-          role="status"
-          action={<CopyButton value={oneTimePassword.password} label={texts.oneTime.copy} copiedLabel={texts.oneTime.copied} />}
-        >
-          {fill(texts.oneTime.intro, { email: oneTimePassword.email })} <code className={styles.secret}>{oneTimePassword.password}</code>{" "}
-          {texts.oneTime.once}
-        </InlineAlert>
-      )}
+      {/* Shown this once and far above the control that asked for it: the focus goes to it. */}
+      <StatusSlot
+        focusKey={oneTimePassword?.password}
+        action={
+          oneTimePassword && <CopyButton value={oneTimePassword.password} label={texts.oneTime.copy} copiedLabel={texts.oneTime.copied} />
+        }
+      >
+        {oneTimePassword && (
+          <>
+            {fill(texts.oneTime.intro, { email: oneTimePassword.email })} <code className={styles.secret}>{oneTimePassword.password}</code>{" "}
+            {texts.oneTime.once}
+          </>
+        )}
+      </StatusSlot>
       {finding}
       <LinkTabs
         label={texts.sectionsLabel}
@@ -458,11 +463,9 @@ function NewUserCard({
         }
       >
         <div className={styles.fields}>
-          {formError !== undefined && (
-            <InlineAlert tone="danger" role="alert" className={styles.full}>
-              {formError}
-            </InlineAlert>
-          )}
+          <StatusSlot tone="danger" className={styles.full}>
+            {formError}
+          </StatusSlot>
           <Field label={texts.email} error={errors.email} id={emailId}>
             {(p) => <Input {...p} type="email" name="email" required autoComplete="off" defaultValue={values.email} />}
           </Field>

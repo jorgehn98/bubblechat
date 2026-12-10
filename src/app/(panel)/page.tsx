@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -35,6 +36,12 @@ async function monthMetrics(scope: Extract<Scope, { kind: "client" }>, month: st
     console.error(`Reading the client's month figures failed: ${safeErrorCode(error)}`);
     return null;
   }
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { scope } = await requireScope();
+  // The admin's home redirects; a client's is titled with its name, as its h1.
+  return { title: scope.kind === "admin" ? undefined : (await getClient(scope, scope.clientId))?.name };
 }
 
 /**

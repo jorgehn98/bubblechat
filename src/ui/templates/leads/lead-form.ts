@@ -143,6 +143,8 @@ export type LeadFormTemplateProps = {
    * one. Its name cannot change (it is part of the encryption's AAD): to
    * rename it, remove it and add it again.
    */
+  /** Changes with every save result: the form mounts again from `initial`. */
+  formKey?: number;
   action: FormAction;
   /** Tests the saved webhook (`leads.testWebhook`). */
   testAction: FormAction;

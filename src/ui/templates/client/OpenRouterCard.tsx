@@ -72,6 +72,8 @@ export type OpenRouterCardProps = {
   errors?: { workspaceId?: string; key?: string };
   /** What was typed in the workspace field when it was refused. There is no such value for the key. */
   workspaceId?: string;
+  /** Changes with every command: the two forms with a field mount again with what the result carries. */
+  formKey?: number;
   texts: OpenRouterCardTexts;
 };
 
@@ -94,7 +96,7 @@ function explanation(props: OpenRouterCardProps): string {
 
 /** The OpenRouter card of a client's page: where its bots' calls are billed, its state and how to fix it. */
 export function OpenRouterCard(props: OpenRouterCardProps) {
-  const { source, status, workspace, keyLabel, error, managementAvailable, actions, errors = {}, workspaceId, clientActive, texts } = props;
+  const { source, status, workspace, keyLabel, error, managementAvailable, actions, errors = {}, workspaceId, formKey, clientActive, texts } = props;
   const canUseWorkspace = managementAvailable && (status === null || status === "pending" || status === "failed");
   const canCreate = managementAvailable && status === null;
   const canEnable = status === "disabled" && clientActive;
@@ -149,7 +151,7 @@ export function OpenRouterCard(props: OpenRouterCardProps) {
           </div>
         )}
         {canUseWorkspace && (
-          <form action={actions.useWorkspace} className={styles.section}>
+          <form key={`workspace-${formKey}`} action={actions.useWorkspace} className={styles.section}>
             <h3 className={styles.subtitle}>{texts.workspace.title}</h3>
             <Field label={texts.workspace.label} help={texts.workspace.help} error={errors.workspaceId}>
               {(p) => <Input {...p} name="workspaceId" autoComplete="off" spellCheck={false} defaultValue={workspaceId} />}
@@ -161,7 +163,7 @@ export function OpenRouterCard(props: OpenRouterCardProps) {
             </div>
           </form>
         )}
-        <form action={actions.pasteKey} className={styles.section}>
+        <form key={`key-${formKey}`} action={actions.pasteKey} className={styles.section}>
           <h3 className={styles.subtitle}>{texts.key.title}</h3>
           {/* Never given a value, not even after a refusal: a pasted key is not sent back to the browser. */}
           <Field label={texts.key.label} help={managedAndReady ? texts.key.helpManaged : texts.key.help} error={errors.key} id={OPENROUTER_KEY_FIELD}>

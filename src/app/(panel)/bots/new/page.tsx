@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { getLocale } from "@/app/_chrome/chrome";
 import { listClients } from "@/cores/clients";
 import { MODELS_CATALOGUE_URL } from "@/cores/models";
@@ -7,6 +9,12 @@ import { requireAdmin } from "../../_auth/access";
 import { PanelShell } from "../../_shell/PanelShell";
 import { createBotAction } from "../actions";
 import { BotFormScreen } from "../BotFormScreen";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdmin();
+  const m = dictionary(await getLocale());
+  return { title: m.bots.form.title };
+}
 
 export default async function NewBotPage() {
   const signed = await requireAdmin();

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -13,6 +14,15 @@ import { PanelShell } from "../../../../_shell/PanelShell";
 import { editorLimits, exampleInput, valuesOf } from "../_form";
 import { deleteToolAction, saveToolAction, testToolAction } from "../actions";
 import { WebhookEditorTemplate } from "@/ui/templates/tools/WebhookEditorTemplate";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string; toolId: string }> }): Promise<Metadata> {
+  const [{ scope }, { id, toolId }] = await Promise.all([requireAdmin(), params]);
+  const tool = await getHttpTool(scope, toolId).catch((error: unknown) => {
+    if (error instanceof NotFoundError) return null;
+    throw error;
+  });
+  return { title: tool?.botId === id ? tool.name : undefined };
+}
 
 /** The editor of a bot's webhook, with its test. Admin only: a client user, and a tool of another bot, get a 404. */
 export default async function ToolPage({ params, searchParams }: { params: Promise<{ id: string; toolId: string }>; searchParams: SearchParams }) {

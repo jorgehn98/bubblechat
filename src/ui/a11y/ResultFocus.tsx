@@ -1,0 +1,46 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import type { ReactNode, RefObject } from "react";
+
+import styles from "./result-focus.module.css";
+
+/** Focuses the first match that takes it: one inside a hidden tab panel does not. */
+function focusFirst(root: HTMLElement, selector: string): boolean {
+  for (const element of root.querySelectorAll<HTMLElement>(selector)) {
+    if (element.closest("[hidden]") !== null) continue;
+    element.focus();
+    if (document.activeElement === element) return true;
+  }
+  return false;
+}
+
+/**
+ * After each new `result` of a form action, keeps the keyboard where the result is: on the first field it marks
+ * invalid or, when the element that had the focus is gone (a form mounted again, a deleted row), on the result
+ * message (`data-result-focus`), then on `data-focus-fallback`. A focus that is still somewhere is not moved.
+ * The first render is not a result, unless `onLoad` says the page already comes with one.
+ */
+export function useResultFocus<E extends HTMLElement>(result: unknown, { onLoad = false }: { onLoad?: boolean } = {}): RefObject<E | null> {
+  const ref = useRef<E>(null);
+  const seen = useRef(onLoad ? undefined : result);
+  useEffect(() => {
+    if (Object.is(seen.current, result)) return;
+    seen.current = result;
+    const root = ref.current;
+    if (root === null || focusFirst(root, '[aria-invalid="true"]')) return;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    if (!focusFirst(root, "[data-result-focus]")) focusFirst(root, "[data-focus-fallback]");
+  }, [result]);
+  return ref;
+}
+
+/** `useResultFocus` around what shows the result; outside any `key` that mounts it again. */
+export function ResultFocus({ result, onLoad, children }: { result: unknown; onLoad?: boolean; children: ReactNode }) {
+  const ref = useResultFocus<HTMLDivElement>(result, { onLoad });
+  return (
+    <div ref={ref} className={styles.contents}>
+      {children}
+    </div>
+  );
+}

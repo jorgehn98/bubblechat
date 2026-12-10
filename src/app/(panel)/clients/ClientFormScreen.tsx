@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { ClientFormTemplate, type ClientFormTemplateProps } from "@/ui/templates/clients/ClientFormTemplate";
 
 import type { ClientFormState } from "./actions";
@@ -14,13 +15,15 @@ type ClientFormScreenProps = Omit<ClientFormTemplateProps, "action" | "errors" |
 export function ClientFormScreen({ action, values, ...template }: ClientFormScreenProps) {
   const [state, formAction] = useActionState(action, {});
   return (
-    <ClientFormTemplate
-      {...template}
-      action={formAction}
-      values={state.values ?? values}
-      errors={state.errors}
-      formError={state.formError}
-      showCoat={false}
-    />
+    <ResultFocus result={state}>
+      <ClientFormTemplate
+        {...template}
+        action={formAction}
+        values={state.values ?? values}
+        errors={state.errors}
+        formError={state.formError}
+        showCoat={false}
+      />
+    </ResultFocus>
   );
 }

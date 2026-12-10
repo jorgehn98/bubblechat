@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { PasswordChangeTemplate, type PasswordChangeTemplateProps } from "@/ui/templates/password/PasswordChangeTemplate";
 
 import type { PasswordState } from "./actions";
@@ -12,5 +13,9 @@ type PasswordScreenProps = Omit<PasswordChangeTemplateProps, "action" | "errors"
 
 export function PasswordScreen({ action, ...template }: PasswordScreenProps) {
   const [state, formAction] = useActionState(action, {});
-  return <PasswordChangeTemplate {...template} action={formAction} errors={state.errors} formError={state.formError} />;
+  return (
+    <ResultFocus result={state}>
+      <PasswordChangeTemplate {...template} action={formAction} errors={state.errors} formError={state.formError} />
+    </ResultFocus>
+  );
 }

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -11,6 +12,12 @@ import { requireAdmin } from "../../../_auth/access";
 import { PanelShell } from "../../../_shell/PanelShell";
 import { saveLeadFormAction, testWebhookAction } from "./actions";
 import { LeadFormScreen } from "./LeadFormScreen";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdmin();
+  const m = dictionary(await getLocale());
+  return { title: m.leads.form.title };
+}
 
 /** The contact form and the webhook of a bot. Admin only: a client user asking for it gets a 404. */
 export default async function ContactFormPage({ params }: { params: Promise<{ id: string }> }) {

@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { PrivacyTemplate, type PrivacyTemplateProps } from "@/ui/templates/privacy/PrivacyTemplate";
 
 import { useAttempts } from "../_attempts";
@@ -18,16 +19,18 @@ export function PrivacyScreen({ action, ...template }: PrivacyScreenProps) {
   // A refused erasure answers with the same candidates and the same `searchId`: the selection is kept; a new search empties it.
   const [resultsKey] = useAttempts(state.searchId, (searchId) => searchId !== undefined);
   return (
-    <PrivacyTemplate
-      {...template}
-      action={dispatch}
-      values={state.values ?? { kind: "email", value: "" }}
-      errors={state.errors}
-      formError={state.formError}
-      results={state.results}
-      resultsKey={resultsKey}
-      formKey={formKey}
-      report={state.report}
-    />
+    <ResultFocus result={state}>
+      <PrivacyTemplate
+        {...template}
+        action={dispatch}
+        values={state.values ?? { kind: "email", value: "" }}
+        errors={state.errors}
+        formError={state.formError}
+        results={state.results}
+        resultsKey={resultsKey}
+        formKey={formKey}
+        report={state.report}
+      />
+    </ResultFocus>
   );
 }

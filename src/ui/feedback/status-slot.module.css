@@ -1,0 +1,4 @@
+/* Out of the flow, so an empty region adds no gap; still rendered, so it stays in the accessibility tree. */
+.empty {
+  position: absolute;
+}

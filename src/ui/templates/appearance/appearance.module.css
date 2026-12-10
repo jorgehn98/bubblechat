@@ -344,3 +344,14 @@
     grid-column: 1 / 3;
   }
 }
+
+/* A field that takes the focus must scroll clear of the sticky save bar (WCAG 2.4.11). */
+:global(html):has(.footer) {
+  scroll-padding-bottom: calc(var(--bc-control-h) + 2 * var(--bc-space-3) + var(--bc-space-2));
+}
+
+@media (max-width: 640px) {
+  :global(html):has(.footer) {
+    scroll-padding-bottom: calc(var(--bc-tabbar-h) + var(--bc-touch) + 2 * var(--bc-space-3) + var(--bc-space-2));
+  }
+}

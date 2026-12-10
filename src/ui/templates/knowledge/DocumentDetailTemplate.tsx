@@ -7,6 +7,8 @@ import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
+import { DocumentChanges } from "./DocumentChanges";
+import type { DocumentChangeTexts } from "./DocumentChanges";
 import { DocumentStatusPill } from "./DocumentStatus";
 import type { DocumentStatus, DocumentTexts, DocumentType } from "./DocumentStatus";
 import styles from "./knowledge.module.css";
@@ -16,6 +18,8 @@ export type DocumentWarning = "tables_lost" | "images_lost" | "truncated";
 
 export type DocumentDetailTexts = {
   document: DocumentTexts;
+  /** What is said when the document changes state while on screen. */
+  changes?: DocumentChangeTexts;
   back: string;
   /** Subtitle pieces; `{name}` and `{date}` are preformatted. */
   uploaded: string;
@@ -126,6 +130,7 @@ export function DocumentDetailTemplate({
           />
         }
       />
+      {t.changes && <DocumentChanges key={d.name} documents={[{ id: d.name, name: d.name, status: d.status }]} texts={t.changes} />}
       {failed && (
         <Finding
           tone="danger"

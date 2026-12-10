@@ -8,8 +8,8 @@ import type { Column } from "../../data/Table";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
 import { EmptyState } from "../../feedback/EmptyState";
 import { Finding } from "../../feedback/Finding";
-import { InlineAlert } from "../../feedback/InlineAlert";
 import { Skeleton } from "../../feedback/Skeleton";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { StatusPill } from "../../feedback/StatusPill";
 import { ContentHeader } from "../content/ContentHeader";
 import type { BotSwitcher, ContentHeaderProps } from "../content/ContentHeader";
@@ -17,6 +17,8 @@ import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { AddDocumentDialog } from "./AddDocumentDialog";
 import type { AddDocumentProps, AddDocumentTexts } from "./AddDocumentDialog";
+import { DocumentChanges } from "./DocumentChanges";
+import type { DocumentChangeTexts } from "./DocumentChanges";
 import { DocumentStatusPill } from "./DocumentStatus";
 import type { DocumentStatus, DocumentTexts, DocumentType } from "./DocumentStatus";
 import styles from "./knowledge.module.css";
@@ -53,6 +55,8 @@ export type KnowledgeDocumentsTexts = {
   /** `{name}` is the document's name. */
   remove: { trigger: string; title: string; description: string; confirm: string; cancel: string };
   add: AddDocumentTexts;
+  /** What is said when a document is added, deleted or changes state while on screen. */
+  changes?: DocumentChangeTexts;
   agent: {
     title: string;
     meta?: string;
@@ -240,6 +244,13 @@ export function KnowledgeDocumentsTemplate({
         </Finding>
       )}
       {showAgent && <AgentCard agent={agent} texts={t.agent} />}
+      {t.changes && !loading && (
+        <DocumentChanges
+          key={sections.documents}
+          documents={documents.map(({ id, name, status }) => ({ id, name, status }))}
+          texts={t.changes}
+        />
+      )}
       {toolbar}
       {list}
     </>
@@ -262,13 +273,7 @@ function AgentCard({ agent, texts }: { agent: KnowledgeAgentSetting; texts: Know
         }
       >
         <div className={styles.stack}>
-          {agent.notice && (
-            // InlineAlert's role prop, not a DOM element that could be an <output>.
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-            <InlineAlert tone={agent.notice.tone} role={agent.notice.tone === "danger" ? "alert" : "status"}>
-              {agent.notice.text}
-            </InlineAlert>
-          )}
+          <StatusSlot tone={agent.notice?.tone}>{agent.notice?.text}</StatusSlot>
           <div className={styles.agentRow}>
             <Switch name="agentEnabled" label={texts.label} description={texts.description} defaultChecked={agent.enabled} />
             <Button type="submit" size="sm">

@@ -10,7 +10,7 @@ import { Pagination } from "../../data/Pagination";
 import { Table } from "../../data/Table";
 import type { Column } from "../../data/Table";
 import { EmptyState } from "../../feedback/EmptyState";
-import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { ContentHeader } from "../content/ContentHeader";
 import type { ContentHeaderProps } from "../content/ContentHeader";
 import { fill } from "../fill";
@@ -135,13 +135,7 @@ export function CatalogueTemplate({
   return (
     <>
       <ContentHeader {...header} />
-      {notice && (
-        // InlineAlert's role prop, not a DOM element that could be an <output>.
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-        <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
-          {notice.text}
-        </InlineAlert>
-      )}
+      <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
       {canEditAgent && agent && (
         <form action={agent.action} className={styles.agent} aria-label={texts.agent.title}>
           <Switch name="agentEnabled" label={texts.agent.label} description={agent.description} defaultChecked={agent.enabled} />

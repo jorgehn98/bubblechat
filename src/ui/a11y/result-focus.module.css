@@ -1,0 +1,4 @@
+/* The wrapper only gives the focus search a root: it takes no part in the layout. */
+.contents {
+  display: contents;
+}

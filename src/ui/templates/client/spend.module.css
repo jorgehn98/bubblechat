@@ -148,3 +148,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Only phones show it: the table's header is hidden there. */
+.phoneLabel {
+  display: none;
+  font-family: var(--bc-font-body);
+  color: var(--bc-text-3);
+}
+
+@media (max-width: 640px) {
+  .phoneLabel {
+    display: inline;
+  }
+}

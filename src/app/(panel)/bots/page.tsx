@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { getLocale } from "@/app/_chrome/chrome";
 import { appearancesOfBots } from "@/cores/appearances";
 import { agentModels, listBots, type Bot } from "@/cores/bots";
@@ -16,6 +18,12 @@ import { PanelShell } from "../_shell/PanelShell";
  * says how many exist when there are more.
  */
 const LIST_LIMIT = 100;
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireScope();
+  const m = dictionary(await getLocale());
+  return { title: m.bots.list.title };
+}
 
 export default async function BotsPage() {
   const signed = await requireScope();

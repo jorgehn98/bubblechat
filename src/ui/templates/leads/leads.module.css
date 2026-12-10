@@ -177,12 +177,11 @@
   min-width: 0;
 }
 
-/* The form's children join the layout's column, so that the sticky save bar (order 1) comes after the
-   test card instead of sitting between two cards and leaving a gap. Accepted mismatch: `order` moves only the
-   drawing, so Tab reaches Save before «Probar envío» while the bar is drawn after it; the bar is sticky at the
-   viewport edge, so it is always in reach. */
 .form {
-  display: contents;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-gutter);
+  min-width: 0;
 }
 
 .plain {
@@ -340,7 +339,6 @@
 
 /* The only action that sticks to the bottom (DESIGN.md §6). */
 .footer {
-  order: 1;
   position: sticky;
   bottom: 0;
   z-index: var(--bc-z-sticky);
@@ -465,5 +463,24 @@
 
   .contacts :is(th, td):not(:last-child) {
     padding-right: var(--bc-space-2);
+  }
+}
+
+/* A field that takes the focus must scroll clear of the sticky save bar (WCAG 2.4.11). */
+:global(html):has(.footer) {
+  scroll-padding-bottom: calc(var(--bc-control-h) + 2 * var(--bc-space-3) + var(--bc-space-2));
+}
+
+@media (max-width: 640px) {
+  :global(html):has(.footer) {
+    scroll-padding-bottom: calc(var(--bc-tabbar-h) + var(--bc-touch) + 2 * var(--bc-space-3) + var(--bc-space-2));
+  }
+}
+
+/* Phones: a long email wraps instead of being cut (WCAG 1.4.10). */
+@media (max-width: 640px) {
+  .email {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }

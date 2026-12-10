@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { getLocale } from "@/app/_chrome/chrome";
 import { analyticsSettings } from "@/cores/analytics";
 import { MODELS_CATALOGUE_URL } from "@/cores/models";
@@ -8,6 +10,12 @@ import { PanelShell } from "../../_shell/PanelShell";
 import { SETTINGS_HREFS } from "../_hrefs";
 import { analyticsSettingsAction } from "./actions";
 import { AnalyticsSettingsScreen } from "./AnalyticsSettingsScreen";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdmin();
+  const m = dictionary(await getLocale());
+  return { title: `${m.settingsFrame.tabs.analytics} · ${m.settingsFrame.title}` };
+}
 
 export default async function AnalyticsSettingsPage() {
   const signed = await requireAdmin();

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
@@ -34,6 +35,15 @@ async function askedQuestion(scope: Scope, botId: string, conversationId: string
   const analysis = (await readAnalyses(scope, [conversationId]))?.get(conversationId.toLowerCase());
   if (analysis?.botId !== botId) return undefined;
   return questionText(analysis.unanswered[Number(n)] ?? "") || undefined;
+}
+
+export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
+  const [{ scope }, params] = await Promise.all([requireScope(), searchParams]);
+  const k = dictionary(await getLocale()).knowledge;
+  // The admin's h1 is the bot's name, which is also the bot page's: the section tells the two tabs apart.
+  const requested = first(params.bot);
+  const bot = scope.kind === "admin" && requested !== undefined && isUuid(requested) ? await getBot(scope, requested) : null;
+  return { title: bot === null ? k.title : `${k.title} · ${bot.name}` };
 }
 
 export default async function KnowledgePage({ searchParams }: { searchParams: SearchParams }) {
@@ -113,7 +123,11 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
         canEditAgent={admin}
         agent={admin ? { enabled: overview.agentEnabled, inUse: overview.inUse, action: agentAction.bind(null, bot.id) } : undefined}
         // Started from a question, a taken name is refused instead of replacing that document, and the help says so.
-        texts={question === undefined ? k.texts : { ...k.texts, add: { ...k.texts.add, name: { ...k.texts.add.name, help: k.answer.nameHelp } } }}
+        texts={{
+          ...k.texts,
+          changes: k.changes,
+          ...(question !== undefined && { add: { ...k.texts.add, name: { ...k.texts.add.name, help: k.answer.nameHelp } } }),
+        }}
       />
       <AutoRefresh active={isWorking(documents)} />
     </PanelShell>

@@ -12,7 +12,7 @@ import { Select } from "../../controls/Select";
 import { Switch } from "../../controls/Switch";
 import { cx } from "../../cx";
 import { Card } from "../../data/Card";
-import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { Icon } from "../../icons/Icon";
 import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
@@ -50,6 +50,7 @@ export function LeadFormEditor({
   errors,
   formError,
   notice,
+  formKey,
   texts,
 }: LeadFormEditorProps) {
   const t = texts.test;
@@ -64,19 +65,10 @@ export function LeadFormEditor({
       )}
       <PageHeader title={title} subtitle={subtitle} />
       <div className={styles.layout}>
-        <form action={action} className={styles.form}>
-          {notice && (
-            // InlineAlert's role prop, not a DOM element that could be an <output>.
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-            <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
-              {notice.text}
-            </InlineAlert>
-          )}
-          {formError !== undefined && (
-            <InlineAlert tone="danger" role="alert">
-              {formError}
-            </InlineAlert>
-          )}
+        {/* Outside the form, which each save mounts again: their live region is already there. */}
+        <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
+        <StatusSlot tone="danger">{formError}</StatusSlot>
+        <form key={formKey} action={action} className={styles.form}>
           <Card title={texts.form.title} aside={texts.form.meta}>
             <div className={styles.stack}>
               <Switch
@@ -141,19 +133,17 @@ export function LeadFormEditor({
         <Card title={t.title}>
           <form action={testAction} className={styles.stack}>
             <p className={styles.note}>{t.help}</p>
-            {test !== undefined &&
-              (test.ok ? (
-                // InlineAlert's role prop, not a DOM element that could be an <output>.
-                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-                <InlineAlert tone="success" role="status">
-                  {fill(t.ok, { status: test.status, duration: test.duration })}
-                </InlineAlert>
-              ) : (
-                <InlineAlert tone="danger" role="alert">
-                  <code className={styles.code}>{test.code}</code> {errorCodeText(test.code, t.errors)}
-                  {test.duration !== undefined && ` ${fill(t.failedAfter, { duration: test.duration })}`}
-                </InlineAlert>
-              ))}
+            <StatusSlot tone={test?.ok === false ? "danger" : "success"}>
+              {test !== undefined &&
+                (test.ok ? (
+                  fill(t.ok, { status: test.status, duration: test.duration })
+                ) : (
+                  <>
+                    <code className={styles.code}>{test.code}</code> {errorCodeText(test.code, t.errors)}
+                    {test.duration !== undefined && ` ${fill(t.failedAfter, { duration: test.duration })}`}
+                  </>
+                ))}
+            </StatusSlot>
             <div className={styles.action}>
               <TestButton disabled={!canTest} reason={t.disabled} pendingLabel={t.running}>
                 {t.run}

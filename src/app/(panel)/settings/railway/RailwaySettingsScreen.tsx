@@ -2,13 +2,14 @@
 
 import { useActionState } from "react";
 
+import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import type { FormAction } from "@/ui/templates/form-action";
 import { RailwaySettingsTemplate, type RailwaySettingsTemplateProps } from "@/ui/templates/settings/RailwaySettingsTemplate";
 
 import { useAttempts } from "../../_attempts";
 import type { RailwayIntent, RailwaySettingsState } from "./actions";
 
-type Props = Omit<RailwaySettingsTemplateProps, "actions" | "connectForm" | "priceErrors" | "priceValues" | "notice"> & {
+type Props = Omit<RailwaySettingsTemplateProps, "actions" | "connectForm" | "priceErrors" | "priceValues" | "notice" | "formKey"> & {
   action: (previous: RailwaySettingsState, formData: FormData) => Promise<RailwaySettingsState>;
 };
 
@@ -23,20 +24,22 @@ export function RailwaySettingsScreen({ action, ...template }: Props) {
       dispatch(formData);
     };
   return (
-    <RailwaySettingsTemplate
-      key={attempt}
-      {...template}
-      connectForm={state.connectForm}
-      priceErrors={state.priceErrors}
-      priceValues={state.priceValues}
-      notice={state.notice}
-      actions={{
-        connect: run("connect"),
-        disconnect: run("disconnect"),
-        syncNow: run("sync"),
-        refreshProjects: run("refresh"),
-        setPrice: run("price"),
-      }}
-    />
+    <ResultFocus result={state}>
+      <RailwaySettingsTemplate
+        {...template}
+        formKey={attempt}
+        connectForm={state.connectForm}
+        priceErrors={state.priceErrors}
+        priceValues={state.priceValues}
+        notice={state.notice}
+        actions={{
+          connect: run("connect"),
+          disconnect: run("disconnect"),
+          syncNow: run("sync"),
+          refreshProjects: run("refresh"),
+          setPrice: run("price"),
+        }}
+      />
+    </ResultFocus>
   );
 }

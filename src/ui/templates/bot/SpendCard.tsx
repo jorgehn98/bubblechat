@@ -3,6 +3,7 @@ import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Card } from "../../data/Card";
 import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { StatusPill } from "../../feedback/StatusPill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
@@ -49,11 +50,13 @@ export type SpendCardProps = {
   formError?: string;
   /** Result of the last save or removal. */
   notice?: { tone: "success" | "danger"; text: string };
+  /** Changes with every result: the field is uncontrolled and mounts again with `value`. */
+  formKey?: number;
   texts: SpendCardTexts;
 };
 
 /** The Gasto card of a bot's Ajustes tab: monthly cap in USD credits, what was spent and how close the bot is. */
-export function SpendCard({ state, value, figures, percent, pendingNote, save, remove, error, formError, notice, texts }: SpendCardProps) {
+export function SpendCard({ state, value, figures, percent, pendingNote, save, remove, error, formError, notice, formKey, texts }: SpendCardProps) {
   const capped = state !== "none";
   return (
     <form action={save}>
@@ -74,18 +77,8 @@ export function SpendCard({ state, value, figures, percent, pendingNote, save, r
         }
       >
         <div className={styles.body}>
-          {notice && (
-            // InlineAlert's role prop, not a DOM element that could be an <output>.
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-            <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
-              {notice.text}
-            </InlineAlert>
-          )}
-          {formError !== undefined && (
-            <InlineAlert tone="danger" role="alert">
-              {formError}
-            </InlineAlert>
-          )}
+          <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
+          <StatusSlot tone="danger">{formError}</StatusSlot>
           <dl className={styles.figures}>
             <div>
               <dt>{texts.figures.month}</dt>
@@ -117,7 +110,7 @@ export function SpendCard({ state, value, figures, percent, pendingNote, save, r
           {(state === "near" || state === "reached") && (
             <InlineAlert tone={state === "near" ? "warn" : "danger"}>{texts.alerts[state]}</InlineAlert>
           )}
-          <Field label={texts.field.label} help={texts.field.help} error={error}>
+          <Field key={formKey} label={texts.field.label} help={texts.field.help} error={error}>
             {(p) => (
               <Input {...p} name="monthlyUsd" inputMode="decimal" autoComplete="off" defaultValue={value} placeholder={texts.field.placeholder} />
             )}

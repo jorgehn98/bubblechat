@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { getLocale } from "@/app/_chrome/chrome";
 import { AnalyticsStoreError, listAnalyses, type Analysis } from "@/cores/analytics";
 import {
@@ -114,6 +116,12 @@ async function usageOf(scope: Scope, ids: string[]): Promise<Map<string, Convers
     console.error(`Reading conversation usage failed: ${safeErrorCode(error)}`);
     return new Map();
   }
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireScope();
+  const m = dictionary(await getLocale());
+  return { title: m.conversations.list.title };
 }
 
 export default async function ConversationsPage({ searchParams }: { searchParams: SearchParams }) {

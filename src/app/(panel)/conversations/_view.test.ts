@@ -92,17 +92,18 @@ describe("dayParam", () => {
 const lang = (code: string) => ({ aiNotice: `ai-${code}`, privacy: `privacy-${code}` });
 
 describe("noticesOf", () => {
+  const shown = (code: string) => ({ ...lang(code), lang: code });
   // Only the fields noticesOf reads; the rest of LangTexts is irrelevant here.
   const texts = { es: lang("es"), en: lang("en") } as unknown as Parameters<typeof noticesOf>[0]["texts"];
 
   it("uses the conversation's language, matched by its primary subtag", () => {
-    expect(noticesOf({ languages: ["es", "en"], texts }, "en")).toEqual(lang("en"));
-    expect(noticesOf({ languages: ["es", "en"], texts }, "en-GB")).toEqual(lang("en"));
+    expect(noticesOf({ languages: ["es", "en"], texts }, "en")).toEqual(shown("en"));
+    expect(noticesOf({ languages: ["es", "en"], texts }, "en-GB")).toEqual(shown("en"));
   });
 
-  it("falls back to the appearance's first language", () => {
-    expect(noticesOf({ languages: ["en", "es"], texts }, "fr")).toEqual(lang("en"));
-    expect(noticesOf({ languages: ["es"], texts }, "en")).toEqual(lang("es"));
+  it("falls back to the appearance's first language, and says which one the texts are in", () => {
+    expect(noticesOf({ languages: ["en", "es"], texts }, "fr")).toEqual(shown("en"));
+    expect(noticesOf({ languages: ["es"], texts }, "en")).toEqual(shown("es"));
   });
 
   it("has none without languages", () => {

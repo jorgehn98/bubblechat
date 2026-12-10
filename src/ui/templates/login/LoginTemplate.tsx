@@ -37,9 +37,11 @@ export type LoginTemplateProps = Omit<AuthLayoutProps, "children"> & {
   notice?: string;
   /** The email typed before a failed attempt. */
   email?: string;
+  /** Changes with every attempt: the alert is a new node, so a second failure with the same words is announced too. */
+  attempt?: number;
 };
 
-export function LoginTemplate({ texts, action, error, notice, email, ...layout }: LoginTemplateProps) {
+export function LoginTemplate({ texts, action, error, notice, email, attempt, ...layout }: LoginTemplateProps) {
   const errorId = useId();
   // The generic error is about both fields: link it to each one.
   const control = (p: FieldControlProps) => ({
@@ -60,7 +62,7 @@ export function LoginTemplate({ texts, action, error, notice, email, ...layout }
           </InlineAlert>
         )}
         {error !== undefined && (
-          <InlineAlert id={errorId} tone="danger" role="alert">
+          <InlineAlert key={attempt} id={errorId} tone="danger" role="alert">
             {error}
           </InlineAlert>
         )}

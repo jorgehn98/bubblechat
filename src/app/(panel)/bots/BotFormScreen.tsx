@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { BotFormTemplate, type BotFormTemplateProps } from "@/ui/templates/bot/BotFormTemplate";
 
 import { useAttempts } from "../_attempts";
@@ -15,5 +16,9 @@ type BotFormScreenProps = Omit<BotFormTemplateProps, "action" | "errors" | "form
 export function BotFormScreen({ action, values, ...template }: BotFormScreenProps) {
   const [state, formAction] = useActionState(action, {});
   const [attempt] = useAttempts(state);
-  return <BotFormTemplate key={attempt} {...template} action={formAction} values={state.values ?? values} errors={state.errors} formError={state.formError} />;
+  return (
+    <ResultFocus result={state}>
+      <BotFormTemplate key={attempt} {...template} action={formAction} values={state.values ?? values} errors={state.errors} formError={state.formError} />
+    </ResultFocus>
+  );
 }
