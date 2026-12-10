@@ -84,7 +84,8 @@ describe("rowView", () => {
   });
 
   it("shows the chunks of a ready document and of one being replaced, which still answers", () => {
-    expect(rowView("es", summary({ chunks: 12_000 }), es).chunks).toBe("12.000");
+    expect(rowView("es", summary({ chunks: 12_000 }), es)).toMatchObject({ chunks: "12.000", chunksPhrase: "12.000 trozos" });
+    expect(rowView("es", summary({ chunks: 1 }), es).chunksPhrase).toBe("1 trozo");
     expect(rowView("en", summary({ status: "replacing", chunks: 21 }), en).chunks).toBe("21");
   });
 

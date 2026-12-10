@@ -221,6 +221,8 @@ export const es: Messages = {
     languages: { es: "Español", en: "English" },
     source: "Código fuente (AGPL-3.0)",
     missing: "Sin dato",
+    /** Beside the label of a field the browser will not accept empty: said as "Nombre (obligatorio)". */
+    required: "obligatorio",
     file: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
   },
   source: {

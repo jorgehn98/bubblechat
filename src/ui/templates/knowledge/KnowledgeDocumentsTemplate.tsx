@@ -33,6 +33,8 @@ export type DocumentRow = {
   size: string;
   /** Preformatted; omitted while there are none yet (a grey dash). */
   chunks?: string;
+  /** The same with its unit, "52 trozos": a phone's list has no column header to say what the figure is. */
+  chunksPhrase?: string;
   status: DocumentStatus;
   /** Ready but embedded with another model: it is not read until it is reindexed. */
   outdated?: boolean;
@@ -145,8 +147,18 @@ export function KnowledgeDocumentsTemplate({
     },
     { key: "type", header: t.columns.type, skeleton: "4ch", render: (d) => t.document.types[d.type] },
     { key: "size", header: t.columns.size, numeric: true, render: (d) => d.size },
-    // The chunk count is for the detail page on phones: there is no room to say what the figure is.
-    { key: "chunks", header: t.columns.chunks, numeric: true, phone: "hidden", render: (d) => d.chunks },
+    {
+      key: "chunks",
+      header: t.columns.chunks,
+      numeric: true,
+      render: (d) =>
+        d.chunks === undefined ? undefined : (
+          <>
+            <span className={styles.chunkFigure}>{d.chunks}</span>
+            <span className={styles.chunkPhrase}>{d.chunksPhrase}</span>
+          </>
+        ),
+    },
     {
       key: "status",
       header: t.columns.status,

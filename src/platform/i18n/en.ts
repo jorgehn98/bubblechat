@@ -224,6 +224,7 @@ export const en = {
     languages: { es: "Español", en: "English" },
     source: "Source code (AGPL-3.0)",
     missing: "No data",
+    required: "required",
     file: { choose: "Choose file", none: "No file chosen" },
   },
   source: {
