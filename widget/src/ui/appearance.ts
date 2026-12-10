@@ -1,7 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { ThemeMode } from "../api/types";
 
-/** `auto` follows the visitor's system and its changes; otherwise fixed. */
 // The conditions of the widget.css media query where the panel takes the screen.
 const FULL_SCREEN_QUERIES = ["(width < 480px)", "(max-height: 480px)"];
 
@@ -24,6 +23,7 @@ export function useFullScreen(): boolean {
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
+/** `auto` follows the visitor's system and its changes; otherwise fixed. */
 export function useColorScheme(mode: ThemeMode): "light" | "dark" {
   // Read synchronously so an `auto` widget on a dark system never paints light first.
   const [systemDark, setSystemDark] = useState(
