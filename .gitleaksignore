@@ -1,48 +1,48 @@
 # False positives of a full-history scan with gitleaks v8.30.1 (fingerprint = commit:file:rule:line).
 # A React `key:` prop in the bots list template, not an API key.
-e890b4d0920a3bbd692c899830e9e337b0c239d6:src/ui/templates/bots/BotsListTemplate.tsx:generic-api-key:99
+511a9cf6aacd9558e5d6301a4a7a91bb4613bd51:src/ui/templates/bots/BotsListTemplate.tsx:generic-api-key:99
 # The same React `key:` prop, in a later commit of the bots list template.
-2cf572dd26cdc79cfe8a751918f6ee39bbe7c405:src/ui/templates/bots/BotsListTemplate.tsx:generic-api-key:126
+434e9f7fa4b4589beb98a9c099c04a7918688af4:src/ui/templates/bots/BotsListTemplate.tsx:generic-api-key:126
 # A fake sample password in the dev UI gallery data, not a credential.
-770ffb4698532fc6d670bf6d004342f1754c47f7:src/app/dev/ui/templates/client/_sample.ts:generic-api-key:35
+66931a6fd2f43d6f5277e7960f22a89eccbca7a3:src/app/dev/ui/templates/client/_sample.ts:generic-api-key:35
 # T35: fake OpenRouter keys and obfuscated key labels in tests and in the dev UI gallery, not credentials.
 # Later commits replace the test literals with `test-key-…` values; the gallery keeps the label format OpenRouter shows.
 # A fake key of the management client's unit test (safeLabel).
-be252ddbcea3c0c339616c2f68473fbae8899f64:src/cores/models/management.test.ts:generic-api-key:5
+18f4071e5c8b11ba0994f699f8fd3710366d8da9:src/cores/models/management.test.ts:generic-api-key:5
 # A fake obfuscated key label in the dev UI gallery data (managed account).
-7fb30a5e9d2a692c5662995b191ba1a5b18d9653:src/app/dev/ui/templates/client/_sample.ts:generic-api-key:38
+f43332c869d8d1ff780c6a68c8d4a2b6f3a0b6df:src/app/dev/ui/templates/client/_sample.ts:generic-api-key:38
 # A fake obfuscated key label in the dev UI gallery data (manual key).
-7fb30a5e9d2a692c5662995b191ba1a5b18d9653:src/app/dev/ui/templates/client/_sample.ts:generic-api-key:47
+f43332c869d8d1ff780c6a68c8d4a2b6f3a0b6df:src/app/dev/ui/templates/client/_sample.ts:generic-api-key:47
 # A fake obfuscated key label in the OpenRouter card's template test.
-7fb30a5e9d2a692c5662995b191ba1a5b18d9653:src/app/dev/ui/templates/client/openrouter-card.test.tsx:generic-api-key:21
+f43332c869d8d1ff780c6a68c8d4a2b6f3a0b6df:src/app/dev/ui/templates/client/openrouter-card.test.tsx:generic-api-key:21
 # A fake pasted key in the panel's OpenRouter action test.
-95a68b007a2766cde34c843f2fbe648ef8789c5f:src/app/(panel)/clients/openrouter.int.test.ts:generic-api-key:34
+5fb125beedc4ec101a6d04827c925056e902203f:src/app/(panel)/clients/openrouter.int.test.ts:generic-api-key:34
 # A fake instance key in the panel's OpenRouter action test.
-95a68b007a2766cde34c843f2fbe648ef8789c5f:src/app/(panel)/clients/openrouter.int.test.ts:generic-api-key:52
+5fb125beedc4ec101a6d04827c925056e902203f:src/app/(panel)/clients/openrouter.int.test.ts:generic-api-key:52
 # A fake key returned by the local fake OpenRouter in the account tests (half-written key).
-be252ddbcea3c0c339616c2f68473fbae8899f64:src/cores/models/accounts.int.test.ts:generic-api-key:661
+18f4071e5c8b11ba0994f699f8fd3710366d8da9:src/cores/models/accounts.int.test.ts:generic-api-key:661
 # A fake key in the account tests (label that holds the key).
-be252ddbcea3c0c339616c2f68473fbae8899f64:src/cores/models/accounts.int.test.ts:generic-api-key:738
+18f4071e5c8b11ba0994f699f8fd3710366d8da9:src/cores/models/accounts.int.test.ts:generic-api-key:738
 # A fake instance key in the account tests.
-98a254928931b3e9db73d5a0a3441463d0ec7e4d:src/cores/models/accounts.int.test.ts:generic-api-key:36
+42e8506db041a6f16b3c8c3d7470b353c87fb995:src/cores/models/accounts.int.test.ts:generic-api-key:36
 # A fake obfuscated key label expected from the local fake OpenRouter in the account tests.
-98a254928931b3e9db73d5a0a3441463d0ec7e4d:src/cores/models/accounts.int.test.ts:generic-api-key:175
+42e8506db041a6f16b3c8c3d7470b353c87fb995:src/cores/models/accounts.int.test.ts:generic-api-key:175
 # A fake key returned by the local fake OpenRouter in the account tests (key that cannot be stored).
-98a254928931b3e9db73d5a0a3441463d0ec7e4d:src/cores/models/accounts.int.test.ts:generic-api-key:274
+42e8506db041a6f16b3c8c3d7470b353c87fb995:src/cores/models/accounts.int.test.ts:generic-api-key:274
 # The same fake key, as the fake OpenRouter keeps it.
-98a254928931b3e9db73d5a0a3441463d0ec7e4d:src/cores/models/accounts.int.test.ts:generic-api-key:275
+42e8506db041a6f16b3c8c3d7470b353c87fb995:src/cores/models/accounts.int.test.ts:generic-api-key:275
 # A fake obfuscated key label of a manual account in the account tests.
-98a254928931b3e9db73d5a0a3441463d0ec7e4d:src/cores/models/accounts.int.test.ts:generic-api-key:347
+42e8506db041a6f16b3c8c3d7470b353c87fb995:src/cores/models/accounts.int.test.ts:generic-api-key:347
 # The same fake label, as clientAccount returns it.
-98a254928931b3e9db73d5a0a3441463d0ec7e4d:src/cores/models/accounts.int.test.ts:generic-api-key:349
+42e8506db041a6f16b3c8c3d7470b353c87fb995:src/cores/models/accounts.int.test.ts:generic-api-key:349
 # T55: a fake instance key in the analytics model test, later replaced.
-abe55447f75cd03c5888f1d010d8db632689423d:src/cores/analytics/model.int.test.ts:generic-api-key:36
+4cf6f80b94f2314d6e1143e198c41d67bb2a8e47:src/cores/analytics/model.int.test.ts:generic-api-key:36
 # T53: fake OpenRouter keys of the reconciliation tests, used only against the local fake OpenRouter, not credentials.
 # A fake instance key in the reconciliation test's environment.
-65de456c71ecf63b1776bf219668ec8800063015:src/cores/models/reconcile.int.test.ts:generic-api-key:53
+053e4dcbd3cbb3492c817745473233cdacd912a3:src/cores/models/reconcile.int.test.ts:generic-api-key:53
 # A fake pasted key in the test of when a key was stored.
-65de456c71ecf63b1776bf219668ec8800063015:src/cores/models/reconcile.int.test.ts:generic-api-key:416
+053e4dcbd3cbb3492c817745473233cdacd912a3:src/cores/models/reconcile.int.test.ts:generic-api-key:416
 # A fake key pasted over a disabled account.
-e0c71c56e02c6607ca8fec0810fffe4fb7c0faf3:src/cores/models/reconcile.int.test.ts:generic-api-key:599
+db9965c45baa1765275a013342b9f913f4cb32bf:src/cores/models/reconcile.int.test.ts:generic-api-key:599
 # The obfuscated sample key label of the gallery, after the sample client was renamed.
-efa67b23fb8de36c844dafe77bb45c25c2eb465e:src/app/dev/ui/templates/client/_sample.ts:generic-api-key:46
+88798128cf6aa65b3f79d9dbc5db71495e01a423:src/app/dev/ui/templates/client/_sample.ts:generic-api-key:46
