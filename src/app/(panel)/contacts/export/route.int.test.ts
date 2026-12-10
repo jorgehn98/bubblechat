@@ -104,16 +104,17 @@ describe("GET /contacts/export", () => {
 
   it("applies the list's filters: bot, delivery and the last day counting", async () => {
     const a = await seedClient("ana@example.test");
-    const b = await seedClient("luis@example.test");
+    // An address no other file leaves failed: the files of a run share the database.
+    const b = await seedClient("marta@example.test");
     await getDb().execute(sql`update led_leads set delivery = 'failed', last_error_code = 'http_502' where id = ${a.leadId}`);
 
     const all = await body(await get());
     expect(all).toContain("ana@example.test");
-    expect(all).toContain("luis@example.test");
+    expect(all).toContain("marta@example.test");
     expect(await body(await get(`?bot=${b.botId}`))).not.toContain("ana@example.test");
     const failed = await body(await get("?delivery=failed"));
     expect(failed).toContain("ana@example.test");
-    expect(failed).not.toContain("luis@example.test");
+    expect(failed).not.toContain("marta@example.test");
     // Today's leads are inside a range that ends today.
     const today = new Date().toISOString().slice(0, 10);
     expect(await body(await get(`?from=${today}&to=${today}&bot=${a.botId}`))).toContain("ana@example.test");
