@@ -271,7 +271,7 @@ The app records the cost of each model call as OpenRouter reports it. Until a da
 | The client's key | How it is reconciled |
 | --- | --- |
 | Created by the app (needs `OPENROUTER_MANAGEMENT_KEY`) | With OpenRouter's `GET /api/v1/activity` for that key, read with the management key. This is OpenRouter's API, not the panel's Activity page. |
-| Pasted by you (client page → OpenRouter tab → Paste a key) | From the key's own running total (`GET /api/v1/key`). No management key needed. The day you paste it keeps its estimate. |
+| Pasted by you (client page → OpenRouter tab → Paste a key) | From the key's own running total (`GET /api/v1/key`). No management key needed. The day you paste it keeps its estimate. Use that key only in BubbleChat and only for that client: everything it spends is counted as theirs. |
 | The instance key (`OPENROUTER_API_KEY`) | Never: those costs stay estimates. |
 
 The management key can create and delete keys of your OpenRouter account, so treat it as a secret. With it set, a new client's bots are unavailable until its account is ready; an existing client gets one with **Create its workspace and key** on its OpenRouter tab. If you remove the variable later, the accounts it created can no longer be reconciled. A day that cannot be reconciled is reported in the panel's Activity page, and the client's Spend tab says how many days of the month include an estimate. OpenRouter serves only the last 30 days, so fix a failing key before then.

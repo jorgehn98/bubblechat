@@ -545,9 +545,9 @@ export const en = {
         },
         key: {
           title: "Paste a key",
-          help: "A regular key of the client's own OpenRouter account. It is checked with OpenRouter before it is saved and it is never shown again.",
+          help: "A regular key of the client's own OpenRouter account. Use it only in BubbleChat and for this client: everything it spends counts as their usage. It is checked with OpenRouter before it is saved and it is never shown again.",
           helpManaged:
-            "It replaces the key the app created, and the app disables the old one in OpenRouter (if that fails, an event is recorded). The pasted key is checked before it is saved and never shown again.",
+            "It replaces the key the app created, and the app disables the old one in OpenRouter (if that fails, an event is recorded). Use the pasted key only in BubbleChat and for this client: everything it spends counts as their usage. The pasted key is checked before it is saved and never shown again.",
           label: "OpenRouter key",
           submit: "Save the key",
           submitting: "Checking…",

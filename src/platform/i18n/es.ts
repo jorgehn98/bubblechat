@@ -545,9 +545,9 @@ export const es: Messages = {
         },
         key: {
           title: "Pegar clave",
-          help: "Una clave normal de la cuenta de OpenRouter del propio cliente. Se comprueba con OpenRouter antes de guardarla y no se vuelve a mostrar.",
+          help: "Una clave normal de la cuenta de OpenRouter del propio cliente. Úsala solo en BubbleChat y para este cliente: todo lo que gaste se cuenta en su consumo. Se comprueba con OpenRouter antes de guardarla y no se vuelve a mostrar.",
           helpManaged:
-            "Sustituye a la clave que creó la app, y la app desactiva la antigua en OpenRouter (si falla, se registra un evento). La clave pegada se comprueba antes de guardarla y no se vuelve a mostrar.",
+            "Sustituye a la clave que creó la app, y la app desactiva la antigua en OpenRouter (si falla, se registra un evento). Usa la clave pegada solo en BubbleChat y para este cliente: todo lo que gaste se cuenta en su consumo. Se comprueba antes de guardarla y no se vuelve a mostrar.",
           label: "Clave de OpenRouter",
           submit: "Guardar la clave",
           submitting: "Comprobando…",
