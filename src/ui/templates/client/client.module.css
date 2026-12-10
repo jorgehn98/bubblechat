@@ -11,13 +11,13 @@
   gap: var(--bc-space-2);
 }
 
-/* A long user name wraps by words, as the address beside it does, and keeps a name's width. */
+/* A long user name wraps by words, as the address beside it does. No minimum width: with one, short rows
+   no longer fit at 1280 px (T68 visual pass); a single word longer than the cap still breaks. */
 .strong {
   display: inline-block;
-  min-width: var(--bc-measure-name);
   max-width: var(--bc-measure-label);
   font-weight: var(--bc-weight-strong);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .name {
