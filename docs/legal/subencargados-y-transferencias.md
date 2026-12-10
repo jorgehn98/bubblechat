@@ -30,7 +30,7 @@ El proveedor que respondió realmente cada vez queda registrado en la aplicació
 ## Medidas de privacidad frente a los modelos
 
 - Todas las peticiones llevan `data_collection: "deny"` por defecto: solo se enrutan a proveedores que declaran no recoger datos.
-- **Retención cero (ZDR)** opcional por bot (ADR 0014, punto 6). Si se activa, solo responden proveedores compatibles; salvo que la cuenta de OpenRouter esté en «ZDR only», eso incluye los de «Safety Retention», que pueden conservar el texto solo para prevenir abusos.
+- **Retención cero (ZDR)** opcional por bot (ADR 0014, punto 6). Si se activa, la aplicación pide a OpenRouter solo endpoints con ZDR. Según OpenRouter, eso incluye a los proveedores con «Safety Retention», que pueden conservar el texto para prevenir abusos, salvo que la cuenta esté configurada en «ZDR only» (Settings › Privacy), cosa que decide el OPERADOR.
 - Si algún día se cambia este valor por defecto en una instancia, hay que actualizar esta lista y avisar al CLIENTE.
 - La cuenta de OpenRouter es del OPERADOR; cada cliente puede tener un espacio de trabajo y una clave propios [OPCIONAL, SI SE USA EL MODO DE CLAVE POR CLIENTE], lo que separa el consumo, no la responsabilidad de privacidad.
 
