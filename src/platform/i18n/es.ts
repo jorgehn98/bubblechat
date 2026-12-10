@@ -343,7 +343,7 @@ export const es: Messages = {
         meta: "del 1 al {day}, todos los clientes",
         toDate: "A cobrar hasta hoy",
         forecast: "Previsto a {date}",
-        cost: "Coste real (infra + IA)",
+        cost: "Coste (infra + IA, sin comisión)",
         conversations: "Conversaciones",
         toDateNote: "Cuotas {fee} + uso con margen {usage}",
         forecastNote: "Si sigue el ritmo de los últimos 14 días",

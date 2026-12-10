@@ -343,7 +343,7 @@ export const en = {
         meta: "1 to {day}, all clients",
         toDate: "To bill so far",
         forecast: "Forecast for {date}",
-        cost: "Real cost (infra + AI)",
+        cost: "Cost (infra + AI, without commission)",
         conversations: "Conversations",
         toDateNote: "Fees {fee} + usage with margin {usage}",
         forecastNote: "If the last 14 days' pace holds",
