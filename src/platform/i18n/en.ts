@@ -1199,7 +1199,7 @@ export const en = {
         label: "Idle minutes",
         help: "A conversation is analysed once it has had no messages for this long. From 10 to 240; 30 by default.",
       },
-      cost: "Analytics covers the whole instance: every active client and its bots. Switching it on also analyses the idle conversations of the last 7 days, and sends their transcript to the model's provider, under each bot's data policy (no data collection and, if the bot has it on, zero data retention). Its spend is counted apart, as “analytics”, in each client's breakdown, and adds to its bot's spend cap.",
+      cost: "Analytics covers the whole instance: every active client and its bots. Switching it on also analyses the idle conversations of the last 7 days, and sends their transcript to the model's provider, under each bot's data policy (no data collection and, if the bot has ZDR on, asking for zero data retention endpoints only, which does not rule out “Safety Retention” unless the account is “ZDR only”). Its spend is counted apart, as “analytics”, in each client's breakdown, and adds to its bot's spend cap.",
       submit: "Save",
       submitting: "Saving…",
     },
@@ -1393,10 +1393,10 @@ export const en = {
       },
       zdr: {
         label: "Zero data retention (ZDR)",
-        description: "Only providers that keep neither the messages nor the answers. It may rule out some models.",
+        description: "Asks OpenRouter for zero data retention endpoints only; it may rule out some models. According to OpenRouter, providers with “Safety Retention” may keep the text to prevent abuse, unless the account is set to “ZDR only” (Settings › Privacy), which is up to whoever runs the instance.",
       },
       policy:
-        "Provider data policy: by default, only providers that neither keep nor train on the data (data_collection: deny).",
+        "Provider data policy: by default, only providers that do not collect the data (data_collection: deny).",
     },
     agent: {
       title: "Agent",
@@ -2369,7 +2369,7 @@ export const en = {
       possible: "Contacts whose delivery to a webhook was running when they were deleted, so the receiver may have them even though the app never saw the answer (last attempt: {list}).",
       external: "The bot called external tools, whose owners keep what was sent: {list}.",
       noExternal: "The bot did not call any external tool in these conversations.",
-      providers: "Model providers received the text of the messages. Their retention is theirs: by default no data collection is allowed, and zero data retention is optional.",
+      providers: "Model providers received the text of the messages. Their retention is theirs: by default no data collection is allowed, and each bot can ask for zero data retention (ZDR) endpoints, which does not stop a provider from keeping the text to prevent abuse unless the OpenRouter account is “ZDR only”.",
       backups: "The backups keep what was deleted for up to 27 days.",
       idRecords: "The event log, the audit log and the model-call records only hold ids and codes, and stay.",
       browserSession: "The visitor's browser keeps its session token until the tab is closed.",

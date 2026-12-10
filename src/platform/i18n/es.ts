@@ -1200,7 +1200,7 @@ export const es: Messages = {
         label: "Minutos de inactividad",
         help: "Una conversación se analiza cuando lleva este tiempo sin mensajes. De 10 a 240; 30 por defecto.",
       },
-      cost: "La analítica es de toda la instancia: todos los clientes activos y sus bots. Al encenderla analiza también las conversaciones inactivas de los últimos 7 días, y envía su transcripción al proveedor del modelo, con la política de datos de cada bot (sin recopilación de datos y, si el bot la tiene activada, retención cero). El gasto se cuenta aparte, como «analítica», en el desglose de cada cliente, y suma al tope de gasto de su bot.",
+      cost: "La analítica es de toda la instancia: todos los clientes activos y sus bots. Al encenderla analiza también las conversaciones inactivas de los últimos 7 días, y envía su transcripción al proveedor del modelo, con la política de datos de cada bot (sin recopilación de datos y, si el bot tiene ZDR, pidiendo solo endpoints con retención cero, lo que no excluye la «Safety Retention» salvo en una cuenta «ZDR only»). El gasto se cuenta aparte, como «analítica», en el desglose de cada cliente, y suma al tope de gasto de su bot.",
       submit: "Guardar",
       submitting: "Guardando…",
     },
@@ -1394,10 +1394,10 @@ export const es: Messages = {
       },
       zdr: {
         label: "Retención cero (ZDR)",
-        description: "Solo proveedores que no guardan ni los mensajes ni las respuestas. Puede dejar fuera algunos modelos.",
+        description: "Pide a OpenRouter solo endpoints con retención cero; puede dejar fuera algunos modelos. Según OpenRouter, los proveedores con «Safety Retention» pueden guardar el texto para prevenir abusos, salvo que la cuenta esté en «ZDR only» (Settings › Privacy), cosa que decide quien opera la instancia.",
       },
       policy:
-        "Política de datos de los proveedores: por defecto, solo proveedores que no guardan ni entrenan con los datos (data_collection: deny).",
+        "Política de datos de los proveedores: por defecto, solo proveedores que no recogen los datos (data_collection: deny).",
     },
     agent: {
       title: "Agente",
@@ -2372,7 +2372,7 @@ export const es: Messages = {
       possible: "Contactos cuyo envío a un webhook estaba en curso al borrarlos, así que el receptor puede tenerlos aunque la app no llegara a ver la respuesta (último intento: {list}).",
       external: "El bot llamó a herramientas externas, cuyos dueños conservan lo que se les envió: {list}.",
       noExternal: "El bot no llamó a ninguna herramienta externa en estas conversaciones.",
-      providers: "Los proveedores de modelos recibieron el texto de los mensajes. Su conservación es suya: por defecto no se permite recopilar datos y la retención cero es opcional.",
+      providers: "Los proveedores de modelos recibieron el texto de los mensajes. Su conservación es suya: por defecto no se permite recopilar datos, y cada bot puede pedir endpoints con retención cero (ZDR), lo que no excluye que un proveedor guarde el texto para prevenir abusos salvo en una cuenta de OpenRouter «ZDR only».",
       backups: "Las copias de seguridad conservan lo borrado hasta 27 días.",
       idRecords: "El registro de eventos, la auditoría y el de llamadas a modelos solo guardan ids y códigos, y se quedan.",
       browserSession: "El navegador del visitante guarda su token de sesión hasta que cierra la pestaña.",
