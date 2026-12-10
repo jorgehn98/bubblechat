@@ -66,6 +66,7 @@ On start the server validates its configuration (and exits with the list of inva
 | Variable | Required | Description |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Postgres connection URL (`postgres://` or `postgresql://`). |
+| `DATABASE_POOL_MAX` | no | Connections of the app's own Postgres pool. Default `10`, a whole number from `1` to `200`. A busy site (tens or hundreds of visitors at once) may need more. The job queue opens its own connections besides (10 by default), and the total must stay under Postgres's `max_connections` (100 by default): see [the deployment guide](docs/guides/deploy.md). |
 | `BUBBLECHAT_PUBLIC_URL` | yes | Public URL of the instance; `https` except on `localhost`, `127.0.0.1` or `[::1]`. |
 | `BUBBLECHAT_SECRET_KEY` | yes | 32 random bytes in base64; encrypts secrets stored in the database. `openssl rand -base64 32`. |
 | `BETTER_AUTH_SECRET` | yes | Session signing secret, at least 32 characters. |
@@ -219,7 +220,7 @@ The administrator gives a bot its own tools from the **Agent** tab. Client users
 - **Webhook tools** call your URL with `POST` or `GET`. You write the description the model reads and a restricted JSON Schema for the input, and can add headers (secret ones are stored encrypted) and a timeout from 1 to 20 s (10 by default) for the screen's test call; a call while the bot answers has no time limit unless the bot sets a tools timeout under Limits. The screen has a test call.
 - **MCP servers**, up to 5 per bot. Their tools arrive switched off and you approve each one; if its description or schema later changes, it is switched off until you approve it again. Listings are refreshed daily.
 
-A bot has at most 20 enabled external tools, webhooks and MCP together. Calls follow the same [outbound safety](#contacts-and-the-webhook) rules as the contact webhook, and are rate limited per conversation and per bot. Details: [tools](docs/cores/tools.md).
+A bot has at most 20 enabled external tools, webhooks and MCP together. Calls follow the same [outbound safety](#contacts-and-the-webhook) rules as the contact webhook, and are rate limited per conversation. Details: [tools](docs/cores/tools.md).
 
 ### Conversations
 

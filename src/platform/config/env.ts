@@ -42,6 +42,9 @@ const isHttp = (url: URL | null): url is URL => url !== null && /^https?:$/.test
 export const envSchema = z
   .object({
     DATABASE_URL: postgresUrl,
+    // Connections of the app's own pool. The job queue opens its own besides (pg-boss, 10 by default), and the total
+    // must stay under Postgres's max_connections (100 by default): see docs/guides/deploy.md.
+    DATABASE_POOL_MAX: z.preprocess(emptyAsUndefined, z.coerce.number().int().min(1).max(200).default(10)),
     BUBBLECHAT_PUBLIC_URL: httpUrl,
     BUBBLECHAT_SECRET_KEY: secretKey,
     BETTER_AUTH_SECRET: z.string().min(32, "must be at least 32 characters"),
