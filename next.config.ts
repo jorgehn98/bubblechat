@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
   experimental: { agentUpgrade: false },
   // Shown on /source.
   env: { BUBBLECHAT_VERSION: packageJson.version },
+  // Browsers ask for it on their own, whatever icons the page declares.
+  async rewrites() {
+    return [{ source: "/favicon.ico", destination: "/brand/favicon-32.svg" }];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
