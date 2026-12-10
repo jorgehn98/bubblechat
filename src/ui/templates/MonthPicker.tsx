@@ -26,7 +26,9 @@ export function MonthPicker({ value, options, action, hidden, texts, children }:
       {children}
       <Field label={texts.month}>
         {(p) => (
-          <Select {...p} name="month" defaultValue={value}>
+          // An uncontrolled select keeps what it showed when React reuses it or the browser restores the page: a new
+          // month is a new node, and nothing is restored into it.
+          <Select {...p} key={value} name="month" defaultValue={value} autoComplete="off">
             {options.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
