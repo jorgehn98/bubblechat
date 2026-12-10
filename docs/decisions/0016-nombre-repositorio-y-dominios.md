@@ -16,7 +16,7 @@ La URL del `widget.js` queda pegada en las webs de los clientes, así que el dom
 
 ## Decisión
 - **Repositorio público:** `github.com/jorgehn98/bubblechat`, en la cuenta personal. Se puede trasladar a una organización más adelante; GitHub redirige.
-- **Landing:** `jorgex.si/proyectos/bubblechat`, que ya existe. El "Powered by" por defecto enlaza allí.
+- **Landing:** `jorgex.si/proyectos/bubblechat`, que ya existe. El "Powered by" por defecto y `/source` enlazan al repositorio de GitHub, donde están el código y la instalación (decisión del dueño del 2026-12-10).
 - **Instancia de referencia:** `bubblechat.jorgex.si`, para el panel, la API del widget y `widget.js`.
 - **Documentación:** el README y `docs/` del repositorio.
 - **No se compra dominio propio.** jorgex.pro se reserva para la carta de presentación del dueño.
