@@ -205,7 +205,7 @@
   align-items: center;
   height: var(--bc-control-h);
   padding: 0 var(--bc-space-3);
-  border: var(--bc-border-width) solid var(--w-border);
+  border: var(--bc-border-width) solid var(--bc-border-control);
   border-radius: var(--bc-radius-sm);
   color: var(--w-text-3);
   overflow: hidden;
