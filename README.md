@@ -83,7 +83,7 @@ A client user never receives the data of other clients or the admin-only fields:
 | System prompt | Up to 20,000 characters. `{{brand_name}}` and `{{language}}` are replaced per conversation. A fixed rule that the assistant is an AI and never claims to be human is always appended after it. |
 | Model | Any OpenRouter model id in the form `provider/model`; the list is only a suggestion and the id is not checked until the first call. |
 | Fallback models | From 0 to 3, different from each other and from the main model, tried in order if it fails. |
-| Zero data retention (ZDR) | Asks OpenRouter for zero data retention endpoints only. According to OpenRouter, "Safety Retention" providers may still keep the text to prevent abuse unless the account is set to "ZDR only" in Settings › Privacy ([deployment guide](docs/guides/deploy.md#models-and-the-providers-that-receive-the-text)). With or without it, requests ask for providers that do not collect the data (`data_collection: deny`). |
+| Zero data retention (ZDR) | Asks OpenRouter for zero data retention endpoints only. According to OpenRouter, "Safety Retention" endpoints, where OpenRouter or the provider may keep the text to prevent abuse, are still used unless the account is set to "ZDR only" in Settings › Privacy, and flagged child sexual abuse material may be kept even then ([deployment guide](docs/guides/deploy.md#models-and-the-providers-that-receive-the-text)). With or without it, requests ask for providers that do not collect the data (`data_collection: deny`). |
 | Pause the bot | The widget shows the paused message on every appearance until you **Resume the bot**. |
 
 ### Appearances and the embed snippet
