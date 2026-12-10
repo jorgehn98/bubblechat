@@ -1,9 +1,10 @@
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
+
+import { openDrizzle } from "./query-errors";
 
 // Session-level advisory lock key shared by every BubbleChat process ("BCMG").
 // Any fixed value works as long as nothing else in the database uses it.
@@ -48,7 +49,7 @@ export async function runMigrations(
       delayMs = Math.min(delayMs * 2, 2_000);
     }
     try {
-      await migrate(drizzle({ client }), { migrationsFolder });
+      await migrate(openDrizzle(client), { migrationsFolder });
     } finally {
       await client`select pg_advisory_unlock(${MIGRATION_LOCK_KEY})`;
     }

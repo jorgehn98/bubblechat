@@ -8,8 +8,8 @@ function codeOf(value: unknown): string | undefined {
 
 /**
  * A loggable code for an error: the SQLSTATE or Node error code, never the
- * message. Drizzle puts query parameters in its messages, and those can be
- * personal data or secrets.
+ * message, which can hold personal data or secrets (query errors are rebuilt
+ * without values in query-errors.ts; errors of other origins are not).
  */
 export function safeErrorCode(error: unknown): string {
   const cause = error && typeof error === "object" && "cause" in error ? error.cause : undefined;
