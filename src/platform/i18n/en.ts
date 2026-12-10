@@ -57,7 +57,6 @@ export const en = {
       ref_column_invalid: "The reference column is not valid: choose one from the file. If the catalogue already has rows, it cannot be changed.",
       confirm_delete: "Tick the box that confirms the deletion. Nothing was applied.",
       import_blocked: "The import has lines with errors and was not applied. Fix the file and upload it again.",
-      too_many_rows: "With this import the catalogue would pass 50,000 rows, so it was not applied. Split the file or delete rows.",
       catalogue_too_large: "With this change the catalogue's data would pass 80 MB, so it was not saved. Delete rows, remove columns or shorten texts.",
       missing_ref_column: "The file no longer has the catalogue's reference column (the catalogue has rows now). Upload a file that includes it.",
       too_many_columns: "With the new columns the catalogue would pass 60 columns. Remove the ones you do not need or tick “Remove these columns from the catalogue” in the preview.",
@@ -116,7 +115,6 @@ export const en = {
         invalid: "Not valid: {domain}. Write only the domain name, without scheme, port or path, like example.com; IP addresses are not accepted.",
         // `invalid` with more than one refused entry.
         invalidMany: "Not valid: {domain}. Write only domain names, without scheme, port or path, like example.com; IP addresses are not accepted.",
-        too_many: "Up to 20 domains.",
       },
       appearanceName: { required: "Write the appearance's visible name.", too_long: "Use at most 80 characters." },
       brandName: { required: "Write the signature's name.", too_long: "Use at most 60 characters." },
@@ -238,7 +236,6 @@ export const en = {
         too_many: "Up to 4 context fields.",
       },
       toolRecord: { invalid: "A checked field is no longer in the schema: uncheck it." },
-      toolEnabled: { too_many_active: "This bot already has 20 active tools, the maximum: deactivate another first." },
       mcpTokenName: { too_long: "Use at most 60 characters." },
       mcpUrl: {
         required: "Enter the MCP server's URL.",
@@ -250,7 +247,6 @@ export const en = {
         invalid: "Use only lowercase letters and digits, starting with a letter and up to 12 characters, such as “crm”.",
         duplicate: "Another MCP server of this bot already uses this prefix: choose another.",
       },
-      mcpServers: { too_many: "A bot can have up to 5 MCP servers: delete one first." },
     },
   },
   common: {
@@ -829,7 +825,7 @@ export const en = {
     },
     bots: { label: "Bot", submit: "Show" },
     noBots: "You have no bots yet, so there is no knowledge to manage. Once your administrator creates one, you can add its documents here.",
-    usage: "{documents} of {maxDocuments} documents · {chunks} of {maxChunks} chunks",
+    usage: "{documents} · {chunks}",
     failed: {
       named: "“{name}” could not be processed. Open it to see why and retry.",
       count: { one: "1 document could not be processed.", other: "{count} documents could not be processed." },
@@ -839,6 +835,7 @@ export const en = {
       pages: { one: "1 page", other: "{count} pages" },
       characters: { one: "1 character", other: "{count} characters" },
       chunks: { one: "1 chunk", other: "{count} chunks" },
+      documents: { one: "1 document", other: "{count} documents" },
     },
     agentSaved: "Agent setting saved.",
     answer: {
@@ -907,8 +904,6 @@ export const en = {
           no_text: "There is no text to read: it looks like a scanned document and there is no OCR. Upload a version with text.",
           too_much_text: "The extracted text is over 1,000,000 characters. Split it into parts.",
           unsupported_type: "That file type is not supported. Upload TXT, MD, PDF or DOCX, or paste the text.",
-          too_many_documents: "This bot already has 200 documents, the maximum. Delete the ones you do not use or replace one with the same name.",
-          too_many_chunks: "With this document the bot would pass 20,000 chunks, the maximum. Delete documents you do not use or upload a shorter one.",
           docx_rejected:
             "The DOCX is too compressed or holds too many files inside to read it safely. Save it again from Word or paste the text.",
           extraction_failed: "The text of the file could not be read. It may be damaged: open it, save it again and upload it again.",
@@ -948,7 +943,6 @@ export const en = {
           codes: {
             "models.call_failed": "The embeddings service did not answer. It is usually temporary: retry in a few minutes.",
             "models.missing_key": "This bot has no OpenRouter key configured, so the embeddings cannot be computed. Tell the admin and retry.",
-            too_many_chunks: "With this document the bot would pass 20,000 chunks, the maximum. Delete documents you do not use and retry.",
             ingest_not_queued: "The document could not be queued for processing. Retry; if it fails again, tell the admin.",
             ingest_failed: "An internal failure stopped the document from being saved; it is not the embeddings service. Retry in a few minutes; if it fails again, tell the admin.",
             stuck: "Every attempt to process it was used up without one finishing. Retry; if it fails again, tell the admin.",
@@ -1867,7 +1861,6 @@ export const en = {
     import: {
       title: "Import CSV",
       subtitle: "{bot}'s catalogue · {rows} now",
-      rowLimit: "With this import the catalogue would pass 50,000 rows, so it cannot be applied. Split the file or delete catalogue rows first.",
       sizeLimit: "With this import the catalogue's data would pass 80 MB, so it cannot be applied. Remove columns from the file, upload fewer rows or delete catalogue rows first.",
       separators: {
         comma: "Comma (,)",
@@ -1902,12 +1895,11 @@ export const en = {
           title: "CSV file",
           label: "File",
           picker: { choose: "Choose file", none: "No file chosen" },
-          help: "Up to 20 MB, 50,000 rows and 60 columns; each cell up to 5,000 characters. Separated by commas, semicolons or tabs, in UTF-8 or Windows-1252.",
+          help: "Up to 20 MB and 60 columns; each cell up to 5,000 characters. Separated by commas, semicolons or tabs, in UTF-8 or Windows-1252.",
           submit: "See the preview",
           pending: "Reading the file…",
           errors: {
             too_large: "The file is over 20 MB. Split it or remove columns the agent does not need.",
-            too_many_rows: "The file has more than 50,000 rows. Split it into several files.",
             too_many_columns: "The file has more than 60 columns. Remove the ones the agent does not need.",
             cell_too_long: "Line {line} has a cell over 5,000 characters. Shorten it and upload it again.",
             bad_encoding: "The text encoding is not recognised. Save it as “CSV UTF-8” from the spreadsheet.",
@@ -2129,7 +2121,7 @@ export const en = {
         descriptionHelp:
           "The model reads it as instructions to decide when to use it. English works best. If it depends on another tool, say so by name: “Use search_catalogue first to confirm the reference”.",
         enabled: "Active",
-        enabledHelp: "The agent only offers the active webhooks, up to {max} active tools per bot.",
+        enabledHelp: "The agent only offers the active webhooks.",
       },
       request: {
         title: "Call",
@@ -2239,7 +2231,6 @@ export const en = {
         title: "MCP servers",
         meta: "Only the admin changes them",
         add: "Add MCP server",
-        full: "This bot already has the maximum of {max} MCP servers.",
         empty: "This bot has no MCP servers. An MCP server gives the agent the tools of an external system (a CRM, a calendar) without writing a webhook for each one.",
         states: { active: "Active", off: "Inactive", error: "With error", down: "Down" },
         review: "{count} to review",
@@ -2272,7 +2263,6 @@ export const en = {
         problems: {
           unsupported: "This tool is unavailable, so it cannot be turned on.",
           stale: "The tool changed since you loaded this page; review it again.",
-          too_many_active: "Not turned on: this bot already has {max} tools on, the maximum, between webhooks and MCP servers. Turn another off first.",
           record_invalid: "A checked field is not in the tool's schema: try again.",
           record_too_many: "Up to 20 fields can be kept.",
           gone: "This tool is no longer in the server's list.",
@@ -2318,7 +2308,6 @@ export const en = {
             title: "Server tools",
             meta: "All start off",
             caption: "MCP server tools",
-            limit: "At most {max} tools on per bot, webhooks and MCP servers together.",
             tool: "Tool",
             description: "Description",
             status: "Status",
@@ -2340,7 +2329,7 @@ export const en = {
           options: {
             title: "Options of {name}",
             enabled: "On",
-            enabledHelp: "The agent only offers the tools that are on, up to {max} per bot. Turning it on approves the description and the schema shown here.",
+            enabledHelp: "The agent only offers the tools that are on. Turning it on approves the description and the schema shown here.",
             unsupported: "It cannot be turned on. {reason}",
             schema: "Input schema",
             schemaHelp: "What the model reads, as the server wrote it.",

@@ -60,7 +60,6 @@ export function withNotice(href: string, notice: { done: string } | { problem: s
 const FILE_ERRORS: Record<ImportFileErrorCode | "busy", true> = {
   busy: true,
   too_large: true,
-  too_many_rows: true,
   too_many_columns: true,
   cell_too_long: true,
   bad_encoding: true,

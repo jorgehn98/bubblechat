@@ -96,7 +96,7 @@ export type KnowledgeDocumentsTemplateProps = {
   /** Section links: Documentos (this page) / Catálogo. */
   sections: { documents: string; catalogue: string };
   documents: DocumentRow[];
-  /** Preformatted, e.g. "3 de 200 documentos · 412 trozos de 20.000". */
+  /** Preformatted, e.g. "3 documentos · 412 trozos". */
   usage?: string;
   /** Shown when some documents failed: one sentence and, if there is one, the failed document's page. `action` words the button when the default does not fit. */
   failed?: { text: string; href?: string; action?: string };

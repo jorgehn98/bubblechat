@@ -109,7 +109,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
           retryAction: d.status === "failed" || d.stale ? retryDocumentAction.bind(null, d.id) : undefined,
           deleteAction: deleteDocumentAction.bind(null, d.id),
         }))}
-        usage={usageText(locale, overview, { documents: KNOWLEDGE_LIMITS.documentsPerBot, chunks: KNOWLEDGE_LIMITS.chunksPerBot }, k)}
+        usage={usageText(locale, overview, k)}
         failed={failedFinding(locale, overview.failed, documents, k)}
         outdated={overview.outdated > 0 ? plural(locale, k.outdated, overview.outdated) : undefined}
         add={{

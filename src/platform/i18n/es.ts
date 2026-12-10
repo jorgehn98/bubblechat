@@ -55,7 +55,6 @@ export const es: Messages = {
       ref_column_invalid: "La columna de referencia no es válida: elige una del fichero. Si el catálogo ya tiene filas, no se puede cambiar.",
       confirm_delete: "Marca la casilla que confirma el borrado. No se ha aplicado nada.",
       import_blocked: "La importación tiene líneas con errores y no se ha aplicado. Corrige el fichero y vuelve a subirlo.",
-      too_many_rows: "Con esta importación el catálogo pasaría de 50.000 filas, así que no se ha aplicado. Divide el fichero o borra filas.",
       catalogue_too_large: "Con este cambio los datos del catálogo pasarían de 80 MB, así que no se ha guardado. Borra filas, quita columnas o acorta textos.",
       missing_ref_column: "El fichero ya no tiene la columna de referencia del catálogo (el catálogo tiene filas ahora). Sube un fichero que la incluya.",
       too_many_columns: "Con las columnas nuevas, el catálogo pasaría de 60 columnas. Quita las que no necesites o marca «Quitar estas columnas del catálogo» en la vista previa.",
@@ -113,7 +112,6 @@ export const es: Messages = {
         invalid: "No es válido: {domain}. Escribe solo el nombre del dominio, sin esquema, puerto ni ruta, como ejemplo.com; no valen direcciones IP.",
         // `invalid` with more than one refused entry.
         invalidMany: "No son válidos: {domain}. Escribe solo los nombres de dominio, sin esquema, puerto ni ruta, como ejemplo.com; no valen direcciones IP.",
-        too_many: "Hasta 20 dominios.",
       },
       appearanceName: { required: "Escribe el nombre visible de la apariencia.", too_long: "Usa como máximo 80 caracteres." },
       brandName: { required: "Escribe el nombre de la firma.", too_long: "Usa como máximo 60 caracteres." },
@@ -235,7 +233,6 @@ export const es: Messages = {
         too_many: "Hasta 4 campos de contexto.",
       },
       toolRecord: { invalid: "Un campo marcado ya no está en el esquema: desmárcalo." },
-      toolEnabled: { too_many_active: "Este bot ya tiene 20 herramientas activas, el máximo: desactiva otra primero." },
       mcpTokenName: { too_long: "Usa como máximo 60 caracteres." },
       mcpUrl: {
         required: "Escribe la URL del servidor MCP.",
@@ -247,7 +244,6 @@ export const es: Messages = {
         invalid: "Usa solo minúsculas y números, empezando por una letra y hasta 12 caracteres, como «crm».",
         duplicate: "Otro servidor MCP de este bot ya usa este prefijo: elige otro.",
       },
-      mcpServers: { too_many: "Un bot puede tener hasta 5 servidores MCP: borra uno primero." },
     },
   },
   common: {
@@ -829,7 +825,7 @@ export const es: Messages = {
     },
     bots: { label: "Bot", submit: "Ver" },
     noBots: "Todavía no tienes bots, así que no hay conocimiento que gestionar. Cuando tu administrador cree uno, podrás añadir aquí sus documentos.",
-    usage: "{documents} de {maxDocuments} documentos · {chunks} de {maxChunks} trozos",
+    usage: "{documents} · {chunks}",
     failed: {
       named: "«{name}» no se ha podido procesar. Ábrelo para ver el motivo y reintentarlo.",
       count: { one: "1 documento no se ha podido procesar.", other: "{count} documentos no se han podido procesar." },
@@ -839,6 +835,7 @@ export const es: Messages = {
       pages: { one: "1 página", other: "{count} páginas" },
       characters: { one: "1 carácter", other: "{count} caracteres" },
       chunks: { one: "1 trozo", other: "{count} trozos" },
+      documents: { one: "1 documento", other: "{count} documentos" },
     },
     agentSaved: "Ajuste del agente guardado.",
     answer: {
@@ -908,8 +905,6 @@ export const es: Messages = {
           no_text: "No hay texto que leer: parece un documento escaneado y no hacemos OCR. Sube una versión con texto.",
           too_much_text: "El texto extraído pasa de 1.000.000 de caracteres. Divídelo en partes.",
           unsupported_type: "Ese tipo de fichero no se admite. Sube TXT, MD, PDF o DOCX, o pega el texto.",
-          too_many_documents: "Este bot ya tiene 200 documentos, el máximo. Borra los que no uses o reemplaza uno con el mismo nombre.",
-          too_many_chunks: "Con este documento el bot pasaría de 20.000 trozos, el máximo. Borra documentos que no uses o súbelo más corto.",
           docx_rejected:
             "El DOCX está demasiado comprimido o tiene demasiados ficheros dentro para leerlo con seguridad. Guárdalo de nuevo desde Word o pega el texto.",
           extraction_failed: "No se ha podido leer el texto del fichero. Puede estar dañado: ábrelo, guárdalo de nuevo y vuelve a subirlo.",
@@ -949,7 +944,6 @@ export const es: Messages = {
           codes: {
             "models.call_failed": "El servicio de embeddings no respondió. Suele ser pasajero: reinténtalo en unos minutos.",
             "models.missing_key": "Este bot no tiene una clave de OpenRouter configurada, así que no se pueden calcular los embeddings. Avisa al admin y reinténtalo.",
-            too_many_chunks: "Con este documento el bot pasaría de 20.000 trozos, el máximo. Borra documentos que no uses y reinténtalo.",
             ingest_not_queued: "El documento no ha podido ponerse en cola para procesarse. Reinténtalo; si vuelve a fallar, avisa al admin.",
             ingest_failed: "Un fallo interno impidió guardar el documento, y no es del servicio de embeddings. Reinténtalo en unos minutos; si vuelve a fallar, avisa al admin.",
             stuck: "Se han agotado los intentos de procesarlo sin que ninguno terminara. Reinténtalo; si vuelve a fallar, avisa al admin.",
@@ -1869,7 +1863,6 @@ export const es: Messages = {
     import: {
       title: "Importar CSV",
       subtitle: "Catálogo de {bot} · {rows} ahora",
-      rowLimit: "Con esta importación el catálogo pasaría de 50.000 filas y no se puede aplicar. Divide el fichero o borra filas del catálogo antes.",
       sizeLimit: "Con esta importación los datos del catálogo pasarían de 80 MB y no se puede aplicar. Quita columnas del fichero, súbelo con menos filas o borra filas del catálogo antes.",
       separators: {
         comma: "Coma (,)",
@@ -1904,12 +1897,11 @@ export const es: Messages = {
           title: "Fichero CSV",
           label: "Fichero",
           picker: { choose: "Elegir archivo", none: "Ningún archivo elegido" },
-          help: "Hasta 20 MB, 50.000 filas y 60 columnas; cada celda hasta 5.000 caracteres. Separado por comas, punto y coma o tabuladores, en UTF-8 o Windows-1252.",
+          help: "Hasta 20 MB y 60 columnas; cada celda hasta 5.000 caracteres. Separado por comas, punto y coma o tabuladores, en UTF-8 o Windows-1252.",
           submit: "Ver la vista previa",
           pending: "Leyendo el fichero…",
           errors: {
             too_large: "El fichero pasa de 20 MB. Divídelo o quita columnas que el agente no necesita.",
-            too_many_rows: "El fichero tiene más de 50.000 filas. Divídelo en varios ficheros.",
             too_many_columns: "El fichero tiene más de 60 columnas. Quita las que el agente no necesita.",
             cell_too_long: "La línea {line} tiene una celda de más de 5.000 caracteres. Acórtala y vuelve a subirlo.",
             bad_encoding: "No se reconoce la codificación del texto. Guárdalo como «CSV UTF-8» desde la hoja de cálculo.",
@@ -2132,7 +2124,7 @@ export const es: Messages = {
         descriptionHelp:
           "El modelo la lee como instrucciones para decidir cuándo usarla. Mejor en inglés. Si depende de otra herramienta, dilo con su nombre: «Use search_catalogue first to confirm the reference».",
         enabled: "Activo",
-        enabledHelp: "El agente solo ofrece los webhooks activos, hasta {max} herramientas activas por bot.",
+        enabledHelp: "El agente solo ofrece los webhooks activos.",
       },
       request: {
         title: "Llamada",
@@ -2242,7 +2234,6 @@ export const es: Messages = {
         title: "Servidores MCP",
         meta: "Solo los cambia el admin",
         add: "Añadir servidor MCP",
-        full: "Este bot ya tiene el máximo de {max} servidores MCP.",
         empty: "Este bot no tiene servidores MCP. Un servidor MCP da al agente las herramientas de un sistema externo (un CRM, una agenda) sin escribir un webhook para cada una.",
         states: { active: "Activo", off: "Inactivo", error: "Con error", down: "Caído" },
         review: "{count} por revisar",
@@ -2275,7 +2266,6 @@ export const es: Messages = {
         problems: {
           unsupported: "Esta herramienta no está disponible, así que no se puede activar.",
           stale: "La herramienta ha cambiado desde que cargaste la página; revísala de nuevo.",
-          too_many_active: "No se ha activado: este bot ya tiene {max} herramientas activas, el máximo, entre webhooks y servidores MCP. Apaga otra primero.",
           record_invalid: "Un campo marcado no está en el esquema de la herramienta: vuelve a intentarlo.",
           record_too_many: "Se pueden guardar hasta 20 campos.",
           gone: "Esta herramienta ya no está en la lista del servidor.",
@@ -2321,7 +2311,6 @@ export const es: Messages = {
             title: "Herramientas del servidor",
             meta: "Todas nacen apagadas",
             caption: "Herramientas del servidor MCP",
-            limit: "Como máximo {max} herramientas activas por bot, entre webhooks y servidores MCP.",
             tool: "Herramienta",
             description: "Descripción",
             status: "Estado",
@@ -2343,7 +2332,7 @@ export const es: Messages = {
           options: {
             title: "Opciones de {name}",
             enabled: "Activa",
-            enabledHelp: "El agente solo ofrece las herramientas activas, hasta {max} por bot. Al activarla apruebas la descripción y el esquema que ves aquí.",
+            enabledHelp: "El agente solo ofrece las herramientas activas. Al activarla apruebas la descripción y el esquema que ves aquí.",
             unsupported: "No se puede activar. {reason}",
             schema: "Esquema de entrada",
             schemaHelp: "Lo que lee el modelo, tal como lo escribió el servidor.",

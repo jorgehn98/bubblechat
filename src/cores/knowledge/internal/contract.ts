@@ -18,8 +18,6 @@ export type AddDocumentErrorCode =
   | "no_text"
   | "too_much_text"
   | "unsupported_type"
-  | "too_many_documents"
-  | "too_many_chunks"
   | "docx_rejected"
   | "extraction_failed"
   | "extraction_timeout"
@@ -32,8 +30,6 @@ export type IngestErrorCode =
   | "models.call_failed"
   /** No OpenRouter key is configured for the bot's client. */
   | "models.missing_key"
-  /** With this document the bot would pass KNOWLEDGE_LIMITS.chunksPerBot. */
-  | "too_many_chunks"
   /** The ingest job could not be queued. */
   | "ingest_not_queued"
   /** An unexpected failure on every attempt (a lost database connection, a bug): not the model's fault. */

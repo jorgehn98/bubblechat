@@ -98,7 +98,7 @@ describe("the documents page", () => {
     await addDocument(admin, botId, "Fresh", POLICY);
 
     const html = await knowledge({ bot: botId });
-    expect(html).toContain("3 of 200 documents · 1 of 20,000 chunks");
+    expect(html).toContain("3 documents · 1 chunk");
     expect(html).toContain("Returns");
     expect(html).toContain("Ready");
     expect(html).toContain("Processing");
@@ -119,7 +119,7 @@ describe("the documents page", () => {
     // Newest first: the oldest is on the second page the core hands out.
     expect(html).toContain("Doc 001");
     expect(html).toContain("Doc 130");
-    expect(html).toContain("130 of 200 documents");
+    expect(html).toContain("130 documents");
   }, 60_000);
 
   it("shows the refusal the upload route redirected with, and ignores a code it does not know", async () => {

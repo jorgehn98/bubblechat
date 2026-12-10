@@ -14,7 +14,7 @@ import { headerAad, previewOf, sendWebhook, wasSent } from "./internal/call";
 import { CONTEXT_SOURCES, type HttpToolConfig, type TestToolResult, type ToolSummary } from "./internal/contract";
 import { inputToZod, isPropertyName, normalizeInputSchema, readableSchema } from "./internal/input-schema";
 import { NAME_PATTERN, RESERVED_NAMES, TOOL_LIMITS } from "./internal/limits";
-import { mcpNames, activeCount } from "./internal/names";
+import { mcpNames } from "./internal/names";
 import { contextValues, lockBot, visibleBot } from "./internal/store";
 import { attempt, checkUrl } from "./internal/validation";
 import { mcpSummaries } from "./mcp-servers";
@@ -108,7 +108,6 @@ export async function upsertHttpTool(scope: Scope, botId: string, input: HttpToo
       .where(and(eq(tolHttpTools.botId, botId), eq(tolHttpTools.name, wanted.name), ne(tolHttpTools.id, toolId)));
     // A name the model already sees from one of the bot's MCP servers is taken too (TOL-D14).
     if (sameName.length > 0 || (await mcpNames(tx, botId)).has(wanted.name)) errors.name = "duplicate";
-    if (wanted.enabled && (await activeCount(tx, botId, { httpId: toolId })) >= TOOL_LIMITS.maxActive) errors.enabled = "too_many_active";
     const headers = attempt(errors, () => toStoredHeadersFor(url ?? null, wanted.headers, existing, headerAad(toolId)));
     if (Object.keys(errors).length > 0 || !schema || url === undefined || !headers) throw new InvalidInputError(errors);
 

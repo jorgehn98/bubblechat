@@ -32,7 +32,7 @@ const subject = (botId: string, clientId: string) => ({ type: "catalogue", id: b
 /** What the preview holds besides what the import row keeps in columns. */
 type StoredPreview = Pick<
   ImportPreview,
-  "refColumnLocked" | "counts" | "ignoredLines" | "newColumns" | "missingColumns" | "currentRows" | "largeDelete" | "errors" | "errorCount" | "shortLines" | "shortLineCount" | "sample" | "exceedsRowLimit" | "exceedsSizeLimit"
+  "refColumnLocked" | "counts" | "ignoredLines" | "newColumns" | "missingColumns" | "currentRows" | "largeDelete" | "errors" | "errorCount" | "shortLines" | "shortLineCount" | "sample" | "exceedsSizeLimit"
 >;
 
 type ImportRow = typeof catImports.$inferSelect & { expired: boolean };
@@ -105,7 +105,6 @@ function previewOf(diff: Diff, file: { headers: string[]; rows: ParsedFile["rows
         .slice(0, SAMPLE_ROWS)
         .map((row) => Array.from({ length: width }, (_, index) => (row.cells[index] ?? "").slice(0, SAMPLE_CELL_CHARS).toWellFormed())),
     },
-    exceedsRowLimit: diff.rowsAfter > CATALOGUE_LIMITS.maxRows,
     exceedsSizeLimit: exceedsDataLimit(diff.bytesBefore, diff.bytesAfter),
   };
 }
@@ -228,7 +227,7 @@ const sameOptions = (a: ImportOptions, b: ImportOptions) =>
  * 1,000, and raises the version. Applying an already applied import returns its result again and changes
  * nothing. Refuses with ConflictError `import_expired` (gone, replaced or older than 1 h), `stale_import` (the
  * catalogue changed since the preview), `options_changed`, `import_blocked` (the preview has line errors),
- * `too_many_rows` (the catalogue would pass 50,000 rows), `catalogue_too_large` (the data would grow past
+ * `catalogue_too_large` (the data would grow past
  * `maxDataBytes`) and InvalidInputError({ confirmLargeDelete: "required" }).
  */
 export async function applyImport(
@@ -249,7 +248,6 @@ export async function applyImport(
     if (!sameOptions(options, row.options)) throw new ConflictError("options_changed");
     const stored = row.preview as unknown as StoredPreview;
     if (stored.errorCount > 0) throw new ConflictError("import_blocked");
-    if (stored.exceedsRowLimit) throw new ConflictError("too_many_rows");
     if (stored.exceedsSizeLimit) throw new ConflictError("catalogue_too_large");
     if (stored.largeDelete && !confirmLargeDelete) throw new InvalidInputError({ confirmLargeDelete: "required" });
 

@@ -505,16 +505,19 @@ describe("catalogue: rows and columns", () => {
     expect((await getCatalogue(admin, botId))?.rowCount).toBe(3);
   });
 
-  it("refuses a row past the 50,000-row limit", async () => {
+  it("has no row ceiling: a catalogue past the old 50,000 rows still takes a row and an import", async () => {
     const { botId } = await newBot();
     await importFile(admin, botId, productsFile());
     await getDb().execute(sql`
       insert into cat_rows (bot_id, ref, ref_norm, ref_compact, data, content_hash, search_text)
       select ${botId}::uuid, 'F' || n, 'f' || n, 'f' || n, '{}'::jsonb, 'h', 'f' || n from generate_series(1, 49995) as n`);
-    expect(await errorOf(upsertRow(admin, { botId, values: { sku: "ONE-MORE" } }))).toEqual(new ConflictError("too_many_rows"));
-    const preview = await previewImport(admin, { botId, file: csvFile(["sku"], [["ONE-MORE"]]) });
-    expect(preview.exceedsRowLimit).toBe(true);
-    expect(await errorOf(applyImport(admin, { botId, importId: preview.importId, options: preview.options, confirmLargeDelete: false }))).toEqual(new ConflictError("too_many_rows"));
+    const before = (await getCatalogue(admin, botId))!.rowCount;
+    await upsertRow(admin, { botId, values: { sku: "ONE-MORE" } });
+    const preview = await previewImport(admin, { botId, file: csvFile(["sku"], [["ANOTHER"]]) });
+    expect(preview.counts.inserted).toBe(1);
+    await applyImport(admin, { botId, importId: preview.importId, options: preview.options, confirmLargeDelete: false });
+    expect((await getCatalogue(admin, botId))?.rowCount).toBe(before + 2);
+    expect(before + 2).toBeGreaterThan(50_000);
   });
 
   it("updates labels and flags, protects the reference column, and rebuilds the searched text and the rows when asked", async () => {

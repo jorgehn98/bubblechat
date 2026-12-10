@@ -37,7 +37,7 @@ export const appAppearances = pgTable(
   },
   (table) => [
     check("app_appearances_name_check", sql`char_length(${table.name}) between 1 and 80`),
-    check("app_appearances_domains_check", sql`cardinality(${table.domains}) between 1 and 20`),
+    check("app_appearances_domains_check", sql`cardinality(${table.domains}) >= 1`),
     check("app_appearances_accent_check", sql`${table.accent} ~ '^#[0-9a-f]{6}$'`),
     check("app_appearances_theme_check", sql`${table.theme} in ('light', 'dark', 'auto')`),
     check("app_appearances_position_check", sql`${table.position} in ('left', 'right')`),

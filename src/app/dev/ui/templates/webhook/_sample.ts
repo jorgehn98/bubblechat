@@ -57,7 +57,6 @@ export const preview = JSON.stringify({ ok: true, reference: "CA-2041", stock: 1
 
 export const limits = {
   reserved: "search_knowledge, search_catalogue, get_catalogue_item, begin_contact, save_contact",
-  maxActive: "20",
   maxProperties: "20",
   maxContext: "4",
   timeoutMin: "1",

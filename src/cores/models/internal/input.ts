@@ -23,10 +23,9 @@ export const MAX_FALLBACKS = 3;
 export const MAX_INSTRUCTIONS_CHARS = 250_000;
 export const MAX_OUTPUT_TOKENS = 200_000;
 
-// What a tool name, description and the tool list may be; the model sees the first two.
+// What a tool name and description may be; the model sees both. The list has no ceiling here: the provider decides how many tools it takes.
 export const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 export const MAX_TOOL_DESCRIPTION_CHARS = 2000;
-export const MAX_TOOLS = 32;
 // A ceiling, not a limit: the agent sends a step cap only when the bot sets one.
 export const MAX_STEPS = 100;
 
@@ -116,7 +115,7 @@ export const chatInputSchema = z
     maxOutputTokens: z.int().positive().max(MAX_OUTPUT_TOKENS).optional(),
     /** Sent as `reasoning.effort`; absent, no `reasoning` goes and the model decides. */
     reasoningEffort: z.enum(REASONING_EFFORTS).optional(),
-    tools: z.array(toolSpecSchema).max(MAX_TOOLS).optional(),
+    tools: z.array(toolSpecSchema).optional(),
     /** The most requests of a call with tools; absent, the loop ends when the model answers in text. */
     maxSteps: z.int().min(1).max(MAX_STEPS).optional(),
     abortSignal: z.instanceof(AbortSignal).optional(),

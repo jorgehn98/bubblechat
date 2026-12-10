@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot } from "@/cores/bots";
-import { getMcpServer, TOOL_LIMITS } from "@/cores/tools";
+import { getMcpServer } from "@/cores/tools";
 import { NotFoundError } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
@@ -61,7 +61,7 @@ export default async function McpServerPage({ params, searchParams }: { params: 
         } as const)
       : undefined;
   const toolsNotice = isToolProblem(m, problem)
-    ? ({ tone: "danger", text: fill(t.problems[problem], { max: String(TOOL_LIMITS.maxActive) }) } as const)
+    ? ({ tone: "danger", text: t.problems[problem] } as const)
     : done === "saved"
       ? ({ tone: "success", text: t.done.saved } as const)
       : undefined;

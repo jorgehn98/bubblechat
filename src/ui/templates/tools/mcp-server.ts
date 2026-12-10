@@ -111,7 +111,6 @@ export type McpServerTexts = {
     /** `{min}` and `{max}`. */
     timeoutHelp: string;
     enabled: string;
-    /** `{max}`. */
     enabledHelp: string;
     reentry: string;
     /** Under the URL as soon as it differs from the saved one: the tool list is emptied on save. */
@@ -137,8 +136,6 @@ export type McpServerTexts = {
     title: string;
     meta: string;
     caption: string;
-    /** `{max}`. */
-    limit: string;
     tool: string;
     description: string;
     status: string;
@@ -167,7 +164,6 @@ export type McpServerTexts = {
     /** `{name}`. */
     title: string;
     enabled: string;
-    /** `{max}`. */
     enabledHelp: string;
     /** The switch of an unsupported tool. */
     unsupported: string;
@@ -217,7 +213,7 @@ export type McpServerTemplateProps = {
    */
   savedUrl?: string;
   /** The limits the texts quote, already formatted. */
-  limits: { maxActive: string; timeoutMin: string; timeoutMax: string };
+  limits: { timeoutMin: string; timeoutMax: string };
   texts: McpServerTexts;
   /** Saves the server (fields `prefix`, `url`, `timeoutSeconds`, `enabled`, `headers.<i>.{name,value,secret,keep}`). */
   action: McpServerFormAction;

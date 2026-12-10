@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { TOOL_LIMITS, type McpServerSummary, type ToolSummary } from "@/cores/tools";
+import type { McpServerSummary, ToolSummary } from "@/cores/tools";
 import { dictionary } from "@/platform/i18n";
 
-import { canAddServer, mcpRows } from "./_list";
+import { mcpRows } from "./_list";
 
 const summary = (over: Partial<McpServerSummary>): McpServerSummary => ({
   kind: "mcp",
@@ -70,13 +70,5 @@ describe("mcpRows", () => {
     expect(error?.state).toBe("error");
     expect(error?.error).toMatch(/^Last error \(Dec 2, 2026[^)]*\): The server did not answer in time\.$/);
     expect(active?.state).toBe("active");
-  });
-});
-
-describe("canAddServer", () => {
-  it("is true until the bot has the most servers, and counts only servers", () => {
-    const servers = Array.from({ length: TOOL_LIMITS.maxServers }, (_, i) => summary({ id: `s${i}` }));
-    expect(canAddServer([webhook, ...servers.slice(0, -1)])).toBe(true);
-    expect(canAddServer([webhook, ...servers])).toBe(false);
   });
 });

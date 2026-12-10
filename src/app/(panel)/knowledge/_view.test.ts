@@ -100,10 +100,10 @@ describe("rowView", () => {
 });
 
 describe("usageText", () => {
-  it("reads documents and chunks against their limits, with the locale's separators", () => {
-    const limits = { documents: 200, chunks: 20_000 };
-    expect(usageText("es", { documents: 3, chunks: 412 }, limits, es)).toBe("3 de 200 documentos · 412 de 20.000 trozos");
-    expect(usageText("en", { documents: 3, chunks: 412 }, limits, en)).toBe("3 of 200 documents · 412 of 20,000 chunks");
+  it("reads the count of documents and chunks, with the locale's separators", () => {
+    expect(usageText("es", { documents: 3, chunks: 24_120 }, es)).toBe("3 documentos · 24.120 trozos");
+    expect(usageText("en", { documents: 3, chunks: 24_120 }, en)).toBe("3 documents · 24,120 chunks");
+    expect(usageText("en", { documents: 1, chunks: 1 }, en)).toBe("1 document · 1 chunk");
   });
 });
 

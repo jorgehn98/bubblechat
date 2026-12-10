@@ -55,7 +55,7 @@ function CurrentOptions({ row }: { row: McpToolRow }) {
 }
 
 /** The options of one tool, in a dialog: switch, personal data and the fields whose value is recorded. */
-function OptionsDialog({ row, texts: t, limits, action }: { row: McpToolRow; texts: McpServerTexts; limits: { maxActive: string }; action: FormAction }) {
+function OptionsDialog({ row, texts: t, action }: { row: McpToolRow; texts: McpServerTexts; action: FormAction }) {
   const o = t.options;
   const trigger = { label: <WithName label={t.table.options} name={row.exposedName} />, size: "sm" as const };
   return (
@@ -81,7 +81,7 @@ function OptionsDialog({ row, texts: t, limits, action }: { row: McpToolRow; tex
             <p className={styles.help}>{o.schemaHelp}</p>
             <CodeBlock label={o.schema}>{row.inputSchema}</CodeBlock>
           </details>
-          <Switch name="enabled" value="1" label={o.enabled} description={fill(o.enabledHelp, { max: limits.maxActive })} defaultChecked={row.state === "active"} />
+          <Switch name="enabled" value="1" label={o.enabled} description={o.enabledHelp} defaultChecked={row.state === "active"} />
           <Checkbox name="personalData" value="1" label={o.personalData} description={o.personalDataHelp} defaultChecked={row.personalData} />
           <fieldset className={styles.plain}>
             <legend className={styles.legend}>{o.record}</legend>
@@ -148,7 +148,6 @@ type McpToolsCardProps = {
   tools: McpToolRow[];
   /** A server that is not saved yet has no tools to list, and says so. */
   unsaved: boolean;
-  limits: { maxActive: string };
   texts: McpServerTexts;
   optionsAction?: FormAction;
   /** What saving a tool said: it sits over the table, where the admin was. */
@@ -156,7 +155,7 @@ type McpToolsCardProps = {
 };
 
 /** The remote tools of a server: what the model would see, their state, and the options of each. */
-export function McpToolsCard({ tools, unsaved, limits, texts: t, optionsAction, notice }: McpToolsCardProps) {
+export function McpToolsCard({ tools, unsaved, texts: t, optionsAction, notice }: McpToolsCardProps) {
   const columns: Array<Column<McpToolRow>> = [
     {
       key: "tool",
@@ -197,13 +196,13 @@ export function McpToolsCard({ tools, unsaved, limits, texts: t, optionsAction, 
         optionsAction === undefined ? null : row.state === "changed" ? (
           <ReviewDialog row={row} texts={t} action={optionsAction} />
         ) : (
-          <OptionsDialog row={row} texts={t} limits={limits} action={optionsAction} />
+          <OptionsDialog row={row} texts={t} action={optionsAction} />
         ),
     },
   ];
 
   return (
-    <Card title={t.table.title} aside={t.table.meta} flush={tools.length > 0} footer={tools.length > 0 ? <span className={styles.help}>{fill(t.table.limit, { max: limits.maxActive })}</span> : undefined}>
+    <Card title={t.table.title} aside={t.table.meta} flush={tools.length > 0}>
       <StatusSlot tone={notice?.tone} className={tools.length > 0 ? styles.cardNotice : undefined}>
         {notice?.text}
       </StatusSlot>

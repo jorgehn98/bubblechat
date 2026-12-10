@@ -85,8 +85,8 @@ vi.mock("@/cores/models", () => ({ ...models, MODELS_CATALOGUE_URL: "https://exa
 vi.mock("@/cores/catalogue", () => ({ getCatalogue: vi.fn<Double>() }));
 vi.mock("@/cores/knowledge", () => ({ getOverview: vi.fn<Double>() }));
 vi.mock("@/cores/leads", () => ({ getForm: vi.fn<Double>() }));
-vi.mock("@/cores/tools", () => ({ listTools: vi.fn<Double>(), TOOL_LIMITS: { maxServers: 5 } }));
-vi.mock("./bots/[id]/mcp/_list", () => ({ canAddServer: () => false, mcpRows: () => [] }));
+vi.mock("@/cores/tools", () => ({ listTools: vi.fn<Double>() }));
+vi.mock("./bots/[id]/mcp/_list", () => ({ mcpRows: () => [] }));
 vi.mock("./bots/[id]/tools/_list", () => ({ webhookRows: () => [] }));
 vi.mock("./conversations/[id]/actions", () => ({ deleteConversationAction: async () => {} }));
 vi.mock("./bots/[id]/actions", () => ({ botAgentAction: async () => ({}) }));
