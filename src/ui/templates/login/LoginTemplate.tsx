@@ -5,6 +5,7 @@ import type { FieldControlProps } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { cx } from "../../cx";
 import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { Icon } from "../../icons/Icon";
 import { PageHeader } from "../../layout/PageHeader";
 import { AuthLayout } from "../auth/AuthLayout";
@@ -54,13 +55,7 @@ export function LoginTemplate({ texts, action, error, notice, email, attempt, ..
     <AuthLayout {...layout}>
       <PageHeader title={texts.title} subtitle={texts.lead} />
       <form action={action} className={styles.form}>
-        {notice !== undefined && (
-          // InlineAlert's role prop, not a DOM element that could be an <output>.
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-          <InlineAlert tone="warn" role="status">
-            {notice}
-          </InlineAlert>
-        )}
+        <StatusSlot tone="warn">{notice}</StatusSlot>
         {error !== undefined && (
           <InlineAlert key={attempt} id={errorId} tone="danger" role="alert">
             {error}

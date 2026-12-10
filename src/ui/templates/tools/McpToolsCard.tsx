@@ -7,11 +7,11 @@ import { Dialog } from "../../feedback/Dialog";
 import { EmptyState } from "../../feedback/EmptyState";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import type { McpServerNotice, McpServerTexts, McpToolRow, McpToolState } from "./mcp-server";
-import { NoticeAlert } from "./NoticeAlert";
 import styles from "./tools.module.css";
 
 const TONE = { active: "ok", off: "neutral", unsupported: "neutral", changed: "warn" } as const satisfies Record<McpToolState, string>;
@@ -204,11 +204,9 @@ export function McpToolsCard({ tools, unsaved, limits, texts: t, optionsAction, 
 
   return (
     <Card title={t.table.title} aside={t.table.meta} flush={tools.length > 0} footer={tools.length > 0 ? <span className={styles.help}>{fill(t.table.limit, { max: limits.maxActive })}</span> : undefined}>
-      {notice !== undefined && (
-        <div className={tools.length > 0 ? styles.cardNotice : undefined}>
-          <NoticeAlert notice={notice} />
-        </div>
-      )}
+      <StatusSlot tone={notice?.tone} className={tools.length > 0 ? styles.cardNotice : undefined}>
+        {notice?.text}
+      </StatusSlot>
       {tools.length === 0 ? (
         <EmptyState>{unsaved ? t.table.emptyNew : t.table.empty}</EmptyState>
       ) : (

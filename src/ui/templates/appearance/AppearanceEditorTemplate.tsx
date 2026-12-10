@@ -616,6 +616,10 @@ function Domains({
     event.preventDefault();
     add();
   };
+  const shared = domains.flatMap((domain) => {
+    const suffix = coveredSharedSuffix(domain, sharedSuffixes);
+    return suffix === undefined ? [] : [{ domain, suffix }];
+  });
   return (
     <div className={styles.stack}>
       <div>
@@ -646,16 +650,14 @@ function Domains({
           ))}
         </ul>
       )}
-      {domains.map((domain) => {
-        const suffix = coveredSharedSuffix(domain, sharedSuffixes);
-        return suffix === undefined ? null : (
-          // InlineAlert's role prop, not a DOM element that could be an <output>.
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-          <InlineAlert key={domain} tone="warn" role="status">
-            {fill(texts.domainShared, { domain, suffix })}
-          </InlineAlert>
-        );
-      })}
+      <StatusSlot tone="warn">
+        {shared.length > 0 &&
+          shared.map(({ domain, suffix }) => (
+            <span key={domain} className={styles.warningLine}>
+              {fill(texts.domainShared, { domain, suffix })}
+            </span>
+          ))}
+      </StatusSlot>
       <Field label={texts.domainAdd} error={error}>
         {(f) => (
           <span className={styles.addRow}>

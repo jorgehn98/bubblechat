@@ -1,0 +1,39 @@
+// @vitest-environment happy-dom
+// A refused save of the columns reopens the dialog: the keyboard must land on the field to correct.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { dictionary } from "@/platform/i18n";
+import { ColumnsDialog } from "@/ui/templates/catalogue/ColumnsDialog";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const texts = dictionary("es").catalogue.texts.columns;
+const columns = [
+  { key: "ref", label: "Ref", agentVisible: true, searchable: true },
+  { key: "name", label: "Nombre", agentVisible: true, searchable: true },
+];
+
+const dialog = (openKey?: number, errors?: Record<string, string>) => (
+  <ColumnsDialog columns={columns} refKey="ref" form={{ action: () => undefined, openKey, errors }} texts={texts} />
+);
+
+let root: Root | undefined;
+let host: HTMLElement | undefined;
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  host?.remove();
+});
+
+describe("ColumnsDialog after a refused save", () => {
+  it("opens with the focus on the first invalid field", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(dialog()));
+    await act(async () => root!.render(dialog(1, { name: "Demasiado largo." })));
+    expect(host.querySelector("dialog")!.open).toBe(true);
+    expect(document.activeElement).toBe(host.querySelector('input[name="label.name"]'));
+  });
+});

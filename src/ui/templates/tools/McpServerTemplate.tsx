@@ -4,6 +4,7 @@ import { ConfirmDialog } from "../../feedback/ConfirmDialog";
 import { Finding } from "../../feedback/Finding";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
@@ -12,7 +13,6 @@ import { SubmitButton } from "../SubmitButton";
 import { McpServerForm } from "./McpServerForm";
 import { McpToolsCard } from "./McpToolsCard";
 import type { McpConnection, McpConnectionStatus, McpServerFormState, McpServerNotice, McpServerTemplateProps, McpServerTexts } from "./mcp-server";
-import { NoticeAlert } from "./NoticeAlert";
 import { ToolTestPanel } from "./ToolTestPanel";
 import styles from "./tools.module.css";
 
@@ -77,7 +77,7 @@ function ConnectionCard({
           </InlineAlert>
         )}
         {connection.status === "down" && <InlineAlert tone="warn">{fill(t.down, { since: connection.downSince })}</InlineAlert>}
-        {notice !== undefined && <NoticeAlert notice={notice} />}
+        <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
         <form action={refreshAction}>
           <SubmitButton variant="secondary" icon="refresh" pendingLabel={t.connecting}>
             {t.connect}

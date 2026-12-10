@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 
+import { useResultFocus } from "../../a11y/ResultFocus";
 import { Checkbox } from "../../controls/Checkbox";
 import { Input } from "../../controls/Input";
 import { cx } from "../../cx";
@@ -9,6 +10,7 @@ import { Table } from "../../data/Table";
 import { Dialog } from "../../feedback/Dialog";
 import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusPill } from "../../feedback/StatusPill";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
@@ -69,6 +71,9 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
   const errorIdBase = useId();
   // Whether any "Quitar" is checked: removing is destructive and asks for one more tick.
   const [removing, setRemoving] = useState(false);
+  // Each refusal reopens the dialog (a new `openKey`): the focus then goes to the first field it marks. Runs after
+  // the Dialog's own effect, so the sheet is already open.
+  const formRef = useResultFocus<HTMLFormElement>(form.openKey);
   const h = texts.headers;
   const a = texts.a11y;
   const check = (name: "agentVisible" | "searchable" | "remove", label: string, short: string) => (column: CatalogueColumn) => {
@@ -97,6 +102,7 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
   return (
     <Dialog trigger={{ label: texts.open }} title={texts.title} description={texts.description} closeLabel={texts.close} openKey={form.openKey} wide>
       <form
+        ref={formRef}
         action={form.action}
         className={styles.dialogForm}
         onChange={(e) => setRemoving(new FormData(e.currentTarget).has("remove"))}
@@ -159,12 +165,8 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
             <li key={line}>{line}</li>
           ))}
         </ul>
-        {removing && (
-          <div className={styles.confirm}>
-            <InlineAlert tone="warn">{texts.removeWarning}</InlineAlert>
-            <Checkbox name="confirmRemove" required label={texts.confirmRemove} />
-          </div>
-        )}
+        <StatusSlot tone="warn">{removing && texts.removeWarning}</StatusSlot>
+        {removing && <Checkbox name="confirmRemove" required label={texts.confirmRemove} />}
         <div className={cx(styles.formActions, styles.stickyActions)}>
           <SubmitButton pendingLabel={texts.saving}>{texts.save}</SubmitButton>
         </div>

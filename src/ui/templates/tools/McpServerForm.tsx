@@ -7,7 +7,6 @@ import { Switch } from "../../controls/Switch";
 import { Field } from "../../controls/Field";
 import { Card } from "../../data/Card";
 import { ResultFocus } from "../../a11y/ResultFocus";
-import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusSlot } from "../../feedback/StatusSlot";
 import { useAttempts } from "../attempts";
 import { fill } from "../fill";
@@ -154,20 +153,8 @@ function ServerFields({
               />
             )}
           </Field>
-          {changed && (
-            // InlineAlert's role prop, not a DOM element that could be an <output>.
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-            <InlineAlert tone="warn" role="status">
-              {t.server.urlChanged}
-            </InlineAlert>
-          )}
-          {moved && (
-            // InlineAlert's role prop, not a DOM element that could be an <output>.
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-            <InlineAlert tone="warn" role="status">
-              {t.server.reentry}
-            </InlineAlert>
-          )}
+          <StatusSlot tone="warn">{changed && t.server.urlChanged}</StatusSlot>
+          <StatusSlot tone="warn">{moved && t.server.reentry}</StatusSlot>
           <Headers initial={initial.headers} errors={errors} texts={t.headers} prefix="headers" />
           <div>
             <Switch name="enabled" label={t.server.enabled} description={fill(t.server.enabledHelp, { max: limits.maxActive })} defaultChecked={initial.enabled} />

@@ -345,6 +345,11 @@
   }
 }
 
+/* One line per domain inside the single warning of the shared suffixes. */
+.warningLine {
+  display: block;
+}
+
 /* A field that takes the focus must scroll clear of the sticky save bar (WCAG 2.4.11). */
 :global(html):has(.footer) {
   scroll-padding-bottom: calc(var(--bc-control-h) + 2 * var(--bc-space-3) + var(--bc-space-2));

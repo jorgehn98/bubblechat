@@ -8,6 +8,7 @@ import { Kpi, KpiStrip } from "../../data/KpiStrip";
 import { Table } from "../../data/Table";
 import { Finding } from "../../feedback/Finding";
 import { InlineAlert } from "../../feedback/InlineAlert";
+import { StatusSlot } from "../../feedback/StatusSlot";
 import { Icon } from "../../icons/Icon";
 import { BlockHeader } from "../../layout/BlockHeader";
 import { Col, Grid } from "../../layout/Grid";
@@ -227,13 +228,7 @@ export function CatalogueImportTemplate({ title, subtitle, catalogueHref, sectio
     <>
       <ContentHeader back={{ href: catalogueHref, label: texts.back }} title={title} subtitle={subtitle} sections={sections} />
       <Steps current={current} texts={texts.steps} />
-      {notice && (
-        // InlineAlert's role prop, not a DOM element that could be an <output>.
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-        <InlineAlert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}>
-          {notice.text}
-        </InlineAlert>
-      )}
+      <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
       {state.step === "file" && <FileForm {...state} texts={texts.file} />}
       {state.step === "preview" && (
         <ImportDraft applied={optionsKey(state.refColumn, state.deleteAbsent, state.removeMissingColumns)}>

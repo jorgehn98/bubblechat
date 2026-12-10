@@ -14,7 +14,6 @@ import { Switch } from "../../controls/Switch";
 import { Textarea } from "../../controls/Textarea";
 import { Card } from "../../data/Card";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
-import { InlineAlert } from "../../feedback/InlineAlert";
 import { StatusSlot } from "../../feedback/StatusSlot";
 import { PageHeader } from "../../layout/PageHeader";
 import { useAttempts } from "../attempts";
@@ -290,13 +289,7 @@ function ToolForm({
               />
             )}
           </Field>
-          {moved && (
-            // InlineAlert's role prop, not a DOM element that could be an <output>.
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-            <InlineAlert tone="warn" role="status">
-              {t.request.reentry}
-            </InlineAlert>
-          )}
+          <StatusSlot tone="warn">{moved && t.request.reentry}</StatusSlot>
           <Headers initial={initial.headers} errors={errors} texts={t.headers} prefix="headers" />
         </div>
       </Card>
