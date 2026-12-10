@@ -261,6 +261,12 @@ An answer has no time limit of its own. It ends when the model ends, when the vi
 
 A tool of the client that never answers (a webhook or an MCP server that hangs) therefore keeps that visitor's session busy until one of the above happens. The visitor can start a new conversation; the admin can set the tools timeout of the bot so that a call is cut and the model answers without it. Behind a reverse proxy or platform with its own request limit (Railway closes after 5 minutes without data), that limit cuts the answer first.
 
+### Visitor rate limits
+
+Limits are per visitor, never per bot or client, so a large site's visitors do not take each other's place; they are kept in memory (one instance) and reset on restart. Per IP and hour: 100 sessions, 1,000 turns, 6,000 cheap reads and, for tool calls that can have effects outside (external tools and `save_contact`), 500 calls of which 100 with personal data. Per IPv6 /48 and hour: 500, 5,000, 30,000, and 2,500 tool calls of which 500 with personal data. Per session: 20 turns every 10 minutes, one turn at a time, and 15 tool calls an hour of which 5 with personal data. Details and the numbers behind them: [conversations, CNV-D5](docs/cores/conversations.md).
+
+The counters keep at most 1,000,000 keys per map by session and 200,000 per map by address, giving up the oldest window instead of refusing anyone. Measured with every map full (5,000,000 keys), they take about 600 MB of heap and 1 GB of resident memory, that is, the whole `mem_limit: 1g` of the compose file; that takes a million real sessions in one hour, but an instance that expects that traffic should raise the memory limit.
+
 ### Worker and background jobs
 
 Jobs run on pg-boss in the same database, inside the app process (leave `BUBBLECHAT_WORKER_ENABLED` unset). Platform jobs (the worker heartbeat every minute and the daily purge of events and audit entries older than 12 months) are registered by the platform itself. Core jobs (for example `models.settle-call`, `leads.deliver`, `knowledge.ingest` and `knowledge.vacuum-chunks`, which cleans the search index a few minutes after documents are deleted or replaced) are registered with `registerJob` from composition, in `src/instrumentation.ts` before it calls `startNodeServer()`, because the platform cannot import cores. Job payloads carry ids only.
