@@ -62,7 +62,10 @@ async function acquire(): Promise<() => void> {
 /** The image carries the bundle in ./cli; a source checkout (development, tests) runs the source with type stripping. */
 export function childScript(cwd: string = process.cwd()): string {
   const bundled = path.join(cwd, "cli", "knowledge-extract.mjs");
-  return existsSync(bundled) ? bundled : path.join(cwd, "src", "cores", "knowledge", "internal", "extract", "child.ts");
+  // A production build has no src/, and with NODE_ENV inlined the build drops the source path below, so the
+  // standalone file tracer does not copy the source into the image.
+  if (process.env.NODE_ENV === "production" || existsSync(bundled)) return bundled;
+  return path.join(cwd, "src", "cores", "knowledge", "internal", "extract", "child.ts");
 }
 
 /** How the child ended, for the event log: a broken image (it did not start) reads differently from a hostile PDF (it was killed, it crashed). */
