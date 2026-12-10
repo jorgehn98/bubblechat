@@ -3,7 +3,7 @@
 import { createContext, use } from "react";
 import type { ReactNode } from "react";
 
-import { defaultLocale, type Locale } from "@/platform/i18n";
+import { defaultLocale, type Locale } from "@/platform/i18n/locale";
 
 const LocaleContext = createContext<Locale>(defaultLocale);
 

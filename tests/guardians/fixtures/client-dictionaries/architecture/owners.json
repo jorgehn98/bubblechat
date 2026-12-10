@@ -1,0 +1,22 @@
+{
+  "owners": {
+    "platform": {
+      "kind": "platform",
+      "paths": [
+        "src/platform/**"
+      ]
+    },
+    "app": {
+      "kind": "composition",
+      "paths": [
+        "src/app/**"
+      ]
+    },
+    "ui": {
+      "kind": "presentation",
+      "paths": [
+        "src/ui/**"
+      ]
+    }
+  }
+}

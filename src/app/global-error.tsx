@@ -1,7 +1,8 @@
 "use client";
 
 import { ErrorScreen } from "@/app/_chrome/ErrorScreen";
-import { defaultLocale, dictionary } from "@/platform/i18n";
+import { errorPage } from "@/platform/i18n/error-page";
+import { defaultLocale } from "@/platform/i18n/locale";
 
 import "@/styles/fonts.css";
 import "@/styles/tokens.css";
@@ -13,7 +14,7 @@ import "@/styles/base.css";
  * a <style> that the CSP blocks) and speaks the default locale, in the light theme.
  */
 export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
-  const texts = dictionary(defaultLocale).errors.page;
+  const texts = errorPage[defaultLocale];
   return (
     <html lang={defaultLocale}>
       <body>

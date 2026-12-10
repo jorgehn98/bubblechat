@@ -1,3 +1,5 @@
+import { errorPage } from "./error-page";
+
 // The reference dictionary: its shape is the type every locale must match.
 // Texts with {placeholders} are filled by `t`, `fill` (src/ui/templates/fill.ts) or `plural`.
 export const en = {
@@ -16,13 +18,7 @@ export const en = {
     forbidden: "You do not have access to this.",
     invalidInput: "Check the highlighted fields.",
     tooLong: "Use at most {max} characters.",
-    page: {
-      title: "This page could not load",
-      text: "Something failed on the server while preparing it. It is usually brief: try again in a moment.",
-      reference: "Error reference: {digest}",
-      retry: "Try again",
-      home: "Go to the start",
-    },
+    page: errorPage.en,
     /** By the `code` of a domain error or of a field. */
     codes: {
       required: "Fill in this field.",

@@ -1,4 +1,5 @@
 import type { Messages } from "./en";
+import { errorPage } from "./error-page";
 
 export const es: Messages = {
   app: {
@@ -16,13 +17,7 @@ export const es: Messages = {
     forbidden: "No tienes acceso a esto.",
     invalidInput: "Revisa los campos marcados.",
     tooLong: "Usa como máximo {max} caracteres.",
-    page: {
-      title: "No se ha podido cargar esta página",
-      text: "Ha fallado algo en el servidor al prepararla. Suele ser pasajero: vuelve a intentarlo en un momento.",
-      reference: "Referencia del error: {digest}",
-      retry: "Reintentar",
-      home: "Ir al inicio",
-    },
+    page: errorPage.es,
     codes: {
       required: "Rellena este campo.",
       too_long: "Es demasiado largo: acórtalo.",
