@@ -2,7 +2,6 @@ import { render } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicConfig } from "./api/types";
 import { HOST_TAG, start } from "./boot";
-import { STREAM_IDLE_MS } from "./chat/use-chat";
 
 const API = "https://bc.example";
 const SESSION_KEY = "bubblechat:app_1:session";
@@ -156,7 +155,12 @@ async function sendMessage(message: string) {
 
 beforeEach(() => {
   calls = [];
-  routes = { "GET config": () => json(makeConfig()), "POST session": () => session() };
+  routes = {
+    "GET config": () => json(makeConfig()),
+    "POST session": () => session(),
+    // What a turn that broke finds stored: nothing, unless the test says otherwise.
+    "GET history": () => json({ messages: [], status: { state: "active" } }),
+  };
   vi.stubGlobal("fetch", vi.fn(fakeFetch));
   document.documentElement.lang = "es";
   sessionStorage.clear();
@@ -325,8 +329,8 @@ describe("opening the chat", () => {
     routes["GET history"] = () =>
       json({
         messages: [
-          { role: "user", text: "¿Tenéis cascos?", at: "2026-12-08T10:00:00Z" },
-          { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z" },
+          { role: "user", text: "¿Tenéis cascos?", at: "2026-12-08T10:00:00Z", complete: true },
+          { role: "assistant", text: "Sí, de 24 V.", at: "2026-12-08T10:00:02Z", complete: true },
         ],
         status: { state: "active" },
       });
@@ -335,8 +339,33 @@ describe("opening the chat", () => {
 
     await vi.waitFor(() => expect(text()).toContain("Sí, de 24 V."));
     expect(text()).toContain("¿Tenéis cascos?");
+    expect(text()).not.toContain("Respuesta incompleta");
     expect(authOf(callsTo("GET history")[0])).toBe("Bearer tok_old");
     expect(callsTo("POST session")).toHaveLength(0);
+  });
+
+  it("marks an incomplete answer on reload, and shows no empty bubble for one of only spaces", async () => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Cuéntame más", at: "2026-12-08T10:00:00Z", complete: true },
+          { role: "assistant", text: "El casco urbano sirve", at: "2026-12-08T10:00:02Z", complete: false },
+          { role: "user", text: "¿Y la otra?", at: "2026-12-08T10:01:00Z", complete: true },
+          { role: "assistant", text: "  \n", at: "2026-12-08T10:01:02Z", complete: false },
+        ],
+        status: { state: "active" },
+      });
+
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve"));
+    const bubbles = [...(log()?.querySelectorAll(".msg-bot") ?? [])];
+    expect(bubbles.map((bubble) => bubble.textContent)).toEqual([
+      "Asistente: El casco urbano sirveRespuesta incompleta",
+      "Asistente: Respuesta incompleta",
+    ]);
+    expect(log()?.querySelectorAll(".w-md")).toHaveLength(1);
   });
 
   it("starts a new conversation when the stored token is rejected", async () => {
@@ -446,7 +475,7 @@ describe("conversation", () => {
     await vi.waitFor(() => expect(text()).toContain("Ahora sí."));
   });
 
-  it("gives up on a reply that stops sending text and offers a retry", async () => {
+  it("keeps waiting for a reply that goes quiet for a long time, as a model that reasons does", async () => {
     const stream = controlledStream();
     routes["POST turn"] = () => stream.response();
     await openWidget();
@@ -456,11 +485,15 @@ describe("conversation", () => {
     await sendMessage("Cuéntame más");
     stream.push("El casco urbano sirve");
     await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve"));
-    await vi.advanceTimersByTimeAsync(STREAM_IDLE_MS);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
 
-    await vi.waitFor(() => expect(text()).toContain("Respuesta incompleta"));
-    expect(buttonNamed("Reintentar")).toBeDefined();
-    expect(stream.state.cancelled).toBe(true);
+    expect(text()).not.toContain("Respuesta incompleta");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    expect(stream.state.cancelled).toBe(false);
+    stream.push(" para la ciudad.");
+    stream.end();
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve para la ciudad."));
+    expect(text()).not.toContain("Respuesta incompleta");
   });
 
   it("switches to the status view when the bot stops mid-conversation", async () => {
@@ -486,6 +519,80 @@ describe("conversation", () => {
     expect(text()).not.toContain("No se ha podido enviar el mensaje.");
     expect(callsTo("POST turn").map((call) => bodyOf(call).text)).toEqual(["¿Precio?", "¿Precio?"]);
     expect(text().split("¿Precio?")).toHaveLength(2);
+  });
+
+  it("shows the answer the server stored after a cut, and does not offer to pay for it again", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Cuéntame más", at: "2026-12-08T10:00:00Z", complete: true },
+          { role: "assistant", text: "El casco urbano sirve para la ciudad", at: "2026-12-08T10:00:02Z", complete: false },
+        ],
+        status: { state: "active" },
+      });
+    await openWidget();
+
+    await sendMessage("Cuéntame más");
+    stream.push("El casco urbano");
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano"));
+    stream.fail();
+
+    await vi.waitFor(() => expect(text()).toContain("El casco urbano sirve para la ciudad"));
+    expect(text()).toContain("Respuesta incompleta");
+    expect(text()).not.toContain("No se ha podido");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    expect(callsTo("POST turn")).toHaveLength(1);
+    expect(authOf(callsTo("GET history")[0])).toBe("Bearer tok_1");
+    await waitForField();
+  });
+
+  it("shows a whole answer the server stored although the connection broke", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Hola", at: "2026-12-08T10:00:00Z", complete: true },
+          { role: "assistant", text: "Hola, ¿qué tal?", at: "2026-12-08T10:00:02Z", complete: true },
+        ],
+        status: { state: "active" },
+      });
+    await openWidget();
+
+    await sendMessage("Hola");
+    stream.fail();
+
+    await vi.waitFor(() => expect(text()).toContain("Hola, ¿qué tal?"));
+    expect(text()).not.toContain("Respuesta incompleta");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    await vi.waitFor(() => expect(announced()).toBe("Hola, ¿qué tal?"));
+  });
+
+  it("says the reply is missing, not that the message was lost, when only the message was stored", async () => {
+    routes["POST turn"] = [() => json({ error: { code: "internal" } }, 500), textReply("Ahora sí.")];
+    routes["GET history"] = () =>
+      json({ messages: [{ role: "user", text: "¿Precio?", at: "2026-12-08T10:00:00Z", complete: true }], status: { state: "active" } });
+    await openWidget();
+
+    await sendMessage("¿Precio?");
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido obtener la respuesta."));
+    expect(text()).not.toContain("No se ha podido enviar");
+    buttonNamed("Reintentar")?.click();
+    await vi.waitFor(() => expect(text()).toContain("Ahora sí."));
+  });
+
+  it("does not claim the message was not sent when the history cannot be read", async () => {
+    routes["POST turn"] = () => json({ error: { code: "internal" } }, 500);
+    routes["GET history"] = () => json({ error: { code: "internal" } }, 500);
+    await openWidget();
+
+    await sendMessage("¿Precio?");
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido obtener la respuesta."));
+    expect(buttonNamed("Reintentar")).toBeDefined();
   });
 
   it("keeps a reply cut mid-stream, marked incomplete, with a retry", async () => {
@@ -516,6 +623,98 @@ describe("conversation", () => {
   });
 });
 
+const newButton = () => shadow().querySelector<HTMLButtonElement>(".w-new");
+
+describe("new conversation", () => {
+  it("is not offered while the chat is not active", async () => {
+    routes["POST session"] = () => json({ token: null, expiresAt: null, status: { state: "paused" } });
+    await openWidget();
+    await vi.waitFor(() => expect(text()).toContain("Este chat está en pausa."));
+    expect(newButton()).toBeNull();
+  });
+
+  it.each([
+    ["es", "Nueva conversación"],
+    ["en", "New conversation"],
+  ])("offers it in %s, operable from the keyboard", async (lang, name) => {
+    document.documentElement.lang = lang;
+    await openWidget();
+    await waitForField();
+
+    expect(newButton()?.getAttribute("aria-label")).toBe(name);
+    expect(newButton()?.title).toBe(name);
+    expect(newButton()?.type).toBe("button");
+  });
+
+  it("drops the stored session, opens a new one, and leaves the field focused and the old messages gone", async () => {
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = textReply("Hola.");
+    await openWidget();
+    await sendMessage("Primera pregunta");
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
+    const heard = recordAnnouncements();
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    await waitForField();
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(text()).not.toContain("Primera pregunta");
+    expect(log()?.children).toHaveLength(0);
+    expect(focused()).toBe(field());
+    await vi.waitFor(() => expect(heard).toContain("Nueva conversación iniciada."));
+
+    routes["POST turn"] = textReply("De nuevo.");
+    await sendMessage("Otra");
+    await vi.waitFor(() => expect(text()).toContain("De nuevo."));
+    expect(callsTo("POST turn").map(authOf)).toEqual(["Bearer tok_1", "Bearer tok_2"]);
+  });
+
+  it("leaves a reply that hangs: the turn is aborted, and what it sends later does not show up", async () => {
+    const stream = controlledStream();
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = () => stream.response();
+    await openWidget();
+    await sendMessage("¿Hacéis envíos?");
+    stream.push("Sí, a toda");
+    await vi.waitFor(() => expect(text()).toContain("Sí, a toda"));
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(stream.state.cancelled).toBe(true));
+    expect(callsTo("POST turn")[0]?.init.signal?.aborted).toBe(true);
+    await waitForField();
+    expect(text()).not.toContain("¿Hacéis envíos?");
+    expect(text()).not.toContain("Sí, a toda");
+    expect(text()).not.toContain("No se ha podido");
+    expect(callsTo("GET history")).toHaveLength(0);
+    expect(log()?.hasAttribute("aria-busy")).toBe(false);
+    expect(sendButton()?.disabled).toBe(false);
+  });
+
+  it("shows the wait of the session rate limit and lets the visitor retry after it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    routes["POST session"] = [
+      () => session("tok_1"),
+      () => json({ error: { code: "rate_limited" } }, 429, { "Retry-After": "30" }),
+      () => session("tok_2"),
+    ];
+    await openWidget();
+    await waitForField();
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(text()).toContain("Ahora mismo no se pueden abrir más chats. Vuelve a intentarlo en 30 s."));
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    expect(newButton()).toBeNull();
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.waitFor(() => expect(buttonNamed("Reintentar")).toBeDefined());
+    buttonNamed("Reintentar")?.click();
+
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+  });
+});
 describe("welcome buttons", () => {
   const buttons: PublicConfig["texts"]["buttons"] = [
     { label: "Ver catálogo", kind: "link", value: "https://acme.example/catalogo" },

@@ -104,10 +104,12 @@ Header `Authorization: Bearer <token>`. Resumes the conversation in the same tab
 
 ```ts
 type HistoryResponse = {
-  messages: { role: "user" | "assistant"; text: string; at: string }[]; // at: ISO 8601
+  messages: { role: "user" | "assistant"; text: string; at: string; complete: boolean }[]; // at: ISO 8601
   status: PublicStatus;
 };
 ```
+
+`complete` is `false` for an assistant answer that was stored cut short (the failures listed under `turn`), and `true` for every other message. The widget marks an incomplete answer on reload exactly as it does live, and it re-reads this route after a broken turn to learn whether the answer was stored.
 
 ### `POST /api/widget/turn`
 
@@ -121,7 +123,9 @@ Errors are reported before the stream starts, with the codes above; `not_active`
 
 On success the response is `200` with `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. `no-transform` and `X-Accel-Buffering` keep reverse proxies and compression middleware from buffering the stream, which would turn it into one late block. The body is the assistant's answer in limited Markdown, sent in chunks as it is generated; the widget renders it progressively.
 
-If generation fails midway, or the provider cuts the answer short (the output token limit, a content filter), the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. The widget keeps the text received so far, marks it incomplete and offers a retry. It treats the same way a `200` whose stream ends without any text, and a reply that sends nothing for 30 seconds. The server always stores the visitor's message before answering, so a failed turn never loses it.
+If generation fails midway, or the provider cuts the answer short (the output token limit, a content filter), the server must **abort** the response (reset the connection or error the stream), never end it with a clean close: a clean end is indistinguishable from a complete answer, so the visitor would see a truncated reply as finished. It treats the same way a `200` whose stream ends without any text. It does not cut a reply that is slow or goes quiet: a model that reasons can take minutes before its first word, and the widget waits for it (owner decision of 2026-12-10, which replaces the earlier cut after 30 seconds without text). Only a failed request or a broken stream ends a turn, and the visitor can always leave a hung reply with «New conversation». The server always stores the visitor's message before answering, so a failed turn never loses it, and it stores the answer so far (incomplete) when the connection breaks.
+
+Because of that, after a broken stream or a `5xx` the widget reads `history` before it offers anything. If the answer is stored, it shows that stored answer (marked incomplete if `complete` is `false`) and offers no retry: sending the same text again would be a second, paid turn for a question that was answered. If only the visitor's message is stored, it says the reply could not be produced and offers a retry, which sends the text again (the conversation then holds that message twice: avoiding it would need a new field in `TurnRequest`). If `history` cannot be read it says the same, and never that the message was not sent. A `429` or `401` happens before the message is stored, so those skip the read. After a real network cut the read can arrive before the server has stored the answer (it does so once it notices the connection is gone); the widget then offers the retry, and if the first turn is still running the server answers `429` to it.
 
 ## Server limits
 
@@ -131,6 +135,7 @@ The server limits are fixed and kept in memory, per IP address (an IPv6 address 
 
 - **Requests.** Every call uses `credentials: "omit"` (the token travels in `Authorization`, cookies are never sent) and `referrerPolicy: "no-referrer"`, so the API never learns the URL of the page the visitor is on. Authorization relies on `Origin`, which the browser still sends.
 - **Browser storage.** Nothing is stored in the browser before the visitor opens the chat. The session token goes in `sessionStorage` under `bubblechat:<appearanceId>:session`, so it lives only as long as the tab. No cookies.
+- **New conversation.** The header has a «New conversation» button (`aria-label` and `title`, in Spanish or English) while the chat is active. It aborts a turn still in progress on the client (the server finishes and stores it as it would for any visitor that goes away), removes the stored token, empties the visible conversation and calls `POST /session` as on the first open, so a `429` shows the same wait message as a start does. The previous conversation stays on the server; the visitor just stops seeing it. The focus goes to the message field and the live region says «Nueva conversación iniciada.» / «New conversation started.». It asks for no confirmation: nothing is deleted.
 - **AI notice.** `texts.aiNotice` is never empty: the visitor must always know they are talking to an AI.
 - **Markdown.** Answers support paragraphs, bold, italics, inline code, fenced code blocks, bulleted and numbered lists, `https:` links and GFM tables (a header row, a `|---|:-:|--:|` delimiter row with the same number of cells, up to 20 columns, optional outer pipes, `\|` for a literal pipe). Short body rows are padded and extra cells dropped. A table ends at the first line without a `|` (a blank line, a code fence or a list item also end it) and has at most 200 body rows; the lines after that go on as ordinary text. A table whose delimiter row has not arrived yet shows as text until it does. A table indented under a list item (`1. Option` followed by indented rows) stays inside that item, so the numbering goes on. The table scrolls sideways inside the message; code and right-aligned columns do not wrap. Headings, images, quotes and nested lists are shown as text.
 - **Links.** Only `https:` links are rendered as links, in Markdown answers, welcome buttons of kind `link`, `privacyUrl`, `legalUrl` and `poweredBy.url`. Raw HTML in answers is shown as text, never parsed.

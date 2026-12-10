@@ -338,18 +338,30 @@ describe("GET /api/widget/history", () => {
     expect(response.status).toBe(200);
     expectCors(response);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    const body = (await response.json()) as { messages: { role: string; text: string; at: string }[]; status: unknown };
-    expect(body.messages.map(({ role, text }) => [role, text])).toEqual([
-      ["user", "Buenas"],
-      ["assistant", "Hola, mundo"],
+    const body = (await response.json()) as { messages: { role: string; text: string; at: string; complete: boolean }[]; status: unknown };
+    expect(body.messages.map(({ role, text, complete }) => [role, text, complete])).toEqual([
+      ["user", "Buenas", true],
+      ["assistant", "Hola, mundo", true],
     ]);
     for (const { at } of body.messages) expect(new Date(at).toISOString()).toBe(at);
-    expect(Object.keys(body.messages[0] ?? {}).toSorted()).toEqual(["at", "role", "text"]);
+    expect(Object.keys(body.messages[0] ?? {}).toSorted()).toEqual(["at", "complete", "role", "text"]);
 
     await setAdminStatus(admin, (await rows<{ bot_id: string }>(sql`select bot_id from app_appearances where id = ${appearanceId}`))[0]?.bot_id ?? "", "paused");
     const paused = (await (await history(token)).json()) as { messages: unknown[]; status: { state: string } };
     expect(paused.status.state).toBe("paused");
     expect(paused.messages).toHaveLength(2);
+  });
+
+  it("marks an answer the provider cut short as incomplete", async () => {
+    const { token } = await conversation();
+    fake.answer = answerWith(["Half an ans"], undefined, "length");
+    await readBody(await turnPost(widgetRequest("POST", "turn", { origin: ORIGIN, ip: freshIp(), token, body: { text: "Tell me", language: "es" } })));
+
+    const body = (await (await history(token)).json()) as { messages: { role: string; complete: boolean }[] };
+    expect(body.messages.map(({ role, complete }) => [role, complete])).toEqual([
+      ["user", true],
+      ["assistant", false],
+    ]);
   });
 
   it("answers the same 401, readable by the origin, for every token that is not good for this origin", async () => {

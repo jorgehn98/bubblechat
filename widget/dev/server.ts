@@ -251,10 +251,10 @@ async function handleTurn(req: IncomingMessage, origin: string, res: ServerRespo
   }
 
   // The visitor's message is stored before streaming, so a failed answer never loses it.
-  session.messages.push({ role: "user", text, at: new Date().toISOString() });
+  session.messages.push({ role: "user", text, at: new Date().toISOString(), complete: true });
   const reply = text === "/xss" ? xssReply : sampleReply(text, language);
   const completed = await streamText(req, res, headers, reply, text === "/fail");
-  if (completed) session.messages.push({ role: "assistant", text: reply, at: new Date().toISOString() });
+  if (completed) session.messages.push({ role: "assistant", text: reply, at: new Date().toISOString(), complete: true });
 }
 
 async function serveBundle(res: ServerResponse): Promise<void> {

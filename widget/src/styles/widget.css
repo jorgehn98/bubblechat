@@ -162,7 +162,7 @@
   line-height: var(--bc-leading-tight);
 }
 .w-name span { display: block; font-size: var(--bc-text-xs); color: var(--w-head-ink-2); }
-.w-x {
+.w-x, .w-new {
   margin-left: auto;
   width: var(--bc-row-h);
   height: var(--bc-row-h);
@@ -174,6 +174,7 @@
   display: grid;
   place-items: center;
 }
+.w-new + .w-x { margin-left: 0; }
 /* Tag and notice side by side; a long notice wraps in its own column. */
 .w-ai {
   margin-top: var(--bc-space-3);
@@ -377,15 +378,17 @@
 }
 
 /* Short: the body keeps room to read, and if header and footer leave less than that
-   the whole panel scrolls. Nothing is dropped. */
+   the whole panel scrolls. Nothing is dropped. The header stays at the top of that scroll,
+   so the AI notice is in view wherever the visitor has scrolled to (the field, for one). */
 @media (max-height: 480px) {
   .w { overflow: auto; }
+  .w-head { position: sticky; top: 0; z-index: var(--bc-z-sticky); }
   .w-body { min-height: var(--bc-widget-body-min); }
 }
 
 @media (width < 480px) {
   .w-head { padding: var(--bc-space-3) var(--bc-space-2) var(--bc-space-3) var(--bc-gutter-phone); }
-  .w-x { width: var(--bc-touch); height: var(--bc-touch); }
+  .w-x, .w-new { width: var(--bc-touch); height: var(--bc-touch); }
   .w-body { padding: var(--bc-gutter-phone); font-size: var(--bc-text-base); }
   .w-privacy { font-size: var(--bc-text-sm); }
   .bc-widget { --w-control: var(--bc-touch); --w-quick: var(--bc-touch); }

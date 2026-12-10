@@ -283,26 +283,23 @@ describe("search", () => {
     expect(hostile.some((hit) => hit.documentName.includes("Returns") || (hit.section ?? "").includes("Returns"))).toBe(true);
   });
 
-  it("does not wait for a query embedding that is too slow: full-text answers, the call is abandoned and recorded as aborted", async () => {
-    fake.mode = "hang";
-    fake.abandoned = 0;
+  it("waits for a slow query embedding, past the old 4 s, and does not degrade to keywords", async () => {
+    fake.mode = "ok";
+    fake.delayMs = 4_300;
+    fake.requests.length = 0;
+    const degraded = () => rows(sql`select 1 from plt_events where code = 'knowledge.search_degraded' and subject_id = ${state.botId}`);
+    const before = (await degraded()).length;
     const conversationId = `cnv_${randomUUID()}`;
-    const started = performance.now();
-    const hits = await search(state.botId, "ZX-4410 hinge", { conversationId, embedDeadlineMs: 150 });
-    expect(performance.now() - started).toBeLessThan(2_000);
-    expect(hits[0]?.content).toContain("ZX-4410");
-    expect(
-      await rows(sql`select data from plt_events where code = 'knowledge.search_degraded' and subject_id = ${state.botId} and data = '{"errorCode":"timeout"}'::jsonb`),
-    ).not.toHaveLength(0);
-    await vi.waitFor(() => expect(fake.abandoned).toBe(1));
-    // The abandoned call closes its row on its own after search has answered.
-    await vi.waitFor(async () =>
-      expect(await rows(sql`select outcome, error_code from mdl_calls where conversation_id = ${conversationId} and purpose = 'embedding'`)).toEqual([
-        { outcome: "aborted", error_code: null },
-      ]),
-    );
-  });
-
+    try {
+      const hits = await search(state.botId, "ZX-4410 hinge", { conversationId });
+      expect(hits[0]?.content).toContain("ZX-4410");
+    } finally {
+      fake.delayMs = 0;
+    }
+    expect(fake.requests).toHaveLength(1);
+    expect((await degraded()).length).toBe(before);
+    expect(await rows(sql`select outcome from mdl_calls where conversation_id = ${conversationId} and purpose = 'embedding'`)).toEqual([{ outcome: "completed" }]);
+  }, 20_000);
   it("answers nothing when the caller has already given up, without calling the model, and records why", async () => {
     fake.mode = "ok";
     const before = await rows(sql`select 1 from plt_events where code = 'knowledge.search_degraded' and subject_id = ${state.botId} and data = '{"errorCode":"aborted"}'::jsonb`);

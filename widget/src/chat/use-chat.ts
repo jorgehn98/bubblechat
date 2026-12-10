@@ -31,24 +31,7 @@ type Options = {
   t: Messages;
 };
 
-/** A reply that sends nothing for this long is treated as cut. */
-export const STREAM_IDLE_MS = 30_000;
-
 class StreamError extends Error {}
-
-/** Rejects if `work` takes longer than STREAM_IDLE_MS, after calling `onTimeout`. */
-function withinIdleLimit<T>(work: Promise<T>, onTimeout: () => void): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      // Reject first: cancelling the reader settles its pending read as done,
-      // and that must not win the race as a clean end.
-      reject(new StreamError("reply stream idle"));
-      onTimeout();
-    }, STREAM_IDLE_MS);
-  });
-  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
-}
 
 let nextId = 0;
 const newId = () => ++nextId;
@@ -56,7 +39,7 @@ const newId = () => ++nextId;
 const fromHistory = (message: HistoryMessage): ChatItem =>
   message.role === "user"
     ? { id: newId(), kind: "user", text: message.text }
-    : { id: newId(), kind: "assistant", text: message.text };
+    : { id: newId(), kind: "assistant", text: message.text, ...(message.complete ? {} : { incomplete: true }) };
 
 export function useChat({ api, store, appearanceId, language, t }: Options) {
   const [phase, setPhase] = useState<ChatPhase>("idle");
@@ -70,6 +53,9 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   // Refs: async flows must see the latest values, not the render they started in.
   const tokenRef = useRef<string | null>(null);
   const busyRef = useRef(false);
+  // Counts the conversations the visitor has left: a turn of an earlier one must not touch this one.
+  const epochRef = useRef(0);
+  const stopTurnRef = useRef<(() => void) | null>(null);
 
   const showStatus = (next: PublicStatus) => {
     setStatus(next);
@@ -92,8 +78,8 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     return true;
   }
 
-  /** First open in this page: resume the tab's conversation or create one. */
-  async function start(): Promise<void> {
+  /** First open in this page: resume the tab's conversation or create one. True when the chat is ready. */
+  async function start(): Promise<boolean> {
     setPhase("loading");
     announce(t.loading);
     try {
@@ -102,19 +88,27 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         try {
           const history = await api.history(saved.token);
           tokenRef.current = saved.token;
-          if (history.status.state !== "active") return showStatus(history.status);
+          if (history.status.state !== "active") {
+            showStatus(history.status);
+            return false;
+          }
           setItems(history.messages.map(fromHistory));
           setPhase("ready");
-          return;
+          return true;
         } catch (error) {
           if (!isUnauthorized(error)) throw error;
           store.clear();
         }
       }
-      if (await newSession()) setPhase("ready");
+      if (!(await newSession())) return false;
+      setPhase("ready");
+      return true;
     } catch (error) {
       const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
-      if (inactive) return showStatus(inactive);
+      if (inactive) {
+        showStatus(inactive);
+        return false;
+      }
       const limited = error instanceof ApiError && error.httpStatus === 429;
       const text = limited ? t.startLimited(error.retryAfter) : t.startError;
       const wait = limited ? error.retryAfter : undefined;
@@ -123,14 +117,54 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       if (wait) setTimeout(() => setFailure({ text: t.startError, retry: true }), wait * 1000);
       setPhase("failed");
       announce(text);
+      return false;
     }
   }
 
-  async function runTurn(text: string, replyId: number): Promise<void> {
+  /**
+   * Leaves the conversation, even with a reply still coming, and opens a new one. The old one stays
+   * on the server; the visitor just stops seeing it. A refused start (rate limit) shows its wait.
+   */
+  async function restart(): Promise<void> {
+    epochRef.current += 1;
+    stopTurnRef.current?.();
+    stopTurnRef.current = null;
+    busyRef.current = false;
+    setBusy(false);
+    store.clear();
+    tokenRef.current = null;
+    setItems([]);
+    setStatus(null);
+    if (await start()) announce(t.restarted);
+  }
+
+  /**
+   * What the server holds after a broken turn: the visitor's message, and its answer if one was stored.
+   * Undefined when the history cannot be read. The server stores the message before it answers, and
+   * the answer even when the connection broke, so a broken stream says nothing about either.
+   */
+  async function readStored(text: string): Promise<{ visitor: boolean; answer?: HistoryMessage } | undefined> {
+    try {
+      const { messages } = await api.history(tokenRef.current ?? "");
+      const [visitor, answer] = messages.slice(-2);
+      if (answer?.role === "assistant" && visitor?.role === "user" && visitor.text === text) return { visitor: true, answer };
+      const last = messages.at(-1);
+      return { visitor: last?.role === "user" && last.text === text };
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function runTurn(text: string, replyId: number, epoch: number): Promise<void> {
     let received = "";
     const abort = new AbortController();
-    const turn = () =>
-      withinIdleLimit(api.turn(tokenRef.current ?? "", { text, language }, abort.signal), () => abort.abort());
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    const stop = () => {
+      abort.abort();
+      reader?.cancel().catch(() => {});
+    };
+    stopTurnRef.current = stop;
+    const turn = () => api.turn(tokenRef.current ?? "", { text, language }, abort.signal);
     try {
       let body: ReadableStream<Uint8Array>;
       try {
@@ -143,18 +177,16 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         body = await turn();
       }
 
-      const reader = body.getReader();
+      reader = body.getReader();
       const decoder = new TextDecoder();
       for (;;) {
-        const { done, value } = await withinIdleLimit(reader.read(), () => {
-          abort.abort();
-          reader.cancel().catch(() => {});
-        });
+        const { done, value } = await reader.read();
         if (done) break;
         received += decoder.decode(value, { stream: true });
         const sofar = received;
         patch(replyId, (item) => ({ ...item, text: sofar }));
       }
+      if (epochRef.current !== epoch) return;
       received += decoder.decode();
       // A clean end with no text is a failed generation, not an empty answer.
       if (!received) throw new StreamError("empty reply");
@@ -163,14 +195,26 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       // Only the whole reply, once: announcing each chunk would talk over itself.
       announce(markdownText(reply));
     } catch (error) {
+      if (epochRef.current !== epoch) return;
       const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
       if (inactive) {
         patch(replyId, () => null);
         return showStatus(inactive);
       }
+      // Refused before the visitor's message was stored: nothing to look up.
+      const refused = error instanceof ApiError && (error.httpStatus === 429 || error.httpStatus === 401);
+      const stored = refused ? { visitor: false } : await readStored(text);
+      if (epochRef.current !== epoch) return;
+      if (stored?.answer) {
+        // Stored already: show it as the history would, and never offer to pay for it twice.
+        const { text: answer, complete } = stored.answer;
+        patch(replyId, () => ({ id: replyId, kind: "assistant", text: answer, ...(complete ? {} : { incomplete: true }) }));
+        return announce(complete ? markdownText(answer) : t.incomplete);
+      }
       const partial = received;
       patch(replyId, () => (partial ? { id: replyId, kind: "assistant", text: partial, incomplete: true } : null));
-      const message = error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : t.error;
+      const message =
+        error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : stored?.visitor === false ? t.error : t.noAnswer;
       setItems((list) => [...list, { id: newId(), kind: "error", text: message, retry: text }]);
       announce(partial ? `${t.incomplete}. ${message}` : message);
     }
@@ -193,14 +237,17 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       const kept = list.filter((item) => item.kind !== "error");
       return retryOf === undefined ? [...kept, { id: newId(), kind: "user", text }, reply] : [...kept, reply];
     });
-    void runTurn(text, replyId).finally(() => {
+    const epoch = epochRef.current;
+    void runTurn(text, replyId, epoch).finally(() => {
+      if (epochRef.current !== epoch) return;
+      stopTurnRef.current = null;
       busyRef.current = false;
       setBusy(false);
     });
     return true;
   }
 
-  return { phase, status, items, busy, notice, failure, start, send };
+  return { phase, status, items, busy, notice, failure, start, send, restart };
 }
 
 export type Chat = ReturnType<typeof useChat>;

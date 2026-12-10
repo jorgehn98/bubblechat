@@ -28,7 +28,10 @@ const en = {
   loading: "Loading…",
   typing: "Typing…",
   retry: "Retry",
+  newConversation: "New conversation",
+  restarted: "New conversation started.",
   error: "The message could not be sent. Please try again.",
+  noAnswer: "The reply could not be produced. Please try again.",
   startError: "The chat could not start. Please try again.",
   incomplete: "Incomplete reply",
   rateLimited: (seconds?: number) =>
@@ -66,7 +69,10 @@ const es: Messages = {
   loading: "Cargando…",
   typing: "Escribiendo…",
   retry: "Reintentar",
+  newConversation: "Nueva conversación",
+  restarted: "Nueva conversación iniciada.",
   error: "No se ha podido enviar el mensaje. Inténtalo de nuevo.",
+  noAnswer: "No se ha podido obtener la respuesta. Inténtalo de nuevo.",
   startError: "No se ha podido iniciar el chat. Inténtalo de nuevo.",
   incomplete: "Respuesta incompleta",
   rateLimited: (seconds?: number) =>

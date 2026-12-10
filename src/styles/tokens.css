@@ -166,10 +166,17 @@
      without round() the clamp is a ramp 0.001 wide, and an accent with
      L in (0.600, 0.601) got a fill inside the dead band with white ink.
      Between fill-dark-max and fill-light-min no ink reaches 4.5:1,
-     so the fill is pushed out of that band. */
+     so the fill is pushed out of that band.
+     A very saturated violet is darker to the eye than its OKLCH lightness
+     says (its luminance is low), so on charcoal ink it fell to 4.28:1 at
+     fill-light-min. Above the chroma fill-lift-from the light fill's floor
+     rises by fill-lift per unit of chroma; the default accent (C 0.11) is
+     not touched. */
   --bc-k-split: 0.6;
   --bc-k-fill-dark-max: 0.53;
   --bc-k-fill-light-min: 0.62;
+  --bc-k-fill-lift-from: 0.15;
+  --bc-k-fill-lift: 0.3;
   --bc-k-ink-dark-l: 0.18;     /* charcoal ink lightness (≈ #101113) */
   /* The selected row's tint is made from the fill, but never from one darker than this: a black
      accent would give a grey (#d7d7d7) that text 3 reads at 4.3:1. */
@@ -265,7 +272,7 @@
   /* Fill: the accent, outside the dead band and with the theme's floor */
   --bc-accent-fill: oklch(from var(--bc-accent)
     max(var(--bc-k-floor),
-        calc(round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1) * max(l, var(--bc-k-fill-light-min))
+        calc(round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1) * max(l, var(--bc-k-fill-light-min) + var(--bc-k-fill-lift) * max(0, c - var(--bc-k-fill-lift-from)))
            + (1 - round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1)) * min(l, var(--bc-k-fill-dark-max))))
     calc(c * clamp(0, (c - 0.022) * 1000, 1)) h);
   /* Ink on the fill: white or charcoal depending on the fill's lightness */
@@ -333,7 +340,7 @@
 [data-bc-coat] {
   --w-accent: var(--bc-widget-accent, var(--bc-text-1));
   --w-fill: oklch(from var(--w-accent)
-    calc(round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1) * max(l, var(--bc-k-fill-light-min))
+    calc(round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1) * max(l, var(--bc-k-fill-light-min) + var(--bc-k-fill-lift) * max(0, c - var(--bc-k-fill-lift-from)))
        + (1 - round(up, clamp(0, (l - var(--bc-k-split)) * 1000, 1), 1)) * min(l, var(--bc-k-fill-dark-max)))
     calc(c * clamp(0, (c - 0.022) * 1000, 1)) h);
   --w-ink: oklch(from var(--w-fill)

@@ -30,6 +30,8 @@ const constants: AccentConstants = {
   split: num(scales, "--bc-k-split"),
   fillDarkMax: num(scales, "--bc-k-fill-dark-max"),
   fillLightMin: num(scales, "--bc-k-fill-light-min"),
+  fillLiftFrom: num(scales, "--bc-k-fill-lift-from"),
+  fillLift: num(scales, "--bc-k-fill-lift"),
   inkDarkL: num(scales, "--bc-k-ink-dark-l"),
   tintMin: num(scales, "--bc-k-tint-min"),
 };
@@ -83,6 +85,10 @@ const ACCENTS = [
   "#ba673f",
   "#898065",
   "#937b69",
+  // Regressions: very saturated violets, whose fill measured 4.28:1 against the charcoal ink.
+  "#b709ff",
+  "#ba06ff",
+  "#bd00ff",
 ];
 // A programmatic sweep: every 15° of hue, OKLCH lightness 0.15–0.95 and three chromas.
 const GRID: string[] = [];
@@ -93,6 +99,8 @@ for (let h = 0; h < 360; h += 30) {
   for (let l = 0.5995; l <= 0.60151; l += 0.0001) for (const c of [0, 0.03, 0.12]) GRID.push(oklchToHex({ l, c, h }));
   for (let c = 0.02; c <= 0.0241; c += 0.0002) for (const l of [0.53, 0.6, 0.62]) GRID.push(oklchToHex({ l, c, h }));
 }
+// The violets where a light fill is darkest for its lightness: L 0.60-0.64, high chroma, hues 290-330.
+for (let h = 290; h <= 330; h += 2.5) for (let l = 0.6; l <= 0.64; l += 0.005) for (const c of [0.22, 0.26, 0.28, 0.3, 0.32]) GRID.push(oklchToHex({ l, c, h }));
 const SWEEP = [...new Set([...ACCENTS.map((a) => a.toLowerCase()), ...GRID])];
 
 const MIN = 4.5;
