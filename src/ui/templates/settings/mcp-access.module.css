@@ -121,8 +121,10 @@
 }
 
 @media (max-width: 640px) {
-  /* The pinned column leaves room for the ones that scroll under it. */
+  /* The pinned column leaves room for the ones that scroll under it, and keeps a name's width: squeezed, it broke
+     words in half. */
   .name {
+    min-width: var(--bc-measure-name);
     max-width: var(--bc-measure-name);
   }
 }
