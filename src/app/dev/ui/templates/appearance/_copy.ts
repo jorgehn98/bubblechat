@@ -151,7 +151,7 @@ const en: typeof es = {
     { code: "en", label: "English", widget: widgetWords.en },
   ],
   saveError: "Not saved: check the 4 fields marked in red.",
-  domainError: "«lumbre norte.example» is not a domain: write only the host, without spaces, like lumbrenorte.example.",
+  domainError: "“lumbre norte.example” is not a domain: write only the host, without spaces, like lumbrenorte.example.",
   texts: {
     back: "Faro",
     readOnly: "Your agency manages this appearance's identity, style and signature. You can change the texts in each language, the logo and the avatar.",
@@ -211,8 +211,8 @@ const en: typeof es = {
       removeButton: "Remove button",
       aiNotice: "AI notice",
       aiNoticeHelp:
-        "Required: the widget always shows it next to the «AI» tag (AI Act, art. 50). You can change the sentence, not remove it.",
-      aiNoticeRequired: "The AI notice cannot be empty: write a sentence such as «You are chatting with an AI assistant.».",
+        "Required: the widget always shows it next to the “AI” tag (AI Act, art. 50). You can change the sentence, not remove it.",
+      aiNoticeRequired: "The AI notice cannot be empty: write a sentence such as “You are chatting with an AI assistant.”.",
       tabError: "with errors",
       privacy: "Privacy, first layer",
       privacyHelp: "Controller, purpose and where to read more. Shown before the first message.",

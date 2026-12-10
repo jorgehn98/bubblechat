@@ -183,7 +183,7 @@ const en: ClientsCopy = {
   emptySubtitle: "No clients yet",
   meta: (n) => (n === 1 ? "1 client" : `${n} clients`),
   statusTabs: { active: "Active", archived: "Archived", all: "All" },
-  noResults: (query, tab) => `No client matches «${query}» in ${tab}.`,
+  noResults: (query, tab) => `No client matches “${query}” in ${tab}.`,
   pages: { label: "Client pages", status: "Page 1 of 1", previous: "Previous", next: "Next" },
   finding: {
     label: "What needs attention",

@@ -423,7 +423,7 @@ export const en = {
     },
     tabs: { active: "Active", archived: "Archived", all: "All" },
     noResults: "No client in {tab}.",
-    noResultsQuery: "No client matches «{query}» in {tab}.",
+    noResultsQuery: "No client matches “{query}” in {tab}.",
     subtitle: "{active} active · {archived} archived",
     emptySubtitle: "No clients yet",
     count: { one: "1 client", other: "{count} clients" },
@@ -1622,8 +1622,8 @@ export const en = {
         removeButton: "Remove button",
         aiNotice: "AI notice",
         aiNoticeHelp:
-          "Required: the widget always shows it next to the «AI» tag (AI Act, art. 50). You can change the sentence, not remove it.",
-        aiNoticeRequired: "The AI notice cannot be empty: write a sentence such as «You are chatting with an AI assistant.».",
+          "Required: the widget always shows it next to the “AI” tag (AI Act, art. 50). You can change the sentence, not remove it.",
+        aiNoticeRequired: "The AI notice cannot be empty: write a sentence such as “You are chatting with an AI assistant.”.",
         tabError: "with errors",
         privacy: "Privacy, first layer",
         privacyHelp: "Controller, purpose and where to read more. Shown before the first message.",
@@ -1971,7 +1971,7 @@ export const en = {
     saved: "Settings saved.",
     defaultBranding: {
       title: "Default signature",
-      help: "The «Powered by» at the foot of every widget whose appearance uses the instance's signature. Fill in the name and the link, or empty both to restore BubbleChat's own.",
+      help: "The “Powered by” at the foot of every widget whose appearance uses the instance's signature. Fill in the name and the link, or empty both to restore BubbleChat's own.",
       name: "Name",
       nameHelp: "Up to 60 characters.",
       url: "Link",
