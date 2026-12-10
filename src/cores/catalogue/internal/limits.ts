@@ -27,7 +27,7 @@ export const SIMILARITY = "0.3";
 export const MIN_FUZZY_CHARS = 3;
 /**
  * Longest a search of the agent may run in Postgres. A query shaped to match many rows scans up to 50,000 of them
- * in the fuzzy tiers, and the agent's own 10 s limit per tool call only stops waiting: it does not cancel the query.
+ * in the fuzzy tiers, and an agent that stops waiting (the bot's tool timeout, or the visitor leaving) does not cancel the query.
  */
 export const SEARCH_STATEMENT_TIMEOUT_MS = 3_000;
 /** Rows of the panel's "similar rows". */

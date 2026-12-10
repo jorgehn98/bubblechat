@@ -31,6 +31,7 @@ const form = (entries: Array<[string, string]>) => {
   for (const [name, value] of entries) data.append(name, value);
   return data;
 };
+const unset = { reasoningEffort: null, maxOutputTokens: null, turnTimeoutSeconds: null, toolTimeoutSeconds: null, maxSteps: null, maxToolCalls: null, historyMessages: null };
 const newClient = async () => (await createClient(admin, { name: `Client ${randomUUID().slice(0, 8)}` })).id;
 const bot = (clientId: string, over: Array<[string, string]> = []) =>
   form([["name", "Faro"], ["clientId", clientId], ["systemPrompt", "You are Faro."], ["model", "openai/gpt-5.5"], ...over]);
@@ -44,7 +45,7 @@ async function created(clientId: string, over: Array<[string, string]> = []): Pr
 describe("createBotAction", () => {
   it("creates the bot with its agent and opens it", async () => {
     const id = await created(await newClient(), [["fallbackModels", "qwen/qwen4-35b-a3b"], ["zdr", "on"]]);
-    expect(await getAgentSettings(admin, id)).toEqual({ systemPrompt: "You are Faro.", model: "openai/gpt-5.5", fallbackModels: ["qwen/qwen4-35b-a3b"], zdr: true });
+    expect(await getAgentSettings(admin, id)).toEqual({ systemPrompt: "You are Faro.", model: "openai/gpt-5.5", fallbackModels: ["qwen/qwen4-35b-a3b"], zdr: true, ...unset });
   });
 
   it("takes a pasted id as it is once trimmed, and the fallback inputs left empty as no model", async () => {
@@ -71,7 +72,39 @@ describe("botAgentAction", () => {
     const id = await created(await newClient(), [["zdr", "on"]]);
     const state = await botAgentAction(id, {}, form([["intent", "save"], ["systemPrompt", "New prompt."], ["model", "qwen/qwen4-35b-a3b"]]));
     expect(state.notice).toEqual({ tone: "success", text: "Agent saved." });
-    expect(await getAgentSettings(admin, id)).toEqual({ systemPrompt: "New prompt.", model: "qwen/qwen4-35b-a3b", fallbackModels: [], zdr: false });
+    expect(await getAgentSettings(admin, id)).toEqual({ systemPrompt: "New prompt.", model: "qwen/qwen4-35b-a3b", fallbackModels: [], zdr: false, ...unset });
+  });
+
+  it("saves the optional settings as typed, and an empty field turns its setting off", async () => {
+    const id = await created(await newClient());
+    const save = (over: Array<[string, string]>) => botAgentAction(id, {}, form([["intent", "save"], ["systemPrompt", "Prompt"], ["model", "openai/gpt-5.5"], ...over]));
+    const state = await save([
+      ["reasoningEffort", "max"], ["maxOutputTokens", " 4096 "], ["turnTimeoutSeconds", "300"], ["toolTimeoutSeconds", "20"], ["maxSteps", "8"], ["maxToolCalls", "12"],
+    ]);
+    expect(state.notice?.tone).toBe("success");
+    expect(await getAgentSettings(admin, id)).toMatchObject({ reasoningEffort: "max", maxOutputTokens: 4096, turnTimeoutSeconds: 300, toolTimeoutSeconds: 20, maxSteps: 8, maxToolCalls: 12 });
+
+    // The Model default option and the cleared fields post empty text: everything is off again.
+    await save([["reasoningEffort", ""], ["maxOutputTokens", ""], ["turnTimeoutSeconds", "  "], ["toolTimeoutSeconds", ""], ["maxSteps", ""], ["maxToolCalls", ""]]);
+    expect(await getAgentSettings(admin, id)).toMatchObject(unset);
+  });
+
+  it("says which optional setting to fix, and keeps what was typed and what was saved", async () => {
+    const id = await created(await newClient());
+    const state = await botAgentAction(
+      id,
+      {},
+      form([["intent", "save"], ["systemPrompt", "Prompt"], ["model", "openai/gpt-5.5"], ["reasoningEffort", "extreme"], ["maxOutputTokens", "50"], ["turnTimeoutSeconds", "soon"], ["maxSteps", "101"], ["maxToolCalls", "1.5"]]),
+    );
+    expect(state.errors).toEqual({
+      reasoningEffort: "Pick one of the levels in the list.",
+      maxOutputTokens: "At least 100 tokens.",
+      turnTimeoutSeconds: "Enter a whole number of seconds between 5 and 3,600, or leave it empty.",
+      maxSteps: "At most 100.",
+      maxToolCalls: "Enter a whole number between 1 and 100, or leave it empty.",
+    });
+    expect(state.values).toMatchObject({ reasoningEffort: "extreme", maxOutputTokens: "50", turnTimeoutSeconds: "soon" });
+    expect(await getAgentSettings(admin, id)).toMatchObject(unset);
   });
 
   it("saves a model pasted with spaces around it and drops the fallback inputs left empty", async () => {

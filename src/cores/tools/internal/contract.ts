@@ -164,7 +164,6 @@ export type ToolDefinition =
       name: string;
       description: string;
       inputSchema: { zod: ZodType };
-      timeoutMs: number;
       personalData: boolean;
       recordFields: string[];
     }
@@ -176,7 +175,6 @@ export type ToolDefinition =
       description: string;
       /** The server's schema as is: the server validates the input, not this process. */
       inputSchema: { jsonSchema: Record<string, unknown> };
-      timeoutMs: number;
       personalData: boolean;
       recordFields: string[];
     };

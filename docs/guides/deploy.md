@@ -326,7 +326,7 @@ Analytics is **off** until the admin pastes an OpenRouter model id in Settings â
 
 Read this before turning it on:
 
-- It is one setting for the **whole instance**, with no switch per client or bot. Each transcript (the last 30 messages, 12,000 characters at most) goes to that model through OpenRouter, with `data_collection: "deny"` and the bot's zero data retention setting. A bot with zero data retention needs a model that offers it, or its analyses fail. An archived client's conversations are not sent.
+- It is one setting for the **whole instance**, with no switch per client or bot. Each transcript (the most recent messages that fit 100,000 characters) goes to that model through OpenRouter, with `data_collection: "deny"` and the bot's zero data retention setting. A bot with zero data retention needs a model that offers it, or its analyses fail. An archived client's conversations are not sent.
 - Which provider receives a transcript is OpenRouter's choice unless you restrict the account's providers ([Models and the providers that receive the text](#models-and-the-providers-that-receive-the-text)). Do it before turning analytics on.
 - It also analyses conversations whose last message is up to 7 days old. Agree it with each client and update the privacy texts in [`docs/legal`](../legal/README.md) first.
 - A conversation is analysed after 30 minutes without messages (10 to 240, configurable), up to 25 per pass every 5 minutes, and 3 times at most.

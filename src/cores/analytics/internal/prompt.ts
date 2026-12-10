@@ -26,8 +26,17 @@ Rules:
 /** Keeps the text of a message from closing the transcript block. */
 const neutralise = (text: string) => text.replace(/<(\/?)transcript/gi, "<\u200B$1transcript");
 
-/** The request body: the transcript between markers, one line of role and text per message (a message's own line breaks stay inside it). */
+const wrap = (body: string) => `Analyse this conversation.\n\n<transcript>\n${body}\n</transcript>`;
+
+/**
+ * The request body: the transcript between markers, one line of role and text per message (a message's own line breaks
+ * stay inside it). If it would pass `promptChars`, the oldest messages go first, and the newest is cut if it alone is longer.
+ */
 export function transcriptPrompt(messages: readonly AnalysisMessage[]): string {
-  const body = messages.map((message) => `${message.role === "user" ? "Visitor" : "Assistant"}: ${neutralise(message.text)}`).join("\n\n");
-  return `Analyse this conversation.\n\n<transcript>\n${body}\n</transcript>`;
+  const lines = messages.map((message) => `${message.role === "user" ? "Visitor" : "Assistant"}: ${neutralise(message.text)}`);
+  const room = ANALYTICS_LIMITS.promptChars - wrap("").length;
+  let start = 0;
+  while (start < lines.length - 1 && lines.slice(start).join("\n\n").length > room) start++;
+  const body = lines.slice(start).join("\n\n");
+  return wrap(body.length > room ? body.slice(0, room).toWellFormed() : body);
 }

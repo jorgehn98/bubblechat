@@ -104,7 +104,7 @@ export const es: Messages = {
       sourceUrl: { invalid: "Usa una dirección https pública, sin usuario ni contraseña.", too_long: "Usa como máximo 2048 caracteres." },
       systemPrompt: {
         required: "El prompt de sistema no puede quedar vacío: describe qué hace el asistente y cómo responde.",
-        too_long: "Usa como máximo 20000 caracteres.",
+        too_long: "Usa como máximo 200.000 caracteres.",
       },
       model: { required: "Escribe el id de un modelo.", invalid: "Usa el id de un modelo de OpenRouter con la forma proveedor/modelo." },
       clientId: { required: "Elige un cliente.", invalid: "Elige un cliente de la lista." },
@@ -136,6 +136,37 @@ export const es: Messages = {
         invalid: "Escribe un número entero de minutos entre 10 y 240.",
         too_small: "Como mínimo, 10 minutos.",
         too_large: "Como máximo, 240 minutos (4 horas).",
+      },
+      reasoningEffort: { invalid: "Elige uno de los niveles de la lista." },
+      maxOutputTokens: {
+        invalid: "Escribe un número entero de tokens entre 100 y 200.000, o déjalo vacío.",
+        too_small: "Como mínimo, 100 tokens.",
+        too_large: "Como máximo, 200.000 tokens.",
+      },
+      turnTimeoutSeconds: {
+        invalid: "Escribe un número entero de segundos entre 5 y 3.600, o déjalo vacío.",
+        too_small: "Como mínimo, 5 segundos.",
+        too_large: "Como máximo, 3.600 segundos (1 hora).",
+      },
+      toolTimeoutSeconds: {
+        invalid: "Escribe un número entero de segundos entre 1 y 600, o déjalo vacío.",
+        too_small: "Como mínimo, 1 segundo.",
+        too_large: "Como máximo, 600 segundos (10 minutos).",
+      },
+      maxSteps: {
+        invalid: "Escribe un número entero entre 2 y 100, o déjalo vacío.",
+        too_small: "Como mínimo, 2: el último paso no puede usar herramientas.",
+        too_large: "Como máximo, 100.",
+      },
+      maxToolCalls: {
+        invalid: "Escribe un número entero entre 1 y 100, o déjalo vacío.",
+        too_small: "Como mínimo, 1.",
+        too_large: "Como máximo, 100.",
+      },
+      historyMessages: {
+        invalid: "Escribe un número entero de mensajes entre 1 y 1.000, o déjalo vacío.",
+        too_small: "Como mínimo, 1 mensaje.",
+        too_large: "Como máximo, 1.000 mensajes.",
       },
       months: { invalid: "Escribe un número entero de meses.", too_small: "Como mínimo, 1 mes.", too_large: "Como máximo, 120 meses (10 años)." },
       internalHosts: {
@@ -1449,6 +1480,49 @@ export const es: Messages = {
         names: { knowledge: "Conocimiento", catalogue: "Catálogo", leads: "Contactos" },
         states: { active: "Activa", off: "Desactivada", empty: "Sin contenido" },
       },
+      reasoning: {
+        label: "Esfuerzo de razonamiento",
+        help: "Cuánto piensa el modelo antes de responder. «Lo que decida el modelo» no envía nada y el modelo decide. No todos los modelos aceptan todos los niveles: si el que elijas se rechaza, el visitante recibe un error, así que pruébalo después de cambiarlo. «Ninguno» apaga el razonamiento en los modelos que lo permiten.",
+        default: "Lo que decida el modelo",
+        options: {
+          max: "Máximo (max)",
+          xhigh: "Muy alto (xhigh)",
+          high: "Alto (high)",
+          medium: "Medio (medium)",
+          low: "Bajo (low)",
+          minimal: "Mínimo (minimal)",
+          none: "Ninguno (none)",
+        },
+      },
+      limits: {
+        title: "Límites",
+        help: "Todos desactivados por defecto: BubbleChat no pone ningún límite a lo que hace el modelo y solo valen los del propio modelo. Rellena un campo para aplicarlo desde el siguiente mensaje del widget; vacíalo para quitarlo.",
+        off: "Sin límite",
+        maxOutputTokens: {
+          label: "Tokens de salida por respuesta",
+          help: "Lo máximo que puede tener una respuesta, razonamiento incluido, enviado al modelo. Un modelo que los gasta todos razonando no escribe nada.",
+        },
+        turnTimeoutSeconds: {
+          label: "Tiempo máximo de la respuesta (segundos)",
+          help: "La llamada al modelo se corta pasado este tiempo. Lo que había escrito se conserva, marcado como incompleto.",
+        },
+        toolTimeoutSeconds: {
+          label: "Tiempo máximo de las herramientas (segundos)",
+          help: "Lo que puede tardar una llamada a un webhook o a una herramienta MCP del bot. Una llamada que se pasa falla y se le dice al modelo que la herramienta no ha funcionado.",
+        },
+        maxSteps: {
+          label: "Pasos por respuesta",
+          help: "Las peticiones al modelo que puede hacer una respuesta, una por cada ronda de herramientas. La última no puede usar herramientas, así que responde.",
+        },
+        historyMessages: {
+          label: "Mensajes de la conversación que se envían al modelo",
+          help: "Vacío, el modelo lee la conversación entera y OpenRouter la acorta por el medio si no cabe en el modelo. Con un número, solo van los últimos mensajes de ese número.",
+        },
+        maxToolCalls: {
+          label: "Llamadas a herramientas por respuesta",
+          help: "Las llamadas a herramientas que puede hacer una respuesta; las que pasan se rechazan y se le dice al modelo que la herramienta no ha funcionado.",
+        },
+      },
       saved: "Agente guardado.",
       paused: "Bot en pausa: el widget muestra el mensaje de pausa.",
       resumed: "Bot reactivado.",
@@ -2059,7 +2133,7 @@ export const es: Messages = {
         url: "URL",
         urlHelp: "Solo https; los hosts internos que permite la instancia también admiten http. Si cambias el host, el esquema o el puerto, hay que volver a escribir los secretos.",
         timeout: "Tiempo máximo, en segundos",
-        timeoutHelp: "De {min} a {max} s. Pasado ese tiempo la llamada falla con «timeout».",
+        timeoutHelp: "De {min} a {max} s. Lo máximo que puede durar una prueba de la herramienta. Una llamada mientras el bot responde no tiene límite de tiempo, salvo que el bot ponga uno en su pestaña Agente, en Límites.",
         reentry: "Has cambiado el esquema, el host o el puerto de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",
       },
       headers: {
@@ -2216,7 +2290,7 @@ export const es: Messages = {
             prefix: "Prefijo",
             prefixHelp: "Minúsculas y números, hasta 12, empezando por una letra. El modelo ve cada herramienta como <prefijo>_<herramienta>: con «crm», «get-item» pasa a crm_get_item.",
             timeout: "Tiempo máximo, en segundos",
-            timeoutHelp: "De {min} a {max} s. Es lo máximo que puede durar una llamada completa, conexión incluida. Pasado ese tiempo falla con «timeout».",
+            timeoutHelp: "De {min} a {max} s. Lo máximo que puede durar una prueba o listar las herramientas, conexión incluida. Una llamada mientras el bot responde no tiene límite de tiempo, salvo que el bot ponga uno en su pestaña Agente, en Límites.",
             enabled: "Servidor encendido",
             enabledHelp: "Las herramientas de un servidor apagado no se ofrecen nunca al modelo, y el refresco diario solo lista los servidores encendidos.",
             reentry: "Has cambiado el esquema, el host o el puerto de la URL: al guardar se descartan los secretos guardados y tienes que volver a escribirlos.",

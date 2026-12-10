@@ -224,7 +224,7 @@ describe("streamChat", () => {
     answerChat = answerWith({ id: "gen-body-1", model: "openai/gpt-x", provider: "OpenAI", text: ["ok"], usage: { cost: 0.0001 } });
     const plain = await startChat(chatInput({ model: { primary: "openai/gpt-x", fallbacks: ["anthropic/claude-y", "google/gemini-z:free"] } }), { db, transport });
     await plain.done;
-    const zdr = await startChat(chatInput({ privacy: { zdr: true }, maxOutputTokens: 300 }), { db, transport });
+    const zdr = await startChat(chatInput({ privacy: { zdr: true } }), { db, transport });
     await zdr.done;
 
     const [first, second] = chatRequests.slice(-2);
@@ -240,8 +240,33 @@ describe("streamChat", () => {
       ],
     });
     expect(first?.body.provider).not.toHaveProperty("zdr");
-    expect(second?.body).toMatchObject({ provider: { data_collection: "deny", zdr: true }, max_tokens: 300 });
+    expect(second?.body).toMatchObject({ provider: { data_collection: "deny", zdr: true } });
     expect(second?.body).not.toHaveProperty("models");
+  });
+
+  it("sends neither an output limit nor reasoning unless the call asks for them (BOT-D12)", async () => {
+    answerChat = answerWith({ id: "gen-plain-1", model: "openai/gpt-x", provider: "OpenAI", text: ["ok"], usage: { cost: 0.0001 } });
+    await (await startChat(chatInput(), { db, transport })).done;
+    const body = chatRequests.at(-1)?.body;
+    for (const key of ["max_tokens", "max_completion_tokens", "reasoning", "include_reasoning"]) expect(body).not.toHaveProperty(key);
+  });
+
+  it("asks OpenRouter to compress a conversation that does not fit the model, and to nothing else (AGT-D4)", async () => {
+    answerChat = answerWith({ id: "gen-compress-1", model: "openai/gpt-x", provider: "OpenAI", text: ["ok"], usage: { cost: 0.0001 } });
+    await (await startChat(chatInput(), { db, transport })).done;
+    expect(chatRequests.at(-1)?.body).toMatchObject({ plugins: [{ id: "context-compression" }] });
+  });
+
+  it("sends the output limit as max_tokens when the call has one", async () => {
+    answerChat = answerWith({ id: "gen-limit-1", model: "openai/gpt-x", provider: "OpenAI", text: ["ok"], usage: { cost: 0.0001 } });
+    await (await startChat(chatInput({ maxOutputTokens: 300 }), { db, transport })).done;
+    expect(chatRequests.at(-1)?.body).toMatchObject({ max_tokens: 300 });
+  });
+
+  it.each(["max", "xhigh", "high", "medium", "low", "minimal", "none"] as const)("sends reasoning.effort %s exactly as given", async (effort) => {
+    answerChat = answerWith({ id: `gen-effort-${effort}`, model: "openai/gpt-x", provider: "OpenAI", text: ["ok"], usage: { cost: 0.0001 } });
+    await (await startChat(chatInput({ reasoningEffort: effort }), { db, transport })).done;
+    expect(chatRequests.at(-1)?.body).toMatchObject({ reasoning: { effort } });
   });
 
   it("records the fallback model that answered next to the one requested", async () => {
@@ -507,7 +532,7 @@ describe("streamChat", () => {
 
 // ---------------------------------------------------------------- streamChat with tools
 
-const toolPrompt = (tools: ToolSpec[], maxSteps = 3) => chatInput({ tools, maxSteps });
+const toolPrompt = (tools: ToolSpec[], maxSteps?: number) => chatInput({ tools, ...(maxSteps === undefined ? {} : { maxSteps }) });
 const requestBody = (index: number) => JSON.stringify(chatRequests.at(index)?.body);
 
 describe("streamChat with tools", () => {
@@ -611,6 +636,20 @@ describe("streamChat with tools", () => {
     expect(second).not.toMatch(/SECRET|10\.0\.0\.5/);
     expect(logged).not.toMatch(/SECRET|10\.0\.0\.5/);
     expect(await callRows(call.turnId)).toHaveLength(2);
+  });
+
+  it("has no step cap unless the call sets one: the loop ends when the model answers in text", async () => {
+    answerInOrder([
+      ...Array.from({ length: 12 }, (_, i) => answerWithTools({ id: `gen-nocap-${i}`, calls: [{ id: `call_nocap_${i}`, name: "lookup", args: { q: "again" } }] })),
+      answerWith({ id: "gen-nocap-final", model: "openai/gpt-x", provider: "OpenAI", text: ["Listo."], usage: { cost: 0.001 } }),
+    ]);
+    const execute = vi.fn<ToolSpec["execute"]>(async () => ({ output: "ok" }));
+    const before = chatRequests.length;
+    const call = await startChat(toolPrompt([lookupSpec(execute)]), { db, transport });
+    expect(await call.done).toMatchObject({ outcome: "completed", text: "Listo." });
+    expect(chatRequests.slice(before).map(({ body }) => body.tool_choice)).toEqual(Array(13).fill("auto"));
+    expect(execute).toHaveBeenCalledTimes(12);
+    expect(await callRows(call.turnId)).toHaveLength(13);
   });
 
   it("stops after maxSteps requests, the last one without tool calls so the model has to answer in text", async () => {

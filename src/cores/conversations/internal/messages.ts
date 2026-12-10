@@ -24,6 +24,7 @@ export interface HistoryMessage {
 
 const visitorSchema = z.strictObject({ conversationId: z.uuid(), text: z.unknown() });
 const assistantSchema = z.strictObject({ conversationId: z.uuid(), text: z.string(), complete: z.boolean() });
+const messagesSchema = z.strictObject({ conversationId: z.uuid(), last: z.int().min(1).optional() });
 const historySchema = z.strictObject({
   conversationId: z.uuid(),
   maxMessages: z.int().min(1).max(100).default(40),
@@ -60,8 +61,7 @@ export async function appendVisitorMessage(input: { conversationId: string; text
 
 /**
  * Stores the assistant's answer in its own write, after the stream ends.
- * Nothing is stored for an empty answer (null). An answer over 50000 code
- * units keeps its first 50000 and is stored as incomplete.
+ * Nothing is stored for an empty answer (null). A long answer is stored whole.
  */
 export async function appendAssistantMessage(
   input: { conversationId: string; text: string; complete: boolean },
@@ -70,6 +70,30 @@ export async function appendAssistantMessage(
   const { conversationId, text, complete } = parseRecord(assistantSchema, input, "assistant message");
   const stored = assistantText(text, complete);
   return stored ? append(db ?? getDb(), { conversationId, role: "assistant", ...stored }) : null;
+}
+
+/**
+ * What the model reads of a conversation: every message, oldest first, or only the newest `last` ones when the bot sets
+ * a window (BOT-D12). No other bound: a conversation too long for the model is for OpenRouter to compress (AGT-D4).
+ * An unknown conversation has no messages.
+ */
+export async function conversationMessages(input: { conversationId: string; last?: number }, db?: Db): Promise<HistoryMessage[]> {
+  const { conversationId, last } = parseRecord(messagesSchema, input, "conversation messages query");
+  const handle = db ?? getDb();
+  const select = {
+    id: cnvMessages.id,
+    role: cnvMessages.role,
+    text: cnvMessages.text,
+    at: cnvMessages.at,
+    complete: cnvMessages.complete,
+  };
+  const newest = handle.select(select).from(cnvMessages).where(eq(cnvMessages.conversationId, conversationId)).orderBy(desc(cnvMessages.id));
+  const rows = await guarded(() =>
+    last === undefined
+      ? handle.select(select).from(cnvMessages).where(eq(cnvMessages.conversationId, conversationId)).orderBy(asc(cnvMessages.id))
+      : handle.select().from(newest.limit(last).as("newest")).orderBy(asc(sql`id`)),
+  );
+  return rows.map(({ role, text, at, complete }) => ({ role, text, at, complete }));
 }
 
 /**

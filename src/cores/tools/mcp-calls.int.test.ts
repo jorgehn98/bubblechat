@@ -63,8 +63,9 @@ async function ready(options: FakeOptions = { mode: "modern" }, over: Parameters
 }
 type Ready = Awaited<ReturnType<typeof ready>>;
 
-const call = (made: Pick<Ready, "seeded" | "id">, remoteName: string, input: unknown = { text: "hi" }, extra: { signal?: AbortSignal } = {}) =>
-  callTool({ botId: made.seeded.botId, key: `mcp:${made.id}:${remoteName}`, input, context: context(), ...extra });
+/** The bot's tool timeout of a call is the one the test gave the server: its `timeoutMs` is only for the admin's own actions now. */
+const call = (made: Pick<Ready, "seeded" | "id" | "timeoutMs">, remoteName: string, input: unknown = { text: "hi" }, extra: { signal?: AbortSignal } = {}) =>
+  callTool({ botId: made.seeded.botId, key: `mcp:${made.id}:${remoteName}`, input, context: context(), ...(made.timeoutMs === undefined ? {} : { timeoutMs: made.timeoutMs }), ...extra });
 
 const key = (id: string, name: string) => `mcp:${id}:${name}`;
 

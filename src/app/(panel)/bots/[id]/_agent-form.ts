@@ -1,0 +1,54 @@
+import type { AgentConfigPatch, AgentSettings } from "@/cores/bots";
+
+/** The optional settings that go in the Agente tab as numbers; each is empty when it is off. */
+export const LIMIT_FIELDS = ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages"] as const;
+
+export type AgentFormValues = {
+  systemPrompt: string;
+  model: string;
+  fallbackModels: string[];
+  zdr: boolean;
+  /** Empty: the model decides. */
+  reasoningEffort: string;
+} & Record<(typeof LIMIT_FIELDS)[number], string>;
+
+/** The saved settings as the form shows them: an empty string for what is not set. */
+export function agentFormValues(settings: AgentSettings): AgentFormValues {
+  return {
+    systemPrompt: settings.systemPrompt,
+    model: settings.model,
+    fallbackModels: settings.fallbackModels,
+    zdr: settings.zdr,
+    reasoningEffort: settings.reasoningEffort ?? "",
+    ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, settings[field] === null ? "" : String(settings[field])])),
+  } as AgentFormValues;
+}
+
+/** An empty field is "not set"; anything else goes to the core as typed, where text that is not a whole number is `invalid`. */
+const optional = (typed: string) => (typed.trim() === "" ? null : Number(typed.trim()));
+
+/** What the Agente form posted: as typed (to show it again after an error) and as the core takes it. */
+export function readAgentForm(formData: FormData): { values: AgentFormValues; patch: AgentConfigPatch } {
+  const text = (name: string) => String(formData.get(name) ?? "");
+  const values = {
+    systemPrompt: text("systemPrompt"),
+    model: text("model"),
+    // The inputs left empty are not models.
+    fallbackModels: formData.getAll("fallbackModels").map(String).filter((model) => model.trim() !== ""),
+    // The switch posts "on" only while it is on.
+    zdr: formData.get("zdr") === "on",
+    reasoningEffort: text("reasoningEffort"),
+    ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, text(field)])),
+  } as AgentFormValues;
+  return {
+    values,
+    patch: {
+      systemPrompt: values.systemPrompt,
+      model: values.model,
+      fallbackModels: values.fallbackModels,
+      zdr: values.zdr,
+      reasoningEffort: (values.reasoningEffort || null) as AgentConfigPatch["reasoningEffort"],
+      ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, optional(values[field])])),
+    },
+  };
+}

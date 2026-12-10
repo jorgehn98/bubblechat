@@ -1,5 +1,9 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+import type { ReasoningEffort } from "@/cores/models";
+
+import { BOT_LIMITS, REASONING_EFFORT_SQL } from "./internal/limits";
 
 // client_id references cli_clients(id): the foreign key is written by hand in the migration
 // because a core may not import another core's schema.
@@ -13,6 +17,14 @@ export const botBots = pgTable(
     model: text("model").notNull(),
     fallbackModels: text("fallback_models").array().notNull().default(sql`'{}'::text[]`),
     zdr: boolean("zdr").notNull().default(false),
+    // Null is "not set": nothing is sent to the model and nothing is applied (BOT-D12).
+    reasoningEffort: text("reasoning_effort").$type<ReasoningEffort>(),
+    maxOutputTokens: integer("max_output_tokens"),
+    turnTimeoutSeconds: integer("turn_timeout_seconds"),
+    toolTimeoutSeconds: integer("tool_timeout_seconds"),
+    maxSteps: integer("max_steps"),
+    maxToolCalls: integer("max_tool_calls"),
+    historyMessages: integer("history_messages"),
     status: text("status", { enum: ["active", "paused"] }).notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -20,8 +32,15 @@ export const botBots = pgTable(
   (table) => [
     check("bot_bots_status_check", sql`${table.status} in ('active', 'paused')`),
     check("bot_bots_name_check", sql`char_length(${table.name}) between 1 and 120`),
-    check("bot_bots_prompt_check", sql`char_length(${table.systemPrompt}) between 1 and 20000`),
+    check("bot_bots_prompt_check", sql`char_length(${table.systemPrompt}) between 1 and ${sql.raw(String(BOT_LIMITS.promptChars))}`),
     check("bot_bots_fallbacks_check", sql`cardinality(${table.fallbackModels}) <= 3 and not (${table.model} = any(${table.fallbackModels}))`),
+    check("bot_bots_reasoning_effort_check", sql`${table.reasoningEffort} is null or ${table.reasoningEffort} in (${sql.raw(REASONING_EFFORT_SQL)})`),
+    check("bot_bots_output_tokens_check", sql`${table.maxOutputTokens} is null or ${table.maxOutputTokens} between ${sql.raw(String(BOT_LIMITS.maxOutputTokens.min))} and ${sql.raw(String(BOT_LIMITS.maxOutputTokens.max))}`),
+    check("bot_bots_turn_timeout_check", sql`${table.turnTimeoutSeconds} is null or ${table.turnTimeoutSeconds} between ${sql.raw(String(BOT_LIMITS.turnTimeoutSeconds.min))} and ${sql.raw(String(BOT_LIMITS.turnTimeoutSeconds.max))}`),
+    check("bot_bots_tool_timeout_check", sql`${table.toolTimeoutSeconds} is null or ${table.toolTimeoutSeconds} between ${sql.raw(String(BOT_LIMITS.toolTimeoutSeconds.min))} and ${sql.raw(String(BOT_LIMITS.toolTimeoutSeconds.max))}`),
+    check("bot_bots_max_steps_check", sql`${table.maxSteps} is null or ${table.maxSteps} between ${sql.raw(String(BOT_LIMITS.maxSteps.min))} and ${sql.raw(String(BOT_LIMITS.maxSteps.max))}`),
+    check("bot_bots_history_messages_check", sql`${table.historyMessages} is null or ${table.historyMessages} between ${sql.raw(String(BOT_LIMITS.historyMessages.min))} and ${sql.raw(String(BOT_LIMITS.historyMessages.max))}`),
+    check("bot_bots_max_tool_calls_check", sql`${table.maxToolCalls} is null or ${table.maxToolCalls} between ${sql.raw(String(BOT_LIMITS.maxToolCalls.min))} and ${sql.raw(String(BOT_LIMITS.maxToolCalls.max))}`),
     index("bot_bots_client_created_idx").on(table.clientId, table.createdAt, table.id),
     index("bot_bots_created_idx").on(table.createdAt, table.id),
   ],

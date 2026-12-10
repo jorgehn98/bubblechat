@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, index, integer, jsonb, pgTable, smallint, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
-import { MAX_STORED_TEXT_LENGTH, MAX_TOOL_INPUT_BYTES, MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";
+import { MAX_TOOL_INPUT_BYTES, MAX_VISITOR_TEXT_LENGTH } from "./internal/rules";
 
 export const ROLES = ["user", "assistant"] as const;
 export const TOOL_STATUSES = ["ok", "error"] as const;
@@ -61,7 +61,6 @@ export const cnvMessages = pgTable(
   },
   (table) => [
     check("cnv_messages_role_check", sql`${table.role} in ('user', 'assistant')`),
-    check("cnv_messages_text_check", sql`char_length(${table.text}) <= ${sql.raw(String(MAX_STORED_TEXT_LENGTH))}`),
     check("cnv_messages_text_not_empty_check", sql`char_length(${table.text}) >= 1`),
     // char_length counts code points and the app counts UTF-16 units, which are
     // never fewer: a text within the app's limit always passes this check.

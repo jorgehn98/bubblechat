@@ -803,7 +803,6 @@ describe("tools: toolset offers the cache and never contacts a server", () => {
       name: "crm_b",
       description: "Second",
       inputSchema: { jsonSchema: schemaOf({ x: { type: "number" } }) },
-      timeoutMs: 4000,
       personalData: true,
       recordFields: ["x"],
     });

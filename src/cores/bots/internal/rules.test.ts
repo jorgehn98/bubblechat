@@ -34,7 +34,7 @@ describe("bot input", () => {
 
   it.each([
     ["a name over 120", { name: "x".repeat(121) }],
-    ["a prompt over 20000", { systemPrompt: "x".repeat(20_001) }],
+    ["a prompt over 200000", { systemPrompt: "x".repeat(200_001) }],
     ["a model that is not an id", { model: "gpt 5" }],
     ["a fallback that is not an id", { fallbackModels: ["gpt-5"] }],
     ["four fallbacks", { fallbackModels: ["a/b", "c/d", "e/f", "g/h"] }],

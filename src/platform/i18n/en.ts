@@ -107,7 +107,7 @@ export const en = {
       sourceUrl: { invalid: "Use a public https address without a user or password.", too_long: "Use at most 2048 characters." },
       systemPrompt: {
         required: "The system prompt cannot be empty: describe what the assistant does and how it answers.",
-        too_long: "Use at most 20000 characters.",
+        too_long: "Use at most 200,000 characters.",
       },
       model: { required: "Enter a model id.", invalid: "Use an OpenRouter model id in the form provider/model." },
       clientId: { required: "Choose a client.", invalid: "Choose a client from the list." },
@@ -139,6 +139,37 @@ export const en = {
         invalid: "Enter a whole number of minutes between 10 and 240.",
         too_small: "At least 10 minutes.",
         too_large: "At most 240 minutes (4 hours).",
+      },
+      reasoningEffort: { invalid: "Pick one of the levels in the list." },
+      maxOutputTokens: {
+        invalid: "Enter a whole number of tokens between 100 and 200,000, or leave it empty.",
+        too_small: "At least 100 tokens.",
+        too_large: "At most 200,000 tokens.",
+      },
+      turnTimeoutSeconds: {
+        invalid: "Enter a whole number of seconds between 5 and 3,600, or leave it empty.",
+        too_small: "At least 5 seconds.",
+        too_large: "At most 3,600 seconds (1 hour).",
+      },
+      toolTimeoutSeconds: {
+        invalid: "Enter a whole number of seconds between 1 and 600, or leave it empty.",
+        too_small: "At least 1 second.",
+        too_large: "At most 600 seconds (10 minutes).",
+      },
+      maxSteps: {
+        invalid: "Enter a whole number between 2 and 100, or leave it empty.",
+        too_small: "At least 2: the last step cannot use tools.",
+        too_large: "At most 100.",
+      },
+      maxToolCalls: {
+        invalid: "Enter a whole number between 1 and 100, or leave it empty.",
+        too_small: "At least 1.",
+        too_large: "At most 100.",
+      },
+      historyMessages: {
+        invalid: "Enter a whole number of messages between 1 and 1,000, or leave it empty.",
+        too_small: "At least 1 message.",
+        too_large: "At most 1,000 messages.",
       },
       months: { invalid: "Enter a whole number of months.", too_small: "At least 1 month.", too_large: "At most 120 months (10 years)." },
       internalHosts: {
@@ -1448,6 +1479,49 @@ export const en = {
         names: { knowledge: "Knowledge", catalogue: "Catalogue", leads: "Contacts" },
         states: { active: "Active", off: "Off", empty: "No content" },
       },
+      reasoning: {
+        label: "Reasoning effort",
+        help: "How much the model thinks before it answers. “Model default” sends nothing and the model decides. Not every model accepts every level: if the one you pick is refused, the visitor gets an error, so test it after changing it. “None” turns reasoning off where the model supports it.",
+        default: "Model default",
+        options: {
+          max: "Maximum (max)",
+          xhigh: "Very high (xhigh)",
+          high: "High (high)",
+          medium: "Medium (medium)",
+          low: "Low (low)",
+          minimal: "Minimal (minimal)",
+          none: "None (none)",
+        },
+      },
+      limits: {
+        title: "Limits",
+        help: "All off by default: BubbleChat puts no limit on what the model does, and only the model's own apply. Fill in a field to apply it from the widget's next message; empty it to remove it.",
+        off: "No limit",
+        maxOutputTokens: {
+          label: "Output tokens per answer",
+          help: "The most tokens an answer may have, reasoning included, sent to the model. A model that spends them all reasoning writes nothing.",
+        },
+        turnTimeoutSeconds: {
+          label: "Answer timeout (seconds)",
+          help: "The call to the model is cut after this long. What it had written is kept, marked incomplete.",
+        },
+        toolTimeoutSeconds: {
+          label: "Tools timeout (seconds)",
+          help: "How long a call to one of the bot's webhooks or MCP tools may take. A call over it fails, and the model is told the tool did not work.",
+        },
+        maxSteps: {
+          label: "Steps per answer",
+          help: "The most requests to the model in one answer, one for each round of tools. The last one cannot use tools, so it answers.",
+        },
+        historyMessages: {
+          label: "Messages of the conversation sent to the model",
+          help: "Empty, the model reads the whole conversation, and OpenRouter shortens it from the middle if it does not fit the model. With a number, only that many of the newest messages go.",
+        },
+        maxToolCalls: {
+          label: "Tool calls per answer",
+          help: "The most tool calls in one answer; the ones over it are refused and the model is told the tool did not work.",
+        },
+      },
       saved: "Agent saved.",
       paused: "Bot paused: the widget shows the paused message.",
       resumed: "Bot resumed.",
@@ -2056,7 +2130,7 @@ export const en = {
         url: "URL",
         urlHelp: "https only; the internal hosts the instance allows also accept http. If you change the host, the scheme or the port, the secrets must be typed again.",
         timeout: "Maximum time, in seconds",
-        timeoutHelp: "From {min} to {max} s. After that the call fails with “timeout”.",
+        timeoutHelp: "From {min} to {max} s. The most a test of the tool may take. A call while the bot answers has no time limit, unless the bot sets one in its Agent tab, under Limits.",
         reentry: "You changed the URL's scheme, host or port: saving discards the saved secrets and you have to type them again.",
       },
       headers: {
@@ -2213,7 +2287,7 @@ export const en = {
             prefix: "Prefix",
             prefixHelp: "Lowercase letters and digits, up to 12, starting with a letter. The model sees each tool as <prefix>_<tool>: with “crm”, “get-item” becomes crm_get_item.",
             timeout: "Maximum time, in seconds",
-            timeoutHelp: "From {min} to {max} s. The most a whole call may take, connection included. After that it fails with “timeout”.",
+            timeoutHelp: "From {min} to {max} s. The most a test or listing the tools may take, connection included. A call while the bot answers has no time limit, unless the bot sets one in its Agent tab, under Limits.",
             enabled: "Server on",
             enabledHelp: "The tools of a server that is off are never offered to the model, and the daily refresh only lists the servers that are on.",
             reentry: "You changed the URL's scheme, host or port: saving discards the saved secrets and you have to type them again.",

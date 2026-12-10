@@ -176,6 +176,20 @@
       "when": 1796866154938,
       "tag": "0024_infra_synced_from",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796905618723,
+      "tag": "0025_bots_agent_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796905620229,
+      "tag": "0026_conversations_unbounded_answers",
+      "breakpoints": true
     }
   ]
 }

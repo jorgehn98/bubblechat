@@ -22,6 +22,11 @@ export type Admission =
   | { ok: true; release(): void }
   | { ok: false; retryAfterSeconds: number; limit: RateLimit };
 
+/** A turn's admission: the lock it holds lasts `IN_FLIGHT_TTL_MS` from the last `renew()`, so a turn with no time limit keeps it while it lives. */
+export type TurnAdmission =
+  | { ok: true; release(): void; renew(): void }
+  | { ok: false; retryAfterSeconds: number; limit: RateLimit };
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
@@ -47,7 +52,8 @@ const TOOL_CALLS_PER_BOT = { max: 300, windowMs: HOUR };
 
 // A second turn of a session while one is running gets this retry-after.
 const IN_FLIGHT_RETRY_MS = 2_000;
-// A turn not released by then is ignored, so a missed release cannot block a session for good.
+// A turn that neither released nor renewed its lock by then is ignored, so a missed release cannot block a session for good.
+// A turn has no time limit (AGT-D4): it renews the lock while it runs, well within this time.
 const IN_FLIGHT_TTL_MS = 5 * MINUTE;
 
 const MAX_KEYS = 50_000;
@@ -171,9 +177,10 @@ export interface Limiter {
   admitSession(input: { ip: string; clientId: string; botId: string }): Promise<Admission>;
   /**
    * Before a turn: turns per IP, per IPv6 /48, per session and per bot, and
-   * one turn in flight per session. Call `release()` when the turn ends, in a `finally`.
+   * one turn in flight per session. Call `release()` when the turn ends, in a `finally`, and `renew()` at least every
+   * minute while it runs: a lock that is not renewed stops counting after 5 minutes.
    */
-  admitTurn(input: { ip: string; clientId: string; botId: string; conversationId: string }): Promise<Admission>;
+  admitTurn(input: { ip: string; clientId: string; botId: string; conversationId: string }): Promise<TurnAdmission>;
   /**
    * Before a cheap read (the widget's config and history): reads per IP and per IPv6 /48.
    * There is no client attribution, so a rejection records no event, and nothing to release.
@@ -252,13 +259,13 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
     personalToolCallsPerBot,
   ];
 
-  // Conversation id -> when its lock stops counting. Expired locks are swept
-  // every minute, so it holds about the turns admitted in the last few minutes.
-  const inFlight = new Map<string, number>();
+  // Conversation id -> its lock, which stops counting at `until`. Expired locks are swept
+  // every minute, so it holds about the turns running or admitted in the last few minutes.
+  const inFlight = new Map<string, { until: number }>();
   let lastInFlightSweep = start;
   const sweepInFlight = (at: number) => {
     if (at - lastInFlightSweep < SWEEP_INTERVAL_MS) return;
-    for (const [conversationId, until] of inFlight) if (until <= at) inFlight.delete(conversationId);
+    for (const [conversationId, lock] of inFlight) if (lock.until <= at) inFlight.delete(conversationId);
     lastInFlightSweep = at;
   };
 
@@ -285,7 +292,7 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
     }
   }
 
-  async function reject(blocks: Block[], at: number, attribution: { clientId: string; botId: string }): Promise<Admission> {
+  async function reject(blocks: Block[], at: number, attribution: { clientId: string; botId: string }): Promise<Extract<Admission, { ok: false }>> {
     const latest = blocks.reduce((a, b) => (b.resetAt > a.resetAt ? b : a));
     await notify(blocks, attribution, "conversations.rate_limited");
     return { ok: false, limit: latest.limit, retryAfterSeconds: Math.max(1, Math.ceil((latest.resetAt - at) / 1000)) };
@@ -303,8 +310,8 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
       const { ip, clientId, botId, conversationId } = parseRecord(turnInputSchema, input, "turn admission");
       const at = now();
       sweepInFlight(at);
-      const lockedUntil = inFlight.get(conversationId);
-      const running = lockedUntil !== undefined && lockedUntil > at;
+      const held = inFlight.get(conversationId);
+      const running = held !== undefined && held.until > at;
       const blocks = admit(
         [...ipHits(ip, turnsPerIp, turnsPerNet48), [turnsPerSession, conversationId], [turnsPerBot, botId]],
         running ? [{ limit: "session", resetAt: at + IN_FLIGHT_RETRY_MS }] : [],
@@ -312,11 +319,15 @@ export function createLimiter({ now = Date.now, record = recordEvent, maxKeys = 
       );
       if (blocks.length > 0) return reject(blocks, at, { clientId, botId });
 
-      const lock = at + IN_FLIGHT_TTL_MS;
+      const lock = { until: at + IN_FLIGHT_TTL_MS };
       inFlight.set(conversationId, lock);
       let released = false;
       return {
         ok: true,
+        renew() {
+          // Not after a release, nor if a later turn holds the lock now because this one outlived its TTL.
+          if (!released && inFlight.get(conversationId) === lock) lock.until = now() + IN_FLIGHT_TTL_MS;
+        },
         release() {
           if (released) return;
           released = true;
