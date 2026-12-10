@@ -28,7 +28,8 @@ export function ScrollRow({ children }: { children: ReactNode }) {
     // moving a tab between press and release would lose the click.
     const reveal = (event: Event) => {
       const tab = event.target as Element;
-      if (!tab.matches(":focus-visible")) return;
+      // Some browsers focus a scrolling box itself (Firefox): only a tab inside it is revealed.
+      if (tab === row || !tab.matches(":focus-visible")) return;
       const clear = parseFloat(getComputedStyle(row).scrollPaddingInlineStart) || 0;
       const view = row.getBoundingClientRect();
       const at = tab.getBoundingClientRect();
@@ -58,6 +59,10 @@ export function ScrollRow({ children }: { children: ReactNode }) {
       className={cx(styles.more, direction < 0 ? styles.moreBefore : styles.moreAfter)}
       // Focus stays where it was: this button is hidden from assistive technology and goes away at the end.
       onMouseDown={(event) => event.preventDefault()}
+      // The chevron sits over the row's edge, not inside it: a sideways wheel or trackpad gesture still scrolls the row.
+      onWheel={(event) => {
+        box.current!.firstElementChild!.scrollLeft += event.deltaX;
+      }}
       onClick={() => {
         const row = box.current!.firstElementChild!;
         const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
