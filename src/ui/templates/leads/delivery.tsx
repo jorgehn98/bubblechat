@@ -18,14 +18,22 @@ export type DeliveryTexts = {
 };
 
 /**
- * Explanations of the stable `platform/outbound` codes. `http` takes
- * `{status}` (from `http_<n>`), `other` takes `{code}`.
+ * Explanations of the codes a delivery or a webhook test can end with: those of `platform/outbound`
+ * it can meet and those of `leads`. `http` takes `{status}` (from `http_<n>`), `other` takes `{code}`.
  */
 export type ErrorCodeTexts = {
   blocked_address: string;
   dns_failed: string;
   timeout: string;
   redirect_refused: string;
+  network: string;
+  invalid_url: string;
+  invalid_request: string;
+  secret_unreadable: string;
+  webhook_disabled: string;
+  enqueue_failed: string;
+  internal_error: string;
+  no_webhook: string;
   http: string;
   other: string;
 };

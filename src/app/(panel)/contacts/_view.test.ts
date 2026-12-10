@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { FormField, Lead } from "@/cores/leads";
 
+import { dictionary } from "@/platform/i18n";
+import { errorCodeText } from "@/ui/templates/leads/delivery";
+
 import { clip, deleteOn, deliveryDetails, detailFields, mainColumns } from "./_view";
 
 const field = (key: string, type: FormField["type"], es: string, en = es): FormField => ({ key, type, required: false, labels: { es, en } });
@@ -86,5 +89,16 @@ describe("deleteOn", () => {
     expect(on("2026-01-31T12:00:00Z", 1)).toBe("2026-02-28T12:00:00.000Z");
     expect(on("2027-11-30T12:00:00Z", 3)).toBe("2028-02-29T12:00:00.000Z");
     expect(on("2024-02-29T12:00:00Z", 12)).toBe("2025-02-28T12:00:00.000Z");
+  });
+});
+
+describe("the words of a delivery's error code", () => {
+  // Every code a delivery or a webhook test can store or answer (LED-D7), `http_<n>` apart. The two
+  // other outbound codes cannot happen: a delivery reads no response and passes no signal.
+  const codes = ["blocked_address", "dns_failed", "timeout", "redirect_refused", "network", "invalid_url", "invalid_request", "secret_unreadable", "webhook_disabled", "enqueue_failed", "internal_error", "no_webhook"];
+
+  it.each(["es", "en"] as const)("words every one in %s, and not with the fallback", (locale) => {
+    const { errors } = dictionary(locale).leads;
+    expect(codes.filter((code) => errorCodeText(code, errors) === errors.other.replace("{code}", code))).toStrictEqual([]);
   });
 });
