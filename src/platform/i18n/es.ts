@@ -265,9 +265,10 @@ export const es: Messages = {
       scopeMeta: "Cliente",
       navLabel: "Tu cliente",
       role: "Usuario del cliente",
-      nav: { home: "Inicio", account: "Tu cuenta", bots: "Bots", conversations: "Conversaciones", knowledge: "Conocimiento", contacts: "Contactos" },
+      nav: { home: "Inicio", account: "Tu cuenta", bots: "Bots", conversations: "Conversaciones", unanswered: "Sin respuesta", knowledge: "Conocimiento", contacts: "Contactos" },
       // The phone bar's short name, so five labels fit at 390 px (DESIGN.md §13).
       tabConversations: "Charlas",
+      tabUnanswered: "Sin resp.",
     },
     menu: { password: "Cambiar contraseña", source: "Código fuente (AGPL-3.0)" },
     signOut: "Cerrar sesión",
@@ -737,6 +738,29 @@ export const es: Messages = {
       },
     },
   },
+  unanswered: {
+    title: "Preguntas sin respuesta",
+    bot: "Bot",
+    noBots: "Todavía no tienes bots, así que no hay preguntas que mostrar. Cuando tu administrador cree uno, aparecerán aquí las que no sepa responder.",
+    questions: { one: "1 pregunta", other: "{count} preguntas" },
+    mostAsked: "Las {count} más repetidas",
+    emptyAction: "Ver el conocimiento de {bot}",
+    texts: {
+      listTitle: "Preguntas del mes",
+      note: "Son las que {bot} no supo responder. «Añadir al conocimiento» abre un texto con la pregunta ya escrita: la respuesta la escribes tú. Antes de guardar, quita cualquier dato personal que pudiera traer la pregunta.",
+      filter: { label: "Elegir el mes", month: "Mes", apply: "Ver" },
+      columns: { question: "Pregunta", conversations: "Conversaciones", lastAsked: "Última vez", actions: "Acciones" },
+      missing: "Sin dato",
+      open: "Ver una conversación",
+      add: "Añadir al conocimiento",
+      empty: "No hay preguntas sin respuesta este mes. Cuando {bot} no sepa responder algo, la pregunta aparecerá aquí y verás en cuántas conversaciones se ha preguntado.",
+      error: "No se pudieron cargar las preguntas.",
+      retry: "Reintentar",
+      off: "El análisis de las conversaciones está apagado, así que no hay preguntas que listar.",
+      offSettings: "Encenderlo en Ajustes · Analítica",
+    },
+  },
+
   knowledge: {
     title: "Conocimiento",
     subtitle: {
@@ -756,6 +780,7 @@ export const es: Messages = {
       chunks: { one: "1 trozo", other: "{count} trozos" },
     },
     agentSaved: "Ajuste del agente guardado.",
+    answer: { missing: "Escribe la respuesta debajo de la pregunta.", nameTaken: "Ya hay un documento con este nombre. Cámbialo para no reemplazarlo." },
     tool: {
       off: "Desactivado: el agente no consulta los documentos. Se activa con «Usar en el agente».",
       empty: "El agente no los consulta hasta que haya un documento listo.",

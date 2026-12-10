@@ -267,8 +267,9 @@ export const en = {
       scopeMeta: "Client",
       navLabel: "Your client",
       role: "Client user",
-      nav: { home: "Home", account: "Your account", bots: "Bots", conversations: "Conversations", knowledge: "Knowledge", contacts: "Contacts" },
+      nav: { home: "Home", account: "Your account", bots: "Bots", conversations: "Conversations", unanswered: "Unanswered", knowledge: "Knowledge", contacts: "Contacts" },
       tabConversations: "Chats",
+      tabUnanswered: "Unanswered",
     },
     menu: { password: "Change password", source: "Source code (AGPL-3.0)" },
     signOut: "Sign out",
@@ -737,6 +738,29 @@ export const en = {
       },
     },
   },
+  unanswered: {
+    title: "Unanswered questions",
+    bot: "Bot",
+    noBots: "You have no bots yet, so there are no questions to show. When your administrator creates one, the ones it cannot answer will show up here.",
+    questions: { one: "1 question", other: "{count} questions" },
+    mostAsked: "The {count} most asked",
+    emptyAction: "See {bot}'s knowledge",
+    texts: {
+      listTitle: "Questions this month",
+      note: "These are the ones {bot} could not answer. “Add to knowledge” opens a text with the question already written: you write the answer. Before saving, remove any personal data the question may carry.",
+      filter: { label: "Choose the month", month: "Month", apply: "View" },
+      columns: { question: "Question", conversations: "Conversations", lastAsked: "Last asked", actions: "Actions" },
+      missing: "No data",
+      open: "See a conversation",
+      add: "Add to knowledge",
+      empty: "No unanswered questions this month. When {bot} cannot answer something, the question shows up here and you will see how many conversations asked it.",
+      error: "The questions could not be loaded.",
+      retry: "Retry",
+      off: "Conversation analysis is switched off, so there are no questions to list.",
+      offSettings: "Switch it on in Settings · Analytics",
+    },
+  },
+
   knowledge: {
     title: "Knowledge",
     subtitle: {
@@ -756,6 +780,7 @@ export const en = {
       chunks: { one: "1 chunk", other: "{count} chunks" },
     },
     agentSaved: "Agent setting saved.",
+    answer: { missing: "Write the answer below the question.", nameTaken: "There is already a document with this name. Change it so you do not replace it." },
     tool: {
       off: "Off: the agent does not look the documents up. Switch it on with \"Use in the agent\".",
       empty: "The agent does not look them up until a document is ready.",

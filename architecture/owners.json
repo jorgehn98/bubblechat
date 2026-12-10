@@ -294,7 +294,8 @@
         "purgeOrphansJob",
         "RESOLUTIONS",
         "SENTIMENTS",
-        "setAnalyticsSettings"
+        "setAnalyticsSettings",
+        "unansweredQuestions"
       ]
     },
     "publication": {
