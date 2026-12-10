@@ -86,7 +86,8 @@ export function unansweredProps({
     // One GET form: a client's bot select travels with the month; the admin's bot goes hidden.
     month: { value, options: months, action: "/unanswered", ...(admin && { hidden: { bot: bot.id } }) },
     view,
-    ...(view.state === "ready" && { listMeta }),
+    // An empty list says so in its own words; "0 preguntas" beside the title would only repeat it.
+    ...(view.state === "ready" && rows.length > 0 && { listMeta }),
     emptyAction: { href: documentsHref(bot.id), label: fill(u.emptyAction, name) },
     admin,
     texts: {

@@ -55,6 +55,7 @@ describe("a bot's unanswered questions", () => {
   it("says a full list is only the most asked ones", () => {
     expect(props({ questions: many(49) }).listMeta).toBe("49 preguntas");
     expect(props({ questions: many(50) }).listMeta).toBe("Las 50 más repetidas");
+    expect(props({ questions: [] }).listMeta).toBeUndefined();
   });
 
   it("leaves out a question with nothing to read once cleaned, from the rows and their count", () => {
