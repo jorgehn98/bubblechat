@@ -7,9 +7,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { copy } from "@/app/dev/ui/templates/bot/_copy";
 import { agentValues, MODELS_URL } from "@/app/dev/ui/templates/bot/_sample";
+import { dictionary } from "@/platform/i18n";
 
 import type { BotAgentState } from "./actions";
 import { BotDetailScreen } from "./BotDetailScreen";
+import { RetentionScreen } from "./RetentionScreen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -79,5 +81,45 @@ describe("BotDetailScreen", () => {
     await submit(before.closest("form"));
     expect(host.textContent).toContain("ok");
     expect(prompt()).not.toBe(before);
+  });
+});
+
+describe("BotDetailScreen settings", () => {
+  it("does not send the focus of a saved cap to a field the retention card still marks invalid", async () => {
+    const { spend, retention } = dictionary("es").bots.settings;
+    await act(async () => {
+      root.render(
+        <BotDetailScreen
+          bot={{ name: "Faro", status: "active", subtitle: "" }}
+          appearances={[]}
+          kpis={[]}
+          recent={[]}
+          tab="settings"
+          links={{ summary: "/s", agent: "/a", settings: "/t", appearances: "/p", conversations: "/c" }}
+          canEditAgent
+          settings={{
+            spend: { state: "none", value: "", figures: { month: "0 USD", hour: "0 USD", cap: null, ceiling: null }, percent: null, texts: spend },
+            after: (
+              <RetentionScreen
+                values={{ conversations: 12, contacts: 24 }}
+                texts={retention}
+                action={async () => ({ kind: "contacts", typed: "0", error: "Entre 1 y 120." })}
+              />
+            ),
+          }}
+          texts={{ ...c.texts, tabs: { ...c.texts.tabs, settings: "Ajustes" } }}
+          action={async () => ({ intent: "cap-save", spend: { value: "5", notice: { tone: "success", text: "Tope guardado." } } })}
+        />,
+      );
+    });
+    const months = host.querySelectorAll<HTMLInputElement>("input[name=months]")[1]!;
+    await submit(months.closest("form"));
+    expect(document.activeElement).toBe(months);
+    months.blur();
+
+    await submit(host.querySelector<HTMLInputElement>("input[name=monthlyUsd]")!.closest("form"));
+
+    expect(months.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement?.textContent).toBe("Tope guardado.");
   });
 });

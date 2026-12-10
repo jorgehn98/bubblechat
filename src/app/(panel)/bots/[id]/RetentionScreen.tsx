@@ -15,7 +15,7 @@ type RetentionScreenProps = Omit<RetentionCardProps, "action" | "result"> & {
 export function RetentionScreen({ action, ...card }: RetentionScreenProps) {
   const [result, dispatch] = useActionState(action, {});
   return (
-    <ResultFocus result={result}>
+    <ResultFocus result={result} own>
       <RetentionCard {...card} action={dispatch} result={result} />
     </ResultFocus>
   );

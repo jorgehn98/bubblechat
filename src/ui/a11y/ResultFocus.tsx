@@ -9,6 +9,8 @@ import styles from "./result-focus.module.css";
 function focusFirst(root: HTMLElement, selector: string): boolean {
   for (const element of root.querySelectorAll<HTMLElement>(selector)) {
     if (element.closest("[hidden]") !== null) continue;
+    const other = element.closest("[data-own-result]");
+    if (other !== null && other !== root && root.contains(other)) continue;
     element.focus();
     if (document.activeElement === element) return true;
   }
@@ -37,11 +39,14 @@ export function useResultFocus<E extends HTMLElement>(result: unknown, { onLoad 
   return ref;
 }
 
-/** `useResultFocus` around what shows the result; outside any `key` that mounts it again. */
-export function ResultFocus({ result, onLoad, children }: { result: unknown; onLoad?: boolean; children: ReactNode }) {
+/**
+ * `useResultFocus` around what shows the result; outside any `key` that mounts it again. `own`: what is inside answers
+ * to its own action, so a `ResultFocus` around this one leaves it alone.
+ */
+export function ResultFocus({ result, onLoad, own, children }: { result: unknown; onLoad?: boolean; own?: boolean; children: ReactNode }) {
   const ref = useResultFocus<HTMLDivElement>(result, { onLoad });
   return (
-    <div ref={ref} className={styles.contents}>
+    <div ref={ref} className={styles.contents} data-own-result={own ? "" : undefined}>
       {children}
     </div>
   );
