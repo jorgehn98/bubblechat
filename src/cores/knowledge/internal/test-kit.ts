@@ -100,6 +100,8 @@ export interface FakeEmbeddings {
   requests: { input: string[]; dimensions: unknown; provider: unknown }[];
   /** What the next requests get: vectors, an HTTP error status, or no answer at all ("hang"). */
   mode: "ok" | 500 | 400 | "hang";
+  /** How long an answer in "ok" mode is held back. */
+  delayMs: number;
   /** Requests the client gave up on (closed the connection) before they were answered. */
   abandoned: number;
   baseUrl: string;
@@ -108,7 +110,7 @@ export interface FakeEmbeddings {
 
 /** A local OpenRouter that answers POST /embeddings with vectorOf. Point OPENROUTER_BASE_URL at `baseUrl` before the first getEnv(). */
 export async function startFakeEmbeddings(): Promise<FakeEmbeddings> {
-  const fake: FakeEmbeddings = { requests: [], mode: "ok", abandoned: 0, baseUrl: "", close: async () => {} };
+  const fake: FakeEmbeddings = { requests: [], mode: "ok", delayMs: 0, abandoned: 0, baseUrl: "", close: async () => {} };
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -117,6 +119,7 @@ export async function startFakeEmbeddings(): Promise<FakeEmbeddings> {
     fake.requests.push({ input: body.input, dimensions: body.dimensions, provider: body.provider });
     if (fake.mode === "hang") return void res.on("close", () => (fake.abandoned += 1));
     if (fake.mode !== "ok") return void res.writeHead(fake.mode, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: fake.mode, message: "no" } }));
+    if (fake.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, fake.delayMs));
     res.writeHead(200, { "content-type": "application/json" }).end(
       JSON.stringify({
         id: "embd-test",
