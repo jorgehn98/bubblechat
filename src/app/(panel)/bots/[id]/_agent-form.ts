@@ -1,7 +1,7 @@
 import type { AgentConfigPatch, AgentSettings } from "@/cores/bots";
 
 /** The optional settings that go in the Agente tab as numbers; each is empty when it is off. */
-export const LIMIT_FIELDS = ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages"] as const;
+export const LIMIT_FIELDS = ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages", "mcpConcurrentCalls"] as const;
 
 export type AgentFormValues = {
   systemPrompt: string;

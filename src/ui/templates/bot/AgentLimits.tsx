@@ -7,7 +7,7 @@ import styles from "./bot.module.css";
 export const REASONING_EFFORTS = ["max", "xhigh", "high", "medium", "low", "minimal", "none"] as const;
 export type ReasoningEffortKey = (typeof REASONING_EFFORTS)[number];
 
-export const LIMIT_KEYS = ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages"] as const;
+export const LIMIT_KEYS = ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages", "mcpConcurrentCalls"] as const;
 export type LimitKey = (typeof LIMIT_KEYS)[number];
 
 export type AgentLimitsTexts = {

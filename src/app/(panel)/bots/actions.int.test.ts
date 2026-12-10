@@ -31,7 +31,7 @@ const form = (entries: Array<[string, string]>) => {
   for (const [name, value] of entries) data.append(name, value);
   return data;
 };
-const unset = { reasoningEffort: null, maxOutputTokens: null, turnTimeoutSeconds: null, toolTimeoutSeconds: null, maxSteps: null, maxToolCalls: null, historyMessages: null };
+const unset = { reasoningEffort: null, maxOutputTokens: null, turnTimeoutSeconds: null, toolTimeoutSeconds: null, maxSteps: null, maxToolCalls: null, historyMessages: null, mcpConcurrentCalls: null };
 const newClient = async () => (await createClient(admin, { name: `Client ${randomUUID().slice(0, 8)}` })).id;
 const bot = (clientId: string, over: Array<[string, string]> = []) =>
   form([["name", "Faro"], ["clientId", clientId], ["systemPrompt", "You are Faro."], ["model", "openai/gpt-5.5"], ...over]);
@@ -79,13 +79,13 @@ describe("botAgentAction", () => {
     const id = await created(await newClient());
     const save = (over: Array<[string, string]>) => botAgentAction(id, {}, form([["intent", "save"], ["systemPrompt", "Prompt"], ["model", "openai/gpt-5.5"], ...over]));
     const state = await save([
-      ["reasoningEffort", "max"], ["maxOutputTokens", " 4096 "], ["turnTimeoutSeconds", "300"], ["toolTimeoutSeconds", "20"], ["maxSteps", "8"], ["maxToolCalls", "12"], ["historyMessages", "30"],
+      ["reasoningEffort", "max"], ["maxOutputTokens", " 4096 "], ["turnTimeoutSeconds", "300"], ["toolTimeoutSeconds", "20"], ["maxSteps", "8"], ["maxToolCalls", "12"], ["historyMessages", "30"], ["mcpConcurrentCalls", "25"],
     ]);
     expect(state.notice?.tone).toBe("success");
-    expect(await getAgentSettings(admin, id)).toMatchObject({ reasoningEffort: "max", maxOutputTokens: 4096, turnTimeoutSeconds: 300, toolTimeoutSeconds: 20, maxSteps: 8, maxToolCalls: 12, historyMessages: 30 });
+    expect(await getAgentSettings(admin, id)).toMatchObject({ reasoningEffort: "max", maxOutputTokens: 4096, turnTimeoutSeconds: 300, toolTimeoutSeconds: 20, maxSteps: 8, maxToolCalls: 12, historyMessages: 30, mcpConcurrentCalls: 25 });
 
     // The Model default option and the cleared fields post empty text: everything is off again.
-    await save([["reasoningEffort", ""], ["maxOutputTokens", ""], ["turnTimeoutSeconds", "  "], ["toolTimeoutSeconds", ""], ["maxSteps", ""], ["maxToolCalls", ""], ["historyMessages", ""]]);
+    await save([["reasoningEffort", ""], ["maxOutputTokens", ""], ["turnTimeoutSeconds", "  "], ["toolTimeoutSeconds", ""], ["maxSteps", ""], ["maxToolCalls", ""], ["historyMessages", ""], ["mcpConcurrentCalls", ""]]);
     expect(await getAgentSettings(admin, id)).toMatchObject(unset);
   });
 
@@ -94,7 +94,7 @@ describe("botAgentAction", () => {
     const state = await botAgentAction(
       id,
       {},
-      form([["intent", "save"], ["systemPrompt", "Prompt"], ["model", "openai/gpt-5.5"], ["reasoningEffort", "extreme"], ["maxOutputTokens", "50"], ["turnTimeoutSeconds", "soon"], ["maxSteps", "101"], ["maxToolCalls", "1.5"], ["historyMessages", "1e3"]]),
+      form([["intent", "save"], ["systemPrompt", "Prompt"], ["model", "openai/gpt-5.5"], ["reasoningEffort", "extreme"], ["maxOutputTokens", "50"], ["turnTimeoutSeconds", "soon"], ["maxSteps", "101"], ["maxToolCalls", "1.5"], ["historyMessages", "1e3"], ["mcpConcurrentCalls", "0"]]),
     );
     expect(state.errors).toEqual({
       reasoningEffort: "Pick one of the levels in the list.",
@@ -103,6 +103,7 @@ describe("botAgentAction", () => {
       maxSteps: "At most 100.",
       maxToolCalls: "Enter a whole number between 1 and 100, or leave it empty.",
       historyMessages: "Enter a whole number of messages between 1 and 1,000, or leave it empty.",
+      mcpConcurrentCalls: "At least 1.",
     });
     expect(state.values).toMatchObject({ reasoningEffort: "extreme", maxOutputTokens: "50", turnTimeoutSeconds: "soon" });
     expect(await getAgentSettings(admin, id)).toMatchObject(unset);

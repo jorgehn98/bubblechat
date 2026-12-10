@@ -45,6 +45,7 @@ export const agentPatchSchema = z.strictObject({
   maxSteps: limitSchema(BOT_LIMITS.maxSteps).optional(),
   maxToolCalls: limitSchema(BOT_LIMITS.maxToolCalls).optional(),
   historyMessages: limitSchema(BOT_LIMITS.historyMessages).optional(),
+  mcpConcurrentCalls: limitSchema(BOT_LIMITS.mcpConcurrentCalls).optional(),
 });
 
 export type CreateBotInput = z.input<typeof createBotSchema>;

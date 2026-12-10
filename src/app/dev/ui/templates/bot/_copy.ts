@@ -170,6 +170,10 @@ const es = {
         label: "Mensajes de la conversación que se envían al modelo",
         help: "Vacío, el modelo lee la conversación entera y OpenRouter la acorta por el medio si no cabe en el modelo. Con un número, solo van los últimos mensajes de ese número.",
       },
+      mcpConcurrentCalls: {
+        label: "Llamadas simultáneas a cada servidor MCP",
+        help: "Vacío, no hay límite: todos los visitantes a la vez pueden llamar al servidor. Con un número, las llamadas que pasan de ese número a un mismo servidor se rechazan y se le dice al modelo que la herramienta no está disponible.",
+      },
       maxToolCalls: {
         label: "Llamadas a herramientas por respuesta",
         help: "Las llamadas a herramientas que puede hacer una respuesta; las que pasan se rechazan y se le dice al modelo que la herramienta no ha funcionado.",
@@ -367,6 +371,10 @@ const en: typeof es = {
       historyMessages: {
         label: "Messages of the conversation sent to the model",
         help: "Empty, the model reads the whole conversation, and OpenRouter shortens it from the middle if it does not fit the model. With a number, only that many of the newest messages go.",
+      },
+      mcpConcurrentCalls: {
+        label: "Simultaneous calls to each MCP server",
+        help: "Empty, there is no limit: all the visitors at once may call the server. With a number, the calls to one server over it are refused and the model is told the tool is not available.",
       },
       maxToolCalls: {
         label: "Tool calls per answer",

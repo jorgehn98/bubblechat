@@ -298,6 +298,17 @@ describe("running an external tool", () => {
     expect(await c.toolCalls()).toMatchObject([{ name: "crm_echo", status: "error", code: "tool_reported_error" }]);
   });
 
+  it("passes the bot's limit on calls at once to each MCP server, and none when the bot has none", async () => {
+    const c = await bot();
+    const deps = toolsOf([mcp()]);
+    await c.turn([answerWithToolCalls([call("call_1", "crm_echo", { text: "a" })]), answerWith(["Free."])], deps);
+    expect(deps.callTool.mock.calls[0]![0]).not.toHaveProperty("mcpConcurrentCalls");
+
+    await c.limits({ mcpConcurrentCalls: 12 });
+    await c.turn([answerWithToolCalls([call("call_2", "crm_echo", { text: "b" })]), answerWith(["Capped."])], deps);
+    expect(deps.callTool.mock.calls[1]![0]).toMatchObject({ mcpConcurrentCalls: 12 });
+  });
+
   it("passes the bot's tool timeout to the call, and none when the bot has none", async () => {
     const c = await bot();
     const deps = toolsOf([webhook()]);

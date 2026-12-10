@@ -159,6 +159,7 @@ export async function callMcpTool(
   context: ToolCallContext,
   signal: AbortSignal | undefined,
   timeoutMs: number,
+  maxConcurrent?: number,
 ): Promise<ToolCallResult> {
   const parsed = parseKey(key);
   if (!parsed || !isUuid(botId)) return notFound;
@@ -179,7 +180,7 @@ export async function callMcpTool(
   if (!server || !entry) return notFound;
   if (signal?.aborted) return { ok: false, code: "aborted" };
   if (!validInput(input, entry.inputSchema)) return { ok: false, code: "invalid_input" };
-  if (breaker.isOpen(server.id) || !breaker.acquire(server.id)) return { ok: false, code: "unavailable" };
+  if (breaker.isOpen(server.id) || !breaker.acquire(server.id, maxConcurrent)) return { ok: false, code: "unavailable" };
   let outcome: McpOutcome;
   try {
     // The headers are read for this one call, of this server as it was approved: if it was switched off or sent elsewhere

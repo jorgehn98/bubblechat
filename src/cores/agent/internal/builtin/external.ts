@@ -108,8 +108,16 @@ export function externalTools(
         inputSchema,
         limited: { personalData: definition.personalData !== false },
         external: true,
-        async run(input, { botId, conversationId, turnId, toolCallId, language, appearanceId, signal, timeoutMs }) {
-          const result = await callTool({ botId, key, input, context: { conversationId, turnId, toolCallId, language, appearanceId }, signal, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
+        async run(input, { botId, conversationId, turnId, toolCallId, language, appearanceId, signal, timeoutMs, mcpConcurrentCalls }) {
+          const result = await callTool({
+            botId,
+            key,
+            input,
+            context: { conversationId, turnId, toolCallId, language, appearanceId },
+            signal,
+            ...(timeoutMs === undefined ? {} : { timeoutMs }),
+            ...(mcpConcurrentCalls === undefined ? {} : { mcpConcurrentCalls }),
+          });
           if (!result.ok) throw new ToolFailure(result.code);
           return { data: result.data, ...(result.isError === true ? { reportedError: true as const } : {}) };
         },

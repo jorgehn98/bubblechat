@@ -37,6 +37,8 @@ export interface AgentSettings {
   maxToolCalls: number | null;
   /** Only this many of the newest messages of the conversation go to the model; null sends them all (AGT-D4). */
   historyMessages: number | null;
+  /** Most calls at once to each of the bot's MCP servers; null puts no limit (TOL-D19). */
+  mcpConcurrentCalls: number | null;
 }
 
 const listSchema = z.strictObject({
@@ -69,6 +71,7 @@ const agentColumns = {
   maxSteps: botBots.maxSteps,
   maxToolCalls: botBots.maxToolCalls,
   historyMessages: botBots.historyMessages,
+  mcpConcurrentCalls: botBots.mcpConcurrentCalls,
 };
 
 const subject = (id: string, clientId: string) => ({ type: "bot", id, clientId });
@@ -135,6 +138,7 @@ export async function updateAgentConfig(scope: Scope, id: string, input: AgentCo
       maxSteps: patch.maxSteps === undefined ? bot.maxSteps : patch.maxSteps,
       maxToolCalls: patch.maxToolCalls === undefined ? bot.maxToolCalls : patch.maxToolCalls,
       historyMessages: patch.historyMessages === undefined ? bot.historyMessages : patch.historyMessages,
+      mcpConcurrentCalls: patch.mcpConcurrentCalls === undefined ? bot.mcpConcurrentCalls : patch.mcpConcurrentCalls,
     };
     checkFallbacks(next.model, next.fallbackModels);
     const changed = (Object.keys(next) as (keyof AgentSettings)[]).filter(

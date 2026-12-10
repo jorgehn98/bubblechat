@@ -32,7 +32,7 @@ Cada orden llama a `audit.record` en su transacción, con sujeto `{ type: "bot",
 
 ## BOT-D8. Dos lecturas por id para los núcleos superiores, sin ámbito
 
-`agentConfig(botId)` devuelve `{ clientId, status, systemPrompt, model, fallbackModels, zdr, reasoningEffort, maxOutputTokens, turnTimeoutSeconds, toolTimeoutSeconds, maxSteps, maxToolCalls, historyMessages }` (los siete últimos, BOT-D12, son `null` si el admin no los ha puesto) y `botStatus(botId)` devuelve `{ clientId, status }`; las dos dan `null` para un id mal formado o desconocido. No reciben `Scope` porque su consumidor no tiene sesión de panel: el widget llega con un bot ya autorizado por el servidor (la apariencia y la sesión). **`agentConfig` es solo para `agent`** y `botStatus` solo para `publication`; ninguna pantalla del panel debe usarlas, porque esas leen el agente con `getAgentSettings`, que hace `assertAdmin`, y el prompt y el modelo nunca llegan a un usuario de cliente. Como no están acotadas por cliente, no se registran en el guardián 5 (no devuelven datos de un cliente a otro: quien llama ya tiene el id y es un núcleo de nivel superior). El estado que devuelven es el administrativo (activo o en pausa); el público lo decide `publication`.
+`agentConfig(botId)` devuelve `{ clientId, status, systemPrompt, model, fallbackModels, zdr, reasoningEffort, maxOutputTokens, turnTimeoutSeconds, toolTimeoutSeconds, maxSteps, maxToolCalls, historyMessages, mcpConcurrentCalls }` (los ocho últimos, BOT-D12, son `null` si el admin no los ha puesto) y `botStatus(botId)` devuelve `{ clientId, status }`; las dos dan `null` para un id mal formado o desconocido. No reciben `Scope` porque su consumidor no tiene sesión de panel: el widget llega con un bot ya autorizado por el servidor (la apariencia y la sesión). **`agentConfig` es solo para `agent`** y `botStatus` solo para `publication`; ninguna pantalla del panel debe usarlas, porque esas leen el agente con `getAgentSettings`, que hace `assertAdmin`, y el prompt y el modelo nunca llegan a un usuario de cliente. Como no están acotadas por cliente, no se registran en el guardián 5 (no devuelven datos de un cliente a otro: quien llama ya tiene el id y es un núcleo de nivel superior). El estado que devuelven es el administrativo (activo o en pausa); el público lo decide `publication`.
 
 ## BOT-D9. `botName`: el nombre de un bot para los trabajos de los núcleos superiores
 
@@ -52,7 +52,7 @@ Las dos aceptan hasta 200 ids (más lanza `InvalidInputError`); sin ids, o con i
 
 **Orden del propietario de 2026-12-10**, que sustituye a los límites fijos de un turno (AGT-D4, AGT-D5, AGT-D8) y a la regla «no se envía `reasoning`». El principio: el modelo trabaja con sus herramientas y sin topes; lo único que se queda como límite sin pedirlo es el gasto opcional por bot (`models.setBotSpendCap`) y los límites contra abuso. Lo que antes era un tope fijo es ahora un ajuste del bot que el admin puede activar, y apagado no se envía ni se aplica nada.
 
-`bot_bots` gana siete columnas, todas `NULL` por defecto (que significa «sin ajuste»), con un CHECK cada una que repite el rango de `internal/limits.ts` (`BOT_LIMITS`):
+`bot_bots` gana ocho columnas, todas `NULL` por defecto (que significa «sin ajuste»), con un CHECK cada una que repite el rango de `internal/limits.ts` (`BOT_LIMITS`):
 
 | Campo | Qué hace | Rango |
 | --- | --- | --- |
@@ -62,6 +62,7 @@ Las dos aceptan hasta 200 ids (más lanza `InvalidInputError`); sin ids, o con i
 | `toolTimeoutSeconds` | Lo que puede tardar una llamada a un webhook o a una herramienta MCP | 1 a 600 |
 | `maxSteps` | Peticiones al modelo por turno; la última va sin herramientas | 2 a 100 |
 | `maxToolCalls` | Llamadas a herramientas por turno | 1 a 100 |
+| `mcpConcurrentCalls` | Llamadas a la vez a cada servidor MCP del bot, de todos los visitantes; las que pasan responden `unavailable` sin red (TOL-D19); vacío, sin límite | 1 a 100 |
 | `historyMessages` | Solo los últimos N mensajes de la conversación van al modelo, sin los del asistente con que abriría la ventana (empieza por un mensaje del visitante); vacío, va entera (AGT-D4) | 1 a 1 000 |
 
 Reglas:

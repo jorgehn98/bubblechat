@@ -190,6 +190,13 @@
       "when": 1796905620229,
       "tag": "0026_conversations_unbounded_answers",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796910329687,
+      "tag": "0027_bots_mcp_concurrent_calls",
+      "breakpoints": true
     }
   ]
 }

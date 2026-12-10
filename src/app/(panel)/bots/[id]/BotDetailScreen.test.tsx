@@ -72,7 +72,7 @@ describe("BotDetailScreen", () => {
     expect([select.value, select.options[0]?.value, select.options[0]?.textContent]).toEqual(["", "", c.agent.reasoning.default]);
     // The levels of the list are the ones the core sends, in the same order.
     expect([...select.options].slice(1).map((option) => option.value)).toEqual([...REASONING_EFFORTS]);
-    const limits = ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages"].map((name) => host.querySelector<HTMLInputElement>(`input[name=${name}]`)!);
+    const limits = ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages", "mcpConcurrentCalls"].map((name) => host.querySelector<HTMLInputElement>(`input[name=${name}]`)!);
     expect(limits.map((input) => [input.value, input.placeholder])).toEqual(limits.map(() => ["", c.agent.limits.off]));
     expect([...host.querySelectorAll("fieldset legend")].map((legend) => legend.textContent)).toContain(c.agent.limits.title);
   });

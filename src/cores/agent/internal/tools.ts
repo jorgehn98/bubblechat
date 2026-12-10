@@ -37,6 +37,8 @@ export interface AgentToolContext {
   signal: AbortSignal;
   /** The bot's tool timeout in ms, for the tools that run elsewhere and need to say it; absent when the bot has none. */
   timeoutMs?: number;
+  /** The bot's limit on calls at once to each of its MCP servers; absent when the bot has none. */
+  mcpConcurrentCalls?: number;
   conversationId: string;
   clientId: string;
   botId: string;
@@ -154,6 +156,8 @@ export interface ToolLimits {
   toolTimeoutMs?: number | undefined;
   /** The most tool calls of the turn. */
   maxToolCalls?: number | undefined;
+  /** The most calls at once to each MCP server of the bot, from every visitor. */
+  mcpConcurrentCalls?: number | undefined;
 }
 
 /**
@@ -271,7 +275,7 @@ export function toToolSpecs(
       let result: Awaited<ReturnType<AgentTool["run"]>>;
       let output: Record<string, unknown>;
       try {
-        result = await untilAborted(() => tool.run(input, { ...turn, turnId, toolCallId, signal, ...(limits.toolTimeoutMs === undefined ? {} : { timeoutMs: limits.toolTimeoutMs }) }), signal);
+        result = await untilAborted(() => tool.run(input, { ...turn, turnId, toolCallId, signal, ...(limits.toolTimeoutMs === undefined ? {} : { timeoutMs: limits.toolTimeoutMs }), ...(limits.mcpConcurrentCalls === undefined ? {} : { mcpConcurrentCalls: limits.mcpConcurrentCalls }) }), signal);
         output = wrapOutput(tool.name, result.data);
       } catch (error) {
         const code = timeout?.aborted ? "timeout" : error instanceof ToolFailure && SAFE_CODE.test(error.code) ? error.code : "tool_failed";

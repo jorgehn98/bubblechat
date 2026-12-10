@@ -36,7 +36,7 @@ const tag = () => randomUUID().slice(0, 8);
 const newClient = async () => (await createClient(admin, { name: `Client ${tag()}` })).id;
 const agent = { systemPrompt: "You help visitors of {{brand_name}}.", model: "openai/gpt-5.5", fallbackModels: ["x-ai/grok-4.7"], zdr: false };
 /** What a bot has until the admin sets them: nothing is sent to the model and nothing is applied (BOT-D12). */
-const unset = { reasoningEffort: null, maxOutputTokens: null, turnTimeoutSeconds: null, toolTimeoutSeconds: null, maxSteps: null, maxToolCalls: null, historyMessages: null };
+const unset = { reasoningEffort: null, maxOutputTokens: null, turnTimeoutSeconds: null, toolTimeoutSeconds: null, maxSteps: null, maxToolCalls: null, historyMessages: null, mcpConcurrentCalls: null };
 const newBot = async (clientId: string, name = `Bot ${tag()}`, extra: Partial<typeof agent> = {}) =>
   (await createBot(admin, { clientId, name, ...agent, ...extra })).id;
 
@@ -115,7 +115,7 @@ describe("bots: commands", () => {
 
   it("sets the optional settings, keeps them when absent, clears them with null, and records each by field name", async () => {
     const id = await newBot(await newClient());
-    const set = { reasoningEffort: "xhigh", maxOutputTokens: 4096, turnTimeoutSeconds: 300, toolTimeoutSeconds: 20, maxSteps: 8, maxToolCalls: 12, historyMessages: 40 } as const;
+    const set = { reasoningEffort: "xhigh", maxOutputTokens: 4096, turnTimeoutSeconds: 300, toolTimeoutSeconds: 20, maxSteps: 8, maxToolCalls: 12, historyMessages: 40, mcpConcurrentCalls: 25 } as const;
     await updateAgentConfig(admin, id, set);
     expect(await getAgentSettings(admin, id)).toEqual({ ...agent, ...set });
     expect(await agentConfig(id)).toMatchObject(set);
@@ -127,14 +127,14 @@ describe("bots: commands", () => {
 
     await updateAgentConfig(admin, id, { reasoningEffort: null, maxSteps: null });
     expect(await getAgentSettings(admin, id)).toMatchObject({ ...set, reasoningEffort: null, maxSteps: null });
-    await updateAgentConfig(admin, id, { maxOutputTokens: null, turnTimeoutSeconds: null, toolTimeoutSeconds: null, maxToolCalls: null, historyMessages: null });
+    await updateAgentConfig(admin, id, { maxOutputTokens: null, turnTimeoutSeconds: null, toolTimeoutSeconds: null, maxToolCalls: null, historyMessages: null, mcpConcurrentCalls: null });
     expect(await getAgentSettings(admin, id)).toEqual({ ...agent, ...unset, zdr: true });
 
     expect((await auditOf(id)).slice(1).map((entry) => [entry.change.action, entry.change.fields])).toEqual([
-      ["bot.update_agent", ["reasoningEffort", "maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages"]],
+      ["bot.update_agent", ["reasoningEffort", "maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages", "mcpConcurrentCalls"]],
       ["bot.update_agent", ["zdr"]],
       ["bot.update_agent", ["reasoningEffort", "maxSteps"]],
-      ["bot.update_agent", ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxToolCalls", "historyMessages"]],
+      ["bot.update_agent", ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxToolCalls", "historyMessages", "mcpConcurrentCalls"]],
     ]);
   });
 
@@ -157,6 +157,7 @@ describe("bots: commands", () => {
     ["maxSteps", 2, 100],
     ["maxToolCalls", 1, 100],
     ["historyMessages", 1, 1000],
+    ["mcpConcurrentCalls", 1, 100],
   ] as const)("keeps %s between %i and %i, as a whole number", async (field, min, max) => {
     const id = await newBot(await newClient());
     await updateAgentConfig(admin, id, { [field]: min });
@@ -225,6 +226,7 @@ describe("bots: commands", () => {
     expect(await codeOf({ maxSteps: 1 })).toBe("23514");
     expect(await codeOf({ maxToolCalls: 101 })).toBe("23514");
     expect(await codeOf({ historyMessages: 0 })).toBe("23514");
+    expect(await codeOf({ mcpConcurrentCalls: 101 })).toBe("23514");
     expect(await codeOf({ systemPrompt: "x".repeat(200_001) })).toBe("23514");
     // The effort levels the database takes are the ones `models` sends.
     for (const reasoningEffort of REASONING_EFFORTS) expect(await codeOf({ reasoningEffort })).not.toBe("23514");

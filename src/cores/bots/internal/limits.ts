@@ -17,6 +17,8 @@ export const BOT_LIMITS = {
   maxToolCalls: { min: 1, max: 100 },
   /** Only the newest messages of the conversation go to the model; without it, all of them do. */
   historyMessages: { min: 1, max: 1000 },
+  /** Calls at once to each of the bot's MCP servers; the ones over it are `unavailable` (TOL-D19). */
+  mcpConcurrentCalls: { min: 1, max: 100 },
 } as const;
 
 /** What OpenRouter takes as `reasoning.effort`; `models` owns the list and a test keeps both the same. */

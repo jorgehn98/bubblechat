@@ -168,6 +168,11 @@ export const es: Messages = {
         too_small: "Como mínimo, 1 mensaje.",
         too_large: "Como máximo, 1.000 mensajes.",
       },
+      mcpConcurrentCalls: {
+        invalid: "Escribe un número entero de llamadas entre 1 y 100, o déjalo vacío.",
+        too_small: "Como mínimo, 1.",
+        too_large: "Como máximo, 100.",
+      },
       months: { invalid: "Escribe un número entero de meses.", too_small: "Como mínimo, 1 mes.", too_large: "Como máximo, 120 meses (10 años)." },
       internalHosts: {
         invalid: "Un host por línea, sin esquema, puerto ni ruta: n8n, tools.internal o 10.0.0.5.",
@@ -1517,6 +1522,10 @@ export const es: Messages = {
         historyMessages: {
           label: "Mensajes de la conversación que se envían al modelo",
           help: "Vacío, el modelo lee la conversación entera y OpenRouter la acorta por el medio si no cabe en el modelo. Con un número, solo van los últimos mensajes de ese número.",
+        },
+        mcpConcurrentCalls: {
+          label: "Llamadas simultáneas a cada servidor MCP",
+          help: "Vacío, no hay límite: todos los visitantes a la vez pueden llamar al servidor. Con un número, las llamadas que pasan de ese número a un mismo servidor se rechazan y se le dice al modelo que la herramienta no está disponible.",
         },
         maxToolCalls: {
           label: "Llamadas a herramientas por respuesta",

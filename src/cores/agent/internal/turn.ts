@@ -146,7 +146,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
               tools: toToolSpecs(
                 tools,
                 { conversationId, clientId, botId, appearanceId, language: brand.language },
-                { toolTimeoutMs: milliseconds(config.toolTimeoutSeconds), maxToolCalls: config.maxToolCalls ?? undefined },
+                { toolTimeoutMs: milliseconds(config.toolTimeoutSeconds), maxToolCalls: config.maxToolCalls ?? undefined, mcpConcurrentCalls: config.mcpConcurrentCalls ?? undefined },
                 notice,
               ),
               ...(config.maxSteps === null ? {} : { maxSteps: config.maxSteps }),

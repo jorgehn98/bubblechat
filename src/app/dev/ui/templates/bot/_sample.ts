@@ -36,6 +36,7 @@ export const agentValues = {
   maxSteps: "",
   maxToolCalls: "",
   historyMessages: "",
+  mcpConcurrentCalls: "",
 };
 
 /**

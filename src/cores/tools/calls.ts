@@ -23,6 +23,8 @@ export interface CallToolInput {
   signal?: AbortSignal;
   /** How long the call may take, in ms: the bot's limit (BOT-D12). Absent, the call is not cut short, whatever the tool's own `timeoutMs` (that one is for the admin's tests and refreshes). */
   timeoutMs?: number;
+  /** Most calls at once to the MCP server of the key, from every visitor: the bot's limit (BOT-D12); one over it is `unavailable`. Absent, no limit (TOL-D19). */
+  mcpConcurrentCalls?: number;
 }
 
 const notFound = { ok: false, code: "not_found" } as const;
@@ -99,8 +101,8 @@ async function settle(tool: typeof tolHttpTools.$inferSelect, outcome: WebhookOu
   }
 }
 
-async function run({ botId, key, input, context, signal, timeoutMs }: CallToolInput): Promise<ToolCallResult> {
-  if (key.startsWith("mcp:")) return callMcpTool(botId, key, input, context, signal, timeoutMs ?? NO_TIMEOUT_MS);
+async function run({ botId, key, input, context, signal, timeoutMs, mcpConcurrentCalls }: CallToolInput): Promise<ToolCallResult> {
+  if (key.startsWith("mcp:")) return callMcpTool(botId, key, input, context, signal, timeoutMs ?? NO_TIMEOUT_MS, mcpConcurrentCalls);
   const toolId = key.startsWith("http:") ? key.slice("http:".length) : "";
   if (!isUuid(toolId) || !isUuid(botId)) return notFound;
   // Its values go into a header, a body and a query: only short printable text is let through.
