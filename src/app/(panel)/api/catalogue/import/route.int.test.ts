@@ -57,6 +57,20 @@ describe("POST /api/catalogue/import", () => {
     expect((await listRows(admin, { botId, limit: 10 })).total).toBe(0);
   });
 
+  it("stages a file of several batches through the upload and tells a bad line far into it, with the line", async () => {
+    current = admin;
+    const { botId } = await seedBot(admin);
+    const lines = Array.from({ length: 2600 }, (_, i) => `R-${i},n ${i}`);
+    const response = await upload(botId, csv(`referencia,nombre\n${lines.join("\n")}\n`));
+    const importId = new URL(response.headers.get("location") ?? "", ORIGIN).searchParams.get("import") ?? "";
+    expect(await getImport(admin, { botId, importId })).toMatchObject({ counts: { inserted: 2600 }, file: { lines: 2600 } });
+    lines[2500] = "x".repeat(5001);
+    const bad = await upload(botId, csv(`referencia,nombre\n${lines.join("\n")}\n`));
+    expect(bad.headers.get("location")).toBe(`/knowledge/catalogue/import?bot=${botId}&error=cell_too_long&line=2502`);
+    // The failed upload left the previous preview as it was.
+    expect((await getImport(admin, { botId, importId }))?.stale).toBeNull();
+  });
+
   it("reads a Windows-1252 file with semicolons", async () => {
     current = admin;
     const { botId } = await seedBot(admin);

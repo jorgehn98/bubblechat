@@ -21,6 +21,7 @@ import {
   getCatalogue,
   getImport,
   getRow,
+  listImportLines,
   listRows,
   previewImport,
   reviewImport,
@@ -669,6 +670,15 @@ export const scopedLookups: ScopedLookup[] = [
     lookup(_db, scope, id) {
       const { botId } = importTarget(id);
       return getImport(clientScope(scope), { botId, importId: id });
+    },
+  },
+  {
+    // By the import id: the lines of another client's import hold its markers and must answer as an unknown one.
+    name: "catalogue.listImportLines",
+    seed: seedImports,
+    lookup(_db, scope, id) {
+      const { botId } = importTarget(id);
+      return listImportLines(clientScope(scope), { botId, importId: id, kind: "inserted" });
     },
   },
   {

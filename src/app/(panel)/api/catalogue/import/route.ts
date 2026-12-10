@@ -22,7 +22,8 @@ const see = (location: string) => new Response(null, { status: 303, headers: { .
 /**
  * `POST /api/catalogue/import?bot=<id>`, the CSV upload of the import's first step. It is a route
  * handler and not a Server Action because actions cap their body at 1 MB; the `api/` prefix keeps
- * it outside the proxy, which buffers bodies. The answer is always a redirect to the import page:
+ * it outside the proxy, which buffers bodies. The multipart body is read by the platform into one `File`
+ * (at most the 20 MB limit); the core parses it from its stream and keeps a page of lines in memory, not the file's rows. The answer is always a redirect to the import page:
  * the preview, or the file step with the reason the file was refused. The bot is in the query so
  * that the checks that come before the body can answer with it.
  */
@@ -59,7 +60,8 @@ export async function POST(request: Request): Promise<Response> {
     try {
       // The name is only kept for display: the core caps what it stores, but not what it reads.
       const name = file.name.slice(0, MAX_NAME_CHARS);
-      const preview = await previewImport(scope, { botId: bot, file: { name, bytes: new Uint8Array(await file.arrayBuffer()) } });
+      // The file is handed over as a stream the core reads twice, in pieces: no copy of it is made here (CAT-D17).
+      const preview = await previewImport(scope, { botId: bot, file: { name, source: { size: file.size, open: () => file.stream() } } });
       return see(importHref({ bot, importId: preview.importId }));
     } catch (error) {
       if (error instanceof ImportFileError) return see(importHref({ bot, error: error.code, line: error.line }));

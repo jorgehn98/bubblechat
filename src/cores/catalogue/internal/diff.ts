@@ -1,22 +1,17 @@
-import { CATALOGUE_LIMITS, LARGE_DELETE_PERCENT } from "./limits";
+import { createHash } from "node:crypto";
+
+import { CATALOGUE_LIMITS } from "./limits";
 import { compactData, compactRef, contentHash, normalizeRef, searchTextOf, storedBytes, valueOf } from "./normalize";
 import { searchKeys } from "./rules";
-import type { CatalogueColumn, ImportCounts, ImportLineError, ImportOptions } from "./types";
+import { STAGED_ERRORS, type CatalogueColumn, type ImportOptions } from "./types";
 
-/** A row of the catalogue as the diff needs it. `data` may be null when the file covers every column (the hash decides). */
-export interface CurrentRow {
+/** A row of the catalogue that a row of the file matches by reference. `data` is only loaded when the file lacks some column (the hash decides otherwise). */
+export interface StoredMatch {
   id: string;
-  refNorm: string;
   contentHash: string;
-  /** `storedBytes` of its data, which is not always loaded. */
+  /** `storedBytes` of its data. */
   bytes: number;
   data: Record<string, string> | null;
-}
-
-export interface FileRow {
-  /** 1-based physical line of the record. */
-  line: number;
-  cells: string[];
 }
 
 /** A row ready to be written. */
@@ -27,37 +22,6 @@ export interface RowWrite {
   data: Record<string, string>;
   contentHash: string;
   searchText: string;
-}
-
-export interface DiffInput {
-  columns: readonly CatalogueColumn[];
-  current: readonly CurrentRow[];
-  headers: readonly string[];
-  rows: readonly FileRow[];
-  options: ImportOptions;
-}
-
-export interface Diff {
-  counts: ImportCounts;
-  /** Every ignored line and every error: the preview lists the first 20 of each. */
-  ignoredLines: number[];
-  errors: ImportLineError[];
-  /** Lines to be written that have fewer cells than the header: they do not block, the columns they lack are empty. */
-  shortLines: number[];
-  newColumns: string[];
-  missingColumns: string[];
-  largeDelete: { count: number; percent: number } | null;
-  /** The columns the catalogue has after applying, and its reference column. */
-  columns: CatalogueColumn[];
-  refKey: string;
-  inserts: RowWrite[];
-  updates: Array<RowWrite & { id: string }>;
-  deleteIds: string[];
-  /** Rows the catalogue holds after applying. */
-  rowsAfter: number;
-  /** Size of the rows' data now and after applying (`storedBytes`). */
-  bytesBefore: number;
-  bytesAfter: number;
 }
 
 const lower = (text: string) => text.toLowerCase();
@@ -80,22 +44,55 @@ export function coversColumns(columns: readonly CatalogueColumn[], targets: read
   return columns.every((column) => present.has(column.key));
 }
 
-const refLabel = (ref: string) => (ref.length > 60 ? `${ref.slice(0, 60)}…` : ref);
+/** The index in the header of the reference column, or -1 when the file lacks it. */
+export function refIndexOf(headers: readonly string[], columns: readonly CatalogueColumn[], refColumn: string): number {
+  const targets = targetKeys(headers, columns);
+  const key = refTarget(headers, targets, refColumn);
+  return key === undefined ? -1 : targets.indexOf(key);
+}
+
+export const refLabel = (ref: string) => (ref.length > 60 ? `${ref.slice(0, 60)}…` : ref);
+
+/** What a reference longer than the limit is staged as: it can never match a stored one, but two equal ones still repeat. */
+const LONG_REF_PREFIX = "\ufdd0long:";
 
 /**
- * File rows against the catalogue, by normalised reference. Pure: no database, no clock. A row with
- * an error of its own (reference too long, more cells than the header) or sharing its reference with
- * another is reported and left out of the counts; any error blocks applying. A row without
- * reference is ignored. Columns the file lacks keep their values unless `removeMissingColumns`, which the
- * caller applies to every row afterwards (the rows this diff rewrites already come out without them).
+ * What a line of the file is by its reference: no reference (it is ignored), a reference over the limit or
+ * more cells than the header (each blocks applying) or an ordinary candidate. `norm` is what is compared.
  */
-export function diffImport(input: DiffInput): Diff {
-  const { columns, current, headers, rows, options } = input;
+export function classifyRow(cells: readonly string[], refIndex: number, headerCount: number): { norm: string | null; err: number | null } {
+  const ref = cells[refIndex] ?? "";
+  if (ref.trim() === "") return { norm: null, err: null };
+  const norm = normalizeRef(ref);
+  if (ref.length > CATALOGUE_LIMITS.maxRefChars || norm.length > CATALOGUE_LIMITS.maxRefChars) {
+    const key = norm.length > CATALOGUE_LIMITS.maxRefChars ? LONG_REF_PREFIX + createHash("sha256").update(norm).digest("hex") : norm;
+    return { norm: key, err: STAGED_ERRORS.refTooLong };
+  }
+  return { norm, err: cells.length > headerCount ? STAGED_ERRORS.columnCount : null };
+}
+
+/** What an import does to the columns, fixed for the whole file. */
+export interface DiffSetup {
+  headers: readonly string[];
+  options: ImportOptions;
+  targets: string[];
+  refKey: string;
+  refIndex: number;
+  covers: boolean;
+  newColumns: string[];
+  missingColumns: string[];
+  /** The columns taken out of every row (`removeMissingColumns`). */
+  removed: ReadonlySet<string>;
+  /** The columns the catalogue has after applying, and the ones its rows are searched through. */
+  columns: CatalogueColumn[];
+  searchable: string[];
+}
+
+/** Throws when the reference column is not in the file (the caller checks first). */
+export function setupDiff(columns: readonly CatalogueColumn[], headers: readonly string[], options: ImportOptions): DiffSetup {
   const targets = targetKeys(headers, columns);
   const refKey = refTarget(headers, targets, options.refColumn);
   if (refKey === undefined) throw new Error("diffImport: the reference column is not in the file");
-  const refIndex = targets.indexOf(refKey);
-
   const existing = new Set(columns.map((column) => column.key));
   const present = new Set(targets);
   const newColumns = [...present].filter((key) => !existing.has(key));
@@ -105,132 +102,64 @@ export function diffImport(input: DiffInput): Diff {
     ...columns.filter((column) => !removed.has(column.key)),
     ...newColumns.map((key) => ({ key, label: key, agentVisible: true, searchable: true })),
   ].map((column) => (column.key === refKey ? { ...column, agentVisible: true, searchable: true } : column));
-  const searchable = searchKeys(finalColumns);
-  const covers = coversColumns(columns, targets);
+  return {
+    headers,
+    options,
+    targets,
+    refKey,
+    refIndex: targets.indexOf(refKey),
+    covers: coversColumns(columns, targets),
+    newColumns,
+    missingColumns,
+    removed,
+    columns: finalColumns,
+    searchable: searchKeys(finalColumns),
+  };
+}
 
-  // Classify the file rows: ignored, own error, or candidate; and group the candidates by reference.
-  const ignoredLines: number[] = [];
-  const errors: ImportLineError[] = [];
-  const presentNorms = new Set<string>();
-  const groups = new Map<string, { ref: string; lines: number[]; row: FileRow }[]>();
-  const clean: Array<{ norm: string; row: FileRow }> = [];
-  for (const row of rows) {
-    const ref = row.cells[refIndex] ?? "";
-    if (ref.trim() === "") {
-      ignoredLines.push(row.line);
-      continue;
-    }
-    const norm = normalizeRef(ref);
-    presentNorms.add(norm);
-    const group = groups.get(norm) ?? [];
-    group.push({ ref, lines: [row.line], row });
-    groups.set(norm, group);
-    if (ref.length > CATALOGUE_LIMITS.maxRefChars || norm.length > CATALOGUE_LIMITS.maxRefChars) {
-      errors.push({ line: row.line, code: "ref_too_long", ref: refLabel(ref) });
-    } else if (row.cells.length > headers.length) {
-      errors.push({ line: row.line, code: "column_count" });
-    } else {
-      clean.push({ norm, row });
-    }
-  }
-  const repeated = new Set<string>();
-  for (const [norm, group] of groups) {
-    if (group.length < 2) continue;
-    repeated.add(norm);
-    const lines = group.map((entry) => entry.row.line);
-    errors.push({ line: lines[0] as number, code: "duplicate_ref", ref: refLabel((group[0] as { ref: string }).ref), lines });
-  }
-  errors.sort((a, b) => a.line - b.line || a.code.localeCompare(b.code));
+export type RowPlan =
+  | { action: "insert"; write: RowWrite }
+  | { action: "update"; write: RowWrite; /** What the row weighed before, once the removed columns are out of it. */ oldBytes: number }
+  | { action: "unchanged" };
 
-  const byNorm = new Map(current.map((row) => [row.refNorm, row]));
-  const counts: ImportCounts = { inserted: 0, updated: 0, unchanged: 0, deleted: 0, ignored: ignoredLines.length };
-  const inserts: RowWrite[] = [];
-  const updates: Array<RowWrite & { id: string }> = [];
-
-  const toWrite = (ref: string, norm: string, data: Record<string, string>): RowWrite => ({
+/** What a row of the file does to the catalogue row it matches (none: it is new). The data of the match is needed when the file lacks a column. */
+export function planRow(setup: DiffSetup, cells: readonly string[], stored: StoredMatch | undefined): RowPlan {
+  const { targets, refKey, covers, removed } = setup;
+  const fileData: Record<string, string> = {};
+  targets.forEach((target, index) => {
+    fileData[target] = cells[index] ?? "";
+  });
+  const ref = fileData[refKey] as string;
+  const norm = normalizeRef(ref);
+  const toWrite = (data: Record<string, string>): RowWrite => ({
     ref,
     refNorm: norm,
     refCompact: compactRef(ref),
     data,
     contentHash: contentHash(data),
-    searchText: searchTextOf(data, searchable),
+    searchText: searchTextOf(data, setup.searchable),
   });
-
-  const shortLines: number[] = [];
-  for (const { norm, row } of clean) {
-    if (repeated.has(norm)) continue;
-    if (row.cells.length < headers.length) shortLines.push(row.line);
-    const fileData: Record<string, string> = {};
-    targets.forEach((target, index) => {
-      fileData[target] = row.cells[index] ?? "";
-    });
-    const ref = fileData[refKey] as string;
-    const stored = byNorm.get(norm);
-    if (!stored) {
-      counts.inserted++;
-      inserts.push(toWrite(ref, norm, compactData(fileData)));
-      continue;
-    }
-    const unchanged = covers
-      ? contentHash(fileData) === stored.contentHash
-      : targets.every((target) => valueOf(requireData(stored), target) === fileData[target]);
-    if (unchanged) {
-      // A row the file leaves as it is keeps its values; the columns being removed are taken out of
-      // every row, this one included, by the caller after writing (rewriteRows).
-      counts.unchanged++;
-      continue;
-    }
-    counts.updated++;
-    const base = covers ? {} : { ...requireData(stored) };
-    for (const key of removed) delete base[key];
-    for (const target of targets) {
-      const value = fileData[target] as string;
-      if (value === "") delete base[target];
-      else base[target] = value;
-    }
-    updates.push({ id: stored.id, ...toWrite(ref, norm, base) });
-  }
-
-  const absent = current.filter((row) => !presentNorms.has(row.refNorm));
-  const deleteIds = options.deleteMissingRows ? absent.map((row) => row.id) : [];
-  counts.deleted = deleteIds.length;
-  // Rows kept without being rewritten still lose the columns being removed (and then `data` is loaded).
-  const gone = new Set([...deleteIds, ...updates.map((row) => row.id)]);
-  let bytesBefore = 0;
-  let bytesAfter = 0;
-  for (const row of current) {
-    bytesBefore += row.bytes;
-    if (gone.has(row.id)) continue;
-    bytesAfter +=
-      removed.size === 0 ? row.bytes : storedBytes(Object.fromEntries(Object.entries(requireData(row)).filter(([key]) => !removed.has(key))));
-  }
-  for (const row of [...inserts, ...updates]) bytesAfter += storedBytes(row.data);
-
-  const largeDelete =
-    deleteIds.length > 0 && deleteIds.length * 100 > current.length * LARGE_DELETE_PERCENT
-      ? { count: deleteIds.length, percent: Math.round((deleteIds.length * 100) / current.length) }
-      : null;
-
-  return {
-    counts,
-    ignoredLines,
-    errors,
-    shortLines,
-    newColumns,
-    missingColumns,
-    largeDelete,
-    columns: finalColumns,
-    refKey,
-    inserts,
-    updates,
-    deleteIds,
-    rowsAfter: current.length + counts.inserted - counts.deleted,
-    bytesBefore,
-    bytesAfter,
+  if (!stored) return { action: "insert", write: toWrite(compactData(fileData)) };
+  const storedData = (): Record<string, string> => {
+    if (stored.data === null) throw new Error("diffImport: a row without data was given although the file does not cover every column");
+    return stored.data;
   };
+  const unchanged = covers ? contentHash(fileData) === stored.contentHash : targets.every((target) => valueOf(storedData(), target) === fileData[target]);
+  // A row the file leaves as it is keeps its values; the columns being removed are taken out of every row,
+  // this one included, by the caller after writing (rewriteRows).
+  if (unchanged) return { action: "unchanged" };
+  const base = covers ? {} : { ...storedData() };
+  for (const key of removed) delete base[key];
+  for (const target of targets) {
+    const value = fileData[target] as string;
+    if (value === "") delete base[target];
+    else base[target] = value;
+  }
+  return { action: "update", write: toWrite(base), oldBytes: bytesWithout(stored, removed) };
 }
 
-function requireData(row: CurrentRow): Record<string, string> {
-  if (row.data === null) throw new Error("diffImport: a row without data was given although the file does not cover every column");
-  return row.data;
+/** What a catalogue row weighs once the columns being removed are out of it. */
+export function bytesWithout(stored: StoredMatch, removed: ReadonlySet<string>): number {
+  if (removed.size === 0) return stored.bytes;
+  return storedBytes(Object.fromEntries(Object.entries(stored.data ?? {}).filter(([key]) => !removed.has(key))));
 }

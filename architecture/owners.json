@@ -489,6 +489,7 @@
         "getCatalogue",
         "getImport",
         "getRow",
+        "listImportLines",
         "listRows",
         "previewImport",
         "purgeStaleImports",

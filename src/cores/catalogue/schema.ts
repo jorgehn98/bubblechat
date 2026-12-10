@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import type { CatalogueColumn, ImportCounts, ImportOptions } from "./internal/types";
 
@@ -64,30 +64,75 @@ export interface StoredFile {
   columns: number;
 }
 
-/** One prepared (or applied) import per bot: the next preview replaces it. */
+/**
+ * The imports of a bot: at most one prepared or applied (the next preview replaces it), and any number being
+ * staged by an upload that has not finished. A staging import is private to the request that reads the file:
+ * nobody has its id, and the sweep deletes it when its hour passes.
+ */
 export const catImports = pgTable(
   "cat_imports",
   {
-    botId: uuid("bot_id")
-      .primaryKey()
-      .references(() => catCatalogues.botId, { onDelete: "cascade" }),
     /** What the panel names; a new preview gets a new one. */
-    id: uuid("id").notNull().unique(),
+    id: uuid("id").primaryKey(),
+    botId: uuid("bot_id")
+      .notNull()
+      .references(() => catCatalogues.botId, { onDelete: "cascade" }),
     file: jsonb("file").$type<StoredFile>().notNull(),
     headers: jsonb("headers").$type<string[]>().notNull(),
-    /** The parsed rows, as the diff reads them; emptied once applied. */
-    rows: jsonb("rows").$type<Array<{ line: number; cells: string[] }>>().notNull(),
     options: jsonb("options").$type<ImportOptions>().notNull(),
-    /** What `getImport` returns besides the id, status, staleness and result. */
+    /** The header the staged references were read from (the index in `headers`); the preview recomputes them when the reference column changes. */
+    refIndex: integer("ref_index").notNull(),
+    /** What `getImport` returns besides the id, status, staleness and result; empty while staging. */
     preview: jsonb("preview").$type<Record<string, unknown>>().notNull(),
     baseVersion: integer("base_version").notNull(),
-    status: text("status", { enum: ["prepared", "applied"] }).notNull().default("prepared"),
+    status: text("status", { enum: ["staging", "prepared", "applied"] }).notNull().default("staging"),
     result: jsonb("result").$type<{ counts: ImportCounts; durationMs: number; appliedAt: string }>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
   (table) => [
-    check("cat_imports_status_check", sql`${table.status} in ('prepared', 'applied')`),
+    uniqueIndex("cat_imports_one_per_bot_uidx").on(table.botId).where(sql`${table.status} <> 'staging'`),
+    index("cat_imports_bot_idx").on(table.botId),
+    check("cat_imports_status_check", sql`${table.status} in ('staging', 'prepared', 'applied')`),
     check("cat_imports_result_check", sql`(${table.status} = 'applied') = (${table.result} is not null)`),
+  ],
+);
+
+/**
+ * The parsed rows of an import, in the order of the file. They are written in batches while the file is read,
+ * read back in pages by the diff and the apply, and deleted with their import: nothing here is ever loaded whole.
+ */
+export const catImportRows = pgTable(
+  "cat_import_rows",
+  {
+    importId: uuid("import_id")
+      .notNull()
+      .references(() => catImports.id, { onDelete: "cascade" }),
+    /** 1-based physical line of the record. */
+    line: integer("line").notNull(),
+    /** The cells as cleaned for storage, one string per column of the file that the line has. */
+    cells: jsonb("cells").$type<string[]>().notNull(),
+    /** The normalised reference (a long one is replaced by a key, see `refKeyOf`); null for a line without reference. */
+    refNorm: text("ref_norm"),
+    /** A `STAGED_ERRORS` value, or null. */
+    err: smallint("err"),
+    /** The reference appears on another line of the file after normalising. */
+    dup: boolean("dup").notNull().default(false),
+    /** A `STAGED_ACTIONS` value once the diff has run: the rows left unchanged have none. */
+    action: smallint("action"),
+    /** The catalogue row an update rewrites. */
+    rowId: uuid("row_id"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.importId, table.line] }),
+    index("cat_import_rows_ref_idx").on(table.importId, table.refNorm).where(sql`${table.refNorm} is not null`),
+    index("cat_import_rows_flagged_idx").on(table.importId, table.line).where(sql`${table.err} is not null or ${table.dup}`),
+    index("cat_import_rows_action_idx").on(table.importId, table.action, table.line).where(sql`${table.action} is not null`),
+    check("cat_import_rows_line_check", sql`${table.line} >= 1`),
+    check("cat_import_rows_err_check", sql`${table.err} is null or ${table.err} in (1, 2)`),
+    check(
+      "cat_import_rows_action_check",
+      sql`(${table.action} is null and ${table.rowId} is null) or (${table.action} = 1 and ${table.rowId} is null) or (${table.action} = 2 and ${table.rowId} is not null)`,
+    ),
   ],
 );

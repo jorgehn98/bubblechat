@@ -69,6 +69,24 @@ export default async function CatalogueImportGallery({ searchParams }: { searchP
         : [],
     moreErrors: state === "preview-errors" ? n(4) : undefined,
     shortNotice: state === "preview-errors" ? c.shortNote : undefined,
+    lines: {
+      kind: state === "preview-errors" ? ("errors" as const) : ("inserted" as const),
+      tabs: (["inserted", "updated", "deleted", "ignored", "errors"] as const).map((kind) => ({
+        kind,
+        label: `${c.texts.preview.review.tabs[kind]} (${kind === "errors" ? "7" : n(counts[kind === "ignored" ? "ignored" : kind])})`,
+        href: `${stateHref(ctx, state)}#${kind}`,
+        current: kind === (state === "preview-errors" ? "errors" : "inserted"),
+      })),
+      columns: fileColumns,
+      rows:
+        state === "preview-errors"
+          ? [
+              { key: "e1", line: n(412), ref: "EBIKE-KIT-250", cells: [], problem: fill(c.texts.preview.lineErrors.duplicate_ref_one, { ref: "EBIKE-KIT-250", lines: n(3120) }) },
+              { key: "e2", line: n(6250), ref: "", cells: [], problem: c.texts.preview.lineErrors.ref_too_long },
+            ]
+          : sampleRows.map((cells, i) => ({ key: String(i), line: n(i + 2), ref: cells[0] ?? "", cells })),
+      pagination: { status: fill(c.texts.preview.review.pages.status, { from: "1", to: n(sampleRows.length), total: n(counts.inserted) }), next: stateHref(ctx, state) },
+    },
     sample: { columns: fileColumns, rows: sampleRows },
     applyAction: noop,
   };

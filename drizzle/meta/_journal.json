@@ -211,6 +211,13 @@
       "when": 1796913089562,
       "tag": "0029_knowledge_queued_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796913852225,
+      "tag": "0030_catalogue_staged_imports",
+      "breakpoints": true
     }
   ]
 }

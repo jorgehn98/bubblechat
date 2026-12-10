@@ -1,31 +1,35 @@
-import { eq, getTableColumns, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { record } from "@/platform/audit";
+import { bytesSource, type CsvRow, type CsvSource } from "@/platform/csv";
 import { getDb, type Executor } from "@/platform/db";
 import { record as recordEvent } from "@/platform/events";
 import { actorOf, ConflictError, InvalidInputError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
 
-import { coversColumns, diffImport, targetKeys, type Diff } from "./internal/diff";
-import { parseFile, resolveOptions, type ParsedFile } from "./internal/file";
-import { CATALOGUE_LIMITS, PREVIEW_LIST, SAMPLE_CELL_CHARS, SAMPLE_ROWS } from "./internal/limits";
+import { setupDiff, refIndexOf, type DiffSetup } from "./internal/diff";
+import { importFileSchema, openFile, resolveOptions, type OpenedFile } from "./internal/file";
+import { CATALOGUE_LIMITS, WRITE_BATCH } from "./internal/limits";
+import { analyzeStaged, applyStaged, diffStaged, isListCursor, listStaged, markDuplicates, reclassify, stageRows, type StagedDiff } from "./internal/staging";
 import {
   countRows,
-  deleteRows,
   ensureCatalogue,
-  insertRows,
-  loadCurrent,
   lockBot,
   readCatalogueRecord,
   rewriteRows,
   touchCatalogue,
-  updateRows,
   visibleOwner,
   type CatalogueRecord,
 } from "./internal/store";
-import { exceedsDataLimit } from "./internal/rules";
-import { ImportFileError, type ImportCounts, type ImportOptions, type ImportPreview } from "./internal/types";
-import { catImports, type StoredFile } from "./schema";
+import {
+  ImportFileError,
+  type ImportCounts,
+  type ImportListKind,
+  type ImportListPage,
+  type ImportOptions,
+  type ImportPreview,
+} from "./internal/types";
+import { catImportRows, catImports, type StoredFile } from "./schema";
 
 const subject = (botId: string, clientId: string) => ({ type: "catalogue", id: botId, clientId });
 
@@ -40,13 +44,12 @@ type ImportRow = typeof catImports.$inferSelect & { expired: boolean };
 // "Expired" is decided by the database's clock, the one that set expires_at.
 const importColumns = { ...getTableColumns(catImports), expired: sql<boolean>`${catImports.expiresAt} <= now()` };
 
-/**
- * The import of the bot. `rows` (up to 20 MB of parsed cells) are only loaded for what diffs or applies
- * them; what only shows the preview gets an empty list.
- */
-async function readImportRow(db: Executor, botId: string, withRows = false): Promise<ImportRow | null> {
-  const columns = withRows ? importColumns : { ...importColumns, rows: sql<ImportRow["rows"]>`'[]'::jsonb` };
-  const [row] = await db.select(columns).from(catImports).where(eq(catImports.botId, botId));
+/** The prepared or applied import with this id, when it belongs to the bot. A staging one is nobody's yet. */
+async function readImportRow(db: Executor, botId: string, importId: string): Promise<ImportRow | null> {
+  const [row] = await db
+    .select(importColumns)
+    .from(catImports)
+    .where(and(eq(catImports.id, importId), eq(catImports.botId, botId), ne(catImports.status, "staging")));
   return row ?? null;
 }
 
@@ -57,7 +60,7 @@ function toPreview(row: ImportRow, version: number): ImportPreview {
   return {
     importId: row.id,
     botId: row.botId,
-    status: row.status,
+    status: row.status as "prepared" | "applied",
     stale,
     file: row.file,
     fileColumns: row.headers,
@@ -69,101 +72,151 @@ function toPreview(row: ImportRow, version: number): ImportPreview {
   };
 }
 
-/** The diff of a file against the catalogue as it is now, under the bot's lock. */
-async function diffAgainstCatalogue(
-  tx: Executor,
-  catalogue: CatalogueRecord,
-  file: { headers: string[]; rows: ParsedFile["rows"] },
-  options: ImportOptions,
-): Promise<{ diff: Diff; currentRows: number }> {
-  const covers = coversColumns(catalogue.columns, targetKeys(file.headers, catalogue.columns));
-  const current = await loadCurrent(tx, catalogue.botId, !covers);
-  const diff = diffImport({ columns: catalogue.columns, current, headers: file.headers, rows: file.rows, options });
-  // A catalogue keeps adding columns across imports; the file's own limit is checked when reading it.
-  if (diff.columns.length > CATALOGUE_LIMITS.maxColumns) throw new ImportFileError("too_many_columns", 0);
-  return { diff, currentRows: current.length };
-}
-
-function previewOf(diff: Diff, file: { headers: string[]; rows: ParsedFile["rows"] }, locked: boolean, currentRows: number): StoredPreview {
-  const width = file.headers.length;
+function previewOf(diff: StagedDiff, locked: boolean, setup: DiffSetup): StoredPreview {
   return {
     refColumnLocked: locked,
     counts: diff.counts,
-    ignoredLines: diff.ignoredLines.slice(0, PREVIEW_LIST),
-    newColumns: diff.newColumns,
-    missingColumns: diff.missingColumns,
-    currentRows,
+    ignoredLines: diff.ignoredLines,
+    newColumns: setup.newColumns,
+    missingColumns: setup.missingColumns,
+    currentRows: diff.currentRows,
     largeDelete: diff.largeDelete,
-    // A reference repeated many times would otherwise list every one of its lines.
-    errors: diff.errors.slice(0, PREVIEW_LIST).map((error) => (error.lines ? { ...error, lines: error.lines.slice(0, PREVIEW_LIST) } : error)),
-    errorCount: diff.errors.length,
-    shortLines: diff.shortLines.slice(0, PREVIEW_LIST),
-    shortLineCount: diff.shortLines.length,
-    sample: {
-      columns: file.headers,
-      rows: file.rows
-        .slice(0, SAMPLE_ROWS)
-        .map((row) => Array.from({ length: width }, (_, index) => (row.cells[index] ?? "").slice(0, SAMPLE_CELL_CHARS).toWellFormed())),
-    },
-    exceedsSizeLimit: exceedsDataLimit(diff.bytesBefore, diff.bytesAfter),
+    errors: diff.errors,
+    errorCount: diff.errorCount,
+    shortLines: diff.shortLines,
+    shortLineCount: diff.shortLineCount,
+    sample: { columns: [...setup.headers], rows: diff.sample },
+    exceedsSizeLimit: diff.exceedsSizeLimit,
   };
+}
+
+/**
+ * The staged lines of an import against the catalogue as it is now, under the bot's lock: every page of them
+ * is compared and what each will do is recorded (CAT-D17). Another reference column (an empty catalogue may
+ * change it) re-reads the references first.
+ */
+async function planStaged(tx: Executor, row: { id: string; botId: string; headers: string[]; refIndex: number }, catalogue: CatalogueRecord, options: ImportOptions) {
+  const setup = setupDiff(catalogue.columns, row.headers, options);
+  await analyzeStaged(tx);
+  if (setup.refIndex !== row.refIndex) {
+    await reclassify(tx, row.id, setup.refIndex, row.headers.length);
+    await tx.update(catImports).set({ refIndex: setup.refIndex }).where(eq(catImports.id, row.id));
+  }
+  await markDuplicates(tx, row.id);
+  const diff = await diffStaged(tx, { importId: row.id, botId: row.botId, setup });
+  // A catalogue keeps adding columns across imports; the file's own limit is checked when reading it.
+  if (setup.columns.length > CATALOGUE_LIMITS.maxColumns) throw new ImportFileError("too_many_columns", 0);
+  return { setup, diff };
 }
 
 const fileSchema = z.strictObject({
   botId: z.string().max(128),
-  file: z.strictObject({ name: z.string().max(1000), bytes: z.instanceof(Uint8Array) }),
+  file: importFileSchema,
   options: z.unknown().optional(),
 });
 
+/** Writes the records of the file to the staging table in batches, as they are parsed. Returns how many lines there are. */
+async function stageFile(db: Executor, importId: string, opened: OpenedFile, refIndex: number): Promise<number> {
+  const headerCount = opened.headers.length;
+  let lines = 0;
+  let batch: CsvRow[] = [];
+  for await (const piece of opened.rows) {
+    for (const row of piece) {
+      batch.push(row);
+      if (batch.length >= WRITE_BATCH) {
+        await stageRows(db, importId, batch, refIndex, headerCount);
+        lines += batch.length;
+        batch = [];
+      }
+    }
+  }
+  if (batch.length > 0) {
+    await stageRows(db, importId, batch, refIndex, headerCount);
+    lines += batch.length;
+  }
+  return lines;
+}
+
 /**
- * Parses the file (platform/csv, formula escapes undone), diffs it against the catalogue and stores it as
- * the bot's one prepared import (replacing any previous one, applied or not). `options` default: refColumn
- * = the catalogue's reference column, or on a first import a header that looks like a reference
- * (ref, referencia, sku, code, código…), else the first header; both booleans false.
- * ImportFileError for an unreadable file, NotFoundError for a bot not visible,
+ * Reads the file as a stream, stages its parsed lines in the database in batches, diffs them against the
+ * catalogue with paged queries and stores the result as the bot's one prepared import (replacing any previous
+ * one, applied or not): memory holds a page of lines, never the file or its diff (CAT-D17). `file` is bytes or a
+ * `source` the core reads twice in pieces (what the upload route passes). `options` default: refColumn = the
+ * catalogue's reference column, or on a first import a header that looks like a reference (ref, referencia, sku,
+ * code, código…), else the first header; both booleans false. ImportFileError for an unreadable file (a
+ * file that fails halfway leaves nothing and keeps the previous import), NotFoundError for a bot not visible,
  * InvalidInputError({ refColumn }) for a column not in the file ("invalid") or a locked one changed ("locked").
+ * The bot's lock is held only to start the import and to diff it, never while the file arrives.
  */
 export async function previewImport(
   scope: Scope,
-  input: { botId: string; file: { name: string; bytes: Uint8Array }; options?: Partial<ImportOptions> },
+  input: { botId: string; file: { name: string; bytes: Uint8Array } | { name: string; source: CsvSource }; options?: Partial<ImportOptions> },
 ): Promise<ImportPreview> {
   const { botId, file, options } = parseInput(fileSchema, input);
   const owner = await visibleOwner(scope, botId);
   if (owner === null) throw new NotFoundError();
-  const parsed = parseFile(file);
-  return getDb().transaction(async (tx) => {
-    await lockBot(tx, botId);
-    const catalogue = await ensureCatalogue(tx, botId, owner.clientId);
-    const resolved = resolveOptions({ columns: catalogue.columns, refKey: catalogue.refKey, rowCount: await countRows(tx, botId) }, parsed.headers, options);
-    const { diff, currentRows } = await diffAgainstCatalogue(tx, catalogue, parsed, resolved.options);
-    const values = {
-      botId,
-      id: crypto.randomUUID(),
-      file: { name: parsed.name, encoding: parsed.encoding, delimiter: parsed.delimiter, lines: parsed.rows.length, columns: parsed.headers.length } satisfies StoredFile,
-      headers: parsed.headers,
-      rows: parsed.rows,
-      options: resolved.options,
-      preview: previewOf(diff, parsed, resolved.locked, currentRows),
-      baseVersion: catalogue.version,
-      status: "prepared" as const,
-      result: null,
-      createdAt: sql`now()`,
-      expiresAt: sql`now() + interval '1 hour'`,
-    };
-    const { botId: _same, ...replacement } = values;
-    await tx.insert(catImports).values(values).onConflictDoUpdate({ target: catImports.botId, set: replacement });
-    const stored = await readImportRow(tx, botId);
-    if (!stored) throw new Error("import missing after insert");
-    return toPreview(stored, catalogue.version);
-  });
+  const opened = await openFile(file.name, file.source ?? bytesSource(file.bytes as Uint8Array));
+  const db = getDb();
+  const importId = crypto.randomUUID();
+  try {
+    const staged = await db.transaction(async (tx) => {
+      await lockBot(tx, botId);
+      const catalogue = await ensureCatalogue(tx, botId, owner.clientId);
+      const resolved = resolveOptions({ columns: catalogue.columns, refKey: catalogue.refKey, rowCount: await countRows(tx, botId) }, opened.headers, options);
+      const refIndex = refIndexOf(opened.headers, catalogue.columns, resolved.options.refColumn);
+      const stored = { name: opened.name, encoding: opened.encoding, delimiter: opened.delimiter, lines: 0, columns: opened.headers.length } satisfies StoredFile;
+      await tx.insert(catImports).values({
+        id: importId,
+        botId,
+        file: stored,
+        headers: opened.headers,
+        options: resolved.options,
+        refIndex,
+        preview: {},
+        baseVersion: catalogue.version,
+        status: "staging",
+        createdAt: sql`now()`,
+        expiresAt: sql`now() + interval '1 hour'`,
+      });
+      return refIndex;
+    });
+    const lines = await stageFile(db, importId, opened, staged);
+    return await db.transaction(async (tx) => {
+      await lockBot(tx, botId);
+      const [staging] = await tx.select().from(catImports).where(and(eq(catImports.id, importId), eq(catImports.status, "staging"))).for("update");
+      // Swept (it cannot be, within the hour) or the bot's catalogue went away.
+      if (!staging) throw new ConflictError("import_expired");
+      const catalogue = await ensureCatalogue(tx, botId, owner.clientId);
+      const resolved = resolveOptions({ columns: catalogue.columns, refKey: catalogue.refKey, rowCount: await countRows(tx, botId) }, opened.headers, options);
+      const { setup, diff } = await planStaged(tx, staging, catalogue, resolved.options);
+      // The one prepared import of the bot is this one; the cascade takes the staged lines of the one it replaces.
+      await tx.delete(catImports).where(and(eq(catImports.botId, botId), ne(catImports.id, importId), ne(catImports.status, "staging")));
+      await tx
+        .update(catImports)
+        .set({
+          status: "prepared",
+          file: { ...staging.file, lines },
+          options: resolved.options,
+          preview: previewOf(diff, resolved.locked, setup),
+          baseVersion: catalogue.version,
+          expiresAt: sql`now() + interval '1 hour'`,
+        })
+        .where(eq(catImports.id, importId));
+      const stored = await readImportRow(tx, botId, importId);
+      if (!stored) throw new Error("import missing after update");
+      return toPreview(stored, catalogue.version);
+    });
+  } catch (error) {
+    // Nothing of a refused or failed upload stays; the previous prepared import is untouched.
+    await db.delete(catImports).where(and(eq(catImports.id, importId), eq(catImports.status, "staging"))).catch(() => {});
+    throw error;
+  }
 }
 
 /** The import of the bot when it is the one with this id and can still be worked on. */
 async function preparedImport(tx: Executor, botId: string, importId: string): Promise<ImportRow> {
-  const row = await readImportRow(tx, botId, true);
-  if (!row || !isUuid(importId) || row.id !== importId || (row.status === "prepared" && row.expired)) {
-    throw new ConflictError("import_expired");
-  }
+  const row = isUuid(importId) ? await readImportRow(tx, botId, importId) : null;
+  if (!row || (row.status === "prepared" && row.expired)) throw new ConflictError("import_expired");
   return row;
 }
 
@@ -192,11 +245,12 @@ export async function reviewImport(
     if (row.status === "applied") throw new ConflictError("import_applied");
     const catalogue = await ensureCatalogue(tx, botId, owner.clientId);
     const resolved = resolveOptions({ columns: catalogue.columns, refKey: catalogue.refKey, rowCount: await countRows(tx, botId) }, row.headers, options);
-    const file = { headers: row.headers, rows: row.rows };
-    const { diff, currentRows } = await diffAgainstCatalogue(tx, catalogue, file, resolved.options);
-    const preview = previewOf(diff, file, resolved.locked, currentRows);
-    await tx.update(catImports).set({ options: resolved.options, preview, baseVersion: catalogue.version }).where(eq(catImports.botId, botId));
-    const stored = await readImportRow(tx, botId);
+    const { setup, diff } = await planStaged(tx, row, catalogue, resolved.options);
+    await tx
+      .update(catImports)
+      .set({ options: resolved.options, preview: previewOf(diff, resolved.locked, setup), baseVersion: catalogue.version })
+      .where(eq(catImports.id, row.id));
+    const stored = await readImportRow(tx, botId, row.id);
     if (!stored) throw new Error("import missing after update");
     return toPreview(stored, catalogue.version);
   });
@@ -207,9 +261,37 @@ export async function getImport(scope: Scope, input: { botId: string; importId: 
   const { botId, importId } = parseInput(z.strictObject({ botId: z.string().max(128), importId: z.string().max(128) }), input);
   if ((await visibleOwner(scope, botId)) === null || !isUuid(importId)) return null;
   const db = getDb();
-  const row = await readImportRow(db, botId);
-  if (!row || row.id !== importId) return null;
+  const row = await readImportRow(db, botId, importId);
+  if (!row) return null;
   return toPreview(row, (await readCatalogueRecord(db, botId))?.version ?? 0);
+}
+
+const listSchema = z.strictObject({
+  botId: z.string().max(128),
+  importId: z.string().max(128),
+  kind: z.enum(["inserted", "updated", "deleted", "errors", "ignored"]),
+  cursor: z.string().max(400).optional(),
+});
+
+/**
+ * One page (20) of a list of a prepared import: the lines that will be inserted, updated or ignored, the rows
+ * that will be deleted (only with `deleteMissingRows`) and the lines that block, in file order (the rows to
+ * delete by reference). `cursor` is the `next` of the page before; a malformed one is InvalidInputError({ cursor }).
+ * Null when the bot is not visible or the import is unknown, replaced or expired; an applied import has no lines left.
+ */
+export async function listImportLines(
+  scope: Scope,
+  input: { botId: string; importId: string; kind: ImportListKind; cursor?: string },
+): Promise<ImportListPage | null> {
+  const { botId, importId, kind, cursor } = parseInput(listSchema, input);
+  if (cursor !== undefined && !isListCursor(kind, cursor)) throw new InvalidInputError({ cursor: "invalid" });
+  if ((await visibleOwner(scope, botId)) === null || !isUuid(importId)) return null;
+  const db = getDb();
+  const row = await readImportRow(db, botId, importId);
+  if (!row || (row.status === "prepared" && row.expired)) return null;
+  if (row.status === "applied") return { kind, items: [], next: null };
+  const page = await listStaged(db, { importId: row.id, botId, kind, cursor: cursor ?? null, refIndex: row.refIndex, deleteMissingRows: row.options.deleteMissingRows });
+  return { kind, ...page };
 }
 
 const applySchema = z.strictObject({
@@ -223,12 +305,14 @@ const sameOptions = (a: ImportOptions, b: ImportOptions) =>
   a.refColumn === b.refColumn && a.deleteMissingRows === b.deleteMissingRows && a.removeMissingColumns === b.removeMissingColumns;
 
 /**
- * Applies exactly what was previewed, in one transaction under the bot's advisory lock, in batches of
- * 1,000, and raises the version. Applying an already applied import returns its result again and changes
- * nothing. Refuses with ConflictError `import_expired` (gone, replaced or older than 1 h), `stale_import` (the
- * catalogue changed since the preview), `options_changed`, `import_blocked` (the preview has line errors),
- * `catalogue_too_large` (the data would grow past
- * `maxDataBytes`) and InvalidInputError({ confirmLargeDelete: "required" }).
+ * Applies exactly what was previewed, in one transaction under the bot's advisory lock, reading the staged
+ * lines in pages and writing in batches of 1,000, and raises the version. One transaction is the safe way to
+ * resume: a failure of any kind rolls everything back and the import stays prepared, so applying it again is
+ * the retry, never a duplicate or a half (CAT-D17). Applying an already applied import returns its result
+ * again and changes nothing. Refuses with ConflictError `import_expired` (gone, replaced or older than 1 h),
+ * `stale_import` (the catalogue changed since the preview), `options_changed`, `import_blocked` (the preview has
+ * line errors), `catalogue_too_large` (the data would grow past `maxDataBytes`) and
+ * InvalidInputError({ confirmLargeDelete: "required" }).
  */
 export async function applyImport(
   scope: Scope,
@@ -252,30 +336,23 @@ export async function applyImport(
     if (stored.largeDelete && !confirmLargeDelete) throw new InvalidInputError({ confirmLargeDelete: "required" });
 
     // The version did not move, so this is the diff that was previewed.
-    const { diff } = await diffAgainstCatalogue(tx, catalogue, { headers: row.headers, rows: row.rows }, row.options);
-    // jsonb does not keep key order, so the counts are compared by name.
-    if ((Object.keys(diff.counts) as Array<keyof ImportCounts>).some((key) => diff.counts[key] !== stored.counts[key])) throw new ConflictError("stale_import");
-
-    // Again on this diff: a preview stored before the limit existed does not say.
-    if (exceedsDataLimit(diff.bytesBefore, diff.bytesAfter)) throw new ConflictError("catalogue_too_large");
-
-    await deleteRows(tx, botId, diff.deleteIds);
-    await updateRows(tx, botId, diff.updates);
-    await insertRows(tx, botId, diff.inserts);
+    const setup = setupDiff(catalogue.columns, row.headers, row.options);
+    await applyStaged(tx, { importId: row.id, botId, setup, expected: stored.counts });
     // The rows the file does not mention still hold the values of the columns being dropped.
-    if (options.removeMissingColumns && diff.missingColumns.length > 0) await rewriteRows(tx, botId, diff.columns, new Set(diff.missingColumns));
-    await touchCatalogue(tx, botId, { columns: diff.columns, refKey: diff.refKey, lastImportAt: new Date() });
+    if (options.removeMissingColumns && setup.missingColumns.length > 0) await rewriteRows(tx, botId, setup.columns, new Set(setup.missingColumns));
+    await touchCatalogue(tx, botId, { columns: setup.columns, refKey: setup.refKey, lastImportAt: new Date() });
 
-    const result = { counts: diff.counts, durationMs: Math.round(performance.now() - startedAt), appliedAt: new Date() };
+    const result = { counts: stored.counts, durationMs: Math.round(performance.now() - startedAt), appliedAt: new Date() };
+    await tx.delete(catImportRows).where(eq(catImportRows.importId, row.id));
     await tx
       .update(catImports)
-      .set({ status: "applied", result: { ...result, appliedAt: result.appliedAt.toISOString() }, rows: [] })
-      .where(eq(catImports.botId, botId));
-    const columnsChanged = diff.newColumns.length > 0 || (options.removeMissingColumns && diff.missingColumns.length > 0);
+      .set({ status: "applied", result: { ...result, appliedAt: result.appliedAt.toISOString() } })
+      .where(eq(catImports.id, row.id));
+    const columnsChanged = setup.newColumns.length > 0 || (options.removeMissingColumns && setup.missingColumns.length > 0);
     await record(actorOf(scope), subject(botId, owner.clientId), { action: "catalogue.import_apply", fields: columnsChanged ? ["rows", "columns"] : ["rows"] }, tx);
     // The counts are numbers, not values: they go to the event, never to the audit entry.
     await recordEvent(
-      { level: "info", code: "catalogue.import_applied", clientId: owner.clientId, subjectType: "bot", subjectId: botId, data: { ...diff.counts, durationMs: result.durationMs } },
+      { level: "info", code: "catalogue.import_applied", clientId: owner.clientId, subjectType: "bot", subjectId: botId, data: { ...stored.counts, durationMs: result.durationMs } },
       tx,
     );
     return result;
