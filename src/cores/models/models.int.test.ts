@@ -20,7 +20,7 @@ import { startEmbed } from "./internal/embed";
 import type { ChatInput, EmbedInput, ToolSpec } from "./internal/input";
 import { resolveCallWith } from "./internal/resolve";
 import type { Transport } from "./internal/transport";
-import { mdlCalls } from "./schema";
+import { mdlBotCaps, mdlCalls } from "./schema";
 
 const url = inject("testDatabaseUrl");
 const db = createDb(url, { max: 2 });
@@ -661,6 +661,17 @@ describe("streamChat with tools", () => {
     const bodies = chatRequests.slice(before).map(({ body }) => body.tool_choice);
     expect(bodies).toEqual(["auto", "auto", "none"]);
     expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("makes the step after the one that reaches the bot's spend cap answer without tools (a bot without one keeps the loop: see the test with no step cap)", async () => {
+    keepsAskingForTools("gen-spend-loop", { q: "again" });
+    const input = toolPrompt([lookupSpec(async () => ({ output: "ok" }))]);
+    // Every tool step costs 0.001: the third one reaches a monthly cap of 0.0025.
+    await db.insert(mdlBotCaps).values({ botId: input.botId, clientId: input.clientId, monthlyUsd: "0.0025", updatedBy: "admin_test" });
+    const capped = chatRequests.length;
+    const call = await startChat(input, { db, transport });
+    expect(await call.done).toMatchObject({ outcome: "completed", text: "Sin más datos." });
+    expect(chatRequests.slice(capped).map(({ body }) => body.tool_choice)).toEqual(["auto", "auto", "auto", "none"]);
   });
 
   it("starts the text of a step after a tool step on its own paragraph even when no tool added text", async () => {

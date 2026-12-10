@@ -7,6 +7,7 @@ import { getDb, safeErrorCode, type Db } from "@/platform/db";
 import { parseRecord } from "@/platform/events/codes";
 
 import { mdlCalls } from "../schema";
+import { capReachedWith } from "./budget";
 import { boundedCost, boundedCount, boundedName, GENERATION_ID, queueSettle, safeRecord, upsertCalls, type CallRow } from "./calls";
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
 import { chatInputSchema, TOOL_NAME, type ChatInput } from "./input";
@@ -149,14 +150,17 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
             tools: toolRuntime.sdkTools,
             // Without a step cap the loop goes on while the model asks for tools and ends when it answers in text.
             stopWhen: input.maxSteps === undefined ? [] : stepCountIs(input.maxSteps),
-            prepareStep: async ({ stepNumber }: { stepNumber: number }) => {
+            prepareStep: async ({ stepNumber, steps }: { stepNumber: number; steps: readonly { providerMetadata?: unknown }[] }) => {
               // Every step has its row before its request (MDL-D2); if this write fails, the step is not made.
               if (stepNumber > 0) {
                 await db.insert(mdlCalls).values({ ...call, step: stepNumber, outcome: "started", costState: "pending" }).onConflictDoNothing();
                 startedSteps = Math.max(startedSteps, stepNumber + 1);
               }
-              // With a cap, its last step must answer with text: another tool call would end the call with none.
-              return input.maxSteps !== undefined && stepNumber === input.maxSteps - 1 ? { toolChoice: "none" as const } : undefined;
+              // With a step cap, its last step must answer with text: another tool call would end the call with none.
+              if (input.maxSteps !== undefined && stepNumber === input.maxSteps - 1) return { toolChoice: "none" as const };
+              // A bot with a spend cap that the turn itself has just reached answers without tools: the cap is
+              // checked at the start of the turn, and a loop of tool steps would otherwise pass it.
+              return stepNumber > 0 && (await spendCapReached(db, input.botId, steps)) ? { toolChoice: "none" as const } : undefined;
             },
           }
         : {}),
@@ -284,6 +288,21 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
   };
 
   return { turnId, textStream, done: run() };
+}
+
+/** Whether the bot's spend cap is reached with the steps already done; a failed check lets the step go on. */
+async function spendCapReached(db: Db, botId: string, steps: readonly { providerMetadata?: unknown }[]): Promise<boolean> {
+  const costs = steps.flatMap(({ providerMetadata }) => {
+    const usage = isRecord(providerMetadata) && isRecord(providerMetadata.openrouter) ? providerMetadata.openrouter.usage : undefined;
+    const cost = isRecord(usage) ? boundedCost(usage.cost) : null;
+    return cost === null ? [] : [cost];
+  });
+  try {
+    return await capReachedWith(db, botId, costs);
+  } catch (error) {
+    console.error(`Spend cap check of bot ${botId} failed: ${safeErrorCode(error)}`);
+    return false;
+  }
 }
 
 function observeRaw(live: LiveStep, raw: unknown): void {
