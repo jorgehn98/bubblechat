@@ -891,6 +891,7 @@ export const en = {
             too_many_chunks: "With this document the bot would pass 20,000 chunks, the maximum. Delete documents you do not use and retry.",
             ingest_not_queued: "The document could not be queued for processing. Retry; if it fails again, tell the admin.",
             ingest_failed: "An internal failure stopped the document from being saved; it is not the embeddings service. Retry in a few minutes; if it fails again, tell the admin.",
+            stuck: "Every attempt to process it was used up without one finishing. Retry; if it fails again, tell the admin.",
           },
           unknown: "Something failed while splitting the text or computing its embeddings. Retry; if it fails again, tell the admin.",
           retry: "Retry",

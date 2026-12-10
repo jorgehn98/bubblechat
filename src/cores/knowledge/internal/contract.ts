@@ -3,7 +3,10 @@ import { DomainError } from "@/platform/domain";
 export { KNOWLEDGE_LIMITS } from "./limits";
 
 export type DocumentType = "text" | "txt" | "md" | "pdf" | "docx";
-/** `replacing`: derived, a ready document whose new version is processing (it still answers). */
+/**
+ * `replacing`: derived, a ready document whose new version is processing (it still answers). A document that
+ * no longer answers (a reindex running or failed) with a new version processing shows as `processing`.
+ */
 export type DocumentStatus = "processing" | "ready" | "failed" | "replacing";
 export type DocumentWarning = "tables_lost" | "images_lost" | "truncated";
 
@@ -34,7 +37,9 @@ export type IngestErrorCode =
   /** The ingest job could not be queued. */
   | "ingest_not_queued"
   /** An unexpected failure on every attempt (a lost database connection, a bug): not the model's fault. */
-  | "ingest_failed";
+  | "ingest_failed"
+  /** Every attempt was spent without an outcome: the jobs were lost or never finished (the sweep, KNO-D11). */
+  | "stuck";
 
 export class AddDocumentError extends DomainError {
   declare readonly code: AddDocumentErrorCode;

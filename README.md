@@ -222,7 +222,7 @@ Name every migration `<owner>_<description>` and keep it to that owner's tables.
 
 ## Background jobs
 
-Jobs run on pg-boss in the same database. Platform jobs (the worker heartbeat every minute and the daily purge of events and audit entries older than 12 months) are registered by the platform itself. Core jobs (`models.settle-call`, `knowledge.ingest` and `leads.deliver`) are registered with `registerJob` from composition, in `src/instrumentation.ts` before it calls `startNodeServer()`, because the platform cannot import cores. Job payloads carry ids only.
+Jobs run on pg-boss in the same database. Platform jobs (the worker heartbeat every minute and the daily purge of events and audit entries older than 12 months) are registered by the platform itself. Core jobs (for example `models.settle-call`, `leads.deliver`, `knowledge.ingest` and `knowledge.vacuum-chunks`, which cleans the search index a few minutes after documents are deleted or replaced) are registered with `registerJob` from composition, in `src/instrumentation.ts` before it calls `startNodeServer()`, because the platform cannot import cores. Job payloads carry ids only.
 
 ## Health check
 
@@ -248,6 +248,10 @@ What the app expects from where it runs:
 ### Deploying
 
 To run it for real, with published images, a TLS reverse proxy, backups and upgrades, follow [docs/guides/deploy.md](docs/guides/deploy.md) (Docker Compose) or [docs/guides/railway.md](docs/guides/railway.md) (Railway). Release tags publish `ghcr.io/<owner>/bubblechat:<version>`; there is no `latest`. Both guides cover how the app finds each visitor's IP behind a proxy (`BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER`), which sign-in and widget rate limits depend on.
+
+### Operation commands
+
+`cli/purge-now.mjs`, `cli/reconcile-now.mjs` and `cli/reindex-knowledge.mjs` run the retention purge, the spend reconciliation and the reindex of the knowledge after a change of embedding model, on demand, inside the container: see [the deploy guide](docs/guides/deploy.md#operation-commands).
 
 ### Recovering the admin
 

@@ -21,6 +21,9 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         "reset-admin": entry("./src/cli/reset-admin.ts"),
+        "purge-now": entry("./src/cli/purge-now.ts"),
+        "reconcile-now": entry("./src/cli/reconcile-now.ts"),
+        "reindex-knowledge": entry("./src/cli/reindex-knowledge.ts"),
         "client-ip-preload": entry("./src/platform/http/client-ip-preload.ts"),
         // The knowledge core spawns it to read PDF and DOCX files in a bounded process (KNO-D2).
         "knowledge-extract": entry("./src/cores/knowledge/internal/extract/child.ts"),
