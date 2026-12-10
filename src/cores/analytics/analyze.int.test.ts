@@ -117,7 +117,7 @@ describe("analyzeIdle", () => {
     expect(model.of(botId)).toHaveLength(3);
   });
 
-  it("holds the cap of 3 runs from the row itself when the list of what is analysed was cut, and says so once", async () => {
+  it("holds the cap of 3 runs from the row itself when the list of what is analysed was cut", async () => {
     const { clientId, botId } = await setup();
     const capped = await newConversation(db, { clientId, botId });
     const recent = await newConversation(db, { clientId, botId });
@@ -131,15 +131,21 @@ describe("analyzeIdle", () => {
     // The recent one is in the list and is left out by the selection; the capped one is selected and left out by its own row.
     expect(pass).toEqual({ done: 0, failed: 0, skipped: 1 });
     expect((await analysisRow(db, capped))?.runs).toBe(3);
-    const warnings = (await listEvents({ code: "analytics.hints_truncated", limit: 10 })).items;
-    expect(warnings[0]?.data).toEqual({ cap: 1 });
+  });
 
-    // Not repeated while the list stays cut, and the same pass without the cap does the same.
-    const count = (await listEvents({ code: "analytics.hints_truncated", limit: 50 })).total;
-    await analyzeIdle({ generateObject: model.generateObject, maxHints: 1 });
-    expect((await listEvents({ code: "analytics.hints_truncated", limit: 50 })).total).toBe(count);
-    await analyzeIdle({ generateObject: model.generateObject });
-    expect(model.of(botId)).toEqual([]);
+  it("reaches what is pending past hundreds of analysed conversations the cut list does not name", async () => {
+    const { clientId, botId } = await setup();
+    // 230 older conversations, all analysed up to their last message: more than a few pages of the selection.
+    await bulkConversations(db, { clientId, botId, count: 230, minutesAgo: 180 });
+    const analysed = await db.execute<{ id: string; last: string }>(sql`select id, last_message_at::text as last from cnv_conversations where bot_id = ${botId}`);
+    for (const row of analysed) await seedAnalysis(db, { conversationId: row.id, clientId, botId, analyzedUntil: new Date(Date.parse(row.last) + 1) });
+    const pending = await newConversation(db, { clientId, botId });
+    const model = fakeModel();
+
+    const pass = await analyzeIdle({ generateObject: model.generateObject, maxHints: 1 });
+    expect(pass.done).toBe(1);
+    expect((await analysisRow(db, pending))?.status).toBe("done");
+    expect(model.of(botId)).toHaveLength(1);
   });
 
   it("leaves a bot over its budget for a later pass, counts no run for it, and does not let it fill the pass: more than 200 of its conversations do not hide a newer one of another bot", async () => {

@@ -36,7 +36,7 @@ export const ANALYTICS_LIMITS = {
   maxOutputTokens: 4000,
   /** A failed run is tried again only after this long, so a short outage of the provider does not spend the 3 runs. */
   failedRetryMinutes: 30,
-  /** Entries of what is already analysed that one pass passes to `idleForAnalysis`. */
+  /** Entries of what is already analysed that one pass passes to `idleForAnalysis`, the most it takes. */
   maxHints: 10_000,
   /** Idle minutes the admin may set, and the default. */
   idleMinMinutes: 10,

@@ -1,4 +1,4 @@
-import { desc, eq, gte, sql } from "drizzle-orm";
+import { desc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import { agentConfig } from "@/cores/bots";
 import { clientStatus } from "@/cores/clients";
@@ -60,15 +60,12 @@ export interface PassResult {
 
 /** Day margin on the list of what is analysed: a conversation lasts 24 hours at most (a session token does), so its first analysis cannot be older than that. */
 const ANALYZED_MARGIN_MS = 2 * 24 * 3600 * 1000;
-/** Ids and bots a pass may name to `idleForAnalysis` (it takes 500 and 200); a page adds up to 25 of each after the check. */
-const MAX_SKIPPED = 400;
+/** Candidates read at a time, the most `idleForAnalysis` gives. */
+const PAGE_SIZE = 100;
+/** Bots a pass names to `idleForAnalysis` to leave out of the selection (it takes 200); the rest are left out here. */
 const MAX_SKIPPED_BOTS = 150;
-/** Pages of candidates a pass may read: a bot at its cap must not hide the rest behind it. */
-const MAX_PAGES = 8;
 
 let running = false;
-/** The warning about a truncated list of what is analysed goes out once, until the list fits again. */
-let hintsWarned = false;
 
 /** A code that fits the table's pattern and the event's id pattern. */
 function codeOf(error: unknown): string {
@@ -108,9 +105,9 @@ function due(row: Row | undefined, lastMessageAt: Date, now: Date): boolean {
 /**
  * What `idleForAnalysis` is told we have, from the most recently analysed. A failed run is a candidate again (date 1970) once
  * it waited its time, and not before (a date ahead), so a short outage of the provider does not spend the 3 runs.
- * `truncated` says the list hit its cap: then `analyzeOne` is what holds the cap of runs, reading the row itself.
+ * It only spares reading what would be discarded anyway: past its cap the rows of each page say it (`rowsOf`).
  */
-async function analyzedEntries(since: Date, deps: Deps): Promise<{ entries: Array<{ id: string; analyzedUntil: Date; runs: number }>; truncated: boolean }> {
+async function analyzedEntries(since: Date, deps: Deps): Promise<Array<{ id: string; analyzedUntil: Date; runs: number }>> {
   const rows = await guarded(() =>
     getDb()
       .select({ id: anaAnalyses.conversationId, analyzedUntil: anaAnalyses.analyzedUntil, analyzedAt: anaAnalyses.analyzedAt, runs: anaAnalyses.runs, status: anaAnalyses.status })
@@ -121,12 +118,22 @@ async function analyzedEntries(since: Date, deps: Deps): Promise<{ entries: Arra
   );
   const now = deps.now();
   const ahead = new Date(now.getTime() + 10 * 365 * 24 * 3600 * 1000);
-  const entries = rows.map((row) => ({
+  return rows.map((row) => ({
     id: row.id,
     runs: row.runs,
     analyzedUntil: row.status === "done" ? row.analyzedUntil : due(row, ahead, now) ? new Date(0) : ahead,
   }));
-  return { entries, truncated: rows.length >= deps.maxHints };
+}
+
+/** The saved rows of the conversations of one page. */
+async function rowsOf(ids: string[]): Promise<Map<string, Row>> {
+  const rows = await guarded(() =>
+    getDb()
+      .select({ id: anaAnalyses.conversationId, runs: anaAnalyses.runs, status: anaAnalyses.status, analyzedUntil: anaAnalyses.analyzedUntil, analyzedAt: anaAnalyses.analyzedAt })
+      .from(anaAnalyses)
+      .where(inArray(anaAnalyses.conversationId, ids)),
+  );
+  return new Map(rows.map((row) => [row.id, row]));
 }
 
 type Result = "done" | "failed" | "gone" | "skipped";
@@ -295,48 +302,51 @@ export async function analyzeIdle(given: Partial<Deps> = {}): Promise<PassResult
     const { model } = settings;
 
     const since = new Date(deps.now().getTime() - ANALYTICS_LIMITS.windowDays * 24 * 3600 * 1000);
-    const hints = await analyzedEntries(since, deps);
-    if (hints.truncated && !hintsWarned) {
-      await record({ level: "warn", code: "analytics.hints_truncated", data: { cap: deps.maxHints } });
-    }
-    hintsWarned = hints.truncated;
+    const analyzed = await analyzedEntries(since, deps);
 
     const deadline = deps.now().getTime() + deps.passBudgetMs;
-    const skip = new Set<string>();
     const deniedBots = new Set<string>();
     let attempted = 0;
-    for (let page = 0; page < MAX_PAGES && attempted < ANALYTICS_LIMITS.perPass && skip.size < MAX_SKIPPED && deniedBots.size < MAX_SKIPPED_BOTS && deps.now().getTime() < deadline; page++) {
-      const candidates = await idleForAnalysis({
+    let after: { position: string; id: string } | undefined;
+    // Every page goes on from the one before, so what is discarded never hides what comes after it.
+    while (attempted < ANALYTICS_LIMITS.perPass && deps.now().getTime() < deadline) {
+      const page = await idleForAnalysis({
         idleMinutes: settings.idleMinutes,
         since,
-        limit: ANALYTICS_LIMITS.perPass - attempted,
-        analyzed: hints.entries,
+        limit: PAGE_SIZE,
+        analyzed,
         maxRuns: ANALYTICS_LIMITS.maxRuns,
-        skip: [...skip],
-        skipBots: [...deniedBots],
+        after,
+        skipBots: [...deniedBots].slice(0, MAX_SKIPPED_BOTS),
       });
-      if (candidates.length === 0) break;
-      const outcomes = await inPool(candidates, ANALYTICS_LIMITS.concurrency, async (conversation): Promise<Outcome> => {
-        if (deps.now().getTime() >= deadline) return { result: "skipped" };
-        try {
-          return await analyzeOne(conversation, model, deps, deniedBots);
-        } catch (error) {
-          // Most likely the database is what failed, and the event is written there too: it must not take the worker down.
-          await record({ level: "warn", code: "analytics.analysis_error", clientId: conversation.clientId, subjectType: "conversation", subjectId: conversation.id, data: { errorCode: codeOf(error) } }).catch(() => false);
-          return { result: "skipped" };
-        }
-      });
-      for (const index of candidates.keys()) {
-        const conversation = candidates[index] as IdleConversation;
-        const outcome = outcomes[index] ?? { result: "skipped" as const };
-        // Whatever happened, it is not asked for again in this pass: its row is saved, or it waits for a later one.
-        skip.add(conversation.id);
-        if (outcome.denyBot) deniedBots.add(conversation.botId);
-        if (outcome.result === "skipped") result.skipped++;
-        else {
-          attempted++;
-          if (outcome.result === "done") result.done++;
-          if (outcome.result === "failed") result.failed++;
+      const last = page.at(-1);
+      if (!last) break;
+      after = { position: last.position, id: last.id };
+      const rows = await rowsOf(page.map((conversation) => conversation.id));
+      const queue = page.filter((conversation) => due(rows.get(conversation.id), conversation.lastMessageAt, deps.now()));
+      result.skipped += page.length - queue.length;
+      while (queue.length > 0 && attempted < ANALYTICS_LIMITS.perPass && deps.now().getTime() < deadline) {
+        const candidates = queue.splice(0, ANALYTICS_LIMITS.perPass - attempted);
+        const outcomes = await inPool(candidates, ANALYTICS_LIMITS.concurrency, async (conversation): Promise<Outcome> => {
+          if (deps.now().getTime() >= deadline) return { result: "skipped" };
+          try {
+            return await analyzeOne(conversation, model, deps, deniedBots);
+          } catch (error) {
+            // Most likely the database is what failed, and the event is written there too: it must not take the worker down.
+            await record({ level: "warn", code: "analytics.analysis_error", clientId: conversation.clientId, subjectType: "conversation", subjectId: conversation.id, data: { errorCode: codeOf(error) } }).catch(() => false);
+            return { result: "skipped" };
+          }
+        });
+        for (const index of candidates.keys()) {
+          const conversation = candidates[index] as IdleConversation;
+          const outcome = outcomes[index] ?? { result: "skipped" as const };
+          if (outcome.denyBot) deniedBots.add(conversation.botId);
+          if (outcome.result === "skipped") result.skipped++;
+          else {
+            attempted++;
+            if (outcome.result === "done") result.done++;
+            if (outcome.result === "failed") result.failed++;
+          }
         }
       }
     }
