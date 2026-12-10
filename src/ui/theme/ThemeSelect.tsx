@@ -18,7 +18,7 @@ const OPTIONS: Array<[ThemePreference, IconName]> = [
 type ThemeSelectProps = {
   legend: string;
   labels: Record<ThemePreference, string>;
-  /** The legend is visually hidden unless this is set. */
+  /** The legend is visually hidden unless this is set; shown, it goes above the options, which share one row. */
   showLegend?: boolean;
 };
 
@@ -27,7 +27,7 @@ export function ThemeSelect({ legend, labels, showLegend = false }: ThemeSelectP
   const { preference, setPreference } = useTheme();
   const name = useId();
   return (
-    <fieldset className={seg.group}>
+    <fieldset className={cx(seg.group, showLegend && seg.titled)}>
       <legend className={showLegend ? seg.legend : "bc-sr-only"}>{legend}</legend>
       <span className={seg.options}>
         {OPTIONS.map(([value, icon]) => (

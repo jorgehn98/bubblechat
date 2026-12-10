@@ -61,6 +61,31 @@
   outline-offset: var(--bc-focus-offset);
 }
 
+/* A choice shown with its legend lives in the user menu, too narrow for the legend and three options on one line:
+   the legend goes above and the options share the row, icon over word. */
+.titled {
+  display: block;
+}
+
+.titled .legend {
+  float: none;
+  margin: 0 0 var(--bc-space-1-5);
+  padding: 0;
+}
+
+.titled .options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.titled .option {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--bc-space-1);
+  height: auto;
+  padding: var(--bc-space-1-5) var(--bc-space-1);
+}
+
 @media (max-width: 640px) {
   .option {
     min-height: var(--bc-touch);
