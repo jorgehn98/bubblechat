@@ -32,7 +32,7 @@ const subject = (botId: string, clientId: string) => ({ type: "catalogue", id: b
 /** What the preview holds besides what the import row keeps in columns. */
 type StoredPreview = Pick<
   ImportPreview,
-  "refColumnLocked" | "counts" | "ignoredLines" | "newColumns" | "missingColumns" | "currentRows" | "largeDelete" | "errors" | "errorCount" | "sample" | "exceedsRowLimit" | "exceedsSizeLimit"
+  "refColumnLocked" | "counts" | "ignoredLines" | "newColumns" | "missingColumns" | "currentRows" | "largeDelete" | "errors" | "errorCount" | "shortLines" | "shortLineCount" | "sample" | "exceedsRowLimit" | "exceedsSizeLimit"
 >;
 
 type ImportRow = typeof catImports.$inferSelect & { expired: boolean };
@@ -97,6 +97,8 @@ function previewOf(diff: Diff, file: { headers: string[]; rows: ParsedFile["rows
     // A reference repeated many times would otherwise list every one of its lines.
     errors: diff.errors.slice(0, PREVIEW_LIST).map((error) => (error.lines ? { ...error, lines: error.lines.slice(0, PREVIEW_LIST) } : error)),
     errorCount: diff.errors.length,
+    shortLines: diff.shortLines.slice(0, PREVIEW_LIST),
+    shortLineCount: diff.shortLines.length,
     sample: {
       columns: file.headers,
       rows: file.rows

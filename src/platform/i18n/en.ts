@@ -1778,6 +1778,10 @@ export const en = {
         other: "Lines {lines}",
       },
       ignoredMore: "{lines} and {count} more",
+      shortNote: {
+        one: "1 line has fewer cells than the header: the columns it lacks will be left empty. It does not block the import. {lines}.",
+        other: "{count} lines have fewer cells than the header: the columns they lack will be left empty. They do not block the import. {lines}.",
+      },
       absentNote: {
         one: "1 catalogue row is not in the file",
         other: "{count} catalogue rows are not in the file",
@@ -1859,7 +1863,7 @@ export const en = {
           lineErrors: {
             duplicate_ref: "The reference {ref} repeats (other lines: {lines}).",
             ref_too_long: "The reference is over 200 characters.",
-            column_count: "It has a different number of cells than the header.",
+            column_count: "It has more cells than the header.",
           },
           moreErrors: "And {count} more lines with errors.",
           sampleTitle: "First rows of the file",

@@ -19,6 +19,7 @@ const es = {
   file: { name: "catalogo-diciembre.csv", encoding: "Windows-1252", separator: "Punto y coma (;)" },
   duration: "4,2 s",
   ignoredNote: "Líneas 14, 208 y 3.311",
+  shortNote: "2 líneas tienen menos celdas que la cabecera: las columnas que les faltan quedarán vacías. No bloquean la importación. Líneas 88 y 90.",
   absentNote: "{count} no están en el fichero",
   deleteOffNote: "Marca «Borrar las filas que no aparecen» para quitarlas",
   percentNote: "El {percent} de las filas del catálogo",
@@ -92,7 +93,7 @@ const es = {
       lineErrors: {
         duplicate_ref: "La referencia {ref} se repite (también en la línea {lines}).",
         ref_too_long: "La referencia pasa de 200 caracteres.",
-        column_count: "Tiene un número de celdas distinto al de la cabecera.",
+        column_count: "Tiene más celdas que la cabecera.",
       },
       moreErrors: "Y {count} líneas más con errores.",
       sampleTitle: "Primeras filas del fichero",
@@ -144,6 +145,7 @@ const en: typeof es = {
   file: { name: "catalogo-diciembre.csv", encoding: "Windows-1252", separator: "Semicolon (;)" },
   duration: "4.2 s",
   ignoredNote: "Lines 14, 208 and 3,311",
+  shortNote: "2 lines have fewer cells than the header: the columns they lack will be left empty. They do not block the import. Lines 88 and 90.",
   absentNote: "{count} are not in the file",
   deleteOffNote: "Tick “Delete the rows not in the file” to remove them",
   percentNote: "{percent} of the catalogue's rows",
@@ -217,7 +219,7 @@ const en: typeof es = {
       lineErrors: {
         duplicate_ref: "The reference {ref} repeats (also on line {lines}).",
         ref_too_long: "The reference is over 200 characters.",
-        column_count: "It has a different number of cells than the header.",
+        column_count: "It has more cells than the header.",
       },
       moreErrors: "And {count} more lines with errors.",
       sampleTitle: "First rows of the file",

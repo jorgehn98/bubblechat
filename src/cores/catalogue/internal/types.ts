@@ -107,6 +107,9 @@ export interface ImportPreview {
   /** Blocking line errors (the first 20) and how many there are in total. */
   errors: ImportLineError[];
   errorCount: number;
+  /** Lines with fewer cells than the header (the first 20) and how many there are. They do not block. */
+  shortLines: number[];
+  shortLineCount: number;
   /** The first 5 data rows of the file, raw cells by file column (each cut to 500 characters). */
   sample: { columns: string[]; rows: string[][] };
   /** Applying would leave the catalogue above the row limit (it is refused with `too_many_rows`). Not in the original contract. */

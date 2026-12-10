@@ -24,6 +24,8 @@ function preview(over: Partial<ImportPreview> = {}): ImportPreview {
     refColumnLocked: true,
     counts: { inserted: 182, updated: 1_406, unchanged: 5_573, deleted: 0, ignored: 3 },
     ignoredLines: [14, 208],
+    shortLines: [],
+    shortLineCount: 0,
     newColumns: ["garantia"],
     missingColumns: ["precio_coste"],
     currentRows: 7_032,
@@ -125,7 +127,7 @@ describe("importState: the preview", () => {
   it("lists the lines that block, with the other lines of a repeated reference, and how many are not shown", () => {
     const blocked = preview({
       errors: [
-        { line: 412, code: "duplicate_ref", ref: "TIRA-24V-IP65", lines: [3_120, 5_007] },
+        { line: 412, code: "duplicate_ref", ref: "TIRA-24V-IP65", lines: [412, 3_120, 5_007] },
         { line: 6_250, code: "ref_too_long" },
         { line: 6_300, code: "column_count" },
       ],
@@ -141,6 +143,21 @@ describe("importState: the preview", () => {
     });
     expect(state(preview())).toMatchObject({ errors: [] });
     expect(state(preview())).toHaveProperty("moreErrors", undefined);
+  });
+});
+
+describe("importState: lines with fewer cells", () => {
+  it("warns how many there are and which, in the language's way, and blocks nothing", () => {
+    const short = state(preview({ shortLines: [2, 5], shortLineCount: 2 }), es, "es");
+    expect(short).toMatchObject({
+      shortNotice: "2 líneas tienen menos celdas que la cabecera: las columnas que les faltan quedarán vacías. No bloquean la importación. Líneas 2 y 5.",
+      errors: [],
+    });
+    expect(short).toHaveProperty("blockedNotice", undefined);
+    expect(state(preview({ shortLines: [2], shortLineCount: 3 }))).toMatchObject({
+      shortNotice: "3 lines have fewer cells than the header: the columns they lack will be left empty. They do not block the import. Lines 2 and 2 more.",
+    });
+    expect(state(preview())).toHaveProperty("shortNotice", undefined);
   });
 });
 

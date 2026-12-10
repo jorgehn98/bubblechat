@@ -29,19 +29,19 @@ export function importState(preview: ImportPreview | null, locale: Locale, m: Me
   const n = (value: number) => number.format(value);
   const { counts, options, largeDelete } = preview;
 
+  /** "Lines 2, 5 and 7", or the first ones and how many more. */
+  const someLines = (shown: number[], total: number) => {
+    const lines =
+      shown.length < total ? fill(i.ignoredMore, { lines: shown.map(n).join(", "), count: n(total - shown.length) }) : listText(locale, shown);
+    return fill(plural(locale, i.ignoredNote, total), { lines });
+  };
+
   const notes: Partial<Record<keyof typeof counts, string>> = {};
   // Rows the catalogue has that the file does not: counted as what is left of the catalogue's rows.
   const absent = Math.max(0, preview.currentRows - counts.updated - counts.unchanged);
   if (largeDelete !== null) notes.deleted = fill(i.percentNote, { percent: percentText(locale, largeDelete.percent) });
   else if (!options.deleteMissingRows && absent > 0) notes.deleted = `${plural(locale, i.absentNote, absent)}. ${i.deleteOffNote}`;
-  if (counts.ignored > 0 && preview.ignoredLines.length > 0) {
-    const shown = preview.ignoredLines;
-    const lines =
-      shown.length < counts.ignored
-        ? fill(i.ignoredMore, { lines: shown.map(n).join(", "), count: n(counts.ignored - shown.length) })
-        : listText(locale, shown);
-    notes.ignored = fill(plural(locale, i.ignoredNote, counts.ignored), { lines });
-  }
+  if (counts.ignored > 0 && preview.ignoredLines.length > 0) notes.ignored = someLines(preview.ignoredLines, counts.ignored);
 
   return {
     step: "preview",
@@ -63,7 +63,12 @@ export function importState(preview: ImportPreview | null, locale: Locale, m: Me
     removeMissingColumns: options.removeMissingColumns,
     optionsAction: actions.options,
     largeDelete: largeDelete === null ? undefined : { count: n(largeDelete.count), percent: percentText(locale, largeDelete.percent) },
-    errors: preview.errors.map((e) => ({ line: n(e.line), code: e.code, ref: e.ref, lines: e.lines === undefined ? undefined : listText(locale, e.lines) })),
+    // A repeated reference lists every one of its lines: the one that heads the entry is not another.
+    errors: preview.errors.map((e) => ({ line: n(e.line), code: e.code, ref: e.ref, lines: e.lines && listText(locale, e.lines.filter((line) => line !== e.line)) })),
+    shortNotice:
+      preview.shortLineCount > 0
+        ? fill(plural(locale, i.shortNote, preview.shortLineCount), { lines: someLines(preview.shortLines, preview.shortLineCount) })
+        : undefined,
     blockedNotice: preview.exceedsRowLimit ? i.rowLimit : preview.exceedsSizeLimit ? i.sizeLimit : undefined,
     moreErrors: preview.errorCount > preview.errors.length ? n(preview.errorCount - preview.errors.length) : undefined,
     sample: preview.sample,

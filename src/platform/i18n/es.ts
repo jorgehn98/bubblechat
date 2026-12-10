@@ -1779,6 +1779,10 @@ export const es: Messages = {
         other: "Líneas {lines}",
       },
       ignoredMore: "{lines} y {count} más",
+      shortNote: {
+        one: "1 línea tiene menos celdas que la cabecera: las columnas que le faltan quedarán vacías. No bloquea la importación. {lines}.",
+        other: "{count} líneas tienen menos celdas que la cabecera: las columnas que les faltan quedarán vacías. No bloquean la importación. {lines}.",
+      },
       absentNote: {
         one: "1 fila del catálogo no está en el fichero",
         other: "{count} filas del catálogo no están en el fichero",
@@ -1860,7 +1864,7 @@ export const es: Messages = {
           lineErrors: {
             duplicate_ref: "La referencia {ref} se repite (otras líneas: {lines}).",
             ref_too_long: "La referencia pasa de 200 caracteres.",
-            column_count: "Tiene un número de celdas distinto al de la cabecera.",
+            column_count: "Tiene más celdas que la cabecera.",
           },
           moreErrors: "Y {count} líneas más con errores.",
           sampleTitle: "Primeras filas del fichero",

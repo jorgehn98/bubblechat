@@ -42,6 +42,8 @@ export interface Diff {
   /** Every ignored line and every error: the preview lists the first 20 of each. */
   ignoredLines: number[];
   errors: ImportLineError[];
+  /** Lines to be written that have fewer cells than the header: they do not block, the columns they lack are empty. */
+  shortLines: number[];
   newColumns: string[];
   missingColumns: string[];
   largeDelete: { count: number; percent: number } | null;
@@ -154,8 +156,10 @@ export function diffImport(input: DiffInput): Diff {
     searchText: searchTextOf(data, searchable),
   });
 
+  const shortLines: number[] = [];
   for (const { norm, row } of clean) {
     if (repeated.has(norm)) continue;
+    if (row.cells.length < headers.length) shortLines.push(row.line);
     const fileData: Record<string, string> = {};
     targets.forEach((target, index) => {
       fileData[target] = row.cells[index] ?? "";
@@ -211,6 +215,7 @@ export function diffImport(input: DiffInput): Diff {
     counts,
     ignoredLines,
     errors,
+    shortLines,
     newColumns,
     missingColumns,
     largeDelete,

@@ -189,6 +189,13 @@ describe("diffImport: lines", () => {
     expect(diff.inserts[0]?.data).toEqual({ sku: "A1", name: "Mug" });
   });
 
+  it("lists, without blocking, the lines with fewer cells that it would write", () => {
+    const diff = run({ ...file(["sku", "name", "price"], ["A1", "Mug"], ["B2", "Cup", "4"], ["C3"], ["", "x"], ["D4"], ["d4"]) });
+    // Line 5 has no reference and lines 6 and 7 repeat one: none of them is written.
+    expect(diff.shortLines).toEqual([2, 4]);
+    expect(diff.errors.map((error) => error.code)).toEqual(["duplicate_ref"]);
+  });
+
   it("blocks a row with more cells than the header, naming its line", () => {
     const diff = run({ ...file(["sku", "name"], ["A1", "Mug"], ["B2", "Cup", "oops"]) });
     expect(diff.errors).toEqual([{ line: 3, code: "column_count" }]);

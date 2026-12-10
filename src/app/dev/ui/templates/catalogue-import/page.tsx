@@ -68,6 +68,7 @@ export default async function CatalogueImportGallery({ searchParams }: { searchP
           ]
         : [],
     moreErrors: state === "preview-errors" ? n(4) : undefined,
+    shortNotice: state === "preview-errors" ? c.shortNote : undefined,
     sample: { columns: fileColumns, rows: sampleRows },
     applyAction: noop,
   };

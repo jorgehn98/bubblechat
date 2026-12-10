@@ -156,6 +156,8 @@ type PreviewStep = {
   errors: Array<{ line: string; code: ImportLineError; ref?: string; lines?: string }>;
   /** How many more lines have errors, preformatted. */
   moreErrors?: string;
+  /** Lines with fewer cells than the header, already worded: a warning that blocks nothing. */
+  shortNotice?: string;
   /** Another reason applying is refused (e.g. the catalogue would pass its row limit): shown above the counts, and Aplicar is disabled. */
   blockedNotice?: string;
   /** The first rows of the file. */
@@ -389,6 +391,7 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
           {moreErrors !== undefined && <p className={styles.more}>{fill(texts.moreErrors, { count: moreErrors })}</p>}
         </Card>
       )}
+      {props.shortNotice !== undefined && <InlineAlert tone="warn">{props.shortNotice}</InlineAlert>}
       <Counts title={texts.countsTitle} meta={texts.countsMeta} counts={counts} notes={notes} warn={largeDelete ? "deleted" : undefined} texts={texts.counts} />
       <ImportOptions
         importId={importId}
