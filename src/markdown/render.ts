@@ -38,7 +38,22 @@ const EMPHASIS_END = ["", "</em>", "</strong>", "</strong></em>"];
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
 const isWord = (c: string | undefined): boolean => c !== undefined && WORD.test(c);
 
-export function renderMarkdown(text: string): string {
+/** Interface texts the renderer cannot know, as it has no language. Without them the markup adds nothing. */
+export type RenderLabels = {
+  /** Names the box a table scrolls in, which then takes the keyboard focus so it can be scrolled. */
+  table?: string;
+  /** Read after a link's text, hidden by the page's `sr-only` class: the link opens in a new tab. */
+  newTab?: string;
+};
+
+/** The labels as markup: attributes of a table's box and the tail of a link. */
+type Extras = { table: string; link: string };
+
+export function renderMarkdown(text: string, labels: RenderLabels = {}): string {
+  const extras: Extras = {
+    table: labels.table ? ` tabindex="0" role="region" aria-label="${escapeHtml(labels.table)}"` : "",
+    link: labels.newTab ? `<span class="sr-only"> ${escapeHtml(labels.newTab)}</span>` : "",
+  };
   const lines = escapeHtml(text).split(/\r\n?|\n/);
   let out = "";
   let open = ""; // "p", "ul", "ol" or "" when no block is open
@@ -71,7 +86,7 @@ export function renderMarkdown(text: string): string {
     // An indented line under a list item belongs to that item: a table there stays inside it, so the
     // list (and its numbering) goes on after it. It still needs a valid delimiter row.
     const nested = open !== "" && open !== "p" && SPACE.test(line[0]!);
-    const table = item ? null : readTable(lines, i - 1);
+    const table = item ? null : readTable(lines, i - 1, extras);
     if (item) {
       const kind = item[1] ? "ul" : "ol";
       if (open === kind) out += "</li>";
@@ -80,17 +95,17 @@ export function renderMarkdown(text: string): string {
         out += `<${kind}>`;
         open = kind;
       }
-      out += `<li>${renderInline(line.slice(item[0].length))}`;
+      out += `<li>${renderInline(line.slice(item[0].length), extras)}`;
     } else if (table) {
       if (!nested) close();
       out += table.html;
       i = table.end;
     } else if (open === "p" || (open && SPACE.test(line[0]!))) {
       // Paragraph line, or indented continuation of the current list item.
-      out += `<br>${renderInline(open === "p" ? line : line.trim())}`;
+      out += `<br>${renderInline(open === "p" ? line : line.trim(), extras)}`;
     } else {
       close();
-      out += `<p>${renderInline(line)}`;
+      out += `<p>${renderInline(line, extras)}`;
       open = "p";
     }
   }
@@ -106,7 +121,7 @@ export function renderMarkdown(text: string): string {
  * width, a row that is only a pipe is skipped, and a column's alignment is `data-align`
  * (center or right; left is the default), never an inline style.
  */
-function readTable(lines: string[], at: number): { html: string; end: number } | null {
+function readTable(lines: string[], at: number, extras: Extras): { html: string; end: number } | null {
   const header = lines[at]!;
   const delimiter = lines[at + 1];
   if (delimiter === undefined || !header.includes("|") || !delimiter.includes("|") || !delimiter.includes("-")) return null;
@@ -120,7 +135,7 @@ function readTable(lines: string[], at: number): { html: string; end: number } |
     return right ? (mark.startsWith(":") ? ' data-align="center"' : ' data-align="right"') : "";
   });
   const row = (cells: string[], tag: "th" | "td"): string =>
-    "<tr>" + align.map((a, column) => `<${tag}${a}>${renderInline(cells[column] ?? "")}</${tag}>`).join("") + "</tr>";
+    "<tr>" + align.map((a, column) => `<${tag}${a}>${renderInline(cells[column] ?? "", extras)}</${tag}>`).join("") + "</tr>";
 
   let end = at + 2;
   let body = "";
@@ -131,7 +146,7 @@ function readTable(lines: string[], at: number): { html: string; end: number } |
     if (cells.length) body += row(cells, "td");
     end++;
   }
-  const html = `<div class="md-table"><table><thead>${row(heads, "th")}</thead>${body && `<tbody>${body}</tbody>`}</table></div>`;
+  const html = `<div class="md-table"${extras.table}><table><thead>${row(heads, "th")}</thead>${body && `<tbody>${body}</tbody>`}</table></div>`;
   return { html, end };
 }
 
@@ -190,7 +205,7 @@ function isSafeUrl(escaped: string): boolean {
 }
 
 // `s` is one already-escaped line; inline markup never spans lines.
-function renderInline(s: string): string {
+function renderInline(s: string, extras: Extras): string {
   const nextTick = finder(s, "`");
   const nextOpen = finder(s, "[");
   const nextClose = finder(s, "]");
@@ -245,7 +260,7 @@ function renderInline(s: string): string {
           ) {
             const href = s.slice(end + 2, paren);
             if (isSafeUrl(href)) {
-              out += `<a href="${href}" rel="noopener noreferrer" target="_blank">${span(i + 1, end, false)}</a>`;
+              out += `<a href="${href}" rel="noopener noreferrer" target="_blank">${span(i + 1, end, false)}${extras.link}</a>`;
               i = paren + 1;
               continue;
             }
