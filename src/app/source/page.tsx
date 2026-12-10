@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { authChrome, getLocale } from "@/app/_chrome/chrome";
 import { sourceUrl } from "@/cores/instance";
 import { dictionary, t } from "@/platform/i18n";
@@ -5,6 +7,10 @@ import { PageHeader } from "@/ui/layout/PageHeader";
 import { AuthLayout } from "@/ui/templates/auth/AuthLayout";
 
 import styles from "./source.module.css";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: dictionary(await getLocale()).source.title };
+}
 
 // AGPL-3.0 §13: every user of the service, signed in or not, can reach its source.
 export default async function SourcePage() {
