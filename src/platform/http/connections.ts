@@ -23,7 +23,7 @@ export function stalledSockets<S>(sockets: Iterable<S>, pending: Iterable<Pendin
 }
 
 const sockets = new Set<Socket>();
-const pending = new Set<IncomingMessage>();
+const pending = new Set<{ request: IncomingMessage; response: ServerResponse }>();
 let tracking = false;
 
 /** Starts keeping the open sockets and requests of every HTTP server in this process. Idempotent. */
@@ -36,14 +36,29 @@ export function trackConnections(): void {
     socket.once("close", () => sockets.delete(socket));
   });
   subscribe("http.server.request.start", (message) => {
-    const { request, response } = message as { request: IncomingMessage; response: ServerResponse };
-    pending.add(request);
-    response.once("close", () => pending.delete(request));
+    const entry = message as { request: IncomingMessage; response: ServerResponse };
+    pending.add(entry);
+    entry.response.once("close", () => pending.delete(entry));
   });
 }
 
 /** Destroys the connections that will not be answered (see stalledSockets); the ones answering a request are left alone. */
 export function closeStalledConnections(): void {
-  const requests = [...pending].map((request) => ({ socket: request.socket, complete: request.complete }));
+  const requests = [...pending].map(({ request }) => ({ socket: request.socket, complete: request.complete }));
   for (const socket of stalledSockets(sockets, requests)) socket.destroy();
+}
+
+/**
+ * Tells every request still being answered that its client is gone, without closing its connection.
+ * Next.js builds `request.signal` from the response's `close` event and stops piping a stream when it
+ * fires, which is what a visitor leaving does: the handler aborts and saves what it has. Closing the
+ * socket instead would let Next.js exit the moment the server is empty, before that work finishes.
+ */
+export function abortPendingResponses(): void {
+  for (const { response } of pending) response.emit("close");
+}
+
+/** Destroys every connection still open: what did not finish by now is cut, and the client sees the response abort. */
+export function closeAllConnections(): void {
+  for (const socket of sockets) socket.destroy();
 }

@@ -16,7 +16,11 @@ const jobs = vi.hoisted(() => ({
   stopWorker: vi.fn<typeof JobsModule.stopWorker>(),
 }));
 
-const http = vi.hoisted(() => ({ closeStalledConnections: vi.fn<() => void>() }));
+const http = vi.hoisted(() => ({
+  closeStalledConnections: vi.fn<() => void>(),
+  abortPendingResponses: vi.fn<() => void>(),
+  closeAllConnections: vi.fn<() => void>(),
+}));
 
 vi.mock("@/platform/http", async (importOriginal) => ({ ...(await importOriginal<typeof HttpModule>()), ...http }));
 vi.mock("@/platform/db", async (importOriginal) => ({ ...(await importOriginal<typeof DbModule>()), ...db }));
@@ -121,17 +125,25 @@ describe("startNodeServer", () => {
     expect(jobs.stopWorker).not.toHaveBeenCalled();
   });
 
-  it("on SIGTERM cuts the connections that will not be answered after a short wait, not at once", async () => {
+  it("on SIGTERM cuts what will not be answered after 10 s, aborts what is still running after the drain time and closes it after 5 s more", async () => {
     vi.useFakeTimers();
     try {
+      vi.stubEnv("BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS", "60");
       jobs.stopFetching.mockResolvedValue();
       await freshStart();
       const [, onSigterm] = vi.mocked(process.once).mock.calls.find(([signal]) => signal === "SIGTERM") ?? [];
       (onSigterm as () => void)();
-      vi.advanceTimersByTime(5_000);
+      vi.advanceTimersByTime(9_999);
       expect(http.closeStalledConnections).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(5_000);
+      vi.advanceTimersByTime(1);
       expect(http.closeStalledConnections).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(49_999);
+      expect(http.abortPendingResponses).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(http.abortPendingResponses).toHaveBeenCalledOnce();
+      expect(http.closeAllConnections).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(5_000);
+      expect(http.closeAllConnections).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
     }

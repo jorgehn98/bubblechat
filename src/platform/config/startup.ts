@@ -1,12 +1,15 @@
 import { purgeExpiredAudit } from "@/platform/audit";
 import { getDb, runMigrations, safeErrorCode } from "@/platform/db";
 import { purgeExpiredEvents } from "@/platform/events";
-import { clientIpChannelInstalled, closeStalledConnections, trackConnections } from "@/platform/http";
+import { abortPendingResponses, clientIpChannelInstalled, closeAllConnections, closeStalledConnections, trackConnections } from "@/platform/http";
 import { registerJob, startSender, startWorker, stopFetching } from "@/platform/jobs";
 
 import { getEnv, InvalidEnvError } from "./env";
 
 const STALLED_CONNECTIONS_GRACE_MS = 10_000;
+// Between telling the requests in progress that they are cut and closing their connections: time to store a
+// partial answer and queue its settlement. Count it in the orchestrator's grace period (docs/guides/deploy.md).
+const ABORT_SETTLE_MS = 5_000;
 
 /**
  * Runs once when the Node.js server starts, before it handles requests:
@@ -53,11 +56,16 @@ export async function startNodeServer(): Promise<void> {
     // On SIGTERM Next.js still answers the requests in progress, and exits once its HTTP server has
     // closed. Those requests may queue jobs (a contact's delivery, a call's cost), so the queue only
     // stops taking work here: the exit closes it. Jobs are idempotent and pg-boss retries one cut short.
-    // Node stops checking header and request timeouts once the HTTP server closes, so a request sent
-    // only in part would hold the stop until the orchestrator kills the process. After a short wait for
-    // requests that are still arriving, cut the connections that will not be answered.
+    // Timers keep the stop inside the orchestrator's grace period, so the app ends it and not SIGKILL:
+    // - Node stops checking header and request timeouts once the HTTP server closes, so a request sent only
+    //   in part would hold the stop. After a short wait for requests still arriving, those connections are cut.
+    // - After the drain time, the requests still being answered are told their client left (an answer
+    //   aborts and is stored incomplete), and after a moment their connections are closed.
+    const drainMs = env.BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS * 1000;
     process.once("SIGTERM", () => {
       setTimeout(closeStalledConnections, STALLED_CONNECTIONS_GRACE_MS).unref();
+      setTimeout(abortPendingResponses, drainMs).unref();
+      setTimeout(closeAllConnections, drainMs + ABORT_SETTLE_MS).unref();
       stopFetching().catch((error: unknown) => console.error(`Job queue did not stop cleanly: ${safeErrorCode(error)}`));
     });
   } catch (error) {

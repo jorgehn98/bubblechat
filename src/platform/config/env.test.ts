@@ -57,6 +57,13 @@ describe("parseEnv", () => {
     }
   });
 
+  it("waits 120 s for the requests in progress on shutdown unless told otherwise", () => {
+    expect(parseEnv(valid).BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS).toBe(120);
+    expect(parseEnv({ ...valid, BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS: "" }).BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS).toBe(120);
+    expect(parseEnv({ ...valid, BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS: "300" }).BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS).toBe(300);
+    expect(parseEnv({ ...valid, BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS: "0" }).BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS).toBe(0);
+  });
+
   it("enables the worker unless BUBBLECHAT_WORKER_ENABLED turns it off", () => {
     expect(parseEnv(valid).BUBBLECHAT_WORKER_ENABLED).toBe(true);
     expect(parseEnv({ ...valid, BUBBLECHAT_WORKER_ENABLED: "" }).BUBBLECHAT_WORKER_ENABLED).toBe(true);
@@ -99,6 +106,10 @@ describe("parseEnv", () => {
     ["ADMIN_PASSWORD", "x".repeat(129)],
     ["BUBBLECHAT_CLIENT_IP_HEADER", "x-real-ip: 1.2.3.4"],
     ["BUBBLECHAT_WORKER_ENABLED", "maybe"],
+    ["BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS", "soon"],
+    ["BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS", "-1"],
+    ["BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS", "1.5"],
+    ["BUBBLECHAT_SHUTDOWN_DRAIN_SECONDS", "3601"],
     ["DATABASE_URL", undefined],
     ["DATABASE_URL", "mysql://db/bubblechat"],
     ["BUBBLECHAT_PUBLIC_URL", "chat.example.com"],

@@ -1,3 +1,3 @@
 export { clientIpChannelInstalled, forwardedFor, installClientIpChannel } from "./client-ip";
-export { closeStalledConnections, stalledSockets, trackConnections } from "./stalled-connections";
+export { abortPendingResponses, closeAllConnections, closeStalledConnections, stalledSockets, trackConnections } from "./connections";
 export { clientIp } from "./resolve-client-ip";

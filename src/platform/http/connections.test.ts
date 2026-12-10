@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { connect, type AddressInfo, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { closeStalledConnections, stalledSockets, trackConnections } from "./stalled-connections";
+import { abortPendingResponses, closeAllConnections, closeStalledConnections, stalledSockets, trackConnections } from "./connections";
 
 describe("stalledSockets", () => {
   it("keeps only the sockets holding a request that arrived whole", () => {
@@ -64,5 +64,38 @@ describe("closeStalledConnections on a server that is shutting down", () => {
 
     release();
     expect(await reply).toContain("done");
+  });
+});
+
+describe("abortPendingResponses and closeAllConnections", () => {
+  let server: Server;
+  let client: Socket;
+  afterEach(() => {
+    client.destroy();
+    server.closeAllConnections();
+    server.close();
+  });
+
+  it("tells a request in progress its client left while keeping the connection, then closes it", async () => {
+    trackConnections();
+    let handlerSawClose = false;
+    server = createServer((_request, response) => {
+      response.once("close", () => (handlerSawClose = true));
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    client = connect((server.address() as AddressInfo).port, "127.0.0.1");
+    await once(client, "connect");
+    client.write("GET /turn HTTP/1.1\r\nHost: x\r\n\r\n");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    abortPendingResponses();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(handlerSawClose).toBe(true);
+    expect(client.destroyed).toBe(false);
+
+    const closed = once(client, "close");
+    closeAllConnections();
+    await closed;
   });
 });
