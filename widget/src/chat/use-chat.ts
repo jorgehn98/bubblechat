@@ -33,6 +33,9 @@ type Options = {
 
 class StreamError extends Error {}
 
+/** How far the visitor's clock may run ahead of the server's before a stored message no longer reads as this turn's. */
+const CLOCK_SKEW_MS = 60_000;
+
 let nextId = 0;
 const newId = () => ++nextId;
 
@@ -66,9 +69,13 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   const patch = (id: number, change: (item: ChatItem) => ChatItem | null) =>
     setItems((list) => list.flatMap((item) => (item.id === id ? (change(item) ?? []) : [item])));
 
-  /** Creates a conversation; false when the bot is not active (its status is shown). */
-  async function newSession(): Promise<boolean> {
+  /**
+   * Creates a conversation; false when the bot is not active (its status is shown) or when the visitor left
+   * the conversation that asked for it, so a late answer opens no second session.
+   */
+  async function newSession(epoch = epochRef.current): Promise<boolean> {
     const session = await api.session({ appearanceId, language });
+    if (epochRef.current !== epoch) return false;
     if (!session.token) {
       showStatus(session.status);
       return false;
@@ -142,14 +149,18 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
    * What the server holds after a broken turn: the visitor's message, and its answer if one was stored.
    * Undefined when the history cannot be read. The server stores the message before it answers, and
    * the answer even when the connection broke, so a broken stream says nothing about either.
+   * Only what the server stored since `sentAt` counts: the same text sent before is not this turn.
    */
-  async function readStored(text: string): Promise<{ visitor: boolean; answer?: HistoryMessage } | undefined> {
+  async function readStored(text: string, sentAt: number): Promise<{ visitor: boolean; answer?: HistoryMessage } | undefined> {
+    const fresh = (message: HistoryMessage) => Date.parse(message.at) >= sentAt - CLOCK_SKEW_MS;
     try {
       const { messages } = await api.history(tokenRef.current ?? "");
       const [visitor, answer] = messages.slice(-2);
-      if (answer?.role === "assistant" && visitor?.role === "user" && visitor.text === text) return { visitor: true, answer };
+      if (answer?.role === "assistant" && visitor?.role === "user" && visitor.text === text && fresh(visitor)) return { visitor: true, answer };
       const last = messages.at(-1);
-      return { visitor: last?.role === "user" && last.text === text };
+      // An answer too long for the history to carry the question with it is the only message returned.
+      if (messages.length === 1 && last?.role === "assistant" && fresh(last)) return { visitor: true, answer: last };
+      return { visitor: last?.role === "user" && last.text === text && fresh(last) };
     } catch {
       return undefined;
     }
@@ -157,6 +168,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
 
   async function runTurn(text: string, replyId: number, epoch: number): Promise<void> {
     let received = "";
+    const sentAt = Date.now();
     const abort = new AbortController();
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     const stop = () => {
@@ -171,9 +183,10 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         body = await turn();
       } catch (error) {
         if (!isUnauthorized(error)) throw error;
-        // Expired or foreign token: start a fresh conversation and retry once.
+        // Expired or foreign token: start a fresh conversation and retry once. Not if the visitor already left it.
+        if (epochRef.current !== epoch) return;
         store.clear();
-        if (!(await newSession())) return patch(replyId, () => null);
+        if (!(await newSession(epoch))) return patch(replyId, () => null);
         body = await turn();
       }
 
@@ -203,7 +216,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       }
       // Refused before the visitor's message was stored: nothing to look up.
       const refused = error instanceof ApiError && (error.httpStatus === 429 || error.httpStatus === 401);
-      const stored = refused ? { visitor: false } : await readStored(text);
+      const stored = refused ? { visitor: false } : await readStored(text, sentAt);
       if (epochRef.current !== epoch) return;
       if (stored?.answer) {
         // Stored already: show it as the history would, and never offer to pay for it twice.

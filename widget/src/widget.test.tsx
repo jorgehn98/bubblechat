@@ -62,6 +62,9 @@ function controlledStream() {
   };
 }
 
+/** A moment of the clock of the test: what the server stores for a turn sent now. */
+const stamp = (secondsAgo = 0) => new Date(Date.now() - secondsAgo * 1000).toISOString();
+
 const textReply = (text: string) => () => new Response(text, { status: 200 });
 
 async function fakeFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
@@ -527,8 +530,8 @@ describe("conversation", () => {
     routes["GET history"] = () =>
       json({
         messages: [
-          { role: "user", text: "Cuéntame más", at: "2026-12-08T10:00:00Z", complete: true },
-          { role: "assistant", text: "El casco urbano sirve para la ciudad", at: "2026-12-08T10:00:02Z", complete: false },
+          { role: "user", text: "Cuéntame más", at: stamp(), complete: true },
+          { role: "assistant", text: "El casco urbano sirve para la ciudad", at: stamp(), complete: false },
         ],
         status: { state: "active" },
       });
@@ -554,8 +557,8 @@ describe("conversation", () => {
     routes["GET history"] = () =>
       json({
         messages: [
-          { role: "user", text: "Hola", at: "2026-12-08T10:00:00Z", complete: true },
-          { role: "assistant", text: "Hola, ¿qué tal?", at: "2026-12-08T10:00:02Z", complete: true },
+          { role: "user", text: "Hola", at: stamp(), complete: true },
+          { role: "assistant", text: "Hola, ¿qué tal?", at: stamp(), complete: true },
         ],
         status: { state: "active" },
       });
@@ -570,10 +573,44 @@ describe("conversation", () => {
     await vi.waitFor(() => expect(announced()).toBe("Hola, ¿qué tal?"));
   });
 
+  it("does not take the answer to an earlier, identical message for the answer to this one", async () => {
+    routes["POST turn"] = () => json({ error: { code: "internal" } }, 500);
+    routes["GET history"] = () =>
+      json({
+        messages: [
+          { role: "user", text: "Hola", at: stamp(3600), complete: true },
+          { role: "assistant", text: "Hola, ¿qué tal?", at: stamp(3599), complete: true },
+        ],
+        status: { state: "active" },
+      });
+    await openWidget();
+
+    await sendMessage("Hola");
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido enviar el mensaje."));
+    expect(text()).not.toContain("Hola, ¿qué tal?");
+    expect(buttonNamed("Reintentar")).toBeDefined();
+  });
+
+  it("shows the stored answer when it was too long for the history to return the question with it", async () => {
+    const stream = controlledStream();
+    routes["POST turn"] = () => stream.response();
+    routes["GET history"] = () =>
+      json({ messages: [{ role: "assistant", text: "Una respuesta muy larga", at: stamp(), complete: true }], status: { state: "active" } });
+    await openWidget();
+
+    await sendMessage("Cuéntamelo todo");
+    stream.fail();
+
+    await vi.waitFor(() => expect(text()).toContain("Una respuesta muy larga"));
+    expect(text()).not.toContain("No se ha podido");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+  });
+
   it("says the reply is missing, not that the message was lost, when only the message was stored", async () => {
     routes["POST turn"] = [() => json({ error: { code: "internal" } }, 500), textReply("Ahora sí.")];
     routes["GET history"] = () =>
-      json({ messages: [{ role: "user", text: "¿Precio?", at: "2026-12-08T10:00:00Z", complete: true }], status: { state: "active" } });
+      json({ messages: [{ role: "user", text: "¿Precio?", at: stamp(), complete: true }], status: { state: "active" } });
     await openWidget();
 
     await sendMessage("¿Precio?");
@@ -690,6 +727,29 @@ describe("new conversation", () => {
     expect(callsTo("GET history")).toHaveLength(0);
     expect(log()?.hasAttribute("aria-busy")).toBe(false);
     expect(sendButton()?.disabled).toBe(false);
+  });
+
+  it("does not open a second session when the turn it left is refused as expired afterwards", async () => {
+    let refuse!: () => void;
+    const refused = new Promise<void>((resolve) => (refuse = resolve));
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2"), () => session("tok_3")];
+    routes["POST turn"] = async () => {
+      await refused;
+      return json({ error: { code: "unauthorized" } }, 401);
+    };
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(1));
+
+    activate(newButton());
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    refuse();
+    // Let the refused turn run its recovery, if it were to.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2");
   });
 
   it("shows the wait of the session rate limit and lets the visitor retry after it", async () => {
