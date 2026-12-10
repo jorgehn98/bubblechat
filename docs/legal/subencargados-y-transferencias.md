@@ -18,17 +18,19 @@ El Marco de Privacidad está bajo presión (recurso *Latombe*, T-553/23, y carta
 
 Completar al elegir los modelos. Se copia una fila por modelo y bot.
 
-| Bot | Modelo | Proveedor real | País | Mecanismo | ZDR |
+**La lista de proveedores y países la fija el OPERADOR**, restringiéndola para toda su cuenta de OpenRouter en Settings › Privacy (`https://openrouter.ai/settings/privacy`, «Account-Wide Allowed Providers» y «Account-Wide Ignored Providers»): la aplicación no elige ni limita proveedores. Los permitidos ahí son los que se declaran en la tabla. **Si no la restringe**, el texto puede llegar a cualquier proveedor que sirva el modelo, en cualquier país, y así debe declararlo [Un profesional debe validar la transferencia]. Una clave pegada de la cuenta de OpenRouter de un cliente sigue los ajustes de esa cuenta.
+
+| Bot | Modelo | Proveedores permitidos | Países | Mecanismo | ZDR |
 |---|---|---|---|---|---|
-| [BOT] | [MODELO] | [PROVEEDOR] | [PAÍS] | CCT | [sí/no] |
-| Analítica (todos los bots) [BORRAR SI ESTÁ APAGADA] | [MODELO DE ANALÍTICA] | [PROVEEDOR] | [PAÍS] | CCT | La de cada bot |
+| [BOT] | [MODELO] | [PROVEEDORES / CUALQUIERA DEL MODELO] | [PAÍSES / CUALQUIERA] | CCT | [sí/no] |
+| Analítica (todos los bots) [BORRAR SI ESTÁ APAGADA] | [MODELO DE ANALÍTICA] | [PROVEEDORES / CUALQUIERA DEL MODELO] | [PAÍSES / CUALQUIERA] | CCT | La de cada bot |
 
 El proveedor que respondió realmente cada vez queda registrado en la aplicación.
 
 ## Medidas de privacidad frente a los modelos
 
 - Todas las peticiones llevan `data_collection: "deny"` por defecto: solo se enrutan a proveedores que declaran no recoger datos.
-- **Retención cero (ZDR)** opcional por bot (ADR 0014, punto 6). Si se activa, solo responden proveedores compatibles.
+- **Retención cero (ZDR)** opcional por bot (ADR 0014, punto 6). Si se activa, solo responden proveedores compatibles; salvo que la cuenta de OpenRouter esté en «ZDR only», eso incluye los de «Safety Retention», que pueden conservar el texto solo para prevenir abusos.
 - Si algún día se cambia este valor por defecto en una instancia, hay que actualizar esta lista y avisar al CLIENTE.
 - La cuenta de OpenRouter es del OPERADOR; cada cliente puede tener un espacio de trabajo y una clave propios [OPCIONAL, SI SE USA EL MODO DE CLAVE POR CLIENTE], lo que separa el consumo, no la responsabilidad de privacidad.
 

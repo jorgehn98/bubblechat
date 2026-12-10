@@ -266,6 +266,18 @@ Set the previous version and the digest you recorded in `BUBBLECHAT_IMAGE` and r
 
 `GET /healthz` answers `200` when the database responds and the worker has beaten in the last 3 minutes, and `503` otherwise. Nothing restarts the container because of it. Point an external probe (UptimeRobot or similar) at `https://chat.example.com/healthz` and send the alert to an address you read.
 
+## Models and the providers that receive the text
+
+You choose **models**; the app does not choose or restrict the **providers** that serve them. Every request to OpenRouter (chat, embeddings and analytics) carries `data_collection: "deny"`, and `zdr: true` for a bot with zero data retention. Among the providers that serve the model and pass those two filters, OpenRouter picks: there can be many (17 for one model in a test of this project), in any country.
+
+**Restrict them before real visitors**, for the whole account, at [OpenRouter → Settings → Privacy](https://openrouter.ai/settings/privacy):
+
+- **Account-Wide Allowed Providers** and **Account-Wide Ignored Providers** apply to every API request of the account ([provider selection](https://openrouter.ai/docs/guides/routing/provider-selection)). Check afterwards that each model you use still has a provider left: a request no provider satisfies fails.
+- Zero data retention can be enforced there too. Enforced there or per bot, OpenRouter still allows "Safety Retention" endpoints, which may keep prompts to prevent abuse, **unless the account is set to "ZDR only"**; self-serve accounts allow them by default ([zero data retention](https://openrouter.ai/docs/guides/features/zdr)).
+- A key pasted from **a client's own OpenRouter account** follows that account's settings, not yours: set the restriction there as well.
+
+The providers you allow are the ones you declare, with their countries, in [`docs/legal`](../legal/README.md). **Without a restriction, any provider of the model may receive the text, transcripts included, in any country**: declare exactly that, and have a professional validate the transfer.
+
 ## AI cost and reconciliation
 
 The app records the cost of each model call as OpenRouter reports it. Until a day is reconciled, that figure is an **estimate**. Every night at 02:30 UTC the app reconciles, for each client that has its own key, the complete UTC days among the last 30 that are still missing:
@@ -308,7 +320,8 @@ Analytics is **off** until the admin pastes an OpenRouter model id in Settings �
 
 Read this before turning it on:
 
-- It is one setting for the **whole instance**, with no switch per client or bot. Each transcript (the last 30 messages, 12,000 characters at most) goes to that model through OpenRouter, with `data_collection: "deny"` and the bot's zero data retention setting. A bot with zero data retention needs a model that offers it, or its analyses fail.
+- It is one setting for the **whole instance**, with no switch per client or bot. Each transcript (the last 30 messages, 12,000 characters at most) goes to that model through OpenRouter, with `data_collection: "deny"` and the bot's zero data retention setting. A bot with zero data retention needs a model that offers it, or its analyses fail. An archived client's conversations are not sent.
+- Which provider receives a transcript is OpenRouter's choice unless you restrict the account's providers ([Models and the providers that receive the text](#models-and-the-providers-that-receive-the-text)). Do it before turning analytics on.
 - It also analyses conversations whose last message is up to 7 days old. Agree it with each client and update the privacy texts in [`docs/legal`](../legal/README.md) first.
 - A conversation is analysed after 30 minutes without messages (10 to 240, configurable), up to 25 per pass every 5 minutes, and 3 times at most.
 - Its cost appears as "Analytics" in each client's breakdown and counts towards the bot's spend cap.

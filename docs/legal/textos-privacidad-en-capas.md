@@ -66,7 +66,7 @@ Añadir a la política de privacidad de la web del CLIENTE, completando los corc
 
 **Destinatarios y encargados.** Proveedores que actúan por nuestra cuenta: [OPERADOR] (gestión del asistente), su proveedor de alojamiento (Railway) y los proveedores de modelos de IA a través de OpenRouter, que por defecto no recogen datos [y, si procede: nuestras herramientas, CRM, etc.]. [Otros destinatarios.]
 
-**Transferencias internacionales.** Algunos proveedores están en EE. UU. Las transferencias se apoyan en el Marco de Privacidad UE-EE. UU. o en cláusulas contractuales tipo.
+**Transferencias internacionales.** Algunos proveedores están en EE. UU. [ELEGIR según la restricción de proveedores de la cuenta de OpenRouter — CON RESTRICCIÓN: Los proveedores de modelos de IA que pueden recibir tus mensajes están en [PAÍSES]. Las transferencias se apoyan en el Marco de Privacidad UE-EE. UU. o en cláusulas contractuales tipo. — SIN RESTRICCIÓN (un profesional debe validarlo): Tus mensajes pueden llegar a cualquier proveedor del modelo de IA que usamos, en cualquier país.]
 
 **Conservación.** Las conversaciones se conservan [12 meses] desde el último mensaje y los datos de contacto [24 meses] desde su recogida, salvo que antes pidas su supresión; después se borran automáticamente. [BORRAR SI NO HAY ANALÍTICA: Los análisis se borran con su conversación (tras el borrado automático, en una limpieza diaria posterior).] Puede quedar copia de seguridad hasta 27 días más. Lo que ya se haya enviado a nuestras herramientas [CRM, automatizaciones] se conserva según sus propios plazos.
 
