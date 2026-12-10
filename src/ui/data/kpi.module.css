@@ -5,7 +5,13 @@
   border-bottom: var(--bc-border-width) solid var(--bc-border);
 }
 
+/* Label, figure and delta are rows shared across the strip (subgrid): a label that
+   takes two lines must not leave its figure lower than the others. */
 .kpi {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   padding: var(--bc-space-4) var(--bc-gutter);
   border-left: var(--bc-border-width) solid var(--bc-border);
