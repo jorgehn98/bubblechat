@@ -118,10 +118,12 @@ A client user never receives the data of other clients or the admin-only fields:
 
 | Field | What it does |
 | --- | --- |
-| System prompt | Up to 20,000 characters. `{{brand_name}}` and `{{language}}` are replaced per conversation. A fixed rule that the assistant is an AI and never claims to be human is always appended after it. |
+| System prompt | Up to 200,000 characters. `{{brand_name}}` and `{{language}}` are replaced per conversation. A fixed rule that the assistant is an AI and never claims to be human is always appended after it. |
 | Model | Any OpenRouter model id in the form `provider/model`; the list is only a suggestion and the id is not checked until the first call. |
 | Fallback models | From 0 to 3, different from each other and from the main model, tried in order if it fails. |
 | Zero data retention (ZDR) | Asks OpenRouter for zero data retention endpoints only. According to OpenRouter, "Safety Retention" endpoints, where OpenRouter or the provider may keep the text to prevent abuse, are still used unless the account is set to "ZDR only" in Settings › Privacy, and flagged child sexual abuse material may be kept even then ([deployment guide](docs/guides/deploy.md#models-and-the-providers-that-receive-the-text)). With or without it, requests ask for providers that do not collect the data (`data_collection: deny`). |
+| Reasoning effort | Optional. «Model default» (the default) sends nothing and the model decides; a level (`max`, `xhigh`, `high`, `medium`, `low`, `minimal`, `none`) is sent to OpenRouter as `reasoning.effort`. Not every model accepts every level; `none` turns reasoning off where the model supports it. |
+| Limits | All off by default: BubbleChat puts no limit on what the model does, and only the model's own apply. Each is optional: output tokens per answer, answer timeout, tools timeout (webhooks and MCP), steps per answer, tool calls per answer, and how many of the newest messages of the conversation are sent to the model. By default the model reads the whole conversation, and OpenRouter shortens it from the middle if it does not fit. |
 | Pause the bot | The widget shows the paused message on every appearance until you **Resume the bot**. |
 
 ### Appearances and the embed snippet
@@ -213,7 +215,7 @@ A turn has at most 5 model steps and 8 tool calls. Whatever a tool returns (a do
 
 The administrator gives a bot its own tools from the **Agent** tab. Client users never see their configuration, and in a transcript they read a plain summary of each call.
 
-- **Webhook tools** call your URL with `POST` or `GET`. You write the description the model reads and a restricted JSON Schema for the input, and can add headers (secret ones are stored encrypted) and a timeout from 1 to 20 s (10 by default). The screen has a test call.
+- **Webhook tools** call your URL with `POST` or `GET`. You write the description the model reads and a restricted JSON Schema for the input, and can add headers (secret ones are stored encrypted) and a timeout from 1 to 20 s (10 by default) for the screen's test call; a call while the bot answers has no time limit unless the bot sets a tools timeout under Limits. The screen has a test call.
 - **MCP servers**, up to 5 per bot. Their tools arrive switched off and you approve each one; if its description or schema later changes, it is switched off until you approve it again. Listings are refreshed daily.
 
 A bot has at most 20 enabled external tools, webhooks and MCP together. Calls follow the same [outbound safety](#contacts-and-the-webhook) rules as the contact webhook, and are rate limited per conversation and per bot. Details: [tools](docs/cores/tools.md).
