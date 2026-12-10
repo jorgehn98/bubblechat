@@ -35,8 +35,9 @@ First release. The date is set when the `v1.0.0` tag is created.
 #### Knowledge, catalogue and contacts
 
 - Documents from pasted text, `.txt`, `.md`, PDF and DOCX, searched by meaning and by words (the question's embedding is waited for, with no time cut), with replacement by name, retry and an hourly sweep of stuck ingestions. No OCR.
+- PDF and DOCX files are read two at a time; the rest of those sent meanwhile are accepted and wait their turn as «Queued» documents instead of being refused, and the page says so and updates itself. A file that cannot be read now shows its reason on the document instead of in the upload dialog.
 - Product catalogue per bot: CSV import with a preview of the differences, row editor, hidden columns, search by reference and typo-tolerant text (the assistant gets up to 8 rows with whole cells, up to 5,000 characters), and CSV export.
-- No limit of content per bot: documents and chunks, catalogue rows, active tools, MCP servers and allowed domains are not capped (only the size of each upload, 60 catalogue columns and the two uploads read at once stay), and the CSV exports of contacts and the catalogue download whole, streamed in batches. A model provider may refuse a request with more tools than it accepts.
+- No limit of content per bot: documents and chunks, catalogue rows, active tools, MCP servers and allowed domains are not capped (only the size of each upload, 60 catalogue columns and the two catalogue uploads read at once stay), and the CSV exports of contacts and the catalogue download whole, streamed in batches. A model provider may refuse a request with more tools than it accepts.
 - Contact form captured in the conversation after a privacy notice, delivered by webhook (envelope or flat body, retries, idempotency key, encrypted secret headers) and exportable as CSV, at most 10 contacts saved per conversation and no limit per message.
 - Conversations with transcript and tool calls, for the admin and the client. The admin also sees each model call of a conversation with the provider that answered, its tokens and its cost.
 
