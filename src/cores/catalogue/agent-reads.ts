@@ -1,6 +1,6 @@
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 
-import { containsPattern, getDb, safeErrorCode } from "@/platform/db";
+import { containsPattern, getDb, safeErrorCode, type Executor } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
 import { ownerOf } from "@/cores/bots";
 
@@ -119,27 +119,29 @@ interface Tier {
   score: SQL;
   /** Over the tier's own columns, aliased `c`: `c.score`, `c.ref_norm`, `c.ref_compact`, `c.id`. */
   order: SQL;
-  /** Only the tiers after the reference ones: an exact reference is the answer, and the text tiers would only add noise. */
-  afterReferences?: boolean;
+  /**
+   * Runs only when the first `after` tiers found nothing: the text tiers wait for the exact reference ones (an exact
+   * reference is the answer, and the rows that mention it only noise), and for all the reference ones when no word of
+   * the query occurs in the catalogue (a partial reference is then the answer, and a typo scan would only cost).
+   */
+  after?: number;
 }
 
 /**
  * The candidates of a tier, as a CTE. `where` goes inside its own parentheses: `sql.join` adds none, so a tier
  * whose predicate has an `or` would otherwise escape the bot filter and the guard (it is what leaked a bot's
  * rows to another). A tier only runs when the tiers before it found fewer than `wanted` rows between them, and
- * the text tiers only when no reference equals the query: the guard is a one-time filter, so the scan of a later
- * tier is skipped, not just emptied.
+ * when the tiers it waits for (`after`) found none: the guard is a one-time filter, so the scan of a later tier is
+ * skipped, not just emptied.
  */
 function candidatesOf(
   index: number,
   tier: Tier,
-  { botId, wanted, cap, exactTiers, filter }: { botId: string; wanted: number; cap: number | null; exactTiers: number; filter: SQL | null },
+  { botId, wanted, cap, filter }: { botId: string; wanted: number; cap: number | null; filter: SQL | null },
 ): SQL {
   const before = Array.from({ length: index }, (_, previous) => sql`select id from ${sql.raw(`t${previous + 1}`)}`);
   const conditions = index === 0 ? [] : [sql`(select count(distinct id) from (${sql.join(before, sql` union all `)}) as seen) < ${sql.raw(String(wanted))}`];
-  if (tier.afterReferences) {
-    for (let exact = 0; exact < exactTiers; exact++) conditions.push(sql`not exists (select 1 from ${sql.raw(`t${exact + 1}`)})`);
-  }
+  for (let earlier = 0; earlier < (tier.after ?? 0); earlier++) conditions.push(sql`not exists (select 1 from ${sql.raw(`t${earlier + 1}`)})`);
   const guard = conditions.length === 0 ? sql`true` : sql.join(conditions, sql` and `);
   return sql`${sql.raw(`t${index + 1}`)} as materialized (
     select c.* from (
@@ -161,47 +163,57 @@ function containsTerm({ joined, split }: QueryTerm): SQL {
 /** The start of a row's searched text, which the text tiers rank by and typos are compared with (see `HEAD_CHARS`). */
 const head = sql`left(${catRows.searchText}, ${sql.raw(String(HEAD_CHARS))})`;
 
-/** The rows of the bot that contain the i-th word of the query, from the statistics of the word tier. */
-const df = (i: number) => sql`(select ${sql.raw(`df${i}`)} from w)`;
+/** A number of the application as a literal of the statement (a weight, never text of the visitor). */
+const real = (value: number) => sql.raw(`${value.toFixed(6)}::real`);
 
 /**
  * The word-by-word tier (CAT-D9): a row is a candidate when it contains any word of the query, and scores the sum of
  * the weights of the words it contains. A word weighs ln((N + 1) / (df + 1)), N being the bot's rows and df the rows
- * that contain it, so a word almost every row has («led», «negro») barely counts and a rare one decides. A word that
- * no row contains is taken as a typo: it counts, weighted by its similarity, where it is close (word similarity ≥ 0.5)
- * to a word of the start of the row's text, and only on rows that contain another word of the query (on every row
- * when none of its words occurs). The statistics are a CTE that only runs when this tier does.
+ * that contain it (counted before, `wordCounts`), so a word almost every row has («led», «negro») barely counts and a
+ * rare one decides. A word that no row contains is taken as a typo: it counts, weighted by its similarity, where it is
+ * close (word similarity ≥ 0.5) to a word of the start of the row's text. With some word in the catalogue, only the
+ * rows that contain one are read, through the trigram index; with none, every row of the bot is compared.
  */
-function wordTier(terms: readonly QueryTerm[], botId: string): { stats: SQL; tier: Tier } {
-  const ofBot = sql`${catRows.botId} = ${botId}::uuid`;
-  const stats = sql`w as materialized (select
-    (select count(*) from ${catRows} where ${ofBot})::float8 as n,
-    ${sql.join(
-      terms.map((term, i) => sql`(select count(*) from ${catRows} where ${ofBot} and ${containsTerm(term)})::float8 as ${sql.raw(`df${i}`)}`),
-      sql`, `,
-    )})`;
-  const known = sql.join(terms.map((_, i) => sql`(${df(i)} > 0)::int`), sql` + `);
-  const anyMatch = sql.join(terms.map((_, i) => sql`m.${sql.raw(`m${i}`)}`), sql` or `);
-  // OFFSET 0 keeps each lateral a subquery of its own: pulled up, its expressions would be evaluated again wherever they are used.
-  const from = sql`
-    cross join lateral (select ${sql.join(terms.map((term, i) => sql`${containsTerm(term)} as ${sql.raw(`m${i}`)}`), sql`, `)} offset 0) as m
-    cross join lateral (select ${sql.join(
-      terms.map(
-        (term, i) =>
-          sql`case when ${df(i)} = 0 and (${anyMatch} or (${known}) = 0) then word_similarity(${term.joined}, ${head}) else 0 end as ${sql.raw(`s${i}`)}`,
-      ),
-      sql`, `,
-    )} offset 0) as u`;
-  const score = sql.join(
-    terms.map(
-      (_, i) =>
-        sql`ln(((select n from w) + 1) / (${df(i)} + 1)) * (case when m.${sql.raw(`m${i}`)} then 1 when u.${sql.raw(`s${i}`)} >= ${sql.raw(WORD_TYPO_SIMILARITY)} then u.${sql.raw(`s${i}`)} else 0 end)`,
-    ),
-    sql` + `,
-  );
-  return { stats, tier: { from, where: sql`(${score}) > 0`, score, order: sql`c.score desc, c.ref_norm`, afterReferences: true } };
+function wordTier(terms: readonly QueryTerm[], counts: WordCounts): Omit<Tier, "order"> {
+  const weightOf = (df: number) => Math.log((counts.rows + 1) / (df + 1));
+  const known = terms.flatMap((term, i) => ((counts.df[i] ?? 0) > 0 ? [{ term, weight: weightOf(counts.df[i] ?? 0) }] : []));
+  const typos = terms.flatMap((term, i) => ((counts.df[i] ?? 0) === 0 ? [{ term, weight: weightOf(0), as: `s${i}` }] : []));
+  const scores = [
+    ...known.map(({ term, weight }) => sql`${real(weight)} * (${containsTerm(term)})::int`),
+    ...typos.map(({ weight, as }) => sql`${real(weight)} * (case when u.${sql.raw(as)} >= ${sql.raw(WORD_TYPO_SIMILARITY)} then u.${sql.raw(as)} else 0 end)`),
+  ];
+  // OFFSET 0 keeps the lateral a subquery of its own: pulled up, its similarities would be computed again wherever they are used.
+  const from =
+    typos.length === 0
+      ? undefined
+      : sql`cross join lateral (select ${sql.join(
+          typos.map(({ term, as }) => sql`word_similarity(${term.joined}, ${head}) as ${sql.raw(as)}`),
+          sql`, `,
+        )} offset 0) as u`;
+  const where =
+    known.length > 0
+      ? sql.join(known.map(({ term }) => containsTerm(term)), sql` or `)
+      : sql.join(typos.map(({ as }) => sql`u.${sql.raw(as)} >= ${sql.raw(WORD_TYPO_SIMILARITY)}`), sql` or `);
+  return { ...(from ? { from } : {}), where, score: sql.join(scores, sql` + `) };
 }
 
+/** The bot's rows and, for each word of a query, how many contain it. */
+interface WordCounts {
+  rows: number;
+  df: number[];
+}
+
+/** One statement: every count goes through an index (the bot's references, the trigrams of the searched text). */
+async function wordCounts(tx: Executor, botId: string, terms: readonly QueryTerm[]): Promise<WordCounts> {
+  const ofBot = sql`${catRows.botId} = ${botId}::uuid`;
+  const [row] = await tx.execute<Record<string, number>>(sql`select
+    (select count(*) from ${catRows} where ${ofBot})::int as n,
+    ${sql.join(
+      terms.map((term, i) => sql`(select count(*) from ${catRows} where ${ofBot} and ${containsTerm(term)})::int as ${sql.raw(`df${i}`)}`),
+      sql`, `,
+    )}`);
+  return { rows: Number(row?.n ?? 0), df: terms.map((_, i) => Number(row?.[`df${i}`] ?? 0)) };
+}
 export type CatalogueSort = "relevance" | "price_asc" | "price_desc";
 
 export interface CatalogueSearchOptions {
@@ -294,7 +306,7 @@ export async function search(botId: string, query: string, options: CatalogueSea
   const tiers: Tier[] = [];
   let exactTiers = 0;
   let terms: QueryTerm[] = [];
-  let stats: SQL | null = null;
+  let allTerms: QueryTerm[] = [];
   if (norm === "") {
     tiers.push({ where: sql`true`, score: sql`0`, order: ranked(sql`c.ref_norm`) });
   } else {
@@ -306,27 +318,40 @@ export async function search(botId: string, query: string, options: CatalogueSea
     exactTiers = compact === "" ? 1 : 2;
     const fuzzy = norm.length >= MIN_FUZZY_CHARS;
     if (fuzzy && compact.length >= MIN_FUZZY_CHARS) {
-      tiers.push({ where: sql`${catRows.refCompact} like ${containsPattern(compact)}`, score: sql`0`, order: byLength, afterReferences: true });
+      tiers.push({ where: sql`${catRows.refCompact} like ${containsPattern(compact)}`, score: sql`0`, order: byLength, after: exactTiers });
     }
-    const allTerms = queryTerms(contentWords(folded));
-    // Only the LIKEs are capped: each is an extra condition to scan with, while the similarity compares the whole query once.
-    terms = allTerms.slice(0, MAX_WORDS);
-    if (fuzzy && terms.length > 0) {
-      // A quantity is stored as "15w" or as "15 w": both spellings of the whole query are tried and the better one scores.
-      const spellings = [...new Set([allTerms.map((term) => term.joined).join(" "), allTerms.map((term) => term.split).join(" ")])];
-      const closeTo = sql`(${sql.join(spellings.map((spelling) => sql`${spelling} <% ${catRows.searchText}`), sql` or `)})`;
-      const headScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${head})`), sql`, `)})`;
-      const wholeScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${catRows.searchText})`), sql`, `)})`;
-      // Every word first, then some of them by how rare they are, then the whole query merely close: a row with every
-      // word is a better answer than one with a few, and both than one that only looks like the query.
-      const relevance = ranked(sql`c.score desc, c.ref_norm`);
-      tiers.push({ where: sql.join(terms.map(containsTerm), sql` and `), score: headScore, order: relevance, afterReferences: true });
-      const words = wordTier(terms, botId);
-      stats = words.stats;
-      tiers.push({ ...words.tier, order: relevance });
-      tiers.push({ where: closeTo, score: wholeScore, order: relevance, afterReferences: true });
+    if (fuzzy) {
+      allTerms = queryTerms(contentWords(folded));
+      // Only the LIKEs are capped: each is an extra condition to scan with, while the similarity compares the whole query once.
+      terms = allTerms.slice(0, MAX_WORDS);
     }
   }
+  const referenceTiers = tiers.length;
+
+  /**
+   * The text tiers, once it is known which words of the query the catalogue has. Every word first (only when every word
+   * is in it), then some of them by how rare they are, then the whole query merely close: a row with every word is a
+   * better answer than one with a few, and both than one that only looks like the query. The last one only runs when some
+   * word is in no row (a typo, words glued or split another way): with every word in the catalogue the word tier has
+   * already brought every row that holds one, and the trigram index of a short word or a number reads most rows. When
+   * no word is in the catalogue they wait for all the reference tiers: a partial reference is then the answer.
+   */
+  const textTiers = (counts: WordCounts): Tier[] => {
+    // A quantity is stored as "15w" or as "15 w": both spellings of the whole query are tried and the better one scores.
+    const spellings = [...new Set([allTerms.map((term) => term.joined).join(" "), allTerms.map((term) => term.split).join(" ")])];
+    const closeTo = sql`(${sql.join(spellings.map((spelling) => sql`${spelling} <% ${catRows.searchText}`), sql` or `)})`;
+    const headScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${head})`), sql`, `)})`;
+    const wholeScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${catRows.searchText})`), sql`, `)})`;
+    const relevance = ranked(sql`c.score desc, c.ref_norm`);
+    const anyKnown = counts.df.some((df) => df > 0);
+    const allKnown = counts.df.every((df) => df > 0);
+    const after = anyKnown ? exactTiers : referenceTiers;
+    return [
+      ...(allKnown ? [{ where: sql.join(terms.map(containsTerm), sql` and `), score: headScore, order: relevance, after }] : []),
+      { ...wordTier(terms, counts), order: relevance, after },
+      ...(allKnown ? [] : [{ where: closeTo, score: wholeScore, order: relevance, after }]),
+    ];
+  };
   const filter = filters.length === 0 ? null : sql.join(filters, sql` and `);
   // A listing has one tier and no cap: its total is exact and every page of it can be read.
   const cap = norm === "" ? null : Math.max(CANDIDATES, wanted + 1);
@@ -337,8 +362,11 @@ export async function search(botId: string, query: string, options: CatalogueSea
     .transaction(async (tx) => {
       // Local to this transaction, so the pooled connection does not keep them.
       await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', ${WORD_SIMILARITY}, true), set_config('statement_timeout', ${timeoutMs}, true)`);
+      // Which words the catalogue has decides the text tiers: counted first, each through the trigram index.
+      const counts = terms.length > 0 ? await wordCounts(tx, botId, terms) : null;
+      if (counts) tiers.push(...textTiers(counts));
       const found = sql.join(tiers.map((_, index) => sql`select * from ${sql.raw(`t${index + 1}`)}`), sql` union all `);
-      const ctes = [...(stats ? [stats] : []), ...tiers.map((tier, index) => candidatesOf(index, tier, { botId, wanted, cap, exactTiers, filter }))];
+      const ctes = tiers.map((tier, index) => candidatesOf(index, tier, { botId, wanted, cap, filter }));
       const capped = cap === null ? sql`false` : sql.join(tiers.map((_, index) => sql`(select count(*) from ${sql.raw(`t${index + 1}`)}) >= ${sql.raw(String(cap))}`), sql` or `);
       const [result] = await tx.execute<{ total: string | number; capped: boolean; rows: Array<{ ref: string; data: unknown }> | null; categories: Array<{ value: string; rows: number }> | null; prices: { min: number | string; max: number | string } | null }>(sql`
         with ${sql.join(ctes, sql`, `)},
@@ -359,16 +387,9 @@ export async function search(botId: string, query: string, options: CatalogueSea
                   group by category_norm order by rows desc, value limit ${sql.raw(String(FACET_CATEGORIES))}) as f)`
           } as categories,
           ${hasPrice ? sql`(select jsonb_build_object('min', min(price), 'max', max(price)) from best where price is not null)` : sql`null::jsonb`} as prices`);
-      const total = Number(result?.total ?? 0);
-      if (total > 0 || terms.length === 0) return { result, missingWords: undefined };
-      // Nothing matched: the words no row contains are the ones to change (a typo the word tier did not forgive, a word of another language).
-      const missing = await tx.execute<{ word: string }>(sql`
-        select word from (values ${sql.join(
-          terms.map((term, i) => sql`(${i}, ${term.joined}, not exists (select 1 from ${catRows} where ${catRows.botId} = ${botId}::uuid and ${containsTerm(term)}))`),
-          sql`, `,
-        )}) as q(i, word, missing)
-        where missing order by i`);
-      return { result, missingWords: missing.map((entry) => entry.word) };
+      // When nothing matched, the words no row contains are the ones to change (a typo the word tier did not forgive, a word of another language).
+      const missingWords = Number(result?.total ?? 0) > 0 || !counts ? undefined : terms.filter((_, i) => counts.df[i] === 0).map((term) => term.joined);
+      return { result, missingWords };
     })
     .catch((error: unknown) => {
       // The driver's error carries the query and its parameters, which are the visitor's words: only the code leaves (57014 is a cancelled query).

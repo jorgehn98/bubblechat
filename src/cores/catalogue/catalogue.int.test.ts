@@ -1014,6 +1014,12 @@ describe("catalogue: words of a query one by one", () => {
     expect(await refsOf(botId, "AB-1")).toEqual(["AB-1", "AB-10"]);
   });
 
+  it("answers a partial reference whose letters no row's text holds with the references alone", async () => {
+    const botId = await shop();
+    // «mp1» is inside the reference LMP-1 but in no searched text (which holds «lmp-1»): no word tier looks for a typo of it.
+    expect(await refsOf(botId, "mp1")).toEqual(["LMP-1"]);
+  });
+
   it("names the words no row contains when nothing matches", async () => {
     const botId = await shop();
     expect(await search(botId, "xilófono quokka")).toEqual({ total: 0, hasMore: false, rows: [], missingWords: ["xilofono", "quokka"] });
