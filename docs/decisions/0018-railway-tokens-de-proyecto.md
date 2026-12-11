@@ -13,13 +13,14 @@ Railway tiene también **tokens de proyecto**, limitados a un entorno de un proy
 - `projectToken { projectId environmentId }` devuelve su proyecto y su entorno.
 - `usage(projectId: <el suyo>, …, groupBy: [PROJECT_ID, SERVICE_ID], includeDeleted: true)` devuelve el uso por proyecto y servicio; con otro proyecto responde `Not Authorized`.
 - `estimatedUsage(projectId: <el suyo>)` funciona.
+- `project(id)` devuelve el nombre real del proyecto y sus servicios.
 
-Sin comprobar: si un token de proyecto puede leer el nombre y los servicios de su proyecto, y si el uso que devuelve es el de todo el proyecto o solo el de su entorno.
+Sin comprobar: si el uso que devuelve es el de todo el proyecto o solo el de su entorno.
 
 ## Decisión
 - **Tokens de proyecto como opción recomendada**, uno por proyecto de cliente, creados en el proyecto → Settings → Tokens, en el entorno de producción. Se añaden, sustituyen y quitan en Ajustes → Railway. El token de workspace sigue disponible como alternativa, con su aviso de riesgo.
 - **Los dos modos no conviven**: con un workspace conectado no se añaden tokens de proyecto, y con tokens de proyecto no se conecta un workspace. Así cada día de uso tiene una sola fuente y no se cuenta dos veces.
-- Cada token se valida como se usará (su identidad, un día de uso de su proyecto y el proyecto), se guarda cifrado y la sincronización horaria lee cada proyecto con su propio token. Si Railway no deja leer el proyecto, se guarda con su id como nombre y con los servicios que aparezcan en ese día de uso.
+- Cada token se valida como se usará (su identidad, un día de uso de su proyecto y el proyecto), se guarda cifrado y la sincronización horaria lee cada proyecto con su propio token. Si Railway no dejara leer el proyecto (un camino defensivo: leerlo funciona), se guarda con su id como nombre y con los servicios que aparezcan en ese día de uso; los que aparezcan después en su uso, o con un token nuevo, se añaden sin quitar ninguno.
 - Un token que falla no detiene a los demás, y se avisa una vez por token hasta que vuelve a funcionar.
 - No cambian la caché de proyectos para vincular clientes, los vínculos, los precios, el cálculo diario del coste ni la facturación. El detalle está en [INF-D10](../cores/infra.md#inf-d10-tokens-de-proyecto-la-alternativa-recomendada-al-token-de-workspace).
 
