@@ -2,8 +2,10 @@ export { connectRailway, disconnectRailway, refreshProjects, syncNow } from "./c
 export type { ConnectRailwayInput } from "./connection";
 export { setPrice } from "./prices";
 export type { SetPriceInput } from "./prices";
-export { connection, dailyCost, lastSync, priceTable, projects, sources, syncedThrough } from "./reads";
-export type { ClientInfraCost, ClientSourceView, ConnectionView, DailyCostInput, LastSync, PriceView, ProjectView } from "./reads";
+export { addProjectToken, removeProjectToken, replaceProjectToken } from "./project-tokens";
+export type { AddProjectTokenInput, ReplaceProjectTokenInput } from "./project-tokens";
+export { connection, dailyCost, lastSync, priceTable, projects, projectTokens, sources, syncedThrough } from "./reads";
+export type { ClientInfraCost, ClientSourceView, ConnectionView, DailyCostInput, LastSync, PriceView, ProjectTokenView, ProjectView } from "./reads";
 export { linkClient, setClientSource } from "./sources";
 export type { ClientLinksInput, ClientSourceInput } from "./sources";
 export { syncJob, syncRailway } from "./sync";

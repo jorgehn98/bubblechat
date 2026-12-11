@@ -9,7 +9,7 @@ import { RailwaySettingsTemplate, type RailwaySettingsTemplateProps } from "@/ui
 import { useAttempts } from "../../_attempts";
 import type { RailwayIntent, RailwaySettingsState } from "./actions";
 
-type Props = Omit<RailwaySettingsTemplateProps, "actions" | "connectForm" | "priceErrors" | "priceValues" | "notice" | "formKey"> & {
+type Props = Omit<RailwaySettingsTemplateProps, "actions" | "connectForm" | "projectTokenForm" | "priceErrors" | "priceValues" | "notice" | "formKey"> & {
   action: (previous: RailwaySettingsState, formData: FormData) => Promise<RailwaySettingsState>;
 };
 
@@ -29,6 +29,7 @@ export function RailwaySettingsScreen({ action, ...template }: Props) {
         {...template}
         formKey={attempt}
         connectForm={state.connectForm}
+        projectTokenForm={state.projectTokenForm}
         priceErrors={state.priceErrors}
         priceValues={state.priceValues}
         notice={state.notice}
@@ -37,6 +38,11 @@ export function RailwaySettingsScreen({ action, ...template }: Props) {
           disconnect: run("disconnect"),
           syncNow: run("sync"),
           refreshProjects: run("refresh"),
+          saveProjectToken: run("token"),
+          removeProjectToken: (projectId) => (formData) => {
+            formData.set("projectId", projectId);
+            run("removeToken")(formData);
+          },
           setPrice: run("price"),
         }}
       />

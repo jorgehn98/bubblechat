@@ -21,10 +21,10 @@
 | [0015](0015-openrouter-cuenta-personal-workspaces.md) | OpenRouter con la cuenta personal y un workspace `bc-<cliente>` por cliente | superseded by 0017 |
 | [0016](0016-nombre-repositorio-y-dominios.md) | Repositorio jorgehn98/bubblechat; landing en jorgex.si; instancia en bubblechat.jorgex.si | accepted |
 | [0017](0017-openrouter-un-workspace-clave-custom.md) | OpenRouter: un solo workspace con una clave por cliente y una clave de gestión Custom | accepted |
+| [0018](0018-railway-tokens-de-proyecto.md) | Railway: un token de proyecto por cliente para el coste de infraestructura | accepted |
 
 ## Pendientes
 
-- Verificar al implementar qué tipo de token de Railway permite leer el uso con el mínimo de permisos (0013).
 - Prueba de restauración y confirmación de la región EU West, antes de activar el cliente de referencia (0011).
 - Avisos de seguridad y OpenSSF Scorecard de las dependencias al montar el esqueleto (0002).
 - Riesgos abiertos aceptados: marcado del texto de IA (art. 50.2), marca blanca y Marco de Privacidad (0014).

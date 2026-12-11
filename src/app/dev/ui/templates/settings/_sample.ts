@@ -2,7 +2,7 @@
 // arrives preformatted per language, as the platform i18n will deliver it.
 import { mcpExamples } from "@/app/(panel)/settings/mcp/_examples";
 import type { McpTokenRow } from "@/ui/templates/settings/McpAccessTemplate";
-import type { RailwayPriceRow, RailwayProjectRow } from "@/ui/templates/settings/RailwaySettingsTemplate";
+import type { RailwayPriceRow, RailwayProjectRow, RailwayProjectTokenRow } from "@/ui/templates/settings/RailwaySettingsTemplate";
 
 import type { Lang } from "../../_copy";
 import { sample } from "../../_sample";
@@ -31,6 +31,14 @@ export function projects(lang: Lang): RailwayProjectRow[] {
     },
     { id: "p-ribera", name: "panaderia-ribera", services: ["web"], clients: ["Panadería Ribera (muestra)"], deleted: false },
     { id: "p-old", name: lang === "es" ? "pruebas-2025" : "tests-2025", services: [], clients: [], deleted: true },
+  ];
+}
+
+/** Two project tokens, one of them failing: the error text arrives as the panel words it. */
+export function projectTokens(lang: Lang, error: { text: string; code: string }): RailwayProjectTokenRow[] {
+  return [
+    { id: "p-alameda", name: "ciclos-alameda-prod", environmentId: "env_production", status: "connected", through: lang === "es" ? "11 dic 2026" : "11 Dec 2026", error: null },
+    { id: "p-ribera", name: "panaderia-ribera", environmentId: "env_production", status: "failed", through: lang === "es" ? "2 dic 2026" : "2 Dec 2026", error },
   ];
 }
 

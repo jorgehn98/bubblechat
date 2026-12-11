@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { RailwaySettingsTemplate, type RailwaySettingsTemplateProps } from "@/ui/templates/settings/RailwaySettingsTemplate";
 
 import { copy } from "./_copy";
-import { EFFECTIVE_FROM, prices, projects, WORKSPACE_ID } from "./_sample";
+import { EFFECTIVE_FROM, prices, projects, projectTokens, WORKSPACE_ID } from "./_sample";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -18,9 +18,10 @@ const base: RailwaySettingsTemplateProps = {
   texts: c.railway,
   hrefs: { general: "#g", billing: "#b", railway: "#r", analytics: "#a" },
   connection: { status: "connected", workspaceId: WORKSPACE_ID, lastSync: "hace 12 min", error: null },
+  projectTokens: { rows: [] },
   projects: { rows: projects("es"), refreshed: "hace 3 min" },
   prices: { rows: prices("es", c.sample.fromStart), measurements: c.sample.measurements, effectiveFrom: EFFECTIVE_FROM.es },
-  actions: { connect: noop, disconnect: noop, syncNow: noop, refreshProjects: noop, setPrice: noop },
+  actions: { connect: noop, disconnect: noop, syncNow: noop, refreshProjects: noop, saveProjectToken: noop, removeProjectToken: () => noop, setPrice: noop },
 };
 
 let root: Root | undefined;
@@ -68,6 +69,39 @@ describe("Railway token field", () => {
       act(() => root?.unmount());
       el.remove();
     }
+  });
+});
+
+const tokenForm = (el: HTMLElement) => el.querySelector<HTMLInputElement>("input[name=token]")?.closest("form") ?? null;
+
+describe("Railway project tokens", () => {
+  const off = { status: "disconnected", workspaceId: null, lastSync: null, error: null } as const;
+
+  it("takes a token in a password field that never has a value, not even after a refusal", async () => {
+    const el = await mount({ connection: off, projectTokenForm: { errors: { token: c.sample.tokenRefused } } });
+    const forms = [...el.querySelectorAll<HTMLInputElement>("input[name=token]")];
+    // With nothing connected both ways are offered; the first is the project token's.
+    expect(forms).toHaveLength(2);
+    expect(forms.every((field) => field.type === "password" && field.value === "" && !field.hasAttribute("value"))).toBe(true);
+    expect(el.textContent).toContain(c.sample.tokenRefused);
+    expect(el.textContent).toContain("Mejor aún, usa tokens de proyecto");
+  });
+
+  it("with project tokens, lists them, lets a token replace one of theirs and offers no workspace token", async () => {
+    const el = await mount({ connection: off, projectTokens: { rows: projectTokens("es", c.sample.railwayError) }, projectTokenForm: { projectId: "p-ribera" } });
+    expect(el.querySelectorAll("input[name=token]")).toHaveLength(1);
+    expect(el.querySelector("input[name=workspaceId]")).toBeNull();
+    expect(el.textContent).toContain("ciclos-alameda-prod");
+    expect(el.textContent).toContain(c.sample.railwayError.code);
+    const project = tokenForm(el)?.querySelector<HTMLSelectElement>("select[name=projectId]");
+    expect([...(project?.options ?? [])].map((option) => option.value)).toEqual(["", "p-alameda", "p-ribera"]);
+    expect(project?.value).toBe("p-ribera");
+  });
+
+  it("offers no project token while a workspace token is connected", async () => {
+    const el = await mount({});
+    expect(el.querySelector("input[name=token]")).toBeNull();
+    expect(el.textContent).toContain(c.railway.projectTokens.workspaceConnected);
   });
 });
 

@@ -11,3 +11,8 @@ export function railwayErrorText(m: Messages, code: string): string {
   if (http !== undefined) return fill(errors.http, { status: http });
   return own(errors, code) ?? errors.unknown;
 }
+
+/** The same for a project token, where some sentences differ: a refused token is not one "without access to the workspace". */
+export function projectTokenErrorText(m: Messages, code: string): string {
+  return own<string>(m.railwaySettings.projectTokens.errors, code) ?? railwayErrorText(m, code);
+}

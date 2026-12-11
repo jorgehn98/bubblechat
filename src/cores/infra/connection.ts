@@ -7,10 +7,10 @@ import { getDb, safeErrorCode, type Executor } from "@/platform/db";
 import { actorOf, assertAdmin, ConflictError, DomainError, InvalidInputError, parseInput, type Scope } from "@/platform/domain";
 import { sendJob } from "@/platform/jobs";
 
-import { CONNECTION_ID, connectionSubject, openConnection, TOKEN_AAD } from "./internal/common";
+import { CONNECTION_ID, connectionSubject, MODE_LOCK, openConnection, TOKEN_AAD } from "./internal/common";
 import { addDays, dayOf } from "./internal/days";
 import { railwayApi, RailwayError, type RailwayProject } from "./internal/railway";
-import { infClientLinks, infConnection, infProjects } from "./schema";
+import { infClientLinks, infConnection, infProjects, infProjectTokens } from "./schema";
 import { syncJob } from "./sync";
 
 export interface ConnectRailwayInput {
@@ -38,22 +38,26 @@ async function replaceProjects(tx: Executor, projects: readonly RailwayProject[]
  * is stored encrypted, the cache of projects is filled and `infra.sync` is queued, which backfills the usage from the
  * first day of the previous month. Connecting again with the same workspace keeps the point the sync had reached; with
  * another (or with none stored), the sync starts over, unless a client is linked to a project the workspace does not have
- * (`workspaceId: workspace_has_links`, INF-D2). The token is never read back. Admin only.
+ * (`workspaceId: workspace_has_links`, INF-D2). Refused while there are project tokens (`token: project_tokens_exist`,
+ * INF-D10). The token is never read back. Admin only.
  */
 export async function connectRailway(scope: Scope, input: ConnectRailwayInput): Promise<void> {
   assertAdmin(scope);
   const wanted = parseInput(connectSchema, input);
-  const api = railwayApi(wanted.token, wanted.workspaceId);
+  const api = railwayApi({ workspaceToken: wanted.token });
   let projects: RailwayProject[];
   try {
-    projects = await api.projects();
-    await api.usage(addDays(dayOf(new Date()), -1));
+    projects = await api.projects(wanted.workspaceId);
+    await api.usage(addDays(dayOf(new Date()), -1), { workspaceId: wanted.workspaceId });
   } catch (error) {
     if (!(error instanceof RailwayError)) throw error;
     throw new InvalidInputError({ token: error.code });
   }
   const tokenEnc = encrypt(wanted.token, TOKEN_AAD);
   await getDb().transaction(async (tx) => {
+    // A workspace token and project tokens never coexist (INF-D10): the lock orders this with `addProjectToken`.
+    await tx.execute(sql`select pg_advisory_xact_lock(${MODE_LOCK})`);
+    if ((await tx.select({ projectId: infProjectTokens.projectId }).from(infProjectTokens).limit(1)).length > 0) throw new InvalidInputError({ token: "project_tokens_exist" });
     const [previous] = await tx.select({ workspaceId: infConnection.workspaceId }).from(infConnection).where(eq(infConnection.id, CONNECTION_ID)).for("update");
     // The same order as `linkClient` (the connection, then the projects by id), taken whether or not there is a connection
     // row to lock: without one, the project rows are what a `linkClient` in flight holds, so this waits for it and then
@@ -122,7 +126,7 @@ export async function refreshProjects(scope: Scope): Promise<void> {
   if (connection.token === null) throw new DomainError("token_unreadable");
   let projects: RailwayProject[];
   try {
-    projects = await railwayApi(connection.token, connection.workspaceId).projects();
+    projects = await railwayApi({ workspaceToken: connection.token }).projects(connection.workspaceId);
   } catch (error) {
     if (!(error instanceof RailwayError)) throw error;
     throw new DomainError(error.code);
@@ -135,9 +139,11 @@ export async function refreshProjects(scope: Scope): Promise<void> {
   });
 }
 
-/** Queues `infra.sync` now instead of waiting for the next hour. `ConflictError` (`not_connected`) without a connection. Admin only. */
+/** Queues `infra.sync` now instead of waiting for the next hour. `ConflictError` (`not_connected`) without a connection or a project token. Admin only. */
 export async function syncNow(scope: Scope): Promise<void> {
   assertAdmin(scope);
-  if ((await openConnection()) === undefined) throw new ConflictError("not_connected");
+  const [connected] = await getDb().select({ id: infConnection.id }).from(infConnection).limit(1);
+  const [token] = connected ? [connected] : await getDb().select({ id: infProjectTokens.projectId }).from(infProjectTokens).limit(1);
+  if (token === undefined) throw new ConflictError("not_connected");
   await sendJob(syncJob.name);
 }

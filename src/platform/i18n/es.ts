@@ -1323,6 +1323,7 @@ export const es: Messages = {
         title: "Un token de workspace puede modificar todos los proyectos del workspace, incluido el de BubbleChat.",
         text: "Railway no ofrece tokens de solo lectura. BubbleChat solo lo usa para leer el uso, pero el token vale para más.",
         advice: "Lo más seguro es crear un workspace solo para los proyectos de los clientes y pegar su token aquí.",
+        projects: "Mejor aún, usa tokens de proyecto (abajo): cada uno solo vale para el proyecto de un cliente.",
       },
       sync: { label: "Sincronizar ahora", pending: "Sincronizando…" },
       disconnect: {
@@ -1354,6 +1355,41 @@ export const es: Messages = {
       empty: "Aún no hay proyectos en la lista. Pulsa «Actualizar» para leerlos de Railway.",
       emptyDisconnected: "Conecta Railway para ver sus proyectos y servicios.",
     },
+    projectTokens: {
+      title: "Tokens de proyecto",
+      explain:
+        "La opción recomendada: un token por proyecto de cliente, que solo puede tocar ese proyecto. El uso de cada uno se lee cada hora, y si uno falla los demás se siguen leyendo.",
+      columns: { project: "Proyecto", environment: "Entorno", through: "Leído hasta", status: "Estado", actions: "Acciones" },
+      status: { connected: "Al día", failed: "Fallo" },
+      never: "Aún no",
+      empty: "Aún no hay tokens de proyecto.",
+      workspaceConnected: "Hay un token de workspace conectado. Para usar tokens de proyecto en su lugar, desconéctalo antes.",
+      workspaceBlocked: "Hay tokens de proyecto. Para usar un token de workspace en su lugar, quítalos antes.",
+      form: {
+        title: "Añadir o sustituir un token",
+        token: "Token de proyecto",
+        tokenHelp: "Créalo en Railway, en el proyecto del cliente → Settings → Tokens, para el entorno de producción. Se guarda cifrado y no se vuelve a mostrar.",
+        project: "Proyecto",
+        projectHelp: "Para sustituir el token de un proyecto, elígelo: el nuevo tiene que ser de ese mismo proyecto.",
+        newProject: "Un proyecto nuevo",
+        submit: "Guardar token",
+        submitting: "Comprobando…",
+      },
+      remove: {
+        trigger: "Quitar",
+        title: "¿Quitar el token de {name}?",
+        description:
+          "Se borra el token y el uso del proyecto deja de leerse; el ya leído se conserva. Si algún cliente está vinculado al proyecto, desvincúlalo antes en su pestaña Gasto.",
+        confirm: "Quitar token",
+      },
+      fields: { token: { required: "Pega el token del proyecto.", invalid: "Un token no lleva espacios: cópialo entero." } },
+      errors: {
+        graphql_unauthorized: "Railway rechazó el token: ya no es válido o no es un token de proyecto.",
+        graphql_error: "Railway respondió con un error. Comprueba que es un token de proyecto.",
+        token_unreadable: "El token guardado no se puede descifrar. Sustitúyelo por uno nuevo.",
+        not_found: "Ese proyecto ya no tiene token: puede que se haya quitado desde otra sesión. Recarga la página.",
+      },
+    },
     prices: {
       title: "Precios por medida",
       aside: "USD por unidad",
@@ -1383,6 +1419,8 @@ export const es: Messages = {
       syncQueued: "Sincronización pedida: los datos cambian en unos minutos.",
       refreshed: "Lista de proyectos actualizada.",
       priceSaved: "Precio guardado.",
+      tokenSaved: "Token guardado. El uso del proyecto se está leyendo.",
+      tokenRemoved: "Token de proyecto quitado: el uso ya leído se conserva.",
     },
     errors: {
       graphql_unauthorized: "Railway rechazó el token: ya no es válido o no tiene acceso al workspace.",
@@ -1399,6 +1437,10 @@ export const es: Messages = {
       connection_changed: "La conexión ha cambiado mientras tanto. Vuelve a intentarlo.",
       workspace_has_links:
         "Ese workspace no tiene algún proyecto que está vinculado a un cliente. Quita antes esos vínculos en la pestaña Gasto del cliente.",
+      workspace_connected: "Hay un token de workspace conectado: desconéctalo antes de añadir tokens de proyecto.",
+      project_tokens_exist: "Hay tokens de proyecto: quítalos antes de conectar un token de workspace.",
+      other_project: "Ese token es de otro proyecto. Para añadirlo, elige «Un proyecto nuevo».",
+      project_linked: "Hay un cliente vinculado a ese proyecto. Desvincúlalo antes en su pestaña Gasto.",
       unknown: "No se ha podido leer Railway.",
     },
     fields: {

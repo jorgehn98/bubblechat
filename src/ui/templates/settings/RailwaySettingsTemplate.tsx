@@ -28,6 +28,18 @@ export type RailwayProjectRow = {
   deleted: boolean;
 };
 
+export type RailwayProjectTokenRow = {
+  /** The project's id. */
+  id: string;
+  name: string;
+  environmentId: string;
+  status: "connected" | "failed";
+  /** The last day read, preformatted; null before the first. */
+  through: string | null;
+  /** The last failure in words, with its code. */
+  error: { text: string; code: string } | null;
+};
+
 export type RailwayPriceRow = {
   id: string;
   /** E.g. "CPU". */
@@ -50,11 +62,26 @@ export type RailwaySettingsTexts = {
     /** One sentence by state. */
     explain: { connected: string; failed: string; disconnected: string };
     /** The token can modify every project of the workspace: said before it is pasted and while it is kept. */
-    warning: { title: string; text: string; advice: string };
+    warning: { title: string; text: string; advice: string; projects: string };
     sync: { label: string; pending: string };
     disconnect: { trigger: string; title: string; description: string; confirm: string };
     cancel: string;
     connect: { title: string; token: string; tokenHelp: string; workspace: string; workspaceHelp: string; submit: string; submitting: string };
+  };
+  projectTokens: {
+    title: string;
+    explain: string;
+    columns: { project: string; environment: string; through: string; status: string; actions: string };
+    status: Record<RailwayProjectTokenRow["status"], string>;
+    never: string;
+    empty: string;
+    /** In place of the form while a workspace token is connected. */
+    workspaceConnected: string;
+    /** In place of the workspace form while there are project tokens. */
+    workspaceBlocked: string;
+    form: { title: string; token: string; tokenHelp: string; project: string; projectHelp: string; newProject: string; submit: string; submitting: string };
+    /** `title` takes `{name}`. */
+    remove: { trigger: string; title: string; description: string; confirm: string };
   };
   projects: {
     title: string;
@@ -97,6 +124,8 @@ export type RailwaySettingsTemplateProps = {
     /** The last failure in words, with its code. */
     error: { text: string; code: string } | null;
   };
+  /** The project tokens: with any, the workspace token is not offered, and the other way round. */
+  projectTokens: { rows: RailwayProjectTokenRow[] };
   /** Cached projects and services. */
   projects: { rows: RailwayProjectRow[]; refreshed: string | null };
   prices: {
@@ -108,6 +137,8 @@ export type RailwaySettingsTemplateProps = {
   };
   /** What was typed in the workspace field when it was refused; there is no such value for the token. */
   connectForm?: { workspaceId?: string; errors?: { token?: string; workspaceId?: string; form?: string } };
+  /** The project chosen when a token was refused, and the errors; the token itself never comes back. */
+  projectTokenForm?: { projectId?: string; errors?: { token?: string; form?: string } };
   priceErrors?: { price?: string };
   /** What was chosen and typed in the price form when it was refused: fixing the price keeps its measurement. */
   priceValues?: { measurement: string; usdPerUnit: string };
@@ -117,6 +148,9 @@ export type RailwaySettingsTemplateProps = {
     disconnect: FormAction;
     syncNow: FormAction;
     refreshProjects: FormAction;
+    /** Fields token and projectId (empty: a new project). */
+    saveProjectToken: FormAction;
+    removeProjectToken: (projectId: string) => FormAction;
     /** Fields measurement and usdPerUnit. */
     setPrice: FormAction;
   };
@@ -125,14 +159,16 @@ export type RailwaySettingsTemplateProps = {
   formKey?: number;
 };
 
-/** Ajustes · Railway: the workspace token, the sync state, the cached projects and the price table. */
+/** Ajustes · Railway: the project tokens or the workspace token, the sync state, the cached projects and the price table. */
 export function RailwaySettingsTemplate({
   texts,
   hrefs,
   connection,
+  projectTokens,
   projects,
   prices,
   connectForm = {},
+  projectTokenForm = {},
   priceErrors = {},
   priceValues,
   actions,
@@ -142,9 +178,58 @@ export function RailwaySettingsTemplate({
   const c = texts.connection;
   const p = texts.projects;
   const pr = texts.prices;
+  const pt = texts.projectTokens;
   const { status } = connection;
   const connected = status !== "disconnected";
+  const tokenMode = projectTokens.rows.length > 0;
   const errors = connectForm.errors ?? {};
+  const tokenErrors = projectTokenForm.errors ?? {};
+
+  const tokenColumns: Array<Column<RailwayProjectTokenRow>> = [
+    { key: "project", header: pt.columns.project, phone: "title", render: (row) => <span className={styles.strong}>{row.name}</span> },
+    { key: "environment", header: pt.columns.environment, render: (row) => <span className={styles.mono}>{row.environmentId}</span> },
+    { key: "through", header: pt.columns.through, render: (row) => row.through ?? <span className={styles.muted}>{pt.never}</span> },
+    {
+      key: "status",
+      header: pt.columns.status,
+      phone: "side",
+      render: (row) => (
+        <span className={styles.source}>
+          <StatusPill tone={TONE[row.status]}>{pt.status[row.status]}</StatusPill>
+          {row.error !== null && (
+            <span className={styles.note}>
+              {row.error.text} <code className={styles.code}>{row.error.code}</code>
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: <span className="bc-sr-only">{pt.columns.actions}</span>,
+      align: "end",
+      render: (row) => (
+        <ConfirmDialog
+          trigger={{
+            label: (
+              <>
+                {pt.remove.trigger}
+                <span className="bc-sr-only"> {row.name}</span>
+              </>
+            ),
+            variant: "danger",
+            size: "sm",
+          }}
+          title={fill(pt.remove.title, { name: row.name })}
+          description={pt.remove.description}
+          confirmLabel={pt.remove.confirm}
+          cancelLabel={c.cancel}
+          destructive
+          action={actions.removeProjectToken(row.id)}
+        />
+      ),
+    },
+  ];
 
   const projectColumns: Array<Column<RailwayProjectRow>> = [
     {
@@ -180,7 +265,78 @@ export function RailwaySettingsTemplate({
 
   return (
     <SettingsFrame texts={texts.frame} current="railway" hrefs={hrefs} notice={notice}>
-      <Card title={c.title} aside={<StatusPill tone={TONE[status]}>{c.status[status]}</StatusPill>}>
+      {/* The recommended way first: a token that can only touch its own project. */}
+      <Card
+        title={pt.title}
+        flush
+        aside={
+          tokenMode && (
+            <form action={actions.syncNow}>
+              <SubmitButton variant="secondary" size="sm" icon="refresh" pendingLabel={c.sync.pending}>
+                {c.sync.label}
+              </SubmitButton>
+            </form>
+          )
+        }
+      >
+        <Table
+          caption={pt.title}
+          captionHidden
+          columns={tokenColumns}
+          rows={projectTokens.rows}
+          rowKey={(row) => row.id}
+          empty={<EmptyState>{pt.empty}</EmptyState>}
+        />
+      </Card>
+
+      {connected ? (
+        <Card title={pt.form.title}>
+          <p className={styles.note}>{pt.workspaceConnected}</p>
+        </Card>
+      ) : (
+        <form key={formKey} action={actions.saveProjectToken}>
+          <Card
+            title={pt.form.title}
+            footer={
+              // The screen's one primary only while nothing is connected: there it is the way forward.
+              <SubmitButton variant={tokenMode ? "secondary" : "primary"} pendingLabel={pt.form.submitting}>
+                {pt.form.submit}
+              </SubmitButton>
+            }
+          >
+            <div className={styles.stack}>
+              <p className={styles.note}>{pt.explain}</p>
+              {tokenErrors.form !== undefined && (
+                <InlineAlert tone="danger" role="alert">
+                  {tokenErrors.form}
+                </InlineAlert>
+              )}
+              <div className={styles.fields}>
+                {/* Never given a value, not even after a refusal: a pasted token is not sent back to the browser. */}
+                <Field label={pt.form.token} help={pt.form.tokenHelp} error={tokenErrors.token}>
+                  {(f) => <Input {...f} type="password" name="token" autoComplete="off" spellCheck={false} />}
+                </Field>
+                {tokenMode && (
+                  <Field label={pt.form.project} help={pt.form.projectHelp}>
+                    {(f) => (
+                      <Select {...f} name="projectId" defaultValue={projectTokenForm.projectId ?? ""}>
+                        <option value="">{pt.form.newProject}</option>
+                        {projectTokens.rows.map((row) => (
+                          <option key={row.id} value={row.id}>
+                            {row.name}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </Field>
+                )}
+              </div>
+            </div>
+          </Card>
+        </form>
+      )}
+
+      <Card title={c.title} aside={!tokenMode && <StatusPill tone={TONE[status]}>{c.status[status]}</StatusPill>}>
         <div className={styles.stack}>
           {connected && (
             <dl className={styles.facts}>
@@ -202,9 +358,9 @@ export function RailwaySettingsTemplate({
               )}
             </dl>
           )}
-          <p className={styles.note}>{c.explain[status]}</p>
+          <p className={styles.note}>{tokenMode ? pt.workspaceBlocked : c.explain[status]}</p>
           <InlineAlert tone="warn">
-            <b>{c.warning.title}</b> {c.warning.text} {c.warning.advice}
+            <b>{c.warning.title}</b> {c.warning.text} {c.warning.advice} {c.warning.projects}
           </InlineAlert>
           {connected && (
             <div className={styles.actions}>
@@ -224,7 +380,7 @@ export function RailwaySettingsTemplate({
               />
             </div>
           )}
-          {status !== "connected" && (
+          {status !== "connected" && !tokenMode && (
             <form key={formKey} action={actions.connect} className={styles.section}>
               <h3 className={styles.subtitle}>{c.connect.title}</h3>
               {errors.form !== undefined && (
@@ -242,8 +398,8 @@ export function RailwaySettingsTemplate({
                 </Field>
               </div>
               <div className={styles.actions}>
-                {/* The screen's one primary only where nothing is connected yet: there it is the way forward. */}
-                <SubmitButton variant={status === "disconnected" ? "primary" : "secondary"} pendingLabel={c.connect.submitting}>
+                {/* Secondary: while nothing is connected, the screen's one primary is the project token's (the recommended way). */}
+                <SubmitButton variant="secondary" pendingLabel={c.connect.submitting}>
                   {c.connect.submit}
                 </SubmitButton>
               </div>

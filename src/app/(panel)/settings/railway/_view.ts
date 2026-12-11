@@ -1,11 +1,11 @@
-import type { ClientSourceView, ConnectionView, PriceView, ProjectView } from "@/cores/infra";
+import type { ClientSourceView, ConnectionView, PriceView, ProjectTokenView, ProjectView } from "@/cores/infra";
 import { MEASUREMENTS } from "@/cores/infra";
 import type { Locale, Messages } from "@/platform/i18n";
 import type { RailwaySettingsTemplateProps } from "@/ui/templates/settings/RailwaySettingsTemplate";
 import { fill } from "@/ui/templates/fill";
 
 import { ago, mediumDate, monthStart, own, utcDay } from "../../_billing/format";
-import { railwayErrorText } from "../../_billing/railway-errors";
+import { projectTokenErrorText, railwayErrorText } from "../../_billing/railway-errors";
 
 /** The day the seeded prices start on: "since the start", not a date from 1970. */
 const SEEDED_FROM = "1970-01-01";
@@ -15,6 +15,7 @@ export function railwayView({
   locale,
   m,
   connection,
+  projectTokens,
   projects,
   sources,
   prices,
@@ -24,27 +25,40 @@ export function railwayView({
   locale: Locale;
   m: Messages;
   connection: ConnectionView;
+  projectTokens: ProjectTokenView[];
   projects: ProjectView[];
   sources: ClientSourceView[];
   prices: PriceView[];
   clientNames: ReadonlyMap<string, string>;
   now: Date;
-}): Pick<RailwaySettingsTemplateProps, "connection" | "projects" | "prices"> {
+}): Pick<RailwaySettingsTemplateProps, "connection" | "projectTokens" | "projects" | "prices"> {
   const t = m.railwaySettings;
   const measurement = (id: string) => own<{ name: string; unit: string }>(t.measurements, id) ?? { name: id, unit: "" };
   const refreshed = projects.reduce<Date | null>((latest, project) => (latest === null || project.refreshedAt > latest ? project.refreshedAt : latest), null);
   // Fixed decimals so the column lines up; a price of a vCPU-minute starts at the fourth.
   const price = new Intl.NumberFormat(locale, { minimumFractionDigits: 9, maximumFractionDigits: 12 });
 
+  // This box is the workspace token's alone: with project tokens `connection` stands for them, and they have their own.
+  const workspace = connection.workspaceId !== null;
   return {
     connection: {
-      status: !connection.connected ? "disconnected" : connection.status === "failed" ? "failed" : "connected",
+      status: !workspace ? "disconnected" : connection.status === "failed" ? "failed" : "connected",
       workspaceId: connection.workspaceId,
-      lastSync: connection.at === null ? null : ago(locale, connection.at, now),
+      lastSync: !workspace || connection.at === null ? null : ago(locale, connection.at, now),
       error:
-        connection.connected && connection.status === "failed" && connection.errorCode !== null
+        workspace && connection.status === "failed" && connection.errorCode !== null
           ? { text: railwayErrorText(m, connection.errorCode), code: connection.errorCode }
           : null,
+    },
+    projectTokens: {
+      rows: projectTokens.map((token) => ({
+        id: token.projectId,
+        name: token.name,
+        environmentId: token.environmentId,
+        status: token.status === "failed" ? "failed" : "connected",
+        through: token.through === null ? null : mediumDate(locale, token.through),
+        error: token.status === "failed" && token.errorCode !== null ? { text: projectTokenErrorText(m, token.errorCode), code: token.errorCode } : null,
+      })),
     },
     projects: {
       refreshed: refreshed === null ? null : ago(locale, refreshed, now),
