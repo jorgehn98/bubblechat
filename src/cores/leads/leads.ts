@@ -320,8 +320,8 @@ export interface LeadsExport {
 /**
  * The leads a listing with the same filters would show, as a CSV for spreadsheets: a column per form
  * field (its label in the panel locale), then the keys of stored data no current form defines
- * (headed by the key, so the export has what the detail screen shows), then date, bot, conversation
- * and delivery. There is no row limit: every lead the filters match is written. The count and the columns
+ * (headed by the key, so the export has what the detail screen shows), then date, bot, conversation,
+ * delivery and whether it came from a test conversation (LED-D22). There is no row limit: every lead the filters match is written. The count and the columns
  * are read first; the export is audited before it starts. Someone who can list a lead can export it, and no one else.
  */
 export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { locale: Locale }): Promise<LeadsExport> {
@@ -354,7 +354,7 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
   for (const { k } of keyRows) if (!columns.has(k)) columns.set(k, k);
 
   const options = { delimiter: locale === "es" ? ";" : ("," as const) } as const;
-  const header = [...columns.values(), labels.date, labels.bot, labels.conversation, labels.delivery];
+  const header = [...columns.values(), labels.date, labels.bot, labels.conversation, labels.delivery, labels.test];
   const deliveryText = (state: DeliveryState) => (scope.kind === "admin" ? labels.states[state] : state === "delivered" ? labels.states.delivered : labels.undelivered);
 
   async function* chunks(): AsyncGenerator<string, void, void> {
@@ -378,6 +378,7 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
           botNames.get(row.botId) ?? "",
           row.conversationId,
           deliveryText(row.delivery),
+          row.test ? labels.isTest : "",
         ]),
         options,
       );

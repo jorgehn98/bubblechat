@@ -730,6 +730,33 @@ describe("leads: delivery", () => {
     });
   });
 
+  it("adds test: true after the event only for a contact of a test conversation, in both formats, and leaves a visitor's body as it was (LED-D22)", async () => {
+    const { seeded, lead: visitorLead } = await pendingLead();
+    const conversationId = (await openSession({ clientId: seeded.clientId, botId: seeded.botId, appearanceId: seeded.appearanceId, language: "es", test: true })).conversationId;
+    await captureLead({ botId: seeded.botId, conversationId, appearanceId: seeded.appearanceId, language: "es", fields: { email: "tester@example.com" }, test: true });
+    const testLead = (await listLeads(admin, { botId: seeded.botId, limit: 5 })).items.find((item) => item.test);
+    if (!testLead) throw new Error("no test lead");
+
+    await deliver(visitorLead.id);
+    await deliver(testLead.id);
+    const [visitorBody, testBody] = received.map((sent) => sent.body);
+    expect(Object.keys(visitorBody ?? {})).toEqual(["event", "lead", "bot", "brand", "conversationId"]);
+    expect(Object.keys(testBody ?? {})).toEqual(["event", "test", "lead", "bot", "brand", "conversationId"]);
+    expect(testBody).toMatchObject({ event: "lead.created", test: true, lead: { id: testLead.id, fields: { email: "tester@example.com" } }, conversationId });
+
+    await setWebhook(admin, seeded.botId, { url: webhookUrl, headers: [], enabled: true, format: "flat" });
+    await captureLead({ botId: seeded.botId, conversationId, appearanceId: seeded.appearanceId, language: "es", fields: { email: "tester2@example.com" } });
+    await deliver(testLead.id);
+    expect(received[2]?.body).toEqual({
+      email: "tester2@example.com",
+      visitor_id: conversationId,
+      conversation_id: conversationId,
+      event: "lead.updated",
+      revision: 2,
+      test: true,
+    });
+  });
+
   it("sends the envelope, as before, for a bot that never chose a format", async () => {
     const { lead } = await pendingLead();
     await deliver(lead.id);
@@ -1052,9 +1079,9 @@ describe("leads: reads", () => {
     expect(JSON.stringify(await listLeads(mine.client, { limit: 10 }))).not.toMatch(/http_400|attempts|lastErrorCode|lastAttemptAt/);
     expect(JSON.stringify(await exportAll(mine.client, {}, { locale: "en" }))).not.toContain("http_400");
     const clientCsv = (await exportAll(mine.client, {}, { locale: "en" })).csv;
-    expect(clientCsv).toContain(",Not delivered\r\n");
+    expect(clientCsv).toContain(",Not delivered,\r\n");
     expect(clientCsv).not.toMatch(/Failed|Pending|No webhook/);
-    expect((await exportAll(admin, { botId: mine.botId }, { locale: "en" })).csv).toContain(",Failed\r\n");
+    expect((await exportAll(admin, { botId: mine.botId }, { locale: "en" })).csv).toContain(",Failed,\r\n");
     // Asking for a state it cannot see gets the undelivered: the filter tells it nothing more.
     for (const delivery of ["none", "pending", "failed"] as const) {
       expect((await listLeads(mine.client, { delivery, limit: 10 })).items.map((item) => item.delivery)).toEqual(["undelivered"]);
@@ -1121,7 +1148,7 @@ describe("leads: formLabelsOfBots", () => {
 });
 
 describe("leads: export", () => {
-  it("writes a column per field with its label in the locale, then date, bot, conversation and delivery, with the locale's separator", async () => {
+  it("writes a column per field with its label in the locale, then date, bot, conversation, delivery and test, with the locale's separator", async () => {
     const seeded = await seedBot({ webhook: false });
     await capture(seeded, { email: "ana@example.com", name: "Ana", phone: "+34 600 111 222", note: "line 1\nline 2" });
     const lead = await leadOf(seeded);
@@ -1130,13 +1157,13 @@ describe("leads: export", () => {
     const es = await exportAll(admin, { botId: seeded.botId }, { locale: "es" });
     expect(es.rowCount).toBe(1);
     expect(es.csv.startsWith("\uFEFF")).toBe(true);
-    expect(lines(es.csv)[0]).toBe("Correo electrónico;Nombre;Teléfono;Nota;Fecha;Bot;Conversación;Envío");
-    expect(es.csv).toContain(`ana@example.com;Ana;+34600111222;"line 1\nline 2";${lead.createdAt.toISOString()};${bot?.name};${lead.conversationId};Sin webhook\r\n`);
+    expect(lines(es.csv)[0]).toBe("Correo electrónico;Nombre;Teléfono;Nota;Fecha;Bot;Conversación;Envío;Prueba");
+    expect(es.csv).toContain(`ana@example.com;Ana;+34600111222;"line 1\nline 2";${lead.createdAt.toISOString()};${bot?.name};${lead.conversationId};Sin webhook;\r\n`);
 
     const en = await exportAll(admin, { botId: seeded.botId }, { locale: "en" });
-    expect(lines(en.csv)[0]).toBe("Email,Name,Phone,Note,Date,Bot,Conversation,Delivery");
+    expect(lines(en.csv)[0]).toBe("Email,Name,Phone,Note,Date,Bot,Conversation,Delivery,Test");
     expect(en.csv).toContain(`ana@example.com,Ana,+34600111222,"line 1\nline 2",`);
-    expect(en.csv).toContain(",No webhook\r\n");
+    expect(en.csv).toContain(",No webhook,\r\n");
   });
 
   it("keeps what the form no longer defines, under its key, after the form's columns", async () => {
@@ -1144,8 +1171,22 @@ describe("leads: export", () => {
     await capture(seeded, { email: "ana@example.com", name: "Ana", phone: "+34 600 111 222" });
     await defineForm(admin, seeded.botId, { enabled: true, fields: [form.fields[0]!, form.fields[1]!] });
     const { csv } = await exportAll(admin, { botId: seeded.botId }, { locale: "en" });
-    expect(lines(csv)[0]).toBe("Email,Name,phone,Date,Bot,Conversation,Delivery");
+    expect(lines(csv)[0]).toBe("Email,Name,phone,Date,Bot,Conversation,Delivery,Test");
     expect(csv).toContain("ana@example.com,Ana,+34600111222,");
+  });
+
+  it("marks a contact of a test conversation in the last column, in the locale, and leaves it empty for a visitor's (LED-D22)", async () => {
+    const seeded = await seedBot({ webhook: false });
+    await capture(seeded, { email: "visitor@example.com" });
+    const conversationId = (await openSession({ clientId: seeded.clientId, botId: seeded.botId, appearanceId: seeded.appearanceId, language: "es", test: true })).conversationId;
+    await captureLead({ botId: seeded.botId, conversationId, appearanceId: seeded.appearanceId, language: "es", fields: { email: "tester@example.com" }, test: true });
+
+    const es = lines((await exportAll(seeded.client, { botId: seeded.botId }, { locale: "es" })).csv);
+    expect(es[0]?.split(";").at(-1)).toBe("Prueba");
+    expect(es.find((line) => line.startsWith("tester@"))?.split(";").at(-1)).toBe("Sí");
+    expect(es.find((line) => line.startsWith("visitor@"))?.split(";").at(-1)).toBe("");
+    const en = lines((await exportAll(admin, { botId: seeded.botId }, { locale: "en" })).csv);
+    expect(en.find((line) => line.startsWith("tester@"))?.split(",").at(-1)).toBe("Yes");
   });
 
   it("neutralises formulas end to end", async () => {

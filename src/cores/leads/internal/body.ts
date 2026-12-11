@@ -5,7 +5,7 @@ export type WebhookFormat = (typeof WEBHOOK_FORMATS)[number];
 /** The envelope (LED-D7): the lead's own record with the bot and brand around it. */
 export interface WebhookBody {
   event: "lead.created" | "lead.updated";
-  /** Present, and true, only on the example sent by `testWebhook`. */
+  /** Present, and true, only on the example sent by `testWebhook` and a contact of a test conversation (LED-D22). */
   test?: true;
   lead: {
     id: string;
@@ -33,7 +33,7 @@ function freeName(key: string, taken: Record<string, unknown>): string {
 /**
  * The body a webhook receives, from the envelope a delivery or a test builds: itself in `envelope`
  * format, and in `flat` format `{ ...fields, visitor_id, conversation_id, event, revision }` (plus
- * `test` on the example). Both ids are the lead's conversation id, which is what the flows this format
+ * `test` on the example and on a contact of a test conversation). Both ids are the lead's conversation id, which is what the flows this format
  * is for expect as `visitor_id`. Every key of the lead's stored data counts as taken, including those of
  * fields the form no longer defines, so a system key that clashes with one is the one that is renamed.
  */

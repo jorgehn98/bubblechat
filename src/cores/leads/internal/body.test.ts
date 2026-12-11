@@ -30,7 +30,7 @@ describe("shapeBody", () => {
     });
   });
 
-  it("adds test only for the example", () => {
+  it("adds test only when the envelope carries it: the example and a contact of a test conversation", () => {
     expect(shapeBody(envelopeOf({ email: "a@b.co" }, { test: true }), "flat")).toMatchObject({ test: true });
     expect(shapeBody(envelopeOf({ email: "a@b.co" }), "flat")).not.toHaveProperty("test");
   });

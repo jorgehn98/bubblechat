@@ -53,7 +53,7 @@ describe("GET /contacts/export", () => {
     expect(Array.from(bytes.slice(0, 3))).toStrictEqual([0xef, 0xbb, 0xbf]);
     const text = new TextDecoder().decode(bytes);
     // Spanish: the form's labels in Spanish and the semicolon.
-    expect(text).toContain("Correo electrónico;Nombre;Teléfono;Fecha;Bot;Conversación;Envío");
+    expect(text).toContain("Correo electrónico;Nombre;Teléfono;Fecha;Bot;Conversación;Envío;Prueba");
     expect(text).toContain("ana@example.test;Ana;+34600111222;");
   });
 
@@ -102,16 +102,16 @@ describe("GET /contacts/export", () => {
     await getDb().execute(sql`update led_leads set delivery = 'failed', last_error_code = 'http_502' where id = ${mine.leadId}`);
     current = signedIn(mine.client);
     const csv = await body(await get());
-    expect(csv).toContain(";Sin entregar\r\n");
+    expect(csv).toContain(";Sin entregar;\r\n");
     expect(csv).not.toMatch(/Fallido|Pendiente|Sin webhook|http_502/);
     current = signedIn(admin);
-    expect(await body(await get(`?bot=${mine.botId}`))).toContain(";Fallido\r\n");
+    expect(await body(await get(`?bot=${mine.botId}`))).toContain(";Fallido;\r\n");
   });
 
   it("follows the panel's locale: English labels and a comma", async () => {
     const seeded = await seedClient("ana@example.test");
     locale = "en";
-    expect(await body(await get(`?bot=${seeded.botId}`))).toContain("Email,Name,Phone,Date,Bot,Conversation,Delivery");
+    expect(await body(await get(`?bot=${seeded.botId}`))).toContain("Email,Name,Phone,Date,Bot,Conversation,Delivery,Test");
   });
 
   it("applies the list's filters: bot, delivery and the last day counting", async () => {
