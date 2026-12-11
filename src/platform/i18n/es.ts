@@ -1387,6 +1387,7 @@ export const es: Messages = {
         graphql_unauthorized: "Railway rechazó el token: ya no es válido o no es un token de proyecto.",
         graphql_error: "Railway respondió con un error. Comprueba que es un token de proyecto.",
         token_unreadable: "El token guardado no se puede descifrar. Sustitúyelo por uno nuevo.",
+        not_found: "Ese proyecto ya no tiene token: puede que se haya quitado desde otra sesión. Recarga la página.",
       },
     },
     prices: {

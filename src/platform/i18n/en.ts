@@ -1386,6 +1386,7 @@ export const en = {
         graphql_unauthorized: "Railway rejected the token: it is no longer valid or it is not a project token.",
         graphql_error: "Railway answered with an error. Check that it is a project token.",
         token_unreadable: "The stored token cannot be decrypted. Replace it with a new one.",
+        not_found: "That project no longer has a token: it may have been removed from another session. Reload the page.",
       },
     },
     prices: {

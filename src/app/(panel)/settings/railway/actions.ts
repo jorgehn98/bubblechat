@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { addProjectToken, connectRailway, disconnectRailway, MEASUREMENTS, refreshProjects, removeProjectToken, replaceProjectToken, setPrice, syncNow } from "@/cores/infra";
-import { DomainError, InvalidInputError } from "@/platform/domain";
+import { DomainError, InvalidInputError, NotFoundError } from "@/platform/domain";
 import { dictionary, type Messages } from "@/platform/i18n";
 import type { RailwaySettingsTemplateProps } from "@/ui/templates/settings/RailwaySettingsTemplate";
 
@@ -64,6 +64,11 @@ export async function railwaySettingsAction(_previous: RailwaySettingsState, for
           // A project chosen is a replacement: the token must be of that project.
           await (projectId === "" ? addProjectToken(scope, { token }) : replaceProjectToken(scope, { projectId, token }));
         } catch (error) {
+          // Its token was removed from another session meanwhile: the list on screen is old.
+          if (error instanceof NotFoundError) {
+            state = danger(t.projectTokens.errors.not_found);
+            break;
+          }
           if (!(error instanceof InvalidInputError)) throw error;
           const code = error.fields.token;
           const text = code === undefined ? undefined : (own<string>(t.projectTokens.fields.token, code) ?? projectTokenErrorText(m, code));
@@ -77,7 +82,8 @@ export async function railwaySettingsAction(_previous: RailwaySettingsState, for
           await removeProjectToken(scope, { projectId: String(formData.get("projectId") ?? "") });
         } catch (error) {
           if (!(error instanceof InvalidInputError)) throw error;
-          return danger(error.fields.projectId === undefined ? m.errors.invalidInput : railwayErrorText(m, error.fields.projectId));
+          // Only `project_linked` is a refusal to explain; a malformed id comes from a page that is not the current one.
+          return danger(error.fields.projectId === "project_linked" ? railwayErrorText(m, "project_linked") : t.projectTokens.errors.not_found);
         }
         state = success(t.notices.tokenRemoved);
         break;

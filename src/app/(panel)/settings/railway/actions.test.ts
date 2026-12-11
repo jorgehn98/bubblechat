@@ -1,7 +1,7 @@
 // The Railway token is pasted once: no response of the settings action carries it back, whatever fails.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { InvalidInputError } from "@/platform/domain";
+import { InvalidInputError, NotFoundError } from "@/platform/domain";
 
 /** A core function replaced in this test. */
 type Double = (...args: unknown[]) => unknown;
@@ -64,6 +64,16 @@ describe("railwaySettingsAction", () => {
     expect(infra.addProjectToken).toHaveBeenCalledWith(expect.anything(), { token: TOKEN });
     await railwaySettingsAction({}, form({ intent: "token", token: TOKEN, projectId: "proj-a" }));
     expect(infra.replaceProjectToken).toHaveBeenCalledWith(expect.anything(), { projectId: "proj-a", token: TOKEN });
+  });
+
+  it("says that the project no longer has a token, when another session removed it or the page sent a stale id", async () => {
+    infra.replaceProjectToken.mockRejectedValueOnce(new NotFoundError());
+    const replaced = await railwaySettingsAction({}, form({ intent: "token", token: TOKEN, projectId: "proj-a" }));
+    expect(replaced.notice).toEqual({ tone: "danger", text: expect.stringContaining("ya no tiene token") });
+    expect(JSON.stringify(replaced)).not.toContain(TOKEN);
+    infra.removeProjectToken.mockRejectedValueOnce(new InvalidInputError({ projectId: "invalid" }));
+    const removed = await railwaySettingsAction({}, form({ intent: "removeToken", projectId: "../x" }));
+    expect(removed.notice).toEqual({ tone: "danger", text: expect.stringContaining("Recarga la página") });
   });
 
   it("says why a token cannot be removed while its project is linked", async () => {
