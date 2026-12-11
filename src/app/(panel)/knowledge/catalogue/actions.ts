@@ -94,7 +94,8 @@ export async function saveColumnsAction(botId: unknown, back: unknown, previous:
     if (described === null) throw error;
     const hasFieldErrors = Object.keys(described.fields).length > 0;
     return {
-      columns: input.columns,
+      // As the dialog takes them back: a column without a role has none, rather than null.
+      columns: input.columns.map(({ role, ...column }) => (role === null ? column : { ...column, role })),
       errors: described.fields,
       formError: described.form ?? (hasFieldErrors ? m.catalogue.formError : undefined),
       openKey,
