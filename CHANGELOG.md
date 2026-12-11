@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - «Probar» (Try) on each saved appearance: the real widget inside the panel, with the appearance's saved colours, texts, notice and buttons, talking to the bot for real, for the admin and the client's users who can open that appearance. Its conversations are stored with a «Prueba»/«Test» label in Conversations, count in the client's spend and the bot's cap, and stay out of the conversation figures, the analysis and the unanswered questions; a contact left there is saved and delivered to the webhook as usual, with the same label, and stays out of the contact figures. The panel's own origin is never an allowed widget origin: it is served only with a panel session whose user may see the appearance, and a test session's token works nowhere else (decision 0019).
+- An optional OpenRouter provider per bot, in the Agent tab: a provider slug that OpenRouter tries first (the default) or the only one it may use, for the main model and the fallbacks. Without one, nothing extra is sent and OpenRouter picks the provider as before. Chat only; the analytics model is unchanged.
 - The widget puts the nonce of its `<script>` on the style of its shadow root, so it works on pages with a nonce-based CSP, and sends its requests with `credentials: "same-origin"` (still no cookies from any site).
 
 ### Fixed

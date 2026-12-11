@@ -31,7 +31,18 @@ const form = (entries: Array<[string, string]>) => {
   for (const [name, value] of entries) data.append(name, value);
   return data;
 };
-const unset = { reasoningEffort: null, maxOutputTokens: null, turnTimeoutSeconds: null, toolTimeoutSeconds: null, maxSteps: null, maxToolCalls: null, historyMessages: null, mcpConcurrentCalls: null };
+const unset = {
+  reasoningEffort: null,
+  maxOutputTokens: null,
+  turnTimeoutSeconds: null,
+  toolTimeoutSeconds: null,
+  maxSteps: null,
+  maxToolCalls: null,
+  historyMessages: null,
+  mcpConcurrentCalls: null,
+  provider: null,
+  providerOnly: false,
+};
 const newClient = async () => (await createClient(admin, { name: `Client ${randomUUID().slice(0, 8)}` })).id;
 const bot = (clientId: string, over: Array<[string, string]> = []) =>
   form([["name", "Faro"], ["clientId", clientId], ["systemPrompt", "You are Faro."], ["model", "openai/gpt-5.5"], ...over]);
@@ -73,6 +84,19 @@ describe("botAgentAction", () => {
     const state = await botAgentAction(id, {}, form([["intent", "save"], ["systemPrompt", "New prompt."], ["model", "qwen/qwen4-35b-a3b"]]));
     expect(state.notice).toEqual({ tone: "success", text: "Agent saved." });
     expect(await getAgentSettings(admin, id)).toEqual({ systemPrompt: "New prompt.", model: "qwen/qwen4-35b-a3b", fallbackModels: [], zdr: false, ...unset });
+  });
+
+  it("saves the provider and how to use it, and puts an id that is not a provider slug on its field (BOT-D13)", async () => {
+    const id = await created(await newClient());
+    const save = (over: Array<[string, string]>) => botAgentAction(id, {}, form([["intent", "save"], ["systemPrompt", "Prompt"], ["model", "openai/gpt-5.5"], ...over]));
+    await save([["provider", "DeepInfra/FP4"], ["providerMode", "only"]]);
+    expect(await getAgentSettings(admin, id)).toMatchObject({ provider: "deepinfra/fp4", providerOnly: true });
+    const refused = await save([["provider", "deep infra"], ["providerMode", "prefer"]]);
+    expect(Object.keys(refused.errors ?? {})).toEqual(["provider"]);
+    expect(refused.values).toMatchObject({ provider: "deep infra", providerMode: "prefer" });
+    expect(await getAgentSettings(admin, id)).toMatchObject({ provider: "deepinfra/fp4", providerOnly: true });
+    await save([["provider", ""], ["providerMode", "only"]]);
+    expect(await getAgentSettings(admin, id)).toMatchObject({ provider: null, providerOnly: false });
   });
 
   it("saves the optional settings as typed, and an empty field turns its setting off", async () => {

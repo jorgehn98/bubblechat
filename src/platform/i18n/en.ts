@@ -1536,6 +1536,18 @@ export const en = {
         names: { knowledge: "Knowledge", catalogue: "Catalogue", leads: "Contacts" },
         states: { active: "Active", off: "Off", empty: "No content" },
       },
+      provider: {
+        label: "OpenRouter provider (optional)",
+        help: "The provider's id as OpenRouter gives it, for example deepinfra or deepinfra/fp4. Empty: OpenRouter chooses, as before. It applies to the main model and to the fallbacks.",
+        link: "See the saved model's providers on OpenRouter",
+        newTab: "(opens in a new tab)",
+        mode: {
+          label: "How to use the provider",
+          help: "“Prefer it” tries it first and, if it fails or does not serve the model, OpenRouter uses another: the bot keeps answering. “Only this one” uses no other: if the provider is down, does not serve a fallback model, does not meet the data policy or the account does not allow it, the visitor gets an error.",
+          prefer: "Prefer it (others if it fails)",
+          only: "Only this provider",
+        },
+      },
       reasoning: {
         label: "Reasoning effort",
         help: "How much the model thinks before it answers. “Model default” sends nothing and the model decides. Not every model accepts every level: if the one you pick is refused, the visitor gets an error, so test it after changing it. “None” turns reasoning off where the model supports it.",

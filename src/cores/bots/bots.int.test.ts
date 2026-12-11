@@ -36,7 +36,18 @@ const tag = () => randomUUID().slice(0, 8);
 const newClient = async () => (await createClient(admin, { name: `Client ${tag()}` })).id;
 const agent = { systemPrompt: "You help visitors of {{brand_name}}.", model: "openai/gpt-5.5", fallbackModels: ["x-ai/grok-4.7"], zdr: false };
 /** What a bot has until the admin sets them: nothing is sent to the model and nothing is applied (BOT-D12). */
-const unset = { reasoningEffort: null, maxOutputTokens: null, turnTimeoutSeconds: null, toolTimeoutSeconds: null, maxSteps: null, maxToolCalls: null, historyMessages: null, mcpConcurrentCalls: null };
+const unset = {
+  reasoningEffort: null,
+  maxOutputTokens: null,
+  turnTimeoutSeconds: null,
+  toolTimeoutSeconds: null,
+  maxSteps: null,
+  maxToolCalls: null,
+  historyMessages: null,
+  mcpConcurrentCalls: null,
+  provider: null,
+  providerOnly: false,
+};
 const newBot = async (clientId: string, name = `Bot ${tag()}`, extra: Partial<typeof agent> = {}) =>
   (await createBot(admin, { clientId, name, ...agent, ...extra })).id;
 
@@ -117,7 +128,7 @@ describe("bots: commands", () => {
     const id = await newBot(await newClient());
     const set = { reasoningEffort: "xhigh", maxOutputTokens: 4096, turnTimeoutSeconds: 300, toolTimeoutSeconds: 20, maxSteps: 8, maxToolCalls: 12, historyMessages: 40, mcpConcurrentCalls: 25 } as const;
     await updateAgentConfig(admin, id, set);
-    expect(await getAgentSettings(admin, id)).toEqual({ ...agent, ...set });
+    expect(await getAgentSettings(admin, id)).toEqual({ ...agent, ...unset, ...set });
     expect(await agentConfig(id)).toMatchObject(set);
 
     // Absent keeps the value, and the same values again change nothing.
@@ -148,6 +159,27 @@ describe("bots: commands", () => {
       expect(await fieldsOf(updateAgentConfig(admin, id, { reasoningEffort: reasoningEffort as never }))).toEqual({ reasoningEffort: "invalid" });
     }
     expect((await getAgentSettings(admin, id))?.reasoningEffort).toBe("none");
+  });
+
+  it("pins an OpenRouter provider by its slug, in lowercase, preferred or alone, and clearing it clears «only» (BOT-D13)", async () => {
+    const id = await newBot(await newClient());
+    await updateAgentConfig(admin, id, { provider: " DeepInfra/FP4 ", providerOnly: true });
+    expect(await getAgentSettings(admin, id)).toMatchObject({ provider: "deepinfra/fp4", providerOnly: true });
+    expect(await agentConfig(id)).toMatchObject({ provider: "deepinfra/fp4", providerOnly: true });
+    await updateAgentConfig(admin, id, { providerOnly: false });
+    expect(await getAgentSettings(admin, id)).toMatchObject({ provider: "deepinfra/fp4", providerOnly: false });
+    for (const provider of ["deep infra", "a/b/c", "-x", "https://example.com", ""]) {
+      expect(await fieldsOf(updateAgentConfig(admin, id, { provider }))).toEqual({ provider: "invalid" });
+    }
+    await updateAgentConfig(admin, id, { provider: "relace", providerOnly: true });
+    await updateAgentConfig(admin, id, { provider: null });
+    expect(await getAgentSettings(admin, id)).toMatchObject({ provider: null, providerOnly: false });
+    expect((await auditOf(id)).map((entry) => entry.change.fields).slice(-4)).toEqual([
+      ["provider", "providerOnly"],
+      ["providerOnly"],
+      ["provider", "providerOnly"],
+      ["provider", "providerOnly"],
+    ]);
   });
 
   it.each([
@@ -228,6 +260,8 @@ describe("bots: commands", () => {
     expect(await codeOf({ historyMessages: 0 })).toBe("23514");
     expect(await codeOf({ mcpConcurrentCalls: 101 })).toBe("23514");
     expect(await codeOf({ systemPrompt: "x".repeat(200_001) })).toBe("23514");
+    // «Only» needs a provider to be the only one.
+    expect(await codeOf({ providerOnly: true })).toBe("23514");
     // The effort levels the database takes are the ones `models` sends.
     for (const reasoningEffort of REASONING_EFFORTS) expect(await codeOf({ reasoningEffort })).not.toBe("23514");
   });

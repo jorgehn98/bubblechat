@@ -10,6 +10,9 @@ export type AgentFormValues = {
   zdr: boolean;
   /** Empty: the model decides. */
   reasoningEffort: string;
+  /** Empty: OpenRouter chooses the provider. */
+  provider: string;
+  providerMode: "prefer" | "only";
 } & Record<(typeof LIMIT_FIELDS)[number], string>;
 
 /** The saved settings as the form shows them: an empty string for what is not set. */
@@ -20,6 +23,8 @@ export function agentFormValues(settings: AgentSettings): AgentFormValues {
     fallbackModels: settings.fallbackModels,
     zdr: settings.zdr,
     reasoningEffort: settings.reasoningEffort ?? "",
+    provider: settings.provider ?? "",
+    providerMode: settings.providerOnly ? "only" : "prefer",
     ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, settings[field] === null ? "" : String(settings[field])])),
   } as AgentFormValues;
 }
@@ -42,6 +47,9 @@ export function readAgentForm(formData: FormData): { values: AgentFormValues; pa
     // The switch posts "on" only while it is on.
     zdr: formData.get("zdr") === "on",
     reasoningEffort: text("reasoningEffort"),
+    provider: text("provider"),
+    // Anything but "only" is the safe default: the provider first, the others when it fails.
+    providerMode: formData.get("providerMode") === "only" ? "only" : "prefer",
     ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, text(field)])),
   } as AgentFormValues;
   return {
@@ -52,6 +60,8 @@ export function readAgentForm(formData: FormData): { values: AgentFormValues; pa
       fallbackModels: values.fallbackModels,
       zdr: values.zdr,
       reasoningEffort: (values.reasoningEffort || null) as AgentConfigPatch["reasoningEffort"],
+      provider: values.provider.trim() === "" ? null : values.provider,
+      providerOnly: values.providerMode === "only",
       ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, optional(values[field])])),
     },
   };

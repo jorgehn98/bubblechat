@@ -26,12 +26,17 @@ export const botBots = pgTable(
     maxToolCalls: integer("max_tool_calls"),
     historyMessages: integer("history_messages"),
     mcpConcurrentCalls: integer("mcp_concurrent_calls"),
+    // The OpenRouter provider the bot pins for its models (BOT-D13); null lets OpenRouter choose, as before.
+    provider: text("provider"),
+    // Only that provider (`provider.only`), or that one first and others when it fails (`provider.order`).
+    providerOnly: boolean("provider_only").notNull().default(false),
     status: text("status", { enum: ["active", "paused"] }).notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("bot_bots_status_check", sql`${table.status} in ('active', 'paused')`),
+    check("bot_bots_provider_check", sql`(${table.provider} is null or char_length(${table.provider}) between 1 and 129) and (${table.provider} is not null or not ${table.providerOnly})`),
     check("bot_bots_name_check", sql`char_length(${table.name}) between 1 and 120`),
     check("bot_bots_prompt_check", sql`char_length(${table.systemPrompt}) between 1 and ${sql.raw(String(BOT_LIMITS.promptChars))}`),
     check("bot_bots_fallbacks_check", sql`cardinality(${table.fallbackModels}) <= 3 and not (${table.model} = any(${table.fallbackModels}))`),

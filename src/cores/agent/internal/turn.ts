@@ -133,7 +133,12 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
         conversationId,
         appearanceId,
         purpose: "chat",
-        model: { primary: config.model, fallbacks: config.fallbackModels.length > 0 ? config.fallbackModels : undefined },
+        model: {
+          primary: config.model,
+          fallbacks: config.fallbackModels.length > 0 ? config.fallbackModels : undefined,
+          // The bot's pinned provider, only when it has one (BOT-D13): otherwise OpenRouter chooses, as before.
+          ...(config.provider === null ? {} : { provider: { slug: config.provider, only: config.providerOnly } }),
+        },
         privacy: { zdr: config.zdr },
         instructions: [
           renderSystemPrompt(config.systemPrompt, { brandName: brand.brandName, language: brand.language }),

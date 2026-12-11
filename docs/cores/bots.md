@@ -1,6 +1,6 @@
 # Núcleo `bots`: registro de decisiones
 
-Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModelSlug`). Canales: `createBot`, `updateAgentConfig`, `setAdminStatus` (admin), `listBots` y `getBot` (admin y cliente), `getAgentSettings` (solo admin), `ownerOf` (núcleos superiores, como `appearances`), `renderSystemPrompt` y `agentConfig` (`agent`) y `botStatus` (`publication`).
+Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModelSlug`, `isProviderSlug`). Canales: `createBot`, `updateAgentConfig`, `setAdminStatus` (admin), `listBots` y `getBot` (admin y cliente), `getAgentSettings` (solo admin), `ownerOf` (núcleos superiores, como `appearances`), `renderSystemPrompt` y `agentConfig` (`agent`) y `botStatus` (`publication`).
 
 ## BOT-D1. `mdl_calls` no gana clave foránea hacia `bot_bots`
 
@@ -74,6 +74,15 @@ Reglas:
 
 Quedan fuera de este ajuste y siguen siendo del propietario: los 10 contactos guardados por conversación (AGT-D14), el tope de gasto por bot (MDL, que también se comprueba entre los pasos de un turno, MDL-D12), el fusible de 2 000 000 de caracteres de la conversación que lee el modelo (AGT-D4) y los límites de ritmo (CNV-D5).
 
+## BOT-D13. Un proveedor de OpenRouter opcional para los modelos del bot
+
+**Orden del propietario de 2026-12-11.** `bot_bots` gana `provider` (texto, nulo por defecto: OpenRouter elige, como siempre) y `provider_only` (booleano, `false` por defecto), con un CHECK que no deja `provider_only` sin proveedor (migración `bots_model_provider`). `updateAgentConfig` acepta `provider` (el slug, recortado y en minúsculas, validado con `models.isProviderSlug`; `null` lo quita) y `providerOnly`; quitar el proveedor apaga también `providerOnly`. `getAgentSettings` y `agentConfig` los devuelven; `agent` los pasa a `streamChat` solo si hay proveedor (MDL-D27). Se auditan por nombre de campo como los demás ajustes.
+
+- **Uno para el bot, no uno por modelo.** OpenRouter admite un solo objeto `provider` por petición y se aplica al modelo principal y a los de respaldo (MDL-D27); un proveedor por respaldo no se puede expresar.
+- **Por defecto, «preferirlo».** Es lo más seguro para que el bot siga respondiendo: si ese proveedor cae, no sirve un respaldo o la cuenta no lo permite, OpenRouter usa otro. «Solo este» es para cuando un proveedor concreto no debe usarse nunca, a costa de que cualquiera de esos casos deje al visitante sin respuesta; el texto del panel lo dice. Un proveedor que da problemas se evita mejor fijando uno bueno con «solo este».
+- **El panel** (pestaña Agente, solo admin) tiene un campo de texto para el slug, con un enlace a la página de proveedores del modelo guardado en OpenRouter (`models.providersPageUrl`, MDL-D27), y un selector «Preferirlo (si falla, otros)» / «Solo este proveedor». No se ofrece una lista de los proveedores del modelo: obligaría a la página a llamar a OpenRouter al pintarse (la CSP del panel no deja hacerlo al navegador) para algo que el enlace ya resuelve; queda como mejora posible. El formulario de bot nuevo no lo pide: se fija después, en la pestaña Agente.
+
+Tests: `bots.int.test.ts` (validación, minúsculas, quitarlo, auditoría y el CHECK), `BotDetailScreen.test.tsx` (el campo, el selector, el enlace y la lectura del formulario).
 ## Fuera de alcance ahora
 
 Renombrar, reasignar a otro cliente y borrar un bot. Un bot no cambia de cliente nunca (`appearances` copia `client_id` al crearse).
