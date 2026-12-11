@@ -269,7 +269,7 @@ describe("generateObject", () => {
   });
 
   it("keeps schema_mismatch for a complete answer of another shape, even when the model also stopped normally", async () => {
-    fake.answer("POST /chat/completions", completion({ id: "gen-shape-1", content: JSON.stringify({ summary: 1 }), finish: "stop", usage: { cost: 0.002 } }), 1);
+    fake.answer("POST /chat/completions", completion({ id: "gen-object-shape-1", content: JSON.stringify({ summary: 1 }), finish: "stop", usage: { cost: 0.002 } }), 1);
     const input = objectInput();
     await expect(startObject(input, { db, transport })).rejects.toMatchObject({ code: "schema_mismatch" });
   });
