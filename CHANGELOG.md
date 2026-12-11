@@ -6,9 +6,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- While a bot's documents were reindexed after a change of its embedding model, the agent stopped offering the knowledge search and the bot answered that it had no information about them, although 1.0.4 promised keyword answers meanwhile: a reindex sets every document to processing, and the search was offered only with a ready one. It is now offered whenever the bot has passages to search, and the Knowledge tab says «In use» meanwhile. While the bot has no passage of its new model yet, the question is not embedded (nothing could match it) and any of its words find the passages, as when the embedding fails.
+- While a bot's documents were reindexed after a change of its embedding model, the agent stopped offering the knowledge search and the bot answered that it had no information about them, although 1.0.4 promised keyword answers meanwhile: a reindex sets every document to processing, and the search was offered only with a ready one. It is now offered whenever the bot has passages to search, and the Knowledge tab says «In use» meanwhile; the bot's card counts the passages the search reads, which during a reindex are the old ones (it said «0 fragmentos»). While the bot has no passage of its new model yet, the question is not embedded (nothing could match it) and any of its words find the passages, as when the embedding fails.
 - The per-model spend breakdown, and the models listed for a conversation, split one embedding or reranking model into one row per name its providers return (`rerank-v4.0-fast` from Cohere and `Cohere-rerank-v4.0-fast` from Azure for `cohere/rerank-4-fast`). Those calls now count under the model requested; a chat step still counts under the model that answered, which may be a fallback. Totals are unchanged.
-- Saving the default embedding model in a bot's Knowledge tab stored its name, which would have kept the bot on it after a change of the instance's default. The default is now stored as no setting, and saving it clears a name that 1.0.4 stored, without a test call or a reindex.
+- Saving the default embedding model in a bot's Knowledge tab stored its name, which would have kept the bot on it after a change of the instance's default. The default is now stored as no setting, and a migration clears the name where 1.0.4 stored `qwen/qwen3-embedding-8b`, keeping any provider chosen for it; nothing is reindexed.
+
 ## [1.0.4] - 2026-12-11
 
 ### Added
