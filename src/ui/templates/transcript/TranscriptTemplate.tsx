@@ -91,6 +91,8 @@ export type TranscriptTemplateProps = {
   status?: ConversationResolution;
   appearance: { name: string; coat: string; domain: string };
   /** Preformatted: the conversation's language and start, e.g. "Español", "hoy 09:15". */
+  /** The label of a test conversation of the panel, e.g. "Prueba": a neutral pill (it never has a `status`). */
+  test?: string;
   language: string;
   started: string;
   /** The bot's name, used as the assistant's label. */
@@ -165,6 +167,7 @@ export function TranscriptTemplate({
   language,
   started,
   bot,
+  test,
   notices,
   lang,
   titleLang,
@@ -190,7 +193,13 @@ export function TranscriptTemplate({
       )}
       <PageHeader
         title={titleLang === undefined ? title : <span lang={titleLang}>{title}</span>}
-        status={status !== undefined ? <ResolutionPill status={status} texts={texts} /> : undefined}
+        status={
+          status !== undefined ? (
+            <ResolutionPill status={status} texts={texts} />
+          ) : test !== undefined ? (
+            <StatusPill tone="neutral">{test}</StatusPill>
+          ) : undefined
+        }
         subtitle={
           <span className={styles.sub}>
             <CoatTag color={appearance.coat}>{appearance.name}</CoatTag>

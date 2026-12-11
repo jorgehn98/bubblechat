@@ -47,6 +47,20 @@ describe("a capped total of Todas", () => {
   });
 });
 
+describe("a test conversation of the «Probar» view", () => {
+  it("carries the «Prueba» label in Todas, and the others none", async () => {
+    conversations.listConversations.mockResolvedValue({
+      items: [{ ...conversation("c1", "Primera"), test: true }, { ...conversation("c2", "Segunda"), test: false }],
+      total: 2,
+      nextCursor: null,
+    });
+    const html = await page({});
+    expect(html.match(/>Prueba</g)).toHaveLength(1);
+    expect(html.indexOf("Primera")).toBeLessThan(html.indexOf(">Prueba<"));
+    expect(html.indexOf(">Prueba<")).toBeLessThan(html.indexOf("Segunda"));
+  });
+});
+
 describe("the analysis tabs", () => {
   it("list in the analyses' order with one read of each kind, and drop a conversation deleted meanwhile", async () => {
     const html = await page({ tab: "unresolved", bot: "b1", from: "2026-12-01", to: "2026-12-31", appearance: "a1" });

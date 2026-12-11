@@ -9,7 +9,8 @@ import type { Names } from "./_labels";
 /**
  * The list's rows: when, appearance and bot by name, the question and the answer's text. `cost` gives
  * the admin's estimate of a conversation (never for a client user, whose rows carry none). A row with an
- * analysis in `analyses` also says its resolution, its intent and, when flagged, why.
+ * analysis in `analyses` also says its resolution, its intent and, when flagged, why. A test conversation of the
+ * panel's «Probar» view carries the test label.
  */
 export function conversationRows(
   items: ConversationSummary[],
@@ -36,6 +37,7 @@ export function conversationRows(
       answer: (item.answer === null ? "" : markdownText(item.answer)) || undefined,
       messages: plural(locale, c.messages, item.messageCount),
       cost: cost(item.id),
+      ...(item.test && { test: c.test }),
       ...(analysis && {
         status: analysis.resolution,
         intent: c.analysis.intents[analysis.intent],

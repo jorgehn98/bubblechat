@@ -717,6 +717,8 @@ export const en = {
     allAppearances: "All appearances",
     unknownBot: "Unknown bot",
     unknownAppearance: "Unknown appearance",
+    /** A conversation or contact left from the panel's «Probar» view. */
+    test: "Test",
     clearFilters: "Clear the filters",
     count: { one: "1 conversation", other: "{count} conversations" },
     countCapped: "More than {count} conversations",
@@ -1715,6 +1717,20 @@ export const en = {
     saved: "Appearance saved.",
     saveError: "Not saved: check the fields marked in red.",
     create: { title: "New appearance", subtitle: "A new appearance for {bot}", save: "Create appearance", saving: "Creating…" },
+    try: {
+      action: "Try",
+      subtitle: "Try {bot} with the real widget",
+      title: "Try the bot",
+      intro:
+        "This is the real widget with this appearance's saved colours, texts, notice and buttons. Open it with the button in the corner and write as a visitor would.",
+      notes: [
+        "Conversations you start here are stored with the «Test» label: you will see them in Conversations, but they do not count in the figures, the analysis or the unanswered questions.",
+        "Every answer is a real model call: its cost counts in the spend and in the bot's cap like any other.",
+        "If you leave your contact details, they are stored with the «Test» label and sent to the bot's webhook, like a real contact.",
+        "It uses the appearance as last saved, in the panel's language.",
+        "If the bot is paused or has reached its cap, you will see the same message as a visitor.",
+      ],
+    },
     editor: {
       readOnly: "Your agency manages this appearance's identity, style and signature. You can change the texts in each language, the logo and the avatar.",
       identity: {

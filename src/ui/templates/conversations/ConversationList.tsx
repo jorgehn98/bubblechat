@@ -39,6 +39,11 @@ export type ConversationRow = {
   answer?: string;
   /** Without it there is no pill: a conversation has no status until `analytics` has analysed it. */
   status?: ConversationResolution;
+  /**
+   * The label of a test conversation of the panel, e.g. "Prueba": a neutral pill. It is never analysed, so it never
+   * has a `status` too.
+   */
+  test?: string;
   /** The analysed intent in words, e.g. "Precio"; a line under the answer. Plain text. */
   intent?: string;
   /**
@@ -115,7 +120,11 @@ export function ConversationList({ rows, texts, showCost = false }: Conversation
             )}
           </div>
           <div className={styles.side}>
-            {row.status !== undefined && <ResolutionPill status={row.status} texts={texts} />}
+            {row.status !== undefined ? (
+              <ResolutionPill status={row.status} texts={texts} />
+            ) : (
+              row.test !== undefined && <StatusPill tone="neutral">{row.test}</StatusPill>
+            )}
             <span className={styles.topic}>{[row.topic, row.messages].filter(Boolean).join(" · ")}</span>
           </div>
           {showCost && (

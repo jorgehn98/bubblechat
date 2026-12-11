@@ -40,6 +40,8 @@ export interface Lead {
   updatedAt: Date;
   /** When the webhook accepted the latest delivered revision; null if none has been. */
   deliveredAt: Date | null;
+  /** Captured in a test conversation of the panel's «Probar» view (LED-D22). */
+  test: boolean;
   /** Only for the admin: a client user never gets the delivery's error code, attempt count or time of the last attempt (LED-D10). */
   attempts?: number;
   lastErrorCode?: string | null;
@@ -61,6 +63,8 @@ const captureSchema = z.strictObject({
   appearanceId: idSchema,
   language: languageSchema,
   fields: z.record(z.string(), z.unknown()),
+  /** Captured in a test conversation of the panel (LED-D22); it never changes once the lead exists. */
+  test: z.boolean().default(false),
 });
 
 export type CaptureLeadInput = z.input<typeof captureSchema>;
@@ -74,7 +78,7 @@ export type CaptureLeadInput = z.input<typeof captureSchema>;
  * A conversation that no longer exists is NotFoundError and nothing is written (LED-D19).
  */
 export async function captureLead(input: CaptureLeadInput): Promise<CaptureResult> {
-  const { botId, conversationId, appearanceId, language, fields } = parseInput(captureSchema, input);
+  const { botId, conversationId, appearanceId, language, fields, test } = parseInput(captureSchema, input);
   const owner = await ownerOf(botId);
   if (!owner) throw new NotFoundError();
 
@@ -99,6 +103,7 @@ export async function captureLead(input: CaptureLeadInput): Promise<CaptureResul
       emailNorm: checked.emailNorm,
       phoneNorm: checked.phoneNorm,
       delivery: webhookOn ? ("pending" as const) : ("none" as const),
+      test,
     };
     const [created] = await tx
       .insert(ledLeads)
@@ -178,6 +183,7 @@ const baseColumns = {
   revision: ledLeads.revision,
   delivery: ledLeads.delivery,
   deliveredAt: ledLeads.deliveredAt,
+  test: ledLeads.test,
   createdAt: ledLeads.createdAt,
   updatedAt: ledLeads.updatedAt,
 };

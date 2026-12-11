@@ -81,7 +81,7 @@ interface IdleRow extends Record<string, unknown> {
 /**
  * The conversations that are ready to analyse, oldest last message first: last message at or after `since`
  * and at least `idleMinutes` ago (by the database's clock), with a message from the visitor and an answer,
- * and not in `analyzed` with the same last message or `maxRuns` runs. It returns ids, dates and counts,
+ * not a test conversation of the panel (CNV-D18), and not in `analyzed` with the same last message or `maxRuns` runs. It returns ids, dates and counts,
  * never text. `analytics` names what it has (`analyzed`) so this core never reads `ana_*`. With `after` it
  * goes on from a conversation of an earlier page, so a caller walks the whole window however much of it it discards.
  *
@@ -106,6 +106,7 @@ export async function idleForAnalysis(input: IdleForAnalysisInput): Promise<Idle
         select (count(*) filter (where m.role = 'user'))::int as visitor, (count(*) filter (where m.role = 'assistant'))::int as assistant
         from cnv_messages m where m.conversation_id = c.id) k
       where c.last_message_at >= ${since.toISOString()}::timestamptz
+        and not c.test
         and c.last_message_at <= now() - make_interval(mins => ${idleMinutes}::int)
         and k.visitor >= 1 and k.assistant >= 1
         ${following}

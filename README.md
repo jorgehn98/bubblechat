@@ -144,7 +144,9 @@ An appearance is one widget configuration of a bot, for one site. The administra
 <script src="https://chat.example.com/widget.js" data-appearance="<appearance id>" async></script>
 ```
 
-The host is your `BUBBLECHAT_PUBLIC_URL`. The widget stores nothing in the visitor's browser until they open the chat. The wire contract of the widget is in [`docs/widget-api.md`](docs/widget-api.md); the cores are described in [appearances](docs/cores/appearances.md) and [bots](docs/cores/bots.md).
+The host is your `BUBBLECHAT_PUBLIC_URL`. The widget stores nothing in the visitor's browser until they open the chat.
+
+**Try** (on a saved appearance, for the administrator and the client's users) opens the real widget with that appearance's saved colours, texts, notice and buttons, in the panel's language, and talks to the bot for real. Conversations started there are listed in **Conversations** with a **Test** label and do not count in the figures, the analysis or the unanswered questions; their model cost is real and counts in the spend and the bot's cap. A contact left there is stored with the **Test** label and sent to the webhook like any other, so it is also the way to try the webhook. A paused bot or one at its cap shows the same message as to a visitor. The panel's own address never becomes an allowed domain: only a signed-in user who can open the appearance can use the widget from it (decision [0019](docs/decisions/0019-panel-probar-widget-real.md)). The wire contract of the widget is in [`docs/widget-api.md`](docs/widget-api.md); the cores are described in [appearances](docs/cores/appearances.md) and [bots](docs/cores/bots.md).
 
 ### Knowledge
 
@@ -225,7 +227,7 @@ A bot has no limit of external tools, webhooks and MCP servers; the model provid
 
 ### Conversations
 
-**Conversations** lists them with filters for bot, appearance and dates; the administrator also sees an estimate of the cost. A conversation shows the transcript, and in it each tool call the assistant made: the administrator gets its result (OK or Error) and details, a client user a readable summary. The details keep only what the model asked: for `save_contact` that is the field names, never the values, and the output of a tool is never stored. Both users can **Delete conversation**; usage records stay, with ids only.
+**Conversations** lists them with filters for bot, appearance and dates; the administrator also sees an estimate of the cost. Conversations from **Try** carry a **Test** label. A conversation shows the transcript, and in it each tool call the assistant made: the administrator gets its result (OK or Error) and details, a client user a readable summary. The details keep only what the model asked: for `save_contact` that is the field names, never the values, and the output of a tool is never stored. Both users can **Delete conversation**; usage records stay, with ids only.
 
 ### Spend cap, retention and privacy
 

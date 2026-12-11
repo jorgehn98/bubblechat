@@ -26,6 +26,8 @@ export interface ConversationSummary {
   question: string | null;
   /** The first assistant message after the question, cut like it. */
   answer: string | null;
+  /** Opened from the panel's «Probar» view (CNV-D18). */
+  test: boolean;
 }
 
 export interface TranscriptMessage {
@@ -135,6 +137,7 @@ const summaryColumns = {
   botId: cnvConversations.botId,
   appearanceId: cnvConversations.appearanceId,
   language: cnvConversations.language,
+  test: cnvConversations.test,
   startedAt: cnvConversations.createdAt,
   lastMessageAt: cnvConversations.lastMessageAt,
   messageCount: sql<number>`(select count(*)::int from cnv_messages m where m.conversation_id = ${outer("id")})`,
@@ -148,6 +151,7 @@ function summaryOf(row: {
   botId: string;
   appearanceId: string;
   language: string;
+  test: boolean;
   startedAt: Date;
   lastMessageAt: Date | null;
   messageCount: number;

@@ -470,7 +470,7 @@ describe("the eight tools", () => {
     expect(failed(answers)).toEqual([]);
     expect(leaks(answers, [...Object.values(visitor), ...Object.values(secret)])).toEqual([]);
 
-    const conversationKeys = ["analysis", "appearanceId", "botId", "clientId", "id", "language", "lastMessageAt", "messageCount", "startedAt"];
+    const conversationKeys = ["analysis", "appearanceId", "botId", "clientId", "id", "language", "lastMessageAt", "messageCount", "startedAt", "test"];
     const listed = answers.get("list_conversations")!.output.items[0]!;
     expect(Object.keys(listed).toSorted()).toEqual(conversationKeys);
     expect(listed.analysis).toEqual({ intent: "product_info", resolution: "unresolved", sentiment: "neutral", flag: null });
@@ -486,7 +486,7 @@ describe("the eight tools", () => {
 
     const lead = answers.get("list_leads")!.output.items[0]!;
     expect(Object.keys(lead).toSorted()).toEqual(
-      ["appearanceId", "attempts", "botId", "conversationId", "createdAt", "deliveredAt", "delivery", "id", "language", "lastErrorCode", "updatedAt"],
+      ["appearanceId", "attempts", "botId", "conversationId", "createdAt", "deliveredAt", "delivery", "id", "language", "lastErrorCode", "test", "updatedAt"],
     );
     expect(lead).toMatchObject({ id: seeded.leadId, delivery: "none", attempts: 0 });
   });

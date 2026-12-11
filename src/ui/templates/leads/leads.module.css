@@ -31,6 +31,13 @@
   text-decoration: underline;
 }
 
+/* After the email of a test contact: words, not a second pill (DESIGN.md §7). */
+.testTag {
+  margin-inline-start: var(--bc-space-2);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-3);
+}
+
 .deliveryCell {
   display: inline-flex;
   align-items: center;

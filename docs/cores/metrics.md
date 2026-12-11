@@ -22,6 +22,8 @@ No hace ninguna consulta propia, no suma dinero y pasa **siempre** el `Scope` de
 - **Lo borrado deja de contar.** La retención o un borrado quitan conversaciones, mensajes, leads y análisis de meses pasados; los tokens se conservan (`models.forgetConversations` solo suelta el puntero). No hay foto mensual de las métricas.
 - `clientId` en las lecturas de recuento (CNV-D17, LED-D21, MDL-D22) es lo que permite agrupar por bot y por apariencia las filas de un solo cliente.
 
+- **Las pruebas del panel** ([0019](../decisions/0019-panel-probar-widget-real.md)) no cuentan en `conversations`, `messages`, `contacts` ni `insights`: las lecturas que se componen las dejan fuera (CNV-D18, LED-D22, ANA-D12). Sus tokens **sí** cuentan en `inputTokens` y `outputTokens`, porque son consumo real de la clave del cliente, igual que su coste cuenta en el gasto.
+
 ## MET-D3. Ámbito: lo ajeno se responde como lo que no existe
 
 Un usuario de cliente que pide otro cliente, o un bot de otro cliente, recibe todo a cero, `byBot` y `byAppearance` vacíos y el resumen vacío, exactamente igual que con un id inexistente o mal formado: no hay error que distinga. Sale de las lecturas compuestas, que filtran por el ámbito; `metrics` no añade ninguna comprobación.

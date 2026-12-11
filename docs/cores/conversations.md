@@ -2,7 +2,7 @@
 
 Nivel 4, prefijo `cnv_`. Importa `bots` (`ownerOf`, para comprobar que el bot existe al fijar su retención) y `@/platform/*`. Canales y quién los usa:
 
-- `openSession`, `admitSession`, `admitRead`: API del widget.
+- `openSession` (con `test` para la vista «Probar», CNV-D18), `admitSession`, `admitRead`: API del widget.
 - `authenticate`: API del widget y `agent`.
 - `appendVisitorMessage`, `appendAssistantMessage`, `admitTurn`, `recordToolCall`, `markContactNotice`, `contactNoticeShown`, `countToolCalls`: `agent`.
 - `history`: `agent` y API del widget.
@@ -199,3 +199,14 @@ Tres canales sin ámbito y sin cliente, para el único consumidor que los usa, e
 - **Rendimiento.** Con 100.000 conversaciones, 600.000 mensajes y 50.000 análisis (Postgres 19 local, máquina cargada), una ventana de un mes: `countConversations` por creación 15–125 ms y `countMessages` 75–125 ms (recorre `cnv_messages` entera); sobre todo el histórico, menos de 220 ms. La pestaña «Sin resolver» o «Marcadas» (`listAnalyses` más `listConversations({ ids })` de 25) tarda 45–75 ms de mediana, muy por debajo de los 500 ms. No se añade índice; si `countMessages` pasara de 200 ms con más volumen, el candidato es `cnv_messages (at)`.
 - **Índice por bot.** `(bot_id, created_at)` ya existe (`cnv_conversations_bot_created_idx`) y sin él un bot con pocas conversaciones pasa de menos de 1 ms a unos 26 ms en sus últimas conversaciones, con 100.000 en total. `(bot_id, last_message_at, id)` ahorraría como mucho 2 ms por lectura: no se añade.
 - **Guardián 5:** `conversations.countMessages` y `listConversations` por ids en `scopedLookups`; el caso de `countConversations` cubre además `date: "created"` y `clientId`. Tests: `counts.int.test.ts` y `panel.int.test.ts`.
+
+## CNV-D18. Conversaciones de prueba del panel
+
+Decisión cruzada en [0019](../decisions/0019-panel-probar-widget-real.md). `cnv_conversations.test` (`boolean not null default false`, migración `conversations_test_conversations`) marca la conversación que se abre desde la vista «Probar» del panel. La pone `openSession({ …, test: true })` y no cambia nunca; quien decide que una sesión es de prueba es la ruta del widget, con la sesión de panel del usuario, y este núcleo solo la guarda.
+
+- **`authenticate`** devuelve `test` en la sesión, para que `agent.bindSession` ate un token de prueba al panel y uno de visitante a las webs (AGT-D17).
+- **Se ven.** `listConversations` y `transcript` las devuelven como cualquier otra, con `test` en el resumen; el panel las etiqueta «Prueba» / «Test».
+- **No cuentan.** `countConversations` (por último mensaje y por creación) y `countMessages` las dejan fuera en el filtro común, así que no salen en las cifras «30 días», el inicio, las listas ni `metrics`. El total de `listConversations` sí las incluye: es el de la lista que se ve.
+- **No se analizan.** `idleForAnalysis` las deja fuera, así que `analytics` nunca las lee, no gasta en ellas y no salen en sus cifras ni en las preguntas sin respuesta.
+- Retención, borrado, búsqueda de personas y exportación las tratan como a cualquier otra: son datos guardados igual.
+- Tests: `test-conversations.int.test.ts`.

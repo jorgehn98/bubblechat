@@ -10,6 +10,8 @@ The embeddable widget (`/widget.js`) talks to its BubbleChat instance through fo
 
 The widget derives the API base URL from the origin of its own `<script src>`, so the same snippet works on any instance. It mounts once per page even if the script is included twice, inside a Shadow DOM attached to `document.body`, so the host page's CSS does not reach it.
 
+On a page with a nonce-based Content Security Policy, give the script the page's nonce (`<script nonce="…" src=…>`): the widget puts the same nonce on the `<style>` of its shadow root, which such a policy would otherwise block. Without a nonce on the script, the style has none.
+
 ## CORS
 
 Every `/api/widget/*` route requires an `Origin` header that the appearance authorizes. A request without `Origin`, or from an origin that is not authorized, gets `403` with `origin_denied`.
@@ -18,6 +20,14 @@ Every `/api/widget/*` route requires an `Origin` header that the appearance auth
 - Every response to an authorized origin, errors included, carries `Access-Control-Allow-Origin` (echoed), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After`.
 
 The routes that carry a token (`history`, `turn`) and the per-IP `429` of `config` answer before the origin can be authorized, so their `400`, `401` and `429` also echo the request's `Origin`: their body is generic and the widget has to read a `401` to drop a dead session. A `403` never carries CORS headers.
+
+### The instance's own origin («Probar»)
+
+The origin of `BUBBLECHAT_PUBLIC_URL`, where the panel lives, is never an allowed site origin, even if an appearance lists its host. The panel's «Probar» view loads the real widget there, and a request from that origin is served only when it carries a valid panel session (the Better Auth cookie) of a user who may see the appearance in the panel: the admin, or a user of the client that owns it. Otherwise it gets the same `403 origin_denied` as a foreign origin, and an appearance of another client is answered like an unknown one (decision [0019](decisions/0019-panel-probar-widget-real.md)).
+
+- A request is from the panel when its `Origin` is exactly that origin or, since a browser sends no `Origin` on a same-origin GET, when it has none and `Sec-Fetch-Site` is `same-origin`. The panel's `Origin` with any other `Sec-Fetch-Site` is refused like a missing one.
+- A session opened there is a **test** session: its conversation is listed in the panel with a «Test» label and left out of the counts and the analysis, and its spend is real. Its token works only from the panel with such a session; it gets `401` on any site, even one the appearance authorizes, and a site's token gets `401` in the panel.
+- The limits, the status and the answers are those of any visitor.
 
 `Access-Control-Expose-Headers: Retry-After` is part of the contract: without it the browser hides `Retry-After` from a cross-origin `fetch`, and the widget cannot tell the visitor when to try again after a `429`.
 
@@ -133,7 +143,7 @@ The server limits are fixed and kept in memory, per IP address (an IPv6 address 
 
 ## Widget rules
 
-- **Requests.** Every call uses `credentials: "omit"` (the token travels in `Authorization`, cookies are never sent) and `referrerPolicy: "no-referrer"`, so the API never learns the URL of the page the visitor is on. Authorization relies on `Origin`, which the browser still sends.
+- **Requests.** Every call uses `credentials: "same-origin"` (the token travels in `Authorization`) and `referrerPolicy: "no-referrer"`, so the API never learns the URL of the page the visitor is on. From a site the API is another origin, so no cookie is ever sent; only on the instance's own panel, which is the same origin as the API, does the panel session go with the request (see [the instance's own origin](#the-instances-own-origin-probar)). Authorization relies on `Origin`, which the browser still sends, and no response allows credentials.
 - **Browser storage.** Nothing is stored in the browser before the visitor opens the chat. The session token goes in `sessionStorage` under `bubblechat:<appearanceId>:session`, so it lives only as long as the tab. No cookies.
 - **New conversation.** The header has a «New conversation» button (`aria-label` and `title`, in Spanish or English) while the chat is active. It aborts a turn still in progress on the client (the server finishes and stores it as it would for any visitor that goes away), removes the stored token, empties the visible conversation and calls `POST /session` as on the first open, so a `429` shows the same wait message as a start does. The previous conversation stays on the server; the visitor just stops seeing it. The focus goes to the message field and the live region says «Nueva conversación iniciada.» / «New conversation started.». It asks for no confirmation: nothing is deleted.
 - **AI notice.** `texts.aiNotice` is never empty: the visitor must always know they are talking to an AI.

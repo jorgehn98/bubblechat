@@ -16,7 +16,7 @@ import { safeErrorCode } from "@/platform/db";
 import { record } from "@/platform/events";
 import { drainSignal } from "@/platform/http";
 
-import { bindSession } from "./bind";
+import { bindSession, type PanelCaller } from "./bind";
 import { activeTools, type BuiltinTurn, type TurnTools } from "./builtin";
 import type { NoticeGate } from "./builtin/notice";
 import { toToolSpecs, type AgentTool } from "./tools";
@@ -39,6 +39,8 @@ export type TurnResult =
 export interface TurnInput {
   token: string;
   origin: string;
+  /** Set for a request from the panel's own origin (bindSession). */
+  panel?: PanelCaller | null;
   ip: string;
   text: unknown;
   language: unknown;
@@ -79,9 +81,9 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
   if (trimmed.length === 0 || trimmed.length > MAX_VISITOR_TEXT_LENGTH || language.length > MAX_LANGUAGE_LENGTH) return { kind: "invalid" };
   if (trimmed.includes("\u0000") || !trimmed.isWellFormed()) return { kind: "invalid" };
 
-  const session = await bindSession({ token: input.token, origin: input.origin });
+  const session = await bindSession({ token: input.token, origin: input.origin, panel: input.panel ?? null });
   if (session === null) return { kind: "unauthorized" };
-  const { conversationId, clientId, botId, appearanceId } = session;
+  const { conversationId, clientId, botId, appearanceId, test } = session;
 
   const brand = await brandFor(appearanceId, language);
   if (brand === null) return { kind: "unauthorized" };
@@ -121,7 +123,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
       // Every id of the tools is the session's, and the language the one fitted to the appearance (LED-D16).
       const toolsOfTurn: TurnTools =
         typeof source === "function"
-          ? await source({ conversationId, clientId, botId, appearanceId, language: brand.language })
+          ? await source({ conversationId, clientId, botId, appearanceId, language: brand.language, test })
           : { tools: source, rules: [] };
       const { tools, rules } = toolsOfTurn;
       notice = toolsOfTurn.notice;

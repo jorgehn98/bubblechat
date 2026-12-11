@@ -186,6 +186,8 @@ export type AppearanceEditorTemplateProps = {
    * no id yet has no snippet, and its card is not rendered.
    */
   snippet?: string;
+  /** The «Probar» view of the saved appearance (decision 0019). Omit it while creating: there is nothing to try yet. */
+  tryIt?: { href: string; label: string };
   /**
    * The Images card: the current logo and avatar (same-origin URLs, absent
    * when there is none). Omit it while creating: images need the appearance's
@@ -249,6 +251,7 @@ export function AppearanceEditorTemplate({
   locales,
   instanceName,
   snippet,
+  tryIt,
   images,
   action,
   errors,
@@ -298,7 +301,17 @@ export function AppearanceEditorTemplate({
           </Button>
         </div>
       )}
-      <PageHeader title={title} subtitle={subtitle} />
+      <PageHeader
+        title={title}
+        subtitle={subtitle}
+        aside={
+          tryIt && (
+            <Button variant="secondary" href={tryIt.href} icon="chat">
+              {tryIt.label}
+            </Button>
+          )
+        }
+      />
       <div className={styles.layout}>
         <section className={styles.previewCol} aria-labelledby={previewTitleId}>
           <div className={styles.previewHead}>

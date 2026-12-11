@@ -2,14 +2,15 @@ import { runTurn } from "@/cores/agent";
 import { admitRead } from "@/cores/conversations";
 import { clientIp } from "@/platform/http";
 
-import { apiError, missingClientIp, originOf, preflight, route, textStream } from "../_lib/http";
+import { apiError, missingClientIp, preflight, route, textStream } from "../_lib/http";
+import { panelCaller, requestOrigin } from "../_lib/panel";
 import { bearerToken, readJsonObject } from "../_lib/request";
 
 export const OPTIONS = preflight;
 
 export function POST(request: Request): Promise<Response> {
   return route(async (context) => {
-    const origin = originOf(request);
+    const origin = requestOrigin(request);
     if (origin === null) return apiError("origin_denied");
     // Generic bodies, echoed before the origin is authorized (see the history route).
     context.cors = origin;
@@ -23,7 +24,8 @@ export function POST(request: Request): Promise<Response> {
     const body = await readJsonObject(request);
     if (body === null) return apiError("invalid", { cors: origin });
 
-    const result = await runTurn({ token, origin, ip, text: body.text, language: body.language, signal: request.signal });
+    const panel = await panelCaller(request, origin);
+    const result = await runTurn({ token, origin, panel, ip, text: body.text, language: body.language, signal: request.signal });
     switch (result.kind) {
       case "invalid":
         return apiError("invalid", { cors: origin });

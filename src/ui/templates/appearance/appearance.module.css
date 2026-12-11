@@ -360,3 +360,18 @@
     scroll-padding-bottom: calc(var(--bc-tabbar-h) + var(--bc-touch) + 2 * var(--bc-space-3) + var(--bc-space-2));
   }
 }
+
+/* The «Probar» view: what trying an appearance means, as a short bulleted list. */
+.tryIntro {
+  color: var(--bc-text-2);
+}
+
+.tryNotes {
+  display: grid;
+  gap: var(--bc-space-2);
+  margin-top: var(--bc-space-3);
+  padding-inline-start: var(--bc-space-5);
+  list-style: disc;
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}

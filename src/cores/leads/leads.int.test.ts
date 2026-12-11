@@ -490,6 +490,23 @@ describe("leads: captureLead", () => {
     expect(Number(job?.delay_seconds)).toBeGreaterThanOrEqual(59);
   });
 
+  it("marks a contact of a test conversation as a test, and queues its delivery like any other (LED-D22)", async () => {
+    const seeded = await seedBot();
+    const conversationId = (await openSession({ clientId: seeded.clientId, botId: seeded.botId, appearanceId: seeded.appearanceId, language: "es", test: true })).conversationId;
+    await captureLead({ botId: seeded.botId, conversationId, appearanceId: seeded.appearanceId, language: "es", fields: visitor, test: true });
+    const lead = await leadOf(seeded);
+    expect(lead).toMatchObject({ test: true, delivery: "pending" });
+    expect(await leadOf(seeded, seeded.client)).toMatchObject({ test: true });
+    expect(await getLead(seeded.client, lead.id)).toMatchObject({ test: true });
+    expect(await jobsOf(lead.id)).toHaveLength(1);
+    // A correction keeps it a test, whatever the later call says.
+    await captureLead({ botId: seeded.botId, conversationId, appearanceId: seeded.appearanceId, language: "es", fields: { ...visitor, name: "Ana M." } });
+    expect(await row(lead.id)).toMatchObject({ test: true, revision: 2 });
+
+    await capture(seeded);
+    expect((await listLeads(admin, { botId: seeded.botId, limit: 5 })).items.map((item) => item.test).toSorted()).toEqual([false, true]);
+  });
+
   it("merges corrections made while the delivery is queued into one job that sends the latest revision", async () => {
     reset();
     const seeded = await seedBot();

@@ -31,9 +31,10 @@ async function newBot(): Promise<{ clientId: string; botId: string }> {
   return { clientId, botId: (row as { id: string }).id };
 }
 
-const lead = (side: { clientId: string; botId: string }, appearanceId: string, createdAt: string) =>
+const lead = (side: { clientId: string; botId: string }, appearanceId: string, createdAt: string, test = false) =>
   db.insert(ledLeads).values({
     ...side,
+    test,
     appearanceId,
     conversationId: randomUUID(),
     language: "es",
@@ -55,6 +56,16 @@ describe("countLeads", () => {
     expect(await countLeads(admin, { by: "appearance", ...march, botId: one.botId })).toEqual({ [app1]: 2, [app2]: 1 });
     expect(await countLeads(admin, { by: "bot", ...march, ids: [one.botId] })).toEqual({ [one.botId]: 3 });
     expect(await countLeads(admin, { by: "client", since: march.since, clientId: one.clientId })).toEqual({ [one.clientId]: 4 });
+  });
+
+  it("leaves out the contacts of the panel's test conversations (LED-D22)", async () => {
+    const one = await newBot();
+    const app = randomUUID();
+    await lead(one, app, "2026-03-02T00:00:00Z");
+    await lead(one, app, "2026-03-03T00:00:00Z", true);
+
+    expect(await countLeads(admin, { by: "appearance", ...march, botId: one.botId })).toEqual({ [app]: 1 });
+    expect(await countLeads(asClient(one.clientId), { by: "client", ...march })).toEqual({ [one.clientId]: 1 });
   });
 
   it("gives a client user only its own client's, and answers foreign, unknown and malformed ids the same", async () => {

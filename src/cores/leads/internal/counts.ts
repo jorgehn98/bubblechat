@@ -43,6 +43,8 @@ export async function countLeads(scope: Scope, input: CountLeadsInput): Promise<
       .from(ledLeads)
       .where(
         and(
+          // A contact left in the panel's «Probar» view is the operator's own test (LED-D22).
+          eq(ledLeads.test, false),
           gte(ledLeads.createdAt, since),
           until === undefined ? undefined : lt(ledLeads.createdAt, until),
           scope.kind === "client" ? eq(ledLeads.clientId, scope.clientId) : undefined,

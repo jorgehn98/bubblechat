@@ -1,6 +1,6 @@
 # Núcleo `leads`: registro de decisiones
 
-Nivel 5, prefijo `led_`. Importa `conversations` (`holdConversation`, LED-D19), `bots` (`ownerOf`, `ownersOf`, `getBot`, `botName`), `appearances` (`brandFor`) e `instance` (`internalHosts`), y usa de la plataforma `crypto`, `outbound`, `csv`, `jobs`, `events` y `audit`. Canales: `defineForm`, `setWebhook`, `setRetention`, `retentionImpact`, `getForm` y `testWebhook` (solo admin); `findPerson`, `findByConversations`, `exportPerson` y `erasePerson` (solo admin, dirigidos por `privacy`, LED-D18); `purgeExpired` (el trabajo diario de `privacy`, sin ámbito, LED-D17); `listLeads`, `getLead`, `formLabels`, `formLabelsOfBots`, `contactRetention`, `exportCsv`, `resendLead` y `deleteLead` (admin y cliente, acotados por `Scope`); `countLeads` (`metrics`, LED-D21); `formFields` y `captureLead` (`agent`, sin ámbito); `deliverLead` y `deliverLeadJob` (el trabajo `leads.deliver`, que registra `src/instrumentation.ts`). `LEAD_FORM_LIMITS` exporta los límites de los editores (campos, etiquetas, cabeceras, longitudes) con las mismas constantes que aplica el núcleo, y `WEBHOOK_FORMATS` los formatos del cuerpo del webhook (LED-D7). Las pantallas del panel y la ruta de exportación se escriben aparte, contra esta superficie.
+Nivel 5, prefijo `led_`. Importa `conversations` (`holdConversation`, LED-D19), `bots` (`ownerOf`, `ownersOf`, `getBot`, `botName`), `appearances` (`brandFor`) e `instance` (`internalHosts`), y usa de la plataforma `crypto`, `outbound`, `csv`, `jobs`, `events` y `audit`. Canales: `defineForm`, `setWebhook`, `setRetention`, `retentionImpact`, `getForm` y `testWebhook` (solo admin); `findPerson`, `findByConversations`, `exportPerson` y `erasePerson` (solo admin, dirigidos por `privacy`, LED-D18); `purgeExpired` (el trabajo diario de `privacy`, sin ámbito, LED-D17); `listLeads`, `getLead`, `formLabels`, `formLabelsOfBots`, `contactRetention`, `exportCsv`, `resendLead` y `deleteLead` (admin y cliente, acotados por `Scope`); `countLeads` (`metrics`, LED-D21); `formFields` y `captureLead` (`agent`, sin ámbito; `test` para los contactos de prueba, LED-D22); `deliverLead` y `deliverLeadJob` (el trabajo `leads.deliver`, que registra `src/instrumentation.ts`). `LEAD_FORM_LIMITS` exporta los límites de los editores (campos, etiquetas, cabeceras, longitudes) con las mismas constantes que aplica el núcleo, y `WEBHOOK_FORMATS` los formatos del cuerpo del webhook (LED-D7). Las pantallas del panel y la ruta de exportación se escriben aparte, contra esta superficie.
 
 ## LED-D1. Un formulario por bot, un lead por conversación
 
@@ -145,6 +145,16 @@ El lead capturado antes de un borrado se conserva, como siempre (LED-D2). No hac
 ## LED-D21. Recuento de contactos para `metrics`
 
 `countLeads(scope, { by: "client" | "bot" | "appearance", since, until?, ids?, botId?, clientId? })` cuenta los leads por `created_at` en `[since, until)`, con la forma de `conversations.countMessages` (CNV-D17): un registro por grupo, un grupo sin leads no aparece, un usuario de cliente solo cuenta los suyos y un id mal formado no cuenta nada (aquí todos son uuid). Un lead corregido después no cambia de mes: cuenta cuándo lo dio el visitante. Guardián 5 en `scopedLookups`. Tests: `counts.int.test.ts`.
+
+## LED-D22. Contactos de las conversaciones de prueba
+
+Decisión cruzada en [0019](../decisions/0019-panel-probar-widget-real.md). `led_leads.test` (`boolean not null default false`, migración `leads_test_leads`) marca el contacto que se deja en una conversación de prueba del panel (CNV-D18). `captureLead({ …, test: true })` lo pone al crear el lead; una corrección posterior no lo cambia, porque una conversación es de prueba o no lo es desde que se abre.
+
+- **Se guarda y se entrega como uno real**: mismo formulario, mismos límites, misma cola y el mismo cuerpo del webhook, sin ningún campo nuevo. Así el cliente prueba su webhook con lo que recibirá de un visitante.
+- `listLeads` y `getLead` devuelven `test` al admin y al cliente; el panel muestra «Prueba» / «Test» junto al email en la lista y en la cabecera de la ficha. El MCP del admin lo lleva en `list_leads`.
+- `countLeads` lo deja fuera, como `conversations` deja fuera la conversación (`metrics` y las cifras del panel).
+- Retención, borrado, exportación CSV y búsqueda de personas lo tratan como a cualquier otro.
+- Tests: `leads.int.test.ts` y `counts.int.test.ts`.
 
 ## Fuera de alcance ahora
 

@@ -160,7 +160,7 @@ const analysisOf = (analysis: Analysis, personalData: boolean) => ({
 
 /** list_conversations and get_conversation */
 export const projectConversation = (conversation: ConversationSummary, analysis: Analysis | undefined, personalData: boolean) => ({
-  ...pick(conversation, ["id", "clientId", "botId", "appearanceId", "language", "startedAt", "lastMessageAt", "messageCount"]),
+  ...pick(conversation, ["id", "clientId", "botId", "appearanceId", "language", "startedAt", "lastMessageAt", "messageCount", "test"]),
   analysis: analysis ? analysisOf(analysis, personalData) : null,
 });
 
@@ -190,6 +190,7 @@ export const projectLead = (lead: Lead, personalData: boolean) => ({
     "deliveredAt",
     "attempts",
     "lastErrorCode",
+    "test",
   ]),
   ...(personalData ? { contact: untrusted("lead", pick(lead, ["email", "data"])) } : {}),
 });

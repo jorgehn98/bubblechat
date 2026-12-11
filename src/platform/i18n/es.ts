@@ -717,6 +717,8 @@ export const es: Messages = {
     allAppearances: "Todas las apariencias",
     unknownBot: "Bot desconocido",
     unknownAppearance: "Apariencia desconocida",
+    /** A conversation or contact left from the panel's «Probar» view. */
+    test: "Prueba",
     clearFilters: "Quitar los filtros",
     count: { one: "1 conversación", other: "{count} conversaciones" },
     countCapped: "Más de {count} conversaciones",
@@ -1716,6 +1718,20 @@ export const es: Messages = {
     saved: "Apariencia guardada.",
     saveError: "No se ha guardado: revisa los campos marcados en rojo.",
     create: { title: "Nueva apariencia", subtitle: "Una apariencia nueva para {bot}", save: "Crear apariencia", saving: "Creando…" },
+    try: {
+      action: "Probar",
+      subtitle: "Prueba de {bot} con el widget real",
+      title: "Probar el bot",
+      intro:
+        "Este es el widget real con los colores, los textos, el aviso y los botones guardados de esta apariencia. Ábrelo con el botón de la esquina y escribe como lo haría un visitante.",
+      notes: [
+        "Las conversaciones que empieces aquí se guardan con la etiqueta «Prueba»: las verás en Conversaciones, pero no cuentan en las cifras, el análisis ni las preguntas sin respuesta.",
+        "Cada respuesta es una llamada real al modelo: su coste cuenta en el gasto y en el tope del bot como cualquier otra.",
+        "Si dejas tus datos de contacto, se guardan con la etiqueta «Prueba» y se envían al webhook del bot, como uno real.",
+        "Se usa lo último que se guardó de la apariencia, en el idioma del panel.",
+        "Si el bot está en pausa o ha llegado a su tope, verás el mismo aviso que un visitante.",
+      ],
+    },
     editor: {
       readOnly:
         "Tu agencia gestiona la identidad, el estilo y la firma de esta apariencia. Tú puedes cambiar los textos de cada idioma, el logo y el avatar.",

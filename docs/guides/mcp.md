@@ -67,9 +67,9 @@ The first five return the same with any token. The last three depend on the toke
 
 | Tool | Without personal data | With personal data, also |
 | --- | --- | --- |
-| `list_conversations` | Ids, language, dates, message count, and the analysis' intent, resolution, sentiment and flag. | The analysis' summaries, topics and unanswered questions. |
+| `list_conversations` | Ids, language, dates, message count, whether it is a test from the panel's «Try» view (`test`), and the analysis' intent, resolution, sentiment and flag. | The analysis' summaries, topics and unanswered questions. |
 | `get_conversation` | The above, each message's role, date and length, and each tool call's name, status, code, duration and result count. | The message texts and what each tool was asked. |
-| `list_leads` | Ids, language, dates and delivery state, attempts and last error. | The email and the form fields. |
+| `list_leads` | Ids, language, dates, delivery state, attempts and last error, and whether it was left in a test conversation (`test`). | The email and the form fields. |
 
 No tool returns prompts, API keys, tool or webhook URLs, headers, tokens or IP addresses.
 
