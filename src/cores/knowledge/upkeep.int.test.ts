@@ -637,7 +637,7 @@ describe("a bot's embedding model (KNO-D6)", () => {
     expect(await queued()).toEqual(sorted([one, two]));
   });
 
-  it("stores the default model as no setting, so the bot follows the instance's default, and clears one a row named explicitly", async () => {
+  it("stores the default model as no setting, so the bot follows the instance's default", async () => {
     const botId = await seedBot();
     const storedModel = async () => (await rows<{ embedding_model: string | null }>(sql`select embedding_model from kno_settings where bot_id = ${botId}`))[0]?.embedding_model;
     const change = (model: string) => setEmbeddingSettings(admin, { botId, model, provider: null, providerOnly: false });
@@ -649,17 +649,26 @@ describe("a bot's embedding model (KNO-D6)", () => {
     expect(await searchModels(admin, botId)).toMatchObject({ embeddingModel: EMBEDDING_MODEL });
     expect(await change(EMBEDDING_MODEL)).toEqual({ status: "unchanged" });
 
-    // A row that names the default (saved by 1.0.4) is cleared by saving the default: audited, with no test call and no reindex.
-    const id = await ready(botId, "one");
-    await db.execute(sql`update kno_settings set embedding_model = ${EMBEDDING_MODEL} where bot_id = ${botId}`);
-    await clearJobs();
-    const calls = fake.requests.length;
-    expect(await change(EMBEDDING_MODEL)).toEqual({ status: "saved" });
-    expect(await storedModel()).toBeNull();
-    expect(fake.requests.length).toBe(calls);
-    expect(await queued()).toEqual([]);
-    expect(await getDocument(admin, id)).toMatchObject({ status: "ready", outdated: false });
-    expect((await auditOf(botId, "knowledge.set_embedding")).map((entry) => entry.change.fields)).toEqual([["embeddingModel"], ["embeddingModel"], ["embeddingModel"]]);
+    expect((await auditOf(botId, "knowledge.set_embedding")).map((entry) => entry.change.fields)).toEqual([["embeddingModel"], ["embeddingModel"]]);
+  });
+
+  it("clears, by migration, only the model of rows that name the default, keeping their provider", async () => {
+    const [pinned, other, plain] = [await seedBot(), await seedBot(), await seedBot()];
+    await db.execute(sql`insert into kno_settings (bot_id, embedding_model, embedding_provider, embedding_provider_only) values
+      (${pinned}, ${EMBEDDING_MODEL}, 'nebius', true), (${other}, ${NEW_MODEL}, null, false), (${plain}, null, 'deepinfra', false)`);
+    const migration = readFileSync(fileURLToPath(new URL("../../../drizzle/0040_knowledge_default_embedding_null.sql", import.meta.url)), "utf8");
+    await db.execute(sql.raw(migration));
+    const settings = await rows(sql`
+      select bot_id, embedding_model, embedding_provider, embedding_provider_only from kno_settings where bot_id in (${pinned}, ${other}, ${plain})`);
+    expect(new Map(settings.map(({ bot_id, ...rest }) => [bot_id, rest]))).toEqual(
+      new Map([
+        [pinned, { embedding_model: null, embedding_provider: "nebius", embedding_provider_only: true }],
+        [other, { embedding_model: NEW_MODEL, embedding_provider: null, embedding_provider_only: false }],
+        [plain, { embedding_model: null, embedding_provider: "deepinfra", embedding_provider_only: false }],
+      ]),
+    );
+    // The literal of the migration is the default it was written for.
+    expect(EMBEDDING_MODEL).toBe("qwen/qwen3-embedding-8b");
   });
 
   it("embeds nothing again when only the provider changes, and the next embeddings pin it", async () => {

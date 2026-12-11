@@ -111,8 +111,8 @@ export async function setEmbeddingSettings(scope: AdminScope, input: z.input<typ
   const config = await agentConfig(wanted.botId);
   if (!config) throw new NotFoundError();
   const [row] = await getDb().select(settingsColumns).from(knoSettings).where(eq(knoSettings.botId, wanted.botId));
-  // As stored: the default model is null, so a bot that has it follows the instance's default if the code changes it.
-  // Compared as stored too, so saving the default over a row that names it explicitly clears it.
+  // As stored: the default model is null, so a bot that has it follows the instance's default if the code changes it
+  // (migration knowledge_default_embedding_null cleared the names 1.0.4 stored).
   const current = {
     embeddingModel: row?.embeddingModel ?? null,
     embeddingProvider: row?.embeddingProvider ?? null,
@@ -131,13 +131,10 @@ export async function setEmbeddingSettings(scope: AdminScope, input: z.input<typ
     return documents > 0 ? { status: "unchanged", reindex: { documents, queued } } : { status: "unchanged" };
   }
 
-  // What the vectors are made with: naming the default explicitly, or no longer naming it, changes nothing of that.
   const modelChanges = wanted.model !== (current.embeddingModel ?? EMBEDDING_MODEL);
   const key = confirmKey({ ...next, embeddingModel: wanted.model });
-  // Only clearing a default that a row named explicitly calls nothing new: nothing to test.
-  const callsChange = modelChanges || fields.some((field) => field !== "embeddingModel");
   // The settings of an estimate the admin accepted have passed the test call already.
-  if (callsChange && !(modelChanges && wanted.confirm === key)) {
+  if (!(modelChanges && wanted.confirm === key)) {
     const usage = await preflight(config, wanted.botId, wanted.model, provider);
     if (modelChanges) {
       const counted = await countOutdatedEmbeddings({ botId: wanted.botId, model: wanted.model });
