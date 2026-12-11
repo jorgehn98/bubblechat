@@ -120,11 +120,28 @@ jobs:
           # No secrets go through build args, so mode=max exposes nothing sensitive.
           provenance: mode=max
       # Signed GitHub attestation. Free and Pro plans offer it on public repositories only,
-      # so it starts working by itself when the repository becomes public. If this step fails after
-      # the push, the version is already published and a re-run stops at "Version not published
-      # yet": attest it by hand (gh attestation) or release the next patch version.
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      # so it starts working by itself when the repository becomes public. Sigstore and the
+      # attestations API fail now and then with a 5xx (1.0.3 lost its attestation to one), so a
+      # failed first attempt is tried once more after a pause, in this same run, which is the one
+      # that built the image. If the second attempt fails too, the job fails: the version is already
+      # published, a re-run stops at "Version not published yet", and the fix is the next patch
+      # version. An attestation made by a later run would describe a run that did not build the
+      # image, so there is no way to attest a published version afterwards.
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         if: env.PUBLISH == 'true' && !github.event.repository.private
+        # The second attempt below decides the job; this one only records its outcome.
+        continue-on-error: true
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Wait before attesting again
+        if: steps.attest.outcome == 'failure'
+        run: sleep 60
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: steps.attest.outcome == 'failure'
         with:
           subject-name: ${{ steps.image.outputs.name }}
           subject-digest: ${{ steps.build.outputs.digest }}

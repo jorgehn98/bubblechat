@@ -26,6 +26,8 @@ Provenance: every image carries BuildKit provenance, which is **unsigned** (it d
 gh attestation verify oci://ghcr.io/<owner>/bubblechat:1.0.0 --owner <owner>
 ```
 
+**1.0.3 has no signed attestation.** Its release built and published the image, and then the attestation step failed with a transient error from Sigstore (a 500). It cannot be added afterwards: an attestation made by a later workflow run would state that run as the one that built the image, which is not true, so `gh attestation verify` fails for 1.0.3 and that is expected. Its BuildKit provenance is there as for any version; check it by digest, or run 1.0.4 or later. Since 1.0.4 the workflow tries the attestation a second time, a minute after a failed first attempt and in the same run; if both fail, the release fails and the fix is the next patch version.
+
 A registry tag is technically mutable even though the workflow never overwrites one, so pin the app by **digest** and keep the digest of the version you leave. The release's job summary prints the digest of each image; you can also read it with:
 
 ```sh
