@@ -40,8 +40,8 @@ export function catalogueTools(turn: BuiltinTurn, columns: ReadonlyArray<{ label
         " Returns the best matches, at most 8, and how many were found. Use it before telling the visitor that an item exists, what it costs or whether it is available. If the visitor gave an exact reference, prefer get_catalogue_item.",
       inputSchema: searchInput,
       async run({ query }, { signal }) {
-        const { total, rows } = await search(turn.botId, query, { abortSignal: signal });
-        return { data: { total, rows }, resultCount: rows.length };
+        const result = await search(turn.botId, query, { abortSignal: signal });
+        return { data: result, resultCount: result.rows.length };
       },
       recordInput: ({ query }) => ({ query }),
     } satisfies AgentTool<typeof searchInput>,

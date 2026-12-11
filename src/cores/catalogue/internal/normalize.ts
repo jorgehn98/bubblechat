@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { STOP_WORDS } from "@/platform/text";
+
 // The one place that decides how references and searchable text are normalised. Writing a row
 // and querying use these same functions, so a query always normalises the way the data did.
 
@@ -51,6 +53,22 @@ export function queryTerms(folded: string): QueryTerm[] {
     }
   }
   return terms;
+}
+
+const EDGE_PUNCTUATION = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
+
+/**
+ * The words of a folded query that say what is wanted, as a folded query again: punctuation at the edges of a word
+ * goes ("(ip44)," is "ip44", while "ab-12" keeps its dash) and so do stop words («de», «para», «que», «the»…). A
+ * query made only of stop words keeps them all: they are then all there is to look for.
+ */
+export function contentWords(folded: string): string {
+  const words = folded
+    .split(" ")
+    .map((word) => word.replace(EDGE_PUNCTUATION, ""))
+    .filter((word) => word !== "");
+  const content = words.filter((word) => !STOP_WORDS.has(word));
+  return (content.length > 0 ? content : words).join(" ");
 }
 
 /** The text a row is searched through: the values of its searchable columns, folded, in column order. */

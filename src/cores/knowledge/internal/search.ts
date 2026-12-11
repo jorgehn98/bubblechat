@@ -5,6 +5,7 @@ import { embed, MissingApiKeyError, ModelCallError, rerank } from "@/cores/model
 import { getDb, safeErrorCode, type Executor } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
 import { record } from "@/platform/events";
+import { STOP_WORDS } from "@/platform/text";
 
 import { embeddingInput } from "./chunk";
 import type { KnowledgeHit } from "./contract";
@@ -59,11 +60,6 @@ type HitRow = {
 
 /** Terms of the any-word query; a longer question keeps its first ones. */
 const MAX_ANY_TERMS = 12;
-/** Words every question has and no chunk is about, in the two languages of the product. They only add noise to an any-word match. */
-const STOP_WORDS = new Set(
-  `the and for are with that this from you your how can does what when where who was will not but has have there their which about into than then them they
-  los las una uno unos unas del por para con que como cual cuales cuanto cuanta cuantos cuantas cuando donde quien quienes mas pero sus mis tus muy sin sobre entre hay son fue ser esta este estos estas eso esa ese`.split(/\s+/),
-);
 
 /**
  * The query as "a or b or c" for `websearch_to_tsquery`, from the words of the normalized text: any one of them

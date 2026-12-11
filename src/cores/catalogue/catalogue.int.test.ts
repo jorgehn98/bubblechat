@@ -813,12 +813,12 @@ describe("catalogue: agent reads", () => {
     // M8 is in three names, but a 2-character query does not search them.
     expect(await search(botId, "m8")).toEqual({ total: 0, rows: [] });
     expect((await refsOf(botId, "m8 ")).length).toBe(0);
-    expect((await refsOf(botId, "hexagonal m8")).toSorted()).toEqual(["ABC-1001", "ABC-1002"]);
+    expect((await refsOf(botId, "hexagonal m8")).slice(0, 2).toSorted()).toEqual(["ABC-1001", "ABC-1002"]);
   });
 
   it("returns nothing for no match, an empty query or an unknown bot, and caps the result", async () => {
     const botId = await seeded();
-    expect(await search(botId, "zzzzzzzz")).toEqual({ total: 0, rows: [] });
+    expect(await search(botId, "zzzzzzzz")).toEqual({ total: 0, rows: [], missingWords: ["zzzzzzzz"] });
     expect(await search(botId, "   ")).toEqual({ total: 0, rows: [] });
     expect(await search(randomUUID(), "abc")).toEqual({ total: 0, rows: [] });
     expect(await search("nope", "abc")).toEqual({ total: 0, rows: [] });
@@ -833,8 +833,8 @@ describe("catalogue: agent reads", () => {
     const { rows } = await search(botId, "LONG-1");
     expect(rows[0]).toEqual({ ref: "LONG-1", values: { sku: "LONG-1", Nombre: "Largo", description: "d".repeat(5_000) } });
     expect(JSON.stringify(rows)).not.toContain("cost");
-    // Hidden columns are not searched either.
-    expect(await search(botId, "cost 1")).toEqual({ total: 0, rows: [] });
+    // Hidden columns are not searched either: their words are ones the catalogue does not have.
+    expect(await search(botId, "cost")).toEqual({ total: 0, rows: [], missingWords: ["cost"] });
   });
 
   it("gets a row by exact reference, else suggests up to 3 similar ones", async () => {
@@ -942,6 +942,55 @@ describe("catalogue: a row with every word beats a fuzzy one", () => {
   });
 });
 
+describe("catalogue: words of a query one by one", () => {
+  async function shop() {
+    const { botId } = await newBot();
+    const black = Array.from({ length: 12 }, (_, i) => [`BK-${i}`, `Taza negra ${i}`, "Cerámica negra"]);
+    await importFile(
+      admin,
+      botId,
+      csvFile(["sku", "name", "description"], [
+        ["LMP-1", "Lámpara de pie", "Luz de salón, acabado negro"],
+        ["LMP-2", "Lámpara de mesa", "Flexo de escritorio"],
+        ["AB-1", "Regleta", "Cuatro tomas"],
+        ["AB-10", "Regleta larga", "Seis tomas"],
+        ["ZZ-9", "Adaptador", "Recambio compatible con AB-1"],
+        ...black,
+      ]),
+    );
+    return botId;
+  }
+
+  it("leaves out the words a question is made of and keeps what it is about", async () => {
+    const botId = await shop();
+    expect((await refsOf(botId, "necesito una lámpara de pie para el salón"))[0]).toBe("LMP-1");
+  });
+
+  it("ranks a row with a rare word above rows with only a common one, when no row has every word", async () => {
+    const botId = await shop();
+    // No row holds «lámpara», «roja» and «negra» at once; «negra» is in 13 rows and «lámpara» in 2.
+    const refs = await refsOf(botId, "lámpara roja negra");
+    expect(refs.slice(0, 2)).toEqual(["LMP-1", "LMP-2"]);
+    expect(refs.length).toBe(8);
+  });
+
+  it("forgives a typo in one word while the others match as written", async () => {
+    const botId = await shop();
+    expect((await refsOf(botId, "lampra de mesa"))[0]).toBe("LMP-2");
+    expect((await refsOf(botId, "regletta tomas")).slice(0, 2).toSorted()).toEqual(["AB-1", "AB-10"]);
+  });
+
+  it("answers an exact reference with it and the references that start with it, not with the rows that mention it", async () => {
+    const botId = await shop();
+    expect(await refsOf(botId, "AB-1")).toEqual(["AB-1", "AB-10"]);
+  });
+
+  it("names the words no row contains when nothing matches", async () => {
+    const botId = await shop();
+    expect(await search(botId, "xilófono quokka")).toEqual({ total: 0, rows: [], missingWords: ["xilofono", "quokka"] });
+  });
+});
+
 describe("catalogue: a long query", () => {
   it("ranks by the whole query, not only its first 8 words", async () => {
     const { botId } = await newBot();
@@ -992,7 +1041,7 @@ describe("catalogue: hidden columns, odd queries and similar rows", () => {
     expect((await search(botId, "quokka")).total).toBe(1);
 
     await flags({ agentVisible: false, searchable: true });
-    expect(await search(botId, "quokka")).toEqual({ total: 0, rows: [] });
+    expect(await search(botId, "quokka")).toEqual({ total: 0, rows: [], missingWords: ["quokka"] });
     expect((await search(botId, "cup")).rows.map((row) => row.ref)).toEqual(["B-2"]);
     expect((await listRows(admin, { botId, search: "quokka", limit: 5 })).total).toBe(0);
     expect(await similarRows(admin, { botId, search: "quokka" })).toEqual([]);
