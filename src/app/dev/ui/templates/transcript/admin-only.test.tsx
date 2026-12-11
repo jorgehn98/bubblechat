@@ -28,6 +28,15 @@ function props(overrides: Partial<TranscriptTemplateProps>): TranscriptTemplateP
   };
 }
 
+describe("TranscriptTemplate contact save that kept nothing", () => {
+  it("shows a neutral «Sin guardar» pill, never «Correcta»", () => {
+    const item = { kind: "tool" as const, id: "t-refused", summary: "No se guardó el contacto", duration: "0,1 s", ok: true, notSaved: true };
+    const html = renderToStaticMarkup(<TranscriptTemplate {...props({ items: [item] })} />);
+    expect(html).toContain("Sin guardar");
+    expect(html).not.toContain(c.texts.tool.ok);
+  });
+});
+
 describe("TranscriptTemplate model calls", () => {
   const calls = { rows: modelCalls.es, truncated: false, texts: dictionary("es").conversations.detail.calls };
 

@@ -246,6 +246,8 @@ export function toolItem(
     ok: call.status === "ok",
     // Recorded as an error because nothing ran, but it is how it is meant to work (AGT-D16).
     ...(call.code === "notice_required" && { waiting: true as const }),
+    // The call ran without failing, but kept nothing (a refused field, the notice shown first, the limit): not "OK".
+    ...(call.name === "save_contact" && call.status === "ok" && call.resultCount !== 1 && { notSaved: true as const }),
   };
   if (!options.admin) return item;
   const details = toolDetails(call);

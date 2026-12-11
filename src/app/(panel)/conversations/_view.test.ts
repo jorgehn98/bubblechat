@@ -275,6 +275,14 @@ describe("a call that did not run on purpose", () => {
     expect(toolItem({ ...external, code: "timeout" }, { admin: false, locale: "es", texts: es })).not.toHaveProperty("waiting");
   });
 
+  it("reads a contact that was not saved as not saved, never as a call that went right", () => {
+    const save = { id: "tc_3", name: "save_contact", status: "ok" as const, code: null, durationMs: 40, input: { fields: ["email"] } };
+    expect(toolItem({ ...save, resultCount: 0 }, { admin: false, locale: "es", texts: es })).toMatchObject({ summary: "No se guardó el contacto", notSaved: true });
+    expect(toolItem({ ...save, resultCount: 0 }, { admin: true, locale: "en", texts: en })).toMatchObject({ summary: "The contact was not saved", notSaved: true });
+    expect(toolItem({ ...save, resultCount: 1 }, { admin: false, locale: "es", texts: es })).not.toHaveProperty("notSaved");
+    expect(toolItem({ ...save, status: "error", code: "internal", resultCount: null }, { admin: false, locale: "es", texts: es })).not.toHaveProperty("notSaved");
+  });
+
   it("says that a tool that was not answering was not tried again", () => {
     expect(toolSummary(call({ name: "crm_lookup", status: "error", code: "not_retried" }), es)).toBe("No volvió a intentar una herramienta externa que no respondía");
     expect(toolSummary(call({ name: "crm_lookup", status: "error", code: "not_retried" }), en)).toBe("Did not retry an external tool that was not answering");

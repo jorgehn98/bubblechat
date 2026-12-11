@@ -766,7 +766,7 @@ export const en = {
         back: "Conversations",
         thread: { title: "Conversation", visitor: "Visitor" },
         system: { aiNotice: "AI", privacy: "Privacy:" },
-        tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", details: "Details" },
+        tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", notSaved: "Not saved", details: "Details" },
         markdown: { table: "Table", newTab: "(opens in a new tab)" },
         meta: {
           title: "Details",
