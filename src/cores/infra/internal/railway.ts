@@ -52,7 +52,7 @@ const PROJECT_USAGE_QUERY = `query ProjectUsage($projectId: String!, $startDate:
 /** The project and environment a project token belongs to. */
 const PROJECT_TOKEN_QUERY = `query ProjectToken { projectToken { projectId environmentId } }`;
 
-/** One project and its services. Whether a project token may read it is not confirmed: the caller copes with a refusal. */
+/** One project and its services. A project token reads its own (confirmed with a real one, 2026-12-11); the caller still copes with a refusal. */
 const PROJECT_QUERY = `query Project($id: String!) {
   project(id: $id) { id name deletedAt services { edges { node { id name deletedAt } } } }
 }`;

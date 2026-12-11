@@ -994,6 +994,38 @@ describe("infra: project tokens instead of a workspace token", { timeout: 30_000
     expect((await projectTokens(admin)).map((token) => token.projectId)).toEqual(["proj-a"]);
   });
 
+  it("adds to the services of a project it could not read, from a new token and from the sync, and removes or renames nothing", async () => {
+    fake.projects.push(...SHOPS);
+    fake.projectReadable = false;
+    use(YESTERDAY(), ["proj-a", "svc-a-web", "CPU_USAGE", 1]);
+    await addProjectToken(admin, { token: fake.projectToken("proj-a") });
+    const servicesOf = async () => (await projects(admin)).map((project) => [project.name, project.services.map((service) => service.id)]);
+    expect(await servicesOf()).toEqual([["proj-a", ["svc-a-web"]]]);
+
+    // A new token whose day shows another service: it joins, and the one known before stays.
+    use(YESTERDAY(), ["proj-a", "svc-a-db", "CPU_USAGE", 1]);
+    await replaceProjectToken(admin, { projectId: "proj-a", token: fake.projectToken("proj-a") });
+    expect(await servicesOf()).toEqual([["proj-a", ["svc-a-web", "svc-a-db"]]]);
+
+    // The sync adds the services it sees in the project's usage, by id.
+    await resumeTokensAt(TODAY);
+    use(TODAY, ["proj-a", "svc-a-new", "CPU_USAGE", 1], ["proj-a", null, "NETWORK_TX_GB", 1]);
+    await pass();
+    expect((await projects(admin))[0]?.services).toEqual([
+      { id: "svc-a-web", name: "svc-a-web", deleted: false },
+      { id: "svc-a-db", name: "svc-a-db", deleted: false },
+      { id: "svc-a-new", name: "svc-a-new", deleted: false },
+    ]);
+
+    // A name read once is not taken back by a token that cannot read it.
+    fake.projectReadable = true;
+    await addProjectToken(admin, { token: fake.projectToken("proj-a") });
+    fake.projectReadable = false;
+    use(YESTERDAY(), ["proj-a", "svc-a-other", "CPU_USAGE", 1]);
+    await addProjectToken(admin, { token: fake.projectToken("proj-a") });
+    expect(await servicesOf()).toEqual([["Shop A", ["svc-a-web", "svc-a-db", "svc-a-other"]]]);
+  });
+
   it("refuses a token Railway refuses, with the code of the failure, and stores nothing", async () => {
     fake.projects.push(...SHOPS);
     expect(await fieldsOf(addProjectToken(admin, { token: "rw-not-a-project-token-0123" }))).toEqual({ token: "graphql_unauthorized" });
@@ -1030,6 +1062,22 @@ describe("infra: project tokens instead of a workspace token", { timeout: 30_000
     await removeProjectToken(admin, { projectId: "proj-a" });
     await connect();
     expect(await connection(admin)).toMatchObject({ connected: true, workspaceId: WORKSPACE });
+  });
+
+  it("lets one of a project token and a workspace token win when both are added at once", async () => {
+    fake.projects.push(...SHOPS);
+    const [token, workspace] = await Promise.allSettled([
+      addProjectToken(admin, { token: fake.projectToken("proj-a") }),
+      connectRailway(admin, { token: fake.token, workspaceId: WORKSPACE }),
+    ]);
+
+    expect([token.status, workspace.status].toSorted()).toEqual(["fulfilled", "rejected"]);
+    const refused = (token.status === "rejected" ? token.reason : workspace.status === "rejected" ? workspace.reason : undefined) as InvalidInputError;
+    expect(refused.fields).toEqual(token.status === "rejected" ? { token: "workspace_connected" } : { token: "project_tokens_exist" });
+    const [modes] = await getDb().execute<{ tokens: number; connections: number }>(
+      sql`select (select count(*)::int from inf_project_tokens) as tokens, (select count(*)::int from inf_connection) as connections`,
+    );
+    expect(modes?.tokens === 1 ? modes.connections : modes?.tokens).toBe(0);
   });
 
   it("replaces a project's token keeping where its sync stands, and refuses a token of another project", async () => {
@@ -1114,6 +1162,32 @@ describe("infra: project tokens instead of a workspace token", { timeout: 30_000
     expect((await connection(admin)).at).toBeInstanceOf(Date);
     expect(await connection(admin)).toMatchObject({ through: TODAY, status: "ready", errorCode: null });
     expect(await eventsOf()).toEqual([]);
+  });
+
+  it("writes nothing of another project that Railway returns to a token", async () => {
+    await addToken("proj-a");
+    await addToken("proj-b");
+    await resumeTokensAt(TODAY);
+    use(TODAY, ["proj-a", "svc-a-web", "CPU_USAGE", 1], ["proj-b", "svc-b-web", "CPU_USAGE", 2]);
+    await pass();
+    const before = (await projects(admin)).find((project) => project.projectId === "proj-b")?.services;
+
+    // proj-a's token gets proj-b's rows too; proj-b's own read fails, so only proj-a's pass could write them.
+    fake.answer((request) =>
+      request.variables.projectId === "proj-a"
+        ? { body: { data: { usage: [
+            { measurement: "CPU_USAGE", value: 3, tags: { projectId: "proj-a", serviceId: "svc-a-web" } },
+            { measurement: "CPU_USAGE", value: 999, tags: { projectId: "proj-b", serviceId: "svc-b-intruder" } },
+          ] } } }
+        : { status: 500, body: "" },
+    );
+    expect(await pass()).toEqual({ days: 2, failed: "http_500" });
+
+    expect(await usageRows(TODAY)).toEqual([
+      ["proj-a", "svc-a-web", "CPU_USAGE", "3.00000000"],
+      ["proj-b", "svc-b-web", "CPU_USAGE", "2.00000000"],
+    ]);
+    expect((await projects(admin)).find((project) => project.projectId === "proj-b")?.services).toEqual(before);
   });
 
   it("goes on with the other tokens when one fails, and says so once for that token", async () => {

@@ -7,7 +7,7 @@ import { getDb, safeErrorCode } from "@/platform/db";
 import { actorOf, assertAdmin, InvalidInputError, NotFoundError, parseInput, type Scope } from "@/platform/domain";
 import { sendJob } from "@/platform/jobs";
 
-import { MODE_LOCK, projectTokenAad, projectTokenSubject } from "./internal/common";
+import { addServices, MODE_LOCK, projectTokenAad, projectTokenSubject } from "./internal/common";
 import { addDays, dayOf } from "./internal/days";
 import { railwayApi, RailwayError, type RailwayProject } from "./internal/railway";
 import { infClientLinks, infConnection, infProjects, infProjectTokens } from "./schema";
@@ -29,8 +29,8 @@ export interface ReplaceProjectTokenInput {
 
 /**
  * Checks a project token as it will be used: its project and environment, one day of its project's usage (yesterday,
- * UTC) and the project with its services. A project token may not be allowed to read the project: refused with exactly
- * `Not Authorized`, the project is cached with its id for a name and the services of that day's usage (INF-D10).
+ * UTC) and the project with its services, which a project token may read. Defensively, if that read is refused with
+ * exactly `Not Authorized`, the project is cached with its id for a name and the services of that day's usage (INF-D10).
  */
 async function check(token: string): Promise<{ environmentId: string; project: RailwayProject; read: boolean }> {
   const api = railwayApi({ projectToken: token });
@@ -72,8 +72,13 @@ async function store(scope: Scope, token: string, replacing: string | null): Pro
       });
     const cached = { name: project.name, services: project.services, deleted: project.deleted, refreshedAt: new Date() };
     const insert = tx.insert(infProjects).values({ projectId: project.id, ...cached });
-    // What could not be read does not replace what was.
-    await (read ? insert.onConflictDoUpdate({ target: infProjects.projectId, set: cached }) : insert.onConflictDoNothing());
+    if (read) await insert.onConflictDoUpdate({ target: infProjects.projectId, set: cached });
+    else {
+      // What could not be read adds to what was known and replaces nothing: a name read before stays, and so does every
+      // service, the ones of this day's usage joining them.
+      await insert.onConflictDoNothing();
+      await addServices(tx, project.id, project.services.map((service) => service.id));
+    }
     // A disconnected workspace leaves its projects cached: the ones without a token and without a link go, so that only
     // what is synced is offered to link. The linked ones stay, as after a disconnect.
     const kept = tx.select({ projectId: infProjectTokens.projectId }).from(infProjectTokens);

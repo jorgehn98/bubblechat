@@ -1,11 +1,11 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { getClient } from "@/cores/clients";
 import { decrypt } from "@/platform/crypto";
-import { getDb } from "@/platform/db";
+import { getDb, type Executor } from "@/platform/db";
 import { isUuid, NotFoundError, type Scope } from "@/platform/domain";
 
-import { infConnection, infProjectTokens } from "../schema";
+import { infConnection, infProjectTokens, infProjects } from "../schema";
 
 export const CONNECTION_ID = 1;
 /** Where the token lives: a ciphertext copied to another row or field does not decrypt. */
@@ -73,4 +73,25 @@ export async function openProjectTokens(): Promise<OpenProjectToken[]> {
     }
     return { projectId: row.projectId, token, syncedThrough: row.syncedThrough };
   });
+}
+
+/**
+ * Adds to a cached project the services it lacks, by id, with the id as their name: nothing is removed and no name is
+ * changed. For a project a token could not read, whose services are only known from its usage (INF-D10). One statement,
+ * so it locks only that project's row.
+ */
+export async function addServices(executor: Executor, projectId: string, serviceIds: readonly string[]): Promise<void> {
+  const ids = [...new Set(serviceIds)].filter((id) => id !== "");
+  if (ids.length === 0) return;
+  const wanted = sql`array[${sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  )}]::text[]`;
+  const missing = sql`select s from unnest(${wanted}) s where not exists (select 1 from jsonb_array_elements(${infProjects.services}) e where e->>'id' = s)`;
+  await executor
+    .update(infProjects)
+    .set({
+      services: sql`${infProjects.services} || (select jsonb_agg(jsonb_build_object('id', m.s, 'name', m.s, 'deleted', false) order by m.s) from (${missing}) m)`,
+    })
+    .where(sql`${infProjects.projectId} = ${projectId} and exists (${missing})`);
 }

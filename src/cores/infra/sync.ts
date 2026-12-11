@@ -5,7 +5,7 @@ import { record as recordEvent } from "@/platform/events";
 import { getDb, safeErrorCode, type Executor } from "@/platform/db";
 import type { JobOptions } from "@/platform/jobs";
 
-import { CONNECTION_ID, connectionSubject, openConnection, openProjectTokens, projectTokenSubject } from "./internal/common";
+import { addServices, CONNECTION_ID, connectionSubject, openConnection, openProjectTokens, projectTokenSubject } from "./internal/common";
 import { addDays, dayOf, firstOfPreviousMonth } from "./internal/days";
 import { MAX_QUANTITY, OTHER_MEASUREMENT } from "./internal/measurements";
 import { railwayApi, RailwayError, type RailwayApi, type Sleep, type UsageOf, type UsageRow } from "./internal/railway";
@@ -14,7 +14,8 @@ import { infConnection, infProjectTokens, infUsageDaily } from "./schema";
 export const syncJob = {
   name: "infra.sync",
   // Hourly at :20. `stately`: a run queued or running swallows the next send (the cron's or the panel's), so passes
-  // never pile up. No retries: the next hour takes up where this one stopped. A pass is at most 62 requests.
+  // never pile up. No retries: the next hour takes up where this one stopped. A pass is at most 62 requests for the
+  // workspace, or 62 for each project token (INF-D10).
   options: { cron: "20 * * * *", policy: "stately", retryLimit: 0, expireInSeconds: 3600 },
 } as const satisfies { name: string; options: JobOptions };
 
@@ -123,17 +124,22 @@ function projectTarget(projectId: string, syncedThrough: string | null): Target 
     of: { projectId },
     syncedThrough,
     subject: projectTokenSubject(projectId),
-    store: (day, rows, resumedAt) =>
-      getDb().transaction(async (tx) => {
+    async store(day, rows, resumedAt) {
+      // Only this project's rows, of the day: what the other tokens stored is theirs.
+      const own = rows.filter((usage) => usage.projectId === projectId);
+      const stored = await getDb().transaction(async (tx) => {
         const [current] = await tx.select({ projectId: infProjectTokens.projectId }).from(infProjectTokens).where(row).for("update");
         if (!current) return false;
-        // Only this project's rows, of the day: what the other tokens stored is theirs.
-        const own = rows.filter((usage) => usage.projectId === projectId);
         await tx.delete(infUsageDaily).where(and(eq(infUsageDaily.day, day), eq(infUsageDaily.projectId, projectId)));
         if (own.length > 0) await tx.insert(infUsageDaily).values(own);
         await tx.update(infProjectTokens).set(coverage(infProjectTokens, day, resumedAt)).where(row);
         return true;
-      }),
+      });
+      // A service the cache lacks (the project could not be read, or the service is new) becomes linkable by its id.
+      // After the commit, not inside: adding a token locks the cache rows before the token's, this the other way round.
+      if (stored) await addServices(getDb(), projectId, own.map((usage) => usage.serviceId));
+      return stored;
+    },
     async claim(tx, key) {
       // Told once across every token: all their rows are locked in one order, so two passes at once check one after the
       // other, and the second sees the first's claim.
