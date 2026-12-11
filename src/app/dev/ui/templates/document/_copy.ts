@@ -27,7 +27,7 @@ const es = {
     queued: "Está en cola: espera su turno para leer el texto del fichero, de dos en dos. Esta página se actualiza sola; si el fichero no se puede leer, aquí se dirá el motivo.",
     replacing:
       "Hay una versión nueva con este nombre procesándose. Hasta que esté lista, el asistente sigue usando esta; si la nueva falla, esta se queda.",
-    outdated: "Se indexó con otro modelo de embeddings, así que el asistente no lo consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.",
+    outdated: "Se indexó con otro modelo de embeddings: hasta que se reindexe, el asistente lo encuentra por palabras clave, no por significado. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.",
     stuck: {
       label: "Atascado",
       text: "Lleva horas procesándose y su tarea se ha perdido (también si es la nueva versión de este documento). Reintentar lo vuelve a poner en cola.",
@@ -94,7 +94,7 @@ const en: typeof es = {
     queued: "It is queued: it waits for its turn to have the text of the file read, two at a time. This page updates itself; if the file cannot be read, the reason will be shown here.",
     replacing:
       "A new version with this name is processing. Until it is ready the assistant keeps using this one; if the new one fails, this one stays.",
-    outdated: "It was indexed with another embedding model, so the assistant does not consult it. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.",
+    outdated: "It was indexed with another embedding model: until it is reindexed, the assistant finds it by keywords, not by meaning. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.",
     stuck: {
       label: "Stuck",
       text: "It has been processing for hours and its job was lost (this includes the new version of this document). Retrying puts it back in the queue.",

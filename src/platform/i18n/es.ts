@@ -842,7 +842,7 @@ export const es: Messages = {
       named: "«{name}» no se ha podido procesar. Ábrelo para ver el motivo.",
       count: { one: "1 documento no se ha podido procesar.", other: "{count} documentos no se han podido procesar." },
     },
-    outdated: { one: "1 documento se indexó con otro modelo de embeddings y el asistente no lo consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.", other: "{count} documentos se indexaron con otro modelo de embeddings y el asistente no los consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada." },
+    outdated: { one: "1 documento se indexó con otro modelo de embeddings: hasta que se reindexe, el asistente lo encuentra por palabras clave, no por significado. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.", other: "{count} documentos se indexaron con otro modelo de embeddings: hasta que se reindexen, el asistente los encuentra por palabras clave, no por significado. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada." },
     counts: {
       pages: { one: "1 página", other: "{count} páginas" },
       characters: { one: "1 carácter", other: "{count} caracteres" },
@@ -1015,7 +1015,7 @@ export const es: Messages = {
         queued: "Está en cola: espera su turno para leer el texto del fichero, de dos en dos. Esta página se actualiza sola; si el fichero no se puede leer, aquí se dirá el motivo.",
         replacing:
           "Hay una versión nueva con este nombre procesándose. Hasta que esté lista, el asistente sigue usando esta; si la nueva falla, esta se queda.",
-        outdated: "Se indexó con otro modelo de embeddings, así que el asistente no lo consulta. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.",
+        outdated: "Se indexó con otro modelo de embeddings: hasta que se reindexe, el asistente lo encuentra por palabras clave, no por significado. Avisa a quien administra la instancia: se arregla con el comando reindex-knowledge, desde los mismos textos, sin volver a subir nada.",
         stuck: {
           label: "Atascado",
           text: "Lleva horas procesándose y su tarea se ha perdido (también si es la nueva versión de este documento). Reintentar lo vuelve a poner en cola.",
