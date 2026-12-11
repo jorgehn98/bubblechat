@@ -5,7 +5,7 @@ import { getDb } from "@/platform/db";
 import { parseInput } from "@/platform/domain";
 import { idSchema } from "@/platform/events/codes";
 
-import { ACTIVITY_INCLUDES_EMBEDDINGS, addDays, coveredCalls, daySchema, inDays } from "./days";
+import { addDays, coveredCalls, daySchema, inDays, type ActivityCoverage } from "./days";
 
 /*
  * The cost reads of `billing` (MDL-D21). They take no Scope: `billing` is their only consumer (owners.json) and checks
@@ -44,7 +44,7 @@ export interface DailyCost {
 /** The cost of each client and UTC day with calls or reconciled, even at zero, by client and day. */
 export async function dailyCostByClient(
   input: { from: string; to: string; clientIds: readonly string[] },
-  { includesEmbeddings = ACTIVITY_INCLUDES_EMBEDDINGS }: { includesEmbeddings?: boolean } = {},
+  coverage: ActivityCoverage = {},
 ): Promise<DailyCost[]> {
   const { from, to, clientIds } = parseInput(dailySchema, input);
   if (clientIds.length === 0) return [];
@@ -53,8 +53,8 @@ export async function dailyCostByClient(
     with calls as (
       select client_id, (at at time zone 'utc')::date as day,
         coalesce(sum(cost_usd) filter (where cost_state = 'known'), 0) as estimate,
-        coalesce(sum(cost_usd) filter (where cost_state = 'known' and not ${coveredCalls(includesEmbeddings, sql`'activity'`)}), 0) as uncovered_activity,
-        coalesce(sum(cost_usd) filter (where cost_state = 'known' and not ${coveredCalls(includesEmbeddings, sql`'key_usage'`)}), 0) as uncovered_key_usage,
+        coalesce(sum(cost_usd) filter (where cost_state = 'known' and not ${coveredCalls(coverage, sql`'activity'`)}), 0) as uncovered_activity,
+        coalesce(sum(cost_usd) filter (where cost_state = 'known' and not ${coveredCalls(coverage, sql`'key_usage'`)}), 0) as uncovered_key_usage,
         (count(*) filter (where cost_state = 'pending'))::int as pending,
         case when bool_and(key_mode = 'client') then 'client' when bool_and(key_mode = 'instance') then 'instance' else 'mixed' end as key_mode
       from mdl_calls
@@ -117,7 +117,7 @@ const dimension = (name: keyof CostBreakdown, parts: SQL): SQL => sql`
  */
 export async function costBreakdown(
   input: { clientId: string; from: string; to: string },
-  { includesEmbeddings = ACTIVITY_INCLUDES_EMBEDDINGS }: { includesEmbeddings?: boolean } = {},
+  coverage: ActivityCoverage = {},
 ): Promise<CostBreakdown> {
   const { clientId, from, to } = parseInput(breakdownSchema, input);
   const model = sql`lower(coalesce(model_used, model_requested))`;
@@ -133,10 +133,10 @@ export async function costBreakdown(
       from mdl_calls
       where client_id = ${clientId} and ${inDays(from, to)} and cost_state = 'known'
     ), estimated as (
-      select c.* from calls c left join days d on d.day = c.day where d.day is null or not ${coveredCalls(includesEmbeddings, sql`d.source`)}
+      select c.* from calls c left join days d on d.day = c.day where d.day is null or not ${coveredCalls(coverage, sql`d.source`)}
     ), covered as (
       select c.*, d.actual, sum(c.usd) over (partition by c.day) as total
-      from calls c join days d on d.day = c.day where ${coveredCalls(includesEmbeddings, sql`d.source`)}
+      from calls c join days d on d.day = c.day where ${coveredCalls(coverage, sql`d.source`)}
     )
     select x.dimension, x.key, ${money(sql`x.usd`)} as usd from (
       ${dimension("byBot", sql`select bot_id as key, usd from estimated union all ${split(sql`b.bot_id`, sql`days`)}`)}
