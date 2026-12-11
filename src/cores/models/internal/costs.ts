@@ -5,6 +5,7 @@ import { getDb } from "@/platform/db";
 import { parseInput } from "@/platform/domain";
 import { idSchema } from "@/platform/events/codes";
 
+import { countedModelSql } from "./calls";
 import { addDays, coveredCalls, daySchema, inDays, type ActivityCoverage } from "./days";
 
 /*
@@ -120,7 +121,6 @@ export async function costBreakdown(
   coverage: ActivityCoverage = {},
 ): Promise<CostBreakdown> {
   const { clientId, from, to } = parseInput(breakdownSchema, input);
-  const model = sql`lower(coalesce(model_used, model_requested))`;
   const rows = await getDb().execute<{ dimension: keyof CostBreakdown; key: string | null; usd: string }>(sql`
     with days as (
       select day, actual_usd as actual, source from mdl_reconciled_days
@@ -129,7 +129,7 @@ export async function costBreakdown(
       select d.day, d.actual from days d
       where exists (select 1 from mdl_daily_actuals a where a.client_id = ${clientId} and a.day = d.day and a.model = '*')
     ), calls as (
-      select (at at time zone 'utc')::date as day, bot_id, ${model} as model, purpose, key_mode, cost_usd as usd
+      select (at at time zone 'utc')::date as day, bot_id, ${countedModelSql} as model, purpose, key_mode, cost_usd as usd
       from mdl_calls
       where client_id = ${clientId} and ${inDays(from, to)} and cost_state = 'known'
     ), estimated as (

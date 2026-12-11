@@ -165,6 +165,22 @@ describe("the cost reads of billing", () => {
     ]);
   });
 
+  it("counts an embedding or rerank model in one row whatever each provider calls it, and a chat step under the model that answered", async () => {
+    const clientId = "cli_cost_model_names";
+    const rerank = { clientId, purpose: "rerank" as const, modelRequested: "cohere/rerank-4-fast" };
+    await call("2026-03-15", "0.002", { ...rerank, modelUsed: "rerank-v4.0-fast", providerName: "Cohere" });
+    await call("2026-03-15", "0.0022", { ...rerank, modelUsed: "Cohere-rerank-v4.0-fast", providerName: "Azure" });
+    await call("2026-03-15", "0.001", { clientId, purpose: "embedding", modelRequested: "openai/text-embedding-3-small", modelUsed: "text-embedding-3-small" });
+    await call("2026-03-15", "0.3", { clientId, modelUsed: "vendor/fallback-x" });
+
+    const breakdown = await costBreakdown({ clientId, ...march });
+    expect(breakdown.byModel).toEqual([
+      { key: "vendor/fallback-x", usd: usd(0.3) },
+      { key: "cohere/rerank-4-fast", usd: usd(0.0042) },
+      { key: "openai/text-embedding-3-small", usd: usd(0.001) },
+    ]);
+  });
+
   it("adds reranks on top of the real figure at their estimate when /activity does not report them, but never on a pasted key's total", async () => {
     const clientId = "cli_cost_rerank_unreported";
     await call("2026-03-14", "0.3", { clientId });

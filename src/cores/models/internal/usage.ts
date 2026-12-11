@@ -6,6 +6,7 @@ import { assertAdmin, parseInput, type Scope } from "@/platform/domain";
 import { idSchema } from "@/platform/events/codes";
 
 import { mdlCalls, type OUTCOMES, type PURPOSES } from "../schema";
+import { countedModelSql } from "./calls";
 
 /** What the admin sees of one conversation's model usage, over every purpose. */
 export interface ConversationUsage {
@@ -20,7 +21,7 @@ export interface ConversationUsage {
   costComplete: boolean;
   inputTokens: number;
   outputTokens: number;
-  /** The distinct models that answered (the one requested when none is recorded), sorted. Compared and shown in lowercase: providers spell the same model with different case. */
+  /** The distinct models of its calls, in lowercase and sorted, counted as the spend reads count them (`countedModelSql`). */
   models: string[];
 }
 
@@ -60,7 +61,7 @@ export async function usageByConversation(scope: Scope, conversationIds: readonl
       costComplete: sql<boolean>`bool_and(${mdlCalls.costState} = 'known')`,
       inputTokens: sql<string>`coalesce(sum(${mdlCalls.inputTokens}), 0)::text`,
       outputTokens: sql<string>`coalesce(sum(${mdlCalls.outputTokens}), 0)::text`,
-      models: sql<string[]>`array_agg(distinct lower(coalesce(${mdlCalls.modelUsed}, ${mdlCalls.modelRequested})))`,
+      models: sql<string[]>`array_agg(distinct ${countedModelSql})`,
     })
     .from(mdlCalls)
     .where(inArray(mdlCalls.conversationId, ids))

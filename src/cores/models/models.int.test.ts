@@ -1246,13 +1246,22 @@ describe("usageByConversation", () => {
     expect(usage?.models).toEqual(["anthropic/claude-x", "google/gemini-x", "openai/gpt-x"]);
   });
 
-  it("lists a model once when providers spell it with different case", async () => {
+  it("lists an embedding or rerank model once, as requested, however each provider names it", async () => {
+    const embedding = { purpose: "embedding" as const, modelRequested: "qwen/qwen3-embedding-8b" };
+    const rerank = { purpose: "rerank" as const, modelRequested: "cohere/rerank-4-fast" };
     await seed("cnv_usage_case", [
-      { costUsd: "0.1", modelUsed: "Qwen/Qwen3-Embedding-8B", purpose: "embedding" },
-      { costUsd: "0.1", modelUsed: "qwen/qwen3-embedding-8b", purpose: "embedding" },
-      { costUsd: "0.1", modelUsed: "openai/gpt-x" },
+      { costUsd: "0.1", modelUsed: "Qwen/Qwen3-Embedding-8B", ...embedding },
+      { costUsd: "0.1", modelUsed: "qwen3-embedding-8b", ...embedding },
+      { costUsd: "0.1", modelUsed: "rerank-v4.0-fast", ...rerank },
+      { costUsd: "0.1", modelUsed: "Cohere-rerank-v4.0-fast", ...rerank },
+      // A chat step names the model that answered, which a fallback may have been.
+      { costUsd: "0.1", modelUsed: "OpenAI/GPT-Y" },
     ]);
-    expect((await usageByConversation(admin, ["cnv_usage_case"])).get("cnv_usage_case")?.models).toEqual(["openai/gpt-x", "qwen/qwen3-embedding-8b"]);
+    expect((await usageByConversation(admin, ["cnv_usage_case"])).get("cnv_usage_case")?.models).toEqual([
+      "cohere/rerank-4-fast",
+      "openai/gpt-y",
+      "qwen/qwen3-embedding-8b",
+    ]);
   });
 
   it("has no cost when no row is known, and zero tokens when none were reported", async () => {
