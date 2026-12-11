@@ -24,6 +24,7 @@
 | [0018](0018-railway-tokens-de-proyecto.md) | Railway: un token de proyecto por cliente para el coste de infraestructura | accepted |
 | [0019](0019-panel-probar-widget-real.md) | «Probar»: el widget real en el panel, con conversaciones marcadas como prueba | accepted |
 | [0020](0020-proveedor-para-todos-los-modelos-embeddings-y-reordenador.md) | Proveedor para todos los modelos, embeddings por bot y reordenador opcional | accepted |
+| [0021](0021-catalogo-a-escala-busqueda-lista-y-papeles.md) | Catálogo a escala: búsqueda por palabras, lista compacta y papeles de columna | accepted |
 
 ## Pendientes
 
