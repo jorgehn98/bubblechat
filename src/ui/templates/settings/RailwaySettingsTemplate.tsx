@@ -33,6 +33,8 @@ export type RailwayProjectTokenRow = {
   id: string;
   name: string;
   environmentId: string;
+  /** Shown instead of the id; null when Railway did not give it. */
+  environmentName: string | null;
   status: "connected" | "failed";
   /** The last day read, preformatted; null before the first. */
   through: string | null;
@@ -155,7 +157,10 @@ export type RailwaySettingsTemplateProps = {
     setPrice: FormAction;
   };
   notice?: { tone: "success" | "danger"; text: string };
-  /** Changes with every result: the forms' fields are uncontrolled and mount again with what it carries. */
+  /**
+   * Changes with every result: the forms' fields are uncontrolled and mount again with what it carries. Each form
+   * keys on it with its own prefix: two siblings with the same key make React keep a stale copy of one of them.
+   */
   formKey?: number;
 };
 
@@ -187,7 +192,11 @@ export function RailwaySettingsTemplate({
 
   const tokenColumns: Array<Column<RailwayProjectTokenRow>> = [
     { key: "project", header: pt.columns.project, phone: "title", render: (row) => <span className={styles.strong}>{row.name}</span> },
-    { key: "environment", header: pt.columns.environment, render: (row) => <span className={styles.mono}>{row.environmentId}</span> },
+    {
+      key: "environment",
+      header: pt.columns.environment,
+      render: (row) => row.environmentName ?? <span className={styles.mono}>{row.environmentId}</span>,
+    },
     { key: "through", header: pt.columns.through, render: (row) => row.through ?? <span className={styles.muted}>{pt.never}</span> },
     {
       key: "status",
@@ -294,7 +303,7 @@ export function RailwaySettingsTemplate({
           <p className={styles.note}>{pt.workspaceConnected}</p>
         </Card>
       ) : (
-        <form key={formKey} action={actions.saveProjectToken}>
+        <form key={`token-${formKey}`} action={actions.saveProjectToken}>
           <Card
             title={pt.form.title}
             footer={
@@ -381,7 +390,7 @@ export function RailwaySettingsTemplate({
             </div>
           )}
           {status !== "connected" && !tokenMode && (
-            <form key={formKey} action={actions.connect} className={styles.section}>
+            <form key={`connect-${formKey}`} action={actions.connect} className={styles.section}>
               <h3 className={styles.subtitle}>{c.connect.title}</h3>
               {errors.form !== undefined && (
                 <InlineAlert tone="danger" role="alert">
@@ -438,7 +447,7 @@ export function RailwaySettingsTemplate({
         <Table caption={pr.title} captionHidden columns={priceColumns} rows={prices.rows} rowKey={(row) => row.id} />
       </Card>
 
-      <form key={formKey} action={actions.setPrice}>
+      <form key={`price-${formKey}`} action={actions.setPrice}>
         <Card title={pr.form.title} footer={<SubmitButton variant="secondary" pendingLabel={pr.form.submitting}>{pr.form.submit}</SubmitButton>}>
           <div className={styles.stack}>
             <div className={styles.fields}>

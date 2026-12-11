@@ -964,11 +964,13 @@ describe("infra: project tokens instead of a workspace token", { timeout: 30_000
 
     await addProjectToken(admin, { token });
 
-    expect(fake.requests.map((request) => request.operation)).toEqual(["projectToken", "usage", "project"]);
+    expect(fake.requests.map((request) => request.operation)).toEqual(["projectToken", "usage", "environment", "project"]);
     expect(fake.requests.every((request) => request.projectToken === token && request.authorization === undefined)).toBe(true);
     expect(fake.requests[1]?.variables).toMatchObject({ projectId: "proj-a", startDate: `${YESTERDAY()}T00:00:00.000Z` });
     expect(fake.requests[1]?.variables).not.toHaveProperty("workspaceId");
-    expect(await projectTokens(admin)).toEqual([{ projectId: "proj-a", environmentId: "env-proj-a", name: "Shop A", status: "ready", errorCode: null, through: null, at: null }]);
+    expect(await projectTokens(admin)).toEqual([
+      { projectId: "proj-a", environmentId: "env-proj-a", environmentName: null, name: "Shop A", status: "ready", errorCode: null, through: null, at: null },
+    ]);
     const [row] = await getDb().execute<{ token_enc: string }>(sql`select token_enc from inf_project_tokens`);
     expect(decrypt(row?.token_enc ?? "", "inf_project_tokens:proj-a:token")).toBe(token);
     expect(() => decrypt(row?.token_enc ?? "", "inf_project_tokens:proj-b:token")).toThrow("decryption failed");
@@ -976,6 +978,24 @@ describe("infra: project tokens instead of a workspace token", { timeout: 30_000
     expect(await connection(admin)).toEqual({ connected: true, workspaceId: null, at: null, through: null, status: "ready", errorCode: null });
     expect(sendJob).toHaveBeenCalledWith("infra.sync");
     expect(await auditOf({ type: "railway_project_token", id: "proj-a" })).toEqual([["infra.add_project_token", ["token"]]]);
+  });
+
+  it("stores the environment's name Railway gives, and the token without one when Railway does not give it (INF-D11)", async () => {
+    fake.projects.push(...SHOPS);
+    fake.environments.set("env-production", "production");
+    await addProjectToken(admin, { token: fake.projectToken("proj-a", "env-production") });
+    expect(fake.requests.find((request) => request.operation === "environment")?.variables).toEqual({ id: "env-production" });
+    expect(await projectTokens(admin)).toMatchObject([{ projectId: "proj-a", environmentId: "env-production", environmentName: "production" }]);
+
+    // Refused, or failing for another reason: the token is checked and kept all the same, with no name.
+    fake.answer((request) => (request.operation === "environment" ? { status: 500, body: {} } : undefined));
+    await addProjectToken(admin, { token: fake.projectToken("proj-b", "env-staging") });
+    fake.answer(() => undefined, 0);
+    await addProjectToken(admin, { token: fake.projectToken("proj-a", "env-unnamed") });
+    expect((await projectTokens(admin)).map((token) => [token.projectId, token.environmentId, token.environmentName])).toEqual([
+      ["proj-a", "env-unnamed", null],
+      ["proj-b", "env-staging", null],
+    ]);
   });
 
   it("caches the project by its id and the services of the day's usage when the token may not read it", async () => {

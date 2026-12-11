@@ -1325,7 +1325,7 @@ export const es: Messages = {
         title: "Un token de workspace puede modificar todos los proyectos del workspace, incluido el de BubbleChat.",
         text: "Railway no ofrece tokens de solo lectura. BubbleChat solo lo usa para leer el uso, pero el token vale para más.",
         advice: "Lo más seguro es crear un workspace solo para los proyectos de los clientes y pegar su token aquí.",
-        projects: "Mejor aún, usa tokens de proyecto (abajo): cada uno solo vale para el proyecto de un cliente.",
+        projects: "Mejor aún, usa tokens de proyecto (más arriba): cada uno solo vale para el proyecto de un cliente.",
       },
       sync: { label: "Sincronizar ahora", pending: "Sincronizando…" },
       disconnect: {

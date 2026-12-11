@@ -28,7 +28,7 @@ export interface FakeRequest {
   authorization: string | undefined;
   /** The `Project-Access-Token` header. */
   projectToken: string | undefined;
-  operation: "projects" | "usage" | "projectToken" | "project" | "other";
+  operation: "projects" | "usage" | "projectToken" | "project" | "environment" | "other";
   variables: Record<string, unknown>;
 }
 
@@ -47,6 +47,8 @@ export interface FakeRailway {
   projectToken(projectId: string, environmentId?: string): string;
   /** Whether a project token may read its own project (`project(id)`); refused with "Not Authorized" when false. */
   projectReadable: boolean;
+  /** The name of each environment by id; one not set is refused with "Not Authorized", as is any other than the token's own. */
+  environments: Map<string, string>;
   requests: FakeRequest[];
   /** The projects the workspace has; the list is read on each request. */
   projects: FakeProject[];
@@ -61,7 +63,7 @@ export interface FakeRailway {
   answer(answer: FakeAnswer | ((request: FakeRequest) => FakeAnswer | undefined | Promise<FakeAnswer | undefined>), times?: number): void;
   /** Repeats the token of each request in every body, success or error, the way a server that echoes its input would. */
   echoToken: boolean;
-  /** Forgets requests, projects, usage, answers, project tokens and the echo; a project is readable again. */
+  /** Forgets requests, projects, environments, usage, answers, project tokens and the echo; a project is readable again. */
   reset(): void;
   close(): Promise<void>;
 }
@@ -75,6 +77,7 @@ export async function startFakeRailway(): Promise<FakeRailway> {
   const usage = new Map<string, FakeUsage[]>();
   const options = { echoToken: false, projectReadable: true };
   const projectTokens = new Map<string, { projectId: string; environmentId: string }>();
+  const environments = new Map<string, string>();
   let override: { answer: FakeAnswer | ((request: FakeRequest) => FakeAnswer | undefined | Promise<FakeAnswer | undefined>); times: number } | undefined;
 
   const nodeOf = (project: FakeProject) => ({
@@ -101,6 +104,10 @@ export async function startFakeRailway(): Promise<FakeRailway> {
       if (request.operation === "project") {
         const project = projects.find((candidate) => candidate.id === variables.id);
         return variables.id === who.projectId && options.projectReadable && project ? { body: { data: { project: nodeOf(project) } } } : denied;
+      }
+      if (request.operation === "environment") {
+        const name = environments.get(String(variables.id));
+        return variables.id === who.environmentId && name !== undefined ? { body: { data: { environment: { id: who.environmentId, name } } } } : denied;
       }
       if (request.operation !== "usage" || variables.projectId !== who.projectId) return denied;
     }
@@ -134,7 +141,7 @@ export async function startFakeRailway(): Promise<FakeRailway> {
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const raw = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { query: string; variables?: Record<string, unknown> };
     const name = /^query (\w+)/.exec(raw.query)?.[1];
-    const operations: Record<string, FakeRequest["operation"]> = { Projects: "projects", Usage: "usage", ProjectUsage: "usage", ProjectToken: "projectToken", Project: "project" };
+    const operations: Record<string, FakeRequest["operation"]> = { Projects: "projects", Usage: "usage", ProjectUsage: "usage", ProjectToken: "projectToken", Project: "project", Environment: "environment" };
     const operation = (name !== undefined && Object.hasOwn(operations, name) ? operations[name] : undefined) ?? "other";
     const header = req.headers["project-access-token"];
     const request: FakeRequest = { authorization: req.headers.authorization, projectToken: typeof header === "string" ? header : undefined, operation, variables: raw.variables ?? {} };
@@ -177,6 +184,7 @@ export async function startFakeRailway(): Promise<FakeRailway> {
     },
     requests,
     projects,
+    environments,
     usage,
     usageDays: () => requests.filter((request) => request.operation === "usage").map((request) => String(request.variables.startDate).slice(0, 10)),
     answer: (answer, times = Number.POSITIVE_INFINITY) => {
@@ -196,6 +204,7 @@ export async function startFakeRailway(): Promise<FakeRailway> {
       options.echoToken = false;
       options.projectReadable = true;
       projectTokens.clear();
+      environments.clear();
     },
     close: () => {
       server.closeAllConnections();

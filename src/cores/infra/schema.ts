@@ -45,6 +45,8 @@ export const infProjectTokens = pgTable(
     projectId: text("project_id").primaryKey(),
     /** The environment the token was created in: a project token belongs to one. */
     environmentId: text("environment_id").notNull(),
+    /** That environment's name as Railway gave it when the token was checked; null when it would not (the id is shown). */
+    environmentName: text("environment_name"),
     /** The token, encrypted with AAD `inf_project_tokens:<projectId>:token`. No read returns it, encrypted or not. */
     tokenEnc: text("token_enc").notNull(),
     status: text("status", { enum: ["ready", "failed"] }).notNull().default("ready"),

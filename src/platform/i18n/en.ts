@@ -1324,7 +1324,7 @@ export const en = {
         title: "A workspace token can modify every project of the workspace, including BubbleChat's.",
         text: "Railway has no read-only tokens. BubbleChat only uses it to read usage, but the token can do more.",
         advice: "The safest setup is a workspace just for client projects, with its token pasted here.",
-        projects: "Better still, use project tokens (below): each one only works for one client's project.",
+        projects: "Better still, use project tokens (above): each one only works for one client's project.",
       },
       sync: { label: "Sync now", pending: "Syncing…" },
       disconnect: {
