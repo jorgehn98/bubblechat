@@ -11,6 +11,7 @@ import { capReachedWith } from "./budget";
 import { boundedCost, boundedCount, boundedName, GENERATION_ID, queueSettle, safeRecord, upsertCalls, type CallRow } from "./calls";
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
 import { chatInputSchema, TOOL_NAME, type ChatInput } from "./input";
+import { providerPreferences } from "./routing";
 import { createToolRuntime } from "./tools";
 import { transportFor, type Transport } from "./transport";
 
@@ -77,12 +78,6 @@ interface StepResult {
   costUsd: string | null;
 }
 
-/** `provider.order` prefers the slug and lets OpenRouter fall back to other providers; `provider.only` allows that one alone. */
-function providerRouting(provider: ChatInput["model"]["provider"]): { order: string[] } | { only: string[] } | Record<string, never> {
-  if (provider === undefined) return {};
-  return provider.only ? { only: [provider.slug] } : { order: [provider.slug] };
-}
-
 /**
  * Streams a chat completion through OpenRouter and records one mdl_calls row per
  * step. The step 0 row is written before the model is called; settlement runs
@@ -136,13 +131,8 @@ export async function startChat(rawInput: ChatInput, { db, transport: given }: D
     result = streamText({
       model: openrouter(input.model.primary, {
         models: input.model.fallbacks,
-        provider: {
-          data_collection: input.privacy?.dataCollection ?? "deny",
-          ...(input.privacy?.zdr ? { zdr: true } : {}),
-          // The bot's pinned provider (MDL-D27). The data policy and ZDR still filter it: a provider that does not meet
-          // them, or that the account's allowed providers leave out, answers 404 at once with `only`.
-          ...providerRouting(input.model.provider),
-        },
+        // The data policy and the bot's pinned provider (MDL-D5, MDL-D27).
+        provider: providerPreferences(input.privacy, input.model.provider),
         // Automatic prompt caching (MDL-D26): Anthropic-style providers cache the conversation up to its last block; the rest ignore it.
         cache_control: { type: "ephemeral" },
         // `extraBody` goes into the request as it is, which the SDK's types do not allow for these: its plugins have no

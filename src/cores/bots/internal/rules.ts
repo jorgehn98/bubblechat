@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isModelSlug, isProviderSlug, REASONING_EFFORTS } from "@/cores/models";
+import { isModelSlug, providerSlugField, REASONING_EFFORTS } from "@/cores/models";
 import { InvalidInputError } from "@/platform/domain";
 
 import { BOT_LIMITS } from "./limits";
@@ -17,7 +17,7 @@ const fallbackSchema = z.string().trim().refine(isModelSlug, "invalid");
 const modelSchema = z.string().trim().min(1, "required").refine(isModelSlug, "invalid");
 const fallbacksSchema = z.array(fallbackSchema).max(MAX_FALLBACK_MODELS, "too_many");
 // Lowercase, as OpenRouter writes them; null (or an empty field) is "OpenRouter chooses" (BOT-D13).
-const providerSchema = z.string().trim().toLowerCase().refine(isProviderSlug, "invalid").nullable();
+const providerSchema = providerSlugField.nullable();
 
 // The optional settings of the agent: null is "not set" and an invalid value is `invalid`, out of range `too_small` or `too_large`.
 const reasoningEffortSchema = z.enum(REASONING_EFFORTS, "invalid").nullable();

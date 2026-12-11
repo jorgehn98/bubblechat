@@ -147,6 +147,24 @@ describe("the cost reads of billing", () => {
     expect(await dailyCostByClient({ ...march, clientIds: [clientId] })).toMatchObject([{ costUsd: usd(0.2) }]);
   });
 
+  it("counts a rerank as its own purpose, covered by the real figure of the client's key like any other call (MDL-D28)", async () => {
+    const clientId = "cli_cost_rerank";
+    await call("2026-03-13", "0.3", { clientId });
+    await call("2026-03-13", "0.1", { clientId, purpose: "rerank", modelRequested: "cohere/rerank-4-fast" });
+    await figure(clientId, "2026-03-13", { "openai/gpt-x": "0.6", "cohere/rerank-4-fast": "0.2" }, "0.8");
+
+    expect(await dailyCostByClient({ ...march, clientIds: [clientId] })).toMatchObject([{ estimateUsd: usd(0.4), costUsd: usd(0.8), reconciled: true }]);
+    const breakdown = await costBreakdown({ clientId, ...march });
+    expect(breakdown.byPurpose).toEqual([
+      { key: "chat", usd: usd(0.6) },
+      { key: "rerank", usd: usd(0.2) },
+    ]);
+    expect(breakdown.byModel).toEqual([
+      { key: "openai/gpt-x", usd: usd(0.6) },
+      { key: "cohere/rerank-4-fast", usd: usd(0.2) },
+    ]);
+  });
+
   it("never adds embeddings on top of a pasted key's total", async () => {
     const clientId = "cli_cost_pasted_embeddings";
     await call("2026-03-12", "0.1", { clientId });

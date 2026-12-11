@@ -1,0 +1,2 @@
+ALTER TABLE "mdl_calls" DROP CONSTRAINT "mdl_calls_purpose_check";--> statement-breakpoint
+ALTER TABLE "mdl_calls" ADD CONSTRAINT "mdl_calls_purpose_check" CHECK ("mdl_calls"."purpose" in ('chat', 'analytics', 'embedding', 'rerank'));

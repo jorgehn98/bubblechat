@@ -174,6 +174,24 @@ describe("generateObject", () => {
     expect(alone?.body).not.toHaveProperty("session_id");
   });
 
+  it("asks only for providers that support every parameter, and pins the instance's provider preferred or alone (MDL-D17)", async () => {
+    await startObject(objectInput(), { db, transport });
+    await startObject(objectInput({ provider: { slug: "deepinfra/fp4", only: false } }), { db, transport });
+    await startObject(objectInput({ provider: { slug: "deepinfra", only: true }, privacy: { zdr: true } }), { db, transport });
+
+    const [none, prefer, only] = fake.to("POST /chat/completions").map((request) => (request.body as { provider?: unknown }).provider);
+    expect(none).toEqual({ data_collection: "deny", require_parameters: true });
+    expect(prefer).toEqual({ data_collection: "deny", order: ["deepinfra/fp4"], require_parameters: true });
+    expect(only).toEqual({ data_collection: "deny", zdr: true, only: ["deepinfra"], require_parameters: true });
+  });
+
+  it("refuses a provider that is not an OpenRouter slug before writing or calling anything", async () => {
+    const input = objectInput({ provider: { slug: "Deep Infra", only: false } });
+    await expect(startObject(input, { db, transport })).rejects.toBeInstanceOf(InvalidRecordError);
+    expect(fake.to("POST /chat/completions")).toEqual([]);
+    expect(await rowsOf(input.clientId)).toEqual([]);
+  });
+
   it("sends zdr only when asked and data_collection allow only when asked", async () => {
     await startObject(objectInput({ privacy: { zdr: true } }), { db, transport });
     await startObject(objectInput({ privacy: { dataCollection: "allow" } }), { db, transport });

@@ -740,7 +740,7 @@ export const en = {
         truncated: "only the first {count}",
         missing: "No data",
         columns: { time: "Time", model: "Model", provider: "Provider", purpose: "For", tokens: "Tokens (input / output)", cost: "Cost (USD credits)", outcome: "Result" },
-        purpose: { chat: "Answer", analytics: "Analysis", embedding: "Embeddings" },
+        purpose: { chat: "Answer", analytics: "Analysis", embedding: "Embeddings", rerank: "Reranking" },
         outcome: { started: "In progress", completed: "Complete", aborted: "Cancelled", failed: "Failed" },
         costState: { pending: "Pending", unavailable: "Unavailable" },
       },
@@ -1029,7 +1029,7 @@ export const en = {
     month: { label: "Month", submit: "View" },
     progress: "day {day} of {days}",
     refresh: { label: "Update now", pending: "Updating…" },
-    purposes: { chat: "Chat", analytics: "Analytics", embedding: "Embeddings" },
+    purposes: { chat: "Chat", analytics: "Analytics", embedding: "Embeddings", rerank: "Reranking" },
     deletedBot: "Deleted bot",
     notices: {
       reclosed: "{month} recomputed: revision {revision}.",

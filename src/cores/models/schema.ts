@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { bigint, check, date, index, integer, numeric, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-export const PURPOSES = ["chat", "analytics", "embedding"] as const;
+export const PURPOSES = ["chat", "analytics", "embedding", "rerank"] as const;
 export const KEY_MODES = ["instance", "client"] as const;
 /** `started` until the stream settles; it stays so if settlement was lost and only the resolve job wrote the row. */
 export const OUTCOMES = ["started", "completed", "aborted", "failed"] as const;

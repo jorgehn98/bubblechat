@@ -42,7 +42,7 @@ async function seedCall(
   { clientId, botId }: { clientId: string; botId: string },
   costUsd: string | null,
   at: number,
-  options: { state?: "known" | "pending" | "unavailable"; purpose?: "chat" | "analytics" | "embedding" } = {},
+  options: { state?: "known" | "pending" | "unavailable"; purpose?: "chat" | "analytics" | "embedding" | "rerank" } = {},
 ) {
   const state = options.state ?? (costUsd === null ? "pending" : "known");
   await db.insert(mdlCalls).values({
@@ -84,13 +84,14 @@ describe("checkBudget", () => {
     await seedCall(target, "0.1", JUNE_15 - minutes(60 * 24));
     await seedCall(target, "0.2", JUNE_15 - minutes(60 * 24 * 2), { purpose: "embedding" });
     await seedCall(target, "0.9", JUNE_15 - minutes(10), { purpose: "analytics" });
+    await seedCall(target, "0.05", JUNE_15 - minutes(5), { purpose: "rerank" });
 
     expect(await checkBudget(target)).toEqual({ allowed: true });
     expect(await botSpendCap(admin, target.botId)).toEqual({
       monthlyUsd: "10.0000",
       hourlyUsd: "1.0000",
-      spentMonthUsd: "1.200000000000",
-      spentHourUsd: "0.900000000000",
+      spentMonthUsd: "1.250000000000",
+      spentHourUsd: "0.950000000000",
       pendingCalls: 0,
       state: "ok",
     });

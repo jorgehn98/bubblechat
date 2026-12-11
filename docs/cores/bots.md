@@ -1,6 +1,6 @@
 # Núcleo `bots`: registro de decisiones
 
-Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModelSlug`, `isProviderSlug`). Canales: `createBot`, `updateAgentConfig`, `setAdminStatus` (admin), `listBots` y `getBot` (admin y cliente), `getAgentSettings` (solo admin), `ownerOf` (núcleos superiores, como `appearances`), `renderSystemPrompt` y `agentConfig` (`agent`) y `botStatus` (`publication`).
+Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModelSlug`, `providerSlugField`). Canales: `createBot`, `updateAgentConfig`, `setAdminStatus` (admin), `listBots` y `getBot` (admin y cliente), `getAgentSettings` (solo admin), `ownerOf` (núcleos superiores, como `appearances`), `renderSystemPrompt` y `agentConfig` (`agent`) y `botStatus` (`publication`).
 
 ## BOT-D1. `mdl_calls` no gana clave foránea hacia `bot_bots`
 
@@ -76,7 +76,7 @@ Quedan fuera de este ajuste y siguen siendo del propietario: los 10 contactos gu
 
 ## BOT-D13. Un proveedor de OpenRouter opcional para los modelos del bot
 
-**Orden del propietario de 2026-12-11.** `bot_bots` gana `provider` (texto, nulo por defecto: OpenRouter elige, como siempre) y `provider_only` (booleano, `false` por defecto), con un CHECK que no deja `provider_only` sin proveedor (migración `bots_model_provider`). `updateAgentConfig` acepta `provider` (el slug, recortado y en minúsculas, validado con `models.isProviderSlug`; `null` lo quita) y `providerOnly`; quitar el proveedor apaga también `providerOnly`. `getAgentSettings` y `agentConfig` los devuelven; `agent` los pasa a `streamChat` solo si hay proveedor (MDL-D27). Se auditan por nombre de campo como los demás ajustes.
+**Orden del propietario de 2026-12-11.** `bot_bots` gana `provider` (texto, nulo por defecto: OpenRouter elige, como siempre) y `provider_only` (booleano, `false` por defecto), con un CHECK que no deja `provider_only` sin proveedor (migración `bots_model_provider`). `updateAgentConfig` acepta `provider` (el slug, recortado y en minúsculas, validado con `models.providerSlugField`, el mismo esquema que usan el proveedor de los embeddings y del reordenador (KNO-D6, KNO-D14) y el de la analítica (ANA-D8); `null` lo quita) y `providerOnly`; quitar el proveedor apaga también `providerOnly`. `getAgentSettings` y `agentConfig` los devuelven; `agent` los pasa a `streamChat` solo si hay proveedor (MDL-D27). Se auditan por nombre de campo como los demás ajustes.
 
 - **Uno para el bot, no uno por modelo.** OpenRouter admite un solo objeto `provider` por petición y se aplica al modelo principal y a los de respaldo (MDL-D27); un proveedor por respaldo no se puede expresar.
 - **Por defecto, «preferirlo».** Es lo más seguro para que el bot siga respondiendo: si ese proveedor cae, no sirve un respaldo o la cuenta no lo permite, OpenRouter usa otro. «Solo este» es para cuando un proveedor concreto no debe usarse nunca, a costa de que cualquiera de esos casos deje al visitante sin respuesta; el texto del panel lo dice. Un proveedor que da problemas se evita mejor fijando uno bueno con «solo este».

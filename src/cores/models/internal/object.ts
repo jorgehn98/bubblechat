@@ -11,6 +11,7 @@ import { mdlCalls } from "../schema";
 import { boundedCost, boundedCount, boundedName, GENERATION_ID, queueSettle, safeRecord, upsertCalls, type CallRow } from "./calls";
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
 import { objectInputSchema, type ObjectInput } from "./input";
+import { providerPreferences } from "./routing";
 import { transportFor, type Transport } from "./transport";
 
 export interface ObjectResult<S extends z.ZodObject = z.ZodObject> {
@@ -70,7 +71,9 @@ export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S
     const openrouter = createOpenRouter({ apiKey, baseURL: transport.baseURL, compatibility: "strict" });
     const result = await generateText({
       model: openrouter(input.model, {
-        provider: { data_collection: input.privacy?.dataCollection ?? "deny", ...(input.privacy?.zdr ? { zdr: true } : {}) },
+        // Only providers that support every parameter of the request, `response_format` with its JSON schema among them:
+        // without it a provider that ignores structured output could still be chosen and answer free text (MDL-D17).
+        provider: { ...providerPreferences(input.privacy, input.provider), require_parameters: true },
         // Groups the analysis with the conversation's chat requests in OpenRouter's logs (MDL-D26); `extraBody` because the chat settings have no `session_id`.
         ...(input.conversationId === undefined ? {} : { extraBody: { session_id: input.conversationId } }),
       }),

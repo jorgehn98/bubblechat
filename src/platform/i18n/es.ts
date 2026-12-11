@@ -740,7 +740,7 @@ export const es: Messages = {
         truncated: "solo las primeras {count}",
         missing: "Sin dato",
         columns: { time: "Hora", model: "Modelo", provider: "Proveedor", purpose: "Para", tokens: "Tokens (entrada / salida)", cost: "Coste (créditos USD)", outcome: "Resultado" },
-        purpose: { chat: "Respuesta", analytics: "Análisis", embedding: "Embeddings" },
+        purpose: { chat: "Respuesta", analytics: "Análisis", embedding: "Embeddings", rerank: "Reordenación" },
         outcome: { started: "En curso", completed: "Completa", aborted: "Cancelada", failed: "Fallida" },
         costState: { pending: "Pendiente", unavailable: "No disponible" },
       },
@@ -1030,7 +1030,7 @@ export const es: Messages = {
     month: { label: "Mes", submit: "Ver" },
     progress: "día {day} de {days}",
     refresh: { label: "Actualizar ahora", pending: "Actualizando…" },
-    purposes: { chat: "Chat", analytics: "Analítica", embedding: "Embeddings" },
+    purposes: { chat: "Chat", analytics: "Analítica", embedding: "Embeddings", rerank: "Reordenación" },
     deletedBot: "Bot eliminado",
     notices: {
       reclosed: "{month} recalculado: revisión {revision}.",
