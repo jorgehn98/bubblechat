@@ -146,6 +146,19 @@ describe("the panel's origin", () => {
     expect(await testFlags(seeded.appearanceId)).toEqual([true, true, false]);
   });
 
+  it("takes the panel's Origin without Sec-Fetch-Site (an old browser, a client that is not one) as the panel's: the session decides", async () => {
+    const seeded = await seed();
+    const cookie = signedIn(userOf(seeded.clientId));
+    expect((await config(seeded.appearanceId, { cookie, site: null })).status).toBe(200);
+    await tokenOf(await session(seeded.appearanceId, { cookie, site: null }));
+    expect(await testFlags(seeded.appearanceId)).toEqual([true]);
+    for (const response of [await config(seeded.appearanceId, { site: null }), await session(seeded.appearanceId, { site: null })]) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual(denied);
+    }
+    expect(await testFlags(seeded.appearanceId)).toEqual([true]);
+  });
+
   it("answers a client user who names another client's appearance exactly like an unknown one", async () => {
     const [mine, theirs] = [await seed(), await seed()];
     const cookie = signedIn(userOf(mine.clientId));

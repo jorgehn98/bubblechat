@@ -25,7 +25,7 @@ The routes that carry a token (`history`, `turn`) and the per-IP `429` of `confi
 
 The origin of `BUBBLECHAT_PUBLIC_URL`, where the panel lives, is never an allowed site origin, even if an appearance lists its host. The panel's «Probar» view loads the real widget there, and a request from that origin is served only when it carries a valid panel session (the Better Auth cookie) of a user who may see the appearance in the panel: the admin, or a user of the client that owns it. Otherwise it gets the same `403 origin_denied` as a foreign origin, and an appearance of another client is answered like an unknown one (decision [0019](decisions/0019-panel-probar-widget-real.md)).
 
-- A request is from the panel when its `Origin` is exactly that origin or, since a browser sends no `Origin` on a same-origin GET, when it has none and `Sec-Fetch-Site` is `same-origin`. The panel's `Origin` with any other `Sec-Fetch-Site` is refused like a missing one.
+- A request is from the panel when its `Origin` is exactly that origin or, since a browser sends no `Origin` on a same-origin GET, when it has none and `Sec-Fetch-Site` is `same-origin`. The panel's `Origin` with any other `Sec-Fetch-Site` is refused like a missing one; with no `Sec-Fetch-Site` at all it counts as the panel's, and the panel session decides.
 - A session opened there is a **test** session: its conversation is listed in the panel with a «Test» label and left out of the counts and the analysis, and its spend is real. Its token works only from the panel with such a session; it gets `401` on any site, even one the appearance authorizes, and a site's token gets `401` in the panel.
 - The limits, the status and the answers are those of any visitor.
 
