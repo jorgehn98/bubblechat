@@ -28,11 +28,14 @@ export function start(doc: Document = document): void {
     return;
   }
   const apiOrigin = new URL(script.src).origin;
-  if (doc.body) void mount(doc, apiOrigin, appearanceId);
-  else doc.addEventListener("DOMContentLoaded", () => void mount(doc, apiOrigin, appearanceId), { once: true });
+  // A page with a nonce-based CSP (the panel's «Probar» view) loads the script with its nonce; the shadow
+  // root's <style> needs the same one. Empty on a page without one.
+  const nonce = script.nonce;
+  if (doc.body) void mount(doc, apiOrigin, appearanceId, nonce);
+  else doc.addEventListener("DOMContentLoaded", () => void mount(doc, apiOrigin, appearanceId, nonce), { once: true });
 }
 
-async function mount(doc: Document, apiOrigin: string, appearanceId: string): Promise<void> {
+async function mount(doc: Document, apiOrigin: string, appearanceId: string, nonce: string): Promise<void> {
   // The host goes in synchronously so a second copy of the script finds it.
   if (doc.querySelector(HOST_TAG)) return;
   const host = doc.createElement(HOST_TAG);
@@ -52,7 +55,7 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string): Pr
 
   render(
     <>
-      <style>{styles}</style>
+      <style nonce={nonce || undefined}>{styles}</style>
       <App config={config} api={api} apiOrigin={apiOrigin} language={language} />
     </>,
     root,

@@ -213,6 +213,24 @@ describe("loading on the host page", () => {
     expect(launcher()?.getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("gives its shadow style the nonce the script was loaded with, so a page with a nonce-based CSP applies it", async () => {
+    const script = document.head.querySelector("script");
+    if (!script) throw new Error("no embed script");
+    script.nonce = "n0nce-of-the-page";
+
+    await mountWidget();
+
+    // happy-dom has no nonce property, so Preact writes the attribute; a browser sets the property, which CSP reads.
+    const style = shadow().querySelector("style");
+    expect(style?.nonce || style?.getAttribute("nonce")).toBe("n0nce-of-the-page");
+  });
+
+  it("puts no nonce on its style on a page that gave none", async () => {
+    await mountWidget();
+
+    expect(shadow().querySelector("style")?.hasAttribute("nonce")).toBe(false);
+  });
+
   it("mounts a single widget when the script runs twice", async () => {
     start(document);
     start(document);
