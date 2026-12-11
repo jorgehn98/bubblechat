@@ -1,10 +1,10 @@
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 
 import { ownerOf } from "@/cores/bots";
 import { safeErrorCode, type Executor } from "@/platform/db";
 import { DomainError, NotFoundError, type Scope } from "@/platform/domain";
 
-import { knoChunks, knoDocuments } from "../schema";
+import { knoDocuments } from "../schema";
 import type { DocumentDetail, DocumentSummary, ExtractionErrorCode, IngestErrorCode } from "./contract";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, PROCESSING_STALE_SECONDS } from "./limits";
 
@@ -45,13 +45,12 @@ export async function lockBot(tx: Executor, botId: string): Promise<void> {
  * processing (KNO-D5, KNO-D12), and a first version has none until it is ready.
  */
 export async function hasChunks(db: Executor, botId: string, model?: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: knoChunks.id })
-    .from(knoChunks)
-    .where(and(eq(knoChunks.botId, botId), model === undefined ? undefined : eq(knoChunks.embeddingModel, model)))
-    .limit(1);
-  return row !== undefined;
+  return [...(await db.execute(chunkExistsSql(botId, model)))].length > 0;
 }
+
+/** The statement of `hasChunks`, exported so a test can EXPLAIN it: both forms are answered from an index of kno_chunks. */
+export const chunkExistsSql = (botId: string, model?: string) =>
+  sql`select 1 from kno_chunks where bot_id = ${botId} ${model === undefined ? sql`` : sql`and embedding_model = ${model}`} limit 1`;
 
 /** True for a document whose new version is queued or processing. */
 // Written out: Drizzle drops the table name from a column in a single-table query, and the subquery would read r.id.

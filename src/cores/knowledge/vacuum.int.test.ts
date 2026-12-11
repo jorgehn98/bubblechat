@@ -103,6 +103,7 @@ async function mismatches(botId: string, questions: number[][]): Promise<number>
     .transaction(async (tx) => {
       await tx.execute(sql`set local enable_seqscan = off`);
       await tx.execute(sql`drop index kno_chunks_bot_document_idx`);
+      await tx.execute(sql`drop index kno_chunks_bot_model_idx`);
       indexed = await answers(tx);
       await tx.execute(sql`drop index kno_chunks_embedding_hnsw_idx`);
       await tx.execute(sql`set local enable_seqscan = on`);

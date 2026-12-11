@@ -924,7 +924,7 @@ export const en = {
     },
     tool: {
       off: "Off: the agent does not look the documents up. Switch it on with \"Use in the agent\".",
-      empty: "The agent does not look them up until a document is ready.",
+      empty: "The agent does not look them up until a document has been processed.",
       documents: { one: "1 document", other: "{count} documents" },
       active: "{documents} · {chunks}",
       failed: "{count} failed",
@@ -995,9 +995,9 @@ export const en = {
         title: "Agent",
         meta: "Only the admin changes it",
         label: "Use in the agent",
-        description: "The agent searches these documents to answer. It needs at least one ready document.",
+        description: "The agent searches these documents to answer. It needs at least one processed document.",
         save: "Save",
-        state: { on: "In use", waiting: "No ready documents", off: "Off" },
+        state: { on: "In use", waiting: "No processed documents", off: "Off" },
       },
     },
     detail: {

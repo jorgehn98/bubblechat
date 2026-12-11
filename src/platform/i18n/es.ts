@@ -924,7 +924,7 @@ export const es: Messages = {
     },
     tool: {
       off: "Desactivado: el agente no consulta los documentos. Se activa con «Usar en el agente».",
-      empty: "El agente no los consulta hasta que haya un documento listo.",
+      empty: "El agente no los consulta hasta que haya un documento procesado.",
       documents: { one: "1 documento", other: "{count} documentos" },
       active: "{documents} · {chunks}",
       failed: "{count} con error",
@@ -996,9 +996,9 @@ export const es: Messages = {
         title: "Agente",
         meta: "Solo lo cambia el admin",
         label: "Usar en el agente",
-        description: "El agente busca en estos documentos para responder. Necesita al menos un documento listo.",
+        description: "El agente busca en estos documentos para responder. Necesita al menos un documento procesado.",
         save: "Guardar",
-        state: { on: "En uso", waiting: "Sin documentos listos", off: "Desactivado" },
+        state: { on: "En uso", waiting: "Sin documentos procesados", off: "Desactivado" },
       },
     },
     detail: {

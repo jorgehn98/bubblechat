@@ -137,6 +137,9 @@ export const knoChunks = pgTable(
   (table) => [
     check("kno_chunks_position_check", sql`${table.position} >= 0 and (${table.page} is null or ${table.page} >= 1)`),
     index("kno_chunks_bot_document_idx").on(table.botId, table.documentId),
+    // For `hasChunks` with a model: whether a bot has a chunk of its embedding model is answered from the index, never
+    // by reading all of a large bot's chunks, as it would be while a reindex has none of that model.
+    index("kno_chunks_bot_model_idx").on(table.botId, table.embeddingModel),
     index("kno_chunks_search_tsv_idx").using("gin", table.searchTsv),
     index("kno_chunks_embedding_hnsw_idx").using("hnsw", table.embedding.op("halfvec_cosine_ops")),
   ],

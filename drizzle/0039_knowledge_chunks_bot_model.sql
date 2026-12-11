@@ -1,0 +1,1 @@
+CREATE INDEX "kno_chunks_bot_model_idx" ON "kno_chunks" USING btree ("bot_id","embedding_model");

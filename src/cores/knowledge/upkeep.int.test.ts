@@ -129,6 +129,9 @@ const embeddingCalls = (botId: string) =>
 const auditOf = async (botId: string, action: string) =>
   (await auditFor({ type: "bot", id: botId }, { limit: 50 })).items.filter((entry) => entry.change.action === action).toReversed();
 
+/** The documents a search answered from. */
+const from = (hits: { documentId: string }[]) => new Set(hits.map((hit) => hit.documentId));
+
 const failedEvents = (id: string) => rows(sql`select data from plt_events where code = 'knowledge.ingest_failed' and subject_id = ${id}`);
 
 describe("the bot's lock", () => {
@@ -425,10 +428,11 @@ describe("reindex of documents of another embedding model", () => {
     expect(await search(botId, "zebra giraffe")).toEqual([]);
 
     await requeueOutdatedEmbeddings();
-    // While it waits it answers by keyword only and takes no room in the bot's totals.
+    // While it waits it answers by keyword only: the bot's totals count the old chunks search still reads, the document
+    // itself shows none of its own until the new ones replace them.
     expect((await search(botId, "warranty appliance")).length).toBeGreaterThan(0);
     expect(await getDocument(admin, id)).toMatchObject({ status: "processing", chunks: 0 });
-    expect(await getOverview(admin, botId)).toMatchObject({ chunks: 0, inUse: true });
+    expect(await getOverview(admin, botId)).toMatchObject({ chunks: original.length, inUse: true });
     await ingest({ documentId: id });
 
     expect(await getDocument(admin, id)).toMatchObject({ status: "ready", chunks: original.length, embeddingModel: "qwen/qwen3-embedding-8b", embeddingDimensions: 1536 });
@@ -564,6 +568,10 @@ describe("a bot's embedding model (KNO-D6)", () => {
   });
 
   it("keeps the knowledge offered while a change of model reindexes every document, and answers a question by its words", async () => {
+    // Another bot already has chunks of the new model, with the same text: the check of the model is this bot's alone.
+    const other = await seedBot();
+    expect(await setEmbeddingSettings(admin, { botId: other, model: NEW_MODEL, provider: null, providerOnly: false })).toMatchObject({ status: "saved" });
+    const theirs = await ready(other, "returns");
     const botId = await seedBot();
     const id = await ready(botId, "returns");
     await clearJobs();
@@ -578,7 +586,9 @@ describe("a bot's embedding model (KNO-D6)", () => {
     expect(await getOverview(admin, botId)).toMatchObject({ inUse: true });
     fake.requests.length = 0;
     // A question as a visitor asks it: no chunk has all its words, so it answers through any of them.
-    expect((await search(botId, "How many days do I have to send back a parcel?"))[0]?.content).toContain("thirty days");
+    const hits = await search(botId, "How many days do I have to send back a parcel?");
+    expect(hits[0]?.content).toContain("thirty days");
+    expect(hits.map((hit) => hit.documentId)).not.toContain(theirs);
     // No chunk of the new model to compare a vector with: the question is not embedded, and nothing is degraded.
     expect(fake.requests).toEqual([]);
     expect(await rows(sql`select 1 from plt_events where code = 'knowledge.search_degraded' and subject_id = ${botId}`)).toEqual([]);
@@ -587,6 +597,27 @@ describe("a bot's embedding model (KNO-D6)", () => {
     fake.requests.length = 0;
     expect((await search(botId, "returns receipt"))[0]?.content).toContain("thirty days");
     expect(fake.requests.map((request) => request.model)).toEqual([NEW_MODEL]);
+  });
+
+  it("embeds the question once part of the bot is reindexed: the new documents answer by meaning, the waiting ones to all their words", async () => {
+    const SHIPPING = "Parcels leave the warehouse within two working days and arrive by courier in three more. Tracking comes by email.";
+    const botId = await seedBot();
+    const [done, waiting] = [await ready(botId, "returns"), await ready(botId, "shipping", SHIPPING)];
+    await clearJobs();
+    expect(await setEmbeddingSettings(admin, { botId, model: NEW_MODEL, provider: null, providerOnly: false, confirm: `${NEW_MODEL}||prefer` })).toEqual({
+      status: "saved",
+      reindex: { documents: 2, queued: 2 },
+    });
+    await ingest({ documentId: done });
+    expect(await getDocument(admin, waiting)).toMatchObject({ status: "processing" });
+
+    fake.requests.length = 0;
+    // A word no chunk has ("zebra"): only a vector of the new model finds the returns, and nothing finds the shipping.
+    expect(from(await search(botId, "returns receipt zebra"))).toEqual(new Set([done]));
+    expect(fake.requests.map((request) => request.model)).toEqual([NEW_MODEL]);
+    expect(from(await search(botId, "parcels courier zebra")).has(waiting)).toBe(false);
+    // Every word of the query in one of its chunks: the strict text branch finds the waiting document.
+    expect(from(await search(botId, "parcels courier tracking")).has(waiting)).toBe(true);
   });
 
   it("sends through the reindex, on a save that changes nothing, the documents a save left of another model", async () => {

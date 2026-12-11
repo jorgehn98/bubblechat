@@ -10,6 +10,7 @@ import type { AdminScope } from "@/platform/domain";
 
 import { EMBEDDING_MODEL } from "./internal/limits";
 import { HYBRID_SETTINGS, hybridQuery } from "./internal/search";
+import { chunkExistsSql } from "./internal/store";
 import { vectorOf } from "./internal/test-kit";
 
 // The plan of the real search statement, on a table big enough for the planner to choose (KNO-D1): several
@@ -55,9 +56,16 @@ async function seedTwoBots(): Promise<string> {
   return bots[0] as string;
 }
 
+const explain = async (statement: ReturnType<typeof sql>) =>
+  [...(await db.execute<{ "QUERY PLAN": string }>(sql`explain ${statement}`))].map((row) => row["QUERY PLAN"]).join("\n");
+
 describe("the plan of the hybrid search", () => {
+  let botId: string;
+  beforeAll(async () => {
+    botId = await seedTwoBots();
+  }, 120_000);
+
   it("uses the HNSW index for the vector branch, with the real statement, both bots' chunks in the table and the planner free to choose", async () => {
-    const botId = await seedTwoBots();
     const plan = await db.transaction(async (tx) => {
       for (const setting of HYBRID_SETTINGS) await tx.execute(sql.raw(setting));
       const rows = await tx.execute<{ "QUERY PLAN": string }>(sql`explain ${hybridQuery({ botId, text: "chunk word7", vector: vectorOf("probe"), model: EMBEDDING_MODEL })}`);
@@ -67,4 +75,10 @@ describe("the plan of the hybrid search", () => {
     const lines = plan.map((line) => line.replace(/'\[[-0-9.,e]+\]'/g, "'[vector]'"));
     expect(lines.some((line) => line.includes("Index Scan using kno_chunks_embedding_hnsw_idx on kno_chunks"))).toBe(true);
   }, 120_000);
+
+  it("answers from the (bot, model) index whether a bot has a chunk of a model it has none of", async () => {
+    // The case of a reindex: without the index it would read all 4,000 of the bot's chunks to find none. (For a model
+    // that half the table has, the planner may scan and stop at the first match, which is as cheap.)
+    expect(await explain(chunkExistsSql(botId, "vendor/new-embedding"))).toMatch(/Index Only Scan using kno_chunks_bot_model_idx on kno_chunks/);
+  });
 });

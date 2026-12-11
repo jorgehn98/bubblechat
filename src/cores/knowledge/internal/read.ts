@@ -5,7 +5,7 @@ import { getDb, type Page } from "@/platform/db";
 import { afterCursor, cursorAt, pageLimitSchema, toPage } from "@/platform/db/cursor";
 import { isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
 
-import { knoDocuments, knoSettings } from "../schema";
+import { knoChunks, knoDocuments, knoSettings } from "../schema";
 import type { DocumentDetail, DocumentSummary, KnowledgeOverview, ListDocumentsInput } from "./contract";
 import { KNOWLEDGE_LIMITS } from "./limits";
 import { hasChunks, otherModelSql, replacingSql, staleSql, summaryColumns, toSummary, visibleBot } from "./store";
@@ -92,11 +92,10 @@ export async function getOverview(scope: Scope, botId: string): Promise<Knowledg
     throw error;
   }
   const db = getDb();
-  const [[totals], [settings], searchable] = await Promise.all([
+  const [[totals], [settings], [stored]] = await Promise.all([
     db
       .select({
         documents: sql<number>`count(*) filter (where ${listed})::int`,
-        chunks: sql<number>`coalesce(sum(${knoDocuments.chunkCount}) filter (where ${knoDocuments.status} = 'ready'), 0)::int`,
         // As listed: a failed reindex with a new version on its way shows as processing.
         failed: sql<number>`count(*) filter (where ${knoDocuments.status} = 'failed' and not ${replacingSql})::int`,
         outdated: sql<number>`count(*) filter (where ${otherModelSql} and not ${replacingSql})::int`,
@@ -104,16 +103,18 @@ export async function getOverview(scope: Scope, botId: string): Promise<Knowledg
       .from(knoDocuments)
       .where(eq(knoDocuments.botId, botId)),
     db.select({ enabled: knoSettings.agentEnabled }).from(knoSettings).where(eq(knoSettings.botId, botId)),
-    hasChunks(db, botId),
+    // The chunks search reads, as `hasChunks`: a document being reindexed or replaced still counts its old ones.
+    db.select({ chunks: count() }).from(knoChunks).where(eq(knoChunks.botId, botId)),
   ]);
   const agentEnabled = settings?.enabled ?? true;
+  const chunks = stored?.chunks ?? 0;
   return {
     botId,
     agentEnabled,
     // What the agent is told (agentStatus): the screen does not say "waiting" while the bot answers.
-    inUse: agentEnabled && searchable,
+    inUse: agentEnabled && chunks > 0,
     documents: totals?.documents ?? 0,
-    chunks: totals?.chunks ?? 0,
+    chunks,
     failed: totals?.failed ?? 0,
     outdated: totals?.outdated ?? 0,
   };
