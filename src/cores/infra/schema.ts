@@ -37,6 +37,31 @@ export const infConnection = pgTable(
   ],
 );
 
+// One row per project token, the alternative to the connection: each reads the usage of its own project (INF-D10). The
+// two never coexist. The sync columns mean what they mean in inf_connection, for this project alone.
+export const infProjectTokens = pgTable(
+  "inf_project_tokens",
+  {
+    projectId: text("project_id").primaryKey(),
+    /** The environment the token was created in: a project token belongs to one. */
+    environmentId: text("environment_id").notNull(),
+    /** The token, encrypted with AAD `inf_project_tokens:<projectId>:token`. No read returns it, encrypted or not. */
+    tokenEnc: text("token_enc").notNull(),
+    status: text("status", { enum: ["ready", "failed"] }).notNull().default("ready"),
+    syncedFrom: date("synced_from", { mode: "string" }),
+    syncedThrough: date("synced_through", { mode: "string" }),
+    lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+    lastErrorCode: text("last_error_code"),
+    /** The unknown measurements this token told of; one is told once across all the tokens (INF-D10). */
+    reportedMeasurements: text("reported_measurements").array().notNull().default(sql`'{}'::text[]`),
+    createdBy: uuid("created_by"),
+    updatedBy: uuid("updated_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check("inf_project_tokens_status_check", sql`${table.status} in ('ready', 'failed')`)],
+);
+
 export const infProjects = pgTable("inf_projects", {
   projectId: text("project_id").primaryKey(),
   name: text("name").notNull(),

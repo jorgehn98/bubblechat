@@ -6,7 +6,8 @@ import { addDays } from "./days";
 import { isMeasurement, MAX_QUANTITY, MEASUREMENTS, unknownKey } from "./measurements";
 
 /**
- * The client of Railway's GraphQL API: one POST per query, with the token as a bearer. Every failure is a
+ * The client of Railway's GraphQL API: one POST per query, with a workspace token as a bearer or a project token in its
+ * own header (INF-D10). Every failure is a
  * `RailwayError` whose `code` is safe to log, store and show: `http_<status>`, `graphql_unauthorized`,
  * `graphql_error`, `rate_limited`, `timeout`, `network`, `invalid_response` or `too_many_projects`. The token and
  * what the server says never reach an error: not even a server that repeats the token in its answer (INF-D1).
@@ -38,6 +39,24 @@ const PROJECTS_QUERY = `query Projects($workspaceId: String, $after: String) {
   }
 }`;
 
+// The same usage of one project, with a project token, which reads nothing else (confirmed with a real one, 2026-12-11).
+// `String!` fits the argument whether Railway declares it nullable or not.
+const PROJECT_USAGE_QUERY = `query ProjectUsage($projectId: String!, $startDate: DateTime, $endDate: DateTime, $measurements: [MetricMeasurement!]!) {
+  usage(projectId: $projectId, startDate: $startDate, endDate: $endDate, measurements: $measurements, groupBy: [PROJECT_ID, SERVICE_ID], includeDeleted: true) {
+    measurement
+    value
+    tags { projectId serviceId }
+  }
+}`;
+
+/** The project and environment a project token belongs to. */
+const PROJECT_TOKEN_QUERY = `query ProjectToken { projectToken { projectId environmentId } }`;
+
+/** One project and its services. Whether a project token may read it is not confirmed: the caller copes with a refusal. */
+const PROJECT_QUERY = `query Project($id: String!) {
+  project(id: $id) { id name deletedAt services { edges { node { id name deletedAt } } } }
+}`;
+
 const USAGE_QUERY = `query Usage($workspaceId: String, $startDate: DateTime, $endDate: DateTime, $measurements: [MetricMeasurement!]!) {
   usage(workspaceId: $workspaceId, startDate: $startDate, endDate: $endDate, measurements: $measurements, groupBy: [PROJECT_ID, SERVICE_ID], includeDeleted: true) {
     measurement
@@ -52,20 +71,29 @@ const safeId = z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/);
 // No control characters (Postgres refuses a NUL in text) and no lone surrogate, and cut by characters, not by UTF-16 units.
 const name = z.string().transform((value) => Array.from(value.toWellFormed().replace(/\p{Cc}/gu, "")).slice(0, 200).join(""));
 
+const projectNode = z.object({
+  id: safeId,
+  name,
+  deletedAt: z.string().nullish(),
+  services: z.object({ edges: z.array(z.object({ node: z.object({ id: safeId, name, deletedAt: z.string().nullish() }) })) }),
+});
+
 const projectsSchema = z.object({
   projects: z.object({
-    edges: z.array(
-      z.object({
-        node: z.object({
-          id: safeId,
-          name,
-          deletedAt: z.string().nullish(),
-          services: z.object({ edges: z.array(z.object({ node: z.object({ id: safeId, name, deletedAt: z.string().nullish() }) })) }),
-        }),
-      }),
-    ),
+    edges: z.array(z.object({ node: projectNode })),
     pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullish() }).optional(),
   }),
+});
+
+const projectSchema = z.object({ project: projectNode });
+
+const projectTokenSchema = z.object({ projectToken: z.object({ projectId: safeId, environmentId: safeId }) });
+
+const toProject = (node: z.infer<typeof projectNode>): RailwayProject => ({
+  id: node.id,
+  name: node.name,
+  deleted: node.deletedAt != null,
+  services: node.services.edges.map(({ node: service }) => ({ id: service.id, name: service.name, deleted: service.deletedAt != null })),
 });
 
 // A row is read in two steps (INF-D3): the measurement first, and only a row of a measurement we ask for is held to the rest.
@@ -118,15 +146,26 @@ function retryAfterSeconds(header: string | null): number | null {
 
 const isTimeout = (error: unknown) => error instanceof DOMException && error.name === "TimeoutError";
 
+/** Who the requests are made as: a workspace token goes as a bearer, a project token in `Project-Access-Token`. */
+export type RailwayAuth = { workspaceToken: string } | { projectToken: string };
+
+/** Whose usage is asked for: the whole workspace's (a workspace token) or one project's (its project token). */
+export type UsageOf = { workspaceId: string } | { projectId: string };
+
 export interface RailwayApi {
-  /** Every project of the workspace, deleted ones included, page after page. */
-  projects(): Promise<RailwayProject[]>;
-  /** The usage of one UTC day of the whole workspace, by project, service and measurement. */
-  usage(day: string): Promise<DayUsage>;
+  /** Every project of the workspace, deleted ones included, page after page. Workspace token only. */
+  projects(workspaceId: string): Promise<RailwayProject[]>;
+  /** The usage of one UTC day of the workspace or the project, by project, service and measurement. */
+  usage(day: string, of: UsageOf): Promise<DayUsage>;
+  /** The project and environment of a project token. */
+  projectToken(): Promise<{ projectId: string; environmentId: string }>;
+  /** One project with its services. */
+  project(projectId: string): Promise<RailwayProject>;
 }
 
-export function railwayApi(token: string, workspaceId: string, options: { sleep?: Sleep } = {}): RailwayApi {
+export function railwayApi(auth: RailwayAuth, options: { sleep?: Sleep } = {}): RailwayApi {
   const sleep = options.sleep ?? defaultSleep;
+  const credential: Record<string, string> = "workspaceToken" in auth ? { authorization: `Bearer ${auth.workspaceToken}` } : { "project-access-token": auth.projectToken };
 
   async function post<T>(query: string, variables: Record<string, unknown>, schema: z.ZodType<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
@@ -134,7 +173,7 @@ export function railwayApi(token: string, workspaceId: string, options: { sleep?
       try {
         response = await fetch(baseUrl(), {
           method: "POST",
-          headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
+          headers: { ...credential, "content-type": "application/json", accept: "application/json" },
           body: JSON.stringify({ query, variables }),
           // The token is in the header: a redirect is an error, and the request has a deadline.
           redirect: "error",
@@ -175,19 +214,12 @@ export function railwayApi(token: string, workspaceId: string, options: { sleep?
   }
 
   return {
-    async projects() {
+    async projects(workspaceId) {
       const found = new Map<string, RailwayProject>();
       let after: string | null = null;
       for (let page = 0; page < MAX_PROJECT_PAGES; page++) {
         const answer: ProjectsAnswer = await post(PROJECTS_QUERY, { workspaceId, after }, projectsSchema);
-        for (const { node } of answer.projects.edges) {
-          found.set(node.id, {
-            id: node.id,
-            name: node.name,
-            deleted: node.deletedAt != null,
-            services: node.services.edges.map(({ node: service }) => ({ id: service.id, name: service.name, deleted: service.deletedAt != null })),
-          });
-        }
+        for (const { node } of answer.projects.edges) found.set(node.id, toProject(node));
         const next = answer.projects.pageInfo;
         if (!next?.hasNextPage) return [...found.values()];
         if (!next.endCursor) throw new RailwayError("invalid_response");
@@ -196,10 +228,10 @@ export function railwayApi(token: string, workspaceId: string, options: { sleep?
       throw new RailwayError("too_many_projects");
     },
 
-    async usage(day) {
+    async usage(day, of) {
       const { usage } = await post(
-        USAGE_QUERY,
-        { workspaceId, startDate: `${day}T00:00:00.000Z`, endDate: `${addDays(day, 1)}T00:00:00.000Z`, measurements: [...MEASUREMENTS] },
+        "workspaceId" in of ? USAGE_QUERY : PROJECT_USAGE_QUERY,
+        { ...of, startDate: `${day}T00:00:00.000Z`, endDate: `${addDays(day, 1)}T00:00:00.000Z`, measurements: [...MEASUREMENTS] },
         usageSchema,
       );
       const rows: UsageRow[] = [];
@@ -216,6 +248,14 @@ export function railwayApi(token: string, workspaceId: string, options: { sleep?
         if (projectId) rows.push({ measurement: row.data.measurement, value: row.data.value, projectId, serviceId: serviceId ?? "" });
       }
       return { rows, unknown: [...unknown] };
+    },
+
+    async projectToken() {
+      return (await post(PROJECT_TOKEN_QUERY, {}, projectTokenSchema)).projectToken;
+    },
+
+    async project(projectId) {
+      return toProject((await post(PROJECT_QUERY, { id: projectId }, projectSchema)).project);
     },
   };
 }

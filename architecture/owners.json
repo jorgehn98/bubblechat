@@ -88,6 +88,7 @@
       "tablePrefix": "inf_",
       "publicSurface": "src/cores/infra/index.ts",
       "channels": [
+        "addProjectToken",
         "connectRailway",
         "connection",
         { "name": "dailyCost", "consumers": ["billing"] },
@@ -97,7 +98,10 @@
         "MEASUREMENTS",
         "priceTable",
         "projects",
+        "projectTokens",
         "refreshProjects",
+        "removeProjectToken",
+        "replaceProjectToken",
         "setClientSource",
         "setPrice",
         "sources",
