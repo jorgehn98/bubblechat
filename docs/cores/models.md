@@ -123,7 +123,7 @@ La mayoría de los pasos de chat no necesitan la consulta, porque el chunk de us
 
 ## MDL-D16. Sin catálogo de modelos en el código
 
-`models` valida la forma del id (`isModelSlug`) y nada más: no guarda ni exporta una lista de modelos, porque los ids de OpenRouter cambian cada semana; solo exporta `MODELS_CATALOGUE_URL`, la dirección de la lista pública de OpenRouter, porque el guardián 6 deja nombrar su host únicamente a este núcleo. Quien configura un bot los escribe en el panel (BOT-D3) y la llamada a un id inexistente falla y queda registrada como cualquier otra.
+`models` valida la forma del id (`isModelSlug`; la de un proveedor, `isProviderSlug`, MDL-D27) y nada más: no guarda ni exporta una lista de modelos, porque los ids de OpenRouter cambian cada semana; solo exporta `MODELS_CATALOGUE_URL`, la dirección de la lista pública de OpenRouter, porque el guardián 6 deja nombrar su host únicamente a este núcleo. Quien configura un bot los escribe en el panel (BOT-D3) y la llamada a un id inexistente falla y queda registrada como cualquier otra.
 
 ## MDL-D17. `generateObject`: una petición con salida estructurada, y una salida que no cumple el esquema también cuesta
 
@@ -215,6 +215,18 @@ Una llamada que el proveedor corta con `length`, `content-filter` o `error` (sin
 
 `mdl_calls` no guarda los tokens leídos de caché: harían falta columnas nuevas; se ven en OpenRouter. Tests: `models.int.test.ts` y `object.int.test.ts` (el cuerpo de la petición al OpenRouter simulado, también en cada paso con herramientas).
 
+## MDL-D27. El proveedor de OpenRouter que fija un bot
+
+**Orden del propietario de 2026-12-11**, tras ver en producción que `deepseek/deepseek-v4.1-flash-1017` servido por el proveedor «Relace» devolvió una vez al visitante el marcado crudo de una llamada a herramienta. `ChatInput.model.provider` (opcional) es `{ slug, only }`; sin él la petición es exactamente la de antes.
+
+- **Qué se manda.** Dentro del mismo objeto `provider` que ya lleva `data_collection` (y `zdr` si toca): `order: [slug]` cuando `only` es `false` (ese proveedor primero; si falla o no sirve el modelo, OpenRouter usa otro, porque `allow_fallbacks` sigue en su valor por defecto, `true`) y `only: [slug]` cuando es `true` (ningún otro). `session_id`, `cache_control`, `plugins` y `reasoning` no cambian.
+- **Uno por petición, y vale para los respaldos.** Comprobado el 2026-12-11 en la guía de enrutado (https://openrouter.ai/docs/guides/routing/provider-selection.md) y la de respaldos de modelos (https://openrouter.ai/docs/guides/routing/model-fallbacks.md): `provider` es un único objeto de la petición y `models` solo lista modelos, así que no hay manera de pedir un proveedor distinto para cada modelo de respaldo. Con `order`, un proveedor que no sirve un modelo se salta y ese modelo va por el enrutado normal; con `only`, un respaldo que ese proveedor no sirve no tiene a quién ir.
+- **El filtro de datos y los proveedores permitidos de la cuenta siguen mandando.** Con `only`, si el proveedor no cumple `data_collection: deny` o ZDR, no sirve el modelo, o la lista de proveedores permitidos de la cuenta o del workspace de la clave lo deja fuera, OpenRouter responde 404 al momento («si ningún proveedor cumple las dos restricciones, la petición falla con un 404», según la guía). Eso ya es un fallo con código, no una espera: `ModelCallError` `http_404`, la fila de `mdl_calls` en `failed` con ese código y el evento `models.call_failed` que ve el admin; el visitante ve el error del turno. Con `order` esa situación no se da: OpenRouter usa otro proveedor.
+- **Enlace del panel.** `providersPageUrl(model)` da la página de proveedores del modelo en OpenRouter (`https://openrouter.ai/<modelo>#providers`, sin `~` ni `:variante`): como `MODELS_CATALOGUE_URL`, vive aquí porque solo este núcleo nombra el host (guardián 6).
+- **Validación.** `providerSlugSchema` / `isProviderSlug` (canal para `bots`): minúsculas, `proveedor` o `proveedor/variante` como los da `/api/v1/models/{modelo}/endpoints` en `tag` (`deepinfra`, `deepinfra/fp4`, `google-vertex/us-east5`), cada parte de 1 a 64 caracteres. No se comprueba que el proveedor exista ni que sirva el modelo: como con los ids de modelo (MDL-D16), lo dice OpenRouter al llamar.
+- **Solo chat.** `generateObject` (analítica) y `embed` no lo llevan: la analítica usa su propio modelo, no el del bot, y darle un proveedor sería un ajuste nuevo de `analytics` con su pantalla y su migración, fuera de esta orden.
+
+Tests: `models.int.test.ts` (el cuerpo con `order`, con `only` y ZDR, y sin proveedor; un slug inválido no llama a nada; el 404 de OpenRouter, que ya cubría «No allowed providers»), `input.test.ts` (los slugs) y `src/app/api/widget/turn.int.test.ts` (de los ajustes del bot a la petición).
 ## Limitaciones conocidas
 
 - Un fallo entre `POST /keys` y la escritura de la fila (el proceso muere, o un tiempo agotado tras crear la clave) deja en OpenRouter una clave que nada de aquí conoce (MDL-D13); el admin la ve en OpenRouter por su nombre `bubblechat <clientId>`.

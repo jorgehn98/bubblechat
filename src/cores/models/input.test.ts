@@ -8,6 +8,7 @@ import {
   MAX_INSTRUCTIONS_CHARS,
   MAX_OUTPUT_TOKENS,
   isModelSlug,
+  isProviderSlug,
   MAX_TOOL_DESCRIPTION_CHARS,
   modelSlugSchema,
   REASONING_EFFORTS,
@@ -51,6 +52,13 @@ describe("isModelSlug", () => {
   it("rejects non-strings", () => {
     expect(isModelSlug(undefined)).toBe(false);
     expect(isModelSlug(42)).toBe(false);
+  });
+});
+
+describe("isProviderSlug", () => {
+  it("takes OpenRouter's provider slugs, with an endpoint variant, as its /endpoints list gives them", () => {
+    for (const slug of ["deepinfra", "deepinfra/fp4", "google-vertex/us-east5", "siliconflow/fp8", "together", "amazon-bedrock", "x.ai"]) expect(isProviderSlug(slug)).toBe(true);
+    for (const slug of ["", "DeepInfra", "deep infra", "a/b/c", "/fp4", "deepinfra/", "-x", "x".repeat(65), undefined, 3]) expect(isProviderSlug(slug)).toBe(false);
   });
 });
 
