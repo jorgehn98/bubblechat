@@ -27,8 +27,9 @@ Orden del dueño del 2026-12-11: las tres primeras etapas de la segunda opinión
 - **Leer el precio en SQL al consultar.** Habría duplicado la lectura de precios en dos lenguajes y no podría usar un índice; se calcula una vez al escribir.
 
 ## Consecuencias
-- Medido con el mismo banco tras las tres etapas: recall@8 0,96; recall@20 0,96; 0 % vacías; 0 % fallos; p50 84 ms; p95 435 ms; unos 900 tokens de media por resultado. Sin los filtros (las mismas palabras que con la 1.0.5), recall@8 0,85 y recall@20 0,84: los parámetros de precio son los que resuelven ese grupo.
+- Medido con el mismo banco tras las tres etapas: recall@8 0,96; recall@20 0,96; 0 % vacías; 0 % fallos; p50 84 ms; p95 435 ms; unos 900 tokens de media por resultado (tras contar antes las palabras, más abajo: p50 51 ms, p95 232 ms, unos 840 tokens). Sin los filtros (las mismas palabras que con la 1.0.5), recall@8 0,85 y recall@20 0,84: los parámetros de precio son los que resuelven ese grupo.
 - La migración 0041 añade dos columnas que admiten nulo y un índice; una imagen anterior las ignora y sigue funcionando.
 - Volver de la 1.0.6 a la 1.0.5 deja los papeles guardados en las columnas, que la 1.0.5 ignora.
-- El nivel por palabra recorre las filas del bot: con 10.000 filas de 60 columnas cuesta de 100 a 450 ms, también en una referencia parcial (antes unos 70 ms). Crece con el número de filas.
+- Las palabras de la consulta se cuentan antes de buscar (orden del dueño del 2026-12-12): los niveles de texto solo leen las filas que contienen alguna, y una referencia parcial cuyas palabras no aparecen no paga la búsqueda de erratas. Con el mismo banco: p50 51 ms y p95 232 ms en total, y una referencia parcial 24 ms (40 de p95; con la 1.0.5, 71 y 383), con el mismo recall. Una errata en una palabra común sigue costando hasta unos 460 ms, y el coste crece con el número de filas.
+- La vista previa de la primera importación enseña los papeles propuestos; se cambian en el diálogo de columnas. El trabajo que asigna los papeles a los catálogos anteriores no sube la versión (confirmado por el dueño el 2026-12-12).
 - Un precio como «1.234» se lee como 1.234 (miles) y uno con tres decimales se lee mal; una fila sin precio legible no tiene precio y un filtro de precio la deja fuera.

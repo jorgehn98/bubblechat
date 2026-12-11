@@ -91,6 +91,8 @@ export interface DiffSetup {
   columns: CatalogueColumn[];
   searchable: string[];
   derived: DerivedKeys;
+  /** This import gives the catalogue its roles (its first import, or one of a catalogue from before 1.0.6). */
+  proposesRoles: boolean;
 }
 
 /** Throws when the reference column is not in the file (the caller checks first). */
@@ -123,6 +125,7 @@ export function setupDiff(columns: readonly CatalogueColumn[], headers: readonly
     columns: finalColumns,
     searchable: searchKeys(finalColumns),
     derived: derivedKeysOf(finalColumns),
+    proposesRoles,
   };
 }
 

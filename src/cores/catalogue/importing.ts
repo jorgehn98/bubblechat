@@ -9,7 +9,7 @@ import { actorOf, ConflictError, InvalidInputError, isUuid, NotFoundError, parse
 
 import { setupDiff, refIndexOf, type DiffSetup } from "./internal/diff";
 import { importFileSchema, openFile, resolveOptions, type OpenedFile } from "./internal/file";
-import { needsRoles } from "./internal/roles";
+import { needsRoles, proposedRolesOf } from "./internal/roles";
 import { CATALOGUE_LIMITS, WRITE_BATCH } from "./internal/limits";
 import { analyzeStaged, applyStaged, diffStaged, isListCursor, listStaged, markDuplicates, reclassify, stageRows, type StagedDiff } from "./internal/staging";
 import {
@@ -37,7 +37,20 @@ const subject = (botId: string, clientId: string) => ({ type: "catalogue", id: b
 /** What the preview holds besides what the import row keeps in columns. */
 type StoredPreview = Pick<
   ImportPreview,
-  "refColumnLocked" | "counts" | "ignoredLines" | "newColumns" | "missingColumns" | "currentRows" | "largeDelete" | "errors" | "errorCount" | "shortLines" | "shortLineCount" | "sample" | "exceedsSizeLimit"
+  | "refColumnLocked"
+  | "counts"
+  | "ignoredLines"
+  | "newColumns"
+  | "missingColumns"
+  | "currentRows"
+  | "largeDelete"
+  | "errors"
+  | "errorCount"
+  | "shortLines"
+  | "shortLineCount"
+  | "sample"
+  | "exceedsSizeLimit"
+  | "proposedRoles"
 >;
 
 type ImportRow = typeof catImports.$inferSelect & { expired: boolean };
@@ -67,6 +80,8 @@ function toPreview(row: ImportRow, version: number): ImportPreview {
     fileColumns: row.headers,
     options: row.options,
     ...stored,
+    // A preview stored by 1.0.5 has no proposal.
+    proposedRoles: stored.proposedRoles ?? null,
     result: row.result
       ? { counts: row.result.counts, durationMs: row.result.durationMs, appliedAt: new Date(row.result.appliedAt) }
       : null,
@@ -88,6 +103,7 @@ function previewOf(diff: StagedDiff, locked: boolean, setup: DiffSetup): StoredP
     shortLineCount: diff.shortLineCount,
     sample: { columns: [...setup.headers], rows: diff.sample },
     exceedsSizeLimit: diff.exceedsSizeLimit,
+    proposedRoles: setup.proposesRoles ? proposedRolesOf(setup.columns, setup.refKey) : null,
   };
 }
 

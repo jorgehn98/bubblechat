@@ -66,6 +66,29 @@ describe("catalogue: roles proposed at the first import", () => {
   });
 });
 
+const upload = (rows: string[][]) => ({ name: "c.csv", bytes: new TextEncoder().encode(toCsv(HEADERS, rows, { delimiter: ";" })) });
+
+describe("catalogue: the roles in the import preview", () => {
+  it("shows what the first import proposes, and nothing on the next one, which leaves the roles alone", async () => {
+    const botId = await shop();
+    const clientId = (await createClient(admin, { name: `Client ${randomUUID().slice(0, 8)}` })).id;
+    const fresh = (await createBot(admin, { clientId, name: "Empty", systemPrompt: "x", model: "openai/gpt-5.5", fallbackModels: [], zdr: false })).id;
+    expect((await previewImport(admin, { botId: fresh, file: upload(ROWS) })).proposedRoles).toEqual({
+      name: "Nombre",
+      price: "PVP",
+      category: "Categoría",
+      listed: ["Nombre", "Categoría", "PVP"],
+    });
+    expect((await previewImport(admin, { botId, file: upload(ROWS) })).proposedRoles).toBeNull();
+  });
+
+  it("shows them on the next import of a catalogue from before 1.0.6", async () => {
+    const botId = await shop();
+    await asBefore(botId);
+    expect((await previewImport(admin, { botId, file: upload(ROWS) })).proposedRoles).toMatchObject({ price: "PVP" });
+  });
+});
+
 describe("catalogue: filters, order and facets of a search", () => {
   it("keeps the rows within a price range, leaves out the ones without a price and orders by price", async () => {
     const botId = await shop();

@@ -14,7 +14,7 @@ import { copy } from "./_copy";
 
 // Client users import too; the admin view is enough to show the steps.
 const ROLE = "admin" as const;
-const STATES = ["file", "file-error", "preview", "preview-delete", "preview-errors", "result", "stale", "stale-expired"] as const;
+const STATES = ["file", "file-error", "preview", "preview-first", "preview-delete", "preview-errors", "result", "stale", "stale-expired"] as const;
 
 type Counts = Record<ImportCount, number>;
 // The current catalogue has 7,032 rows = updated + unchanged + rows absent from the file.
@@ -22,7 +22,7 @@ const REIMPORT: Counts = { inserted: 182, updated: 1406, unchanged: 5573, delete
 const PARTIAL: Counts = { inserted: 12, updated: 2110, unchanged: 2500, deleted: 2422, ignored: 0 };
 
 /**
- * CatalogueImportTemplate: ?state=file | file-error | preview | preview-delete |
+ * CatalogueImportTemplate: ?state=file | file-error | preview | preview-first (the roles a first import proposes) | preview-delete |
  * preview-errors | result | stale (the catalogue changed) | stale-expired.
  */
 export default async function CatalogueImportGallery({ searchParams }: { searchParams: SearchParams }) {
@@ -55,6 +55,7 @@ export default async function CatalogueImportGallery({ searchParams }: { searchP
       : { deleted: `${fill(c.absentNote, { count: n(53) })}. ${c.deleteOffNote}`, ignored: c.ignoredNote },
     newColumns: ["garantia"],
     missingColumns: ["precio_coste"],
+    roles: state === "preview-first" ? { name: "nombre", price: "precio_sin_iva", category: "familia", listed: ["nombre", "familia", "precio_sin_iva", "stock"] } : undefined,
     deleteAbsent: partial,
     removeMissingColumns: false,
     optionsAction: noop,

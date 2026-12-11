@@ -40,4 +40,5 @@ export {
   type ImportListPage,
   type ImportOptions,
   type ImportPreview,
+  type ProposedRoles,
 } from "./internal/types";

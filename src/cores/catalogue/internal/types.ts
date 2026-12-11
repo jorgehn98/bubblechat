@@ -112,6 +112,13 @@ export interface ImportListPage {
   next: string | null;
 }
 
+export interface ProposedRoles {
+  name: string | null;
+  price: string | null;
+  category: string | null;
+  listed: string[];
+}
+
 export interface ImportPreview {
   importId: string;
   botId: string;
@@ -142,6 +149,12 @@ export interface ImportPreview {
   shortLineCount: number;
   /** The first 5 data rows of the file, raw cells by file column (each cut to 500 characters). */
   sample: { columns: string[]; rows: string[][] };
+  /**
+   * The roles and listed columns proposed from the headers (CAT-D19), by column key, when this import gives the
+   * catalogue its roles: its first import, or one of a catalogue from before 1.0.6. Null otherwise. The columns dialog
+   * changes them once the import is applied. `listed` leaves out the reference column, which is always listed.
+   */
+  proposedRoles: ProposedRoles | null;
   /** Applying would grow the catalogue's data past `maxDataBytes` (it is refused with `catalogue_too_large`). */
   exceedsSizeLimit: boolean;
   /** Set once applied. */

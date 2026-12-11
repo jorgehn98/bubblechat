@@ -1,6 +1,6 @@
 import { foldText } from "./normalize";
 import { parsePrice } from "./price";
-import type { CatalogueColumn, ColumnRole } from "./types";
+import type { CatalogueColumn, ColumnRole, ProposedRoles } from "./types";
 
 export const COLUMN_ROLES = ["name", "price", "category"] as const satisfies readonly ColumnRole[];
 
@@ -67,6 +67,16 @@ export function effectiveColumns(columns: readonly CatalogueColumn[], refKey: st
 /** The key of the column with a role, if it is visible to the agent: a hidden column is never read for it (CAT-D13). */
 export const roleKey = (columns: readonly CatalogueColumn[], role: ColumnRole): string | undefined =>
   columns.find((column) => column.role === role && column.agentVisible)?.key;
+
+/** What `proposeRoles` chose, as the import preview shows it: the column with each role and the listed ones but the reference. */
+export function proposedRolesOf(columns: readonly CatalogueColumn[], refKey: string): ProposedRoles {
+  return {
+    name: roleKey(columns, "name") ?? null,
+    price: roleKey(columns, "price") ?? null,
+    category: roleKey(columns, "category") ?? null,
+    listed: columns.filter((column) => column.inList && column.agentVisible && column.key !== refKey).map((column) => column.key),
+  };
+}
 
 /** Where a row's price and category come from. */
 export interface DerivedKeys {
