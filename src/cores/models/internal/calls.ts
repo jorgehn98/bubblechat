@@ -28,6 +28,17 @@ export const boundedCount = (value: unknown): number | null =>
 export const boundedCost = (value: unknown): string | null =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 && value < MAX_COST ? String(value) : null;
 
+/**
+ * The model the reads count a call under, in lowercase. A chat step or an analysis names the model that answered, which
+ * may be a fallback, in OpenRouter's own spelling. An embedding or a rerank has no fallback, and what its answer names is
+ * the provider's spelling of the model (`rerank-v4.0-fast` from Cohere, `Cohere-rerank-v4.0-fast` from Azure for
+ * `cohere/rerank-4-fast`), so it counts under the model requested: one model, one row.
+ */
+export const countedModelSql = sql<string>`lower(case
+  when ${mdlCalls.purpose} in ('embedding', 'rerank') then ${mdlCalls.modelRequested}
+  else coalesce(${mdlCalls.modelUsed}, ${mdlCalls.modelRequested})
+end)`;
+
 /** A model or provider name: at most 200 characters and no control characters. */
 export const boundedName = (value: unknown): string | null =>
   typeof value === "string" && SHORT_TEXT.test(value) ? value : null;

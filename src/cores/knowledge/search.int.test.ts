@@ -207,9 +207,10 @@ describe("search", () => {
     const inputs = QUESTIONS.map(({ question }) => ({ botId: state.botId, text: normalizeSearchText(question), vector: vectorOf(question), model: EMBEDDING_MODEL }));
     await db
       .transaction(async (tx) => {
-        // Without the btree index and sequential scans the only way to order by distance is the HNSW index.
+        // Without the btree indexes and sequential scans the only way to order by distance is the HNSW index.
         await tx.execute(sql`set local enable_seqscan = off`);
         await tx.execute(sql`drop index kno_chunks_bot_document_idx`);
+        await tx.execute(sql`drop index kno_chunks_bot_model_idx`);
         const probe = await tx.execute<{ "QUERY PLAN": string }>(sql`
           explain select id from kno_chunks where bot_id = ${state.botId} and embedding_model = ${EMBEDDING_MODEL}
           order by embedding <=> ${`[${vectorOf("probe").join(",")}]`}::halfvec(1536) limit 30`);
@@ -229,6 +230,7 @@ describe("search", () => {
     // The indexes are back: the transaction was rolled back.
     expect(await rows(sql`select indexname from pg_indexes where tablename = 'kno_chunks' order by indexname`)).toEqual([
       { indexname: "kno_chunks_bot_document_idx" },
+      { indexname: "kno_chunks_bot_model_idx" },
       { indexname: "kno_chunks_embedding_hnsw_idx" },
       { indexname: "kno_chunks_pkey" },
       { indexname: "kno_chunks_search_tsv_idx" },

@@ -842,7 +842,7 @@ export const en = {
       named: "“{name}” could not be processed. Open it to see why.",
       count: { one: "1 document could not be processed.", other: "{count} documents could not be processed." },
     },
-    outdated: { one: "1 document was indexed with another embedding model and the assistant does not consult it. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.", other: "{count} documents were indexed with another embedding model and the assistant does not consult them. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again." },
+    outdated: { one: "1 document was indexed with another embedding model: until it is reindexed, the assistant finds it by keywords, not by meaning. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.", other: "{count} documents were indexed with another embedding model: until they are reindexed, the assistant finds them by keywords, not by meaning. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again." },
     counts: {
       pages: { one: "1 page", other: "{count} pages" },
       characters: { one: "1 character", other: "{count} characters" },
@@ -924,7 +924,7 @@ export const en = {
     },
     tool: {
       off: "Off: the agent does not look the documents up. Switch it on with \"Use in the agent\".",
-      empty: "The agent does not look them up until a document is ready.",
+      empty: "The agent does not look them up until a document has been processed.",
       documents: { one: "1 document", other: "{count} documents" },
       active: "{documents} · {chunks}",
       failed: "{count} failed",
@@ -995,9 +995,9 @@ export const en = {
         title: "Agent",
         meta: "Only the admin changes it",
         label: "Use in the agent",
-        description: "The agent searches these documents to answer. It needs at least one ready document.",
+        description: "The agent searches these documents to answer. It needs at least one processed document.",
         save: "Save",
-        state: { on: "In use", waiting: "No ready documents", off: "Off" },
+        state: { on: "In use", waiting: "No processed documents", off: "Off" },
       },
     },
     detail: {
@@ -1014,7 +1014,7 @@ export const en = {
         queued: "It is queued: it waits for its turn to have the text of the file read, two at a time. This page updates itself; if the file cannot be read, the reason will be shown here.",
         replacing:
           "A new version with this name is processing. Until it is ready the assistant keeps using this one; if the new one fails, this one stays.",
-        outdated: "It was indexed with another embedding model, so the assistant does not consult it. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.",
+        outdated: "It was indexed with another embedding model: until it is reindexed, the assistant finds it by keywords, not by meaning. Tell whoever administers the instance: the reindex-knowledge command fixes it from the stored text, with nothing to upload again.",
         stuck: {
           label: "Stuck",
           text: "It has been processing for hours and its job was lost (this includes the new version of this document). Retrying puts it back in the queue.",

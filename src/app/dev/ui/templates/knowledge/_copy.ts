@@ -103,9 +103,9 @@ const es = {
       title: "Agente",
       meta: "Solo lo cambia el admin",
       label: "Usar en el agente",
-      description: "El agente busca en estos documentos para responder. Necesita al menos un documento listo.",
+      description: "El agente busca en estos documentos para responder. Necesita al menos un documento procesado.",
       save: "Guardar",
-      state: { on: "En uso", waiting: "Sin documentos listos", off: "Desactivado" },
+      state: { on: "En uso", waiting: "Sin documentos procesados", off: "Desactivado" },
     },
   } satisfies KnowledgeDocumentsTexts,
 };
@@ -197,9 +197,9 @@ const en: typeof es = {
       title: "Agent",
       meta: "Only the admin changes it",
       label: "Use in the agent",
-      description: "The agent searches these documents to answer. It needs at least one ready document.",
+      description: "The agent searches these documents to answer. It needs at least one processed document.",
       save: "Save",
-      state: { on: "In use", waiting: "No ready documents", off: "Off" },
+      state: { on: "In use", waiting: "No processed documents", off: "Off" },
     },
   },
 };

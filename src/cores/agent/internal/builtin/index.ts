@@ -26,7 +26,7 @@ export const activeTools = (turn: BuiltinTurn): Promise<TurnTools> => activeTool
 
 /**
  * The tools this turn offers, each only if the core that owns it says the bot uses it: the knowledge when it is
- * on for the agent and has a ready document, the catalogue when it is on for the agent and has rows, the contact
+ * on for the agent and has chunks to search (a reindex keeps the old ones), the catalogue when it is on for the agent and has rows, the contact
  * tools when the form is on (always the same two: the notice's state changes what they answer, never the prompt the
  * provider caches, MDL-D26; if the read of that state fails the notice counts as not shown), and the bot's external
  * tools (webhook and MCP) after those. The reads run together; a tool that is not active never reaches the model, and with none the turn is a plain one. A read

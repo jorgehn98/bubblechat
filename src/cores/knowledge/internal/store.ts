@@ -38,6 +38,20 @@ export async function lockBot(tx: Executor, botId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`knowledge:${botId.toLowerCase()}`}, 0))`);
 }
 
+/**
+ * Whether the bot has chunks for search to read, which is what decides whether its knowledge can answer at all: the
+ * text branch reads every chunk of the bot, `model` narrows it to what the vector branch reads (KNO-D1). Chunks, not
+ * ready documents: a document being reindexed or replaced keeps its old chunks, and answers by them, while it is
+ * processing (KNO-D5, KNO-D12), and a first version has none until it is ready.
+ */
+export async function hasChunks(db: Executor, botId: string, model?: string): Promise<boolean> {
+  return [...(await db.execute(chunkExistsSql(botId, model)))].length > 0;
+}
+
+/** The statement of `hasChunks`, exported so a test can EXPLAIN it: both forms are answered from an index of kno_chunks. */
+export const chunkExistsSql = (botId: string, model?: string) =>
+  sql`select 1 from kno_chunks where bot_id = ${botId} ${model === undefined ? sql`` : sql`and embedding_model = ${model}`} limit 1`;
+
 /** True for a document whose new version is queued or processing. */
 // Written out: Drizzle drops the table name from a column in a single-table query, and the subquery would read r.id.
 export const replacingSql = sql<boolean>`exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id and r.status in ('queued', 'processing'))`;

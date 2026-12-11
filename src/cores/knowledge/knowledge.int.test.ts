@@ -690,11 +690,12 @@ describe("scope", () => {
     await expect(setAgentEnabled(admin, randomUUID(), true)).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  it("agentStatus: no document, no use; an unknown bot is off", async () => {
+  it("agentStatus: no chunk, no use; an unknown bot is off", async () => {
     const seeded = await seed();
     expect(await agentStatus(seeded.botId)).toEqual({ enabled: true, inUse: false });
     const doc = await addText(admin, { botId: seeded.botId, name: "p.txt", text: FAQ });
-    expect((await agentStatus(seeded.botId)).inUse).toBe(false); // processing is not ready
+    // A first version that is processing has no chunks: nothing to find yet. (One being reindexed keeps its old ones.)
+    expect((await agentStatus(seeded.botId)).inUse).toBe(false);
     await run(doc.id);
     expect((await agentStatus(seeded.botId)).inUse).toBe(true);
     expect(await agentStatus("nope")).toEqual({ enabled: false, inUse: false });
@@ -748,8 +749,9 @@ describe("limits and lists", () => {
     const added = await addText(admin, { botId: seeded.botId, name: "one more", text: FAQ });
     await run(added.id);
     expect(await getDocument(admin, added.id)).toMatchObject({ status: "ready" });
-    expect(await getOverview(admin, seeded.botId)).toMatchObject({ documents: 251 });
-    expect((await getOverview(admin, seeded.botId))?.chunks).toBeGreaterThan(25_000);
+    // 25,000 chunks by their counts, past the old 20,000: the ingest read none of them. The overview counts the chunks
+    // search reads, and only the last document has any stored.
+    expect(await getOverview(admin, seeded.botId)).toMatchObject({ documents: 251, chunks: 1 });
   });
 
   it("lists newest first, pages by cursor and reports the total", async () => {

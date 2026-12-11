@@ -31,7 +31,7 @@ export type DocumentDetailTexts = {
   /** A PDF or DOCX waiting for its turn to be read. */
   queued: string;
   replacing: string;
-  /** A ready document embedded with another model: it does not answer until it is reindexed. */
+  /** A ready document embedded with another model: until it is reindexed it answers by keywords only, not by meaning. */
   outdated: string;
   failed: {
     label: string;

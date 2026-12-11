@@ -122,9 +122,10 @@ export interface DocumentDetail extends DocumentSummary {
 export interface KnowledgeOverview {
   botId: string;
   agentEnabled: boolean;
-  /** Enabled and at least one ready document that search can read (not an outdated one). */
+  /** Enabled and with chunks search reads, as `agentStatus` says: also while a reindex keeps the old ones (KNO-D12). */
   inUse: boolean;
   documents: number;
+  /** The chunks search reads: those of a document being reindexed or replaced count too, its new ones once they replace them. */
   chunks: number;
   failed: number;
   /** Ready documents whose vectors are of another embedding model (`DocumentSummary.outdated`). */

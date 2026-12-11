@@ -78,7 +78,7 @@ export type KnowledgeDocumentsTexts = {
 
 export type KnowledgeAgentSetting = {
   enabled: boolean;
-  /** Enabled and at least one ready document (knowledge.agentStatus). */
+  /** Enabled and with chunks to search (knowledge.agentStatus). */
   inUse: boolean;
   /** Field `agentEnabled` ("on" when checked, absent when not). */
   action: FormAction;
@@ -101,7 +101,7 @@ export type KnowledgeDocumentsTemplateProps = {
   usage?: string;
   /** Shown when some documents failed: one sentence and, if there is one, the failed document's page. `action` words the button when the default does not fit. */
   failed?: { text: string; href?: string; action?: string };
-  /** Shown when ready documents were embedded with another model: one sentence saying they do not answer and how to fix it. */
+  /** Shown when ready documents were embedded with another model: one sentence saying they answer by keywords only and how to fix it. */
   outdated?: string;
   loading?: boolean;
   add: AddDocumentProps;
