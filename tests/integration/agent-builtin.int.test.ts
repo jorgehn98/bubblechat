@@ -781,12 +781,12 @@ const POLICIES: Record<string, string> = {
 };
 
 describe("search_knowledge", () => {
-  it("is offered only when the knowledge is on for the agent and has a ready document, and its rule comes with it", async () => {
+  it("is offered only when the knowledge is on for the agent and has passages to search, and its rule comes with it", async () => {
     const none = await bot();
     const { requests: without } = await none.turn([answerWith(["Hi."])]);
     expect(without[0]!.body).not.toHaveProperty("tools");
 
-    // Switched on, but nothing ready: a document that is still processing does not count.
+    // Switched on, but nothing to search: a first document that is still processing has no passages yet.
     const pending = await bot();
     await addText(knowledgeAdmin, { botId: pending.botId, name: "Waiting", text: "Not ingested yet, so nothing is ready." });
     const { requests: notReady } = await pending.turn([answerWith(["Hi."])]);
@@ -863,12 +863,13 @@ describe("search_knowledge", () => {
 
   it("tells the model plainly when nothing matches", async () => {
     const c = await bot({ knowledge: POLICIES });
-    // Documents that are ready but whose passages are gone: the tool is offered and finds nothing.
-    await db.execute(sql`delete from kno_chunks where document_id in (select id from kno_documents where bot_id = ${c.botId})`);
-    const { requests } = await c.turn([answerWithToolCalls([call("k1", "search_knowledge", { query: "refunds" })]), answerWith(["I do not know."])]);
+    // Passages of another embedding model, as while a reindex runs: the tool is offered, and with no vector to compare
+    // (the question is not embedded) only words find them, so a question none of whose words they have finds nothing.
+    await db.execute(sql`update kno_chunks set embedding_model = 'old/model' where bot_id = ${c.botId}`);
+    const { requests } = await c.turn([answerWithToolCalls([call("k1", "search_knowledge", { query: "zebra giraffe" })]), answerWith(["I do not know."])]);
 
     expect(toolResults(requests[1]!)[0]!.data).toEqual({ results: [], note: "No passage of the documents matches." });
-    expect(await c.toolCalls()).toMatchObject([{ name: "search_knowledge", status: "ok", result_count: 0, input: { query: "refunds" } }]);
+    expect(await c.toolCalls()).toMatchObject([{ name: "search_knowledge", status: "ok", result_count: 0, input: { query: "zebra giraffe" } }]);
   });
 });
 
