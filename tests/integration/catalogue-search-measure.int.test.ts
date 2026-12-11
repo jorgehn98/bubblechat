@@ -19,6 +19,7 @@ import { generateRows, labelledQueries, type BenchRow, type LabelledQuery, type 
 //
 //   CATALOGUE_BENCH=1 pnpm vitest run --project integration tests/integration/catalogue-search-measure.int.test.ts
 //
+// recall@8 reads the first 8 rows of the page; with 1.0.5 a search gave 8 rows at most, so its recall@20 was bounded by them.
 // CATALOGUE_BENCH_OUT=<file> also writes the figures as JSON, to compare two branches.
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
@@ -37,12 +38,15 @@ async function botWith(rows: BenchRow[], headers: string[], perFile: number): Pr
 }
 
 /**
- * One query as the current tool sends it. Returns the references in order and what the model would read; a search
- * that fails (its statement timeout, 57014) is what the tool reports as `tool_failed`, and counts as a failure.
+ * One query as the tool sends it, with its default page: the parameters a model would fill (price limits, order), or
+ * with CATALOGUE_BENCH_PLAIN=1 the words alone, as the tool of 1.0.5 took them. Returns the references in order and what
+ * the model would read (the tool hands it the search's result as it is); a search that fails (its statement timeout,
+ * 57014) is what the tool reports as `tool_failed`, and counts as a failure.
  */
 async function runQuery(botId: string, query: LabelledQuery): Promise<{ refs: string[]; chars: number; failed: boolean }> {
+  const { query: words, ...filters } = process.env.CATALOGUE_BENCH_PLAIN ? { query: query.query } : (query.call ?? { query: query.query });
   try {
-    const result = await search(botId, query.query, { limit: 20 });
+    const result = await search(botId, words ?? "", filters);
     return { refs: result.rows.map((row) => row.ref), chars: JSON.stringify(result).length, failed: false };
   } catch {
     return { refs: [], chars: JSON.stringify({ error: "tool_failed" }).length, failed: true };

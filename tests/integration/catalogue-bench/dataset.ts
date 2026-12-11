@@ -293,6 +293,8 @@ export interface LabelledQuery {
   relevant: string[];
 }
 
+const typeOf = (code: string) => TYPES.findIndex((type) => type.code === code);
+const colorWord = (type: number, color: number) => (COLORS[color] as (typeof COLORS)[number])[(TYPES[type] as ProductType).gender];
 const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** Builds the labelled queries over the measured bot's rows. */
@@ -300,9 +302,7 @@ export function labelledQueries(rows: readonly BenchRow[], seed: number): Labell
   const r = seeded(seed);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(r() * items.length)] as T;
   const queries: LabelledQuery[] = [];
-  const typeOf = (code: string) => TYPES.findIndex((type) => type.code === code);
   const refsWhere = (test: (row: BenchRow) => boolean) => rows.filter(test).map((row) => row.ref);
-  const colorWord = (type: number, color: number) => (COLORS[color] as (typeof COLORS)[number])[(TYPES[type] as ProductType).gender];
   const extreme = (test: (row: BenchRow) => boolean, n: number, direction: 1 | -1) =>
     rows
       .filter((row) => row.price !== null && test(row))
