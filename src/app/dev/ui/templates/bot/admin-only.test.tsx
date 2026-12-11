@@ -11,7 +11,7 @@ import { SpendCard } from "@/ui/templates/bot/SpendCard";
 
 import { noop } from "../../_actions";
 import { copy } from "./_copy";
-import { agentValues, appearances, MODELS_URL, spendStates } from "./_sample";
+import { agentValues, appearances, MODELS_URL, PROVIDERS_URL, spendStates } from "./_sample";
 
 const c = copy.es;
 
@@ -28,6 +28,7 @@ function props(canEditAgent: boolean): BotDetailTemplateProps {
     agent: {
       values: agentValues,
       modelsUrl: MODELS_URL,
+      providersUrl: PROVIDERS_URL,
       action: noop,
       pauseAction: noop,
       resumeAction: noop,

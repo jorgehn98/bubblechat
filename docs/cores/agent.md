@@ -4,7 +4,7 @@ Nivel 6, sin tablas. Importa `publication`, `conversations`, `appearances`, `bot
 
 ## AGT-D1. `bindSession` ata el token al origen, a la apariencia, al bot y al cliente
 
-`bindSession({ token, origin })` hace lo que CNV-D2 exige a las rutas que solo reciben el token: `authenticate({ token })`, después `appearances.authorizeOrigin(session.appearanceId, origin)`, y exige que el bot y el cliente actuales de esa apariencia sean los de la sesión. Devuelve la sesión o `null`, el mismo `null` para un token mal formado, desconocido o caducado, un origen no autorizado, una apariencia que ya no existe y una apariencia que cambió de bot. Quien llama responde el mismo 401 en todos los casos. Los ids que usan los pasos siguientes salen siempre de la sesión, nunca del cuerpo de la petición.
+`bindSession({ token, origin })` (con `panel` para la vista «Probar», AGT-D17) hace lo que CNV-D2 exige a las rutas que solo reciben el token: `authenticate({ token })`, después `appearances.authorizeOrigin(session.appearanceId, origin)`, y exige que el bot y el cliente actuales de esa apariencia sean los de la sesión. Devuelve la sesión o `null`, el mismo `null` para un token mal formado, desconocido o caducado, un origen no autorizado, una apariencia que ya no existe y una apariencia que cambió de bot. Quien llama responde el mismo 401 en todos los casos. Los ids que usan los pasos siguientes salen siempre de la sesión, nunca del cuerpo de la petición.
 
 ## AGT-D2. Orden del turno: no hay llamada al modelo si no pasa todo lo anterior
 
@@ -179,6 +179,16 @@ Tests: `src/cores/agent/internal/builtin/*.test.ts` (esquema de `save_contact`, 
 - **`personalData` y `limited`.** Cualquier `personalData` que no sea exactamente `false` cuenta como datos personales, tanto para el aviso como para el límite: lo que no se sabe leer es lo más restrictivo.
 - **Límite por bot de datos personales: quitado (orden del propietario de 2026-12-10).** Antes, además de las ventanas por sesión, `admitToolCall` contaba 60 llamadas de datos personales por bot y hora (CNV-D5), para que muchas sesiones, cada una con sus 5, no retransmitieran datos personales a través del bot sin freno. Quitarlo es lo que permite que muchos visitantes a la vez usen la herramienta; queda el límite de 5 por sesión y hora, y los de IP.
 - **Contexto de la llamada.** `AgentToolContext` suma `turnId` y `toolCallId` (que `models` ya daba a `execute` y `agent` descartaba), `appearanceId` y `language`: `callTool` los necesita para `Idempotency-Key` y los campos de contexto.
+
+## AGT-D17. Un token de prueba solo vale en el panel, y uno de visitante nunca
+
+Decisión cruzada en [0019](../decisions/0019-panel-probar-widget-real.md). `bindSession({ token, origin, panel })` y `runTurn({ …, panel })` reciben `panel` cuando la petición viene del origen del propio panel (lo decide la capa de composición, `src/app/api/widget/_lib/panel.ts`): `{ scope }` con el ámbito del usuario de la sesión de panel, o `{ scope: null }` sin una sesión válida.
+
+- Una sesión de prueba (`session.test`, CNV-D18) solo se ata con `panel` y un `scope` que vea su apariencia (`appearances.getAppearance(scope, id)`), cuyo bot y cliente sigan siendo los de la sesión. Desde una web, aunque su origen lo autorice la apariencia, es `null`.
+- Una sesión de visitante nunca se ata con `panel`, ni para el admin: en el panel su token no sirve.
+- Los demás casos siguen AGT-D1, con el mismo `null` para todo fallo.
+- Las herramientas reciben `test` en `BuiltinTurn`; `save_contact` lo pasa a `leads.captureLead` (LED-D22). Nada más cambia en un turno de prueba: mismo estado, mismos límites, misma llamada al modelo y mismo gasto.
+- Tests: `src/app/api/widget/panel-try.int.test.ts`.
 
 ## Fuera de alcance ahora
 

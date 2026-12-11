@@ -21,6 +21,7 @@ export const kpiValues: Array<{ value: number; unit?: string }> = [{ value: 14 }
 
 /** The gallery links nowhere real: the panel passes the models core's own URL. */
 export const MODELS_URL = "https://example.com/models";
+export const PROVIDERS_URL = "https://example.com/models/providers";
 
 export const agentValues = {
   systemPrompt:
@@ -28,6 +29,9 @@ export const agentValues = {
   model: "deepseek/deepseek-v4.1-flash-1017",
   fallbackModels: ["qwen/qwen4-35b-a3b", "meta/muse-ember-1.1:free"],
   zdr: false,
+  // No provider pinned: OpenRouter chooses.
+  provider: "",
+  providerMode: "prefer" as const,
   // The optional settings are off by default: empty fields.
   reasoningEffort: "",
   maxOutputTokens: "",

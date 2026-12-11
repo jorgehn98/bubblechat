@@ -132,6 +132,18 @@ const es = {
     },
     policy:
       "Política de datos de los proveedores: por defecto, solo proveedores que no recogen los datos (data_collection: deny).",
+    provider: {
+      label: "Proveedor de OpenRouter (opcional)",
+      help: "El identificador del proveedor tal como lo da OpenRouter, por ejemplo deepinfra o deepinfra/fp4. Vacío: OpenRouter elige, como hasta ahora. Vale para el modelo principal y para los de respaldo.",
+      link: "Ver en OpenRouter los proveedores del modelo guardado",
+      newTab: "(se abre en una pestaña nueva)",
+      mode: {
+        label: "Cómo usar el proveedor",
+        help: "«Preferirlo» lo prueba primero y, si falla o no sirve el modelo, OpenRouter usa otro: el bot sigue respondiendo. «Solo este» no usa ningún otro: si el proveedor cae, no sirve un modelo de respaldo, no cumple la política de datos o la cuenta no lo permite, el visitante recibe un error.",
+        prefer: "Preferirlo (si falla, otros)",
+        only: "Solo este proveedor",
+      },
+    },
     reasoning: {
       label: "Esfuerzo de razonamiento",
       help: "Cuánto piensa el modelo antes de responder. «Lo que decida el modelo» no envía nada y el modelo decide. No todos los modelos aceptan todos los niveles: si el que elijas se rechaza, el visitante recibe un error, así que pruébalo después de cambiarlo. «Ninguno» apaga el razonamiento en los modelos que lo permiten.",
@@ -334,6 +346,18 @@ const en: typeof es = {
     },
     policy:
       "Provider data policy: by default, only providers that do not collect the data (data_collection: deny).",
+    provider: {
+      label: "OpenRouter provider (optional)",
+      help: "The provider's id as OpenRouter gives it, for example deepinfra or deepinfra/fp4. Empty: OpenRouter chooses, as before. It applies to the main model and to the fallbacks.",
+      link: "See the saved model's providers on OpenRouter",
+      newTab: "(opens in a new tab)",
+      mode: {
+        label: "How to use the provider",
+        help: "“Prefer it” tries it first and, if it fails or does not serve the model, OpenRouter uses another: the bot keeps answering. “Only this one” uses no other: if the provider is down, does not serve a fallback model, does not meet the data policy or the account does not allow it, the visitor gets an error.",
+        prefer: "Prefer it (others if it fails)",
+        only: "Only this provider",
+      },
+    },
     reasoning: {
       label: "Reasoning effort",
       help: "How much the model thinks before it answers. “Model default” sends nothing and the model decides. Not every model accepts every level: if the one you pick is refused, the visitor gets an error, so test it after changing it. “None” turns reasoning off where the model supports it.",

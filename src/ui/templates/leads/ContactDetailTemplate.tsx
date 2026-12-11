@@ -3,6 +3,7 @@ import { Button } from "../../controls/Button";
 import { Card } from "../../data/Card";
 import { CoatTag } from "../../data/Coat";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
+import { StatusPill } from "../../feedback/StatusPill";
 import { StatusSlot } from "../../feedback/StatusSlot";
 import { Col, Grid } from "../../layout/Grid";
 import { PageHeader } from "../../layout/PageHeader";
@@ -63,6 +64,8 @@ export type ContactDetailTexts = {
 export type ContactDetailTemplateProps = {
   /** The h1. */
   email: string;
+  /** The label of a contact left in a test conversation of the panel, e.g. "Prueba": a neutral pill by the title. */
+  test?: string;
   /** Preformatted. */
   captured: string;
   appearance: { name: string; coat: string };
@@ -93,6 +96,7 @@ export type ContactDetailTemplateProps = {
 /** One contact: its fields, the conversation it came from, its delivery and its deletion. */
 export function ContactDetailTemplate({
   email,
+  test,
   captured,
   appearance,
   language,
@@ -142,6 +146,7 @@ export function ContactDetailTemplate({
       )}
       <PageHeader
         title={<span className={styles.title}>{email}</span>}
+        status={test !== undefined ? <StatusPill tone="neutral">{test}</StatusPill> : undefined}
         subtitle={
           <span className={styles.sub}>
             <CoatTag color={appearance.coat}>{appearance.name}</CoatTag>

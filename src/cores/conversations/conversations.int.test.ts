@@ -116,6 +116,7 @@ describe("authenticate", () => {
       appearanceId: session.appearanceId,
       language: "es",
       expiresAt: session.expiresAt,
+      test: false,
     };
     expect(await authenticate({ token: session.token }, db)).toEqual(info);
     expect(await authenticate({ token: session.token, appearanceId: session.appearanceId, botId: session.botId }, db)).toEqual(info);

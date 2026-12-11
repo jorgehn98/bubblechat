@@ -15,7 +15,7 @@ import { ShellB } from "../_shell-b";
 import { keptParams, pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
-import { agentValues, appearances, faroConversations, insightsMetricsOnly, insightsReady, manyAppearances, MODELS_URL, spendStates } from "./_sample";
+import { agentValues, appearances, faroConversations, insightsMetricsOnly, insightsReady, manyAppearances, MODELS_URL, PROVIDERS_URL, spendStates } from "./_sample";
 
 const SPEND_STATES = ["spend-none", "spend-ok", "spend-near", "spend-reached", "spend-pending"] as const;
 const INSIGHTS_STATES = ["insights-loading", "insights-empty", "insights-error", "analytics-off", "analytics-off-client", "analytics-waiting"] as const;
@@ -132,6 +132,7 @@ export default async function BotGallery({ searchParams }: { searchParams: Searc
             : {
                 values: agentValues,
                 modelsUrl: MODELS_URL,
+                providersUrl: PROVIDERS_URL,
                 action: noop,
                 pauseAction: noop,
                 resumeAction: noop,

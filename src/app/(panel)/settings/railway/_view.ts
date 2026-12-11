@@ -55,6 +55,7 @@ export function railwayView({
         id: token.projectId,
         name: token.name,
         environmentId: token.environmentId,
+        environmentName: token.environmentName,
         status: token.status === "failed" ? "failed" : "connected",
         through: token.through === null ? null : mediumDate(locale, token.through),
         error: token.status === "failed" && token.errorCode !== null ? { text: projectTokenErrorText(m, token.errorCode), code: token.errorCode } : null,

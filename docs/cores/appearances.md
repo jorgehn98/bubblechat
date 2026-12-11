@@ -76,6 +76,10 @@ Las dos dan `null` para un id mal formado o desconocido y no reciben `Scope`: el
 
 Una entrada autoriza todos sus subdominios (APP-D2), así que `github.io` dejaría cargar el widget a cualquier web de GitHub Pages. `internal/domains.ts` guarda una lista corta y a mano, sin dependencia: `github.io`, `vercel.app`, `netlify.app`, `pages.dev`, `web.app`, `firebaseapp.com`, `herokuapp.com`, `up.railway.app`, `onrender.com`, `fly.dev` y `azurewebsites.net`. Se avisa cuando el dominio es uno de esos sufijos o es más amplio que uno (`railway.app` cubre todos los `*.up.railway.app`); un sitio propio bajo un sufijo (`me.github.io`) o un dominio que solo se le parece (`notgithub.io`, `github.io.evil.com`) no. La regla es `coveredSharedSuffix` (`src/ui/templates/appearance/shared-suffix.ts`), que devuelve el sufijo afectado para que el aviso ponga como ejemplo una dirección válida. **Es un aviso y nunca bloquea:** se guarda igual, las apariencias ya guardadas siguen funcionando y la política de origen (APP-D3) no cambia. El editor lo muestra junto a los dominios mientras se editan y siempre que se abra la apariencia, solo a quien puede cambiarlos (el admin). Como el editor se ejecuta en el navegador y no puede importar el núcleo, la regla vive en `src/ui` y la página le pasa `SHARED_HOSTING_SUFFIXES`.
 
+## APP-D17. «Probar» desde el editor
+
+El editor de una apariencia guardada enlaza la vista «Probar» ([0019](../decisions/0019-panel-probar-widget-real.md)), que monta el widget real con lo último guardado. `authorizeOrigin` no cambia: la API del widget nunca lo llama para el origen del propio panel, que solo se atiende con una sesión de panel cuyo usuario ve la apariencia (`getAppearance` con su ámbito). Una apariencia que liste el dominio de la instancia no hace de él un origen de sitio.
+
 ## Fuera de alcance ahora
 
 Borrar una apariencia, idiomas por apariencia, tipografía e icono del lanzador (no están en el contrato del widget).

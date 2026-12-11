@@ -244,6 +244,29 @@ describe("streamChat", () => {
     expect(second?.body).not.toHaveProperty("models");
   });
 
+  it("pins the bot's provider for every model of the request, preferred or alone, next to the data policy (MDL-D27)", async () => {
+    answerChat = answerWith({ id: "gen-provider-1", model: "openai/gpt-x", provider: "DeepInfra", text: ["ok"], usage: { cost: 0.0001 } });
+    const fallbacks = ["anthropic/claude-y"];
+    await (await startChat(chatInput({ model: { primary: "openai/gpt-x", fallbacks, provider: { slug: "deepinfra/fp4", only: false } } }), { db, transport })).done;
+    await (await startChat(chatInput({ model: { primary: "openai/gpt-x", fallbacks, provider: { slug: "deepinfra", only: true } }, privacy: { zdr: true } }), { db, transport })).done;
+    await (await startChat(chatInput({ model: { primary: "openai/gpt-x", fallbacks } }), { db, transport })).done;
+
+    const [prefer, only, none] = chatRequests.slice(-3).map((request) => request.body);
+    expect(prefer).toMatchObject({ models: fallbacks, session_id: expect.any(String), cache_control: { type: "ephemeral" } });
+    expect(prefer?.provider).toEqual({ data_collection: "deny", order: ["deepinfra/fp4"] });
+    expect(only?.provider).toEqual({ data_collection: "deny", zdr: true, only: ["deepinfra"] });
+    // Without one, exactly what was sent before.
+    expect(none?.provider).toEqual({ data_collection: "deny" });
+  });
+
+  it("refuses a provider that is not an OpenRouter slug before calling anything", async () => {
+    const before = chatRequests.length;
+    for (const slug of ["", "DeepInfra", "deep infra", "a/b/c", "-x", "x".repeat(65)]) {
+      await expect(startChat(chatInput({ model: { primary: "openai/gpt-x", provider: { slug, only: false } } }), { db, transport })).rejects.toThrow("model.provider.slug: must be an OpenRouter provider slug");
+    }
+    expect(chatRequests.length).toBe(before);
+  });
+
   it("sends neither an output limit nor reasoning unless the call asks for them (BOT-D12)", async () => {
     answerChat = answerWith({ id: "gen-plain-1", model: "openai/gpt-x", provider: "OpenAI", text: ["ok"], usage: { cost: 0.0001 } });
     await (await startChat(chatInput(), { db, transport })).done;

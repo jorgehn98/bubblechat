@@ -53,6 +53,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
     <PanelShell signed={signed} section={admin ? "bots" : "contacts"} path={`/contacts/${lead.id}`}>
       <ContactDetailTemplate
         email={lead.email}
+        test={lead.test ? m.conversations.test : undefined}
         captured={new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(lead.createdAt)}
         appearance={{ name: appearance?.name ?? m.conversations.unknownAppearance, coat: appearance?.accent ?? "" }}
         language={languageName(locale, lead.language)}

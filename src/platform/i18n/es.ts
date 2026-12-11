@@ -512,7 +512,7 @@ export const es: Messages = {
       tabs: { users: "Usuarios", bots: "Bots", openrouter: "OpenRouter", spend: "Gasto" },
       users: {
         title: "Usuarios",
-        columns: { name: "Nombre", email: "Email", status: "Estado", lastAccess: "Último acceso", actions: "Acciones" },
+        columns: { name: "Nombre", email: "Email", status: "Estado", actions: "Acciones" },
         status: { temporary: "Contraseña temporal", active: "Activo", disabled: "Desactivado" },
         never: "Sin dato todavía",
         resetPassword: {
@@ -717,6 +717,8 @@ export const es: Messages = {
     allAppearances: "Todas las apariencias",
     unknownBot: "Bot desconocido",
     unknownAppearance: "Apariencia desconocida",
+    /** A conversation or contact left from the panel's «Probar» view. */
+    test: "Prueba",
     clearFilters: "Quitar los filtros",
     count: { one: "1 conversación", other: "{count} conversaciones" },
     countCapped: "Más de {count} conversaciones",
@@ -764,7 +766,7 @@ export const es: Messages = {
         back: "Conversaciones",
         thread: { title: "Conversación", visitor: "Visitante" },
         system: { aiNotice: "IA", privacy: "Privacidad:" },
-        tool: { ok: "Correcta", error: "Error", waiting: "Pendiente del aviso", details: "Detalles" },
+        tool: { ok: "Correcta", error: "Error", waiting: "Pendiente del aviso", notSaved: "Sin guardar", details: "Detalles" },
         markdown: { table: "Tabla", newTab: "(se abre en otra pestaña)" },
         meta: {
           title: "Datos",
@@ -1323,7 +1325,7 @@ export const es: Messages = {
         title: "Un token de workspace puede modificar todos los proyectos del workspace, incluido el de BubbleChat.",
         text: "Railway no ofrece tokens de solo lectura. BubbleChat solo lo usa para leer el uso, pero el token vale para más.",
         advice: "Lo más seguro es crear un workspace solo para los proyectos de los clientes y pegar su token aquí.",
-        projects: "Mejor aún, usa tokens de proyecto (abajo): cada uno solo vale para el proyecto de un cliente.",
+        projects: "Mejor aún, usa tokens de proyecto (más arriba): cada uno solo vale para el proyecto de un cliente.",
       },
       sync: { label: "Sincronizar ahora", pending: "Sincronizando…" },
       disconnect: {
@@ -1535,6 +1537,18 @@ export const es: Messages = {
         names: { knowledge: "Conocimiento", catalogue: "Catálogo", leads: "Contactos" },
         states: { active: "Activa", off: "Desactivada", empty: "Sin contenido" },
       },
+      provider: {
+        label: "Proveedor de OpenRouter (opcional)",
+        help: "El identificador del proveedor tal como lo da OpenRouter, por ejemplo deepinfra o deepinfra/fp4. Vacío: OpenRouter elige, como hasta ahora. Vale para el modelo principal y para los de respaldo.",
+        link: "Ver en OpenRouter los proveedores del modelo guardado",
+        newTab: "(se abre en una pestaña nueva)",
+        mode: {
+          label: "Cómo usar el proveedor",
+          help: "«Preferirlo» lo prueba primero y, si falla o no sirve el modelo, OpenRouter usa otro: el bot sigue respondiendo. «Solo este» no usa ningún otro: si el proveedor cae, no sirve un modelo de respaldo, no cumple la política de datos o la cuenta no lo permite, el visitante recibe un error.",
+          prefer: "Preferirlo (si falla, otros)",
+          only: "Solo este proveedor",
+        },
+      },
       reasoning: {
         label: "Esfuerzo de razonamiento",
         help: "Cuánto piensa el modelo antes de responder. «Lo que decida el modelo» no envía nada y el modelo decide. No todos los modelos aceptan todos los niveles: si el que elijas se rechaza, el visitante recibe un error, así que pruébalo después de cambiarlo. «Ninguno» apaga el razonamiento en los modelos que lo permiten.",
@@ -1716,6 +1730,20 @@ export const es: Messages = {
     saved: "Apariencia guardada.",
     saveError: "No se ha guardado: revisa los campos marcados en rojo.",
     create: { title: "Nueva apariencia", subtitle: "Una apariencia nueva para {bot}", save: "Crear apariencia", saving: "Creando…" },
+    try: {
+      action: "Probar",
+      subtitle: "Prueba de {bot} con el widget real",
+      title: "Probar el bot",
+      intro:
+        "Este es el widget real con los colores, los textos, el aviso y los botones guardados de esta apariencia. Ábrelo con el botón de la esquina y escribe como lo haría un visitante.",
+      notes: [
+        "Las conversaciones que empieces aquí se guardan con la etiqueta «Prueba»: las verás en Conversaciones, pero no cuentan en las cifras, el análisis ni las preguntas sin respuesta.",
+        "Cada respuesta es una llamada real al modelo: su coste cuenta en el gasto y en el tope del bot como cualquier otra.",
+        "Si dejas tus datos de contacto, se guardan con la etiqueta «Prueba» y se envían al webhook del bot, como uno real.",
+        "Se usa lo último que se guardó de la apariencia, en el idioma del panel.",
+        "Si el bot está en pausa o ha llegado a su tope, verás el mismo aviso que un visitante.",
+      ],
+    },
     editor: {
       readOnly:
         "Tu agencia gestiona la identidad, el estilo y la firma de esta apariencia. Tú puedes cambiar los textos de cada idioma, el logo y el avatar.",

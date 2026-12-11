@@ -52,6 +52,9 @@ const PROJECT_USAGE_QUERY = `query ProjectUsage($projectId: String!, $startDate:
 /** The project and environment a project token belongs to. */
 const PROJECT_TOKEN_QUERY = `query ProjectToken { projectToken { projectId environmentId } }`;
 
+/** An environment's name (Railway's public API docs, `environment(id)`); whether a project token may read its own is not confirmed. */
+const ENVIRONMENT_QUERY = `query Environment($id: String!) { environment(id: $id) { id name } }`;
+
 /** One project and its services. A project token reads its own (confirmed with a real one, 2026-12-11); the caller still copes with a refusal. */
 const PROJECT_QUERY = `query Project($id: String!) {
   project(id: $id) { id name deletedAt services { edges { node { id name deletedAt } } } }
@@ -88,6 +91,8 @@ const projectsSchema = z.object({
 const projectSchema = z.object({ project: projectNode });
 
 const projectTokenSchema = z.object({ projectToken: z.object({ projectId: safeId, environmentId: safeId }) });
+
+const environmentSchema = z.object({ environment: z.object({ id: safeId, name }) });
 
 const toProject = (node: z.infer<typeof projectNode>): RailwayProject => ({
   id: node.id,
@@ -161,6 +166,8 @@ export interface RailwayApi {
   projectToken(): Promise<{ projectId: string; environmentId: string }>;
   /** One project with its services. */
   project(projectId: string): Promise<RailwayProject>;
+  /** An environment's id and name. */
+  environment(environmentId: string): Promise<{ id: string; name: string }>;
 }
 
 export function railwayApi(auth: RailwayAuth, options: { sleep?: Sleep } = {}): RailwayApi {
@@ -256,6 +263,10 @@ export function railwayApi(auth: RailwayAuth, options: { sleep?: Sleep } = {}): 
 
     async project(projectId) {
       return toProject((await post(PROJECT_QUERY, { id: projectId }, projectSchema)).project);
+    },
+
+    async environment(environmentId) {
+      return (await post(ENVIRONMENT_QUERY, { id: environmentId }, environmentSchema)).environment;
     },
   };
 }

@@ -1,7 +1,7 @@
 import { render } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublicConfig } from "./api/types";
-import { HOST_TAG, start } from "./boot";
+import { HOST_TAG, start, UNMOUNT_EVENT } from "./boot";
 
 const API = "https://bc.example";
 const SESSION_KEY = "bubblechat:app_1:session";
@@ -213,6 +213,24 @@ describe("loading on the host page", () => {
     expect(launcher()?.getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("gives its shadow style the nonce the script was loaded with, so a page with a nonce-based CSP applies it", async () => {
+    const script = document.head.querySelector("script");
+    if (!script) throw new Error("no embed script");
+    script.nonce = "n0nce-of-the-page";
+
+    await mountWidget();
+
+    // happy-dom has no nonce property, so Preact writes the attribute; a browser sets the property, which CSP reads.
+    const style = shadow().querySelector("style");
+    expect(style?.nonce || style?.getAttribute("nonce")).toBe("n0nce-of-the-page");
+  });
+
+  it("puts no nonce on its style on a page that gave none", async () => {
+    await mountWidget();
+
+    expect(shadow().querySelector("style")?.hasAttribute("nonce")).toBe(false);
+  });
+
   it("mounts a single widget when the script runs twice", async () => {
     start(document);
     start(document);
@@ -230,6 +248,52 @@ describe("loading on the host page", () => {
 
     await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
     expect(shadow().childNodes).toHaveLength(0);
+  });
+});
+
+/** The matchMedia listeners alive at each moment. */
+function trackMediaListeners(): Set<unknown> {
+  const listening = new Set<unknown>();
+  const real = window.matchMedia.bind(window);
+  vi.stubGlobal("matchMedia", (query: string) =>
+    Object.assign(real(query), {
+      addEventListener: (_type: string, listener: unknown) => void listening.add(listener),
+      removeEventListener: (_type: string, listener: unknown) => void listening.delete(listener),
+    }),
+  );
+  return listening;
+}
+
+describe("taken away by the page", () => {
+  it("unmounts its whole tree, media listeners included, when the page fires the unmount event on the host", async () => {
+    routes["GET config"] = () => json(makeConfig({ theme: "auto" }));
+    const listening = trackMediaListeners();
+    await openWidget();
+    expect(listening.size).toBeGreaterThan(0);
+
+    const host = document.querySelector(HOST_TAG);
+    host?.dispatchEvent(new Event(UNMOUNT_EVENT));
+
+    expect(host?.shadowRoot?.childNodes).toHaveLength(0);
+    // Preact runs the effects' cleanups after the unmount, not during it.
+    await vi.waitFor(() => expect(listening.size).toBe(0));
+  });
+
+  it("mounts nothing when the host was removed while the config loaded", async () => {
+    let answer: ((response: Response) => void) | undefined;
+    routes["GET config"] = () => new Promise<Response>((resolve) => (answer = resolve));
+    const listening = trackMediaListeners();
+    start(document);
+    await vi.waitFor(() => expect(callsTo("GET config")).toHaveLength(1));
+    const host = document.querySelector(HOST_TAG);
+    host?.remove();
+
+    answer?.(json(makeConfig({ theme: "auto" })));
+    // The fake answer settles in microtasks; one macrotask later the mount has run to its end.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(host?.shadowRoot?.childNodes).toHaveLength(0);
+    expect(listening.size).toBe(0);
   });
 });
 

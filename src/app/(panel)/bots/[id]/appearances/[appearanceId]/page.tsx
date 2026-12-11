@@ -55,6 +55,7 @@ export default async function AppearancePage({ params }: { params: Promise<{ id:
         locales={editorLocales(appearance.languages, m.common.languages)}
         instanceName={instanceName}
         snippet={embedSnippet(appearance.id)}
+        tryIt={{ href: `/bots/${bot.id}/appearances/${appearance.id}/try`, label: m.appearances.try.action }}
         images={{ logo: image("logo"), avatar: image("avatar") }}
         texts={{ ...m.appearances.editor, images: { ...m.appearances.editor.images, file: m.common.file }, back: bot.name }}
         tooLarge={m.errors.codes.too_large}

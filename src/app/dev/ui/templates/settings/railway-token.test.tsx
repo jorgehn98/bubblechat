@@ -98,6 +98,30 @@ describe("Railway project tokens", () => {
     expect(project?.value).toBe("p-ribera");
   });
 
+  it("after a result, shows one empty token form and one of each card, whatever was typed before", async () => {
+    const [first, second] = projectTokens("es", c.sample.railwayError);
+    const el = await mount({ connection: off, projectTokens: { rows: [first!] }, formKey: 1 });
+    const typed = el.querySelector<HTMLInputElement>("input[name=token]")!;
+    typed.value = "a-pasted-project-token";
+    // A saved token: the screen mounts the forms again with a new key, and the table has one row more.
+    await act(async () => root?.render(<RailwaySettingsTemplate {...base} connection={off} projectTokens={{ rows: [first!, second!] }} formKey={2} />));
+    const tokens = [...el.querySelectorAll<HTMLInputElement>("input[name=token]")];
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]?.value).toBe("");
+    const titles = [...el.querySelectorAll("h2")].map((heading) => heading.textContent);
+    expect(titles.filter((title) => title === c.railway.projectTokens.form.title)).toHaveLength(1);
+    expect(titles.filter((title) => title === c.railway.prices.form.title)).toHaveLength(1);
+    expect(el.querySelectorAll("form select[name=measurement]")).toHaveLength(1);
+  });
+
+  it("names each token's environment, and shows its id only when Railway gave no name", async () => {
+    const el = await mount({ connection: off, projectTokens: { rows: projectTokens("es", c.sample.railwayError) } });
+    const table = el.querySelector("table")!;
+    const column = [...table.querySelectorAll("thead th")].findIndex((header) => header.textContent === c.railway.projectTokens.columns.environment);
+    const cells = [...table.querySelectorAll("tbody tr")].map((row) => row.children[column]?.textContent);
+    expect(cells).toEqual(["production", "env_production"]);
+  });
+
   it("offers no project token while a workspace token is connected", async () => {
     const el = await mount({});
     expect(el.querySelector("input[name=token]")).toBeNull();

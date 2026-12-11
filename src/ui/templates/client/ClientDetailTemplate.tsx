@@ -33,8 +33,6 @@ export type ClientUserRow = {
   email: string;
   /** temporary: must change the temporary password at the next sign-in. */
   status: "temporary" | "active" | "disabled";
-  /** Preformatted; null when the user never signed in. */
-  lastAccess: string | null;
 };
 
 export type ClientBotRow = {
@@ -58,7 +56,7 @@ export type ClientDetailTexts = {
   tabs: { users: string; bots: string; openrouter: string; spend: string };
   users: {
     title: string;
-    columns: { name: string; email: string; status: string; lastAccess: string; actions: string };
+    columns: { name: string; email: string; status: string; actions: string };
     status: { temporary: string; active: string; disabled: string };
     never: string;
     /** `title` takes `{name}`, the user's name. */
@@ -193,11 +191,6 @@ export function ClientDetailTemplate({
       key: "status",
       header: u.columns.status,
       render: (row) => <StatusPill tone={USER_TONE[row.status]}>{u.status[row.status]}</StatusPill>,
-    },
-    {
-      key: "lastAccess",
-      header: u.columns.lastAccess,
-      render: (row) => (row.lastAccess === null ? null : <span className={styles.muted}>{row.lastAccess}</span>),
     },
   ];
   if (!archived) {

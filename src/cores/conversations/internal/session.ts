@@ -20,7 +20,13 @@ export const languageSchema = z
   .max(35)
   .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/, "must be a language tag");
 
-const openSchema = z.strictObject({ clientId: clientIdSchema, botId: idSchema, appearanceId: idSchema, language: languageSchema });
+const openSchema = z.strictObject({
+  clientId: clientIdSchema,
+  botId: idSchema,
+  appearanceId: idSchema,
+  language: languageSchema,
+  test: z.boolean().default(false),
+});
 
 const authenticateSchema = z.strictObject({
   token: z.string().regex(TOKEN),
@@ -42,6 +48,8 @@ export interface SessionInfo {
   appearanceId: string;
   language: string;
   expiresAt: Date;
+  /** Opened from the panel's «Probar» view (CNV-D18): only a signed-in panel request may use it. */
+  test: boolean;
 }
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -64,10 +72,11 @@ export async function holdConversation(tx: Executor, conversationId: string): Pr
 /**
  * Opens a widget session and its conversation, valid for 24 hours from now
  * (not sliding). Call it only when the visitor opens the chat: nothing is
- * created before that (the widget API route enforces it).
+ * created before that (the widget API route enforces it). `test` marks the
+ * conversation of the panel's «Probar» view (CNV-D18).
  */
 export async function openSession(
-  input: { clientId: string; botId: string; appearanceId: string; language: string },
+  input: { clientId: string; botId: string; appearanceId: string; language: string; test?: boolean },
   db?: Db,
 ): Promise<OpenedSession> {
   const session = parseRecord(openSchema, input, "session");
@@ -110,6 +119,7 @@ export async function authenticate(
         appearanceId: cnvConversations.appearanceId,
         language: cnvConversations.language,
         expiresAt: cnvConversations.expiresAt,
+        test: cnvConversations.test,
       })
       .from(cnvConversations)
       .where(

@@ -43,6 +43,8 @@ function conversationFilter(scope: Scope, { by, ids, botId, clientId }: z.output
   if (named?.length === 0 || (botId !== undefined && !idSchema.safeParse(botId).success) || (clientId !== undefined && !isUuid(clientId))) return null;
   return {
     where: and(
+      // Conversations of the panel's «Probar» view are the operator's, not visitors' (CNV-D18).
+      eq(cnvConversations.test, false),
       scope.kind === "client" ? eq(cnvConversations.clientId, scope.clientId) : undefined,
       clientId === undefined ? undefined : eq(cnvConversations.clientId, clientId),
       named === undefined ? undefined : inArray(groupColumn[by], named),
@@ -60,7 +62,8 @@ const byKey = (rows: ReadonlyArray<{ key: string; total: number }>) => Object.fr
  * The scope applies as in `listConversations`: a client user only counts its own client's, whatever
  * ids it names. `ids` keeps the named groups, `botId` the conversations of that bot and `clientId` those of
  * that client. A group with none is absent from the result (read it as 0). A malformed id counts nothing, like
- * a missing one, so that an id the scope cannot see is answered like an unknown one.
+ * a missing one, so that an id the scope cannot see is answered like an unknown one. Test conversations of the
+ * panel never count (CNV-D18).
  */
 export async function countConversations(scope: Scope, input: CountConversationsInput): Promise<Record<string, number>> {
   const parsed = parseInput(countSchema, input);
@@ -97,7 +100,7 @@ export async function countConversations(scope: Scope, input: CountConversations
 /**
  * How many visitor and assistant messages (the only roles stored) were written from `since` (included) up to
  * `until` (excluded), whenever their conversation was created, grouped by the client, bot or appearance of that
- * conversation. Scope, `ids`, `botId`, `clientId`, malformed ids and absent groups as in `countConversations`.
+ * conversation. Scope, `ids`, `botId`, `clientId`, malformed ids, absent groups and test conversations as in `countConversations`.
  */
 export async function countMessages(scope: Scope, input: CountMessagesInput): Promise<Record<string, number>> {
   const parsed = parseInput(messagesSchema, input);

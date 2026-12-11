@@ -40,12 +40,6 @@
   overflow-wrap: anywhere;
 }
 
-.muted {
-  font-size: var(--bc-text-sm);
-  color: var(--bc-text-2);
-  white-space: nowrap;
-}
-
 .rowActions {
   display: inline-flex;
   gap: var(--bc-space-2);

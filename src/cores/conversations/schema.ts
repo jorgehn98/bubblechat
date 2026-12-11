@@ -30,6 +30,8 @@ export const cnvConversations = pgTable(
     lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
     /** When the contact notice was first shown to the visitor; null until then (CNV-D12). */
     contactNoticeAt: timestamp("contact_notice_at", { withTimezone: true }),
+    /** Opened from the panel's «Probar» view by a signed-in user (CNV-D18): listed with a label, left out of counts and analysis. */
+    test: boolean("test").notNull().default(false),
   },
   (table) => [
     unique("cnv_conversations_token_hash_key").on(table.tokenHash),

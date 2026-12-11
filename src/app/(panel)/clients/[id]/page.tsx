@@ -132,8 +132,6 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           name: user.name,
           email: user.email,
           status: userStatus(user),
-          // access does not record sign-ins yet: the cell shows the missing-value dash.
-          lastAccess: null,
         }))}
         bots={bots.items.map((bot) => ({
           id: bot.id,

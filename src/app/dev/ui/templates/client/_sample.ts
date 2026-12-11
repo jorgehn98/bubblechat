@@ -16,17 +16,11 @@ import type { SpendState } from "./_copy";
 
 export const client = { name: sample.client.name, coat: sample.client.coat };
 
-const lastAccess: Record<Lang, [string, string]> = {
-  es: ["hoy, 09:20", "2 oct 2026"],
-  en: ["today, 09:20", "2 Oct 2026"],
-};
-
-export function users(lang: Lang): ClientUserRow[] {
-  const [today, october] = lastAccess[lang];
+export function users(): ClientUserRow[] {
   return [
-    { id: "marta", name: "Marta (muestra)", email: "marta@example.com", status: "active", lastAccess: today },
-    { id: "jon", name: "Jon (muestra)", email: "jon@example.com", status: "temporary", lastAccess: null },
-    { id: "lucia", name: "Lucía (muestra)", email: "lucia@example.com", status: "disabled", lastAccess: october },
+    { id: "marta", name: "Marta (muestra)", email: "marta@example.com", status: "active" },
+    { id: "jon", name: "Jon (muestra)", email: "jon@example.com", status: "temporary" },
+    { id: "lucia", name: "Lucía (muestra)", email: "lucia@example.com", status: "disabled" },
   ];
 }
 

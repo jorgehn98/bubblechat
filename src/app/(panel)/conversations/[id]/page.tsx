@@ -168,6 +168,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
           }
         }
         status={analysis.resolution}
+        test={conversation.test ? c.test : undefined}
         analysis={analysis.block}
         backHref="/conversations"
         deleteAction={deleteConversationAction.bind(null, conversation.id)}

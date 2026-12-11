@@ -65,6 +65,7 @@ export async function ContactsList({ scope, bot, query }: { scope: Scope; bot?: 
       delivery: lead.delivery,
       // A client user's lead never carries the code (the core does not read it).
       deliveryError: admin ? (lead.lastErrorCode ?? undefined) : undefined,
+      ...(lead.test && { test: c.test }),
     };
   });
 

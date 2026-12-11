@@ -60,6 +60,8 @@ export const ledLeads = pgTable(
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     /** When the delivery job last worked this lead, whatever came of it (LED-D10): an attempt, not necessarily a request. */
     lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    /** Captured in a test conversation of the panel's «Probar» view (LED-D22): saved and delivered, labelled and left out of the counts. */
+    test: boolean("test").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

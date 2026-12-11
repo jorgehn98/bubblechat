@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] - Unreleased
+
+### Added
+
+- «Probar» (Try) on each saved appearance: the real widget inside the panel, with the appearance's saved colours, texts, notice and buttons, talking to the bot for real, for the admin and the client's users who can open that appearance. Its conversations are stored with a «Prueba»/«Test» label in Conversations, count in the client's spend and the bot's cap, and stay out of the conversation figures, the analysis and the unanswered questions; a contact left there is saved and delivered to the webhook as usual, with the same label, and stays out of the contact figures. Its webhook body carries `"test": true` at the root (a visitor's body is unchanged) and the contacts CSV export has a new last column «Prueba»/«Test» that marks it. The panel's own origin is never an allowed widget origin: it is served only with a panel session whose user may see the appearance, and a test session's token works nowhere else. It works only on the exact origin of `BUBBLECHAT_PUBLIC_URL`: on another domain of the same instance no conversation starts (decision 0019).
+- An optional OpenRouter provider per bot, in the Agent tab: a provider slug that OpenRouter tries first (the default) or the only one it may use, for the main model and the fallbacks. Without one, nothing extra is sent and OpenRouter picks the provider as before. Chat only; the analytics model is unchanged.
+- The widget puts the nonce of its `<script>` on the style of its shadow root, so it works on pages with a nonce-based CSP, and sends its requests with `credentials: "same-origin"` (still no cookies from any site). A page that takes the widget away can fire `bubblechat:unmount` on `<bubblechat-widget>` first, so its tree and listeners go with it, as «Probar» does when you leave it; a widget whose element was removed while it loaded mounts nothing.
+
+### Fixed
+
+- Settings → Railway: the warning about workspace tokens pointed to the project tokens «below», but they are above it (Spanish and English).
+- Settings → Railway: after saving or removing a project token, a stale copy of the token card stayed on screen with a spinning «Comprobando…», and the saved token stayed in its field until the page was reloaded. Each form of the page now has a key of its own, so a result mounts one empty token form.
+- Settings → Railway: the project tokens table names each token's environment instead of showing its id; the name is read from Railway when the token is checked, and the id is still shown if Railway does not give it.
+- A client's users table no longer has a «Último acceso» / «Last access» column that was always empty: no sign-in is recorded that could fill it.
+- A transcript showed a contact save that kept nothing as «No se guardó el contacto · Correcta»; it now carries a neutral «Sin guardar» / «Not saved» label.
+- README: a turn has no limit of contact saves of its own (it said 2); a conversation keeps at most 10 and every attempt counts towards the visitor's tool-call limits.
+
 ## [1.0.2] - 2026-12-11
 
 ### Added

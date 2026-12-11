@@ -1,16 +1,17 @@
-import { authorizeOrigin, brandFor } from "@/cores/appearances";
+import { brandFor } from "@/cores/appearances";
 import { admitRead, admitSession, openSession } from "@/cores/conversations";
 import { publicStatus } from "@/cores/publication";
 import { clientIp } from "@/platform/http";
 
-import { apiError, json, missingClientIp, originOf, preflight, route } from "../_lib/http";
+import { apiError, json, missingClientIp, preflight, route } from "../_lib/http";
+import { grantAppearance, requestOrigin } from "../_lib/panel";
 import { readJsonObject } from "../_lib/request";
 
 export const OPTIONS = preflight;
 
 export function POST(request: Request): Promise<Response> {
   return route(async (context) => {
-    const origin = originOf(request);
+    const origin = requestOrigin(request);
     if (origin === null) return apiError("origin_denied");
     const ip = clientIp(request.headers);
     if (ip === null) return missingClientIp(null);
@@ -24,7 +25,8 @@ export function POST(request: Request): Promise<Response> {
     if (body === null) return apiError("invalid");
     const { appearanceId, language } = body;
     if (typeof appearanceId !== "string") return apiError("origin_denied");
-    const granted = await authorizeOrigin(appearanceId, origin);
+    // From the panel's origin, only for a signed-in user who may see the appearance: a test session (decision 0019).
+    const granted = await grantAppearance(request, origin, appearanceId);
     if (granted === null) return apiError("origin_denied");
     context.cors = origin;
     if (typeof language !== "string") return apiError("invalid", { cors: origin });
@@ -34,12 +36,12 @@ export function POST(request: Request): Promise<Response> {
     const status = await publicStatus({ appearanceId: granted.appearanceId, language: brand.language });
     if (status.state !== "active") return json({ token: null, expiresAt: null, status }, { cors: origin });
 
-    // The client and the bot come from the appearance, never from the body.
-    const { clientId, botId } = granted;
+    // The client, the bot and the test flag come from the grant, never from the body.
+    const { clientId, botId, test } = granted;
     const admission = await admitSession({ ip, clientId, botId });
     if (!admission.ok) return apiError("rate_limited", { cors: origin, retryAfterSeconds: admission.retryAfterSeconds });
 
-    const session = await openSession({ clientId, botId, appearanceId: granted.appearanceId, language: brand.language });
+    const session = await openSession({ clientId, botId, appearanceId: granted.appearanceId, language: brand.language, test });
     return json({ token: session.token, expiresAt: session.expiresAt.toISOString(), status }, { cors: origin });
   });
 }

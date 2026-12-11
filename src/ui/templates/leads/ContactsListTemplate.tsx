@@ -38,6 +38,8 @@ export type ContactRow = {
   delivery: LeadDelivery | ClientDelivery;
   /** Last error code (e.g. "http_502"). Rendered for the admin only. */
   deliveryError?: string;
+  /** The label of a contact left in a test conversation of the panel, e.g. "Prueba": text after the email, since the row's one pill is the delivery's. */
+  test?: string;
 };
 
 export type ContactFilters = {
@@ -166,9 +168,12 @@ export function ContactsListTemplate({
       emphasis: true,
       phone: "title",
       render: (r) => (
-        <Link href={r.href} className={styles.email}>
-          {r.email}
-        </Link>
+        <>
+          <Link href={r.href} className={styles.email}>
+            {r.email}
+          </Link>
+          {r.test !== undefined && <span className={styles.testTag}>{r.test}</span>}
+        </>
       ),
     },
     ...columns.map((c): Column<ContactRow> => ({

@@ -137,7 +137,7 @@ export function contactTools(
       }
       reached += 1;
       running += 1;
-      const capture = captureLead({ botId, conversationId, appearanceId, language, fields });
+      const capture = captureLead({ botId, conversationId, appearanceId, language, fields, ...(turn.test === true && { test: true }) });
       captures.push(
         capture
           .then((outcome) => outcome.saved, () => false)

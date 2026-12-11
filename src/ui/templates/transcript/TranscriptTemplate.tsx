@@ -29,6 +29,8 @@ export type TranscriptItem =
       ok: boolean;
       /** Nothing ran, as intended: the privacy notice had to be shown first. A neutral pill, whatever `ok` says. */
       waiting?: boolean;
+      /** A contact save that ran and kept nothing (a refused field, the limit): a neutral pill, never the "OK" one. */
+      notSaved?: boolean;
       /** Admin only: input and result as preformatted text (JSON). A client user's item must not carry it. */
       details?: string;
     };
@@ -64,7 +66,7 @@ export type TranscriptTexts = {
   thread: { title: string; meta?: string; visitor: string };
   /** Labels of the AI notice and privacy lines, shown when the page passes `notices`. */
   system: { aiNotice: string; privacy: string };
-  tool: { ok: string; error: string; waiting: string; details: string };
+  tool: { ok: string; error: string; waiting: string; notSaved: string; details: string };
   /**
    * What the assistant's Markdown says that is not on screen: the name of a wide table's scrolling box and the
    * new-tab note after a link. They sit inside the messages, so give them in the conversation's language.
@@ -89,6 +91,8 @@ export type TranscriptTemplateProps = {
   title: string;
   /** Without it there is no pill: a conversation has no status until `analytics` has analysed it. */
   status?: ConversationResolution;
+  /** The label of a test conversation of the panel, e.g. "Prueba": a neutral pill (it never has a `status`). */
+  test?: string;
   appearance: { name: string; coat: string; domain: string };
   /** Preformatted: the conversation's language and start, e.g. "Español", "hoy 09:15". */
   language: string;
@@ -133,6 +137,8 @@ function toolRow(item: Extract<TranscriptItem, { kind: "tool" }>, texts: Transcr
         <span className={styles.duration}>{item.duration}</span>
         {item.waiting ? (
           <StatusPill tone="neutral">{texts.tool.waiting}</StatusPill>
+        ) : item.notSaved ? (
+          <StatusPill tone="neutral">{texts.tool.notSaved}</StatusPill>
         ) : (
           <StatusPill tone={item.ok ? "ok" : "danger"}>{item.ok ? texts.tool.ok : texts.tool.error}</StatusPill>
         )}
@@ -161,6 +167,7 @@ const callColumns = (texts: TranscriptCallsTexts): Column<TranscriptCall>[] => [
 export function TranscriptTemplate({
   title,
   status,
+  test,
   appearance,
   language,
   started,
@@ -190,7 +197,13 @@ export function TranscriptTemplate({
       )}
       <PageHeader
         title={titleLang === undefined ? title : <span lang={titleLang}>{title}</span>}
-        status={status !== undefined ? <ResolutionPill status={status} texts={texts} /> : undefined}
+        status={
+          status !== undefined ? (
+            <ResolutionPill status={status} texts={texts} />
+          ) : test !== undefined ? (
+            <StatusPill tone="neutral">{test}</StatusPill>
+          ) : undefined
+        }
         subtitle={
           <span className={styles.sub}>
             <CoatTag color={appearance.coat}>{appearance.name}</CoatTag>

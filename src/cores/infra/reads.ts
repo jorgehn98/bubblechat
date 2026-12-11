@@ -96,6 +96,8 @@ export async function projects(scope: Scope): Promise<ProjectView[]> {
 export interface ProjectTokenView {
   projectId: string;
   environmentId: string;
+  /** The environment's name, read when the token was checked; null when Railway did not give it (INF-D11). */
+  environmentName: string | null;
   /** The cached project's name; the id when Railway would not tell it to the token (INF-D10). */
   name: string;
   status: "ready" | "failed";
@@ -114,6 +116,7 @@ export async function projectTokens(scope: Scope): Promise<ProjectTokenView[]> {
     .select({
       projectId: infProjectTokens.projectId,
       environmentId: infProjectTokens.environmentId,
+      environmentName: infProjectTokens.environmentName,
       name: infProjects.name,
       status: infProjectTokens.status,
       errorCode: infProjectTokens.lastErrorCode,

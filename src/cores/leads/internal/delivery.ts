@@ -138,6 +138,7 @@ async function work(leadId: string, meta: JobMeta): Promise<void> {
       revision: ledLeads.revision,
       deliveredRevision: ledLeads.deliveredRevision,
       attempts: ledLeads.attempts,
+      test: ledLeads.test,
       createdAt: ledLeads.createdAt,
       updatedAt: ledLeads.updatedAt,
     });
@@ -158,6 +159,8 @@ async function work(leadId: string, meta: JobMeta): Promise<void> {
   const body: WebhookBody = {
     // A lead nobody has received yet is new to the receiver, whatever its revision.
     event: lead.deliveredRevision === 0 ? "lead.created" : "lead.updated",
+    // Only a contact of a test conversation carries the key (LED-D22): a visitor's body stays as it always was.
+    ...(lead.test ? { test: true as const } : {}),
     lead: {
       id: lead.id,
       revision: lead.revision,

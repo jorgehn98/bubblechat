@@ -13,6 +13,8 @@ export interface BuiltinTurn {
   appearanceId: string;
   /** The appearance's language closest to the visitor's: `es` or `en`. */
   language: string;
+  /** A test conversation of the panel (CNV-D18): a contact it saves is marked as a test (LED-D22). */
+  test?: boolean;
 }
 
 /** The tools a turn offers and the paragraphs of rules the prompt adds for exactly those tools. */

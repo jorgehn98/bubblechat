@@ -27,7 +27,7 @@ export default async function ClientGallery({ searchParams }: { searchParams: Se
   const emptyUsers = state === "empty-users";
   const account = OPENROUTER_STATES.find((s) => s === state);
   const spendState = SPEND_STATES.find((s) => s === state);
-  const userRows = emptyUsers ? [] : users(ctx.lang);
+  const userRows = emptyUsers ? [] : users();
   const botRows = emptyUsers ? [] : bots.map((b) => ({ ...b, href: ctx.href({}, b.href) }));
 
   return (

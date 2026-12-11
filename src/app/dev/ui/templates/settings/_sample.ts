@@ -37,8 +37,8 @@ export function projects(lang: Lang): RailwayProjectRow[] {
 /** Two project tokens, one of them failing: the error text arrives as the panel words it. */
 export function projectTokens(lang: Lang, error: { text: string; code: string }): RailwayProjectTokenRow[] {
   return [
-    { id: "p-alameda", name: "ciclos-alameda-prod", environmentId: "env_production", status: "connected", through: lang === "es" ? "11 dic 2026" : "11 Dec 2026", error: null },
-    { id: "p-ribera", name: "panaderia-ribera", environmentId: "env_production", status: "failed", through: lang === "es" ? "2 dic 2026" : "2 Dec 2026", error },
+    { id: "p-alameda", name: "ciclos-alameda-prod", environmentId: "env_production", environmentName: "production", status: "connected", through: lang === "es" ? "11 dic 2026" : "11 Dec 2026", error: null },
+    { id: "p-ribera", name: "panaderia-ribera", environmentId: "env_production", environmentName: null, status: "failed", through: lang === "es" ? "2 dic 2026" : "2 Dec 2026", error },
   ];
 }
 

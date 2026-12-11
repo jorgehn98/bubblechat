@@ -16,6 +16,7 @@ type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent" | "settings"> &
   agent?: {
     values: AgentPanelProps["values"];
     modelsUrl: AgentPanelProps["modelsUrl"];
+    providersUrl: AgentPanelProps["providersUrl"];
     texts: AgentPanelTexts;
     tools?: AgentPanelProps["tools"];
     webhooks?: AgentPanelProps["webhooks"];

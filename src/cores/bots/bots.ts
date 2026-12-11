@@ -39,6 +39,10 @@ export interface AgentSettings {
   historyMessages: number | null;
   /** Most calls at once to each of the bot's MCP servers; null puts no limit (TOL-D19). */
   mcpConcurrentCalls: number | null;
+  /** The OpenRouter provider slug the bot pins for its models; null lets OpenRouter choose (BOT-D13). */
+  provider: string | null;
+  /** With a provider: only that one, rather than that one first. Always false without one. */
+  providerOnly: boolean;
 }
 
 const listSchema = z.strictObject({
@@ -72,6 +76,8 @@ const agentColumns = {
   maxToolCalls: botBots.maxToolCalls,
   historyMessages: botBots.historyMessages,
   mcpConcurrentCalls: botBots.mcpConcurrentCalls,
+  provider: botBots.provider,
+  providerOnly: botBots.providerOnly,
 };
 
 const subject = (id: string, clientId: string) => ({ type: "bot", id, clientId });
@@ -139,7 +145,11 @@ export async function updateAgentConfig(scope: Scope, id: string, input: AgentCo
       maxToolCalls: patch.maxToolCalls === undefined ? bot.maxToolCalls : patch.maxToolCalls,
       historyMessages: patch.historyMessages === undefined ? bot.historyMessages : patch.historyMessages,
       mcpConcurrentCalls: patch.mcpConcurrentCalls === undefined ? bot.mcpConcurrentCalls : patch.mcpConcurrentCalls,
+      provider: patch.provider === undefined ? bot.provider : patch.provider,
+      providerOnly: patch.providerOnly ?? bot.providerOnly,
     };
+    // Without a provider there is nothing to allow alone: clearing it clears «only» too.
+    if (next.provider === null) next.providerOnly = false;
     checkFallbacks(next.model, next.fallbackModels);
     const changed = (Object.keys(next) as (keyof AgentSettings)[]).filter(
       (field) => JSON.stringify(next[field]) !== JSON.stringify(bot[field]),

@@ -14,6 +14,16 @@ export const modelSlugSchema = z
 
 export const isModelSlug = (value: unknown): value is string => modelSlugSchema.safeParse(value).success;
 
+/**
+ * OpenRouter provider slugs as its model pages and `/endpoints` give them: `deepinfra`, or a provider with its endpoint
+ * variant, `deepinfra/fp4` or `google-vertex/us-east5` (https://openrouter.ai/docs/guides/routing/provider-selection.md).
+ */
+export const providerSlugSchema = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9._-]{0,63}(?:\/[a-z0-9][a-z0-9._-]{0,63})?$/, "must be an OpenRouter provider slug");
+
+export const isProviderSlug = (value: unknown): value is string => providerSlugSchema.safeParse(value).success;
+
 // OpenRouter documents at most 3 fallback models; longer lists are rejected with a 400.
 export const MAX_FALLBACKS = 3;
 
@@ -107,6 +117,11 @@ export const chatInputSchema = z
     model: z.strictObject({
       primary: modelSlugSchema,
       fallbacks: z.array(modelSlugSchema).max(MAX_FALLBACKS).optional(),
+      /**
+       * The provider the bot pins (MDL-D27): preferred (`provider.order`, others still allowed) or the only one allowed
+       * (`provider.only`). One for the whole request, so it applies to the fallbacks too. Absent, nothing is sent.
+       */
+      provider: z.strictObject({ slug: providerSlugSchema, only: z.boolean() }).optional(),
     }),
     privacy: privacySchema.optional(),
     instructions: z.string().max(MAX_INSTRUCTIONS_CHARS),

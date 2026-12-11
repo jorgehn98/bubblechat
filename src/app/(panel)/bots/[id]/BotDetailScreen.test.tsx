@@ -6,10 +6,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { copy } from "@/app/dev/ui/templates/bot/_copy";
-import { agentValues, MODELS_URL } from "@/app/dev/ui/templates/bot/_sample";
+import { agentValues, MODELS_URL, PROVIDERS_URL } from "@/app/dev/ui/templates/bot/_sample";
 import { REASONING_EFFORTS } from "@/cores/models";
 import { dictionary } from "@/platform/i18n";
 
+import { readAgentForm } from "./_agent-form";
 import type { BotAgentState } from "./actions";
 import { BotDetailScreen } from "./BotDetailScreen";
 import { RetentionScreen } from "./RetentionScreen";
@@ -39,7 +40,7 @@ beforeEach(async () => {
         tab="agent"
         links={{ summary: "/s", agent: "/a", appearances: "/p", conversations: "/c" }}
         canEditAgent
-        agent={{ values: agentValues, modelsUrl: MODELS_URL, texts: c.agent }}
+        agent={{ values: agentValues, modelsUrl: MODELS_URL, providersUrl: PROVIDERS_URL, texts: c.agent }}
         texts={c.texts}
         action={action}
       />,
@@ -57,6 +58,13 @@ const submit = (form: HTMLFormElement | null) =>
     form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
 
+/** What the Agente form posts with these fields, as the core receives it. */
+function posted(entries: Record<string, string>) {
+  const data = new FormData();
+  for (const [key, value] of Object.entries({ systemPrompt: "p", model: "a/b", ...entries })) data.set(key, value);
+  return readAgentForm(data).patch;
+}
+
 describe("BotDetailScreen", () => {
   it("takes the model and the fallbacks as plain text fields, with a link to OpenRouter's models in a new tab", () => {
     const model = host.querySelector<HTMLInputElement>("input[name=model]")!;
@@ -65,6 +73,21 @@ describe("BotDetailScreen", () => {
     expect(host.querySelector("select[name=model]")).toBeNull();
     const link = host.querySelector<HTMLAnchorElement>(`a[href='${MODELS_URL}']`);
     expect(link).toMatchObject({ target: "_blank", rel: "noopener noreferrer" });
+  });
+
+  it("offers an empty provider, preferred by default, with a link to the saved model's providers in a new tab", () => {
+    const provider = host.querySelector<HTMLInputElement>("input[name=provider]")!;
+    expect([provider.value, provider.getAttribute("autocomplete"), provider.getAttribute("spellcheck")]).toEqual(["", "off", "false"]);
+    const mode = host.querySelector<HTMLSelectElement>("select[name=providerMode]")!;
+    expect([mode.value, [...mode.options].map((option) => option.value)]).toEqual(["prefer", ["prefer", "only"]]);
+    expect(host.querySelector<HTMLAnchorElement>(`a[href='${PROVIDERS_URL}']`)).toMatchObject({ target: "_blank", rel: "noopener noreferrer" });
+  });
+
+  it("reads an empty provider as none, and anything but «only» as preferred", () => {
+    expect(posted({ provider: "  ", providerMode: "only" })).toMatchObject({ provider: null, providerOnly: true });
+    expect(posted({ provider: "deepinfra", providerMode: "only" })).toMatchObject({ provider: "deepinfra", providerOnly: true });
+    expect(posted({ provider: "deepinfra", providerMode: "anything" })).toMatchObject({ provider: "deepinfra", providerOnly: false });
+    expect(posted({})).toMatchObject({ provider: null, providerOnly: false });
   });
 
   it("offers the reasoning effort with the model's own choice first, and every limit empty: nothing is limited by default", () => {

@@ -3,7 +3,8 @@ import { admitRead, history } from "@/cores/conversations";
 import { publicStatus } from "@/cores/publication";
 import { clientIp } from "@/platform/http";
 
-import { apiError, json, missingClientIp, originOf, preflight, route } from "../_lib/http";
+import { apiError, json, missingClientIp, preflight, route } from "../_lib/http";
+import { panelCaller, requestOrigin } from "../_lib/panel";
 import { bearerToken } from "../_lib/request";
 
 export const OPTIONS = preflight;
@@ -14,7 +15,7 @@ const MAX_CHARS = 100_000;
 
 export function GET(request: Request): Promise<Response> {
   return route(async (context) => {
-    const origin = originOf(request);
+    const origin = requestOrigin(request);
     if (origin === null) return apiError("origin_denied");
     // The body of these answers is generic, so the origin is echoed even before it is authorized: the
     // widget has to read a 401 to drop a dead session (docs/widget-api.md).
@@ -26,7 +27,7 @@ export function GET(request: Request): Promise<Response> {
     const read = await admitRead({ ip });
     if (!read.ok) return apiError("rate_limited", { cors: origin, retryAfterSeconds: read.retryAfterSeconds });
 
-    const session = await bindSession({ token, origin });
+    const session = await bindSession({ token, origin, panel: await panelCaller(request, origin) });
     if (session === null) return apiError("unauthorized", { cors: origin });
     const messages = await history({ conversationId: session.conversationId, maxMessages: MAX_MESSAGES, maxChars: MAX_CHARS });
     const status = await publicStatus({ appearanceId: session.appearanceId, language: session.language });

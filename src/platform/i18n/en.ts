@@ -512,7 +512,7 @@ export const en = {
       tabs: { users: "Users", bots: "Bots", openrouter: "OpenRouter", spend: "Spend" },
       users: {
         title: "Users",
-        columns: { name: "Name", email: "Email", status: "Status", lastAccess: "Last access", actions: "Actions" },
+        columns: { name: "Name", email: "Email", status: "Status", actions: "Actions" },
         status: { temporary: "Temporary password", active: "Active", disabled: "Deactivated" },
         never: "No data yet",
         resetPassword: {
@@ -717,6 +717,8 @@ export const en = {
     allAppearances: "All appearances",
     unknownBot: "Unknown bot",
     unknownAppearance: "Unknown appearance",
+    /** A conversation or contact left from the panel's «Probar» view. */
+    test: "Test",
     clearFilters: "Clear the filters",
     count: { one: "1 conversation", other: "{count} conversations" },
     countCapped: "More than {count} conversations",
@@ -764,7 +766,7 @@ export const en = {
         back: "Conversations",
         thread: { title: "Conversation", visitor: "Visitor" },
         system: { aiNotice: "AI", privacy: "Privacy:" },
-        tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", details: "Details" },
+        tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", notSaved: "Not saved", details: "Details" },
         markdown: { table: "Table", newTab: "(opens in a new tab)" },
         meta: {
           title: "Details",
@@ -1322,7 +1324,7 @@ export const en = {
         title: "A workspace token can modify every project of the workspace, including BubbleChat's.",
         text: "Railway has no read-only tokens. BubbleChat only uses it to read usage, but the token can do more.",
         advice: "The safest setup is a workspace just for client projects, with its token pasted here.",
-        projects: "Better still, use project tokens (below): each one only works for one client's project.",
+        projects: "Better still, use project tokens (above): each one only works for one client's project.",
       },
       sync: { label: "Sync now", pending: "Syncing…" },
       disconnect: {
@@ -1534,6 +1536,18 @@ export const en = {
         names: { knowledge: "Knowledge", catalogue: "Catalogue", leads: "Contacts" },
         states: { active: "Active", off: "Off", empty: "No content" },
       },
+      provider: {
+        label: "OpenRouter provider (optional)",
+        help: "The provider's id as OpenRouter gives it, for example deepinfra or deepinfra/fp4. Empty: OpenRouter chooses, as before. It applies to the main model and to the fallbacks.",
+        link: "See the saved model's providers on OpenRouter",
+        newTab: "(opens in a new tab)",
+        mode: {
+          label: "How to use the provider",
+          help: "“Prefer it” tries it first and, if it fails or does not serve the model, OpenRouter uses another: the bot keeps answering. “Only this one” uses no other: if the provider is down, does not serve a fallback model, does not meet the data policy or the account does not allow it, the visitor gets an error.",
+          prefer: "Prefer it (others if it fails)",
+          only: "Only this provider",
+        },
+      },
       reasoning: {
         label: "Reasoning effort",
         help: "How much the model thinks before it answers. “Model default” sends nothing and the model decides. Not every model accepts every level: if the one you pick is refused, the visitor gets an error, so test it after changing it. “None” turns reasoning off where the model supports it.",
@@ -1715,6 +1729,20 @@ export const en = {
     saved: "Appearance saved.",
     saveError: "Not saved: check the fields marked in red.",
     create: { title: "New appearance", subtitle: "A new appearance for {bot}", save: "Create appearance", saving: "Creating…" },
+    try: {
+      action: "Try",
+      subtitle: "Try {bot} with the real widget",
+      title: "Try the bot",
+      intro:
+        "This is the real widget with this appearance's saved colours, texts, notice and buttons. Open it with the button in the corner and write as a visitor would.",
+      notes: [
+        "Conversations you start here are stored with the «Test» label: you will see them in Conversations, but they do not count in the figures, the analysis or the unanswered questions.",
+        "Every answer is a real model call: its cost counts in the spend and in the bot's cap like any other.",
+        "If you leave your contact details, they are stored with the «Test» label and sent to the bot's webhook, like a real contact.",
+        "It uses the appearance as last saved, in the panel's language.",
+        "If the bot is paused or has reached its cap, you will see the same message as a visitor.",
+      ],
+    },
     editor: {
       readOnly: "Your agency manages this appearance's identity, style and signature. You can change the texts in each language, the logo and the avatar.",
       identity: {

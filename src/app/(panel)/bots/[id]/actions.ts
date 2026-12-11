@@ -20,13 +20,13 @@ export type BotAgentState = {
   notice?: { tone: "success" | "danger"; text: string };
   /** After a failed save: what was typed, and where to fix it. */
   values?: AgentFormValues;
-  errors?: Partial<Record<"systemPrompt" | "model" | "fallbackModels" | "reasoningEffort" | (typeof LIMIT_FIELDS)[number], string>>;
+  errors?: Partial<Record<"systemPrompt" | "model" | "fallbackModels" | "provider" | "reasoningEffort" | (typeof LIMIT_FIELDS)[number], string>>;
   formError?: string;
   /** The Ajustes tab's spend card: what it needs after a cap-save or cap-remove. */
   spend?: { notice?: { tone: "success" | "danger"; text: string }; value?: string; error?: string; formError?: string };
 };
 
-const FIELDS = ["systemPrompt", "model", "fallbackModels", "reasoningEffort", ...LIMIT_FIELDS] as const;
+const FIELDS = ["systemPrompt", "model", "fallbackModels", "provider", "reasoningEffort", ...LIMIT_FIELDS] as const;
 
 /**
  * The cap of the Ajustes tab: the amount comes as typed ("12,5" is 12.5) and goes to the core as text. The

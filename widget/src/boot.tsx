@@ -5,6 +5,12 @@ import { pickLanguage } from "./i18n/language";
 import { App } from "./ui/App";
 
 export const HOST_TAG = "bubblechat-widget";
+/**
+ * Fired on the host by a page that takes the widget away (the panel's «Probar» view, a single-page app): the
+ * tree is unmounted, so its effects end with it. Removing the host alone leaves them running, matchMedia
+ * listeners included. Mirrored in src/ui/templates/appearance/TryWidget.tsx.
+ */
+export const UNMOUNT_EVENT = "bubblechat:unmount";
 
 /** The embed tag; `currentScript` is only set while the script first runs. */
 function findScript(doc: Document): HTMLScriptElement | null {
@@ -28,11 +34,14 @@ export function start(doc: Document = document): void {
     return;
   }
   const apiOrigin = new URL(script.src).origin;
-  if (doc.body) void mount(doc, apiOrigin, appearanceId);
-  else doc.addEventListener("DOMContentLoaded", () => void mount(doc, apiOrigin, appearanceId), { once: true });
+  // A page with a nonce-based CSP (the panel's «Probar» view) loads the script with its nonce; the shadow
+  // root's <style> needs the same one. Empty on a page without one.
+  const nonce = script.nonce;
+  if (doc.body) void mount(doc, apiOrigin, appearanceId, nonce);
+  else doc.addEventListener("DOMContentLoaded", () => void mount(doc, apiOrigin, appearanceId, nonce), { once: true });
 }
 
-async function mount(doc: Document, apiOrigin: string, appearanceId: string): Promise<void> {
+async function mount(doc: Document, apiOrigin: string, appearanceId: string, nonce: string): Promise<void> {
   // The host goes in synchronously so a second copy of the script finds it.
   if (doc.querySelector(HOST_TAG)) return;
   const host = doc.createElement(HOST_TAG);
@@ -48,13 +57,16 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string): Pr
     console.warn("BubbleChat: the chat is not available on this page.");
     return;
   }
+  // The page took the widget away while the config loaded: nothing to mount.
+  if (!host.isConnected) return;
   const language = pickLanguage(candidate, config.languages) ?? config.language;
 
   render(
     <>
-      <style>{styles}</style>
+      <style nonce={nonce || undefined}>{styles}</style>
       <App config={config} api={api} apiOrigin={apiOrigin} language={language} />
     </>,
     root,
   );
+  host.addEventListener(UNMOUNT_EVENT, () => render(null, root), { once: true });
 }

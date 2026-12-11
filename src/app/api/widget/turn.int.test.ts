@@ -182,6 +182,22 @@ describe("a turn that goes well", () => {
     ]);
   });
 
+  it("sends the provider the bot pins with the data policy, and nothing more without one (BOT-D13)", async () => {
+    const conversation = await open();
+    await updateAgentConfig(admin, conversation.botId, { provider: "deepinfra", providerOnly: true });
+    const before = fake.requests.length;
+    await readBody(await say(conversation, "Hola"));
+    expect(fake.requests[before]?.body.provider).toEqual({ data_collection: "deny", only: ["deepinfra"] });
+
+    await updateAgentConfig(admin, conversation.botId, { providerOnly: false });
+    await readBody(await say(conversation, "Otra"));
+    expect(fake.requests.at(-1)?.body.provider).toEqual({ data_collection: "deny", order: ["deepinfra"] });
+
+    await updateAgentConfig(admin, conversation.botId, { provider: null });
+    await readBody(await say(conversation, "Y otra"));
+    expect(fake.requests.at(-1)?.body.provider).toEqual({ data_collection: "deny" });
+  });
+
   it("sends the whole conversation, however long, and only the newest messages when the bot sets a window", async () => {
     const conversation = await open();
     for (let index = 0; index < 13; index++) await readBody(await say(conversation, `Question ${index}`));

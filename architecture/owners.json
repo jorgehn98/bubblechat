@@ -55,8 +55,10 @@
         "tokenUsage",
         "usageByConversation",
         "isModelSlug",
+        "isProviderSlug",
         "REASONING_EFFORTS",
-        "MODELS_CATALOGUE_URL"
+        "MODELS_CATALOGUE_URL",
+        "providersPageUrl"
       ]
     },
     "clients": {

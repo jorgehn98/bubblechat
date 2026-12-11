@@ -39,12 +39,13 @@ export function createApi(origin: string) {
   async function call(path: string, init: RequestInit = {}, token?: string): Promise<Response> {
     const headers = new Headers(init.headers);
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    // The token travels in a header, so the host page's cookies are never needed.
-    // The API authorizes by Origin, which is still sent; the page URL is not.
+    // The token travels in a header and the API authorizes by Origin, which is still sent; the page URL is not.
+    // "same-origin" sends no cookie to the API from any site: only the instance's own panel («Probar») is
+    // same-origin with it, and there the panel session is what authorizes (docs/widget-api.md).
     const response = await fetch(`${origin}/api/widget/${path}`, {
       ...init,
       headers,
-      credentials: "omit",
+      credentials: "same-origin",
       referrerPolicy: "no-referrer",
     });
     if (!response.ok) {

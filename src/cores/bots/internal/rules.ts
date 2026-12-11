@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isModelSlug, REASONING_EFFORTS } from "@/cores/models";
+import { isModelSlug, isProviderSlug, REASONING_EFFORTS } from "@/cores/models";
 import { InvalidInputError } from "@/platform/domain";
 
 import { BOT_LIMITS } from "./limits";
@@ -16,6 +16,8 @@ const fallbackSchema = z.string().trim().refine(isModelSlug, "invalid");
 // An empty main model is "required" (the first issue of a field is the one reported), anything else that is not an id "invalid".
 const modelSchema = z.string().trim().min(1, "required").refine(isModelSlug, "invalid");
 const fallbacksSchema = z.array(fallbackSchema).max(MAX_FALLBACK_MODELS, "too_many");
+// Lowercase, as OpenRouter writes them; null (or an empty field) is "OpenRouter chooses" (BOT-D13).
+const providerSchema = z.string().trim().toLowerCase().refine(isProviderSlug, "invalid").nullable();
 
 // The optional settings of the agent: null is "not set" and an invalid value is `invalid`, out of range `too_small` or `too_large`.
 const reasoningEffortSchema = z.enum(REASONING_EFFORTS, "invalid").nullable();
@@ -46,6 +48,8 @@ export const agentPatchSchema = z.strictObject({
   maxToolCalls: limitSchema(BOT_LIMITS.maxToolCalls).optional(),
   historyMessages: limitSchema(BOT_LIMITS.historyMessages).optional(),
   mcpConcurrentCalls: limitSchema(BOT_LIMITS.mcpConcurrentCalls).optional(),
+  provider: providerSchema.optional(),
+  providerOnly: z.boolean().optional(),
 });
 
 export type CreateBotInput = z.input<typeof createBotSchema>;

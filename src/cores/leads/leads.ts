@@ -40,6 +40,8 @@ export interface Lead {
   updatedAt: Date;
   /** When the webhook accepted the latest delivered revision; null if none has been. */
   deliveredAt: Date | null;
+  /** Captured in a test conversation of the panel's «Probar» view (LED-D22). */
+  test: boolean;
   /** Only for the admin: a client user never gets the delivery's error code, attempt count or time of the last attempt (LED-D10). */
   attempts?: number;
   lastErrorCode?: string | null;
@@ -61,6 +63,8 @@ const captureSchema = z.strictObject({
   appearanceId: idSchema,
   language: languageSchema,
   fields: z.record(z.string(), z.unknown()),
+  /** Captured in a test conversation of the panel (LED-D22); it never changes once the lead exists. */
+  test: z.boolean().default(false),
 });
 
 export type CaptureLeadInput = z.input<typeof captureSchema>;
@@ -74,7 +78,7 @@ export type CaptureLeadInput = z.input<typeof captureSchema>;
  * A conversation that no longer exists is NotFoundError and nothing is written (LED-D19).
  */
 export async function captureLead(input: CaptureLeadInput): Promise<CaptureResult> {
-  const { botId, conversationId, appearanceId, language, fields } = parseInput(captureSchema, input);
+  const { botId, conversationId, appearanceId, language, fields, test } = parseInput(captureSchema, input);
   const owner = await ownerOf(botId);
   if (!owner) throw new NotFoundError();
 
@@ -99,6 +103,7 @@ export async function captureLead(input: CaptureLeadInput): Promise<CaptureResul
       emailNorm: checked.emailNorm,
       phoneNorm: checked.phoneNorm,
       delivery: webhookOn ? ("pending" as const) : ("none" as const),
+      test,
     };
     const [created] = await tx
       .insert(ledLeads)
@@ -178,6 +183,7 @@ const baseColumns = {
   revision: ledLeads.revision,
   delivery: ledLeads.delivery,
   deliveredAt: ledLeads.deliveredAt,
+  test: ledLeads.test,
   createdAt: ledLeads.createdAt,
   updatedAt: ledLeads.updatedAt,
 };
@@ -314,8 +320,8 @@ export interface LeadsExport {
 /**
  * The leads a listing with the same filters would show, as a CSV for spreadsheets: a column per form
  * field (its label in the panel locale), then the keys of stored data no current form defines
- * (headed by the key, so the export has what the detail screen shows), then date, bot, conversation
- * and delivery. There is no row limit: every lead the filters match is written. The count and the columns
+ * (headed by the key, so the export has what the detail screen shows), then date, bot, conversation,
+ * delivery and whether it came from a test conversation (LED-D22). There is no row limit: every lead the filters match is written. The count and the columns
  * are read first; the export is audited before it starts. Someone who can list a lead can export it, and no one else.
  */
 export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { locale: Locale }): Promise<LeadsExport> {
@@ -348,7 +354,7 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
   for (const { k } of keyRows) if (!columns.has(k)) columns.set(k, k);
 
   const options = { delimiter: locale === "es" ? ";" : ("," as const) } as const;
-  const header = [...columns.values(), labels.date, labels.bot, labels.conversation, labels.delivery];
+  const header = [...columns.values(), labels.date, labels.bot, labels.conversation, labels.delivery, labels.test];
   const deliveryText = (state: DeliveryState) => (scope.kind === "admin" ? labels.states[state] : state === "delivered" ? labels.states.delivered : labels.undelivered);
 
   async function* chunks(): AsyncGenerator<string, void, void> {
@@ -372,6 +378,7 @@ export async function exportCsv(scope: Scope, input: LeadFilters, { locale }: { 
           botNames.get(row.botId) ?? "",
           row.conversationId,
           deliveryText(row.delivery),
+          row.test ? labels.isTest : "",
         ]),
         options,
       );

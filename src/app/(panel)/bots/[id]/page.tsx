@@ -10,7 +10,7 @@ import { getClient } from "@/cores/clients";
 import { ConversationsStoreError, listConversations, retentionFor, type ConversationSummary } from "@/cores/conversations";
 import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
-import { botSpendCap, MODELS_CATALOGUE_URL } from "@/cores/models";
+import { botSpendCap, MODELS_CATALOGUE_URL, providersPageUrl } from "@/cores/models";
 import { listTools } from "@/cores/tools";
 import { botMetrics, type BotMetrics } from "@/crosscut/metrics";
 import { safeErrorCode } from "@/platform/db";
@@ -236,6 +236,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
             : {
                 values: agentFormValues(settings),
                 modelsUrl: MODELS_CATALOGUE_URL,
+                providersUrl: providersPageUrl(settings.model),
                 texts: { ...b.fields, ...b.agent, webhooks: m.tools.list, mcpServers: m.tools.mcp.list },
                 tools: builtinTools,
                 notice: deletedText === undefined ? undefined : { tone: "success", text: deletedText },

@@ -16,6 +16,8 @@ import { AgentFields } from "./AgentFields";
 import type { AgentFieldsTexts, AgentValues } from "./AgentFields";
 import { AgentLimits } from "./AgentLimits";
 import type { AgentLimitErrors, AgentLimitsTexts, AgentLimitValues } from "./AgentLimits";
+import { AgentProvider } from "./AgentProvider";
+import type { AgentProviderTexts, AgentProviderValues } from "./AgentProvider";
 import styles from "./bot.module.css";
 
 /** The built-in tools the agent gets from each core. */
@@ -145,7 +147,7 @@ function ExternalToolsCard<S extends string>({
   );
 }
 
-export type AgentPanelTexts = AgentFieldsTexts & AgentLimitsTexts & {
+export type AgentPanelTexts = AgentFieldsTexts & AgentProviderTexts & AgentLimitsTexts & {
   title: string;
   meta?: string;
   save: string;
@@ -170,16 +172,18 @@ export type AgentPanelTexts = AgentFieldsTexts & AgentLimitsTexts & {
 };
 
 export type AgentPanelProps = {
-  values: AgentValues & AgentLimitValues;
+  values: AgentValues & AgentProviderValues & AgentLimitValues;
   /** The list of models the admin looks an id up in; opens in a new tab. */
   modelsUrl: string;
+  /** The OpenRouter page of the saved model's providers; opens in a new tab. */
+  providersUrl: string;
   status: BotStatus;
-  /** Saves prompt, model, fallbacks, ZDR and the optional settings (fields systemPrompt, model, fallbackModels[], zdr, reasoningEffort, maxOutputTokens, turnTimeoutSeconds, toolTimeoutSeconds, maxSteps, maxToolCalls, historyMessages). */
+  /** Saves prompt, model, fallbacks, ZDR, provider and the optional settings (fields systemPrompt, model, fallbackModels[], zdr, provider, providerMode, reasoningEffort, maxOutputTokens, turnTimeoutSeconds, toolTimeoutSeconds, maxSteps, maxToolCalls, historyMessages). */
   action: FormAction;
   pauseAction: FormAction;
   resumeAction: FormAction;
   /** Server-side errors by field name. */
-  errors?: { systemPrompt?: string; model?: string; fallbackModels?: string } & AgentLimitErrors;
+  errors?: { systemPrompt?: string; model?: string; fallbackModels?: string; provider?: string } & AgentLimitErrors;
   /** A failure that is not about one field. */
   formError?: string;
   /** Result of the last save, pause or resume. */
@@ -200,6 +204,7 @@ export type AgentPanelProps = {
 export function AgentPanel({
   values,
   modelsUrl,
+  providersUrl,
   status,
   action,
   pauseAction,
@@ -234,6 +239,7 @@ export function AgentPanel({
               {/* One key for both: the uncontrolled fields mount again together with the saved values. */}
               <Fragment key={formKey}>
                 <AgentFields values={values} modelsUrl={modelsUrl} errors={errors} texts={texts} />
+                <AgentProvider values={values} providersUrl={providersUrl} error={errors?.provider} texts={texts} />
                 <AgentLimits values={values} errors={errors} texts={texts} />
               </Fragment>
             </div>

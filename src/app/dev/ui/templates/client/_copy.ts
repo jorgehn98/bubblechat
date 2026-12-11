@@ -86,7 +86,7 @@ const es: ClientCopy = {
     tabs: { users: "Usuarios", bots: "Bots", openrouter: "OpenRouter", spend: "Gasto" },
     users: {
       title: "Usuarios",
-      columns: { name: "Nombre", email: "Email", status: "Estado", lastAccess: "Último acceso", actions: "Acciones" },
+      columns: { name: "Nombre", email: "Email", status: "Estado", actions: "Acciones" },
       status: { temporary: "Contraseña temporal", active: "Activo", disabled: "Desactivado" },
       never: "Nunca ha entrado",
       resetPassword: {
@@ -181,7 +181,7 @@ const en: ClientCopy = {
     tabs: { users: "Users", bots: "Bots", openrouter: "OpenRouter", spend: "Spend" },
     users: {
       title: "Users",
-      columns: { name: "Name", email: "Email", status: "Status", lastAccess: "Last access", actions: "Actions" },
+      columns: { name: "Name", email: "Email", status: "Status", actions: "Actions" },
       status: { temporary: "Temporary password", active: "Active", disabled: "Deactivated" },
       never: "Never signed in",
       resetPassword: {
