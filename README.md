@@ -170,6 +170,8 @@ The host is your `BUBBLECHAT_PUBLIC_URL`. The widget stores nothing in the visit
 - An hourly sweep also takes documents left in Processing with no sign of life for 30 minutes (a restart that lost the job, say): it queues them again while they have attempts left, four in all, and otherwise marks them Failed so they can be retried by hand.
 - Reading PDF and DOCX files runs two at a time in the whole instance (a 30 s limit each). The rest are accepted anyway and wait their turn as **Queued** documents; the page updates itself. Each user sends one upload at a time and may have at most 20 files waiting: with a second upload at once the panel says to try again in a few seconds, and with 20 already waiting it says so and asks to retry once some have been processed. The instance as a whole has no cap.
 - **Use in the agent** (administrator only, on by default) switches the tool off without deleting anything.
+- **Embedding model** (administrator only): the model that turns documents and questions into vectors, `qwen/qwen3-embedding-8b` by default, with an optional OpenRouter provider (**Prefer it** or **Only this provider**, as in the Agent tab). Every model must return **1536-dimension** vectors, the size the whole instance stores. Saving runs a short test embedding with the new settings (a call like any other, in the bot's spend) and refuses a model or provider that fails or returns another size. A new model reindexes all of the bot's documents from their stored text: the panel first shows how many documents and chunks that is, a floor of the tokens and, when the test reported a price, what it comes to, and saves only when you confirm. While they are reindexed, those documents answer by keyword only. Changing only the provider reindexes nothing.
+- **Reranker** (administrator only, off by default): a reranking model (for example `cohere/rerank-4-fast`) orders the 30 best candidates of the search and the best 6 of its order are used. It adds a call and some time before each answer, so measure it with real questions before leaving it on. If it fails or takes longer than 15 seconds, the search's own order is used and the activity log says so. With 6 candidates or fewer it is not called.
 
 Details: [knowledge](docs/cores/knowledge.md).
 
@@ -247,7 +249,7 @@ The bot's **Settings** tab (administrator only) holds:
 ### Cost, analytics and metrics
 
 - **Cost per client:** monthly fee, infrastructure (Railway usage or a manual amount), AI cost with the OpenRouter fee, and margin, in EUR or USD at the European Central Bank's rates, closed monthly. A client user sees the total and a forecast, marked as an estimate and not an invoice. See [AI cost and reconciliation](docs/guides/deploy.md#ai-cost-and-reconciliation) and the sections after it.
-- **Conversation analytics**, off until the admin sets a model: summary, intent, topics, sentiment, resolution, unanswered questions and a flag. Client users get an **Unanswered** page and can add the answer to the knowledge. It sends transcripts to that model: read [the guide](docs/guides/deploy.md#conversation-analytics) first.
+- **Conversation analytics**, off until the admin sets a model: summary, intent, topics, sentiment, resolution, unanswered questions and a flag. Client users get an **Unanswered** page and can add the answer to the knowledge. It sends transcripts to that model: read [the guide](docs/guides/deploy.md#conversation-analytics) first. Settings → Analytics also takes an optional OpenRouter provider, preferred or the only one, as in a bot's Agent tab; with or without it, the analysis only goes to providers that support the structured output it asks for.
 - **Metrics** per bot and appearance: conversations, messages, contacts and tokens.
 
 ### MCP access
@@ -337,7 +339,7 @@ Releases are listed in the [changelog](CHANGELOG.md). To move to a new one with 
 
 **Rolling back** means running the previous image tag again. Migrations are never reversed: the older app runs against the newer schema, which works because releases follow expand and contract ([decision 0011](docs/decisions/0011-topologia-railway-por-cliente.md), which replaces 0008): a release only adds what the previous one can ignore, and removals ship one release later. That covers going back one release; do not count on it further back. Restoring the backup is for lost or damaged data, or for that longer way back, and it loses what was written since the copy and brings back what was deleted ([after a restore](docs/guides/deploy.md#restoring)). 1.0.0 is the first release, so it has no earlier image to return to.
 
-After moving to a release that changes the embedding model, run [`reindex-knowledge`](docs/guides/deploy.md#reindexing-the-knowledge).
+After moving to a release that changes the default embedding model, run [`reindex-knowledge`](docs/guides/deploy.md#reindexing-the-knowledge). A bot whose embedding model is changed in the panel is reindexed by itself.
 
 ## Development
 
