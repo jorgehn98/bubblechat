@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import type { CatalogueColumn, ImportCounts, ImportOptions } from "./internal/types";
 
@@ -45,6 +45,10 @@ export const catRows = pgTable(
     contentHash: text("content_hash").notNull(),
     /** Values of the searchable columns, folded: computed by the application, not generated. */
     searchText: text("search_text").notNull(),
+    /** The value of the price column read as a number (CAT-D19); null without a price column or a price the cell can be read as. */
+    price: numeric("price"),
+    /** The value of the category column, folded; null without one. */
+    categoryNorm: text("category_norm"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -52,6 +56,7 @@ export const catRows = pgTable(
     uniqueIndex("cat_rows_bot_ref_norm_uidx").on(table.botId, table.refNorm),
     index("cat_rows_search_text_trgm_idx").using("gin", table.searchText.op("gin_trgm_ops")),
     index("cat_rows_ref_compact_trgm_idx").using("gin", table.refCompact.op("gin_trgm_ops")),
+    index("cat_rows_bot_price_idx").on(table.botId, table.price),
     check("cat_rows_ref_check", sql`char_length(${table.refNorm}) between 1 and 200 and char_length(${table.ref}) between 1 and 200`),
   ],
 );

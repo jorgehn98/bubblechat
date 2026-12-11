@@ -1,64 +1,121 @@
 import { z } from "zod";
 
-import { getByRef, search, type CatalogueLanguage } from "@/cores/catalogue";
+import { getByRefs, search, type CatalogueLanguage } from "@/cores/catalogue";
 
 import type { AgentTool } from "../tools";
-import { quotedList } from "./quote";
+import { quoted, quotedList } from "./quote";
 import type { BuiltinTurn } from "./types";
 
 const MAX_QUERY_CHARS = 200;
+/** Items a page of search_catalogue may hold; the next page is asked for with `offset`. */
+const MAX_PAGE = 50;
+/** References one call of get_catalogue_item may ask for; more take another call. */
+const MAX_REFERENCES = 50;
+const MAX_COLUMNS = 60;
 const LANGUAGE_NAME: Record<CatalogueLanguage, string> = { es: "Spanish", en: "English" };
 
-const searchInput = z.strictObject({
-  query: z.string().trim().min(1).max(MAX_QUERY_CHARS).describe(
-    "What the visitor is looking for: a reference code exactly as written, or a name or keywords in the language of the catalogue (translate the visitor's words if they wrote in another language).",
-  ),
-});
+/** A visible column of the catalogue as `catalogue.agentStatus` describes it. */
+export interface ToolColumn {
+  label: string;
+  inList?: boolean;
+  role?: "name" | "price" | "category";
+}
 
 const itemInput = z.strictObject({
-  reference: z.string().trim().min(1).max(MAX_QUERY_CHARS).describe("The reference code of one item, exactly as the visitor wrote it."),
+  references: z
+    .array(z.string().trim().min(1).max(MAX_QUERY_CHARS))
+    .min(1)
+    .max(MAX_REFERENCES)
+    .describe("The exact reference codes of the items, as the visitor wrote them or a search returned them."),
+  columns: z
+    .array(z.string().min(1).max(200))
+    .min(1)
+    .max(MAX_COLUMNS)
+    .optional()
+    .describe("Only these columns, by label, for instance to compare a few attributes of several items. Leave it out to get every column."),
 });
 
 /**
  * The catalogue tools of a bot, read from `catalogue` by the bot of the session: the model never names a bot.
- * `columns` are the agent-visible ones, whose labels the client wrote. `language` is the catalogue's, guessed by
- * `catalogue`, or null when unclear: the query must be in the catalogue's language, not the visitor's, or a Spanish
- * catalogue answers an English query with nothing and the model retries.
+ * `columns` are the agent-visible ones, whose labels the client wrote; the listed ones are what a search shows of each
+ * item, and the price and category roles add the filters (CAT-D19), so a catalogue without them offers none. `language`
+ * is the catalogue's, guessed by `catalogue`, or null when unclear: the query must be in the catalogue's language, not
+ * the visitor's, or a Spanish catalogue answers an English query with nothing and the model retries. The descriptions
+ * and schemas depend only on the columns, so they stay the same across the turns of a conversation (prompt caching).
  */
-export function catalogueTools(turn: BuiltinTurn, columns: ReadonlyArray<{ label: string }>, language: CatalogueLanguage | null): AgentTool[] {
+export function catalogueTools(turn: BuiltinTurn, columns: readonly ToolColumn[], language: CatalogueLanguage | null): AgentTool[] {
   const [written, queryIn] =
     language === null ? ["in one language, which its column labels show", "that language"] : [`in ${LANGUAGE_NAME[language]}`, LANGUAGE_NAME[language]];
   const queryLanguage = ` The catalogue is written ${written}: write the query in ${queryIn}, translating the visitor's words, even when the visitor writes in another language. Reference codes stay as written.`;
-  const visible = columns.length > 0 ? ` Each item has a reference code and these columns: ${quotedList(columns.map((column) => column.label))}.` : "";
+  const listed = columns.filter((column) => column.inList).map((column) => column.label);
+  const price = columns.find((column) => column.role === "price");
+  const category = columns.find((column) => column.role === "category");
+  const shown = listed.length > 0 ? `its reference code and ${quotedList(listed)}` : "its reference code";
+  const priceText = price
+    ? ` Prices are read from ${quoted(price.label)}, and an item without one is left out by minPrice and maxPrice. Put price limits and order («under 50», «the cheapest») in minPrice, maxPrice and sort, not in the query.`
+    : "";
+  const facetsText = price || category ? " facets: the categories and price range of all the matches." : "";
+
+  const searchInput = z.strictObject({
+    query: z
+      .string()
+      .trim()
+      .max(MAX_QUERY_CHARS)
+      .optional()
+      .describe(
+        "A reference code exactly as written, or the few words that name what the visitor wants (product, type, colour, size…), not a whole sentence, in the language of the catalogue (translate the visitor's words if they wrote in another language). Leave it out to list items by the other parameters alone.",
+      ),
+    ...(price
+      ? {
+          minPrice: z.number().nonnegative().optional().describe("Only items that cost at least this."),
+          maxPrice: z.number().nonnegative().optional().describe("Only items that cost at most this."),
+          sort: z.enum(["relevance", "price_asc", "price_desc"]).optional().describe("Order of the items: by relevance (the default), or by price, cheapest or dearest first."),
+        }
+      : {}),
+    ...(category
+      ? { category: z.string().trim().min(1).max(MAX_QUERY_CHARS).optional().describe(`Only items whose ${quoted(category.label)} contains this.`) }
+      : {}),
+    limit: z.number().int().min(1).max(MAX_PAGE).optional().describe("Items per page, 20 by default."),
+    offset: z.number().int().nonnegative().optional().describe("Items to skip, to read the next page."),
+  });
+  type SearchInput = z.infer<typeof searchInput> & { minPrice?: number; maxPrice?: number; sort?: "relevance" | "price_asc" | "price_desc"; category?: string };
+
   return [
     {
       name: "search_catalogue",
       description:
-        "Search the catalogue of this business (its products, services or other items) by reference, name or keywords." +
-        visible +
+        "Search the catalogue of this business (its products, services or other items) by reference, name or keywords. Returns a page of the matching items, each with " +
+        shown +
+        "; total counts the matches and hasMore says if another page follows (use offset). get_catalogue_item gives every column of an item." +
+        priceText +
+        facetsText +
         queryLanguage +
-        " Returns the best matches, at most 8, and how many were found. Use it before telling the visitor that an item exists, what it costs or whether it is available. If the visitor gave an exact reference, prefer get_catalogue_item.",
+        " When nothing matches, missingWords lists the words of the query that occur nowhere in the catalogue: change or drop those. Use it before telling the visitor that an item exists, what it costs or whether it is available. If the visitor gave an exact reference, prefer get_catalogue_item.",
       inputSchema: searchInput,
-      async run({ query }, { signal }) {
-        const result = await search(turn.botId, query, { abortSignal: signal });
+      async run(input, { signal }) {
+        const { query, limit, offset, minPrice, maxPrice, sort, category: inCategory } = input as SearchInput;
+        const result = await search(turn.botId, query ?? "", { limit, offset, minPrice, maxPrice, sort, category: inCategory, abortSignal: signal });
         return { data: result, resultCount: result.rows.length };
       },
-      recordInput: ({ query }) => ({ query }),
+      recordInput: (input) => input,
     } satisfies AgentTool<typeof searchInput>,
     {
       name: "get_catalogue_item",
       description:
-        "Look up one catalogue item by its exact reference code. Returns the item. If that reference does not exist, it returns found false and otherReferences: similar references that are NOT the one asked for, so never present any of them as the requested item. Use search_catalogue when the visitor gave a name or keywords instead of a reference.",
+        "Look up catalogue items by their exact reference codes and get every column of each, or only the columns asked for." +
+        (columns.length > 0 ? ` Each item has a reference code and these columns: ${quotedList(columns.map((column) => column.label))}.` : "") +
+        " For a reference that does not exist, the item has found false and otherReferences: similar references that are NOT the one asked for, so never present any of them as the requested item. Use search_catalogue when the visitor gave a name or keywords instead of a reference.",
       inputSchema: itemInput,
-      async run({ reference }, { signal }) {
-        const result = await getByRef(turn.botId, reference, { abortSignal: signal });
-        if (result.found) return { data: { found: true, row: result.row }, resultCount: 1 };
-        return {
-          data: { found: false, note: "The reference asked for does not exist. otherReferences are different, similar references.", otherReferences: result.suggestions },
-          resultCount: 0,
-        };
+      async run({ references, columns: wanted }, { signal }) {
+        const { items, unknownColumns } = await getByRefs(turn.botId, references, { columns: wanted, abortSignal: signal });
+        const data = items.map((item) =>
+          item.found
+            ? { reference: item.reference, found: true, row: item.row }
+            : { reference: item.reference, found: false, note: "This reference does not exist. otherReferences are different, similar references.", otherReferences: item.suggestions },
+        );
+        return { data: { items: data, ...(unknownColumns ? { unknownColumns } : {}) }, resultCount: items.filter((item) => item.found).length };
       },
-      recordInput: ({ reference }) => ({ reference }),
+      recordInput: ({ references, columns: wanted }) => ({ references, ...(wanted ? { columns: wanted } : {}) }),
     } satisfies AgentTool<typeof itemInput>,
   ];
 }

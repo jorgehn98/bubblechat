@@ -201,7 +201,10 @@ describe("which built-in tools a turn offers", () => {
     );
     expect(described.save_contact).toMatch(/Call begin_contact first/);
     expect(described.begin_contact).toMatch(/then call save_contact|call save_contact/);
-    expect(described.search_catalogue).toContain('"sku", "name", "price"');
+    // A search lists each item by its reference and the listed columns; the lookup names every column.
+    expect(described.search_catalogue).toContain('its reference code and "name", "price";');
+    expect(described.search_catalogue).toMatch(/Prices are read from "price"/);
+    expect(described.get_catalogue_item).toContain('"sku", "name", "price"');
   });
 });
 
@@ -210,7 +213,7 @@ describe("the catalogue tools in a turn", () => {
     const c = await bot({ catalogue: true });
     const { text, requests } = await c.turn([
       answerWithToolCalls([call("c1", "search_catalogue", { query: "tornillo" })], "Let me look."),
-      answerWithToolCalls([call("c2", "get_catalogue_item", { reference: "ABC-1001" }), call("c3", "get_catalogue_item", { reference: "ABC-1009" })]),
+      answerWithToolCalls([call("c2", "get_catalogue_item", { references: ["ABC-1001", "ABC-1009"] })]),
       answerWith(["The screw costs 0.35."]),
     ]);
 
@@ -220,18 +223,17 @@ describe("the catalogue tools in a turn", () => {
     expect(results.map((result) => [result.source, result.untrusted])).toEqual([
       ["search_catalogue", true],
       ["get_catalogue_item", true],
-      ["get_catalogue_item", true],
     ]);
-    expect(results[0]!.data).toMatchObject({ total: 1, rows: [{ ref: "ABC-1001", values: { name: "Tornillo hexagonal M8", price: "0.35" } }] });
-    expect(results[1]!.data).toMatchObject({ found: true, row: { ref: "ABC-1001" } });
+    expect(results[0]!.data).toMatchObject({ total: 1, hasMore: false, rows: [{ ref: "ABC-1001", values: { name: "Tornillo hexagonal M8", price: "0.35" } }] });
+    const [found, missing] = (results[1]!.data as { items: unknown[] }).items;
+    expect(found).toMatchObject({ reference: "ABC-1001", found: true, row: { ref: "ABC-1001", values: { sku: "ABC-1001" } } });
     // A reference that does not exist says so and labels what it offers as other references.
-    expect(results[2]!.data).toMatchObject({ found: false, otherReferences: expect.arrayContaining(["ABC-1001"]) });
-    expect(JSON.stringify(results[2]!.data)).toMatch(/does not exist/);
+    expect(missing).toMatchObject({ reference: "ABC-1009", found: false, otherReferences: expect.arrayContaining(["ABC-1001"]) });
+    expect(JSON.stringify(missing)).toMatch(/does not exist/);
 
     expect(await c.toolCalls()).toEqual([
       { name: "search_catalogue", status: "ok", code: null, result_count: 1, input: { query: "tornillo" } },
-      expect.objectContaining({ name: "get_catalogue_item", result_count: 1, input: { reference: "ABC-1001" } }),
-      expect.objectContaining({ name: "get_catalogue_item", result_count: 0, input: { reference: "ABC-1009" } }),
+      expect.objectContaining({ name: "get_catalogue_item", result_count: 1, input: { references: ["ABC-1001", "ABC-1009"] } }),
     ]);
   });
 
@@ -823,7 +825,7 @@ describe("search_knowledge", () => {
     const query = "How many days to return an unopened product?";
     const { text, requests } = await c.turn([
       answerWithToolCalls([call("k1", "search_knowledge", { query }), call("k2", "search_catalogue", { query: "tornillo" })]),
-      answerWithToolCalls([call("k3", "get_catalogue_item", { reference: "ABC-1001" })]),
+      answerWithToolCalls([call("k3", "get_catalogue_item", { references: ["ABC-1001"] })]),
       answerWith(["Thirty days, and the screw costs 0.35."]),
     ]);
 

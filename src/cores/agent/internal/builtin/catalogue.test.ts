@@ -32,7 +32,7 @@ describe("the language the query of search_catalogue is written in", () => {
 
   it("is not contradicted by the query field: codes stay as written, words are in the catalogue's language", () => {
     for (const language of ["es", "en", null] as const) {
-      expect(searchOf(language).query).toMatch(/reference code.*as written.*language of the catalogue/);
+      expect(searchOf(language).query).toMatch(/reference code exactly as written.*language of the catalogue/);
       expect(searchOf(language).query).not.toMatch(/as they wrote it/);
     }
   });
@@ -41,7 +41,8 @@ describe("the language the query of search_catalogue is written in", () => {
 describe("labels written by the client in a description", () => {
   it("never take a description past the limit of models, however many labels there are and however they escape", () => {
     for (const count of [1, 20, 21, 60]) {
-      const columns = Array.from({ length: count }, (_, index) => ({ label: hostile(index) }));
+      // Every column listed, and the price and category ones named too: the longest descriptions there can be.
+      const columns = Array.from({ length: count }, (_, index) => ({ label: hostile(index), inList: true, ...(index === 0 ? { role: "price" as const } : index === 1 ? { role: "category" as const } : {}) }));
       for (const tool of catalogueTools(turn, columns, "es")) expect(tool.description.length).toBeLessThanOrEqual(MODELS_DESCRIPTION_LIMIT);
     }
   });

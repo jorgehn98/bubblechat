@@ -7,6 +7,7 @@ import { ConflictError, isUuid, type Scope } from "@/platform/domain";
 import type { RowWrite } from "./diff";
 import { WRITE_BATCH } from "./limits";
 import { compactRef, contentHash, searchTextOf } from "./normalize";
+import { derivedKeysOf, derivedOf } from "./roles";
 import { searchKeys } from "./rules";
 import type { Catalogue, CatalogueColumn, CatalogueRow } from "./types";
 import { catCatalogues, catRows } from "../schema";
@@ -136,6 +137,8 @@ export async function updateRows(tx: Executor, botId: string, rows: ReadonlyArra
           data: sql`excluded.data`,
           contentHash: sql`excluded.content_hash`,
           searchText: sql`excluded.search_text`,
+          price: sql`excluded.price`,
+          categoryNorm: sql`excluded.category_norm`,
           updatedAt: sql`now()`,
         },
       });
@@ -143,16 +146,17 @@ export async function updateRows(tx: Executor, botId: string, rows: ReadonlyArra
 }
 
 /**
- * Rewrites every row of the bot after its columns changed: the removed keys leave the data and the text
- * searched is built again from the columns that are searchable and visible to the agent now. Rows that
+ * Rewrites every row of the bot after its columns changed: the removed keys leave the data, and the text
+ * searched, the price and the category are built again from the columns as they are now. Rows that
  * come out the same are not written.
  */
 export async function rewriteRows(tx: Executor, botId: string, columns: readonly CatalogueColumn[], removed: ReadonlySet<string>): Promise<void> {
   const keys = searchKeys(columns);
+  const derived = derivedKeysOf(columns);
   let after: string | undefined;
   for (;;) {
     const batch = await tx
-      .select({ id: catRows.id, ref: catRows.ref, refNorm: catRows.refNorm, data: catRows.data, searchText: catRows.searchText })
+      .select({ id: catRows.id, ref: catRows.ref, refNorm: catRows.refNorm, data: catRows.data, searchText: catRows.searchText, price: catRows.price, categoryNorm: catRows.categoryNorm })
       .from(catRows)
       .where(and(eq(catRows.botId, botId), after === undefined ? undefined : sql`${catRows.id} > ${after}::uuid`))
       .orderBy(asc(catRows.id))
@@ -164,8 +168,10 @@ export async function rewriteRows(tx: Executor, botId: string, columns: readonly
     for (const row of batch) {
       const data = Object.fromEntries(Object.entries(row.data).filter(([key]) => !removed.has(key)));
       const searchText = searchTextOf(data, keys);
-      if (searchText === row.searchText && Object.keys(data).length === Object.keys(row.data).length) continue;
-      changed.push({ id: row.id, ref: row.ref, refNorm: row.refNorm, refCompact: compactRef(row.ref), data, contentHash: contentHash(data), searchText });
+      const { price, categoryNorm } = derivedOf(data, derived);
+      const samePrice = price === null ? row.price === null : row.price !== null && Number(row.price) === Number(price);
+      if (searchText === row.searchText && samePrice && categoryNorm === row.categoryNorm && Object.keys(data).length === Object.keys(row.data).length) continue;
+      changed.push({ id: row.id, ref: row.ref, refNorm: row.refNorm, refCompact: compactRef(row.ref), data, contentHash: contentHash(data), searchText, price, categoryNorm });
     }
     await updateRows(tx, botId, changed);
   }

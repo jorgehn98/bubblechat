@@ -1,4 +1,4 @@
-import { eq, sql, type SQL } from "drizzle-orm";
+import { eq, inArray, sql, type SQL } from "drizzle-orm";
 
 import { containsPattern, getDb, safeErrorCode } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
@@ -7,27 +7,31 @@ import { ownerOf } from "@/cores/bots";
 import { HEAD_CHARS, MIN_FUZZY_CHARS, SEARCH_STATEMENT_TIMEOUT_MS, SIMILARITY, WORD_SIMILARITY, WORD_TYPO_SIMILARITY } from "./internal/limits";
 import { guessLanguage, type CatalogueLanguage } from "./internal/language";
 import { cleanText, compactRef, contentWords, foldText, normalizeRef, queryTerms, type QueryTerm } from "./internal/normalize";
+import { effectiveColumns, roleKey } from "./internal/roles";
 import { countRows, readCatalogueRecord } from "./internal/store";
-import type { CatalogueColumn } from "./internal/types";
+import type { CatalogueColumn, ColumnRole } from "./internal/types";
 import { catRows } from "./schema";
 
 // Reads for `agent`, which runs a widget turn with no panel session: like `bots.agentConfig` (BOT-D8)
 // they take a bot id and no Scope. The widget reaches them only with a bot the server already
 // authorised, and the agent offers them only when `agentStatus` says the bot has a catalogue in use.
 
-/** The most rows a search returns, and the most characters of a value. */
-const MAX_RESULTS = 8;
+/** Rows of a page of a search, by default and at most: the next pages are asked for with an offset, so neither caps what the model may read. */
+const PAGE_SIZE = 20;
+const MAX_PAGE = 50;
 // The longest a cell can be (CAT-D16): in practice a value is given whole.
 const MAX_VALUE_CHARS = 5_000;
-/** Candidates each tier of a search may bring; `total` counts them, so it is a lower bound above this. */
+/** Candidates each tier of a search may bring, or the rows up to the page asked for and one more; `total` counts them, so it is a lower bound above this. */
 const CANDIDATES = 100;
+/** Categories in the facets of a search, the commonest among the matches. */
+const FACET_CATEGORIES = 10;
 const MAX_QUERY_CHARS = 200;
 const MAX_WORDS = 8;
 const SUGGESTIONS = 3;
 /** Rows whose text the language of the catalogue is guessed from. */
 const LANGUAGE_SAMPLE_ROWS = 10;
 
-/** One row as the model sees it: only agent-visible columns, keyed by label, values cut to 5,000 characters. */
+/** One row as the model sees it: agent-visible columns (only the listed ones in a search), keyed by label, values whole (5,000 characters at most, the longest a cell can be). */
 export interface AgentCatalogueRow {
   ref: string;
   values: Record<string, string>;
@@ -44,6 +48,12 @@ function visibleColumns(columns: readonly CatalogueColumn[]): Array<{ key: strin
     visible.push({ key: column.key, label });
   }
   return visible;
+}
+
+/** The columns of a row in a search's list: the listed ones besides the reference column, whose value is the row's `ref` already. */
+function listedColumns(columns: readonly CatalogueColumn[], refKey: string | null): Array<{ key: string; label: string }> {
+  const listed = new Set(columns.filter((column) => column.inList && column.key !== refKey).map((column) => column.key));
+  return visibleColumns(columns).filter((column) => listed.has(column.key));
 }
 
 function toAgentRow(row: { ref: string; data: unknown }, visible: ReadonlyArray<{ key: string; label: string }>): AgentCatalogueRow {
@@ -65,14 +75,22 @@ function toAgentRow(row: { ref: string; data: unknown }, visible: ReadonlyArray<
 export async function agentStatus(botId: string): Promise<{
   enabled: boolean;
   rowCount: number;
-  columns: Array<{ key: string; label: string }>;
+  /** The visible columns; `inList` ones are among the values of a search's rows, and a role says the search can filter by it (CAT-D19). */
+  columns: Array<{ key: string; label: string; inList: boolean; role?: ColumnRole }>;
   language: CatalogueLanguage | null;
 } | null> {
   if (!isUuid(botId)) return null;
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
   if (!stored) return (await ownerOf(botId)) === null ? null : { enabled: true, rowCount: 0, columns: [], language: null };
-  const columns = visibleColumns(stored.columns);
+  const effective = effectiveColumns(stored.columns, stored.refKey);
+  const byKey = new Map(effective.map((column) => [column.key, column]));
+  const columns = visibleColumns(effective).map(({ key, label }) => {
+    const column = byKey.get(key);
+    // The reference column is listed as every row's `ref`, not among its values.
+    const inList = column?.inList === true && key !== stored.refKey;
+    return { key, label, inList, ...(column?.role && roleKey(effective, column.role) === key ? { role: column.role } : {}) };
+  });
   const [rowCount, sample] = await Promise.all([
     countRows(db, botId),
     stored.agentEnabled ? languageSample(botId) : null,
@@ -112,7 +130,11 @@ interface Tier {
  * the text tiers only when no reference equals the query: the guard is a one-time filter, so the scan of a later
  * tier is skipped, not just emptied.
  */
-function candidatesOf(index: number, tier: Tier, botId: string, wanted: number, exactTiers: number): SQL {
+function candidatesOf(
+  index: number,
+  tier: Tier,
+  { botId, wanted, cap, exactTiers, filter }: { botId: string; wanted: number; cap: number | null; exactTiers: number; filter: SQL | null },
+): SQL {
   const before = Array.from({ length: index }, (_, previous) => sql`select id from ${sql.raw(`t${previous + 1}`)}`);
   const conditions = index === 0 ? [] : [sql`(select count(distinct id) from (${sql.join(before, sql` union all `)}) as seen) < ${sql.raw(String(wanted))}`];
   if (tier.afterReferences) {
@@ -122,12 +144,11 @@ function candidatesOf(index: number, tier: Tier, botId: string, wanted: number, 
   return sql`${sql.raw(`t${index + 1}`)} as materialized (
     select c.* from (
       select ${catRows.id} as id, ${catRows.ref} as ref, ${catRows.refNorm} as ref_norm, ${catRows.refCompact} as ref_compact, ${catRows.data} as data,
-        ${sql.raw(String(index + 1))}::int as tier, (${tier.score})::real as score
+        ${catRows.price} as price, ${catRows.categoryNorm} as category_norm, ${sql.raw(String(index + 1))}::int as tier, (${tier.score})::real as score
       from ${catRows} ${tier.from ?? sql``}
-      where ${guard} and ${catRows.botId} = ${botId}::uuid and (${tier.where})
+      where ${guard} and ${catRows.botId} = ${botId}::uuid and (${tier.where})${filter ? sql` and ${filter}` : sql``}
     ) as c
-    order by ${tier.order}
-    limit ${sql.raw(String(Math.max(CANDIDATES, wanted)))})`;
+    order by ${tier.order}${cap === null ? sql`` : sql` limit ${sql.raw(String(cap))}`})`;
 }
 
 /** A row contains a query word, in either spelling of a quantity. */
@@ -139,6 +160,9 @@ function containsTerm({ joined, split }: QueryTerm): SQL {
 
 /** The start of a row's searched text, which the text tiers rank by and typos are compared with (see `HEAD_CHARS`). */
 const head = sql`left(${catRows.searchText}, ${sql.raw(String(HEAD_CHARS))})`;
+
+/** The rows of the bot that contain the i-th word of the query, from the statistics of the word tier. */
+const df = (i: number) => sql`(select ${sql.raw(`df${i}`)} from w)`;
 
 /**
  * The word-by-word tier (CAT-D9): a row is a candidate when it contains any word of the query, and scores the sum of
@@ -156,7 +180,6 @@ function wordTier(terms: readonly QueryTerm[], botId: string): { stats: SQL; tie
       terms.map((term, i) => sql`(select count(*) from ${catRows} where ${ofBot} and ${containsTerm(term)})::float8 as ${sql.raw(`df${i}`)}`),
       sql`, `,
     )})`;
-  const df = (i: number) => sql`(select ${sql.raw(`df${i}`)} from w)`;
   const known = sql.join(terms.map((_, i) => sql`(${df(i)} > 0)::int`), sql` + `);
   const anyMatch = sql.join(terms.map((_, i) => sql`m.${sql.raw(`m${i}`)}`), sql` or `);
   // OFFSET 0 keeps each lateral a subquery of its own: pulled up, its expressions would be evaluated again wherever they are used.
@@ -179,91 +202,165 @@ function wordTier(terms: readonly QueryTerm[], botId: string): { stats: SQL; tie
   return { stats, tier: { from, where: sql`(${score}) > 0`, score, order: sql`c.score desc, c.ref_norm`, afterReferences: true } };
 }
 
+export type CatalogueSort = "relevance" | "price_asc" | "price_desc";
+
+export interface CatalogueSearchOptions {
+  /** Rows of the page: 20 by default, 50 at most. */
+  limit?: number;
+  /** Rows of the result to skip, for the next pages. */
+  offset?: number;
+  /** Only rows with a price (read from the price column, CAT-D19) within these bounds. */
+  minPrice?: number;
+  maxPrice?: number;
+  /** Only rows whose category contains this text, folded. */
+  category?: string;
+  sort?: CatalogueSort;
+  /** Replaces `SEARCH_STATEMENT_TIMEOUT_MS`; tests shorten it. */
+  statementTimeoutMs?: number;
+  /** The caller's own limit (the agent's tool call): once it fires nothing is read, and the answer is empty. */
+  abortSignal?: AbortSignal;
+}
+
+export interface CatalogueSearchResult {
+  /** The rows that match. Exact for a listing without query; for a query, the candidates of the tiers that ran. */
+  total: number;
+  /** Set when a tier brought as many candidates as it may: more rows match than `total` says. */
+  totalIsMinimum?: true;
+  /** Another page follows (`offset` + the rows of this one). */
+  hasMore: boolean;
+  /** Each row by its reference and its listed columns only; `getByRefs` gives every visible column. */
+  rows: AgentCatalogueRow[];
+  /** Over the rows that match, when the catalogue has a category or a price column: the commonest categories (10 at most) and the price range. */
+  facets?: { categories?: Array<{ value: string; rows: number }>; price?: { min: number; max: number } | null };
+  /** When nothing matched: the words of the query that no row contains. */
+  missingWords?: string[];
+}
+
+const toNumber = (value: unknown, fallback: number) => {
+  const number = Math.trunc(Number(value ?? fallback));
+  return Number.isFinite(number) ? number : fallback;
+};
+const finitePrice = (value: number | undefined) => (value !== undefined && Number.isFinite(value) ? value : undefined);
+
 /**
- * Tiered search in one query: the tiers are in order, a row counts once at its best tier, and every tier is capped.
- * 1 reference equals the query, 2 its letters and digits equal, 3 the reference starts with them, 4 it contains them,
- * 5 the searchable text contains every word of the query, 6 it contains some of them, weighted by how rare each is in
- * the bot's catalogue and forgiving a typo per word, 7 the searchable text is trigram-close to the whole query (word
- * similarity ≥ 0.4). The words are the query's content words: stop words and punctuation at the edges are dropped.
- * A tier only runs while the ones before it have found fewer rows than asked for, and tiers 4 to 7 only when no
- * reference equals the query, so an exact reference never pays for the text tiers. A query under 3 characters only
- * uses tiers 1 to 3. At most `limit` rows (8 at most), how many candidates the tiers that ran brought (a lower bound)
- * and, when nothing matched, the words of the query that no row contains, for the model to change those.
+ * Tiered search in one query (CAT-D9): the tiers are in order, a row counts once at its best tier, and every tier is
+ * capped. 1 reference equals the query, 2 its letters and digits equal, 3 the reference starts with them, 4 it contains
+ * them, 5 the searchable text contains every word of the query, 6 it contains some of them, weighted by how rare each
+ * is in the bot's catalogue and forgiving a typo per word, 7 the searchable text is trigram-close to the whole query
+ * (word similarity ≥ 0.4). The words are the query's content words: stop words and punctuation at the edges are
+ * dropped. A tier only runs while the ones before it have found fewer rows than the page needs, and tiers 4 to 7 only
+ * when no reference equals the query, so an exact reference never pays for the text tiers. A query under 3 characters
+ * only uses tiers 1 to 3, and an empty one lists the catalogue (by reference, or by price).
+ *
+ * The filters (price range, category) apply inside every tier, and `sort` by price orders each tier's candidates and
+ * then the rows within a tier, so "the cheapest" are the cheapest of the best tier. Answers a page of rows with their
+ * listed columns (CAT-D19), the total, whether more follow, the facets of the matches and, when nothing matched, the
+ * words of the query that no row contains.
  */
-export async function search(
-  botId: string,
-  query: string,
-  options: {
-    limit?: number;
-    /** Replaces `SEARCH_STATEMENT_TIMEOUT_MS`; tests shorten it. */
-    statementTimeoutMs?: number;
-    /** The caller's own limit (the agent's tool call): once it fires nothing is read, and the answer is empty. */
-    abortSignal?: AbortSignal;
-  } = {},
-): Promise<{ total: number; rows: AgentCatalogueRow[]; missingWords?: string[] }> {
-  const none = { total: 0, rows: [] };
+export async function search(botId: string, query: string, options: CatalogueSearchOptions = {}): Promise<CatalogueSearchResult> {
+  const none = { total: 0, hasMore: false, rows: [] };
   if (!isUuid(botId) || options.abortSignal?.aborted) return none;
   const text = cleanText(query).slice(0, MAX_QUERY_CHARS);
   const norm = normalizeRef(text);
   const compact = compactRef(text);
   const folded = foldText(text);
-  // A query that is only combining marks folds to nothing: there is nothing to look for.
-  if (norm === "" || folded === "") return none;
-  const requested = Math.trunc(options.limit ?? MAX_RESULTS);
-  const limit = Number.isFinite(requested) ? Math.min(MAX_RESULTS, Math.max(1, requested)) : MAX_RESULTS;
-
-  const byLength = sql`char_length(c.ref_compact), c.ref_norm`;
-  const tiers: Tier[] = [{ where: sql`${catRows.refNorm} = ${norm}`, score: sql`0`, order: sql`c.id` }];
-  if (compact !== "") {
-    tiers.push({ where: sql`${catRows.refCompact} = ${compact}`, score: sql`0`, order: sql`c.ref_norm` });
-    tiers.push({ where: sql`${catRows.refCompact} like ${`${compact}%`}`, score: sql`0`, order: byLength });
-  }
-  const exactTiers = compact === "" ? 1 : 2;
-  const fuzzy = norm.length >= MIN_FUZZY_CHARS;
-  if (fuzzy && compact.length >= MIN_FUZZY_CHARS) {
-    tiers.push({ where: sql`${catRows.refCompact} like ${containsPattern(compact)}`, score: sql`0`, order: byLength, afterReferences: true });
-  }
-  const allTerms = queryTerms(contentWords(folded));
-  // Only the LIKEs are capped: each is an extra condition to scan with, while the similarity compares the whole query once.
-  const terms = allTerms.slice(0, MAX_WORDS);
-  let stats: SQL | null = null;
-  if (fuzzy && terms.length > 0) {
-    // A quantity is stored as "15w" or as "15 w": both spellings of the whole query are tried and the better one scores.
-    const spellings = [...new Set([allTerms.map((term) => term.joined).join(" "), allTerms.map((term) => term.split).join(" ")])];
-    const closeTo = sql`(${sql.join(spellings.map((spelling) => sql`${spelling} <% ${catRows.searchText}`), sql` or `)})`;
-    const headScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${head})`), sql`, `)})`;
-    const wholeScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${catRows.searchText})`), sql`, `)})`;
-    // Every word first, then some of them by how rare they are, then the whole query merely close: a row with every
-    // word is a better answer than one with a few, and both than one that only looks like the query.
-    tiers.push({ where: sql.join(terms.map(containsTerm), sql` and `), score: headScore, order: sql`c.score desc, c.ref_norm`, afterReferences: true });
-    const words = wordTier(terms, botId);
-    stats = words.stats;
-    tiers.push(words.tier);
-    tiers.push({ where: closeTo, score: wholeScore, order: sql`c.score desc, c.ref_norm`, afterReferences: true });
-  }
+  // A query that is only combining marks folds to nothing: there is nothing to look for. An empty one lists.
+  if (norm !== "" && folded === "") return none;
+  const limit = Math.min(MAX_PAGE, Math.max(1, toNumber(options.limit, PAGE_SIZE)));
+  const offset = Math.max(0, toNumber(options.offset, 0));
+  const wanted = offset + limit;
 
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
   // Nobody will read the answer once the caller has given up, so the query does not start. One already running is
   // bounded by its statement timeout: the driver's `cancel()` is not reachable through drizzle.
   if (!stored || options.abortSignal?.aborted) return none;
+  const columns = effectiveColumns(stored.columns, stored.refKey);
+  const categoryKey = roleKey(columns, "category");
+  const hasPrice = roleKey(columns, "price") !== undefined;
+
+  const filters: SQL[] = [];
+  const minPrice = finitePrice(options.minPrice);
+  const maxPrice = finitePrice(options.maxPrice);
+  if (minPrice !== undefined) filters.push(sql`${catRows.price} >= ${String(minPrice)}::numeric`);
+  if (maxPrice !== undefined) filters.push(sql`${catRows.price} <= ${String(maxPrice)}::numeric`);
+  const category = foldText(cleanText(options.category ?? "").slice(0, MAX_QUERY_CHARS));
+  if (category !== "") filters.push(sql`${catRows.categoryNorm} like ${containsPattern(category)}`);
+  const sort = options.sort ?? "relevance";
+  const byPrice = sort === "relevance" ? null : sql.raw(sort === "price_asc" ? "asc" : "desc");
+  const ranked = (relevance: SQL) => (byPrice ? sql`c.price ${byPrice} nulls last, c.ref_norm` : relevance);
+
+  const byLength = ranked(sql`char_length(c.ref_compact), c.ref_norm`);
+  const tiers: Tier[] = [];
+  let exactTiers = 0;
+  let terms: QueryTerm[] = [];
+  let stats: SQL | null = null;
+  if (norm === "") {
+    tiers.push({ where: sql`true`, score: sql`0`, order: ranked(sql`c.ref_norm`) });
+  } else {
+    tiers.push({ where: sql`${catRows.refNorm} = ${norm}`, score: sql`0`, order: sql`c.id` });
+    if (compact !== "") {
+      tiers.push({ where: sql`${catRows.refCompact} = ${compact}`, score: sql`0`, order: sql`c.ref_norm` });
+      tiers.push({ where: sql`${catRows.refCompact} like ${`${compact}%`}`, score: sql`0`, order: byLength });
+    }
+    exactTiers = compact === "" ? 1 : 2;
+    const fuzzy = norm.length >= MIN_FUZZY_CHARS;
+    if (fuzzy && compact.length >= MIN_FUZZY_CHARS) {
+      tiers.push({ where: sql`${catRows.refCompact} like ${containsPattern(compact)}`, score: sql`0`, order: byLength, afterReferences: true });
+    }
+    const allTerms = queryTerms(contentWords(folded));
+    // Only the LIKEs are capped: each is an extra condition to scan with, while the similarity compares the whole query once.
+    terms = allTerms.slice(0, MAX_WORDS);
+    if (fuzzy && terms.length > 0) {
+      // A quantity is stored as "15w" or as "15 w": both spellings of the whole query are tried and the better one scores.
+      const spellings = [...new Set([allTerms.map((term) => term.joined).join(" "), allTerms.map((term) => term.split).join(" ")])];
+      const closeTo = sql`(${sql.join(spellings.map((spelling) => sql`${spelling} <% ${catRows.searchText}`), sql` or `)})`;
+      const headScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${head})`), sql`, `)})`;
+      const wholeScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${catRows.searchText})`), sql`, `)})`;
+      // Every word first, then some of them by how rare they are, then the whole query merely close: a row with every
+      // word is a better answer than one with a few, and both than one that only looks like the query.
+      const relevance = ranked(sql`c.score desc, c.ref_norm`);
+      tiers.push({ where: sql.join(terms.map(containsTerm), sql` and `), score: headScore, order: relevance, afterReferences: true });
+      const words = wordTier(terms, botId);
+      stats = words.stats;
+      tiers.push({ ...words.tier, order: relevance });
+      tiers.push({ where: closeTo, score: wholeScore, order: relevance, afterReferences: true });
+    }
+  }
+  const filter = filters.length === 0 ? null : sql.join(filters, sql` and `);
+  // A listing has one tier and no cap: its total is exact and every page of it can be read.
+  const cap = norm === "" ? null : Math.max(CANDIDATES, wanted + 1);
+
   const timeoutMs = String(options.statementTimeoutMs ?? SEARCH_STATEMENT_TIMEOUT_MS);
-  const { rows, missingWords } = await db
+  const finalOrder = byPrice ? sql`tier, price ${byPrice} nulls last, ref_norm` : sql`tier, score desc, ref_norm`;
+  const answer = await db
     .transaction(async (tx) => {
       // Local to this transaction, so the pooled connection does not keep them.
       await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', ${WORD_SIMILARITY}, true), set_config('statement_timeout', ${timeoutMs}, true)`);
       const found = sql.join(tiers.map((_, index) => sql`select * from ${sql.raw(`t${index + 1}`)}`), sql` union all `);
-      const ctes = [...(stats ? [stats] : []), ...tiers.map((tier, index) => candidatesOf(index, tier, botId, limit, exactTiers))];
-      const rows = await tx.execute<{ ref: string; data: unknown; total: string | number }>(sql`
-        with ${sql.join(ctes, sql`, `)}
-        select ref, data, count(*) over () as total from (
-          select distinct on (id) id, ref, ref_norm, data, tier, score
+      const ctes = [...(stats ? [stats] : []), ...tiers.map((tier, index) => candidatesOf(index, tier, { botId, wanted, cap, exactTiers, filter }))];
+      const capped = cap === null ? sql`false` : sql.join(tiers.map((_, index) => sql`(select count(*) from ${sql.raw(`t${index + 1}`)}) >= ${sql.raw(String(cap))}`), sql` or `);
+      const [result] = await tx.execute<{ total: string | number; capped: boolean; rows: Array<{ ref: string; data: unknown }> | null; categories: Array<{ value: string; rows: number }> | null; prices: { min: number | string; max: number | string } | null }>(sql`
+        with ${sql.join(ctes, sql`, `)},
+        best as materialized (
+          select distinct on (id) id, ref, ref_norm, data, tier, score, price, category_norm
           from (${found}) as found
-          order by id, tier, score desc
-        ) as best
-        order by tier, score desc, ref_norm
-        limit ${sql.raw(String(limit))}`);
-      if (rows.length > 0 || terms.length === 0) return { rows, missingWords: undefined };
+          order by id, tier, score desc),
+        page as (select ref, data, row_number() over (order by ${finalOrder}) as n from best order by ${finalOrder} limit ${sql.raw(String(limit))} offset ${sql.raw(String(offset))})
+        select
+          (select count(*) from best) as total,
+          ${capped} as capped,
+          (select jsonb_agg(jsonb_build_object('ref', ref, 'data', data) order by n) from page) as rows,
+          ${
+            categoryKey === undefined
+              ? sql`null::jsonb`
+              : sql`(select jsonb_agg(jsonb_build_object('value', value, 'rows', rows) order by rows desc, value) from (
+                  select min(data ->> ${categoryKey}) as value, count(*)::int as rows from best where category_norm is not null
+                  group by category_norm order by rows desc, value limit ${sql.raw(String(FACET_CATEGORIES))}) as f)`
+          } as categories,
+          ${hasPrice ? sql`(select jsonb_build_object('min', min(price), 'max', max(price)) from best where price is not null)` : sql`null::jsonb`} as prices`);
+      const total = Number(result?.total ?? 0);
+      if (total > 0 || terms.length === 0) return { result, missingWords: undefined };
       // Nothing matched: the words no row contains are the ones to change (a typo the word tier did not forgive, a word of another language).
       const missing = await tx.execute<{ word: string }>(sql`
         select word from (values ${sql.join(
@@ -271,46 +368,83 @@ export async function search(
           sql`, `,
         )}) as q(i, word, missing)
         where missing order by i`);
-      return { rows, missingWords: missing.map((entry) => entry.word) };
+      return { result, missingWords: missing.map((entry) => entry.word) };
     })
     .catch((error: unknown) => {
       // The driver's error carries the query and its parameters, which are the visitor's words: only the code leaves (57014 is a cancelled query).
       // oxlint-disable-next-line eslint/preserve-caught-error
       throw new Error(`Catalogue search failed: ${safeErrorCode(error)}`);
     });
-  const visible = visibleColumns(stored.columns);
-  const result = { total: Number(rows[0]?.total ?? 0), rows: rows.map((row) => toAgentRow(row, visible)) };
-  return missingWords && missingWords.length > 0 ? { ...result, missingWords } : result;
+  const { result, missingWords } = answer;
+  const listed = listedColumns(columns, stored.refKey);
+  const total = Number(result?.total ?? 0);
+  const rows = (result?.rows ?? []).map((row) => toAgentRow(row, listed));
+  const facets: NonNullable<CatalogueSearchResult["facets"]> = {};
+  if (categoryKey !== undefined) facets.categories = result?.categories ?? [];
+  if (hasPrice) facets.price = result?.prices && result.prices.min !== null ? { min: Number(result.prices.min), max: Number(result.prices.max) } : null;
+  return {
+    total,
+    ...(result?.capped ? { totalIsMinimum: true as const } : {}),
+    hasMore: offset + rows.length < total,
+    rows,
+    ...(total > 0 && Object.keys(facets).length > 0 ? { facets } : {}),
+    ...(missingWords && missingWords.length > 0 ? { missingWords } : {}),
+  };
 }
-/** Exact normalised reference; otherwise up to 3 suggested references by trigram similarity on ref_compact. */
-export async function getByRef(
+
+export type CatalogueItem = { reference: string } & ({ found: true; row: AgentCatalogueRow } | { found: false; suggestions: string[] });
+
+/**
+ * Rows by exact normalised reference, each with every column visible to the agent (CAT-D6: no value is cut) or only
+ * the `columns` asked for, by label (`unknownColumns` names the labels that are none of them). A reference that is not
+ * there gets up to 3 suggested references by trigram similarity of its letters and digits.
+ */
+export async function getByRefs(
   botId: string,
-  reference: string,
-  { abortSignal }: { /** Like `search`'s: once it fires nothing more is read, and the answer is "not found". */ abortSignal?: AbortSignal } = {},
-): Promise<{ found: true; row: AgentCatalogueRow } | { found: false; suggestions: string[] }> {
-  const missing = { found: false as const, suggestions: [] as string[] };
-  if (!isUuid(botId) || abortSignal?.aborted) return missing;
-  const text = cleanText(reference).slice(0, MAX_QUERY_CHARS);
-  const norm = normalizeRef(text);
-  if (norm === "" || foldText(text) === "") return missing;
+  references: readonly string[],
+  { columns: wantedColumns, abortSignal }: { columns?: readonly string[]; /** Like `search`'s: once it fires nothing more is read, and the answer is empty. */ abortSignal?: AbortSignal } = {},
+): Promise<{ items: CatalogueItem[]; unknownColumns?: string[] }> {
+  if (!isUuid(botId) || abortSignal?.aborted) return { items: [] };
+  const asked = references.map((reference) => {
+    const text = cleanText(reference).slice(0, MAX_QUERY_CHARS);
+    return { reference, text, norm: foldText(text) === "" ? "" : normalizeRef(text) };
+  });
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
-  if (!stored || abortSignal?.aborted) return missing;
-  const [row] = await db
-    .select({ ref: catRows.ref, data: catRows.data })
-    .from(catRows)
-    .where(sql`${eq(catRows.botId, botId)} and ${catRows.refNorm} = ${norm}`);
-  if (row) return { found: true, row: toAgentRow(row, visibleColumns(stored.columns)) };
-
-  const compact = compactRef(text);
-  if (compact.length < MIN_FUZZY_CHARS || abortSignal?.aborted) return missing;
-  const similar = await db.transaction(async (tx) => {
-    await tx.execute(sql`select set_config('pg_trgm.similarity_threshold', ${SIMILARITY}, true)`);
-    return tx.execute<{ ref: string }>(sql`
-      select ${catRows.ref} as ref from ${catRows}
-      where ${catRows.botId} = ${botId}::uuid and ${catRows.refCompact} % ${compact}
-      order by similarity(${catRows.refCompact}, ${compact}) desc, ${catRows.refNorm}
-      limit ${sql.raw(String(SUGGESTIONS))}`);
-  });
-  return { found: false, suggestions: similar.map((entry) => entry.ref) };
+  if (!stored || abortSignal?.aborted) return { items: asked.map(({ reference }) => ({ reference, found: false, suggestions: [] })) };
+  const visible = visibleColumns(stored.columns);
+  const shown = wantedColumns === undefined ? visible : visible.filter((column) => wantedColumns.includes(column.label));
+  const unknownColumns = wantedColumns?.filter((label) => !visible.some((column) => column.label === label)) ?? [];
+  const norms = [...new Set(asked.map((entry) => entry.norm).filter((norm) => norm !== ""))];
+  const rows =
+    norms.length === 0
+      ? []
+      : await db
+          .select({ ref: catRows.ref, refNorm: catRows.refNorm, data: catRows.data })
+          .from(catRows)
+          .where(sql`${eq(catRows.botId, botId)} and ${inArray(catRows.refNorm, norms)}`);
+  const byNorm = new Map(rows.map((row) => [row.refNorm, row]));
+  const items: CatalogueItem[] = [];
+  for (const { reference, text, norm } of asked) {
+    const row = byNorm.get(norm);
+    if (row) {
+      items.push({ reference, found: true, row: toAgentRow(row, shown) });
+      continue;
+    }
+    const compact = compactRef(text);
+    if (compact.length < MIN_FUZZY_CHARS || abortSignal?.aborted) {
+      items.push({ reference, found: false, suggestions: [] });
+      continue;
+    }
+    const similar = await db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('pg_trgm.similarity_threshold', ${SIMILARITY}, true)`);
+      return tx.execute<{ ref: string }>(sql`
+        select ${catRows.ref} as ref from ${catRows}
+        where ${catRows.botId} = ${botId}::uuid and ${catRows.refCompact} % ${compact}
+        order by similarity(${catRows.refCompact}, ${compact}) desc, ${catRows.refNorm}
+        limit ${sql.raw(String(SUGGESTIONS))}`);
+    });
+    items.push({ reference, found: false, suggestions: similar.map((entry) => entry.ref) });
+  }
+  return unknownColumns.length > 0 ? { items, unknownColumns } : { items };
 }

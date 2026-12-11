@@ -1,0 +1,201 @@
+import { randomUUID } from "node:crypto";
+
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+
+import { createBot } from "@/cores/bots";
+import { createClient } from "@/cores/clients";
+import { toCsv } from "@/platform/csv";
+import { closeDb, getDb, runMigrations } from "@/platform/db";
+import { InvalidInputError, type Scope } from "@/platform/domain";
+
+import { agentStatus, applyImport, assignRoles, getByRefs, getCatalogue, previewImport, search, updateColumns } from ".";
+
+// Roles of the columns (CAT-D19): what the first import proposes, the price and category read from them, and the
+// search's filters, order, pages and facets that they make possible; the record of several references at once; and the
+// catalogues from before 1.0.6, which get their roles from a job or from their next import.
+
+const admin: Scope = { kind: "admin", userId: randomUUID() };
+
+beforeAll(() => runMigrations(inject("testDatabaseUrl")));
+afterAll(() => closeDb());
+
+const HEADERS = ["Referencia", "Nombre", "Categoría", "PVP", "Precio de coste", "Descripción"];
+const ROWS = [
+  ["L-1", "Lámpara de pie Arco", "Iluminación / Pie", "49,90 €", "20,00 €", "Para el salón"],
+  ["L-2", "Lámpara de pie Duna", "Iluminación / Pie", "129.00", "60", "Para el dormitorio"],
+  ["L-3", "Lámpara de mesa Sena", "Iluminación / Mesa", "1.234,50 € IVA incl.", "700", "De diseño"],
+  ["L-4", "Lámpara de mesa Vega", "Iluminación / Mesa", "Consultar", "", "Bajo pedido"],
+  ["R-1", "Regleta seis tomas", "Electricidad / Regletas", "€9.95", "3", "Con interruptor"],
+  ["R-2", "Regleta cuatro tomas", "Electricidad / Regletas", "12,5", "4", "Sin interruptor"],
+];
+
+async function importRows(botId: string, rows: string[][]) {
+  const preview = await previewImport(admin, { botId, file: { name: "c.csv", bytes: new TextEncoder().encode(toCsv(HEADERS, rows, { delimiter: ";" })) } });
+  await applyImport(admin, { botId, importId: preview.importId, options: preview.options, confirmLargeDelete: false });
+}
+
+async function shop(rows = ROWS) {
+  const clientId = (await createClient(admin, { name: `Client ${randomUUID().slice(0, 8)}` })).id;
+  const botId = (await createBot(admin, { clientId, name: "Shop", systemPrompt: "x", model: "openai/gpt-5.5", fallbackModels: [], zdr: false })).id;
+  await importRows(botId, rows);
+  return botId;
+}
+
+const refs = (result: { rows: Array<{ ref: string }> }) => result.rows.map((row) => row.ref);
+
+describe("catalogue: roles proposed at the first import", () => {
+  it("takes the name, the sale price and the category from the headers, and lists them", async () => {
+    const botId = await shop();
+    const columns = (await getCatalogue(admin, botId))!.columns;
+    expect(columns.map(({ key, inList, role }) => [key, inList, role])).toEqual([
+      ["Referencia", true, undefined],
+      ["Nombre", true, "name"],
+      ["Categoría", true, "category"],
+      ["PVP", true, "price"],
+      ["Precio de coste", false, undefined],
+      ["Descripción", false, undefined],
+    ]);
+    expect((await agentStatus(botId))?.columns.filter((column) => column.role).map((column) => [column.label, column.role])).toEqual([
+      ["Nombre", "name"],
+      ["Categoría", "category"],
+      ["PVP", "price"],
+    ]);
+    // A search lists the reference and the listed columns only.
+    expect((await search(botId, "regleta seis")).rows[0]).toEqual({ ref: "R-1", values: { Nombre: "Regleta seis tomas", Categoría: "Electricidad / Regletas", PVP: "€9.95" } });
+  });
+});
+
+describe("catalogue: filters, order and facets of a search", () => {
+  it("keeps the rows within a price range, leaves out the ones without a price and orders by price", async () => {
+    const botId = await shop();
+    expect(refs(await search(botId, "lámpara", { maxPrice: 130 })).toSorted()).toEqual(["L-1", "L-2"]);
+    expect(refs(await search(botId, "lámpara", { maxPrice: 130, sort: "price_desc" }))).toEqual(["L-2", "L-1"]);
+    // Without a price, a row goes last in a price order.
+    expect(refs(await search(botId, "lámpara", { sort: "price_asc" }))).toEqual(["L-1", "L-2", "L-3", "L-4"]);
+    expect(refs(await search(botId, "", { minPrice: 10, sort: "price_asc" }))).toEqual(["R-2", "L-1", "L-2", "L-3"]);
+  });
+
+  it("filters by a part of the category, folded, and lists by filters alone with an exact total", async () => {
+    const botId = await shop();
+    expect(await search(botId, "", { category: "MESA" })).toMatchObject({ total: 2, hasMore: false, rows: [{ ref: "L-3" }, { ref: "L-4" }] });
+    expect(refs(await search(botId, "tomas", { category: "electricidad", maxPrice: 10 }))).toEqual(["R-1"]);
+    expect(await search(botId, "lámpara", { category: "regletas" })).toEqual({ total: 0, hasMore: false, rows: [] });
+  });
+
+  it("gives the categories and the price range of all the matches", async () => {
+    const botId = await shop();
+    expect((await search(botId, "lámpara")).facets).toEqual({
+      categories: [
+        { value: "Iluminación / Mesa", rows: 2 },
+        { value: "Iluminación / Pie", rows: 2 },
+      ],
+      price: { min: 49.9, max: 1234.5 },
+    });
+    expect((await search(botId, "lámpara mesa", { maxPrice: 1 })).facets).toBeUndefined();
+  });
+});
+
+describe("catalogue: pages of a search", () => {
+  it("pages a listing by reference with an exact total", async () => {
+    const botId = await shop();
+    const first = await search(botId, "", { limit: 4 });
+    expect(first).toMatchObject({ total: 6, hasMore: true });
+    const second = await search(botId, "", { limit: 4, offset: 4 });
+    expect(second).toMatchObject({ total: 6, hasMore: false });
+    expect([...refs(first), ...refs(second)]).toEqual(["L-1", "L-2", "L-3", "L-4", "R-1", "R-2"]);
+  });
+
+  it("reads past the candidates of a tier page by page, saying while it does that the total is a minimum", async () => {
+    const many = Array.from({ length: 130 }, (_, i) => [`T-${String(i).padStart(3, "0")}`, `Taza ${i}`, "Menaje", "5", "", ""]);
+    const botId = await shop(many);
+    const first = await search(botId, "taza");
+    expect(first).toMatchObject({ total: 100, totalIsMinimum: true, hasMore: true });
+    expect(first.rows).toHaveLength(20);
+    const later = await search(botId, "taza", { offset: 100, limit: 20 });
+    expect(later).toMatchObject({ total: 121, totalIsMinimum: true, hasMore: true });
+    const last = await search(botId, "taza", { offset: 120, limit: 20 });
+    expect(last.rows).toHaveLength(10);
+    expect(last).toMatchObject({ total: 130, hasMore: false });
+    expect(last.totalIsMinimum).toBeUndefined();
+    const all = new Set([...refs(first), ...refs(later), ...refs(last)]);
+    expect(all.size).toBe(50);
+  });
+});
+
+/** Saves the columns as they are, with what `change` gives each one on top. */
+async function edit(botId: string, change: (column: { key: string; agentVisible: boolean }) => object) {
+  const columns = (await getCatalogue(admin, botId))!.columns;
+  await updateColumns(admin, { botId, columns: columns.map((column) => ({ ...column, ...change(column) })), remove: [], confirmRemove: false });
+}
+
+/** What a catalogue written by 1.0.5 looks like: columns without roles nor list marks, rows without price or category. */
+async function asBefore(botId: string) {
+  const db = getDb();
+  await db.execute(sql`update cat_catalogues set columns = (select jsonb_agg(c - 'inList' - 'role') from jsonb_array_elements(columns) as c) where bot_id = ${botId}`);
+  await db.execute(sql`update cat_rows set price = null, category_norm = null where bot_id = ${botId}`);
+}
+
+describe("catalogue: roles edited in the columns", () => {
+
+  it("reads every row's price again from the column that gets the role", async () => {
+    const botId = await shop();
+    await edit(botId, (column) => (column.key === "PVP" ? { role: null } : column.key === "Precio de coste" ? { role: "price" } : {}));
+    expect(refs(await search(botId, "", { maxPrice: 10, sort: "price_asc" }))).toEqual(["R-1", "R-2"]);
+    expect((await agentStatus(botId))?.columns.find((column) => column.role === "price")?.label).toBe("Precio de coste");
+  });
+
+  it("refuses two columns with the same role", async () => {
+    const botId = await shop();
+    const columns = (await getCatalogue(admin, botId))!.columns;
+    const update = { botId, columns: columns.map((column) => (column.key === "Precio de coste" ? { ...column, role: "price" as const } : column)), remove: [], confirmRemove: false };
+    await expect(updateColumns(admin, update)).rejects.toEqual(new InvalidInputError({ "role.Precio de coste": "duplicate" }));
+  });
+
+  it("does not filter by a price column hidden from the agent, nor tell the agent it has one", async () => {
+    const botId = await shop();
+    await edit(botId, (column) => (column.key === "PVP" ? { agentVisible: false } : {}));
+    expect((await agentStatus(botId))?.columns.some((column) => column.role === "price")).toBe(false);
+    expect(await search(botId, "", { maxPrice: 1_000 })).toEqual({ total: 0, hasMore: false, rows: [] });
+    expect(JSON.stringify(await search(botId, "regleta"))).not.toContain("9.95");
+  });
+});
+
+describe("catalogue: the record of several references", () => {
+  it("answers each reference, with only the columns asked for and the ones it does not know", async () => {
+    const botId = await shop();
+    const { items, unknownColumns } = await getByRefs(botId, ["L-1", " l-2 ", "L-9"], { columns: ["Nombre", "PVP", "Color"] });
+    expect(items).toEqual([
+      { reference: "L-1", found: true, row: { ref: "L-1", values: { Nombre: "Lámpara de pie Arco", PVP: "49,90 €" } } },
+      { reference: " l-2 ", found: true, row: { ref: "L-2", values: { Nombre: "Lámpara de pie Duna", PVP: "129.00" } } },
+      // Its letters and digits are too few to suggest others by similarity.
+      { reference: "L-9", found: false, suggestions: [] },
+    ]);
+    expect(unknownColumns).toEqual(["Color"]);
+    expect((await getByRefs(botId, ["R-1"])).items[0]).toMatchObject({ found: true, row: { values: { Descripción: "Con interruptor", "Precio de coste": "3" } } });
+  });
+});
+
+describe("catalogue: a catalogue from before 1.0.6", () => {
+  it("lists the proposed columns at once, filters only once the job gave it roles, and the job does it once", async () => {
+    const botId = await shop();
+    await asBefore(botId);
+    expect((await agentStatus(botId))?.columns.filter((column) => column.inList).map((column) => column.label)).toEqual(["Nombre", "Categoría", "PVP"]);
+    expect((await agentStatus(botId))?.columns.some((column) => column.role)).toBe(false);
+    expect(await search(botId, "", { maxPrice: 50 })).toMatchObject({ total: 0 });
+
+    expect((await assignRoles()).assigned).toBeGreaterThanOrEqual(1);
+    expect(refs(await search(botId, "", { maxPrice: 50, sort: "price_asc" }))).toEqual(["R-1", "R-2", "L-1"]);
+    expect((await getCatalogue(admin, botId))!.columns.find((column) => column.key === "PVP")).toMatchObject({ inList: true, role: "price" });
+    const version = (await getCatalogue(admin, botId))!.version;
+    await assignRoles();
+    expect((await getCatalogue(admin, botId))!.version).toBe(version);
+  });
+
+  it("gets its roles from its next import, and every row its price, the ones the file does not bring too", async () => {
+    const botId = await shop();
+    await asBefore(botId);
+    await importRows(botId, [ROWS[4]!]);
+    expect(refs(await search(botId, "", { maxPrice: 50, sort: "price_asc" }))).toEqual(["R-1", "R-2", "L-1"]);
+  });
+});

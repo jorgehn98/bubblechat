@@ -8,7 +8,7 @@ import { toCsv } from "@/platform/csv";
 import { closeDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
-import { applyImport, exportCsv, getByRef, getCatalogue, previewImport, search } from ".";
+import { applyImport, exportCsv, getByRefs, getCatalogue, previewImport, search } from ".";
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
 
@@ -71,8 +71,8 @@ it("previews and applies a 7,000-row file well within 30 s, and the second impor
   expect(cancelled).toBeInstanceOf(Error);
   expect((cancelled as Error).message).toBe("Catalogue search failed: 57014");
   expect((cancelled as Error).cause).toBeUndefined();
-  const [byRef, byRefMs] = await measure(() => getByRef(botId, "PRT-0123"));
-  expect(byRef).toMatchObject({ found: false });
+  const [byRef, byRefMs] = await measure(() => getByRefs(botId, ["PRT-0123"]));
+  expect(byRef.items[0]).toMatchObject({ found: false });
 
   process.stdout.write(
     `catalogue timing (${ROWS} rows): ${JSON.stringify({ previewMs, applyMs, againPreviewMs, againApplyMs, exportMs, searchMs, byRefMs })}\n`,

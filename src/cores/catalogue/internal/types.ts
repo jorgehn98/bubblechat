@@ -1,12 +1,21 @@
 import type { CsvDelimiter, CsvEncoding } from "@/platform/csv";
 import { DomainError } from "@/platform/domain";
 
+/** What a column is for besides holding a value (CAT-D19); at most one column has each. */
+export type ColumnRole = "name" | "price" | "category";
+
 /** One column of a bot's catalogue. `key` is the CSV header it came from (trimmed). */
 export interface CatalogueColumn {
   key: string;
   label: string;
   agentVisible: boolean;
   searchable: boolean;
+  /**
+   * Shown in the agent's search results, which list each row by its reference and these columns (the reference
+   * column always is). Absent only in a catalogue from before 1.0.6 whose roles were not assigned yet.
+   */
+  inList?: boolean;
+  role?: ColumnRole;
 }
 
 export interface Catalogue {

@@ -1,4 +1,13 @@
-export { agentStatus, getByRef, search, type AgentCatalogueRow } from "./agent-reads";
+export {
+  agentStatus,
+  getByRefs,
+  search,
+  type AgentCatalogueRow,
+  type CatalogueItem,
+  type CatalogueSearchOptions,
+  type CatalogueSearchResult,
+  type CatalogueSort,
+} from "./agent-reads";
 export {
   deleteRow,
   exportCsv,
@@ -13,6 +22,7 @@ export {
 } from "./catalogue";
 export { applyImport, getImport, listImportLines, previewImport, reviewImport } from "./importing";
 export type { CatalogueLanguage } from "./internal/language";
+export { assignRoles, assignRolesJob, ensureCatalogueRoles } from "./internal/assign-roles";
 export { purgeStaleImports, purgeStaleImportsJob } from "./internal/stale-imports";
 export { CATALOGUE_LIMITS } from "./internal/limits";
 export {
@@ -20,6 +30,7 @@ export {
   type Catalogue,
   type CatalogueColumn,
   type CatalogueRow,
+  type ColumnRole,
   type ImportCounts,
   type ImportFileErrorCode,
   type ImportLineError,

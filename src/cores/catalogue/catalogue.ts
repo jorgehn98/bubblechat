@@ -13,6 +13,7 @@ import { actorOf, assertAdmin, ConflictError, InvalidInputError, isUuid, NotFoun
 import { decodeRowCursor, encodeRowCursor, scopeKeyOf } from "./internal/cursor";
 import { CATALOGUE_LIMITS, SIMILAR_ROWS, SIMILARITY, WORD_SIMILARITY, MIN_FUZZY_CHARS, WRITE_BATCH } from "./internal/limits";
 import { cleanText, compactRef, contentHash, foldText, normalizeRef, searchTextOf, storedBytes, valueOf } from "./internal/normalize";
+import { COLUMN_ROLES, derivedKeysOf, derivedOf } from "./internal/roles";
 import { applyColumnsUpdate, checkRowValues, exceedsDataLimit, sameKeys, searchKeys } from "./internal/rules";
 import {
   catalogueBytes,
@@ -28,7 +29,7 @@ import {
   updateRows,
   visibleOwner,
 } from "./internal/store";
-import type { Catalogue, CatalogueColumn, CatalogueRow } from "./internal/types";
+import type { Catalogue, CatalogueColumn, CatalogueRow, ColumnRole } from "./internal/types";
 import { catCatalogues, catRows } from "./schema";
 
 /** The keys the searched text is built from, in order, as one string to compare. */
@@ -243,6 +244,7 @@ export async function upsertRow(scope: Scope, input: { botId: string; rowId?: st
       data,
       contentHash: hash,
       searchText: searchTextOf(data, searchKeys(catalogue.columns)),
+      ...derivedOf(data, derivedKeysOf(catalogue.columns)),
     };
     // Only a save that grows the row can be refused, so the others do not add up the catalogue.
     const growth = storedBytes(data) - (existing?.bytes ?? 0);
@@ -288,6 +290,8 @@ const columnsSchema = z.strictObject({
         label: z.string().max(CATALOGUE_LIMITS.maxCellChars),
         agentVisible: z.boolean(),
         searchable: z.boolean(),
+        inList: z.boolean().optional(),
+        role: z.enum(COLUMN_ROLES).nullable().optional(),
       }),
     )
     .max(CATALOGUE_LIMITS.maxColumns),
@@ -296,16 +300,17 @@ const columnsSchema = z.strictObject({
 });
 
 /**
- * Labels and flags of every current column, in the order to keep, plus the keys to remove. Field errors:
- * `label.<key>` → `required` | `too_long`; `remove` → `confirm_required` | `ref_column` | `invalid`.
- * ConflictError("columns_changed") when `columns` does not list exactly the current keys.
- * The reference column stays agent-visible and searchable. Changing nothing records nothing.
+ * Labels, flags and roles of every current column, in the order to keep, plus the keys to remove. Field errors:
+ * `label.<key>` → `required` | `too_long`; `role.<key>` → `duplicate`; `remove` → `confirm_required` | `ref_column` | `invalid`.
+ * ConflictError("columns_changed") when `columns` does not list exactly the current keys. `inList` and `role` left
+ * out keep what the column had; a role (CAT-D19) only takes effect on a column visible to the agent.
+ * The reference column stays agent-visible, searchable and listed. Changing nothing records nothing.
  */
 export async function updateColumns(
   scope: Scope,
   input: {
     botId: string;
-    columns: Array<{ key: string; label: string; agentVisible: boolean; searchable: boolean }>;
+    columns: Array<{ key: string; label: string; agentVisible: boolean; searchable: boolean; inList?: boolean; role?: ColumnRole | null }>;
     remove: string[];
     confirmRemove: boolean;
   },
@@ -326,9 +331,13 @@ export async function updateColumns(
     if (errors.size > 0) throw new InvalidInputError(Object.fromEntries(errors));
     if (removed.length === 0 && isDeepStrictEqual(columns, catalogue.columns)) return;
 
-    const textChanges = removed.length > 0 || searchedKeys(columns) !== searchedKeys(catalogue.columns);
+    // The searched text, the price and the category of every row follow the columns they are read from.
+    const rowsChange =
+      removed.length > 0 ||
+      searchedKeys(columns) !== searchedKeys(catalogue.columns) ||
+      !isDeepStrictEqual(derivedKeysOf(columns), derivedKeysOf(catalogue.columns));
     await touchCatalogue(tx, botId, { columns });
-    if (textChanges) await rewriteRows(tx, botId, columns, new Set(removed));
+    if (rowsChange) await rewriteRows(tx, botId, columns, new Set(removed));
     await record(
       actorOf(scope),
       subject(botId, owner.clientId),

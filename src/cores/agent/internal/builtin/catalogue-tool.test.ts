@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { getByRef, search } from "@/cores/catalogue";
+import { getByRefs, search } from "@/cores/catalogue";
 
 import { catalogueTools } from "./catalogue";
 
-vi.mock("@/cores/catalogue", () => ({ search: vi.fn<typeof search>(), getByRef: vi.fn<typeof getByRef>() }));
+vi.mock("@/cores/catalogue", () => ({ search: vi.fn<typeof search>(), getByRefs: vi.fn<typeof getByRefs>() }));
 
 const turn = { conversationId: "c", clientId: "cl", botId: "b", appearanceId: "a", language: "en" };
 const context = (signal: AbortSignal) => ({ ...turn, signal, turnId: "t", toolCallId: "tc" });
@@ -13,16 +13,77 @@ describe("the catalogue tools hand the tool's abort signal to the reads, so a cu
   const [searchTool, itemTool] = catalogueTools(turn, [{ label: "Name" }], null);
 
   it("search_catalogue", async () => {
-    vi.mocked(search).mockResolvedValue({ total: 0, rows: [] });
+    vi.mocked(search).mockResolvedValue({ total: 0, hasMore: false, rows: [] });
     const call = new AbortController();
     await searchTool!.run({ query: "bolt" }, context(call.signal));
-    expect(vi.mocked(search)).toHaveBeenCalledWith("b", "bolt", { abortSignal: call.signal });
+    expect(vi.mocked(search)).toHaveBeenCalledWith("b", "bolt", expect.objectContaining({ abortSignal: call.signal }));
   });
 
   it("get_catalogue_item", async () => {
-    vi.mocked(getByRef).mockResolvedValue({ found: false, suggestions: [] });
+    vi.mocked(getByRefs).mockResolvedValue({ items: [{ reference: "A-1", found: false, suggestions: [] }] });
     const call = new AbortController();
-    await itemTool!.run({ reference: "A-1" }, context(call.signal));
-    expect(vi.mocked(getByRef)).toHaveBeenCalledWith("b", "A-1", { abortSignal: call.signal });
+    await itemTool!.run({ references: ["A-1"] }, context(call.signal));
+    expect(vi.mocked(getByRefs)).toHaveBeenCalledWith("b", ["A-1"], { columns: undefined, abortSignal: call.signal });
+  });
+});
+
+const propertiesOf = (columns: Parameters<typeof catalogueTools>[1]) => {
+  const tool = catalogueTools(turn, columns, "es")[0]!;
+  return Object.keys((tool.inputSchema as unknown as { shape: Record<string, unknown> }).shape).toSorted();
+};
+
+describe("the parameters of search_catalogue follow the roles of the columns", () => {
+
+  it("offers price limits and order only with a price column, and a category only with a category column", () => {
+    expect(propertiesOf([{ label: "Nombre", inList: true }])).toEqual(["limit", "offset", "query"]);
+    expect(propertiesOf([{ label: "PVP", inList: true, role: "price" }])).toEqual(["limit", "maxPrice", "minPrice", "offset", "query", "sort"]);
+    expect(propertiesOf([{ label: "Familia", inList: true, role: "category" }])).toEqual(["category", "limit", "offset", "query"]);
+  });
+
+  it("passes the filters, the order and the page to the search, and an absent query as an empty one", async () => {
+    vi.mocked(search).mockResolvedValue({ total: 0, hasMore: false, rows: [] });
+    const [tool] = catalogueTools(turn, [{ label: "PVP", role: "price" }, { label: "Familia", role: "category" }], "es");
+    const signal = new AbortController().signal;
+    await tool!.run({ maxPrice: 50, sort: "price_asc", category: "lámparas", offset: 20 }, context(signal));
+    expect(vi.mocked(search)).toHaveBeenLastCalledWith("b", "", {
+      limit: undefined,
+      offset: 20,
+      minPrice: undefined,
+      maxPrice: 50,
+      sort: "price_asc",
+      category: "lámparas",
+      abortSignal: signal,
+    });
+  });
+
+  it("says which columns a search lists and which one the prices come from", () => {
+    const [tool] = catalogueTools(turn, [{ label: "Nombre", inList: true, role: "name" }, { label: "PVP", inList: true, role: "price" }, { label: "Peso" }], "es");
+    expect(tool!.description).toMatch(/each with its reference code and "Nombre", "PVP";/);
+    expect(tool!.description).toMatch(/Prices are read from "PVP"/);
+    expect(tool!.description).not.toMatch(/"Peso"/);
+  });
+});
+
+describe("get_catalogue_item", () => {
+  it("answers each reference asked for, says which ones do not exist and counts the ones found", async () => {
+    vi.mocked(getByRefs).mockResolvedValue({
+      items: [
+        { reference: "A-1", found: true, row: { ref: "A-1", values: { Nombre: "Uno" } } },
+        { reference: "A-9", found: false, suggestions: ["A-8"] },
+      ],
+      unknownColumns: ["Color"],
+    });
+    const [, tool] = catalogueTools(turn, [{ label: "Nombre" }], "es");
+    const result = await tool!.run({ references: ["A-1", "A-9"], columns: ["Nombre", "Color"] }, context(new AbortController().signal));
+    expect(result).toEqual({
+      data: {
+        items: [
+          { reference: "A-1", found: true, row: { ref: "A-1", values: { Nombre: "Uno" } } },
+          { reference: "A-9", found: false, note: "This reference does not exist. otherReferences are different, similar references.", otherReferences: ["A-8"] },
+        ],
+        unknownColumns: ["Color"],
+      },
+      resultCount: 1,
+    });
   });
 });
