@@ -15,13 +15,19 @@ export interface AnalyticsSettings {
   /** The OpenRouter model id, or null while the analysis is off. */
   model: string | null;
   idleMinutes: number;
+  /** The OpenRouter provider slug the analysis pins, or null to let OpenRouter choose (ANA-D8). */
+  provider: string | null;
+  /** With a provider: only that one, rather than that one first. Always false without one. */
+  providerOnly: boolean;
 }
 
-const DEFAULTS: AnalyticsSettings = { model: null, idleMinutes: ANALYTICS_LIMITS.idleDefaultMinutes };
+const DEFAULTS: AnalyticsSettings = { model: null, idleMinutes: ANALYTICS_LIMITS.idleDefaultMinutes, provider: null, providerOnly: false };
+
+const COLUMNS = { model: anaSettings.model, idleMinutes: anaSettings.idleMinutes, provider: anaSettings.provider, providerOnly: anaSettings.providerOnly };
 
 /** What the job reads: no scope, because a job has none. */
 export async function readSettings(): Promise<AnalyticsSettings> {
-  const [row] = await guarded(() => getDb().select({ model: anaSettings.model, idleMinutes: anaSettings.idleMinutes }).from(anaSettings).where(ROW));
+  const [row] = await guarded(() => getDb().select(COLUMNS).from(anaSettings).where(ROW));
   return row ?? DEFAULTS;
 }
 
@@ -48,7 +54,8 @@ export async function analyticsStatus(_scope: Scope): Promise<AnalyticsStatus> {
 
 /**
  * Sets the model the analysis uses (an OpenRouter id, checked with `models.isModelSlug`; `null` turns the analysis
- * off) and the minutes a conversation must be idle (10 to 240). A field left out stays. Admin only. The change is
+ * off), the minutes a conversation must be idle (10 to 240) and the provider it pins (`models.providerSlugField`, preferred
+ * or alone; `null` lets OpenRouter choose and also clears «only»). A field left out stays. Admin only. The change is
  * audited with the names of the fields that changed, never their values; a call that changes nothing writes no audit entry.
  */
 export async function setAnalyticsSettings(scope: Scope, patch: AnalyticsSettingsPatch): Promise<void> {
@@ -57,11 +64,16 @@ export async function setAnalyticsSettings(scope: Scope, patch: AnalyticsSetting
   await guarded(() =>
     getDb().transaction(async (tx) => {
       await tx.insert(anaSettings).values({ id: 1, updatedBy: scope.userId }).onConflictDoNothing();
-      const [current] = await tx.select({ model: anaSettings.model, idleMinutes: anaSettings.idleMinutes }).from(anaSettings).where(ROW).for("update");
+      const [current] = await tx.select(COLUMNS).from(anaSettings).where(ROW).for("update");
       if (!current) throw new Error("ana_settings row missing after insert");
+      const provider = wanted.provider === undefined ? current.provider : wanted.provider;
+      // Without a provider there is nothing to allow alone: clearing it clears «only» too.
+      const providerOnly = provider === null ? false : (wanted.providerOnly ?? current.providerOnly);
       const changed = {
         ...(wanted.model !== undefined && wanted.model !== current.model ? { model: wanted.model } : {}),
         ...(wanted.idleMinutes !== undefined && wanted.idleMinutes !== current.idleMinutes ? { idleMinutes: wanted.idleMinutes } : {}),
+        ...(provider !== current.provider ? { provider } : {}),
+        ...(providerOnly !== current.providerOnly ? { providerOnly } : {}),
       };
       const fields = Object.keys(changed);
       if (fields.length === 0) return;

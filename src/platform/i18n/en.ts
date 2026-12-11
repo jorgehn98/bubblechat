@@ -130,6 +130,7 @@ export const en = {
       subjectEmail: { invalid: "Enter a whole email, like name@example.com.", too_long: "Use at most 254 characters." },
       subjectPhone: { invalid: "Enter at least 7 digits of the phone, with the country prefix if it has one.", too_long: "Use at most 40 characters." },
       subjectConversation: { invalid: "Enter the conversation id, a uuid like 2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11.", too_long: "Use at most 64 characters." },
+      provider: { invalid: "Use an OpenRouter provider id as it gives it, in lowercase: for example deepinfra or deepinfra/fp4." },
       analyticsModel: {
         invalid: "Use an OpenRouter model id in the form provider/model.",
         variant_not_allowed: "The “:online” variant sends part of the conversation to a web search: remove it from the id.",
@@ -1269,6 +1270,18 @@ export const en = {
       idle: {
         label: "Idle minutes",
         help: "A conversation is analysed once it has had no messages for this long. From 10 to 240; 30 by default.",
+      },
+      provider: {
+        label: "OpenRouter provider (optional)",
+        help: "The provider's id as OpenRouter gives it, for example deepinfra or deepinfra/fp4. Empty: OpenRouter chooses. With a provider or without, the analysis only goes to providers that support the structured output it asks for.",
+        link: "See the saved model's providers on OpenRouter",
+        newTab: "(opens in a new tab)",
+        mode: {
+          label: "How to use the provider",
+          help: "“Prefer it” tries it first and, if it fails, does not serve the model or does not support structured output, OpenRouter uses another. “Only this one” uses no other: if the provider is down or does not qualify, that conversation's analysis fails, shows in Activity and is retried later, up to 3 times.",
+          prefer: "Prefer it (others if it fails)",
+          only: "Only this provider",
+        },
       },
       cost: "Analytics covers the whole instance: every active client and its bots. Switching it on also analyses the idle conversations of the last 7 days, and sends their transcript to the model's provider, under each bot's data policy (no data collection and, if the bot has ZDR on, asking for zero data retention endpoints only, which does not rule out “Safety Retention” unless the account is “ZDR only”). Its spend is counted apart, as “analytics”, in each client's breakdown, and adds to its bot's spend cap.",
       submit: "Save",

@@ -1,4 +1,5 @@
 import type { AgentConfigPatch, AgentSettings } from "@/cores/bots";
+import { readProviderFields } from "@/ui/templates/ProviderFields";
 
 /** The optional settings that go in the Agente tab as numbers; each is empty when it is off. */
 export const LIMIT_FIELDS = ["maxOutputTokens", "turnTimeoutSeconds", "toolTimeoutSeconds", "maxSteps", "maxToolCalls", "historyMessages", "mcpConcurrentCalls"] as const;
@@ -39,6 +40,7 @@ const optional = (typed: string) => {
 /** What the Agente form posted: as typed (to show it again after an error) and as the core takes it. */
 export function readAgentForm(formData: FormData): { values: AgentFormValues; patch: AgentConfigPatch } {
   const text = (name: string) => String(formData.get(name) ?? "");
+  const provider = readProviderFields(formData, { slug: "provider", mode: "providerMode" });
   const values = {
     systemPrompt: text("systemPrompt"),
     model: text("model"),
@@ -47,9 +49,8 @@ export function readAgentForm(formData: FormData): { values: AgentFormValues; pa
     // The switch posts "on" only while it is on.
     zdr: formData.get("zdr") === "on",
     reasoningEffort: text("reasoningEffort"),
-    provider: text("provider"),
-    // Anything but "only" is the safe default: the provider first, the others when it fails.
-    providerMode: formData.get("providerMode") === "only" ? "only" : "prefer",
+    provider: provider.values.slug,
+    providerMode: provider.values.mode,
     ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, text(field)])),
   } as AgentFormValues;
   return {
@@ -60,8 +61,8 @@ export function readAgentForm(formData: FormData): { values: AgentFormValues; pa
       fallbackModels: values.fallbackModels,
       zdr: values.zdr,
       reasoningEffort: (values.reasoningEffort || null) as AgentConfigPatch["reasoningEffort"],
-      provider: values.provider.trim() === "" ? null : values.provider,
-      providerOnly: values.providerMode === "only",
+      provider: provider.provider,
+      providerOnly: provider.providerOnly,
       ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, optional(values[field])])),
     },
   };

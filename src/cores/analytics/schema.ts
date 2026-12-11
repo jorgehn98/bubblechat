@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import { ANALYTICS_LIMITS, FLAGS, INTENTS, RESOLUTIONS, SENTIMENTS, STATUSES } from "./internal/rules";
 
@@ -13,11 +13,16 @@ export const anaSettings = pgTable(
     // The OpenRouter id the admin pasted (validated with models.isModelSlug); null turns the analysis off.
     model: text("model"),
     idleMinutes: smallint("idle_minutes").notNull().default(ANALYTICS_LIMITS.idleDefaultMinutes),
+    // The OpenRouter provider slug the analysis pins (models.providerSlugField); null lets OpenRouter choose (ANA-D8).
+    provider: text("provider"),
+    // With a provider: only that one, rather than that one first.
+    providerOnly: boolean("provider_only").notNull().default(false),
     updatedBy: text("updated_by").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("ana_settings_single_row", sql`${table.id} = 1`),
+    check("ana_settings_provider_only_check", sql`not ${table.providerOnly} or ${table.provider} is not null`),
     check("ana_settings_idle_check", sql`${table.idleMinutes} between ${sql.raw(String(ANALYTICS_LIMITS.idleMinMinutes))} and ${sql.raw(String(ANALYTICS_LIMITS.idleMaxMinutes))}`),
   ],
 );

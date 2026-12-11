@@ -127,6 +127,7 @@ export const es: Messages = {
       subjectEmail: { invalid: "Escribe un email completo, como nombre@ejemplo.com.", too_long: "Usa como máximo 254 caracteres." },
       subjectPhone: { invalid: "Escribe al menos 7 dígitos del teléfono, con el prefijo del país si lo tiene.", too_long: "Usa como máximo 40 caracteres." },
       subjectConversation: { invalid: "Escribe el id de la conversación, un uuid como 2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11.", too_long: "Usa como máximo 64 caracteres." },
+      provider: { invalid: "Usa el identificador de un proveedor de OpenRouter tal como lo da, en minúsculas: por ejemplo deepinfra o deepinfra/fp4." },
       analyticsModel: {
         invalid: "Usa el id de un modelo de OpenRouter con la forma proveedor/modelo.",
         variant_not_allowed: "La variante «:online» envía parte de la conversación a un buscador web: quítala del id.",
@@ -1270,6 +1271,18 @@ export const es: Messages = {
       idle: {
         label: "Minutos de inactividad",
         help: "Una conversación se analiza cuando lleva este tiempo sin mensajes. De 10 a 240; 30 por defecto.",
+      },
+      provider: {
+        label: "Proveedor de OpenRouter (opcional)",
+        help: "El identificador del proveedor tal como lo da OpenRouter, por ejemplo deepinfra o deepinfra/fp4. Vacío: OpenRouter elige. Con proveedor o sin él, el análisis solo va a proveedores que admiten la salida estructurada que pide.",
+        link: "Ver en OpenRouter los proveedores del modelo guardado",
+        newTab: "(se abre en una pestaña nueva)",
+        mode: {
+          label: "Cómo usar el proveedor",
+          help: "«Preferirlo» lo prueba primero y, si falla, no sirve el modelo o no admite salida estructurada, OpenRouter usa otro. «Solo este» no usa ningún otro: si el proveedor cae o no cumple, el análisis de esa conversación falla, queda en Actividad y se reintenta más tarde, hasta 3 veces.",
+          prefer: "Preferirlo (si falla, otros)",
+          only: "Solo este proveedor",
+        },
       },
       cost: "La analítica es de toda la instancia: todos los clientes activos y sus bots. Al encenderla analiza también las conversaciones inactivas de los últimos 7 días, y envía su transcripción al proveedor del modelo, con la política de datos de cada bot (sin recopilación de datos y, si el bot tiene ZDR, pidiendo solo endpoints con retención cero, lo que no excluye la «Safety Retention» salvo en una cuenta «ZDR only»). El gasto se cuenta aparte, como «analítica», en el desglose de cada cliente, y suma al tope de gasto de su bot.",
       submit: "Guardar",
