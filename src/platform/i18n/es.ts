@@ -512,7 +512,7 @@ export const es: Messages = {
       tabs: { users: "Usuarios", bots: "Bots", openrouter: "OpenRouter", spend: "Gasto" },
       users: {
         title: "Usuarios",
-        columns: { name: "Nombre", email: "Email", status: "Estado", lastAccess: "Último acceso", actions: "Acciones" },
+        columns: { name: "Nombre", email: "Email", status: "Estado", actions: "Acciones" },
         status: { temporary: "Contraseña temporal", active: "Activo", disabled: "Desactivado" },
         never: "Sin dato todavía",
         resetPassword: {

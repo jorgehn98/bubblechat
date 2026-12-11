@@ -512,7 +512,7 @@ export const en = {
       tabs: { users: "Users", bots: "Bots", openrouter: "OpenRouter", spend: "Spend" },
       users: {
         title: "Users",
-        columns: { name: "Name", email: "Email", status: "Status", lastAccess: "Last access", actions: "Actions" },
+        columns: { name: "Name", email: "Email", status: "Status", actions: "Actions" },
         status: { temporary: "Temporary password", active: "Active", disabled: "Deactivated" },
         never: "No data yet",
         resetPassword: {
