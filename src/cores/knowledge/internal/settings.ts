@@ -100,8 +100,9 @@ const confirmKey = (settings: { embeddingModel: string; embeddingProvider: strin
  * embed again answers `confirm` with an estimate; sending its key back saves without testing again (`confirmKey`), and
  * the bot's documents go through the existing reindex (`requeueOutdatedEmbeddings`). A change of provider alone embeds
  * nothing again: the same model gives vectors of the same space. A save that changes nothing still sends through the
- * reindex the documents of another model that a save left behind (its reindex failed after the commit). Audited with
- * the names of the fields that changed.
+ * reindex the documents of another model that a save left behind (its reindex failed after the commit). The default
+ * model is stored as no setting (null), so the bot follows the instance's default. Audited with the names of the fields
+ * that changed.
  */
 export async function setEmbeddingSettings(scope: AdminScope, input: z.input<typeof embeddingSchema>): Promise<EmbeddingChange> {
   assertAdmin(scope);
@@ -109,9 +110,20 @@ export async function setEmbeddingSettings(scope: AdminScope, input: z.input<typ
   const owner = await visibleBot(scope, wanted.botId);
   const config = await agentConfig(wanted.botId);
   if (!config) throw new NotFoundError();
-  const current = await searchModels(scope, wanted.botId);
+  const [row] = await getDb().select(settingsColumns).from(knoSettings).where(eq(knoSettings.botId, wanted.botId));
+  // As stored: the default model is null, so a bot that has it follows the instance's default if the code changes it.
+  // Compared as stored too, so saving the default over a row that names it explicitly clears it.
+  const current = {
+    embeddingModel: row?.embeddingModel ?? null,
+    embeddingProvider: row?.embeddingProvider ?? null,
+    embeddingProviderOnly: row?.embeddingProviderOnly ?? false,
+  };
   const provider = choice(wanted.provider, wanted.provider !== null && wanted.providerOnly);
-  const next = { embeddingModel: wanted.model, embeddingProvider: provider?.slug ?? null, embeddingProviderOnly: provider?.only ?? false };
+  const next = {
+    embeddingModel: wanted.model === EMBEDDING_MODEL ? null : wanted.model,
+    embeddingProvider: provider?.slug ?? null,
+    embeddingProviderOnly: provider?.only ?? false,
+  };
   const fields = (Object.keys(next) as (keyof typeof next)[]).filter((field) => next[field] !== current[field]);
   if (fields.length === 0) {
     // Idempotent: what is already processing is not taken again, and a bot with nothing outdated writes nothing.
@@ -119,10 +131,13 @@ export async function setEmbeddingSettings(scope: AdminScope, input: z.input<typ
     return documents > 0 ? { status: "unchanged", reindex: { documents, queued } } : { status: "unchanged" };
   }
 
-  const modelChanges = next.embeddingModel !== current.embeddingModel;
-  const key = confirmKey(next);
+  // What the vectors are made with: naming the default explicitly, or no longer naming it, changes nothing of that.
+  const modelChanges = wanted.model !== (current.embeddingModel ?? EMBEDDING_MODEL);
+  const key = confirmKey({ ...next, embeddingModel: wanted.model });
+  // Only clearing a default that a row named explicitly calls nothing new: nothing to test.
+  const callsChange = modelChanges || fields.some((field) => field !== "embeddingModel");
   // The settings of an estimate the admin accepted have passed the test call already.
-  if (!(modelChanges && wanted.confirm === key)) {
+  if (callsChange && !(modelChanges && wanted.confirm === key)) {
     const usage = await preflight(config, wanted.botId, wanted.model, provider);
     if (modelChanges) {
       const counted = await countOutdatedEmbeddings({ botId: wanted.botId, model: wanted.model });

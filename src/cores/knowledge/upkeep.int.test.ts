@@ -606,6 +606,31 @@ describe("a bot's embedding model (KNO-D6)", () => {
     expect(await queued()).toEqual(sorted([one, two]));
   });
 
+  it("stores the default model as no setting, so the bot follows the instance's default, and clears one a row named explicitly", async () => {
+    const botId = await seedBot();
+    const storedModel = async () => (await rows<{ embedding_model: string | null }>(sql`select embedding_model from kno_settings where bot_id = ${botId}`))[0]?.embedding_model;
+    const change = (model: string) => setEmbeddingSettings(admin, { botId, model, provider: null, providerOnly: false });
+
+    expect(await change(NEW_MODEL)).toMatchObject({ status: "saved" });
+    expect(await storedModel()).toBe(NEW_MODEL);
+    expect(await change(EMBEDDING_MODEL)).toMatchObject({ status: "saved" });
+    expect(await storedModel()).toBeNull();
+    expect(await searchModels(admin, botId)).toMatchObject({ embeddingModel: EMBEDDING_MODEL });
+    expect(await change(EMBEDDING_MODEL)).toEqual({ status: "unchanged" });
+
+    // A row that names the default (saved by 1.0.4) is cleared by saving the default: audited, with no test call and no reindex.
+    const id = await ready(botId, "one");
+    await db.execute(sql`update kno_settings set embedding_model = ${EMBEDDING_MODEL} where bot_id = ${botId}`);
+    await clearJobs();
+    const calls = fake.requests.length;
+    expect(await change(EMBEDDING_MODEL)).toEqual({ status: "saved" });
+    expect(await storedModel()).toBeNull();
+    expect(fake.requests.length).toBe(calls);
+    expect(await queued()).toEqual([]);
+    expect(await getDocument(admin, id)).toMatchObject({ status: "ready", outdated: false });
+    expect((await auditOf(botId, "knowledge.set_embedding")).map((entry) => entry.change.fields)).toEqual([["embeddingModel"], ["embeddingModel"], ["embeddingModel"]]);
+  });
+
   it("embeds nothing again when only the provider changes, and the next embeddings pin it", async () => {
     const botId = await seedBot();
     const id = await ready(botId, "one");
