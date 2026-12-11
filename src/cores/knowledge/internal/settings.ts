@@ -54,8 +54,8 @@ const embeddingSchema = z.strictObject({
   botId: z.string().max(128),
   model: modelField,
   ...providerFields,
-  /** The model whose estimate the admin saw and accepted; a change to another one is estimated first. */
-  confirm: z.string().max(200).optional(),
+  /** The `confirm` key of the estimate the admin saw and accepted (`confirmKey`); any other change is tested and estimated first. */
+  confirm: z.string().max(400).optional(),
 });
 
 /** A short text for the test embedding: no data of anyone, and as cheap as an embedding gets. */
@@ -70,21 +70,38 @@ export interface ReindexEstimate {
   estimatedUsd: string | null;
 }
 
+type Reindex = { documents: number; queued: number };
+
 export type EmbeddingChange =
-  | { status: "unchanged" }
-  /** The model changes and the bot has documents to embed again: nothing was saved, the admin confirms with this estimate. */
-  | { status: "confirm"; model: string; estimate: ReindexEstimate }
+  /** Nothing to change; `reindex` when documents a previous save left of another model were sent through the ingest again. */
+  | { status: "unchanged"; reindex?: Reindex }
+  /**
+   * The model changes and the bot has documents to embed again: nothing was saved. The admin confirms this estimate by
+   * sending `confirm` back with the same settings.
+   */
+  | { status: "confirm"; model: string; confirm: string; estimate: ReindexEstimate }
   /** Saved; `reindex` when the model changed and documents were sent through the ingest again. */
-  | { status: "saved"; reindex?: { documents: number; queued: number } };
+  | { status: "saved"; reindex?: Reindex };
+
+/**
+ * What a confirmation names: the exact model and provider that passed the test call and were estimated. Confirming the
+ * same settings saves without a second test; changing the model or the provider after the estimate makes the key
+ * differ, so they are tested and estimated again. It is not a secret: only the admin can send it, and a forged one can
+ * only skip the test of the admin's own change, whose failure then shows as failed ingests and a keyword-only search.
+ */
+const confirmKey = (settings: { embeddingModel: string; embeddingProvider: string | null; embeddingProviderOnly: boolean }) =>
+  [settings.embeddingModel, settings.embeddingProvider ?? "", settings.embeddingProviderOnly ? "only" : "prefer"].join("|");
 
 /**
  * Sets a bot's embedding model and its provider (KNO-D6). Admin only. Before saving, a test embedding of a short text
  * with the new settings must come back with `EMBEDDING_DIMENSIONS` (1536) numbers (`models.embed`, recorded in mdl_calls like any
  * other): a model or provider that fails, or gives vectors of another size, is refused in the `model` field
  * (`preflight_failed`, `dimensions_mismatch`, `missing_key`) and nothing changes. A new model with documents to
- * embed again answers `confirm` with an estimate until `confirm` names it; saved, the bot's documents go through the
- * existing reindex (`requeueOutdatedEmbeddings`). A change of provider alone embeds nothing again: the same model gives
- * vectors of the same space. Audited with the names of the fields that changed.
+ * embed again answers `confirm` with an estimate; sending its key back saves without testing again (`confirmKey`), and
+ * the bot's documents go through the existing reindex (`requeueOutdatedEmbeddings`). A change of provider alone embeds
+ * nothing again: the same model gives vectors of the same space. A save that changes nothing still sends through the
+ * reindex the documents of another model that a save left behind (its reindex failed after the commit). Audited with
+ * the names of the fields that changed.
  */
 export async function setEmbeddingSettings(scope: AdminScope, input: z.input<typeof embeddingSchema>): Promise<EmbeddingChange> {
   assertAdmin(scope);
@@ -96,14 +113,22 @@ export async function setEmbeddingSettings(scope: AdminScope, input: z.input<typ
   const provider = choice(wanted.provider, wanted.provider !== null && wanted.providerOnly);
   const next = { embeddingModel: wanted.model, embeddingProvider: provider?.slug ?? null, embeddingProviderOnly: provider?.only ?? false };
   const fields = (Object.keys(next) as (keyof typeof next)[]).filter((field) => next[field] !== current[field]);
-  if (fields.length === 0) return { status: "unchanged" };
+  if (fields.length === 0) {
+    // Idempotent: what is already processing is not taken again, and a bot with nothing outdated writes nothing.
+    const { documents, queued } = await requeueOutdatedEmbeddings({ botId: wanted.botId });
+    return documents > 0 ? { status: "unchanged", reindex: { documents, queued } } : { status: "unchanged" };
+  }
 
-  const usage = await preflight(config, wanted.botId, wanted.model, provider);
   const modelChanges = next.embeddingModel !== current.embeddingModel;
-  if (modelChanges && wanted.confirm !== wanted.model) {
-    const counted = await countOutdatedEmbeddings({ botId: wanted.botId, model: wanted.model });
-    if (counted.documents > 0) {
-      return { status: "confirm", model: wanted.model, estimate: { ...counted, estimatedUsd: priced(counted.estimatedTokens, usage) } };
+  const key = confirmKey(next);
+  // The settings of an estimate the admin accepted have passed the test call already.
+  if (!(modelChanges && wanted.confirm === key)) {
+    const usage = await preflight(config, wanted.botId, wanted.model, provider);
+    if (modelChanges) {
+      const counted = await countOutdatedEmbeddings({ botId: wanted.botId, model: wanted.model });
+      if (counted.documents > 0) {
+        return { status: "confirm", model: wanted.model, confirm: key, estimate: { ...counted, estimatedUsd: priced(counted.estimatedTokens, usage) } };
+      }
     }
   }
 

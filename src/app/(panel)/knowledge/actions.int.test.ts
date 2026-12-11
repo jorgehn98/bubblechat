@@ -330,17 +330,20 @@ describe("the search models' actions", () => {
     expect(await embeddingAction(botId, {}, embedding(NEW_MODEL))).toEqual({
       values: { model: NEW_MODEL, provider: "", providerMode: "prefer" },
       confirm: {
-        model: NEW_MODEL,
+        key: `${NEW_MODEL}||prefer`,
         // 52 characters and one chunk of a 6-character name: ceil((52 + 6 + 3) / 4) tokens, at 0.000001 credits for 10.
         text: "Changing to openai/text-embedding-3-small means computing the vectors of 1 document (1 chunk) again: at least about 16 tokens, about 0.0000016 USD credits at the test's price. While they are reindexed, those documents answer by keyword only. Press “Save and reindex” to go on, or change the model.",
       },
     });
     expect(await searchModels(admin as AdminScope, botId)).toMatchObject({ embeddingModel: "qwen/qwen3-embedding-8b" });
 
-    expect(await embeddingAction(botId, {}, embedding(NEW_MODEL, [["confirm", NEW_MODEL]]))).toEqual({
+    const tests = hoisted.embeds;
+    expect(await embeddingAction(botId, {}, embedding(NEW_MODEL, [["confirm", `${NEW_MODEL}||prefer`]]))).toEqual({
       notice: { tone: "success", text: "Embedding model saved. 1 document is being indexed again with it; meanwhile it answers by keyword only." },
     });
     expect(await searchModels(admin as AdminScope, botId)).toMatchObject({ embeddingModel: NEW_MODEL });
+    // The estimate's settings were tested already: no second test call.
+    expect(hoisted.embeds).toBe(tests);
     expect(hoisted.sent).toEqual([{ documentId: id }]);
     expect(await getDocument(admin, id)).toMatchObject({ status: "processing" });
   });

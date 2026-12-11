@@ -106,8 +106,11 @@ export interface FakeEmbeddings {
   dimensionsOverride?: number;
   /** The rerank requests received, oldest first. */
   reranks: { model: unknown; query: unknown; documents: string[]; top_n: unknown; provider: unknown; session_id?: unknown }[];
-  /** What the next rerank requests get: the documents in reverse order (an order the search never gives), or an HTTP error status. */
-  rerankMode: "reverse" | 500;
+  /**
+   * What the next rerank requests get: the documents in reverse order (an order the search never gives), only the first
+   * of that order (a provider that returns fewer results than asked), or an HTTP error status.
+   */
+  rerankMode: "reverse" | "partial" | 500;
   /** Requests the client gave up on (closed the connection) before they were answered. */
   abandoned: number;
   baseUrl: string;
@@ -129,11 +132,12 @@ export async function startFakeEmbeddings(): Promise<FakeEmbeddings> {
     if (req.method === "POST" && req.url === "/api/v1/rerank") {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as FakeEmbeddings["reranks"][number];
       fake.reranks.push(body);
-      if (fake.rerankMode !== "reverse") return void res.writeHead(fake.rerankMode, { "content-type": "application/json" }).end("{}");
+      if (typeof fake.rerankMode === "number") return void res.writeHead(fake.rerankMode, { "content-type": "application/json" }).end("{}");
       const results = body.documents.map((_document, index) => ({ index, relevance_score: (index + 1) / body.documents.length })).toReversed();
+      const count = fake.rerankMode === "partial" ? 1 : Number(body.top_n);
       return void res
         .writeHead(200, { "content-type": "application/json" })
-        .end(JSON.stringify({ model: body.model, provider: "Fake", results: results.slice(0, Number(body.top_n)), usage: { cost: 0.00002, total_tokens: 900 } }));
+        .end(JSON.stringify({ model: body.model, provider: "Fake", results: results.slice(0, count), usage: { cost: 0.00002, total_tokens: 900 } }));
     }
     if (req.method !== "POST" || req.url !== "/api/v1/embeddings") return void res.writeHead(404).end();
     const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { input: string[]; dimensions: number; provider: unknown; model: unknown };

@@ -391,6 +391,21 @@ describe("search", () => {
       expect(await rows(sql`select 1 from mdl_calls where bot_id = ${botId} and purpose = 'rerank' and conversation_id = ${conversationId} and cost_state = 'known'`)).toHaveLength(1);
     });
 
+    it("fills the places a partial rerank leaves with the rest of the candidates in the search's order", async () => {
+      const { botId } = await crowd();
+      const plain = await search(botId, "widget sprocket gadget", {});
+      await withReranker(botId);
+      fake.rerankMode = "partial";
+
+      const hits = await search(botId, "widget sprocket gadget", {});
+      // The one result the reranker gave (the last of the 30 candidates) first, with its score; then the search's own first five.
+      expect(hits).toHaveLength(6);
+      expect(hits[0]?.score).toBe(1);
+      expect(plain.some((hit) => hit.content === hits[0]?.content)).toBe(false);
+      expect(hits.slice(1)).toEqual(plain.slice(0, 5));
+      expect(await rows(sql`select 1 from plt_events where code = 'knowledge.rerank_degraded' and subject_id = ${botId}`)).toEqual([]);
+    });
+
     it("answers in the search's own order when the rerank fails, and records the code", async () => {
       const { botId } = await crowd();
       const plain = await search(botId, "widget sprocket gadget", {});
@@ -400,6 +415,27 @@ describe("search", () => {
       expect(await search(botId, "widget sprocket gadget", {})).toEqual(plain);
       const events = await rows<{ data: unknown; level: string }>(sql`select data, level from plt_events where code = 'knowledge.rerank_degraded' and subject_id = ${botId}`);
       expect(events).toEqual([{ data: { errorCode: "http_500" }, level: "warn" }]);
+    });
+
+    it("still answers in the search's own order when even the event cannot be written", async () => {
+      const { botId } = await crowd();
+      const plain = await search(botId, "widget sprocket gadget", {});
+      await withReranker(botId);
+      fake.rerankMode = 500;
+      fake.mode = 500;
+      // This file's database is its own: refusing these two events here fails no other test.
+      await db.execute(sql`alter table plt_events add constraint test_no_degraded check (code not in ('knowledge.rerank_degraded', 'knowledge.search_degraded')) not valid`);
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const hits = await search(botId, "widget sprocket gadget", {});
+        expect(hits.map((hit) => hit.documentName)).toEqual(Array(6).fill("Crowd"));
+        expect(hits.length).toBe(plain.length);
+        // The failed writes are logged with their code only (23514: the check refused them).
+        expect(logged.mock.calls).toEqual([["Could not record event knowledge.search_degraded: 23514"], ["Could not record event knowledge.rerank_degraded: 23514"]]);
+      } finally {
+        logged.mockRestore();
+        await db.execute(sql`alter table plt_events drop constraint test_no_degraded`);
+      }
     });
 
     it("does not call the reranker when the search finds six chunks or fewer", async () => {

@@ -198,9 +198,9 @@ export async function embeddingAction(botId: unknown, _previous: EmbeddingState,
     return { values, errors: described.fields, ...(described.form === undefined ? {} : { notice: { tone: "danger", text: described.form } }) };
   }
   const k = m.knowledge;
-  if (result.status === "confirm") return { values, confirm: { model: result.model, text: estimateText(locale, k, result.model, result.estimate) } };
+  if (result.status === "confirm") return { values, confirm: { key: result.confirm, text: estimateText(locale, k, result.model, result.estimate) } };
   refresh();
-  const reindexed = result.status === "saved" ? (result.reindex?.documents ?? 0) : 0;
+  const reindexed = result.reindex?.documents ?? 0;
   return { notice: { tone: "success", text: reindexed > 0 ? plural(locale, k.models.reindexing, reindexed) : k.models.saved } };
 }
 

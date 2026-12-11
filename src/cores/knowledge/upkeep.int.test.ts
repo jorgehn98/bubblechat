@@ -520,14 +520,29 @@ describe("a bot's embedding model (KNO-D6)", () => {
     const asked = await setEmbeddingSettings(admin, { botId, model: NEW_MODEL, provider: null, providerOnly: false });
     // Two documents of 129 characters in one chunk each, named with 3: ceil((2 × 129 + 2 × (3 + 3)) / 4) tokens, at the
     // test call's price (0.000001 credits for 10 tokens).
-    expect(asked).toEqual({ status: "confirm", model: NEW_MODEL, estimate: { documents: 2, chunks: 2, estimatedTokens: 68, skipped: 0, estimatedUsd: "0.0000068" } });
+    expect(asked).toEqual({
+      status: "confirm",
+      model: NEW_MODEL,
+      confirm: `${NEW_MODEL}||prefer`,
+      estimate: { documents: 2, chunks: 2, estimatedTokens: 68, skipped: 0, estimatedUsd: "0.0000068" },
+    });
     expect(await searchModels(admin, botId)).toMatchObject({ embeddingModel: EMBEDDING_MODEL });
     expect(await queued()).toEqual([]);
 
-    expect(await setEmbeddingSettings(admin, { botId, model: NEW_MODEL, provider: null, providerOnly: false, confirm: NEW_MODEL })).toEqual({
+    // The provider changed after the estimate: those settings are tested and estimated again, nothing is saved.
+    const tests = fake.requests.length;
+    expect(await setEmbeddingSettings(admin, { botId, model: NEW_MODEL, provider: "openai", providerOnly: false, confirm: `${NEW_MODEL}||prefer` })).toMatchObject({
+      status: "confirm",
+      confirm: `${NEW_MODEL}|openai|prefer`,
+    });
+    expect(fake.requests.length).toBe(tests + 1);
+
+    // Confirming the settings that were estimated saves them without a second test call.
+    expect(await setEmbeddingSettings(admin, { botId, model: NEW_MODEL, provider: null, providerOnly: false, confirm: `${NEW_MODEL}||prefer` })).toEqual({
       status: "saved",
       reindex: { documents: 2, queued: 2 },
     });
+    expect(fake.requests.length).toBe(tests + 1);
     expect(await queued()).toEqual(sorted([one, two]));
     expect((await auditOf(botId, "knowledge.set_embedding")).map((row) => row.change)).toEqual([{ action: "knowledge.set_embedding", fields: ["embeddingModel"] }]);
     // While the vectors are made again, the words of the documents keep answering.
@@ -544,6 +559,23 @@ describe("a bot's embedding model (KNO-D6)", () => {
     expect((await search(botId, "returns receipt zebra")).length).toBeGreaterThan(0);
     // The query is no longer a Qwen3 one: no instruction before it.
     expect(fake.requests[0]).toMatchObject({ model: NEW_MODEL, input: ["returns receipt zebra"] });
+  });
+
+  it("sends through the reindex, on a save that changes nothing, the documents a save left of another model", async () => {
+    const botId = await seedBot();
+    const [one, two] = [await ready(botId, "one"), await ready(botId, "two")];
+    // As if a save had committed the model and its reindex had then failed: the documents are still ready with the old one.
+    await db.execute(sql`insert into kno_settings (bot_id, embedding_model) values (${botId}, ${NEW_MODEL})`);
+    await clearJobs();
+    const tests = fake.requests.length;
+
+    const again = { botId, model: NEW_MODEL, provider: null, providerOnly: false };
+    expect(await setEmbeddingSettings(admin, again)).toEqual({ status: "unchanged", reindex: { documents: 2, queued: 2 } });
+    expect(await queued()).toEqual(sorted([one, two]));
+    // Nothing to test: the settings are the saved ones. And once they are processing, a third save takes none.
+    expect(fake.requests.length).toBe(tests);
+    expect(await setEmbeddingSettings(admin, again)).toEqual({ status: "unchanged" });
+    expect(await queued()).toEqual(sorted([one, two]));
   });
 
   it("embeds nothing again when only the provider changes, and the next embeddings pin it", async () => {

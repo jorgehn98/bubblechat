@@ -52,8 +52,8 @@ type Notice = { tone: "success" | "danger"; text: string };
 export type EmbeddingSettingsProps = {
   values: { model: string; provider: string; providerMode: "prefer" | "only" };
   errors?: { model?: string; provider?: string };
-  /** A change of model with documents to embed again: the estimate, and the model it is for (posted back as `confirm`). */
-  confirm?: { model: string; text: string };
+  /** A change of model with documents to embed again: the estimate, and the key of the settings it is for (posted back as `confirm`). */
+  confirm?: { key: string; text: string };
   notice?: Notice;
   /** Fields model, provider, providerMode and, once an estimate is shown, confirm. */
   action: FormAction;
@@ -128,7 +128,7 @@ export function SearchModelsCards({ embedding, rerank, modelsUrl, providersUrls,
                 <InlineAlert tone="warn" role="alert">
                   {embedding.confirm.text}
                 </InlineAlert>
-                <Hidden values={{ confirm: embedding.confirm.model }} />
+                <Hidden values={{ confirm: embedding.confirm.key }} />
               </>
             )}
           </div>

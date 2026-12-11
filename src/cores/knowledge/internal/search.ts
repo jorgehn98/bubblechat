@@ -203,14 +203,7 @@ export async function search(botId: string, query: string, { conversationId, abo
     ]);
     vector = embeddings[0] ?? null;
   } catch (error) {
-    await record({
-      level: "warn",
-      code: "knowledge.search_degraded",
-      clientId: config.clientId,
-      subjectType: "bot",
-      subjectId: botId,
-      data: { errorCode: errorCodeOf(error) },
-    });
+    await recordDegraded("knowledge.search_degraded", config.clientId, botId, error);
   }
   // Nobody will read what the text branch finds once the caller has given up.
   if (abortSignal?.aborted) return [];
@@ -220,6 +213,13 @@ export async function search(botId: string, query: string, { conversationId, abo
   if (!settings.rerank) return hits;
   return reranked(hits, { botId, clientId: config.clientId, zdr: config.zdr, query: trimmed, reranker: settings.rerank, conversationId, abortSignal });
 }
+
+/**
+ * Records that the search answered with less than it could. `record` never throws for a failed write (it logs the code
+ * and returns false), so the answer survives an event that cannot be written.
+ */
+const recordDegraded = (code: "knowledge.search_degraded" | "knowledge.rerank_degraded", clientId: string, botId: string, error: unknown) =>
+  record({ level: "warn", code, clientId, subjectType: "bot", subjectId: botId, data: { errorCode: errorCodeOf(error) } });
 
 interface RerankContext {
   botId: string;
@@ -233,7 +233,9 @@ interface RerankContext {
 
 /**
  * The best `RESULT_LIMIT` of the fused candidates in the reranker's order, with its score (KNO-D14). Up to
- * `RESULT_LIMIT` candidates are all returned anyway, so they are not sent. If the rerank fails or times out, the
+ * `RESULT_LIMIT` candidates are all returned anyway, so they are not sent. A reranker that returns fewer than asked
+ * keeps its order for those, and the rest of the candidates fill the places left in the search's order, with their own
+ * score: a search with a reranker never returns fewer chunks than one without. If the rerank fails or times out, the
  * search's own order answers and `knowledge.rerank_degraded` is recorded with the error code only.
  */
 async function reranked(hits: KnowledgeHit[], { botId, clientId, zdr, query, reranker, conversationId, abortSignal }: RerankContext): Promise<KnowledgeHit[]> {
@@ -252,13 +254,16 @@ async function reranked(hits: KnowledgeHit[], { botId, clientId, zdr, query, rer
       privacy: { zdr },
       ...(abortSignal ? { abortSignal } : {}),
     });
-    return ranking.flatMap(({ index, score }) => {
+    const chosen = ranking.flatMap(({ index, score }) => {
       const hit = hits[index];
       return hit ? [{ ...hit, score }] : [];
     });
+    const taken = new Set(ranking.map(({ index }) => index));
+    const rest = hits.filter((_hit, index) => !taken.has(index));
+    return [...chosen, ...rest].slice(0, RESULT_LIMIT);
   } catch (error) {
     if (abortSignal?.aborted) return [];
-    await record({ level: "warn", code: "knowledge.rerank_degraded", clientId, subjectType: "bot", subjectId: botId, data: { errorCode: errorCodeOf(error) } });
+    await recordDegraded("knowledge.rerank_degraded", clientId, botId, error);
     return hits.slice(0, RESULT_LIMIT);
   }
 }
