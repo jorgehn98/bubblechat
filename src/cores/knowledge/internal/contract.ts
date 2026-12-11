@@ -122,7 +122,7 @@ export interface DocumentDetail extends DocumentSummary {
 export interface KnowledgeOverview {
   botId: string;
   agentEnabled: boolean;
-  /** Enabled and at least one ready document that search can read (not an outdated one). */
+  /** Enabled and with chunks search reads, as `agentStatus` says: also while a reindex keeps the old ones (KNO-D12). */
   inUse: boolean;
   documents: number;
   chunks: number;

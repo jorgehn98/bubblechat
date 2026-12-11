@@ -78,7 +78,7 @@ export type KnowledgeDocumentsTexts = {
 
 export type KnowledgeAgentSetting = {
   enabled: boolean;
-  /** Enabled and at least one ready document (knowledge.agentStatus). */
+  /** Enabled and with chunks to search (knowledge.agentStatus). */
   inUse: boolean;
   /** Field `agentEnabled` ("on" when checked, absent when not). */
   action: FormAction;

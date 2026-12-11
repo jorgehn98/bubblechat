@@ -15,6 +15,7 @@ import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 import {
   addFile,
   addText,
+  agentStatus,
   countOutdatedEmbeddings,
   searchModels,
   setEmbeddingSettings,
@@ -301,7 +302,7 @@ describe("knowledge.requeue-stuck", () => {
 });
 
 describe("reindex of documents of another embedding model", () => {
-  it("shows in the reads that a ready document of another model needs a reindex, and that it does not put the knowledge in use", async () => {
+  it("shows in the reads that a ready document of another model needs a reindex, while it keeps the knowledge in use by its words", async () => {
     const botId = await seedBot();
     const current = await ready(botId, "current");
     const old = await ready(botId, "old");
@@ -324,8 +325,8 @@ describe("reindex of documents of another embedding model", () => {
     expect(await getOverview(admin, botId)).toMatchObject({ outdated: 2, inUse: true });
 
     await db.execute(sql`delete from kno_documents where id = ${current}`);
-    // Only documents search cannot read are left: nothing is in use, and the screen says why.
-    expect(await getOverview(admin, botId)).toMatchObject({ outdated: 2, inUse: false });
+    // Only documents of another model are left: they answer to their words alone (KNO-D12), and the screen says why.
+    expect(await getOverview(admin, botId)).toMatchObject({ outdated: 2, inUse: true });
 
     await requeueOutdatedEmbeddings({ botId });
     expect(await getOverview(admin, botId)).toMatchObject({ outdated: 0 });
@@ -418,15 +419,16 @@ describe("reindex of documents of another embedding model", () => {
     const original = await chunksOf();
     expect(original.length).toBeGreaterThan(1);
     await makeOutdated(id);
-    // No vector of the bot's space, but its words still find it: keywords answer until the reindex is done (KNO-D12).
+    // No vector of the bot's space, but its words still find it, any of them: keywords answer until the reindex is done (KNO-D12).
     expect((await search(botId, "warranty appliance")).length).toBeGreaterThan(0);
-    expect(await search(botId, "warranty appliance zebra")).toEqual([]);
+    expect((await search(botId, "warranty appliance zebra")).length).toBeGreaterThan(0);
+    expect(await search(botId, "zebra giraffe")).toEqual([]);
 
     await requeueOutdatedEmbeddings();
     // While it waits it answers by keyword only and takes no room in the bot's totals.
     expect((await search(botId, "warranty appliance")).length).toBeGreaterThan(0);
     expect(await getDocument(admin, id)).toMatchObject({ status: "processing", chunks: 0 });
-    expect(await getOverview(admin, botId)).toMatchObject({ chunks: 0, inUse: false });
+    expect(await getOverview(admin, botId)).toMatchObject({ chunks: 0, inUse: true });
     await ingest({ documentId: id });
 
     expect(await getDocument(admin, id)).toMatchObject({ status: "ready", chunks: original.length, embeddingModel: "qwen/qwen3-embedding-8b", embeddingDimensions: 1536 });
@@ -559,6 +561,32 @@ describe("a bot's embedding model (KNO-D6)", () => {
     expect((await search(botId, "returns receipt zebra")).length).toBeGreaterThan(0);
     // The query is no longer a Qwen3 one: no instruction before it.
     expect(fake.requests[0]).toMatchObject({ model: NEW_MODEL, input: ["returns receipt zebra"] });
+  });
+
+  it("keeps the knowledge offered while a change of model reindexes every document, and answers a question by its words", async () => {
+    const botId = await seedBot();
+    const id = await ready(botId, "returns");
+    await clearJobs();
+    const change = { botId, model: NEW_MODEL, provider: null, providerOnly: false };
+    const asked = await setEmbeddingSettings(admin, change);
+    expect(asked.status).toBe("confirm");
+    expect(await setEmbeddingSettings(admin, { ...change, confirm: `${NEW_MODEL}||prefer` })).toEqual({ status: "saved", reindex: { documents: 1, queued: 1 } });
+
+    // Every document of the bot is processing, and the old chunks are all it has: the agent still gets the tool.
+    expect(await getDocument(admin, id)).toMatchObject({ status: "processing" });
+    expect(await agentStatus(botId)).toEqual({ enabled: true, inUse: true });
+    expect(await getOverview(admin, botId)).toMatchObject({ inUse: true });
+    fake.requests.length = 0;
+    // A question as a visitor asks it: no chunk has all its words, so it answers through any of them.
+    expect((await search(botId, "How many days do I have to send back a parcel?"))[0]?.content).toContain("thirty days");
+    // No chunk of the new model to compare a vector with: the question is not embedded, and nothing is degraded.
+    expect(fake.requests).toEqual([]);
+    expect(await rows(sql`select 1 from plt_events where code = 'knowledge.search_degraded' and subject_id = ${botId}`)).toEqual([]);
+
+    await ingest({ documentId: id });
+    fake.requests.length = 0;
+    expect((await search(botId, "returns receipt"))[0]?.content).toContain("thirty days");
+    expect(fake.requests.map((request) => request.model)).toEqual([NEW_MODEL]);
   });
 
   it("sends through the reindex, on a save that changes nothing, the documents a save left of another model", async () => {

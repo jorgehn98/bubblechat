@@ -1,10 +1,10 @@
-import { sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 
 import { ownerOf } from "@/cores/bots";
 import { safeErrorCode, type Executor } from "@/platform/db";
 import { DomainError, NotFoundError, type Scope } from "@/platform/domain";
 
-import { knoDocuments } from "../schema";
+import { knoChunks, knoDocuments } from "../schema";
 import type { DocumentDetail, DocumentSummary, ExtractionErrorCode, IngestErrorCode } from "./contract";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, PROCESSING_STALE_SECONDS } from "./limits";
 
@@ -36,6 +36,21 @@ export async function visibleBot(scope: Scope, botId: string): Promise<{ clientI
  */
 export async function lockBot(tx: Executor, botId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`knowledge:${botId.toLowerCase()}`}, 0))`);
+}
+
+/**
+ * Whether the bot has chunks for search to read, which is what decides whether its knowledge can answer at all: the
+ * text branch reads every chunk of the bot, `model` narrows it to what the vector branch reads (KNO-D1). Chunks, not
+ * ready documents: a document being reindexed or replaced keeps its old chunks, and answers by them, while it is
+ * processing (KNO-D5, KNO-D12), and a first version has none until it is ready.
+ */
+export async function hasChunks(db: Executor, botId: string, model?: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: knoChunks.id })
+    .from(knoChunks)
+    .where(and(eq(knoChunks.botId, botId), model === undefined ? undefined : eq(knoChunks.embeddingModel, model)))
+    .limit(1);
+  return row !== undefined;
 }
 
 /** True for a document whose new version is queued or processing. */

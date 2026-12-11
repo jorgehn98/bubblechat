@@ -690,11 +690,12 @@ describe("scope", () => {
     await expect(setAgentEnabled(admin, randomUUID(), true)).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  it("agentStatus: no document, no use; an unknown bot is off", async () => {
+  it("agentStatus: no chunk, no use; an unknown bot is off", async () => {
     const seeded = await seed();
     expect(await agentStatus(seeded.botId)).toEqual({ enabled: true, inUse: false });
     const doc = await addText(admin, { botId: seeded.botId, name: "p.txt", text: FAQ });
-    expect((await agentStatus(seeded.botId)).inUse).toBe(false); // processing is not ready
+    // A first version that is processing has no chunks: nothing to find yet. (One being reindexed keeps its old ones.)
+    expect((await agentStatus(seeded.botId)).inUse).toBe(false);
     await run(doc.id);
     expect((await agentStatus(seeded.botId)).inUse).toBe(true);
     expect(await agentStatus("nope")).toEqual({ enabled: false, inUse: false });
