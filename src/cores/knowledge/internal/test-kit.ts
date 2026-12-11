@@ -97,26 +97,51 @@ export function vectorOf(text: string, dimensions: number = EMBEDDING_DIMENSIONS
 
 export interface FakeEmbeddings {
   /** The embedding requests received, oldest first. */
-  requests: { input: string[]; dimensions: unknown; provider: unknown }[];
+  requests: { input: string[]; dimensions: unknown; provider: unknown; model: unknown }[];
   /** What the next requests get: vectors, an HTTP error status, or no answer at all ("hang"). */
   mode: "ok" | 500 | 400 | "hang";
   /** How long an answer in "ok" mode is held back. */
   delayMs: number;
+  /** Vectors of this size instead of the requested one: a model that ignores `dimensions`. */
+  dimensionsOverride?: number;
+  /** The rerank requests received, oldest first. */
+  reranks: { model: unknown; query: unknown; documents: string[]; top_n: unknown; provider: unknown; session_id?: unknown }[];
+  /**
+   * What the next rerank requests get: the documents in reverse order (an order the search never gives), only the first
+   * of that order (a provider that returns fewer results than asked), or an HTTP error status.
+   */
+  rerankMode: "reverse" | "partial" | 500;
   /** Requests the client gave up on (closed the connection) before they were answered. */
   abandoned: number;
   baseUrl: string;
   close(): Promise<void>;
 }
 
-/** A local OpenRouter that answers POST /embeddings with vectorOf. Point OPENROUTER_BASE_URL at `baseUrl` before the first getEnv(). */
+/** What a Qwen3 embedding query starts with (KNO-D6); the stand-in reads only the query, as the instruction carries no words of it. */
+const QUERY_INSTRUCTION = /^Instruct: [^\n]*\nQuery:/;
+
+/**
+ * A local OpenRouter that answers POST /embeddings with vectorOf and POST /rerank with the documents in reverse order.
+ * Point OPENROUTER_BASE_URL at `baseUrl` before the first getEnv().
+ */
 export async function startFakeEmbeddings(): Promise<FakeEmbeddings> {
-  const fake: FakeEmbeddings = { requests: [], mode: "ok", delayMs: 0, abandoned: 0, baseUrl: "", close: async () => {} };
+  const fake: FakeEmbeddings = { requests: [], mode: "ok", delayMs: 0, reranks: [], rerankMode: "reverse", abandoned: 0, baseUrl: "", close: async () => {} };
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
+    if (req.method === "POST" && req.url === "/api/v1/rerank") {
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as FakeEmbeddings["reranks"][number];
+      fake.reranks.push(body);
+      if (typeof fake.rerankMode === "number") return void res.writeHead(fake.rerankMode, { "content-type": "application/json" }).end("{}");
+      const results = body.documents.map((_document, index) => ({ index, relevance_score: (index + 1) / body.documents.length })).toReversed();
+      const count = fake.rerankMode === "partial" ? 1 : Number(body.top_n);
+      return void res
+        .writeHead(200, { "content-type": "application/json" })
+        .end(JSON.stringify({ model: body.model, provider: "Fake", results: results.slice(0, count), usage: { cost: 0.00002, total_tokens: 900 } }));
+    }
     if (req.method !== "POST" || req.url !== "/api/v1/embeddings") return void res.writeHead(404).end();
-    const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { input: string[]; dimensions: number; provider: unknown };
-    fake.requests.push({ input: body.input, dimensions: body.dimensions, provider: body.provider });
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { input: string[]; dimensions: number; provider: unknown; model: unknown };
+    fake.requests.push({ input: body.input, dimensions: body.dimensions, provider: body.provider, model: body.model });
     if (fake.mode === "hang") return void res.on("close", () => (fake.abandoned += 1));
     if (fake.mode !== "ok") return void res.writeHead(fake.mode, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: fake.mode, message: "no" } }));
     if (fake.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, fake.delayMs));
@@ -124,8 +149,8 @@ export async function startFakeEmbeddings(): Promise<FakeEmbeddings> {
       JSON.stringify({
         id: "embd-test",
         object: "list",
-        data: body.input.map((text, index) => ({ object: "embedding", index, embedding: vectorOf(text, body.dimensions) })),
-        model: EMBEDDING_MODEL,
+        data: body.input.map((text, index) => ({ object: "embedding", index, embedding: vectorOf(text.replace(QUERY_INSTRUCTION, ""), fake.dimensionsOverride ?? body.dimensions) })),
+        model: typeof body.model === "string" ? body.model : EMBEDDING_MODEL,
         usage: { prompt_tokens: 10, total_tokens: 10, cost: 0.000001 },
       }),
     );

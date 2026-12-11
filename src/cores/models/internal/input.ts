@@ -24,6 +24,21 @@ export const providerSlugSchema = z
 
 export const isProviderSlug = (value: unknown): value is string => providerSlugSchema.safeParse(value).success;
 
+/**
+ * A provider slug as an admin types it in the panel: trimmed and lowercased, then checked (`invalid` otherwise). The one
+ * schema of every model setting that pins a provider: a bot's chat (BOT-D13), its embeddings and reranker (KNO-D6, KNO-D14)
+ * and the instance's analytics (ANA-D8).
+ */
+export const providerSlugField = z.string().trim().toLowerCase().refine(isProviderSlug, "invalid");
+
+/**
+ * The provider a caller pins for a request (MDL-D27): preferred (`provider.order`, others still allowed) or the only one
+ * allowed (`provider.only`). One per request. Absent, nothing is sent and OpenRouter chooses. The same for chat, structured
+ * output, embeddings and rerank.
+ */
+export const providerChoiceSchema = z.strictObject({ slug: providerSlugSchema, only: z.boolean() });
+export type ProviderChoice = z.infer<typeof providerChoiceSchema>;
+
 // OpenRouter documents at most 3 fallback models; longer lists are rejected with a 400.
 export const MAX_FALLBACKS = 3;
 
@@ -117,11 +132,8 @@ export const chatInputSchema = z
     model: z.strictObject({
       primary: modelSlugSchema,
       fallbacks: z.array(modelSlugSchema).max(MAX_FALLBACKS).optional(),
-      /**
-       * The provider the bot pins (MDL-D27): preferred (`provider.order`, others still allowed) or the only one allowed
-       * (`provider.only`). One for the whole request, so it applies to the fallbacks too. Absent, nothing is sent.
-       */
-      provider: z.strictObject({ slug: providerSlugSchema, only: z.boolean() }).optional(),
+      /** The provider the bot pins (MDL-D27). One for the whole request, so it applies to the fallbacks too. */
+      provider: providerChoiceSchema.optional(),
     }),
     privacy: privacySchema.optional(),
     instructions: z.string().max(MAX_INSTRUCTIONS_CHARS),
@@ -155,11 +167,35 @@ export const embedInputSchema = z.strictObject({
   model: modelSlugSchema,
   dimensions: z.int().min(1).max(MAX_DIMENSIONS),
   values: z.array(z.string().min(1).max(MAX_EMBED_VALUE_CHARS)).min(1).max(MAX_EMBED_VALUES),
+  /** The provider the bot pins for its embeddings (MDL-D10). */
+  provider: providerChoiceSchema.optional(),
   privacy: privacySchema.optional(),
   abortSignal: z.instanceof(AbortSignal).optional(),
 });
 
 export type EmbedInput = z.input<typeof embedInputSchema>;
+
+// One rerank request: a search's candidates, not a corpus. OpenRouter publishes no maximum; the vendors take hundreds or more.
+export const MAX_RERANK_DOCUMENTS = 100;
+export const MAX_RERANK_QUERY_CHARS = 10_000;
+
+export const rerankInputSchema = z
+  .strictObject({
+    clientId: idSchema,
+    botId: idSchema,
+    conversationId: idSchema.optional(),
+    model: modelSlugSchema,
+    query: z.string().min(1).max(MAX_RERANK_QUERY_CHARS),
+    documents: z.array(z.string().min(1).max(MAX_EMBED_VALUE_CHARS)).min(1).max(MAX_RERANK_DOCUMENTS),
+    /** How many of the best documents to get back. */
+    topN: z.int().min(1).max(MAX_RERANK_DOCUMENTS),
+    provider: providerChoiceSchema.optional(),
+    privacy: privacySchema.optional(),
+    abortSignal: z.instanceof(AbortSignal).optional(),
+  })
+  .refine(({ topN, documents }) => topN <= documents.length, { path: ["topN"], message: "must not exceed the documents" });
+
+export type RerankInput = z.input<typeof rerankInputSchema>;
 
 // Ceilings of MDL-D17 on what goes in: generous for one analysis request, and well below the chat ones.
 export const MAX_OBJECT_SYSTEM_CHARS = 20_000;
@@ -175,6 +211,8 @@ export const objectInputSchema = z.strictObject({
   schema: z.instanceof(z.ZodObject),
   system: z.string().min(1).max(MAX_OBJECT_SYSTEM_CHARS),
   prompt: z.string().min(1).max(MAX_OBJECT_PROMPT_CHARS),
+  /** The provider the instance pins for its analytics (MDL-D17). */
+  provider: providerChoiceSchema.optional(),
   privacy: privacySchema.optional(),
   abortSignal: z.instanceof(AbortSignal).optional(),
 });

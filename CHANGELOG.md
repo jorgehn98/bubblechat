@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.4] - Unreleased
+
+### Added
+
+- An optional OpenRouter provider for every model, with the same «Prefer it / Only this provider» fields as a bot's chat provider: Settings → Analytics for the conversation analysis, and the bot's Knowledge tab for its embeddings and its reranker. Without one, nothing extra is sent (decision 0020).
+- Embeddings per bot: the model and its provider can be set for each bot in its Knowledge tab, `qwen/qwen3-embedding-8b` with no provider by default. Every model must return 1536-dimension vectors, the size of the whole instance, and the panel says so. Saving runs a short test embedding with the new settings (recorded and paid like any other) and refuses a model or provider that fails or returns another size. A new model first shows how many documents and chunks the bot would embed again, a floor of the tokens and, when the test reported a price, the cost, and once confirmed reindexes that bot's documents by itself, without testing again. Saving the same settings again sends through the reindex any document still left with the old model. A change of provider alone reindexes nothing.
+- An optional reranker per bot, off by default: a reranking model of OpenRouter (for example `cohere/rerank-4-fast`) orders the 30 best candidates of the knowledge search and the best 6 are used. If it fails or takes over 15 seconds, the search's own order is used and the activity log says so, and if it returns fewer results than asked, the search's own order fills the rest; with 6 candidates or fewer it is not called. Each call is recorded with the new purpose «Reranking», counts in the client's spend and the bot's cap, and shows in the per-purpose breakdown.
+
+### Changed
+
+- Analysis requests ask OpenRouter for `provider.require_parameters: true`, so they only go to providers that support their structured output.
+- Questions to a Qwen3 embedding model carry the query instruction of its model card; documents are unchanged and need no reindex.
+- A document whose vectors are of another embedding model (during a reindex, say) now answers to its words: only the meaning-based half of the search skips it.
+- The release workflow tries the signed attestation a second time, a minute after a failed first attempt, in the same run. 1.0.3 has no signed attestation: its release failed at that step with a transient Sigstore error after publishing the image, and one made afterwards would describe a run that did not build it (deployment guide).
 ## [1.0.3] - 2026-12-11
 
 ### Added

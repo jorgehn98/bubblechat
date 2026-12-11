@@ -17,7 +17,7 @@ import { sample } from "../../_sample";
 import { GalleryFrame } from "../../_frame";
 import { AdminShell, StateLinks } from "../_frame-a";
 import { pickState, stateHref } from "../_state";
-import { MODELS_URL } from "../bot/_sample";
+import { MODELS_URL, PROVIDERS_URL } from "../bot/_sample";
 import { copy, SETTINGS_STATES } from "./_copy";
 import {
   billingValues,
@@ -136,10 +136,10 @@ export default async function SettingsGallery({ searchParams }: { searchParams: 
   } else if (state.startsWith("analytics")) {
     const values =
       state === "analytics-off"
-        ? { model: "", idleMinutes: "30" }
+        ? { model: "", idleMinutes: "30", provider: "", providerMode: "prefer" as const }
         : state === "analytics-error"
-          ? { model: "qwen4", idleMinutes: "5" }
-          : { model: "qwen/qwen4-35b-a3b", idleMinutes: "30" };
+          ? { model: "qwen4", idleMinutes: "5", provider: "Deep Infra", providerMode: "only" as const }
+          : { model: "qwen/qwen4-35b-a3b", idleMinutes: "30", provider: "deepinfra", providerMode: "prefer" as const };
     page = (
       <AnalyticsSettingsTemplate
         texts={c.analytics}
@@ -147,6 +147,7 @@ export default async function SettingsGallery({ searchParams }: { searchParams: 
         values={values}
         errors={state === "analytics-error" ? { model: c.sample.modelInvalid, idleMinutes: c.sample.idleInvalid } : undefined}
         modelsUrl={MODELS_URL}
+        providersUrl={state === "analytics-off" ? undefined : PROVIDERS_URL}
         action={noop}
       />
     );

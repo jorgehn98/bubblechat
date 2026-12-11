@@ -8,13 +8,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } fro
 import { createBot } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
-import { NotFoundError, type AdminScope } from "@/platform/domain";
+import { auditFor } from "@/platform/audit";
+import { ForbiddenError, NotFoundError, type AdminScope } from "@/platform/domain";
 import { registerJob, startSender, stopWorker } from "@/platform/jobs";
 
 import {
   addFile,
   addText,
   countOutdatedEmbeddings,
+  searchModels,
+  setEmbeddingSettings,
+  setRerankSettings,
   deleteDocument,
   extractJob,
   getDocument,
@@ -28,6 +32,8 @@ import {
   search,
 } from "./index";
 import { INGEST_ATTEMPTS } from "./internal/ingest";
+import { EMBEDDING_MODEL } from "./internal/limits";
+import { PREFLIGHT_TEXT } from "./internal/settings";
 import { lockBot } from "./internal/store";
 import { startFakeEmbeddings, type FakeEmbeddings } from "./internal/test-kit";
 
@@ -60,6 +66,8 @@ afterAll(async () => {
 // Both operations act on every document of the instance: start each test from none (the files of a run share a database).
 beforeEach(async () => {
   fake.mode = "ok";
+  fake.delayMs = 0;
+  fake.dimensionsOverride = undefined;
   await db.execute(sql`delete from kno_documents`);
   await db.execute(sql`delete from pgboss.job where name in (${ingestJob.name}, ${extractJob.name})`);
   fake.requests.length = 0;
@@ -113,6 +121,12 @@ async function makeOutdated(id: string): Promise<void> {
 }
 
 const reindexEvents = async () => (await rows(sql`select data from plt_events where code = 'knowledge.reindex_queued' order by id`)).map((row) => row.data);
+
+const embeddingCalls = (botId: string) =>
+  rows<{ outcome: string; error_code: string | null; model_requested: string }>(sql`
+    select outcome, error_code, model_requested from mdl_calls where bot_id = ${botId} and purpose = 'embedding' order by at`);
+const auditOf = async (botId: string, action: string) =>
+  (await auditFor({ type: "bot", id: botId }, { limit: 50 })).items.filter((entry) => entry.change.action === action).toReversed();
 
 const failedEvents = (id: string) => rows(sql`select data from plt_events where code = 'knowledge.ingest_failed' and subject_id = ${id}`);
 
@@ -404,11 +418,13 @@ describe("reindex of documents of another embedding model", () => {
     const original = await chunksOf();
     expect(original.length).toBeGreaterThan(1);
     await makeOutdated(id);
-    expect(await search(botId, "warranty appliance")).toEqual([]);
+    // No vector of the bot's space, but its words still find it: keywords answer until the reindex is done (KNO-D12).
+    expect((await search(botId, "warranty appliance")).length).toBeGreaterThan(0);
+    expect(await search(botId, "warranty appliance zebra")).toEqual([]);
 
     await requeueOutdatedEmbeddings();
-    // While it waits it answers nothing and takes no room in the bot's totals.
-    expect(await search(botId, "warranty appliance")).toEqual([]);
+    // While it waits it answers by keyword only and takes no room in the bot's totals.
+    expect((await search(botId, "warranty appliance")).length).toBeGreaterThan(0);
     expect(await getDocument(admin, id)).toMatchObject({ status: "processing", chunks: 0 });
     expect(await getOverview(admin, botId)).toMatchObject({ chunks: 0, inUse: false });
     await ingest({ documentId: id });
@@ -465,6 +481,163 @@ const listed = async (botId: string) => (await listDocuments(admin, { botId, lim
 
 const chunkOwners = (botId: string) =>
   rows<{ document_id: string; embedding_model: string }>(sql`select distinct document_id, embedding_model from kno_chunks where bot_id = ${botId}`);
+
+describe("a bot's embedding model (KNO-D6)", () => {
+  const NEW_MODEL = "openai/text-embedding-3-small";
+
+  it("tests the new settings before saving, and refuses a model or provider that fails or gives another size", async () => {
+    const botId = await seedBot();
+    const change = { botId, model: NEW_MODEL, provider: " OpenAI ", providerOnly: true };
+
+    fake.mode = 500;
+    await expect(setEmbeddingSettings(admin, change)).rejects.toMatchObject({ fields: { model: "preflight_failed" } });
+    expect(fake.requests.at(-1)).toEqual({ model: NEW_MODEL, input: [PREFLIGHT_TEXT], dimensions: 1536, provider: { data_collection: "deny", only: ["openai"] } });
+    fake.mode = "ok";
+    fake.dimensionsOverride = 3072;
+    await expect(setEmbeddingSettings(admin, change)).rejects.toMatchObject({ fields: { model: "dimensions_mismatch" } });
+    // Each test is a call like any other, with its cost (MDL-D10).
+    expect(await embeddingCalls(botId)).toEqual([
+      { outcome: "failed", error_code: "http_500", model_requested: NEW_MODEL },
+      { outcome: "failed", error_code: "dimensions_mismatch", model_requested: NEW_MODEL },
+    ]);
+    expect(await searchModels(admin, botId)).toMatchObject({ embeddingModel: EMBEDDING_MODEL, embeddingProvider: null, embeddingProviderOnly: false });
+    expect(await auditOf(botId, "knowledge.set_embedding")).toEqual([]);
+
+    fake.dimensionsOverride = undefined;
+    // A bot without documents has nothing to embed again, so there is nothing to confirm.
+    expect(await setEmbeddingSettings(admin, change)).toEqual({ status: "saved", reindex: { documents: 0, queued: 0 } });
+    expect(await searchModels(admin, botId)).toMatchObject({ embeddingModel: NEW_MODEL, embeddingProvider: "openai", embeddingProviderOnly: true });
+    expect(await setEmbeddingSettings(admin, change)).toEqual({ status: "unchanged" });
+    expect(await embeddingCalls(botId)).toHaveLength(3);
+  });
+
+  it("asks to confirm with an estimate when the model changes, then reindexes only that bot's documents with it", async () => {
+    const botId = await seedBot();
+    const [one, two] = [await ready(botId, "one"), await ready(botId, "two")];
+    const elsewhere = await ready(await seedBot(), "other");
+    await clearJobs();
+
+    const asked = await setEmbeddingSettings(admin, { botId, model: NEW_MODEL, provider: null, providerOnly: false });
+    // Two documents of 129 characters in one chunk each, named with 3: ceil((2 × 129 + 2 × (3 + 3)) / 4) tokens, at the
+    // test call's price (0.000001 credits for 10 tokens).
+    expect(asked).toEqual({
+      status: "confirm",
+      model: NEW_MODEL,
+      confirm: `${NEW_MODEL}||prefer`,
+      estimate: { documents: 2, chunks: 2, estimatedTokens: 68, skipped: 0, estimatedUsd: "0.0000068" },
+    });
+    expect(await searchModels(admin, botId)).toMatchObject({ embeddingModel: EMBEDDING_MODEL });
+    expect(await queued()).toEqual([]);
+
+    // The provider changed after the estimate: those settings are tested and estimated again, nothing is saved.
+    const tests = fake.requests.length;
+    expect(await setEmbeddingSettings(admin, { botId, model: NEW_MODEL, provider: "openai", providerOnly: false, confirm: `${NEW_MODEL}||prefer` })).toMatchObject({
+      status: "confirm",
+      confirm: `${NEW_MODEL}|openai|prefer`,
+    });
+    expect(fake.requests.length).toBe(tests + 1);
+
+    // Confirming the settings that were estimated saves them without a second test call.
+    expect(await setEmbeddingSettings(admin, { botId, model: NEW_MODEL, provider: null, providerOnly: false, confirm: `${NEW_MODEL}||prefer` })).toEqual({
+      status: "saved",
+      reindex: { documents: 2, queued: 2 },
+    });
+    expect(fake.requests.length).toBe(tests + 1);
+    expect(await queued()).toEqual(sorted([one, two]));
+    expect((await auditOf(botId, "knowledge.set_embedding")).map((row) => row.change)).toEqual([{ action: "knowledge.set_embedding", fields: ["embeddingModel"] }]);
+    // While the vectors are made again, the words of the documents keep answering.
+    expect((await search(botId, "returns receipt")).length).toBeGreaterThan(0);
+
+    fake.requests.length = 0;
+    for (const id of [one, two]) await ingest({ documentId: id });
+    expect(fake.requests.map((request) => request.model)).toEqual([NEW_MODEL, NEW_MODEL]);
+    expect(await getDocument(admin, one)).toMatchObject({ status: "ready", embeddingModel: NEW_MODEL, embeddingDimensions: 1536, outdated: false });
+    expect(await getOverview(admin, botId)).toMatchObject({ outdated: 0, inUse: true });
+    expect(await getDocument(admin, elsewhere)).toMatchObject({ status: "ready", embeddingModel: EMBEDDING_MODEL, outdated: false });
+
+    fake.requests.length = 0;
+    expect((await search(botId, "returns receipt zebra")).length).toBeGreaterThan(0);
+    // The query is no longer a Qwen3 one: no instruction before it.
+    expect(fake.requests[0]).toMatchObject({ model: NEW_MODEL, input: ["returns receipt zebra"] });
+  });
+
+  it("sends through the reindex, on a save that changes nothing, the documents a save left of another model", async () => {
+    const botId = await seedBot();
+    const [one, two] = [await ready(botId, "one"), await ready(botId, "two")];
+    // As if a save had committed the model and its reindex had then failed: the documents are still ready with the old one.
+    await db.execute(sql`insert into kno_settings (bot_id, embedding_model) values (${botId}, ${NEW_MODEL})`);
+    await clearJobs();
+    const tests = fake.requests.length;
+
+    const again = { botId, model: NEW_MODEL, provider: null, providerOnly: false };
+    expect(await setEmbeddingSettings(admin, again)).toEqual({ status: "unchanged", reindex: { documents: 2, queued: 2 } });
+    expect(await queued()).toEqual(sorted([one, two]));
+    // Nothing to test: the settings are the saved ones. And once they are processing, a third save takes none.
+    expect(fake.requests.length).toBe(tests);
+    expect(await setEmbeddingSettings(admin, again)).toEqual({ status: "unchanged" });
+    expect(await queued()).toEqual(sorted([one, two]));
+  });
+
+  it("embeds nothing again when only the provider changes, and the next embeddings pin it", async () => {
+    const botId = await seedBot();
+    const id = await ready(botId, "one");
+    await clearJobs();
+
+    expect(await setEmbeddingSettings(admin, { botId, model: EMBEDDING_MODEL, provider: "nebius", providerOnly: false })).toEqual({ status: "saved" });
+    expect(fake.requests.at(-1)?.provider).toEqual({ data_collection: "deny", order: ["nebius"] });
+    expect(await queued()).toEqual([]);
+    expect(await getDocument(admin, id)).toMatchObject({ status: "ready", outdated: false });
+
+    await ready(botId, "two");
+    expect(fake.requests.at(-1)?.provider).toEqual({ data_collection: "deny", order: ["nebius"] });
+  });
+
+  it("embeds a document again when the model changed while its vectors were being made, instead of storing them", async () => {
+    const botId = await seedBot();
+    const id = await processing(botId, "one");
+    fake.delayMs = 300;
+    const running = ingest({ documentId: id });
+    while (fake.requests.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+    await db.execute(sql`insert into kno_settings (bot_id, embedding_model) values (${botId}, ${NEW_MODEL})
+      on conflict (bot_id) do update set embedding_model = excluded.embedding_model`);
+    await running;
+
+    expect(await stateOf(id)).toMatchObject({ status: "processing", ingest_attempts: 0 });
+    expect(await rows(sql`select 1 from kno_chunks where document_id = ${id}`)).toEqual([]);
+    expect(await queued()).toContain(id);
+
+    fake.delayMs = 0;
+    await ingest({ documentId: id });
+    expect(await getDocument(admin, id)).toMatchObject({ status: "ready", embeddingModel: NEW_MODEL });
+  });
+
+  it("switches the reranker with a model it requires, takes the provider in lowercase and audits field names", async () => {
+    const botId = await seedBot();
+    await expect(setRerankSettings(admin, { botId, enabled: true, model: "", provider: null, providerOnly: false })).rejects.toMatchObject({ fields: { model: "required" } });
+    await expect(setRerankSettings(admin, { botId, enabled: true, model: "rerank me", provider: null, providerOnly: false })).rejects.toMatchObject({ fields: { model: "invalid" } });
+    await expect(setRerankSettings(admin, { botId, enabled: true, model: "cohere/rerank-4-fast", provider: "co here", providerOnly: true })).rejects.toMatchObject({ fields: { provider: "invalid" } });
+
+    await setRerankSettings(admin, { botId, enabled: true, model: " cohere/rerank-4-fast ", provider: "Cohere", providerOnly: true });
+    expect(await searchModels(admin, botId)).toMatchObject({ rerankEnabled: true, rerankModel: "cohere/rerank-4-fast", rerankProvider: "cohere", rerankProviderOnly: true });
+    // Off keeps the model for the next time; without a provider «only» goes too.
+    await setRerankSettings(admin, { botId, enabled: false, model: "cohere/rerank-4-fast", provider: null, providerOnly: true });
+    expect(await searchModels(admin, botId)).toMatchObject({ rerankEnabled: false, rerankModel: "cohere/rerank-4-fast", rerankProvider: null, rerankProviderOnly: false });
+    expect((await auditOf(botId, "knowledge.set_rerank")).map((row) => row.change)).toEqual([
+      { action: "knowledge.set_rerank", fields: ["rerankEnabled", "rerankModel", "rerankProvider", "rerankProviderOnly"] },
+      { action: "knowledge.set_rerank", fields: ["rerankEnabled", "rerankProvider", "rerankProviderOnly"] },
+    ]);
+    await expect(db.execute(sql`update kno_settings set rerank_enabled = true, rerank_model = null where bot_id = ${botId}`)).rejects.toThrow(/Failed query/);
+  });
+
+  it("is the admin's alone", async () => {
+    const botId = await seedBot();
+    const client = { kind: "client", userId: randomUUID(), clientId: randomUUID() } as unknown as AdminScope;
+    await expect(searchModels(client, botId)).rejects.toThrow(ForbiddenError);
+    await expect(setEmbeddingSettings(client, { botId, model: NEW_MODEL, provider: null, providerOnly: false })).rejects.toThrow(ForbiddenError);
+    await expect(setRerankSettings(client, { botId, enabled: false, model: null, provider: null, providerOnly: false })).rejects.toThrow(ForbiddenError);
+    expect(fake.requests).toEqual([]);
+  });
+});
 
 describe("an upload with the name of a document that is being reindexed", () => {
   it("waits behind it instead of deleting it, so its text survives a new version that fails", async () => {

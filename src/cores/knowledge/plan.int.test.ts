@@ -60,7 +60,7 @@ describe("the plan of the hybrid search", () => {
     const botId = await seedTwoBots();
     const plan = await db.transaction(async (tx) => {
       for (const setting of HYBRID_SETTINGS) await tx.execute(sql.raw(setting));
-      const rows = await tx.execute<{ "QUERY PLAN": string }>(sql`explain ${hybridQuery({ botId, text: "chunk word7", vector: vectorOf("probe") })}`);
+      const rows = await tx.execute<{ "QUERY PLAN": string }>(sql`explain ${hybridQuery({ botId, text: "chunk word7", vector: vectorOf("probe"), model: EMBEDDING_MODEL })}`);
       return [...rows].map((row) => row["QUERY PLAN"]);
     });
     // The vector literal is cut out so that a failure message stays readable.

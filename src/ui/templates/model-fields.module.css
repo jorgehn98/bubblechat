@@ -1,0 +1,22 @@
+/* A model or provider field and its link to OpenRouter stay together inside the caller's stack. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1-5);
+}
+
+.input {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+}
+
+.link {
+  margin: 0;
+  font-size: var(--bc-text-xs);
+}
+
+.helpLink {
+  color: var(--bc-text-1);
+  font-weight: var(--bc-weight-strong);
+  text-decoration: underline;
+}

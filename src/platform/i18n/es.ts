@@ -127,6 +127,14 @@ export const es: Messages = {
       subjectEmail: { invalid: "Escribe un email completo, como nombre@ejemplo.com.", too_long: "Usa como máximo 254 caracteres." },
       subjectPhone: { invalid: "Escribe al menos 7 dígitos del teléfono, con el prefijo del país si lo tiene.", too_long: "Usa como máximo 40 caracteres." },
       subjectConversation: { invalid: "Escribe el id de la conversación, un uuid como 2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11.", too_long: "Usa como máximo 64 caracteres." },
+      provider: { invalid: "Usa el identificador de un proveedor de OpenRouter tal como lo da, en minúsculas: por ejemplo deepinfra o deepinfra/fp4." },
+      embeddingModel: {
+        required: "Escribe el id de un modelo de embeddings.",
+        invalid: "Usa el id de un modelo de OpenRouter con la forma proveedor/modelo.",
+        preflight_failed: "La prueba con este modelo y proveedor ha fallado y no se ha guardado nada. Comprueba el id, el proveedor y que la cuenta los permita; el motivo está en Actividad.",
+        dimensions_mismatch: "Este modelo no devuelve vectores de 1536 dimensiones y no se ha guardado. Elige uno que admita una salida de 1536 dimensiones.",
+        missing_key: "Este cliente no tiene una clave de OpenRouter lista, así que no se ha podido probar el modelo.",
+      },
       analyticsModel: {
         invalid: "Usa el id de un modelo de OpenRouter con la forma proveedor/modelo.",
         variant_not_allowed: "La variante «:online» envía parte de la conversación a un buscador web: quítala del id.",
@@ -740,7 +748,7 @@ export const es: Messages = {
         truncated: "solo las primeras {count}",
         missing: "Sin dato",
         columns: { time: "Hora", model: "Modelo", provider: "Proveedor", purpose: "Para", tokens: "Tokens (entrada / salida)", cost: "Coste (créditos USD)", outcome: "Resultado" },
-        purpose: { chat: "Respuesta", analytics: "Análisis", embedding: "Embeddings" },
+        purpose: { chat: "Respuesta", analytics: "Análisis", embedding: "Embeddings", rerank: "Reordenación" },
         outcome: { started: "En curso", completed: "Completa", aborted: "Cancelada", failed: "Fallida" },
         costState: { pending: "Pendiente", unavailable: "No disponible" },
       },
@@ -842,7 +850,74 @@ export const es: Messages = {
       documents: { one: "1 documento", other: "{count} documentos" },
     },
     agentSaved: "Ajuste del agente guardado.",
-    answer: {
+    models: {
+      saved: "Modelo de embeddings guardado.",
+      reindexing: {
+        one: "Modelo de embeddings guardado. 1 documento se está volviendo a indexar con él; mientras tanto responde solo por palabras clave.",
+        other: "Modelo de embeddings guardado. {count} documentos se están volviendo a indexar con él; mientras tanto responden solo por palabras clave.",
+      },
+      estimate:
+        "Cambiar a {model} obliga a calcular de nuevo los vectores de {documents} ({chunks}): unos {tokens} tokens como mínimo{price}. Mientras se reindexan, esos documentos responden solo por palabras clave. Pulsa «Guardar y reindexar» para seguir, o cambia el modelo.",
+      price: ", unos {usd} créditos USD al precio de la prueba",
+      rerankSaved: "Ajustes del reordenador guardados.",
+      texts: {
+        embedding: {
+          title: "Modelo de embeddings",
+          meta: "Solo lo cambia el admin",
+          model: {
+            label: "Modelo de embeddings",
+            help: "Id del modelo de OpenRouter que convierte los documentos y las preguntas en vectores; por defecto, qwen/qwen3-embedding-8b. Al guardar se hace una prueba corta con él y, si cambia, se vuelven a indexar todos los documentos de este bot.",
+            link: "Ver los modelos en OpenRouter",
+            newTab: "(se abre en una pestaña nueva)",
+          },
+          dimensions:
+            "El modelo tiene que poder devolver vectores de 1536 dimensiones: es el tamaño que guarda toda la instancia. La prueba al guardar lo comprueba y no deja guardar un modelo que devuelva otro tamaño.",
+          provider: {
+            label: "Proveedor de OpenRouter (opcional)",
+            help: "El identificador del proveedor tal como lo da OpenRouter, por ejemplo deepinfra o nebius. Vacío: OpenRouter elige. Cambiar solo el proveedor no reindexa: el mismo modelo da vectores del mismo espacio.",
+            link: "Ver en OpenRouter los proveedores del modelo guardado",
+            newTab: "(se abre en una pestaña nueva)",
+            mode: {
+              label: "Cómo usar el proveedor",
+              help: "«Preferirlo» lo prueba primero y, si falla, OpenRouter usa otro. «Solo este» no usa ningún otro: si cae, los documentos nuevos no se indexan y las preguntas se responden solo por palabras clave hasta que vuelva.",
+              prefer: "Preferirlo (si falla, otros)",
+              only: "Solo este proveedor",
+            },
+          },
+          save: "Guardar",
+          saving: "Probando el modelo…",
+          confirm: "Guardar y reindexar",
+        },
+        rerank: {
+          title: "Reordenador (reranker)",
+          meta: "Solo lo cambia el admin",
+          state: { on: "Activado", off: "Desactivado" },
+          label: "Reordenar los resultados",
+          description:
+            "Un modelo de reordenación elige los 6 mejores fragmentos de los 30 que encuentra la búsqueda. Puede mejorar la precisión con mucho contenido, pero añade tiempo antes de cada respuesta y una llamada más por búsqueda. Si falla, se usa el orden de la búsqueda. Si la búsqueda encuentra 6 fragmentos o menos, no se llama.",
+          model: {
+            label: "Modelo de reordenación",
+            help: "Id de un modelo de reordenación de OpenRouter, por ejemplo cohere/rerank-4-fast. Hace falta para activarlo; si lo desactivas, se guarda para la próxima vez.",
+            link: "Ver los modelos en OpenRouter",
+            newTab: "(se abre en una pestaña nueva)",
+          },
+          provider: {
+            label: "Proveedor de OpenRouter (opcional)",
+            help: "El identificador del proveedor tal como lo da OpenRouter, por ejemplo cohere. Vacío: OpenRouter elige.",
+            link: "Ver en OpenRouter los proveedores del modelo guardado",
+            newTab: "(se abre en una pestaña nueva)",
+            mode: {
+              label: "Cómo usar el proveedor",
+              help: "«Preferirlo» lo prueba primero y, si falla, OpenRouter usa otro. «Solo este» no usa ningún otro: si cae, la búsqueda usa su propio orden y queda en Actividad.",
+              prefer: "Preferirlo (si falla, otros)",
+              only: "Solo este proveedor",
+            },
+          },
+          save: "Guardar",
+          saving: "Guardando…",
+        },
+      },
+    },    answer: {
       missing: "Escribe la respuesta debajo de la pregunta.",
       nameTaken: "Ya hay un documento con este nombre. Cámbialo para no reemplazarlo.",
       nameHelp: "No puede ser el de un documento que ya existe: aquí no se reemplaza ninguno.",
@@ -1030,7 +1105,7 @@ export const es: Messages = {
     month: { label: "Mes", submit: "Ver" },
     progress: "día {day} de {days}",
     refresh: { label: "Actualizar ahora", pending: "Actualizando…" },
-    purposes: { chat: "Chat", analytics: "Analítica", embedding: "Embeddings" },
+    purposes: { chat: "Chat", analytics: "Analítica", embedding: "Embeddings", rerank: "Reordenación" },
     deletedBot: "Bot eliminado",
     notices: {
       reclosed: "{month} recalculado: revisión {revision}.",
@@ -1270,6 +1345,18 @@ export const es: Messages = {
       idle: {
         label: "Minutos de inactividad",
         help: "Una conversación se analiza cuando lleva este tiempo sin mensajes. De 10 a 240; 30 por defecto.",
+      },
+      provider: {
+        label: "Proveedor de OpenRouter (opcional)",
+        help: "El identificador del proveedor tal como lo da OpenRouter, por ejemplo deepinfra o deepinfra/fp4. Vacío: OpenRouter elige. Con proveedor o sin él, el análisis solo va a proveedores que admiten la salida estructurada que pide.",
+        link: "Ver en OpenRouter los proveedores del modelo guardado",
+        newTab: "(se abre en una pestaña nueva)",
+        mode: {
+          label: "Cómo usar el proveedor",
+          help: "«Preferirlo» lo prueba primero y, si falla, no sirve el modelo o no admite salida estructurada, OpenRouter usa otro. «Solo este» no usa ningún otro: si el proveedor cae o no cumple, el análisis de esa conversación falla, queda en Actividad y se reintenta más tarde, hasta 3 veces.",
+          prefer: "Preferirlo (si falla, otros)",
+          only: "Solo este proveedor",
+        },
       },
       cost: "La analítica es de toda la instancia: todos los clientes activos y sus bots. Al encenderla analiza también las conversaciones inactivas de los últimos 7 días, y envía su transcripción al proveedor del modelo, con la política de datos de cada bot (sin recopilación de datos y, si el bot tiene ZDR, pidiendo solo endpoints con retención cero, lo que no excluye la «Safety Retention» salvo en una cuenta «ZDR only»). El gasto se cuenta aparte, como «analítica», en el desglose de cada cliente, y suma al tope de gasto de su bot.",
       submit: "Guardar",

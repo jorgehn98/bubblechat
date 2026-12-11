@@ -71,7 +71,7 @@ describe("usageCost", () => {
 describe("callRows", () => {
   const texts = {
     ...patterns,
-    purpose: { chat: "Respuesta", analytics: "Análisis", embedding: "Embeddings" },
+    purpose: { chat: "Respuesta", analytics: "Análisis", embedding: "Embeddings", rerank: "Reordenación" },
     outcome: { started: "En curso", completed: "Completa", aborted: "Cancelada", failed: "Fallida" },
     costState: { pending: "Pendiente", unavailable: "No disponible" },
   };

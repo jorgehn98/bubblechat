@@ -39,6 +39,17 @@ function page(options: { admin: boolean; error?: { mode: "file"; code: "no_text"
       outdated={options.outdated ? plural("es", k.outdated, 1) : undefined}
       canEditAgent={options.admin}
       agent={options.admin ? { enabled: true, inUse: true, action: async () => ({}) } : undefined}
+      models={
+        options.admin
+          ? {
+              modelsUrl: "https://example.com/models",
+              providersUrls: { embedding: "https://example.com/qwen#providers" },
+              texts: k.models.texts,
+              embedding: { values: { model: "qwen/qwen3-embedding-8b", provider: "", providerMode: "prefer" }, action: async () => ({}) },
+              rerank: { values: { enabled: false, model: "", provider: "", providerMode: "prefer" }, action: async () => ({}) },
+            }
+          : undefined
+      }
       texts={k.texts}
     />,
   );
@@ -66,6 +77,20 @@ describe("KnowledgeScreen", () => {
     expect(client).toContain("Guía.pdf");
     expect(client).not.toContain('name="agentEnabled"');
     expect(client).not.toContain(k.texts.agent.label);
+  });
+
+  it("shows the admin the search models, with the 1536-dimension notice, and never a client user", () => {
+    const html = page({ admin: true });
+    expect(html).toContain(k.models.texts.embedding.title);
+    expect(html).toContain(k.models.texts.embedding.dimensions);
+    expect(html).toContain('value="qwen/qwen3-embedding-8b"');
+    expect(html).toContain('name="rerankEnabled"');
+    // One provider pattern for every model: the same two fields in each card.
+    expect([...html.matchAll(/name="providerMode"/g)]).toHaveLength(2);
+    const client = page({ admin: false });
+    expect(client).not.toContain(k.models.texts.embedding.title);
+    expect(client).not.toContain('name="rerankEnabled"');
+    expect(client).not.toContain("qwen/qwen3-embedding-8b");
   });
 
   it("tells a ready document of another embedding model to be reindexed, instead of saying it is ready", () => {

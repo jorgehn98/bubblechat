@@ -1,5 +1,7 @@
+import { dictionary } from "@/platform/i18n";
 import { KnowledgeDocumentsTemplate } from "@/ui/templates/knowledge/KnowledgeDocumentsTemplate";
 import type { DocumentRow } from "@/ui/templates/knowledge/KnowledgeDocumentsTemplate";
+import { SearchModelsCards } from "@/ui/templates/knowledge/SearchModelsCards";
 
 import type { SearchParams } from "../../_context";
 import { noop } from "../../_actions";
@@ -10,6 +12,7 @@ import { pickState, stateHref } from "../_state";
 import { T } from "../_sample-b";
 import { copy } from "./_copy";
 import { questions } from "../unanswered/_sample";
+import { MODELS_URL, PROVIDERS_URL } from "../bot/_sample";
 import { botOptions, documents, statusOf } from "./_sample";
 
 const STATES = [
@@ -108,6 +111,17 @@ export default async function KnowledgeGallery({ searchParams }: { searchParams:
         }}
         canEditAgent={!client}
         agent={client ? undefined : { enabled: true, inUse: rows.some((r) => r.status === "ready"), action: noop }}
+        models={
+          client ? undefined : (
+            <SearchModelsCards
+              modelsUrl={MODELS_URL}
+              providersUrls={{ embedding: PROVIDERS_URL, rerank: PROVIDERS_URL }}
+              texts={dictionary(ctx.lang).knowledge.models.texts}
+              embedding={{ values: { model: "qwen/qwen3-embedding-8b", provider: "nebius", providerMode: "prefer" }, action: noop }}
+              rerank={{ values: { enabled: true, model: "cohere/rerank-4-fast", provider: "", providerMode: "prefer" }, action: noop }}
+            />
+          )
+        }
         texts={c.texts}
       />
     </ShellB>

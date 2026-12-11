@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { Button } from "../../controls/Button";
 import { Switch } from "../../controls/Switch";
@@ -108,6 +109,8 @@ export type KnowledgeDocumentsTemplateProps = {
   canEditAgent: boolean;
   /** Needed when `canEditAgent`. */
   agent?: KnowledgeAgentSetting;
+  /** Admin only, under the agent switch: the models of the search (SearchModelsCards). Client users never see it. */
+  models?: ReactNode;
   texts: KnowledgeDocumentsTexts;
 };
 
@@ -126,6 +129,7 @@ export function KnowledgeDocumentsTemplate({
   add,
   canEditAgent,
   agent,
+  models,
   texts,
 }: KnowledgeDocumentsTemplateProps) {
   const t = texts;
@@ -269,6 +273,7 @@ export function KnowledgeDocumentsTemplate({
         </Finding>
       )}
       {showAgent && <AgentCard agent={agent} texts={t.agent} />}
+      {canEditAgent && models}
       {t.changes && !loading && (
         <DocumentChanges
           key={sections.documents}

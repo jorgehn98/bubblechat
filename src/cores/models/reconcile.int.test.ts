@@ -211,6 +211,27 @@ describe("reconciliation of a managed account", () => {
     expect(await callOf(embedding)).toMatchObject({ costState: "pending" });
   });
 
+  it("covers reranks with the real figure by default, and leaves them out when /activity does not report them (MDL-D28)", async () => {
+    const covered = await account();
+    const left = await account();
+    for (const { clientId, hash } of [covered, left]) {
+      await seedCall(clientId, YESTERDAY, "0.1");
+      await seedCall(clientId, YESTERDAY, "0.3", { purpose: "rerank" });
+      fake.setActivity(hash, YESTERDAY, [activity(YESTERDAY, "openai/gpt-x", 0.1), activity(YESTERDAY, "cohere/rerank-4-fast", 0.3)]);
+    }
+    const pendingCovered = await seedCall(covered.clientId, YESTERDAY, null, { purpose: "rerank" });
+    const pendingLeft = await seedCall(left.clientId, YESTERDAY, null, { purpose: "rerank" });
+
+    await reconcileClientDay(covered.clientId, YESTERDAY, { now: NOW });
+    await reconcileClientDay(left.clientId, YESTERDAY, { now: NOW, includesRerank: false });
+
+    expect(await dayOf(covered.clientId, YESTERDAY)).toMatchObject({ estimateUsd: "0.400000000000", actualUsd: "0.400000000000" });
+    expect(await callOf(pendingCovered)).toMatchObject({ costState: "unavailable", errorCode: "superseded_by_activity" });
+    // Not covered: the estimate only counts the chat, and the rerank keeps its own estimate and its pending cost.
+    expect(await dayOf(left.clientId, YESTERDAY)).toMatchObject({ estimateUsd: "0.100000000000" });
+    expect(await callOf(pendingLeft)).toMatchObject({ costState: "pending" });
+  });
+
   it("recovers the last 30 complete days and no more, then only repeats the last two", async () => {
     const { clientId } = await account();
 

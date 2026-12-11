@@ -56,6 +56,8 @@
         "usageByConversation",
         "isModelSlug",
         "isProviderSlug",
+        "providerSlugField",
+        "rerank",
         "REASONING_EFFORTS",
         "MODELS_CATALOGUE_URL",
         "providersPageUrl"
@@ -158,6 +160,9 @@
         "retryDocument",
         "deleteDocument",
         "setAgentEnabled",
+        "searchModels",
+        "setEmbeddingSettings",
+        "setRerankSettings",
         "listDocuments",
         "getDocument",
         "getOverview",

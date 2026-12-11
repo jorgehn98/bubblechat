@@ -10,7 +10,8 @@ import { sendJob, type JobOptions } from "@/platform/jobs";
 import { knoChunks, knoDocuments, knoUploads } from "../schema";
 import { chunkDocument, embeddingInput, type Chunk } from "./chunk";
 import type { DocumentType, ExtractionErrorCode, IngestErrorCode } from "./contract";
-import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "./limits";
+import { EMBEDDING_DIMENSIONS } from "./limits";
+import { searchSettings } from "./search-settings";
 import { lockBot } from "./store";
 import { normalizeSearchText } from "./text";
 import { queueVacuum } from "./vacuum";
@@ -140,7 +141,8 @@ async function ingestDocument(db: Db, document: Pending): Promise<void> {
   const config = await agentConfig(document.botId);
   // A bot that no longer exists takes its documents with it.
   if (!config) return;
-
+  // The bot's model and provider when the attempt starts; the swap checks the model again under the bot's lock.
+  const { embedding } = await searchSettings(document.botId, db);
 
   const inputs = chunks.map((chunk) => embeddingInput(document.name, chunk));
   const vectors: number[][] = [];
@@ -148,9 +150,10 @@ async function ingestDocument(db: Db, document: Pending): Promise<void> {
     const { embeddings } = await embed({
       clientId: document.clientId,
       botId: document.botId,
-      model: EMBEDDING_MODEL,
+      model: embedding.model,
       dimensions: EMBEDDING_DIMENSIONS,
       values: inputs.slice(from, from + EMBED_BATCH),
+      ...(embedding.provider ? { provider: embedding.provider } : {}),
       privacy: { zdr: config.zdr },
     });
     vectors.push(...embeddings);
@@ -160,11 +163,16 @@ async function ingestDocument(db: Db, document: Pending): Promise<void> {
       .set({ updatedAt: sql`now()` })
       .where(and(eq(knoDocuments.id, document.id), eq(knoDocuments.status, "processing")));
   }
-  await swapIn(db, document, chunks, vectors);
+  await swapIn(db, document, embedding.model, chunks, vectors);
 }
 
-/** The one transaction that makes the new version visible and retires the old one. */
-async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: number[][]): Promise<void> {
+/**
+ * The one transaction that makes the new version visible and retires the old one. If the bot's embedding model changed
+ * while the vectors were being made, they are of a space no search reads: nothing is swapped and the document goes
+ * through the ingest again, with its attempts back to zero (KNO-D6). The change of model takes the same lock.
+ */
+async function swapIn(db: Db, document: Pending, model: string, chunks: Chunk[], vectors: number[][]): Promise<void> {
+  let again = false;
   const deletedChunks = await db.transaction(async (tx) => {
     await lockBot(tx, document.botId);
     const [current] = await tx
@@ -174,6 +182,11 @@ async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: numbe
       .for("update");
     // Deleted, replaced by a newer upload or already settled while the embeddings were being made.
     if (!current || current.status !== "processing") return false;
+    if ((await searchSettings(document.botId, tx)).embedding.model !== model) {
+      await tx.update(knoDocuments).set({ ingestAttempts: 0, updatedAt: sql`now()` }).where(eq(knoDocuments.id, document.id));
+      again = true;
+      return false;
+    }
     // A reindexed document still holds the chunks of the other model (KNO-D12).
     const own = await tx.delete(knoChunks).where(and(eq(knoChunks.botId, document.botId), eq(knoChunks.documentId, document.id)));
     for (let from = 0; from < chunks.length; from += INSERT_BATCH) {
@@ -186,7 +199,7 @@ async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: numbe
           page: chunk.page,
           content: chunk.content,
           searchText: normalizeSearchText(`${chunk.headingPath.join(" ")} ${chunk.content}`),
-          embeddingModel: EMBEDDING_MODEL,
+          embeddingModel: model,
           embedding: vectors[from + offset] as number[],
         })),
       );
@@ -198,7 +211,7 @@ async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: numbe
       .set({
         status: "ready",
         errorCode: null,
-        embeddingModel: EMBEDDING_MODEL,
+        embeddingModel: model,
         embeddingDimensions: EMBEDDING_DIMENSIONS,
         chunkCount: chunks.length,
         updatedAt: sql`now()`,
@@ -208,4 +221,6 @@ async function swapIn(db: Db, document: Pending, chunks: Chunk[], vectors: numbe
     return own.count > 0 || current.replacesId !== null;
   });
   if (deletedChunks) await queueVacuum();
+  // A send that fails leaves the document processing, for the sweep (KNO-D11).
+  if (again) await sendIngest(document.id);
 }

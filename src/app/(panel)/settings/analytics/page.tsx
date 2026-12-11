@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { analyticsSettings } from "@/cores/analytics";
-import { MODELS_CATALOGUE_URL } from "@/cores/models";
+import { MODELS_CATALOGUE_URL, providersPageUrl } from "@/cores/models";
 import { dictionary } from "@/platform/i18n";
 
 import { requireAdmin } from "../../_auth/access";
@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AnalyticsSettingsPage() {
   const signed = await requireAdmin();
-  const [{ model, idleMinutes }, locale] = await Promise.all([analyticsSettings(signed.scope), getLocale()]);
+  const [{ model, idleMinutes, provider, providerOnly }, locale] = await Promise.all([analyticsSettings(signed.scope), getLocale()]);
   const m = dictionary(locale);
 
   return (
@@ -27,9 +27,10 @@ export default async function AnalyticsSettingsPage() {
       <AnalyticsSettingsScreen
         texts={{ frame: m.settingsFrame, ...m.analyticsSettings.form }}
         hrefs={SETTINGS_HREFS}
-        values={{ model: model ?? "", idleMinutes: String(idleMinutes) }}
+        values={{ model: model ?? "", idleMinutes: String(idleMinutes), provider: provider ?? "", providerMode: providerOnly ? "only" : "prefer" }}
         on={model !== null}
         modelsUrl={MODELS_CATALOGUE_URL}
+        providersUrl={model === null ? undefined : providersPageUrl(model)}
         action={analyticsSettingsAction}
       />
     </PanelShell>

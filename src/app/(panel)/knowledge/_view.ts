@@ -1,4 +1,4 @@
-import { isExtractionError, type DocumentDetail, type DocumentSummary, type KnowledgeOverview } from "@/cores/knowledge";
+import { isExtractionError, type DocumentDetail, type DocumentSummary, type KnowledgeOverview, type ReindexEstimate } from "@/cores/knowledge";
 import { plural, type Locale, type Messages } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 import type { AddDocumentError, AddDocumentErrorCode } from "@/ui/templates/knowledge/AddDocumentDialog";
@@ -159,4 +159,20 @@ export function detailView(locale: Locale, doc: DocumentDetail, admin: boolean, 
     stale: doc.stale,
     preview: { text: doc.preview, shown: number.format(shown), total: number.format(doc.characters) },
   };
+}
+
+/**
+ * What the admin reads before a change of embedding model reindexes the bot (KNO-D6): the documents and chunks, a
+ * floor of their tokens and, when the test call reported a price, what that comes to in USD credits.
+ */
+export function estimateText(locale: Locale, k: Messages["knowledge"], model: string, estimate: ReindexEstimate): string {
+  const number = new Intl.NumberFormat(locale);
+  const price = estimate.estimatedUsd === null ? "" : fill(k.models.price, { usd: new Intl.NumberFormat(locale, { maximumSignificantDigits: 3 }).format(Number(estimate.estimatedUsd)) });
+  return fill(k.models.estimate, {
+    model,
+    documents: plural(locale, k.counts.documents, estimate.documents),
+    chunks: plural(locale, k.counts.chunks, estimate.chunks),
+    tokens: number.format(estimate.estimatedTokens),
+    price,
+  });
 }

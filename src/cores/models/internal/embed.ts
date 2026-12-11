@@ -10,6 +10,7 @@ import { mdlCalls } from "../schema";
 import { boundedCost, boundedCount, boundedName, safeRecord, upsertCalls, type CallRow } from "./calls";
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
 import { embedInputSchema, type EmbedInput } from "./input";
+import { providerPreferences } from "./routing";
 import { transportFor, type Transport } from "./transport";
 
 export interface EmbedResult {
@@ -17,6 +18,11 @@ export interface EmbedResult {
   turnId: string;
   /** One vector per value, in the order of the values, each with exactly the requested dimensions. */
   embeddings: number[][];
+  /**
+   * The input tokens and the cost in USD credits the response reported (null when it did not), as recorded in mdl_calls.
+   * Only for an admin's estimate (the reindex of a bot, KNO-D6): a client scope never gets a cost (MDL-D8).
+   */
+  usage: { tokens: number | null; costUsd: string | null };
 }
 
 interface Deps {
@@ -69,10 +75,7 @@ export async function startEmbed(rawInput: EmbedInput, { db, transport: given, t
     const result = await embedMany({
       model: openrouter.textEmbeddingModel(input.model, {
         // The embedding settings type has no zdr, and extraBody is merged over the settings.
-        extraBody: {
-          dimensions,
-          provider: { data_collection: input.privacy?.dataCollection ?? "deny", ...(input.privacy?.zdr ? { zdr: true } : {}) },
-        },
+        extraBody: { dimensions, provider: providerPreferences(input.privacy, input.provider) },
       }),
       values: input.values,
       maxRetries: 0,
@@ -113,7 +116,7 @@ export async function startEmbed(rawInput: EmbedInput, { db, transport: given, t
     // The vectors were paid for and are returned anyway; only this call's cost record is lost (MDL-D10).
     await safeRecord({ level: "error", code: "models.record_failed", ...event, data: { botId, errorCode: safeErrorCode(error) } }, db);
     if (!embeddings) throw failure;
-    return { turnId, embeddings };
+    return { turnId, embeddings, usage: { tokens: row.inputTokens ?? null, costUsd: row.costUsd ?? null } };
   }
 
   if (row.outcome === "failed") {
@@ -122,7 +125,7 @@ export async function startEmbed(rawInput: EmbedInput, { db, transport: given, t
     await safeRecord({ level: "warn", code: "models.cost_unavailable", ...event, data: { botId, step: 0 } }, db);
   }
   if (!embeddings) throw failure;
-  return { turnId, embeddings };
+  return { turnId, embeddings, usage: { tokens: row.inputTokens ?? null, costUsd: row.costUsd ?? null } };
 }
 
 /**

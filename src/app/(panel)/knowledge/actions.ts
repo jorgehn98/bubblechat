@@ -4,15 +4,17 @@ import { refresh } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
-import { addText, AddDocumentError, deleteDocument, retryDocument, setAgentEnabled } from "@/cores/knowledge";
+import { addText, AddDocumentError, deleteDocument, retryDocument, setAgentEnabled, setEmbeddingSettings, setRerankSettings } from "@/cores/knowledge";
 import { ConflictError, InvalidInputError, isUuid, NotFoundError, type Scope } from "@/platform/domain";
-import { dictionary } from "@/platform/i18n";
+import { dictionary, plural } from "@/platform/i18n";
+import { readProviderFields } from "@/ui/templates/ProviderFields";
 import type { AddDocumentError as AddFailure } from "@/ui/templates/knowledge/AddDocumentDialog";
+import type { EmbeddingSettingsProps, RerankSettingsProps } from "@/ui/templates/knowledge/SearchModelsCards";
 
 import { requireAdmin, requireScope } from "../_auth/access";
 import { describePathErrors, errorText } from "../_errors";
 import { readDocuments } from "./_documents";
-import { documentsHref } from "./_view";
+import { documentsHref, estimateText } from "./_view";
 
 export type AddTextState = {
   /** After a failed add: what to show, what was typed (React resets the form) and a new key that reopens the dialog. */
@@ -22,6 +24,9 @@ export type AddTextState = {
 };
 
 export type AgentState = { notice?: { tone: "success" | "danger"; text: string } };
+
+export type EmbeddingState = Partial<Pick<EmbeddingSettingsProps, "notice" | "values" | "errors" | "confirm">>;
+export type RerankState = Partial<Pick<RerankSettingsProps, "notice" | "values" | "errors">>;
 
 /**
  * Adds pasted text to the bot the page bound. The id comes from the page but is still a
@@ -158,4 +163,63 @@ export async function agentAction(botId: unknown, _previous: AgentState, formDat
   }
   refresh();
   return { notice: { tone: "success", text: dictionary(await getLocale()).knowledge.agentSaved } };
+}
+
+/** Where the core's paths go on the cards of the search models; the model's wording is the embedding one where it differs. */
+const modelErrors = (wording: string) => (path: string) => (path === "model" ? { key: "model", wording } : path === "provider" ? { key: "provider" } : undefined);
+
+/**
+ * The embedding model of the bot the page bound and its provider (KNO-D6). The core tests them first; a new model with
+ * documents comes back as an estimate to confirm (the form posts it back as `confirm`), and once saved the bot's
+ * documents are reindexed.
+ */
+export async function embeddingAction(botId: unknown, _previous: EmbeddingState, formData: FormData): Promise<EmbeddingState> {
+  const { scope } = await requireAdmin();
+  const id = String(botId);
+  if (!isUuid(id)) notFound();
+  const locale = await getLocale();
+  const m = dictionary(locale);
+  const provider = readProviderFields(formData, { slug: "provider", mode: "providerMode" });
+  const values = { model: String(formData.get("model") ?? ""), provider: provider.values.slug, providerMode: provider.values.mode };
+  const confirm = formData.get("confirm");
+  let result: Awaited<ReturnType<typeof setEmbeddingSettings>>;
+  try {
+    result = await setEmbeddingSettings(scope, {
+      botId: id,
+      model: values.model,
+      provider: provider.provider,
+      providerOnly: provider.providerOnly,
+      ...(typeof confirm === "string" && confirm !== "" ? { confirm } : {}),
+    });
+  } catch (error) {
+    if (error instanceof NotFoundError) notFound();
+    const described = describePathErrors(m, error, modelErrors("embeddingModel"));
+    if (described === null) throw error;
+    return { values, errors: described.fields, ...(described.form === undefined ? {} : { notice: { tone: "danger", text: described.form } }) };
+  }
+  const k = m.knowledge;
+  if (result.status === "confirm") return { values, confirm: { key: result.confirm, text: estimateText(locale, k, result.model, result.estimate) } };
+  refresh();
+  const reindexed = result.reindex?.documents ?? 0;
+  return { notice: { tone: "success", text: reindexed > 0 ? plural(locale, k.models.reindexing, reindexed) : k.models.saved } };
+}
+
+/** The optional reranker of the bot the page bound (KNO-D14). The switch posts "on" only while it is on. */
+export async function rerankAction(botId: unknown, _previous: RerankState, formData: FormData): Promise<RerankState> {
+  const { scope } = await requireAdmin();
+  const id = String(botId);
+  if (!isUuid(id)) notFound();
+  const m = dictionary(await getLocale());
+  const provider = readProviderFields(formData, { slug: "provider", mode: "providerMode" });
+  const values = { enabled: formData.get("rerankEnabled") === "on", model: String(formData.get("model") ?? ""), provider: provider.values.slug, providerMode: provider.values.mode };
+  try {
+    await setRerankSettings(scope, { botId: id, enabled: values.enabled, model: values.model, provider: provider.provider, providerOnly: provider.providerOnly });
+  } catch (error) {
+    if (error instanceof NotFoundError) notFound();
+    const described = describePathErrors(m, error, modelErrors("model"));
+    if (described === null) throw error;
+    return { values, errors: described.fields, ...(described.form === undefined ? {} : { notice: { tone: "danger", text: described.form } }) };
+  }
+  refresh();
+  return { notice: { tone: "success", text: m.knowledge.models.rerankSaved } };
 }

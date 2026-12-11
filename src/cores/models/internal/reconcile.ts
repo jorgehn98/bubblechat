@@ -7,7 +7,7 @@ import type { JobOptions } from "@/platform/jobs";
 
 import { mdlClientAccounts, mdlDailyActuals, mdlReconciledDays, type RECONCILE_SOURCES } from "../schema";
 import { safeRecord } from "./calls";
-import { ACTIVITY_INCLUDES_EMBEDDINGS, addDays, coveredCalls, daySchema, inDays, utcDay } from "./days";
+import { addDays, coveredCalls, daySchema, inDays, utcDay, type ActivityCoverage } from "./days";
 import { MissingApiKeyError } from "./errors";
 import { fetchActivity, isRetryable, keyUsage, ManagementError, type ActivityRow } from "./management";
 import { keyInUse, transportForMode } from "./transport";
@@ -35,24 +35,23 @@ const DRIFT_MINIMUM_USD = "0.50";
 /** Never an amount or a key: callers that want figures read them. */
 export type ReconcileResult = { status: "ok" } | { status: "failed" | "skipped"; code: string };
 
-interface Options {
+/** `includesEmbeddings` and `includesRerank` are test seams over `ACTIVITY_INCLUDES_EMBEDDINGS` and `ACTIVITY_INCLUDES_RERANK`. */
+interface Options extends ActivityCoverage {
   now?: Date;
-  /** Test seam over `ACTIVITY_INCLUDES_EMBEDDINGS`. */
-  includesEmbeddings?: boolean;
 }
 
 interface Context {
   db: Db;
   now: Date;
   today: string;
-  includesEmbeddings: boolean;
+  coverage: ActivityCoverage;
 }
 
-const context = ({ now = new Date(), includesEmbeddings = ACTIVITY_INCLUDES_EMBEDDINGS }: Options): Context => ({
+const context = ({ now = new Date(), includesEmbeddings, includesRerank }: Options): Context => ({
   db: getDb(),
   now,
   today: utcDay(now),
-  includesEmbeddings,
+  coverage: { includesEmbeddings, includesRerank },
 });
 
 /** A client account that can be reconciled, as it was when it was read. */
@@ -227,11 +226,11 @@ async function readByMarkers({ db, today }: Context, { clientId, offSince }: Acc
 }
 
 /** Whether we know the client's key spent something on the day. */
-async function knownSpend({ db, includesEmbeddings }: Context, clientId: string, day: string): Promise<boolean> {
+async function knownSpend({ db, coverage }: Context, clientId: string, day: string): Promise<boolean> {
   const [row] = await db.execute<{ spent: boolean }>(sql`
     select exists (
       select 1 from mdl_calls
-      where client_id = ${clientId} and ${inDays(day, day)} and ${coveredCalls(includesEmbeddings, sql`'activity'`)} and cost_state = 'known' and cost_usd > 0
+      where client_id = ${clientId} and ${inDays(day, day)} and ${coveredCalls(coverage, sql`'activity'`)} and cost_state = 'known' and cost_usd > 0
     ) as spent
   `);
   return row?.spent === true;
@@ -269,7 +268,7 @@ async function lockDay(tx: Executor, clientId: string, day: string, source: Fail
 }
 
 /** Replaces the day's real figures, closes the calls they stand for and records a first, large deviation. */
-async function writeReading(tx: Executor, { includesEmbeddings }: Context, { clientId }: Account, day: string, reading: Reading, startedAt: string): Promise<void> {
+async function writeReading(tx: Executor, { coverage }: Context, { clientId }: Account, day: string, reading: Reading, startedAt: string): Promise<void> {
   const before = await lockDay(tx, clientId, day, reading.source, startedAt);
   // The lock orders the writes, not the readings: one that started later has already written a fresher figure.
   if (before.status === "ok" && before.newer) return;
@@ -286,7 +285,7 @@ async function writeReading(tx: Executor, { includesEmbeddings }: Context, { cli
       group by r.model
     `);
   }
-  const covered = sql`client_id = ${clientId} and ${inDays(day, day)} and ${coveredCalls(includesEmbeddings, sql`${reading.source}::text`)}`;
+  const covered = sql`client_id = ${clientId} and ${inDays(day, day)} and ${coveredCalls(coverage, sql`${reading.source}::text`)}`;
   const [figures] = await tx
     .update(mdlReconciledDays)
     .set({

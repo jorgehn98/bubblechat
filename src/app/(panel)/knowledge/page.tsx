@@ -3,7 +3,8 @@ import { redirect, notFound } from "next/navigation";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot, listBots, type Bot } from "@/cores/bots";
-import { getOverview, KNOWLEDGE_LIMITS } from "@/cores/knowledge";
+import { getOverview, KNOWLEDGE_LIMITS, searchModels } from "@/cores/knowledge";
+import { MODELS_CATALOGUE_URL, providersPageUrl } from "@/cores/models";
 import { isUuid, type Scope } from "@/platform/domain";
 import { dictionary, plural } from "@/platform/i18n";
 import { Card } from "@/ui/data/Card";
@@ -17,10 +18,10 @@ import { errorText } from "../_errors";
 import { first, type SearchParams } from "../_params";
 import { PanelShell } from "../_shell/PanelShell";
 import { questionText } from "../unanswered/_view";
-import { agentAction, addAnswerAction, addTextAction, deleteDocumentAction, retryDocumentAction } from "./actions";
+import { agentAction, addAnswerAction, addTextAction, deleteDocumentAction, embeddingAction, rerankAction, retryDocumentAction } from "./actions";
 import { AutoRefresh } from "./AutoRefresh";
 import { readDocuments } from "./_documents";
-import { KnowledgeScreen } from "./KnowledgeScreen";
+import { KnowledgeScreen, type SearchModelsSetup } from "./KnowledgeScreen";
 import { addErrorFromQuery, canRetry, documentsHref, failedFinding, isWorking, rowView, uploadUrl, usageText } from "./_view";
 
 /** The most bots a client's picker lists. */
@@ -79,12 +80,38 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
     );
   }
 
-  const [documents, overview, question] = await Promise.all([
+  const [documents, overview, question, searchSetup] = await Promise.all([
     readDocuments(scope, bot.id),
     getOverview(scope, bot.id),
     askedQuestion(scope, bot.id, first(params.question), first(params.n)),
+    // The agent's configuration is the admin's alone (BOT-D2): a client user's page never reads it.
+    scope.kind === "admin" ? searchModels(scope, bot.id) : null,
   ]);
   if (overview === null) notFound();
+  const models: SearchModelsSetup | undefined =
+    searchSetup === null
+      ? undefined
+      : {
+          modelsUrl: MODELS_CATALOGUE_URL,
+          providersUrls: {
+            embedding: providersPageUrl(searchSetup.embeddingModel),
+            ...(searchSetup.rerankModel === null ? {} : { rerank: providersPageUrl(searchSetup.rerankModel) }),
+          },
+          texts: k.models.texts,
+          embedding: {
+            values: { model: searchSetup.embeddingModel, provider: searchSetup.embeddingProvider ?? "", providerMode: searchSetup.embeddingProviderOnly ? "only" : "prefer" },
+            action: embeddingAction.bind(null, bot.id),
+          },
+          rerank: {
+            values: {
+              enabled: searchSetup.rerankEnabled,
+              model: searchSetup.rerankModel ?? "",
+              provider: searchSetup.rerankProvider ?? "",
+              providerMode: searchSetup.rerankProviderOnly ? "only" : "prefer",
+            },
+            action: rerankAction.bind(null, bot.id),
+          },
+        };
 
   const path = documentsHref(bot.id);
   const fileError = addErrorFromQuery(first(params.add), first(params.error), {
@@ -123,6 +150,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Se
         textAction={question === undefined ? addTextAction.bind(null, bot.id) : addAnswerAction.bind(null, bot.id, question)}
         canEditAgent={admin}
         agent={admin ? { enabled: overview.agentEnabled, inUse: overview.inUse, action: agentAction.bind(null, bot.id) } : undefined}
+        models={models}
         // Started from a question, a taken name is refused instead of replacing that document, and the help says so.
         texts={{
           ...k.texts,

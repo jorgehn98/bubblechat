@@ -33,11 +33,30 @@ const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
 
 // bot_id references bot_bots(id) and client_id references cli_clients(id): the foreign keys are written
 // by hand in the migration, because a core may not import another core's schema.
-export const knoSettings = pgTable("kno_settings", {
-  botId: uuid("bot_id").primaryKey(),
-  agentEnabled: boolean("agent_enabled").notNull().default(true),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+// A bot without a row has the defaults: the agent searches, with the default embedding model and no reranker.
+export const knoSettings = pgTable(
+  "kno_settings",
+  {
+    botId: uuid("bot_id").primaryKey(),
+    agentEnabled: boolean("agent_enabled").notNull().default(true),
+    // The bot's embedding model (KNO-D6); null is EMBEDDING_MODEL. Its vectors must have EMBEDDING_DIMENSIONS.
+    embeddingModel: text("embedding_model"),
+    // The OpenRouter provider its embeddings pin (MDL-D27), preferred or alone; null lets OpenRouter choose.
+    embeddingProvider: text("embedding_provider"),
+    embeddingProviderOnly: boolean("embedding_provider_only").notNull().default(false),
+    // The optional reranker of the search (KNO-D14), off by default.
+    rerankEnabled: boolean("rerank_enabled").notNull().default(false),
+    rerankModel: text("rerank_model"),
+    rerankProvider: text("rerank_provider"),
+    rerankProviderOnly: boolean("rerank_provider_only").notNull().default(false),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("kno_settings_embedding_provider_check", sql`not ${table.embeddingProviderOnly} or ${table.embeddingProvider} is not null`),
+    check("kno_settings_rerank_provider_check", sql`not ${table.rerankProviderOnly} or ${table.rerankProvider} is not null`),
+    check("kno_settings_rerank_model_check", sql`not ${table.rerankEnabled} or ${table.rerankModel} is not null`),
+  ],
+);
 
 export const knoDocuments = pgTable(
   "kno_documents",

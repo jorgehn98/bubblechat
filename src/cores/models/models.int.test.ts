@@ -893,6 +893,22 @@ describe("embed", () => {
     expect(allow?.body.provider).toEqual({ data_collection: "allow" });
   });
 
+  it("pins the bot's embedding provider, preferred or alone, next to the data policy; without one nothing is added", async () => {
+    answerEmbeddings({ count: 1, dimensions: 4, usage: { cost: 0.000001 } });
+    await startEmbed(embedInput({ values: ["uno"], provider: { slug: "nebius", only: false } }), { db, transport });
+    await startEmbed(embedInput({ values: ["uno"], provider: { slug: "deepinfra", only: true }, privacy: { zdr: true } }), { db, transport });
+
+    const [prefer, only] = embedRequests.slice(-2);
+    expect(prefer?.body).toEqual({ model: "qwen/qwen3-embedding-8b", input: ["uno"], dimensions: 4, provider: { data_collection: "deny", order: ["nebius"] } });
+    expect(only?.body.provider).toEqual({ data_collection: "deny", zdr: true, only: ["deepinfra"] });
+  });
+
+  it("returns the tokens and the cost the response reported, for an admin's estimate", async () => {
+    answerEmbeddings({ count: 1, dimensions: 4, usage: { cost: 0.0000024 } });
+    const result = await startEmbed(embedInput({ values: ["uno"] }), { db, transport });
+    expect(result.usage).toEqual({ tokens: 12, costUsd: "0.0000024" });
+  });
+
   it("marks the cost unavailable with a warning when the response has none", async () => {
     answerEmbeddings({ count: 2, dimensions: 4 });
     const input = embedInput();

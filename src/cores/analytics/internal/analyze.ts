@@ -34,6 +34,8 @@ export interface GenerateObjectInput {
   system: string;
   prompt: string;
   privacy: { dataCollection: "deny"; zdr: boolean };
+  /** The provider the instance pins for its analytics (ANA-D8); absent, OpenRouter chooses. */
+  provider?: { slug: string; only: boolean };
 }
 
 export interface Deps {
@@ -203,8 +205,14 @@ async function save({ conversation, lastMessageAt, model, result }: Saved): Prom
   return { result: object ? "done" : "failed", runs: row.runs };
 }
 
+/** What every analysis of a pass asks for: the model and the provider of the settings. */
+interface Target {
+  model: string;
+  provider?: { slug: string; only: boolean };
+}
+
 /** One conversation: the row, the bot, the budget, the text, the model and the save. */
-async function analyzeOne(conversation: IdleConversation, model: string, deps: Deps, deniedBots: ReadonlySet<string>): Promise<Outcome> {
+async function analyzeOne(conversation: IdleConversation, { model, provider }: Target, deps: Deps, deniedBots: ReadonlySet<string>): Promise<Outcome> {
   if (deniedBots.has(conversation.botId)) return { result: "skipped" };
   // The cap of runs and the last message already analysed are read here from the row itself, whatever the list passed to the selection held.
   const [row] = await guarded(() =>
@@ -240,6 +248,7 @@ async function analyzeOne(conversation: IdleConversation, model: string, deps: D
     system: SYSTEM_PROMPT,
     prompt: transcriptPrompt(input.messages),
     privacy: { dataCollection: "deny", zdr: bot.zdr },
+    ...(provider ? { provider } : {}),
   };
   let result: Saved["result"];
   try {
@@ -308,7 +317,10 @@ export async function analyzeIdle(given: Partial<Deps> = {}): Promise<PassResult
     const deps = { ...defaultDeps(), ...given };
     const settings = await readSettings();
     if (settings.model === null) return result;
-    const { model } = settings;
+    const target: Target = {
+      model: settings.model,
+      ...(settings.provider === null ? {} : { provider: { slug: settings.provider, only: settings.providerOnly } }),
+    };
 
     const since = new Date(deps.now().getTime() - ANALYTICS_LIMITS.windowDays * 24 * 3600 * 1000);
     const analyzed = await analyzedEntries(since, deps);
@@ -339,7 +351,7 @@ export async function analyzeIdle(given: Partial<Deps> = {}): Promise<PassResult
         const outcomes = await inPool(candidates, ANALYTICS_LIMITS.concurrency, async (conversation): Promise<Outcome> => {
           if (deps.now().getTime() >= deadline) return { result: "skipped" };
           try {
-            return await analyzeOne(conversation, model, deps, deniedBots);
+            return await analyzeOne(conversation, target, deps, deniedBots);
           } catch (error) {
             // Most likely the database is what failed, and the event is written there too: it must not take the worker down.
             await record({ level: "warn", code: "analytics.analysis_error", clientId: conversation.clientId, subjectType: "conversation", subjectId: conversation.id, data: { errorCode: codeOf(error) } }).catch(() => false);

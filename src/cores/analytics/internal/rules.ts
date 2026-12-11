@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isModelSlug } from "@/cores/models";
+import { isModelSlug, providerSlugField } from "@/cores/models";
 
 /** The closed list of intents, so they can be counted across conversations; the topics stay free. */
 export const INTENTS = ["product_info", "price", "availability", "order_status", "technical", "contact_request", "complaint", "other"] as const;
@@ -97,6 +97,9 @@ export const settingsPatchSchema = z.strictObject({
     .min(ANALYTICS_LIMITS.idleMinMinutes, "too_small")
     .max(ANALYTICS_LIMITS.idleMaxMinutes, "too_large")
     .optional(),
+  // Lowercase, as OpenRouter writes them; null lets OpenRouter choose (ANA-D8).
+  provider: providerSlugField.nullable().optional(),
+  providerOnly: z.boolean("invalid").optional(),
 });
 
 export type AnalyticsSettingsPatch = z.input<typeof settingsPatchSchema>;

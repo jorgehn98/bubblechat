@@ -53,6 +53,8 @@ afterAll(async () => {
 beforeEach(() => {
   fake.mode = "ok";
   fake.requests.length = 0;
+  fake.rerankMode = "reverse";
+  fake.reranks.length = 0;
 });
 
 const admin: AdminScope = { kind: "admin", userId: randomUUID() };
@@ -166,6 +168,12 @@ async function seedShops(): Promise<void> {
 const rows = async <T extends Record<string, unknown>>(query: ReturnType<typeof sql>) => [...(await db.execute<T>(query))];
 const topFive = (hits: KnowledgeHit[]) => hits.slice(0, 5).map((hit) => hit.content);
 
+/** A bot whose 40 chunks all share words, so the search always finds more candidates than it returns. */
+const crowd = () =>
+  seedBot({ Crowd: Array.from({ length: 40 }, (_unused, index) => `## Gadget ${index}\n\nThis gadget is a widget with the shared feature sprocket and unique tag item${index}.`).join("\n\n") });
+const withReranker = (botId: string, provider: string | null = null) =>
+  db.execute(sql`insert into kno_settings (bot_id, rerank_enabled, rerank_model, rerank_provider, rerank_provider_only) values (${botId}, true, 'cohere/rerank-4-fast', ${provider}, ${provider !== null})`);
+
 describe("search", () => {
   it("finds the answer among the first five for the set of questions (recall@5)", async () => {
     let found = 0;
@@ -196,7 +204,7 @@ describe("search", () => {
     const withIndex: KnowledgeHit[][] = [];
     const exact: KnowledgeHit[][] = [];
     let plan = "";
-    const inputs = QUESTIONS.map(({ question }) => ({ botId: state.botId, text: normalizeSearchText(question), vector: vectorOf(question) }));
+    const inputs = QUESTIONS.map(({ question }) => ({ botId: state.botId, text: normalizeSearchText(question), vector: vectorOf(question), model: EMBEDDING_MODEL }));
     await db
       .transaction(async (tx) => {
         // Without the btree index and sequential scans the only way to order by distance is the HNSW index.
@@ -240,7 +248,7 @@ describe("search", () => {
     expect(degraded.some((hit) => hit.content.includes("BOT-B-ONLY"))).toBe(false);
   });
 
-  it("ignores chunks of another embedding model, on both branches", async () => {
+  it("compares the query only with vectors of the bot's model, and finds a chunk of another model by its words (KNO-D12)", async () => {
     const phrase = "xylophone repair manual quarterly schedule";
     const [doc] = await rows<{ id: string }>(sql`select id from kno_documents where bot_id = ${state.botId} limit 1`);
     const vector = `[${vectorOf(phrase).join(",")}]`;
@@ -248,9 +256,12 @@ describe("search", () => {
       insert into kno_chunks (document_id, bot_id, position, content, search_text, embedding_model, embedding)
       values (${doc?.id as string}, ${state.botId}, 900, ${phrase}, ${phrase}, 'old/model', ${vector}::halfvec(1536))`);
     try {
-      expect((await search(state.botId, phrase, {})).some((hit) => hit.content === phrase)).toBe(false);
+      // One word no chunk has: the strict text branch matches nothing, so only a vector of the same space could find it.
+      expect((await search(state.botId, `${phrase} zebra`, {})).some((hit) => hit.content === phrase)).toBe(false);
+      // Its own words find it, so keywords keep answering while a reindex replaces the vectors.
+      expect((await search(state.botId, phrase, {})).some((hit) => hit.content === phrase)).toBe(true);
       fake.mode = 500;
-      expect((await search(state.botId, phrase, {})).some((hit) => hit.content === phrase)).toBe(false);
+      expect((await search(state.botId, `${phrase} zebra`, {})).some((hit) => hit.content === phrase)).toBe(true);
     } finally {
       await db.execute(sql`delete from kno_chunks where position = 900 and bot_id = ${state.botId}`);
     }
@@ -332,8 +343,11 @@ describe("search", () => {
     const conversationId = `cnv_${randomUUID()}`;
     await search(state.botId, `  ${"warranty ".repeat(100)}  `, { conversationId });
     const embedded = fake.requests[0]?.input[0] ?? "";
-    expect(embedded.length).toBeGreaterThan(0);
-    expect(embedded.length).toBeLessThanOrEqual(300);
+    // The query goes after the instruction of the Qwen3 model (KNO-D6), cut to 300 characters.
+    const [instruction, query = ""] = embedded.split("\nQuery:");
+    expect(instruction).toMatch(/^Instruct: \S/);
+    expect(query.length).toBeGreaterThan(0);
+    expect(query.length).toBeLessThanOrEqual(300);
     expect(await rows(sql`select 1 from mdl_calls where conversation_id = ${conversationId} and purpose = 'embedding' and bot_id = ${state.botId}`)).toHaveLength(1);
   });
 
@@ -342,6 +356,94 @@ describe("search", () => {
     expect(await search("not-a-uuid", "returns", {})).toEqual([]);
     const empty = (await seedBot({})).botId;
     expect(await search(empty, "returns", {})).toEqual([]);
+  });
+
+  it("embeds a query with the instruction Qwen3 documents, and the chunks without it", async () => {
+    await search(state.botId, "Do you ship abroad?", {});
+    expect(fake.requests.at(-1)).toMatchObject({
+      model: EMBEDDING_MODEL,
+      input: ["Instruct: Given a question a customer asks a business, retrieve passages of the business's knowledge base that answer it\nQuery:Do you ship abroad?"],
+      dimensions: 1536,
+      provider: { data_collection: "deny" },
+    });
+    await seedBot({ Note: "A short note about winter boots and their sizes, long enough to be one chunk of its own." });
+    expect(fake.requests.at(-1)?.input).toEqual(["Note\n\n\nA short note about winter boots and their sizes, long enough to be one chunk of its own."]);
+  });
+
+  describe("with a reranker (KNO-D14)", () => {
+    it("sends 30 fused candidates and keeps the six the reranker ranks best, in its order and with its scores", async () => {
+      const { botId } = await crowd();
+      const plain = await search(botId, "widget sprocket gadget", {});
+      expect(fake.reranks).toEqual([]);
+      await withReranker(botId, "cohere");
+      const conversationId = `cnv_${randomUUID()}`;
+      const hits = await search(botId, "widget sprocket gadget", { conversationId });
+
+      const [request] = fake.reranks;
+      expect(request).toMatchObject({ model: "cohere/rerank-4-fast", query: "widget sprocket gadget", top_n: 6, provider: { data_collection: "deny", only: ["cohere"] } });
+      expect(request?.documents).toHaveLength(30);
+      // What the reranker reads of a chunk is what was embedded of it: the document, the section and the text.
+      expect(request?.documents[0]).toMatch(/^Crowd\nGadget \d+\n\nThis gadget/);
+      // The fake ranks the candidates backwards: the six last of the search's 30 come first, none of its first six.
+      expect(hits).toHaveLength(6);
+      expect(hits.map((hit) => hit.score)).toEqual([30, 29, 28, 27, 26, 25].map((rank) => rank / 30));
+      expect(hits.some((hit) => plain.some((first) => first.content === hit.content))).toBe(false);
+      expect(await rows(sql`select 1 from mdl_calls where bot_id = ${botId} and purpose = 'rerank' and conversation_id = ${conversationId} and cost_state = 'known'`)).toHaveLength(1);
+    });
+
+    it("fills the places a partial rerank leaves with the rest of the candidates in the search's order", async () => {
+      const { botId } = await crowd();
+      const plain = await search(botId, "widget sprocket gadget", {});
+      await withReranker(botId);
+      fake.rerankMode = "partial";
+
+      const hits = await search(botId, "widget sprocket gadget", {});
+      // The one result the reranker gave (the last of the 30 candidates) first, with its score; then the search's own first five.
+      expect(hits).toHaveLength(6);
+      expect(hits[0]?.score).toBe(1);
+      expect(plain.some((hit) => hit.content === hits[0]?.content)).toBe(false);
+      expect(hits.slice(1)).toEqual(plain.slice(0, 5));
+      expect(await rows(sql`select 1 from plt_events where code = 'knowledge.rerank_degraded' and subject_id = ${botId}`)).toEqual([]);
+    });
+
+    it("answers in the search's own order when the rerank fails, and records the code", async () => {
+      const { botId } = await crowd();
+      const plain = await search(botId, "widget sprocket gadget", {});
+      await withReranker(botId);
+      fake.rerankMode = 500;
+
+      expect(await search(botId, "widget sprocket gadget", {})).toEqual(plain);
+      const events = await rows<{ data: unknown; level: string }>(sql`select data, level from plt_events where code = 'knowledge.rerank_degraded' and subject_id = ${botId}`);
+      expect(events).toEqual([{ data: { errorCode: "http_500" }, level: "warn" }]);
+    });
+
+    it("still answers in the search's own order when even the event cannot be written", async () => {
+      const { botId } = await crowd();
+      const plain = await search(botId, "widget sprocket gadget", {});
+      await withReranker(botId);
+      fake.rerankMode = 500;
+      fake.mode = 500;
+      // This file's database is its own: refusing these two events here fails no other test.
+      await db.execute(sql`alter table plt_events add constraint test_no_degraded check (code not in ('knowledge.rerank_degraded', 'knowledge.search_degraded')) not valid`);
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const hits = await search(botId, "widget sprocket gadget", {});
+        expect(hits.map((hit) => hit.documentName)).toEqual(Array(6).fill("Crowd"));
+        expect(hits.length).toBe(plain.length);
+        // The failed writes are logged with their code only (23514: the check refused them).
+        expect(logged.mock.calls).toEqual([["Could not record event knowledge.search_degraded: 23514"], ["Could not record event knowledge.rerank_degraded: 23514"]]);
+      } finally {
+        logged.mockRestore();
+        await db.execute(sql`alter table plt_events drop constraint test_no_degraded`);
+      }
+    });
+
+    it("does not call the reranker when the search finds six chunks or fewer", async () => {
+      const { botId } = await seedBot({ Note: "A short note about winter boots and their sizes, long enough to be one chunk of its own." });
+      await withReranker(botId);
+      expect(await search(botId, "winter boots", {})).toHaveLength(1);
+      expect(fake.reranks).toEqual([]);
+    });
   });
 
   it("returns at most six chunks", async () => {

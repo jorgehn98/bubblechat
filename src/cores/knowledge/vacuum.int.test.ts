@@ -94,7 +94,7 @@ async function mismatches(botId: string, questions: number[][]): Promise<number>
   class Rollback extends Error {}
   const answers = async (tx: Executor) => {
     const found: string[] = [];
-    for (const vector of questions) found.push((await hybridSearch(tx, { botId, text: "nomatch", vector })).map((hit) => hit.content).join());
+    for (const vector of questions) found.push((await hybridSearch(tx, { botId, text: "nomatch", vector, model: EMBEDDING_MODEL })).map((hit) => hit.content).join());
     return found;
   };
   let indexed: string[] = [];

@@ -22,8 +22,25 @@ export const inDays = (from: string, to: string): SQL => sql`(at >= ${startOfDay
 export const ACTIVITY_INCLUDES_EMBEDDINGS = true;
 
 /**
- * The calls a day's real figure stands for: those paid by the client's own key. The rest keep their estimate.
- * `source` is the day's: a pasted key's running total (`key_usage`) holds everything the key paid.
+ * The same for reranks (MDL-D28): `true` until a real account shows that `/activity` leaves `/rerank` out, the same
+ * assumption as for embeddings, so that a client is never charged twice for one. To be settled with the real
+ * reconciliation test (G-E4.3).
  */
-export const coveredCalls = (includesEmbeddings: boolean, source: SQL): SQL =>
-  includesEmbeddings ? sql`key_mode = 'client'` : sql`(key_mode = 'client' and (purpose <> 'embedding' or ${source} = 'key_usage'))`;
+export const ACTIVITY_INCLUDES_RERANK = true;
+
+/** Which purposes the `/activity` of a key reports, beyond chat and analytics; tests pass the other values. */
+export interface ActivityCoverage {
+  includesEmbeddings?: boolean;
+  includesRerank?: boolean;
+}
+
+/**
+ * The calls a day's real figure stands for: those paid by the client's own key, less the purposes `/activity` does
+ * not report. The rest keep their estimate. `source` is the day's: a pasted key's running total (`key_usage`) holds
+ * everything the key paid.
+ */
+export function coveredCalls({ includesEmbeddings = ACTIVITY_INCLUDES_EMBEDDINGS, includesRerank = ACTIVITY_INCLUDES_RERANK }: ActivityCoverage, source: SQL): SQL {
+  const unreported = [...(includesEmbeddings ? [] : ["embedding"]), ...(includesRerank ? [] : ["rerank"])];
+  if (unreported.length === 0) return sql`key_mode = 'client'`;
+  return sql`(key_mode = 'client' and (purpose not in (${sql.join(unreported.map((purpose) => sql`${purpose}`), sql`, `)}) or ${source} = 'key_usage'))`;
+}

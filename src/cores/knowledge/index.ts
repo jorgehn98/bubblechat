@@ -21,5 +21,6 @@ export { ingest, ingestJob } from "./internal/ingest";
 export { agentStatus, getDocument, getOverview, listDocuments } from "./internal/read";
 export { countOutdatedEmbeddings, requeueOutdatedEmbeddings } from "./internal/reindex";
 export { search } from "./internal/search";
+export { searchModels, setEmbeddingSettings, setRerankSettings, type EmbeddingChange, type ReindexEstimate, type SearchModels } from "./internal/settings";
 export { requeueStuck, requeueStuckJob } from "./internal/sweep";
 export { vacuumChunks, vacuumChunksJob } from "./internal/vacuum";
