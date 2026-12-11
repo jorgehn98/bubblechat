@@ -180,6 +180,9 @@ describe("catalogue: a catalogue from before 1.0.6", () => {
   it("lists the proposed columns at once, filters only once the job gave it roles, and the job does it once", async () => {
     const botId = await shop();
     await asBefore(botId);
+    // A catalogue whose columns cannot be read does not stop the job.
+    const broken = await shop();
+    await getDb().execute(sql`update cat_catalogues set columns = '[null]'::jsonb where bot_id = ${broken}`);
     expect((await agentStatus(botId))?.columns.filter((column) => column.inList).map((column) => column.label)).toEqual(["Nombre", "Categoría", "PVP"]);
     expect((await agentStatus(botId))?.columns.some((column) => column.role)).toBe(false);
     expect(await search(botId, "", { maxPrice: 50 })).toMatchObject({ total: 0 });

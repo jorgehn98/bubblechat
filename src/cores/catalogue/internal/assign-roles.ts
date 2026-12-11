@@ -14,8 +14,12 @@ export const assignRolesJob = {
   options: { retryLimit: 10, retryDelay: 120, retryBackoff: true, expireInSeconds: 3_600 },
 } as const satisfies { name: string; options: JobOptions };
 
-/** Catalogues from before 1.0.6: columns and none says whether it is listed. */
-const pending = sql`jsonb_array_length(${catCatalogues.columns}) > 0 and not exists (select 1 from jsonb_array_elements(${catCatalogues.columns}) as c where c ? 'inList')`;
+/**
+ * Catalogues from before 1.0.6: columns, and none says whether it is listed. Columns that are not a list of objects
+ * are left alone: they cannot be read anyway, and one of them must not stop the others.
+ */
+const pending = sql`jsonb_typeof(${catCatalogues.columns}) = 'array' and jsonb_array_length(${catCatalogues.columns}) > 0
+  and not exists (select 1 from jsonb_array_elements(${catCatalogues.columns}) as c where jsonb_typeof(c) <> 'object' or c ? 'inList')`;
 
 /**
  * Gives the catalogues from before 1.0.6 the roles and listed columns proposed from their column names, and every row
