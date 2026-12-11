@@ -43,7 +43,7 @@ import {
 } from "@/cores/conversations";
 import { connection, lastSync, priceTable, projects, projectTokens, sources } from "@/cores/infra";
 import { getSettings } from "@/cores/instance";
-import { getDocument, getOverview, listDocuments } from "@/cores/knowledge";
+import { getDocument, getOverview, listDocuments, searchModels, setEmbeddingSettings } from "@/cores/knowledge";
 import {
   contactRetention,
   countLeads,
@@ -75,7 +75,7 @@ import {
   usageByConversation,
 } from "@/cores/models";
 import { getHttpTool, getMcpServer, listTools, refreshMcpServer, testHttpTool, testMcpTool } from "@/cores/tools";
-import type { Scope } from "@/platform/domain";
+import type { AdminScope, Scope } from "@/platform/domain";
 
 import type { Violation } from "./project";
 
@@ -1108,6 +1108,10 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   // A command that hands back data; the placeholder client does not exist, so nothing is closed.
   { name: "billing.recloseMonth", call: (scope) => recloseMonth(scope, { clientId: randomUUID(), month: monthStart(1) }) },
   { name: "bots.agentModels", call: (scope) => agentModels(scope, { botIds: [randomUUID()] }) },
+  // The placeholder bot does not exist: NotFoundError after the scope check.
+  { name: "knowledge.searchModels", call: (scope) => searchModels(scope as AdminScope, randomUUID()) },
+  // A command that hands back an estimate; the empty model fails its validation after the scope check, so nothing is called or written.
+  { name: "knowledge.setEmbeddingSettings", call: (scope) => setEmbeddingSettings(scope as AdminScope, { botId: randomUUID(), model: "", provider: null, providerOnly: false }) },
   { name: "bots.getAgentSettings", call: (scope) => getAgentSettings(scope, randomUUID()) },
   { name: "clients.listClients", call: (scope) => listClients(scope, { limit: 10 }) },
   { name: "infra.connection", call: (scope) => connection(scope) },
@@ -1224,7 +1228,7 @@ const provedBy = ({ file, test }: { file: string; test: string }) => `proved by 
  * test that proves another client's id is NotFoundError and changes nothing.
  */
 export const scopedExempt: Record<string, string> = {
-  "analytics.setAnalyticsSettings": "admin-only (assertAdmin): sets the analysis model and the idle minutes; returns nothing",
+  "analytics.setAnalyticsSettings": "admin-only (assertAdmin): sets the analysis model, its provider and the idle minutes; returns nothing",
   "access.disableUser": "admin-only (assertAdmin): blocks one client user and ends their sessions; returns nothing",
   "access.enableUser": "admin-only (assertAdmin): unblocks one client user; returns nothing",
   "access.revokeClientSessions": "admin-only (assertAdmin): ends every session of one client; returns nothing",
@@ -1266,6 +1270,7 @@ export const scopedExempt: Record<string, string> = {
   "knowledge.deleteDocument": `a client user may delete documents of its own bots; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignKnowledge)}; returns nothing`,
   "knowledge.retryDocument": `a client user may retry failed documents of its own bots; another client's id is NotFoundError and nothing is queued or changed, ${provedBy(foreignKnowledge)}; returns nothing`,
   "knowledge.setAgentEnabled": "admin-only (assertAdmin): switches the agent's use of the knowledge; returns nothing",
+  "knowledge.setRerankSettings": "admin-only (assertAdmin): switches a bot's reranker and sets its model and provider; returns nothing",
   "leads.resendLead": `a client user may resend its own failed leads; another client's id is NotFoundError and nothing is changed or queued, ${provedBy(foreignResend)}; returns nothing`,
   "leads.defineForm": "admin-only (assertAdmin): turns the contact form on or off and sets its fields; returns nothing",
   "leads.deleteLead": `a client user may delete its own leads; another client's id is NotFoundError and nothing is deleted, ${provedBy(foreignLead)}; returns nothing`,

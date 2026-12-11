@@ -908,6 +908,9 @@ describe("search_knowledge: output and attribution", () => {
     await c.turn([answerWithToolCalls([call("k1", "search_knowledge", { query })]), answerWith(["Thirty days."])]);
 
     expect(embed).toHaveBeenCalledTimes(1);
-    expect(embed).toHaveBeenCalledWith(expect.objectContaining({ conversationId: c.conversationId, botId: c.botId, clientId: c.clientId, values: [query] }));
+    // The default model is a Qwen3 one: the question goes after its query instruction (KNO-D6).
+    expect(embed).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: c.conversationId, botId: c.botId, clientId: c.clientId, values: [expect.stringMatching(/^Instruct: .+\nQuery:How many days to return an unopened product\?$/)] }),
+    );
   });
 });

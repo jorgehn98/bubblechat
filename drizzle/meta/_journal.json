@@ -267,6 +267,13 @@
       "when": 1797009199665,
       "tag": "0037_analytics_provider",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797009376231,
+      "tag": "0038_knowledge_bot_models",
+      "breakpoints": true
     }
   ]
 }

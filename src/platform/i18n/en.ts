@@ -131,6 +131,13 @@ export const en = {
       subjectPhone: { invalid: "Enter at least 7 digits of the phone, with the country prefix if it has one.", too_long: "Use at most 40 characters." },
       subjectConversation: { invalid: "Enter the conversation id, a uuid like 2f1c0a52-0b0e-4c53-9a2e-6a1d6b0b1c11.", too_long: "Use at most 64 characters." },
       provider: { invalid: "Use an OpenRouter provider id as it gives it, in lowercase: for example deepinfra or deepinfra/fp4." },
+      embeddingModel: {
+        required: "Enter the id of an embedding model.",
+        invalid: "Use an OpenRouter model id in the form provider/model.",
+        preflight_failed: "The test with this model and provider failed and nothing was saved. Check the id, the provider and that the account allows them; the reason is in Activity.",
+        dimensions_mismatch: "This model does not return vectors of 1536 dimensions and was not saved. Choose one that supports a 1536-dimension output.",
+        missing_key: "This client has no OpenRouter key ready, so the model could not be tested.",
+      },
       analyticsModel: {
         invalid: "Use an OpenRouter model id in the form provider/model.",
         variant_not_allowed: "The “:online” variant sends part of the conversation to a web search: remove it from the id.",
@@ -843,7 +850,74 @@ export const en = {
       documents: { one: "1 document", other: "{count} documents" },
     },
     agentSaved: "Agent setting saved.",
-    answer: {
+    models: {
+      saved: "Embedding model saved.",
+      reindexing: {
+        one: "Embedding model saved. 1 document is being indexed again with it; meanwhile it answers by keyword only.",
+        other: "Embedding model saved. {count} documents are being indexed again with it; meanwhile they answer by keyword only.",
+      },
+      estimate:
+        "Changing to {model} means computing the vectors of {documents} ({chunks}) again: at least about {tokens} tokens{price}. While they are reindexed, those documents answer by keyword only. Press “Save and reindex” to go on, or change the model.",
+      price: ", about {usd} USD credits at the test's price",
+      rerankSaved: "Reranker settings saved.",
+      texts: {
+        embedding: {
+          title: "Embedding model",
+          meta: "Only the admin changes it",
+          model: {
+            label: "Embedding model",
+            help: "The OpenRouter id of the model that turns the documents and the questions into vectors; qwen/qwen3-embedding-8b by default. Saving runs a short test with it and, if it changes, every document of this bot is indexed again.",
+            link: "See the models on OpenRouter",
+            newTab: "(opens in a new tab)",
+          },
+          dimensions:
+            "The model must be able to return vectors of 1536 dimensions: the size the whole instance stores. The test on saving checks it and does not save a model that returns another size.",
+          provider: {
+            label: "OpenRouter provider (optional)",
+            help: "The provider's id as OpenRouter gives it, for example deepinfra or nebius. Empty: OpenRouter chooses. Changing only the provider reindexes nothing: the same model gives vectors of the same space.",
+            link: "See the saved model's providers on OpenRouter",
+            newTab: "(opens in a new tab)",
+            mode: {
+              label: "How to use the provider",
+              help: "“Prefer it” tries it first and, if it fails, OpenRouter uses another. “Only this one” uses no other: if it is down, new documents are not indexed and questions are answered by keyword only until it is back.",
+              prefer: "Prefer it (others if it fails)",
+              only: "Only this provider",
+            },
+          },
+          save: "Save",
+          saving: "Testing the model…",
+          confirm: "Save and reindex",
+        },
+        rerank: {
+          title: "Reranker",
+          meta: "Only the admin changes it",
+          state: { on: "On", off: "Off" },
+          label: "Rerank the results",
+          description:
+            "A reranking model picks the best 6 chunks of the 30 the search finds. It can improve precision with a lot of content, but it adds time before each answer and one more call per search. If it fails, the search's own order is used. When the search finds 6 chunks or fewer, it is not called.",
+          model: {
+            label: "Reranking model",
+            help: "The id of an OpenRouter reranking model, for example cohere/rerank-4-fast. Needed to switch it on; switched off, it is kept for next time.",
+            link: "See the models on OpenRouter",
+            newTab: "(opens in a new tab)",
+          },
+          provider: {
+            label: "OpenRouter provider (optional)",
+            help: "The provider's id as OpenRouter gives it, for example cohere. Empty: OpenRouter chooses.",
+            link: "See the saved model's providers on OpenRouter",
+            newTab: "(opens in a new tab)",
+            mode: {
+              label: "How to use the provider",
+              help: "“Prefer it” tries it first and, if it fails, OpenRouter uses another. “Only this one” uses no other: if it is down, the search uses its own order and it shows in Activity.",
+              prefer: "Prefer it (others if it fails)",
+              only: "Only this provider",
+            },
+          },
+          save: "Save",
+          saving: "Saving…",
+        },
+      },
+    },    answer: {
       missing: "Write the answer below the question.",
       nameTaken: "There is already a document with this name. Change it so you do not replace it.",
       nameHelp: "It cannot be the name of a document that already exists: nothing is replaced from here.",

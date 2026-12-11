@@ -1,4 +1,4 @@
-import { count, sql } from "drizzle-orm";
+import { count, sql, type SQL } from "drizzle-orm";
 
 import { getDb, type Db } from "@/platform/db";
 import { isUuid, NotFoundError } from "@/platform/domain";
@@ -6,8 +6,7 @@ import { record } from "@/platform/events";
 
 import { knoDocuments } from "../schema";
 import { sendIngest } from "./ingest";
-import { EMBEDDING_MODEL } from "./limits";
-import { lockBot, otherModelSql } from "./store";
+import { currentModelSql, lockBot, otherModelThan } from "./store";
 
 // The reindex (KNO-D6, KNO-D12). No Scope: it is the operator's, run from the command line.
 
@@ -15,28 +14,29 @@ import { lockBot, otherModelSql } from "./store";
 const hasNewVersion = sql`exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id)`;
 
 /**
- * The documents whose stored vectors are not of the current embedding model, but not those already
- * processing. Written out for the reason `replacingSql` is.
+ * The documents whose stored vectors are not of their bot's embedding model (or of `model`, for an estimate before it
+ * is saved), but not those already processing. Written out for the reason `replacingSql` is.
  */
-function outdated(botId: string | undefined) {
+function outdated(botId: string | undefined, model: SQL = currentModelSql) {
   // A malformed id would otherwise read as "nothing to do".
   if (botId !== undefined && !isUuid(botId)) throw new NotFoundError();
   return sql`
     kno_documents.status <> 'processing'
     and (
-      ${otherModelSql}
-      or exists (select 1 from kno_chunks c where c.bot_id = kno_documents.bot_id and c.document_id = kno_documents.id and c.embedding_model <> ${EMBEDDING_MODEL})
+      ${otherModelThan(model)}
+      or exists (select 1 from kno_chunks c where c.bot_id = kno_documents.bot_id and c.document_id = kno_documents.id and c.embedding_model <> ${model})
     )
     ${botId === undefined ? sql`` : sql`and kno_documents.bot_id = ${botId}`}`;
 }
 
 /**
- * What `requeueOutdatedEmbeddings` would take, and how many outdated documents it would skip, without writing. The token estimate is a rough floor: four
+ * What `requeueOutdatedEmbeddings` would take, and how many outdated documents it would skip, without writing; with `model`,
+ * what it would take once that model is the bot's (the estimate the panel shows before a change, KNO-D6). The token estimate is a rough floor: four
  * characters per token over each document's stored text plus, per chunk, the name and the three line
  * breaks its embedding input starts with (the heading path and the overlap between chunks are left out).
  */
 export async function countOutdatedEmbeddings(
-  { botId }: { botId?: string } = {},
+  { botId, model }: { botId?: string; model?: string } = {},
   db: Db = getDb(),
 ): Promise<{ documents: number; chunks: number; estimatedTokens: number; skipped: number }> {
   const taken = sql`filter (where not ${hasNewVersion})`;
@@ -49,7 +49,7 @@ export async function countOutdatedEmbeddings(
     cross join lateral (
       select count(*) as chunks from kno_chunks c where c.bot_id = kno_documents.bot_id and c.document_id = kno_documents.id
     ) stored
-    where ${outdated(botId)}`);
+    where ${outdated(botId, model === undefined ? undefined : sql`${model}`)}`);
   return { documents: row?.documents ?? 0, chunks: row?.chunks ?? 0, estimatedTokens: row?.tokens ?? 0, skipped: row?.skipped ?? 0 };
 }
 

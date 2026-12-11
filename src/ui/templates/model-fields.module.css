@@ -1,4 +1,4 @@
-/* The provider field and its link to OpenRouter's page of the model's providers stay together inside the caller's stack. */
+/* A model or provider field and its link to OpenRouter stay together inside the caller's stack. */
 .group {
   display: flex;
   flex-direction: column;

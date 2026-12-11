@@ -1,7 +1,7 @@
 import { Field } from "../controls/Field";
 import { Input } from "../controls/Input";
 import { Select } from "../controls/Select";
-import styles from "./provider-fields.module.css";
+import styles from "./model-fields.module.css";
 
 export type ProviderFieldsTexts = {
   label: string;

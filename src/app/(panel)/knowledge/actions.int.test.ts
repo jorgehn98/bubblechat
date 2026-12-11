@@ -2,16 +2,31 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
-import { getDocument, getOverview } from "@/cores/knowledge";
+import { getDocument, getOverview, ingest, searchModels } from "@/cores/knowledge";
+import type * as Models from "@/cores/models";
 import { closeDb, runMigrations } from "@/platform/db";
-import type { Scope } from "@/platform/domain";
+import type { AdminScope, Scope } from "@/platform/domain";
 import type * as Jobs from "@/platform/jobs";
 
 import { deleteAndReturnAction } from "./documents/[id]/actions";
-import { addAnswerAction, addTextAction, agentAction, deleteDocumentAction, retryDocumentAction } from "./actions";
+import { addAnswerAction, addTextAction, agentAction, deleteDocumentAction, embeddingAction, rerankAction, retryDocumentAction } from "./actions";
 import { addDocument, clientUser, documentsOf, seedBot } from "./_seed.int";
 
-const hoisted = vi.hoisted(() => ({ sent: [] as unknown[], queueDown: false, refreshed: 0 }));
+const hoisted = vi.hoisted(() => ({ sent: [] as unknown[], queueDown: false, refreshed: 0, embedFails: false, embeds: 0 }));
+
+// No OpenRouter here: `embed` answers with vectors of the right size and the cost of 10 tokens (0.000001 credits), or fails
+// as an HTTP 500 would. What the core does with them is the real thing.
+vi.mock("@/cores/models", async (original) => {
+  const actual = await original<typeof Models>();
+  return {
+    ...actual,
+    embed: async (input: Models.EmbedInput) => {
+      hoisted.embeds++;
+      if (hoisted.embedFails) throw new actual.ModelCallError("http_500");
+      return { turnId: crypto.randomUUID(), embeddings: input.values.map(() => Array.from({ length: input.dimensions }, () => 0.01)), usage: { tokens: 10, costUsd: "0.000001" } };
+    },
+  };
+});
 
 // The queue is not running in tests: jobs are only recorded, and a flag makes queueing fail so a document fails at once.
 vi.mock("@/platform/jobs", async (original) => ({
@@ -78,6 +93,8 @@ const failedDocument = async (botId: string, name = "Stuck") => {
 };
 
 const answer = (name: string, text: string) => form([["name", name], ["text", text]]);
+const embedding = (model: string, extra: Array<[string, string]> = []) => form([["model", model], ["provider", ""], ["providerMode", "prefer"], ...extra]);
+const rerank = (model: string) => form([["rerankEnabled", "on"], ["model", model], ["provider", "cohere"], ["providerMode", "only"]]);
 
 describe("addAnswerAction", () => {
   const QUESTION = "Do you ship to the islands?";
@@ -284,5 +301,66 @@ describe("agentAction", () => {
   it("answers an unknown bot like a page that does not exist", async () => {
     await expect(agentAction(randomUUID(), {}, form())).rejects.toThrow("not-found");
     await expect(agentAction("nope", {}, form())).rejects.toThrow("not-found");
+  });
+});
+
+describe("the search models' actions", () => {
+  const NEW_MODEL = "openai/text-embedding-3-small";
+
+  it("refuses a model the test call fails with, in its field and as it was typed", async () => {
+    const { botId } = await seedBot(admin);
+    hoisted.embedFails = true;
+    try {
+      expect(await embeddingAction(botId, {}, embedding(NEW_MODEL))).toEqual({
+        values: { model: NEW_MODEL, provider: "", providerMode: "prefer" },
+        errors: { model: "The test with this model and provider failed and nothing was saved. Check the id, the provider and that the account allows them; the reason is in Activity." },
+      });
+    } finally {
+      hoisted.embedFails = false;
+    }
+    expect(hoisted.refreshed).toBe(0);
+  });
+
+  it("shows the estimate of the reindex first, and saves and reindexes once it is confirmed", async () => {
+    const { botId } = await seedBot(admin);
+    const { id } = await addDocument(admin, botId, "Policy", POLICY);
+    await ingest({ documentId: id });
+    hoisted.sent.length = 0;
+
+    expect(await embeddingAction(botId, {}, embedding(NEW_MODEL))).toEqual({
+      values: { model: NEW_MODEL, provider: "", providerMode: "prefer" },
+      confirm: {
+        model: NEW_MODEL,
+        // 52 characters and one chunk of a 6-character name: ceil((52 + 6 + 3) / 4) tokens, at 0.000001 credits for 10.
+        text: "Changing to openai/text-embedding-3-small means computing the vectors of 1 document (1 chunk) again: at least about 16 tokens, about 0.0000016 USD credits at the test's price. While they are reindexed, those documents answer by keyword only. Press “Save and reindex” to go on, or change the model.",
+      },
+    });
+    expect(await searchModels(admin as AdminScope, botId)).toMatchObject({ embeddingModel: "qwen/qwen3-embedding-8b" });
+
+    expect(await embeddingAction(botId, {}, embedding(NEW_MODEL, [["confirm", NEW_MODEL]]))).toEqual({
+      notice: { tone: "success", text: "Embedding model saved. 1 document is being indexed again with it; meanwhile it answers by keyword only." },
+    });
+    expect(await searchModels(admin as AdminScope, botId)).toMatchObject({ embeddingModel: NEW_MODEL });
+    expect(hoisted.sent).toEqual([{ documentId: id }]);
+    expect(await getDocument(admin, id)).toMatchObject({ status: "processing" });
+  });
+
+  it("switches the reranker, which needs a model", async () => {
+    const { botId } = await seedBot(admin);
+    expect(await rerankAction(botId, {}, rerank(""))).toEqual({
+      values: { enabled: true, model: "", provider: "cohere", providerMode: "only" },
+      errors: { model: "Enter a model id." },
+    });
+    expect(await rerankAction(botId, {}, rerank("cohere/rerank-4-fast"))).toEqual({ notice: { tone: "success", text: "Reranker settings saved." } });
+    expect(await searchModels(admin as AdminScope, botId)).toMatchObject({ rerankEnabled: true, rerankModel: "cohere/rerank-4-fast", rerankProvider: "cohere", rerankProviderOnly: true });
+  });
+
+  it("is a page that does not exist for a client user, and calls or changes nothing", async () => {
+    const { botId, clientId } = await seedBot(admin);
+    current = clientUser(clientId);
+    const calls = hoisted.embeds;
+    await expect(embeddingAction(botId, {}, embedding(NEW_MODEL))).rejects.toThrow("not-found");
+    await expect(rerankAction(botId, {}, form([["rerankEnabled", "on"], ["model", "cohere/rerank-4-fast"]]))).rejects.toThrow("not-found");
+    expect(hoisted.embeds).toBe(calls);
   });
 });

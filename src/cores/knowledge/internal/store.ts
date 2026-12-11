@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 
 import { ownerOf } from "@/cores/bots";
 import { safeErrorCode, type Executor } from "@/platform/db";
@@ -42,11 +42,17 @@ export async function lockBot(tx: Executor, botId: string): Promise<void> {
 // Written out: Drizzle drops the table name from a column in a single-table query, and the subquery would read r.id.
 export const replacingSql = sql<boolean>`exists (select 1 from kno_documents r where r.replaces_id = kno_documents.id and r.status in ('queued', 'processing'))`;
 
-/** True for a ready document whose vectors are of another embedding model or size than the current one: search does not read them (KNO-D12). */
-export const otherModelSql = sql<boolean>`coalesce(
-  kno_documents.status = 'ready' and (kno_documents.embedding_model <> ${EMBEDDING_MODEL} or kno_documents.embedding_dimensions <> ${EMBEDDING_DIMENSIONS}),
+/** The embedding model of the document's bot: its setting, or the default (KNO-D6). Written out for the reason `replacingSql` is. */
+export const currentModelSql = sql<string>`coalesce((select s.embedding_model from kno_settings s where s.bot_id = kno_documents.bot_id), ${EMBEDDING_MODEL})`;
+
+/** True for a ready document whose vectors are not of `model` (by default its bot's current one) or of the instance's size. */
+export const otherModelThan = (model: SQL) => sql<boolean>`coalesce(
+  kno_documents.status = 'ready' and (kno_documents.embedding_model <> ${model} or kno_documents.embedding_dimensions <> ${EMBEDDING_DIMENSIONS}),
   false
 )`;
+
+/** True for a ready document whose vectors are of another embedding model or size than its bot's current one: search does not read them (KNO-D12). */
+export const otherModelSql = otherModelThan(currentModelSql);
 
 /** Before this instant, a document that is still `processing` is stale. */
 export const staleBefore = sql`now() - make_interval(secs => ${PROCESSING_STALE_SECONDS})`;

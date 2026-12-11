@@ -1,20 +1,38 @@
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 import { agentConfig } from "@/cores/bots";
-import { embed, MissingApiKeyError, ModelCallError } from "@/cores/models";
+import { embed, MissingApiKeyError, ModelCallError, rerank } from "@/cores/models";
 import { getDb, safeErrorCode, type Executor } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
 import { record } from "@/platform/events";
 
-import { knoSettings } from "../schema";
+import { embeddingInput } from "./chunk";
 import type { KnowledgeHit } from "./contract";
-import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "./limits";
+import { EMBEDDING_DIMENSIONS } from "./limits";
+import { searchSettings, type SearchSettings } from "./search-settings";
 import { guarded } from "./store";
 import { normalizeSearchText } from "./text";
 
 export const MAX_QUERY_CHARS = 300;
 export const BRANCH_LIMIT = 30;
 export const RESULT_LIMIT = 6;
+/** Fused candidates a reranker orders when the bot has one (KNO-D14); the best `RESULT_LIMIT` of its order are kept. */
+export const RERANK_CANDIDATES = 30;
+
+/**
+ * The one-sentence task Qwen3 embedding models expect before a query (and never before a document): their model card
+ * reports 1 to 5 % better retrieval with it and recommends writing it in English, whatever the language of the query.
+ */
+const QWEN3_QUERY_TASK = "Given a question a customer asks a business, retrieve passages of the business's knowledge base that answer it";
+
+/**
+ * What is embedded for a query. A Qwen3 embedding model gets the instruction in the format of its model card,
+ * `Instruct: {task}\nQuery:{query}` (KNO-D6); any other model, the query as it is. Documents are never prefixed, so
+ * this needs no reindex.
+ */
+export function queryForEmbedding(model: string, query: string): string {
+  return model.startsWith("qwen/qwen3-embedding-") ? `Instruct: ${QWEN3_QUERY_TASK}\nQuery:${query}` : query;
+}
 /** Reciprocal rank fusion constant (KNO-D1). */
 export const RRF_K = 60;
 
@@ -24,6 +42,10 @@ interface HybridInput {
   text: string;
   /** Null when the query could not be embedded: the full-text branch alone answers. */
   vector: number[] | null;
+  /** The bot's embedding model: the vector branch reads only its chunks, whose vectors share the query's space. */
+  model: string;
+  /** How many fused chunks to return: `RESULT_LIMIT`, or `RERANK_CANDIDATES` for a reranker to order. */
+  limit?: number;
 }
 
 type HitRow = {
@@ -69,11 +91,12 @@ export const HYBRID_SETTINGS = [
 
 /**
  * The SQL of the hybrid query: nearest chunks by cosine distance and best full-text matches, each limited
- * to 30 (pgvector 1.0 does not use an index without a LIMIT), fused by reciprocal rank and cut to 6. Both
- * branches see only the bot's chunks of the current embedding model. Exported so a test can EXPLAIN the
- * statement the app runs, not a copy of it.
+ * to 30 (pgvector 1.0 does not use an index without a LIMIT), fused by reciprocal rank and cut to 6 (or `limit`).
+ * The vector branch sees only the bot's chunks of its embedding model; the text branch sees all the bot's chunks,
+ * whatever model made their vectors, so keywords keep answering while a reindex runs (KNO-D12). Exported so a test can
+ * EXPLAIN the statement the app runs, not a copy of it.
  */
-export function hybridQuery({ botId, text, vector }: HybridInput) {
+export function hybridQuery({ botId, text, vector, model, limit = RESULT_LIMIT }: HybridInput) {
   // Without a vector the text branch is all there is, and a natural question has no chunk with every one of its
   // words: any word matches then and the chunk with most of them ranks first. With one, the branch stays strict.
   const anyWord = vector ? null : anyWordQuery(text);
@@ -84,7 +107,7 @@ export function hybridQuery({ botId, text, vector }: HybridInput) {
         select id, row_number() over (order by distance, id) as rnk from (
           select id, embedding <=> ${halfvecOf(vector)}::halfvec(${sql.raw(String(EMBEDDING_DIMENSIONS))}) as distance
           from kno_chunks
-          where bot_id = ${botId} and embedding_model = ${EMBEDDING_MODEL}
+          where bot_id = ${botId} and embedding_model = ${model}
           order by embedding <=> ${halfvecOf(vector)}::halfvec(${sql.raw(String(EMBEDDING_DIMENSIONS))}), id
           limit ${BRANCH_LIMIT}
         ) nearest`
@@ -95,7 +118,7 @@ export function hybridQuery({ botId, text, vector }: HybridInput) {
       select id, row_number() over (order by rank desc, id) as rnk from (
         select c.id, ${rank} as rank
         from kno_chunks c, ${tsquery} as q(query)
-        where c.bot_id = ${botId} and c.embedding_model = ${EMBEDDING_MODEL} and c.search_tsv @@ q.query
+        where c.bot_id = ${botId} and c.search_tsv @@ q.query
         order by rank desc, c.id
         limit ${BRANCH_LIMIT}
       ) matched
@@ -110,7 +133,7 @@ export function hybridQuery({ botId, text, vector }: HybridInput) {
     join kno_chunks c on c.id = fused.id
     join kno_documents d on d.id = c.document_id
     order by fused.score desc, c.id
-    limit ${RESULT_LIMIT}`;
+    limit ${limit}`;
 }
 
 /** Runs the hybrid query. Run it inside a transaction: the SET LOCAL settings last until it ends. */
@@ -150,8 +173,9 @@ export async function search(botId: string, query: string, { conversationId, abo
   if (!config) return [];
   // The admin's switch is the core's to honour, not something every caller must remember to ask first.
   // On by default: a bot with no row is on. Before the embedding, which costs money.
-  const [setting] = await getDb().select({ enabled: knoSettings.agentEnabled }).from(knoSettings).where(eq(knoSettings.botId, botId));
-  if (setting?.enabled === false) return [];
+  const settings = await searchSettings(botId);
+  if (!settings.agentEnabled) return [];
+  const { embedding } = settings;
 
   let vector: number[] | null = null;
   try {
@@ -168,9 +192,10 @@ export async function search(botId: string, query: string, { conversationId, abo
             clientId: config.clientId,
             botId,
             ...(conversationId ? { conversationId } : {}),
-            model: EMBEDDING_MODEL,
+            model: embedding.model,
             dimensions: EMBEDDING_DIMENSIONS,
-            values: [trimmed],
+            values: [queryForEmbedding(embedding.model, trimmed)],
+            ...(embedding.provider ? { provider: embedding.provider } : {}),
             privacy: { zdr: config.zdr },
             ...(abortSignal ? { abortSignal } : {}),
           }),
@@ -189,6 +214,51 @@ export async function search(botId: string, query: string, { conversationId, abo
   }
   // Nobody will read what the text branch finds once the caller has given up.
   if (abortSignal?.aborted) return [];
+  const limit = settings.rerank ? RERANK_CANDIDATES : RESULT_LIMIT;
   // A failure leaves as a code: the driver's error would carry the visitor's question.
-  return guarded(() => getDb().transaction((tx) => hybridSearch(tx, { botId, text, vector })));
+  const hits = await guarded(() => getDb().transaction((tx) => hybridSearch(tx, { botId, text, vector, model: embedding.model, limit })));
+  if (!settings.rerank) return hits;
+  return reranked(hits, { botId, clientId: config.clientId, zdr: config.zdr, query: trimmed, reranker: settings.rerank, conversationId, abortSignal });
+}
+
+interface RerankContext {
+  botId: string;
+  clientId: string;
+  zdr: boolean;
+  query: string;
+  reranker: NonNullable<SearchSettings["rerank"]>;
+  conversationId?: string;
+  abortSignal?: AbortSignal;
+}
+
+/**
+ * The best `RESULT_LIMIT` of the fused candidates in the reranker's order, with its score (KNO-D14). Up to
+ * `RESULT_LIMIT` candidates are all returned anyway, so they are not sent. If the rerank fails or times out, the
+ * search's own order answers and `knowledge.rerank_degraded` is recorded with the error code only.
+ */
+async function reranked(hits: KnowledgeHit[], { botId, clientId, zdr, query, reranker, conversationId, abortSignal }: RerankContext): Promise<KnowledgeHit[]> {
+  if (hits.length <= RESULT_LIMIT) return hits;
+  try {
+    const { ranking } = await rerank({
+      clientId,
+      botId,
+      ...(conversationId ? { conversationId } : {}),
+      model: reranker.model,
+      query,
+      // What the reranker reads of a chunk is what was embedded of it (KNO-D7): its document, its section and its text.
+      documents: hits.map((hit) => embeddingInput(hit.documentName, { headingPath: hit.section, content: hit.content })),
+      topN: RESULT_LIMIT,
+      ...(reranker.provider ? { provider: reranker.provider } : {}),
+      privacy: { zdr },
+      ...(abortSignal ? { abortSignal } : {}),
+    });
+    return ranking.flatMap(({ index, score }) => {
+      const hit = hits[index];
+      return hit ? [{ ...hit, score }] : [];
+    });
+  } catch (error) {
+    if (abortSignal?.aborted) return [];
+    await record({ level: "warn", code: "knowledge.rerank_degraded", clientId, subjectType: "bot", subjectId: botId, data: { errorCode: errorCodeOf(error) } });
+    return hits.slice(0, RESULT_LIMIT);
+  }
 }
