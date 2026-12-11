@@ -22,6 +22,8 @@ export interface FakeAnswer {
   status: number;
   body?: unknown;
   headers?: Record<string, string>;
+  /** Sends the status and headers at once and the body this much later: a body that is slow to arrive. */
+  bodyDelayMs?: number;
 }
 
 export interface FakeKey {
@@ -168,7 +170,13 @@ export async function startFakeManagement(): Promise<FakeManagement> {
       answer = route(method, path, req.headers.authorization, body, query);
     }
     const payload = typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body ?? {});
-    res.writeHead(answer.status, { "content-type": "application/json", ...answer.headers }).end(payload);
+    res.writeHead(answer.status, { "content-type": "application/json", ...answer.headers });
+    if (answer.bodyDelayMs !== undefined) {
+      res.flushHeaders();
+      await new Promise((resolve) => setTimeout(resolve, answer.bodyDelayMs));
+      if (res.destroyed) return;
+    }
+    res.end(payload);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 

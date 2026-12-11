@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import { createDb } from "@/platform/db/client";
@@ -177,6 +177,28 @@ describe("rerank", () => {
     } finally {
       gate.open();
     }
+  });
+
+  it("counts a deadline or an abort while the body arrives as timeout or aborted, not as an invalid answer", async () => {
+    fake.answer("POST /rerank", { ...ranked([{ index: 0, relevance_score: 0.5 }]), bodyDelayMs: 300 });
+    const slow = rerankInput();
+    await expect(startRerank(slow, { db, transport, timeoutMs: 100 })).rejects.toThrow(new ModelCallError("timeout"));
+    expect(await rowsOf(slow.clientId)).toMatchObject([{ outcome: "failed", errorCode: "timeout" }]);
+
+    const controller = new AbortController();
+    const left = rerankInput({ abortSignal: controller.signal });
+    const pending = startRerank(left, { db, transport });
+    setTimeout(() => controller.abort(), 100);
+    await expect(pending).rejects.toThrow(new ModelCallError("aborted"));
+    expect(await rowsOf(left.clientId)).toMatchObject([{ outcome: "aborted", errorCode: null }]);
+  });
+
+  it("keeps the purpose check for new rows, though it was added without scanning the old ones", async () => {
+    const row = { turnId: crypto.randomUUID(), step: 0, clientId: "cli_rr_check", botId: "bot_rr_check", keyMode: "instance", modelRequested: "x/y", outcome: "started", costState: "pending" } as const;
+    await db.insert(mdlCalls).values({ ...row, purpose: "rerank" });
+    await expect(db.insert(mdlCalls).values({ ...row, turnId: crypto.randomUUID(), purpose: "bogus" as "rerank" })).rejects.toThrow(/Failed query/);
+    const [check] = await db.execute<{ definition: string }>(sql`select pg_get_constraintdef(oid) as definition from pg_constraint where conname = 'mdl_calls_purpose_check'`);
+    expect(check?.definition).toContain("'rerank'");
   });
 
   it("refuses an input it cannot send before writing or calling anything", async () => {

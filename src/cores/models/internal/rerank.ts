@@ -97,6 +97,8 @@ export async function startRerank(rawInput: RerankInput, { db, transport: given,
       throw new ModelCallError(`http_${response.status}`);
     }
     const body: unknown = await response.json().catch(() => undefined);
+    // The deadline or the caller can stop the body half-way: that is a timeout or an abort, not an invalid answer.
+    if (signal.aborted) throw signal.reason;
     const usage = isRecord(body) && isRecord(body.usage) ? body.usage : undefined;
     const costUsd = boundedCost(usage?.cost);
     ranking = rankingOf(body, input.documents.length, input.topN);
