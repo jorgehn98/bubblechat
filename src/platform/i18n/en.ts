@@ -1322,6 +1322,7 @@ export const en = {
         title: "A workspace token can modify every project of the workspace, including BubbleChat's.",
         text: "Railway has no read-only tokens. BubbleChat only uses it to read usage, but the token can do more.",
         advice: "The safest setup is a workspace just for client projects, with its token pasted here.",
+        projects: "Better still, use project tokens (below): each one only works for one client's project.",
       },
       sync: { label: "Sync now", pending: "Syncing…" },
       disconnect: {
@@ -1353,6 +1354,40 @@ export const en = {
       empty: "No projects in the list yet. Press “Refresh” to read them from Railway.",
       emptyDisconnected: "Connect Railway to see its projects and services.",
     },
+    projectTokens: {
+      title: "Project tokens",
+      explain:
+        "The recommended option: one token per client project, which can only touch that project. Each one's usage is read every hour, and if one fails the others are still read.",
+      columns: { project: "Project", environment: "Environment", through: "Read up to", status: "Status", actions: "Actions" },
+      status: { connected: "Up to date", failed: "Failed" },
+      never: "Not yet",
+      empty: "No project tokens yet.",
+      workspaceConnected: "A workspace token is connected. To use project tokens instead, disconnect it first.",
+      workspaceBlocked: "There are project tokens. To use a workspace token instead, remove them first.",
+      form: {
+        title: "Add or replace a token",
+        token: "Project token",
+        tokenHelp: "Create it in Railway, in the client's project → Settings → Tokens, for the production environment. It is stored encrypted and never shown again.",
+        project: "Project",
+        projectHelp: "To replace a project's token, choose it: the new one must belong to that same project.",
+        newProject: "A new project",
+        submit: "Save token",
+        submitting: "Checking…",
+      },
+      remove: {
+        trigger: "Remove",
+        title: "Remove the token of {name}?",
+        description:
+          "The token is deleted and the project's usage is no longer read; what was already read is kept. If a client is linked to the project, unlink it first in its Spend tab.",
+        confirm: "Remove token",
+      },
+      fields: { token: { required: "Paste the project token.", invalid: "A token has no spaces: copy it whole." } },
+      errors: {
+        graphql_unauthorized: "Railway rejected the token: it is no longer valid or it is not a project token.",
+        graphql_error: "Railway answered with an error. Check that it is a project token.",
+        token_unreadable: "The stored token cannot be decrypted. Replace it with a new one.",
+      },
+    },
     prices: {
       title: "Prices per measure",
       aside: "USD per unit",
@@ -1382,6 +1417,8 @@ export const en = {
       syncQueued: "Sync requested: the data changes in a few minutes.",
       refreshed: "List of projects refreshed.",
       priceSaved: "Price saved.",
+      tokenSaved: "Token saved. The project's usage is being read.",
+      tokenRemoved: "Project token removed: the usage already read is kept.",
     },
     errors: {
       graphql_unauthorized: "Railway rejected the token: it is no longer valid or has no access to the workspace.",
@@ -1398,6 +1435,10 @@ export const en = {
       connection_changed: "The connection changed meanwhile. Try again.",
       workspace_has_links:
         "That workspace lacks a project that is linked to a client. Remove those links first, in the client's Spend tab.",
+      workspace_connected: "A workspace token is connected: disconnect it before adding project tokens.",
+      project_tokens_exist: "There are project tokens: remove them before connecting a workspace token.",
+      other_project: "That token belongs to another project. To add it, choose “A new project”.",
+      project_linked: "A client is linked to that project. Unlink it first in its Spend tab.",
       unknown: "Railway could not be read.",
     },
     fields: {

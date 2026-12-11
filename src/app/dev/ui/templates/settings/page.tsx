@@ -30,6 +30,7 @@ import {
   mcpTokensAtLimit,
   prices,
   projects,
+  projectTokens,
   SYNCED,
   WORKSPACE_ID,
 } from "./_sample";
@@ -38,7 +39,7 @@ import {
 const NAV_SETTINGS = 6;
 
 /**
- * Ajustes (admin): ?state=billing|billing-no-fx|billing-error, railway|railway-failed|railway-off|railway-refused,
+ * Ajustes (admin): ?state=billing|billing-no-fx|billing-error, railway|railway-failed|railway-off|railway-refused|railway-tokens,
  * analytics-on|analytics-off|analytics-error, mcp|mcp-empty|mcp-created|mcp-limit|mcp-error and
  * brand|brand-near-red.
  */
@@ -103,7 +104,8 @@ export default async function SettingsGallery({ searchParams }: { searchParams: 
       </>
     );
   } else if (state.startsWith("railway")) {
-    const off = state === "railway-off" || state === "railway-refused";
+    const tokens = state === "railway-tokens";
+    const off = state === "railway-off" || state === "railway-refused" || tokens;
     const connection: RailwaySettingsTemplateProps["connection"] = off
       ? { status: "disconnected", workspaceId: null, lastSync: null, error: null }
       : state === "railway-failed"
@@ -114,12 +116,21 @@ export default async function SettingsGallery({ searchParams }: { searchParams: 
         texts={c.railway}
         hrefs={hrefs}
         connection={connection}
-        projects={off ? { rows: [], refreshed: null } : { rows: projects(ctx.lang), refreshed: synced.list }}
+        projectTokens={{ rows: tokens ? projectTokens(ctx.lang, c.sample.railwayError) : [] }}
+        projects={off && !tokens ? { rows: [], refreshed: null } : { rows: projects(ctx.lang), refreshed: synced.list }}
         prices={{ rows: prices(ctx.lang, c.sample.fromStart), measurements: c.sample.measurements, effectiveFrom: EFFECTIVE_FROM[ctx.lang] }}
         connectForm={
           state === "railway-refused" ? { workspaceId: "ws_typed", errors: { token: c.sample.tokenRefused } } : undefined
         }
-        actions={{ connect: noop, disconnect: noop, syncNow: noop, refreshProjects: noop, setPrice: noop }}
+        actions={{
+          connect: noop,
+          disconnect: noop,
+          syncNow: noop,
+          refreshProjects: noop,
+          saveProjectToken: noop,
+          removeProjectToken: () => noop,
+          setPrice: noop,
+        }}
       />
     );
   } else if (state.startsWith("analytics")) {
