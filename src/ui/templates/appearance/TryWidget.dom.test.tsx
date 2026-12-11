@@ -33,12 +33,16 @@ describe("TryWidget", () => {
     const script = widgetScript();
     expect(script?.dataset.appearance).toBe("app-1");
     expect(script?.nonce).toBe("document-nonce");
-    // What the script mounts.
-    document.body.append(document.createElement("bubblechat-widget"));
+    // What the script mounts, which unmounts its tree on this event (widget/src/boot.tsx).
+    const host = document.createElement("bubblechat-widget");
+    const unmountedWhileAttached: boolean[] = [];
+    host.addEventListener("bubblechat:unmount", () => unmountedWhileAttached.push(host.isConnected));
+    document.body.append(host);
 
     await act(async () => root.unmount());
     expect(widgetScript()).toBeNull();
     expect(document.querySelector("bubblechat-widget")).toBeNull();
+    expect(unmountedWhileAttached).toEqual([true]);
     // A script that was still loading finds no appearance and mounts nothing.
     expect(script?.dataset.appearance).toBeUndefined();
   });

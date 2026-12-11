@@ -12,6 +12,8 @@ The widget derives the API base URL from the origin of its own `<script src>`, s
 
 On a page with a nonce-based Content Security Policy, give the script the page's nonce (`<script nonce="…" src=…>`): the widget puts the same nonce on the `<style>` of its shadow root, which such a policy would otherwise block. Without a nonce on the script, the style has none.
 
+A single-page app that takes the widget away fires `bubblechat:unmount` on the `<bubblechat-widget>` element before removing it: the widget unmounts its tree, so its listeners (such as the `matchMedia` ones for the colour scheme and the full-screen layout) do not outlive it. A host removed while the widget still loads its config mounts nothing. The panel's «Probar» view does both.
+
 ## CORS
 
 Every `/api/widget/*` route requires an `Origin` header that the appearance authorizes. A request without `Origin`, or from an origin that is not authorized, gets `403` with `origin_denied`.

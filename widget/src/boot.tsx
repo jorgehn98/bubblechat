@@ -5,6 +5,12 @@ import { pickLanguage } from "./i18n/language";
 import { App } from "./ui/App";
 
 export const HOST_TAG = "bubblechat-widget";
+/**
+ * Fired on the host by a page that takes the widget away (the panel's «Probar» view, a single-page app): the
+ * tree is unmounted, so its effects end with it. Removing the host alone leaves them running, matchMedia
+ * listeners included. Mirrored in src/ui/templates/appearance/TryWidget.tsx.
+ */
+export const UNMOUNT_EVENT = "bubblechat:unmount";
 
 /** The embed tag; `currentScript` is only set while the script first runs. */
 function findScript(doc: Document): HTMLScriptElement | null {
@@ -51,6 +57,8 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
     console.warn("BubbleChat: the chat is not available on this page.");
     return;
   }
+  // The page took the widget away while the config loaded: nothing to mount.
+  if (!host.isConnected) return;
   const language = pickLanguage(candidate, config.languages) ?? config.language;
 
   render(
@@ -60,4 +68,5 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
     </>,
     root,
   );
+  host.addEventListener(UNMOUNT_EVENT, () => render(null, root), { once: true });
 }

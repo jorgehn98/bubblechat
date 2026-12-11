@@ -2,8 +2,9 @@
 
 import { useEffect } from "react";
 
-/** The element the widget mounts in (widget/src/boot.tsx). */
+/** The element the widget mounts in, and the event that unmounts its tree (widget/src/boot.tsx). */
 const HOST_TAG = "bubblechat-widget";
+const UNMOUNT_EVENT = "bubblechat:unmount";
 
 /**
  * Mounts the real widget (/widget.js) for one appearance on this page and takes it away when the page goes.
@@ -26,7 +27,10 @@ export function TryWidget({ appearanceId }: { appearanceId: string }) {
       // A script still loading runs even once removed; without its appearance it mounts nothing.
       delete script.dataset.appearance;
       script.remove();
-      document.querySelector(HOST_TAG)?.remove();
+      const host = document.querySelector(HOST_TAG);
+      // Unmounted first: removing the host alone leaves its effects running, matchMedia listeners included.
+      host?.dispatchEvent(new Event(UNMOUNT_EVENT));
+      host?.remove();
     };
   }, [appearanceId]);
   return null;
