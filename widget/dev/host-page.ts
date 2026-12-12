@@ -55,7 +55,7 @@ function variants(appearances: Map<string, MockAppearance>): Variant[] {
     { label: "coat (theme auto) on a dark host page", query: "?a=coat&host=dark" },
     { label: "lang=es", query: "?a=demo&lang=es" },
     { label: "lang=en-GB (fits to en)", query: "?a=demo&lang=en-GB" },
-    { label: "lang=fr (unsupported, falls back to es)", query: "?a=demo&lang=fr" },
+    { label: "lang=fr (not offered: the browser's languages, then the default es)", query: "?a=demo&lang=fr" },
     { label: "no lang attribute (uses navigator.languages)", query: "?a=demo&lang=" },
     { label: "multi (en default; en, es, fr, de) with lang=de: German", query: "?a=multi&lang=de" },
     { label: "multi with lang=ja and a French browser: French", query: "?a=multi&lang=ja&browser=fr-FR,en" },

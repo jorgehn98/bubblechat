@@ -38,11 +38,21 @@ export function App({ config: initialConfig, api, apiOrigin, store }: Props) {
 
   const close = useCallback(() => setOpen(false), []);
 
-  /** The config in the first candidate that fits; undefined when a later request took its place. Rejects on failure. */
+  /**
+   * The config in the first candidate that fits. Undefined when a later request took its place, whether this
+   * one answered or failed: only the latest one may change the interface or report an error. Rejects on failure.
+   */
   async function loadConfig(candidates: string[]): Promise<string | undefined> {
     const request = ++configRequestRef.current;
-    const next = await api.config(config.appearanceId, candidates);
-    if (request !== configRequestRef.current) return undefined;
+    const latest = () => request === configRequestRef.current;
+    let next: PublicConfig;
+    try {
+      next = await api.config(config.appearanceId, candidates);
+    } catch (error) {
+      if (latest()) throw error;
+      return undefined;
+    }
+    if (!latest()) return undefined;
     setConfig(next);
     return next.language;
   }

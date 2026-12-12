@@ -49,11 +49,14 @@ export function createSessionStore(appearanceId: string) {
     }
   }
 
-  /** The visitor's language from now on (undefined forgets it). Saved with the conversation, if there is one yet. */
+  /**
+   * The visitor's language from now on (undefined forgets it). Saved with the conversation, if there is one
+   * yet and it holds another: on a reload, taking the language back from the entry writes nothing.
+   */
   function choose(language: string | undefined): void {
     chosen = language;
     const session = read();
-    if (session) write(session);
+    if (session && session.language !== language) write(session);
   }
 
   return { read, write, clear, choose, chosen: () => chosen };

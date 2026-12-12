@@ -151,7 +151,7 @@ const pt: Messages = {
   name: "Português",
   ai: "IA",
   aiNotice: "Estás a falar com um assistente de IA.",
-  poweredBy: "Com tecnologia",
+  poweredBy: "Com tecnologia de",
   close: "Fechar o chat",
   send: "Enviar",
   message: "Mensagem",

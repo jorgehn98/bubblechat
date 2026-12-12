@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { markdownText } from "../../../src/markdown/text";
 import { ApiError, isUnauthorized, type WidgetApi } from "../api/client";
 import { MAX_TURN_CHARS, type HistoryMessage, type PublicStatus } from "../api/types";
@@ -60,6 +60,11 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   // Counts the conversations the visitor has left: a turn of an earlier one must not touch this one.
   const epochRef = useRef(0);
   const stopTurnRef = useRef<(() => void) | null>(null);
+  // The interface's language now: a conversation that starts after an await takes the language picked meanwhile.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  }, [language]);
 
   const showStatus = (next: PublicStatus, words = t) => {
     setStatus(next);
@@ -74,7 +79,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
    * Creates a conversation; false when the bot is not active (its status is shown) or when the visitor left
    * the conversation that asked for it, so a late answer opens no second session.
    */
-  async function newSession(epoch: number, sessionLanguage: string): Promise<boolean> {
+  async function newSession(epoch: number, sessionLanguage = languageRef.current): Promise<boolean> {
     const session = await api.session({ appearanceId, language: sessionLanguage });
     if (epochRef.current !== epoch) return false;
     if (!session.token) {
@@ -90,9 +95,9 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
    * First open in this page: resume the tab's conversation or create one. True when the chat is ready.
    * `startLanguage` is the interface's unless a new conversation changes it (it re-detects).
    */
-  async function start(startLanguage = language): Promise<boolean> {
+  async function start(startLanguage?: string): Promise<boolean> {
     // The texts of the language the conversation starts in, not of the render that called it.
-    const words = startLanguage === language ? t : messagesFor(startLanguage);
+    const words = startLanguage === undefined || startLanguage === language ? t : messagesFor(startLanguage);
     setPhase("loading");
     announce(words.loading);
     try {
@@ -113,6 +118,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
           store.clear();
         }
       }
+      // A new conversation passes its language; otherwise the interface's when asking, so one picked meanwhile counts.
       if (!(await newSession(epochRef.current, startLanguage))) return false;
       setPhase("ready");
       return true;
@@ -152,7 +158,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     setItems([]);
     setStatus(null);
     setPhase("loading");
-    const startLanguage = (await nextLanguage) ?? language;
+    const startLanguage = (await nextLanguage) ?? languageRef.current;
     if (epochRef.current !== epoch) return;
     if (await start(startLanguage)) announce(messagesFor(startLanguage).restarted);
   }

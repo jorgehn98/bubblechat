@@ -118,6 +118,32 @@ function recordAnnouncements(): string[] {
   return heard;
 }
 
+/**
+ * Every key written to or removed from sessionStorage from now on. A spy on Storage.prototype misses them:
+ * happy-dom hands out its storage methods already bound, once read.
+ */
+function recordStorageWrites(): string[] {
+  const real = sessionStorage;
+  const writes: string[] = [];
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key: string) => real.getItem(key),
+    setItem: (key: string, value: string) => {
+      writes.push(key);
+      real.setItem(key, value);
+    },
+    removeItem: (key: string) => {
+      writes.push(key);
+      real.removeItem(key);
+    },
+    clear: () => real.clear(),
+    key: (index: number) => real.key(index),
+    get length() {
+      return real.length;
+    },
+  });
+  return writes;
+}
+
 const focused = () => shadow().activeElement;
 const pressEscape = (target: Element | null | undefined) =>
   target?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
@@ -189,7 +215,7 @@ afterEach(() => {
 
 describe("loading on the host page", () => {
   it("paints the launcher from the public config and stores nothing until the visitor opens it", async () => {
-    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const writes = recordStorageWrites();
 
     await mountWidget();
 
@@ -201,7 +227,7 @@ describe("loading on the host page", () => {
     expect(sessionStorage.length).toBe(0);
     expect(localStorage.length).toBe(0);
     expect(document.cookie).toBe("");
-    expect(setItem).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
 
     launcher()?.click();
 
@@ -375,6 +401,17 @@ const menuItems = () => [...shadow().querySelectorAll<HTMLButtonElement>("[role=
 const press = (key: string) =>
   focused()?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 
+/** A response the test lets through when it wants: a request that comes back late. */
+function deferred() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((settle) => (resolve = settle));
+  return { route: () => promise, resolve };
+}
+
+const englishConfig = () => json(makeConfig({ language: "en", languages: ["es", "en", "fr"] }));
+const storedEntry = () => JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}") as Record<string, unknown>;
+const LANGUAGE_ERRORS = /cambiar el idioma|langue n’a pas pu|language could not/;
+
 async function pickLanguage(name: string) {
   activate(globe());
   await vi.waitFor(() => expect(menu()).not.toBeNull());
@@ -499,6 +536,98 @@ describe("language picker", () => {
     expect(launcher()?.getAttribute("aria-label")).toBe("Fermer le chat");
     expect(callsTo("POST session")).toHaveLength(0);
     expect(bodyOf(callsTo("POST turn")[0])).toMatchObject({ language: "fr" });
+  });
+
+  it("writes nothing on a reload before the chat opens, and a new conversation forgets the language picked before it", async () => {
+    sessionStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z", language: "fr" }),
+    );
+    const writes = recordStorageWrites();
+    routes["GET config"] = [() => json(frenchConfig()), spanishConfig];
+    routes["POST session"] = () => session("tok_2");
+
+    await mountWidget();
+
+    expect(widgetRoot()?.getAttribute("lang")).toBe("fr");
+    expect(writes).toEqual([]);
+    launcher()?.click();
+    await waitForField();
+    expect(writes).toEqual([]);
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(storedEntry().token).toBe("tok_2"));
+    expect(callsTo("GET config")[1]?.url.searchParams.get("lang")).toBe("es,en-US,en");
+    expect(bodyOf(callsTo("POST session")[0])).toEqual({ appearanceId: "app_1", language: "es" });
+    expect(storedEntry().language).toBeUndefined();
+    expect(widgetRoot()?.getAttribute("lang")).toBe("es");
+  });
+
+  it("lets detection win over a stored language the bot no longer offers, and does not take it as picked", async () => {
+    sessionStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z", language: "it" }),
+    );
+    routes["GET config"] = spanishConfig;
+    routes["POST session"] = () => session("tok_2");
+
+    await openWidget();
+    await waitForField();
+
+    expect(callsTo("GET config")[0]?.url.searchParams.get("lang")).toBe("it,es,en-US,en");
+    expect(widgetRoot()?.getAttribute("lang")).toBe("es");
+    activate(newButton());
+    await vi.waitFor(() => expect(storedEntry().token).toBe("tok_2"));
+    // Nothing picked: the new conversation keeps the language it has, without asking for the config again.
+    expect(callsTo("GET config")).toHaveLength(1);
+    expect(bodyOf(callsTo("POST session")[0])).toMatchObject({ language: "es" });
+  });
+
+  it.each([
+    ["answers", englishConfig],
+    ["fails", () => json({ error: { code: "internal" } }, 500)],
+  ])("ends in the last language picked when the change before it %s late, with no false error", async (_, lateAnswer) => {
+    const late = deferred();
+    routes["GET config"] = [spanishConfig, late.route, () => json(frenchConfig())];
+    await openWidget();
+    await waitForField();
+
+    await pickLanguage("English");
+    await vi.waitFor(() => expect(callsTo("GET config")).toHaveLength(2));
+    await pickLanguage("Français");
+    await vi.waitFor(() => expect(widgetRoot()?.getAttribute("lang")).toBe("fr"));
+    late.resolve(lateAnswer());
+    // The late answer settles in microtasks; a macrotask later its handling has run to its end.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(widgetRoot()?.getAttribute("lang")).toBe("fr");
+    expect(text()).not.toMatch(LANGUAGE_ERRORS);
+    expect(announced()).not.toMatch(LANGUAGE_ERRORS);
+    expect(storedEntry().language).toBe("fr");
+  });
+
+  it("opens the new conversation in a language picked while it was starting", async () => {
+    const late = deferred();
+    routes["GET config"] = [spanishConfig, () => json(frenchConfig()), late.route, englishConfig];
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    await openWidget();
+    await waitForField();
+    await pickLanguage("Français");
+    await vi.waitFor(() => expect(widgetRoot()?.getAttribute("lang")).toBe("fr"));
+
+    activate(newButton());
+    await vi.waitFor(() => expect(callsTo("GET config")).toHaveLength(3));
+    await pickLanguage("English");
+    await vi.waitFor(() => expect(widgetRoot()?.getAttribute("lang")).toBe("en"));
+    const heard = recordAnnouncements();
+    late.resolve(spanishConfig());
+
+    await vi.waitFor(() => expect(storedEntry().token).toBe("tok_2"));
+    expect(bodyOf(callsTo("POST session")[1])).toEqual({ appearanceId: "app_1", language: "en" });
+    expect(storedEntry().language).toBe("en");
+    expect(widgetRoot()?.getAttribute("lang")).toBe("en");
+    await vi.waitFor(() => expect(heard).toContain("New conversation started."));
   });
 
   it("goes back to the detected language with a new conversation", async () => {
