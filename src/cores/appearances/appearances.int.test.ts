@@ -602,6 +602,8 @@ describe("appearances: the bot's languages (APP-D1)", () => {
     expect((await publicConfig(id, "fr"))?.texts).toMatchObject({ launcherLabel: "Ouvrir le chat d’Acme", inputPlaceholder: "Posez votre question" });
     // Emptied again, the widget gets the defaults back.
     await updateAppearance(admin, id, { texts: { fr: { launcherLabel: "", inputPlaceholder: "" } } });
+    // The default is chosen when read, never copied to the row.
+    expect((await storedTexts(id))?.fr).toMatchObject({ launcherLabel: "", inputPlaceholder: "" });
     expect((await publicConfig(id, "fr"))?.texts).toMatchObject({
       launcherLabel: defaultTexts.fr.launcherLabel,
       inputPlaceholder: defaultTexts.fr.inputPlaceholder,

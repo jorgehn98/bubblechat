@@ -73,8 +73,9 @@ export type TextsPatchValues = z.output<typeof textsPatchSchema>;
 
 /**
  * What each language reads until its texts are saved, plus the launcher label and input placeholder the widget shows
- * while the stored ones are empty (they are stored empty, so an untouched language stays unstored). Same content and register in every language: «tú» in Spanish, «du» in German, «tu» in Italian and European
- * Portuguese (without «você»), «vous» in French. The privacy layer is neutral; the client reviews it.
+ * while the stored ones are empty (they are stored empty, so an untouched language stays unstored). Same content and
+ * register in every language: «tú» in Spanish, «du» in German, «tu» in Italian and European Portuguese (without
+ * «você»), «vous» in French. The privacy layer is neutral; the client reviews it.
  */
 export interface DefaultTexts {
   stored: LangTexts;
@@ -215,13 +216,17 @@ export function storedFromStart(): AppearanceTexts {
   return Object.fromEntries(ALWAYS_STORED.map((language) => [language, structuredClone(defaultTexts[language].stored)]));
 }
 
+/** The two fields added after release 1.0.8: texts saved before them lack both keys. */
+type LaterFields = "launcherLabel" | "inputPlaceholder";
+/** Stored texts of one language, possibly older than `LaterFields`. */
+type StoredLangTexts = Omit<LangTexts, LaterFields> & Partial<Pick<LangTexts, LaterFields>>;
+
 /**
  * The texts a language reads: the stored ones, or a fresh copy of its defaults if none were ever saved. Texts saved
  * before the launcher label and the input placeholder were stored lack both, and read them empty (their defaults).
  */
 export function textsOf(texts: AppearanceTexts, language: Language): LangTexts {
-  const stored: Partial<Pick<LangTexts, "launcherLabel" | "inputPlaceholder">> & Omit<LangTexts, "launcherLabel" | "inputPlaceholder"> | undefined =
-    texts[language];
+  const stored: StoredLangTexts | undefined = texts[language];
   if (stored === undefined) return structuredClone(defaultTexts[language].stored);
   return { ...stored, launcherLabel: stored.launcherLabel ?? "", inputPlaceholder: stored.inputPlaceholder ?? "" };
 }
