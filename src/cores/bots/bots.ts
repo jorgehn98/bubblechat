@@ -308,7 +308,7 @@ export async function botName(botId: string): Promise<string | null> {
 
 /**
  * The visitor languages of a bot, read by id with no scope, for higher cores that serve the widget or its turns
- * (`appearances`, `leads`, `agent`): the widget has no session (BOT-D14). Null for a malformed or unknown id.
+ * (`appearances`, `leads`): the widget has no session (BOT-D14). Null for a malformed or unknown id.
  */
 export async function botLanguages(botId: string): Promise<BotLanguages | null> {
   if (!isUuid(botId)) return null;

@@ -452,7 +452,7 @@
         "botsOfClients",
         "agentModels",
         "setBotLanguages",
-        { "name": "botLanguages", "consumers": ["appearances", "leads", "agent"] }
+        { "name": "botLanguages", "consumers": ["appearances", "leads"] }
       ]
     },
     "appearances": {
