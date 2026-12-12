@@ -7,7 +7,9 @@ export type MissingReason =
   /** The Railway usage was not read from the start of the period: the sync began later, or has not run. */
   | "infra_uncovered"
   /** A Railway day used a measurement with no price in force. */
-  | "infra_unpriced";
+  | "infra_unpriced"
+  /** Only the forecast: neither the AI nor the infrastructure has a day to average yet (a client created today). */
+  | "no_history";
 
 export interface MonthAmounts {
   fee: string;

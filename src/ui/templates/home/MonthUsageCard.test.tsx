@@ -13,6 +13,7 @@ const texts: MonthUsageTexts = {
   provisional: "Provisional",
   note: "Estimación de consumo, no es una factura. Impuestos no incluidos.",
   noRate: "Sin tipo de cambio",
+  noHistory: "Aún no hay histórico para estimar la previsión",
   missing: "Sin dato",
   retry: "Reintentar",
 };
@@ -59,6 +60,14 @@ describe("MonthUsageCard", () => {
     expect(html).toContain("Sin tipo de cambio");
     expect(html).not.toContain("104,36");
     expect(html).toContain("112,48 €");
+  });
+
+  it("says why the forecast is a dash when there is no history yet, and keeps the total", () => {
+    const html = renderToStaticMarkup(<MonthUsageCard texts={texts} usage={{ status: "ready", data: { ...data, forecast: null, noHistory: true } }} />);
+    expect(html).toContain("Aún no hay histórico para estimar la previsión");
+    expect(html).toContain("104,36 €");
+    expect(html).not.toContain("Sin tipo de cambio");
+    expect(renderToStaticMarkup(<MonthUsageCard texts={texts} usage={{ status: "ready", data }} />)).not.toContain("Aún no hay histórico");
   });
 
   it("keeps the last good data under the error and offers the retry", () => {

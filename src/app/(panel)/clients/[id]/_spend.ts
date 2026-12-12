@@ -92,6 +92,7 @@ export function spendBlock({
         noFx: !closed && data.missing === "no_rate" && amounts.total === null,
         uncovered: !closed && data.missing === "infra_uncovered" && amounts.infra === null,
         unpriced: !closed && data.missing === "infra_unpriced" && amounts.infra === null,
+        noHistory: data.status === "open" && data.missing === "no_history" && data.forecast === null,
         defaultFee: data.billable && flags.defaultFee,
       },
       freshness: {
