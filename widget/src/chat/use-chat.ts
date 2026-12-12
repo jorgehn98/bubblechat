@@ -2,14 +2,14 @@ import { useRef, useState } from "preact/hooks";
 import { markdownText } from "../../../src/markdown/text";
 import { ApiError, isUnauthorized, type WidgetApi } from "../api/client";
 import { MAX_TURN_CHARS, type HistoryMessage, type PublicStatus } from "../api/types";
-import { type Messages, statusMessage } from "../i18n/messages";
+import { type Messages, messagesFor, statusMessage } from "../i18n/messages";
 import type { SessionStore } from "./session-store";
 
 export type ChatItem =
   | { id: number; kind: "user"; text: string }
   | { id: number; kind: "assistant"; text: string; streaming?: boolean; incomplete?: boolean }
-  /** A failed turn; `retry` is the visitor text to send again. */
-  | { id: number; kind: "error"; text: string; retry: string };
+  /** A failure; `retry` is the visitor text to send again, when there is one. Gone with the next turn. */
+  | { id: number; kind: "error"; text: string; retry?: string };
 
 /**
  * idle: never opened in this page. status: the bot is not active (message, no field).
@@ -27,6 +27,7 @@ type Options = {
   api: WidgetApi;
   store: SessionStore;
   appearanceId: string;
+  /** The language of the interface: new sessions and turns are asked in it. */
   language: string;
   t: Messages;
 };
@@ -60,10 +61,10 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   const epochRef = useRef(0);
   const stopTurnRef = useRef<(() => void) | null>(null);
 
-  const showStatus = (next: PublicStatus) => {
+  const showStatus = (next: PublicStatus, words = t) => {
     setStatus(next);
     setPhase("status");
-    announce(statusMessage(next, t));
+    announce(statusMessage(next, words));
   };
 
   const patch = (id: number, change: (item: ChatItem) => ChatItem | null) =>
@@ -73,8 +74,8 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
    * Creates a conversation; false when the bot is not active (its status is shown) or when the visitor left
    * the conversation that asked for it, so a late answer opens no second session.
    */
-  async function newSession(epoch = epochRef.current): Promise<boolean> {
-    const session = await api.session({ appearanceId, language });
+  async function newSession(epoch: number, sessionLanguage: string): Promise<boolean> {
+    const session = await api.session({ appearanceId, language: sessionLanguage });
     if (epochRef.current !== epoch) return false;
     if (!session.token) {
       showStatus(session.status);
@@ -85,10 +86,15 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     return true;
   }
 
-  /** First open in this page: resume the tab's conversation or create one. True when the chat is ready. */
-  async function start(): Promise<boolean> {
+  /**
+   * First open in this page: resume the tab's conversation or create one. True when the chat is ready.
+   * `startLanguage` is the interface's unless a new conversation changes it (it re-detects).
+   */
+  async function start(startLanguage = language): Promise<boolean> {
+    // The texts of the language the conversation starts in, not of the render that called it.
+    const words = startLanguage === language ? t : messagesFor(startLanguage);
     setPhase("loading");
-    announce(t.loading);
+    announce(words.loading);
     try {
       const saved = store.read();
       if (saved) {
@@ -96,7 +102,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
           const history = await api.history(saved.token);
           tokenRef.current = saved.token;
           if (history.status.state !== "active") {
-            showStatus(history.status);
+            showStatus(history.status, words);
             return false;
           }
           setItems(history.messages.map(fromHistory));
@@ -107,21 +113,21 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
           store.clear();
         }
       }
-      if (!(await newSession())) return false;
+      if (!(await newSession(epochRef.current, startLanguage))) return false;
       setPhase("ready");
       return true;
     } catch (error) {
       const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
       if (inactive) {
-        showStatus(inactive);
+        showStatus(inactive, words);
         return false;
       }
       const limited = error instanceof ApiError && error.httpStatus === 429;
-      const text = limited ? t.startLimited(error.retryAfter) : t.startError;
+      const text = limited ? words.startLimited(error.retryAfter) : words.startError;
       const wait = limited ? error.retryAfter : undefined;
       setFailure({ text, retry: !wait });
       // A retry before the server's wait is over would only be refused again.
-      if (wait) setTimeout(() => setFailure({ text: t.startError, retry: true }), wait * 1000);
+      if (wait) setTimeout(() => setFailure({ text: words.startError, retry: true }), wait * 1000);
       setPhase("failed");
       announce(text);
       return false;
@@ -131,18 +137,30 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   /**
    * Leaves the conversation, even with a reply still coming, and opens a new one. The old one stays
    * on the server; the visitor just stops seeing it. A refused start (rate limit) shows its wait.
+   * A picked language lasts as long as its conversation: `nextLanguage` is the one detected again,
+   * or undefined to keep the interface's.
    */
-  async function restart(): Promise<void> {
-    epochRef.current += 1;
+  async function restart(nextLanguage?: Promise<string | undefined>): Promise<void> {
+    const epoch = ++epochRef.current;
     stopTurnRef.current?.();
     stopTurnRef.current = null;
     busyRef.current = false;
     setBusy(false);
     store.clear();
+    store.choose(undefined);
     tokenRef.current = null;
     setItems([]);
     setStatus(null);
-    if (await start()) announce(t.restarted);
+    setPhase("loading");
+    const startLanguage = (await nextLanguage) ?? language;
+    if (epochRef.current !== epoch) return;
+    if (await start(startLanguage)) announce(messagesFor(startLanguage).restarted);
+  }
+
+  /** Shows and announces a failure that has nothing to retry; it goes away with the next turn. */
+  function notify(text: string): void {
+    setItems((list) => [...list, { id: newId(), kind: "error", text }]);
+    announce(text);
   }
 
   /**
@@ -186,7 +204,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         // Expired or foreign token: start a fresh conversation and retry once. Not if the visitor already left it.
         if (epochRef.current !== epoch) return;
         store.clear();
-        if (!(await newSession(epoch))) return patch(replyId, () => null);
+        if (!(await newSession(epoch, language))) return patch(replyId, () => null);
         body = await turn();
       }
 
@@ -260,7 +278,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     return true;
   }
 
-  return { phase, status, items, busy, notice, failure, start, send, restart };
+  return { phase, status, items, busy, notice, failure, start, send, restart, notify };
 }
 
 export type Chat = ReturnType<typeof useChat>;

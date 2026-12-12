@@ -88,7 +88,7 @@ const shadow = () => {
   if (!root) throw new Error("widget host not mounted");
   return root;
 };
-const launcher = () => shadow().querySelector<HTMLButtonElement>("button[aria-expanded]");
+const launcher = () => shadow().querySelector<HTMLButtonElement>(".launcher");
 const dialog = () => shadow().querySelector("dialog");
 const field = () => shadow().querySelector<HTMLInputElement>("input");
 const log = () => shadow().querySelector("[role=log]");
@@ -166,6 +166,7 @@ beforeEach(() => {
   };
   vi.stubGlobal("fetch", vi.fn(fakeFetch));
   document.documentElement.lang = "es";
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-US", "en"]);
   sessionStorage.clear();
   localStorage.clear();
   const script = document.createElement("script");
@@ -188,19 +189,19 @@ afterEach(() => {
 
 describe("loading on the host page", () => {
   it("paints the launcher from the public config and stores nothing until the visitor opens it", async () => {
-    const getItem = vi.spyOn(Storage.prototype, "getItem");
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
 
     await mountWidget();
 
     expect(calls.map((call) => `${call.method} ${call.url.href}`)).toEqual([
-      "GET https://bc.example/api/widget/config?a=app_1&lang=es",
+      "GET https://bc.example/api/widget/config?a=app_1&lang=es%2Cen-US%2Cen",
     ]);
     expect(launcher()?.getAttribute("aria-label")).toBe("Abrir el chat de Acme Cycles");
     expect(launcher()?.getAttribute("aria-expanded")).toBe("false");
     expect(sessionStorage.length).toBe(0);
     expect(localStorage.length).toBe(0);
     expect(document.cookie).toBe("");
-    expect(getItem).not.toHaveBeenCalled();
+    expect(setItem).not.toHaveBeenCalled();
 
     launcher()?.click();
 
@@ -297,29 +298,226 @@ describe("taken away by the page", () => {
   });
 });
 
+const frenchConfig = (languages = ["es", "en", "fr"]) =>
+  makeConfig(
+    { language: "fr", languages },
+    {
+      launcherLabel: "Ouvrir le chat d’Acme Cycles",
+      title: "Assistant d’Acme Cycles",
+      aiNotice: "Vous discutez avec l’assistant IA d’Acme Cycles.",
+      privacyFirstLayer: "Acme Cycles traite vos messages pour vous répondre.",
+      welcome: "Bonjour, comment puis-je vous aider ?",
+      inputPlaceholder: "Écrivez votre question",
+    },
+  );
+
+const spanishConfig = () => json(makeConfig({ languages: ["es", "en", "fr"] }));
+const widgetRoot = () => shadow().querySelector(".bc-widget");
+
 describe("language", () => {
-  it("asks with the document language and fits the session to the appearance languages", async () => {
-    document.documentElement.lang = "es-MX";
+  it("offers the page language and then the browser's, and speaks the one the server chose", async () => {
+    document.documentElement.lang = "ja";
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["fr-FR", "en"]);
+    routes["GET config"] = () => json(frenchConfig());
 
     await openWidget();
 
-    expect(callsTo("GET config")[0]?.url.searchParams.get("lang")).toBe("es-MX");
+    expect(callsTo("GET config")[0]?.url.searchParams.get("lang")).toBe("ja,fr-FR,en");
     await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
-    expect(bodyOf(callsTo("POST session")[0])).toMatchObject({ language: "es" });
-    expect(launcher()?.getAttribute("aria-label")).toBe("Cerrar el chat");
+    expect(bodyOf(callsTo("POST session")[0])).toEqual({ appearanceId: "app_1", language: "fr" });
+    expect(widgetRoot()?.getAttribute("lang")).toBe("fr");
+    expect(launcher()?.getAttribute("aria-label")).toBe("Fermer le chat");
+    expect(shadow().getElementById("bc-ai")?.textContent).toBe("IA Vous discutez avec l’assistant IA d’Acme Cycles.");
   });
 
-  it("falls back to the browser language and to the first supported one", async () => {
-    document.documentElement.lang = "";
-    vi.spyOn(navigator, "language", "get").mockReturnValue("de-DE");
+  it("does not choose again on its own: the server's language wins over the page's", async () => {
+    document.documentElement.lang = "es-MX";
     routes["GET config"] = () => json(makeConfig({ language: "en", languages: ["en", "es"] }));
+    routes["POST turn"] = textReply("Yes.");
 
     await openWidget();
+    await sendMessage("Hola");
+
+    expect(bodyOf(callsTo("POST session")[0])).toMatchObject({ language: "en" });
+    expect(bodyOf(callsTo("POST turn")[0])).toMatchObject({ language: "en" });
+    expect(launcher()?.getAttribute("aria-label")).toBe("Close the chat");
+  });
+
+  it("falls back to the browser's single language when it gives no list", async () => {
+    document.documentElement.lang = "";
+    vi.spyOn(navigator, "languages", "get").mockReturnValue([]);
+    vi.spyOn(navigator, "language", "get").mockReturnValue("de-DE");
+
+    await mountWidget();
 
     expect(callsTo("GET config")[0]?.url.searchParams.get("lang")).toBe("de-DE");
-    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(1));
-    expect(bodyOf(callsTo("POST session")[0])).toMatchObject({ language: "en" });
-    expect(launcher()?.getAttribute("aria-label")).toBe("Close the chat");
+  });
+
+  it.each([
+    ["fr", "Fermer le chat", "Nouvelle conversation"],
+    ["pt", "Fechar o chat", "Nova conversa"],
+    ["de", "Chat schließen", "Neue Unterhaltung"],
+    ["it", "Chiudi la chat", "Nuova conversazione"],
+  ])("has its own texts in %s", async (language, close, restart) => {
+    routes["GET config"] = () => json(makeConfig({ language, languages: [language] }));
+
+    await openWidget();
+    await waitForField();
+
+    expect(launcher()?.getAttribute("aria-label")).toBe(close);
+    expect(newButton()?.getAttribute("aria-label")).toBe(restart);
+  });
+});
+
+const globe = () => shadow().querySelector<HTMLButtonElement>(".w-lang-button");
+const menu = () => shadow().querySelector("[role=menu]");
+const menuItems = () => [...shadow().querySelectorAll<HTMLButtonElement>("[role=menuitemradio]")];
+const press = (key: string) =>
+  focused()?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
+async function pickLanguage(name: string) {
+  activate(globe());
+  await vi.waitFor(() => expect(menu()).not.toBeNull());
+  activate(menuItems().find((item) => item.textContent === name));
+}
+
+describe("language picker", () => {
+  it("is not there when the bot speaks a single language", async () => {
+    routes["GET config"] = () => json(makeConfig({ languages: ["es"] }));
+
+    await openWidget();
+    await waitForField();
+
+    expect(globe()).toBeNull();
+  });
+
+  it("lists the bot's languages, each in its own language, and works from the keyboard", async () => {
+    routes["GET config"] = () => json(makeConfig({ languages: ["es", "en", "fr"] }));
+    await openWidget();
+    await waitForField();
+
+    expect(globe()?.getAttribute("aria-label")).toBe("Cambiar idioma");
+    expect(globe()?.getAttribute("aria-haspopup")).toBe("menu");
+    expect(globe()?.getAttribute("aria-expanded")).toBe("false");
+    activate(globe());
+
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+    expect(globe()?.getAttribute("aria-expanded")).toBe("true");
+    expect(globe()?.getAttribute("aria-controls")).toBe(menu()?.id);
+    expect(menuItems().map((item) => [item.textContent, item.lang, item.getAttribute("aria-checked")])).toEqual([
+      ["Español", "es", "true"],
+      ["English", "en", "false"],
+      ["Français", "fr", "false"],
+    ]);
+    expect(focused()).toBe(menuItems()[0]);
+    press("ArrowDown");
+    expect(focused()?.textContent).toBe("English");
+    press("ArrowUp");
+    press("ArrowUp");
+    expect(focused()?.textContent).toBe("Français");
+    press("Home");
+    expect(focused()?.textContent).toBe("Español");
+    press("End");
+    expect(focused()?.textContent).toBe("Français");
+
+    press("Escape");
+
+    await vi.waitFor(() => expect(menu()).toBeNull());
+    expect(focused()).toBe(globe());
+    expect(globe()?.getAttribute("aria-expanded")).toBe("false");
+    expect(dialog()).not.toBeNull();
+    expect(callsTo("GET config")).toHaveLength(1);
+  });
+
+  it("closes on a click outside it", async () => {
+    routes["GET config"] = () => json(makeConfig({ languages: ["es", "en"] }));
+    await openWidget();
+    activate(globe());
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+
+    await vi.waitFor(() => expect(menu()).toBeNull());
+  });
+
+  it("changes the texts and the next turns, keeps the history, and saves the choice with the conversation", async () => {
+    routes["GET config"] = [spanishConfig, () => json(frenchConfig())];
+    routes["POST turn"] = [textReply("Claro."), textReply("Bien sûr.")];
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(text()).toContain("Claro."));
+
+    await pickLanguage("Français");
+
+    await vi.waitFor(() => expect(widgetRoot()?.getAttribute("lang")).toBe("fr"));
+    expect(callsTo("GET config")[1]?.url.searchParams.get("lang")).toBe("fr");
+    expect(focused()).toBe(globe());
+    expect(globe()?.getAttribute("aria-label")).toBe("Changer de langue");
+    expect(field()?.placeholder).toBe("Écrivez votre question");
+    expect(text()).toContain("Hola");
+    expect(text()).toContain("Claro.");
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}")).toEqual({
+      token: "tok_1",
+      expiresAt: "2099-01-01T00:00:00Z",
+      language: "fr",
+    });
+
+    await sendMessage("Bonjour");
+
+    await vi.waitFor(() => expect(text()).toContain("Bien sûr."));
+    expect(bodyOf(callsTo("POST turn")[1])).toEqual({ text: "Bonjour", language: "fr" });
+    expect(callsTo("POST session")).toHaveLength(1);
+  });
+
+  it("keeps the language when the change fails, and says so", async () => {
+    routes["GET config"] = [() => json(makeConfig()), () => json({ error: { code: "internal" } }, 500)];
+    await openWidget();
+    await waitForField();
+
+    await pickLanguage("English");
+
+    const failure = "No se ha podido cambiar el idioma. Inténtalo de nuevo.";
+    await vi.waitFor(() => expect(text()).toContain(failure));
+    await vi.waitFor(() => expect(announced()).toBe(failure));
+    expect(widgetRoot()?.getAttribute("lang")).toBe("es");
+    expect(buttonNamed("Reintentar")).toBeUndefined();
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").language).toBeUndefined();
+  });
+
+  it("asks first for the language picked in the tab's conversation after a reload", async () => {
+    sessionStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z", language: "fr" }),
+    );
+    routes["GET config"] = () => json(frenchConfig());
+    routes["POST turn"] = textReply("Bien sûr.");
+
+    await openWidget();
+    await sendMessage("Bonjour");
+
+    expect(callsTo("GET config")[0]?.url.searchParams.get("lang")).toBe("fr,es,en-US,en");
+    expect(launcher()?.getAttribute("aria-label")).toBe("Fermer le chat");
+    expect(callsTo("POST session")).toHaveLength(0);
+    expect(bodyOf(callsTo("POST turn")[0])).toMatchObject({ language: "fr" });
+  });
+
+  it("goes back to the detected language with a new conversation", async () => {
+    routes["GET config"] = [spanishConfig, () => json(frenchConfig()), spanishConfig];
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    await openWidget();
+    await waitForField();
+    await pickLanguage("Français");
+    await vi.waitFor(() => expect(widgetRoot()?.getAttribute("lang")).toBe("fr"));
+    const heard = recordAnnouncements();
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    expect(callsTo("GET config")[2]?.url.searchParams.get("lang")).toBe("es,en-US,en");
+    expect(bodyOf(callsTo("POST session")[1])).toEqual({ appearanceId: "app_1", language: "es" });
+    expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").language).toBeUndefined();
+    expect(widgetRoot()?.getAttribute("lang")).toBe("es");
+    await vi.waitFor(() => expect(heard).toContain("Nueva conversación iniciada."));
   });
 });
 
@@ -738,7 +936,7 @@ describe("new conversation", () => {
     ["es", "Nueva conversación"],
     ["en", "New conversation"],
   ])("offers it in %s, operable from the keyboard", async (lang, name) => {
-    document.documentElement.lang = lang;
+    routes["GET config"] = () => json(makeConfig({ language: lang }));
     await openWidget();
     await waitForField();
 
@@ -760,6 +958,7 @@ describe("new conversation", () => {
     await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
     await waitForField();
     expect(callsTo("POST session")).toHaveLength(2);
+    expect(callsTo("GET config")).toHaveLength(1);
     expect(text()).not.toContain("Primera pregunta");
     expect(log()?.children).toHaveLength(0);
     expect(focused()).toBe(field());

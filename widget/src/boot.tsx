@@ -1,7 +1,8 @@
 import { render } from "preact";
 import styles from "virtual:bubblechat-styles";
 import { createApi } from "./api/client";
-import { pickLanguage } from "./i18n/language";
+import { createSessionStore } from "./chat/session-store";
+import { languageCandidates, requestedLanguages } from "./i18n/language";
 import { App } from "./ui/App";
 
 export const HOST_TAG = "bubblechat-widget";
@@ -48,23 +49,26 @@ async function mount(doc: Document, apiOrigin: string, appearanceId: string, non
   const root = host.attachShadow({ mode: "open" });
   doc.body.append(host);
 
-  const candidate = doc.documentElement.lang || navigator.language || "";
   const api = createApi(apiOrigin);
+  const store = createSessionStore(appearanceId);
+  // Only a conversation the visitor opened in this tab has an entry. The language picked in it goes first;
+  // if the bot no longer offers it, the server goes on to the page's and the browser's.
+  const picked = store.read()?.language;
   let config;
   try {
-    config = await api.config(appearanceId, candidate);
+    config = await api.config(appearanceId, languageCandidates([picked, ...requestedLanguages(doc)]));
   } catch {
     console.warn("BubbleChat: the chat is not available on this page.");
     return;
   }
   // The page took the widget away while the config loaded: nothing to mount.
   if (!host.isConnected) return;
-  const language = pickLanguage(candidate, config.languages) ?? config.language;
+  if (picked && config.language === picked) store.choose(picked);
 
   render(
     <>
       <style nonce={nonce || undefined}>{styles}</style>
-      <App config={config} api={api} apiOrigin={apiOrigin} language={language} />
+      <App config={config} api={api} apiOrigin={apiOrigin} store={store} />
     </>,
     root,
   );

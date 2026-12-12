@@ -10,9 +10,17 @@ const waitFor = (seconds: number, minute: string, minutes: (count: number) => st
 };
 const waitEn = (seconds: number) => waitFor(seconds, "about a minute", (count) => `about ${count} minutes`);
 const waitEs = (seconds: number) => waitFor(seconds, "un minuto", (count) => `unos ${count} minutos`);
+const waitFr = (seconds: number) => waitFor(seconds, "environ une minute", (count) => `environ ${count} minutes`);
+const waitPt = (seconds: number) => waitFor(seconds, "cerca de um minuto", (count) => `cerca de ${count} minutos`);
+// Dative after «in»: «in etwa einer Minute».
+const waitDe = (seconds: number) => waitFor(seconds, "etwa einer Minute", (count) => `etwa ${count} Minuten`);
+const waitIt = (seconds: number) => waitFor(seconds, "circa un minuto", (count) => `circa ${count} minuti`);
 
 // The widget's own interface texts. Appearance texts come localized in the config.
+// Same register as the appearances' default texts: «tú» in es, pt, de and it, «vous» in fr.
 const en = {
+  /** The language's own name, as the language picker lists it. */
+  name: "English",
   ai: "AI",
   aiNotice: "You are chatting with an AI assistant.",
   poweredBy: "Powered by",
@@ -30,6 +38,8 @@ const en = {
   retry: "Retry",
   newConversation: "New conversation",
   restarted: "New conversation started.",
+  changeLanguage: "Change language",
+  languageError: "The language could not be changed. Please try again.",
   error: "The message could not be sent. Please try again.",
   noAnswer: "The reply could not be produced. Please try again.",
   startError: "The chat could not start. Please try again.",
@@ -54,6 +64,7 @@ const en = {
 export type Messages = typeof en;
 
 const es: Messages = {
+  name: "Español",
   ai: "IA",
   aiNotice: "Estás hablando con un asistente de IA.",
   poweredBy: "Funciona con",
@@ -71,6 +82,8 @@ const es: Messages = {
   retry: "Reintentar",
   newConversation: "Nueva conversación",
   restarted: "Nueva conversación iniciada.",
+  changeLanguage: "Cambiar idioma",
+  languageError: "No se ha podido cambiar el idioma. Inténtalo de nuevo.",
   error: "No se ha podido enviar el mensaje. Inténtalo de nuevo.",
   noAnswer: "No se ha podido obtener la respuesta. Inténtalo de nuevo.",
   startError: "No se ha podido iniciar el chat. Inténtalo de nuevo.",
@@ -92,9 +105,184 @@ const es: Messages = {
   },
 };
 
-/** Spanish or English; any other language falls back to English. */
+const fr: Messages = {
+  name: "Français",
+  ai: "IA",
+  aiNotice: "Vous discutez avec un assistant d’IA.",
+  poweredBy: "Propulsé par",
+  close: "Fermer le chat",
+  send: "Envoyer",
+  message: "Message",
+  content: "Contenu du chat",
+  conversation: "Conversation",
+  you: "Vous :",
+  assistant: "Assistant :",
+  table: "Tableau",
+  newTab: "(s’ouvre dans un nouvel onglet)",
+  loading: "Chargement…",
+  typing: "En train d’écrire…",
+  retry: "Réessayer",
+  newConversation: "Nouvelle conversation",
+  restarted: "Nouvelle conversation démarrée.",
+  changeLanguage: "Changer de langue",
+  languageError: "La langue n’a pas pu être changée. Veuillez réessayer.",
+  error: "Le message n’a pas pu être envoyé. Veuillez réessayer.",
+  noAnswer: "La réponse n’a pas pu être obtenue. Veuillez réessayer.",
+  startError: "Le chat n’a pas pu démarrer. Veuillez réessayer.",
+  incomplete: "Réponse incomplète",
+  rateLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "Vous avez envoyé trop de messages. Patientez un instant, puis réessayez."
+      : `Vous avez envoyé trop de messages. Réessayez dans ${waitFr(seconds)}.`,
+  startLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "Impossible d’ouvrir d’autres chats pour le moment. Patientez un instant, puis réessayez."
+      : `Impossible d’ouvrir d’autres chats pour le moment. Réessayez dans ${waitFr(seconds)}.`,
+  privacy: "Politique de confidentialité",
+  legal: "Mentions légales",
+  status: {
+    paused: "Ce chat est en pause. Revenez plus tard.",
+    unavailable: "Ce chat n’est pas disponible pour le moment.",
+    limit_reached: "Ce chat a atteint sa limite pour le moment. Revenez plus tard.",
+  },
+};
+
+const pt: Messages = {
+  name: "Português",
+  ai: "IA",
+  aiNotice: "Estás a falar com um assistente de IA.",
+  poweredBy: "Com tecnologia",
+  close: "Fechar o chat",
+  send: "Enviar",
+  message: "Mensagem",
+  content: "Conteúdo do chat",
+  conversation: "Conversa",
+  you: "Tu:",
+  assistant: "Assistente:",
+  table: "Tabela",
+  newTab: "(abre num novo separador)",
+  loading: "A carregar…",
+  typing: "A escrever…",
+  retry: "Tentar novamente",
+  newConversation: "Nova conversa",
+  restarted: "Nova conversa iniciada.",
+  changeLanguage: "Mudar de idioma",
+  languageError: "Não foi possível mudar o idioma. Tenta novamente.",
+  error: "Não foi possível enviar a mensagem. Tenta novamente.",
+  noAnswer: "Não foi possível obter a resposta. Tenta novamente.",
+  startError: "Não foi possível iniciar o chat. Tenta novamente.",
+  incomplete: "Resposta incompleta",
+  rateLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "Enviaste demasiadas mensagens. Espera um momento e tenta novamente."
+      : `Enviaste demasiadas mensagens. Tenta novamente daqui a ${waitPt(seconds)}.`,
+  startLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "Neste momento não é possível abrir mais chats. Espera um momento e tenta novamente."
+      : `Neste momento não é possível abrir mais chats. Tenta novamente daqui a ${waitPt(seconds)}.`,
+  privacy: "Política de privacidade",
+  legal: "Aviso legal",
+  status: {
+    paused: "Este chat está em pausa. Volta mais tarde.",
+    unavailable: "Este chat não está disponível neste momento.",
+    limit_reached: "Este chat atingiu o seu limite por agora. Volta mais tarde.",
+  },
+};
+
+const de: Messages = {
+  name: "Deutsch",
+  ai: "KI",
+  aiNotice: "Du chattest mit einem KI-Assistenten.",
+  poweredBy: "Bereitgestellt von",
+  close: "Chat schließen",
+  send: "Senden",
+  message: "Nachricht",
+  content: "Chatinhalt",
+  conversation: "Unterhaltung",
+  you: "Du:",
+  assistant: "Assistent:",
+  table: "Tabelle",
+  newTab: "(öffnet in einem neuen Tab)",
+  loading: "Wird geladen…",
+  typing: "Schreibt…",
+  retry: "Erneut versuchen",
+  newConversation: "Neue Unterhaltung",
+  restarted: "Neue Unterhaltung gestartet.",
+  changeLanguage: "Sprache ändern",
+  languageError: "Die Sprache konnte nicht geändert werden. Bitte versuche es erneut.",
+  error: "Die Nachricht konnte nicht gesendet werden. Bitte versuche es erneut.",
+  noAnswer: "Die Antwort konnte nicht erstellt werden. Bitte versuche es erneut.",
+  startError: "Der Chat konnte nicht gestartet werden. Bitte versuche es erneut.",
+  incomplete: "Unvollständige Antwort",
+  rateLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "Du hast zu viele Nachrichten gesendet. Warte einen Moment und versuche es dann erneut."
+      : `Du hast zu viele Nachrichten gesendet. Versuche es in ${waitDe(seconds)} erneut.`,
+  startLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "Gerade können keine weiteren Chats geöffnet werden. Warte einen Moment und versuche es dann erneut."
+      : `Gerade können keine weiteren Chats geöffnet werden. Versuche es in ${waitDe(seconds)} erneut.`,
+  privacy: "Datenschutzerklärung",
+  legal: "Impressum",
+  status: {
+    paused: "Dieser Chat ist pausiert. Schau später wieder vorbei.",
+    unavailable: "Dieser Chat ist gerade nicht verfügbar.",
+    limit_reached: "Dieser Chat hat sein Limit vorerst erreicht. Schau später wieder vorbei.",
+  },
+};
+
+const it: Messages = {
+  name: "Italiano",
+  ai: "IA",
+  aiNotice: "Stai parlando con un assistente IA.",
+  poweredBy: "Realizzato con",
+  close: "Chiudi la chat",
+  send: "Invia",
+  message: "Messaggio",
+  content: "Contenuto della chat",
+  conversation: "Conversazione",
+  you: "Tu:",
+  assistant: "Assistente:",
+  table: "Tabella",
+  newTab: "(si apre in una nuova scheda)",
+  loading: "Caricamento…",
+  typing: "Sta scrivendo…",
+  retry: "Riprova",
+  newConversation: "Nuova conversazione",
+  restarted: "Nuova conversazione avviata.",
+  changeLanguage: "Cambia lingua",
+  languageError: "Impossibile cambiare la lingua. Riprova.",
+  error: "Impossibile inviare il messaggio. Riprova.",
+  noAnswer: "Impossibile ottenere la risposta. Riprova.",
+  startError: "Impossibile avviare la chat. Riprova.",
+  incomplete: "Risposta incompleta",
+  rateLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "Hai inviato troppi messaggi. Attendi un momento e riprova."
+      : `Hai inviato troppi messaggi. Riprova tra ${waitIt(seconds)}.`,
+  startLimited: (seconds?: number) =>
+    seconds === undefined
+      ? "Al momento non è possibile aprire altre chat. Attendi un momento e riprova."
+      : `Al momento non è possibile aprire altre chat. Riprova tra ${waitIt(seconds)}.`,
+  privacy: "Informativa sulla privacy",
+  legal: "Note legali",
+  status: {
+    paused: "Questa chat è in pausa. Torna più tardi.",
+    unavailable: "Questa chat non è disponibile al momento.",
+    limit_reached: "Questa chat ha raggiunto il suo limite per ora. Torna più tardi.",
+  },
+};
+
+const MESSAGES: Partial<Record<string, Messages>> = { es, en, fr, pt, de, it };
+
+/** The texts of a language by its primary subtag; a language the widget does not know falls back to English. */
 export function messagesFor(language: string): Messages {
-  return language.toLowerCase().split("-")[0] === "es" ? es : en;
+  return MESSAGES[language.toLowerCase().split("-")[0] ?? ""] ?? en;
+}
+
+/** A language's name in that language, for the picker; its tag when the widget does not know it. */
+export function languageName(language: string): string {
+  return MESSAGES[language.toLowerCase().split("-")[0] ?? ""]?.name ?? language;
 }
 
 /** The visitor only ever sees the localized message or the interface default, never a reason. */

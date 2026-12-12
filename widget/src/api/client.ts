@@ -57,8 +57,9 @@ export function createApi(origin: string) {
   }
 
   return {
-    async config(appearanceId: string, language: string): Promise<PublicConfig> {
-      const query = new URLSearchParams({ a: appearanceId, lang: language });
+    /** `languages`: the candidates, most wanted first; the server answers in the first that fits the bot's. */
+    async config(appearanceId: string, languages: readonly string[]): Promise<PublicConfig> {
+      const query = new URLSearchParams({ a: appearanceId, lang: languages.join(",") });
       return (await call(`config?${query}`)).json() as Promise<PublicConfig>;
     },
     async session(request: SessionRequest): Promise<SessionResponse> {

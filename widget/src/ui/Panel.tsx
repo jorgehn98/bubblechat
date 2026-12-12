@@ -6,6 +6,7 @@ import { type Messages, statusMessage } from "../i18n/messages";
 import { renderMarkdown } from "../../../src/markdown/render";
 import { httpsUrl, imageUrl, useFullScreen } from "./appearance";
 import { Icon, Mark } from "./icons";
+import { LanguagePicker } from "./LanguagePicker";
 
 /** How close to the end, in pixels, still counts as reading the latest message. */
 const NEAR_END_PX = 48;
@@ -18,9 +19,12 @@ type Props = {
   chat: Chat;
   t: Messages;
   onClose: () => void;
+  /** Starts a new conversation (in the language detected again if the visitor had picked one). */
+  onRestart: () => Promise<void>;
+  onPickLanguage: (language: string) => void;
 };
 
-export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
+export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLanguage }: Props) {
   const { texts, brand } = config;
   const panelRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -96,7 +100,7 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
 
   // The button goes away while the new conversation loads, so the focus is put on the field first.
   const newConversation = () => {
-    void chat.restart();
+    void onRestart();
     setDraft("");
     followRef.current = true;
     inputRef.current?.focus();
@@ -130,6 +134,9 @@ export function Panel({ config, apiOrigin, chat, t, onClose }: Props) {
             <b id="bc-title">{texts.title}</b>
             {texts.subtitle && <span>{texts.subtitle}</span>}
           </div>
+          {config.languages.length > 1 && (
+            <LanguagePicker languages={config.languages} current={config.language} t={t} onPick={onPickLanguage} />
+          )}
           {chat.phase === "ready" && (
             <button class="w-new" type="button" aria-label={t.newConversation} title={t.newConversation} onClick={newConversation}>
               <Icon name="restart" />
@@ -317,12 +324,15 @@ function Item({ item, t, onRetry }: { item: ChatItem; t: Messages; onRetry: (tex
     );
   }
   if (item.kind === "error") {
+    const { retry } = item;
     return (
       <div class="w-error">
         <p>{item.text}</p>
-        <button type="button" onClick={() => onRetry(item.retry)}>
-          {t.retry}
-        </button>
+        {retry !== undefined && (
+          <button type="button" onClick={() => onRetry(retry)}>
+            {t.retry}
+          </button>
+        )}
       </div>
     );
   }
