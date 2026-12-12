@@ -9,6 +9,8 @@ export type HostPageOptions = {
   lang: string;
   hostTheme: "light" | "dark";
   twice: boolean;
+  /** Browser language preferences to simulate (`navigator.languages`); empty keeps the real ones. */
+  browser: string[];
 };
 
 const APPEARANCE_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -24,6 +26,10 @@ export function parseHostQuery(query: URLSearchParams): HostPageOptions {
     lang: lang === null ? "en" : LANG_TAG.test(lang) ? lang : "",
     hostTheme: query.get("host") === "dark" ? "dark" : "light",
     twice: query.get("twice") === "1",
+    browser: (query.get("browser") ?? "")
+      .split(",")
+      .filter((tag) => LANG_TAG.test(tag))
+      .slice(0, 8),
   };
 }
 
@@ -49,8 +55,13 @@ function variants(appearances: Map<string, MockAppearance>): Variant[] {
     { label: "coat (theme auto) on a dark host page", query: "?a=coat&host=dark" },
     { label: "lang=es", query: "?a=demo&lang=es" },
     { label: "lang=en-GB (fits to en)", query: "?a=demo&lang=en-GB" },
-    { label: "lang=fr (unsupported, falls back to es)", query: "?a=demo&lang=fr" },
-    { label: "no lang attribute (uses navigator.language)", query: "?a=demo&lang=" },
+    { label: "lang=fr (not offered: the browser's languages, then the default es)", query: "?a=demo&lang=fr" },
+    { label: "no lang attribute (uses navigator.languages)", query: "?a=demo&lang=" },
+    { label: "multi (en default; en, es, fr, de) with lang=de: German", query: "?a=multi&lang=de" },
+    { label: "multi with lang=ja and a French browser: French", query: "?a=multi&lang=ja&browser=fr-FR,en" },
+    { label: "multi with lang=ja and a Japanese browser: the default, English", query: "?a=multi&lang=ja&browser=ja-JP" },
+    { label: "solo (only it): no language picker", query: "?a=solo" },
+    { label: "dark (es, en, de) with lang=de", query: "?a=dark&lang=de" },
     { label: "script included twice (must mount once)", query: "?a=demo&twice=1" },
     { label: "unknown appearance (403 origin_denied)", query: "?a=missing" },
   ];
@@ -68,6 +79,15 @@ export function renderHostPage(
 ): string {
   const query = new URLSearchParams({ a: options.appearanceId, lang: options.lang, host: options.hostTheme });
   if (options.twice) query.set("twice", "1");
+  if (options.browser.length) query.set("browser", options.browser.join(","));
+  // Before the widget's script, which reads them once. The tags passed LANG_TAG, so they are safe inside a script.
+  const browser = options.browser.length
+    ? `<script>
+      Object.defineProperty(navigator, "languages", { configurable: true, get: () => ${JSON.stringify(options.browser)} });
+      Object.defineProperty(navigator, "language", { configurable: true, get: () => ${JSON.stringify(options.browser[0])} });
+    </script>
+    `
+    : "";
   const script = `<script src="${escapeHtml(context.scriptUrl)}" data-appearance="${escapeHtml(options.appearanceId)}" async></script>`;
   const links = variants(context.appearances)
     .map((variant) => `<li><a href="${escapeHtml(variant.query)}">${escapeHtml(variant.label)}</a></li>`)
@@ -101,7 +121,7 @@ export function renderHostPage(
     <div>
       <h1>Sample shop</h1>
       <p>${originNote}</p>
-      <p>Current: appearance <code>${escapeHtml(options.appearanceId)}</code>, lang <code>${escapeHtml(options.lang || "(none)")}</code>, host theme <code>${options.hostTheme}</code>${options.twice ? ", script twice" : ""}.</p>
+      <p>Current: appearance <code>${escapeHtml(options.appearanceId)}</code>, lang <code>${escapeHtml(options.lang || "(none)")}</code>, browser <code>${escapeHtml(options.browser.join(", ") || "(real)")}</code>, host theme <code>${options.hostTheme}</code>${options.twice ? ", script twice" : ""}.</p>
       <p>
         Same page on the <a href="${escapeHtml(`${context.allowedUrl}/?${query}`)}">allowed origin</a>
         or the <a href="${escapeHtml(`${context.deniedUrl}/?${query}`)}">denied origin</a>.
@@ -115,7 +135,7 @@ export function renderHostPage(
       <p>Chat triggers: /429, /409, /500, /fail, /401, /xss. Anything else gets a sample Markdown answer.</p>
       <button type="button">A host button</button>
     </div>
-    ${script}${options.twice ? `\n    ${script}` : ""}
+    ${browser}${script}${options.twice ? `\n    ${script}` : ""}
   </body>
 </html>
 `;

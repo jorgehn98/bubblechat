@@ -7,6 +7,9 @@ const ICONS = {
   send: "M4.5 12 20 4.5 15.5 20l-3.2-6.7zM12.3 13.3 20 4.5",
   bot: "M7 8h10a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3zM12 8V4.5M9 13.5h.01M15 13.5h.01",
   shield: "M12 3 5 5.8v5.4c0 4.3 2.9 8 7 9.8 4.1-1.8 7-5.5 7-9.8V5.8z",
+  // The panel's globe (src/ui/icons/Icon.tsx), its circle drawn as two arcs.
+  globe: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z",
+  check: "m5 12.5 4.5 4.5L19 7.5",
 };
 
 export function Icon({ name, small }: { name: keyof typeof ICONS; small?: boolean }) {

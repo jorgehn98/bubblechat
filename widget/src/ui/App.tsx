@@ -1,38 +1,75 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { WidgetApi } from "../api/client";
 import type { PublicConfig } from "../api/types";
-import { createSessionStore } from "../chat/session-store";
+import type { SessionStore } from "../chat/session-store";
 import { useChat } from "../chat/use-chat";
+import { requestedLanguages } from "../i18n/language";
 import { messagesFor } from "../i18n/messages";
 import { coatAccent, useColorScheme } from "./appearance";
 import { Icon } from "./icons";
 import { Panel } from "./Panel";
 
 type Props = {
+  /** The config the page loaded with; the language picker and a new conversation replace it. */
   config: PublicConfig;
   api: WidgetApi;
   apiOrigin: string;
-  /** Session and turn language, already fitted to `config.languages`. */
-  language: string;
+  store: SessionStore;
 };
 
-export function App({ config, api, apiOrigin, language }: Props) {
+export function App({ config: initialConfig, api, apiOrigin, store }: Props) {
+  const [config, setConfig] = useState(initialConfig);
+  // The server chose it among the bot's languages: sessions and turns go in the language of the texts.
+  const language = config.language;
   const t = messagesFor(language);
   const scheme = useColorScheme(config.theme);
   const accent = coatAccent(config.style.accent);
-  const store = useMemo(() => createSessionStore(config.appearanceId), [config.appearanceId]);
   const chat = useChat({ api, store, appearanceId: config.appearanceId, language, t });
+  const configRequestRef = useRef(0);
   const [open, setOpen] = useState(false);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const toggle = () => {
-    // Nothing is stored or read from storage until this first click.
+    // Nothing is stored until this first click; before it, only the page load read a conversation already there.
     if (!open && chat.phase === "idle") void chat.start();
     setOpen(!open);
   };
 
   const close = useCallback(() => setOpen(false), []);
+
+  /**
+   * The config in the first candidate that fits. Undefined when a later request took its place, whether this
+   * one answered or failed: only the latest one may change the interface or report an error. Rejects on failure.
+   */
+  async function loadConfig(candidates: string[]): Promise<string | undefined> {
+    const request = ++configRequestRef.current;
+    const latest = () => request === configRequestRef.current;
+    let next: PublicConfig;
+    try {
+      next = await api.config(config.appearanceId, candidates);
+    } catch (error) {
+      if (latest()) throw error;
+      return undefined;
+    }
+    if (!latest()) return undefined;
+    setConfig(next);
+    return next.language;
+  }
+
+  // The history already shown stays as it was written; from here on texts and turns are in the new language.
+  async function pickLanguage(next: string): Promise<void> {
+    try {
+      const picked = await loadConfig([next]);
+      if (picked) store.choose(picked);
+    } catch {
+      chat.notify(t.languageError);
+    }
+  }
+
+  // A picked language lasts as long as its conversation: a new one goes back to the page's and the browser's.
+  const restart = () =>
+    chat.restart(store.chosen() ? loadConfig(requestedLanguages()).catch(() => undefined) : undefined);
 
   // On the widget's root, so Escape also works with the focus on the launcher.
   useEffect(() => {
@@ -68,7 +105,17 @@ export function App({ config, api, apiOrigin, language }: Props) {
       data-radius={config.style.radius}
       data-density={config.style.density}
     >
-      {open && <Panel config={config} apiOrigin={apiOrigin} chat={chat} t={t} onClose={close} />}
+      {open && (
+        <Panel
+          config={config}
+          apiOrigin={apiOrigin}
+          chat={chat}
+          t={t}
+          onClose={close}
+          onRestart={restart}
+          onPickLanguage={(next) => void pickLanguage(next)}
+        />
+      )}
       <button
         ref={launcherRef}
         class="launcher"
