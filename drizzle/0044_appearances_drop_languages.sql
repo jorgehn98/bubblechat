@@ -1,0 +1,1 @@
+ALTER TABLE "app_appearances" DROP COLUMN "languages";
