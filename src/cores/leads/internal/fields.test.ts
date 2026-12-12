@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { InvalidInputError, parseInput } from "@/platform/domain";
 
-import { defaultFields, defineFormSchema, type DefineFormInput } from "./fields";
+import { defaultFields, defineFormSchema, EMAIL_LABELS, missingLabels, visitorLabel, withBuiltinLabels, type DefineFormInput } from "./fields";
 
 const email = defaultFields[0]!;
 const field = (key: string, extra: object = {}) => ({ key, labels: { es: "Nombre", en: "Name" }, type: "text", required: false, ...extra });
@@ -51,7 +51,47 @@ describe("defineFormSchema", () => {
 
   it("refuses a missing locale, an unknown locale and an unknown type", () => {
     expect(errorsOf(form(email, field("a", { labels: { es: "A" } })))).toEqual({ "fields.1.labels.en": "invalid" });
-    expect(errorsOf(form(email, field("a", { labels: { es: "A", en: "A", fr: "A" } })))).toEqual({ "fields.1.labels": "invalid" });
+    expect(errorsOf(form(email, field("a", { labels: { es: "A", en: "A", ja: "A" } })))).toEqual({ "fields.1.labels": "invalid" });
     expect(errorsOf(form(email, field("a", { type: "number" })))).toEqual({ "fields.1.type": "invalid" });
+  });
+});
+
+describe("labels in the other visitor languages (LED-D3)", () => {
+  it("are optional in the schema, and checked like the others when given", () => {
+    const labels = { es: "Nombre", en: "Name", fr: " Nom ", it: "Nome" };
+    expect(parseInput(defineFormSchema, form(email, field("name", { labels }))).fields[1]?.labels).toEqual({ es: "Nombre", en: "Name", fr: "Nom", it: "Nome" });
+    expect(errorsOf(form(email, field("name", { labels: { es: "N", en: "N", de: " " } })))).toEqual({ "fields.1.labels.de": "required" });
+    expect(errorsOf(form(email, field("name", { labels: { es: "N", en: "N", pt: "x".repeat(61) } })))).toEqual({ "fields.1.labels.pt": "too_long" });
+  });
+
+  it("are required for each language the bot offers beyond Spanish and English, field by field", () => {
+    const fields = [{ labels: { es: "Correo", en: "Email", fr: "E-mail" } }, { labels: { es: "Nombre", en: "Name" } }];
+    expect(missingLabels(fields, ["es", "en"])).toEqual({});
+    expect(missingLabels(fields, ["fr", "es"])).toEqual({ "fields.1.labels.fr": "required" });
+    expect(missingLabels(fields, ["es", "de", "it"])).toEqual({
+      "fields.0.labels.de": "required",
+      "fields.0.labels.it": "required",
+      "fields.1.labels.de": "required",
+      "fields.1.labels.it": "required",
+    });
+  });
+
+  it("show the visitor their language's label, else the default language's, else the English one", () => {
+    const name = { key: "name", labels: { es: "Nombre", en: "Name", fr: "Nom" } };
+    expect(visitorLabel(name, "fr", "es")).toBe("Nom");
+    expect(visitorLabel(name, "de", "es")).toBe("Nombre");
+    expect(visitorLabel(name, "de", "fr")).toBe("Nom");
+    expect(visitorLabel(name, "de", "it")).toBe("Name");
+    expect(visitorLabel(name, "constructor", "it")).toBe("Name");
+  });
+
+  it("give the email field its built-in label in every language it has none of its own for", () => {
+    const stored = { key: "email", labels: { es: "Correo", en: "Mail" } };
+    expect(visitorLabel(stored, "de", "es")).toBe("E-Mail-Adresse");
+    expect(visitorLabel(stored, "es", "es")).toBe("Correo");
+    expect(withBuiltinLabels(stored).labels).toEqual({ ...EMAIL_LABELS, es: "Correo", en: "Mail" });
+    expect(withBuiltinLabels({ key: "name", labels: { es: "N", en: "N" } }).labels).toEqual({ es: "N", en: "N" });
+    expect(defaultFields[0]?.labels).toEqual(EMAIL_LABELS);
+    expect(Object.keys(EMAIL_LABELS)).toEqual(["es", "en", "fr", "pt", "de", "it"]);
   });
 });

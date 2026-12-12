@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { formatNotice } from "./notice";
 import { quotedList } from "./quote";
 
+/** The label of the privacy link the notice carries in `language`. */
+const link = (language: string) => /\[(.+)\]/.exec(formatNotice({ text: "x", privacyUrl: "https://acme.example/p" }, language))?.[1];
+
 describe("the contact notice as the widget renders it", () => {
   it("is the admin's text in italics followed by a link with a fixed label in the language of the turn", () => {
     expect(formatNotice({ text: "We only use it to reply.", privacyUrl: "https://acme.example/privacy" }, "en")).toBe(
@@ -12,6 +15,19 @@ describe("the contact notice as the widget renders it", () => {
       "*Solo para responderte.* [Política de privacidad](https://acme.example/p)",
     );
     expect(formatNotice({ text: "Hola" }, "fr")).toBe("*Hola*");
+  });
+
+  it("labels the link in each visitor language, and in English for any other", () => {
+    expect(["es", "en", "fr", "pt", "de", "it"].map(link)).toEqual([
+      "Política de privacidad",
+      "Privacy policy",
+      "Politique de confidentialité",
+      "Política de privacidade",
+      "Datenschutzerklärung",
+      "Informativa sulla privacy",
+    ]);
+    expect(link("ja")).toBe("Privacy policy");
+    expect(link("constructor")).toBe("Privacy policy");
   });
 
   it("drops the link, never the notice, when both together would be too long to be added", () => {
