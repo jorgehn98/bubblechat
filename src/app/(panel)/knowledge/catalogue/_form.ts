@@ -21,12 +21,19 @@ export function rowValues(formData: FormData): Record<string, string> {
  * `role.name`, `role.price` and `role.category` (empty for none). The reference column's boxes
  * are disabled, so they are not posted: it is always visible to the agent, searchable and listed.
  * `twoRoles` lists the columns chosen in more than one role selector: a column holds one role, and
- * taking either would drop the other without a word.
+ * taking either would drop the other without a word. `roles` is what each selector posted, which the
+ * columns cannot hold then: the dialog shows it back after a refusal.
  */
 export function columnsInput(
   formData: FormData,
   refKey: string | null,
-): { columns: Array<Omit<CatalogueColumn, "role"> & { role: ColumnRole | null }>; remove: string[]; confirmRemove: boolean; twoRoles: string[] } {
+): {
+  columns: Array<Omit<CatalogueColumn, "role"> & { role: ColumnRole | null }>;
+  remove: string[];
+  confirmRemove: boolean;
+  twoRoles: string[];
+  roles: Record<ColumnRole, string>;
+} {
   const ticked = (name: string) => new Set(formData.getAll(name).map(text));
   const visible = ticked("agentVisible");
   const searchable = ticked("searchable");
@@ -50,6 +57,7 @@ export function columnsInput(
     remove: [...ticked("remove")],
     confirmRemove: formData.get("confirmRemove") === "on",
     twoRoles,
+    roles: { name: chosen[0] ?? "", price: chosen[1] ?? "", category: chosen[2] ?? "" },
   };
 }
 

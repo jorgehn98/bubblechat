@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 import { safeNextPath } from "@/app/_security/paths";
 import { getLocale } from "@/app/_chrome/chrome";
-import { deleteRow, getCatalogue, setAgentEnabled, updateColumns, upsertRow, type CatalogueColumn } from "@/cores/catalogue";
+import { deleteRow, getCatalogue, setAgentEnabled, updateColumns, upsertRow, type CatalogueColumn, type ColumnRole } from "@/cores/catalogue";
 import { dictionary, type Messages } from "@/platform/i18n";
 
 import { requireAdmin, requireScope } from "../../_auth/access";
@@ -23,6 +23,8 @@ export type RowFormState = {
 /** After a failed columns save: what was submitted, and where to fix it. */
 export type ColumnsFormState = {
   columns?: CatalogueColumn[];
+  /** The column key each role selector posted ("" for none): a column chosen for two roles cannot be told by `columns`. */
+  roles?: Record<ColumnRole, string>;
   /** By column key. */
   errors?: Record<string, string>;
   formError?: string;
@@ -85,13 +87,13 @@ export async function saveColumnsAction(botId: unknown, back: unknown, previous:
   const catalogue = await getCatalogue(scope, id);
   if (catalogue === null) return { openKey, formError: errorText(m, "not_found") };
 
-  const { twoRoles, ...input } = columnsInput(formData, catalogue.refKey);
+  const { twoRoles, roles, ...input } = columnsInput(formData, catalogue.refKey);
   // As the dialog takes them back: a column without a role has none, rather than null.
   const submitted = () => input.columns.map(({ role, ...column }) => (role === null ? column : { ...column, role }));
   if (twoRoles.length > 0) {
     // Under the column's name, where the focus goes: the selectors say which roles it was chosen for.
     const errors = Object.fromEntries(twoRoles.map((key) => [key, m.catalogue.texts.columns.roles.duplicate]));
-    return { columns: submitted(), errors, formError: m.catalogue.formError, openKey };
+    return { columns: submitted(), roles, errors, formError: m.catalogue.formError, openKey };
   }
   try {
     await updateColumns(scope, { botId: id, ...input });
@@ -102,6 +104,7 @@ export async function saveColumnsAction(botId: unknown, back: unknown, previous:
     const hasFieldErrors = Object.keys(described.fields).length > 0;
     return {
       columns: submitted(),
+      roles,
       errors: described.fields,
       formError: described.form ?? (hasFieldErrors ? m.catalogue.formError : undefined),
       openKey,

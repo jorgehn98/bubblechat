@@ -70,6 +70,7 @@ describe("columnsInput", () => {
       remove: ["notas"],
       confirmRemove: true,
       twoRoles: [],
+      roles: { name: "nombre", price: "precio_coste", category: "referencia" },
     });
   });
 

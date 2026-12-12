@@ -42,6 +42,7 @@ export function CatalogueScreen({ openColumns, saveColumns, saveRow, editor, col
           openKey: cols.openKey ?? (openColumns ? "url" : undefined),
           errors: cols.errors,
           formError: cols.formError,
+          roles: cols.roles,
         }}
         editor={editor && { ...editor, values: row.values ?? editor.values, action: saveRowForm, errors: row.errors, formError: row.formError }}
       />
