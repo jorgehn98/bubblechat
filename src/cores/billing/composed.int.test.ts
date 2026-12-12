@@ -291,6 +291,15 @@ describe("breakdown", () => {
     expect(result.totals).toMatchObject({ ai: "18.00", commission: "1.80", infra: null, total: null, cost: null });
   });
 
+  it("counts the month so far of a client with no history yet in the forecast total", async () => {
+    const fresh = await newClient("2001-12-09T08:00:00Z");
+    await manualInfra(fresh, "25");
+    const result = await rowsOf(DEC, [a, fresh]);
+    // The row keeps its dash; the total is A's forecast, 68.66, plus the new client's 25.00 so far.
+    expect(result.of(fresh)).toMatchObject({ forecast: null, missing: "no_history" });
+    expect(result.totals.forecast).toBe("93.66");
+  });
+
   it("gives the month so far but no forecast when only the forecast window has an unpriced day", async () => {
     await usage(a, "2001-11-28", "3", "T56_UNPRICED");
     expect((await rowsOf(DEC)).of(a)).toMatchObject({ amounts: { total: "38.92" }, forecast: null, missing: "infra_unpriced" });

@@ -345,7 +345,9 @@ function totalsOf(clients: readonly ClientMonth[], currency: Currency, open: boo
       commission: total((client) => client.amounts.commission),
       margin: total((client) => client.amounts.margin),
       total: total((client) => client.amounts.total),
-      forecast: open ? total((client) => client.forecast) : null,
+      // A client with no history yet has no forecast of its own, but its month so far is known: it counts that, as an
+      // infrastructure without a source counts 0, so one new client does not hide the instance's forecast.
+      forecast: open ? total((client) => client.forecast ?? (client.missing === "no_history" ? client.amounts.total : null)) : null,
       variable: total((client) => client.variable),
       cost: infra === null || ai === null ? null : round(add(infra, ai), 2),
     },
