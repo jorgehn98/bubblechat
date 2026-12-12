@@ -1929,6 +1929,10 @@ export const es: Messages = {
         statusLimit: "Límite alcanzado",
         privacyUrl: "Política de privacidad (URL)",
         legalUrl: "Aviso legal (URL)",
+        inputPlaceholder: "Texto de ayuda del campo de mensaje",
+        inputPlaceholderHelp: "La pista que se ve en la caja del mensaje mientras está vacía. Vacío: usa el texto por defecto del idioma.",
+        launcherLabel: "Nombre del botón del chat",
+        launcherLabelHelp: "Lo que anuncian los lectores de pantalla en el botón que abre el chat; no se ve escrito. Vacío: usa el texto por defecto del idioma.",
       },
       poweredBy: {
         title: "Funciona con",

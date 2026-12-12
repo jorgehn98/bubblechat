@@ -79,7 +79,7 @@ type PublicConfig = {
   };
   brand: { name: string; logoUrl?: string; avatarUrl?: string };
   texts: {
-    launcherLabel: string;
+    launcherLabel: string;     // the launcher's accessible name; never empty (the appearance's text for the language, or a default)
     title: string;
     subtitle?: string;
     aiNotice: string;          // never empty
@@ -87,7 +87,7 @@ type PublicConfig = {
     privacyUrl?: string;
     legalUrl?: string;
     welcome: string;
-    inputPlaceholder: string;
+    inputPlaceholder: string;  // never empty (the appearance's text for the language, or a default)
     buttons: { label: string; kind: "message" | "link"; value: string }[];
   };
   poweredBy: { show: boolean; label?: string; url?: string };
