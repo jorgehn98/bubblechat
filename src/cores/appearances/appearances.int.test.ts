@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createBot, setBotLanguages } from "@/cores/bots";
@@ -703,5 +703,15 @@ describe("appearancesOfBots", () => {
     expect(await appearancesOfBots(admin, { botIds: ["not-a-uuid"], perBot: 5 })).toEqual({});
     await expect(appearancesOfBots(admin, { botIds: [], perBot: 101 })).rejects.toThrow(InvalidInputError);
     await expect(appearancesOfBots(admin, { botIds: Array.from({ length: 201 }, () => randomUUID()), perBot: 5 })).rejects.toThrow(InvalidInputError);
+  });
+});
+
+describe("app_appearances.languages, no longer declared", () => {
+  it("stays in the database with its default, so 1.0.8 can run on this schema after a rollback (#17)", async () => {
+    // 1.0.8 names the column in every select and insert of the table: dropping it before the release after this one
+    // would break creating and editing appearances on a rollback.
+    const { id } = await seedAppearance();
+    const rows = await getDb().execute<{ languages: string[] }>(sql`select languages from app_appearances where id = ${id}`);
+    expect([...rows].map((row) => row.languages)).toEqual([["es", "en"]]);
   });
 });
