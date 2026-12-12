@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.8] - 2026-12-12
+
+### Added
+
+- Visitor languages per bot: in the bot's Settings tab (admin only), the **Widget languages** card picks which of Spanish, English, French, Portuguese, German and Italian the bot offers, and its default. They apply to every appearance of the bot and to its contact form. Existing bots keep Spanish and English, with Spanish as the default.
+- The widget chooses the page's language (`<html lang>`) when the bot offers it, else the first of the browser's languages it offers, else the bot's default. `/api/widget/config` takes `lang` as a comma-separated list of up to 8 candidates; a single value works as before.
+- A language button (a globe) in the widget's header when the bot offers two or more languages: a keyboard-operable menu with each language named in itself. The choice changes the interface and the following turns, and is kept for the conversation, stored with its token after the chat is opened.
+- Default texts of appearances (AI notice, first privacy layer, status messages, contact notice), the widget's own texts, the email field's label and the agent's privacy link exist in the six languages. The French, Portuguese, German and Italian privacy texts are neutral defaults: review them before enabling a language for a client.
+- The appearance editor shows a tab per language the bot offers, default first; the contact form editor asks for the labels of each offered language besides Spanish and English.
+
+### Changed
+
+- The widget no longer chooses a language on its own after `/config`: it uses the one the server picked, so its texts and the turns always agree.
+- The language of a contact form label shown to a visitor falls back to the bot's default language, then English, when a field has none in the visitor's language.
+
+### Upgrading
+
+- Migration `0043_bots_languages` adds `languages` and `default_language` to `bot_bots`, with `{es,en}` and `es` for every existing bot and a check that the default is one of them. `app_appearances.languages` is no longer read and stays, with its default, so 1.0.7 still runs on this schema; it is dropped in a later release (#17). Going back to 1.0.7 is safe for the data; see [Rolling back](docs/guides/deploy.md#rolling-back).
+- `/config`, `/session` and each turn read the bot's languages once more, by primary key.
 ## [1.0.7] - 2026-12-12
 
 ### Fixed
