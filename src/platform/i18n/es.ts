@@ -2407,6 +2407,7 @@ export const es: Messages = {
           language: "Idioma de la conversación",
           bot_id: "Id del bot",
           appearance_id: "Id de la apariencia",
+          test: "Llamada de prueba (true desde «Probar»)",
         },
         add: "Añadir un campo de contexto",
         max: "Máximo {max} campos.",
@@ -2422,7 +2423,7 @@ export const es: Messages = {
       },
       test: {
         title: "Probar",
-        help: "Hace una llamada real al webhook guardado, aunque esté inactivo: puede enviar un email, crear un registro o lo que haga ese sistema. Guarda antes los cambios.",
+        help: "Hace una llamada real al webhook guardado, aunque esté inactivo: puede enviar un email, crear un registro o lo que haga ese sistema. Guarda antes los cambios. La llamada lleva la cabecera X-BubbleChat-Test: 1, igual que las de las conversaciones de «Probar», y el campo de contexto «Llamada de prueba» va a true.",
         input: "Entrada (JSON)",
         run: "Hacer la llamada de prueba",
         running: "Llamando…",

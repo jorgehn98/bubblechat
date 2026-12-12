@@ -470,7 +470,7 @@ describe("tools: callTool", () => {
       headers: [{ name: "Authorization", value: "Bearer abc", secret: true }, { name: "X-Env", value: "prod", secret: false }],
     });
     // A stored row written around the command could carry the two headers the call sets itself.
-    await getDb().execute(sql`update tol_http_tools set headers = headers || '[{"name":"content-TYPE","value":"text/plain","secret":false},{"name":"Idempotency-Key","value":"fixed","secret":false}]'::jsonb where id = ${id}`);
+    await getDb().execute(sql`update tol_http_tools set headers = headers || '[{"name":"content-TYPE","value":"text/plain","secret":false},{"name":"Idempotency-Key","value":"fixed","secret":false},{"name":"x-bubblechat-TEST","value":"1","secret":false}]'::jsonb where id = ${id}`);
     const ctx = context({ turnId: "turn-1", toolCallId: "call-9" });
     answer = reply(200, JSON.stringify({ stock: 4 }), { "content-type": "application/json" });
     const result = await callTool({ botId: seeded.botId, key: `http:${id}`, input: { stock_ref: "AB-1", visitor_id: "from-the-model" }, context: ctx });
@@ -479,6 +479,8 @@ describe("tools: callTool", () => {
     const [req] = received;
     expect(req).toMatchObject({ method: "POST", url: "/hook" });
     expect(req?.headers).toMatchObject({ "content-type": "application/json", "idempotency-key": "turn-1:call-9", authorization: "Bearer abc", "x-env": "prod" });
+    // A visitor's call is not a test, whatever a stored row says.
+    expect(req?.headers["x-bubblechat-test"]).toBeUndefined();
     expect(JSON.parse(req?.body ?? "")).toEqual({
       stock_ref: "AB-1",
       visitor_id: ctx.conversationId,
@@ -486,6 +488,28 @@ describe("tools: callTool", () => {
       bot: seeded.botId,
       brand: ctx.appearanceId,
     });
+  });
+
+  it("marks the calls of a «Try» conversation: the test context field is true and X-BubbleChat-Test is 1; elsewhere the field is false (#11)", async () => {
+    resetServer();
+    const seeded = await seedBot();
+    const id = await create(seeded, { contextFields: { is_test: "test" } });
+    await call(seeded, id, { stock_ref: "AB-1" }, { test: true });
+    await call(seeded, id, { stock_ref: "AB-1" }, { test: false });
+    await call(seeded, id, { stock_ref: "AB-1" });
+    expect(received.map((req) => [req.headers["x-bubblechat-test"], JSON.parse(req.body).is_test])).toEqual([
+      ["1", true],
+      [undefined, false],
+      [undefined, false],
+    ]);
+    const get = await create(seeded, { name: "lookup", method: "GET", contextFields: { is_test: "test" } });
+    resetServer();
+    await call(seeded, get, { stock_ref: "AB-1" }, { test: true });
+    await call(seeded, get, { stock_ref: "AB-1" }, { test: false });
+    expect(received.map((req) => [new URL(req.url, "http://x").searchParams.get("is_test"), req.headers["x-bubblechat-test"]])).toEqual([
+      ["true", "1"],
+      ["false", undefined],
+    ]);
   });
 
   it("GETs with the input and the context in the query, set over the URL's own parameters in that order", async () => {
@@ -665,6 +689,7 @@ describe("tools: callTool", () => {
       { language: "ES" },
       { language: "es;rm" },
       { language: "e" },
+      { test: "true" as unknown as boolean },
     ];
     expect(await Promise.all(bad.map((over) => call(seeded, id, { stock_ref: "x" }, over)))).toEqual(bad.map(() => ({ ok: false, code: "invalid_input" })));
     expect(await callTool({ botId: seeded.botId, key: `http:${id}`, input: { stock_ref: "x" }, context: undefined as unknown as ToolCallContext })).toEqual({ ok: false, code: "invalid_input" });
@@ -713,21 +738,27 @@ describe("tools: testHttpTool", () => {
   it("calls for real even when the tool is off, with placeholder context, and answers the status, the duration and a preview", async () => {
     resetServer();
     const seeded = await seedBot();
-    const id = await create(seeded, { enabled: false, contextFields: { visitor_id: "conversation_id", lang: "language", bot: "bot_id", brand: "appearance_id" }, headers: [{ name: "X-Token", value: "t0k3n", secret: true }] });
+    const id = await create(seeded, { enabled: false, contextFields: { visitor_id: "conversation_id", lang: "language", bot: "bot_id", is_test: "test" }, headers: [{ name: "X-Token", value: "t0k3n", secret: true }] });
     answer = reply(200, JSON.stringify({ stock: 7 }));
     const result = await testHttpTool(admin, id, { stock_ref: "AB-1" });
     expect(result).toEqual({ ok: true, status: 200, durationMs: expect.any(Number), preview: '{"stock":7}' });
     const [req] = received;
     expect(req?.headers["idempotency-key"]).toMatch(/^test:[0-9a-f-]{36}$/);
     expect(req?.headers["x-token"]).toBe("t0k3n");
+    expect(req?.headers["x-bubblechat-test"]).toBe("1");
     expect(JSON.parse(req?.body ?? "")).toEqual({
       stock_ref: "AB-1",
       visitor_id: "00000000-0000-0000-0000-000000000000",
       lang: "en",
       bot: seeded.botId,
-      brand: "00000000-0000-0000-0000-000000000000",
+      is_test: true,
     });
     expect(await auditOf(id)).toEqual([["tools.create_http_tool", []], ["tools.test_http_tool", []]]);
+    // At most 4 context fields: the appearance's placeholder is checked on a tool of its own.
+    const brand = await create(seeded, { name: "brand_check", contextFields: { brand: "appearance_id" } });
+    resetServer();
+    await testHttpTool(admin, brand, { stock_ref: "AB-1" });
+    expect(JSON.parse(received[0]?.body ?? "")).toMatchObject({ brand: "00000000-0000-0000-0000-000000000000" });
     expect(JSON.stringify(await auditOf(id))).not.toMatch(/AB-1|127\.0\.0\.1|t0k3n/);
   });
 

@@ -23,7 +23,8 @@ const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 // Visible ASCII and spaces: Node refuses anything above U+00FF and a CR, LF or NUL is header injection.
 const VALUE = /^[\x20-\x7e]+$/;
 
-// What outbound refuses (framing and hop-by-hop headers, `Proxy-*`) plus what a delivery or a tool call sets itself.
+// What outbound refuses (framing and hop-by-hop headers, `Proxy-*`) plus what a delivery or a tool call sets itself
+// (`X-BubbleChat-Test` marks a tool's test calls, TOL-D5).
 const RESERVED = new Set([
   "host",
   "content-length",
@@ -35,6 +36,7 @@ const RESERVED = new Set([
   "trailer",
   "content-type",
   "idempotency-key",
+  "x-bubblechat-test",
 ]);
 
 const isReserved = (name: string) => RESERVED.has(name.toLowerCase()) || name.toLowerCase().startsWith("proxy-");

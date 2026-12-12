@@ -21,7 +21,7 @@ describe("webhook header names", () => {
     expect(errorsOf([header("Authorization"), header("X-Api-Key", { secret: true }), header("x_custom.1")])).toEqual({});
   });
 
-  it.each(["Host", "content-length", "Transfer-Encoding", "CONNECTION", "Keep-Alive", "TE", "Upgrade", "Trailer", "Proxy-Authorization", "proxy-x", "Content-Type", "idempotency-key"])(
+  it.each(["Host", "content-length", "Transfer-Encoding", "CONNECTION", "Keep-Alive", "TE", "Upgrade", "Trailer", "Proxy-Authorization", "proxy-x", "Content-Type", "idempotency-key", "X-BubbleChat-Test"])(
     "refuses the reserved header %s",
     (name) => expect(errorsOf([header(name)])).toEqual({ "0.name": "forbidden" }),
   );

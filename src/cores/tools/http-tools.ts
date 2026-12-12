@@ -35,7 +35,7 @@ export interface HttpToolInput {
   headers: HeaderInput[];
   /** The admin's JSON Schema, as text: normalized on save (TOL-D3). */
   inputSchema: string;
-  /** At most 4 keys, each to `conversation_id`, `language`, `bot_id` or `appearance_id`. */
+  /** At most 4 keys, each to `conversation_id`, `language`, `bot_id`, `appearance_id` or `test` (TOL-D5). */
   contextFields: Record<string, (typeof CONTEXT_SOURCES)[number]>;
   /** 1,000 to 20,000; 10,000 when absent. */
   timeoutMs?: number;
@@ -231,7 +231,7 @@ export async function testHttpTool(scope: Scope, id: string, input: unknown): Pr
   const parsed = inputToZod(tool.inputSchema).safeParse(input);
   if (!parsed.success) return { ok: false, code: "invalid_input", durationMs: 0, issues: issuesOf(parsed.error, input) };
   const values = { ...parsed.data, ...contextValues(tool.contextFields, tool.botId, "test") };
-  const outcome = await sendWebhook(tool, values, `test:${randomUUID()}`, await internalHosts());
+  const outcome = await sendWebhook(tool, values, `test:${randomUUID()}`, true, await internalHosts());
   if (wasSent(outcome)) await record(actorOf(scope), subject(tool.id, tool.clientId), { action: "tools.test_http_tool", fields: [] });
   return {
     ok: outcome.ok,

@@ -81,16 +81,18 @@ function toolsOf(definitions: ToolDefinition[] | Error, result: ToolCallResult |
   return { toolset, callTool } satisfies ExternalTools;
 }
 
-async function bot({ form = false }: { form?: boolean } = {}) {
+async function bot({ form = false, test = false }: { form?: boolean; test?: boolean } = {}) {
   const seeded = await seed();
   if (form) {
     await defineForm(admin, seeded.botId, { enabled: true, fields: [{ key: "email", labels: { es: "Correo", en: "Email" }, type: "email", required: true }] });
   }
-  const { token, conversationId } = await openSession({ ...seeded, language: "en" });
+  // A test session (CNV-D18) binds only from the panel, with a scope that sees its appearance.
+  const { token, conversationId } = await openSession({ ...seeded, language: "en", ...(test && { test }) });
+  const panel = test ? { scope: admin } : null;
   const turn = async (answers: ReturnType<typeof answerWith>[], deps: ExternalTools, timing: Timing = patient) => {
     const before = fake.requests.length;
     fake.answer = inOrder(answers);
-    const result: TurnResult = await runTurnWith({ token, origin: ORIGIN, ip: freshIp(), text: "Hello", language: "en" }, timing, activeToolsWith(deps));
+    const result: TurnResult = await runTurnWith({ token, origin: ORIGIN, ip: freshIp(), text: "Hello", language: "en", panel }, timing, activeToolsWith(deps));
     if (result.kind !== "stream") throw new Error(`expected a stream, got ${result.kind}`);
     let text = "";
     for await (const part of result.stream) text += part;
@@ -269,6 +271,15 @@ describe("running an external tool", () => {
     const stored = await c.toolCalls();
     expect(stored).toEqual([{ name: "check_stock", status: "ok", code: null, input: { fields: ["reference", "email"], values: { reference: "A-1" } } }]);
     expect(JSON.stringify(stored)).not.toContain("ana@example.com");
+  });
+
+  it("tells callTool a call of a «Try» conversation is a test, and a visitor's is not (#11)", async () => {
+    for (const test of [true, false]) {
+      const c = await bot({ test });
+      const deps = toolsOf([webhook()]);
+      await c.turn([asking("call_1", "check_stock"), answerWith(["It is in stock."])], deps);
+      expect(deps.callTool.mock.calls.map(([given]) => given.context.test)).toEqual([test]);
+    }
   });
 
   it("records the code callTool gave as it is, and the model hears only that the tool failed", async () => {

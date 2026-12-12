@@ -10,9 +10,13 @@ export const headerAad =
   (name) =>
     `tol_http_tools:${toolId}:header:${name.toLowerCase()}`;
 
-// The two headers a call sets itself. `upsertHttpTool` refuses them, and a stored row written around it
+// The headers a call sets itself. `upsertHttpTool` refuses them, and a stored row written around it
 // must not be able to replace them either (a differently cased name would not be overwritten below).
-const OWN_HEADERS = new Set(["content-type", "idempotency-key"]);
+// `X-BubbleChat-Test` goes only on a test call: a stored one would mark every call as a test.
+const OWN_HEADERS = new Set(["content-type", "idempotency-key", "x-bubblechat-test"]);
+
+/** Sent with `1` on the calls of a «Try» conversation and on the editor's test call (TOL-D5), so a flow can branch without mapping a key. */
+export const TEST_HEADER = "X-BubbleChat-Test";
 
 export interface WebhookCall {
   id: string;
@@ -37,12 +41,13 @@ function withQuery(url: string, values: Record<string, unknown>): string {
 /**
  * Sends one call of a webhook tool: POST with the values as a JSON body, or GET with them in the query.
  * The secret headers are decrypted here and nowhere else (TOL-D6). `values` is the validated input with the
- * context over it, which wins.
+ * context over it, which wins. `test` adds `X-BubbleChat-Test: 1`.
  */
 export async function sendWebhook(
   tool: WebhookCall,
   values: Record<string, unknown>,
   idempotencyKey: string,
+  test: boolean,
   internalHosts: readonly string[],
   signal?: AbortSignal,
 ): Promise<WebhookOutcome> {
@@ -63,7 +68,7 @@ export async function sendWebhook(
       url: post ? tool.url : withQuery(tool.url, values),
       method: tool.method,
       // The ones the call depends on, which no configured header can replace.
-      headers: { ...configured, ...(post && { "Content-Type": "application/json" }), "Idempotency-Key": idempotencyKey },
+      headers: { ...configured, ...(post && { "Content-Type": "application/json" }), "Idempotency-Key": idempotencyKey, ...(test && { [TEST_HEADER]: "1" }) },
       ...(post && { body: JSON.stringify(values) }),
       timeoutMs: tool.timeoutMs,
       maxResponseBytes: TOOL_LIMITS.maxResponseBytes,

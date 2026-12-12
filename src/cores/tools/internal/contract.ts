@@ -3,7 +3,7 @@ import type { ZodType } from "zod";
 import type { HeaderView } from "@/platform/outbound";
 
 /** What a webhook tool's stored context fields may point at (TOL-D5). */
-export const CONTEXT_SOURCES = ["conversation_id", "language", "bot_id", "appearance_id"] as const;
+export const CONTEXT_SOURCES = ["conversation_id", "language", "bot_id", "appearance_id", "test"] as const;
 export type ContextSource = (typeof CONTEXT_SOURCES)[number];
 /** Body or query key to the value taken from the call's context. */
 export type ContextFields = Record<string, ContextSource>;
@@ -37,6 +37,8 @@ export interface ToolCallContext {
   toolCallId: string;
   language: string;
   appearanceId: string;
+  /** A conversation started from the panel's «Try» (CNV-D18): the call says so, so a flow can skip its real effects (TOL-D5). Absent is false. */
+  test?: boolean;
 }
 
 /** `isError`: an MCP server reported the failure itself; `data` is its explanation, for the model to read (TOL-D18). */

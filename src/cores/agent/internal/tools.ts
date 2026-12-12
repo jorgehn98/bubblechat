@@ -48,6 +48,8 @@ export interface AgentToolContext {
   /** The `turn_id` of the model call that asked for this tool call, and the id of the call itself. */
   turnId: string;
   toolCallId: string;
+  /** A test conversation of the panel (CNV-D18): the bot's webhook tools say so to the flow (TOL-D5). */
+  test?: boolean;
 }
 
 /** A Zod schema, or a JSON Schema that is handed to the model as it is and validated by whoever runs the tool (MCP). */

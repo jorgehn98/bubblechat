@@ -117,7 +117,7 @@ async function run({ botId, key, input, context, signal, timeoutMs, mcpConcurren
   const parsed = inputToZod(tool.inputSchema).safeParse(input);
   if (!parsed.success) return { ok: false, code: "invalid_input" };
   const values = { ...parsed.data, ...contextValues(tool.contextFields, botId, context) };
-  const outcome = await sendWebhook({ ...tool, timeoutMs: timeoutMs ?? NO_TIMEOUT_MS }, values, `${context.turnId}:${context.toolCallId}`, await internalHosts(), signal);
+  const outcome = await sendWebhook({ ...tool, timeoutMs: timeoutMs ?? NO_TIMEOUT_MS }, values, `${context.turnId}:${context.toolCallId}`, context.test === true, await internalHosts(), signal);
   // A call the caller cut short says nothing about the tool: no last error, no event.
   if (!outcome.ok && outcome.code === "aborted") return { ok: false, code: "aborted" };
   await settle(tool, outcome);

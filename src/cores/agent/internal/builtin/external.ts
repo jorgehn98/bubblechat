@@ -105,12 +105,12 @@ export function externalTools(
         inputSchema,
         limited: { personalData: definition.personalData !== false },
         external: true,
-        async run(input, { botId, conversationId, turnId, toolCallId, language, appearanceId, signal, timeoutMs, mcpConcurrentCalls }) {
+        async run(input, { botId, conversationId, turnId, toolCallId, language, appearanceId, test, signal, timeoutMs, mcpConcurrentCalls }) {
           const result = await callTool({
             botId,
             key,
             input,
-            context: { conversationId, turnId, toolCallId, language, appearanceId },
+            context: { conversationId, turnId, toolCallId, language, appearanceId, test: test === true },
             signal,
             ...(timeoutMs === undefined ? {} : { timeoutMs }),
             ...(mcpConcurrentCalls === undefined ? {} : { mcpConcurrentCalls }),
