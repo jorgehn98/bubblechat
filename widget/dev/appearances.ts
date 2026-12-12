@@ -3,12 +3,15 @@ import type { PublicConfig, PublicStatus, WelcomeButton } from "../src/api/types
 // Mock appearances for the development server. Brand names, URLs and texts are
 // placeholders: never put real client data here.
 
-export type Language = "es" | "en";
+/** The catalogue of visitor languages the server offers (PRD widget-languages). */
+export const LANGUAGES = ["es", "en", "fr", "pt", "de", "it"] as const;
+export type Language = (typeof LANGUAGES)[number];
 
 type LocalizedTexts = PublicConfig["texts"];
 
 export type MockAppearance = {
   id: string;
+  /** The bot's active languages, the default first, as `/config` lists them. */
   languages: Language[];
   theme: PublicConfig["theme"];
   style: PublicConfig["style"];
@@ -26,19 +29,11 @@ const poweredBy: PublicConfig["poweredBy"] = {
   url: "https://github.com/jorgehn98/bubblechat",
 };
 
-function buttons(language: Language): WelcomeButton[] {
-  return language === "es"
-    ? [
-        { label: "¿Qué horario tenéis?", kind: "message", value: "¿Qué horario tenéis?" },
-        { label: "Ver catálogo", kind: "link", value: "https://example.com/catalog" },
-      ]
-    : [
-        { label: "What are your opening hours?", kind: "message", value: "What are your opening hours?" },
-        { label: "See the catalog", kind: "link", value: "https://example.com/catalog" },
-      ];
-}
+const catalog = (label: string): WelcomeButton => ({ label, kind: "link", value: "https://example.com/catalog" });
+const ask = (text: string): WelcomeButton => ({ label: text, kind: "message", value: text });
 
 function texts(brand: string): Record<Language, LocalizedTexts> {
+  const links = { privacyUrl: "https://example.com/privacy", legalUrl: "https://example.com/legal" };
   return {
     es: {
       launcherLabel: `Abrir el chat de ${brand}`,
@@ -46,11 +41,10 @@ function texts(brand: string): Record<Language, LocalizedTexts> {
       subtitle: `Te ayudamos con ${brand}`,
       aiNotice: "Estás hablando con una inteligencia artificial. Puede equivocarse.",
       privacyFirstLayer: `${brand} trata tus mensajes para responderte. Más información en la política de privacidad.`,
-      privacyUrl: "https://example.com/privacy",
-      legalUrl: "https://example.com/legal",
+      ...links,
       welcome: "Hola, ¿en qué puedo ayudarte?",
       inputPlaceholder: "Escribe tu pregunta…",
-      buttons: buttons("es"),
+      buttons: [ask("¿Qué horario tenéis?"), catalog("Ver catálogo")],
     },
     en: {
       launcherLabel: `Open the ${brand} chat`,
@@ -58,11 +52,54 @@ function texts(brand: string): Record<Language, LocalizedTexts> {
       subtitle: `Help with ${brand}`,
       aiNotice: "You are talking to an artificial intelligence. It can make mistakes.",
       privacyFirstLayer: `${brand} processes your messages to answer you. See the privacy policy for details.`,
-      privacyUrl: "https://example.com/privacy",
-      legalUrl: "https://example.com/legal",
+      ...links,
       welcome: "Hi, how can I help you?",
       inputPlaceholder: "Type your question…",
-      buttons: buttons("en"),
+      buttons: [ask("What are your opening hours?"), catalog("See the catalog")],
+    },
+    fr: {
+      launcherLabel: `Ouvrir le chat de ${brand}`,
+      title: "Assistant",
+      subtitle: `Aide pour ${brand}`,
+      aiNotice: "Vous parlez avec une intelligence artificielle. Elle peut se tromper.",
+      privacyFirstLayer: `${brand} traite vos messages pour vous répondre. Plus d’informations dans la politique de confidentialité.`,
+      ...links,
+      welcome: "Bonjour, comment puis-je vous aider ?",
+      inputPlaceholder: "Écrivez votre question…",
+      buttons: [ask("Quels sont vos horaires ?"), catalog("Voir le catalogue")],
+    },
+    pt: {
+      launcherLabel: `Abrir o chat de ${brand}`,
+      title: "Assistente",
+      subtitle: `Ajuda com ${brand}`,
+      aiNotice: "Estás a falar com uma inteligência artificial. Pode enganar-se.",
+      privacyFirstLayer: `${brand} trata as tuas mensagens para te responder. Mais informação na política de privacidade.`,
+      ...links,
+      welcome: "Olá, em que posso ajudar?",
+      inputPlaceholder: "Escreve a tua pergunta…",
+      buttons: [ask("Qual é o vosso horário?"), catalog("Ver catálogo")],
+    },
+    de: {
+      launcherLabel: `Chat von ${brand} öffnen`,
+      title: "Assistent",
+      subtitle: `Hilfe zu ${brand}`,
+      aiNotice: "Du sprichst mit einer künstlichen Intelligenz. Sie kann sich irren.",
+      privacyFirstLayer: `${brand} verarbeitet deine Nachrichten, um dir zu antworten. Mehr dazu in der Datenschutzerklärung.`,
+      ...links,
+      welcome: "Hallo, wie kann ich dir helfen?",
+      inputPlaceholder: "Schreib deine Frage…",
+      buttons: [ask("Wann habt ihr geöffnet?"), catalog("Katalog ansehen")],
+    },
+    it: {
+      launcherLabel: `Apri la chat di ${brand}`,
+      title: "Assistente",
+      subtitle: `Ti aiutiamo con ${brand}`,
+      aiNotice: "Stai parlando con un’intelligenza artificiale. Può sbagliare.",
+      privacyFirstLayer: `${brand} tratta i tuoi messaggi per risponderti. Maggiori informazioni nell’informativa sulla privacy.`,
+      ...links,
+      welcome: "Ciao, come posso aiutarti?",
+      inputPlaceholder: "Scrivi la tua domanda…",
+      buttons: [ask("Quali sono i vostri orari?"), catalog("Vedi il catalogo")],
     },
   };
 }
@@ -70,6 +107,10 @@ function texts(brand: string): Record<Language, LocalizedTexts> {
 export const pausedMessage: Record<Language, string> = {
   es: "El chat está en pausa. Vuelve a intentarlo más tarde.",
   en: "The chat is paused. Please try again later.",
+  fr: "Le chat est en pause. Réessayez plus tard.",
+  pt: "O chat está em pausa. Tenta novamente mais tarde.",
+  de: "Der Chat ist pausiert. Versuche es später noch einmal.",
+  it: "La chat è in pausa. Riprova più tardi.",
 };
 
 export function createAppearances(allowedOrigin: string): Map<string, MockAppearance> {
@@ -86,8 +127,30 @@ export function createAppearances(allowedOrigin: string): Map<string, MockAppear
       origins: [allowedOrigin],
     },
     {
+      // Several languages with a default that is not the first of the catalogue, for the language picker.
+      id: "multi",
+      languages: ["en", "es", "fr", "de"],
+      theme: "light",
+      style: { accent: "#0f766e", radius: "lg", position: "right" },
+      brand: { name: "Acme Travel" },
+      texts: texts("Acme Travel"),
+      state: "active",
+      origins: [allowedOrigin],
+    },
+    {
+      // A single language: no language picker.
+      id: "solo",
+      languages: ["it"],
+      theme: "light",
+      style: { accent: "", radius: "md", position: "right" },
+      brand: { name: "Acme Pasta" },
+      texts: texts("Acme Pasta"),
+      state: "active",
+      origins: [allowedOrigin],
+    },
+    {
       id: "coat",
-      languages: ["es", "en"],
+      languages: ["es", "en", "pt"],
       theme: "auto",
       style: { accent: "#6b21a8", radius: "md", position: "left" },
       brand: { name: "Acme Outerwear" },
@@ -97,7 +160,7 @@ export function createAppearances(allowedOrigin: string): Map<string, MockAppear
     },
     {
       id: "dark",
-      languages: ["es", "en"],
+      languages: ["es", "en", "de"],
       theme: "dark",
       style: { accent: "#e11d48", radius: "sm", position: "right", density: "compact" },
       brand: { name: "Acme Studio" },
@@ -120,15 +183,26 @@ export function createAppearances(allowedOrigin: string): Map<string, MockAppear
   return new Map(list.map((appearance) => [appearance.id, appearance]));
 }
 
-/** Exact match, then primary subtag (en-GB → en), else the appearance's first language. */
+/** As the real server: at most this many candidates in `lang`, and longer tags are ignored. */
+const MAX_CANDIDATES = 8;
+const MAX_TAG_LENGTH = 35;
+
+/**
+ * The first candidate of a comma-separated list that fits (exact, then primary subtag: en-GB → en),
+ * else the default, which is the appearance's first language.
+ */
 export function fitLanguage(requested: string | null | undefined, supported: Language[]): Language {
-  const fallback = supported[0] ?? "en";
-  if (!requested) return fallback;
-  const wanted = requested.trim().toLowerCase();
-  const exact = supported.find((language) => language === wanted);
-  if (exact) return exact;
-  const primary = wanted.split("-")[0];
-  return supported.find((language) => language === primary) ?? fallback;
+  const candidates = (requested ?? "")
+    .split(",")
+    .slice(0, MAX_CANDIDATES)
+    .map((tag) => tag.trim().replaceAll("_", "-").toLowerCase())
+    .filter((tag) => tag && tag.length <= MAX_TAG_LENGTH);
+  for (const wanted of candidates) {
+    const fit =
+      supported.find((language) => language === wanted) ?? supported.find((language) => language === wanted.split("-")[0]);
+    if (fit) return fit;
+  }
+  return supported[0] ?? "en";
 }
 
 export function publicStatus(appearance: MockAppearance, language: Language): PublicStatus {
