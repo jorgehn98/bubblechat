@@ -154,6 +154,37 @@ describe("clientTotal", () => {
     expect((await clientBreakdown(admin, { clientId: recent, month: DEC })).forecast).toBe("28.60");
   });
 
+  it("forecasts the infrastructure of a client created today from the Railway usage read before it existed", async () => {
+    const fresh = await newClient("2001-12-09T08:00:00Z");
+    await railwayInfra(fresh);
+    for (let day = 25; day <= 30; day++) await usage(fresh, `2001-11-${day}`, "1.25");
+    for (let day = 1; day <= 9; day++) await usage(fresh, `2001-12-0${day}`, "1.25");
+    await aiDay(fresh, "2001-12-09", "2.50");
+    // So far: infra 9 days of 1 EUR, ai 2.00 and commission 0.20: 11.20. Forecast: infra 1 EUR a day of the 14 before
+    // today for 22 days more (31.00 in all); the AI has no day since the client exists, so only today's counts: 33.20.
+    expect(await clientTotal(asClient(fresh), { clientId: fresh })).toMatchObject({ toDate: "11.20", forecast: "33.20", missing: null });
+    expect((await rowsOf(DEC, [fresh])).of(fresh)).toMatchObject({ amounts: { infra: "9.00", ai: "2.00", total: "11.20" }, forecast: "33.20", missing: null });
+  });
+
+  it("averages the Railway usage only from the day it was read, without calling the days before uncovered", async () => {
+    // Read from the 1st: the 25th to the 30th of November are before the client and before Railway, so they are left out.
+    await synced("2001-12-09", "2001-12-01");
+    const fresh = await newClient("2001-12-09T08:00:00Z");
+    await railwayInfra(fresh);
+    await usage(fresh, "2001-11-30", "100");
+    await usage(fresh, "2001-12-01", "10");
+    // So far the 1st's 10 USD: 8.00. Forecast: 10 USD over the 8 days from the 1st to the 8th, 1 EUR a day for 22 days.
+    expect((await rowsOf(DEC, [fresh])).of(fresh)).toMatchObject({ amounts: { total: "8.00" }, forecast: "30.00", missing: null });
+  });
+
+  it("has no forecast, only the month so far, for a client created today with nothing to average", async () => {
+    const fresh = await newClient("2001-12-09T08:00:00Z");
+    await manualInfra(fresh, "25");
+    expect((await rowsOf(DEC, [fresh])).of(fresh)).toMatchObject({ amounts: { infra: "25.00", total: "25.00" }, forecast: null, missing: "no_history" });
+    // The client is told why, as it is: no part of the cost is named.
+    expect(await clientTotal(asClient(fresh), { clientId: fresh })).toMatchObject({ toDate: "25.00", forecast: null, missing: "no_history" });
+  });
+
   it("tells a client that a figure is unavailable, never which part of the cost is missing", async () => {
     await usage(a, "2001-12-06", "3", "T56_UNPRICED");
     await usage(a, "2001-11-06", "3", "T56_UNPRICED");

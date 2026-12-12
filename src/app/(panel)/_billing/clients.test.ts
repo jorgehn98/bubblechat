@@ -115,6 +115,14 @@ describe("clients money view", () => {
     expect(billing.notices).toEqual([]);
   });
 
+  it("marks the forecast of a client too new to have one, without a notice", () => {
+    const fresh = month("a", { forecast: null, missing: "no_history" });
+    const { moneyOf, billing } = view({ breakdown: breakdown([fresh, month("b")]) });
+    expect(moneyOf("a")).toMatchObject({ today: eur("104,36"), forecast: null, marks: ["no-history", "unreconciled"] });
+    expect(moneyOf("b").marks).toEqual(["unreconciled"]);
+    expect(billing.notices).toEqual([]);
+  });
+
   it("marks an archived client, billed this month or not", () => {
     const { moneyOf } = view({ listed: ["a", "gone"], archived: ["a", "gone"] });
     expect(moneyOf("a").marks).toEqual(["archived", "unreconciled"]);

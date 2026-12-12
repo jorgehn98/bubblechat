@@ -387,6 +387,7 @@ export const es: Messages = {
           "no-rate": "Sin tipo de cambio",
           "infra-uncovered": "Railway no cubre este mes",
           "infra-unpriced": "Falta un precio de Railway",
+          "no-history": "Sin histórico para la previsión",
           archived: "Archivado",
         },
         formula: "Total = cuota + (infra + IA × {commission}) × (1 + margen). La IA se muestra a coste de OpenRouter, sin su comisión.",
@@ -1106,6 +1107,7 @@ export const es: Messages = {
       taxes: { excluded: "Impuestos no incluidos.", included: "Impuestos incluidos." },
       noRate: "Sin tipo de cambio: el total aparecerá en cuanto haya uno. Los meses cerrados no cambian.",
       incomplete: "Faltan datos para calcular el total. Los meses cerrados no cambian.",
+      noHistory: "Aún no hay histórico para estimar la previsión: aparecerá cuando pase el primer día completo.",
       missing: "Sin dato",
       retry: "Reintentar",
       day: "Día {day} de {days}",
@@ -1153,6 +1155,7 @@ export const es: Messages = {
         noFx: "Sin tipo de cambio",
         unpriced: "Falta el precio de alguna medida de Railway",
         uncovered: "Railway no tiene el uso de este mes desde su primer día: no es un 0",
+        noHistory: "Aún no hay histórico para estimar la previsión",
       },
       freshness: {
         openrouter: { read: "OpenRouter cuadrado hasta el {when}", none: "OpenRouter: sin cuadrar todavía" },

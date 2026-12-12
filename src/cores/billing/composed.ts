@@ -24,8 +24,11 @@ export type { ClientMonthFlags, MissingReason, MonthAmounts, SplitPart, Splits }
 
 // ---------------------------------------------------------------- client
 
-/** Why a client user has no figure: it never learns which part of the cost is missing. */
-export type ClientMissingReason = "no_rate" | "unavailable";
+/**
+ * Why a client user has no figure: it never learns which part of the cost is missing. `no_history` is of the forecast
+ * alone: no cost has a day to average yet.
+ */
+export type ClientMissingReason = "no_rate" | "no_history" | "unavailable";
 
 /** A month the client sees in its list: a closed photo, or the month before while it is not closed yet. */
 export interface ClientMonthTotal {
@@ -266,7 +269,8 @@ async function visibleClient(scope: Scope, clientId: string): Promise<Client> {
   return client;
 }
 
-const forClient = (reason: MissingReason | null): ClientMissingReason | null => (reason === null || reason === "no_rate" ? reason : "unavailable");
+const forClient = (reason: MissingReason | null): ClientMissingReason | null =>
+  reason === null || reason === "no_rate" || reason === "no_history" ? reason : "unavailable";
 
 /** The client's month: a client user reads only its own client; the admin may read any, to see what the client sees. */
 export async function clientTotal(scope: Scope, input: { clientId: string }): Promise<ClientTotal> {

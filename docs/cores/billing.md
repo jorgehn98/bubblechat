@@ -39,7 +39,7 @@ Esto alcanza también a un mes terminado y sin cierre (los días 1 y 2, o si el 
 
 ## BIL-D6. Previsión
 
-`internal/forecast.ts` no es otro cálculo: construye los días que faltan del mes y llama a la fórmula. Parte variable hasta hoy (hoy incluido, lo que el llamador pasa) más el gasto medio diario en USD (IA e infraestructura por separado) de los días de historial dados, por cada día restante del mes; la cuota y el manual cuentan una vez, enteros. Los días futuros se convierten con el último tipo conocido, y `periodEnd` es el último día del mes. El historial se valida: como mucho 14 días válidos, sin repetir y todos anteriores a hoy. El llamador decide qué días hay en el historial: lo previsto son los 14 días completos anteriores a hoy (`forecastWindow`, cruzando de mes, por eso el día 1 usa el mes anterior), con los días sin gasto incluidos; si pasa menos, se promedia sobre esos; sin historial, solo cuenta lo que ya hay. Quien la muestre la rotula siempre como estimación.
+`internal/forecast.ts` no es otro cálculo: construye los días que faltan del mes y llama a la fórmula. Parte variable hasta hoy (hoy incluido, lo que el llamador pasa) más el gasto medio diario en USD de cada componente, por cada día restante del mes; la cuota y el manual cuentan una vez, enteros. La IA y la infraestructura llegan con **historiales separados** (`aiHistory`, `infraHistory`), porque pueden cubrir días distintos (BIL-D15), y cada media se hace sobre sus propios días, los de gasto cero incluidos. Los días futuros se convierten con el último tipo conocido, y `periodEnd` es el último día del mes. Cada historial se valida: como mucho 14 días válidos, sin repetir y todos anteriores a hoy. El llamador decide qué días hay en cada uno: lo previsto son días de los 14 completos anteriores a hoy (`forecastWindow`, cruzando de mes, por eso el día 1 usa el mes anterior). Un componente sin historial no suma nada por los días que faltan: solo cuenta lo que ya lleva (un cliente creado hoy con Railway prevé la infraestructura y deja la IA en lo de hoy). **Si ninguno de los dos tiene historial**, no hay previsión (`no_history`): el mes hasta hoy no se hace pasar por ella. Quien la muestre la rotula siempre como estimación.
 
 ## BIL-D7. Ajustes y precios: validación en el servidor, auditoría solo con nombres
 
@@ -103,6 +103,7 @@ El trabajo de cierre no tiene ámbito y no debe fabricar uno. `clientIdsForBilli
 - `no_rate`: queda solo la cuota (BIL-D2); infraestructura, IA, comisión, margen, total y previsión son nulos.
 - `infra_uncovered` (fuente Railway y el periodo empieza antes de `coveredFrom`, INF-D8; sin conexión, o antes de la primera pasada, no hay cobertura): el uso de ese periodo no se conoce y **no es 0**. Infraestructura, margen, total y previsión son nulos; cuota, IA y comisión se calculan. La pantalla lo marca («Railway no tiene el uso de este mes desde su primer día») y no ofrece «Cerrar ahora», ni en el desglose del mes ni en la lista de meses. Con Railway desconectado el uso guardado sigue en la base, pero esos importes no se enseñan.
 - `infra_unpriced` (un día de Railway sin precio): infraestructura, margen, total y previsión son nulos; cuota, IA y comisión se calculan. Si el día sin precio cae solo en la ventana de la previsión (BIL-D15), el mes hasta hoy se calcula y solo la previsión es nula, con el mismo motivo.
+- `no_history` (solo la previsión): ni la IA ni la infraestructura tienen un día que promediar (BIL-D6, BIL-D15), típicamente un cliente creado hoy sin Railway. El mes hasta hoy se calcula entero; la previsión es nula. Un motivo del mes hasta hoy (`no_rate`, `infra_*`) va antes. La pestaña Gasto lo explica junto al guion de la previsión, la lista de clientes lo marca («Sin histórico para la previsión») y el usuario del cliente lo ve tal cual (BIL-D18). Mientras algún cliente facturado lo tenga, la previsión total de `breakdown` es nula, como con cualquier motivo.
 
 ## BIL-D14. Mes abierto, provisional y cerrado
 
@@ -122,7 +123,13 @@ Se leen el mes UTC en curso y los 12 anteriores; fuera de eso es `month: out_of_
 
 ## BIL-D15. Entradas de la previsión
 
-Del mes abierto se lee una vez desde el menor entre el día 1 y hoy − 14. El historial son los 14 días completos anteriores a hoy (`forecastWindow`, cruzando de mes), **los días sin gasto incluidos**, recortado solo a los días desde que se creó el cliente (día UTC de `createdAt`, de `clients.getClient` o `getClients`). Un cliente creado hoy no tiene historial (BIL-D6). Un día sin precio dentro de esa ventana deja la previsión en nulo.
+Del mes abierto se lee una vez desde el menor entre el día 1 y hoy − 14. La ventana son los 14 días completos anteriores a hoy (`forecastWindow`, cruzando de mes), **los días sin gasto incluidos**, y cada componente toma la suya (issue #18):
+
+- **IA:** los días de la ventana desde que se creó el cliente (día UTC de `createdAt`, de `clients.getClient` o `getClients`). Un cliente creado hoy no tiene historial de IA.
+- **Infraestructura de Railway:** esos mismos días más los anteriores a la creación que Railway cubre (`coveredFrom` no nulo y día ≥ `coveredFrom`): el uso del proyecto vinculado se conoce desde antes de que existiera el cliente. Un día anterior a la creación y a `coveredFrom` simplemente no entra; no cuenta como no cubierto. Un día posterior a la creación y anterior a `coveredFrom` sí deja la previsión nula con `infra_uncovered`, como antes, y un día sin precio dentro de la ventana de la infraestructura la deja nula con `infra_unpriced`.
+- **Manual o sin fuente:** sin historial de infraestructura; el manual cuenta entero una vez.
+
+Si las dos ventanas quedan vacías, la previsión es nula con `no_history` (BIL-D13).
 
 ## BIL-D16. Reparto por bot, modelo y finalidad
 
@@ -146,7 +153,7 @@ No se congela un mes incompleto. El trabajo salta al cliente y `recloseMonth` la
 
 ## BIL-D18. Ámbito
 
-`clientTotal` es la única lectura de dinero de un usuario de cliente: solo su cliente (`clients.getClient` con su ámbito; otro id, uno desconocido o uno mal formado son el mismo `NotFoundError`) y solo el total hasta hoy, la previsión y los totales de meses anteriores, construido campo a campo. Nunca cuota, infraestructura, IA, comisión ni margen, y su motivo cuando falta una cifra es `no_rate` o `unavailable`, sin decir qué parte del coste falta. El ámbito se comprueba antes de llamar a los canales sin `Scope` de `models` e `infra`. El resto es solo de admin (guardián 5). `toInstanceCurrency` devuelve el importe sin redondear: lo formatea la pantalla. Un día o un mes del año 0000 es `invalid` (Postgres no lo tiene).
+`clientTotal` es la única lectura de dinero de un usuario de cliente: solo su cliente (`clients.getClient` con su ámbito; otro id, uno desconocido o uno mal formado son el mismo `NotFoundError`) y solo el total hasta hoy, la previsión y los totales de meses anteriores, construido campo a campo. Nunca cuota, infraestructura, IA, comisión ni margen, y su motivo cuando falta una cifra es `no_rate`, `no_history` (solo la previsión: aún no hay días que promediar) o `unavailable`, sin decir qué parte del coste falta. El ámbito se comprueba antes de llamar a los canales sin `Scope` de `models` e `infra`. El resto es solo de admin (guardián 5). `toInstanceCurrency` devuelve el importe sin redondear: lo formatea la pantalla. Un día o un mes del año 0000 es `invalid` (Postgres no lo tiene).
 
 ## Limitaciones conocidas
 

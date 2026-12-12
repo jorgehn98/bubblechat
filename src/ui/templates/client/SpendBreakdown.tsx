@@ -55,6 +55,8 @@ export type SpendMonthView = {
     unpriced?: boolean;
     /** Railway was not read from the month's first day. */
     uncovered?: boolean;
+    /** The month in course has no forecast: the client is too new to have a day to average. */
+    noHistory?: boolean;
     /** The fee is the instance default, not the client's own. */
     defaultFee: boolean;
   };
@@ -93,6 +95,7 @@ export type SpendBreakdownTexts = {
     noFx: string;
     unpriced: string;
     uncovered: string;
+    noHistory: string;
   };
   /** Each source says what it was last read, or that it has not been (`read` takes `{when}`). */
   freshness: {
@@ -257,6 +260,7 @@ export function SpendBreakdown({ texts, monthLabel, block, refresh, close }: Spe
                   <span className={styles.forecastValue}>{view.forecast ?? <Missing label={texts.missing} />}</span>
                 </p>
               )}
+              {billed && view.flags.noHistory && <p className={styles.small}>{texts.notes.noHistory}</p>}
               <p className={styles.small}>
                 {!billed ? texts.notBilled : period.status !== "provisional" ? texts.forecastNote : view.flags.uncovered ? texts.provisionalUncovered : texts.provisionalNote}
               </p>

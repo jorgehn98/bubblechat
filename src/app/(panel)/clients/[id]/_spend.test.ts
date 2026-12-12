@@ -102,7 +102,7 @@ describe("the Gasto tab's view", () => {
   it("shows a closed month as its photo, with no note about how the client stands today", () => {
     const closed = view({ flags: live });
     expect(closed.lines).toEqual({ fee: eur("100,00"), infra: eur("6,20"), ai: eur("3,98"), commission: eur("0,22"), margin: eur("2,08") });
-    expect(closed.flags).toEqual({ estimatedDays: 0, instanceKey: false, noInfraSource: false, noFx: false, uncovered: false, unpriced: false, defaultFee: false });
+    expect(closed.flags).toEqual({ estimatedDays: 0, instanceKey: false, noInfraSource: false, noFx: false, uncovered: false, unpriced: false, noHistory: false, defaultFee: false });
     // The one thing the photo says of the source: it had none.
     expect(view({ amounts: { ...data.amounts, infra: null } }).flags.noInfraSource).toBe(true);
   });
@@ -115,6 +115,15 @@ describe("the Gasto tab's view", () => {
     const unknown = { ...data.amounts, infra: null, total: null };
     expect(view({ ...open, missing: "no_rate", amounts: unknown }).flags).toMatchObject({ noFx: true, unpriced: false });
     expect(view({ ...open, missing: "infra_unpriced", amounts: unknown }).flags).toMatchObject({ noFx: false, unpriced: true });
+  });
+
+  it("says a new client's forecast has no history yet, beside its dash", () => {
+    const fresh = view({ status: "open", close: null, forecast: null, missing: "no_history" });
+    expect(fresh.flags).toMatchObject({ noHistory: true, noFx: false, uncovered: false, unpriced: false });
+    const html = renderToStaticMarkup(createElement(SpendBreakdown, { texts: m.spend.breakdown, monthLabel: "diciembre", block: { status: "ready", view: fresh } }));
+    expect(html).toContain(m.spend.breakdown.notes.noHistory);
+    expect(html).toContain(eur("112,48"));
+    expect(view({ status: "open", close: null, forecast: "150.00" }).flags.noHistory).toBe(false);
   });
 
   it.each(["open", "provisional"] as const)("says an %s month is not billed instead of its status and forecast, and shows costs but no charge", (status) => {

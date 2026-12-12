@@ -39,6 +39,7 @@ function marksOf(month: ClientMonth): ClientMark[] {
   if (month.missing === "no_rate" && dash) marks.push("no-rate");
   if (month.missing === "infra_uncovered" && (dash || infra === null)) marks.push("infra-uncovered");
   if (month.missing === "infra_unpriced" && (dash || infra === null)) marks.push("infra-unpriced");
+  if (month.missing === "no_history" && dash) marks.push("no-history");
   if (month.flags.estimatedDays > 0) marks.push("unreconciled");
   if (month.flags.instanceKey) marks.push("instance-key");
   return marks;

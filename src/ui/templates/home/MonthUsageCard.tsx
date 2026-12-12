@@ -21,6 +21,8 @@ export type MonthUsageTexts = {
   note: string;
   /** Shown with the dash when the total cannot be computed for lack of an exchange rate. */
   noRate: string;
+  /** Shown with the forecast's dash when the client is too new to have a day to average. */
+  noHistory: string;
   /** Read for a dash. */
   missing: string;
   retry: string;
@@ -32,6 +34,8 @@ export type MonthUsageData = {
   /** Preformatted. null when there is no exchange rate yet: the total is never made up. */
   total: string | null;
   forecast: string | null;
+  /** The forecast is a dash because there is no history yet, not for a missing figure. */
+  noHistory?: boolean;
   /** Up to 12, newest first. `total` null: closed before there was a rate to show, or not computable yet. */
   previous: Array<{ id: string; month: string; total: string | null; provisional: boolean }>;
 };
@@ -94,6 +98,7 @@ export function MonthUsageCard({ texts, usage }: MonthUsageProps) {
         </div>
       </dl>
       {data.total === null && <p className={styles.noRate}>{texts.noRate}</p>}
+      {data.noHistory && <p className={styles.noRate}>{texts.noHistory}</p>}
       {data.previous.length > 0 && (
         <div className={styles.previous}>
           <h3>{texts.previous}</h3>

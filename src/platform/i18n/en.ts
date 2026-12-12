@@ -387,6 +387,7 @@ export const en = {
           "no-rate": "No exchange rate",
           "infra-uncovered": "Railway does not cover this month",
           "infra-unpriced": "A Railway price is missing",
+          "no-history": "No history for the forecast",
           archived: "Archived",
         },
         formula: "Total = fee + (infra + AI × {commission}) × (1 + margin). AI is shown at OpenRouter's cost, without the OpenRouter fee.",
@@ -1105,6 +1106,7 @@ export const en = {
       taxes: { excluded: "Taxes not included.", included: "Taxes included." },
       noRate: "No exchange rate: the total will appear as soon as there is one. Closed months do not change.",
       incomplete: "Some data is missing to compute the total. Closed months do not change.",
+      noHistory: "Not enough history yet to estimate the forecast: it will appear after the first full day.",
       missing: "No data",
       retry: "Retry",
       day: "Day {day} of {days}",
@@ -1152,6 +1154,7 @@ export const en = {
         noFx: "No exchange rate",
         unpriced: "A Railway measure has no price",
         uncovered: "Railway does not have this month's usage from its first day: it is not 0",
+        noHistory: "Not enough history yet to estimate the forecast",
       },
       freshness: {
         openrouter: { read: "OpenRouter reconciled up to {when}", none: "OpenRouter: not reconciled yet" },

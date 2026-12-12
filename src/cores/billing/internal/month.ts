@@ -109,8 +109,9 @@ export function amountsOf(terms: Terms, period: PeriodCosts, periodEnd: string):
 export const variableOf = ({ total, fee }: MonthAmounts): string | null => (total === null ? null : round(sub(total, fee), 2));
 
 /**
- * The end-of-month estimate on `today`: `toDate` is the month so far, and the history is the 14 complete days before
- * today, those without cost included, from the day the client was created.
+ * The end-of-month estimate on `today`: `toDate` is the month so far, and each component's history is some of the 14
+ * complete days before today, those without cost included (BIL-D15). The AI's starts the day the client was created.
+ * Railway's also takes the earlier days it read: the project's usage is known from before the client existed.
  */
 export function forecastOf(
   terms: Terms,
@@ -119,12 +120,25 @@ export function forecastOf(
   today: string,
   createdDay: string,
 ): { forecast: string | null; missing: MissingReason | null } {
-  const window = forecastWindow(today).filter((day) => day >= createdDay);
-  const past = periodCosts(costs, window[0] ?? today, window.at(-1) ?? createdDay);
-  if (toDate.uncovered || (window.length > 0 && past.uncovered)) return { forecast: null, missing: "infra_uncovered" };
-  if (toDate.unpriced || (window.length > 0 && past.unpriced)) return { forecast: null, missing: "infra_unpriced" };
+  const { infra } = costs;
+  const window = forecastWindow(today);
+  const aiDays = window.filter((day) => day >= createdDay);
+  // A post-creation day before `coveredFrom` stays in, so it still reads as uncovered.
+  const infraDays =
+    infra.source === "railway" ? window.filter((day) => day >= createdDay || (infra.coveredFrom !== null && day >= infra.coveredFrom)) : [];
+  // Both end yesterday and Railway's holds the AI's, so the longer one spans both.
+  const span = infraDays.length > aiDays.length ? infraDays : aiDays;
+  const past = periodCosts(costs, span[0] ?? today, span.at(-1) ?? today);
+  if (toDate.uncovered || (span.length > 0 && past.uncovered)) return { forecast: null, missing: "infra_uncovered" };
+  if (toDate.unpriced || (span.length > 0 && past.unpriced)) return { forecast: null, missing: "infra_unpriced" };
   const costOf = new Map(past.days.map((day) => [day.day, day]));
-  const history = window.map((day) => ({ day, aiUsd: costOf.get(day)?.aiUsd ?? "0", infraUsd: costOf.get(day)?.infraUsd ?? "0" }));
-  const result = forecastMonth({ ...formulaTerms(terms), today, toDate: toDate.days, history, manual: toDate.manual });
-  return result.kind === "no_rate" ? { forecast: null, missing: "no_rate" } : { forecast: result.total, missing: null };
+  const result = forecastMonth({
+    ...formulaTerms(terms),
+    today,
+    toDate: toDate.days,
+    aiHistory: aiDays.map((day) => ({ day, usd: costOf.get(day)?.aiUsd ?? "0" })),
+    infraHistory: infraDays.map((day) => ({ day, usd: costOf.get(day)?.infraUsd ?? "0" })),
+    manual: toDate.manual,
+  });
+  return result.kind === "ok" ? { forecast: result.total, missing: null } : { forecast: null, missing: result.kind };
 }
