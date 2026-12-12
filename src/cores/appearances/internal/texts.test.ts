@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { VISITOR_LANGUAGES } from "@/platform/i18n/visitor-languages";
 
-import { defaultTexts, initialTexts, langTextsSchema, textsOf, textsPatchSchema } from "./texts";
+import { defaultTexts, initialTexts, langTextsSchema, textsOf, textsPatchSchema, type LangTexts } from "./texts";
 
 const valid = () => structuredClone(defaultTexts.es.stored);
 const issues = (input: unknown) => {
@@ -32,13 +32,27 @@ describe("default texts", () => {
     expect(new Set(VISITOR_LANGUAGES.map((language) => defaultTexts[language].inputPlaceholder)).size).toBe(VISITOR_LANGUAGES.length);
   });
 
+  it("store the launcher label and the input placeholder empty, so a new appearance keeps following the shipped ones", () => {
+    for (const language of VISITOR_LANGUAGES) {
+      expect(defaultTexts[language].stored.launcherLabel).toBe("");
+      expect(defaultTexts[language].stored.inputPlaceholder).toBe("");
+    }
+  });
+
   it("are what a language without stored texts reads, as a copy", () => {
     const stored = { ...initialTexts().es, welcome: "Hola desde Acme" };
-    expect(textsOf({ es: stored }, "es")).toBe(stored);
+    expect(textsOf({ es: stored }, "es")).toEqual(stored);
     const french = textsOf({ es: stored }, "fr");
     expect(french).toEqual(defaultTexts.fr.stored);
     french.buttons.push({ label: "x", kind: "message", value: "y" });
     expect(defaultTexts.fr.stored.buttons).toEqual([]);
+  });
+
+  it("complete a language saved before the launcher label and the input placeholder existed, with both empty", () => {
+    const { launcherLabel: _label, inputPlaceholder: _placeholder, ...legacy } = { ...initialTexts().es, welcome: "Hola desde Acme" };
+    const read = textsOf({ es: legacy as LangTexts }, "es");
+    expect(read).toEqual({ ...legacy, launcherLabel: "", inputPlaceholder: "" });
+    expect(langTextsSchema.parse(read)).toEqual(read);
   });
 
   it("start every appearance from copies that share nothing", () => {
@@ -96,6 +110,9 @@ describe("texts validation", () => {
     expect(issues({ ...valid(), aiNotice: "x".repeat(401) })).toEqual([["aiNotice", "too_long"]]);
     expect(issues({ ...valid(), privacy: "x".repeat(1501) })).toEqual([["privacy", "too_long"]]);
     expect(issues({ ...valid(), statusLimit: "x".repeat(301) })).toEqual([["statusLimit", "too_long"]]);
+    expect(issues({ ...valid(), launcherLabel: "x".repeat(81) })).toEqual([["launcherLabel", "too_long"]]);
+    expect(issues({ ...valid(), inputPlaceholder: "x".repeat(81) })).toEqual([["inputPlaceholder", "too_long"]]);
+    expect(issues({ ...valid(), launcherLabel: "x".repeat(80), inputPlaceholder: "" })).toEqual([]);
   });
 
   it("rejects unknown fields and, in a patch, languages outside the catalogue", () => {

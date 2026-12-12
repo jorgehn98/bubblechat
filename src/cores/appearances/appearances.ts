@@ -24,7 +24,7 @@ import {
   type CreateAppearanceInput,
   type DefaultBrandingInput,
 } from "./internal/rules";
-import { ALWAYS_STORED, defaultTexts, storedFromStart, textsOf, type AppearanceTexts, type Language, type TextsPatchValues } from "./internal/texts";
+import { ALWAYS_STORED, completeTexts, defaultTexts, storedFromStart, textsOf, type AppearanceTexts, type Language, type TextsPatchValues } from "./internal/texts";
 import { appAppearances, appDefaults, appImages } from "./schema";
 
 export interface PoweredBy {
@@ -200,7 +200,8 @@ export async function updateAppearance(scope: Scope, id: string, patch: Appearan
       position: row.position,
       radius: row.radius,
       poweredBy: { mode: row.poweredByMode, name: row.poweredByName, url: row.poweredByUrl },
-      texts: row.texts,
+      // Complete, so texts saved before a field existed do not count as changed when the editor posts it empty.
+      texts: completeTexts(row.texts),
     };
     const next = {
       name: values.name ?? current.name,

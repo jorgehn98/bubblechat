@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { fitLanguage, toPublicConfig, type PublicSource } from "./public-config";
-import { defaultTexts, initialTexts } from "./texts";
+import { defaultTexts, initialTexts, type LangTexts } from "./texts";
 
 const ID = "0b9f2d6e-6a3c-4a49-8f3b-1c2d3e4f5a6b";
 const PUBLIC_URL = "https://chat.example.net";
@@ -160,6 +160,24 @@ describe("toPublicConfig", () => {
     const texts = { it: { ...initialTexts().it, welcome: "Benvenuto da Acme" } };
     const config = toPublicConfig(source({ languages: ["es", "it"], texts }), DEFAULTS, "it", PUBLIC_URL);
     expect(config.texts.welcome).toBe("Benvenuto da Acme");
+  });
+
+  it("serves the launcher label and the input placeholder of the language, trimmed, or its defaults when empty", () => {
+    const texts = initialTexts();
+    texts.es.launcherLabel = "  Abrir el chat de Acme ";
+    texts.es.inputPlaceholder = "Pregunta por una bici";
+    texts.en.launcherLabel = "";
+    texts.en.inputPlaceholder = "   ";
+    const spanish = toPublicConfig(source({ texts }), DEFAULTS, "es", PUBLIC_URL).texts;
+    expect([spanish.launcherLabel, spanish.inputPlaceholder]).toEqual(["Abrir el chat de Acme", "Pregunta por una bici"]);
+    const english = toPublicConfig(source({ texts }), DEFAULTS, "en", PUBLIC_URL).texts;
+    expect([english.launcherLabel, english.inputPlaceholder]).toEqual(["Chat with us", "Type your message…"]);
+  });
+
+  it("serves the defaults to a language saved before the launcher label and the input placeholder were stored", () => {
+    const { launcherLabel: _label, inputPlaceholder: _placeholder, ...legacy } = { ...initialTexts().fr, welcome: "Bienvenue chez Acme" };
+    const config = toPublicConfig(source({ languages: ["fr"], defaultLanguage: "fr", texts: { fr: legacy as LangTexts } }), DEFAULTS, "fr", PUBLIC_URL);
+    expect(config.texts).toMatchObject({ welcome: "Bienvenue chez Acme", launcherLabel: "Discutez avec nous", inputPlaceholder: "Écrivez votre message…" });
   });
 
   it("never serves an empty AI notice or privacy layer", () => {

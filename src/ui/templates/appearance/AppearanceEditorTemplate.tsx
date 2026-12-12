@@ -48,6 +48,10 @@ export type AppearanceLocaleTexts = {
   statusLimit: string;
   privacyUrl: string;
   legalUrl: string;
+  /** The launcher button's accessible name; empty uses the widget's default. */
+  launcherLabel: string;
+  /** The hint in the empty message box; empty uses the widget's default. */
+  inputPlaceholder: string;
 };
 
 export type AppearanceValues = {
@@ -62,11 +66,14 @@ export type AppearanceValues = {
   poweredBy: { mode: "inherit" | "override" | "hide"; name: string; url: string };
 };
 
-/** A language of the editor, with the words the widget itself writes in it (the preview shows them). */
+/**
+ * A language of the editor, with the words the widget itself writes in it (the preview shows them), and the launcher
+ * label and input placeholder it uses when the appearance leaves them empty.
+ */
 export type PreviewLocale = {
   code: string;
   label: string;
-  widget: { ai: string; poweredBy: string; privacy: string; legal: string; inputPlaceholder: string };
+  widget: { ai: string; poweredBy: string; privacy: string; legal: string; launcherLabel: string; inputPlaceholder: string };
 };
 
 export type AppearanceImageTexts = {
@@ -146,6 +153,11 @@ export type AppearanceEditorTexts = {
     statusLimit: string;
     privacyUrl: string;
     legalUrl: string;
+    launcherLabel: string;
+    /** Says it is what screen readers announce for the chat button, and that empty uses the default. */
+    launcherLabelHelp: string;
+    inputPlaceholder: string;
+    inputPlaceholderHelp: string;
   };
   poweredBy: {
     title: string;
@@ -355,7 +367,7 @@ export function AppearanceEditorTemplate({
               links={links}
               welcome={shown?.welcome}
               buttons={shown?.buttons.map((b) => b.label).filter(Boolean)}
-              inputPlaceholder={words?.inputPlaceholder ?? ""}
+              inputPlaceholder={shown?.inputPlaceholder.trim() || (words?.inputPlaceholder ?? "")}
               poweredBy={powered}
             />
           </div>
@@ -447,6 +459,7 @@ export function AppearanceEditorTemplate({
                 panel: (
                   <LocaleFields
                     code={l.code}
+                    defaults={l.widget}
                     value={values.texts[l.code]!}
                     onChange={(patch) => setCopy(l.code, patch)}
                     errors={errors}
@@ -705,25 +718,40 @@ function Domains({
 
 function LocaleFields({
   code,
+  defaults,
   value,
   onChange,
   errors,
   texts: t,
 }: {
   code: string;
+  /** What the widget uses while the launcher label or the input placeholder is empty: shown as each field's placeholder. */
+  defaults: { launcherLabel: string; inputPlaceholder: string };
   value: AppearanceLocaleTexts;
   onChange: (patch: Partial<AppearanceLocaleTexts>) => void;
   errors?: Partial<Record<string, string>>;
   texts: AppearanceEditorTexts["copy"];
 }) {
   const name = (key: string) => `texts.${code}.${key}`;
-  const text = (key: Exclude<keyof AppearanceLocaleTexts, "buttons">, label: string, opts: { help?: string; long?: boolean; type?: string } = {}) => (
+  const text = (
+    key: Exclude<keyof AppearanceLocaleTexts, "buttons">,
+    label: string,
+    opts: { help?: string; long?: boolean; type?: string; placeholder?: string } = {},
+  ) => (
     <Field label={label} help={opts.help} error={errors?.[name(key)]}>
       {(f) =>
         opts.long ? (
           <Textarea {...f} lang={code} name={name(key)} rows={3} value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
         ) : (
-          <Input {...f} lang={opts.type === "url" ? undefined : code} type={opts.type} name={name(key)} value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+          <Input
+            {...f}
+            lang={opts.type === "url" ? undefined : code}
+            type={opts.type}
+            name={name(key)}
+            value={value[key]}
+            placeholder={opts.placeholder}
+            onChange={(e) => onChange({ [key]: e.target.value })}
+          />
         )
       }
     </Field>
@@ -810,6 +838,8 @@ function LocaleFields({
       </Field>
       {text("privacy", t.privacy, { help: t.privacyHelp, long: true })}
       {text("contactNotice", t.contactNotice, { help: t.contactNoticeHelp, long: true })}
+      {text("inputPlaceholder", t.inputPlaceholder, { help: t.inputPlaceholderHelp, placeholder: defaults.inputPlaceholder })}
+      {text("launcherLabel", t.launcherLabel, { help: t.launcherLabelHelp, placeholder: defaults.launcherLabel })}
 
       <fieldset className={styles.plain}>
         <legend className={styles.label}>{t.status}</legend>

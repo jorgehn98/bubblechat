@@ -27,7 +27,7 @@ import {
   statusMessages,
   updateAppearance,
 } from ".";
-import { defaultTexts, langTextsSchema } from "./internal/texts";
+import { defaultTexts, langTextsSchema, type AppearanceTexts } from "./internal/texts";
 import { appAppearances } from "./schema";
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
@@ -549,6 +549,9 @@ describe("appearances: the bot's languages (APP-D1)", () => {
     expect(Object.keys((await storedTexts(id)) ?? {}).toSorted()).toEqual(["en", "es"]);
     await updateAppearance(admin, id, { texts: { es: { ...defaultTexts.es.stored }, fr: { welcome: defaultTexts.fr.stored.welcome } } });
     expect(Object.keys((await storedTexts(id)) ?? {}).toSorted()).toEqual(["en", "es"]);
+    // The editor posts the launcher label and the input placeholder empty when nobody touched them.
+    await updateAppearance(admin, id, { texts: { de: { launcherLabel: "", inputPlaceholder: " " } } });
+    expect(Object.keys((await storedTexts(id)) ?? {}).toSorted()).toEqual(["en", "es"]);
     expect(await actionsOf(id)).toEqual(["appearance.create"]);
   });
 
@@ -588,6 +591,38 @@ describe("appearances: the bot's languages (APP-D1)", () => {
     await setBotLanguages(admin, botId, { languages: ["es", "fr"], defaultLanguage: "es" });
     expect((await get(id)).texts.fr?.welcome).toBe("Bonjour de la part d’Acme");
     expect((await publicConfig(id, "fr-FR"))?.texts.welcome).toBe("Bonjour de la part d’Acme");
+  });
+
+  it("stores the launcher label and the input placeholder of a language and serves them to the widget", async () => {
+    const { id, botId } = await seedAppearance();
+    await setBotLanguages(admin, botId, { languages: ["es", "fr"], defaultLanguage: "es" });
+    await updateAppearance(admin, id, { texts: { fr: { launcherLabel: " Ouvrir le chat d’Acme ", inputPlaceholder: "Posez votre question" } } });
+    expect((await storedTexts(id))?.fr).toMatchObject({ launcherLabel: "Ouvrir le chat d’Acme", inputPlaceholder: "Posez votre question" });
+    expect((await get(id)).texts.fr).toMatchObject({ launcherLabel: "Ouvrir le chat d’Acme", inputPlaceholder: "Posez votre question" });
+    expect((await publicConfig(id, "fr"))?.texts).toMatchObject({ launcherLabel: "Ouvrir le chat d’Acme", inputPlaceholder: "Posez votre question" });
+    // Emptied again, the widget gets the defaults back.
+    await updateAppearance(admin, id, { texts: { fr: { launcherLabel: "", inputPlaceholder: "" } } });
+    expect((await publicConfig(id, "fr"))?.texts).toMatchObject({
+      launcherLabel: defaultTexts.fr.launcherLabel,
+      inputPlaceholder: defaultTexts.fr.inputPlaceholder,
+    });
+  });
+
+  it("keeps the default launcher label and input placeholder of texts saved before they were stored, and saving them unchanged changes nothing", async () => {
+    const { id } = await seedAppearance();
+    const { launcherLabel: _label, inputPlaceholder: _placeholder, ...legacyEs } = { ...defaultTexts.es.stored, welcome: "Hola de Acme" };
+    const { launcherLabel: _l, inputPlaceholder: _p, ...legacyEn } = defaultTexts.en.stored;
+    await getDb().update(appAppearances).set({ texts: { es: legacyEs, en: legacyEn } as AppearanceTexts }).where(eq(appAppearances.id, id));
+    expect((await get(id)).texts.es).toEqual({ ...legacyEs, launcherLabel: "", inputPlaceholder: "" });
+    expect((await publicConfig(id, "es"))?.texts).toMatchObject({
+      welcome: "Hola de Acme",
+      launcherLabel: defaultTexts.es.launcherLabel,
+      inputPlaceholder: defaultTexts.es.inputPlaceholder,
+    });
+    // The editor posts every field, the two new ones empty: nothing changed, so nothing is written or recorded.
+    await updateAppearance(admin, id, { texts: { es: { ...legacyEs, launcherLabel: "", inputPlaceholder: "" } } });
+    expect(await storedTexts(id)).toEqual({ es: legacyEs, en: legacyEn });
+    expect(await actionsOf(id)).toEqual(["appearance.create"]);
   });
 
   it("fits /config's candidates to the bot's languages: the first that fits, else the bot's default", async () => {

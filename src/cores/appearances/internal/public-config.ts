@@ -80,14 +80,17 @@ export function fitLanguage(requested: unknown, { languages, defaultLanguage }: 
 export const imageUrl = (publicUrl: string, appearanceId: string, kind: ImageKind, version: number) =>
   `${publicUrl}/appearance-images/${appearanceId}/${kind}?v=${version}`;
 
-/** The input field's text of a language: not stored, so the panel's preview reads it from here too. */
-export const inputPlaceholderFor = (language: string) => defaultTexts[isVisitorLanguage(language) ? language : "es"].inputPlaceholder;
+/** What the widget shows while a language's launcher label or input placeholder is empty: the editor offers them as hints. */
+export function widgetDefaultsFor(language: string): { launcherLabel: string; inputPlaceholder: string } {
+  const { launcherLabel, inputPlaceholder } = defaultTexts[isVisitorLanguage(language) ? language : "es"];
+  return { launcherLabel, inputPlaceholder };
+}
 
 /**
  * The public configuration of an appearance. Pure: it picks fields one by one, so a column added
  * to the appearance never reaches the widget by accident (no prompt, model, ids or domains).
- * Empty optional strings are left out; the notice and the privacy layer fall back to the default
- * text if they were ever empty.
+ * Empty optional strings are left out; the notice, the privacy layer, the launcher label and the
+ * input placeholder fall back to the default text when empty.
  */
 export function toPublicConfig(
   source: PublicSource,
@@ -112,14 +115,14 @@ export function toPublicConfig(
       ...(avatar === null ? {} : { avatarUrl: imageUrl(publicUrl, source.id, "avatar", avatar) }),
     },
     texts: {
-      launcherLabel: fallback.launcherLabel,
+      launcherLabel: t.launcherLabel.trim() || fallback.launcherLabel,
       title: source.name,
       aiNotice: t.aiNotice.trim() || fallback.stored.aiNotice,
       privacyFirstLayer: t.privacy.trim() || fallback.stored.privacy,
       ...(t.privacyUrl === "" ? {} : { privacyUrl: t.privacyUrl }),
       ...(t.legalUrl === "" ? {} : { legalUrl: t.legalUrl }),
       welcome: t.welcome,
-      inputPlaceholder: inputPlaceholderFor(language),
+      inputPlaceholder: t.inputPlaceholder.trim() || fallback.inputPlaceholder,
       buttons: t.buttons.map(({ label, kind, value }) => ({ label, kind, value })),
     },
     poweredBy:

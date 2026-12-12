@@ -16,6 +16,8 @@ const TEXT_FIELDS = [
   "statusLimit",
   "privacyUrl",
   "legalUrl",
+  "launcherLabel",
+  "inputPlaceholder",
 ] as const;
 
 const text = (formData: FormData, name: string): string | undefined => {
