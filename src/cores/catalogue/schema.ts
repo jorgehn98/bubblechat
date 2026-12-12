@@ -16,6 +16,12 @@ export const catCatalogues = pgTable(
     refKey: text("ref_key"),
     /** Rises with every write, under the bot's advisory lock. */
     version: integer("version").notNull().default(0),
+    /**
+     * The version whose rows' price, category and searched text the application derived (CAT-D19). Every write of 1.0.6
+     * or later sets it with the version; a write of an older release raises only the version, so the startup job knows
+     * which catalogues to derive again. Existing catalogues start at 0: all of them are derived once.
+     */
+    derivedVersion: integer("derived_version").notNull().default(0),
     agentEnabled: boolean("agent_enabled").notNull().default(true),
     lastImportAt: timestamp("last_import_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

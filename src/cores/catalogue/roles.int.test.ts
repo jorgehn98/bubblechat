@@ -10,6 +10,7 @@ import { closeDb, getDb, runMigrations } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 
 import { agentStatus, applyImport, assignRoles, getByRefs, getCatalogue, previewImport, search, updateColumns } from ".";
+import { lockBot, lockWait } from "./internal/store";
 
 // Roles of the columns (CAT-D19): what the first import proposes, the price and category read from them, and the
 // search's filters, order, pages and facets that they make possible; the record of several references at once; and the
@@ -257,6 +258,61 @@ describe("catalogue: a catalogue from before 1.0.6", () => {
     const version = (await getCatalogue(admin, botId))!.version;
     await assignRoles();
     expect((await getCatalogue(admin, botId))!.version).toBe(version);
+  });
+
+  it("shows the proposal in the columns dialog, and saving the dialog keeps it and gives every row its price", async () => {
+    const botId = await shop();
+    await asBefore(botId);
+    const shown = (await getCatalogue(admin, botId))!.columns;
+    expect(shown.find((column) => column.key === "PVP")).toMatchObject({ inList: true, role: "price" });
+    // What the dialog posts: every column with its list mark and its role, none left out.
+    await updateColumns(admin, { botId, columns: shown.map((column) => ({ ...column, inList: column.inList ?? false, role: column.role ?? null })), remove: [], confirmRemove: false });
+    const stored = await getDb().execute<{ columns: Array<{ key: string; role?: string }> }>(sql`select columns from cat_catalogues where bot_id = ${botId}`);
+    expect(stored[0]?.columns.find((column) => column.key === "PVP")?.role).toBe("price");
+    expect(refs(await search(botId, "", { maxPrice: 50, sort: "price_asc" }))).toEqual(["R-1", "R-2", "L-1"]);
+  });
+
+  it("derives the rows again after an older release wrote them (a rollback, then 1.0.6 again), and not after its own writes", async () => {
+    const botId = await shop();
+    const db = getDb();
+    const derivedIsCurrent = async () => (await db.execute<{ ok: boolean }>(sql`select derived_version = version as ok from cat_catalogues where bot_id = ${botId}`))[0]?.ok;
+    expect(await derivedIsCurrent()).toBe(true);
+    // 1.0.5 rewrites a row's data and raises the version, and knows nothing of its price.
+    await db.execute(sql`update cat_rows set data = jsonb_set(data, '{PVP}', '"3 €"') where bot_id = ${botId} and ref = 'L-1'`);
+    await db.execute(sql`update cat_catalogues set version = version + 1 where bot_id = ${botId}`);
+    expect(refs(await search(botId, "", { maxPrice: 5 }))).toEqual([]);
+    expect((await assignRoles()).derived).toBeGreaterThanOrEqual(1);
+    expect(refs(await search(botId, "", { maxPrice: 5 }))).toEqual(["L-1"]);
+    expect(await derivedIsCurrent()).toBe(true);
+  });
+
+  it("leaves a bot busy with an import for the retry and goes on with the others", async () => {
+    const [first, second] = [await shop(), await shop()].toSorted();
+    await asBefore(first!);
+    await asBefore(second!);
+    const wait = lockWait.ms;
+    lockWait.ms = 100;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked = () => {};
+    const isLocked = new Promise<void>((resolve) => (locked = resolve));
+    const holder = getDb().transaction(async (tx) => {
+      await lockBot(tx, first!);
+      locked();
+      await held;
+    });
+    try {
+      await isLocked;
+      await expect(assignRoles()).rejects.toThrow(/busy/);
+      expect((await agentStatus(second!))?.columns.some((column) => column.role === "price")).toBe(true);
+      expect((await agentStatus(first!))?.columns.some((column) => column.role === "price")).toBe(false);
+    } finally {
+      release();
+      await holder;
+      lockWait.ms = wait;
+    }
+    await assignRoles();
+    expect((await agentStatus(first!))?.columns.some((column) => column.role === "price")).toBe(true);
   });
 
   it("gets its roles from its next import, and every row its price, the ones the file does not bring too", async () => {

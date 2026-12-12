@@ -13,7 +13,7 @@ import { actorOf, assertAdmin, ConflictError, InvalidInputError, isUuid, NotFoun
 import { decodeRowCursor, encodeRowCursor, scopeKeyOf } from "./internal/cursor";
 import { CATALOGUE_LIMITS, SIMILAR_ROWS, SIMILARITY, WORD_SIMILARITY, MIN_FUZZY_CHARS, WRITE_BATCH } from "./internal/limits";
 import { cleanText, compactRef, contentHash, foldText, normalizeRef, searchTextOf, storedBytes, valueOf } from "./internal/normalize";
-import { COLUMN_ROLES, derivedKeysOf, derivedOf } from "./internal/roles";
+import { COLUMN_ROLES, derivedKeysOf, derivedOf, needsRoles, proposeRoles } from "./internal/roles";
 import { applyColumnsUpdate, checkRowValues, exceedsDataLimit, sameKeys, searchKeys } from "./internal/rules";
 import {
   catalogueBytes,
@@ -39,13 +39,18 @@ const subject = (botId: string, clientId: string) => ({ type: "catalogue", id: b
 
 /* ---------- Reads for the panel ---------- */
 
-/** The bot's catalogue (an empty one before the first import); null when the scope cannot see the bot. */
+/**
+ * The bot's catalogue (an empty one before the first import); null when the scope cannot see the bot. A catalogue from
+ * before 1.0.6 comes with the roles proposed for it (CAT-D19): the columns dialog shows them, and saving it keeps them
+ * instead of storing every column as unlisted and without a role, which would leave nothing for the job to propose.
+ */
 export async function getCatalogue(scope: Scope, botId: string): Promise<Catalogue | null> {
   const owner = await visibleOwner(scope, botId);
   if (owner === null) return null;
   const db = getDb();
   const [stored, rowCount] = await Promise.all([readCatalogueRecord(db, botId), countRows(db, botId)]);
-  return toCatalogue(botId, owner.clientId, stored, rowCount);
+  const catalogue = toCatalogue(botId, owner.clientId, stored, rowCount);
+  return catalogue.refKey !== null && needsRoles(catalogue.columns) ? { ...catalogue, columns: proposeRoles(catalogue.columns, catalogue.refKey) } : catalogue;
 }
 
 const listSchema = z.strictObject({

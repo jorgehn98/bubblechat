@@ -95,11 +95,12 @@ export function toCatalogue(botId: string, clientId: string, record: CatalogueRe
 export async function touchCatalogue(
   tx: Executor,
   botId: string,
-  patch: Partial<Pick<CatalogueRecord, "columns" | "refKey" | "agentEnabled" | "lastImportAt">> = {},
+  patch: Partial<Pick<CatalogueRecord, "columns" | "refKey" | "lastImportAt">> = {},
 ): Promise<void> {
   await tx
     .update(catCatalogues)
-    .set({ ...patch, version: sql`${catCatalogues.version} + 1`, updatedAt: sql`now()` })
+    // Every write keeps its rows' derived values right, so the derived version follows the version (CAT-D19).
+    .set({ ...patch, version: sql`${catCatalogues.version} + 1`, derivedVersion: sql`${catCatalogues.version} + 1`, updatedAt: sql`now()` })
     .where(eq(catCatalogues.botId, botId));
 }
 
