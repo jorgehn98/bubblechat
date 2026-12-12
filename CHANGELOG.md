@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.11] - 2026-12-12
+
+### Added
+
+- Webhook tools can tell a call from the panel's «Try» view: the context field value `test` is `true` on the calls of a «Try» conversation and on the editor's test call, and `false` on a visitor's, and those test calls carry the header `X-BubbleChat-Test: 1` (#11). Neither authenticates anything: a flow should trust them only together with a secret header.
+
+### Changed
+
+- `X-BubbleChat-Test` is a reserved header name for tools and the contact webhook, and a stored one is no longer sent.
+
+### Upgrading
+
+- No migration. A tool or contact webhook that stored a header named `X-BubbleChat-Test` stops sending it, and saving it again fails until it is removed. Going back to 1.0.10 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back).
 ## [1.0.10] - 2026-12-12
 
 ### Removed
