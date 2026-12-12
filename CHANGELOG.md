@@ -16,11 +16,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - The agent's catalogue search returns a page of 20 compact rows (the reference and the columns in results) instead of 8 rows with every visible column: on 60-column rows, about 900 tokens per search instead of about 4,200.
 - The catalogue search leaves out the filler words of a query («necesito», «para», «que»…), adds a tier between «every word» and «close to the whole query» that ranks rows by the rare words they contain and forgives a typo per word, and stops after an exact reference instead of filling the page with rows that mention it. It counts the query's words first, so the text tiers only read the rows that hold one, and a partial reference whose letters are in no row's text answers at once. On the measured catalogue, recall of the first 8 rows went from 0.72 to 0.96, the share of searches that hit the 3-second limit from 16 % to 0, the median time from 1.7 s to 0.05 s, and a partial reference takes about 25 ms. When nothing matches, it says which words occur nowhere in the catalogue.
-- The list of stop words of the knowledge search moved to the platform and is shared with the catalogue; it gained a few words («quiero», «busco», «necesito», «tienes»…).
+- The list of stop words of the knowledge search moved to the platform and is shared with the catalogue; it gained a few words («quiero», «busco», «necesito», «tienes»…). The catalogue keeps «sin» and «no», which name products («sin gluten», «no frost»).
 
 ### Upgrading
 
-- Migration `0041_catalogue_row_price_category` adds the price and category of each catalogue row (nullable) and an index. On start, a background job proposes the roles of every catalogue imported before 1.0.6 and computes its rows' prices; until it runs, the agent already gets the compact list but no price filter.
+- Migration `0041_catalogue_row_price_category` adds the price and category of each catalogue row (nullable), an index, and the version of each catalogue whose derived values are current. On start, a background job proposes the roles of every catalogue imported before 1.0.6 and computes its rows' prices; until it runs, the agent already gets the compact list but no price filter, and the Columns dialog already shows the proposal (saving it keeps it). After going back to 1.0.5 and forward again, the same job derives again the rows 1.0.5 wrote.
 
 ## [1.0.5] - 2026-12-11
 
