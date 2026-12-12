@@ -25,11 +25,10 @@ export const appAppearances = pgTable(
     theme: text("theme", { enum: ["light", "dark", "auto"] }).notNull(),
     position: text("position", { enum: ["left", "right"] }).notNull(),
     radius: text("radius", { enum: ["sm", "md", "lg"] }).notNull().default("lg"),
-    /**
-     * No longer read: the languages are the bot's (APP-D1). Kept, with its default, because the previous release reads
-     * it and must still run on this schema after a rollback; it is dropped in the next release (expand and contract).
-     */
-    languages: text("languages").array().notNull().default(sql`'{es,en}'::text[]`),
+    // The column `languages` (text[] not null default '{es,en}') is still in the database but no longer declared here:
+    // the languages are the bot's (APP-D1), and 1.0.8 names it in every select and insert of this table, so it must
+    // exist for a rollback to 1.0.8. Its default fills it on our inserts. The drop ships one release later (#17).
+    // Until then a `pnpm db:generate` emits a DROP COLUMN for it: delete that statement from the generated migration.
     /**
      * By language code: always `es` and `en` whole (the previous release reads them without checking), and the other
      * languages once their texts are saved (APP-D1).
