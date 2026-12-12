@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.7] - Unreleased
+
+### Fixed
+
+- The agent's catalogue search ran out of its 3 seconds, and the tool failed, whenever no word of the query was in the catalogue («¿vendéis aspiradoras?»), so the bot could not say «no» and retried for 13 to 14 seconds. With no word in any row, the whole query was compared with the whole text of every row, and each word with the start of every row. Now a word no row contains is compared with the words of the catalogue (a new table, `cat_words`, rebuilt with every write of a catalogue) and only the rows that hold a close one are read; the whole query is compared only when some of its words are in the catalogue, and with the start of each row through an index. On the measured catalogue of 10,000 rows × 60 columns, such a query answers with `missingWords` in about 20 ms. The panel's «did you mean» compares with the start of each row too.
+- A failed catalogue search or lookup of the agent (its time limit included) is recorded in Activity as «Catalogue search failed», with its error code, and logged; before, only the conversation's log had it.
+- «What categories do you have?»: a search with no words gave the 10 commonest categories only. A listing now gives every category (up to 200), and `facetsTruncated` with a note to the model says when a search's facets leave categories out.
+- Rows that matched alike came by reference, so the first pages of «velas» were all of one brand and the model took them for the whole. Ties now go by an order that says nothing (and a listing too), and a page whose total is a lower bound carries a note telling the model to say «at least» and not to describe the other matches from it.
+- A bare number («4321») sent to `get_catalogue_item` made the model say that `CS-4321` «is not the product you are looking for». The lookup now suggests first the references that contain the one asked for, and tells them apart (`containingIt`) from the merely similar ones; the tool descriptions send part of a reference to `search_catalogue`.
+- In the Columns dialog, after «this column is chosen for two roles», the role selectors went back to the saved roles, so the conflict could no longer be seen. They now keep what was submitted, as the checkboxes did.
+
+### Upgrading
+
+- Migration `0042_catalogue_search_words` adds the table `cat_words` with a trigram index, a trigram index on the start of each row's searched text, and `cat_catalogues.words_version`. On start, the background job that derives catalogues (`catalogue.assign-roles`) fills the words of every catalogue, one at a time; until it reaches one, a word of a query that no row contains is not forgiven as a typo there, and the search answers with `missingWords`. After going back to 1.0.6 and forward again, the same job rebuilds the words of the catalogues 1.0.6 wrote.
+
 ## [1.0.6] - 2026-12-12
 
 ### Added
