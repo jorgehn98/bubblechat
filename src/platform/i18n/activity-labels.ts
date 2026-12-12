@@ -34,6 +34,7 @@ export const eventLabels: Readonly<Record<string, Label>> = {
   "billing.close_run_failed": { es: "El cierre de mes no pudo leer sus datos", en: "The month close could not read its data" },
   "billing.fx_failed": { es: "No se pudieron obtener los tipos de cambio del BCE", en: "ECB exchange rates could not be fetched" },
   "catalogue.import_applied": { es: "Importación de catálogo aplicada", en: "Catalogue import applied" },
+  "catalogue.search_failed": { es: "Búsqueda del catálogo fallida", en: "Catalogue search failed" },
   "conversations.rate_limited": { es: "Límite de uso alcanzado", en: "Usage limit reached" },
   "conversations.tool_rate_limited": { es: "Límite de llamadas a herramientas alcanzado", en: "Tool call limit reached" },
   "infra.sync_failed": { es: "Fallo al leer el uso de Railway", en: "Reading Railway usage failed" },

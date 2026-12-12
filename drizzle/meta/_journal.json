@@ -295,6 +295,13 @@
       "when": 1797033643870,
       "tag": "0041_catalogue_row_price_category",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797041348710,
+      "tag": "0042_catalogue_search_words",
+      "breakpoints": true
     }
   ]
 }

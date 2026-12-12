@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createBot } from "@/cores/bots";
-import { applyImport, previewImport, search } from "@/cores/catalogue";
+import { applyImport, getCatalogue, previewImport, search, upsertRow } from "@/cores/catalogue";
 import { createClient } from "@/cores/clients";
 import { toCsv } from "@/platform/csv";
-import { closeDb, runMigrations } from "@/platform/db";
+import { refreshWords } from "@/cores/catalogue/internal/store";
+import { closeDb, getDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
 import { generateRows, labelledQueries, NOISE_LISTINGS, type BenchRow, type LabelledQuery, type QueryGroup } from "./catalogue-bench/dataset";
@@ -43,13 +45,13 @@ async function botWith(rows: BenchRow[], headers: string[], perFile: number): Pr
  * the model would read (the tool hands it the search's result as it is); a search that fails (its statement timeout,
  * 57014) is what the tool reports as `tool_failed`, and counts as a failure.
  */
-async function runQuery(botId: string, query: LabelledQuery): Promise<{ refs: string[]; chars: number; failed: boolean }> {
+async function runQuery(botId: string, query: LabelledQuery): Promise<{ refs: string[]; chars: number; failed: boolean; missingWords: boolean }> {
   const { query: words, ...filters } = process.env.CATALOGUE_BENCH_PLAIN ? { query: query.query } : (query.call ?? { query: query.query });
   try {
     const result = await search(botId, words ?? "", filters);
-    return { refs: result.rows.map((row) => row.ref), chars: JSON.stringify(result).length, failed: false };
+    return { refs: result.rows.map((row) => row.ref), chars: JSON.stringify(result).length, failed: false, missingWords: result.missingWords !== undefined };
   } catch {
-    return { refs: [], chars: JSON.stringify({ error: "tool_failed" }).length, failed: true };
+    return { refs: [], chars: JSON.stringify({ error: "tool_failed" }).length, failed: true, missingWords: false };
   }
 }
 
@@ -81,10 +83,10 @@ describe.skipIf(!process.env.CATALOGUE_BENCH)("catalogue search at scale (CATALO
     const queries = labelledQueries(measured.rows, 7);
 
     for (const query of queries) await runQuery(botId, query);
-    const results: Array<{ query: LabelledQuery; refs: string[]; chars: number; failed: boolean; timings: number[] }> = [];
+    const results: Array<{ query: LabelledQuery; refs: string[]; chars: number; failed: boolean; missingWords: boolean; timings: number[] }> = [];
     for (const query of queries) {
       const timings: number[] = [];
-      let answer = { refs: [] as string[], chars: 0, failed: false };
+      let answer = { refs: [] as string[], chars: 0, failed: false, missingWords: false };
       for (let run = 0; run < RUNS; run++) {
         const at = performance.now();
         answer = await runQuery(botId, query);
@@ -104,6 +106,51 @@ describe.skipIf(!process.env.CATALOGUE_BENCH)("catalogue search at scale (CATALO
       }
     }
 
+    // Writes. The trigram index of the start of the text that migration 0042 builds without CONCURRENTLY, on these 60,000
+    // rows (the same statement): writes to cat_rows wait for it while the server starts.
+    const db = getDb();
+    await db.execute(sql`drop index cat_rows_search_head_trgm_idx`);
+    const at = performance.now();
+    await db.execute(sql`create index cat_rows_search_head_trgm_idx on cat_rows using gin ((left(search_text, 300)) gin_trgm_ops)`);
+    const headIndexMs = round(performance.now() - at, 0);
+    // One row edited, which brings cat_words up to every row of the bot: on the measured bot and on one of 100,000 rows
+    // (the 50,000 of the other bot twice, copied in SQL).
+    const editOne = async (edited: string, row: BenchRow) => {
+      const columns = (await getCatalogue(admin, edited))!.columns;
+      const [existing] = await db.execute<{ id: string }>(sql`select id from cat_rows where bot_id = ${edited}::uuid and ref = ${row.ref}`);
+      const timings: number[] = [];
+      for (let run = 0; run <= RUNS; run++) {
+        const values = Object.fromEntries(columns.map((column, index) => [column.key, row.cells[index] ?? ""]));
+        values[columns[1]!.key] = `${row.cells[1]} ${run % 2 === 0 ? "editado" : ""}`.trim();
+        const editStarted = performance.now();
+        await upsertRow(admin, { botId: edited, rowId: existing!.id, values });
+        if (run > 0) timings.push(performance.now() - editStarted);
+      }
+      return round(percentile(timings, 50), 0);
+    };
+    const big = await botWith(noise.rows.slice(0, 1), noise.headers, 1);
+    await db.execute(sql`insert into cat_rows (bot_id, ref, ref_norm, ref_compact, data, content_hash, search_text, price, category_norm)
+      select ${big}::uuid, r.ref || '-' || g, r.ref_norm || '-' || g, r.ref_compact || g, r.data, r.content_hash, r.search_text, r.price, r.category_norm
+      from cat_rows r, generate_series(1, 2) as g where r.bot_id = ${noiseBotId}::uuid`);
+    await db.execute(sql`analyze cat_rows`);
+    // And every row's words read again, as an import or a change of columns does (none changes here: only the read).
+    const refreshAll = async (refreshed: string) => {
+      const timings: number[] = [];
+      for (let run = 0; run <= RUNS; run++) {
+        const refreshStarted = performance.now();
+        await db.transaction((tx) => refreshWords(tx, refreshed));
+        if (run > 0) timings.push(performance.now() - refreshStarted);
+      }
+      return round(percentile(timings, 50), 0);
+    };
+    const writes = {
+      headIndexMs,
+      editMs10k: await editOne(botId, measured.rows[0]!),
+      editMs100k: await editOne(big, noise.rows[0]!),
+      refreshMs10k: await refreshAll(botId),
+      refreshMs100k: await refreshAll(big),
+    };
+
     const summarise = (subset: typeof results) => ({
       queries: subset.length,
       recallAt8: round(subset.reduce((sum, entry) => sum + recall(entry.refs, entry.query.relevant, 8), 0) / subset.length),
@@ -120,6 +167,7 @@ describe.skipIf(!process.env.CATALOGUE_BENCH)("catalogue search at scale (CATALO
       seedSeconds,
       all: summarise(results),
       byGroup: Object.fromEntries(groups.map((group) => [group, summarise(results.filter((entry) => entry.query.group === group))])),
+      writes,
       noiseListing: { p50Ms: round(percentile(noiseTimings, 50), 1), p95Ms: round(percentile(noiseTimings, 95), 1), maxMs: round(Math.max(...noiseTimings), 1) },
       misses: results
         .filter((entry) => recall(entry.refs, entry.query.relevant, 20) < 0.5)
@@ -136,6 +184,10 @@ describe.skipIf(!process.env.CATALOGUE_BENCH)("catalogue search at scale (CATALO
     console.warn(`Catalogue search bench (seeded in ${seedSeconds} s)\n${lines.join("\n")}\nMisses (recall@20 < 0.5): ${JSON.stringify(report.misses, null, 1)}`);
     if (process.env.CATALOGUE_BENCH_OUT) await writeFile(process.env.CATALOGUE_BENCH_OUT, JSON.stringify(report, null, 2));
     expect(queries.length).toBeGreaterThanOrEqual(80);
+    // A product the shop does not sell: answered with none and the words named, fast (the target of 1.0.7, well under the 3 s).
+    const absent = results.filter((entry) => entry.query.group === "absent");
+    expect(absent.filter((entry) => entry.failed || entry.refs.length > 0 || !entry.missingWords).map((entry) => entry.query.query)).toEqual([]);
+    expect(report.byGroup.absent?.p95Ms).toBeLessThan(300);
     console.warn(`Listings on the bot of 50,000 rows: ${JSON.stringify(report.noiseListing)}`);
   });
 });

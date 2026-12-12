@@ -1,21 +1,87 @@
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, sql, type SQL } from "drizzle-orm";
 
 import { ownerOf } from "@/cores/bots";
-import { safeErrorCode, type Executor } from "@/platform/db";
+import { containsPattern, safeErrorCode, type Executor } from "@/platform/db";
 import { ConflictError, isUuid, type Scope } from "@/platform/domain";
 
 import type { RowWrite } from "./diff";
-import { WRITE_BATCH } from "./limits";
+import { HEAD_CHARS, MIN_FUZZY_CHARS, WRITE_BATCH } from "./limits";
 import { compactRef, contentHash, searchTextOf } from "./normalize";
 import { derivedKeysOf, derivedOf } from "./roles";
 import { searchKeys } from "./rules";
 import type { Catalogue, CatalogueColumn, CatalogueRow } from "./types";
-import { catCatalogues, catRows } from "../schema";
+import { catCatalogues, catRows, catWords } from "../schema";
 
 /** First key of the advisory lock every write of a bot's catalogue takes ("catalogue"). */
 export const LOCK_NAMESPACE = 24_001;
 
 export type CatalogueRecord = typeof catCatalogues.$inferSelect;
+
+/**
+ * The start of a row's searched text (see `HEAD_CHARS`), which the fuzzy matches rank by and compare with. Written as
+ * `cat_rows_search_head_trgm_idx` indexes it, so a trigram operator over it (`<%`) goes through that index.
+ */
+export const searchHead = sql`left(${catRows.searchText}, ${sql.raw(String(HEAD_CHARS))})`;
+
+/**
+ * The punctuation at the edges of a word, which `cat_words` drops as `contentWords` does from a query's words. Written
+ * out, not as «not a letter or digit», which a database with the C locale would say of every letter outside ASCII.
+ */
+const WORD_EDGES = "^[[:punct:]«»¿¡“”‘’…·–—]+|[[:punct:]«»¿¡“”‘’…·–—]+$";
+
+/**
+ * The words `cat_words` keeps of the searched texts `texts` (a column, or an array of texts): the words of 3 or more
+ * characters at the start of each, split at spaces as a query is, without the punctuation at their edges, the references
+ * among them and without the bare numbers. The last word is left out when the cut at `HEAD_CHARS` split it, so
+ * «estancia» does not become a word «estanc»; rows are still matched against the whole start (`searchHead`).
+ */
+function wordsOf(texts: SQL): SQL {
+  const head = sql`left(s.text, ${sql.raw(String(HEAD_CHARS))})`;
+  const whole = sql`case when substr(s.text, ${sql.raw(String(HEAD_CHARS + 1))}, 1) ~ '[^[:space:]]' then regexp_replace(${head}, '[^[:space:]]*$', '') else ${head} end`;
+  return sql`select distinct w as word from (
+      select regexp_replace(t, ${WORD_EDGES}, '', 'g') as w from ${texts}, regexp_split_to_table(${whole}, '[[:space:]]+') as t) as words
+    where char_length(w) >= ${sql.raw(String(MIN_FUZZY_CHARS))} and w !~ '^[0-9]+$'`;
+}
+
+/**
+ * Brings the bot's `cat_words` up to all its rows, in one statement: only the words no row has any more are deleted and
+ * only the new ones inserted, so a write that changes no word writes nothing there. It reads every row of the bot: about
+ * 40 µs a row (CAT-D9), for imports and changes of columns; one row's write goes through `syncRowWords`. The caller sets
+ * `words_version`.
+ */
+export async function refreshWords(tx: Executor, botId: string): Promise<void> {
+  await tx.execute(sql`with fresh as (${wordsOf(sql`(select ${catRows.searchText} as text from ${catRows} where ${catRows.botId} = ${botId}::uuid) as s`)}),
+    gone as (
+      delete from ${catWords} as old where old.bot_id = ${botId}::uuid and not exists (select 1 from fresh where fresh.word = old.word))
+    insert into ${catWords} (bot_id, word) select ${botId}::uuid, word from fresh on conflict do nothing`);
+}
+
+/** Texts as the rows `wordsOf` reads, aliased `s(text)`; never an empty array, which would need a type. */
+const texts = (values: readonly string[]) => sql`unnest(${sql.raw("array[")}${sql.join([sql`''`, ...values.map((value) => sql`${value}`)], sql`, `)}${sql.raw("]::text[]")}) as s(text)`;
+
+/** The searched texts of the rows one write changed: what they were and what they are (a deleted row has no after). */
+export interface RowWords {
+  before: string[];
+  after: string[];
+}
+
+/**
+ * Brings `cat_words` up to a write of a few rows without reading the others: adds their new words, and deletes the old
+ * ones that no row of the bot holds any more at its start, as a substring (`like`, through the index of the start). A
+ * word still inside another one («lamp» in «lampara») is kept: an extra word only adds a candidate a typo may stand for,
+ * and the next import or change of columns drops it.
+ */
+async function syncRowWords(tx: Executor, botId: string, { before, after }: RowWords): Promise<void> {
+  const removed = await tx.execute<{ word: string }>(sql`with added as (insert into ${catWords} (bot_id, word)
+      select ${botId}::uuid, word from (${wordsOf(texts(after))}) as a on conflict do nothing)
+    ${wordsOf(texts(before))} except ${wordsOf(texts(after))}`);
+  // One statement a word, with its own pattern: a pattern built in the statement from a column («'%' || word || '%'») is
+  // not one the planner can take to the index, and a scan of 100,000 rows took half a second.
+  for (const { word } of removed) {
+    await tx.execute(sql`delete from ${catWords} where ${catWords.botId} = ${botId}::uuid and ${catWords.word} = ${word}
+      and not exists (select 1 from ${catRows} where ${catRows.botId} = ${botId}::uuid and ${searchHead} like ${containsPattern(word)})`);
+  }
+}
 
 /**
  * The bot's client when the scope can see the bot, else null: unknown, malformed and another
@@ -92,16 +158,36 @@ export function toCatalogue(botId: string, clientId: string, record: CatalogueRe
 }
 
 /** Raises the version and applies `patch`: the last step of every write. */
+/**
+ * Raises the version of a write, once its rows are written, and brings the words up to them. `words`: `"all"` reads them
+ * again from every row; `"unchanged"` says no row's searched text changed (columns renamed, hidden or listed in the same
+ * searched order); or the rows' texts before and after a write of a few rows. Only `"all"` makes words that were behind
+ * current: otherwise they stay current only if they were, and a catalogue the startup job has not reached yet keeps
+ * waiting for it.
+ */
 export async function touchCatalogue(
   tx: Executor,
   botId: string,
   patch: Partial<Pick<CatalogueRecord, "columns" | "refKey" | "lastImportAt">> = {},
+  { words = "all" }: { words?: "all" | "unchanged" | RowWords } = {},
 ): Promise<void> {
   await tx
     .update(catCatalogues)
-    // Every write keeps its rows' derived values right, so the derived version follows the version (CAT-D19).
-    .set({ ...patch, version: sql`${catCatalogues.version} + 1`, derivedVersion: sql`${catCatalogues.version} + 1`, updatedAt: sql`now()` })
+    // Every write keeps its rows' derived values and words right, so both versions follow the version (CAT-D19, CAT-D9).
+    .set({
+      ...patch,
+      version: sql`${catCatalogues.version} + 1`,
+      derivedVersion: sql`${catCatalogues.version} + 1`,
+      wordsVersion:
+        words === "all"
+          ? sql`${catCatalogues.version} + 1`
+          : sql`case when ${catCatalogues.wordsVersion} = ${catCatalogues.version} then ${catCatalogues.version} + 1 else ${catCatalogues.wordsVersion} end`,
+      updatedAt: sql`now()`,
+    })
     .where(eq(catCatalogues.botId, botId));
+  // Every write of rows comes through here once they are written, so the words a typo is compared with follow them.
+  if (words === "all") await refreshWords(tx, botId);
+  else if (words !== "unchanged") await syncRowWords(tx, botId, words);
 }
 
 export function toRow(row: Pick<typeof catRows.$inferSelect, "id" | "botId" | "ref" | "data" | "updatedAt">): CatalogueRow {

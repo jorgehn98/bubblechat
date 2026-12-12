@@ -58,6 +58,11 @@ export type ColumnsForm = {
   /** By column key, shown under its label field. */
   errors?: Record<string, string>;
   formError?: string;
+  /**
+   * After a failed save, the column key each role selector posted ("" for none). The columns hold one role each, so
+   * a column chosen for two roles, which is the refusal, could not be shown back from them.
+   */
+  roles?: Partial<Record<ColumnRole, string>>;
 };
 
 type ColumnsDialogProps = {
@@ -171,23 +176,28 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
         </div>
         <fieldset className={styles.roles}>
           <legend className={styles.groupLabel}>{texts.roles.legend}</legend>
-          {ROLES.map((role) => (
-            <Field key={role} label={texts.roles[role]}>
-              {(p) => (
-                <Select {...p} name={`role.${role}`} defaultValue={columns.find((column) => column.role === role)?.key ?? ""}>
-                  <option value="">{texts.roles.none}</option>
-                  {/* A role only counts on a column the agent sees (CAT-D13), so a hidden one is not offered. */}
-                  {columns
-                    .filter((column) => column.key !== refKey && column.agentVisible)
-                    .map((column) => (
-                      <option key={column.key} value={column.key}>
-                        {column.label}
-                      </option>
-                    ))}
-                </Select>
-              )}
-            </Field>
-          ))}
+          {ROLES.map((role) => {
+            const chosen = form.roles?.[role] ?? columns.find((column) => column.role === role)?.key ?? "";
+            return (
+              <Field key={role} label={texts.roles[role]}>
+                {(p) => (
+                  // React applies a select's defaultValue only when it mounts, and the reset after the action goes back to
+                  // that one: keyed by it, the select mounts again with what was submitted (checkboxes follow defaultChecked).
+                  <Select {...p} key={chosen} name={`role.${role}`} defaultValue={chosen}>
+                    <option value="">{texts.roles.none}</option>
+                    {/* A role only counts on a column the agent sees (CAT-D13), so a hidden one is not offered. */}
+                    {columns
+                      .filter((column) => column.key !== refKey && column.agentVisible)
+                      .map((column) => (
+                        <option key={column.key} value={column.key}>
+                          {column.label}
+                        </option>
+                      ))}
+                  </Select>
+                )}
+              </Field>
+            );
+          })}
         </fieldset>
         <ul className={styles.help}>
           {texts.help.map((line) => (

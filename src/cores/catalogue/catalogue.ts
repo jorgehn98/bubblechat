@@ -23,6 +23,7 @@ import {
   lockBot,
   readCatalogueRecord,
   rewriteRows,
+  searchHead,
   toCatalogue,
   toRow,
   touchCatalogue,
@@ -102,7 +103,7 @@ export async function listRows(scope: Scope, input: ListRowsInput): Promise<Page
 
 /**
  * Rows close to a search that matched none: up to 20 by trigram similarity of the reference (`ref_compact`) and
- * of the searched text, with the thresholds and the columns the agent's search uses (CAT-D9). For the "did you
+ * of the start of the searched text, with the thresholds and the columns the agent's search uses (CAT-D9). For the "did you
  * mean" of the panel's table, so it takes no cursor and has no total. Empty for a bot the scope cannot see, a
  * search under 3 characters or no similar row.
  */
@@ -116,8 +117,9 @@ export async function similarRows(scope: Scope, input: { botId: string; search: 
   const compact = compactRef(text);
   if (folded.length < MIN_FUZZY_CHARS || (await visibleOwner(scope, botId)) === null) return [];
   const byRef = compact.length >= MIN_FUZZY_CHARS ? sql`${catRows.refCompact} % ${compact}` : undefined;
-  const byText = sql`${folded} <% ${catRows.searchText}`;
-  const closeness = sql`greatest(${compact === "" ? sql`0` : sql`similarity(${catRows.refCompact}, ${compact})`}, word_similarity(${folded}, ${catRows.searchText}))`;
+  // Over the start of the text, as the agent's fuzzy tiers: over the whole of it, a word no row has is close to almost every long row, and each was compared whole (seconds).
+  const byText = sql`${folded} <% ${searchHead}`;
+  const closeness = sql`greatest(${compact === "" ? sql`0` : sql`similarity(${catRows.refCompact}, ${compact})`}, word_similarity(${folded}, ${searchHead}))`;
   const rows = await getDb().transaction(async (tx) => {
     // Local to this transaction (set_config's last argument), so the pooled connection keeps nothing.
     await tx.execute(sql`select set_config('pg_trgm.similarity_threshold', ${SIMILARITY}, true), set_config('pg_trgm.word_similarity_threshold', ${WORD_SIMILARITY}, true)`);
@@ -225,7 +227,7 @@ export async function upsertRow(scope: Scope, input: { botId: string; rowId?: st
     const existing =
       rowId === undefined
         ? undefined
-        : (await tx.select({ id: catRows.id, ref: catRows.ref, contentHash: catRows.contentHash, bytes: dataBytesColumn }).from(catRows).where(and(eq(catRows.id, rowId), eq(catRows.botId, botId))))[0];
+        : (await tx.select({ id: catRows.id, ref: catRows.ref, contentHash: catRows.contentHash, searchText: catRows.searchText, bytes: dataBytesColumn }).from(catRows).where(and(eq(catRows.id, rowId), eq(catRows.botId, botId))))[0];
     if (rowId !== undefined && !existing) throw new NotFoundError();
 
     const { data, errors } = checkRowValues(catalogue.columns, catalogue.refKey, values);
@@ -266,7 +268,8 @@ export async function upsertRow(scope: Scope, input: { botId: string; rowId?: st
       if (!created) throw new Error("insert returned no row");
       id = created.id;
     }
-    await touchCatalogue(tx, botId);
+    // One row: its words, not every row's (a full read took 5 s with 100,000 rows).
+    await touchCatalogue(tx, botId, {}, { words: { before: existing ? [existing.searchText] : [], after: [write.searchText] } });
     await record(actorOf(scope), subject(botId, owner.clientId), { action: existing ? "catalogue.row_update" : "catalogue.row_create", fields: ["row"] }, tx);
     return { id };
   });
@@ -279,9 +282,9 @@ export async function deleteRow(scope: Scope, input: { botId: string; rowId: str
   if (owner === null || !isUuid(rowId)) throw new NotFoundError();
   await getDb().transaction(async (tx) => {
     await lockBot(tx, botId);
-    const deleted = await tx.delete(catRows).where(and(eq(catRows.id, rowId), eq(catRows.botId, botId))).returning({ id: catRows.id });
+    const deleted = await tx.delete(catRows).where(and(eq(catRows.id, rowId), eq(catRows.botId, botId))).returning({ searchText: catRows.searchText });
     if (deleted.length === 0) throw new NotFoundError();
-    await touchCatalogue(tx, botId);
+    await touchCatalogue(tx, botId, {}, { words: { before: deleted.map((row) => row.searchText), after: [] } });
     await record(actorOf(scope), subject(botId, owner.clientId), { action: "catalogue.row_delete", fields: ["row"] }, tx);
   });
 }
@@ -341,8 +344,9 @@ export async function updateColumns(
       removed.length > 0 ||
       searchedKeys(columns) !== searchedKeys(catalogue.columns) ||
       !isDeepStrictEqual(derivedKeysOf(columns), derivedKeysOf(catalogue.columns));
-    await touchCatalogue(tx, botId, { columns });
     if (rowsChange) await rewriteRows(tx, botId, columns, new Set(removed));
+    // After the rows: it brings the words of their searched text up to them, when it changed.
+    await touchCatalogue(tx, botId, { columns }, { words: rowsChange ? "all" : "unchanged" });
     await record(
       actorOf(scope),
       subject(botId, owner.clientId),

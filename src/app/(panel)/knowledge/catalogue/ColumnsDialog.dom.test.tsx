@@ -17,8 +17,8 @@ const columns = [
   { key: "coste", label: "Coste", agentVisible: false, searchable: false, inList: false },
 ];
 
-const dialog = (openKey?: number, errors?: Record<string, string>) => (
-  <ColumnsDialog columns={columns} refKey="ref" form={{ action: () => undefined, openKey, errors }} texts={texts} />
+const dialog = (openKey?: number, errors?: Record<string, string>, roles?: Record<string, string>) => (
+  <ColumnsDialog columns={columns} refKey="ref" form={{ action: () => undefined, openKey, errors, roles }} texts={texts} />
 );
 
 let root: Root | undefined;
@@ -37,6 +37,19 @@ describe("ColumnsDialog after a refused save", () => {
     await act(async () => root!.render(dialog(1, { name: "Demasiado largo." })));
     expect(host.querySelector("dialog")!.open).toBe(true);
     expect(document.activeElement).toBe(host.querySelector('input[name="label.name"]'));
+  });
+
+  it("shows the roles as they were submitted, the conflict included, and keeps them as the defaults a reset goes back to", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(dialog()));
+    await act(async () => root!.render(dialog(1, { name: texts.roles.duplicate }, { name: "name", price: "", category: "name" })));
+    const select = (role: string) => host!.querySelector<HTMLSelectElement>(`select[name="role.${role}"]`)!;
+    expect([select("name").value, select("price").value, select("category").value]).toEqual(["name", "", "name"]);
+    // React resets the form after its action, and a browser then selects each select's default option (happy-dom does not).
+    const defaults = (role: string) => [...select(role).options].filter((option) => option.defaultSelected).map((option) => option.value);
+    expect([defaults("name"), defaults("category")]).toEqual([["name"], ["name"]]);
   });
 });
 

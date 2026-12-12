@@ -817,7 +817,8 @@ describe("catalogue: agent reads", () => {
     expect((await refsOf(botId, "arbol 9"))[0]).toBe("ÁRBOL-9");
     expect((await refsOf(botId, "ABC-10")).slice(0, 2)).toEqual(["ABC-1001", "ABC-1002"]);
     expect((await refsOf(botId, "1002"))[0]).toBe("ABC-1002");
-    expect((await refsOf(botId, "a-100"))[0]).toBe("ABC-1001");
+    // In no reference: close to two of them alike, which tie.
+    expect((await refsOf(botId, "a-100")).slice(0, 2).toSorted()).toEqual(["ABC-1001", "ABC-1002"]);
   });
 
   it("forgives a typo of one or two characters in the words", async () => {
@@ -844,8 +845,10 @@ describe("catalogue: agent reads", () => {
   it("returns nothing for no match, an empty query or an unknown bot, and caps the result", async () => {
     const botId = await seeded();
     expect(await search(botId, "zzzzzzzz")).toEqual({ total: 0, hasMore: false, rows: [], missingWords: ["zzzzzzzz"] });
-    // An empty query lists the catalogue by reference, with an exact total.
-    expect(await search(botId, "   ")).toMatchObject({ total: 6, hasMore: false, rows: [{ ref: "ABC-1001" }, { ref: "ABC-1002" }, { ref: "ÁRBOL-9" }, {}, {}, {}] });
+    // An empty query lists the catalogue, with an exact total.
+    const listing = await search(botId, "   ");
+    expect(listing).toMatchObject({ total: 6, hasMore: false });
+    expect(listing.rows.map((row) => row.ref)).toEqual(expect.arrayContaining(["ABC-1001", "ABC-1002", "ÁRBOL-9"]));
     expect(await search(randomUUID(), "abc")).toEqual({ total: 0, hasMore: false, rows: [] });
     expect(await search("nope", "abc")).toEqual({ total: 0, hasMore: false, rows: [] });
     const many = await search(botId, "a", { limit: 99 });
@@ -988,6 +991,9 @@ async function shop() {
   return botId;
 }
 
+/** What the driver throws for a cancelled statement: its message carries the visitor's words. */
+const cancelled = () => Object.assign(new Error("select where quokka"), { code: "57014" });
+
 describe("catalogue: words of a query one by one", () => {
   it("leaves out the words a question is made of and keeps what it is about", async () => {
     const botId = await shop();
@@ -998,7 +1004,7 @@ describe("catalogue: words of a query one by one", () => {
     const botId = await shop();
     // No row holds «lámpara», «roja» and «negra» at once; «negra» is in 13 rows and «lámpara» in 2.
     const refs = await refsOf(botId, "lámpara roja negra");
-    expect(refs.slice(0, 2)).toEqual(["LMP-1", "LMP-2"]);
+    expect(refs.slice(0, 2).toSorted()).toEqual(["LMP-1", "LMP-2"]);
     // The page holds every row with one of the words: the 2 lamps and the 12 black cups.
     expect(refs.length).toBe(14);
   });
@@ -1023,6 +1029,88 @@ describe("catalogue: words of a query one by one", () => {
   it("names the words no row contains when nothing matches", async () => {
     const botId = await shop();
     expect(await search(botId, "xilófono quokka")).toEqual({ total: 0, hasMore: false, rows: [], missingWords: ["xilofono", "quokka"] });
+  });
+
+  it("looks for a word no row holds only near the start of each row, where it is forgiven as a typo", async () => {
+    const { botId } = await newBot();
+    // Past the first 300 characters of DS-1's text: the whole query was compared with all of it, which in a catalogue
+    // of long rows let almost every row through and took seconds (QA of 1.0.6).
+    const filler = "Texto de relleno sobre el producto, su embalaje y su garantía. ".repeat(6);
+    await importFile(admin, botId, csvFile(["sku", "name", "description"], [["PL-1", "Peluche quokka", "Suave"], ["DS-1", "Taza", `${filler} Dibujo de un quokka.`]]));
+    // «quokkas» is in no row: a typo of «quokka» at the start of PL-1.
+    expect(await refsOf(botId, "quokkas")).toEqual(["PL-1"]);
+    expect((await similarRows(admin, { botId, search: "quokkas" })).map((row) => row.ref)).toEqual(["PL-1"]);
+    expect(await search(botId, "holográfico")).toEqual({ total: 0, hasMore: false, rows: [], missingWords: ["holografico"] });
+  });
+
+  it("takes a word as a typo of a word of the catalogue, not of a reference that starts like it", async () => {
+    const { botId } = await newBot();
+    // 30 references «lamp-0nn» are as close to «lampra» as «lámpara» is, and came first by their letters.
+    const lamps = Array.from({ length: 30 }, (_, i) => [`LAMP-${String(i + 1).padStart(3, "0")}`, "Lámpara de pie"]);
+    await importFile(admin, botId, csvFile(["sku", "name"], lamps));
+    expect((await search(botId, "lampra")).total).toBe(30);
+  });
+
+  it("forgives a typo of a word of a column once it is searched (the words follow the rows the columns rewrite)", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku", "name", "notes"], [["A-1", "Taza", "quokka"], ["A-2", "Plato", "wombat"]]));
+    const searchable = async (on: boolean) => {
+      const columns = (await getCatalogue(admin, botId))!.columns;
+      await updateColumns(admin, { botId, columns: columns.map((c) => (c.key === "notes" ? { ...c, searchable: on } : c)), remove: [], confirmRemove: false });
+    };
+    await searchable(false);
+    expect(await search(botId, "quokkas")).toMatchObject({ total: 0, missingWords: ["quokkas"] });
+    await searchable(true);
+    expect(await refsOf(botId, "quokkas")).toEqual(["A-1"]);
+  });
+
+  it("follows the words of one row's save or deletion without reading the others", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", "Taza"], ["A-2", "Plato"]]));
+    const { id } = await upsertRow(admin, { botId, values: { sku: "A-3", name: "Quokka" } });
+    expect(await refsOf(botId, "quokkas")).toEqual(["A-3"]);
+    await upsertRow(admin, { botId, rowId: id, values: { sku: "A-3", name: "Koala" } });
+    expect(await search(botId, "quokkas")).toMatchObject({ total: 0, missingWords: ["quokkas"] });
+    expect(await refsOf(botId, "koalas")).toEqual(["A-3"]);
+    await deleteRow(admin, { botId, rowId: id });
+    expect(await search(botId, "koalas")).toMatchObject({ total: 0, missingWords: ["koalas"] });
+    const [current] = await getDb().execute<{ ok: boolean }>(sql`select words_version = version as ok from cat_catalogues where bot_id = ${botId}`);
+    expect(current?.ok).toBe(true);
+  });
+
+  it("does not take the word the 300-character cut splits as a word of the catalogue", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", "zz"]]));
+    const [{ text } = { text: "" }] = await getDb().execute<{ text: string }>(sql`select search_text as text from cat_rows where bot_id = ${botId}`);
+    // «quokkaland» starts 5 characters before the cut: the start of the text ends in «quokk».
+    const name = `${"p".repeat(300 - 5 - text.indexOf("zz") - 1)} quokkaland`;
+    await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", name]]));
+    const [{ head } = { head: "" }] = await getDb().execute<{ head: string }>(sql`select left(search_text, 300) as head from cat_rows where bot_id = ${botId}`);
+    expect(head.endsWith(" quokk")).toBe(true);
+    // «quokki» is close to the cut «quokk», which is no word of the catalogue.
+    expect(await search(botId, "quokki")).toMatchObject({ total: 0, missingWords: ["quokki"] });
+  });
+
+  it("records a failed search or lookup as an event and a log line, with its code and not the visitor's words", async () => {
+    const { botId, clientId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", "Taza"], ["A-2", "Plato"]]));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failing = vi.spyOn(getDb(), "transaction").mockRejectedValueOnce(cancelled());
+    try {
+      await expect(search(botId, "quokka")).rejects.toThrow(/^Catalogue search failed: 57014$/);
+      // The lookup's only transaction is the one that suggests references.
+      failing.mockRejectedValueOnce(cancelled());
+      await expect(getByRefs(botId, ["quokka-1"])).rejects.toThrow(/^Catalogue lookup failed: 57014$/);
+      expect(logged.mock.calls.map(([line]) => String(line))).toEqual([`Catalogue search of bot ${botId} failed: 57014`, `Catalogue lookup of bot ${botId} failed: 57014`]);
+    } finally {
+      failing.mockRestore();
+      logged.mockRestore();
+    }
+    const events = await listEvents({ code: "catalogue.search_failed", clientId, limit: 5 });
+    expect(events.items.map(({ level, subjectType, subjectId, data }) => ({ level, subjectType, subjectId, data }))).toEqual([
+      { level: "warn", subjectType: "bot", subjectId: botId, data: { read: "lookup", errorCode: "57014" } },
+      { level: "warn", subjectType: "bot", subjectId: botId, data: { read: "search", errorCode: "57014" } },
+    ]);
   });
 });
 

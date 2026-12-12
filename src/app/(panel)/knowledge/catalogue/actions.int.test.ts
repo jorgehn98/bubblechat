@@ -147,6 +147,8 @@ describe("saveColumnsAction", () => {
     const { botId } = await seed();
     const twice = await saveColumnsAction(botId, back(botId), {}, form(columns({}, [["role.name", "nombre"], ["role.price", "nombre"]])));
     expect(twice.errors).toEqual({ nombre: "This column is chosen for two roles: choose another one in one of them." });
+    // The selectors show the conflict back: `columns` holds one role per column and cannot.
+    expect(twice.roles).toEqual({ name: "nombre", price: "nombre", category: "" });
     expect(twice.openKey).toBe(1);
     expect((await getCatalogue(admin, botId))?.columns.find((c) => c.key === "nombre")?.role).toBe("name");
   });
