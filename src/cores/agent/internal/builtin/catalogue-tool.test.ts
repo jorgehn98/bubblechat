@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { getByRefs, search } from "@/cores/catalogue";
 
@@ -20,7 +21,7 @@ describe("the catalogue tools hand the tool's abort signal to the reads, so a cu
   });
 
   it("get_catalogue_item", async () => {
-    vi.mocked(getByRefs).mockResolvedValue({ items: [{ reference: "A-1", found: false, suggestions: [] }] });
+    vi.mocked(getByRefs).mockResolvedValue({ items: [{ reference: "A-1", found: false, suggestions: [], containing: [] }] });
     const call = new AbortController();
     await itemTool!.run({ references: ["A-1"] }, context(call.signal));
     expect(vi.mocked(getByRefs)).toHaveBeenCalledWith("b", ["A-1"], { columns: undefined, abortSignal: call.signal });
@@ -62,8 +63,30 @@ describe("the parameters of search_catalogue follow the roles of the columns", (
     expect(tool!.description).toMatch(/Prices are read from "PVP"/);
     // A total that later tiers may raise, and facets of what was found, said as they are.
     expect(tool!.description).toMatch(/With totalIsMinimum more may match, and a later page can count more/);
-    expect(tool!.description).toMatch(/facets: the categories and price range of the items this search found, not of every match when totalIsMinimum/);
+    expect(tool!.description).toMatch(/facets: the commonest categories \(all, when listing\) and price range of the items this search found, not of every match when totalIsMinimum/);
     expect(tool!.description).not.toMatch(/"Peso"/);
+  });
+
+  it("sends part of a reference, such as a bare number, to the search and a complete one to the item", () => {
+    const [searchTool, item] = catalogueTools(turn, [{ label: "Familia", inList: true, role: "category" }], "es");
+    const query = (z.toJSONSchema(searchTool!.inputSchema as z.ZodType) as unknown as { properties: { query: { description: string } } }).properties.query.description;
+    expect(query).toMatch(/or part of one, such as a bare number/);
+    expect(searchTool!.description).toMatch(/For a complete reference, prefer get_catalogue_item/);
+    expect(item!.description).toMatch(/For a name, keywords or part of a reference \(a bare number\), use search_catalogue/);
+  });
+
+  it("notes a lower-bound total and facets that leave categories out, and nothing when both are whole", async () => {
+    const [tool] = catalogueTools(turn, [{ label: "Nombre", inList: true }], "es");
+    const page = { total: 100, totalIsMinimum: true as const, hasMore: true, rows: [{ ref: "BN-1", values: { Nombre: "Vela" } }] };
+    vi.mocked(search).mockResolvedValueOnce(page);
+    const minimum = await tool!.run({ query: "vela" }, context(new AbortController().signal));
+    expect(minimum.data).toEqual({ ...page, note: expect.stringMatching(/say «at least» that many\. This page is not a sample of the rest/) });
+    const truncated = { total: 300, hasMore: true, rows: page.rows, facetsTruncated: true as const };
+    vi.mocked(search).mockResolvedValueOnce(truncated);
+    expect((await tool!.run({}, context(new AbortController().signal))).data).toEqual({ ...truncated, note: "facets list only the commonest categories: there are more." });
+    const exact = { total: 1, hasMore: false, rows: page.rows };
+    vi.mocked(search).mockResolvedValueOnce(exact);
+    expect((await tool!.run({ query: "vela" }, context(new AbortController().signal))).data).toEqual(exact);
   });
 });
 
@@ -72,7 +95,7 @@ describe("get_catalogue_item", () => {
     vi.mocked(getByRefs).mockResolvedValue({
       items: [
         { reference: "A-1", found: true, row: { ref: "A-1", values: { Nombre: "Uno" } } },
-        { reference: "A-9", found: false, suggestions: ["A-8"] },
+        { reference: "A-9", found: false, suggestions: ["A-8"], containing: [] },
       ],
       unknownColumns: ["Color"],
     });
@@ -87,6 +110,23 @@ describe("get_catalogue_item", () => {
         unknownColumns: ["Color"],
       },
       resultCount: 1,
+    });
+  });
+
+  it("tells the references that contain the one asked for from the merely similar ones", async () => {
+    vi.mocked(getByRefs).mockResolvedValue({ items: [{ reference: "4321", found: false, suggestions: ["CS-4321", "CS-4320"], containing: ["CS-4321"] }] });
+    const [, tool] = catalogueTools(turn, [{ label: "Nombre" }], "es");
+    const result = await tool!.run({ references: ["4321"] }, context(new AbortController().signal));
+    expect(result.data).toEqual({
+      items: [
+        {
+          reference: "4321",
+          found: false,
+          note: "No item has exactly this reference, but containingIt contain it: if the visitor wrote part of a reference, the item is probably one of them. otherReferences are different, similar references.",
+          containingIt: ["CS-4321"],
+          otherReferences: ["CS-4320"],
+        },
+      ],
     });
   });
 });
