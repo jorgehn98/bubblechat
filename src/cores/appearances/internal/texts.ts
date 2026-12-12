@@ -188,6 +188,17 @@ export function initialTexts(): Record<Language, LangTexts> {
   return Object.fromEntries(VISITOR_LANGUAGES.map((language) => [language, structuredClone(defaultTexts[language].stored)])) as Record<Language, LangTexts>;
 }
 
+/**
+ * The languages every appearance stores whole, edited or not: the previous release reads `texts.es` and `texts.en`
+ * without checking, and must still run on what this one writes after a rollback (expand and contract, APP-D1).
+ */
+export const ALWAYS_STORED = ["es", "en"] as const satisfies readonly Language[];
+
+/** What a new appearance stores before its own texts are laid over: the defaults of `ALWAYS_STORED`, as fresh copies. */
+export function storedFromStart(): AppearanceTexts {
+  return Object.fromEntries(ALWAYS_STORED.map((language) => [language, structuredClone(defaultTexts[language].stored)]));
+}
+
 /** The texts a language reads: the stored ones, or a fresh copy of its defaults if none were ever saved. */
 export function textsOf(texts: AppearanceTexts, language: Language): LangTexts {
   return texts[language] ?? structuredClone(defaultTexts[language].stored);

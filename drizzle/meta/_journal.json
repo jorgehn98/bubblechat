@@ -309,13 +309,6 @@
       "when": 1797070946854,
       "tag": "0043_bots_languages",
       "breakpoints": true
-    },
-    {
-      "idx": 44,
-      "version": "7",
-      "when": 1797071231613,
-      "tag": "0044_appearances_drop_languages",
-      "breakpoints": true
     }
   ]
 }

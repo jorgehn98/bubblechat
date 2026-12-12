@@ -25,7 +25,15 @@ export const appAppearances = pgTable(
     theme: text("theme", { enum: ["light", "dark", "auto"] }).notNull(),
     position: text("position", { enum: ["left", "right"] }).notNull(),
     radius: text("radius", { enum: ["sm", "md", "lg"] }).notNull().default("lg"),
-    /** By language code, only the languages whose texts were saved: the bot decides which are active (APP-D1). */
+    /**
+     * No longer read: the languages are the bot's (APP-D1). Kept, with its default, because the previous release reads
+     * it and must still run on this schema after a rollback; it is dropped in the next release (expand and contract).
+     */
+    languages: text("languages").array().notNull().default(sql`'{es,en}'::text[]`),
+    /**
+     * By language code: always `es` and `en` whole (the previous release reads them without checking), and the other
+     * languages once their texts are saved (APP-D1).
+     */
     texts: jsonb("texts").$type<AppearanceTexts>().notNull(),
     poweredByMode: text("powered_by_mode", { enum: ["inherit", "override", "hide"] }).notNull().default("inherit"),
     poweredByName: text("powered_by_name"),

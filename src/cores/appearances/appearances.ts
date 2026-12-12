@@ -24,7 +24,7 @@ import {
   type CreateAppearanceInput,
   type DefaultBrandingInput,
 } from "./internal/rules";
-import { defaultTexts, textsOf, type AppearanceTexts, type Language, type TextsPatchValues } from "./internal/texts";
+import { ALWAYS_STORED, defaultTexts, storedFromStart, textsOf, type AppearanceTexts, type Language, type TextsPatchValues } from "./internal/texts";
 import { appAppearances, appDefaults, appImages } from "./schema";
 
 export interface PoweredBy {
@@ -124,8 +124,9 @@ function assignDefined<T extends object>(target: T, patch: Partial<T>): T {
 /**
  * The stored texts with a patch laid over them: per language, the fields it names, over its stored texts or, if it
  * has none, its defaults. Languages the patch leaves out keep what they have, inactive ones included (APP-D1). A
- * language with nothing stored that the patch leaves equal to its defaults stays unstored, so saving a tab nobody
- * edited changes nothing and that language keeps following its default texts.
+ * language other than `es` and `en` (which are always stored whole, `ALWAYS_STORED`) with nothing stored that the
+ * patch leaves equal to its defaults stays unstored, so saving a tab nobody edited changes nothing and that language
+ * keeps following its default texts.
  */
 function mergeTexts(current: AppearanceTexts, patch: TextsPatchValues | undefined): AppearanceTexts {
   if (patch === undefined) return current;
@@ -134,15 +135,18 @@ function mergeTexts(current: AppearanceTexts, patch: TextsPatchValues | undefine
     const fields = patch[language];
     if (fields === undefined) continue;
     const next = assignDefined(textsOf(current, language), fields);
-    if (current[language] === undefined && isDeepStrictEqual(next, defaultTexts[language].stored)) continue;
+    const optional = !(ALWAYS_STORED as readonly Language[]).includes(language);
+    if (optional && current[language] === undefined && isDeepStrictEqual(next, defaultTexts[language].stored)) continue;
     merged[language] = next;
   }
   return merged;
 }
 
 /**
- * Creates an appearance of a bot. `input.texts`, if any, is laid over the default texts exactly as an update would;
- * only the languages it names are stored, the rest read their defaults. All or nothing: invalid texts create no appearance.
+ * Creates an appearance of a bot. `input.texts`, if any, is laid over the default texts exactly as an update would.
+ * Spanish and English are stored whole whatever the bot offers (the previous release reads them, APP-D1); another
+ * language only when `input.texts` names it, and the rest read their defaults. All or nothing: invalid texts create
+ * no appearance.
  */
 export async function createAppearance(scope: Scope, botId: string, input: CreateAppearanceInput): Promise<{ id: string }> {
   assertAdmin(scope);
@@ -160,7 +164,7 @@ export async function createAppearance(scope: Scope, botId: string, input: Creat
         ...style,
         botId,
         clientId: owner.clientId,
-        texts: mergeTexts({}, texts),
+        texts: mergeTexts(storedFromStart(), texts),
         poweredByMode: poweredBy.mode,
         poweredByName: poweredBy.name,
         poweredByUrl: poweredBy.url,

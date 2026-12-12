@@ -27,7 +27,7 @@ import {
   statusMessages,
   updateAppearance,
 } from ".";
-import { defaultTexts } from "./internal/texts";
+import { defaultTexts, langTextsSchema } from "./internal/texts";
 import { appAppearances } from "./schema";
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
@@ -529,9 +529,13 @@ const storedTexts = async (id: string) =>
 
 describe("appearances: the bot's languages (APP-D1)", () => {
 
-  it("stores on create only the languages whose texts it is given; the rest read their defaults", async () => {
+  it("stores on create Spanish and English and only the other languages whose texts it is given; the rest read their defaults", async () => {
     const { id, botId } = await seedAppearance({ texts: { fr: { welcome: "Bienvenue chez Acme" } } });
-    expect(await storedTexts(id)).toEqual({ fr: { ...defaultTexts.fr.stored, welcome: "Bienvenue chez Acme" } });
+    expect(await storedTexts(id)).toEqual({
+      es: defaultTexts.es.stored,
+      en: defaultTexts.en.stored,
+      fr: { ...defaultTexts.fr.stored, welcome: "Bienvenue chez Acme" },
+    });
     await setBotLanguages(admin, botId, { languages: ["es", "en", "fr"], defaultLanguage: "es" });
     expect((await get(id)).texts).toEqual({
       es: defaultTexts.es.stored,
@@ -540,12 +544,26 @@ describe("appearances: the bot's languages (APP-D1)", () => {
     });
   });
 
-  it("does not store a language whose texts are sent unchanged from its defaults, so it keeps following them", async () => {
-    const { id } = await seedAppearance({ texts: { es: { ...defaultTexts.es.stored }, en: { welcome: "Hello from Acme" } } });
-    expect(Object.keys((await storedTexts(id)) ?? {})).toEqual(["en"]);
+  it("does not store another language whose texts are sent unchanged from its defaults, so it keeps following them", async () => {
+    const { id } = await seedAppearance({ texts: { it: { ...defaultTexts.it.stored }, en: { welcome: "Hello from Acme" } } });
+    expect(Object.keys((await storedTexts(id)) ?? {}).toSorted()).toEqual(["en", "es"]);
     await updateAppearance(admin, id, { texts: { es: { ...defaultTexts.es.stored }, fr: { welcome: defaultTexts.fr.stored.welcome } } });
-    expect(Object.keys((await storedTexts(id)) ?? {})).toEqual(["en"]);
+    expect(Object.keys((await storedTexts(id)) ?? {}).toSorted()).toEqual(["en", "es"]);
     expect(await actionsOf(id)).toEqual(["appearance.create"]);
+  });
+
+  it("keeps Spanish and English whole on create and on every update, even for a bot that offers neither, so the previous release can read them", async () => {
+    const { botId, client } = await seed();
+    await setBotLanguages(admin, botId, { languages: ["fr", "de"], defaultLanguage: "fr" });
+    const { id } = await createAppearance(admin, botId, { ...style, texts: { fr: { welcome: "Bienvenue" } } });
+    await updateAppearance(client, id, { texts: { de: { welcome: "Willkommen" }, fr: { aiNotice: "Vous parlez à une IA." } } });
+    await updateAppearance(admin, id, { name: "Acme FR" });
+    const stored = await storedTexts(id);
+    // Whole: every field of the schema, as the previous release's editor and mergeTexts expect.
+    expect(langTextsSchema.parse(stored?.es)).toEqual(defaultTexts.es.stored);
+    expect(langTextsSchema.parse(stored?.en)).toEqual(defaultTexts.en.stored);
+    expect(stored?.de?.welcome).toBe("Willkommen");
+    expect(Object.keys((await get(id)).texts)).toEqual(["fr", "de"]);
   });
 
   it("gives the editor the bot's languages, the default first, each with its texts, stored or default", async () => {
