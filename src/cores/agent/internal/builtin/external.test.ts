@@ -68,4 +68,13 @@ describe("building external tools", () => {
     expect(limited(false)).toEqual({ personalData: false });
     for (const value of [true, undefined, null, 0, "no"]) expect(limited(value)).toEqual({ personalData: true });
   });
+
+  it("tells callTool whether the conversation is a test of the panel (#11)", async () => {
+    callTool.mockReset().mockResolvedValue({ ok: true, data: "done" });
+    const [tool] = externalTools([definition()], callTool, BUILTIN_NAMES).tools;
+    const context = { signal: new AbortController().signal, conversationId: "c", clientId: "k", botId: "b", appearanceId: "a", language: "es", turnId: "t", toolCallId: "1" };
+    await tool?.run({ text: "hi" }, { ...context, test: true });
+    await tool?.run({ text: "hi" }, context);
+    expect(callTool.mock.calls.map(([input]) => input.context.test)).toEqual([true, false]);
+  });
 });

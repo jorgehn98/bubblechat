@@ -23,10 +23,14 @@ export async function lockBot(tx: Executor, botId: string): Promise<void> {
 
 const NIL_UUID = "00000000-0000-0000-0000-000000000000";
 
-/** The values a tool's context fields take: the call's own, or placeholders for a test (TOL-D5). */
-export function contextValues(fields: ContextFields, botId: string, context: Pick<ToolCallContext, "conversationId" | "appearanceId" | "language"> | "test"): Record<string, string> {
-  const real = context === "test" ? { conversationId: NIL_UUID, appearanceId: NIL_UUID, language: "en" } : context;
-  const sources = { conversation_id: real.conversationId, language: real.language, bot_id: botId, appearance_id: real.appearanceId };
+/** The values a tool's context fields take: the call's own, or placeholders for the editor's test call, which is a test too (TOL-D5). */
+export function contextValues(
+  fields: ContextFields,
+  botId: string,
+  context: Pick<ToolCallContext, "conversationId" | "appearanceId" | "language" | "test"> | "test",
+): Record<string, string | boolean> {
+  const real = context === "test" ? { conversationId: NIL_UUID, appearanceId: NIL_UUID, language: "en", test: true } : context;
+  const sources = { conversation_id: real.conversationId, language: real.language, bot_id: botId, appearance_id: real.appearanceId, test: real.test === true };
   return Object.fromEntries(Object.entries(fields).map(([key, source]) => [key, sources[source]]));
 }
 
@@ -55,4 +59,5 @@ export const validContext = (context: ToolCallContext) =>
   [context.conversationId, context.turnId, context.toolCallId, context.appearanceId].every((id) => typeof id === "string" && CONTEXT_ID.test(id)) &&
   typeof context.language === "string" &&
   context.language.length <= 35 &&
-  LANGUAGE.test(context.language);
+  LANGUAGE.test(context.language) &&
+  (context.test === undefined || typeof context.test === "boolean");

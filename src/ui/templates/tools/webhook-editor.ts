@@ -6,7 +6,7 @@ import type { WebhookHeader } from "../leads/lead-form";
 export const MAX_PROPERTIES = 20;
 
 /** What a context field may point at, in the order the select offers them. The route checks the list against the core's. */
-export const CONTEXT_SOURCES = ["conversation_id", "language", "bot_id", "appearance_id"] as const;
+export const CONTEXT_SOURCES = ["conversation_id", "language", "bot_id", "appearance_id", "test"] as const;
 export type ContextSource = (typeof CONTEXT_SOURCES)[number];
 
 export type ContextRow = { key: string; source: ContextSource };

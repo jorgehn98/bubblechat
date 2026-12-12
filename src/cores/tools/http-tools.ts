@@ -231,7 +231,7 @@ export async function testHttpTool(scope: Scope, id: string, input: unknown): Pr
   const parsed = inputToZod(tool.inputSchema).safeParse(input);
   if (!parsed.success) return { ok: false, code: "invalid_input", durationMs: 0, issues: issuesOf(parsed.error, input) };
   const values = { ...parsed.data, ...contextValues(tool.contextFields, tool.botId, "test") };
-  const outcome = await sendWebhook(tool, values, `test:${randomUUID()}`, await internalHosts());
+  const outcome = await sendWebhook(tool, values, `test:${randomUUID()}`, true, await internalHosts());
   if (wasSent(outcome)) await record(actorOf(scope), subject(tool.id, tool.clientId), { action: "tools.test_http_tool", fields: [] });
   return {
     ok: outcome.ok,

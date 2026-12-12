@@ -2404,6 +2404,7 @@ export const en = {
           language: "Conversation language",
           bot_id: "Bot id",
           appearance_id: "Appearance id",
+          test: "Test call (true from «Try»)",
         },
         add: "Add a context field",
         max: "At most {max} fields.",
@@ -2419,7 +2420,7 @@ export const en = {
       },
       test: {
         title: "Test",
-        help: "Makes a real call to the saved webhook, even if it is inactive: it may send an email, create a record or whatever that system does. Save your changes first.",
+        help: "Makes a real call to the saved webhook, even if it is inactive: it may send an email, create a record or whatever that system does. Save your changes first. The call carries the header X-BubbleChat-Test: 1, like those of «Try» conversations, and the «Test call» context field is true.",
         input: "Input (JSON)",
         run: "Make the test call",
         running: "Calling…",
