@@ -24,8 +24,11 @@ export type { ClientMonthFlags, MissingReason, MonthAmounts, SplitPart, Splits }
 
 // ---------------------------------------------------------------- client
 
-/** Why a client user has no figure: it never learns which part of the cost is missing. */
-export type ClientMissingReason = "no_rate" | "unavailable";
+/**
+ * Why a client user has no figure: it never learns which part of the cost is missing. `no_history` is of the forecast
+ * alone: no cost has a day to average yet.
+ */
+export type ClientMissingReason = "no_rate" | "no_history" | "unavailable";
 
 /** A month the client sees in its list: a closed photo, or the month before while it is not closed yet. */
 export interface ClientMonthTotal {
@@ -266,7 +269,8 @@ async function visibleClient(scope: Scope, clientId: string): Promise<Client> {
   return client;
 }
 
-const forClient = (reason: MissingReason | null): ClientMissingReason | null => (reason === null || reason === "no_rate" ? reason : "unavailable");
+const forClient = (reason: MissingReason | null): ClientMissingReason | null =>
+  reason === null || reason === "no_rate" || reason === "no_history" ? reason : "unavailable";
 
 /** The client's month: a client user reads only its own client; the admin may read any, to see what the client sees. */
 export async function clientTotal(scope: Scope, input: { clientId: string }): Promise<ClientTotal> {
@@ -341,7 +345,9 @@ function totalsOf(clients: readonly ClientMonth[], currency: Currency, open: boo
       commission: total((client) => client.amounts.commission),
       margin: total((client) => client.amounts.margin),
       total: total((client) => client.amounts.total),
-      forecast: open ? total((client) => client.forecast) : null,
+      // A client with no history yet has no forecast of its own, but its month so far is known: it counts that, as an
+      // infrastructure without a source counts 0, so one new client does not hide the instance's forecast.
+      forecast: open ? total((client) => client.forecast ?? (client.missing === "no_history" ? client.amounts.total : null)) : null,
       variable: total((client) => client.variable),
       cost: infra === null || ai === null ? null : round(add(infra, ai), 2),
     },

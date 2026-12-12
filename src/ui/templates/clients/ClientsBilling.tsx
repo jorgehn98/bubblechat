@@ -15,9 +15,10 @@ import styles from "./clients.module.css";
  * - no-rate: there is no exchange rate yet; what depends on it is not made up.
  * - infra-uncovered: Railway was not read from the month's first day; the infrastructure is unknown, not 0.
  * - infra-unpriced: some infrastructure usage has no price; what depends on it is not made up.
+ * - no-history: the client is too new for a forecast; the month so far is not passed off as one.
  * - archived: the client is archived; the money view has no status column to say it.
  */
-export type ClientMark = "no-source" | "unreconciled" | "instance-key" | "no-rate" | "infra-uncovered" | "infra-unpriced" | "archived";
+export type ClientMark = "no-source" | "unreconciled" | "instance-key" | "no-rate" | "infra-uncovered" | "infra-unpriced" | "no-history" | "archived";
 
 /** The month's money of one client, all preformatted; null while a figure cannot be had (the dash). */
 export type ClientMoney = {

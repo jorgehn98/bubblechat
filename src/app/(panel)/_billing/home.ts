@@ -42,6 +42,7 @@ export function clientHomeView({
     note: total === null ? u.note : `${u.note} ${u.taxes[total.taxes]}`,
     // The reason is worded for the client: it never says which part of the cost is missing.
     noRate: total?.missing === "unavailable" ? u.incomplete : u.noRate,
+    noHistory: u.noHistory,
     missing: u.missing,
     retry: u.retry,
   };
@@ -59,6 +60,7 @@ export function clientHomeView({
             },
             total: money(locale, total.toDate, total.currency),
             forecast: money(locale, total.forecast, total.currency),
+            noHistory: total.missing === "no_history",
             previous: total.previous.map((previous) => ({
               id: previous.month,
               month: monthYear(locale, previous.month),
