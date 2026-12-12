@@ -11,6 +11,7 @@ Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`, `botLanguages`) y `clients` 
 - **`textsPatchSchema` acepta cualquier idioma del catálogo**, activo o no; qué se ofrece al visitante lo deciden los idiomas del bot. Un código fuera del catálogo es `invalid`.
 - **`getAppearance`** devuelve `languages` (los activos del bot, el predeterminado primero: el orden de las pestañas del editor) y, en `texts`, los de cada idioma activo tal como los lee el visitante (guardados o de serie); los de un idioma desactivado no se muestran.
 - **Registro de los textos de serie**: el mismo contenido en todos, con tuteo donde el idioma lo usa con naturalidad en la web («tú», `du`, `tu` en italiano y portugués europeo, sin «você») y `vous` en francés. La primera capa de privacidad es neutra y el cliente la revisa (APP-D5).
+- **Editor del panel** (apariencia nueva y existente, admin y usuario del cliente): una pestaña por idioma activo del bot, en el orden de `languages` (el predeterminado primero) y con su nombre en el idioma del panel; la de un idioma sin textos guardados muestra los de serie. La acción lee los textos de cualquier idioma del catálogo que el formulario envíe (`readTexts`) y el núcleo los valida; como el editor solo tiene las pestañas de los activos, los demás no se envían y conservan lo guardado.
 - Una apariencia cuyo bot no se encuentra responde como un id desconocido en `getAppearance`, `publicConfig`, `brandFor`, `statusMessages` y `contactNotice` (no ocurre: `bot_id` tiene clave foránea y los bots no se borran).
 
 ## APP-D2. Dominios

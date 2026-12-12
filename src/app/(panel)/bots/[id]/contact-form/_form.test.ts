@@ -48,6 +48,13 @@ describe("readLeadForm", () => {
     });
   });
 
+  it("reads the label of each other visitor language the editor posted, and none it did not post or outside the catalogue", () => {
+    const { form: read } = readLeadForm(
+      form([...email, ["fields.0.labels.fr", "Adresse e-mail"], ["fields.0.labels.de", ""], ["fields.0.labels.ja", "メール"], ["fields.0.labels.constructor", "x"]]),
+    );
+    expect(read.fields[0]?.labels).toStrictEqual({ es: "Correo", en: "Email", fr: "Adresse e-mail", de: "" });
+  });
+
   it("reads the body format the editor offers, and takes anything else as not sent so the stored one stays", () => {
     expect(formatPosted("flat")).toBe("flat");
     expect(formatPosted("envelope")).toBe("envelope");
