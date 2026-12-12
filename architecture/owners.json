@@ -450,7 +450,9 @@
         "ownersOf",
         "renderSystemPrompt",
         "botsOfClients",
-        "agentModels"
+        "agentModels",
+        "setBotLanguages",
+        { "name": "botLanguages", "consumers": ["appearances", "leads", "agent"] }
       ]
     },
     "appearances": {

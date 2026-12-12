@@ -302,6 +302,13 @@
       "when": 1797041348710,
       "tag": "0042_catalogue_search_words",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797070946854,
+      "tag": "0043_bots_languages",
+      "breakpoints": true
     }
   ]
 }

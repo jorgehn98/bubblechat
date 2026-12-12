@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { archiveClient, createClient } from "@/cores/clients";
@@ -11,6 +12,7 @@ import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type S
 import {
   agentConfig,
   agentModels,
+  botLanguages,
   botName,
   botStatus,
   botsOfClients,
@@ -20,6 +22,7 @@ import {
   listBots,
   ownerOf,
   setAdminStatus,
+  setBotLanguages,
   updateAgentConfig,
   type ListBotsInput,
 } from ".";
@@ -262,6 +265,13 @@ describe("bots: commands", () => {
     expect(await codeOf({ systemPrompt: "x".repeat(200_001) })).toBe("23514");
     // «Only» needs a provider to be the only one.
     expect(await codeOf({ providerOnly: true })).toBe("23514");
+    // The visitor languages (BOT-D14): at least one, from the catalogue, none twice, the default among them.
+    expect(await codeOf({ languages: [] })).toBe("23514");
+    expect(await codeOf({ languages: ["es", "ja" as never] })).toBe("23514");
+    expect(await codeOf({ languages: ["es", "en", "es"] })).toBe("23514");
+    expect(await codeOf({ languages: ["en"], defaultLanguage: "es" })).toBe("23514");
+    expect(await codeOf({ languages: ["es", null as never] })).toBe("23514");
+    expect(await codeOf({ languages: ["fr", "de"], defaultLanguage: "de" })).not.toBe("23514");
     // The effort levels the database takes are the ones `models` sends.
     for (const reasoningEffort of REASONING_EFFORTS) expect(await codeOf({ reasoningEffort })).not.toBe("23514");
   });
@@ -287,7 +297,7 @@ describe("bots: a client user", () => {
     const client = asClient(own);
 
     const bot = await getBot(client, ownBot);
-    expect(Object.keys(bot ?? {}).toSorted()).toEqual(["clientId", "createdAt", "id", "name", "status"]);
+    expect(Object.keys(bot ?? {}).toSorted()).toEqual(["clientId", "createdAt", "defaultLanguage", "id", "languages", "name", "status"]);
     expect(await getBot(client, otherBot)).toBeNull();
     expect(await getBot(client, randomUUID())).toBeNull();
 
@@ -362,6 +372,60 @@ describe("bots: reads by id for higher cores", () => {
   });
 });
 
+describe("bots: visitor languages (BOT-D14)", () => {
+  it("starts every bot with Spanish and English, Spanish the default, which is what bots had before", async () => {
+    const id = await newBot(await newClient());
+    expect(await botLanguages(id)).toEqual({ languages: ["es", "en"], defaultLanguage: "es" });
+    expect(await getBot(admin, id)).toMatchObject({ languages: ["es", "en"], defaultLanguage: "es" });
+  });
+
+  it("stores them in the catalogue's order and reads them with the default first, and records the fields that changed", async () => {
+    const clientId = await newClient();
+    const id = await newBot(clientId);
+    await setBotLanguages(admin, id, { languages: ["fr", "en", "es"], defaultLanguage: "fr" });
+    const [row] = await getDb().select({ languages: botBots.languages }).from(botBots).where(eq(botBots.id, id));
+    expect(row?.languages).toEqual(["es", "en", "fr"]);
+    expect(await botLanguages(id)).toEqual({ languages: ["fr", "es", "en"], defaultLanguage: "fr" });
+    expect(await getBot(asClient(clientId), id)).toMatchObject({ languages: ["fr", "es", "en"], defaultLanguage: "fr" });
+
+    // The same choice in another order changes nothing.
+    await setBotLanguages(admin, id, { languages: ["es", "fr", "en"], defaultLanguage: "fr" });
+    await setBotLanguages(admin, id, { languages: ["es", "fr", "en"], defaultLanguage: "es" });
+    await setBotLanguages(admin, id, { languages: ["de"], defaultLanguage: "de" });
+    expect(await botLanguages(id)).toEqual({ languages: ["de"], defaultLanguage: "de" });
+    expect((await auditOf(id)).slice(1).map((entry) => [entry.change.action, entry.change.fields])).toEqual([
+      ["bot.update_languages", ["languages", "defaultLanguage"]],
+      ["bot.update_languages", ["defaultLanguage"]],
+      ["bot.update_languages", ["languages", "defaultLanguage"]],
+    ]);
+  });
+
+  it("refuses an invalid choice with the field's code and changes nothing", async () => {
+    const id = await newBot(await newClient());
+    expect(await fieldsOf(setBotLanguages(admin, id, { languages: [], defaultLanguage: "es" }))).toEqual({ languages: "required" });
+    expect(await fieldsOf(setBotLanguages(admin, id, { languages: ["es", "ja"], defaultLanguage: "es" }))).toEqual({ languages: "invalid" });
+    expect(await fieldsOf(setBotLanguages(admin, id, { languages: ["es", "es"], defaultLanguage: "es" }))).toEqual({ languages: "duplicate" });
+    expect(await fieldsOf(setBotLanguages(admin, id, { languages: ["es", "en"], defaultLanguage: "fr" }))).toEqual({ defaultLanguage: "not_active" });
+    expect(await botLanguages(id)).toEqual({ languages: ["es", "en"], defaultLanguage: "es" });
+    expect(await actionsOf(id)).toEqual(["bot.create"]);
+  });
+
+  it("is for the admin only: a client user is refused before anything is read, even for its own bot", async () => {
+    const clientId = await newClient();
+    const id = await newBot(clientId);
+    const client = asClient(clientId);
+    await expect(setBotLanguages(client, id, { languages: ["fr"], defaultLanguage: "fr" })).rejects.toThrow(ForbiddenError);
+    await expect(setBotLanguages(client, randomUUID(), { languages: ["fr"], defaultLanguage: "fr" })).rejects.toThrow(ForbiddenError);
+    await expect(setBotLanguages(client, id, { languages: [], defaultLanguage: "x" })).rejects.toThrow(ForbiddenError);
+    expect(await botLanguages(id)).toEqual({ languages: ["es", "en"], defaultLanguage: "es" });
+  });
+
+  it.each([["unknown", randomUUID()], ["malformed", "not-a-uuid"], ["empty", ""]])("answers a %s id as not found, and botLanguages as null", async (_, id) => {
+    await expect(setBotLanguages(admin, id, { languages: ["es"], defaultLanguage: "es" })).rejects.toThrow(NotFoundError);
+    expect(await botLanguages(id)).toBeNull();
+  });
+});
+
 describe("botsOfClients", () => {
   it("gives each client its newest bots up to the limit and its total, the same as listBots", async () => {
     const [a, b, none] = [await newClient(), await newClient(), await newClient()];
@@ -373,7 +437,8 @@ describe("botsOfClients", () => {
     expect(Object.keys(found).toSorted()).toEqual([a, b].toSorted());
     expect(found[a]?.total).toBe(4);
     expect(found[a]?.items.map((bot) => bot.name)).toEqual(["a4", "a3", "a2"]);
-    expect(found[b]).toEqual({ items: [await getBot(admin, ofB[0] as string)], total: 1 });
+    expect(found[b]?.items.map((bot) => bot.id)).toEqual(ofB);
+    expect(found[b]?.total).toBe(1);
     for (const id of [a, b]) {
       const page = await listBots(admin, { clientId: id, limit: 3 });
       expect(found[id]).toEqual({ items: page.items, total: page.total });

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { isModelSlug, providerSlugField, REASONING_EFFORTS } from "@/cores/models";
 import { InvalidInputError } from "@/platform/domain";
+import { isVisitorLanguage, VISITOR_LANGUAGES, type VisitorLanguage } from "@/platform/i18n/visitor-languages";
 
 import { BOT_LIMITS } from "./limits";
 
@@ -59,4 +60,39 @@ export type AgentConfigPatch = z.input<typeof agentPatchSchema>;
 export function checkFallbacks(model: string, fallbackModels: readonly string[]): void {
   if (new Set(fallbackModels).size !== fallbackModels.length) throw new InvalidInputError({ fallbackModels: "duplicate" });
   if (fallbackModels.includes(model)) throw new InvalidInputError({ fallbackModels: "same_as_model" });
+}
+
+/**
+ * The visitor languages of a bot (BOT-D14): at least one, all from the catalogue, none twice, and the default among
+ * them. Errors land on the field as a whole (`languages`, `defaultLanguage`), which is what the panel shows. The
+ * languages come out in the catalogue's order, whatever order they were sent in.
+ */
+export const botLanguagesSchema = z
+  .strictObject({
+    languages: z.array(z.string(), "invalid").max(VISITOR_LANGUAGES.length, "too_many"),
+    defaultLanguage: z.string("invalid"),
+  })
+  .transform((value, context) => {
+    const fail = (field: "languages" | "defaultLanguage", message: string) => context.addIssue({ code: "custom", message, path: [field] });
+    const languages = value.languages.filter(isVisitorLanguage);
+    let languagesValid = false;
+    if (value.languages.length === 0) fail("languages", "required");
+    else if (languages.length !== value.languages.length) fail("languages", "invalid");
+    else if (new Set(languages).size !== languages.length) fail("languages", "duplicate");
+    else languagesValid = true;
+    const defaultLanguage = value.defaultLanguage;
+    if (!isVisitorLanguage(defaultLanguage)) fail("defaultLanguage", "invalid");
+    // Only against a valid list: with none ticked, `languages` already says what to fix.
+    else if (languagesValid && !languages.includes(defaultLanguage)) fail("defaultLanguage", "not_active");
+    return {
+      languages: VISITOR_LANGUAGES.filter((language) => languages.includes(language)),
+      defaultLanguage: defaultLanguage as VisitorLanguage,
+    };
+  });
+
+export type BotLanguagesInput = z.input<typeof botLanguagesSchema>;
+
+/** The active languages as readers get them: the default first, then the rest in the catalogue's order. */
+export function defaultFirst(languages: readonly VisitorLanguage[], defaultLanguage: VisitorLanguage): VisitorLanguage[] {
+  return [defaultLanguage, ...VISITOR_LANGUAGES.filter((language) => language !== defaultLanguage && languages.includes(language))];
 }

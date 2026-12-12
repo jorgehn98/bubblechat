@@ -1242,6 +1242,7 @@ export const scopedExempt: Record<string, string> = {
   "bots.createBot": "admin-only (assertAdmin): creates a bot for a client; returns only its id",
   "bots.setAdminStatus": "admin-only (assertAdmin): pauses or reactivates a bot; returns nothing",
   "bots.updateAgentConfig": "admin-only (assertAdmin): changes a bot's prompt and models; returns nothing",
+  "bots.setBotLanguages": "admin-only (assertAdmin): sets a bot's visitor languages and default; returns nothing",
   "catalogue.deleteRow": `a client user may delete rows of its own catalogue; another client's bot is NotFoundError and nothing is deleted, ${provedBy(foreignCatalogue)}; returns nothing`,
   "catalogue.setAgentEnabled": "admin-only (assertAdmin): switches the agent's use of the catalogue; returns nothing",
   "catalogue.updateColumns": `a client user may edit the columns of its own catalogue; another client's bot is NotFoundError, ${provedBy(foreignCatalogue)}; returns nothing`,
