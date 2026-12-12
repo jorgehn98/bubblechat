@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.9] - 2026-12-12
+
+### Added
+
+- The launcher's accessible label and the message box's placeholder are editable per language in each tab of the appearance editor (up to 80 characters each). Left empty, the widget uses the language's default, which is never copied to the appearance, so a future change of the default reaches it (#21).
+
+### Fixed
+
+- The end-of-month forecast of a client with Railway infrastructure now averages the linked project's usage of the last 14 days, including the days before the client was created, instead of equalling the month so far. The AI part still averages only the days since the client was created (#18).
+- A client with no history at all (created today with a manual amount or no infrastructure source) shows "Not enough history yet" instead of a forecast equal to the month so far; the client sees the same reason. In the instance's forecast total such a client counts with its month so far.
+
+### Upgrading
+
+- No migration. `app_appearances.languages` is no longer declared by the app but stays in the database with its default, because 1.0.8 names it in its queries; it is dropped in the next release (#17). Going back to 1.0.8 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back).
 ## [1.0.8] - 2026-12-12
 
 ### Added
