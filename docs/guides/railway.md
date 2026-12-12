@@ -10,7 +10,7 @@ This guide runs BubbleChat as two services in one Railway project: the app, from
 - The Railway CLI with an SSH key registered (`railway ssh` asks you to register one the first time). You need it once, to create the database role.
 - The image version you want to run, for example `1.0.0`. Release tags (`v*`) publish `ghcr.io/<owner>/bubblechat:<version>` (the `package.json` version without the `v`) and `:sha-<7 chars>`, for linux/amd64, only when CI passed for the commit, and never overwriting an existing version tag. There is no `latest`. Write down the image digest that the release's job summary prints next to the version you deploy: Railway's documentation does not describe image references by digest, so the version tag is what you enter, and the recorded digest lets you check what was pulled. If the package is private (GHCR creates it private on first publish), either make it public (GitHub → Packages → bubblechat → Package settings → Change visibility), which is the simplest option, or give Railway a dedicated token that has only `read:packages`, created for this purpose, stored in Railway as a secret and rotated now and then; it is not needed once the package is public. Private registry credentials need Railway's **Pro** plan. [Private registries](https://docs.railway.com/builds/private-registries)
 
-Image auto-updates are opt-in on Railway (Settings → Source → Configure Auto Updates). Leave them off on both services: you decide when the version changes. [Image auto-updates](https://docs.railway.com/deployments/image-auto-updates)
+Image auto-updates are opt-in on Railway (Settings → Source → Configure Auto Updates). Leave them off on both services: you decide when the version changes. On the app service they would also skip what an upgrade needs: the backup Railway takes before an auto-update covers the volumes of the service it updates, and the database's volume belongs to the other service; every BubbleChat release so far is a patch, so «patches only» filters nothing; and an update runs unattended, without anyone reading the release's upgrading notes. [Image auto-updates](https://docs.railway.com/deployments/image-auto-updates)
 
 ## 1. The database service
 
@@ -230,9 +230,13 @@ The management key, the exchange rates, the monthly close and the conversation a
 
 ## Upgrading and rolling back
 
-1. Take a manual backup (Pro) or a `pg_dump`.
+Upgrade **one version at a time**, reading each version's «Upgrading» notes in the [CHANGELOG](../../CHANGELOG.md): a rollback without restoring the database is only guaranteed one release back, so going from 1.0.5 to 1.0.8 in one step leaves 1.0.5 unable to start on the newer schema.
+
+1. Take a manual backup of the database service's volume (Pro) or a `pg_dump`.
 2. In the app service, change the image to the new version tag and deploy. The new container applies pending migrations under a Postgres advisory lock before it serves and the healthcheck holds the old deployment until it is healthy.
 3. Rollback: use Railway's rollback to the previous deployment, which restores the previous image and variables. The window depends on the plan: Free/Trial 24 hours, Hobby 72 hours, Pro 120 hours. After that, set the previous version tag by hand. Migrations follow expand and contract ([decision 0011](../decisions/0011-topologia-railway-por-cliente.md)), so the previous version starts against the newer schema; you do not restore the database to roll back. [Deployment actions](https://docs.railway.com/deployments/deployment-actions)
+
+These steps can be scripted against Railway's [public API](https://docs.railway.com/integrations/api) with a project token of the production environment: `volumeInstanceBackupCreate` on the database's volume instance, then `serviceInstanceUpdate` with `source.image` and `serviceInstanceDeployV2` on the app service, then wait for the deployment's status and check `/healthz` and the version on `/source`. A project token can change anything in its environment (Railway has no read-only tokens), so keep it in a password manager and out of CI. Manual backups count against the retention promised in the legal texts: delete them within 27 days.
 
 ## Operation commands
 
