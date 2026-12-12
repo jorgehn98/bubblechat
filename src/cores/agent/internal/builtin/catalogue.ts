@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getByRefs, search, type CatalogueLanguage } from "@/cores/catalogue";
 
 import type { AgentTool } from "../tools";
-import { quoted, quotedList } from "./quote";
+import { quoted, withList } from "./quote";
 import type { BuiltinTurn } from "./types";
 
 const MAX_QUERY_CHARS = 200;
@@ -76,11 +76,9 @@ export function catalogueTools(turn: BuiltinTurn, columns: readonly ToolColumn[]
   const listed = columns.filter((column) => column.inList).map((column) => column.label);
   const price = columns.find((column) => column.role === "price");
   const category = columns.find((column) => column.role === "category");
-  const shown = listed.length > 0 ? `its reference code and ${quotedList(listed)}` : "its reference code";
   const priceText = price
     ? ` Prices are read from ${quoted(price.label)}, and an item without one is left out by minPrice and maxPrice. Put price limits and order («under 50», «the cheapest») in minPrice, maxPrice and sort, not in the query.`
     : "";
-  // The description is near the 2,000 characters `models` takes with 60 long labels: what facetsTruncated means goes in the result's note.
   const facetsText =
     price || category ? " facets: the commonest categories (all, when listing) and price range of the items this search found, not of every match when totalIsMinimum." : "";
 
@@ -111,14 +109,16 @@ export function catalogueTools(turn: BuiltinTurn, columns: readonly ToolColumn[]
   return [
     {
       name: "search_catalogue",
-      description:
-        "Search this business's catalogue (products, services or other items) by reference, name or keywords. Returns a page of the matching items, each with " +
-        shown +
+      // The listed labels get what the rest leaves of the 2,000 characters: with 20 long ones, it is a few hundred.
+      description: withList(
+        `Search this business's catalogue (products, services or other items) by reference, name or keywords. Returns a page of the matching items, each with its reference code${listed.length > 0 ? " and " : ""}`,
+        listed,
         "; total counts the matches found and hasMore says if another page follows (use offset). With totalIsMinimum more may match, and a later page can count more. get_catalogue_item gives every column of an item." +
-        priceText +
-        facetsText +
-        queryLanguage +
-        " When nothing matches, missingWords lists the words of the query that occur nowhere in the catalogue: change or drop those. Use it before telling the visitor that an item exists, what it costs or whether it is available. For a complete reference, prefer get_catalogue_item.",
+          priceText +
+          facetsText +
+          queryLanguage +
+          " When nothing matches, missingWords lists the words of the query that occur nowhere in the catalogue: change or drop those. Use it before telling the visitor that an item exists, what it costs or whether it is available. For a complete reference, prefer get_catalogue_item.",
+      ),
       inputSchema: searchInput,
       async run(input, { signal }) {
         const { query, limit, offset, minPrice, maxPrice, sort, category: inCategory } = input as SearchInput;
@@ -130,10 +130,11 @@ export function catalogueTools(turn: BuiltinTurn, columns: readonly ToolColumn[]
     } satisfies AgentTool<typeof searchInput>,
     {
       name: "get_catalogue_item",
-      description:
-        "Look up catalogue items by their complete reference codes and get every column of each, or only the columns asked for." +
-        (columns.length > 0 ? ` Each item has a reference code and these columns: ${quotedList(columns.map((column) => column.label))}.` : "") +
-        " A reference that does not exist has found false, containingIt (references that contain it: probably the item meant, if the visitor wrote part of one) and otherReferences (similar references that are NOT the one asked for: never present them as the requested item). For a name, keywords or part of a reference (a bare number), use search_catalogue.",
+      description: withList(
+        `Look up catalogue items by their complete reference codes and get every column of each, or only the columns asked for.${columns.length > 0 ? " Each item has a reference code and these columns: " : ""}`,
+        columns.map((column) => column.label),
+        `${columns.length > 0 ? "." : ""} A reference that does not exist has found false, containingIt (references that contain it: probably the item meant, if the visitor wrote part of one) and otherReferences (similar references that are NOT the one asked for: never present them as the requested item). For a name, keywords or part of a reference (a bare number), use search_catalogue.`,
+      ),
       inputSchema: itemInput,
       async run({ references, columns: wanted }, { signal }) {
         const { items, unknownColumns } = await getByRefs(turn.botId, references, { columns: wanted, abortSignal: signal });

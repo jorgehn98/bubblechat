@@ -59,6 +59,7 @@
         "providerSlugField",
         "rerank",
         "REASONING_EFFORTS",
+        "MAX_TOOL_DESCRIPTION_CHARS",
         "MODELS_CATALOGUE_URL",
         "providersPageUrl"
       ]

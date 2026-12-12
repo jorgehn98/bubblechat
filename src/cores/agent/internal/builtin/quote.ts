@@ -1,13 +1,11 @@
+import { MAX_TOOL_DESCRIPTION_CHARS } from "@/cores/models";
+
 /** The most characters of a client-written label that a tool description repeats. */
 const MAX_QUOTED_CHARS = 60;
 /** The most characters of one quoted label once it is a JSON string: quotes and backslashes in it grow when escaped. */
 const MAX_QUOTED_JSON_CHARS = 80;
 /** The most client-written labels a tool description lists. */
 export const MAX_QUOTED_ITEMS = 20;
-/** The most characters of a whole list of labels; the rest of the description is fixed, and `models` caps it at 2000. */
-const MAX_LIST_CHARS = 800;
-/** Room kept for the tail " and 999 more". */
-const TAIL_CHARS = 20;
 
 /**
  * Client-written text as a tool description may repeat it: a JSON string, so it reads as data and not as a
@@ -26,18 +24,31 @@ export function quoted(text: string): string {
   return json;
 }
 
+/** What a list says of the labels it left out. */
+const tail = (left: number, listed: number) => (left === 0 ? "" : listed === 0 ? `${left} columns` : ` and ${left} more`);
+
 /**
- * Labels quoted and comma-separated: at most 20 and 800 characters in all, whatever the labels are, with how
- * many were left out ("and N more"), so the description that holds them can never pass the limit of `models`.
+ * Labels quoted and comma-separated, at most 20 and `maxChars` characters in all with what it says of the ones left out
+ * ("and N more", or "N columns" when none fits), whatever the labels are: the caller gives it what the rest of the
+ * description leaves of the limit of `models` (`withList`), so the description that holds it can never pass it.
  */
-export function quotedList(labels: readonly string[]): string {
+export function quotedList(labels: readonly string[], maxChars: number): string {
   let text = "";
   let used = 0;
   for (const item of labels.slice(0, MAX_QUOTED_ITEMS).map(quoted)) {
     const next = used === 0 ? item : `${text}, ${item}`;
-    if (next.length > MAX_LIST_CHARS - TAIL_CHARS) break;
+    if (next.length + tail(labels.length - used - 1, used + 1).length > maxChars) break;
     text = next;
     used += 1;
   }
-  return used < labels.length ? `${text} and ${labels.length - used} more` : text;
+  const left = tail(labels.length - used, used);
+  return text.length + left.length <= maxChars ? text + left : text;
+}
+
+/**
+ * A tool description with a list of client-written labels between `before` and `after`: the list gets what they leave of
+ * the most characters `models` takes in a description (a tool with a longer one is refused, and the bot fails every turn).
+ */
+export function withList(before: string, labels: readonly string[], after: string): string {
+  return before + quotedList(labels, MAX_TOOL_DESCRIPTION_CHARS - before.length - after.length) + after;
 }

@@ -38,17 +38,42 @@ describe("the language the query of search_catalogue is written in", () => {
   });
 });
 
+/** A plain label of `length` characters: «3 lll…». */
+const plain = (length: number) => (index: number) => `${index} ${"l".repeat(length)}`.slice(0, length);
+
+/** How many of the plain labels («3 lll…») a description quotes. */
+const listedIn = (description: string) => (description.match(/"\d+ l+"/g) ?? []).length;
+
 describe("labels written by the client in a description", () => {
-  it("never take a description past the limit of models, however many labels there are and however they escape", () => {
-    for (const count of [1, 20, 21, 60]) {
-      // Every column listed, and the price and category ones named too: the longest descriptions there can be.
-      const columns = Array.from({ length: count }, (_, index) => ({ label: hostile(index), inList: true, ...(index === 0 ? { role: "price" as const } : index === 1 ? { role: "category" as const } : {}) }));
-      for (const tool of catalogueTools(turn, columns, "es")) expect(tool.description.length).toBeLessThanOrEqual(MODELS_DESCRIPTION_LIMIT);
+  it("never take a description past the limit of models, however many labels there are, how long and however they escape", () => {
+    // Plain long labels too: with them the list is longest once quoted (a hostile one is cut to 80 characters).
+    for (const label of [hostile, plain(40), plain(60), plain(70)]) {
+      for (const count of [1, 13, 20, 21, 60]) {
+        for (const language of ["es", "en", null] as const) {
+          // Every column listed, and the price and category ones named too: the longest descriptions there can be.
+          const columns = Array.from({ length: count }, (_, index) => ({ label: label(index), inList: true, ...(index === 0 ? { role: "price" as const } : index === 1 ? { role: "category" as const } : {}) }));
+          for (const tool of catalogueTools(turn, columns, language)) {
+            expect(tool.description.length).toBeLessThanOrEqual(MODELS_DESCRIPTION_LIMIT);
+            // A list cut short says so.
+            expect(tool.description).toMatch(count > 20 ? / and \d+ more|\d+ columns/ : /./);
+          }
+        }
+      }
     }
   });
 
+  it("gives the list what the rest of the description leaves, not a fixed share", () => {
+    const columns = Array.from({ length: 20 }, (_, index) => ({ label: `${index} ${"l".repeat(57)}`, inList: true }));
+    const [search, item] = catalogueTools(turn, columns, null);
+    // Without price or category, more of the 20 long labels fit than with them, and both stay within the limit.
+    const withRoles = catalogueTools(turn, columns.map((column, index) => (index === 0 ? { ...column, role: "price" as const } : column)), null)[0]!;
+    expect(listedIn(search!.description)).toBeGreaterThan(listedIn(withRoles.description));
+    expect(search!.description.length).toBeGreaterThan(MODELS_DESCRIPTION_LIMIT - 70);
+    expect(item!.description.length).toBeLessThanOrEqual(MODELS_DESCRIPTION_LIMIT);
+  });
+
   it("says how many labels did not fit", () => {
-    const list = quotedList(Array.from({ length: 60 }, (_, index) => hostile(index)));
+    const list = quotedList(Array.from({ length: 60 }, (_, index) => hostile(index)), 800);
     const left = /and (\d+) more$/.exec(list)?.[1];
     expect(Number(left)).toBeGreaterThan(40);
     expect(list.length).toBeLessThanOrEqual(800);
