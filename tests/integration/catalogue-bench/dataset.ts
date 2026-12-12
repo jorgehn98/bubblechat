@@ -281,7 +281,7 @@ export interface ToolCall {
   sort?: "price_asc" | "price_desc";
 }
 
-export type QueryGroup = "exact_ref" | "partial_ref" | "name" | "natural" | "synonym" | "price" | "typo";
+export type QueryGroup = "exact_ref" | "partial_ref" | "name" | "natural" | "synonym" | "price" | "typo" | "price_some_words" | "listing";
 
 export interface LabelledQuery {
   group: QueryGroup;
@@ -296,6 +296,9 @@ export interface LabelledQuery {
 const typeOf = (code: string) => TYPES.findIndex((type) => type.code === code);
 const colorWord = (type: number, color: number) => (COLORS[color] as (typeof COLORS)[number])[(TYPES[type] as ProductType).gender];
 const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** The listings measured on the other bot too: its 50,000 rows are the most a listing reads. */
+export const NOISE_LISTINGS: ToolCall[] = [{}, { sort: "price_asc" }, { category: "lámparas de pie" }, { category: "climatización", sort: "price_desc" }];
 
 /** Builds the labelled queries over the measured bot's rows. */
 export function labelledQueries(rows: readonly BenchRow[], seed: number): LabelledQuery[] {
@@ -412,6 +415,29 @@ export function labelledQueries(rows: readonly BenchRow[], seed: number): Labell
     priced.push({ query: `${name} más cara`, call: { query: name, sort: "price_desc" }, relevant: extreme((row) => row.type === type, 3, -1) });
   }
   for (const entry of priced) queries.push({ group: "price", ...entry });
+
+  // A price order on a query no row holds whole («turquesa» is in no row): it falls to the word tier, and the cheapest
+  // must be the cheapest of the rows that match best, not of every row with one common word.
+  for (const code of ["LP", "VT"] as const) {
+    const type = typeOf(code);
+    const name = (TYPES[type] as ProductType).name.toLowerCase();
+    queries.push({
+      group: "price_some_words",
+      query: `${name} turquesa barata`,
+      call: { query: `${name} turquesa`, sort: "price_asc" },
+      relevant: extreme((row) => row.type === type, 3, 1),
+    });
+  }
+
+  // No words: the catalogue listed by its filters and order alone (the listing reads every row of the bot).
+  const inDepartment = (department: string) => (row: BenchRow) => (TYPES[row.type] as ProductType).department === department;
+  queries.push(
+    { group: "listing", query: "", call: {}, relevant: [] },
+    { group: "listing", query: "", call: { sort: "price_asc" }, relevant: extreme(() => true, 3, 1) },
+    { group: "listing", query: "", call: { category: "lámparas de pie" }, relevant: refsWhere((row) => row.type === typeOf("LP")) },
+    { group: "listing", query: "", call: { category: "climatización", sort: "price_desc" }, relevant: extreme(inDepartment("Climatización"), 3, -1) },
+    { group: "listing", query: "", call: { category: "iluminación interior", sort: "price_asc" }, relevant: extreme(inDepartment("Iluminación interior"), 3, 1) },
+  );
 
   const typos: Array<[string, (row: BenchRow) => boolean]> = [
     ["lampara de pei negra", (row) => row.type === typeOf("LP") && row.color === 0],

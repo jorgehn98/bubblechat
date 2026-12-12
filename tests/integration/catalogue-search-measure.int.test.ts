@@ -10,7 +10,7 @@ import { toCsv } from "@/platform/csv";
 import { closeDb, runMigrations } from "@/platform/db";
 import type { Scope } from "@/platform/domain";
 
-import { generateRows, labelledQueries, type BenchRow, type LabelledQuery, type QueryGroup } from "./catalogue-bench/dataset";
+import { generateRows, labelledQueries, NOISE_LISTINGS, type BenchRow, type LabelledQuery, type QueryGroup } from "./catalogue-bench/dataset";
 
 // Measures `catalogue.search` on a fictitious catalogue of 10,000 rows × 60 columns, next to another bot with 50,000
 // rows in the same tables, with labelled queries in Spanish: recall@8 and @20, how often the answer is empty, latency
@@ -76,7 +76,7 @@ describe.skipIf(!process.env.CATALOGUE_BENCH)("catalogue search at scale (CATALO
     const noise = generateRows({ seed: 29, rows: 50_000, specs: 8, descriptionChars: [100, 300] });
     const started = performance.now();
     const botId = await botWith(measured.rows, measured.headers, 2_500);
-    await botWith(noise.rows, noise.headers, 10_000);
+    const noiseBotId = await botWith(noise.rows, noise.headers, 10_000);
     const seedSeconds = round((performance.now() - started) / 1_000, 1);
     const queries = labelledQueries(measured.rows, 7);
 
@@ -91,6 +91,17 @@ describe.skipIf(!process.env.CATALOGUE_BENCH)("catalogue search at scale (CATALO
         timings.push(performance.now() - at);
       }
       results.push({ query, ...answer, timings });
+    }
+
+    // The listings on the bot of 50,000 rows: only how long they take.
+    const noiseTimings: number[] = [];
+    for (const call of NOISE_LISTINGS) {
+      for (let run = 0; run <= RUNS; run++) {
+        const at = performance.now();
+        await runQuery(noiseBotId, { group: "listing", query: "", call, relevant: [] });
+        // The first run warms the cache, as for the measured queries.
+        if (run > 0) noiseTimings.push(performance.now() - at);
+      }
     }
 
     const summarise = (subset: typeof results) => ({
@@ -109,6 +120,7 @@ describe.skipIf(!process.env.CATALOGUE_BENCH)("catalogue search at scale (CATALO
       seedSeconds,
       all: summarise(results),
       byGroup: Object.fromEntries(groups.map((group) => [group, summarise(results.filter((entry) => entry.query.group === group))])),
+      noiseListing: { p50Ms: round(percentile(noiseTimings, 50), 1), p95Ms: round(percentile(noiseTimings, 95), 1), maxMs: round(Math.max(...noiseTimings), 1) },
       misses: results
         .filter((entry) => recall(entry.refs, entry.query.relevant, 20) < 0.5)
         .map((entry) => ({ group: entry.query.group, query: entry.query.query, relevant: entry.query.relevant.length, found: entry.refs.length, failed: entry.failed })),
@@ -124,5 +136,6 @@ describe.skipIf(!process.env.CATALOGUE_BENCH)("catalogue search at scale (CATALO
     console.warn(`Catalogue search bench (seeded in ${seedSeconds} s)\n${lines.join("\n")}\nMisses (recall@20 < 0.5): ${JSON.stringify(report.misses, null, 1)}`);
     if (process.env.CATALOGUE_BENCH_OUT) await writeFile(process.env.CATALOGUE_BENCH_OUT, JSON.stringify(report, null, 2));
     expect(queries.length).toBeGreaterThanOrEqual(80);
+    console.warn(`Listings on the bot of 50,000 rows: ${JSON.stringify(report.noiseListing)}`);
   });
 });

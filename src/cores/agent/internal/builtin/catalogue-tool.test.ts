@@ -60,6 +60,9 @@ describe("the parameters of search_catalogue follow the roles of the columns", (
     const [tool] = catalogueTools(turn, [{ label: "Nombre", inList: true, role: "name" }, { label: "PVP", inList: true, role: "price" }, { label: "Peso" }], "es");
     expect(tool!.description).toMatch(/each with its reference code and "Nombre", "PVP";/);
     expect(tool!.description).toMatch(/Prices are read from "PVP"/);
+    // A total that later tiers may raise, and facets of what was found, said as they are.
+    expect(tool!.description).toMatch(/With totalIsMinimum more may match, and a later page can count more/);
+    expect(tool!.description).toMatch(/facets: the categories and price range of the items this search found, not of every match when totalIsMinimum/);
     expect(tool!.description).not.toMatch(/"Peso"/);
   });
 });

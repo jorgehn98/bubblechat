@@ -54,7 +54,7 @@ export function catalogueTools(turn: BuiltinTurn, columns: readonly ToolColumn[]
   const priceText = price
     ? ` Prices are read from ${quoted(price.label)}, and an item without one is left out by minPrice and maxPrice. Put price limits and order («under 50», «the cheapest») in minPrice, maxPrice and sort, not in the query.`
     : "";
-  const facetsText = price || category ? " facets: the categories and price range of all the matches." : "";
+  const facetsText = price || category ? " facets: the categories and price range of the items this search found, not of every match when totalIsMinimum." : "";
 
   const searchInput = z.strictObject({
     query: z
@@ -86,7 +86,7 @@ export function catalogueTools(turn: BuiltinTurn, columns: readonly ToolColumn[]
       description:
         "Search the catalogue of this business (its products, services or other items) by reference, name or keywords. Returns a page of the matching items, each with " +
         shown +
-        "; total counts the matches and hasMore says if another page follows (use offset). get_catalogue_item gives every column of an item." +
+        "; total counts the matches found and hasMore says if another page follows (use offset). With totalIsMinimum more may match, and a later page can count more. get_catalogue_item gives every column of an item." +
         priceText +
         facetsText +
         queryLanguage +

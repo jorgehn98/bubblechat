@@ -164,6 +164,9 @@ function candidatesOf(
     ) as d${tier.minShare === undefined ? sql`` : sql` where d.score >= d.top * ${sql.raw(String(tier.minShare))}`})`;
 }
 
+/** The CTE of the i-th tier. */
+const tierName = (index: number) => sql.raw(`t${index + 1}`);
+
 /** A row contains a query word, in either spelling of a quantity. */
 function containsTerm({ joined, split }: QueryTerm): SQL {
   return joined === split
@@ -361,9 +364,10 @@ export async function search(botId: string, query: string, options: CatalogueSea
     const headScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${head})`), sql`, `)})`;
     const wholeScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${catRows.searchText})`), sql`, `)})`;
     // Every row of the «every word» tier matches as well as the others, so a price order may choose its candidates; the
-    // scored tiers choose theirs by score, and keep the ones close to their best (`minShare`) for the price order.
+    // scored tiers choose theirs by score, with the price breaking ties (many rows share a score: every lamp holds the
+    // same words), and keep the ones close to their best (`minShare`) for the price order.
     const byScore = sql`c.score desc, c.ref_norm`;
-    const scored = { order: byScore, ...(byPrice ? { minShare: PRICE_ORDER_MIN_SHARE } : {}) };
+    const scored = byPrice ? { order: sql`c.score desc, c.price ${byPrice} nulls last, c.ref_norm`, minShare: PRICE_ORDER_MIN_SHARE } : { order: byScore };
     const anyKnown = counts.df.some((df) => df > 0);
     const allKnown = counts.df.every((df) => df > 0);
     const after = anyKnown ? exactTiers : referenceTiers;
@@ -388,7 +392,6 @@ export async function search(botId: string, query: string, options: CatalogueSea
       if (counts) tiers.push(...textTiers(counts));
       const found = sql.join(tiers.map((_, index) => sql`select * from ${sql.raw(`t${index + 1}`)}`), sql` union all `);
       const ctes = tiers.map((tier, index) => candidatesOf(index, tier, { botId, wanted, cap, filter }));
-      const tierName = (index: number) => sql.raw(`t${index + 1}`);
       // A tier that brought as many candidates as it may, or a later tier that did not run because the ones before filled
       // the page: either way more rows may match than were counted, and a later page can count more.
       const capped = cap === null ? sql`false` : sql.join(tiers.map((_, index) => sql`(select count(*) from ${tierName(index)}) >= ${sql.raw(String(cap))}`), sql` or `);

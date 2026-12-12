@@ -292,17 +292,17 @@ describe("catalogue: a catalogue from before 1.0.6", () => {
     await asBefore(second!);
     const wait = lockWait.ms;
     lockWait.ms = 100;
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    let locked = () => {};
-    const isLocked = new Promise<void>((resolve) => (locked = resolve));
+    const held = Promise.withResolvers<void>();
+    const isLocked = Promise.withResolvers<void>();
+    const release = held.resolve;
+    const locked = isLocked.resolve;
     const holder = getDb().transaction(async (tx) => {
       await lockBot(tx, first!);
       locked();
-      await held;
+      await held.promise;
     });
     try {
-      await isLocked;
+      await isLocked.promise;
       await expect(assignRoles()).rejects.toThrow(/busy/);
       expect((await agentStatus(second!))?.columns.some((column) => column.role === "price")).toBe(true);
       expect((await agentStatus(first!))?.columns.some((column) => column.role === "price")).toBe(false);
