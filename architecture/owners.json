@@ -480,7 +480,7 @@
         "publicConfig",
         "embedSnippet",
         "defaultTexts",
-        "inputPlaceholderFor",
+        "widgetDefaultsFor",
         "SHARED_HOSTING_SUFFIXES"
       ]
     },

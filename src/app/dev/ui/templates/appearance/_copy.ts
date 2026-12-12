@@ -4,8 +4,8 @@ import type { Lang } from "../../_copy";
 
 /** What the widget writes by itself in each language. */
 const widgetWords = {
-  es: { ai: "IA", poweredBy: "Funciona con", privacy: "Política de privacidad", legal: "Aviso legal", inputPlaceholder: "Escribe tu mensaje…" },
-  en: { ai: "AI", poweredBy: "Powered by", privacy: "Privacy policy", legal: "Legal notice", inputPlaceholder: "Type your message…" },
+  es: { ai: "IA", poweredBy: "Funciona con", privacy: "Política de privacidad", legal: "Aviso legal", launcherLabel: "Chatea con nosotros", inputPlaceholder: "Escribe tu mensaje…" },
+  en: { ai: "AI", poweredBy: "Powered by", privacy: "Privacy policy", legal: "Legal notice", launcherLabel: "Chat with us", inputPlaceholder: "Type your message…" },
 };
 
 const es = {
@@ -102,6 +102,10 @@ const es = {
       statusLimit: "Límite alcanzado",
       privacyUrl: "Política de privacidad (URL)",
       legalUrl: "Aviso legal (URL)",
+      inputPlaceholder: "Texto de ayuda del campo de mensaje",
+      inputPlaceholderHelp: "La pista que se ve en la caja del mensaje mientras está vacía. Vacío: usa el texto por defecto del idioma.",
+      launcherLabel: "Nombre del botón del chat",
+      launcherLabelHelp: "Lo que anuncian los lectores de pantalla en el botón que abre el chat; no se ve escrito. Vacío: usa el texto por defecto del idioma.",
     },
     poweredBy: {
       title: "Funciona con",
@@ -224,6 +228,10 @@ const en: typeof es = {
       statusLimit: "Limit reached",
       privacyUrl: "Privacy policy (URL)",
       legalUrl: "Legal notice (URL)",
+      inputPlaceholder: "Message box hint",
+      inputPlaceholderHelp: "The hint shown in the message box while it is empty. Empty: uses the language's default text.",
+      launcherLabel: "Chat button name",
+      launcherLabelHelp: "What screen readers announce for the button that opens the chat; it is not shown on screen. Empty: uses the language's default text.",
     },
     poweredBy: {
       title: "Powered by",

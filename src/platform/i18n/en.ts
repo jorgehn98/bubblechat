@@ -1930,6 +1930,10 @@ export const en = {
         statusLimit: "Limit reached",
         privacyUrl: "Privacy policy (URL)",
         legalUrl: "Legal notice (URL)",
+        inputPlaceholder: "Message box hint",
+        inputPlaceholderHelp: "The hint shown in the message box while it is empty. Empty: uses the language's default text.",
+        launcherLabel: "Chat button name",
+        launcherLabelHelp: "What screen readers announce for the button that opens the chat; it is not shown on screen. Empty: uses the language's default text.",
       },
       poweredBy: {
         title: "Powered by",

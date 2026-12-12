@@ -26,6 +26,8 @@ export const appearance: AppearanceValues = {
       statusLimit: "Hemos alcanzado el límite de consultas de hoy. Escríbenos a hola@example.com.",
       privacyUrl: "https://ciclosalameda.example/privacidad",
       legalUrl: "https://ciclosalameda.example/aviso-legal",
+      launcherLabel: "Abrir el chat de Ciclos Alameda",
+      inputPlaceholder: "",
     },
     en: {
       welcome: "Hi, I'm Faro. How can I help?",
@@ -41,6 +43,8 @@ export const appearance: AppearanceValues = {
       statusLimit: "We have reached today's question limit. Write to hola@example.com.",
       privacyUrl: "https://ciclosalameda.example/privacy",
       legalUrl: "https://ciclosalameda.example/legal",
+      launcherLabel: "",
+      inputPlaceholder: "Ask about a bike or a repair",
     },
   },
   poweredBy: { mode: "inherit", name: "", url: "" },

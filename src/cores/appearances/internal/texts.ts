@@ -46,6 +46,10 @@ export const langTextsSchema = z.strictObject({
   statusLimit: text(300),
   privacyUrl: optionalUrl,
   legalUrl: optionalUrl,
+  /** The launcher button's accessible name; empty = the language's default, chosen when read (APP-D5). */
+  launcherLabel: text(80),
+  /** The hint of the empty message box; empty = the language's default, chosen when read (APP-D5). */
+  inputPlaceholder: text(80),
 });
 
 export type LangTexts = z.output<typeof langTextsSchema>;
@@ -68,9 +72,10 @@ export type TextsPatch = z.input<typeof textsPatchSchema>;
 export type TextsPatchValues = z.output<typeof textsPatchSchema>;
 
 /**
- * What each language reads until its texts are saved, plus the two texts the widget needs but the editor does not
- * store. Same content and register in every language: «tú» in Spanish, «du» in German, «tu» in Italian and European
- * Portuguese (without «você»), «vous» in French. The privacy layer is neutral; the client reviews it.
+ * What each language reads until its texts are saved, plus the launcher label and input placeholder the widget shows
+ * while the stored ones are empty (they are stored empty, so an untouched language stays unstored). Same content and
+ * register in every language: «tú» in Spanish, «du» in German, «tu» in Italian and European Portuguese (without
+ * «você»), «vous» in French. The privacy layer is neutral; the client reviews it.
  */
 export interface DefaultTexts {
   stored: LangTexts;
@@ -92,6 +97,8 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       statusLimit: "El asistente ha alcanzado su límite de uso por ahora. Inténtalo más tarde.",
       privacyUrl: "",
       legalUrl: "",
+      launcherLabel: "",
+      inputPlaceholder: "",
     },
     launcherLabel: "Chatea con nosotros",
     inputPlaceholder: "Escribe tu mensaje…",
@@ -109,6 +116,8 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       statusLimit: "The assistant has reached its usage limit for now. Please try again later.",
       privacyUrl: "",
       legalUrl: "",
+      launcherLabel: "",
+      inputPlaceholder: "",
     },
     launcherLabel: "Chat with us",
     inputPlaceholder: "Type your message…",
@@ -126,6 +135,8 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       statusLimit: "L’assistant a atteint sa limite d’utilisation pour le moment. Veuillez réessayer plus tard.",
       privacyUrl: "",
       legalUrl: "",
+      launcherLabel: "",
+      inputPlaceholder: "",
     },
     launcherLabel: "Discutez avec nous",
     inputPlaceholder: "Écrivez votre message…",
@@ -143,6 +154,8 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       statusLimit: "O assistente atingiu o limite de utilização por agora. Tenta novamente mais tarde.",
       privacyUrl: "",
       legalUrl: "",
+      launcherLabel: "",
+      inputPlaceholder: "",
     },
     launcherLabel: "Fala connosco",
     inputPlaceholder: "Escreve a tua mensagem…",
@@ -160,6 +173,8 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       statusLimit: "Der Assistent hat sein Nutzungslimit vorerst erreicht. Bitte versuche es später noch einmal.",
       privacyUrl: "",
       legalUrl: "",
+      launcherLabel: "",
+      inputPlaceholder: "",
     },
     launcherLabel: "Chatte mit uns",
     inputPlaceholder: "Schreib deine Nachricht…",
@@ -177,6 +192,8 @@ export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
       statusLimit: "L’assistente ha raggiunto per ora il suo limite di utilizzo. Riprova più tardi.",
       privacyUrl: "",
       legalUrl: "",
+      launcherLabel: "",
+      inputPlaceholder: "",
     },
     launcherLabel: "Chatta con noi",
     inputPlaceholder: "Scrivi il tuo messaggio…",
@@ -199,7 +216,22 @@ export function storedFromStart(): AppearanceTexts {
   return Object.fromEntries(ALWAYS_STORED.map((language) => [language, structuredClone(defaultTexts[language].stored)]));
 }
 
-/** The texts a language reads: the stored ones, or a fresh copy of its defaults if none were ever saved. */
+/** The two fields added after release 1.0.8: texts saved before them lack both keys. */
+type LaterFields = "launcherLabel" | "inputPlaceholder";
+/** Stored texts of one language, possibly older than `LaterFields`. */
+type StoredLangTexts = Omit<LangTexts, LaterFields> & Partial<Pick<LangTexts, LaterFields>>;
+
+/**
+ * The texts a language reads: the stored ones, or a fresh copy of its defaults if none were ever saved. Texts saved
+ * before the launcher label and the input placeholder were stored lack both, and read them empty (their defaults).
+ */
 export function textsOf(texts: AppearanceTexts, language: Language): LangTexts {
-  return texts[language] ?? structuredClone(defaultTexts[language].stored);
+  const stored: StoredLangTexts | undefined = texts[language];
+  if (stored === undefined) return structuredClone(defaultTexts[language].stored);
+  return { ...stored, launcherLabel: stored.launcherLabel ?? "", inputPlaceholder: stored.inputPlaceholder ?? "" };
+}
+
+/** The stored languages only, each complete as `textsOf` reads it: what an update compares and writes over. */
+export function completeTexts(texts: AppearanceTexts): AppearanceTexts {
+  return Object.fromEntries((Object.keys(texts) as Language[]).map((language) => [language, textsOf(texts, language)]));
 }

@@ -85,6 +85,11 @@ describe("readTexts", () => {
     expect(patch).not.toHaveProperty("en");
   });
 
+  it("reads the launcher label and the input placeholder, empty ones included (empty means the default)", () => {
+    const patch = readTexts(form([...texts, ["texts.es.launcherLabel", "Abrir el chat"], ["texts.es.inputPlaceholder", ""]]));
+    expect(patch?.es).toMatchObject({ launcherLabel: "Abrir el chat", inputPlaceholder: "" });
+  });
+
   it("reads one button more than the core allows, so the core answers too_many, and no more", () => {
     const many = Array.from({ length: 50 }, (_, i): Array<[string, string]> => [[`texts.es.buttons.${i}.label`, "B"]]).flat();
     expect(readTexts(form([...texts, ...many]))?.es?.buttons).toHaveLength(7);
@@ -160,6 +165,8 @@ describe("appearanceTarget", () => {
     ["texts.fr.aiNotice", { key: "texts.fr.aiNotice", wording: undefined }],
     ["texts.de.legalUrl", { key: "texts.de.legalUrl", wording: "httpsUrl" }],
     ["texts.pt.buttons.0.value", { key: "texts.pt.buttons.0.value", wording: "httpsUrl" }],
+    ["texts.fr.launcherLabel", { key: "texts.fr.launcherLabel", wording: undefined }],
+    ["texts.it.inputPlaceholder", { key: "texts.it.inputPlaceholder", wording: undefined }],
   ])("shows %s where the editor reads it", (path, target) => {
     expect(appearanceTarget(path)).toEqual(target);
   });

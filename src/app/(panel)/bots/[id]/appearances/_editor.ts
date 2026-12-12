@@ -1,4 +1,4 @@
-import { inputPlaceholderFor, type Appearance } from "@/cores/appearances";
+import { widgetDefaultsFor, type Appearance } from "@/cores/appearances";
 import type { Messages } from "@/platform/i18n";
 import type { AppearanceValues, PreviewLocale } from "@/ui/templates/appearance/AppearanceEditorTemplate";
 
@@ -24,7 +24,8 @@ export function editorValues(appearance: Appearance): AppearanceValues {
 
 /**
  * The editor's languages, one tab each in the order given (the bot's, the default first): their names in the panel's
- * language, and the widget's own words in each for the preview.
+ * language, and the widget's own words in each for the preview, with the launcher label and input placeholder it uses
+ * while the appearance leaves them empty.
  */
 export function editorLocales(codes: readonly string[], names: Messages["common"]["visitorLanguages"]): PreviewLocale[] {
   return codes.map((code) => {
@@ -33,7 +34,7 @@ export function editorLocales(codes: readonly string[], names: Messages["common"
     return {
       code,
       label: (names as Partial<Record<string, string>>)[code] ?? code,
-      widget: { ai, poweredBy, privacy, legal, inputPlaceholder: inputPlaceholderFor(code) },
+      widget: { ai, poweredBy, privacy, legal, ...widgetDefaultsFor(code) },
     };
   });
 }

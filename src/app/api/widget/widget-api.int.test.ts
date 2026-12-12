@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
-import { defaultTexts } from "@/cores/appearances";
+import { defaultTexts, updateAppearance } from "@/cores/appearances";
 import { createBot, setAdminStatus, setBotLanguages } from "@/cores/bots";
 import { archiveClient } from "@/cores/clients";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
@@ -108,6 +108,16 @@ describe("GET /api/widget/config", () => {
     const crowded = await config(appearanceId, { lang: `${"x".repeat(300)},${"ja,".repeat(20)}es` });
     expect(crowded.status).toBe(200);
     expect(((await crowded.json()) as { language: string }).language).toBe("en");
+  });
+
+  it("gives the launcher label and the input placeholder the appearance set, and the defaults where it left them empty", async () => {
+    const { appearanceId, botId } = await seed();
+    await setBotLanguages(admin, botId, { languages: ["es", "en"], defaultLanguage: "es" });
+    await updateAppearance(admin, appearanceId, { texts: { es: { launcherLabel: "Abrir el chat de Acme", inputPlaceholder: "Pregunta por tu pedido" } } });
+    const spanish = (await (await config(appearanceId, { lang: "es" })).json()) as { texts: Record<string, unknown> };
+    expect(spanish.texts).toMatchObject({ launcherLabel: "Abrir el chat de Acme", inputPlaceholder: "Pregunta por tu pedido" });
+    const english = (await (await config(appearanceId, { lang: "en" })).json()) as { texts: Record<string, unknown> };
+    expect(english.texts).toMatchObject({ launcherLabel: "Chat with us", inputPlaceholder: "Type your message…" });
   });
 
   it("fits a single language as before: the primary subtag, else the bot's default", async () => {
