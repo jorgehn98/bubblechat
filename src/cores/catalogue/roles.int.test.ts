@@ -99,6 +99,16 @@ describe("catalogue: filters, order and facets of a search", () => {
     expect(refs(await search(botId, "", { minPrice: 10, sort: "price_asc" }))).toEqual(["R-2", "L-1", "L-2", "L-3"]);
   });
 
+  it("orders by price only the rows that match best when no row has every word", async () => {
+    // «Bombilla para lámpara» holds only «lámpara», which 5 rows share; «pie» is in 2 and «azul» in none.
+    const botId = await shop([...ROWS, ["B-1", "Bombilla para lámpara", "Iluminación / Bombillas", "2 €", "", ""]]);
+    const cheapest = refs(await search(botId, "lámpara pie azul", { sort: "price_asc" }));
+    expect(cheapest.slice(0, 2)).toEqual(["L-1", "L-2"]);
+    // By relevance the same rows lead, and the weaker ones still follow.
+    expect(refs(await search(botId, "lámpara pie azul")).slice(0, 2).toSorted()).toEqual(["L-1", "L-2"]);
+    expect(refs(await search(botId, "lámpara pie azul"))).toContain("B-1");
+  });
+
   it("filters by a part of the category, folded, and lists by filters alone with an exact total", async () => {
     const botId = await shop();
     expect(await search(botId, "", { category: "MESA" })).toMatchObject({ total: 2, hasMore: false, rows: [{ ref: "L-3" }, { ref: "L-4" }] });
@@ -135,6 +145,8 @@ describe("catalogue: pages of a search", () => {
     const first = await search(botId, "taza");
     expect(first).toMatchObject({ total: 100, totalIsMinimum: true, hasMore: true });
     expect(first.rows).toHaveLength(20);
+    // The facets say what the candidates hold; a price range of a capped tier would claim bounds of rows not read.
+    expect(first.facets).toEqual({ categories: [{ value: "Menaje", rows: 100 }] });
     const later = await search(botId, "taza", { offset: 100, limit: 20 });
     expect(later).toMatchObject({ total: 121, totalIsMinimum: true, hasMore: true });
     const last = await search(botId, "taza", { offset: 120, limit: 20 });
@@ -158,6 +170,32 @@ async function asBefore(botId: string) {
   await db.execute(sql`update cat_catalogues set columns = (select jsonb_agg(c - 'inList' - 'role') from jsonb_array_elements(columns) as c) where bot_id = ${botId}`);
   await db.execute(sql`update cat_rows set price = null, category_norm = null where bot_id = ${botId}`);
 }
+
+describe("catalogue: a total that later tiers may raise", () => {
+  it("says the total is a minimum when the tiers before the last filled the page, and counts more on a later page", async () => {
+    // 25 rows hold «regleta» and «tomas»; 5 more hold only «regleta».
+    const both = Array.from({ length: 25 }, (_, i) => [`RB-${String(i).padStart(2, "0")}`, `Regleta tomas ${i}`, "Electricidad", "5", "", ""]);
+    const one = Array.from({ length: 5 }, (_, i) => [`RO-${i}`, `Regleta ${i}`, "Electricidad", "5", "", ""]);
+    const botId = await shop([...both, ...one]);
+    const first = await search(botId, "regleta tomas");
+    expect(first).toMatchObject({ total: 25, totalIsMinimum: true, hasMore: true });
+    const second = await search(botId, "regleta tomas", { offset: 20 });
+    expect(second.total).toBe(30);
+    expect(second.totalIsMinimum).toBeUndefined();
+    expect(refs(second).slice(-5).toSorted()).toEqual(["RO-0", "RO-1", "RO-2", "RO-3", "RO-4"]);
+  });
+});
+
+describe("catalogue: two bots in the same tables", () => {
+  it("never counts a word, a category or a price of another bot's catalogue", async () => {
+    const mine = await shop();
+    await shop([["Z-1", "Trampolín elástico", "Jardín / Ocio", "9.999 €", "", ""]]);
+    expect(await search(mine, "trampolín")).toEqual({ total: 0, hasMore: false, rows: [], missingWords: ["trampolin"] });
+    const { facets } = await search(mine, "");
+    expect(facets?.categories?.map((entry) => entry.value).toSorted()).toEqual(["Electricidad / Regletas", "Iluminación / Mesa", "Iluminación / Pie"]);
+    expect(facets?.price).toEqual({ min: 9.95, max: 1234.5 });
+  });
+});
 
 describe("catalogue: roles edited in the columns", () => {
 
@@ -195,6 +233,9 @@ describe("catalogue: the record of several references", () => {
       { reference: "L-9", found: false, suggestions: [] },
     ]);
     expect(unknownColumns).toEqual(["Color"]);
+    // Several references not found get their suggestions from one statement, each its own.
+    const near = await getByRefs(botId, ["L-1x9", "R-2x", "Q-77"]);
+    expect(near.items.map((item) => (item.found ? "found" : item.suggestions))).toEqual([expect.arrayContaining(["L-1"]), expect.arrayContaining(["R-2"]), []]);
     expect((await getByRefs(botId, ["R-1"])).items[0]).toMatchObject({ found: true, row: { values: { Descripción: "Con interruptor", "Precio de coste": "3" } } });
   });
 });
