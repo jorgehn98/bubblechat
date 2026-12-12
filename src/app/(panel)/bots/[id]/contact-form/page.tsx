@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getLocale } from "@/app/_chrome/chrome";
 import { getBot } from "@/cores/bots";
 import { getForm, LEAD_FORM_LIMITS } from "@/cores/leads";
-import { dictionary, locales, plural } from "@/platform/i18n";
+import { dictionary, isLocale, plural, VISITOR_LANGUAGES } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 import { safeWebhookHeaders } from "@/ui/templates/leads/LeadFormTemplate";
 
@@ -43,7 +43,8 @@ export default async function ContactFormPage({ params }: { params: Promise<{ id
           // The core already reads a secret as only "configured"; this keeps its value out of the page's props whatever it is passed.
           webhook: { url: form.webhook.url, enabled: form.webhook.enabled, format: form.webhook.format, headers: safeWebhookHeaders(form.webhook.headers) },
         }}
-        locales={locales.map((code) => ({ code, label: code.toUpperCase() }))}
+        // Spanish and English always (the panel and the CSV use them), and each other language the bot offers (LED-D3).
+        locales={VISITOR_LANGUAGES.filter((code) => isLocale(code) || bot.languages.includes(code)).map((code) => ({ code, label: code.toUpperCase() }))}
         maxFields={LEAD_FORM_LIMITS.maxFields}
         canTest={form.webhook.url !== ""}
         texts={{ ...t.texts, back: bot.name, test: { ...t.texts.test, errors: m.leads.errors } }}

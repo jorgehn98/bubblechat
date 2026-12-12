@@ -15,7 +15,7 @@ import { listTools } from "@/cores/tools";
 import { botMetrics, type BotMetrics } from "@/crosscut/metrics";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
-import { dictionary, plural } from "@/platform/i18n";
+import { dictionary, plural, VISITOR_LANGUAGES } from "@/platform/i18n";
 import type { BuiltinTool } from "@/ui/templates/bot/AgentPanel";
 import { fill } from "@/ui/templates/fill";
 
@@ -33,6 +33,8 @@ import { botAgentAction } from "./actions";
 import { agentFormValues } from "./_agent-form";
 import { botMonthCost } from "./_cost";
 import { botInsightsBlock } from "./_insights";
+import { languagesAction } from "./languages-actions";
+import { LanguagesScreen } from "./LanguagesScreen";
 import { spendView } from "./_spend";
 import { BotDetailScreen } from "./BotDetailScreen";
 import { retentionAction } from "./retention-actions";
@@ -251,15 +253,24 @@ export default async function BotPage({ params, searchParams }: { params: Promis
           tab === "settings" && spend !== null
             ? {
                 spend: { ...spendView(locale, m, spend), texts: m.bots.settings.spend },
-                // Their card after ours, in the same stack: each saves on its own.
-                after:
-                  leadForm !== null && conversationRetention !== null ? (
-                    <RetentionScreen
-                      values={{ conversations: conversationRetention, contacts: leadForm.retentionMonths }}
-                      texts={{ ...m.bots.settings.retention, kinds: m.bots.settings.retention.kinds }}
-                      action={retentionAction.bind(null, bot.id)}
+                // Their cards after ours, in the same stack: each saves on its own.
+                after: (
+                  <>
+                    <LanguagesScreen
+                      catalogue={VISITOR_LANGUAGES.map((code) => ({ code, label: m.common.visitorLanguages[code] }))}
+                      values={{ languages: bot.languages, defaultLanguage: bot.defaultLanguage }}
+                      texts={m.bots.settings.languages}
+                      action={languagesAction.bind(null, bot.id)}
                     />
-                  ) : undefined,
+                    {leadForm !== null && conversationRetention !== null && (
+                      <RetentionScreen
+                        values={{ conversations: conversationRetention, contacts: leadForm.retentionMonths }}
+                        texts={{ ...m.bots.settings.retention, kinds: m.bots.settings.retention.kinds }}
+                        action={retentionAction.bind(null, bot.id)}
+                      />
+                    )}
+                  </>
+                ),
               }
             : undefined
         }

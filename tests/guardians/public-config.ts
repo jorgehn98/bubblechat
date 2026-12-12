@@ -1,5 +1,6 @@
 import { toPublicConfig, type PublicSource } from "@/cores/appearances/internal/public-config";
 import { initialTexts } from "@/cores/appearances/internal/texts";
+import { VISITOR_LANGUAGES } from "@/platform/i18n/visitor-languages";
 import type { PublicStatus } from "@/cores/publication";
 
 import type { Violation } from "./project";
@@ -16,10 +17,10 @@ export interface PublicConfigProducer {
   produce(): unknown;
 }
 
-/** An appearance with everything filled in: every text, both images, a link button, both links, an override Powered by. */
+/** An appearance with everything filled in: every language, every text, both images, a link button, both links, an override Powered by. */
 function fullAppearance(): PublicSource {
   const texts = initialTexts();
-  for (const language of ["es", "en"] as const) {
+  for (const language of VISITOR_LANGUAGES) {
     texts[language].privacyUrl = "https://client.example/privacy";
     texts[language].legalUrl = "https://client.example/legal";
     texts[language].buttons = [
@@ -34,7 +35,8 @@ function fullAppearance(): PublicSource {
     theme: "auto",
     position: "right",
     radius: "lg",
-    languages: ["es", "en"],
+    languages: [...VISITOR_LANGUAGES],
+    defaultLanguage: "es",
     texts,
     poweredBy: { mode: "override", name: "Studio", url: "https://studio.example/" },
     imageVersions: { logo: 2, avatar: 1 },

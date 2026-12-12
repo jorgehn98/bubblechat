@@ -9,6 +9,7 @@ import {
   WEBHOOK_FORMATS,
 } from "@/cores/leads";
 import type { Locale } from "@/platform/i18n";
+import { VISITOR_LANGUAGES } from "@/platform/i18n/visitor-languages";
 import type { LeadFormTemplateProps, WebhookHeaderInput, WebhookTestResult } from "@/ui/templates/leads/LeadFormTemplate";
 
 import type { ErrorTarget } from "../../../_errors";
@@ -25,6 +26,20 @@ const text = (formData: FormData, name: string): string | undefined => {
 const on = (formData: FormData, name: string): boolean => formData.get(name) === "on";
 
 /**
+ * A field's labels as posted. Spanish and English always count (empty if missing); another language's only when the
+ * editor posted it, which it does for the languages the bot offers (the core requires those and keeps the others' stored ones).
+ */
+function readLabels(formData: FormData, at: string): DefineFormInput["fields"][number]["labels"] {
+  const labels: DefineFormInput["fields"][number]["labels"] = { es: text(formData, `${at}.labels.es`) ?? "", en: text(formData, `${at}.labels.en`) ?? "" };
+  for (const code of VISITOR_LANGUAGES) {
+    if (code === "es" || code === "en") continue;
+    const label = text(formData, `${at}.labels.${code}`);
+    if (label !== undefined) labels[code] = label;
+  }
+  return labels;
+}
+
+/**
  * The fields the editor posted, in its order. One more than the limit is read so the core can answer
  * `too_many` without a request being able to make us loop over thousands.
  */
@@ -38,7 +53,7 @@ function readFields(formData: FormData): DefineFormInput["fields"] {
       // A tampered type is not one the editor offers: it counts as the plainest one rather than as a new error.
       type: FIELD_TYPES.find((candidate) => candidate === type) ?? "text",
       required: on(formData, `${at}.required`),
-      labels: { es: text(formData, `${at}.labels.es`) ?? "", en: text(formData, `${at}.labels.en`) ?? "" },
+      labels: readLabels(formData, at),
     });
   }
   return fields;

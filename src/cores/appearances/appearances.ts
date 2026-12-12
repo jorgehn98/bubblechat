@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { and, count, desc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { ownerOf } from "@/cores/bots";
+import { botLanguages, ownerOf } from "@/cores/bots";
 import { clientStatus } from "@/cores/clients";
 import { record } from "@/platform/audit";
 import { getEnv } from "@/platform/config/env";
@@ -13,7 +13,7 @@ import { actorOf, assertAdmin, ConflictError, ForbiddenError, InvalidInputError,
 import { validateImage, type ImageType } from "@/platform/validation";
 
 import { originMatches } from "./internal/domains";
-import { fitLanguage, isLanguage, toPublicConfig, type AppearancePublicConfig, type ImageKind, type PoweredByMode } from "./internal/public-config";
+import { fitLanguage, toPublicConfig, type AppearancePublicConfig, type ImageKind, type PoweredByMode } from "./internal/public-config";
 import {
   appearancePatchSchema,
   createAppearanceSchema,
@@ -24,7 +24,7 @@ import {
   type CreateAppearanceInput,
   type DefaultBrandingInput,
 } from "./internal/rules";
-import { defaultTexts, initialTexts, LANGUAGES, type AppearanceTexts, type TextsPatchValues } from "./internal/texts";
+import { ALWAYS_STORED, defaultTexts, storedFromStart, textsOf, type AppearanceTexts, type Language, type TextsPatchValues } from "./internal/texts";
 import { appAppearances, appDefaults, appImages } from "./schema";
 
 export interface PoweredBy {
@@ -45,7 +45,9 @@ export interface Appearance {
   theme: "light" | "dark" | "auto";
   position: "left" | "right";
   radius: "sm" | "md" | "lg";
-  languages: string[];
+  /** The bot's active languages, the default first (BOT-D14): the editor's tabs, in this order. */
+  languages: Language[];
+  /** The texts of each active language as the visitor reads them: the stored ones, or the defaults if never saved. */
   texts: AppearanceTexts;
   poweredBy: PoweredBy;
   /** Version of each image that exists (it names `/appearance-images/<id>/<kind>?v=<version>`), null for one that does not. */
@@ -119,20 +121,32 @@ function assignDefined<T extends object>(target: T, patch: Partial<T>): T {
   return copy;
 }
 
-/** The stored texts with a patch laid over them: per language, the fields it names. */
+/**
+ * The stored texts with a patch laid over them: per language, the fields it names, over its stored texts or, if it
+ * has none, its defaults. Languages the patch leaves out keep what they have, inactive ones included (APP-D1). A
+ * language other than `es` and `en` (which are always stored whole, `ALWAYS_STORED`) with nothing stored that the
+ * patch leaves equal to its defaults stays unstored, so saving a tab nobody edited changes nothing and that language
+ * keeps following its default texts.
+ */
 function mergeTexts(current: AppearanceTexts, patch: TextsPatchValues | undefined): AppearanceTexts {
   if (patch === undefined) return current;
   const merged = { ...current };
-  for (const language of LANGUAGES) {
+  for (const language of Object.keys(patch) as Language[]) {
     const fields = patch[language];
-    if (fields !== undefined) merged[language] = assignDefined(current[language], fields);
+    if (fields === undefined) continue;
+    const next = assignDefined(textsOf(current, language), fields);
+    const optional = !(ALWAYS_STORED as readonly Language[]).includes(language);
+    if (optional && current[language] === undefined && isDeepStrictEqual(next, defaultTexts[language].stored)) continue;
+    merged[language] = next;
   }
   return merged;
 }
 
 /**
- * Creates an appearance of a bot, with the default texts in every language and `input.texts`, if any,
- * laid over them exactly as an update would. All or nothing: invalid texts create no appearance.
+ * Creates an appearance of a bot. `input.texts`, if any, is laid over the default texts exactly as an update would.
+ * Spanish and English are stored whole whatever the bot offers (the previous release reads them, APP-D1); another
+ * language only when `input.texts` names it, and the rest read their defaults. All or nothing: invalid texts create
+ * no appearance.
  */
 export async function createAppearance(scope: Scope, botId: string, input: CreateAppearanceInput): Promise<{ id: string }> {
   assertAdmin(scope);
@@ -150,8 +164,7 @@ export async function createAppearance(scope: Scope, botId: string, input: Creat
         ...style,
         botId,
         clientId: owner.clientId,
-        languages: [...LANGUAGES],
-        texts: mergeTexts(initialTexts(), texts),
+        texts: mergeTexts(storedFromStart(), texts),
         poweredByMode: poweredBy.mode,
         poweredByName: poweredBy.name,
         poweredByUrl: poweredBy.url,
@@ -324,7 +337,11 @@ export async function appearancesOfBots(scope: Scope, input: AppearancesOfBotsIn
   return found;
 }
 
-/** One appearance with everything the editor needs; null for a malformed, unknown or another client's id. */
+/**
+ * One appearance with everything the editor needs: the bot's active languages and, for each, its texts (stored or
+ * default); the stored texts of an inactive language are kept but not shown. Null for a malformed, unknown or another
+ * client's id.
+ */
 export async function getAppearance(scope: Scope, id: string): Promise<Appearance | null> {
   if (!isUuid(id)) return null;
   const db = getDb();
@@ -333,6 +350,8 @@ export async function getAppearance(scope: Scope, id: string): Promise<Appearanc
     .from(appAppearances)
     .where(and(eq(appAppearances.id, id), scope.kind === "client" ? eq(appAppearances.clientId, scope.clientId) : undefined));
   if (!row) return null;
+  const active = await botLanguages(row.botId);
+  if (active === null) return null;
   return {
     id: row.id,
     botId: row.botId,
@@ -343,8 +362,8 @@ export async function getAppearance(scope: Scope, id: string): Promise<Appearanc
     theme: row.theme,
     position: row.position,
     radius: row.radius,
-    languages: row.languages,
-    texts: row.texts,
+    languages: active.languages,
+    texts: Object.fromEntries(active.languages.map((language) => [language, textsOf(row.texts, language)])),
     poweredBy: { mode: row.poweredByMode, name: row.poweredByName, url: row.poweredByUrl },
     imageVersions: await imageVersions(db, id),
     createdAt: row.createdAt,
@@ -410,14 +429,16 @@ export async function authorizeOrigin(
 
 /**
  * What the widget receives, without `status` (publication adds it); null for an unknown appearance.
- * `language` is fitted to the appearance's languages.
+ * `language` holds the candidates of the request and is fitted to the bot's languages (APP-D5). An appearance whose bot
+ * is not found answers like an unknown one, here and in the reads by id below.
  */
 export async function publicConfig(appearanceId: string, language: string): Promise<AppearancePublicConfig | null> {
   if (!isUuid(appearanceId)) return null;
   const db = getDb();
   const [row] = await db.select().from(appAppearances).where(eq(appAppearances.id, appearanceId));
   if (!row) return null;
-  const [versions, defaults] = await Promise.all([imageVersions(db, appearanceId), readDefaults(db)]);
+  const [versions, defaults, active] = await Promise.all([imageVersions(db, appearanceId), readDefaults(db), botLanguages(row.botId)]);
+  if (active === null) return null;
   return toPublicConfig(
     {
       id: row.id,
@@ -426,7 +447,7 @@ export async function publicConfig(appearanceId: string, language: string): Prom
       theme: row.theme,
       position: row.position,
       radius: row.radius,
-      languages: row.languages,
+      ...active,
       texts: row.texts,
       poweredBy: { mode: row.poweredByMode, name: row.poweredByName, url: row.poweredByUrl },
       imageVersions: versions,
@@ -439,41 +460,45 @@ export async function publicConfig(appearanceId: string, language: string): Prom
 
 /**
  * What `agent` puts in the prompt: the brand name (the appearance's `name`, the same value as
- * `brand.name` of the public config) and the appearance's language closest to the requested one.
+ * `brand.name` of the public config) and the bot's language that fits the requested one, as `publicConfig` fits it.
  * Null for a malformed or unknown id. Read by id, with no scope: the widget has none (APP-D13).
  */
-export async function brandFor(appearanceId: string, language: unknown): Promise<{ brandName: string; language: string } | null> {
+export async function brandFor(appearanceId: string, language: unknown): Promise<{ brandName: string; language: Language } | null> {
   if (!isUuid(appearanceId)) return null;
   const [row] = await getDb()
-    .select({ name: appAppearances.name, languages: appAppearances.languages })
+    .select({ name: appAppearances.name, botId: appAppearances.botId })
     .from(appAppearances)
     .where(eq(appAppearances.id, appearanceId));
-  return row ? { brandName: row.name, language: fitLanguage(language, row.languages) } : null;
+  if (!row) return null;
+  const active = await botLanguages(row.botId);
+  return active ? { brandName: row.name, language: fitLanguage(language, active) } : null;
 }
 
 export interface StatusMessages {
   botId: string;
   clientId: string;
   /** The fitted language the messages are in. */
-  language: string;
+  language: Language;
   messages: { paused: string; unavailable: string; limit_reached: string };
 }
 
 /**
- * The visitor-facing texts of the non-active public states, in the appearance's language closest to
- * the requested one, with the owning bot and client for `publication`. A stored text that is empty
+ * The visitor-facing texts of the non-active public states, in the bot's language that fits the
+ * requested one, with the owning bot and client for `publication`. A stored text that is empty
  * after `trim()` falls back to the default of that language. Null for a malformed or unknown id.
  */
 export async function statusMessages(appearanceId: string, language: unknown): Promise<StatusMessages | null> {
   if (!isUuid(appearanceId)) return null;
   const [row] = await getDb()
-    .select({ botId: appAppearances.botId, clientId: appAppearances.clientId, languages: appAppearances.languages, texts: appAppearances.texts })
+    .select({ botId: appAppearances.botId, clientId: appAppearances.clientId, texts: appAppearances.texts })
     .from(appAppearances)
     .where(eq(appAppearances.id, appearanceId));
   if (!row) return null;
-  const fitted = fitLanguage(language, row.languages);
-  const fallback = isLanguage(fitted) ? defaultTexts[fitted].stored : defaultTexts[LANGUAGES[0]].stored;
-  const stored = isLanguage(fitted) ? row.texts[fitted] : undefined;
+  const active = await botLanguages(row.botId);
+  if (active === null) return null;
+  const fitted = fitLanguage(language, active);
+  const fallback = defaultTexts[fitted].stored;
+  const stored = row.texts[fitted];
   return {
     botId: row.botId,
     clientId: row.clientId,
@@ -488,7 +513,7 @@ export async function statusMessages(appearanceId: string, language: unknown): P
 
 export interface ContactNotice {
   /** The fitted language the text is in. */
-  language: string;
+  language: Language;
   /** Never empty. */
   text: string;
   /** The https privacy link of that language, when the appearance has one. */
@@ -496,20 +521,22 @@ export interface ContactNotice {
 }
 
 /**
- * The notice `agent` shows before the visitor leaves contact data, in the appearance's language closest to
- * the requested one. A stored text that is empty after `trim()` falls back to the default of that language,
+ * The notice `agent` shows before the visitor leaves contact data, in the bot's language that fits the
+ * requested one. A stored text that is empty after `trim()` falls back to the default of that language,
  * so it is never empty. Null for a malformed or unknown id. Read by id, with no scope: the widget has none.
  */
 export async function contactNotice(appearanceId: string, language: unknown): Promise<ContactNotice | null> {
   if (!isUuid(appearanceId)) return null;
   const [row] = await getDb()
-    .select({ languages: appAppearances.languages, texts: appAppearances.texts })
+    .select({ botId: appAppearances.botId, texts: appAppearances.texts })
     .from(appAppearances)
     .where(eq(appAppearances.id, appearanceId));
   if (!row) return null;
-  const fitted = fitLanguage(language, row.languages);
-  const fallback = isLanguage(fitted) ? defaultTexts[fitted].stored : defaultTexts[LANGUAGES[0]].stored;
-  const stored = isLanguage(fitted) ? row.texts[fitted] : undefined;
+  const active = await botLanguages(row.botId);
+  if (active === null) return null;
+  const fitted = fitLanguage(language, active);
+  const fallback = defaultTexts[fitted].stored;
+  const stored = row.texts[fitted];
   const privacyUrl = stored?.privacyUrl.trim();
   return { language: fitted, text: stored?.contactNotice.trim() || fallback.contactNotice, ...(privacyUrl ? { privacyUrl } : {}) };
 }

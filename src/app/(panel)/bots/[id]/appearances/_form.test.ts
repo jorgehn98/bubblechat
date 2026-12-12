@@ -90,6 +90,21 @@ describe("readTexts", () => {
     expect(readTexts(form([...texts, ...many]))?.es?.buttons).toHaveLength(7);
   });
 
+  it("reads every language of the catalogue the editor posted, and none outside it", () => {
+    const patch = readTexts(
+      form([
+        ...texts,
+        ["texts.fr.welcome", "Bonjour"],
+        ["texts.fr.aiNotice", "Vous parlez avec une IA."],
+        ["texts.it.aiNotice", "Stai parlando con una IA."],
+        ["texts.ja.aiNotice", "AI"],
+        ["texts.constructor.aiNotice", "x"],
+      ]),
+    );
+    expect(Object.keys(patch ?? {})).toEqual(["es", "fr", "it"]);
+    expect(patch?.fr).toEqual({ welcome: "Bonjour", aiNotice: "Vous parlez avec une IA.", buttons: [] });
+  });
+
   it("clears the buttons of a language that posted none, and nothing of one that was not on the form", () => {
     expect(readTexts(form(texts))?.es?.buttons).toEqual([]);
     expect(readTexts(form([["texts.es.welcome", "Hola"]]))).toBeUndefined();
@@ -142,11 +157,14 @@ describe("appearanceTarget", () => {
     ["texts.es.aiNotice", { key: "texts.es.aiNotice", wording: undefined }],
     ["texts.en.privacyUrl", { key: "texts.en.privacyUrl", wording: "httpsUrl" }],
     ["texts.es.buttons.2.value", { key: "texts.es.buttons.2.value", wording: "httpsUrl" }],
+    ["texts.fr.aiNotice", { key: "texts.fr.aiNotice", wording: undefined }],
+    ["texts.de.legalUrl", { key: "texts.de.legalUrl", wording: "httpsUrl" }],
+    ["texts.pt.buttons.0.value", { key: "texts.pt.buttons.0.value", wording: "httpsUrl" }],
   ])("shows %s where the editor reads it", (path, target) => {
     expect(appearanceTarget(path)).toEqual(target);
   });
 
-  it.each(["theme", "texts.es.buttons.0.label", "texts.fr.aiNotice", "texts.es.buttons", "radius"])(
+  it.each(["theme", "texts.es.buttons.0.label", "texts.ja.aiNotice", "texts.es.buttons", "radius"])(
     "leaves %s to the form-level notice",
     (path) => {
       expect(appearanceTarget(path)).toBeUndefined();

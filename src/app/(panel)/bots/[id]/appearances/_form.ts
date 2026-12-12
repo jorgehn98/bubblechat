@@ -1,9 +1,7 @@
 import type { AppearancePatch, CreateAppearanceInput, ImageKind, Language, TextsPatch } from "@/cores/appearances";
+import { VISITOR_LANGUAGES } from "@/platform/i18n/visitor-languages";
 
 import type { ErrorTarget } from "../../../_errors";
-
-/** The languages every appearance has in this stage (the core fixes them). */
-const LANGUAGES = ["es", "en"] as const satisfies readonly Language[];
 
 /** The core allows 6 buttons; reading one more lets it answer `too_many` without a request being able to make us loop over thousands. */
 const MAX_BUTTONS_READ = 7;
@@ -32,12 +30,14 @@ function oneOf<T extends string>(value: string | undefined, allowed: readonly T[
 
 /**
  * The texts the editor posted, as a patch: per language, every field it posted and the whole
- * list of buttons (replaced as a whole, so none posted means none left). A language whose AI
- * notice was not posted was not on the form, and stays as it is.
+ * list of buttons (replaced as a whole, so none posted means none left). The editor shows a tab per
+ * language the bot offers; the languages of the catalogue are read, and the core checks them. A
+ * language whose AI notice was not posted was not on the form, and stays as it is (an inactive
+ * one keeps its saved texts, APP-D1).
  */
 export function readTexts(formData: FormData): TextsPatch | undefined {
   const patch: TextsPatch = {};
-  for (const code of LANGUAGES) {
+  for (const code of VISITOR_LANGUAGES) {
     // The editor always posts the AI notice, even empty (the core then rejects it).
     if (!formData.has(`texts.${code}.aiNotice`)) continue;
     const fields: NonNullable<TextsPatch[Language]> = {};
@@ -124,8 +124,9 @@ export async function readImage(
   return formData.get(`${kind}.remove`) === "on" ? null : undefined;
 }
 
-const TEXT_PATH = new RegExp(`^texts\\.(?:es|en)\\.(${TEXT_FIELDS.join("|")})$`);
-const BUTTON_VALUE_PATH = /^texts\.(?:es|en)\.buttons\.\d+\.value$/;
+const LANGUAGE_PATTERN = VISITOR_LANGUAGES.join("|");
+const TEXT_PATH = new RegExp(`^texts\\.(?:${LANGUAGE_PATTERN})\\.(${TEXT_FIELDS.join("|")})$`);
+const BUTTON_VALUE_PATH = new RegExp(`^texts\\.(?:${LANGUAGE_PATTERN})\\.buttons\\.\\d+\\.value$`);
 
 /**
  * Where the editor shows the error at a core path, by the name it reads it under. A path it has

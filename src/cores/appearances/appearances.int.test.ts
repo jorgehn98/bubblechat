@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { createBot } from "@/cores/bots";
+import { createBot, setBotLanguages } from "@/cores/bots";
 import { archiveClient, createClient, restoreClient } from "@/cores/clients";
 import { auditFor } from "@/platform/audit";
-import { closeDb, InvalidCursorError, runMigrations } from "@/platform/db";
+import { closeDb, getDb, InvalidCursorError, runMigrations } from "@/platform/db";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type Scope } from "@/platform/domain";
+import { VISITOR_LANGUAGES } from "@/platform/i18n";
 
 import {
   appearanceImage,
@@ -25,7 +27,8 @@ import {
   statusMessages,
   updateAppearance,
 } from ".";
-import { defaultTexts } from "./internal/texts";
+import { defaultTexts, langTextsSchema } from "./internal/texts";
+import { appAppearances } from "./schema";
 
 const admin: Scope = { kind: "admin", userId: randomUUID() };
 const asClient = (clientId: string): Scope => ({ kind: "client", userId: randomUUID(), clientId });
@@ -224,8 +227,8 @@ describe("appearances: a client user", () => {
     const { id, client } = await seedAppearance();
     await updateAppearance(client, id, { texts: { es: { welcome: "Hola desde el cliente" }, en: { buttons: [{ label: "Hi", kind: "message", value: "Hello" }] } } });
     const after = await get(id);
-    expect(after.texts.es.welcome).toBe("Hola desde el cliente");
-    expect(after.texts.en.buttons).toEqual([{ label: "Hi", kind: "message", value: "Hello" }]);
+    expect(after.texts.es?.welcome).toBe("Hola desde el cliente");
+    expect(after.texts.en?.buttons).toEqual([{ label: "Hi", kind: "message", value: "Hello" }]);
     const [, update] = await auditOf(id);
     expect(update).toMatchObject({ actor: { type: "user", id: client.userId }, change: { action: "appearance.update", fields: ["texts"] } });
   });
@@ -517,6 +520,119 @@ describe("appearances: listing", () => {
   it("contactNotice answers null for an unknown or malformed id", async () => {
     expect(await contactNotice(randomUUID(), "es")).toBeNull();
     expect(await contactNotice("not-a-uuid", "es")).toBeNull();
+  });
+});
+
+/** The texts column as stored, without the defaults `getAppearance` fills in. */
+const storedTexts = async (id: string) =>
+  (await getDb().select({ texts: appAppearances.texts }).from(appAppearances).where(eq(appAppearances.id, id)))[0]?.texts;
+
+describe("appearances: the bot's languages (APP-D1)", () => {
+
+  it("stores on create Spanish and English and only the other languages whose texts it is given; the rest read their defaults", async () => {
+    const { id, botId } = await seedAppearance({ texts: { fr: { welcome: "Bienvenue chez Acme" } } });
+    expect(await storedTexts(id)).toEqual({
+      es: defaultTexts.es.stored,
+      en: defaultTexts.en.stored,
+      fr: { ...defaultTexts.fr.stored, welcome: "Bienvenue chez Acme" },
+    });
+    await setBotLanguages(admin, botId, { languages: ["es", "en", "fr"], defaultLanguage: "es" });
+    expect((await get(id)).texts).toEqual({
+      es: defaultTexts.es.stored,
+      en: defaultTexts.en.stored,
+      fr: { ...defaultTexts.fr.stored, welcome: "Bienvenue chez Acme" },
+    });
+  });
+
+  it("does not store another language whose texts are sent unchanged from its defaults, so it keeps following them", async () => {
+    const { id } = await seedAppearance({ texts: { it: { ...defaultTexts.it.stored }, en: { welcome: "Hello from Acme" } } });
+    expect(Object.keys((await storedTexts(id)) ?? {}).toSorted()).toEqual(["en", "es"]);
+    await updateAppearance(admin, id, { texts: { es: { ...defaultTexts.es.stored }, fr: { welcome: defaultTexts.fr.stored.welcome } } });
+    expect(Object.keys((await storedTexts(id)) ?? {}).toSorted()).toEqual(["en", "es"]);
+    expect(await actionsOf(id)).toEqual(["appearance.create"]);
+  });
+
+  it("keeps Spanish and English whole on create and on every update, even for a bot that offers neither, so the previous release can read them", async () => {
+    const { botId, client } = await seed();
+    await setBotLanguages(admin, botId, { languages: ["fr", "de"], defaultLanguage: "fr" });
+    const { id } = await createAppearance(admin, botId, { ...style, texts: { fr: { welcome: "Bienvenue" } } });
+    await updateAppearance(client, id, { texts: { de: { welcome: "Willkommen" }, fr: { aiNotice: "Vous parlez à une IA." } } });
+    await updateAppearance(admin, id, { name: "Acme FR" });
+    const stored = await storedTexts(id);
+    // Whole: every field of the schema, as the previous release's editor and mergeTexts expect.
+    expect(langTextsSchema.parse(stored?.es)).toEqual(defaultTexts.es.stored);
+    expect(langTextsSchema.parse(stored?.en)).toEqual(defaultTexts.en.stored);
+    expect(stored?.de?.welcome).toBe("Willkommen");
+    expect(Object.keys((await get(id)).texts)).toEqual(["fr", "de"]);
+  });
+
+  it("gives the editor the bot's languages, the default first, each with its texts, stored or default", async () => {
+    const { id, botId } = await seedAppearance();
+    await setBotLanguages(admin, botId, { languages: ["es", "en", "fr"], defaultLanguage: "fr" });
+    const appearance = await get(id);
+    expect(appearance.languages).toEqual(["fr", "es", "en"]);
+    expect(Object.keys(appearance.texts)).toEqual(["fr", "es", "en"]);
+    expect(appearance.texts.fr).toEqual(defaultTexts.fr.stored);
+  });
+
+  it("keeps the saved texts of a language that is turned off, and shows them again when it is turned back on", async () => {
+    const { id, botId, client } = await seedAppearance();
+    await setBotLanguages(admin, botId, { languages: ["es", "fr"], defaultLanguage: "es" });
+    await updateAppearance(client, id, { texts: { fr: { welcome: "Bonjour de la part d’Acme" } } });
+    await setBotLanguages(admin, botId, { languages: ["es"], defaultLanguage: "es" });
+    expect(Object.keys((await get(id)).texts)).toEqual(["es"]);
+    expect((await publicConfig(id, "fr"))?.language).toBe("es");
+    // Saving the active languages leaves the inactive one as it was.
+    await updateAppearance(client, id, { texts: { es: { welcome: "Hola de Acme" } } });
+    expect((await storedTexts(id))?.fr?.welcome).toBe("Bonjour de la part d’Acme");
+    await setBotLanguages(admin, botId, { languages: ["es", "fr"], defaultLanguage: "es" });
+    expect((await get(id)).texts.fr?.welcome).toBe("Bonjour de la part d’Acme");
+    expect((await publicConfig(id, "fr-FR"))?.texts.welcome).toBe("Bonjour de la part d’Acme");
+  });
+
+  it("fits /config's candidates to the bot's languages: the first that fits, else the bot's default", async () => {
+    const { id, botId } = await seedAppearance();
+    await setBotLanguages(admin, botId, { languages: ["es", "en", "fr"], defaultLanguage: "es" });
+    const french = await publicConfig(id, "fr-FR,en-US");
+    expect(french).toMatchObject({
+      language: "fr",
+      languages: ["es", "en", "fr"],
+      texts: { launcherLabel: defaultTexts.fr.launcherLabel, welcome: defaultTexts.fr.stored.welcome, aiNotice: defaultTexts.fr.stored.aiNotice },
+    });
+    await setBotLanguages(admin, botId, { languages: ["es", "en"], defaultLanguage: "en" });
+    expect(await publicConfig(id, "de,it")).toMatchObject({ language: "en", languages: ["en", "es"] });
+    expect((await publicConfig(id, ""))?.language).toBe("en");
+  });
+
+  it("answers brandFor, statusMessages and contactNotice in the language the bot fits, the same one /config chose", async () => {
+    const { id, botId } = await seedAppearance({ name: "Acme Shop" });
+    await setBotLanguages(admin, botId, { languages: ["es", "en", "de"], defaultLanguage: "de" });
+    for (const requested of ["ja,fr", "de-AT", "en-GB,de", 7]) {
+      const chosen = (await publicConfig(id, typeof requested === "string" ? requested : ""))?.language;
+      expect((await brandFor(id, requested))?.language).toBe(chosen);
+      expect((await statusMessages(id, requested))?.language).toBe(chosen);
+      expect((await contactNotice(id, requested))?.language).toBe(chosen);
+    }
+    expect(await statusMessages(id, "ja")).toMatchObject({ language: "de", messages: { paused: defaultTexts.de.stored.statusPaused } });
+  });
+
+  it("never gives an empty status message or contact notice in any language of the catalogue", async () => {
+    const { id, botId } = await seedAppearance();
+    await setBotLanguages(admin, botId, { languages: [...VISITOR_LANGUAGES], defaultLanguage: "es" });
+    // Even with every stored text emptied where the editor allows it.
+    await updateAppearance(admin, id, {
+      texts: Object.fromEntries(VISITOR_LANGUAGES.map((language) => [language, { contactNotice: "", statusPaused: " ", statusUnavailable: "", statusLimit: "" }])),
+    });
+    for (const language of VISITOR_LANGUAGES) {
+      const status = await statusMessages(id, language);
+      expect(status?.language).toBe(language);
+      expect(status?.messages).toEqual({
+        paused: defaultTexts[language].stored.statusPaused,
+        unavailable: defaultTexts[language].stored.statusUnavailable,
+        limit_reached: defaultTexts[language].stored.statusLimit,
+      });
+      expect(await contactNotice(id, language)).toEqual({ language, text: defaultTexts[language].stored.contactNotice });
+    }
   });
 });
 

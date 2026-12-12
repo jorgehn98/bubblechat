@@ -52,7 +52,7 @@ export default async function AppearancePage({ params }: { params: Promise<{ id:
         canEditStyle={scope.kind === "admin"}
         initial={editorValues(appearance)}
         sharedSuffixes={SHARED_HOSTING_SUFFIXES}
-        locales={editorLocales(appearance.languages, m.common.languages)}
+        locales={editorLocales(appearance.languages, m.common.visitorLanguages)}
         instanceName={instanceName}
         snippet={embedSnippet(appearance.id)}
         tryIt={{ href: `/bots/${bot.id}/appearances/${appearance.id}/try`, label: m.appearances.try.action }}

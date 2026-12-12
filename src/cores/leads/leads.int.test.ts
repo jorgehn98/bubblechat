@@ -6,7 +6,7 @@ import { sql, TransactionRollbackError } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished, vi } from "vitest";
 
 import { createAppearance } from "@/cores/appearances";
-import { createBot } from "@/cores/bots";
+import { createBot, setBotLanguages } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
 import { deleteConversation, openSession } from "@/cores/conversations";
 import { updateSettings } from "@/cores/instance";
@@ -107,6 +107,8 @@ async function seedBot(options: { form?: boolean; webhook?: Partial<SetWebhookIn
 type Seeded = Awaited<ReturnType<typeof seedBot>>;
 
 const textField = (key: string) => ({ key, labels: { es: key, en: key }, type: "text" as const, required: false });
+/** The email field's own labels, which every read of a form gives it for the languages it has none of its own for (LED-D3). */
+const emailLabels = { es: "Correo electrónico", en: "Email", fr: "Adresse e-mail", pt: "Endereço de email", de: "E-Mail-Adresse", it: "Indirizzo email" };
 const visitor = { email: "Ana.Perez@Example.com", name: "Ana", phone: "+34 600 111 222" };
 const openConversation = async ({ clientId, botId, appearanceId }: Seeded) => (await openSession({ clientId, botId, appearanceId, language: "es" })).conversationId;
 const capture = async (seeded: Seeded, fields: Record<string, unknown> = visitor, conversationId?: string) =>
@@ -161,14 +163,15 @@ describe("leads: the form", () => {
     expect(defaults).toEqual({
       botId: seeded.botId,
       enabled: false,
-      fields: [{ key: "email", labels: { es: "Correo electrónico", en: "Email" }, type: "email", required: true }],
+      fields: [{ key: "email", labels: emailLabels, type: "email", required: true }],
       retentionMonths: 24,
       webhook: { url: "", enabled: false, format: "envelope", headers: [] },
     });
     expect(await formFields(seeded.botId)).toBeNull();
 
     await defineForm(admin, seeded.botId, form);
-    expect(await formFields(seeded.botId)).toEqual(form.fields);
+    // The email row was created with its built-in labels, which the languages the form does not send keep.
+    expect(await formFields(seeded.botId)).toEqual(form.fields.map((field) => (field.key === "email" ? { ...field, labels: emailLabels } : field)));
     expect((await getForm(admin, seeded.botId)).enabled).toBe(true);
     const entries = await leadsAuditOf(seeded.botId);
     expect(entries.map((entry) => [entry.change.action, entry.change.fields])).toEqual([["leads.define_form", ["enabled", "fields"]]]);
@@ -191,6 +194,41 @@ describe("leads: the form", () => {
     expect(await fieldsOf(defineForm(admin, seeded.botId, { enabled: true, fields: [form.fields[0]!, { ...form.fields[1]!, key: "Bad Key" }] }))).toEqual({
       "fields.1.key": "invalid",
     });
+  });
+
+  it("needs a label in each language the bot offers beyond Spanish and English, and gives the agent each field's", async () => {
+    const seeded = await seedBot({ form: false });
+    await setBotLanguages(admin, seeded.botId, { languages: ["es", "en", "fr"], defaultLanguage: "es" });
+    expect(await fieldsOf(defineForm(admin, seeded.botId, form))).toEqual(
+      Object.fromEntries(form.fields.map((_, index) => [`fields.${index}.labels.fr`, "required"])),
+    );
+    expect(await leadsAuditOf(seeded.botId)).toEqual([]);
+    const french = ["Adresse e-mail", "Nom", "Téléphone", "Note"];
+    const withFrench = { ...form, fields: form.fields.map((field, index) => ({ ...field, labels: { ...field.labels, fr: french[index]! } })) };
+    await defineForm(admin, seeded.botId, withFrench);
+    expect((await formFields(seeded.botId))?.map((field) => field.labels.fr)).toEqual(french);
+  });
+
+  it("keeps the labels of a language the bot stops offering, and gives them back when it offers it again", async () => {
+    const seeded = await seedBot({ form: false });
+    await setBotLanguages(admin, seeded.botId, { languages: ["es", "en", "it"], defaultLanguage: "es" });
+    const name = { key: "name", labels: { es: "Nombre", en: "Name", it: "Nome" }, type: "text" as const, required: false };
+    await defineForm(admin, seeded.botId, { enabled: true, fields: [{ ...form.fields[0]!, labels: { ...form.fields[0]!.labels, it: "Email" } }, name] });
+    await setBotLanguages(admin, seeded.botId, { languages: ["es", "en"], defaultLanguage: "es" });
+    // The panel sends only the labels it shows.
+    await defineForm(admin, seeded.botId, { enabled: true, fields: [form.fields[0]!, { ...name, labels: { es: "Nombre completo", en: "Full name" } }] });
+    expect((await getForm(admin, seeded.botId)).fields[1]?.labels).toEqual({ es: "Nombre completo", en: "Full name", it: "Nome" });
+    await setBotLanguages(admin, seeded.botId, { languages: ["es", "en", "it"], defaultLanguage: "es" });
+    expect((await formFields(seeded.botId))?.map((field) => field.labels.it)).toEqual(["Email", "Nome"]);
+  });
+
+  it("shows a language the bot offers but the form has no label for in the default language's, then in English; the email in its own", async () => {
+    const seeded = await seedBot({ webhook: false });
+    await setBotLanguages(admin, seeded.botId, { languages: ["es", "en", "de"], defaultLanguage: "es" });
+    const german = await formFields(seeded.botId);
+    expect(german?.map((field) => field.labels.de)).toEqual(["E-Mail-Adresse", "Nombre", "Teléfono", "Nota"]);
+    await setBotLanguages(admin, seeded.botId, { languages: ["en", "de", "pt"], defaultLanguage: "de" });
+    expect((await formFields(seeded.botId))?.map((field) => field.labels.pt)).toEqual(["Endereço de email", "Name", "Phone", "Note"]);
   });
 
   it("is for the admin only, and a bot that does not exist is not found", async () => {
@@ -1102,7 +1140,7 @@ const lines = (csv: string) => csv.replace("\uFEFF", "").split("\r\n").filter(Bo
 describe("leads: formLabels", () => {
   it("gives the admin and the owning client the keys and labels of a form, on or off, and nothing else", async () => {
     const seeded = await seedBot({ webhook: { headers: [{ name: "Authorization", value: "Bearer abc", secret: true }] } });
-    const expected = form.fields.map(({ key, labels }) => ({ key, labels }));
+    const expected = form.fields.map(({ key, labels }) => ({ key, labels: key === "email" ? emailLabels : labels }));
     expect(await formLabels(seeded.client, seeded.botId)).toEqual(expected);
     expect(await formLabels(admin, seeded.botId)).toEqual(expected);
     expect(JSON.stringify(await formLabels(seeded.client, seeded.botId))).not.toMatch(/required|type|webhook|127\.0\.0\.1|Bearer|v1:/);
@@ -1119,7 +1157,7 @@ describe("leads: formLabels", () => {
     expect(await formLabels(mine.client, randomUUID())).toBeNull();
     expect(await formLabels(admin, "not-a-uuid")).toBeNull();
     const bare = await seedBot({ form: false });
-    expect(await formLabels(bare.client, bare.botId)).toEqual([{ key: "email", labels: { es: "Correo electrónico", en: "Email" } }]);
+    expect(await formLabels(bare.client, bare.botId)).toEqual([{ key: "email", labels: emailLabels }]);
   });
 });
 

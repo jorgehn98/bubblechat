@@ -11,7 +11,7 @@ export interface BuiltinTurn {
   clientId: string;
   botId: string;
   appearanceId: string;
-  /** The appearance's language closest to the visitor's: `es` or `en`. */
+  /** The bot's language that fits the visitor's (`appearances.brandFor`): one of the bot's active languages. */
   language: string;
   /** A test conversation of the panel (CNV-D18): a contact it saves is marked as a test (LED-D22). */
   test?: boolean;

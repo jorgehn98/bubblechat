@@ -43,7 +43,7 @@ export interface AgentToolContext {
   clientId: string;
   botId: string;
   appearanceId: string;
-  /** The appearance's language closest to the visitor's: `es` or `en`. */
+  /** The bot's language that fits the visitor's (`appearances.brandFor`): one of its active languages of `es`, `en`, `fr`, `pt`, `de` and `it`. */
   language: string;
   /** The `turn_id` of the model call that asked for this tool call, and the id of the call itself. */
   turnId: string;

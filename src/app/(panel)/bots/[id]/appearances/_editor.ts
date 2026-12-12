@@ -22,8 +22,11 @@ export function editorValues(appearance: Appearance): AppearanceValues {
   };
 }
 
-/** The editor's languages: their names in the panel's language, and the widget's own words in each for the preview. */
-export function editorLocales(codes: readonly string[], names: Messages["common"]["languages"]): PreviewLocale[] {
+/**
+ * The editor's languages, one tab each in the order given (the bot's, the default first): their names in the panel's
+ * language, and the widget's own words in each for the preview.
+ */
+export function editorLocales(codes: readonly string[], names: Messages["common"]["visitorLanguages"]): PreviewLocale[] {
   return codes.map((code) => {
     // Picked one by one: the widget's dictionary holds functions, which cannot cross to a client component.
     const { ai, poweredBy, privacy, legal } = messagesFor(code);

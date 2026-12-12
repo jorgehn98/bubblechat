@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { captureLead, type FieldType, type FormField } from "@/cores/leads";
 import { countToolCalls } from "@/cores/conversations";
-import { isLocale, type Locale } from "@/platform/i18n";
 import { record } from "@/platform/events";
 
 import type { AgentTool } from "../tools";
@@ -27,11 +26,17 @@ const TYPE_HINT: Record<FieldType, string> = {
 const PHONE_HINT = "Phone numbers need the international prefix (+ or 00), for example +34 600 111 222. ";
 
 /**
+ * The label of a field in the turn's language. `leads.formFields` gives one for every language the bot offers, and
+ * the turn's language is one of them (`appearances.brandFor`); English, which every field has, is only a safeguard.
+ */
+const labelOf = (field: FormField, language: string): string => field.labels[language as keyof FormField["labels"]] ?? field.labels.en;
+
+/**
  * The input of `save_contact`, built from the form: every field is optional here so that a missing required
  * one comes back from `captureLead` as a code for that field instead of as a rejected call, and a key the
  * form does not have is rejected. Each key says, in English, what it is and what the visitor must give.
  */
-export function contactSchema(fields: readonly FormField[], locale: Locale) {
+export function contactSchema(fields: readonly FormField[], language: string) {
   const shape: Record<string, z.ZodOptional<z.ZodString>> = {};
   for (const field of fields) {
     const max = field.type === "textarea" ? MAX_TEXTAREA_CHARS : MAX_VALUE_CHARS;
@@ -39,7 +44,7 @@ export function contactSchema(fields: readonly FormField[], locale: Locale) {
       .string()
       .max(max)
       .optional()
-      .describe(`The visitor's ${quoted(field.labels[locale])}. ${TYPE_HINT[field.type]} ${field.required ? "Required." : "Optional."}`);
+      .describe(`The visitor's ${quoted(labelOf(field, language))}. ${TYPE_HINT[field.type]} ${field.required ? "Required." : "Optional."}`);
   }
   return z.strictObject({ fields: z.strictObject(shape) });
 }
@@ -73,7 +78,6 @@ export function contactTools(
   gate: NoticeGate,
 ): AgentTool[] {
   const { conversationId, clientId, botId, appearanceId, language } = turn;
-  const locale: Locale = isLocale(language) ? language : "en";
   const claimNotice = () => gate.claim();
 
   let earlier: Promise<number> | undefined;
@@ -85,7 +89,7 @@ export function contactTools(
   const captures: Promise<boolean>[] = [];
 
   const hasPhone = form.some((field) => field.type === "phone");
-  const saveInput = contactSchema(form, locale);
+  const saveInput = contactSchema(form, language);
   const begin: AgentTool<typeof noInput> = {
     name: "begin_contact",
     description:
@@ -93,7 +97,7 @@ export function contactTools(
     inputSchema: noInput,
     async run() {
       const { appendText } = await claimNotice();
-      const fields = form.map((field) => ({ key: field.key, label: field.labels[locale], required: field.required, type: field.type }));
+      const fields = form.map((field) => ({ key: field.key, label: labelOf(field, language), required: field.required, type: field.type }));
       const data = { fields, noticeShown: true, hint: `${hasPhone ? PHONE_HINT : ""}Ask only for these fields.` };
       return appendText === undefined ? { data } : { data, appendText };
     },

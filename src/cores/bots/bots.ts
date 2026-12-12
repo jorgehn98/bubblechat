@@ -6,8 +6,18 @@ import { record } from "@/platform/audit";
 import { containsPattern, getDb, type Executor } from "@/platform/db";
 import { afterCursor, cursorAt, pageLimitSchema, toPage, type Page } from "@/platform/db/cursor";
 import { actorOf, assertAdmin, ConflictError, isUuid, NotFoundError, parseInput, type Scope } from "@/platform/domain";
+import type { VisitorLanguage } from "@/platform/i18n";
 
-import { agentPatchSchema, checkFallbacks, createBotSchema, type AgentConfigPatch, type CreateBotInput } from "./internal/rules";
+import {
+  agentPatchSchema,
+  botLanguagesSchema,
+  checkFallbacks,
+  createBotSchema,
+  defaultFirst,
+  type AgentConfigPatch,
+  type BotLanguagesInput,
+  type CreateBotInput,
+} from "./internal/rules";
 import { botBots } from "./schema";
 import type { ReasoningEffort } from "@/cores/models";
 
@@ -20,6 +30,13 @@ export interface Bot {
   name: string;
   status: BotStatus;
   createdAt: Date;
+}
+
+/** The visitor languages a bot offers (BOT-D14). */
+export interface BotLanguages {
+  /** The active ones: the default first, then the rest in the catalogue's order. */
+  languages: VisitorLanguage[];
+  defaultLanguage: VisitorLanguage;
 }
 
 /** The agent's configuration: admin only, and loaded only for the admin. */
@@ -80,17 +97,25 @@ const agentColumns = {
   providerOnly: botBots.providerOnly,
 };
 
+const languageColumns = { languages: botBots.languages, defaultLanguage: botBots.defaultLanguage };
+
+/** The stored languages (in the catalogue's order) as readers get them. */
+const toLanguages = (row: { languages: VisitorLanguage[]; defaultLanguage: VisitorLanguage }): BotLanguages => ({
+  languages: defaultFirst(row.languages, row.defaultLanguage),
+  defaultLanguage: row.defaultLanguage,
+});
+
 const subject = (id: string, clientId: string) => ({ type: "bot", id, clientId });
 
 /** Runs a command on one bot, locked; a malformed or unknown id is NotFoundError. */
 async function withBot<T>(
   id: string,
-  run: (tx: Executor, bot: Bot & AgentSettings) => Promise<T>,
+  run: (tx: Executor, bot: Bot & AgentSettings & BotLanguages) => Promise<T>,
 ): Promise<T> {
   if (!isUuid(id)) throw new NotFoundError();
   return getDb().transaction(async (tx) => {
     const [bot] = await tx
-      .select({ ...columns, ...agentColumns })
+      .select({ ...columns, ...agentColumns, ...languageColumns })
       .from(botBots)
       .where(eq(botBots.id, id))
       .for("update");
@@ -180,6 +205,25 @@ export async function setAdminStatus(scope: Scope, id: string, status: BotStatus
 }
 
 /**
+ * Sets the visitor languages a bot offers and its default, for the admin only (BOT-D14). The languages are stored in
+ * the catalogue's order; an invalid choice is InvalidInputError and changes nothing. Setting what it already has
+ * records nothing; a change is audited by field name.
+ */
+export async function setBotLanguages(scope: Scope, id: string, input: BotLanguagesInput): Promise<void> {
+  assertAdmin(scope);
+  const next = parseInput(botLanguagesSchema, input);
+  await withBot(id, async (tx, bot) => {
+    const changed: (keyof BotLanguages)[] = [];
+    // `bot.languages` is the stored list as read: in the catalogue's order, as `next.languages`.
+    if (JSON.stringify(next.languages) !== JSON.stringify(bot.languages)) changed.push("languages");
+    if (next.defaultLanguage !== bot.defaultLanguage) changed.push("defaultLanguage");
+    if (changed.length === 0) return;
+    await tx.update(botBots).set({ ...next, updatedAt: sql`now()` }).where(eq(botBots.id, id));
+    await record(actorOf(scope), subject(id, bot.clientId), { action: "bot.update_languages", fields: changed }, tx);
+  });
+}
+
+/**
  * Bots, newest first: the admin sees all (or one client's), a client user only its own. A
  * `clientId` filter naming another client gets the same empty page as a client without bots.
  */
@@ -210,14 +254,17 @@ export async function listBots(scope: Scope, input: ListBotsInput): Promise<Page
   return toPage(rows, limit, totalRow?.total ?? 0, ({ cursorAt: _cursor, ...bot }) => bot, scopeKey);
 }
 
-/** One bot: the admin sees any, a client user only its own; anything else is null, like a missing id. */
-export async function getBot(scope: Scope, id: string): Promise<Bot | null> {
+/**
+ * One bot with its visitor languages: the admin sees any, a client user only its own (who edits the appearance texts
+ * of each language); anything else is null, like a missing id.
+ */
+export async function getBot(scope: Scope, id: string): Promise<(Bot & BotLanguages) | null> {
   if (!isUuid(id)) return null;
   const [bot] = await getDb()
-    .select(columns)
+    .select({ ...columns, ...languageColumns })
     .from(botBots)
     .where(and(eq(botBots.id, id), scope.kind === "client" ? eq(botBots.clientId, scope.clientId) : undefined));
-  return bot ?? null;
+  return bot ? { ...bot, ...toLanguages(bot) } : null;
 }
 
 /** The agent of a bot, for the admin only: the data layer never loads it for a client user. */
@@ -257,6 +304,16 @@ export async function botName(botId: string): Promise<string | null> {
   if (!isUuid(botId)) return null;
   const [bot] = await getDb().select({ name: botBots.name }).from(botBots).where(eq(botBots.id, botId));
   return bot?.name ?? null;
+}
+
+/**
+ * The visitor languages of a bot, read by id with no scope, for higher cores that serve the widget or its turns
+ * (`appearances`, `leads`): the widget has no session (BOT-D14). Null for a malformed or unknown id.
+ */
+export async function botLanguages(botId: string): Promise<BotLanguages | null> {
+  if (!isUuid(botId)) return null;
+  const [bot] = await getDb().select(languageColumns).from(botBots).where(eq(botBots.id, botId));
+  return bot ? toLanguages(bot) : null;
 }
 
 /** The client a bot belongs to, for higher cores that must copy it; null if the bot does not exist. */

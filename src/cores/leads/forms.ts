@@ -3,14 +3,14 @@ import { isDeepStrictEqual } from "node:util";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { getBot, ownerOf, ownersOf } from "@/cores/bots";
+import { botLanguages, getBot, ownerOf, ownersOf } from "@/cores/bots";
 import { internalHosts } from "@/cores/instance";
 import { record } from "@/platform/audit";
 import { getDb, type Executor } from "@/platform/db";
 import { actorOf, assertAdmin, InvalidInputError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
 import { headersInputSchema, OutboundError, toStoredHeadersFor, validateTargetUrl, viewHeaders, type HeaderInput, type HeaderView } from "@/platform/outbound";
 
-import { defaultFields, defineFormSchema, type DefineFormInput, type FormField } from "./internal/fields";
+import { defaultFields, defineFormSchema, missingLabels, visitorLabel, withBuiltinLabels, type DefineFormInput, type FormField } from "./internal/fields";
 import { headerAad } from "./internal/headers";
 import { LEAD_FORM_LIMITS } from "./internal/limits";
 import { shapeBody, WEBHOOK_FORMATS, type WebhookBody, type WebhookFormat } from "./internal/body";
@@ -77,18 +77,25 @@ async function withForm<T>(scope: AdminScope, botId: string, run: (tx: Executor,
 
 /**
  * Sets whether the contact form is on and which fields it asks. The first field is the email,
- * fixed: a form without it, or with it changed, is refused rather than completed. Admin only.
+ * fixed: a form without it, or with it changed, is refused rather than completed. Every field needs a
+ * label in Spanish and English and in each other language the bot offers (`fields.<i>.labels.<language>:
+ * required`); the stored labels of a language it does not offer are kept for a field whose key stays (LED-D3). Admin only.
  */
 export async function defineForm(scope: Scope, botId: string, input: DefineFormInput): Promise<void> {
   assertAdmin(scope);
   const wanted = parseInput(defineFormSchema, input);
+  const active = await botLanguages(botId);
+  if (active === null) throw new NotFoundError();
+  const missing = missingLabels(wanted.fields, active.languages);
+  if (Object.keys(missing).length > 0) throw new InvalidInputError(missing);
   await withForm(scope, botId, async (tx, form) => {
+    const fields = wanted.fields.map((field) => ({ ...field, labels: { ...form.fields.find((stored) => stored.key === field.key)?.labels, ...field.labels } }));
     const changed = [
       ...(wanted.enabled === form.enabled ? [] : ["enabled"]),
-      ...(isDeepStrictEqual(wanted.fields, form.fields) ? [] : ["fields"]),
+      ...(isDeepStrictEqual(fields, form.fields) ? [] : ["fields"]),
     ];
     if (changed.length === 0) return;
-    await tx.update(ledForms).set({ enabled: wanted.enabled, fields: wanted.fields, updatedAt: new Date() }).where(eq(ledForms.botId, botId));
+    await tx.update(ledForms).set({ enabled: wanted.enabled, fields, updatedAt: new Date() }).where(eq(ledForms.botId, botId));
     await record(actorOf(scope), subject(botId, form.clientId), { action: "leads.define_form", fields: changed }, tx);
   });
 }
@@ -146,7 +153,8 @@ export async function setWebhook(scope: Scope, botId: string, input: SetWebhookI
 
 /**
  * A bot's form and webhook for the admin's editor. A bot without a row gets the defaults (the email
- * field, off, no webhook). Secret headers are only `configured`: neither their value nor their ciphertext is read out.
+ * field, off, no webhook). The email field carries its built-in label for each language it has none of its
+ * own for. Secret headers are only `configured`: neither their value nor their ciphertext is read out.
  */
 export async function getForm(scope: Scope, botId: string): Promise<FormConfig> {
   assertAdmin(scope);
@@ -155,7 +163,7 @@ export async function getForm(scope: Scope, botId: string): Promise<FormConfig> 
   return {
     botId,
     enabled: form?.enabled ?? false,
-    fields: form?.fields ?? [...defaultFields],
+    fields: (form?.fields ?? defaultFields).map(withBuiltinLabels),
     retentionMonths: form?.retentionMonths ?? DEFAULT_RETENTION_MONTHS,
     webhook: { url: form?.webhookUrl ?? "", enabled: form?.webhookEnabled ?? false, headers: viewHeaders(form?.headers ?? []), format: form?.webhookFormat ?? "envelope" },
   };
@@ -171,7 +179,7 @@ export async function formLabels(scope: Scope, botId: string): Promise<Array<Pic
   const owner = await ownerOf(botId);
   if (!owner || (scope.kind === "client" && scope.clientId !== owner.clientId)) return null;
   const [form] = await getDb().select({ fields: ledForms.fields }).from(ledForms).where(eq(ledForms.botId, botId));
-  return (form?.fields ?? defaultFields).map(({ key, labels }) => ({ key, labels }));
+  return (form?.fields ?? defaultFields).map(({ key, labels }) => withBuiltinLabels({ key, labels }));
 }
 
 /** A form field as a screen names it; `type` only for the admin. */
@@ -194,7 +202,7 @@ export async function formLabelsOfBots(scope: Scope, botIds: readonly string[]):
   return Object.fromEntries(
     visible.map((botId) => [
       botId,
-      (stored.get(botId) ?? defaultFields).map(({ key, labels, type }) => (scope.kind === "admin" ? { key, labels, type } : { key, labels })),
+      (stored.get(botId) ?? defaultFields).map(({ key, labels, type }) => withBuiltinLabels(scope.kind === "admin" ? { key, labels, type } : { key, labels })),
     ]),
   );
 }
@@ -211,14 +219,26 @@ export async function contactRetention(scope: Scope, botId: string): Promise<num
   return form?.months ?? DEFAULT_RETENTION_MONTHS;
 }
 
-/** The fields `agent` must ask for: null when the bot has no form or it is off. Read by bot id, with no scope. */
+/**
+ * The fields `agent` must ask for: null when the bot has no form or it is off. Read by bot id, with no scope. Each
+ * field has a label for every language the bot offers, the one the visitor sees (`visitorLabel`: its own, the
+ * email's built-in one, the default language's, the English one), so the agent only reads the turn's.
+ */
 export async function formFields(botId: string): Promise<FormField[] | null> {
   if (!isUuid(botId)) return null;
-  const [form] = await getDb()
-    .select({ fields: ledForms.fields })
-    .from(ledForms)
-    .where(and(eq(ledForms.botId, botId), eq(ledForms.enabled, true)));
-  return form?.fields ?? null;
+  const [[form], active] = await Promise.all([
+    getDb()
+      .select({ fields: ledForms.fields })
+      .from(ledForms)
+      .where(and(eq(ledForms.botId, botId), eq(ledForms.enabled, true))),
+    botLanguages(botId),
+  ]);
+  if (!form) return null;
+  if (active === null) return form.fields;
+  return form.fields.map((field) => ({
+    ...field,
+    labels: { ...field.labels, ...Object.fromEntries(active.languages.map((language) => [language, visitorLabel(field, language, active.defaultLanguage)])) },
+  }));
 }
 
 const EXAMPLE_VALUES = { text: "Example text", email: "test@example.com", phone: "+34600000000", textarea: "Example message" } as const;

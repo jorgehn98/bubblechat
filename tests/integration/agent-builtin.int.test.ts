@@ -7,7 +7,7 @@ import { answerWith, answerWithToolCalls, freshIp, inOrder, ORIGIN, seed, startF
 import { runTurn, type TurnResult } from "@/cores/agent";
 import { activeTools } from "@/cores/agent/internal/builtin";
 import { runTurnWith, type Timing, type ToolSource } from "@/cores/agent/internal/turn";
-import { updateAppearance } from "@/cores/appearances";
+import { defaultTexts, updateAppearance } from "@/cores/appearances";
 import { updateAgentConfig } from "@/cores/bots";
 import { applyImport, previewImport, setAgentEnabled } from "@/cores/catalogue";
 import { openSession, recordToolCall } from "@/cores/conversations";
@@ -538,7 +538,9 @@ describe("when the notice does not reach the visitor, the conversation is not ma
 
   it("whose notice cannot be read (the appearance's text is broken) fails the call and leaves the mark unset", async () => {
     const c = await bot({ form: true });
-    await db.execute(sql`update app_appearances set texts = jsonb_set(texts, '{en}', (texts->'en') - 'privacyUrl') where id = ${c.appearanceId}`);
+    // Stored English texts without their privacy link, as no save could leave them.
+    const { privacyUrl: _dropped, ...broken } = defaultTexts().en;
+    await db.execute(sql`update app_appearances set texts = texts || jsonb_build_object('en', ${JSON.stringify(broken)}::jsonb) where id = ${c.appearanceId}`);
     const { text } = await c.turn([answerWithToolCalls([call("b1", "begin_contact", {})]), answerWith(["I could not do that."])]);
 
     expect(text).toBe("I could not do that.");
