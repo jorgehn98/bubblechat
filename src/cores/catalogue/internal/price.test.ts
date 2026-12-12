@@ -17,7 +17,9 @@ describe("parsePrice", () => {
     expect(parsePrice("1.234,56 €")).toBe(1234.56);
     expect(parsePrice("1,234.56")).toBe(1234.56);
     expect(parsePrice("1.234 €")).toBe(1234);
-    expect(parsePrice("1 234,5 €")).toBe(1234.5);
+    expect(parsePrice("1\u00a0234,5 €")).toBe(1234.5);
+    expect(parsePrice("1\u202f234,5 €")).toBe(1234.5);
+    expect(parsePrice("1'250.00")).toBe(1250);
     expect(parsePrice("2.500.000")).toBe(2_500_000);
     expect(parsePrice("0,500")).toBe(0.5);
     expect(parsePrice("12,5")).toBe(12.5);
@@ -27,6 +29,17 @@ describe("parsePrice", () => {
     expect(parsePrice("IVA 21 %: 12,50 €")).toBe(12.5);
     expect(parsePrice("Pack de 3 por 10 euros")).toBe(10);
     expect(parsePrice("Desde 49,90")).toBe(49.9);
+  });
+
+  it("never takes a plain space as a thousands separator", () => {
+    expect(parsePrice("Pack 2 120,00 €")).toBe(120);
+    expect(parsePrice("1 234,5 €")).toBe(234.5);
+  });
+
+  it("reads a range or a before-and-now price as its first amount with a currency", () => {
+    expect(parsePrice("10-20 €")).toBe(10);
+    expect(parsePrice("Desde 10 € hasta 20 €")).toBe(10);
+    expect(parsePrice("Antes 20 € ahora 15 €")).toBe(20);
   });
 
   it("has no price when the text holds no number", () => {

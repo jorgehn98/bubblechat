@@ -1,7 +1,11 @@
-/** Number tokens as a shop writes them: "1.234,56", "1 234.5", "12,5", "1'250", "12". */
-const NUMBER = /\d{1,3}(?:[.,   ']\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/gu;
+/**
+ * Number tokens as a shop writes them: "1.234,56", "1\u00a0234,5", "12,5", "1'250", "12". A plain space never groups
+ * thousands: in «Pack 2 120,00 €» it separates two numbers, while a spreadsheet or a shop that groups with a space
+ * writes a no-break one (U+00A0 or U+202F).
+ */
+const NUMBER = /\d{1,3}(?:[.,\u00a0\u202f']\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/gu;
 const CURRENCY = /€|\$|£|\b(?:eur|euros?|usd|gbp)\b/iu;
-const GROUPING = /[   ']/gu;
+const GROUPING = /[\u00a0\u202f']/gu;
 
 /** One number token as a value: the last of two different separators is the decimal one, and a lone separator before exactly three digits groups thousands. */
 function amountOf(token: string): number {
@@ -27,7 +31,9 @@ function amountOf(token: string): number {
 /**
  * The price a cell holds, or null when it holds none («Consultar», empty). Tolerant of how shops type prices:
  * «12,50 €», «12.50», «1.234,56 € IVA incl.», «PVP 12,50€», «€12.50», «12.50 EUR». When the text has several numbers
- * («IVA 21 %: 12,50 €») the first one next to a currency sign or code is the price, else the first one. A lone
+ * («IVA 21 %: 12,50 €») the first one next to a currency sign or code is the price, else the first one: so a range
+ * («10-20 €», «desde 10 € hasta 20 €») reads as its lower bound, and «antes 20 € ahora 15 €» as 20 (a column with
+ * only the price to pay is what filters well). A lone
  * separator before exactly three digits groups thousands («1.234» is 1234, «0,500» is 0.5), which is how shops write
  * them; a price with three decimals is read wrong, and it is rare.
  */

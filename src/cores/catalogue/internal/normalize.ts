@@ -56,10 +56,13 @@ export function queryTerms(folded: string): QueryTerm[] {
 }
 
 const EDGE_PUNCTUATION = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
+/** Stop words of a question that name a product here: «sin gluten», «sin cable», «no frost». */
+const PRODUCT_WORDS = new Set(["sin", "no"]);
 
 /**
  * The words of a folded query that say what is wanted, as a folded query again: punctuation at the edges of a word
- * goes ("(ip44)," is "ip44", while "ab-12" keeps its dash) and so do stop words («de», «para», «que», «the»…). A
+ * goes ("(ip44)," is "ip44", while "ab-12" keeps its dash) and so do stop words («de», «para», «que», «the»…), but
+ * for «sin» and «no», which in a catalogue are part of what a product is («sin gluten», «no frost»). A
  * query made only of stop words keeps them all: they are then all there is to look for.
  */
 export function contentWords(folded: string): string {
@@ -67,7 +70,7 @@ export function contentWords(folded: string): string {
     .split(" ")
     .map((word) => word.replace(EDGE_PUNCTUATION, ""))
     .filter((word) => word !== "");
-  const content = words.filter((word) => !STOP_WORDS.has(word));
+  const content = words.filter((word) => PRODUCT_WORDS.has(word) || !STOP_WORDS.has(word));
   return (content.length > 0 ? content : words).join(" ");
 }
 

@@ -60,6 +60,10 @@ describe("contentWords", () => {
     expect(contentWords("a lamp for the kitchen")).toBe("lamp kitchen");
   });
 
+  it("keeps «sin» and «no», which name products here", () => {
+    expect(contentWords("busco un frigorifico no frost y pan sin gluten")).toBe("frigorifico no frost pan sin gluten");
+  });
+
   it("keeps punctuation inside a word, quantities and short words that are not stop words", () => {
     expect(contentWords("ref ab-12/x de 15 w talla xl")).toBe("ref ab-12/x 15 w talla xl");
   });
