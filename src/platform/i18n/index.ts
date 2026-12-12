@@ -5,6 +5,7 @@ import type { Locale } from "./locale";
 export type { Messages };
 
 export { defaultLocale, isLocale, LOCALE_COOKIE, locales, resolveLocale, type Locale } from "./locale";
+export { isVisitorLanguage, VISITOR_LANGUAGES, type VisitorLanguage } from "./visitor-languages";
 
 export {
   auditActionLabel,

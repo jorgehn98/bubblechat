@@ -191,6 +191,16 @@ export const es: Messages = {
         invalid: "Usa solo minúsculas, números y guiones bajos, empezando por una letra, por ejemplo «empresa».",
         duplicate: "Otro campo ya tiene esta clave: elige otra.",
       },
+      languages: {
+        required: "Marca al menos un idioma.",
+        invalid: "Elige solo idiomas de la lista.",
+        duplicate: "Un idioma está repetido.",
+        too_many: "Hay más idiomas de los que ofrece la lista.",
+      },
+      defaultLanguage: {
+        invalid: "Elige el idioma predeterminado.",
+        not_active: "El predeterminado tiene que ser uno de los idiomas marcados: elige otro.",
+      },
       leadLabel: {
         required: "Falta la etiqueta: el bot la usa con los visitantes que escriben en este idioma.",
         too_long: "Usa como máximo 60 caracteres.",
@@ -260,6 +270,8 @@ export const es: Messages = {
     themes: { light: "Claro", dark: "Oscuro", system: "Sistema" },
     language: "Idioma",
     languages: { es: "Español", en: "English" },
+    /** The languages a bot may offer its visitors (BOT-D14), named in the panel's language. */
+    visitorLanguages: { es: "Español", en: "Inglés", fr: "Francés", pt: "Portugués", de: "Alemán", it: "Italiano" },
     source: "Código fuente (AGPL-3.0)",
     missing: "Sin dato",
     /** Beside the label of a field the browser will not accept empty: said as "Nombre (obligatorio)". */
@@ -1713,6 +1725,20 @@ export const es: Messages = {
         save: "Guardar el tope",
         saving: "Guardando…",
         remove: "Quitar el tope",
+      },
+      languages: {
+        title: "Idiomas del widget",
+        meta: "Solo lo cambia el admin",
+        note: "El widget sale en el idioma de la página o, si no, en el del navegador, cuando es uno de los marcados; si no, en el predeterminado. Con dos o más, el visitante puede cambiarlo desde la cabecera. Un idioma recién marcado empieza con los textos de serie: revísalos en cada apariencia y pon sus etiquetas en el formulario de contacto.",
+        legend: "Idiomas que ofrece",
+        default: {
+          label: "Idioma predeterminado",
+          help: "El que se usa cuando ni la página ni el navegador piden uno de los marcados.",
+          choose: "Elige uno de los marcados",
+        },
+        save: "Guardar idiomas",
+        saving: "Guardando…",
+        saved: "Idiomas guardados.",
       },
       retention: {
         title: "Conservación de datos",

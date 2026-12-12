@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseInput, type InvalidInputError } from "@/platform/domain";
 
-import { agentPatchSchema, checkFallbacks, createBotSchema } from "./rules";
+import { agentPatchSchema, botLanguagesSchema, checkFallbacks, createBotSchema, defaultFirst } from "./rules";
 
 const fieldsOf = (run: () => void) => {
   try {
@@ -50,5 +50,39 @@ describe("bot input", () => {
 
   it("a patch may be empty: absent keys keep their value", () => {
     expect(agentPatchSchema.parse({})).toEqual({});
+  });
+});
+
+const parseLanguages = (input: unknown) => parseInput(botLanguagesSchema, input);
+const errorsOf = (input: unknown) => fieldsOf(() => parseLanguages(input));
+
+describe("bot languages (BOT-D14)", () => {
+  it("keeps the languages in the catalogue's order, whatever order they come in", () => {
+    expect(parseLanguages({ languages: ["it", "es", "fr"], defaultLanguage: "fr" })).toEqual({ languages: ["es", "fr", "it"], defaultLanguage: "fr" });
+    expect(parseLanguages({ languages: ["en"], defaultLanguage: "en" })).toEqual({ languages: ["en"], defaultLanguage: "en" });
+  });
+
+  it.each([
+    ["none", { languages: [], defaultLanguage: "es" }, { languages: "required" }],
+    ["one outside the catalogue", { languages: ["es", "ja"], defaultLanguage: "es" }, { languages: "invalid" }],
+    ["a region tag", { languages: ["es-ES"], defaultLanguage: "es" }, { languages: "invalid" }],
+    ["a repeated one", { languages: ["es", "en", "es"], defaultLanguage: "es" }, { languages: "duplicate" }],
+    ["a default outside the catalogue", { languages: ["es"], defaultLanguage: "ja" }, { defaultLanguage: "invalid" }],
+    ["a default that is not active", { languages: ["es", "en"], defaultLanguage: "fr" }, { defaultLanguage: "not_active" }],
+    ["more than the catalogue holds", { languages: ["es", "en", "fr", "pt", "de", "it", "es"], defaultLanguage: "es" }, { languages: "too_many" }],
+    ["a default that is not a string", { languages: ["es"], defaultLanguage: 1 }, { defaultLanguage: "invalid" }],
+    ["an unknown key", { languages: ["es"], defaultLanguage: "es", order: [] }, { input: "invalid" }],
+  ])("rejects %s", (_, input, fields) => {
+    expect(errorsOf(input)).toEqual(fields);
+  });
+
+  it("does not add a default error to an empty list, which already says what to fix", () => {
+    expect(errorsOf({ languages: [], defaultLanguage: "fr" })).toEqual({ languages: "required" });
+  });
+
+  it("reads them with the default first and the rest in the catalogue's order", () => {
+    expect(defaultFirst(["es", "en", "fr"], "fr")).toEqual(["fr", "es", "en"]);
+    expect(defaultFirst(["en", "es"], "es")).toEqual(["es", "en"]);
+    expect(defaultFirst(["it"], "it")).toEqual(["it"]);
   });
 });

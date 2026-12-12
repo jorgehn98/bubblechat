@@ -1,0 +1,47 @@
+/* Idiomas del widget: the note, the boxes of the catalogue, the default among the ticked ones, and the save. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-4);
+}
+
+.note {
+  color: var(--bc-text-2);
+}
+
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-2);
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: var(--bc-space-2);
+  font-size: var(--bc-text-sm);
+  font-weight: var(--bc-weight-strong);
+  color: var(--bc-text-1);
+}
+
+/* The six boxes on as few lines as fit, wrapping on a phone. */
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-2) var(--bc-space-5);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bc-space-1-5);
+  font-size: var(--bc-text-xs);
+  color: var(--bc-danger);
+}
+
+.field {
+  max-width: var(--bc-dialog-w);
+}

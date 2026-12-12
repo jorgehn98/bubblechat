@@ -194,6 +194,16 @@ export const en = {
         invalid: "Use lowercase letters, digits and underscores only, starting with a letter, e.g. “company”.",
         duplicate: "Another field already has this key: choose a different one.",
       },
+      languages: {
+        required: "Tick at least one language.",
+        invalid: "Choose only languages from the list.",
+        duplicate: "A language is repeated.",
+        too_many: "There are more languages than the list offers.",
+      },
+      defaultLanguage: {
+        invalid: "Choose the default language.",
+        not_active: "The default must be one of the ticked languages: choose another.",
+      },
       leadLabel: {
         required: "The label is missing: the bot uses it with visitors who write in this language.",
         too_long: "Use at most 60 characters.",
@@ -263,6 +273,8 @@ export const en = {
     themes: { light: "Light", dark: "Dark", system: "System" },
     language: "Language",
     languages: { es: "Español", en: "English" },
+    /** The languages a bot may offer its visitors (BOT-D14), named in the panel's language. */
+    visitorLanguages: { es: "Spanish", en: "English", fr: "French", pt: "Portuguese", de: "German", it: "Italian" },
     source: "Source code (AGPL-3.0)",
     missing: "No data",
     required: "required",
@@ -1712,6 +1724,20 @@ export const en = {
         save: "Save the cap",
         saving: "Saving…",
         remove: "Remove the cap",
+      },
+      languages: {
+        title: "Widget languages",
+        meta: "Only the admin changes it",
+        note: "The widget shows in the page's language or, failing that, the browser's, when it is one of those ticked; otherwise in the default one. With two or more, the visitor can switch from the header. A newly ticked language starts with the default texts: review them in each appearance and add its labels to the contact form.",
+        legend: "Languages it offers",
+        default: {
+          label: "Default language",
+          help: "The one used when neither the page nor the browser asks for one of those ticked.",
+          choose: "Choose one of those ticked",
+        },
+        save: "Save languages",
+        saving: "Saving…",
+        saved: "Languages saved.",
       },
       retention: {
         title: "Data retention",

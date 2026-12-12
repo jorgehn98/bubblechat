@@ -1,10 +1,18 @@
 import { contactNotice } from "@/cores/appearances";
+import { isVisitorLanguage, type VisitorLanguage } from "@/platform/i18n/visitor-languages";
 
 /** The most text `models` lets a tool add to the answer; one longer is dropped whole, so the notice must stay under it. */
 const MAX_APPEND_CHARS = 4000;
 
-/** The label of the privacy link, fixed per language: the notice text is the admin's, this is not. */
-const PRIVACY_LABEL = { es: "Política de privacidad", en: "Privacy policy" } as const;
+/** The label of the privacy link, fixed per visitor language: the notice text is the admin's, this is not. */
+const PRIVACY_LABEL: Readonly<Record<VisitorLanguage, string>> = {
+  es: "Política de privacidad",
+  en: "Privacy policy",
+  fr: "Politique de confidentialité",
+  pt: "Política de privacidade",
+  de: "Datenschutzerklärung",
+  it: "Informativa sulla privacy",
+};
 
 /** Characters a link would break on in the widget's renderer, which has no backslash escapes. */
 const LINK_BREAKERS = /[()']/g;
@@ -20,7 +28,7 @@ export function formatNotice(notice: { text: string; privacyUrl?: string | undef
   const italic = `*${notice.text.replaceAll("*", "\u2217").replace(/\s+/g, " ").trim()}*`;
   if (notice.privacyUrl === undefined) return italic;
   const href = notice.privacyUrl.replace(LINK_BREAKERS, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
-  const withLink = `${italic} [${PRIVACY_LABEL[language === "es" ? "es" : "en"]}](${href})`;
+  const withLink = `${italic} [${PRIVACY_LABEL[isVisitorLanguage(language) ? language : "en"]}](${href})`;
   // `models` drops an addition over its limit whole, and the notice must not be lost for a long link.
   return withLink.length <= MAX_APPEND_CHARS ? withLink : italic;
 }

@@ -1,6 +1,7 @@
 export {
   agentConfig,
   agentModels,
+  botLanguages,
   botName,
   botStatus,
   botsOfClients,
@@ -11,12 +12,14 @@ export {
   ownerOf,
   ownersOf,
   setAdminStatus,
+  setBotLanguages,
   updateAgentConfig,
   type AgentSettings,
   type Bot,
+  type BotLanguages,
   type BotStatus,
   type BotsOfClientsInput,
   type ListBotsInput,
 } from "./bots";
-export type { AgentConfigPatch, CreateBotInput } from "./internal/rules";
+export type { AgentConfigPatch, BotLanguagesInput, CreateBotInput } from "./internal/rules";
 export { renderSystemPrompt } from "./internal/prompt";

@@ -41,6 +41,7 @@ describe("appearances.publicConfig against the widget contract", () => {
         position: "right",
         radius: "lg",
         languages: ["es", "en"],
+        defaultLanguage: "es",
         texts,
         poweredBy: { mode: "inherit", name: null, url: null },
         imageVersions: { logo: 1, avatar: 1 },

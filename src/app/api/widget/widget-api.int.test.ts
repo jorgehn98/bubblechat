@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
-import { createBot, setAdminStatus } from "@/cores/bots";
+import { defaultTexts } from "@/cores/appearances";
+import { createBot, setAdminStatus, setBotLanguages } from "@/cores/bots";
 import { archiveClient } from "@/cores/clients";
 import { closeDb, createDb, runMigrations } from "@/platform/db";
 
@@ -89,7 +90,27 @@ describe("GET /api/widget/config", () => {
     expect(JSON.stringify(body)).not.toMatch(new RegExp(`${clientId}|${botId}|acme.example|openai/gpt-x`));
   });
 
-  it("fits the language: the primary subtag, else the appearance's first", async () => {
+  it("picks the first candidate of a list that fits the bot's languages, with its texts, else the bot's default", async () => {
+    const { appearanceId, botId } = await seed();
+    await setBotLanguages(admin, botId, { languages: ["es", "en", "fr"], defaultLanguage: "es" });
+    const french = (await (await config(appearanceId, { lang: "fr-FR,en-US" })).json()) as Record<string, unknown>;
+    const fr = defaultTexts().fr;
+    expect(french).toMatchObject({
+      language: "fr",
+      languages: ["es", "en", "fr"],
+      texts: { welcome: fr.welcome, aiNotice: fr.aiNotice, privacyFirstLayer: fr.privacy, launcherLabel: "Discutez avec nous" },
+      status: { state: "active" },
+    });
+    await setBotLanguages(admin, botId, { languages: ["es", "en"], defaultLanguage: "en" });
+    const fallback = (await (await config(appearanceId, { lang: "de,it" })).json()) as Record<string, unknown>;
+    expect(fallback).toMatchObject({ language: "en", languages: ["en", "es"] });
+    // More than 8 candidates, or a huge one, still answers.
+    const crowded = await config(appearanceId, { lang: `${"x".repeat(300)},${"ja,".repeat(20)}es` });
+    expect(crowded.status).toBe(200);
+    expect(((await crowded.json()) as { language: string }).language).toBe("en");
+  });
+
+  it("fits a single language as before: the primary subtag, else the bot's default", async () => {
     const { appearanceId } = await seed();
     expect(((await (await config(appearanceId, { lang: "en-US" })).json()) as { language: string }).language).toBe("en");
     expect(((await (await config(appearanceId, { lang: "fr" })).json()) as { language: string }).language).toBe("es");

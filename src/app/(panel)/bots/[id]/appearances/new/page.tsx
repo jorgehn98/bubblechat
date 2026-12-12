@@ -29,7 +29,9 @@ export default async function NewAppearancePage({ params }: { params: Promise<{ 
   if (bot === null) notFound();
   const m = dictionary(locale);
   const a = m.appearances;
-  const texts = defaultTexts();
+  // One tab per language the bot offers, the default first, each with its default texts.
+  const defaults = defaultTexts();
+  const texts = Object.fromEntries(bot.languages.map((language) => [language, defaults[language]]));
 
   return (
     <PanelShell signed={signed} section="bots" path={`/bots/${bot.id}/appearances/new`}>
@@ -49,7 +51,7 @@ export default async function NewAppearancePage({ params }: { params: Promise<{ 
           poweredBy: { mode: "inherit", name: "", url: "" },
         }}
         sharedSuffixes={SHARED_HOSTING_SUFFIXES}
-        locales={editorLocales(Object.keys(texts), m.common.languages)}
+        locales={editorLocales(bot.languages, m.common.visitorLanguages)}
         instanceName={brand.name}
         texts={{ ...a.editor, images: { ...a.editor.images, file: m.common.file }, back: bot.name, save: a.create.save, saving: a.create.saving }}
         tooLarge={m.errors.codes.too_large}
