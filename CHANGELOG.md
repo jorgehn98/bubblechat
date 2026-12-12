@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.10] - 2026-12-12
+
+### Removed
+
+- The unused `app_appearances.languages` column: an appearance's languages are its bot's since 1.0.8 (#17).
+
+### Upgrading
+
+- Migration `0044_appearances_drop_languages` drops `app_appearances.languages`. Upgrade from 1.0.9, never straight from 1.0.8: 1.0.8 still names the column. Going back to 1.0.9 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back).
 ## [1.0.9] - 2026-12-12
 
 ### Added
