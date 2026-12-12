@@ -225,6 +225,8 @@ describe("catalogue: two bots in the same tables", () => {
     const mine = await shop();
     await shop([["Z-1", "Trampolín elástico", "Jardín / Ocio", "9.999 €", "", ""]]);
     expect(await search(mine, "trampolín")).toEqual({ total: 0, hasMore: false, rows: [], missingWords: ["trampolin"] });
+    // «elastikco» is close to «elastico», a word of the other bot only: not a typo of any word of mine.
+    expect(await search(mine, "elastikco")).toEqual({ total: 0, hasMore: false, rows: [], missingWords: ["elastikco"] });
     const { facets } = await search(mine, "");
     expect(facets?.categories?.map((entry) => entry.value).toSorted()).toEqual(["Electricidad / Regletas", "Iluminación / Mesa", "Iluminación / Pie"]);
     expect(facets?.price).toEqual({ min: 9.95, max: 1234.5 });
@@ -349,6 +351,20 @@ describe("catalogue: a catalogue from before 1.0.6", () => {
     expect(refs(await search(botId, "plafonn"))).toEqual(["P-1"]);
     const [versions] = await db.execute<{ ok: boolean }>(sql`select words_version = version and derived_version = version as ok from cat_catalogues where bot_id = ${botId}`);
     expect(versions?.ok).toBe(true);
+  });
+
+  it("does not read the words again for a change of columns that changes no row, nor take stale words for current", async () => {
+    const botId = await shop();
+    const db = getDb();
+    const wordsCurrent = async () => (await db.execute<{ ok: boolean }>(sql`select words_version = version as ok from cat_catalogues where bot_id = ${botId}`))[0]?.ok;
+    await edit(botId, (column) => (column.key === "Descripción" ? { label: "Texto" } : {}));
+    expect(await wordsCurrent()).toBe(true);
+    // Words left behind (a write of 1.0.6) stay behind after a rename, for the startup job.
+    await db.execute(sql`update cat_catalogues set version = version + 1, derived_version = version + 1 where bot_id = ${botId}`);
+    await edit(botId, (column) => (column.key === "Descripción" ? { label: "Notas" } : {}));
+    expect(await wordsCurrent()).toBe(false);
+    expect((await assignRoles()).words).toBeGreaterThanOrEqual(1);
+    expect(await wordsCurrent()).toBe(true);
   });
 
   it("leaves a bot busy with an import for the retry and goes on with the others", async () => {

@@ -1043,6 +1043,54 @@ describe("catalogue: words of a query one by one", () => {
     expect(await search(botId, "holográfico")).toEqual({ total: 0, hasMore: false, rows: [], missingWords: ["holografico"] });
   });
 
+  it("takes a word as a typo of a word of the catalogue, not of a reference that starts like it", async () => {
+    const { botId } = await newBot();
+    // 30 references «lamp-0nn» are as close to «lampra» as «lámpara» is, and came first by their letters.
+    const lamps = Array.from({ length: 30 }, (_, i) => [`LAMP-${String(i + 1).padStart(3, "0")}`, "Lámpara de pie"]);
+    await importFile(admin, botId, csvFile(["sku", "name"], lamps));
+    expect((await search(botId, "lampra")).total).toBe(30);
+  });
+
+  it("forgives a typo of a word of a column once it is searched (the words follow the rows the columns rewrite)", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku", "name", "notes"], [["A-1", "Taza", "quokka"], ["A-2", "Plato", "wombat"]]));
+    const searchable = async (on: boolean) => {
+      const columns = (await getCatalogue(admin, botId))!.columns;
+      await updateColumns(admin, { botId, columns: columns.map((c) => (c.key === "notes" ? { ...c, searchable: on } : c)), remove: [], confirmRemove: false });
+    };
+    await searchable(false);
+    expect(await search(botId, "quokkas")).toMatchObject({ total: 0, missingWords: ["quokkas"] });
+    await searchable(true);
+    expect(await refsOf(botId, "quokkas")).toEqual(["A-1"]);
+  });
+
+  it("follows the words of one row's save or deletion without reading the others", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", "Taza"], ["A-2", "Plato"]]));
+    const { id } = await upsertRow(admin, { botId, values: { sku: "A-3", name: "Quokka" } });
+    expect(await refsOf(botId, "quokkas")).toEqual(["A-3"]);
+    await upsertRow(admin, { botId, rowId: id, values: { sku: "A-3", name: "Koala" } });
+    expect(await search(botId, "quokkas")).toMatchObject({ total: 0, missingWords: ["quokkas"] });
+    expect(await refsOf(botId, "koalas")).toEqual(["A-3"]);
+    await deleteRow(admin, { botId, rowId: id });
+    expect(await search(botId, "koalas")).toMatchObject({ total: 0, missingWords: ["koalas"] });
+    const [current] = await getDb().execute<{ ok: boolean }>(sql`select words_version = version as ok from cat_catalogues where bot_id = ${botId}`);
+    expect(current?.ok).toBe(true);
+  });
+
+  it("does not take the word the 300-character cut splits as a word of the catalogue", async () => {
+    const { botId } = await newBot();
+    await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", "zz"]]));
+    const [{ text } = { text: "" }] = await getDb().execute<{ text: string }>(sql`select search_text as text from cat_rows where bot_id = ${botId}`);
+    // «quokkaland» starts 5 characters before the cut: the start of the text ends in «quokk».
+    const name = `${"p".repeat(300 - 5 - text.indexOf("zz") - 1)} quokkaland`;
+    await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", name]]));
+    const [{ head } = { head: "" }] = await getDb().execute<{ head: string }>(sql`select left(search_text, 300) as head from cat_rows where bot_id = ${botId}`);
+    expect(head.endsWith(" quokk")).toBe(true);
+    // «quokki» is close to the cut «quokk», which is no word of the catalogue.
+    expect(await search(botId, "quokki")).toMatchObject({ total: 0, missingWords: ["quokki"] });
+  });
+
   it("records a failed search or lookup as an event and a log line, with its code and not the visitor's words", async () => {
     const { botId, clientId } = await newBot();
     await importFile(admin, botId, csvFile(["sku", "name"], [["A-1", "Taza"], ["A-2", "Plato"]]));

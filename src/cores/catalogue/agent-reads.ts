@@ -230,26 +230,39 @@ interface WordCounts {
 }
 
 /**
- * One statement: every count goes through an index (the bot's references, the trigrams of the searched text), and so do
- * the close words (the trigrams of `cat_words`, through `<%` at the 0.4 `search` sets, below the typo's 0.5).
+ * The closest words of the bot's `cat_words` to a word of the query, through their trigram index (`<%` at the 0.4
+ * `search` sets, below the typo's 0.5). Word similarity often ties (the word inside a longer one scores like the word
+ * itself), so the plain similarity of the whole words breaks the ties. A word without digits is not taken as a typo of
+ * one with them: a catalogue's references («lamp-001», «lamp-002»…) are close to «lampra» as «lámpara» is, and would
+ * fill the places.
+ */
+function closeWords(botId: string, term: QueryTerm): SQL {
+  const word = catWords.word;
+  return sql`(select jsonb_agg(jsonb_build_object('word', c.word, 'similarity', c.s) order by c.s desc, c.whole desc, c.word) from (
+    select ${word} as word, word_similarity(${term.joined}, ${word}) as s, similarity(${term.joined}, ${word}) as whole from ${catWords}
+    where ${catWords.botId} = ${botId}::uuid and ${term.joined} <% ${word} and word_similarity(${term.joined}, ${word}) >= ${sql.raw(WORD_TYPO_SIMILARITY)}
+      ${/\d/.test(term.joined) ? sql`` : sql`and ${word} !~ '[0-9]'`}
+    order by s desc, whole desc, word limit ${sql.raw(String(TYPO_WORDS))}) as c)`;
+}
+
+/**
+ * One statement: every count goes through an index (the bot's references, the trigrams of the searched text), and the
+ * close words of the words no row contains (a CASE only runs the subquery of the branch it takes; OFFSET 0 keeps the
+ * counts a subquery of their own, or they would be pulled up and counted again in each CASE).
  */
 async function wordCounts(tx: Executor, botId: string, terms: readonly QueryTerm[]): Promise<WordCounts> {
   const ofBot = sql`${catRows.botId} = ${botId}::uuid`;
-  const [row] = await tx.execute<Record<string, number | CloseWord[] | null>>(sql`select
+  const [row] = await tx.execute<Record<string, number | CloseWord[] | null>>(sql`select k.*, ${sql.join(
+    terms.map((term, i) => sql`case when k.${sql.raw(`df${i}`)} = 0 then ${closeWords(botId, term)} end as ${sql.raw(`close${i}`)}`),
+    sql`, `,
+  )} from (select
     (select count(*) from ${catRows} where ${ofBot})::int as n,
     ${sql.join(
-      terms.map(
-        (term, i) => sql`(select count(*) from ${catRows} where ${ofBot} and ${containsTerm(term)})::int as ${sql.raw(`df${i}`)},
-          (select jsonb_agg(jsonb_build_object('word', c.word, 'similarity', c.s) order by c.s desc, c.word) from (
-            select ${catWords.word} as word, word_similarity(${term.joined}, ${catWords.word}) as s from ${catWords}
-            where ${catWords.botId} = ${botId}::uuid and ${term.joined} <% ${catWords.word} and word_similarity(${term.joined}, ${catWords.word}) >= ${sql.raw(WORD_TYPO_SIMILARITY)}
-            order by s desc, word limit ${sql.raw(String(TYPO_WORDS))}) as c) as ${sql.raw(`close${i}`)}`,
-      ),
+      terms.map((term, i) => sql`(select count(*) from ${catRows} where ${ofBot} and ${containsTerm(term)})::int as ${sql.raw(`df${i}`)}`),
       sql`, `,
-    )}`);
+    )} offset 0) as k`);
   const df = terms.map((_, i) => Number(row?.[`df${i}`] ?? 0));
-  // A word some row contains needs no close words: it is matched as written.
-  const close = terms.map((_, i) => (df[i] === 0 ? ((row?.[`close${i}`] as CloseWord[] | null) ?? []) : []));
+  const close = terms.map((_, i) => (row?.[`close${i}`] as CloseWord[] | null) ?? []);
   return { rows: Number(row?.n ?? 0), df, close };
 }
 
