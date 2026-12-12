@@ -18,7 +18,9 @@ export type SendResult =
 const RETRYABLE_OUTBOUND = new Set(["dns_failed", "timeout", "network"]);
 // The two headers the delivery itself sets. setWebhook refuses them, and a stored row written around
 // it must not be able to replace them either (a differently cased name would not be overwritten below).
-const OWN_HEADERS = new Set(["content-type", "idempotency-key"]);
+// X-BubbleChat-Test is the platform's mark of a tool's test call (TOL-D5): setWebhook refuses it too, and one
+// stored before it was reserved must not mark every contact as a test.
+const OWN_HEADERS = new Set(["content-type", "idempotency-key", "x-bubblechat-test"]);
 
 const RETRYABLE_STATUS = (status: number) => status === 408 || status === 429 || status >= 500;
 

@@ -505,8 +505,11 @@ describe("tools: callTool", () => {
     const get = await create(seeded, { name: "lookup", method: "GET", contextFields: { is_test: "test" } });
     resetServer();
     await call(seeded, get, { stock_ref: "AB-1" }, { test: true });
-    expect(new URL(received[0]?.url ?? "", "http://x").searchParams.get("is_test")).toBe("true");
-    expect(received[0]?.headers["x-bubblechat-test"]).toBe("1");
+    await call(seeded, get, { stock_ref: "AB-1" }, { test: false });
+    expect(received.map((req) => [new URL(req.url, "http://x").searchParams.get("is_test"), req.headers["x-bubblechat-test"]])).toEqual([
+      ["true", "1"],
+      ["false", undefined],
+    ]);
   });
 
   it("GETs with the input and the context in the query, set over the URL's own parameters in that order", async () => {
@@ -751,6 +754,11 @@ describe("tools: testHttpTool", () => {
       is_test: true,
     });
     expect(await auditOf(id)).toEqual([["tools.create_http_tool", []], ["tools.test_http_tool", []]]);
+    // At most 4 context fields: the appearance's placeholder is checked on a tool of its own.
+    const brand = await create(seeded, { name: "brand_check", contextFields: { brand: "appearance_id" } });
+    resetServer();
+    await testHttpTool(admin, brand, { stock_ref: "AB-1" });
+    expect(JSON.parse(received[0]?.body ?? "")).toMatchObject({ brand: "00000000-0000-0000-0000-000000000000" });
     expect(JSON.stringify(await auditOf(id))).not.toMatch(/AB-1|127\.0\.0\.1|t0k3n/);
   });
 

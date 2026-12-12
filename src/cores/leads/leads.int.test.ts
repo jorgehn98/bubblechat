@@ -723,6 +723,14 @@ describe("leads: delivery", () => {
     expect(Object.keys(asOwner ?? {})).not.toContain("lastAttemptAt");
   });
 
+  it("drops an X-BubbleChat-Test header stored before the name was reserved (#11)", async () => {
+    const { seeded, lead } = await pendingLead([{ name: "X-Env", value: "prod", secret: false }]);
+    await getDb().execute(sql`update led_forms set headers = headers || '[{"name":"X-BubbleChat-Test","value":"1","secret":false}]'::jsonb where bot_id = ${seeded.botId}`);
+    await deliver(lead.id);
+    expect(received[0]?.headers["x-env"]).toBe("prod");
+    expect(received[0]?.headers["x-bubblechat-test"]).toBeUndefined();
+  });
+
   it("sends the flat body, with the same headers and key, when the webhook is set to it, and the current format wins at send time", async () => {
     const { seeded, lead } = await pendingLead([{ name: "X-Env", value: "prod", secret: false }]);
     await setWebhook(admin, seeded.botId, { url: webhookUrl, headers: [{ name: "X-Env", value: "prod", secret: false }], enabled: true, format: "flat" });

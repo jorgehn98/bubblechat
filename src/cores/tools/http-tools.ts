@@ -35,7 +35,7 @@ export interface HttpToolInput {
   headers: HeaderInput[];
   /** The admin's JSON Schema, as text: normalized on save (TOL-D3). */
   inputSchema: string;
-  /** At most 4 keys, each to `conversation_id`, `language`, `bot_id` or `appearance_id`. */
+  /** At most 4 keys, each to `conversation_id`, `language`, `bot_id`, `appearance_id` or `test` (TOL-D5). */
   contextFields: Record<string, (typeof CONTEXT_SOURCES)[number]>;
   /** 1,000 to 20,000; 10,000 when absent. */
   timeoutMs?: number;
