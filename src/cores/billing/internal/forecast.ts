@@ -4,9 +4,9 @@ import { WORK_SCALE } from "./conversion";
 import { computeMonth, type DayCost, type FormulaInput, type FormulaResult } from "./formula";
 import { FORECAST_WINDOW_DAYS, isDay, lastDayOfMonth, monthOf, remainingDays } from "./periods";
 
-// The end-of-month estimate (BIL-D6). It is the formula, not a second calculation: the days so far are real
-// and every remaining day gets the average daily cost of the history, so a future day converts with the latest
-// known rate (a day after the last rate takes that one) and the fee and the manual amount stay whole.
+// The end-of-month estimate (BIL-D6). It is the formula, not a second calculation: the days so far are real and
+// every remaining day gets the average daily costs, one per component over its own history, so a future day converts
+// with the latest known rate (a day after the last rate takes that one) and the fee and the manual amount stay whole.
 
 /** One complete day of a component's history: what it cost, in USD. */
 export interface HistoryDay {
