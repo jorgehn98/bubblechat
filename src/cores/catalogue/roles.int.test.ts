@@ -112,7 +112,9 @@ describe("catalogue: filters, order and facets of a search", () => {
 
   it("filters by a part of the category, folded, and lists by filters alone with an exact total", async () => {
     const botId = await shop();
-    expect(await search(botId, "", { category: "MESA" })).toMatchObject({ total: 2, hasMore: false, rows: [{ ref: "L-3" }, { ref: "L-4" }] });
+    const listed = await search(botId, "", { category: "MESA" });
+    expect(listed).toMatchObject({ total: 2, hasMore: false });
+    expect(refs(listed).toSorted()).toEqual(["L-3", "L-4"]);
     expect(refs(await search(botId, "tomas", { category: "electricidad", maxPrice: 10 }))).toEqual(["R-1"]);
     expect(await search(botId, "lámpara", { category: "regletas" })).toEqual({ total: 0, hasMore: false, rows: [] });
   });
@@ -128,16 +130,47 @@ describe("catalogue: filters, order and facets of a search", () => {
     });
     expect((await search(botId, "lámpara mesa", { maxPrice: 1 })).facets).toBeUndefined();
   });
+
+  it("lists every category of a listing, and says when the facets leave categories out", async () => {
+    // 12 categories of 2 rows each, all of them cups.
+    const twelve = Array.from({ length: 24 }, (_, i) => [`T-${i}`, `Taza ${i}`, `Menaje ${String(i % 12).padStart(2, "0")}`, "5", "", ""]);
+    const botId = await shop(twelve);
+    const listing = await search(botId, "");
+    expect(listing.facets?.categories).toHaveLength(12);
+    expect(listing.facetsTruncated).toBeUndefined();
+    // A search with words gives the 10 commonest of what it found, and says there are more.
+    const cups = await search(botId, "taza");
+    expect(cups.facets?.categories).toHaveLength(10);
+    expect(cups.facetsTruncated).toBe(true);
+    // A listing has up to 200: past them, it says so too.
+    const many = await shop(Array.from({ length: 201 }, (_, i) => [`C-${i}`, `Taza ${i}`, `Familia ${i}`, "5", "", ""]));
+    const all = await search(many, "", { limit: 1 });
+    expect(all.facets?.categories).toHaveLength(200);
+    expect(all.facetsTruncated).toBe(true);
+  });
 });
 
 describe("catalogue: pages of a search", () => {
-  it("pages a listing by reference with an exact total", async () => {
+  it("pages a listing with an exact total, each row once", async () => {
     const botId = await shop();
     const first = await search(botId, "", { limit: 4 });
     expect(first).toMatchObject({ total: 6, hasMore: true });
     const second = await search(botId, "", { limit: 4, offset: 4 });
     expect(second).toMatchObject({ total: 6, hasMore: false });
-    expect([...refs(first), ...refs(second)]).toEqual(["L-1", "L-2", "L-3", "L-4", "R-1", "R-2"]);
+    expect([...refs(first), ...refs(second)].toSorted()).toEqual(["L-1", "L-2", "L-3", "L-4", "R-1", "R-2"]);
+  });
+
+  it("orders rows that tie by an order that says nothing, not by reference, in a text tier and in a listing", async () => {
+    // 40 candles that match alike, 20 of each brand: by reference the first page was all of one brand («BN-…»).
+    const candles = Array.from({ length: 40 }, (_, i) => [`${i < 20 ? "BN" : "CS"}-${String(i).padStart(2, "0")}`, "Vela aromática", "Velas", "5", "", ""]);
+    const botId = await shop(candles);
+    const brands = (result: { rows: Array<{ ref: string }> }) => new Set(refs(result).map((ref) => ref.slice(0, 2)));
+    expect(brands(await search(botId, "vela aromática"))).toEqual(new Set(["BN", "CS"]));
+    expect(brands(await search(botId, "vela perfumada"))).toEqual(new Set(["BN", "CS"]));
+    expect(brands(await search(botId, ""))).toEqual(new Set(["BN", "CS"]));
+    // The order is stable: the next page goes on where the first one ended.
+    const pages = [...refs(await search(botId, "vela aromática")), ...refs(await search(botId, "vela aromática", { offset: 20 }))];
+    expect(new Set(pages).size).toBe(40);
   });
 
   it("reads past the candidates of a tier page by page, saying while it does that the total is a minimum", async () => {
@@ -231,13 +264,28 @@ describe("catalogue: the record of several references", () => {
       { reference: "L-1", found: true, row: { ref: "L-1", values: { Nombre: "Lámpara de pie Arco", PVP: "49,90 €" } } },
       { reference: " l-2 ", found: true, row: { ref: "L-2", values: { Nombre: "Lámpara de pie Duna", PVP: "129.00" } } },
       // Its letters and digits are too few to suggest others by similarity.
-      { reference: "L-9", found: false, suggestions: [] },
+      { reference: "L-9", found: false, suggestions: [], containing: [] },
     ]);
     expect(unknownColumns).toEqual(["Color"]);
     // Several references not found get their suggestions from one statement, each its own.
     const near = await getByRefs(botId, ["L-1x9", "R-2x", "Q-77"]);
     expect(near.items.map((item) => (item.found ? "found" : item.suggestions))).toEqual([expect.arrayContaining(["L-1"]), expect.arrayContaining(["R-2"]), []]);
     expect((await getByRefs(botId, ["R-1"])).items[0]).toMatchObject({ found: true, row: { values: { Descripción: "Con interruptor", "Precio de coste": "3" } } });
+  });
+
+  it("suggests first the references that contain a bare number, and tells them from the merely similar ones", async () => {
+    const botId = await shop([
+      ["CS-4320", "Calefactor Luna plata", "Climatización", "70", "", ""],
+      ["CS-4321", "Calefactor Luna dorado", "Climatización", "78", "", ""],
+      // Too long to be similar to «4321» by trigrams, but it contains it.
+      ["HOGAR-LAMPARA-0004321", "Lámpara", "Iluminación", "20", "", ""],
+    ]);
+    const [item] = (await getByRefs(botId, ["4321"])).items;
+    expect(item).toMatchObject({ found: false });
+    const { suggestions, containing } = item as { suggestions: string[]; containing: string[] };
+    expect(containing.toSorted()).toEqual(["CS-4321", "HOGAR-LAMPARA-0004321"]);
+    expect(suggestions.slice(0, 2).toSorted()).toEqual(["CS-4321", "HOGAR-LAMPARA-0004321"]);
+    expect(containing).not.toContain("CS-4320");
   });
 });
 
@@ -284,6 +332,23 @@ describe("catalogue: a catalogue from before 1.0.6", () => {
     expect((await assignRoles()).derived).toBeGreaterThanOrEqual(1);
     expect(refs(await search(botId, "", { maxPrice: 5 }))).toEqual(["L-1"]);
     expect(await derivedIsCurrent()).toBe(true);
+  });
+
+  it("makes the words of a catalogue again after a release that does not know them wrote it, and only them", async () => {
+    const botId = await shop();
+    const db = getDb();
+    // «Lampra» is close to «lámpara», a word of the catalogue, and no row contains it.
+    expect(refs(await search(botId, "lampra")).toSorted()).toEqual(["L-1", "L-2", "L-3", "L-4"]);
+    // 1.0.6 adds a row and raises the version: it knows nothing of cat_words, nor of words_version.
+    await db.execute(sql`insert into cat_rows (bot_id, ref, ref_norm, ref_compact, data, content_hash, search_text)
+      values (${botId}, 'P-1', 'p-1', 'p1', '{"Referencia": "P-1", "Nombre": "Plafón"}', 'x', 'p-1 plafon')`);
+    await db.execute(sql`update cat_catalogues set version = version + 1, derived_version = version + 1 where bot_id = ${botId}`);
+    // «Plafonn» is close to «plafon», which only the new row holds: not a word of the catalogue yet.
+    expect(await search(botId, "plafonn")).toMatchObject({ total: 0, missingWords: ["plafonn"] });
+    expect((await assignRoles()).words).toBeGreaterThanOrEqual(1);
+    expect(refs(await search(botId, "plafonn"))).toEqual(["P-1"]);
+    const [versions] = await db.execute<{ ok: boolean }>(sql`select words_version = version and derived_version = version as ok from cat_catalogues where bot_id = ${botId}`);
+    expect(versions?.ok).toBe(true);
   });
 
   it("leaves a bot busy with an import for the retry and goes on with the others", async () => {

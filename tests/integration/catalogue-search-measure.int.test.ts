@@ -43,13 +43,13 @@ async function botWith(rows: BenchRow[], headers: string[], perFile: number): Pr
  * the model would read (the tool hands it the search's result as it is); a search that fails (its statement timeout,
  * 57014) is what the tool reports as `tool_failed`, and counts as a failure.
  */
-async function runQuery(botId: string, query: LabelledQuery): Promise<{ refs: string[]; chars: number; failed: boolean }> {
+async function runQuery(botId: string, query: LabelledQuery): Promise<{ refs: string[]; chars: number; failed: boolean; missingWords: boolean }> {
   const { query: words, ...filters } = process.env.CATALOGUE_BENCH_PLAIN ? { query: query.query } : (query.call ?? { query: query.query });
   try {
     const result = await search(botId, words ?? "", filters);
-    return { refs: result.rows.map((row) => row.ref), chars: JSON.stringify(result).length, failed: false };
+    return { refs: result.rows.map((row) => row.ref), chars: JSON.stringify(result).length, failed: false, missingWords: result.missingWords !== undefined };
   } catch {
-    return { refs: [], chars: JSON.stringify({ error: "tool_failed" }).length, failed: true };
+    return { refs: [], chars: JSON.stringify({ error: "tool_failed" }).length, failed: true, missingWords: false };
   }
 }
 
@@ -81,10 +81,10 @@ describe.skipIf(!process.env.CATALOGUE_BENCH)("catalogue search at scale (CATALO
     const queries = labelledQueries(measured.rows, 7);
 
     for (const query of queries) await runQuery(botId, query);
-    const results: Array<{ query: LabelledQuery; refs: string[]; chars: number; failed: boolean; timings: number[] }> = [];
+    const results: Array<{ query: LabelledQuery; refs: string[]; chars: number; failed: boolean; missingWords: boolean; timings: number[] }> = [];
     for (const query of queries) {
       const timings: number[] = [];
-      let answer = { refs: [] as string[], chars: 0, failed: false };
+      let answer = { refs: [] as string[], chars: 0, failed: false, missingWords: false };
       for (let run = 0; run < RUNS; run++) {
         const at = performance.now();
         answer = await runQuery(botId, query);
@@ -136,6 +136,10 @@ describe.skipIf(!process.env.CATALOGUE_BENCH)("catalogue search at scale (CATALO
     console.warn(`Catalogue search bench (seeded in ${seedSeconds} s)\n${lines.join("\n")}\nMisses (recall@20 < 0.5): ${JSON.stringify(report.misses, null, 1)}`);
     if (process.env.CATALOGUE_BENCH_OUT) await writeFile(process.env.CATALOGUE_BENCH_OUT, JSON.stringify(report, null, 2));
     expect(queries.length).toBeGreaterThanOrEqual(80);
+    // A product the shop does not sell: answered with none and the words named, fast (the target of 1.0.7, well under the 3 s).
+    const absent = results.filter((entry) => entry.query.group === "absent");
+    expect(absent.filter((entry) => entry.failed || entry.refs.length > 0 || !entry.missingWords).map((entry) => entry.query.query)).toEqual([]);
+    expect(report.byGroup.absent?.p95Ms).toBeLessThan(300);
     console.warn(`Listings on the bot of 50,000 rows: ${JSON.stringify(report.noiseListing)}`);
   });
 });

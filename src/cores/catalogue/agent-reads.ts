@@ -2,15 +2,16 @@ import { eq, inArray, sql, type SQL } from "drizzle-orm";
 
 import { containsPattern, getDb, safeErrorCode, type Executor } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
+import { record } from "@/platform/events";
 import { ownerOf } from "@/cores/bots";
 
-import { HEAD_CHARS, MIN_FUZZY_CHARS, SEARCH_STATEMENT_TIMEOUT_MS, SIMILARITY, WORD_SIMILARITY, WORD_TYPO_SIMILARITY } from "./internal/limits";
+import { MIN_FUZZY_CHARS, SEARCH_STATEMENT_TIMEOUT_MS, SIMILARITY, WORD_SIMILARITY, WORD_TYPO_SIMILARITY } from "./internal/limits";
 import { guessLanguage, type CatalogueLanguage } from "./internal/language";
 import { cleanText, compactRef, contentWords, foldText, normalizeRef, queryTerms, type QueryTerm } from "./internal/normalize";
 import { effectiveColumns, roleKey } from "./internal/roles";
-import { countRows, readCatalogueRecord } from "./internal/store";
+import { countRows, readCatalogueRecord, searchHead } from "./internal/store";
 import type { CatalogueColumn, ColumnRole } from "./internal/types";
-import { catRows } from "./schema";
+import { catRows, catWords } from "./schema";
 
 // Reads for `agent`, which runs a widget turn with no panel session: like `bots.agentConfig` (BOT-D8)
 // they take a bot id and no Scope. The widget reaches them only with a bot the server already
@@ -27,9 +28,16 @@ const CANDIDATES = 100;
 const PRICE_ORDER_MIN_SHARE = 0.5;
 /** Categories in the facets of a search, the commonest among the matches. */
 const FACET_CATEGORIES = 10;
+/**
+ * Categories in the facets of a listing (no query): all of them, so «what do you sell?» has a whole answer. A catalogue
+ * has a few hundred at most; past this, `facetsTruncated` says the list is partial.
+ */
+const LISTING_FACET_CATEGORIES = 200;
 const MAX_QUERY_CHARS = 200;
 const MAX_WORDS = 8;
 const SUGGESTIONS = 3;
+/** Words of the catalogue a typo may stand for, the closest ones: a short word is close to many. */
+const TYPO_WORDS = 5;
 /** Rows whose text the language of the catalogue is guessed from. */
 const LANGUAGE_SAMPLE_ROWS = 10;
 
@@ -115,8 +123,6 @@ async function languageSample(botId: string): Promise<Array<{ ref: string; data:
 }
 
 interface Tier {
-  /** More of the FROM clause after `cat_rows`: the word tier computes its matches once per row in laterals. */
-  from?: SQL;
   where: SQL;
   score: SQL;
   /** Over the tier's own columns, aliased `c`: `c.score`, `c.ref_norm`, `c.ref_compact`, `c.id`. */
@@ -157,7 +163,7 @@ function candidatesOf(
       select c.*, max(c.score) over () as top from (
         select ${catRows.id} as id, ${catRows.refNorm} as ref_norm, ${catRows.refCompact} as ref_compact,
           ${catRows.price} as price, ${catRows.categoryNorm} as category_norm, ${sql.raw(String(index + 1))}::int as tier, (${tier.score})::real as score
-        from ${catRows} ${tier.from ?? sql``}
+        from ${catRows}
         where ${guard} and ${catRows.botId} = ${botId}::uuid and (${tier.where})${filter ? sql` and ${filter}` : sql``}
       ) as c
       order by ${tier.order}${cap === null ? sql`` : sql` limit ${sql.raw(String(cap))}`}
@@ -174,8 +180,8 @@ function containsTerm({ joined, split }: QueryTerm): SQL {
     : sql`(${catRows.searchText} like ${containsPattern(joined)} or ${catRows.searchText} like ${containsPattern(split)})`;
 }
 
-/** The start of a row's searched text, which the text tiers rank by and typos are compared with (see `HEAD_CHARS`). */
-const head = sql`left(${catRows.searchText}, ${sql.raw(String(HEAD_CHARS))})`;
+/** The start of a row's text holds a word of the catalogue, through the trigram index of that start. */
+const holds = (word: string) => sql`${searchHead} like ${containsPattern(word)}`;
 
 /** A number of the application as a literal of the statement (a weight, never text of the visitor). */
 const real = (value: number) => sql.raw(`${value.toFixed(6)}::real`);
@@ -184,50 +190,83 @@ const real = (value: number) => sql.raw(`${value.toFixed(6)}::real`);
  * The word-by-word tier (CAT-D9): a row is a candidate when it contains any word of the query, and scores the sum of
  * the weights of the words it contains. A word weighs ln((N + 1) / (df + 1)), N being the bot's rows and df the rows
  * that contain it (counted before, `wordCounts`), so a word almost every row has («led», «negro») barely counts and a
- * rare one decides. A word that no row contains is taken as a typo: it counts, weighted by its similarity, where it is
- * close (word similarity ≥ 0.5) to a word of the start of the row's text. With some word in the catalogue, only the
- * rows that contain one are read, through the trigram index; with none, every row of the bot is compared.
+ * rare one decides. A word that no row contains is taken as a typo of the words of the catalogue close to it (word
+ * similarity ≥ 0.5, found in `cat_words` with the counts): a row that holds one at the start of its text scores the
+ * word's weight times the best similarity it holds. With some word in the catalogue, only the rows that contain one are
+ * read; with none, the rows that hold a close word, all through trigram indexes. Null when there is nothing to look for:
+ * no word is in the catalogue nor close to one of its words.
  */
-function wordTier(terms: readonly QueryTerm[], counts: WordCounts): Omit<Tier, "order"> {
+function wordTier(terms: readonly QueryTerm[], counts: WordCounts): Omit<Tier, "order"> | null {
   const weightOf = (df: number) => Math.log((counts.rows + 1) / (df + 1));
   const known = terms.flatMap((term, i) => ((counts.df[i] ?? 0) > 0 ? [{ term, weight: weightOf(counts.df[i] ?? 0) }] : []));
-  const typos = terms.flatMap((term, i) => ((counts.df[i] ?? 0) === 0 ? [{ term, weight: weightOf(0), as: `s${i}` }] : []));
+  const typos = terms.flatMap((_, i) => ((counts.df[i] ?? 0) === 0 && (counts.close[i]?.length ?? 0) > 0 ? [{ close: counts.close[i] ?? [], weight: weightOf(0) }] : []));
   const scores = [
     ...known.map(({ term, weight }) => sql`${real(weight)} * (${containsTerm(term)})::int`),
-    ...typos.map(({ weight, as }) => sql`${real(weight)} * (case when u.${sql.raw(as)} >= ${sql.raw(WORD_TYPO_SIMILARITY)} then u.${sql.raw(as)} else 0 end)`),
+    ...typos.map(({ close, weight }) => {
+      const each = close.map(({ word, similarity }) => sql`case when ${holds(word)} then ${real(similarity)} else 0 end`);
+      return sql`${real(weight)} * ${each.length === 1 ? each[0] : sql`greatest(${sql.join(each, sql`, `)})`}`;
+    }),
   ];
-  // OFFSET 0 keeps the lateral a subquery of its own: pulled up, its similarities would be computed again wherever they are used.
-  const from =
-    typos.length === 0
-      ? undefined
-      : sql`cross join lateral (select ${sql.join(
-          typos.map(({ term, as }) => sql`word_similarity(${term.joined}, ${head}) as ${sql.raw(as)}`),
-          sql`, `,
-        )} offset 0) as u`;
+  if (scores.length === 0) return null;
   const where =
     known.length > 0
       ? sql.join(known.map(({ term }) => containsTerm(term)), sql` or `)
-      : sql.join(typos.map(({ as }) => sql`u.${sql.raw(as)} >= ${sql.raw(WORD_TYPO_SIMILARITY)}`), sql` or `);
-  return { ...(from ? { from } : {}), where, score: sql.join(scores, sql` + `) };
+      : sql.join(typos.flatMap(({ close }) => close.map(({ word }) => holds(word))), sql` or `);
+  return { where, score: sql.join(scores, sql` + `) };
 }
 
-/** The bot's rows and, for each word of a query, how many contain it. */
+/** A word of the catalogue close to a word of the query that no row contains, and how close (word similarity). */
+interface CloseWord {
+  word: string;
+  similarity: number;
+}
+
+/** The bot's rows and, for each word of a query, how many contain it and the catalogue's words close to it. */
 interface WordCounts {
   rows: number;
   df: number[];
+  /** Only for the words no row contains: the closest words of `cat_words`, best first. */
+  close: CloseWord[][];
 }
 
-/** One statement: every count goes through an index (the bot's references, the trigrams of the searched text). */
+/**
+ * One statement: every count goes through an index (the bot's references, the trigrams of the searched text), and so do
+ * the close words (the trigrams of `cat_words`, through `<%` at the 0.4 `search` sets, below the typo's 0.5).
+ */
 async function wordCounts(tx: Executor, botId: string, terms: readonly QueryTerm[]): Promise<WordCounts> {
   const ofBot = sql`${catRows.botId} = ${botId}::uuid`;
-  const [row] = await tx.execute<Record<string, number>>(sql`select
+  const [row] = await tx.execute<Record<string, number | CloseWord[] | null>>(sql`select
     (select count(*) from ${catRows} where ${ofBot})::int as n,
     ${sql.join(
-      terms.map((term, i) => sql`(select count(*) from ${catRows} where ${ofBot} and ${containsTerm(term)})::int as ${sql.raw(`df${i}`)}`),
+      terms.map(
+        (term, i) => sql`(select count(*) from ${catRows} where ${ofBot} and ${containsTerm(term)})::int as ${sql.raw(`df${i}`)},
+          (select jsonb_agg(jsonb_build_object('word', c.word, 'similarity', c.s) order by c.s desc, c.word) from (
+            select ${catWords.word} as word, word_similarity(${term.joined}, ${catWords.word}) as s from ${catWords}
+            where ${catWords.botId} = ${botId}::uuid and ${term.joined} <% ${catWords.word} and word_similarity(${term.joined}, ${catWords.word}) >= ${sql.raw(WORD_TYPO_SIMILARITY)}
+            order by s desc, word limit ${sql.raw(String(TYPO_WORDS))}) as c) as ${sql.raw(`close${i}`)}`,
+      ),
       sql`, `,
     )}`);
-  return { rows: Number(row?.n ?? 0), df: terms.map((_, i) => Number(row?.[`df${i}`] ?? 0)) };
+  const df = terms.map((_, i) => Number(row?.[`df${i}`] ?? 0));
+  // A word some row contains needs no close words: it is matched as written.
+  const close = terms.map((_, i) => (df[i] === 0 ? ((row?.[`close${i}`] as CloseWord[] | null) ?? []) : []));
+  return { rows: Number(row?.n ?? 0), df, close };
 }
+
+/**
+ * A read of the agent that failed, its statement timeout (57014) included: logged and recorded as
+ * `catalogue.search_failed`, then thrown for the tool, which the model hears as `tool_failed`. Only the code leaves:
+ * the driver's error carries the query and its parameters, which are the visitor's words. The tool's failure only goes
+ * to the conversation's log, so without the event an operator would not see a search that keeps failing (CAT-D11).
+ */
+async function failedRead(read: "search" | "lookup", botId: string, clientId: string, error: unknown): Promise<never> {
+  const errorCode = safeErrorCode(error);
+  console.error(`Catalogue ${read} of bot ${botId} failed: ${errorCode}`);
+  await record({ level: "warn", code: "catalogue.search_failed", clientId, subjectType: "bot", subjectId: botId, data: { read, errorCode } });
+  // oxlint-disable-next-line eslint/preserve-caught-error
+  throw new Error(`Catalogue ${read} failed: ${errorCode}`);
+}
+
 export type CatalogueSort = "relevance" | "price_asc" | "price_desc";
 
 export interface CatalogueSearchOptions {
@@ -261,10 +300,13 @@ export interface CatalogueSearchResult {
   rows: AgentCatalogueRow[];
   /**
    * Over the rows this search found (the candidates of the tiers that ran, which are all the matches unless
-   * `totalIsMinimum`), when the catalogue has a category or a price column: the commonest categories (10 at most) and
-   * the price range, left out when a tier was capped, since it would claim bounds of rows that were not read.
+   * `totalIsMinimum`), when the catalogue has a category or a price column: the commonest categories (10 at most, or
+   * 200 in a listing, which is every one of them in practice) and the price range, left out when a tier was capped,
+   * since it would claim bounds of rows that were not read.
    */
   facets?: { categories?: Array<{ value: string; rows: number }>; price?: { min: number; max: number } | null };
+  /** Set when the rows found have more categories than the facets list. */
+  facetsTruncated?: true;
   /** When nothing matched: the words of the query that no row contains. */
   missingWords?: string[];
 }
@@ -279,11 +321,13 @@ const finitePrice = (value: number | undefined) => (value !== undefined && Numbe
  * Tiered search in one query (CAT-D9): the tiers are in order, a row counts once at its best tier, and every tier is
  * capped. 1 reference equals the query, 2 its letters and digits equal, 3 the reference starts with them, 4 it contains
  * them, 5 the searchable text contains every word of the query, 6 it contains some of them, weighted by how rare each
- * is in the bot's catalogue and forgiving a typo per word, 7 the searchable text is trigram-close to the whole query
- * (word similarity ≥ 0.4). The words are the query's content words: stop words and punctuation at the edges are
- * dropped. A tier only runs while the ones before it have found fewer rows than the page needs, and tiers 4 to 7 only
- * when no reference equals the query, so an exact reference never pays for the text tiers. A query under 3 characters
- * only uses tiers 1 to 3, and an empty one lists the catalogue (by reference, or by price).
+ * is in the bot's catalogue and forgiving a typo per word, 7 the start of the searchable text is trigram-close to the
+ * whole query (word similarity ≥ 0.4), only when some word of the query is in the catalogue and some is not. The words
+ * are the query's content words: stop words and punctuation at the edges are dropped. A tier only runs while the ones
+ * before it have found fewer rows than the page needs, and tiers 4 to 7 only when no reference equals the query, so an
+ * exact reference never pays for the text tiers. A query under 3 characters
+ * only uses tiers 1 to 3, and an empty one lists the catalogue (by id, an order that says nothing, or by price). Rows
+ * that tie go by reference in the reference tiers and by id in the others.
  *
  * The filters (price range, category) apply inside every tier, and `sort` by price orders each tier's candidates and
  * then the rows within a tier, so "the cheapest" are the cheapest of the best tier. Answers a page of rows with their
@@ -321,7 +365,9 @@ export async function search(botId: string, query: string, options: CatalogueSea
   if (category !== "") filters.push(sql`${catRows.categoryNorm} like ${containsPattern(category)}`);
   const sort = options.sort ?? "relevance";
   const byPrice = sort === "relevance" ? null : sql.raw(sort === "price_asc" ? "asc" : "desc");
-  const ranked = (relevance: SQL) => (byPrice ? sql`c.price ${byPrice} nulls last, c.ref_norm` : relevance);
+  // Ties go by id, a random uuid: an order that says nothing (by reference, the first pages of many equal rows were all
+  // of one brand, and a model took them for the whole).
+  const ranked = (relevance: SQL) => (byPrice ? sql`c.price ${byPrice} nulls last, c.id` : relevance);
 
   const byLength = ranked(sql`char_length(c.ref_compact), c.ref_norm`);
   const tiers: Tier[] = [];
@@ -329,7 +375,7 @@ export async function search(botId: string, query: string, options: CatalogueSea
   let terms: QueryTerm[] = [];
   let allTerms: QueryTerm[] = [];
   if (norm === "") {
-    tiers.push({ where: sql`true`, score: sql`0`, order: ranked(sql`c.ref_norm`) });
+    tiers.push({ where: sql`true`, score: sql`0`, order: ranked(sql`c.id`) });
   } else {
     tiers.push({ where: sql`${catRows.refNorm} = ${norm}`, score: sql`0`, order: sql`c.id` });
     if (compact !== "") {
@@ -351,38 +397,44 @@ export async function search(botId: string, query: string, options: CatalogueSea
 
   /**
    * The text tiers, once it is known which words of the query the catalogue has. Every word first (only when every word
-   * is in it), then some of them by how rare they are, then the whole query merely close: a row with every word is a
-   * better answer than one with a few, and both than one that only looks like the query. The last one only runs when some
-   * word is in no row (a typo, words glued or split another way): with every word in the catalogue the word tier has
-   * already brought every row that holds one, and the trigram index of a short word or a number reads most rows. When
-   * no word is in the catalogue they wait for all the reference tiers: a partial reference is then the answer.
+   * is in it), then some of them by how rare they are, then the whole query merely close to the start of a row: a row
+   * with every word is a better answer than one with a few, and both than one that only looks like the query. The last
+   * one only runs when some words are in the catalogue and some are not (a typo, words glued or split another way): with
+   * every word in it the word tier has already brought every row that holds one, and with none the word tier has already
+   * brought the rows that hold a word of the catalogue close to one of them, so the whole query could only add rows that
+   * look like none of its words. When no word is in the catalogue they wait for all the reference tiers: a partial
+   * reference is then the answer.
    */
   const textTiers = (counts: WordCounts): Tier[] => {
     // A quantity is stored as "15w" or as "15 w": both spellings of the whole query are tried and the better one scores.
     const spellings = [...new Set([allTerms.map((term) => term.joined).join(" "), allTerms.map((term) => term.split).join(" ")])];
-    const closeTo = sql`(${sql.join(spellings.map((spelling) => sql`${spelling} <% ${catRows.searchText}`), sql` or `)})`;
-    const headScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${head})`), sql`, `)})`;
-    const wholeScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${catRows.searchText})`), sql`, `)})`;
+    const closeTo = sql`(${sql.join(spellings.map((spelling) => sql`${spelling} <% ${searchHead}`), sql` or `)})`;
+    const headScore = sql`greatest(${sql.join(spellings.map((spelling) => sql`word_similarity(${spelling}, ${searchHead})`), sql`, `)})`;
     // Every row of the «every word» tier matches as well as the others, so a price order may choose its candidates; the
     // scored tiers choose theirs by score, with the price breaking ties (many rows share a score: every lamp holds the
     // same words), and keep the ones close to their best (`minShare`) for the price order.
-    const byScore = sql`c.score desc, c.ref_norm`;
-    const scored = byPrice ? { order: sql`c.score desc, c.price ${byPrice} nulls last, c.ref_norm`, minShare: PRICE_ORDER_MIN_SHARE } : { order: byScore };
+    const byScore = sql`c.score desc, c.id`;
+    const scored = byPrice ? { order: sql`c.score desc, c.price ${byPrice} nulls last, c.id`, minShare: PRICE_ORDER_MIN_SHARE } : { order: byScore };
     const anyKnown = counts.df.some((df) => df > 0);
+    const byWord = wordTier(terms, counts);
     const allKnown = counts.df.every((df) => df > 0);
     const after = anyKnown ? exactTiers : referenceTiers;
     return [
       ...(allKnown ? [{ where: sql.join(terms.map(containsTerm), sql` and `), score: headScore, order: ranked(byScore), after }] : []),
-      { ...wordTier(terms, counts), ...scored, after },
-      ...(allKnown ? [] : [{ where: closeTo, score: wholeScore, ...scored, after }]),
+      ...(byWord ? [{ ...byWord, ...scored, after }] : []),
+      ...(allKnown || !anyKnown ? [] : [{ where: closeTo, score: headScore, ...scored, after }]),
     ];
   };
   const filter = filters.length === 0 ? null : sql.join(filters, sql` and `);
   // A listing has one tier and no cap: its total is exact and every page of it can be read.
   const cap = norm === "" ? null : Math.max(CANDIDATES, wanted + 1);
+  const facetCategories = norm === "" ? LISTING_FACET_CATEGORIES : FACET_CATEGORIES;
 
   const timeoutMs = String(options.statementTimeoutMs ?? SEARCH_STATEMENT_TIMEOUT_MS);
-  const finalOrder = byPrice ? sql`tier, price ${byPrice} nulls last, ref_norm` : sql`tier, score desc, ref_norm`;
+  // The rows of a reference tier go by reference; the others by id, as their candidates were chosen (`ranked`).
+  const byReference = norm === "" ? 0 : referenceTiers;
+  const tieBreak = sql`case when tier <= ${sql.raw(String(byReference))} then ref_norm end, id`;
+  const finalOrder = byPrice ? sql`tier, price ${byPrice} nulls last, ${tieBreak}` : sql`tier, score desc, ${tieBreak}`;
   const answer = await db
     .transaction(async (tx) => {
       // Local to this transaction, so the pooled connection does not keep them.
@@ -405,6 +457,7 @@ export async function search(botId: string, query: string, options: CatalogueSea
         skipped: boolean;
         rows: Array<{ ref: string; data: unknown }> | null;
         categories: Array<{ value: string; rows: number }> | null;
+        category_count: number;
         prices: { min: number | string; max: number | string } | null;
       }>(sql`
         with ${sql.join(ctes, sql`, `)},
@@ -424,19 +477,16 @@ export async function search(botId: string, query: string, options: CatalogueSea
               : // Grouped by the folded category, with the value as one row of the group writes it: only those rows' data is read.
                 sql`(select jsonb_agg(jsonb_build_object('value', v.value, 'rows', f.rows) order by f.rows desc, v.value) from (
                   select category_norm, count(*)::int as rows, (array_agg(id))[1] as sample from best where category_norm is not null
-                  group by category_norm order by rows desc, category_norm limit ${sql.raw(String(FACET_CATEGORIES))}) as f
+                  group by category_norm order by rows desc, category_norm limit ${sql.raw(String(facetCategories))}) as f
                   cross join lateral (select r.data ->> ${categoryKey} as value from ${catRows} r where r.id = f.sample) as v)`
           } as categories,
+          ${categoryKey === undefined ? sql`0` : sql`(select count(distinct category_norm) from best)`}::int as category_count,
           ${hasPrice ? sql`(select jsonb_build_object('min', min(price), 'max', max(price)) from best where price is not null)` : sql`null::jsonb`} as prices`);
       // When nothing matched, the words no row contains are the ones to change (a typo the word tier did not forgive, a word of another language).
       const missingWords = Number(result?.total ?? 0) > 0 || !counts ? undefined : terms.filter((_, i) => counts.df[i] === 0).map((term) => term.joined);
       return { result, missingWords };
     })
-    .catch((error: unknown) => {
-      // The driver's error carries the query and its parameters, which are the visitor's words: only the code leaves (57014 is a cancelled query).
-      // oxlint-disable-next-line eslint/preserve-caught-error
-      throw new Error(`Catalogue search failed: ${safeErrorCode(error)}`);
-    });
+    .catch((error: unknown) => failedRead("search", botId, stored.clientId, error));
   const { result, missingWords } = answer;
   const listed = listedColumns(columns, stored.refKey);
   const total = Number(result?.total ?? 0);
@@ -451,16 +501,26 @@ export async function search(botId: string, query: string, options: CatalogueSea
     hasMore: offset + rows.length < total,
     rows,
     ...(total > 0 && Object.keys(facets).length > 0 ? { facets } : {}),
+    ...(total > 0 && Number(result?.category_count ?? 0) > facetCategories ? { facetsTruncated: true as const } : {}),
     ...(missingWords && missingWords.length > 0 ? { missingWords } : {}),
   };
 }
 
-export type CatalogueItem = { reference: string } & ({ found: true; row: AgentCatalogueRow } | { found: false; suggestions: string[] });
+export type CatalogueItem = { reference: string } & (
+  | { found: true; row: AgentCatalogueRow }
+  | {
+      found: false;
+      suggestions: string[];
+      /** The suggestions whose letters and digits contain the ones asked for (`4321` in `CS-4321`): likely the item meant. */
+      containing: string[];
+    }
+);
 
 /**
  * Rows by exact normalised reference, each with every column visible to the agent (CAT-D6: no value is cut) or only
  * the `columns` asked for, by label (`unknownColumns` names the labels that are none of them). A reference that is not
- * there gets up to 3 suggested references by trigram similarity of its letters and digits.
+ * there gets up to 3 suggested references: first the ones whose letters and digits contain its own, then by trigram
+ * similarity of them.
  */
 export async function getByRefs(
   botId: string,
@@ -474,7 +534,7 @@ export async function getByRefs(
   });
   const db = getDb();
   const stored = await readCatalogueRecord(db, botId);
-  if (!stored || abortSignal?.aborted) return { items: asked.map(({ reference }) => ({ reference, found: false, suggestions: [] })) };
+  if (!stored || abortSignal?.aborted) return { items: asked.map(({ reference }) => ({ reference, found: false, suggestions: [], containing: [] })) };
   const visible = visibleColumns(stored.columns);
   const shown = wantedColumns === undefined ? visible : visible.filter((column) => wantedColumns.includes(column.label));
   const unknownColumns = wantedColumns?.filter((label) => !visible.some((column) => column.label === label)) ?? [];
@@ -489,41 +549,50 @@ export async function getByRefs(
   const byNorm = new Map(rows.map((row) => [row.refNorm, row]));
   // The references not found, by their letters and digits: one statement suggests for all of them.
   const missing = [...new Set(asked.filter(({ norm }) => !byNorm.has(norm)).map(({ text }) => compactRef(text)).filter((compact) => compact.length >= MIN_FUZZY_CHARS))];
-  const suggested = missing.length === 0 || abortSignal?.aborted ? new Map<string, string[]>() : await suggestionsFor(botId, missing);
+  const suggested = missing.length === 0 || abortSignal?.aborted ? new Map<string, Suggestion[]>() : await suggestionsFor(botId, stored.clientId, missing);
   const items: CatalogueItem[] = [];
   for (const { reference, text, norm } of asked) {
     const row = byNorm.get(norm);
     if (row) items.push({ reference, found: true, row: toAgentRow(row, shown) });
-    else items.push({ reference, found: false, suggestions: suggested.get(compactRef(text)) ?? [] });
+    else {
+      const suggestions = suggested.get(compactRef(text)) ?? [];
+      items.push({ reference, found: false, suggestions: suggestions.map(({ ref }) => ref), containing: suggestions.filter(({ contains }) => contains).map(({ ref }) => ref) });
+    }
   }
   return unknownColumns.length > 0 ? { items, unknownColumns } : { items };
 }
 
+interface Suggestion {
+  ref: string;
+  /** Its letters and digits contain the ones asked for. */
+  contains: boolean;
+}
+
 /**
- * Up to 3 references of the bot by trigram similarity of their letters and digits to each of `compacts`, in one
- * statement under the search's statement timeout: a call may ask for 50 references, and each lookup reads the trigram
- * index of the whole table.
+ * Up to 3 references of the bot for each of `compacts`: the ones whose letters and digits contain it, then by trigram
+ * similarity of them, in one statement under the search's statement timeout: a call may ask for 50 references, and
+ * each lookup reads the trigram index of the whole table. A model asks this for a bare number («4321») as often as it
+ * searches it, and the reference that contains it is then the answer, not merely a similar one.
  */
-async function suggestionsFor(botId: string, compacts: readonly string[]): Promise<Map<string, string[]>> {
+async function suggestionsFor(botId: string, clientId: string, compacts: readonly string[]): Promise<Map<string, Suggestion[]>> {
   const rows = await getDb()
     .transaction(async (tx) => {
       await tx.execute(sql`select set_config('pg_trgm.similarity_threshold', ${SIMILARITY}, true), set_config('statement_timeout', ${String(SEARCH_STATEMENT_TIMEOUT_MS)}, true)`);
-      return tx.execute<{ compact: string; ref: string }>(sql`
-        select q.compact, s.ref from unnest(${sql.raw("array[")}${sql.join(compacts.map((compact) => sql`${compact}`), sql`, `)}${sql.raw("]::text[]")}) as q(compact)
+      // A compact holds only letters and digits, so it needs no escaping inside a LIKE pattern.
+      const contains = sql`strpos(${catRows.refCompact}, q.compact) > 0`;
+      return tx.execute<{ compact: string; ref: string; contains: boolean }>(sql`
+        select q.compact, s.ref, s.contains from unnest(${sql.raw("array[")}${sql.join(compacts.map((compact) => sql`${compact}`), sql`, `)}${sql.raw("]::text[]")}) as q(compact)
         cross join lateral (
-          select ${catRows.ref} as ref, row_number() over (order by similarity(${catRows.refCompact}, q.compact) desc, ${catRows.refNorm}) as n
+          select ${catRows.ref} as ref, ${contains} as contains,
+            row_number() over (order by ${contains} desc, similarity(${catRows.refCompact}, q.compact) desc, ${catRows.refNorm}) as n
           from ${catRows}
-          where ${catRows.botId} = ${botId}::uuid and ${catRows.refCompact} % q.compact
+          where ${catRows.botId} = ${botId}::uuid and (${catRows.refCompact} % q.compact or ${catRows.refCompact} like '%' || q.compact || '%')
           order by n
           limit ${sql.raw(String(SUGGESTIONS))}) as s
         order by q.compact, s.n`);
     })
-    .catch((error: unknown) => {
-      // Like `search`: only the code leaves, never the references the visitor typed.
-      // oxlint-disable-next-line eslint/preserve-caught-error
-      throw new Error(`Catalogue lookup failed: ${safeErrorCode(error)}`);
-    });
-  const byCompact = new Map<string, string[]>();
-  for (const { compact, ref } of rows) byCompact.set(compact, [...(byCompact.get(compact) ?? []), ref]);
+    .catch((error: unknown) => failedRead("lookup", botId, clientId, error));
+  const byCompact = new Map<string, Suggestion[]>();
+  for (const { compact, ref, contains } of rows) byCompact.set(compact, [...(byCompact.get(compact) ?? []), { ref, contains }]);
   return byCompact;
 }

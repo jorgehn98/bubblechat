@@ -23,6 +23,7 @@ import {
   lockBot,
   readCatalogueRecord,
   rewriteRows,
+  searchHead,
   toCatalogue,
   toRow,
   touchCatalogue,
@@ -102,7 +103,7 @@ export async function listRows(scope: Scope, input: ListRowsInput): Promise<Page
 
 /**
  * Rows close to a search that matched none: up to 20 by trigram similarity of the reference (`ref_compact`) and
- * of the searched text, with the thresholds and the columns the agent's search uses (CAT-D9). For the "did you
+ * of the start of the searched text, with the thresholds and the columns the agent's search uses (CAT-D9). For the "did you
  * mean" of the panel's table, so it takes no cursor and has no total. Empty for a bot the scope cannot see, a
  * search under 3 characters or no similar row.
  */
@@ -116,8 +117,9 @@ export async function similarRows(scope: Scope, input: { botId: string; search: 
   const compact = compactRef(text);
   if (folded.length < MIN_FUZZY_CHARS || (await visibleOwner(scope, botId)) === null) return [];
   const byRef = compact.length >= MIN_FUZZY_CHARS ? sql`${catRows.refCompact} % ${compact}` : undefined;
-  const byText = sql`${folded} <% ${catRows.searchText}`;
-  const closeness = sql`greatest(${compact === "" ? sql`0` : sql`similarity(${catRows.refCompact}, ${compact})`}, word_similarity(${folded}, ${catRows.searchText}))`;
+  // Over the start of the text, as the agent's fuzzy tiers: over the whole of it, a word no row has is close to almost every long row, and each was compared whole (seconds).
+  const byText = sql`${folded} <% ${searchHead}`;
+  const closeness = sql`greatest(${compact === "" ? sql`0` : sql`similarity(${catRows.refCompact}, ${compact})`}, word_similarity(${folded}, ${searchHead}))`;
   const rows = await getDb().transaction(async (tx) => {
     // Local to this transaction (set_config's last argument), so the pooled connection keeps nothing.
     await tx.execute(sql`select set_config('pg_trgm.similarity_threshold', ${SIMILARITY}, true), set_config('pg_trgm.word_similarity_threshold', ${WORD_SIMILARITY}, true)`);
@@ -341,8 +343,9 @@ export async function updateColumns(
       removed.length > 0 ||
       searchedKeys(columns) !== searchedKeys(catalogue.columns) ||
       !isDeepStrictEqual(derivedKeysOf(columns), derivedKeysOf(catalogue.columns));
-    await touchCatalogue(tx, botId, { columns });
     if (rowsChange) await rewriteRows(tx, botId, columns, new Set(removed));
+    // After the rows: it rebuilds the words of their searched text.
+    await touchCatalogue(tx, botId, { columns });
     await record(
       actorOf(scope),
       subject(botId, owner.clientId),

@@ -281,7 +281,7 @@ export interface ToolCall {
   sort?: "price_asc" | "price_desc";
 }
 
-export type QueryGroup = "exact_ref" | "partial_ref" | "name" | "natural" | "synonym" | "price" | "typo" | "price_some_words" | "listing";
+export type QueryGroup = "exact_ref" | "partial_ref" | "name" | "natural" | "synonym" | "price" | "typo" | "price_some_words" | "listing" | "absent";
 
 export interface LabelledQuery {
   group: QueryGroup;
@@ -452,6 +452,24 @@ export function labelledQueries(rows: readonly BenchRow[], seed: number): Labell
     ["guirnalda lumniosa roja", (row) => row.type === typeOf("GL") && row.color === 5],
   ];
   for (const [query, test] of typos) queries.push({ group: "typo", query, relevant: refsWhere(test) });
+  // «¿Tenéis X?» of something the shop does not sell: no word of the query is in any row, so the answer is none, with
+  // the words named (missingWords). In 1.0.6 these ran out of the 3 s in production: each row's whole text was compared.
+  const absent: ToolCall[] = [
+    { query: "aspiradora" },
+    { query: "aspiradoras" },
+    { query: "robot aspirador" },
+    { query: "holográfico" },
+    { query: "holograma" },
+    { query: "freidora de aire" },
+    { query: "cafetera" },
+    { query: "bicicleta estática" },
+    { query: "colchón viscoelástico" },
+    { query: "vela" },
+    { query: "inalámbrica", category: "lámparas de mesa" },
+    { query: "patinete", sort: "price_asc" },
+  ];
+  for (const call of absent) queries.push({ group: "absent", query: call.query ?? "", call, relevant: [] });
+
   for (let n = 0; n < 2; n++) {
     const row = pick(rows);
     const [brand, code, number] = row.ref.split("-") as [string, string, string];

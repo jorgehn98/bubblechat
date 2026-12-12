@@ -5,17 +5,44 @@ import { safeErrorCode, type Executor } from "@/platform/db";
 import { ConflictError, isUuid, type Scope } from "@/platform/domain";
 
 import type { RowWrite } from "./diff";
-import { WRITE_BATCH } from "./limits";
+import { HEAD_CHARS, MIN_FUZZY_CHARS, WRITE_BATCH } from "./limits";
 import { compactRef, contentHash, searchTextOf } from "./normalize";
 import { derivedKeysOf, derivedOf } from "./roles";
 import { searchKeys } from "./rules";
 import type { Catalogue, CatalogueColumn, CatalogueRow } from "./types";
-import { catCatalogues, catRows } from "../schema";
+import { catCatalogues, catRows, catWords } from "../schema";
 
 /** First key of the advisory lock every write of a bot's catalogue takes ("catalogue"). */
 export const LOCK_NAMESPACE = 24_001;
 
 export type CatalogueRecord = typeof catCatalogues.$inferSelect;
+
+/**
+ * The start of a row's searched text (see `HEAD_CHARS`), which the fuzzy matches rank by and compare with. Written as
+ * `cat_rows_search_head_trgm_idx` indexes it, so a trigram operator over it (`<%`) goes through that index.
+ */
+export const searchHead = sql`left(${catRows.searchText}, ${sql.raw(String(HEAD_CHARS))})`;
+
+/**
+ * The punctuation at the edges of a word, which `cat_words` drops as `contentWords` does from a query's words. Written
+ * out, not as «not a letter or digit», which a database with the C locale would say of every letter outside ASCII.
+ */
+const WORD_EDGES = "^[[:punct:]«»¿¡“”‘’…·–—]+|[[:punct:]«»¿¡“”‘’…·–—]+$";
+
+/**
+ * Rebuilds the bot's `cat_words`: the words of 3 or more characters at the start of its rows' searched text, split at
+ * spaces as a query is, the references among them, without the bare numbers. About 30 µs a row (0.2 s for 7,000 rows
+ * of 60 columns), in the write's own transaction. The caller sets `words_version`.
+ */
+export async function refreshWords(tx: Executor, botId: string): Promise<void> {
+  await tx.delete(catWords).where(eq(catWords.botId, botId));
+  await tx.execute(sql`insert into ${catWords} (bot_id, word)
+    select distinct bot_id, w from (
+      select ${catRows.botId} as bot_id, regexp_replace(t, ${WORD_EDGES}, '', 'g') as w
+      from ${catRows}, regexp_split_to_table(${searchHead}, '[[:space:]]+') as t
+      where ${catRows.botId} = ${botId}::uuid) as words
+    where char_length(w) >= ${sql.raw(String(MIN_FUZZY_CHARS))} and w !~ '^[0-9]+$'`);
+}
 
 /**
  * The bot's client when the scope can see the bot, else null: unknown, malformed and another
@@ -99,9 +126,17 @@ export async function touchCatalogue(
 ): Promise<void> {
   await tx
     .update(catCatalogues)
-    // Every write keeps its rows' derived values right, so the derived version follows the version (CAT-D19).
-    .set({ ...patch, version: sql`${catCatalogues.version} + 1`, derivedVersion: sql`${catCatalogues.version} + 1`, updatedAt: sql`now()` })
+    // Every write keeps its rows' derived values and words right, so both versions follow the version (CAT-D19, CAT-D9).
+    .set({
+      ...patch,
+      version: sql`${catCatalogues.version} + 1`,
+      derivedVersion: sql`${catCatalogues.version} + 1`,
+      wordsVersion: sql`${catCatalogues.version} + 1`,
+      updatedAt: sql`now()`,
+    })
     .where(eq(catCatalogues.botId, botId));
+  // Every write of rows comes through here once they are written, so the words a typo is compared with follow them.
+  await refreshWords(tx, botId);
 }
 
 export function toRow(row: Pick<typeof catRows.$inferSelect, "id" | "botId" | "ref" | "data" | "updatedAt">): CatalogueRow {

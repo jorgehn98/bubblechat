@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
+import { HEAD_CHARS } from "./internal/limits";
 import type { CatalogueColumn, ImportCounts, ImportOptions } from "./internal/types";
 
 // bot_id and client_id of cat_catalogues reference bot_bots(id) and cli_clients(id): the foreign keys
@@ -22,6 +23,12 @@ export const catCatalogues = pgTable(
      * which catalogues to derive again. Existing catalogues start at 0: all of them are derived once.
      */
     derivedVersion: integer("derived_version").notNull().default(0),
+    /**
+     * The version whose rows' words are in `cat_words` (CAT-D9). Every write of 1.0.7 or later sets it with the version;
+     * 1.0.6 and older do not know the table, so the startup job rebuilds the words of what they wrote, and of every
+     * catalogue once (it starts at 0).
+     */
+    wordsVersion: integer("words_version").notNull().default(0),
     agentEnabled: boolean("agent_enabled").notNull().default(true),
     lastImportAt: timestamp("last_import_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -62,9 +69,30 @@ export const catRows = pgTable(
     uniqueIndex("cat_rows_bot_ref_norm_uidx").on(table.botId, table.refNorm),
     index("cat_rows_search_text_trgm_idx").using("gin", table.searchText.op("gin_trgm_ops")),
     index("cat_rows_ref_compact_trgm_idx").using("gin", table.refCompact.op("gin_trgm_ops")),
+    // The start of the searched text, which the fuzzy tiers of the agent's search compare with (CAT-D9): over the whole
+    // text, the trigrams of a word no row has are in almost every row of a long one, and each was compared whole.
+    // The expression must stay the one `searchHead` writes, or the planner does not use the index.
+    index("cat_rows_search_head_trgm_idx").using("gin", sql`(left(${table.searchText}, ${sql.raw(String(HEAD_CHARS))})) gin_trgm_ops`),
     index("cat_rows_bot_price_idx").on(table.botId, table.price),
     check("cat_rows_ref_check", sql`char_length(${table.refNorm}) between 1 and 200 and char_length(${table.ref}) between 1 and 200`),
   ],
+);
+
+/**
+ * The words of the start of each row's searched text, per bot (CAT-D9): what a word of a query that no row contains is
+ * compared with, as a typo. Some hundreds of words and the references for thousands of rows, where comparing the word
+ * with every row's text took most of the 3 s a search may run. Rebuilt whole by every write of the catalogue
+ * (`refreshWords`).
+ */
+export const catWords = pgTable(
+  "cat_words",
+  {
+    botId: uuid("bot_id")
+      .notNull()
+      .references(() => catCatalogues.botId, { onDelete: "cascade" }),
+    word: text("word").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.botId, table.word] }), index("cat_words_word_trgm_idx").using("gin", table.word.op("gin_trgm_ops"))],
 );
 
 export interface StoredFile {
