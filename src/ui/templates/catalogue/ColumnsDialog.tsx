@@ -29,7 +29,8 @@ export type ColumnsDialogTexts = {
   /** Accessible names per row: "Nombre de {column}", "{column}: visible para el agente"… */
   a11y: { label: string; agentVisible: string; searchable: string; inList: string; remove: string };
   /** The selects under the table: which column holds the name, the price and the category, or none. */
-  roles: { legend: string; none: string } & Record<ColumnRole, string>;
+  /** `duplicate` is the error under a column chosen for two roles. */
+  roles: { legend: string; none: string; duplicate: string } & Record<ColumnRole, string>;
   /** Pill on the reference column. */
   reference: string;
   /** What each option means, and why the reference has none. Shown under the table. */
@@ -175,8 +176,9 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
               {(p) => (
                 <Select {...p} name={`role.${role}`} defaultValue={columns.find((column) => column.role === role)?.key ?? ""}>
                   <option value="">{texts.roles.none}</option>
+                  {/* A role only counts on a column the agent sees (CAT-D13), so a hidden one is not offered. */}
                   {columns
-                    .filter((column) => column.key !== refKey)
+                    .filter((column) => column.key !== refKey && column.agentVisible)
                     .map((column) => (
                       <option key={column.key} value={column.key}>
                         {column.label}

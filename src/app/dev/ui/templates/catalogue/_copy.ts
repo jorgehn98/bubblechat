@@ -67,6 +67,7 @@ const es = {
         price: "Precio",
         category: "Categoría",
         none: "Ninguna",
+        duplicate: "Esta columna está elegida para dos papeles: elige otra en uno de ellos.",
       },
       reference: "Referencia",
       help: [
@@ -163,6 +164,7 @@ const en: typeof es = {
         price: "Price",
         category: "Category",
         none: "None",
+        duplicate: "This column is chosen for two roles: choose another one in one of them.",
       },
       reference: "Reference",
       help: [

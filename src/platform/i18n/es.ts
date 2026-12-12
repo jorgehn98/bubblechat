@@ -2009,6 +2009,7 @@ export const es: Messages = {
           price: "Precio",
           category: "Categoría",
           none: "Ninguna",
+          duplicate: "Esta columna está elegida para dos papeles: elige otra en uno de ellos.",
         },
         reference: "Referencia",
         help: [

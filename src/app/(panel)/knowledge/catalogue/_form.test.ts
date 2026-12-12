@@ -69,7 +69,13 @@ describe("columnsInput", () => {
       ],
       remove: ["notas"],
       confirmRemove: true,
+      twoRoles: [],
     });
+  });
+
+  it("names a column chosen in two role selectors instead of keeping one of the roles", () => {
+    const twice = form([["key", "a"], ["label.a", "A"], ["key", "b"], ["label.b", "B"], ["role.name", "b"], ["role.price", "b"], ["role.category", ""]]);
+    expect(columnsInput(twice, "a").twoRoles).toEqual(["b"]);
   });
 
   it("does not take a removal as confirmed without the box", () => {

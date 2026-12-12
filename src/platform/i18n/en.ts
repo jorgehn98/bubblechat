@@ -2007,6 +2007,7 @@ export const en = {
           price: "Price",
           category: "Category",
           none: "None",
+          duplicate: "This column is chosen for two roles: choose another one in one of them.",
         },
         reference: "Reference",
         help: [

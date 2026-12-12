@@ -20,16 +20,20 @@ export function rowValues(formData: FormData): Record<string, string> {
  * ticked in `agentVisible`, `searchable`, `inList` and `remove`, and the key chosen in
  * `role.name`, `role.price` and `role.category` (empty for none). The reference column's boxes
  * are disabled, so they are not posted: it is always visible to the agent, searchable and listed.
+ * `twoRoles` lists the columns chosen in more than one role selector: a column holds one role, and
+ * taking either would drop the other without a word.
  */
 export function columnsInput(
   formData: FormData,
   refKey: string | null,
-): { columns: Array<Omit<CatalogueColumn, "role"> & { role: ColumnRole | null }>; remove: string[]; confirmRemove: boolean } {
+): { columns: Array<Omit<CatalogueColumn, "role"> & { role: ColumnRole | null }>; remove: string[]; confirmRemove: boolean; twoRoles: string[] } {
   const ticked = (name: string) => new Set(formData.getAll(name).map(text));
   const visible = ticked("agentVisible");
   const searchable = ticked("searchable");
   const listed = ticked("inList");
-  const roleOf = (key: string) => ROLES.find((role) => text(formData.get(`role.${role}`)) === key) ?? null;
+  const chosen = ROLES.map((role) => text(formData.get(`role.${role}`)));
+  const roleOf = (key: string) => ROLES.find((_, index) => chosen[index] === key) ?? null;
+  const twoRoles = [...new Set(chosen.filter((key, index) => key !== "" && chosen.indexOf(key) !== index))];
   return {
     columns: formData.getAll("key").map((entry) => {
       const key = text(entry);
@@ -45,6 +49,7 @@ export function columnsInput(
     }),
     remove: [...ticked("remove")],
     confirmRemove: formData.get("confirmRemove") === "on",
+    twoRoles,
   };
 }
 

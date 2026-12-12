@@ -143,6 +143,14 @@ describe("saveColumnsAction", () => {
     expect((await getCatalogue(admin, botId))?.columns.map((c) => c.key)).toContain("precio");
   });
 
+  it("refuses a column chosen for two roles, under that column, and saves nothing", async () => {
+    const { botId } = await seed();
+    const twice = await saveColumnsAction(botId, back(botId), {}, form(columns({}, [["role.name", "nombre"], ["role.price", "nombre"]])));
+    expect(twice.errors).toEqual({ nombre: "This column is chosen for two roles: choose another one in one of them." });
+    expect(twice.openKey).toBe(1);
+    expect((await getCatalogue(admin, botId))?.columns.find((c) => c.key === "nombre")?.role).toBe("name");
+  });
+
   it("shows an empty label under its column and refuses to remove the reference", async () => {
     const { botId } = await seed();
     const empty = await saveColumnsAction(botId, back(botId), {}, form(columns({ nombre: "" })));

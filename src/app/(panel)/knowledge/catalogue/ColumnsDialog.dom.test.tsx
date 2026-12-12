@@ -14,6 +14,7 @@ const columns = [
   { key: "ref", label: "Ref", agentVisible: true, searchable: true, inList: true },
   { key: "name", label: "Nombre", agentVisible: true, searchable: true, inList: true, role: "name" as const },
   { key: "pvp", label: "PVP", agentVisible: true, searchable: false, inList: false },
+  { key: "coste", label: "Coste", agentVisible: false, searchable: false, inList: false },
 ];
 
 const dialog = (openKey?: number, errors?: Record<string, string>) => (
@@ -50,10 +51,12 @@ describe("ColumnsDialog roles and listed columns", () => {
       ["ref", true, true],
       ["name", true, false],
       ["pvp", false, false],
+      ["coste", false, false],
     ]);
     const select = (role: string) => host!.querySelector<HTMLSelectElement>(`select[name="role.${role}"]`)!;
     expect(select("name").value).toBe("name");
     expect(select("price").value).toBe("");
+    // A column hidden from the agent is not offered: a role on it would do nothing.
     expect([...select("price").options].map((option) => option.value)).toEqual(["", "name", "pvp"]);
     // Each select has its visible label.
     expect(host.querySelector(`label[for="${select("category").id}"]`)?.textContent).toBe(texts.roles.category);

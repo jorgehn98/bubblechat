@@ -85,7 +85,14 @@ export async function saveColumnsAction(botId: unknown, back: unknown, previous:
   const catalogue = await getCatalogue(scope, id);
   if (catalogue === null) return { openKey, formError: errorText(m, "not_found") };
 
-  const input = columnsInput(formData, catalogue.refKey);
+  const { twoRoles, ...input } = columnsInput(formData, catalogue.refKey);
+  // As the dialog takes them back: a column without a role has none, rather than null.
+  const submitted = () => input.columns.map(({ role, ...column }) => (role === null ? column : { ...column, role }));
+  if (twoRoles.length > 0) {
+    // Under the column's name, where the focus goes: the selectors say which roles it was chosen for.
+    const errors = Object.fromEntries(twoRoles.map((key) => [key, m.catalogue.texts.columns.roles.duplicate]));
+    return { columns: submitted(), errors, formError: m.catalogue.formError, openKey };
+  }
   try {
     await updateColumns(scope, { botId: id, ...input });
   } catch (error) {
@@ -94,8 +101,7 @@ export async function saveColumnsAction(botId: unknown, back: unknown, previous:
     if (described === null) throw error;
     const hasFieldErrors = Object.keys(described.fields).length > 0;
     return {
-      // As the dialog takes them back: a column without a role has none, rather than null.
-      columns: input.columns.map(({ role, ...column }) => (role === null ? column : { ...column, role })),
+      columns: submitted(),
       errors: described.fields,
       formError: described.form ?? (hasFieldErrors ? m.catalogue.formError : undefined),
       openKey,
