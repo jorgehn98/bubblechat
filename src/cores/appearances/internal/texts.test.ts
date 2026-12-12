@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultTexts, initialTexts, langTextsSchema, LANGUAGES, textsPatchSchema } from "./texts";
+import { VISITOR_LANGUAGES } from "@/platform/i18n/visitor-languages";
+
+import { defaultTexts, initialTexts, langTextsSchema, textsOf, textsPatchSchema } from "./texts";
 
 const valid = () => structuredClone(defaultTexts.es.stored);
 const issues = (input: unknown) => {
@@ -10,13 +12,33 @@ const issues = (input: unknown) => {
 
 describe("default texts", () => {
   it("pass their own validation in every language and are never empty where it matters", () => {
-    for (const language of LANGUAGES) {
+    for (const language of VISITOR_LANGUAGES) {
       expect(langTextsSchema.parse(defaultTexts[language].stored)).toEqual(defaultTexts[language].stored);
       expect(defaultTexts[language].stored.aiNotice.length).toBeGreaterThan(0);
       expect(defaultTexts[language].stored.privacy.length).toBeGreaterThan(0);
       expect(defaultTexts[language].launcherLabel.length).toBeGreaterThan(0);
       expect(defaultTexts[language].inputPlaceholder.length).toBeGreaterThan(0);
     }
+  });
+
+  it("exist in every language of the catalogue, each its own", () => {
+    expect(Object.keys(defaultTexts).toSorted()).toEqual([...VISITOR_LANGUAGES].toSorted());
+    expect(Object.keys(initialTexts()).toSorted()).toEqual([...VISITOR_LANGUAGES].toSorted());
+    // No language copies another's text by mistake.
+    for (const field of ["welcome", "aiNotice", "privacy", "contactNotice", "statusPaused", "statusUnavailable", "statusLimit"] as const) {
+      expect(new Set(VISITOR_LANGUAGES.map((language) => defaultTexts[language].stored[field])).size).toBe(VISITOR_LANGUAGES.length);
+    }
+    expect(new Set(VISITOR_LANGUAGES.map((language) => defaultTexts[language].launcherLabel)).size).toBe(VISITOR_LANGUAGES.length);
+    expect(new Set(VISITOR_LANGUAGES.map((language) => defaultTexts[language].inputPlaceholder)).size).toBe(VISITOR_LANGUAGES.length);
+  });
+
+  it("are what a language without stored texts reads, as a copy", () => {
+    const stored = { ...initialTexts().es, welcome: "Hola desde Acme" };
+    expect(textsOf({ es: stored }, "es")).toBe(stored);
+    const french = textsOf({ es: stored }, "fr");
+    expect(french).toEqual(defaultTexts.fr.stored);
+    french.buttons.push({ label: "x", kind: "message", value: "y" });
+    expect(defaultTexts.fr.stored.buttons).toEqual([]);
   });
 
   it("start every appearance from copies that share nothing", () => {
@@ -76,14 +98,16 @@ describe("texts validation", () => {
     expect(issues({ ...valid(), statusLimit: "x".repeat(301) })).toEqual([["statusLimit", "too_long"]]);
   });
 
-  it("rejects unknown fields and, in a patch, unknown languages", () => {
+  it("rejects unknown fields and, in a patch, languages outside the catalogue", () => {
     expect(issues({ ...valid(), systemPrompt: "x" }).length).toBe(1);
-    expect(textsPatchSchema.safeParse({ fr: { welcome: "x" } }).success).toBe(false);
+    expect(textsPatchSchema.safeParse({ ja: { welcome: "x" } }).success).toBe(false);
+    expect(textsPatchSchema.safeParse({ "fr-FR": { welcome: "x" } }).success).toBe(false);
     expect(textsPatchSchema.safeParse({ es: { welcome: "x", model: "y" } }).success).toBe(false);
   });
 
   it("a patch may name only some fields, and reports errors by language and field", () => {
     expect(textsPatchSchema.parse({ es: { welcome: " Hola " } })).toEqual({ es: { welcome: "Hola" } });
+    expect(textsPatchSchema.parse({ fr: { welcome: "Salut" }, it: { welcome: "Ciao" } })).toEqual({ fr: { welcome: "Salut" }, it: { welcome: "Ciao" } });
     const result = textsPatchSchema.safeParse({ en: { aiNotice: "" } });
     expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([["en.aiNotice", "required"]]);
   });

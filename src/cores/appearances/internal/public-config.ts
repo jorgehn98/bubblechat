@@ -1,4 +1,6 @@
-import { LANGUAGES, defaultTexts, type AppearanceTexts, type Language } from "./texts";
+import { isVisitorLanguage } from "@/platform/i18n/visitor-languages";
+
+import { defaultTexts, textsOf, type AppearanceTexts, type Language } from "./texts";
 
 export type PoweredByMode = "inherit" | "override" | "hide";
 export type ImageKind = "logo" | "avatar";
@@ -30,31 +32,48 @@ export interface AppearancePublicConfig {
   poweredBy: { show: boolean; label?: string; url?: string };
 }
 
+/** The languages of the appearance's bot (BOT-D14): the active ones, the default first. */
+export interface ActiveLanguages {
+  languages: readonly Language[];
+  defaultLanguage: Language;
+}
+
 /** The stored values the public configuration is built from. */
-export interface PublicSource {
+export interface PublicSource extends ActiveLanguages {
   id: string;
   name: string;
   accent: string;
   theme: "light" | "dark" | "auto";
   position: "left" | "right";
   radius: "sm" | "md" | "lg";
-  languages: string[];
   texts: AppearanceTexts;
   poweredBy: { mode: PoweredByMode; name: string | null; url: string | null };
   /** Version of each image that exists, null for one that does not. */
   imageVersions: Record<ImageKind, number | null>;
 }
 
-export const isLanguage = (value: string): value is Language => (LANGUAGES as readonly string[]).includes(value);
+/** The most candidates read from a request, and the longest one taken (the length of a BCP 47 tag in practice). */
+const MAX_CANDIDATES = 8;
+const MAX_CANDIDATE_CHARS = 35;
 
-/** The appearance's language closest to the requested one: exact, then its primary subtag, else the first. */
-export function fitLanguage(requested: unknown, languages: readonly string[]): string {
-  const first = languages[0] ?? LANGUAGES[0];
-  if (typeof requested !== "string") return first;
-  const wanted = requested.trim().toLowerCase().replaceAll("_", "-");
-  if (languages.includes(wanted)) return wanted;
-  const primary = wanted.split("-")[0] ?? "";
-  return languages.includes(primary) ? primary : first;
+/**
+ * The active language that fits the request best (APP-D5). `requested` holds candidates separated by commas, in order
+ * of preference (the widget sends `<html lang>` and then the browser's languages); a single value works the same. Only
+ * the first 8 are read, and empty ones or ones over 35 characters are skipped. The first candidate that fits wins,
+ * exactly or by its primary subtag, compared in lowercase and with `_` as `-`; if none fits, or the request is not a
+ * string, the bot's default.
+ */
+export function fitLanguage(requested: unknown, { languages, defaultLanguage }: ActiveLanguages): Language {
+  if (typeof requested !== "string") return defaultLanguage;
+  const active = (code: string): code is Language => isVisitorLanguage(code) && languages.includes(code);
+  for (const raw of requested.split(",", MAX_CANDIDATES)) {
+    const candidate = raw.trim().toLowerCase().replaceAll("_", "-");
+    if (candidate === "" || candidate.length > MAX_CANDIDATE_CHARS) continue;
+    if (active(candidate)) return candidate;
+    const primary = candidate.split("-")[0] ?? "";
+    if (active(primary)) return primary;
+  }
+  return defaultLanguage;
 }
 
 /** Absolute URL of an image, versioned so a change busts every cache. */
@@ -62,7 +81,7 @@ export const imageUrl = (publicUrl: string, appearanceId: string, kind: ImageKin
   `${publicUrl}/appearance-images/${appearanceId}/${kind}?v=${version}`;
 
 /** The input field's text of a language: not stored, so the panel's preview reads it from here too. */
-export const inputPlaceholderFor = (language: string) => defaultTexts[isLanguage(language) ? language : LANGUAGES[0]].inputPlaceholder;
+export const inputPlaceholderFor = (language: string) => defaultTexts[isVisitorLanguage(language) ? language : "es"].inputPlaceholder;
 
 /**
  * The public configuration of an appearance. Pure: it picks fields one by one, so a column added
@@ -76,10 +95,9 @@ export function toPublicConfig(
   requestedLanguage: unknown,
   publicUrl: string,
 ): AppearancePublicConfig {
-  const language = fitLanguage(requestedLanguage, source.languages);
-  const fallback = defaultTexts[isLanguage(language) ? language : LANGUAGES[0]];
-  const stored = isLanguage(language) ? source.texts[language] : undefined;
-  const t = stored ?? fallback.stored;
+  const language = fitLanguage(requestedLanguage, source);
+  const fallback = defaultTexts[language];
+  const t = textsOf(source.texts, language);
   const { logo, avatar } = source.imageVersions;
   const { mode } = source.poweredBy;
   return {

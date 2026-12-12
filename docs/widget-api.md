@@ -59,15 +59,17 @@ type ApiErrorBody = {
 
 ## Endpoints
 
-### `GET /api/widget/config?a=<appearanceId>&lang=<bcp47>`
+### `GET /api/widget/config?a=<appearanceId>&lang=<bcp47>[,<bcp47>…]`
 
-Public configuration of an appearance. It creates and stores nothing. `lang` is fitted to the closest supported language: exact match, then the primary subtag (`en-GB` → `en`), otherwise the appearance's first language. The texts come back in that language.
+Public configuration of an appearance. It creates and stores nothing. `lang` holds one language tag or a comma-separated list of candidates in order of preference (the widget sends `<html lang>` first, then the browser's languages). The server reads at most the first 8 and skips empty ones and ones over 35 characters, so a long or malformed list never breaks the answer. The first candidate that matches one of the bot's active languages wins, exactly or by its primary subtag (`en-GB` → `en`), case-insensitively and with `_` read as `-`; order is preference, so `fr-CA,en` gives `fr`. If none matches, the bot's default language. A single value behaves as it always did. The texts come back in that language.
+
+The languages are the bot's, chosen by the admin from a closed catalogue: `es`, `en`, `fr`, `pt`, `de`, `it`. Every text of the configuration exists in each of them: those the client did not edit for a language are its defaults.
 
 ```ts
 type PublicConfig = {
   appearanceId: string;
-  language: string;    // the fitted language
-  languages: string[]; // supported languages, the first is the default
+  language: string;    // the chosen language: send it as `language` to /session and /turn
+  languages: string[]; // the bot's active languages: the default first, then the rest in catalogue order
   theme: "light" | "dark" | "auto";
   style: {
     accent: string;    // "#rrggbb" (six hex digits); anything else means a neutral accent
@@ -147,12 +149,13 @@ The server limits are fixed and kept in memory, per IP address (an IPv6 address 
 ## Widget rules
 
 - **Requests.** Every call uses `credentials: "same-origin"` (the token travels in `Authorization`) and `referrerPolicy: "no-referrer"`, so the API never learns the URL of the page the visitor is on. From a site the API is another origin, so no cookie is ever sent; only on the instance's own panel, which is the same origin as the API, does the panel session go with the request (see [the instance's own origin](#the-instances-own-origin-probar)). Authorization relies on `Origin`, which the browser still sends, and no response allows credentials.
-- **Browser storage.** Nothing is stored in the browser before the visitor opens the chat. The session token goes in `sessionStorage` under `bubblechat:<appearanceId>:session`, so it lives only as long as the tab. No cookies.
-- **New conversation.** The header has a «New conversation» button (`aria-label` and `title`, in Spanish or English) while the chat is active. It aborts a turn still in progress on the client (the server finishes and stores it as it would for any visitor that goes away), removes the stored token, empties the visible conversation and calls `POST /session` as on the first open, so a `429` shows the same wait message as a start does. The previous conversation stays on the server; the visitor just stops seeing it. The focus goes to the message field and the live region says «Nueva conversación iniciada.» / «New conversation started.». It asks for no confirmation: nothing is deleted.
+- **Browser storage.** Nothing is stored in the browser before the visitor opens the chat. The session token goes in `sessionStorage` under `bubblechat:<appearanceId>:session`, so it lives only as long as the tab, together with the language the visitor picked with the language button, if any. No cookies.
+- **New conversation.** The header has a «New conversation» button (`aria-label` and `title`, in the widget's language) while the chat is active. It aborts a turn still in progress on the client (the server finishes and stores it as it would for any visitor that goes away), removes the stored token, empties the visible conversation and calls `POST /session` as on the first open, so a `429` shows the same wait message as a start does. The previous conversation stays on the server; the visitor just stops seeing it. The focus goes to the message field and the live region says «Nueva conversación iniciada.» / «New conversation started.». It asks for no confirmation: nothing is deleted.
 - **AI notice.** `texts.aiNotice` is never empty: the visitor must always know they are talking to an AI.
 - **Markdown.** Answers support paragraphs, bold, italics, inline code, fenced code blocks, bulleted and numbered lists, `https:` links and GFM tables (a header row, a `|---|:-:|--:|` delimiter row with the same number of cells, up to 20 columns, optional outer pipes, `\|` for a literal pipe). Short body rows are padded and extra cells dropped. A table ends at the first line without a `|` (a blank line, a code fence or a list item also end it) and has at most 200 body rows; the lines after that go on as ordinary text. A table whose delimiter row has not arrived yet shows as text until it does. A table indented under a list item (`1. Option` followed by indented rows) stays inside that item, so the numbering goes on. The table scrolls sideways inside the message; code and right-aligned columns do not wrap. Headings, images, quotes and nested lists are shown as text.
 - **Links.** Only `https:` links are rendered as links, in Markdown answers, welcome buttons of kind `link`, `privacyUrl`, `legalUrl` and `poweredBy.url`. Raw HTML in answers is shown as text, never parsed.
-- **Language.** The widget asks for `document.documentElement.lang`, then `navigator.language`, and the server fits it to the appearance's languages as described in `/config`.
+- **Language.** The widget sends `/config` the candidates `[document.documentElement.lang, ...navigator.languages]` (or `navigator.language` when there is no list), leaving out empty ones, and the server chooses as described in `/config`. The widget takes `language` from the answer and never chooses on its own, so its texts and the language of its turns always agree. Its own words (buttons, status lines, labels) exist in the six languages of the catalogue.
+- **Language button.** With two or more entries in `languages`, the header shows an icon-only globe button that lists them, each with its name in its own language. Choosing one asks `/config` for that language and switches the interface; the following turns carry it. The choice is kept with the session token for the rest of that conversation, so it survives a reload; «New conversation» detects the language again. With a single language there is no button. Changing language mid-conversation changes the language the prompt names from that turn on; the assistant still answers in the language of the visitor's last message.
 
 ## Development mock server
 

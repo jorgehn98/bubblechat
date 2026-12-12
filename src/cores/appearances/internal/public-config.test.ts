@@ -15,6 +15,7 @@ const source = (change: Partial<PublicSource> = {}): PublicSource => ({
   position: "left",
   radius: "lg",
   languages: ["es", "en"],
+  defaultLanguage: "es",
   texts: initialTexts(),
   poweredBy: { mode: "inherit", name: null, url: null },
   imageVersions: { logo: null, avatar: null },
@@ -22,6 +23,8 @@ const source = (change: Partial<PublicSource> = {}): PublicSource => ({
 });
 
 describe("fitLanguage", () => {
+  const esEn = { languages: ["es", "en"], defaultLanguage: "es" } as const;
+
   it.each([
     ["es", "es"],
     ["en", "en"],
@@ -34,12 +37,46 @@ describe("fitLanguage", () => {
     ["zz-en", "es"],
     [undefined, "es"],
     [42, "es"],
-  ])("%j fits %s", (requested, fitted) => {
-    expect(fitLanguage(requested, ["es", "en"])).toBe(fitted);
+    [["en"], "es"],
+  ])("a single value: %j fits %s", (requested, fitted) => {
+    expect(fitLanguage(requested, esEn)).toBe(fitted);
   });
 
-  it("falls back to the first language of the appearance, not a fixed one", () => {
-    expect(fitLanguage("fr", ["en", "es"])).toBe("en");
+  const esEnFr = { languages: ["es", "en", "fr"], defaultLanguage: "es" } as const;
+
+  it.each([
+    // The page's language first, then the browser's, in order: the first one that fits wins.
+    ["fr-FR,en-US", "fr"],
+    ["ja,fr-FR,en", "fr"],
+    ["de, it ,en_GB", "en"],
+    // A candidate with a region beats a later exact one: order is preference.
+    ["fr-CA,en", "fr"],
+    ["ja,ko", "es"],
+    [",,en", "en"],
+    [" , fr", "fr"],
+  ])("candidates: %j fits %s", (requested, fitted) => {
+    expect(fitLanguage(requested, esEnFr)).toBe(fitted);
+  });
+
+  it("falls back to the bot's default, not to the first language or a fixed one", () => {
+    expect(fitLanguage("de,it", { languages: ["en", "es"], defaultLanguage: "en" })).toBe("en");
+    expect(fitLanguage("ja", { languages: ["it", "pt"], defaultLanguage: "it" })).toBe("it");
+  });
+
+  it("only offers active languages, even when the request names another of the catalogue", () => {
+    expect(fitLanguage("de-DE,fr", { languages: ["es", "fr"], defaultLanguage: "es" })).toBe("fr");
+  });
+
+  it("reads only the first 8 candidates and skips the ones over 35 characters", () => {
+    const eight = Array.from({ length: 8 }, () => "ja").join(",");
+    expect(fitLanguage(`${eight},fr`, esEnFr)).toBe("es");
+    expect(fitLanguage(`ja,ja,ja,ja,ja,ja,ja,fr`, esEnFr)).toBe("fr");
+    expect(fitLanguage(`fr-${"x".repeat(33)},en`, esEnFr)).toBe("en");
+    expect(fitLanguage(`fr-${"x".repeat(32)},en`, esEnFr)).toBe("fr");
+  });
+
+  it("does not choke on a huge request", () => {
+    expect(fitLanguage(`${"x".repeat(100_000)},${"ja,".repeat(10_000)}fr`, esEnFr)).toBe("es");
   });
 });
 
@@ -96,6 +133,33 @@ describe("toPublicConfig", () => {
     expect(config.texts.buttons).toEqual(texts.es.buttons);
     expect("subtitle" in config.texts).toBe(false);
     expect("density" in config.style).toBe(false);
+  });
+
+  it("lists the bot's languages as given (the default first) and fits the request to them", () => {
+    const config = toPublicConfig(source({ languages: ["fr", "es", "en"], defaultLanguage: "fr" }), DEFAULTS, "de,ja", PUBLIC_URL);
+    expect(config.language).toBe("fr");
+    expect(config.languages).toEqual(["fr", "es", "en"]);
+  });
+
+  it("serves the default texts of an active language that has none stored, every one of them in that language", () => {
+    const texts = { es: initialTexts().es };
+    const config = toPublicConfig(source({ languages: ["es", "de"], texts }), DEFAULTS, "de-AT", PUBLIC_URL);
+    expect(config.language).toBe("de");
+    expect(config.texts).toEqual({
+      launcherLabel: defaultTexts.de.launcherLabel,
+      title: "Acme",
+      aiNotice: defaultTexts.de.stored.aiNotice,
+      privacyFirstLayer: defaultTexts.de.stored.privacy,
+      welcome: defaultTexts.de.stored.welcome,
+      inputPlaceholder: defaultTexts.de.inputPlaceholder,
+      buttons: [],
+    });
+  });
+
+  it("serves the stored texts of a language over its defaults", () => {
+    const texts = { it: { ...initialTexts().it, welcome: "Benvenuto da Acme" } };
+    const config = toPublicConfig(source({ languages: ["es", "it"], texts }), DEFAULTS, "it", PUBLIC_URL);
+    expect(config.texts.welcome).toBe("Benvenuto da Acme");
   });
 
   it("never serves an empty AI notice or privacy layer", () => {

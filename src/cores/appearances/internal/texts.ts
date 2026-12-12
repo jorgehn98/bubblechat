@@ -1,10 +1,10 @@
 import { z } from "zod";
 
+import { VISITOR_LANGUAGES, type VisitorLanguage } from "@/platform/i18n/visitor-languages";
 import { isPublicHttpsUrl } from "@/platform/validation";
 
-/** Fixed in this stage: the panel and the default texts exist in these two, and the first is the default. */
-export const LANGUAGES = ["es", "en"] as const;
-export type Language = (typeof LANGUAGES)[number];
+/** A visitor language: the bot chooses which are active and which is the default (BOT-D14, APP-D1). */
+export type Language = VisitorLanguage;
 
 export const MAX_BUTTONS = 6;
 
@@ -49,26 +49,36 @@ export const langTextsSchema = z.strictObject({
 });
 
 export type LangTexts = z.output<typeof langTextsSchema>;
-export type AppearanceTexts = Record<Language, LangTexts>;
+/** Stored by language: only the languages that have been saved; any other reads its default texts (APP-D1). */
+export type AppearanceTexts = Partial<Record<Language, LangTexts>>;
 
-/** Per language, the fields to change: the ones left out keep their value (buttons are replaced as a whole). */
-export const textsPatchSchema = z.strictObject({
-  es: langTextsSchema.partial().optional(),
-  en: langTextsSchema.partial().optional(),
-});
+const langPatchSchema = langTextsSchema.partial().optional();
+
+/**
+ * Per language of the catalogue, the fields to change: the ones left out keep their value (buttons are replaced as a
+ * whole). A language without stored texts starts from its defaults. Any language of the catalogue is accepted,
+ * active or not: what is active only decides what the widget offers.
+ */
+export const textsPatchSchema = z.strictObject(
+  Object.fromEntries(VISITOR_LANGUAGES.map((language) => [language, langPatchSchema])) as Record<Language, typeof langPatchSchema>,
+);
 
 export type TextsPatch = z.input<typeof textsPatchSchema>;
 /** A parsed patch: per language, the fields to change. */
 export type TextsPatchValues = z.output<typeof textsPatchSchema>;
 
-/** What a new appearance starts with in each language, plus the two texts the widget needs but the editor does not store. */
+/**
+ * What each language reads until its texts are saved, plus the two texts the widget needs but the editor does not
+ * store. Same content and register in every language: «tú» in Spanish, «du» in German, «tu» in Italian and European
+ * Portuguese (without «você»), «vous» in French. The privacy layer is neutral; the client reviews it.
+ */
 export interface DefaultTexts {
   stored: LangTexts;
   launcherLabel: string;
   inputPlaceholder: string;
 }
 
-export const defaultTexts: Record<Language, DefaultTexts> = {
+export const defaultTexts: Readonly<Record<Language, DefaultTexts>> = {
   es: {
     stored: {
       welcome: "Hola, ¿en qué puedo ayudarte?",
@@ -103,9 +113,82 @@ export const defaultTexts: Record<Language, DefaultTexts> = {
     launcherLabel: "Chat with us",
     inputPlaceholder: "Type your message…",
   },
+  fr: {
+    stored: {
+      welcome: "Bonjour, comment puis-je vous aider ?",
+      buttons: [],
+      aiNotice: "Vous échangez avec un assistant d’intelligence artificielle, pas avec une personne.",
+      privacy:
+        "Vos messages sont envoyés à un service d’intelligence artificielle pour générer la réponse et sont conservés pour pouvoir poursuivre la conversation. Ne partagez pas de données sensibles.",
+      contactNotice: "Si vous nous laissez vos coordonnées, nous les utiliserons uniquement pour répondre à votre demande.",
+      statusPaused: "L’assistant est en pause pour le moment. Veuillez réessayer plus tard.",
+      statusUnavailable: "L’assistant n’est pas disponible pour le moment. Veuillez réessayer dans quelques minutes.",
+      statusLimit: "L’assistant a atteint sa limite d’utilisation pour le moment. Veuillez réessayer plus tard.",
+      privacyUrl: "",
+      legalUrl: "",
+    },
+    launcherLabel: "Discutez avec nous",
+    inputPlaceholder: "Écrivez votre message…",
+  },
+  pt: {
+    stored: {
+      welcome: "Olá, como posso ajudar?",
+      buttons: [],
+      aiNotice: "Estás a falar com um assistente de inteligência artificial, não com uma pessoa.",
+      privacy:
+        "As tuas mensagens são enviadas para um serviço de inteligência artificial para gerar a resposta e são guardadas para que a conversa possa continuar. Não partilhes dados sensíveis.",
+      contactNotice: "Se nos deixares os teus dados de contacto, vamos usá-los apenas para responder ao teu pedido.",
+      statusPaused: "O assistente está em pausa neste momento. Tenta novamente mais tarde.",
+      statusUnavailable: "O assistente não está disponível neste momento. Tenta novamente dentro de alguns minutos.",
+      statusLimit: "O assistente atingiu o limite de utilização por agora. Tenta novamente mais tarde.",
+      privacyUrl: "",
+      legalUrl: "",
+    },
+    launcherLabel: "Fala connosco",
+    inputPlaceholder: "Escreve a tua mensagem…",
+  },
+  de: {
+    stored: {
+      welcome: "Hallo, wie kann ich dir helfen?",
+      buttons: [],
+      aiNotice: "Du sprichst mit einem Assistenten auf Basis künstlicher Intelligenz, nicht mit einem Menschen.",
+      privacy:
+        "Deine Nachrichten werden an einen Dienst für künstliche Intelligenz gesendet, um die Antwort zu erzeugen, und gespeichert, damit das Gespräch fortgesetzt werden kann. Bitte teile keine sensiblen Daten.",
+      contactNotice: "Wenn du uns deine Kontaktdaten hinterlässt, verwenden wir sie nur, um deine Anfrage zu beantworten.",
+      statusPaused: "Der Assistent ist gerade pausiert. Bitte versuche es später noch einmal.",
+      statusUnavailable: "Der Assistent ist gerade nicht verfügbar. Bitte versuche es in ein paar Minuten noch einmal.",
+      statusLimit: "Der Assistent hat sein Nutzungslimit vorerst erreicht. Bitte versuche es später noch einmal.",
+      privacyUrl: "",
+      legalUrl: "",
+    },
+    launcherLabel: "Chatte mit uns",
+    inputPlaceholder: "Schreib deine Nachricht…",
+  },
+  it: {
+    stored: {
+      welcome: "Ciao, come posso aiutarti?",
+      buttons: [],
+      aiNotice: "Stai parlando con un assistente di intelligenza artificiale, non con una persona.",
+      privacy:
+        "I tuoi messaggi vengono inviati a un servizio di intelligenza artificiale per generare la risposta e vengono conservati per poter continuare la conversazione. Non condividere dati sensibili.",
+      contactNotice: "Se ci lasci i tuoi dati di contatto, li useremo solo per rispondere alla tua richiesta.",
+      statusPaused: "L’assistente è in pausa in questo momento. Riprova più tardi.",
+      statusUnavailable: "L’assistente non è disponibile in questo momento. Riprova tra qualche minuto.",
+      statusLimit: "L’assistente ha raggiunto per ora il suo limite di utilizzo. Riprova più tardi.",
+      privacyUrl: "",
+      legalUrl: "",
+    },
+    launcherLabel: "Chatta con noi",
+    inputPlaceholder: "Scrivi il tuo messaggio…",
+  },
 };
 
-/** The texts of a new appearance: fresh copies, so nothing shares the defaults. */
-export function initialTexts(): AppearanceTexts {
-  return { es: structuredClone(defaultTexts.es.stored), en: structuredClone(defaultTexts.en.stored) };
+/** The default texts of every language: fresh copies, so nothing shares the defaults (the new-appearance screen starts from them). */
+export function initialTexts(): Record<Language, LangTexts> {
+  return Object.fromEntries(VISITOR_LANGUAGES.map((language) => [language, structuredClone(defaultTexts[language].stored)])) as Record<Language, LangTexts>;
+}
+
+/** The texts a language reads: the stored ones, or a fresh copy of its defaults if none were ever saved. */
+export function textsOf(texts: AppearanceTexts, language: Language): LangTexts {
+  return texts[language] ?? structuredClone(defaultTexts[language].stored);
 }

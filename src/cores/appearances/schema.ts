@@ -25,9 +25,7 @@ export const appAppearances = pgTable(
     theme: text("theme", { enum: ["light", "dark", "auto"] }).notNull(),
     position: text("position", { enum: ["left", "right"] }).notNull(),
     radius: text("radius", { enum: ["sm", "md", "lg"] }).notNull().default("lg"),
-    /** Fixed to es and en in this stage; the first is the default. */
-    languages: text("languages").array().notNull().default(sql`'{es,en}'::text[]`),
-    /** By language code. */
+    /** By language code, only the languages whose texts were saved: the bot decides which are active (APP-D1). */
     texts: jsonb("texts").$type<AppearanceTexts>().notNull(),
     poweredByMode: text("powered_by_mode", { enum: ["inherit", "override", "hide"] }).notNull().default("inherit"),
     poweredByName: text("powered_by_name"),
