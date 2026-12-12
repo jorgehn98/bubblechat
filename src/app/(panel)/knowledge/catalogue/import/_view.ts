@@ -1,4 +1,4 @@
-import type { ImportListKind, ImportListPage, ImportPreview } from "@/cores/catalogue";
+import type { ImportListKind, ImportListPage, ImportPreview, ProposedRoles } from "@/cores/catalogue";
 import { plural, type Locale, type Messages } from "@/platform/i18n";
 import type { CatalogueImportTemplateProps } from "@/ui/templates/catalogue/CatalogueImportTemplate";
 import { fill } from "@/ui/templates/fill";
@@ -77,6 +77,7 @@ export function importState(preview: ImportPreview | null, locale: Locale, m: Me
     notes,
     newColumns: preview.newColumns,
     missingColumns: preview.missingColumns,
+    roles: preview.proposedRoles === null ? undefined : rolesView(preview.proposedRoles),
     deleteAbsent: options.deleteMissingRows,
     removeMissingColumns: options.removeMissingColumns,
     optionsAction: actions.options,
@@ -96,6 +97,11 @@ export function importState(preview: ImportPreview | null, locale: Locale, m: Me
     sample: preview.sample,
     applyAction: actions.apply,
   };
+}
+
+/** The proposed roles as the preview names them: a role no column got is left out, and the template says «Ninguna». */
+function rolesView({ name, price, category, listed }: ProposedRoles): NonNullable<Extract<State, { step: "preview" }>["roles"]> {
+  return { ...(name === null ? {} : { name }), ...(price === null ? {} : { price }), ...(category === null ? {} : { category }), listed };
 }
 
 /** What the page knows of the list it shows: which, the page the core gave, where it starts and how to link to the others. */

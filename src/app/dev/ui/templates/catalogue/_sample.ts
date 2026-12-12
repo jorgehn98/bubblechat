@@ -9,14 +9,14 @@ import { count } from "../../_sample";
 export const REF_KEY = "referencia";
 
 export const columns: CatalogueColumn[] = [
-  { key: "referencia", label: "Referencia", agentVisible: true, searchable: true },
-  { key: "nombre", label: "Nombre", agentVisible: true, searchable: true },
-  { key: "familia", label: "Familia", agentVisible: true, searchable: true },
-  { key: "peso", label: "Peso", agentVisible: true, searchable: false },
-  { key: "precio_sin_iva", label: "Precio sin IVA", agentVisible: true, searchable: false },
-  { key: "stock", label: "Stock", agentVisible: true, searchable: false },
-  { key: "precio_coste", label: "Precio de coste", agentVisible: false, searchable: false },
-  { key: "descripcion", label: "Descripción", agentVisible: true, searchable: true },
+  { key: "referencia", label: "Referencia", agentVisible: true, searchable: true, inList: true },
+  { key: "nombre", label: "Nombre", agentVisible: true, searchable: true, inList: true, role: "name" },
+  { key: "familia", label: "Familia", agentVisible: true, searchable: true, inList: true, role: "category" },
+  { key: "peso", label: "Peso", agentVisible: true, searchable: false, inList: false },
+  { key: "precio_sin_iva", label: "Precio sin IVA", agentVisible: true, searchable: false, inList: true, role: "price" },
+  { key: "stock", label: "Stock", agentVisible: true, searchable: false, inList: true },
+  { key: "precio_coste", label: "Precio de coste", agentVisible: false, searchable: false, inList: false },
+  { key: "descripcion", label: "Descripción", agentVisible: true, searchable: true, inList: false },
 ];
 
 type Cells = Record<string, string | undefined>;

@@ -80,6 +80,8 @@ export type CatalogueImportTexts = {
     countsMeta: string;
     counts: Record<ImportCount, string>;
     options: ImportOptionsTexts;
+    /** The roles proposed from the headers at the first import, read-only: `none` for a role no column got, `note` points to the columns dialog. */
+    roles: { title: string; meta: string; name: string; price: string; category: string; listed: string; none: string; note: string };
     errorsTitle: string;
     errorsMeta: string;
     /** "Línea {line}". */
@@ -149,6 +151,31 @@ type FileStep = {
     }
 );
 
+const ROLES = ["name", "price", "category"] as const;
+
+/** What the first import proposes for each role and for the agent's results; changed afterwards in the columns dialog. */
+function ProposedRoles({ roles, texts }: { roles: NonNullable<PreviewStep["roles"]>; texts: CatalogueImportTemplateProps["texts"]["preview"]["roles"] }) {
+  return (
+    <Card title={texts.title} aside={texts.meta}>
+      <div className={styles.optionGroup}>
+        <dl className={styles.fileFacts}>
+          {ROLES.map((role) => (
+            <div key={role}>
+              <dt>{texts[role]}</dt>
+              <dd>{roles[role] ?? texts.none}</dd>
+            </div>
+          ))}
+          <div>
+            <dt>{texts.listed}</dt>
+            <dd>{roles.listed.length === 0 ? texts.none : roles.listed.join(", ")}</dd>
+          </div>
+        </dl>
+        <p className={styles.note}>{texts.note}</p>
+      </div>
+    </Card>
+  );
+}
+
 type PreviewStep = {
   step: "preview";
   /** The prepared import (`cat_imports`), sent as `importId` by both forms. */
@@ -163,6 +190,8 @@ type PreviewStep = {
   notes?: Partial<Record<ImportCount, string>>;
   newColumns: string[];
   missingColumns: string[];
+  /** The columns proposed for each role and for the agent's results, when this import gives the catalogue its roles (its first one). */
+  roles?: { name?: string; price?: string; category?: string; listed: string[] };
   deleteAbsent: boolean;
   removeMissingColumns: boolean;
   /** Recomputes the preview (fields `importId`, `refColumn`, `deleteAbsent`, `removeMissingColumns`). */
@@ -479,6 +508,7 @@ function Preview(props: PreviewStep & { fileHref: string; texts: CatalogueImport
         action={props.optionsAction}
         texts={texts.options}
       />
+      {props.roles !== undefined && <ProposedRoles roles={props.roles} texts={texts.roles} />}
       <Card title={texts.sampleTitle} aside={texts.sampleMeta} flush>
         <Table
           caption={texts.sampleTitle}

@@ -4,7 +4,7 @@ const KNOWLEDGE_RULE =
   "Answer questions about the business (its policies, conditions, guides, how it works) from the results of search_knowledge, and search before you answer them. Never state what the documents do not say.";
 
 const CATALOGUE_RULE =
-  "Before you say that a catalogue reference exists, is available, or what its price or details are, check it with search_catalogue or get_catalogue_item. Never invent references, prices, availability or any data that the tools did not return.";
+  "Before you say that a catalogue reference exists, is available, or what its price or details are, check it with search_catalogue or get_catalogue_item. Never invent references, prices, availability or any data that the tools did not return. Search with a reference or a few product words, not the visitor's whole sentence; a search lists only some columns of each item, so open the items you talk about with get_catalogue_item when you need their other details.";
 
 /**
  * The sentence about phones depends on the form: told to ask for a prefix, a model asks for a phone

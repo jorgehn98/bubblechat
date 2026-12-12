@@ -50,21 +50,32 @@ describe("columnsInput", () => {
     ["agentVisible", "nombre"],
     ["searchable", "nombre"],
     ["searchable", "notas"],
+    ["inList", "nombre"],
+    ["role.name", "nombre"],
+    ["role.price", "precio_coste"],
+    // A role on the reference is never taken: it has none.
+    ["role.category", "referencia"],
     ["remove", "notas"],
     ["confirmRemove", "on"],
   ]);
 
-  it("keeps the display order, reads the ticked keys and forces the reference visible and searchable", () => {
+  it("keeps the display order, reads the ticked keys and the roles, and forces the reference visible, searchable and listed", () => {
     expect(columnsInput(posted, "referencia")).toEqual({
       columns: [
-        { key: "referencia", label: "Referencia", agentVisible: true, searchable: true },
-        { key: "nombre", label: "Nombre", agentVisible: true, searchable: true },
-        { key: "precio_coste", label: "Coste", agentVisible: false, searchable: false },
-        { key: "notas", label: "Notas", agentVisible: false, searchable: true },
+        { key: "referencia", label: "Referencia", agentVisible: true, searchable: true, inList: true, role: null },
+        { key: "nombre", label: "Nombre", agentVisible: true, searchable: true, inList: true, role: "name" },
+        { key: "precio_coste", label: "Coste", agentVisible: false, searchable: false, inList: false, role: "price" },
+        { key: "notas", label: "Notas", agentVisible: false, searchable: true, inList: false, role: null },
       ],
       remove: ["notas"],
       confirmRemove: true,
+      twoRoles: [],
     });
+  });
+
+  it("names a column chosen in two role selectors instead of keeping one of the roles", () => {
+    const twice = form([["key", "a"], ["label.a", "A"], ["key", "b"], ["label.b", "B"], ["role.name", "b"], ["role.price", "b"], ["role.category", ""]]);
+    expect(columnsInput(twice, "a").twoRoles).toEqual(["b"]);
   });
 
   it("does not take a removal as confirmed without the box", () => {

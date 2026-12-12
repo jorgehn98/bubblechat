@@ -1,10 +1,11 @@
-import { ImportFileError, type CatalogueColumn, type ImportOptions } from "@/cores/catalogue";
+import { ImportFileError, type CatalogueColumn, type ColumnRole, type ImportOptions } from "@/cores/catalogue";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError } from "@/platform/domain";
 import type { Messages } from "@/platform/i18n";
 
 import { describeError, errorText } from "../../_errors";
 
 const text = (value: FormDataEntryValue | null): string => (typeof value === "string" ? value : "");
+const ROLES = ["name", "price", "category"] as const satisfies readonly ColumnRole[];
 
 /** The row editor posts one `col.<key>` field per column; the bot and the row come bound, not from the form. */
 export function rowValues(formData: FormData): Record<string, string> {
@@ -15,25 +16,40 @@ export function rowValues(formData: FormData): Record<string, string> {
 }
 
 /**
- * The columns dialog posts `key` once per column in display order, `label.<key>`, and the keys
- * ticked in `agentVisible`, `searchable` and `remove`. The reference column's boxes are disabled,
- * so they are not posted: it is always visible to the agent and searchable.
+ * The columns dialog posts `key` once per column in display order, `label.<key>`, the keys
+ * ticked in `agentVisible`, `searchable`, `inList` and `remove`, and the key chosen in
+ * `role.name`, `role.price` and `role.category` (empty for none). The reference column's boxes
+ * are disabled, so they are not posted: it is always visible to the agent, searchable and listed.
+ * `twoRoles` lists the columns chosen in more than one role selector: a column holds one role, and
+ * taking either would drop the other without a word.
  */
 export function columnsInput(
   formData: FormData,
   refKey: string | null,
-): { columns: CatalogueColumn[]; remove: string[]; confirmRemove: boolean } {
+): { columns: Array<Omit<CatalogueColumn, "role"> & { role: ColumnRole | null }>; remove: string[]; confirmRemove: boolean; twoRoles: string[] } {
   const ticked = (name: string) => new Set(formData.getAll(name).map(text));
   const visible = ticked("agentVisible");
   const searchable = ticked("searchable");
+  const listed = ticked("inList");
+  const chosen = ROLES.map((role) => text(formData.get(`role.${role}`)));
+  const roleOf = (key: string) => ROLES.find((_, index) => chosen[index] === key) ?? null;
+  const twoRoles = [...new Set(chosen.filter((key, index) => key !== "" && chosen.indexOf(key) !== index))];
   return {
     columns: formData.getAll("key").map((entry) => {
       const key = text(entry);
       const isRef = key === refKey;
-      return { key, label: text(formData.get(`label.${key}`)), agentVisible: isRef || visible.has(key), searchable: isRef || searchable.has(key) };
+      return {
+        key,
+        label: text(formData.get(`label.${key}`)),
+        agentVisible: isRef || visible.has(key),
+        searchable: isRef || searchable.has(key),
+        inList: isRef || listed.has(key),
+        role: isRef ? null : roleOf(key),
+      };
     }),
     remove: [...ticked("remove")],
     confirmRemove: formData.get("confirmRemove") === "on",
+    twoRoles,
   };
 }
 

@@ -11,8 +11,10 @@ import { ColumnsDialog } from "@/ui/templates/catalogue/ColumnsDialog";
 
 const texts = dictionary("es").catalogue.texts.columns;
 const columns = [
-  { key: "ref", label: "Ref", agentVisible: true, searchable: true },
-  { key: "name", label: "Nombre", agentVisible: true, searchable: true },
+  { key: "ref", label: "Ref", agentVisible: true, searchable: true, inList: true },
+  { key: "name", label: "Nombre", agentVisible: true, searchable: true, inList: true, role: "name" as const },
+  { key: "pvp", label: "PVP", agentVisible: true, searchable: false, inList: false },
+  { key: "coste", label: "Coste", agentVisible: false, searchable: false, inList: false },
 ];
 
 const dialog = (openKey?: number, errors?: Record<string, string>) => (
@@ -35,5 +37,28 @@ describe("ColumnsDialog after a refused save", () => {
     await act(async () => root!.render(dialog(1, { name: "Demasiado largo." })));
     expect(host.querySelector("dialog")!.open).toBe(true);
     expect(document.activeElement).toBe(host.querySelector('input[name="label.name"]'));
+  });
+});
+
+describe("ColumnsDialog roles and listed columns", () => {
+  it("shows which columns are listed and which hold each role, with the reference listed and never a role", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(dialog()));
+    const listed = [...host.querySelectorAll<HTMLInputElement>('input[name="inList"]')].map((box) => [box.value, box.checked, box.disabled]);
+    expect(listed).toEqual([
+      ["ref", true, true],
+      ["name", true, false],
+      ["pvp", false, false],
+      ["coste", false, false],
+    ]);
+    const select = (role: string) => host!.querySelector<HTMLSelectElement>(`select[name="role.${role}"]`)!;
+    expect(select("name").value).toBe("name");
+    expect(select("price").value).toBe("");
+    // A column hidden from the agent is not offered: a role on it would do nothing.
+    expect([...select("price").options].map((option) => option.value)).toEqual(["", "name", "pvp"]);
+    // Each select has its visible label.
+    expect(host.querySelector(`label[for="${select("category").id}"]`)?.textContent).toBe(texts.roles.category);
   });
 });

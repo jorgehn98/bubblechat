@@ -4,7 +4,9 @@ import { useId, useState } from "react";
 
 import { useResultFocus } from "../../a11y/ResultFocus";
 import { Checkbox } from "../../controls/Checkbox";
+import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
+import { Select } from "../../controls/Select";
 import { cx } from "../../cx";
 import { Table } from "../../data/Table";
 import { Dialog } from "../../feedback/Dialog";
@@ -14,7 +16,7 @@ import { StatusSlot } from "../../feedback/StatusSlot";
 import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
-import type { CatalogueColumn } from "./column";
+import type { CatalogueColumn, ColumnRole } from "./column";
 import styles from "./catalogue.module.css";
 
 export type ColumnsDialogTexts = {
@@ -23,9 +25,12 @@ export type ColumnsDialogTexts = {
   description: string;
   close: string;
   caption: string;
-  headers: { label: string; agentVisible: string; searchable: string; remove: string };
+  headers: { label: string; agentVisible: string; searchable: string; inList: string; remove: string };
   /** Accessible names per row: "Nombre de {column}", "{column}: visible para el agente"… */
-  a11y: { label: string; agentVisible: string; searchable: string; remove: string };
+  a11y: { label: string; agentVisible: string; searchable: string; inList: string; remove: string };
+  /** The selects under the table: which column holds the name, the price and the category, or none. */
+  /** `duplicate` is the error under a column chosen for two roles. */
+  roles: { legend: string; none: string; duplicate: string } & Record<ColumnRole, string>;
   /** Pill on the reference column. */
   reference: string;
   /** What each option means, and why the reference has none. Shown under the table. */
@@ -41,8 +46,9 @@ export type ColumnsDialogTexts = {
 export type ColumnsForm = {
   /**
    * Fields: `key` once per column in order, `label.<key>`, the column keys
-   * checked in `agentVisible`, `searchable` and `remove`, and
-   * `confirmRemove=on` when any is removed. The reference column sends only
+   * checked in `agentVisible`, `searchable`, `inList` and `remove`, the key
+   * chosen in `role.name`, `role.price` and `role.category` (empty for none),
+   * and `confirmRemove=on` when any is removed. The reference column sends only
    * its key and label. The checkbox is required only in the browser: the
    * server must also refuse a removal without `confirmRemove`.
    */
@@ -66,7 +72,9 @@ type ColumnsDialogProps = {
   texts: ColumnsDialogTexts;
 };
 
-/** "Columnas": label, agent visibility and search per column; the reference cannot be removed. */
+const ROLES: ColumnRole[] = ["name", "price", "category"];
+
+/** "Columnas": label, agent visibility, search and listing per column, the role columns; the reference cannot be removed. */
 export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogProps) {
   const errorIdBase = useId();
   // Whether any "Quitar" is checked: removing is destructive and asks for one more tick.
@@ -76,15 +84,15 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
   const formRef = useResultFocus<HTMLFormElement>(form.openKey);
   const h = texts.headers;
   const a = texts.a11y;
-  const check = (name: "agentVisible" | "searchable" | "remove", label: string, short: string) => (column: CatalogueColumn) => {
+  const check = (name: "agentVisible" | "searchable" | "inList" | "remove", label: string, short: string) => (column: CatalogueColumn) => {
     const isRef = column.key === refKey;
     if (isRef && name === "remove") return undefined;
     return (
       <Checkbox
         name={name}
         value={column.key}
-        // The reference is always visible and searchable: shown checked, not editable.
-        defaultChecked={isRef || (name !== "remove" && column[name])}
+        // The reference is always visible, searchable and listed: shown checked, not editable.
+        defaultChecked={isRef || (name !== "remove" && column[name] === true)}
         disabled={isRef}
         label={
           <>
@@ -156,10 +164,31 @@ export function ColumnsDialog({ columns, refKey, form, texts }: ColumnsDialogPro
               },
               { key: "agentVisible", header: h.agentVisible, render: check("agentVisible", a.agentVisible, h.agentVisible) },
               { key: "searchable", header: h.searchable, render: check("searchable", a.searchable, h.searchable) },
+              { key: "inList", header: h.inList, render: check("inList", a.inList, h.inList) },
               { key: "remove", header: h.remove, render: check("remove", a.remove, h.remove) },
             ]}
           />
         </div>
+        <fieldset className={styles.roles}>
+          <legend className={styles.groupLabel}>{texts.roles.legend}</legend>
+          {ROLES.map((role) => (
+            <Field key={role} label={texts.roles[role]}>
+              {(p) => (
+                <Select {...p} name={`role.${role}`} defaultValue={columns.find((column) => column.role === role)?.key ?? ""}>
+                  <option value="">{texts.roles.none}</option>
+                  {/* A role only counts on a column the agent sees (CAT-D13), so a hidden one is not offered. */}
+                  {columns
+                    .filter((column) => column.key !== refKey && column.agentVisible)
+                    .map((column) => (
+                      <option key={column.key} value={column.key}>
+                        {column.label}
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </Field>
+          ))}
+        </fieldset>
         <ul className={styles.help}>
           {texts.help.map((line) => (
             <li key={line}>{line}</li>

@@ -34,6 +34,7 @@ function preview(over: Partial<ImportPreview> = {}): ImportPreview {
     errorCount: 0,
     exceedsSizeLimit: false,
     sample: { columns: ["referencia"], rows: [["A-1"]] },
+    proposedRoles: null,
     result: null,
     ...over,
   };
@@ -237,5 +238,14 @@ describe("the lists of lines of a preview", () => {
     expect(shown?.rows.map((row) => row.problem)).toEqual(["The reference DUP repeats (other line: 30).", "It has more cells than the header."]);
     // The same line heads two entries: their keys differ.
     expect(new Set(shown?.rows.map((row) => row.key)).size).toBe(2);
+  });
+});
+
+describe("importState: the roles a first import proposes", () => {
+  it("names the column of each role and the listed ones, leaves out a role no column got, and shows nothing on a later import", () => {
+    const first = state(preview({ proposedRoles: { name: "nombre", price: null, category: "familia", listed: ["nombre", "familia"] } }));
+    expect(first).toMatchObject({ step: "preview", roles: { name: "nombre", category: "familia", listed: ["nombre", "familia"] } });
+    expect((first as { roles: object }).roles).not.toHaveProperty("price");
+    expect(state(preview())).toMatchObject({ step: "preview", roles: undefined });
   });
 });

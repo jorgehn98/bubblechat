@@ -30,8 +30,9 @@ export async function register() {
       registerJob(closeMonthJob.name, async () => void (await closePreviousMonth()), closeMonthJob.options);
       const { syncJob, syncRailway } = await import("./cores/infra");
       registerJob(syncJob.name, async () => void (await syncRailway()), syncJob.options);
-      const { purgeStaleImports, purgeStaleImportsJob } = await import("./cores/catalogue");
+      const { assignRoles, assignRolesJob, ensureCatalogueRoles, purgeStaleImports, purgeStaleImportsJob } = await import("./cores/catalogue");
       registerJob(purgeStaleImportsJob.name, async () => void (await purgeStaleImports()), purgeStaleImportsJob.options);
+      registerJob(assignRolesJob.name, async () => void (await assignRoles()), assignRolesJob.options);
       const { analyzeIdle, analyzeIdleJob, purgeOrphans, purgeOrphansJob } = await import("./cores/analytics");
       registerJob(analyzeIdleJob.name, async () => void (await analyzeIdle()), analyzeIdleJob.options);
       registerJob(purgeOrphansJob.name, async () => void (await purgeOrphans()), purgeOrphansJob.options);
@@ -42,8 +43,10 @@ export async function register() {
       const { startNodeServer } = await import("./platform/config/startup");
       await startNodeServer();
 
-      // After the queue starts, so it can queue a fetch. It never throws: a missing rate must not stop the server.
+      // After the queue starts, so they can queue a job. Neither throws: a missing rate or a catalogue still without
+      // column roles must not stop the server.
       await ensureFxRates();
+      await ensureCatalogueRoles();
 
       stage = "admin bootstrap";
       const [{ bootstrapAdmin }, { getEnv }] = await Promise.all([import("./cores/access"), import("./platform/config/env")]);

@@ -79,3 +79,30 @@ describe("CatalogueImportTemplate preview with a blocking notice", () => {
     expect(html).toContain("Aplicar la importación");
   });
 });
+
+describe("CatalogueImportTemplate preview of a first import", () => {
+  it("shows the proposed roles, «Ninguna» for a role no column got, and points to the columns dialog", () => {
+    const html = render({
+      step: "preview",
+      importId: "imp-1",
+      file: { name: "c.csv", encoding: "UTF-8", separator: ";", lines: "2", columns: "3" },
+      fileColumns: ["ref", "nombre", "familia"],
+      refColumn: "ref",
+      counts: { inserted: "2", updated: "0", unchanged: "0", deleted: "0", ignored: "0" },
+      newColumns: ["ref", "nombre", "familia"],
+      missingColumns: [],
+      roles: { name: "nombre", category: "familia", listed: ["nombre", "familia"] },
+      deleteAbsent: false,
+      removeMissingColumns: false,
+      optionsAction: noop,
+      errors: [],
+      sample: { columns: ["ref"], rows: [["A-1"]] },
+      applyAction: noop,
+    });
+    const roles = c.texts.preview.roles;
+    expect(html).toContain(`<dt>${roles.name}</dt><dd>nombre</dd>`);
+    expect(html).toContain(`<dt>${roles.price}</dt><dd>${roles.none}</dd>`);
+    expect(html).toContain(`<dt>${roles.listed}</dt><dd>nombre, familia</dd>`);
+    expect(html).toContain("«Columnas»");
+  });
+});

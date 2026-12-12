@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { CATALOGUE_LIMITS } from "./limits";
 import { compactData, compactRef, contentHash, normalizeRef, searchTextOf, storedBytes, valueOf } from "./normalize";
+import { derivedKeysOf, derivedOf, needsRoles, proposeRoles, type DerivedKeys } from "./roles";
 import { searchKeys } from "./rules";
 import { STAGED_ERRORS, type CatalogueColumn, type ImportOptions } from "./types";
 
@@ -22,6 +23,9 @@ export interface RowWrite {
   data: Record<string, string>;
   contentHash: string;
   searchText: string;
+  /** Numeric text, from the price column (CAT-D19). */
+  price: string | null;
+  categoryNorm: string | null;
 }
 
 const lower = (text: string) => text.toLowerCase();
@@ -83,9 +87,12 @@ export interface DiffSetup {
   missingColumns: string[];
   /** The columns taken out of every row (`removeMissingColumns`). */
   removed: ReadonlySet<string>;
-  /** The columns the catalogue has after applying, and the ones its rows are searched through. */
+  /** The columns the catalogue has after applying, the ones its rows are searched through and where their price and category come from. */
   columns: CatalogueColumn[];
   searchable: string[];
+  derived: DerivedKeys;
+  /** This import gives the catalogue its roles (its first import, or one of a catalogue from before 1.0.6). */
+  proposesRoles: boolean;
 }
 
 /** Throws when the reference column is not in the file (the caller checks first). */
@@ -98,10 +105,13 @@ export function setupDiff(columns: readonly CatalogueColumn[], headers: readonly
   const newColumns = [...present].filter((key) => !existing.has(key));
   const missingColumns = columns.map((column) => column.key).filter((key) => !present.has(key));
   const removed = options.removeMissingColumns ? new Set(missingColumns) : new Set<string>();
-  const finalColumns: CatalogueColumn[] = [
+  // A first import, or a catalogue from before 1.0.6: the columns get their roles now (CAT-D19).
+  const proposesRoles = columns.length === 0 || needsRoles(columns);
+  const kept: CatalogueColumn[] = [
     ...columns.filter((column) => !removed.has(column.key)),
-    ...newColumns.map((key) => ({ key, label: key, agentVisible: true, searchable: true })),
+    ...newColumns.map((key) => ({ key, label: key, agentVisible: true, searchable: true, ...(proposesRoles ? {} : { inList: false }) })),
   ].map((column) => (column.key === refKey ? { ...column, agentVisible: true, searchable: true } : column));
+  const finalColumns = proposesRoles ? proposeRoles(kept, refKey) : kept;
   return {
     headers,
     options,
@@ -114,6 +124,8 @@ export function setupDiff(columns: readonly CatalogueColumn[], headers: readonly
     removed,
     columns: finalColumns,
     searchable: searchKeys(finalColumns),
+    derived: derivedKeysOf(finalColumns),
+    proposesRoles,
   };
 }
 
@@ -138,6 +150,7 @@ export function planRow(setup: DiffSetup, cells: readonly string[], stored: Stor
     data,
     contentHash: contentHash(data),
     searchText: searchTextOf(data, setup.searchable),
+    ...derivedOf(data, setup.derived),
   });
   if (!stored) return { action: "insert", write: toWrite(compactData(fileData)) };
   const storedData = (): Record<string, string> => {

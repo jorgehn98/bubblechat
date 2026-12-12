@@ -9,6 +9,7 @@ import { actorOf, ConflictError, InvalidInputError, isUuid, NotFoundError, parse
 
 import { setupDiff, refIndexOf, type DiffSetup } from "./internal/diff";
 import { importFileSchema, openFile, resolveOptions, type OpenedFile } from "./internal/file";
+import { needsRoles, proposedRolesOf } from "./internal/roles";
 import { CATALOGUE_LIMITS, WRITE_BATCH } from "./internal/limits";
 import { analyzeStaged, applyStaged, diffStaged, isListCursor, listStaged, markDuplicates, reclassify, stageRows, type StagedDiff } from "./internal/staging";
 import {
@@ -36,7 +37,20 @@ const subject = (botId: string, clientId: string) => ({ type: "catalogue", id: b
 /** What the preview holds besides what the import row keeps in columns. */
 type StoredPreview = Pick<
   ImportPreview,
-  "refColumnLocked" | "counts" | "ignoredLines" | "newColumns" | "missingColumns" | "currentRows" | "largeDelete" | "errors" | "errorCount" | "shortLines" | "shortLineCount" | "sample" | "exceedsSizeLimit"
+  | "refColumnLocked"
+  | "counts"
+  | "ignoredLines"
+  | "newColumns"
+  | "missingColumns"
+  | "currentRows"
+  | "largeDelete"
+  | "errors"
+  | "errorCount"
+  | "shortLines"
+  | "shortLineCount"
+  | "sample"
+  | "exceedsSizeLimit"
+  | "proposedRoles"
 >;
 
 type ImportRow = typeof catImports.$inferSelect & { expired: boolean };
@@ -66,6 +80,8 @@ function toPreview(row: ImportRow, version: number): ImportPreview {
     fileColumns: row.headers,
     options: row.options,
     ...stored,
+    // A preview stored by 1.0.5 has no proposal.
+    proposedRoles: stored.proposedRoles ?? null,
     result: row.result
       ? { counts: row.result.counts, durationMs: row.result.durationMs, appliedAt: new Date(row.result.appliedAt) }
       : null,
@@ -87,6 +103,7 @@ function previewOf(diff: StagedDiff, locked: boolean, setup: DiffSetup): StoredP
     shortLineCount: diff.shortLineCount,
     sample: { columns: [...setup.headers], rows: diff.sample },
     exceedsSizeLimit: diff.exceedsSizeLimit,
+    proposedRoles: setup.proposesRoles ? proposedRolesOf(setup.columns, setup.refKey) : null,
   };
 }
 
@@ -339,8 +356,10 @@ export async function applyImport(
     // The version did not move, so this is the diff that was previewed.
     const setup = setupDiff(catalogue.columns, row.headers, row.options);
     await applyStaged(tx, { importId: row.id, botId, setup, expected: stored.counts });
-    // The rows the file does not mention still hold the values of the columns being dropped.
-    if (options.removeMissingColumns && setup.missingColumns.length > 0) await rewriteRows(tx, botId, setup.columns, new Set(setup.missingColumns));
+    // The rows the file does not mention still hold the values of the columns being dropped, or were written before the
+    // columns had roles: their searched text, price and category are built again.
+    const dropsColumns = options.removeMissingColumns && setup.missingColumns.length > 0;
+    if (dropsColumns || needsRoles(catalogue.columns)) await rewriteRows(tx, botId, setup.columns, new Set(dropsColumns ? setup.missingColumns : []));
     await touchCatalogue(tx, botId, { columns: setup.columns, refKey: setup.refKey, lastImportAt: new Date() });
 
     const result = { counts: stored.counts, durationMs: Math.round(performance.now() - startedAt), appliedAt: new Date() };

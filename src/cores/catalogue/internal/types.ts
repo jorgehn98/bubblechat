@@ -1,12 +1,21 @@
 import type { CsvDelimiter, CsvEncoding } from "@/platform/csv";
 import { DomainError } from "@/platform/domain";
 
+/** What a column is for besides holding a value (CAT-D19); at most one column has each. */
+export type ColumnRole = "name" | "price" | "category";
+
 /** One column of a bot's catalogue. `key` is the CSV header it came from (trimmed). */
 export interface CatalogueColumn {
   key: string;
   label: string;
   agentVisible: boolean;
   searchable: boolean;
+  /**
+   * Shown in the agent's search results, which list each row by its reference and these columns (the reference
+   * column always is). Absent only in a catalogue from before 1.0.6 whose roles were not assigned yet.
+   */
+  inList?: boolean;
+  role?: ColumnRole;
 }
 
 export interface Catalogue {
@@ -103,6 +112,13 @@ export interface ImportListPage {
   next: string | null;
 }
 
+export interface ProposedRoles {
+  name: string | null;
+  price: string | null;
+  category: string | null;
+  listed: string[];
+}
+
 export interface ImportPreview {
   importId: string;
   botId: string;
@@ -133,6 +149,12 @@ export interface ImportPreview {
   shortLineCount: number;
   /** The first 5 data rows of the file, raw cells by file column (each cut to 500 characters). */
   sample: { columns: string[]; rows: string[][] };
+  /**
+   * The roles and listed columns proposed from the headers (CAT-D19), by column key, when this import gives the
+   * catalogue its roles: its first import, or one of a catalogue from before 1.0.6. Null otherwise. The columns dialog
+   * changes them once the import is applied. `listed` leaves out the reference column, which is always listed.
+   */
+  proposedRoles: ProposedRoles | null;
   /** Applying would grow the catalogue's data past `maxDataBytes` (it is refused with `catalogue_too_large`). */
   exceedsSizeLimit: boolean;
   /** Set once applied. */

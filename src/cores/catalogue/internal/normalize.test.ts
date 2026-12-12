@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cleanText, compactData, compactRef, contentHash, foldText, normalizeRef, queryTerms, searchTextOf, valueOf } from "./normalize";
+import { cleanText, compactData, compactRef, contentHash, contentWords, foldText, normalizeRef, queryTerms, searchTextOf, valueOf } from "./normalize";
 
 describe("normalizeRef", () => {
   it("trims, lowercases, collapses spaces and keeps accents and punctuation", () => {
@@ -51,6 +51,26 @@ describe("queryTerms", () => {
       { joined: "12", split: "12" },
       { joined: "mesas", split: "mesas" },
     ]);
+  });
+});
+
+describe("contentWords", () => {
+  it("drops stop words of both languages and punctuation at the edges of a word", () => {
+    expect(contentWords("necesito una lampara de pie, negra (ip44) para el salon")).toBe("lampara pie negra ip44 salon");
+    expect(contentWords("a lamp for the kitchen")).toBe("lamp kitchen");
+  });
+
+  it("keeps «sin» and «no», which name products here", () => {
+    expect(contentWords("busco un frigorifico no frost y pan sin gluten")).toBe("frigorifico no frost pan sin gluten");
+  });
+
+  it("keeps punctuation inside a word, quantities and short words that are not stop words", () => {
+    expect(contentWords("ref ab-12/x de 15 w talla xl")).toBe("ref ab-12/x 15 w talla xl");
+  });
+
+  it("keeps every word when all of them are stop words, and gives nothing for punctuation alone", () => {
+    expect(contentWords("de la")).toBe("de la");
+    expect(contentWords("!! ?")).toBe("");
   });
 });
 

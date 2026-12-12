@@ -115,6 +115,28 @@
   color: var(--bc-danger);
 }
 
+/* The role selects of the columns dialog: one row on wide screens, one under another on phones. */
+.roles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--bc-space-4);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.roles legend {
+  margin-block-end: var(--bc-space-2);
+  padding: 0;
+}
+
+@media (max-width: 640px) {
+  .roles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .help {
   display: flex;
   flex-direction: column;
