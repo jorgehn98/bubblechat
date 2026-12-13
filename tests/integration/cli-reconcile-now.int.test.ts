@@ -19,6 +19,12 @@ const admin: Scope = { kind: "admin", userId: randomUUID() };
 const MANAGEMENT_KEY = "sk-or-v1-management-secret-0123456789abcdef";
 
 const dayAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+/** The last weekday before today: the ECB publishes no rate on a Saturday or Sunday, and one dated then is refused. */
+const lastWeekdayAgo = (): string => {
+  let days = 1;
+  while ([0, 6].includes(new Date(Date.now() - days * 86_400_000).getUTCDay())) days++;
+  return dayAgo(days);
+};
 
 let openrouter: FakeManagement;
 let railway: FakeRailway;
@@ -87,7 +93,7 @@ describe("reconcile-now", () => {
     const [ready, disabled] = [await account(), await account("disabled")];
     await account("pending");
     await connect();
-    ecb.rates.set(dayAgo(1), "1.1000");
+    ecb.rates.set(lastWeekdayAgo(), "1.1000");
 
     expect(await run([])).toBe(0);
 
