@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.14] - 2026-12-13
+
+### Fixed
+
+- A tool call cut off by the end of the turn (the visitor closed or reloaded the page, the bot's turn timeout, a server stop) is recorded as `cancelled`, not `tool_failed` (#14, #37): the external system may have completed it, for example an email may have been sent. The transcript shows it with an «Interrupted» pill and a line saying it may have been completed, and the privacy export and erasure still count it as a call that may have reached its receiver. A call the turn ended before it started is still `tool_failed`, and the bot's tool timeout is still `timeout`.
+
+### Upgrading
+
+- No migration. Going back to 1.0.13 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back).
+
 ## [1.0.13] - 2026-12-13
 
 ### Fixed
