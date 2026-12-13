@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
 import { createBot } from "@/cores/bots";
 import { archiveClient, createClient, restoreClient } from "@/cores/clients";
@@ -20,6 +20,7 @@ const marker = (name: string) => `mk-${name}-${tag()}`;
 
 beforeAll(() => runMigrations(inject("testDatabaseUrl")));
 beforeEach(() => resetAlertLimits());
+afterEach(() => vi.restoreAllMocks());
 afterAll(() => closeDb());
 
 async function newClient() {
@@ -41,6 +42,14 @@ const alertRows = (clientId: string) =>
   rows<{ id: string; occurrences: number; detail: string | null; url: string | null; title: string; bot_id: string | null; level: string }>(
     sql`select id, occurrences, detail, url, title, bot_id, level from alr_alerts where client_id = ${clientId} order by received_at, id`,
   );
+/**
+ * The groups of a client's alerts: how many rows, their total count and the latest detail. A run that crosses a
+ * UTC hour splits one group in two rows; each row still has exactly one event, and no count is lost.
+ */
+async function groupsOf(clientId: string) {
+  const all = await alertRows(clientId);
+  return { rows: all.length, occurrences: all.reduce((sum, row) => sum + row.occurrences, 0) };
+}
 const receivedEvents = async (clientId: string) => (await listEvents({ code: "alerts.received", clientId, limit: 100 })).items;
 
 describe("the alerts key", () => {
@@ -145,22 +154,26 @@ describe("ingestAlert", () => {
     const same = body();
     const ids = [];
     for (let i = 1; i <= 10; i++) ids.push(await accepted(key, { ...same, detail: `attempt ${i}`, ...(i === 10 ? {} : { url: "https://n8n.example.com/x" }) }));
-    expect(new Set(ids).size).toBe(1);
-    expect(await alertRows(clientId)).toEqual([expect.objectContaining({ id: ids[0], occurrences: 10, detail: "attempt 10", url: null })]);
-    expect(await receivedEvents(clientId)).toHaveLength(1);
+    const first = await groupsOf(clientId);
+    // One row, unless the run crossed an hour: then two, each with its own event.
+    expect(first.rows).toBe(new Set(ids).size);
+    expect(first.rows).toBeLessThanOrEqual(2);
+    expect(first.occurrences).toBe(10);
+    expect(await receivedEvents(clientId)).toHaveLength(first.rows);
+    expect(await getAlert(admin, ids[9]!)).toMatchObject({ detail: "attempt 10", url: null });
 
     // A different level, bot or title is another group.
     const botId = await newBot(clientId);
     await accepted(key, { ...same, level: "warning" });
     await accepted(key, { ...same, botId });
     await accepted(key, { ...same, title: `${same.title} again` });
-    expect(await alertRows(clientId)).toHaveLength(4);
+    expect(await alertRows(clientId)).toHaveLength(first.rows + 3);
 
     // The first group's hour is over: the same alert now opens a new row and a new event.
-    await db().execute(sql`update alr_alerts set hour = hour - interval '1 hour' where id = ${ids[0]}`);
+    await db().execute(sql`update alr_alerts set hour = hour - interval '1 hour' where id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`);
     const next = await accepted(key, same);
-    expect(next).not.toBe(ids[0]);
-    expect(await receivedEvents(clientId)).toHaveLength(5);
+    expect(ids).not.toContain(next);
+    expect(await receivedEvents(clientId)).toHaveLength(first.rows + 4);
   });
 
   it("neither duplicates the row nor loses a count when equal alerts arrive at once", async () => {
@@ -170,8 +183,10 @@ describe("ingestAlert", () => {
     await Promise.all(Array.from({ length: 8 }, () => db().execute(sql`select pg_sleep(0.05)`)));
     const results = await Promise.all(Array.from({ length: 20 }, () => ingestAlert({ key, body: same })));
     expect(results.every((result) => result.kind === "accepted")).toBe(true);
-    expect(await alertRows(clientId)).toEqual([expect.objectContaining({ occurrences: 20 })]);
-    expect(await receivedEvents(clientId)).toHaveLength(1);
+    const groups = await groupsOf(clientId);
+    expect(groups.occurrences).toBe(20);
+    expect(groups.rows).toBeLessThanOrEqual(2);
+    expect(await receivedEvents(clientId)).toHaveLength(groups.rows);
   });
 
   it("answers a missing, malformed, unknown or revoked key, and one of an archived client, the same; restoring brings it back", async () => {
@@ -209,6 +224,40 @@ describe("ingestAlert", () => {
     expect(await alertRows(clientId)).toEqual([]);
   });
 
+  it("stores nothing and fails when the event of a new group cannot be written, so the sender can retry", async () => {
+    const { clientId, key } = await newClient();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await db().execute(sql.raw("create function alerts_test_no_event() returns trigger language plpgsql as $$ begin raise exception 'cut'; end $$"));
+    await db().execute(sql.raw(`create trigger alerts_test_no_event before insert on plt_events for each row when (new.client_id = '${clientId}') execute function alerts_test_no_event()`));
+    try {
+      await expect(ingestAlert({ key, body: body() })).rejects.toThrow("alert event not recorded");
+    } finally {
+      await db().execute(sql.raw("drop trigger alerts_test_no_event on plt_events"));
+      await db().execute(sql.raw("drop function alerts_test_no_event()"));
+    }
+    expect(logged.mock.calls).toEqual([["Could not record event alerts.received: P0001"]]);
+    expect(await alertRows(clientId)).toEqual([]);
+    expect(await receivedEvents(clientId)).toEqual([]);
+  });
+
+  it("still accepts a stored alert when its reception cannot be noted on the key, logging a code alone", async () => {
+    const { clientId, key } = await newClient();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await db().execute(sql.raw("create function alerts_test_no_note() returns trigger language plpgsql as $$ begin raise exception 'cut'; end $$"));
+    await db().execute(sql.raw(`create trigger alerts_test_no_note before update on alr_endpoints for each row when (old.client_id = '${clientId}') execute function alerts_test_no_note()`));
+    let result;
+    try {
+      result = await ingestAlert({ key, body: body() });
+    } finally {
+      await db().execute(sql.raw("drop trigger alerts_test_no_note on alr_endpoints"));
+      await db().execute(sql.raw("drop function alerts_test_no_note()"));
+    }
+    expect(result).toMatchObject({ kind: "accepted" });
+    expect(logged.mock.calls).toEqual([["Could not note an alert reception: P0001"]]);
+    expect(await alertRows(clientId)).toHaveLength(1);
+    expect(await receivedEvents(clientId)).toHaveLength(1);
+  });
+
   it("takes 120 alerts a minute per key, then refuses with the seconds to wait and one event for the window", async () => {
     const { clientId, key } = await newClient();
     const other = await newClient();
@@ -221,7 +270,7 @@ describe("ingestAlert", () => {
     expect((await ingestAlert({ key, body: same })).kind).toBe("limited");
     await accepted(other.key, body());
 
-    expect(await alertRows(clientId)).toEqual([expect.objectContaining({ occurrences: 120 })]);
+    expect((await groupsOf(clientId)).occurrences).toBe(120);
     const [endpoint] = await rows<{ id: string }>(sql`select id from alr_endpoints where client_id = ${clientId}`);
     expect((await listEvents({ code: "alerts.rate_limited", clientId, limit: 10 })).items).toEqual([
       expect.objectContaining({ level: "warn", clientId, subjectType: "alert_key", subjectId: endpoint!.id, data: {} }),

@@ -52,6 +52,22 @@ describe("the body of an alert", () => {
     expect(parseInput(alertBodySchema, { ...minimal, detail: " \u0000 " }).detail).toBeNull();
   });
 
+  it("drops the bidirectional controls and keeps the joiners of emoji", () => {
+    const bidi = "\u061C\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069";
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    const parsed = parseInput(alertBodySchema, { ...minimal, source: `n8n${bidi}`, title: `\u202Egnp.exe ${family}`, detail: `a${bidi}b` });
+    expect(parsed).toMatchObject({ source: "n8n", title: `gnp.exe ${family}`, detail: "ab" });
+  });
+
+  it("stores a URL as the parser writes it and refuses one with credentials", () => {
+    expect(parseInput(alertBodySchema, { ...minimal, url: "HTTPS://N8N.Example.com:443/a b/../exec?x=1" }).url).toBe("https://n8n.example.com/exec?x=1");
+    for (const url of ["https://user:secret@n8n.example.com/x", "https://user@n8n.example.com/x", "http://:secret@n8n.example.com/x"]) {
+      expect(refusal({ ...minimal, url })).toEqual({ url: "invalid_url" });
+    }
+    // The limit applies to the stored form: 1,000 spaces become 3,000 characters of percent-encoding.
+    expect(refusal({ ...minimal, url: `https://n8n.example.com/?q=${"a b".repeat(400)}` })).toEqual({ url: "too_long" });
+  });
+
   it("counts the limits in characters: source 100, title 200, detail 4000, url 2000", () => {
     expect(refusal({ ...minimal, source: "ñ".repeat(100), title: "ñ".repeat(200), detail: "ñ".repeat(4000), url: urlOf(2000) })).toBeNull();
     expect(refusal({ ...minimal, source: "s".repeat(101) })).toEqual({ source: "too_long" });

@@ -238,7 +238,7 @@ A bot has no limit of external tools, webhooks and MCP servers; the model provid
 The bot's **Settings** tab (administrator only) holds:
 
 - **Monthly spend cap**, optional and off by default, in USD credits, with an hourly ceiling derived from it (10% of the cap, at least 0.50 USD). When reached, the widget shows the limit notice and the bot stops calling the model. It brakes rather than cuts exactly: a cost counts once it is known.
-- **Retention** of conversations (12 months by default), contacts (24 months) and automation alerts (90 days), enforced by a daily purge.
+- **Retention** of conversations (12 months by default) and contacts (24 months), enforced by a daily purge.
 
 **Privacy** (administrator) finds a person by email, phone or conversation id, exports what is stored about them as JSON and erases it, and says what stays outside (webhooks and external tools that already received data). Details: [privacy](docs/cores/privacy.md).
 

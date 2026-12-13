@@ -39,7 +39,7 @@ Each client has at most one alerts key. The administrator creates, regenerates a
 | `at` | no | ISO 8601 with a time zone (`Z` or an offset): when it happened, for information only |
 | `botId` | no | the id of one of the client's bots, if the failure is about one |
 
-Unknown fields are refused. Control characters other than tab and line feed are removed and the text is trimmed before the limits are checked. Leave out a field you do not have rather than sending an empty string or `null`.
+Unknown fields are refused. Control characters other than tab and line feed, and bidirectional controls (which could show a title in another order than it has), are removed and the text is trimmed before the limits are checked. The URL is stored as the URL parser writes it (`HTTPS://Host.example` becomes `https://host.example/`), and the 2,000 characters apply to that form; a URL with a user name or password is refused. Leave out a field you do not have rather than sending an empty string or `null`.
 
 | Answer | Body | When |
 |---|---|---|
@@ -48,7 +48,7 @@ Unknown fields are refused. Control characters other than tab and line feed are 
 | `401` | `{ "error": "unauthorized" }` | Missing, malformed, unknown or revoked key, or an archived client: always the same answer |
 | `413` | `{ "error": "too_large" }` | Body over 16 KiB |
 | `422` | `{ "error": "bot_not_found" }` | `botId` does not exist or is another client's |
-| `429` | `{ "error": "rate_limited" }` | More than 120 alerts in a minute with this key; wait the seconds in `Retry-After` |
+| `429` | `{ "error": "rate_limited" }` | More than 120 requests in a minute with this key; wait the seconds in `Retry-After`. Every request with a valid key counts, also one refused as an invalid body or a foreign bot; only those refused by this limit do not |
 
 Every answer carries `Cache-Control: no-store`. There is no CORS: the endpoint is for servers, not browsers.
 
@@ -70,13 +70,13 @@ Create an **error workflow** in n8n and set it as the error workflow of the work
 {{ JSON.stringify({
   level: "error",
   source: ("n8n · " + $json.workflow.name).slice(0, 100),
-  title: ("Node " + ($json.execution.lastNodeExecuted || "trigger") + " failed").slice(0, 200),
-  detail: ($json.execution.error ? $json.execution.error.message : "").slice(0, 4000),
-  url: $json.execution.url || undefined
+  title: ("Node " + ($json.execution?.lastNodeExecuted || "trigger") + " failed").slice(0, 200),
+  detail: ($json.execution?.error?.message ?? $json.trigger?.error?.message ?? "").slice(0, 4000),
+  url: $json.execution?.url || undefined
 }) }}
 ```
 
-Add `botId: "<bot id>"` when the workflow belongs to one bot. n8n only gives the execution URL when the failed execution is saved: turn on *Save failed production executions* in the settings of the watched workflows. When the trigger of a watched workflow is what failed, n8n sends a `trigger` object instead and less in `execution`; the expression above still sends a valid alert, titled "Node trigger failed".
+Add `botId: "<bot id>"` when the workflow belongs to one bot. n8n only gives the execution URL when the failed execution is saved: turn on *Save failed production executions* in the settings of the watched workflows. When the trigger of a watched workflow is what failed (a webhook or polling trigger that could not start), n8n sends `trigger` and `workflow` and no `execution`; that is why the expression reads `execution` with `?.`. Such an alert is titled "Node trigger failed", takes its detail from `trigger.error.message` and has no URL.
 
 **Send only what helps you find the failure: the workflow, the node, a short message and the execution URL. Never send the input data of the execution** (the contact a form sent, the content of an email or a row). An alert may still hold personal data, such as an address that bounced: that is why alerts are kept 90 days, only the administrator sees them and they can be deleted by hand. They are not part of a person's search, export or erasure in the privacy page, because their text cannot reliably find someone.
 

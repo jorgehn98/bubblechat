@@ -6,7 +6,7 @@ import { z } from "zod";
 import { ownerOf } from "@/cores/bots";
 import { clientStatus } from "@/cores/clients";
 import { record as audit } from "@/platform/audit";
-import { getDb } from "@/platform/db";
+import { getDb, safeErrorCode } from "@/platform/db";
 import { actorOf, assertAdmin, InvalidInputError, isUuid, NotFoundError, parseInput, uuidListSchema, type Scope } from "@/platform/domain";
 import { record as recordEvent, type EventLevel } from "@/platform/events";
 
@@ -95,14 +95,22 @@ export async function ingestAlert({ key, body }: { key: string; body: unknown })
     if (!row) throw new Error("upsert returned no row");
     // Only the insert that opened the group: an update has already counted at least two.
     if (row.occurrences === 1) {
-      await recordEvent(
+      const recorded = await recordEvent(
         { level: alert.level, code: "alerts.received", clientId, subjectType: "alert", subjectId: row.id, ...(botId ? { data: { botId } } : {}) },
         tx,
       );
+      // `record` is best effort; here a group without its event would never reach Activity or the count of
+      // errors, so the whole alert rolls back and the sender gets a 500 it can retry.
+      if (!recorded) throw new Error("alert event not recorded");
     }
     return row.id;
   });
-  await noteReception(endpoint.id);
+  // The alert is stored: a failure here must not answer an error, or the sender would retry and count it twice.
+  try {
+    await noteReception(endpoint.id);
+  } catch (error) {
+    console.error(`Could not note an alert reception: ${safeErrorCode(error)}`);
+  }
   return { kind: "accepted", id };
 }
 
@@ -162,6 +170,8 @@ export async function deleteAlert(scope: Scope, id: string): Promise<void> {
 /** Days an alert is kept from its reception (ALR-D7). */
 const RETENTION_DAYS = 90;
 const MAX_PURGE_BATCH = 500;
+/** A purge batch gives up after this long, so a stuck statement cannot hold its row locks for good (PRV-D2). */
+const PURGE_STATEMENT_TIMEOUT = "60s";
 const purgeSchema = z.strictObject({ limit: z.number("invalid").int("invalid").min(1, "too_small").max(MAX_PURGE_BATCH, "too_large") });
 const due = sql`${alrAlerts.receivedAt} < now() - make_interval(days => ${RETENTION_DAYS}::int)`;
 
@@ -178,8 +188,12 @@ export async function purgeExpired(input: { limit: number } | { countOnly: true 
     return { due: row?.due ?? 0 };
   }
   const { limit } = parseInput(purgeSchema, input);
-  const result = await getDb().execute(sql`
-    with picked as (select id from ${alrAlerts} where ${due} limit ${limit} for update skip locked)
-    delete from ${alrAlerts} d using picked p where d.id = p.id`);
+  const result = await getDb().transaction(async (tx) => {
+    // set_config(..., true) is SET LOCAL with a bound value: it ends with this transaction.
+    await tx.execute(sql`select set_config('statement_timeout', ${PURGE_STATEMENT_TIMEOUT}, true)`);
+    return tx.execute(sql`
+      with picked as (select id from ${alrAlerts} where ${due} limit ${limit} for update skip locked)
+      delete from ${alrAlerts} d using picked p where d.id = p.id`);
+  });
   return { deleted: result.count };
 }
