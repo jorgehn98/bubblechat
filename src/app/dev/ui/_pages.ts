@@ -31,6 +31,7 @@ export const galleryPages: GalleryPage[] = [
   { href: "/dev/ui/templates/mcp-server", title: { es: "Plantilla · servidor MCP", en: "Template · MCP server" }, ready: true },
   { href: "/dev/ui/templates/privacy", title: { es: "Plantilla · privacidad", en: "Template · privacy" }, ready: true },
   { href: "/dev/ui/templates/activity", title: { es: "Plantilla · actividad", en: "Template · activity" }, ready: true },
+  { href: "/dev/ui/templates/alert", title: { es: "Plantilla · alerta", en: "Template · alert" }, ready: true },
   { href: "/dev/ui/templates/home", title: { es: "Plantilla · inicio del cliente", en: "Template · client home" }, ready: true },
   { href: "/dev/ui/templates/unanswered", title: { es: "Plantilla · sin respuesta", en: "Template · unanswered" }, ready: true },
   { href: "/dev/ui/templates/settings", title: { es: "Plantilla · ajustes", en: "Template · settings" }, ready: true },

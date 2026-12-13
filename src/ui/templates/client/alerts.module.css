@@ -90,13 +90,17 @@
   color: var(--bc-text-1);
 }
 
-/* The example body scrolls inside its box rather than widen the card. */
+/* The example body scrolls inside its box rather than widen the card; the box takes the focus to scroll it. */
 .code {
-  margin: 0;
   padding: var(--bc-space-3) var(--bc-space-4);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   border-radius: var(--bc-radius-sm);
   background: var(--bc-surface-2);
+}
+
+.pre {
+  margin: 0;
   font-family: var(--bc-font-mono);
   font-size: var(--bc-text-xs);
   line-height: var(--bc-leading-body);

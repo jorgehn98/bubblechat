@@ -55,8 +55,7 @@ export type ClientDetailTexts = {
   archived: string;
   restore: string;
   sectionsLabel: string;
-  /** `alerts`: only where the page has the Alerts tab. */
-  tabs: { users: string; bots: string; openrouter: string; spend: string; alerts?: string };
+  tabs: { users: string; bots: string; openrouter: string; spend: string; alerts: string };
   users: {
     title: string;
     columns: { name: string; email: string; status: string; actions: string };
@@ -438,9 +437,7 @@ export function ClientDetailTemplate({
             ? [{ href: tabs.openrouter, label: texts.tabs.openrouter, current: section === "openrouter" }]
             : []),
           ...(tabs.spend !== undefined ? [{ href: tabs.spend, label: texts.tabs.spend, current: section === "spend" }] : []),
-          ...(tabs.alerts !== undefined && texts.tabs.alerts !== undefined
-            ? [{ href: tabs.alerts, label: texts.tabs.alerts, current: section === "alerts" }]
-            : []),
+          ...(tabs.alerts !== undefined ? [{ href: tabs.alerts, label: texts.tabs.alerts, current: section === "alerts" }] : []),
         ]}
       />
       {body}

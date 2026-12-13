@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { CopyButton } from "../../controls/CopyButton";
 import { Card } from "../../data/Card";
 import { ConfirmDialog } from "../../feedback/ConfirmDialog";
@@ -54,6 +56,7 @@ export type AlertsTabProps = {
  * connect n8n. Admin only, like the page: alerts and their key never reach a client user.
  */
 export function AlertsTab({ texts, endpoint, alertKey, clientActive, example, guideHref, newKey, actions }: AlertsTabProps) {
+  const exampleId = useId();
   const active = alertKey?.status === "active";
   const l = texts.labels;
   const n = texts.n8n;
@@ -153,10 +156,16 @@ export function AlertsTab({ texts, endpoint, alertKey, clientActive, example, gu
                 ))}
               </ol>
               <div className={styles.block}>
-                <h3 className={styles.label}>{n.example}</h3>
-                <pre className={styles.code}>
-                  <code>{example}</code>
-                </pre>
+                <h3 id={exampleId} className={styles.label}>
+                  {n.example}
+                </h3>
+                {/* A named region, focusable so keyboard users can scroll it when it overflows. */}
+                {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                <section aria-labelledby={exampleId} tabIndex={0} className={styles.code}>
+                  <pre className={styles.pre}>
+                    <code>{example}</code>
+                  </pre>
+                </section>
               </div>
               <p className={styles.note}>{n.privacy}</p>
               <p>

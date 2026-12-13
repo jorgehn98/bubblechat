@@ -1,6 +1,8 @@
 // Sample data of the client detail template page. Fictional names only
 // ("(muestra)", @example.com); dates preformatted as the platform i18n would.
+import { ALERT_EXAMPLE, ALERTS_GUIDE_URL } from "@/app/(panel)/clients/[id]/_alerts";
 import type { ClientAccount } from "@/cores/models";
+import type { AlertsTabProps } from "@/ui/templates/client/AlertsTab";
 import type { ClientBotRow, ClientUserRow } from "@/ui/templates/client/ClientDetailTemplate";
 import type { ClosedMonth } from "@/ui/templates/client/SpendMonths";
 import type { SpendMonthView } from "@/ui/templates/client/SpendBreakdown";
@@ -12,7 +14,7 @@ import type { RailwayProjectOption } from "@/ui/templates/client/spend";
 import type { Lang } from "../../_copy";
 import { euro, sample } from "../../_sample";
 import { withoutInfraSource } from "../clients/_billing-sample";
-import type { SpendState } from "./_copy";
+import type { AlertsState, SpendState } from "./_copy";
 
 export const client = { name: sample.client.name, coat: sample.client.coat };
 
@@ -36,6 +38,26 @@ export const bots: ClientBotRow[] = [
 
 /** Shown once, right after the user is created. Not a real secret. */
 export const oneTime = { email: "jon@example.com", password: "faro-7Kq9-tz42" }; // gitleaks:allow (sample)
+
+/** The Alerts tab, as `alertKeyStatus` reads the key (never the key) and preformatted per language. */
+export function alertsSample(lang: Lang, state: AlertsState): Omit<AlertsTabProps, "texts" | "actions"> {
+  const dates = lang === "es" ? { created: "8 dic 2026", received: "hace 12 min", revoked: "8 dic 2026" } : { created: "8 Dec 2026", received: "12 min ago", revoked: "8 Dec 2026" };
+  const prefix = "bcalr_q7Tz2m";
+  return {
+    endpoint: "https://chat.example.com/api/alerts",
+    alertKey:
+      state === "alerts-none"
+        ? null
+        : state === "alerts-revoked"
+          ? { status: "revoked", prefix, created: dates.created, lastReceived: dates.received, revoked: dates.revoked }
+          : { status: "active", prefix, created: dates.created, lastReceived: state === "alerts-created" ? null : dates.received, revoked: null },
+    clientActive: true,
+    example: ALERT_EXAMPLE,
+    guideHref: ALERTS_GUIDE_URL,
+    // Shown once, right after creating it. Not a real key.
+    newKey: state === "alerts-created" ? "bcalr_q7Tz2mMuestraNoEsUnaClaveReal000000000000" : undefined, // gitleaks:allow (sample)
+  };
+}
 
 const account = { workspaceId: "ws_8Hk2q", workspaceSlug: "bc-ciclos-alameda", keyLabel: "sk-or-v1-3f2...a9c", lastErrorCode: null, updatedAt: null, managementAvailable: true };
 

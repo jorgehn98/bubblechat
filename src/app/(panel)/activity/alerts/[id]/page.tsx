@@ -48,7 +48,7 @@ export default async function AlertPage({ params }: Params) {
         detail={alert.detail}
         level={alert.level}
         client={client === null ? { name: alert.clientId } : { name: client.name, href: `/clients/${client.id}` }}
-        // A bot deleted since keeps its id, without a link.
+        // Deleting a bot deletes its alerts (ALR-D6): a missing bot here is one deleted between the two reads, shown by its id.
         bot={alert.botId === null ? null : bot === null ? { name: alert.botId } : { name: bot.name, href: `/bots/${bot.id}` }}
         occurrences={new Intl.NumberFormat(locale).format(alert.occurrences)}
         firstReceived={at(alert.receivedAt)}

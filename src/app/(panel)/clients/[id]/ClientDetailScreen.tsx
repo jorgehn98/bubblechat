@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 
 import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import type { AlertsTabProps } from "@/ui/templates/client/AlertsTab";
@@ -78,18 +78,32 @@ export function ClientDetailScreen({
   ...template
 }: ClientDetailScreenProps) {
   const [state, dispatch] = useActionState(action, {});
+  // Which action answered last. Its notice is the one shown: Archive and Restore sit in the header of every tab, so
+  // their result shows in the Spend and Alerts tabs too, until that tab's own action answers.
+  const [latest, setLatest] = useState<"client" | "spend" | "alerts">("client");
   // React resets a form when its action ends: a fresh mount of the OpenRouter forms after a command shows the typed
   // workspace id again, while the key field, which is never given a value, comes back empty.
   const [attempt] = useAttempts(state, (result) => result.openrouter !== undefined);
   const [spendState, spendDispatch] = useActionState(spendAction, {});
   // The alerts action is not given the previous result: it can hold the new key, which must not travel back.
-  const [alertState, alertDispatch] = useActionState((_previous: AlertKeyState, formData: FormData) => alertAction(formData), {});
+  // null is no request: it empties the result, the key with it.
+  const [alertState, alertDispatch] = useActionState<AlertKeyState, FormData | null>(
+    (_previous, formData) => (formData === null ? {} : alertAction(formData)),
+    {},
+  );
   const runAlerts =
     (intent: AlertKeyIntent): FormAction =>
     (formData) => {
       formData.set("intent", intent);
+      setLatest("alerts");
       alertDispatch(formData);
     };
+  // The new key is shown once: leaving the Alerts tab drops it from the client's state, so coming back (another tab,
+  // or the browser's back button, which keeps React's state across `?tab=`) never shows it again.
+  const leftAlerts = template.section !== "alerts" && alertState.key !== undefined;
+  useEffect(() => {
+    if (leftAlerts) startTransition(() => alertDispatch(null));
+  }, [leftAlerts, alertDispatch]);
   // The Gasto price and source forms are uncontrolled: each result mounts them again with what it carries or what is now stored.
   const [spendAttempt] = useAttempts(spendState);
   const runSpend =
@@ -97,6 +111,7 @@ export function ClientDetailScreen({
     (formData) => {
       formData.set("intent", intent);
       if (month !== undefined) formData.set("month", month);
+      setLatest("spend");
       spendDispatch(formData);
     };
   // Each form of the template submits through the one action, tagged with its intent.
@@ -105,6 +120,7 @@ export function ClientDetailScreen({
     (formData) => {
       formData.set("intent", intent);
       if (userId !== undefined) formData.set("userId", userId);
+      setLatest("client");
       dispatch(formData);
     };
   const oneTime = state.oneTime;
@@ -157,7 +173,13 @@ export function ClientDetailScreen({
                 actions: { create: runAlerts("create"), regenerate: runAlerts("regenerate"), revoke: runAlerts("revoke") },
               }
             }
-            notice={template.section === "spend" ? spendState.notice : template.section === "alerts" ? alertState.notice : state.notice}
+            notice={
+              latest === "spend" && template.section === "spend"
+                ? spendState.notice
+                : latest === "alerts" && template.section === "alerts"
+                  ? alertState.notice
+                  : state.notice
+            }
             oneTimePassword={oneTime && { email: oneTime.email, password: oneTime.password }}
             newUser={state.newUser}
           />
