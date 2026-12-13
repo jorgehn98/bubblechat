@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.13] - 2026-12-13
+
+### Fixed
+
+- `POST /api/alerts` answers `required` for a `level`, `source` or `title` that is missing, as it already did for an empty `source` or `title`; it answered `invalid` (#34). A field of another type, `null` included, is still `invalid`. The [alerts guide](docs/guides/alerts.md) now states the rule.
+
+### Upgrading
+
+- No migration. A sender that checked for `invalid` on a missing field gets `required` instead. Going back to 1.0.12 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back).
 ## [1.0.12] - 2026-12-13
 
 ### Added
