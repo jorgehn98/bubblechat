@@ -100,7 +100,7 @@ export class ToolFailure extends Error {
 }
 
 /** The codes `agent` writes; a call of an external tool may also carry the code its destination gave. */
-export type ToolCallCode = "timeout" | "call_limit" | "tool_failed" | "rate_limited" | "notice_required" | "not_retried" | "tool_reported_error" | (string & {});
+export type ToolCallCode = "timeout" | "cancelled" | "call_limit" | "tool_failed" | "rate_limited" | "notice_required" | "not_retried" | "tool_reported_error" | (string & {});
 
 /** The failures of an external call that say its destination is not answering (a name that does not resolve in time included): another call would only wait again. */
 const UNANSWERED: ReadonlySet<string> = new Set(["timeout", "network", "dns_failed"]);
@@ -282,7 +282,15 @@ export function toToolSpecs(
         result = await untilAborted(() => tool.run(input, { ...context, turnId, toolCallId, signal, ...(limits.toolTimeoutMs === undefined ? {} : { timeoutMs: limits.toolTimeoutMs }), ...(limits.mcpConcurrentCalls === undefined ? {} : { mcpConcurrentCalls: limits.mcpConcurrentCalls }) }), signal);
         output = wrapOutput(tool.name, result.data);
       } catch (error) {
-        const code = timeout?.aborted ? "timeout" : error instanceof ToolFailure && SAFE_CODE.test(error.code) ? error.code : "tool_failed";
+        // `cancelled`: the turn ended under the call (the visitor left, the turn's time ran out, the server stopped). The
+        // destination may have done it all the same, so it is not `tool_failed`; the bot's tool timeout wins when both fired.
+        const code = timeout?.aborted
+          ? "timeout"
+          : abortSignal.aborted
+            ? "cancelled"
+            : error instanceof ToolFailure && SAFE_CODE.test(error.code)
+              ? error.code
+              : "tool_failed";
         if (tool.external === true && UNANSWERED.has(code)) unanswered.add(tool.name);
         return abandon(code);
       }

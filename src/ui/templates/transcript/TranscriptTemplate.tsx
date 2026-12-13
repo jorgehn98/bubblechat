@@ -29,6 +29,8 @@ export type TranscriptItem =
       ok: boolean;
       /** Nothing ran, as intended: the privacy notice had to be shown first. A neutral pill, whatever `ok` says. */
       waiting?: boolean;
+      /** The turn ended under the call (the visitor left): it may have been done. A warning pill, whatever `ok` says. */
+      interrupted?: boolean;
       /** A contact save that ran and kept nothing (a refused field, the limit): a neutral pill, never the "OK" one. */
       notSaved?: boolean;
       /** Admin only: input and result as preformatted text (JSON). A client user's item must not carry it. */
@@ -66,7 +68,7 @@ export type TranscriptTexts = {
   thread: { title: string; meta?: string; visitor: string };
   /** Labels of the AI notice and privacy lines, shown when the page passes `notices`. */
   system: { aiNotice: string; privacy: string };
-  tool: { ok: string; error: string; waiting: string; notSaved: string; details: string };
+  tool: { ok: string; error: string; waiting: string; interrupted: string; notSaved: string; details: string };
   /**
    * What the assistant's Markdown says that is not on screen: the name of a wide table's scrolling box and the
    * new-tab note after a link. They sit inside the messages, so give them in the conversation's language.
@@ -137,6 +139,8 @@ function toolRow(item: Extract<TranscriptItem, { kind: "tool" }>, texts: Transcr
         <span className={styles.duration}>{item.duration}</span>
         {item.waiting ? (
           <StatusPill tone="neutral">{texts.tool.waiting}</StatusPill>
+        ) : item.interrupted ? (
+          <StatusPill tone="warn">{texts.tool.interrupted}</StatusPill>
         ) : item.notSaved ? (
           <StatusPill tone="neutral">{texts.tool.notSaved}</StatusPill>
         ) : (

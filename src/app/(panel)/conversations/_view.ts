@@ -179,9 +179,13 @@ export type ToolSummaryTexts = {
   searchCatalogue: { done: string; failed: string };
   getCatalogueItem: { done: string; failed: string };
   beginContact: { done: string; failed: string };
-  saveContact: { done: string; notSaved: string; failed: string };
-  /** `waiting`: the privacy notice had to be shown first. `notRetried`: it had not answered earlier in the turn. */
-  external: { done: string; failed: string; waiting: string; notRetried: string };
+  /** `cancelled`: the turn ended under it, and the contact may have been saved. */
+  saveContact: { done: string; notSaved: string; failed: string; cancelled: string };
+  /**
+   * `waiting`: the privacy notice had to be shown first. `notRetried`: it had not answered earlier in the turn.
+   * `cancelled`: the turn ended under it, and the destination may have done it.
+   */
+  external: { done: string; failed: string; waiting: string; notRetried: string; cancelled: string };
 };
 
 const MAX_QUOTED_CHARS = 120;
@@ -222,10 +226,12 @@ export function toolSummary(call: Pick<TranscriptToolCall, "name" | "status" | "
       return withValue(texts.beginContact);
     case "save_contact":
       // A save that did not store a contact (notice just shown, invalid field, limit) is not "saved", whatever the reason.
+      if (call.code === "cancelled") return texts.saveContact.cancelled;
       return failed ? texts.saveContact.failed : call.resultCount === 1 ? texts.saveContact.done : texts.saveContact.notSaved;
     default:
       if (call.code === "notice_required") return texts.external.waiting;
       if (call.code === "not_retried") return texts.external.notRetried;
+      if (call.code === "cancelled") return texts.external.cancelled;
       return withValue(texts.external);
   }
 }
@@ -246,6 +252,8 @@ export function toolItem(
     ok: call.status === "ok",
     // Recorded as an error because nothing ran, but it is how it is meant to work (AGT-D16).
     ...(call.code === "notice_required" && { waiting: true as const }),
+    // Recorded as an error because no answer came back, but the destination may have done it (AGT-D8).
+    ...(call.code === "cancelled" && { interrupted: true as const }),
     // The call ran without failing, but kept nothing (a refused field, the notice shown first, the limit): not "OK".
     ...(call.name === "save_contact" && call.status === "ok" && call.resultCount !== 1 && { notSaved: true as const }),
   };

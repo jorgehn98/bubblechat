@@ -7,7 +7,7 @@ import { z } from "zod";
 import { answerWith, answerWithToolCalls, freshIp, inOrder, ORIGIN, seed, startFakeModel, admin, type FakeModel, type FakeRequest } from "@/app/api/widget/_lib/test-kit";
 import { runTurnWith, type Timing, type TurnResult } from "@/cores/agent/internal/turn";
 import { createNoticeGate } from "@/cores/agent/internal/builtin/notice";
-import { toToolSpecs, type AgentTool } from "@/cores/agent/internal/tools";
+import { toToolSpecs, ToolFailure, type AgentTool } from "@/cores/agent/internal/tools";
 import { updateAgentConfig } from "@/cores/bots";
 import { admitToolCall, openSession, transcript } from "@/cores/conversations";
 import { resetLimits } from "@/cores/conversations/internal/limits";
@@ -363,6 +363,25 @@ describe("a tool call whose signal is already aborted", () => {
     } finally {
       process.off("unhandledRejection", onUnhandled);
     }
+  });
+});
+
+describe("a tool call the turn ends under", () => {
+  it("is recorded as cancelled, not as failed, whatever the tool throws when it hears the abort; the model hears only that it failed", async () => {
+    const c = await limited();
+    const turn = new AbortController();
+    const run = vi.fn<Run>(
+      (_input, context) =>
+        new Promise((_resolve, reject) => {
+          context.signal.addEventListener("abort", () => reject(new ToolFailure("network")), { once: true });
+          // The visitor leaves while the destination is working on the call.
+          turn.abort();
+        }),
+    );
+    const [spec] = toToolSpecs([lookup(run, { external: true })], c.turn, { toolTimeoutMs: 60_000 });
+    await expect(spec!.execute({ q: "x" }, { abortSignal: turn.signal, turnId: randomUUID(), toolCallId: "call_1" })).rejects.toThrow("tool_failed");
+    expect(run).toHaveBeenCalledOnce();
+    expect(await c.calls()).toEqual([{ name: "lookup", status: "error", code: "cancelled" }]);
   });
 });
 

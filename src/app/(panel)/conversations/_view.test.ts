@@ -283,6 +283,18 @@ describe("a call that did not run on purpose", () => {
     expect(toolItem({ ...save, status: "error", code: "internal", resultCount: null }, { admin: false, locale: "es", texts: es })).not.toHaveProperty("notSaved");
   });
 
+  it("reads a call the turn ended under as interrupted and maybe done, not as failed", () => {
+    expect(toolItem({ ...external, code: "cancelled" }, { admin: false, locale: "es", texts: es })).toMatchObject({
+      summary: "La respuesta se cortó mientras usaba una herramienta externa: puede que el sistema externo la completara",
+      interrupted: true,
+      ok: false,
+    });
+    const save = { id: "tc_4", name: "save_contact", status: "error" as const, code: "cancelled", durationMs: 40, input: null, resultCount: null };
+    expect(toolItem(save, { admin: true, locale: "en", texts: en })).toMatchObject({ summary: "The answer was cut off while it saved a contact: it may have been saved", interrupted: true });
+    expect(toolSummary(call({ status: "error", code: "cancelled" }), es)).toBe("No pudo buscar en el catálogo");
+    expect(toolItem({ ...external, code: "tool_failed" }, { admin: false, locale: "es", texts: es })).not.toHaveProperty("interrupted");
+  });
+
   it("says that a tool that was not answering was not tried again", () => {
     expect(toolSummary(call({ name: "crm_lookup", status: "error", code: "not_retried" }), es)).toBe("No volvió a intentar una herramienta externa que no respondía");
     expect(toolSummary(call({ name: "crm_lookup", status: "error", code: "not_retried" }), en)).toBe("Did not retry an external tool that was not answering");

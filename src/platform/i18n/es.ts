@@ -828,19 +828,25 @@ export const es: Messages = {
           done: "Mostró el aviso de privacidad y pidió los datos de contacto",
           failed: "No pudo mostrar el aviso de privacidad ni pedir los datos de contacto",
         },
-        saveContact: { done: "Registró un contacto", notSaved: "No se guardó el contacto", failed: "No pudo registrar el contacto" },
+        saveContact: {
+          done: "Registró un contacto",
+          notSaved: "No se guardó el contacto",
+          failed: "No pudo registrar el contacto",
+          cancelled: "La respuesta se cortó mientras registraba un contacto: puede que se guardara",
+        },
         external: {
           done: "Usó una herramienta externa",
           failed: "No pudo usar una herramienta externa",
           waiting: "Antes de usar una herramienta externa mostró el aviso de privacidad",
           notRetried: "No volvió a intentar una herramienta externa que no respondía",
+          cancelled: "La respuesta se cortó mientras usaba una herramienta externa: puede que el sistema externo la completara",
         },
       },
       texts: {
         back: "Conversaciones",
         thread: { title: "Conversación", visitor: "Visitante" },
         system: { aiNotice: "IA", privacy: "Privacidad:" },
-        tool: { ok: "Correcta", error: "Error", waiting: "Pendiente del aviso", notSaved: "Sin guardar", details: "Detalles" },
+        tool: { ok: "Correcta", error: "Error", waiting: "Pendiente del aviso", interrupted: "Interrumpida", notSaved: "Sin guardar", details: "Detalles" },
         markdown: { table: "Tabla", newTab: "(se abre en otra pestaña)" },
         meta: {
           title: "Datos",
