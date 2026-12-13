@@ -44,7 +44,7 @@ Unknown fields are refused. Control characters other than tab and line feed, and
 | Answer | Body | When |
 |---|---|---|
 | `202` | `{ "id": "<uuid>" }` | Stored (or added to an equal alert of the same hour) |
-| `400` | `{ "error": "invalid_body", "fields": { "<field>": "<code>" } }` | Invalid body; codes such as `required`, `too_long`, `invalid`, `invalid_url`. A body that is not JSON is `{ "input": "invalid" }` |
+| `400` | `{ "error": "invalid_body", "fields": { "<field>": "<code>" } }` | Invalid body; codes such as `required`, `too_long`, `invalid`, `invalid_url`. A `level`, `source` or `title` that is missing, or a `source` or `title` empty after cleaning, is `required`; a field of another type, `null` included, or a `level` that is not one of the three, is `invalid`. A body that is not JSON is `{ "input": "invalid" }` |
 | `401` | `{ "error": "unauthorized" }` | Missing, malformed, unknown or revoked key, or an archived client: always the same answer |
 | `413` | `{ "error": "too_large" }` | Body over 16 KiB |
 | `422` | `{ "error": "bot_not_found" }` | `botId` does not exist or is another client's |
