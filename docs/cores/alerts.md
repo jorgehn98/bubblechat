@@ -28,7 +28,7 @@ Solo el admin ve alertas y claves: ningún canal admite un ámbito de cliente, n
 
 `ingestAlert({ key, body })` comprueba en este orden: la clave (el patrón antes de consultar la base; ausente, mal formada, desconocida, revocada o de un cliente que no está activo dan el mismo `unauthorized`), el límite de la clave (ALR-D5), el cuerpo y el bot. Devuelve `accepted` con el id, `unauthorized`, `invalid` con los campos y sus códigos, `bot_not_found` o `limited` con los segundos de espera. Al restaurar un cliente archivado su clave vuelve a valer.
 
-El cuerpo es un objeto estricto (un campo desconocido es `input: invalid`):
+El cuerpo es un objeto estricto (un campo desconocido es `input: invalid`). Un campo obligatorio ausente, o un `source` o `title` vacío tras limpiar, es `required`; presente con otro tipo, `null` incluido, o un `level` que no es uno de los tres (también vacío), `invalid`:
 
 | Campo | Regla |
 |---|---|

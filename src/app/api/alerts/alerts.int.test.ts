@@ -69,6 +69,7 @@ describe("POST /api/alerts", () => {
       error: "invalid_body",
       fields: { title: "required", url: "invalid_url" },
     }));
+    expect(await answerOf(await send({ level: alert.level, source: alert.source }, { key }))).toEqual(expected(400, { error: "invalid_body", fields: { title: "required" } }));
     expect(await answerOf(await send("{not json", { key }))).toEqual(expected(400, { error: "invalid_body", fields: { input: "invalid" } }));
   });
 
