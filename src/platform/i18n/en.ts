@@ -828,19 +828,25 @@ export const en = {
           done: "Showed the privacy notice and asked for contact details",
           failed: "Could not show the privacy notice or ask for contact details",
         },
-        saveContact: { done: "Saved a contact", notSaved: "The contact was not saved", failed: "Could not save the contact" },
+        saveContact: {
+          done: "Saved a contact",
+          notSaved: "The contact was not saved",
+          failed: "Could not save the contact",
+          cancelled: "The answer was cut off while it saved a contact: it may have been saved",
+        },
         external: {
           done: "Used an external tool",
           failed: "Could not use an external tool",
           waiting: "Showed the privacy notice before using an external tool",
           notRetried: "Did not retry an external tool that was not answering",
+          cancelled: "The answer was cut off while it used an external tool: the external system may have completed it",
         },
       },
       texts: {
         back: "Conversations",
         thread: { title: "Conversation", visitor: "Visitor" },
         system: { aiNotice: "AI", privacy: "Privacy:" },
-        tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", notSaved: "Not saved", details: "Details" },
+        tool: { ok: "OK", error: "Error", waiting: "Waiting for the notice", interrupted: "Interrupted", notSaved: "Not saved", details: "Details" },
         markdown: { table: "Table", newTab: "(opens in a new tab)" },
         meta: {
           title: "Details",

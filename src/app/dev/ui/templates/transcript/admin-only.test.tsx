@@ -37,6 +37,15 @@ describe("TranscriptTemplate contact save that kept nothing", () => {
   });
 });
 
+describe("TranscriptTemplate call the turn ended under", () => {
+  it("shows a warning «Interrumpida» pill, never «Error»", () => {
+    const item = { kind: "tool" as const, id: "t-cut", summary: "La respuesta se cortó", duration: "2 s", ok: false, interrupted: true };
+    const html = renderToStaticMarkup(<TranscriptTemplate {...props({ items: [item] })} />);
+    expect(html).toContain(c.texts.tool.interrupted);
+    expect(html).not.toContain(`>${c.texts.tool.error}<`);
+  });
+});
+
 describe("TranscriptTemplate model calls", () => {
   const calls = { rows: modelCalls.es, truncated: false, texts: dictionary("es").conversations.detail.calls };
 

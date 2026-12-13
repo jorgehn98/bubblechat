@@ -262,7 +262,7 @@ describe("exportSubject", () => {
     // Stopped before any request: by the agent, by tools or by the outbound checks.
     const stayed = ["notice_required", "rate_limited", "call_limit", "not_retried", "not_found", "unavailable", "invalid_input", "secret_unreadable", "invalid_url", "invalid_request", "blocked_address", "dns_failed"];
     // These reached the receiver, or may have: a redirect is its answer to a request it got.
-    const left = ["timeout", "network", "http_500", "redirect_refused", "response_too_large", "tool_reported_error", "tool_failed", "aborted", "internal", "mcp_error", "mcp_protocol"];
+    const left = ["timeout", "cancelled", "network", "http_500", "redirect_refused", "response_too_large", "tool_reported_error", "tool_failed", "aborted", "internal", "mcp_error", "mcp_protocol"];
     for (const code of stayed) await toolCall(id, `stayed_${code}`, null, code);
     for (const code of left) await toolCall(id, `left_${code}`, null, code);
     await toolCall(id, "left_ok");
