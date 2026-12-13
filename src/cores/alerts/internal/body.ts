@@ -10,10 +10,13 @@ export const ALERT_LIMITS = { source: 100, title: 200, detail: 4000, url: 2000 }
 // show a title in another order than it has. Other format characters stay: ZWJ joins emoji.
 const CONTROLS = /[^\P{Cc}\t\n]|[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
 
+/** A required field that is absent is `required`, as an empty one; present with another type, `invalid`. */
+const missingOrInvalid = { error: (issue: { input: unknown }) => (issue.input === undefined ? "required" : "invalid") };
+
 /** Text without control characters (NUL included) other than tab and line feed, trimmed, of 1 to `max` characters. */
 const text = (max: number, min = 1) =>
   z
-    .string("invalid")
+    .string(missingOrInvalid)
     .transform((value) => value.replace(CONTROLS, "").trim())
     .pipe(z.string().min(min, "required").max(max, "too_long"));
 
@@ -35,7 +38,7 @@ const webUrl = text(ALERT_LIMITS.url)
   .pipe(z.string().max(ALERT_LIMITS.url, "too_long"));
 
 export const alertBodySchema = z.strictObject({
-  level: z.enum(["error", "warning", "info"], "invalid").transform((level) => levels[level]),
+  level: z.enum(["error", "warning", "info"], missingOrInvalid).transform((level) => levels[level]),
   source: text(ALERT_LIMITS.source),
   title: text(ALERT_LIMITS.title),
   // Empty after cleaning means none.

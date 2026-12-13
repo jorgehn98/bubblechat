@@ -77,10 +77,12 @@ describe("the body of an alert", () => {
   });
 
   it("refuses a missing or unknown field, a wrong type, a URL that is not http(s), a date without zone and a malformed bot", () => {
-    expect(refusal({ source: "n8n", title: "x" })).toEqual({ level: "invalid" });
+    // Absent or empty is `required`; present with another type, `null` included, `invalid`.
+    expect(refusal({})).toEqual({ level: "required", source: "required", title: "required" });
     expect(refusal({ ...minimal, level: "fatal" })).toEqual({ level: "invalid" });
     expect(refusal({ ...minimal, source: "" })).toEqual({ source: "required" });
     expect(refusal({ ...minimal, title: 42 })).toEqual({ title: "invalid" });
+    expect(refusal({ level: null, source: null, title: null })).toEqual({ level: "invalid", source: "invalid", title: "invalid" });
     expect(refusal({ ...minimal, extra: "x" })).toEqual({ input: "invalid" });
     for (const url of ["javascript:alert(1)", "data:text/html,x", "ftp://example.com/x", "/relative", "https://"]) {
       expect(refusal({ ...minimal, url })).toEqual({ url: "invalid_url" });
