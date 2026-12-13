@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.12] - 2026-12-13
+
+### Added
+
+- Alerts from the operator's automations (#15). Each client can have a key, created in the client page's «Alertas» tab and shown once; an automation such as an n8n error workflow sends `POST /api/alerts` with `Authorization: Bearer <key>`. Each alert shows in Activity next to BubbleChat's own errors, with its title and a detail page where the admin can delete it, and error alerts count in «What fails today». Equal alerts in the same hour are one row with a count, each key may send 120 requests a minute, and alerts are kept 90 days by the daily purge. Only the admin sees them. See [docs/guides/alerts.md](docs/guides/alerts.md).
+
+### Upgrading
+
+- Migration `0045_alerts_base` creates `alr_endpoints` and `alr_alerts`. Going back to 1.0.11 is safe, but 1.0.11 neither shows nor purges the alerts received meanwhile; see [Rolling back](docs/guides/deploy.md#rolling-back).
+- The legal templates in `docs/legal/` describe the new data (records of processing, processor contract clause 6.6, rights procedure): update your copies if you use them.
 ## [1.0.11] - 2026-12-12
 
 ### Added
