@@ -13,6 +13,7 @@ describe("subjectHref", () => {
     ["lead", `/contacts/${ID}`],
     ["knowledge_document", `/knowledge/documents/${ID}`],
     ["catalogue", `/knowledge/catalogue?bot=${ID}`],
+    ["alert", `/activity/alerts/${ID}`],
   ])("links a %s to its page", (type, href) => {
     expect(subjectHref(type, ID)).toBe(href);
   });
@@ -30,7 +31,7 @@ describe("subjectHref", () => {
   });
 
   it("gives text for the types with no page of their own and for ids that are not uuids", () => {
-    for (const type of ["user", "appearance", "leads", "model_call", "privacy_request", "unknown"]) expect(subjectHref(type, ID)).toBeNull();
+    for (const type of ["user", "appearance", "leads", "model_call", "privacy_request", "alert_key", "unknown"]) expect(subjectHref(type, ID)).toBeNull();
     for (const id of ["not-a-uuid", "../clients", "1"]) expect(subjectHref("client", id)).toBeNull();
   });
 });

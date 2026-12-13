@@ -1,20 +1,25 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 
 import { ResultFocus } from "@/ui/a11y/ResultFocus";
+import type { AlertsTabProps } from "@/ui/templates/client/AlertsTab";
 import { ClientDetailTemplate, type ClientDetailTemplateProps } from "@/ui/templates/client/ClientDetailTemplate";
 import type { SpendTabProps } from "@/ui/templates/client/SpendTab";
 import type { FormAction } from "@/ui/templates/form-action";
 
 import { useAttempts } from "../../_attempts";
 import type { ClientIntent, ClientState } from "./actions";
+import type { AlertKeyIntent, AlertKeyState } from "./alert-actions";
 import type { SpendIntent, SpendState } from "./spend-actions";
 
 type ClientDetailScreenProps = Omit<
   ClientDetailTemplateProps,
-  "actions" | "newUser" | "notice" | "oneTimePassword" | "openrouter" | "spend"
+  "actions" | "newUser" | "notice" | "oneTimePassword" | "openrouter" | "spend" | "alerts"
 > & {
+  /** The Alerts tab as read; only while it is the section. The commands and the new key come from the action. */
+  alerts?: Omit<AlertsTabProps, "actions" | "newKey">;
+  alertAction: (formData: FormData) => Promise<AlertKeyState>;
   /** The Gasto tab as read; only while it is the section. */
   spend?: Omit<SpendTabProps, "actions">;
   spendAction: (previous: SpendState, formData: FormData) => Promise<SpendState>;
@@ -60,12 +65,45 @@ function withTyped(spend: Omit<SpendTabProps, "actions">, state: SpendState, cli
   };
 }
 
-export function ClientDetailScreen({ action, intros, renameHref, texts, openrouter, spend, spendAction, ...template }: ClientDetailScreenProps) {
+export function ClientDetailScreen({
+  action,
+  intros,
+  renameHref,
+  texts,
+  openrouter,
+  spend,
+  spendAction,
+  alerts,
+  alertAction,
+  ...template
+}: ClientDetailScreenProps) {
   const [state, dispatch] = useActionState(action, {});
+  // Which action answered last. Its notice is the one shown: Archive and Restore sit in the header of every tab, so
+  // their result shows in the Spend and Alerts tabs too, until that tab's own action answers.
+  const [latest, setLatest] = useState<"client" | "spend" | "alerts">("client");
   // React resets a form when its action ends: a fresh mount of the OpenRouter forms after a command shows the typed
   // workspace id again, while the key field, which is never given a value, comes back empty.
   const [attempt] = useAttempts(state, (result) => result.openrouter !== undefined);
   const [spendState, spendDispatch] = useActionState(spendAction, {});
+  // The alerts action is not given the previous result: it can hold the new key, which must not travel back.
+  // null is no request: it empties the result, the key with it.
+  const [alertState, alertDispatch] = useActionState<AlertKeyState, FormData | null>(
+    (_previous, formData) => (formData === null ? {} : alertAction(formData)),
+    {},
+  );
+  const runAlerts =
+    (intent: AlertKeyIntent): FormAction =>
+    (formData) => {
+      formData.set("intent", intent);
+      setLatest("alerts");
+      alertDispatch(formData);
+    };
+  // The new key is shown once: leaving the Alerts tab drops it from the client's state, so coming back (another tab,
+  // or the browser's back button, which keeps React's state across `?tab=`) never shows it again.
+  const leftAlerts = template.section !== "alerts" && alertState.key !== undefined;
+  useEffect(() => {
+    if (leftAlerts) startTransition(() => alertDispatch(null));
+  }, [leftAlerts, alertDispatch]);
   // The Gasto price and source forms are uncontrolled: each result mounts them again with what it carries or what is now stored.
   const [spendAttempt] = useAttempts(spendState);
   const runSpend =
@@ -73,6 +111,7 @@ export function ClientDetailScreen({ action, intros, renameHref, texts, openrout
     (formData) => {
       formData.set("intent", intent);
       if (month !== undefined) formData.set("month", month);
+      setLatest("spend");
       spendDispatch(formData);
     };
   // Each form of the template submits through the one action, tagged with its intent.
@@ -81,6 +120,7 @@ export function ClientDetailScreen({ action, intros, renameHref, texts, openrout
     (formData) => {
       formData.set("intent", intent);
       if (userId !== undefined) formData.set("userId", userId);
+      setLatest("client");
       dispatch(formData);
     };
   const oneTime = state.oneTime;
@@ -88,47 +128,62 @@ export function ClientDetailScreen({ action, intros, renameHref, texts, openrout
   return (
     <ResultFocus result={state}>
       <ResultFocus result={spendState}>
-        <ClientDetailTemplate
-          {...template}
-          texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
-          actions={{
-            renameHref,
-            archive: run("archive"),
-            restore: run("restore"),
-            resetPassword: (userId) => run("reset", userId),
-            deactivate: (userId) => run("deactivate", userId),
-            activate: (userId) => run("activate", userId),
-            createUser: run("create"),
-          }}
-          openrouter={{
-            ...openrouter,
-            actions: {
-              retry: run("or-retry"),
-              create: run("or-retry"),
-              enable: run("or-enable"),
-              useWorkspace: run("or-workspace"),
-              pasteKey: run("or-key"),
-            },
-            errors: state.openrouter?.errors,
-            workspaceId: state.openrouter?.workspaceId,
-            formKey: attempt,
-          }}
-          spend={
-            spend && {
-              ...withTyped(spend, spendState, template.client.name),
-              attempt: spendAttempt,
+        <ResultFocus result={alertState}>
+          <ClientDetailTemplate
+            {...template}
+            texts={oneTime ? { ...texts, oneTime: { ...texts.oneTime, intro: intros[oneTime.kind] } } : texts}
+            actions={{
+              renameHref,
+              archive: run("archive"),
+              restore: run("restore"),
+              resetPassword: (userId) => run("reset", userId),
+              deactivate: (userId) => run("deactivate", userId),
+              activate: (userId) => run("activate", userId),
+              createUser: run("create"),
+            }}
+            openrouter={{
+              ...openrouter,
               actions: {
-                reclose: (month) => runSpend("reclose", month),
-                savePricing: runSpend("pricing"),
-                saveSource: runSpend("source"),
-                refresh: runSpend("refresh"),
+                retry: run("or-retry"),
+                create: run("or-retry"),
+                enable: run("or-enable"),
+                useWorkspace: run("or-workspace"),
+                pasteKey: run("or-key"),
               },
+              errors: state.openrouter?.errors,
+              workspaceId: state.openrouter?.workspaceId,
+              formKey: attempt,
+            }}
+            spend={
+              spend && {
+                ...withTyped(spend, spendState, template.client.name),
+                attempt: spendAttempt,
+                actions: {
+                  reclose: (month) => runSpend("reclose", month),
+                  savePricing: runSpend("pricing"),
+                  saveSource: runSpend("source"),
+                  refresh: runSpend("refresh"),
+                },
+              }
             }
-          }
-          notice={template.section === "spend" ? spendState.notice : state.notice}
-          oneTimePassword={oneTime && { email: oneTime.email, password: oneTime.password }}
-          newUser={state.newUser}
-        />
+            alerts={
+              alerts && {
+                ...alerts,
+                newKey: alertState.key,
+                actions: { create: runAlerts("create"), regenerate: runAlerts("regenerate"), revoke: runAlerts("revoke") },
+              }
+            }
+            notice={
+              latest === "spend" && template.section === "spend"
+                ? spendState.notice
+                : latest === "alerts" && template.section === "alerts"
+                  ? alertState.notice
+                  : state.notice
+            }
+            oneTimePassword={oneTime && { email: oneTime.email, password: oneTime.password }}
+            newUser={state.newUser}
+          />
+        </ResultFocus>
       </ResultFocus>
     </ResultFocus>
   );

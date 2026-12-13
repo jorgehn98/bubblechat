@@ -8,16 +8,26 @@ import type { SearchParams } from "../../_context";
 import { GalleryFrame } from "../../_frame";
 import { AdminShell, StateLinks } from "../_frame-a";
 import { keptParams, pickState, stateHref } from "../_state";
-import { copy, OPENROUTER_STATES, SPEND_STATES } from "./_copy";
+import { ALERTS_STATES, copy, OPENROUTER_STATES, SPEND_STATES } from "./_copy";
 import type { ClientState } from "./_copy";
-import { accounts, bots, client, oneTime, spendSample, users } from "./_sample";
+import { accounts, alertsSample, bots, client, oneTime, spendSample, users } from "./_sample";
 
-const STATES: readonly ClientState[] = ["default", "bots", "archived", "created", "empty-users", ...OPENROUTER_STATES, ...SPEND_STATES];
+const STATES: readonly ClientState[] = [
+  "default",
+  "bots",
+  "archived",
+  "created",
+  "empty-users",
+  ...OPENROUTER_STATES,
+  ...SPEND_STATES,
+  ...ALERTS_STATES,
+];
 
 /**
  * ClientDetailTemplate inside the admin shell: ?state=default|bots|archived|created|empty-users, and the
  * OpenRouter tab's or-pending|or-ready|or-failed|or-enable-failed|or-disabled|or-manual|or-instance, and the Gasto tab's
- * spend|spend-loading|spend-error|spend-closed|spend-provisional|spend-no-source|spend-railway|spend-manual|spend-railway-off|spend-no-fx|spend-empty.
+ * spend|spend-loading|spend-error|spend-closed|spend-provisional|spend-no-source|spend-railway|spend-manual|spend-railway-off|spend-no-fx|spend-empty,
+ * and the Alerts tab's alerts-none|alerts-created|alerts-active|alerts-revoked.
  */
 export default async function ClientGallery({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await galleryContext(searchParams, "/dev/ui/templates/client");
@@ -27,6 +37,7 @@ export default async function ClientGallery({ searchParams }: { searchParams: Se
   const emptyUsers = state === "empty-users";
   const account = OPENROUTER_STATES.find((s) => s === state);
   const spendState = SPEND_STATES.find((s) => s === state);
+  const alertsState = ALERTS_STATES.find((s) => s === state);
   const userRows = emptyUsers ? [] : users();
   const botRows = emptyUsers ? [] : bots.map((b) => ({ ...b, href: ctx.href({}, b.href) }));
 
@@ -41,8 +52,16 @@ export default async function ClientGallery({ searchParams }: { searchParams: Se
             status: state === "archived" || state === "or-disabled" ? "archived" : "active",
             subtitle: emptyUsers ? c.emptySubtitle : c.subtitle,
           }}
-          section={spendState !== undefined ? "spend" : account !== undefined ? "openrouter" : state === "bots" ? "bots" : "users"}
-          tabs={{ users: stateHref(ctx, undefined), bots: stateHref(ctx, "bots"), openrouter: stateHref(ctx, "or-ready"), spend: stateHref(ctx, "spend") }}
+          section={
+            alertsState !== undefined ? "alerts" : spendState !== undefined ? "spend" : account !== undefined ? "openrouter" : state === "bots" ? "bots" : "users"
+          }
+          tabs={{
+            users: stateHref(ctx, undefined),
+            bots: stateHref(ctx, "bots"),
+            openrouter: stateHref(ctx, "or-ready"),
+            spend: stateHref(ctx, "spend"),
+            alerts: stateHref(ctx, "alerts-active"),
+          }}
           openrouter={{
             ...accountView(dictionary(ctx.lang), accounts[account ?? "or-ready"]),
             actions: { retry: noop, create: noop, enable: noop, useWorkspace: noop, pasteKey: noop },
@@ -58,6 +77,13 @@ export default async function ClientGallery({ searchParams }: { searchParams: Se
             }),
             actions: { reclose: () => noop, savePricing: noop, saveSource: noop },
           }}
+          alerts={
+            alertsState && {
+              texts: dictionary(ctx.lang).clients.alerts,
+              ...alertsSample(ctx.lang, alertsState),
+              actions: { create: noop, regenerate: noop, revoke: noop },
+            }
+          }
           meta={{ users: c.meta.users(userRows.length), bots: c.meta.bots(botRows.length) }}
           actions={{
             renameHref: "#rename",

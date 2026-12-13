@@ -6,7 +6,7 @@ Only the administrator sees alerts and keys; client users never do.
 
 ## The key
 
-Each client has at most one alerts key. The administrator creates, regenerates and revokes it in the client's page of the panel.
+Each client has at most one alerts key. The administrator creates, regenerates and revokes it in the **Alerts** tab of the client's page in the panel, which also shows the endpoint's URL, the key's first characters and when the last alert arrived.
 
 - The key (`bcalr_…`) is shown **once**. The instance only keeps its hash and its first characters, to recognise it.
 - **Regenerating** it makes the old one stop working at once; **revoking** it does the same, for good. A new key can be created after revoking.
@@ -54,7 +54,9 @@ Every answer carries `Cache-Control: no-store`. There is no CORS: the endpoint i
 
 **Grouping.** Alerts with the same client, bot, level, source and title within one UTC hour are one alert whose count goes up, keeping the latest detail, URL and time. Only the first of each hour shows as a new row in Activity and counts in "What is failing today". That is why the title must be stable: put the workflow and node in it, and the changing parts (ids, values) in `detail`.
 
-**Retention.** Alerts are kept **90 days** from their reception and deleted by the daily purge; the administrator can delete one sooner. Their row in Activity stays and says the alert was deleted.
+**In Activity.** An alert's row shows its title and source; its title opens the alert's page, with the detail, the times, the count and the execution's link (with the host it goes to beside it). Filter by the core **Alerts** to see only them.
+
+**Retention.** Alerts are kept **90 days** from their reception and deleted by the daily purge; the administrator can delete one sooner from its page. Their row in Activity stays and says the alert was deleted.
 
 ## Connect n8n
 

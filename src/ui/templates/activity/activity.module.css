@@ -96,6 +96,42 @@
   text-decoration: underline;
 }
 
+/* What a subject's core says it is (an alert's title and source): text an outside system sent, in any script.
+   Isolated, with the element's dir="auto", so its direction and any bidi characters in it cannot reorder the cell. */
+.name,
+.nameLink,
+.meta {
+  /* As wide as the text, at the start of the cell: a right-to-left title does not run to the cell's far edge. */
+  align-self: flex-start;
+  max-width: var(--bc-measure-cell);
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+
+.name,
+.nameLink {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-1);
+}
+
+.nameLink {
+  text-decoration: none;
+}
+
+.nameLink:hover {
+  text-decoration: underline;
+}
+
+.meta {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+}
+
+/* A subject that no longer exists: the words for it, in grey. */
+.name.gone {
+  color: var(--bc-text-2);
+}
+
 /* Key: value pairs, as many per line as fit. */
 .pairs {
   display: flex;
@@ -139,7 +175,8 @@
 
 @media (max-width: 640px) {
   /* The row's link is its touch target. */
-  .idLink {
+  .idLink,
+  .nameLink {
     display: inline-flex;
     align-items: center;
     min-height: var(--bc-touch);
@@ -157,7 +194,10 @@
 /* Tablet band (641–1024 px, DESIGN.md §13). A pair may break anywhere, so a
    table that scrolls squeezed this column to a few letters per line and made every row tall. */
 @media (min-width: 641px) and (max-width: 1024px) {
-  .pairs {
+  .pairs,
+  .name,
+  .nameLink,
+  .meta {
     min-width: var(--bc-measure-label);
   }
 }

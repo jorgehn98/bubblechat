@@ -5,6 +5,7 @@ import { Button } from "../../controls/Button";
 import { Field } from "../../controls/Field";
 import { Input } from "../../controls/Input";
 import { Select } from "../../controls/Select";
+import { cx } from "../../cx";
 import { Card } from "../../data/Card";
 import { Pagination } from "../../data/Pagination";
 import type { PageControl } from "../../data/Pagination";
@@ -32,6 +33,14 @@ export type ActivitySubject = {
   /** The id as stored, or its short form: ids are the only thing the log keeps about a subject. */
   id: string;
   href?: string;
+  /**
+   * What the subject's own core says it is, read for the page and shown instead of the id: an alert's title, or the
+   * words for one that no longer exists (`gone`, in grey). Text an outside system sent: it is read in its own direction.
+   */
+  name?: string;
+  /** A line under the name: an alert's source. */
+  meta?: string;
+  gone?: boolean;
 };
 
 export type EventRow = {
@@ -337,15 +346,25 @@ function Named({ label, code }: { label: string; code: string }) {
 
 function Subject({ subject }: { subject?: ActivitySubject }) {
   if (subject === undefined) return null;
+  const { name } = subject;
+  // An id is ours and a word; a name may be any text in any script, so the browser picks its direction and isolates it.
+  const dir = name === undefined ? undefined : "auto";
   return (
     <span className={styles.stack}>
       <span className={styles.subjectType}>{subject.type}</span>
       {subject.href === undefined ? (
-        <span className={styles.id}>{subject.id}</span>
+        <span className={name === undefined ? styles.id : cx(styles.name, subject.gone && styles.gone)} dir={dir}>
+          {name ?? subject.id}
+        </span>
       ) : (
-        <Link href={subject.href} className={styles.idLink}>
-          {subject.id}
+        <Link href={subject.href} className={name === undefined ? styles.idLink : styles.nameLink} dir={dir}>
+          {name ?? subject.id}
         </Link>
+      )}
+      {subject.meta !== undefined && (
+        <span className={styles.meta} dir="auto">
+          {subject.meta}
+        </span>
       )}
     </span>
   );

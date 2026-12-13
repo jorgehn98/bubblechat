@@ -65,7 +65,7 @@ const es: ActivityCopy = {
     error: { message: "No se ha podido cargar el registro. Vuelve a intentarlo en unos segundos.", retry: "Reintentar" },
   },
   all: { client: "Todos los clientes", core: "Todos los núcleos", actor: "Todos los actores", subjectType: "Todos los tipos" },
-  pages: { label: "Páginas del registro", events: "7 eventos", changes: "6 cambios", previous: "Anterior", next: "Siguiente" },
+  pages: { label: "Páginas del registro", events: "9 eventos", changes: "6 cambios", previous: "Anterior", next: "Siguiente" },
 };
 
 const en: ActivityCopy = {
@@ -117,7 +117,7 @@ const en: ActivityCopy = {
     error: { message: "The log could not be loaded. Try again in a few seconds.", retry: "Retry" },
   },
   all: { client: "All clients", core: "All cores", actor: "All actors", subjectType: "All types" },
-  pages: { label: "Log pages", events: "7 events", changes: "6 changes", previous: "Previous", next: "Next" },
+  pages: { label: "Log pages", events: "9 events", changes: "6 changes", previous: "Previous", next: "Next" },
 };
 
 export const copy: Record<Lang, ActivityCopy> = { es, en };

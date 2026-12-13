@@ -21,6 +21,8 @@ import { fill } from "../fill";
 import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import { CopyButton } from "../../controls/CopyButton";
+import { AlertsTab } from "./AlertsTab";
+import type { AlertsTabProps } from "./AlertsTab";
 import styles from "./client.module.css";
 import { OPENROUTER_KEY_FIELD, OpenRouterCard } from "./OpenRouterCard";
 import type { OpenRouterCardProps, OpenRouterCardTexts } from "./OpenRouterCard";
@@ -53,7 +55,7 @@ export type ClientDetailTexts = {
   archived: string;
   restore: string;
   sectionsLabel: string;
-  tabs: { users: string; bots: string; openrouter: string; spend: string };
+  tabs: { users: string; bots: string; openrouter: string; spend: string; alerts: string };
   users: {
     title: string;
     columns: { name: string; email: string; status: string; actions: string };
@@ -112,9 +114,9 @@ export type OpenRouterTexts = OpenRouterCardTexts & {
 export type ClientDetailTemplateProps = {
   texts: ClientDetailTexts;
   client: { name: string; coat: string; status: "active" | "archived"; subtitle: string };
-  section: "users" | "bots" | "openrouter" | "spend";
-  /** Route of each tab; the OpenRouter and Gasto ones only when the page has them. */
-  tabs: { users: string; bots: string; openrouter?: string; spend?: string };
+  section: "users" | "bots" | "openrouter" | "spend" | "alerts";
+  /** Route of each tab; the OpenRouter, Gasto and Alerts ones only when the page has them. */
+  tabs: { users: string; bots: string; openrouter?: string; spend?: string; alerts?: string };
   /** Meta right of each list title, preformatted (e.g. "3 usuarios"). */
   meta?: { users?: string; bots?: string };
   actions: {
@@ -149,6 +151,8 @@ export type ClientDetailTemplateProps = {
    * uncontrolled and a result may carry other values.
    */
   spend?: SpendTabProps & { attempt?: number };
+  /** The Alerts tab: the client's alerts key and how to connect n8n, given while it is the section. Admin only, like the page. */
+  alerts?: AlertsTabProps;
   /** Result of the last row or status action (archive, restore, reset, deactivate). */
   notice?: { tone: "success" | "danger"; text: string };
   /** Right after creating a user or assigning a temporary password: shown this once. */
@@ -177,6 +181,7 @@ export function ClientDetailTemplate({
   newUser = {},
   openrouter,
   spend,
+  alerts,
   oneTimePassword,
   notice,
 }: ClientDetailTemplateProps) {
@@ -273,6 +278,8 @@ export function ClientDetailTemplate({
   } else if (section === "spend" && spend !== undefined && tabs.spend !== undefined) {
     const { attempt, ...tab } = spend;
     body = <SpendTab {...tab} formKey={attempt} />;
+  } else if (section === "alerts" && alerts !== undefined && tabs.alerts !== undefined) {
+    body = <AlertsTab {...alerts} />;
   } else if (section === "bots") {
     body = (
       <Card title={texts.bots.title} aside={meta.bots} flush>
@@ -430,6 +437,7 @@ export function ClientDetailTemplate({
             ? [{ href: tabs.openrouter, label: texts.tabs.openrouter, current: section === "openrouter" }]
             : []),
           ...(tabs.spend !== undefined ? [{ href: tabs.spend, label: texts.tabs.spend, current: section === "spend" }] : []),
+          ...(tabs.alerts !== undefined ? [{ href: tabs.alerts, label: texts.tabs.alerts, current: section === "alerts" }] : []),
         ]}
       />
       {body}

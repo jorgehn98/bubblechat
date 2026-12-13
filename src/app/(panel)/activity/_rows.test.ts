@@ -82,6 +82,38 @@ describe("eventRows", () => {
   });
 });
 
+const received = (id: string) => event({ id: 7, level: "error", code: "alerts.received", clientId: CLIENT, subjectType: "alert", subjectId: id, data: {} });
+
+describe("the row of an alert", () => {
+  const ALERT = "5c4b3a29-1817-4615-8413-121110090807";
+  const GONE = "6d5c4b3a-2918-4716-8514-131211100908";
+  const found = { [ALERT]: { source: "n8n · Orders", title: 'Node "Read sheet" failed' } };
+
+  it("shows the alert's title, linked to its detail, over its source", () => {
+    const [row] = eventRows([received(ALERT)], { ...ctx("en"), alerts: { found, deleted: "Alert deleted" } });
+    expect(row?.label).toBe("Automation alert");
+    expect(row?.subject).toEqual({ type: "Alert", id: ALERT, href: `/activity/alerts/${ALERT}`, name: 'Node "Read sheet" failed', meta: "n8n · Orders" });
+  });
+
+  it("says an alert that no longer exists was deleted, without a link", () => {
+    const [row] = eventRows([received(GONE)], { ...ctx("es"), alerts: { found, deleted: "Alerta eliminada" } });
+    expect(row?.subject).toEqual({ type: "Alerta", id: GONE, name: "Alerta eliminada", gone: true });
+  });
+
+  it("links the alert's id, and does not call it deleted, when the titles could not be read", () => {
+    const [row] = eventRows([received(GONE)], { ...ctx("en"), alerts: null });
+    expect(row?.subject).toEqual({ type: "Alert", id: GONE, href: `/activity/alerts/${GONE}` });
+  });
+
+  it("leaves the key of a rate-limit event as text", () => {
+    const [row] = eventRows(
+      [event({ code: "alerts.rate_limited", clientId: CLIENT, subjectType: "alert_key", subjectId: GONE })],
+      { ...ctx("en"), alerts: { found, deleted: "Alert deleted" } },
+    );
+    expect(row?.subject).toEqual({ type: "Alerts key", id: GONE, href: undefined });
+  });
+});
+
 describe("changeRows", () => {
   const href = actorFilterHref({ tab: "changes", client: CLIENT, subjectType: "bot", cursor: "next" });
 

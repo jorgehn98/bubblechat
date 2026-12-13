@@ -26,6 +26,7 @@ const types: Record<string, { label: ByLang; page: string }> = {
   tool: { label: { es: "Herramienta", en: "Tool" }, page: "webhook" },
   mcp_server: { label: { es: "Servidor MCP", en: "MCP server" }, page: "mcp-server" },
   client: { label: { es: "Cliente", en: "Client" }, page: "client" },
+  alert: { label: { es: "Alerta", en: "Alert" }, page: "alert" },
 };
 
 /** A subject; `linked` false is a record that no longer exists (an erased contact), shown as text. */
@@ -44,8 +45,12 @@ type Event = {
   code: string;
   client?: string;
   subject?: [keyof typeof types, string];
+  /** An alert's title and source, read from its core; "gone" once it was deleted or purged. */
+  alert?: { title: string; source: string } | "gone";
   data: EventRow["data"];
 };
+
+const deletedAlert: ByLang = { es: "Alerta eliminada", en: "Alert deleted" };
 
 const events: Event[] = [
   {
@@ -61,6 +66,18 @@ const events: Event[] = [
       { key: "period", value: "2026-12" },
       { key: "scope", value: "month" },
     ],
+  },
+  {
+    id: "evt-alert",
+    time: { es: "hoy 09:47", en: "today 09:47" },
+    dateTime: "2026-12-08T09:47",
+    level: "error",
+    label: { es: "Alerta de una automatización", en: "Automation alert" },
+    code: "alerts.received",
+    client: clients.alameda,
+    subject: ["alert", "5c4b3a29-1817-4615-8413-121110090807"],
+    alert: { title: 'Node "Read sheet" failed', source: "n8n · Orders" },
+    data: [],
   },
   {
     id: "evt-2",
@@ -111,6 +128,18 @@ const events: Event[] = [
     data: [{ key: "code", value: "http_502" }],
   },
   {
+    id: "evt-alert-gone",
+    time: { es: "ayer 14:20", en: "yesterday 14:20" },
+    dateTime: "2026-12-07T14:20",
+    level: "warn",
+    label: { es: "Alerta de una automatización", en: "Automation alert" },
+    code: "alerts.received",
+    client: clients.ribera,
+    subject: ["alert", "6d5c4b3a-2918-4716-8514-131211100908"],
+    alert: "gone",
+    data: [],
+  },
+  {
     id: "evt-6",
     time: { es: "ayer 12:04", en: "yesterday 12:04" },
     dateTime: "2026-12-07T12:04",
@@ -135,6 +164,13 @@ const events: Event[] = [
   },
 ];
 
+/** An alert's row: its title (linked) over its source, or the words for a deleted one, without a link. */
+function withAlert(lang: Lang, base: ActivitySubject, alert: Event["alert"]): ActivitySubject {
+  if (alert === undefined) return base;
+  if (alert === "gone") return { type: base.type, id: base.id, name: deletedAlert[lang], gone: true };
+  return { ...base, name: alert.title, meta: alert.source };
+}
+
 /** Newest first; `level` keeps one level, as the filter does. */
 export function eventRows(lang: Lang, level?: EventRow["level"]): EventRow[] {
   return events
@@ -147,7 +183,7 @@ export function eventRows(lang: Lang, level?: EventRow["level"]): EventRow[] {
       label: e.label[lang],
       code: e.code,
       client: e.client,
-      subject: e.subject && subject(lang, e.subject[0], e.subject[1]),
+      subject: e.subject && withAlert(lang, subject(lang, e.subject[0], e.subject[1]), e.alert),
       data: e.data,
     }));
 }
@@ -244,7 +280,7 @@ export function changeRows(lang: Lang): ChangeRow[] {
 export const range = { from: "2026-12-01", to: "2026-12-08" };
 
 export const clientOptions = Object.values(clients).map((name) => ({ value: name, label: name }));
-export const coreOptions = ["conversations", "knowledge", "leads", "models", "privacy", "tools"].map((core) => ({ value: core, label: core }));
+export const coreOptions = ["alerts", "conversations", "knowledge", "leads", "models", "privacy", "tools"].map((core) => ({ value: core, label: core }));
 /** The users; the page adds "all" and the jobs, which are worded per language. */
 export const actorOptions = [
   { value: "admin", label: sample.admin },
