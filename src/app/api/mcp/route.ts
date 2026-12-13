@@ -4,7 +4,7 @@ import { validMcpToken, type McpAccess } from "@/cores/access";
 import { getEnv } from "@/platform/config/env";
 import { safeErrorCode } from "@/platform/db";
 
-import { bearerToken } from "../widget/_lib/request";
+import { bearerToken, readBody } from "../widget/_lib/request";
 import { takeRequest } from "./_rate-limit";
 import { createServer } from "./_server";
 
@@ -32,20 +32,6 @@ function noStore(response: Response): Response {
   return new Response(response.body, { status: response.status, headers });
 }
 
-/** The whole body, or null once it passes the limit: the rest is never buffered. */
-async function readBody(request: Request): Promise<Buffer<ArrayBuffer> | null> {
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return null;
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  // Leaving the loop early cancels the stream.
-  for await (const chunk of request.body ?? []) {
-    size += chunk.byteLength;
-    if (size > MAX_BODY_BYTES) return null;
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
-}
-
 /** A JSON-RPC batch would run many calls as one request of the limit; neither protocol version served has them. */
 function isBatch(body: Buffer): boolean {
   try {
@@ -61,7 +47,7 @@ async function answer(request: Request): Promise<Response> {
   const foreign = hostHeaderValidationResponse(request, [hostname]) ?? originValidationResponse(request, [hostname]);
   if (foreign) return foreign;
 
-  const body = await readBody(request);
+  const body = await readBody(request, MAX_BODY_BYTES);
   if (body === null) return refusal(413, "too_large");
 
   // One answer for a missing, malformed, unknown, revoked or expired token.

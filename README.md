@@ -246,6 +246,10 @@ The bot's **Settings** tab (administrator only) holds:
 
 **Activity** (administrator) has two logs kept for 12 months: **Events**, what bots, tools and jobs reported (errors, warnings and notices), and **Changes**, who changed what. Both carry ids and codes, not conversation text.
 
+### Automation alerts
+
+The tools of a bot often run in your automation platform (n8n, Make). When one of those workflows fails outside a chat turn, its error workflow can report it to `POST /api/alerts` with the client's alerts key, and the alert shows in **Activity** next to BubbleChat's own errors; errors also count in the home page's "What is failing today". Equal alerts within one hour are grouped, alerts are kept 90 days, and only the administrator sees them. See [docs/guides/alerts.md](docs/guides/alerts.md).
+
 ### Cost, analytics and metrics
 
 - **Cost per client:** monthly fee, infrastructure (Railway usage or a manual amount), AI cost with the OpenRouter fee, and margin, in EUR or USD at the European Central Bank's rates, closed monthly. A client user sees the total and a forecast, marked as an estimate and not an invoice. See [AI cost and reconciliation](docs/guides/deploy.md#ai-cost-and-reconciliation) and the sections after it.

@@ -26,6 +26,8 @@ export const eventLabels: Readonly<Record<string, Label>> = {
   "agent.tool_name_conflict": { es: "Herramienta externa descartada por repetir un nombre", en: "External tool dropped for repeating a name" },
   "agent.tool_call_not_recorded": { es: "Llamada a herramienta sin registrar", en: "Tool call not recorded" },
   "agent.tool_status_failed": { es: "Herramienta fuera del turno por un fallo", en: "Tool left out of the turn after a failure" },
+  "alerts.rate_limited": { es: "Alertas rechazadas por exceso de envíos", en: "Alerts refused: too many sent" },
+  "alerts.received": { es: "Alerta de una automatización", en: "Automation alert" },
   "analytics.analysis_error": { es: "Error al analizar una conversación", en: "Error while analysing a conversation" },
   "analytics.analysis_failed": { es: "Análisis de una conversación fallido", en: "Conversation analysis failed" },
   "analytics.orphans_purged": { es: "Análisis de conversaciones borradas eliminados", en: "Analyses of deleted conversations removed" },
@@ -84,6 +86,10 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
   "access.user_disable": { es: "Usuario bloqueado", en: "User blocked" },
   "access.user_enable": { es: "Usuario desbloqueado", en: "User unblocked" },
   "access.user_password_reset": { es: "Contraseña temporal de usuario emitida", en: "User temporary password issued" },
+  "alerts.delete": { es: "Alerta borrada", en: "Alert deleted" },
+  "alerts.key_create": { es: "Clave de alertas creada", en: "Alerts key created" },
+  "alerts.key_regenerate": { es: "Clave de alertas regenerada", en: "Alerts key regenerated" },
+  "alerts.key_revoke": { es: "Clave de alertas revocada", en: "Alerts key revoked" },
   "analytics.set_settings": { es: "Ajustes de analítica cambiados", en: "Analytics settings changed" },
   "appearance.create": { es: "Apariencia creada", en: "Appearance created" },
   "appearance.image_remove": { es: "Imagen de apariencia quitada", en: "Appearance image removed" },
@@ -161,6 +167,8 @@ export const auditActionLabels: Readonly<Record<string, Label>> = {
 
 /** What a change or an event is about: the `type` of an audit subject and the `subjectType` of an event. */
 export const subjectTypeLabels: Readonly<Record<string, Label>> = {
+  alert: { es: "Alerta", en: "Alert" },
+  alert_key: { es: "Clave de alertas", en: "Alerts key" },
   "analytics.settings": { es: "Ajustes de analítica", en: "Analytics settings" },
   appearance: { es: "Apariencia", en: "Appearance" },
   "appearances.defaults": { es: "«Powered by» por defecto", en: "Default “Powered by”" },
@@ -196,6 +204,7 @@ export const subjectTypeLabels: Readonly<Record<string, Label>> = {
 export const coreLabels: Readonly<Record<string, Label>> = {
   access: { es: "Acceso", en: "Access" },
   agent: { es: "Agente", en: "Agent" },
+  alerts: { es: "Alertas", en: "Alerts" },
   analytics: { es: "Analítica", en: "Analytics" },
   billing: { es: "Facturación", en: "Billing" },
   catalogue: { es: "Catálogo", en: "Catalogue" },

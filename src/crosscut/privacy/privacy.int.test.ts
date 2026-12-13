@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
+import { createAlertKey, ingestAlert, purgeExpired as purgeAlerts } from "@/cores/alerts";
 import { createAppearance } from "@/cores/appearances";
 import { createBot } from "@/cores/bots";
 import { createClient } from "@/cores/clients";
@@ -25,6 +26,7 @@ const db = () => getDb();
 const flush = async () => {
   while ((await purgeConversations({ limit: 500 })).deleted > 0);
   while ((await purgeLeads({ limit: 500 })).deleted > 0);
+  while ((await purgeAlerts({ limit: 500 })).deleted > 0);
 };
 beforeAll(() => runMigrations(url));
 beforeEach(flush);
@@ -102,7 +104,7 @@ async function leadWithoutConversation(bot: Bot, fields: Record<string, string>)
   return id;
 }
 
-const count = async (table: "cnv_conversations" | "led_leads", ids: string[]) =>
+const count = async (table: "cnv_conversations" | "led_leads" | "alr_alerts", ids: string[]) =>
   ((await db().execute<{ total: number }>(sql`select count(*)::int as total from ${sql.identifier(table)} where id = any(${sql.raw(`array['${ids.join("','")}']::uuid[]`)})`))[0] as { total: number }).total;
 const pointerOf = async (callId: string) => ((await db().execute<{ conversation_id: string | null }>(sql`select conversation_id from mdl_calls where id = ${callId}`))[0] as { conversation_id: string | null }).conversation_id;
 const errorOf = (run: () => Promise<unknown>) => run().then(() => undefined, (error: unknown) => error);
@@ -668,7 +670,7 @@ describe("purgeDue", () => {
     expect(purgeDueJob).toMatchObject({ name: "privacy.purge-due", options: { cron: "15 3 * * *", retryLimit: 0 } });
   });
 
-  it("deletes what is past each bot's own period, in conversations and leads, and records only the counts", async () => {
+  it("deletes what is past each bot's own period, in conversations and leads, alerts past 90 days, and records only the counts", async () => {
     const short = await seedBot();
     const byDefault = await seedBot();
     await setConversationRetention(admin, short.botId, 3);
@@ -685,6 +687,14 @@ describe("purgeDue", () => {
     const kept = [await aged(short, 2), await aged(byDefault, 11)];
     // Lead retention defaults to 24 months, so the 13-month lead of the default bot stays.
     await conversation(byDefault, []); // an open session that never got a message stays too
+    const { key } = await createAlertKey(admin, short.clientId);
+    const alertIds = [];
+    for (const title of [`old ${marker}`, "recent"]) {
+      const result = await ingestAlert({ key, body: { level: "error", source: "n8n", title } });
+      if (result.kind !== "accepted") throw new Error(result.kind);
+      alertIds.push(result.id);
+    }
+    await db().execute(sql`update alr_alerts set received_at = now() - interval '91 days' where id = ${alertIds[0]!}`);
 
     await purgeDue();
 
@@ -694,7 +704,8 @@ describe("purgeDue", () => {
     expect(await count("led_leads", [expired[1]?.leadId as string, ...kept.map((e) => e.leadId)])).toBe(3);
 
     const [event] = (await listEvents({ code: "privacy.purged", limit: 1 })).items;
-    expect(event).toMatchObject({ level: "info", code: "privacy.purged", clientId: null, subjectId: null, data: { conversations: 2, leads: 1, complete: true } });
+    expect(await count("alr_alerts", alertIds)).toBe(1);
+    expect(event).toMatchObject({ level: "info", code: "privacy.purged", clientId: null, subjectId: null, data: { conversations: 2, leads: 1, alerts: 1, complete: true } });
     expect(await registers()).not.toContain(marker);
   });
 
@@ -704,7 +715,7 @@ describe("purgeDue", () => {
     await db().execute(sql`update cnv_conversations set created_at = now() - interval '30 months', last_message_at = now() - interval '30 months' where id = ${id}`);
     await purgeDue({ budgetMs: 0 });
     expect(await count("cnv_conversations", [id])).toBe(1);
-    expect((await listEvents({ code: "privacy.purged", limit: 1 })).items[0]?.data).toEqual({ conversations: 0, leads: 0, complete: false });
+    expect((await listEvents({ code: "privacy.purged", limit: 1 })).items[0]?.data).toEqual({ conversations: 0, leads: 0, alerts: 0, complete: false });
     await purgeDue();
     expect(await count("cnv_conversations", [id])).toBe(0);
   });
@@ -728,7 +739,7 @@ describe("purgeDue", () => {
 
     expect(((await db().execute<{ n: number }>(sql`select count(*)::int as n from cnv_conversations where bot_id = ${bot.botId}`))[0] as { n: number }).n).toBe(0);
     expect(((await db().execute<{ n: number }>(sql`select count(*)::int as n from led_leads where bot_id = ${bot.botId}`))[0] as { n: number }).n).toBe(0);
-    expect((await listEvents({ code: "privacy.purged", limit: 1 })).items[0]?.data).toEqual({ conversations: 501, leads: 501, complete: true });
+    expect((await listEvents({ code: "privacy.purged", limit: 1 })).items[0]?.data).toEqual({ conversations: 501, leads: 501, alerts: 0, complete: true });
   });
 
   it("counts the batches that were deleted before a batch failed, and says the purge is not complete", async () => {
@@ -750,7 +761,7 @@ describe("purgeDue", () => {
       await db().execute(sql.raw("drop sequence privacy_test_rows"));
     }
     expect(((await db().execute<{ n: number }>(sql`select count(*)::int as n from cnv_conversations where bot_id = ${bot.botId}`))[0] as { n: number }).n).toBe(1);
-    expect((await listEvents({ code: "privacy.purge_failed", limit: 1 })).items[0]?.data).toEqual({ step: "conversations", code: "P0001", conversations: 500, leads: 0, complete: false });
+    expect((await listEvents({ code: "privacy.purge_failed", limit: 1 })).items[0]?.data).toEqual({ step: "conversations", code: "P0001", conversations: 500, leads: 0, alerts: 0, complete: false });
   });
 
   it("records privacy.purge_failed with the step and the code, fails the job, and still purges the other step", async () => {
