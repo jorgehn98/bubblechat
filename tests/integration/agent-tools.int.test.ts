@@ -367,7 +367,7 @@ describe("a tool call whose signal is already aborted", () => {
 });
 
 describe("a tool call the turn ends under", () => {
-  it("is recorded as cancelled, not as failed, whatever the tool throws when it hears the abort; the model hears only that it failed", async () => {
+  it("is recorded as cancelled, not as failed, once the tool has started; the model hears only that it failed", async () => {
     const c = await limited();
     const turn = new AbortController();
     const run = vi.fn<Run>(
@@ -382,6 +382,15 @@ describe("a tool call the turn ends under", () => {
     await expect(spec!.execute({ q: "x" }, { abortSignal: turn.signal, turnId: randomUUID(), toolCallId: "call_1" })).rejects.toThrow("tool_failed");
     expect(run).toHaveBeenCalledOnce();
     expect(await c.calls()).toEqual([{ name: "lookup", status: "error", code: "cancelled" }]);
+  });
+
+  it("stays failed when the turn ended before the tool started: nothing was done", async () => {
+    const c = await limited();
+    const run = vi.fn<Run>(async () => ({ data: 1 }));
+    const [spec] = toToolSpecs([lookup(run, { external: true })], c.turn, {});
+    await expect(spec!.execute({ q: "x" }, { abortSignal: AbortSignal.abort(), turnId: randomUUID(), toolCallId: "call_1" })).rejects.toThrow("tool_failed");
+    expect(run).not.toHaveBeenCalled();
+    expect(await c.calls()).toEqual([{ name: "lookup", status: "error", code: "tool_failed" }]);
   });
 });
 

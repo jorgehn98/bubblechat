@@ -278,15 +278,20 @@ export function toToolSpecs(
       const signal = timeout ? AbortSignal.any([abortSignal, timeout]) : abortSignal;
       let result: Awaited<ReturnType<AgentTool["run"]>>;
       let output: Record<string, unknown>;
+      let ran = false;
       try {
-        result = await untilAborted(() => tool.run(input, { ...context, turnId, toolCallId, signal, ...(limits.toolTimeoutMs === undefined ? {} : { timeoutMs: limits.toolTimeoutMs }), ...(limits.mcpConcurrentCalls === undefined ? {} : { mcpConcurrentCalls: limits.mcpConcurrentCalls }) }), signal);
+        result = await untilAborted(() => {
+          ran = true;
+          return tool.run(input, { ...context, turnId, toolCallId, signal, ...(limits.toolTimeoutMs === undefined ? {} : { timeoutMs: limits.toolTimeoutMs }), ...(limits.mcpConcurrentCalls === undefined ? {} : { mcpConcurrentCalls: limits.mcpConcurrentCalls }) });
+        }, signal);
         output = wrapOutput(tool.name, result.data);
       } catch (error) {
-        // `cancelled`: the turn ended under the call (the visitor left, the turn's time ran out, the server stopped). The
-        // destination may have done it all the same, so it is not `tool_failed`; the bot's tool timeout wins when both fired.
+        // `cancelled`: the turn ended under a call that had started (the visitor left, the turn's time ran out, the server
+        // stopped). The destination may have done it all the same, so it is not `tool_failed`; one that never started is.
+        // The bot's tool timeout wins when both fired.
         const code = timeout?.aborted
           ? "timeout"
-          : abortSignal.aborted
+          : ran && abortSignal.aborted
             ? "cancelled"
             : error instanceof ToolFailure && SAFE_CODE.test(error.code)
               ? error.code
