@@ -11,6 +11,19 @@ export interface RowContext {
   locale: Locale;
   /** Names of the clients of the page, by id; a client missing from it shows its id, without a link. */
   clients: Readonly<Record<string, string>>;
+  /**
+   * The source and title of the page's alerts, by id (`alerts.alertSummaries`), and the words for one that no longer
+   * exists. Null when that read failed: an alert's row then shows its id, linked, and does not call it deleted.
+   */
+  alerts?: { found: Readonly<Record<string, { source: string; title: string }>>; deleted: string } | null;
+}
+
+/** The subject of an `alert` row: its title over its source, or that it was deleted (by hand or by the 90-day purge). */
+function alertSubject(ctx: RowContext, subject: ActivitySubject): ActivitySubject {
+  if (!ctx.alerts) return subject;
+  const alert = Object.hasOwn(ctx.alerts.found, subject.id) ? ctx.alerts.found[subject.id] : undefined;
+  if (alert === undefined) return { type: subject.type, id: subject.id, name: ctx.alerts.deleted, gone: true };
+  return { ...subject, name: alert.title, meta: alert.source };
 }
 
 /** The time of a row in UTC, as the day filters count. */
@@ -35,6 +48,12 @@ export const isDeletion = (action: string): boolean => /\.(delete|erase)/.test(a
 export const dataPairs = (data: IdRecord): Array<{ key: string; value: string }> =>
   Object.entries(data).map(([key, value]) => ({ key, value: String(value) }));
 
+function eventSubject(entry: EventEntry, ctx: RowContext): ActivitySubject | undefined {
+  if (entry.subjectType === null || entry.subjectId === null) return undefined;
+  const subject = subjectOf(ctx, entry.subjectType, entry.subjectId, entry.data);
+  return entry.subjectType === "alert" && isUuid(entry.subjectId) ? alertSubject(ctx, subject) : subject;
+}
+
 export function eventRows(entries: readonly EventEntry[], ctx: RowContext): EventRow[] {
   const time = timeFormat(ctx.locale);
   return entries.map((entry) => ({
@@ -46,8 +65,7 @@ export function eventRows(entries: readonly EventEntry[], ctx: RowContext): Even
     label: eventLabel(ctx.locale, entry.code) ?? entry.code,
     code: entry.code,
     ...clientOf(ctx, entry.clientId),
-    subject:
-      entry.subjectType === null || entry.subjectId === null ? undefined : subjectOf(ctx, entry.subjectType, entry.subjectId, entry.data),
+    subject: eventSubject(entry, ctx),
     data: dataPairs(entry.data),
   }));
 }

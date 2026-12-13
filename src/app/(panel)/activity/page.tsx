@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { getLocale } from "@/app/_chrome/chrome";
 import { userNames } from "@/cores/access";
+import { alertSummaries } from "@/cores/alerts";
 import { getClients, listClients, type Client } from "@/cores/clients";
 import { listAudit } from "@/platform/audit";
 import { isUuid } from "@/platform/domain";
@@ -118,18 +119,27 @@ export default async function ActivityPage({ searchParams }: { searchParams: Sea
     ]),
     // userNames refuses an id longer than a uuid; only uuids name a user anyway (a system actor's id is a word).
   ].filter(isUuid);
-  const [clientNames, clientList, users] = await Promise.all([
+  // The title and source of the page's alerts, in one read; the log itself holds only their ids.
+  const alertIds = [
+    ...new Set((events?.page.items ?? []).flatMap((entry) => (entry.subjectType === "alert" && entry.subjectId !== null ? [entry.subjectId] : []))),
+  ].filter(isUuid);
+  const [clientNames, clientList, users, alerts] = await Promise.all([
     cosmetic<Record<string, Client>>("client names", () => getClients(scope, { ids: clientIds }), {}),
     cosmetic<Page<Client> | null>("the client list", () => listClients(scope, { status: "all", limit: CLIENT_OPTIONS }), null),
     // A failed read is null: the rows then show ids and do not call anyone deleted.
     actorIds.length === 0
       ? new Map<string, string>()
       : cosmetic<Map<string, string> | null>("user names", async () => new Map((await userNames(scope, actorIds)).map((user) => [user.id, user.name])), null),
+    // A failed read is null: the rows then show the alerts' ids and do not call them deleted.
+    alertIds.length === 0
+      ? {}
+      : cosmetic<Record<string, { source: string; title: string }> | null>("alert titles", () => alertSummaries(scope, alertIds), null),
   ]);
 
   const ctx: RowContext = {
     locale,
     clients: Object.fromEntries(Object.entries(clientNames).map(([id, client]) => [id, client.name])),
+    alerts: alerts === null ? null : { found: alerts, deleted: a.alerts.deleted },
   };
   const f = a.filters;
   const clientOptions = withAll(

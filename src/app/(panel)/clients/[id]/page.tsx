@@ -5,10 +5,12 @@ import { getLocale } from "@/app/_chrome/chrome";
 import { listUsers } from "@/cores/access";
 import { appearancesOfBots } from "@/cores/appearances";
 import { clientBreakdown, clientPricing, instanceBilling, type ClientBreakdown } from "@/cores/billing";
+import { alertKeyStatus } from "@/cores/alerts";
 import { listBots } from "@/cores/bots";
 import { getClient, getClients, type Client } from "@/cores/clients";
 import { connection, projects, sources } from "@/cores/infra";
 import { clientAccount } from "@/cores/models";
+import { getEnv } from "@/platform/config/env";
 import { safeErrorCode } from "@/platform/db";
 import type { AdminScope } from "@/platform/domain";
 import { dictionary, plural, type Locale } from "@/platform/i18n";
@@ -20,9 +22,11 @@ import { utcDay } from "../../_billing/format";
 import { first, type SearchParams } from "../../_params";
 import { PanelShell } from "../../_shell/PanelShell";
 import { shownOf, userStatus } from "../../_users";
+import { ALERT_EXAMPLE, ALERTS_GUIDE_URL, alertKeyView } from "./_alerts";
 import { accountView } from "./_openrouter";
 import { spendBlock, spendMonth, spendPricingView, spendSourceView } from "./_spend";
 import { clientAction } from "./actions";
+import { alertKeyAction } from "./alert-actions";
 import { ClientDetailScreen } from "./ClientDetailScreen";
 import { spendAction } from "./spend-actions";
 
@@ -86,7 +90,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const signed = await requireAdmin();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const requested = first(query.tab);
-  const section = requested === "bots" || requested === "openrouter" || requested === "spend" ? requested : "users";
+  const section = requested === "bots" || requested === "openrouter" || requested === "spend" || requested === "alerts" ? requested : "users";
   const base = `/clients/${encodeURIComponent(id)}`;
   const requestedMonth = first(query.month)?.slice(0, 7);
   const path = section === "users" ? base : `${base}?tab=${section}`;
@@ -104,6 +108,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     section === "spend"
       ? await spendTab(signed.scope, { client, requested: requestedMonth, locale, botNames: new Map(bots.items.map((bot) => [bot.id, bot.name])) })
       : undefined;
+  const alertKey = section === "alerts" ? await alertKeyStatus(signed.scope, client.id) : undefined;
   const m = dictionary(locale);
   const c = m.clients;
   const usersCount = plural(locale, c.users, users.total);
@@ -123,7 +128,13 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           }),
         }}
         section={section}
-        tabs={{ users: base, bots: `${base}?tab=bots`, openrouter: `${base}?tab=openrouter`, spend: `${base}?tab=spend` }}
+        tabs={{
+          users: base,
+          bots: `${base}?tab=bots`,
+          openrouter: `${base}?tab=openrouter`,
+          spend: `${base}?tab=spend`,
+          alerts: `${base}?tab=alerts`,
+        }}
         openrouter={accountView(m, account)}
         meta={{ users: shownOf(locale, c, users.items.length, users.total), bots: plural(locale, c.bots, bots.total) }}
         renameHref={`${base}/rename`}
@@ -143,6 +154,19 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         action={clientAction.bind(null, client.id)}
         spend={spend}
         spendAction={spendAction.bind(null, client.id)}
+        alerts={
+          alertKey === undefined
+            ? undefined
+            : {
+                texts: c.alerts,
+                endpoint: `${getEnv().BUBBLECHAT_PUBLIC_URL}/api/alerts`,
+                alertKey: alertKeyView(locale, alertKey, new Date()),
+                clientActive: client.status === "active",
+                example: ALERT_EXAMPLE,
+                guideHref: ALERTS_GUIDE_URL,
+              }
+        }
+        alertAction={alertKeyAction.bind(null, client.id)}
       />
     </PanelShell>
   );

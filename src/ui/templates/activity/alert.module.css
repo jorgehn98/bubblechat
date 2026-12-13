@@ -1,0 +1,111 @@
+/* The detail of one alert of the operator's automations. */
+
+/* Text an outside system sent (title, source, detail, a URL that is not a link): isolated, with the element's
+   dir="auto", so its direction and any bidi characters in it cannot reorder the page around it. */
+.sent {
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  display: block;
+}
+
+/* A message keeps its line breaks. */
+.detail {
+  display: block;
+  white-space: pre-line;
+}
+
+/* Two columns of facts; the detail and the link take the whole width. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--bc-space-4) var(--bc-space-6);
+}
+
+.facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-1);
+  min-width: 0;
+}
+
+.facts dt {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+.facts dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--bc-text-1);
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bc-space-0-5);
+}
+
+/* The client and the bot: ink, underlined on hover, like the rows of Activity. */
+.link {
+  color: var(--bc-text-1);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+/* The execution's URL is one long word: it breaks anywhere rather than push the card wider. */
+.url {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+
+/* The host the link really goes to, which the URL's text could hide. */
+.host {
+  font-size: var(--bc-text-xs);
+  color: var(--bc-text-2);
+  overflow-wrap: anywhere;
+}
+
+.num {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.missing {
+  color: var(--bc-text-3);
+}
+
+.note {
+  font-size: var(--bc-text-sm);
+  color: var(--bc-text-2);
+}
+
+@media (max-width: 640px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* A link alone on its line is its own touch target. */
+  .link,
+  .url {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--bc-touch);
+  }
+}
