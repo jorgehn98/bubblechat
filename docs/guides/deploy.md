@@ -353,7 +353,7 @@ docker compose exec app node cli/purge-now.mjs --dry-run
 
 | Command | What it does |
 | --- | --- |
-| `purge-now [--dry-run]` | The daily retention purge (03:15 UTC) now: deletes the conversations and contacts past their bot's retention period, and the abandoned empty chat sessions. It keeps going until nothing is due or five minutes per kind pass; then it prints `complete=false` and you run it again. `--dry-run` only counts what would be deleted now. **A real run cannot be undone**: run the dry run first. |
+| `purge-now [--dry-run]` | The daily retention purge (03:15 UTC) now: deletes the conversations and contacts past their bot's retention period, the abandoned empty chat sessions and the [automation alerts](alerts.md) received more than 90 days ago. It keeps going until nothing is due or five minutes per kind pass; then it prints `complete=false` and you run it again. `--dry-run` only counts what would be deleted now. **A real run cannot be undone**: run the dry run first. |
 | `reconcile-now [--client <uuid>] [--day YYYY-MM-DD]` | In this order: reconciles the spend of each client that has its own OpenRouter key (without `--day`, yesterday and the day before, UTC; `--day` is one of the last 30 complete UTC days), reads the Railway usage and fetches the missing ECB exchange rates. Without `--client`, every such client. A step that fails does not stop the next ones. A `skipped` line is not an error: it says why there was nothing to compare (for example `no_account`). |
 | `reindex-knowledge [--bot <uuid>] [--confirm]` | Embeds again the knowledge documents that were embedded with another model (see below). Without `--confirm` it only counts them and estimates the tokens; with it, it queues them. No job does this on its own. |
 
@@ -377,7 +377,7 @@ docker compose exec app node cli/reindex-knowledge.mjs --confirm
 They print counts, ids and error codes, never personal data or secrets, and exit with:
 
 - `0`: everything went well;
-- `1`: some step failed. The lines on stderr say which, with a code and counts. `purge-now` prints `purge-now failed: purge_failed step=<conversations|leads> deleted conversations=N leads=N`: the first step that failed and what was deleted anyway (the other step still runs); the underlying error code is in the panel's activity log. `reconcile-now` prints one line per failure;
+- `1`: some step failed. The lines on stderr say which, with a code and counts. `purge-now` prints `purge-now failed: purge_failed step=<conversations|leads|alerts> deleted conversations=N leads=N alerts=N`: the first step that failed and what was deleted anyway (the other steps still run); the underlying error code is in the panel's activity log. `reconcile-now` prints one line per failure;
 - `2`: the command did not start: unknown or invalid arguments, invalid configuration, or the database or the job queue cannot be reached.
 
 They are safe to run while the app and its job worker are running. Outside Docker, run `pnpm build:cli` and then `node dist/cli/<command>.mjs` with the same environment as the server.

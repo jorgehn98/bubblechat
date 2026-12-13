@@ -213,6 +213,26 @@
         "visibleText"
       ]
     },
+    "alerts": {
+      "kind": "core",
+      "level": 3,
+      "paths": [
+        "src/cores/alerts/**"
+      ],
+      "tablePrefix": "alr_",
+      "publicSurface": "src/cores/alerts/index.ts",
+      "channels": [
+        "alertKeyStatus",
+        "alertSummaries",
+        "createAlertKey",
+        "deleteAlert",
+        "getAlert",
+        "ingestAlert",
+        { "name": "purgeExpired", "consumers": ["privacy"] },
+        "regenerateAlertKey",
+        "revokeAlertKey"
+      ]
+    },
     "conversations": {
       "kind": "core",
       "level": 4,

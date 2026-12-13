@@ -14,13 +14,13 @@ export const run = defineCommand({
       result = await purgeDue({ dryRun });
     } catch (error) {
       if (!(error instanceof PurgeFailedError)) throw error;
-      const { conversations, leads } = error.counts;
-      console.error(`purge-now failed: ${error.code} step=${error.step} deleted conversations=${conversations} leads=${leads}`);
+      const { conversations, leads, alerts } = error.counts;
+      console.error(`purge-now failed: ${error.code} step=${error.step} deleted conversations=${conversations} leads=${leads} alerts=${alerts}`);
       return false;
     }
-    const { conversations, leads, complete } = result;
-    if (dryRun) print(`purge-now (dry run, nothing deleted): conversations=${conversations} leads=${leads}`);
-    else print(`purge-now: deleted conversations=${conversations} leads=${leads} complete=${complete}`);
+    const { conversations, leads, alerts, complete } = result;
+    if (dryRun) print(`purge-now (dry run, nothing deleted): conversations=${conversations} leads=${leads} alerts=${alerts}`);
+    else print(`purge-now: deleted conversations=${conversations} leads=${leads} alerts=${alerts} complete=${complete}`);
     if (!complete) print("purge-now: time ran out with rows left; run it again");
     return true;
   },
