@@ -118,6 +118,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   // Only the picker's months: anything else in `?month=` is the current one.
   const { month } = pickMonth(locale, requestedMonth, today);
   const latestRead = summary ? latestConversations(scope, bot.id) : Promise.resolve([]);
+  const metricsRead = summary ? monthMetrics(scope, bot.id, month) : Promise.resolve(null);
   const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, analyses, recent, conversationRetention, monthCost, timeSaved, metrics, status] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
@@ -138,9 +139,10 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     tab === "settings" ? retentionFor(scope, bot.id) : null,
     // The AI cost is the admin's alone: a client user's page never reads it.
     admin && summary ? monthBreakdown(scope, bot.clientId, month) : undefined,
-    // It names the bot's tools, which a client user never sees: nor does its page read them.
-    admin && summary ? monthTimeSaved(scope, bot.id, month) : undefined,
-    summary ? monthMetrics(scope, bot.id, month) : null,
+    // It names the bot's tools, which a client user never sees: nor does its page read them. After the month's figures
+    // and not beside them, like the minutes within those (MET-D5).
+    admin && summary ? metricsRead.then(() => monthTimeSaved(scope, bot.id, month)) : undefined,
+    metricsRead,
     summary ? readStatus(scope) : null,
   ]);
   const m = dictionary(locale);

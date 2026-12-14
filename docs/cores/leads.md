@@ -125,7 +125,7 @@ Los cuatro canales son de admin (`ForbiddenError` para un cliente), reciben uuid
 
 - **`findPerson(scope, { email?, phone? })`** por `email_norm` y `phone_norm` con la misma normalización que la captura (`normalizeEmail`, `normalizePhone` de `lead-data.ts`): el email sin distinguir mayúsculas ni espacios exteriores y el teléfono como `+` y dígitos con el prefijo `+` o `00`. Es el email **completo**, no un trozo (un trozo no identifica a una persona). Un teléfono sin país no se puede normalizar y no encuentra nada, porque la captura nunca lo guarda así. Con las dos claves devuelve los leads de cualquiera, con `reasons` (`email`, `phone`). Como mucho 200, los más recientes primero, y `truncated`. Cada elemento lleva `id`, `botId`, `clientId`, `conversationId` y `createdAt`, sin valores.
 - **`findByConversations(scope, ids)`** → los leads capturados en esas conversaciones, existan estas todavía o no (LED-D2).
-- **`exportPerson(scope, ids)`** → por lead: `fields` (los datos tal como los dio el visitante), `revision`, `delivery`, `deliveredAt`, `language`, ids y fechas. No lleva intentos, código de error ni la copia normalizada.
+- **`exportPerson(scope, ids)`** → por lead: `fields` (los datos tal como los dio el visitante), `revision`, `delivery`, `deliveredAt`, `timeSavedMinutes` (LED-D23), `language`, ids y fechas. No lleva intentos, código de error ni la copia normalizada.
 - **`erasePerson(scope, ids)`** → por cada lead que existía: `{ id, delivered, deliveredAt, delivery, lastAttemptAt }`, donde `delivered` es que el webhook aceptó alguna revisión (`delivered_at` no nulo) y `delivery` y `lastAttemptAt` dicen en qué punto estaba su envío al borrarlo (un `pending` trabajado hace muy poco puede tener una petición en camino), para el informe de lo que quedó fuera. Idempotente: un id ya borrado no aparece y no falla. Un envío en cola o a mitad de camino: el trabajo no encuentra el lead y no envía nada (test con el trabajo llamado tras el borrado y un control sin borrar que sí se envía); una petición ya enviada al webhook cuyo resultado no se llegó a escribir no se puede deshacer.
 - **Guardián 5.** Los cuatro y `retentionImpact` están en `adminOnlyReads`; `setRetention` en `scopedExempt`. Tests: `person.int.test.ts`.
 
@@ -163,12 +163,12 @@ Decisión cruzada en [0019](../decisions/0019-panel-probar-widget-real.md). `led
 
 `led_leads.time_saved_minutes` (`integer` anulable con `CHECK` de 0 a 480, migración `leads_time_saved`) guarda los minutos que dijo el webhook al aceptar el contacto, con la misma cabecera y la misma lectura que las herramientas (`X-BubbleChat-Time-Saved`, TOL-D24). Ausente o no válida es «no informado» (nulo) y la entrega sigue siendo correcta: no se reintenta ni cambia de estado.
 
-- **Un contacto cuenta una vez.** La actualización que marca la revisión entregada hace `coalesce(time_saved_minutes, <valor>)`: vale el primer valor informado, y ni una corrección del visitante ni un reenvío a mano (LED-D20) lo cambian ni lo suman otra vez. Un 0 informado también es el primer valor.
+- **Un contacto cuenta una vez.** La actualización que marca la revisión entregada hace `coalesce(time_saved_minutes, <valor>)`: vale el primer valor informado, y desde entonces ni una corrección del visitante ni un reenvío a mano (LED-D20) lo cambian ni lo suman otra vez. Si la primera entrega no informó, lo pone la primera posterior que informe. Un 0 informado también es el primer valor.
 - **Los contactos de prueba se guardan igual** (LED-D22) y se dejan fuera al leer por `test`. `testWebhook` no guarda nada: devuelve `timeSaved` (los minutos, `absent` o `invalid`) y la pantalla lo dice.
 - **Lecturas para `metrics`** (MET-D5, `internal/counts.ts`). `minutesSavedByContacts` tiene la forma, el ámbito y el mes de `countLeads` (LED-D21: la creación del contacto) y suma los minutos. `deliveredContacts(scope, { botId, since, until })`, solo admin, da los contactos del mes que el webhook aceptó alguna vez (`delivered_revision > 0`, aunque una corrección posterior fallara), cuántos informaron y los minutos. Guardián 5: en `scopedLookups` y en `adminOnlyReads`.
-- **No es un dato del visitante.** `getLead`, `listLeads`, `exportCsv` y `exportPerson` no lo devuelven, y se borra con el contacto.
+- **Privacidad.** Es un dato operativo ligado al contacto de una persona: `exportPerson` lo incluye (LED-D18), nulo si no se informó, y se borra con el contacto. `getLead`, `listLeads` y `exportCsv` no lo devuelven, y por tanto tampoco `list_leads` del MCP.
 - **Límite.** La entrega se corta a los 10 s y se reintenta: un flujo que responda más tarde se ejecuta más de una vez, y solo cuenta la respuesta que llega a tiempo.
-- Tests: `leads.int.test.ts` y `counts.int.test.ts`.
+- Tests: `leads.int.test.ts`, `counts.int.test.ts` y `person.int.test.ts`.
 
 ## Fuera de alcance ahora
 

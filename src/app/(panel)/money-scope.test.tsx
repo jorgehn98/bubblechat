@@ -336,6 +336,19 @@ describe("a client user's money", () => {
     for (const read of [metrics.botTimeSaved, tools.listTools]) expect(read).not.toHaveBeenCalled();
   });
 
+  it("reads the admin's saved time by tool once the month's figures are in, not beside them (MET-D5)", async () => {
+    auth.scope = { kind: "admin", userId: "u0" };
+    const { promise, resolve } = Promise.withResolvers<typeof month>();
+    metrics.botMetrics.mockReturnValue(promise);
+    const painted = botSummary();
+    // The page's other reads are under way and only the figures are missing.
+    await vi.waitFor(() => expect(billing.clientBreakdown).toHaveBeenCalled());
+    await new Promise((done) => setImmediate(done));
+    expect(metrics.botTimeSaved).not.toHaveBeenCalled();
+    resolve(month);
+    expect((await painted).html).toContain("secret_tool");
+  });
+
   it("gives the admin the saved time by tool, whose failure leaves the rest of the page", async () => {
     auth.scope = { kind: "admin", userId: "u0" };
     expect((await botSummary()).html).toContain("secret_tool");

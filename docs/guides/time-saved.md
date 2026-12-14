@@ -25,7 +25,7 @@ X-BubbleChat-Time-Saved: 5
 
 It is a header and not a field of the body so that the model never reads it. Changing the minutes in the flow only affects later calls.
 
-**What counts.** Every correct call of a webhook tool adds its minutes, in the month of the call. A contact adds them once, in the month it was left: the first value reported stays, and what the flow answers to a correction of the same contact, a retry or a resend by hand adds nothing. Conversations and contacts of **Try**, and the test buttons of the panel, never count.
+**What counts.** Every correct call of a webhook tool adds its minutes, in the month of the call. A contact adds them once, in the month it was left: the first valid value reported stays, and from then on what the flow answers to a correction of the same contact, a retry or a resend by hand adds nothing. If the first delivery reported none, a later one sets it. Conversations and contacts of **Try**, and the test buttons of the panel, never count.
 
 ## n8n
 
@@ -78,7 +78,7 @@ A reverse proxy in front of the platform must let the header through, which is t
 
 ## Limits
 
-- **It is an estimate**, the sum of what your flows say. BubbleChat does not check it, turn it into money or subtract it from the cost.
+- **It is an estimate**, the sum of what your flows say. BubbleChat does not check it, turn it into money or subtract it from the cost. A visitor can also make the bot repeat a call. Use it for information, not as a basis for billing or a contractual commitment.
 - **A call that is cut short or times out adds nothing**, even if the flow finishes later. Five calls in a row add up five times: give a quick lookup few minutes.
 - **The contact webhook has 10 seconds to answer** and is retried when it does not. Answer well before that, or the flow runs more than once; only the response that arrives in time counts.
 - **The table groups by name.** After renaming a tool, the old name keeps its own row in that month if it had reported.

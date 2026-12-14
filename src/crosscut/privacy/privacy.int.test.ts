@@ -122,11 +122,11 @@ async function registers(): Promise<string> {
 interface ExportedJson {
   format: number;
   exportedAt: string;
-  leads: Array<{ id: string; fields: Record<string, string>; delivery: string; deliveredAt: string | null }>;
+  leads: Array<{ id: string; fields: Record<string, string>; delivery: string; deliveredAt: string | null; timeSavedMinutes: number | null }>;
   conversations: Array<{
     conversation: { id: string };
     messages: Array<{ role: string; text: string }>;
-    toolCalls: Array<{ name: string; input: unknown; resultCount: number | null }>;
+    toolCalls: Array<{ name: string; input: unknown; resultCount: number | null; timeSavedMinutes: number | null }>;
   }>;
   external: unknown;
 }
@@ -226,6 +226,9 @@ describe("exportSubject", () => {
     const second = await conversation(bot, [["user", ask]], { minutesAgo: 30 });
     const notDelivered = await lead(bot, second, { email });
 
+    await db().execute(sql`update cnv_tool_calls set time_saved_minutes = 5 where conversation_id = ${first} and name = 'stock_check'`);
+    await db().execute(sql`update led_leads set time_saved_minutes = 7 where id = ${leadId}`);
+
     const exported = await exportSubject(admin, { leadIds: [leadId, notDelivered, randomUUID()], conversationIds: [first, second, randomUUID()] });
     const json = JSON.parse(JSON.stringify(exported)) as ExportedJson;
 
@@ -236,10 +239,11 @@ describe("exportSubject", () => {
     expect(json.leads.find((l) => l.id === leadId)).toMatchObject({ fields: { email, phone: "+34600111222" }, delivery: "delivered", deliveredAt: "2026-05-01T10:00:00.000Z" });
     const exportedFirst = json.conversations.find((c) => c.conversation.id === first);
     expect(exportedFirst?.messages.map((m) => [m.role, m.text])).toEqual([["user", `soy ${email}`], ["assistant", reply]]);
-    expect(exportedFirst?.toolCalls.map((c) => [c.name, c.input, c.resultCount])).toEqual([
-      ["search_knowledge", { query: "envíos" }, 2],
-      ["stock_check", { fields: ["sku"] }, 2],
+    expect(exportedFirst?.toolCalls.map((c) => [c.name, c.input, c.resultCount, c.timeSavedMinutes])).toEqual([
+      ["search_knowledge", { query: "envíos" }, 2, null],
+      ["stock_check", { fields: ["sku"] }, 2, 5],
     ]);
+    expect([leadId, notDelivered].map((id) => json.leads.find((l) => l.id === id)?.timeSavedMinutes)).toEqual([7, null]);
     expect(JSON.stringify(json)).not.toMatch(/output|tokenHash|token_hash/);
     expect(json.external).toEqual({
       deliveredLeads: [{ leadId, deliveredAt: "2026-05-01T10:00:00.000Z" }],
