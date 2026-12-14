@@ -28,7 +28,15 @@ export {
   type IdleConversation,
   type IdleForAnalysisInput,
 } from "./internal/analysis";
-export { countConversations, countMessages, type CountConversationsInput, type CountMessagesInput } from "./internal/counts";
+export {
+  countConversations,
+  countMessages,
+  minutesSavedByTools,
+  toolUses,
+  type CountConversationsInput,
+  type CountMessagesInput,
+  type ToolUse,
+} from "./internal/counts";
 export { countToolCalls, recordToolCall } from "./internal/tool-calls";
 export { authenticate, holdConversation, openSession, type OpenedSession, type SessionInfo } from "./internal/session";
 export {

@@ -87,6 +87,8 @@ describe("recordToolCall", () => {
     ["a fractional duration", { durationMs: 1.5 }],
     ["a duration over int4", { durationMs: 2 ** 31 }],
     ["a negative result count", { resultCount: -1 }],
+    ["more than a working day of saved time", { timeSavedMinutes: 481 }],
+    ["saved time on a call that failed", { status: "error", code: "timeout", timeSavedMinutes: 5 }],
     ["an input over 4000 characters of JSON", { input: { text: "x".repeat(4000) } }],
     ["an input with U+0000", { input: { text: "a\u0000b" } }],
     ["an input with a lone surrogate", { input: ["\ud800"] }],
@@ -127,6 +129,9 @@ describe("recordToolCall", () => {
           (error: unknown) => safeErrorCode(error),
         );
     expect(await insert({ status: "error" })).toBe("23514");
+    expect(await insert({ timeSavedMinutes: 480 })).toBe("ok");
+    expect(await insert({ timeSavedMinutes: 481 })).toBe("23514");
+    expect(await insert({ status: "error", code: "timeout", timeSavedMinutes: 5 })).toBe("23514");
     expect(await insert({ input: { text: "x".repeat(16_000) } })).toBe("23514");
     expect(await insert({ status: "error", code: "x" })).toBe("ok");
   });

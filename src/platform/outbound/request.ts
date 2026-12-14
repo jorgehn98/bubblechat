@@ -26,6 +26,8 @@ export interface OutboundRequest {
    * or size. On, a response with more than 64 header names or 8 KB of names and values fails with `response_too_large`.
    */
   collectHeaders?: boolean;
+  /** Also return these response headers, and only these. Unlike `collectHeaders`, it never changes the outcome of the call, whatever the server sends. */
+  readHeaders?: readonly string[];
 }
 
 export interface OutboundResponse {
@@ -33,6 +35,8 @@ export interface OutboundResponse {
   durationMs: number;
   /** Only with `collectHeaders`. Lowercase names; repeated headers joined with ", ". At most 64 names and 8 KB of names and values, or the call fails with `response_too_large`. */
   headers?: Record<string, string>;
+  /** Only with `readHeaders`: every requested name, in lowercase, to its values as sent, in order; empty when the header did not come. */
+  readHeaders?: Record<string, string[]>;
   body?: Uint8Array;
 }
 
@@ -140,6 +144,13 @@ function collectHeaders(rawHeaders: readonly string[]): Record<string, string> |
   return Object.fromEntries(merged);
 }
 
+/** Every value of the named headers. Read from the raw pairs because Node joins or drops repeated ones. */
+function pickHeaders(rawHeaders: readonly string[], names: readonly string[]): Record<string, string[]> {
+  const picked = new Map(names.map((name): [string, string[]] => [name.toLowerCase(), []]));
+  for (let i = 0; i + 1 < rawHeaders.length; i += 2) picked.get(rawHeaders[i]!.toLowerCase())?.push(rawHeaders[i + 1]!);
+  return Object.fromEntries(picked);
+}
+
 function checkHeaders(headers: Record<string, string> | undefined): void {
   for (const name of Object.keys(headers ?? {})) {
     const lower = name.toLowerCase();
@@ -217,8 +228,9 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
       if (status >= 300 && status < 400) return fail(new OutboundError("redirect_refused"));
       const responseHeaders = input.collectHeaders ? collectHeaders(res.rawHeaders) : undefined;
       if (input.collectHeaders && !responseHeaders) return fail(new OutboundError("response_too_large"));
+      const asked = { ...(responseHeaders && { headers: responseHeaders }), ...(input.readHeaders && { readHeaders: pickHeaders(res.rawHeaders, input.readHeaders) }) };
       if (cap <= 0) {
-        succeed({ status, durationMs: elapsedMs(started), ...(responseHeaders && { headers: responseHeaders }) });
+        succeed({ status, durationMs: elapsedMs(started), ...asked });
         req?.destroy();
         return;
       }
@@ -231,7 +243,7 @@ export async function request(input: OutboundRequest): Promise<OutboundResponse>
       });
       res.on("end", () => {
         const body = Buffer.concat(chunks);
-        succeed({ status, durationMs: elapsedMs(started), ...(responseHeaders && { headers: responseHeaders }), body: new Uint8Array(body.buffer, body.byteOffset, body.length) });
+        succeed({ status, durationMs: elapsedMs(started), ...asked, body: new Uint8Array(body.buffer, body.byteOffset, body.length) });
       });
     });
 

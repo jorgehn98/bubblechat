@@ -1,6 +1,6 @@
 import type { ZodType } from "zod";
 
-import type { HeaderView } from "@/platform/outbound";
+import type { HeaderView, TimeSaved } from "@/platform/outbound";
 
 /** What a webhook tool's stored context fields may point at (TOL-D5). */
 export const CONTEXT_SOURCES = ["conversation_id", "language", "bot_id", "appearance_id", "test"] as const;
@@ -41,8 +41,11 @@ export interface ToolCallContext {
   test?: boolean;
 }
 
-/** `isError`: an MCP server reported the failure itself; `data` is its explanation, for the model to read (TOL-D18). */
-export type ToolCallResult = { ok: true; data: unknown; isError?: true } | { ok: false; code: string };
+/**
+ * `isError`: an MCP server reported the failure itself; `data` is its explanation, for the model to read (TOL-D18).
+ * `timeSavedMinutes`: what a webhook's response reported (TOL-D24), apart from `data` because the model must not read it.
+ */
+export type ToolCallResult = { ok: true; data: unknown; isError?: true; timeSavedMinutes?: number } | { ok: false; code: string };
 
 /** A tool of an MCP server as cached, and the admin's permissions on it (TOL-D13). */
 export interface McpToolEntry {
@@ -68,7 +71,8 @@ export interface McpToolEntry {
 export type McpUnsupportedReason = "schema_too_large" | "invalid_schema" | "name_conflict";
 
 export type TestToolResult =
-  | { ok: boolean; status?: number; code?: string; durationMs: number; preview?: string }
+  /** `timeSaved`: what a 2xx said of the minutes it saved, only for the admin to check the flow (TOL-D24). */
+  | { ok: boolean; status?: number; code?: string; durationMs: number; preview?: string; timeSaved?: TimeSaved }
   /** The input does not fit the schema: nothing was sent. `issues` maps a property to a Zod issue code. */
   | { ok: false; code: "invalid_input"; durationMs: 0; issues: Record<string, string> };
 

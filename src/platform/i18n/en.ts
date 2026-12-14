@@ -1448,7 +1448,11 @@ export const en = {
       submitting: "Saving…",
     },
   },
-  metrics: { utcMonth: "UTC month", soFar: "UTC month · up to {date}" },
+  metrics: {
+    utcMonth: "UTC month",
+    soFar: "UTC month · up to {date}",
+    timeSaved: { label: "Time saved", estimate: "Estimate of the work the assistant avoids" },
+  },
   billingSettings: {
     saved: "Billing settings saved.",
     form: {
@@ -1900,6 +1904,20 @@ export const en = {
           waiting: "Analysis is on, but no conversation has been analysed yet. They are analysed once they have had no messages for {minutes} minutes.",
           noAnalysis: "No analysis data.",
         },
+      },
+      timeSaved: {
+        title: "Time saved by tool",
+        meta: "Estimate · without the tests",
+        source: "Tool",
+        uses: "Uses",
+        reported: "Reported",
+        saved: "Time",
+        contacts: "Contacts sent to the webhook",
+        notReported: "Not reported",
+        total: "Total",
+        note: "Each flow puts its minutes in its response. “Not reported”: no response of the month brought the X-BubbleChat-Time-Saved header with a valid value. A tool that changed its name may show in two rows.",
+        error: "The time saved by tool could not be read.",
+        retry: "Retry",
       },
       monthCost: { label: "AI at cost", note: "OpenRouter's cost, without the OpenRouter fee.", error: "It could not be read." },
       recent: {
@@ -2535,6 +2553,16 @@ export const en = {
         failedAfter: "Failed after {duration}.",
         preview: "Response (first 4 KB, as text)",
         previewEmpty: "The response has no body.",
+        timeSaved: {
+          minutes: { one: "Time saved: {count} minute.", other: "Time saved: {count} minutes." },
+          absent: "Time saved: not reported.",
+          invalid: "Time saved: invalid value. It must be a whole number of minutes, from 0 to 480.",
+        },
+        timeSavedHint: {
+          text: "The flow can say in its response how many minutes of work it saves, for the month's summary.",
+          guide: "How to do it",
+          newTab: "(opens in a new tab)",
+        },
         issues: "The input does not fit the schema and nothing was sent:",
         issueTexts: {
           required: "missing",

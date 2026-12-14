@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { getDb, type Db } from "@/platform/db";
 import { parseRecord } from "@/platform/events/codes";
+import { MAX_TIME_SAVED_MINUTES } from "@/platform/outbound";
 
 import { cnvToolCalls, TOOL_STATUSES } from "../schema";
 import { guarded } from "./errors";
@@ -42,8 +43,10 @@ const toolCallSchema = z
     durationMs: z.int().min(0).max(INT4_MAX),
     input: z.unknown().superRefine(storableInput).optional(),
     resultCount: z.int().min(0).max(INT4_MAX).nullish(),
+    timeSavedMinutes: z.int().min(0).max(MAX_TIME_SAVED_MINUTES).nullish(),
   })
-  .refine((call) => (call.status === "error") === (call.code != null), { path: ["code"], message: "is required for an error and absent for ok" });
+  .refine((call) => (call.status === "error") === (call.code != null), { path: ["code"], message: "is required for an error and absent for ok" })
+  .refine((call) => call.status === "ok" || call.timeSavedMinutes == null, { path: ["timeSavedMinutes"], message: "is only for ok" });
 
 /**
  * Records one tool call of a turn, in its own short write on the pool, never in
@@ -63,6 +66,8 @@ export async function recordToolCall(
     durationMs: number;
     input?: unknown;
     resultCount?: number | null;
+    /** The minutes of work the call saved, as its destination reported them (CNV-D19). */
+    timeSavedMinutes?: number | null;
   },
   db?: Db,
 ): Promise<void> {
@@ -77,6 +82,7 @@ export async function recordToolCall(
       durationMs: call.durationMs,
       input: call.input ?? null,
       resultCount: call.resultCount ?? null,
+      timeSavedMinutes: call.timeSavedMinutes ?? null,
     }),
   );
 }

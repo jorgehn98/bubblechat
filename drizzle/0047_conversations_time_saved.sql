@@ -1,0 +1,2 @@
+ALTER TABLE "cnv_tool_calls" ADD COLUMN "time_saved_minutes" integer;--> statement-breakpoint
+ALTER TABLE "cnv_tool_calls" ADD CONSTRAINT "cnv_tool_calls_time_saved_check" CHECK ("cnv_tool_calls"."time_saved_minutes" is null or ("cnv_tool_calls"."status" = 'ok' and "cnv_tool_calls"."time_saved_minutes" between 0 and 480));

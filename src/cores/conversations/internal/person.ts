@@ -177,6 +177,8 @@ export interface PersonConversationExport {
     /** The input as the caller redacted and recorded it; null when there was none. */
     input: unknown | null;
     resultCount: number | null;
+    /** The minutes of work its destination reported as saved (CNV-D19); null when it reported none. */
+    timeSavedMinutes: number | null;
     at: Date;
   }>;
 }
@@ -214,6 +216,7 @@ export async function exportPerson(scope: Scope, conversationIds: readonly strin
             durationMs: cnvToolCalls.durationMs,
             input: cnvToolCalls.input,
             resultCount: cnvToolCalls.resultCount,
+            timeSavedMinutes: cnvToolCalls.timeSavedMinutes,
             at: cnvToolCalls.at,
           })
           .from(cnvToolCalls)

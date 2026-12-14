@@ -23,7 +23,8 @@ const analytics = vi.hoisted(() => ({
   analyticsSettings: vi.fn<Double>(),
   analyticsStatus: vi.fn<Double>(),
 }));
-const metrics = vi.hoisted(() => ({ botMetrics: vi.fn<Double>(), clientMetrics: vi.fn<Double>() }));
+const metrics = vi.hoisted(() => ({ botMetrics: vi.fn<Double>(), botTimeSaved: vi.fn<Double>(), clientMetrics: vi.fn<Double>() }));
+const tools = vi.hoisted(() => ({ listTools: vi.fn<Double>() }));
 const conversations = vi.hoisted(() => ({ listConversations: vi.fn<Double>() }));
 const auth = vi.hoisted(() => ({ scope: {} as { kind: "admin" | "client"; userId: string; clientId?: string } }));
 
@@ -85,7 +86,7 @@ vi.mock("@/cores/models", () => ({ ...models, MODELS_CATALOGUE_URL: "https://exa
 vi.mock("@/cores/catalogue", () => ({ getCatalogue: vi.fn<Double>() }));
 vi.mock("@/cores/knowledge", () => ({ getOverview: vi.fn<Double>() }));
 vi.mock("@/cores/leads", () => ({ getForm: vi.fn<Double>() }));
-vi.mock("@/cores/tools", () => ({ listTools: vi.fn<Double>() }));
+vi.mock("@/cores/tools", () => tools);
 vi.mock("./bots/[id]/mcp/_list", () => ({ mcpRows: () => [] }));
 vi.mock("./bots/[id]/tools/_list", () => ({ webhookRows: () => [] }));
 vi.mock("./conversations/[id]/actions", () => ({ deleteConversationAction: async () => {} }));
@@ -113,6 +114,8 @@ const ADMIN_ONLY = [
   ...Object.values(models),
   ...Object.values(infra),
   analytics.analyticsSettings,
+  metrics.botTimeSaved,
+  tools.listTools,
 ];
 const call = {
   at: new Date("2026-12-08T09:00:01Z"),
@@ -176,10 +179,15 @@ const total = {
   amounts: { fee: "100.00", infra: "1.40", ai: "2.11", commission: "0.12", margin: "0.73" },
 };
 
-/** A bot's month, with the money a core bug would add to it. */
+/** Where a bot's saved time comes from, by the internal names of its tools. */
+const timeSaved = { tools: [{ name: "secret_tool", uses: 3, reported: 3, minutes: 95 }], contacts: { uses: 0, reported: 0, minutes: 0 } };
+
+/** A bot's month, with the money and the tools a core bug would add to it. */
 const month = {
   month: "2026-12-01",
   totals: { conversations: 16, messages: 98, contacts: 4, inputTokens: 80000, outputTokens: 6200, costUsd: "2.11" },
+  timeSavedMinutes: 95,
+  timeSaved,
   byBot: {},
   byAppearance: {},
   insights: {
@@ -224,6 +232,8 @@ beforeEach(() => {
   analytics.listAnalyses.mockResolvedValue({ items: [analysis], total: 1, nextCursor: null });
   analytics.analyticsStatus.mockResolvedValue({ enabled: true, idleMinutes: 30 });
   metrics.botMetrics.mockResolvedValue(month);
+  metrics.botTimeSaved.mockResolvedValue(timeSaved);
+  tools.listTools.mockResolvedValue([{ kind: "http", name: "secret_tool" }]);
   // The bot's own figure differs from the client's total, so the one beside it can be told apart.
   metrics.clientMetrics.mockResolvedValue({ ...month, byBot: { b1: { ...month.totals, conversations: 7 } } });
   billing.clientBreakdown.mockResolvedValue({ currency: "EUR", missing: null, amounts: { ai: "2.11" }, splits: { byBot: [{ key: "b1", amount: "2.11" }] } });
@@ -316,6 +326,39 @@ describe("a client user's money", () => {
     expect(html).toContain("Intenciones principales");
     for (const text of [payload, html]) expect(text).not.toMatch(/2,11|2\.11|secret|0\.036|0,036|US\$|€|IA a coste|Coste del mes|OpenRouter/);
     for (const read of ADMIN_ONLY) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("comes with the time the assistant saved, and with the names of its tools neither painted nor sent to the page", async () => {
+    const home = await render(Home());
+    const { payload, html } = await botSummary();
+    for (const painted of [home, html]) expect(painted.replaceAll("\u00a0", " ")).toMatch(/Tiempo ahorrado.*1 h 35 min.*Estimación del trabajo/);
+    for (const text of [home, payload, html]) expect(text).not.toMatch(/secret_tool|por herramienta|No informa|X-BubbleChat/);
+    for (const read of [metrics.botTimeSaved, tools.listTools]) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("reads the admin's saved time by tool once the month's figures are in, not beside them (MET-D5)", async () => {
+    auth.scope = { kind: "admin", userId: "u0" };
+    const { promise, resolve } = Promise.withResolvers<typeof month>();
+    metrics.botMetrics.mockReturnValue(promise);
+    const painted = botSummary();
+    // The page's other reads are under way and only the figures are missing.
+    await vi.waitFor(() => expect(billing.clientBreakdown).toHaveBeenCalled());
+    await new Promise((done) => setImmediate(done));
+    expect(metrics.botTimeSaved).not.toHaveBeenCalled();
+    resolve(month);
+    expect((await painted).html).toContain("secret_tool");
+  });
+
+  it("gives the admin the saved time by tool, whose failure leaves the rest of the page", async () => {
+    auth.scope = { kind: "admin", userId: "u0" };
+    expect((await botSummary()).html).toContain("secret_tool");
+
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    metrics.botTimeSaved.mockRejectedValue(new Error("boom"));
+    const { html } = await botSummary();
+    expect(html).toContain("No se ha podido leer el tiempo ahorrado por herramienta.");
+    for (const text of ["2,11\u00a0€", "Tiempo ahorrado", "Intenciones principales"]) expect(html).toContain(text);
+    log.mockRestore();
   });
 
   it("keeps the analysis pills of the bot's recent conversations, from one read whose failure only loses them", async () => {

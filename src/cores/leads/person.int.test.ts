@@ -160,12 +160,12 @@ describe("findByConversations", () => {
 });
 
 describe("exportPerson", () => {
-  it("returns the fields, the delivery state and when it was delivered", async () => {
+  it("returns the fields, the delivery state, when it was delivered and the minutes it saved", async () => {
     const bot = await seedBot();
     const email = `e.${tag()}@example.com`;
     const lead = await capture(bot, { email, name: "Eva", phone: "+34600111222" });
     const none = await capture(bot, { email: `f.${tag()}@example.com` });
-    await getDb().execute(sql`update led_leads set delivery = 'delivered', delivered_revision = 1, delivered_at = '2026-05-01T10:00:00Z' where id = ${lead.id}`);
+    await getDb().execute(sql`update led_leads set delivery = 'delivered', delivered_revision = 1, delivered_at = '2026-05-01T10:00:00Z', time_saved_minutes = 5 where id = ${lead.id}`);
 
     const exported = await exportPerson(admin, [lead.id, none.id, randomUUID()]);
     expect(exported.map((row) => row.id).toSorted()).toEqual([lead.id, none.id].toSorted());
@@ -178,12 +178,13 @@ describe("exportPerson", () => {
       fields: { email, name: "Eva", phone: "+34600111222" },
       revision: 1,
       delivery: "delivered",
+      timeSavedMinutes: 5,
     });
     expect(mine?.deliveredAt?.toISOString()).toBe("2026-05-01T10:00:00.000Z");
-    expect(exported.find((row) => row.id === none.id)).toMatchObject({ delivery: "none", deliveredAt: null });
+    expect(exported.find((row) => row.id === none.id)).toMatchObject({ delivery: "none", deliveredAt: null, timeSavedMinutes: null });
     // Nothing of the delivery's machinery: no attempts, no error code, no normalised copies.
     expect(Object.keys(mine ?? {}).toSorted()).toEqual([
-      "appearanceId", "botId", "clientId", "conversationId", "createdAt", "deliveredAt", "delivery", "fields", "id", "language", "revision", "updatedAt",
+      "appearanceId", "botId", "clientId", "conversationId", "createdAt", "deliveredAt", "delivery", "fields", "id", "language", "revision", "timeSavedMinutes", "updatedAt",
     ]);
   });
 });

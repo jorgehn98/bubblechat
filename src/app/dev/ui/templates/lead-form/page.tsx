@@ -74,7 +74,7 @@ export default async function LeadFormGallery({ searchParams }: { searchParams: 
         canTest={!empty}
         test={
           state === "test-ok"
-            ? { ok: true, status: "200", duration: c.test.duration }
+            ? { ok: true, status: "200", duration: c.test.duration, timeSaved: c.test.timeSaved }
             : state === "test-error"
               ? { ok: false, code: "http_502", duration: c.test.failedDuration }
               : undefined

@@ -8,7 +8,7 @@ import { internalHosts } from "@/cores/instance";
 import { record } from "@/platform/audit";
 import { getDb, type Executor } from "@/platform/db";
 import { actorOf, assertAdmin, InvalidInputError, isUuid, NotFoundError, parseInput, type AdminScope, type Scope } from "@/platform/domain";
-import { headersInputSchema, OutboundError, toStoredHeadersFor, validateTargetUrl, viewHeaders, type HeaderInput, type HeaderView } from "@/platform/outbound";
+import { headersInputSchema, OutboundError, toStoredHeadersFor, validateTargetUrl, viewHeaders, type HeaderInput, type HeaderView, type TimeSaved } from "@/platform/outbound";
 
 import { defaultFields, defineFormSchema, missingLabels, visitorLabel, withBuiltinLabels, type DefineFormInput, type FormField } from "./internal/fields";
 import { headerAad } from "./internal/headers";
@@ -42,7 +42,8 @@ export interface SetWebhookInput {
   format?: WebhookFormat;
 }
 
-export type TestWebhookResult = { ok: true; status: number; durationMs: number } | { ok: false; code: string; durationMs?: number };
+/** `timeSaved`: what the response said of the minutes it saved, for the admin to check the flow; a test stores none (LED-D23). */
+export type TestWebhookResult = { ok: true; status: number; durationMs: number; timeSaved: TimeSaved } | { ok: false; code: string; durationMs?: number };
 
 const MAX_URL_CHARS = LEAD_FORM_LIMITS.urlMax;
 
@@ -246,8 +247,8 @@ const EXAMPLE_ID = "00000000-0000-0000-0000-000000000000";
 
 /**
  * Sends an example lead (`test: true`) to the saved URL, even if the webhook is off, with the headers,
- * the body and the format of a real delivery. The answer is the status or a code and the duration,
- * never the response body. Admin only.
+ * the body and the format of a real delivery. The answer is the status, the duration and the minutes the
+ * response reported, or a code and the duration; never the response body. Admin only.
  */
 export async function testWebhook(scope: Scope, botId: string): Promise<TestWebhookResult> {
   assertAdmin(scope);
@@ -286,6 +287,6 @@ export async function testWebhook(scope: Scope, botId: string): Promise<TestWebh
   });
   await record(actorOf(scope), subject(botId, clientId), { action: "leads.test_webhook", fields: [] });
   return result.ok
-    ? { ok: true, status: result.status, durationMs: result.durationMs }
+    ? { ok: true, status: result.status, durationMs: result.durationMs, timeSaved: result.timeSaved }
     : { ok: false, code: result.code, durationMs: result.durationMs };
 }

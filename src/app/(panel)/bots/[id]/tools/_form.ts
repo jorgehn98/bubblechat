@@ -1,7 +1,7 @@
 import { TOOL_LIMITS, type HeaderInput, type HeaderView, type HttpToolConfig, type HttpToolInput, type TestToolResult } from "@/cores/tools";
 import { InvalidInputError } from "@/platform/domain";
-import type { Locale, Messages } from "@/platform/i18n";
-import { MAX_HEADERS } from "@/platform/outbound";
+import { plural, type Locale, type Messages } from "@/platform/i18n";
+import { MAX_HEADERS, type TimeSaved } from "@/platform/outbound";
 import { errorCodeText, type CodeTexts } from "@/ui/templates/leads/delivery";
 import type { WebhookHeader } from "@/ui/templates/leads/LeadFormTemplate";
 import type { ToolTestResult } from "@/ui/templates/tools/ToolTestPanel";
@@ -207,6 +207,12 @@ export function durationText(locale: Locale, ms: number): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
 }
 
+/** What a test's response said of the time it saved, in a sentence: the admin checks with it that the flow sends the header. */
+export function timeSavedText(m: Messages, locale: Locale, timeSaved: TimeSaved): string {
+  const t = m.tools.editor.test.timeSaved;
+  return typeof timeSaved === "number" ? plural(locale, t.minutes, timeSaved) : t[timeSaved];
+}
+
 /** A test's answer as the editor shows it, already worded. */
 export type ToolTestView = ToolTestResult;
 
@@ -227,6 +233,7 @@ export function testViewOf(m: Messages, locale: Locale, result: TestToolResult):
     code: result.code,
     codeText: result.code === undefined ? undefined : callCodeText(result.code, m),
     duration,
+    timeSaved: result.timeSaved === undefined ? undefined : timeSavedText(m, locale, result.timeSaved),
     preview: result.preview,
   };
 }

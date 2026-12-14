@@ -56,7 +56,7 @@ Las reglas son las de LED-D5, ahora en `platform/outbound/headers.ts` (con el AA
 
 | Resultado | Respuesta de `callTool` |
 |---|---|
-| 2xx | `{ ok: true, data }`: el JSON si se parsea, si no el texto UTF-8 (vacío si no hay cuerpo) |
+| 2xx | `{ ok: true, data }`: el JSON si se parsea, si no el texto UTF-8 (vacío si no hay cuerpo); con `timeSavedMinutes` si la respuesta informa de minutos válidos (TOL-D24) |
 | otro estado | `{ ok: false, code: "http_<n>" }`, **sin el cuerpo** |
 | fallo de `outbound` | su código: `timeout`, `network`, `dns_failed`, `blocked_address`, `invalid_url`, `response_too_large`, `redirect_refused`… |
 | secreto ilegible (clave cambiada, fila copiada) | `secret_unreadable`, sin enviar nada |
@@ -71,7 +71,7 @@ La **clave** de una herramienta es `http:<id>` o, para una herramienta MCP, `mcp
 
 ## TOL-D9. `testHttpTool`
 
-`testHttpTool(scope, id, input)` hace una llamada **real** aunque la herramienta esté desactivada: la entrada se valida con el Zod guardado (si no encaja, `{ ok: false, code: "invalid_input", durationMs: 0, issues }` sin enviar nada; `issues` va de propiedad a `required`, `unknown` o el código de incidencia de Zod: `invalid_type`, `too_small`, `too_big`, `invalid_value`, `invalid_format`), el contexto son marcadores (`conversation_id` y `appearance_id` el uuid nulo, `language` `en`, `bot_id` el real, `test` `true`), lleva `X-BubbleChat-Test: 1` y `Idempotency-Key` es `test:<uuid>`. Devuelve `{ ok, status?, code?, durationMs, preview? }`: `preview` son los primeros 4 KB de la respuesta como texto, cortados donde empieza un carácter, con cualquier estado (solo lo ve el admin, que escribió el destino). **No** toca el último error ni registra eventos; cada prueba que llegó al destino queda en la auditoría como `tools.test_http_tool` sin valores. Una que no envió nada (`invalid_input`, `secret_unreadable`, `invalid_url`, `invalid_request`, `blocked_address`, `dns_failed`) no se audita. La pantalla debe avisar de que una prueba puede tener efectos reales.
+`testHttpTool(scope, id, input)` hace una llamada **real** aunque la herramienta esté desactivada: la entrada se valida con el Zod guardado (si no encaja, `{ ok: false, code: "invalid_input", durationMs: 0, issues }` sin enviar nada; `issues` va de propiedad a `required`, `unknown` o el código de incidencia de Zod: `invalid_type`, `too_small`, `too_big`, `invalid_value`, `invalid_format`), el contexto son marcadores (`conversation_id` y `appearance_id` el uuid nulo, `language` `en`, `bot_id` el real, `test` `true`), lleva `X-BubbleChat-Test: 1` y `Idempotency-Key` es `test:<uuid>`. Devuelve `{ ok, status?, code?, durationMs, preview?, timeSaved? }`: `timeSaved` es lo que dijo un 2xx del tiempo ahorrado (TOL-D24) y `preview` son los primeros 4 KB de la respuesta como texto, cortados donde empieza un carácter, con cualquier estado (solo lo ve el admin, que escribió el destino). **No** toca el último error ni registra eventos; cada prueba que llegó al destino queda en la auditoría como `tools.test_http_tool` sin valores. Una que no envió nada (`invalid_input`, `secret_unreadable`, `invalid_url`, `invalid_request`, `blocked_address`, `dns_failed`) no se audita. La pantalla debe avisar de que una prueba puede tener efectos reales.
 
 ## TOL-D10. Eventos, auditoría y último error
 
@@ -186,3 +186,16 @@ Un test unitario (`internal/mcp-client.test.ts`) fija este orden con errores con
 ## TOL-D23. Una llamada del modelo no tiene plazo salvo el que ponga el bot
 
 **Orden del propietario de 2026-12-10.** Antes, `toolset` daba el `timeoutMs` de cada webhook o servidor (de 1 a 20 s, 10 s por defecto) y `callTool` lo aplicaba a toda llamada. Ahora `CallToolInput.timeoutMs` (opcional, en ms) es el plazo de una llamada hecha para el modelo y viene del bot (`toolTimeoutSeconds`, BOT-D12, AGT-D8); **sin él la llamada no se corta** (por dentro, `NO_TIMEOUT_MS`, el mayor valor que admite un temporizador, ~24 días, porque `outbound` y el cliente MCP piden un plazo entero). `ToolDefinition` ya no lleva `timeoutMs`. El `timeoutMs` guardado de cada herramienta y servidor se queda, con su rango de 1 a 20 s y sus 10 s por defecto, **solo para lo que lanza el admin**: la prueba de una herramienta (`testHttpTool`, `testMcpTool`) y el listado de herramientas de un servidor (conectar y refresco diario), que sí necesitan un final aunque nadie lo pida. Los topes de tamaño (64 KiB de respuesta) no cambian. Tests: `tools.int.test.ts` (una llamada sin plazo espera más que el `timeoutMs` guardado, y con `timeoutMs` se corta con `timeout`) y `mcp-calls.int.test.ts` (los plazos de una llamada, ahora pasados por quien llama).
+
+## TOL-D24. Minutos de trabajo ahorrados
+
+Issue [#16](https://github.com/jorgehn98/bubblechat/issues/16). El flujo que recibe una llamada webhook puede decir cuánto trabajo ha ahorrado con la cabecera de respuesta **`X-BubbleChat-Time-Saved: <minutos>`**, un entero decimal de 0 a 480 (una jornada). Los minutos los decide el flujo, rama a rama: BubbleChat no interpreta el resultado ni guarda minutos por herramienta.
+
+- **Lectura única**, en `platform/outbound/time-saved.ts`, que comparten `tools` y `leads` (LED-D23): `timeSavedOf` da los minutos, `absent` si la cabecera no vino o `invalid` con cualquier otro valor (negativo, decimal, texto, vacío, mayor que 480 o **repetida**, aunque los valores coincidan). `reportedMinutes` deja los minutos o `null`, que es lo que se guarda: ausente y no válido son «no informado», y la llamada sigue siendo correcta.
+- **Nunca hace fallar una llamada.** `outbound.request` la lee con `readHeaders`, que devuelve solo los nombres pedidos con todos sus valores. No usa `collectHeaders`, que falla con más de 64 nombres u 8 KB y sigue siendo solo del cliente MCP.
+- **Va aparte de `data`.** `callTool` la devuelve en `timeSavedMinutes`, solo con un 2xx y un valor válido, porque `data` es lo que lee el modelo. Va en una cabecera y no en el cuerpo por lo mismo. La guarda `conversations` con la llamada (CNV-D19).
+- **Solo webhooks.** Una herramienta MCP o una integrada nunca lleva minutos.
+- **Prueba.** `testHttpTool` devuelve `timeSaved` (los minutos, `absent` o `invalid`) con un 2xx, y la pantalla dice «N minutos», «no informa» o «valor no válido». No se guarda nada. Una prueba fallida no lo dice.
+- **Dónde se ve.** El total del mes, en `metrics` (MET-D5). Los dos editores enlazan la guía para quien monta el flujo, [time-saved.md](../guides/time-saved.md).
+- **Límites.** El ajuste «Estimated time saved» de n8n es otro dato, que no se puede leer desde aquí y que cuenta también las pruebas. Una llamada que se corta o vence no tiene minutos, aunque el flujo acabe después. Varias llamadas seguidas suman cada una los suyos.
+- Tests: `time-saved.test.ts`, `request.test.ts`, `external.test.ts`, `tools.int.test.ts` y `agent-tools.int.test.ts`.

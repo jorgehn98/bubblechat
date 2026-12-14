@@ -77,4 +77,11 @@ describe("building external tools", () => {
     await tool?.run({ text: "hi" }, context);
     expect(callTool.mock.calls.map(([input]) => input.context.test)).toEqual([true, false]);
   });
+
+  it("hands on the minutes a call saved apart from the data, which is all the model reads", async () => {
+    callTool.mockReset().mockResolvedValue({ ok: true, data: { stock: 7 }, timeSavedMinutes: 5 });
+    const [tool] = externalTools([definition({ kind: "http" })], callTool, BUILTIN_NAMES).tools;
+    const context = { signal: new AbortController().signal, conversationId: "c", clientId: "k", botId: "b", appearanceId: "a", language: "es", turnId: "t", toolCallId: "1" };
+    expect(await tool?.run({ text: "hi" }, context)).toEqual({ data: { stock: 7 }, timeSavedMinutes: 5 });
+  });
 });

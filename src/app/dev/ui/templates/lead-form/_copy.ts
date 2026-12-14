@@ -1,3 +1,4 @@
+import { dictionary } from "@/platform/i18n";
 import type { LeadFormTexts } from "@/ui/templates/leads/LeadFormTemplate";
 
 import type { Lang } from "../../_copy";
@@ -16,7 +17,7 @@ const es = {
   title: "Formulario de contacto",
   retentionValue: "24 meses",
   subtitle: "Faro · lo que pide el agente y adónde lo envía",
-  test: { duration: "312 ms", failedDuration: "1,8 s" },
+  test: { duration: "312 ms", failedDuration: "1,8 s", timeSaved: "Tiempo ahorrado: 5 minutos." },
   errors: {
     formError: "No se ha guardado: corrige los 3 campos marcados.",
     key: "Usa solo minúsculas, números y guiones bajos, por ejemplo «empresa».",
@@ -81,6 +82,7 @@ const es = {
       disabled: "Guarda una URL para poder probar el envío.",
       ok: "Respuesta {status} en {duration}.",
       failedAfter: "Falló tras {duration}.",
+      timeSavedHint: dictionary("es").tools.editor.test.timeSavedHint,
       errors: errorTexts.es,
     },
     save: "Guardar",
@@ -101,7 +103,7 @@ const en: typeof es = {
   title: "Contact form",
   retentionValue: "24 months",
   subtitle: "Faro · what the agent asks for and where it is sent",
-  test: { duration: "312 ms", failedDuration: "1.8 s" },
+  test: { duration: "312 ms", failedDuration: "1.8 s", timeSaved: "Time saved: 5 minutes." },
   errors: {
     formError: "Not saved: fix the 3 fields marked.",
     key: "Use lowercase letters, digits and underscores only, e.g. “company”.",
@@ -165,6 +167,7 @@ const en: typeof es = {
       disabled: "Save a URL to test the delivery.",
       ok: "Status {status} in {duration}.",
       failedAfter: "Failed after {duration}.",
+      timeSavedHint: dictionary("en").tools.editor.test.timeSavedHint,
       errors: errorTexts.en,
     },
     save: "Save",

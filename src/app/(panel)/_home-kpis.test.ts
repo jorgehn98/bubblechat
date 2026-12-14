@@ -5,8 +5,8 @@ import { dictionary } from "@/platform/i18n";
 
 import { homeKpis } from "./_home-kpis";
 
-const metrics = (insights: { analyzed: number; resolvedPercent: number | null; withUnanswered: number }) =>
-  ({ totals: { conversations: 16, contacts: 4 }, insights }) as unknown as ClientMetrics;
+const metrics = (insights: { analyzed: number; resolvedPercent: number | null; withUnanswered: number }, timeSavedMinutes = 0) =>
+  ({ totals: { conversations: 16, contacts: 4 }, timeSavedMinutes, insights }) as unknown as ClientMetrics;
 const values = (value: ClientMetrics) => homeKpis("es", dictionary("es"), "2026-12-09", value).items.map((item) => [item.value, item.unit]);
 
 describe("the client home's figures", () => {
@@ -17,6 +17,16 @@ describe("the client home's figures", () => {
       ["66,7", "%"],
       ["5", undefined],
     ]);
+  });
+
+  it.each([
+    ["es", [["45 min", "Estimación del trabajo que evita el asistente"], ["1 h", expect.anything()], ["12 h 35 min", expect.anything()]]],
+    ["en", [["45 min", "Estimate of the work the assistant avoids"], ["1 hr", expect.anything()], ["12 hr 35 min", expect.anything()]]],
+  ] as const)("give in %s the time saved, marked as an estimate, and not at all when it is zero", (locale, expected) => {
+    const items = (minutes: number) => homeKpis(locale, dictionary(locale), "2026-12-09", metrics({ analyzed: 0, resolvedPercent: null, withUnanswered: 0 }, minutes)).items;
+    expect([45, 60, 755].map((minutes) => items(minutes).at(-1)).map((item) => [item?.value.replaceAll("\u00a0", " "), item?.delta])).toEqual(expected);
+    expect(items(0)).toHaveLength(4);
+    expect(JSON.stringify(items(0))).not.toContain(dictionary(locale).metrics.timeSaved.label);
   });
 
   it("show a dash, not a zero, for what no analysis says", () => {

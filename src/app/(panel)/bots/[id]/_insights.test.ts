@@ -3,7 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import type { BotMetrics, Figures } from "@/crosscut/metrics";
+import type { ToolSummary } from "@/cores/tools";
+import type { BotMetrics, BotTimeSaved, Figures } from "@/crosscut/metrics";
 import { dictionary } from "@/platform/i18n";
 import { BotInsights } from "@/ui/templates/bot/BotInsights";
 
@@ -25,6 +26,7 @@ const insights = {
 const none = { ...insights, analyzed: 0, resolved: 0, unresolved: 0, unclear: 0, resolvedPercent: null, sentimentMean: null, topIntents: [], flagged: 0, withUnanswered: 0 };
 const metrics: BotMetrics = {
   month: "2026-11-01",
+  timeSavedMinutes: 0,
   totals: figures({ conversations: 3, messages: 9, contacts: 1, inputTokens: 1500, outputTokens: 500 }),
   byAppearance: {
     a1: figures({ conversations: 2, messages: 7, contacts: 1, inputTokens: 1000, outputTokens: 200 }),
@@ -121,5 +123,67 @@ describe("a bot's month", () => {
     expect(block({ requestedMonth: "2019-01" }).month.value).toBe("2026-12");
     expect(block({ requestedMonth: "2026-11-01" }).month.value).toBe("2026-12");
     expect(block().month.options).toHaveLength(13);
+  });
+});
+
+const tool = (kind: "http" | "mcp", name: string) => ({ kind, name }) as ToolSummary;
+/** The block's markup, with its no-break spaces as plain ones. */
+const html = (over: Parameters<typeof block>[0]) => renderToStaticMarkup(createElement(BotInsights, block(over))).replaceAll("\u00a0", " ");
+
+describe("the time a bot saved in the month", () => {
+  const month: BotTimeSaved = {
+    tools: [
+      { name: "book_workshop", uses: 3, reported: 0, minutes: 0 },
+      { name: "check_stock", uses: 12, reported: 12, minutes: 24 },
+      { name: "crm_search", uses: 8, reported: 0, minutes: 0 },
+      { name: "old_name", uses: 2, reported: 1, minutes: 60 },
+      { name: "search_knowledge", uses: 40, reported: 0, minutes: 0 },
+    ],
+    contacts: { uses: 4, reported: 4, minutes: 20 },
+  };
+  const tools = [tool("http", "check_stock"), tool("http", "book_workshop"), tool("http", "never_used"), tool("mcp", "crm_search")];
+  const silent: BotTimeSaved = { tools: month.tools.filter((one) => one.reported === 0), contacts: { uses: 4, reported: 0, minutes: 0 } };
+  const saved = { ...metrics, timeSavedMinutes: 104 };
+
+  it("is a figure marked as an estimate for both, and no figure at zero", () => {
+    for (const admin of [true, false]) {
+      expect(html({ admin, metrics: saved })).toContain("1 h 44 min");
+      expect(html({ admin, metrics: saved })).toContain("Estimación del trabajo que evita el asistente");
+      expect(html({ admin })).not.toContain("Tiempo ahorrado");
+    }
+  });
+
+  it("lists for the admin what reported, and the webhooks in use that did not, in words; never the built-ins nor the MCP tools", () => {
+    const { timeSaved } = block({ admin: true, metrics: saved, timeSaved: { month, tools } });
+    if (timeSaved?.state !== "ready") throw new Error(timeSaved?.state);
+    expect(timeSaved.rows.map((row) => [row.name, row.uses, row.reported, row.saved.replaceAll("\u00a0", " ")])).toEqual([
+      ["old_name", "2", "1", "1 h"],
+      ["check_stock", "12", "12", "24 min"],
+      ["book_workshop", "3", "0", "No informa"],
+      ["Contactos enviados al webhook", "4", "4", "20 min"],
+    ]);
+    expect(timeSaved.total).toEqual({ uses: "21", reported: "17", saved: "1\u00a0h 44\u00a0min" });
+    expect(html({ admin: true, metrics: saved, timeSaved: { month, tools } })).toContain("book_workshop");
+  });
+
+  it("has no table when nothing reported, and has one when what it reported is zero", () => {
+    expect(block({ admin: true, timeSaved: { month: silent, tools } }).timeSaved).toBeUndefined();
+    const zero = { ...silent, contacts: { uses: 4, reported: 1, minutes: 0 } };
+    expect(html({ admin: true, timeSaved: { month: zero, tools } })).toContain("Tiempo ahorrado por herramienta");
+  });
+
+  it("says in its place that it could not be read, and keeps the rest of the month", () => {
+    const failed = html({ admin: true, metrics: saved, timeSaved: null });
+    expect(failed).toContain("No se ha podido leer el tiempo ahorrado por herramienta.");
+    expect(failed).toContain("Por apariencia");
+    expect(failed).toContain('href="/bots/b1?month=2026-11"');
+  });
+
+  it("gives a client user neither the table nor its words, even when the page passes it", () => {
+    const client = { admin: false, metrics: saved, timeSaved: { month, tools } };
+    expect(JSON.stringify(block(client))).not.toMatch(/check_stock|old_name|book_workshop|por herramienta|No informa|X-BubbleChat/);
+    // Nor when the block carries it: the template paints it for the admin alone.
+    const carried = { ...block({ ...client, admin: true }), showCost: false };
+    expect(renderToStaticMarkup(createElement(BotInsights, carried))).not.toMatch(/check_stock|por herramienta/);
   });
 });

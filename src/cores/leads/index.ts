@@ -1,4 +1,4 @@
-export { countLeads, type CountLeadsInput } from "./internal/counts";
+export { countLeads, deliveredContacts, minutesSavedByContacts, type CountLeadsInput, type DeliveredContacts } from "./internal/counts";
 export { deliverLead, deliverLeadJob } from "./internal/delivery";
 export { contactRetention, defineForm, formFields, formLabels, formLabelsOfBots, getForm, setRetention, setWebhook, testWebhook } from "./forms";
 export { purgeExpired, retentionImpact } from "./retention";

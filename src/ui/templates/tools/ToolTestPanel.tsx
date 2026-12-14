@@ -12,6 +12,7 @@ import { StatusSlot } from "../../feedback/StatusSlot";
 import { useAttempts } from "../attempts";
 import { fill } from "../fill";
 import { SubmitButton } from "../SubmitButton";
+import { TimeSavedHint, type TimeSavedHintTexts } from "../TimeSavedHint";
 import { useFormAction } from "../use-form-action";
 import styles from "./tools.module.css";
 
@@ -24,6 +25,8 @@ export type ToolTestResult = {
   code?: string;
   codeText?: string;
   duration: string;
+  /** A sentence on the time a webhook's response said it saved; an MCP tool reports none. */
+  timeSaved?: string;
   /** Up to 4 KB of the response, to be shown as text and nothing else. */
   preview?: string;
   /** The input did not fit: nothing was sent. By property. */
@@ -51,6 +54,8 @@ export type ToolTestTexts = {
   preview: string;
   previewEmpty: string;
   issues: string;
+  /** Only a webhook's: an MCP tool reports no time. */
+  timeSavedHint?: TimeSavedHintTexts;
 };
 
 export type ToolTestAction = (previous: ToolTestState, formData: FormData) => Promise<ToolTestState>;
@@ -147,7 +152,10 @@ export function ToolTestPanel({ texts: t, example, action, initial, selector }: 
             <StatusSlot tone={result?.ok === false ? "danger" : result?.isError ? "warn" : "success"}>
               {result !== undefined && result.issues === undefined && (
                 result.ok ? (
-                  fill(result.isError && t.reportedError !== undefined ? t.reportedError : t.ok, { status: String(result.status ?? ""), duration: result.duration })
+                  <>
+                    {fill(result.isError && t.reportedError !== undefined ? t.reportedError : t.ok, { status: String(result.status ?? ""), duration: result.duration })}
+                    {result.timeSaved !== undefined && ` ${result.timeSaved}`}
+                  </>
                 ) : (
                   <>
                     <code className={styles.path}>{result.code}</code> {result.codeText} {fill(t.failedAfter, { duration: result.duration })}
@@ -169,6 +177,7 @@ export function ToolTestPanel({ texts: t, example, action, initial, selector }: 
               </div>
             )}
           </div>
+          {t.timeSavedHint && <TimeSavedHint texts={t.timeSavedHint} className={styles.help} />}
           <div>
             <SubmitButton variant="secondary" icon="send" pendingLabel={t.running}>
               {t.run}

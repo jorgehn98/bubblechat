@@ -157,6 +157,22 @@ describe("a turn with tools", () => {
     expect(await c.events("agent.url_repaired")).toEqual([event, event]);
   });
 
+  it("records the minutes a call saved, which neither the model nor the transcript gets", async () => {
+    const c = await conversation();
+    fake.answer = inOrder([answerWithToolCalls([ask("call_1", "docs"), ask("call_2", "none")]), answerWith(["Sent."])]);
+    await answerOf(await c.turn("Question", [lookup(async (input) => ({ data: "sent", ...(input.q === "docs" && { timeSavedMinutes: 473 }) }))]));
+
+    const stored = await rows(sql`select input->>'q' as q, status, time_saved_minutes from cnv_tool_calls where conversation_id = ${await c.conversationId()} order by q`);
+    expect(stored).toEqual([
+      { q: "docs", status: "ok", time_saved_minutes: 473 },
+      { q: "none", status: "ok", time_saved_minutes: null },
+    ]);
+    expect(toolMessages().map((content) => JSON.parse(content))).toEqual([1, 2].map(() => ({ source: "lookup", untrusted: true, data: "sent" })));
+    const found = await transcript(admin, await c.conversationId());
+    expect(found?.toolCalls).toHaveLength(2);
+    expect(Object.keys(found?.toolCalls[0] ?? {})).not.toContain("timeSavedMinutes");
+  });
+
   it("gives the model a long result whole, wrapped as untrusted, with no cut", async () => {
     const c = await conversation();
     fake.answer = inOrder([answerWithToolCalls([ask("call_1", "big")]), answerWith(["Done."])]);

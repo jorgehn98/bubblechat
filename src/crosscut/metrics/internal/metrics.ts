@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { botInsights, clientInsights, type BotInsights } from "@/cores/analytics";
-import { countConversations, countMessages } from "@/cores/conversations";
-import { countLeads } from "@/cores/leads";
+import { countConversations, countMessages, minutesSavedByTools, toolUses, type ToolUse } from "@/cores/conversations";
+import { countLeads, deliveredContacts, minutesSavedByContacts, type DeliveredContacts } from "@/cores/leads";
 import { tokenUsage } from "@/cores/models";
 import { isUuid, parseInput, type Scope } from "@/platform/domain";
 
@@ -22,6 +22,8 @@ export interface Figures {
 export interface BotMetrics {
   month: string;
   totals: Figures;
+  /** The minutes of work that the bot's flows reported as saved in the month, an estimate of theirs. Not split by appearance (MET-D5). */
+  timeSavedMinutes: number;
   /** By appearance id; `""` holds the tokens of the calls that have none (embeddings, and rows older than the column). A group with nothing is absent. */
   byAppearance: Record<string, Figures>;
   /** The conversations analysed in the month, by the moment of the analysis. */
@@ -31,6 +33,12 @@ export interface BotMetrics {
 export interface ClientMetrics extends BotMetrics {
   /** By bot id; a bot with nothing is absent. */
   byBot: Record<string, Figures>;
+}
+
+/** Where the minutes of a bot's month come from: its tools by name, and the contacts its webhook accepted. */
+export interface BotTimeSaved {
+  tools: ToolUse[];
+  contacts: DeliveredContacts;
 }
 
 /** The first day of a UTC month, `YYYY-MM-01`. */
@@ -82,6 +90,17 @@ const totalOf = (groups: Record<string, Figures>): Figures =>
   }, nothing());
 
 /**
+ * The minutes saved in the month by the tool calls (by the date of the call) and the contacts (by that of the contact).
+ * Asked for after the other reads and not beside them: on a very busy month those already fill the shared memory of a
+ * Postgres container (MET-D5).
+ */
+async function minutesSaved(scope: Scope, subject: { clientId: string } | { botId: string }, window: { since: Date; until: Date }): Promise<number> {
+  const input = { by: "client", ...window, ...subject } as const;
+  const reads = await Promise.all([minutesSavedByTools(scope, input), minutesSavedByContacts(scope, input)]);
+  return reads.flatMap((read) => Object.values(read)).reduce((total, minutes) => total + minutes, 0);
+}
+
+/**
  * The month of one client: in total, per bot and per appearance, with the summary of its analyses. A client user
  * asking for another client gets what an unknown or malformed id gets: zeros and the empty summary (MET-D3).
  */
@@ -93,7 +112,8 @@ export async function clientMetrics(scope: Scope, input: { clientId: string; mon
     figuresBy(scope, "appearance", { clientId }, window),
     clientInsights(scope, { clientId, from: window.since, to: window.until }),
   ]);
-  return { month, totals: totalOf(byAppearance), byBot, byAppearance, insights };
+  const timeSavedMinutes = await minutesSaved(scope, { clientId }, window);
+  return { month, totals: totalOf(byAppearance), timeSavedMinutes, byBot, byAppearance, insights };
 }
 
 /** The month of one bot, as `clientMetrics` without the split by bot; another client's bot answers as an unknown one. */
@@ -104,5 +124,17 @@ export async function botMetrics(scope: Scope, input: { botId: string; month: st
     figuresBy(scope, "appearance", { botId }, window),
     botInsights(scope, { botId, from: window.since, to: window.until }),
   ]);
-  return { month, totals: totalOf(byAppearance), byAppearance, insights };
+  const timeSavedMinutes = await minutesSaved(scope, { botId }, window);
+  return { month, totals: totalOf(byAppearance), timeSavedMinutes, byAppearance, insights };
+}
+
+/**
+ * The month's uses and minutes of one bot, tool by tool, and of its contacts. Admin only (both reads assert it): the
+ * names of the tools are internal, and a client user only gets the total of `botMetrics`.
+ */
+export async function botTimeSaved(scope: Scope, input: { botId: string; month: string }): Promise<BotTimeSaved> {
+  const { botId, month } = parseInput(botSchema, input);
+  const window = windowOf(month);
+  const [tools, contacts] = await Promise.all([toolUses(scope, { botId, ...window }), deliveredContacts(scope, { botId, ...window })]);
+  return { tools, contacts };
 }

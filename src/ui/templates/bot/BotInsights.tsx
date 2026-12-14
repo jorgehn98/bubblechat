@@ -35,6 +35,8 @@ export type AppearanceMetric = {
 export type InsightsMetrics = {
   conversations: string;
   contacts: string;
+  /** The work the bot's flows said they saved, an estimate that `delta` names as such; absent when it is none. */
+  timeSaved?: { label: string; value: string; delta: string };
   appearances: AppearanceMetric[];
   total: { conversations: string; messages: string; contacts: string; tokens: string };
 };
@@ -85,6 +87,26 @@ export type BotInsightsView =
       cost?: string;
     };
 
+/** One source of the month's saved time: a tool of the bot, or its contacts. */
+export type TimeSavedRow = {
+  key: string;
+  name: string;
+  /** The name is the tool's own, set as code. */
+  code?: boolean;
+  uses: string;
+  reported: string;
+  /** The time, or the words that say it reported none. */
+  saved: string;
+};
+
+/**
+ * Admin only: where the saved time comes from. It names the bot's tools, so a client user's page gets neither the
+ * rows nor these texts. It is read apart from the figures: its failure is its own.
+ */
+export type TimeSavedBreakdown = {
+  texts: { title: string; meta: string; source: string; uses: string; reported: string; saved: string; total: string; note: string; error: string; retry: string };
+} & ({ state: "ready"; rows: TimeSavedRow[]; total: { uses: string; reported: string; saved: string } } | { state: "error"; retryHref: string });
+
 export type BotInsightsTexts = {
   filter: { label: string; month: string; apply: string };
   kpis: { conversations: string; contacts: string; resolved: string; unanswered: string; sentiment: string };
@@ -122,13 +144,15 @@ export type BotInsightsProps = {
   meta?: string;
   month: { value: string; options: Array<{ value: string; label: string }>; action?: string; hidden?: Record<string, string> };
   view: BotInsightsView;
-  /** Admin only: the cost figure and the link to the analytics settings. Never pass it for a client user. */
+  /** Admin only: the cost figure, the saved time by tool and the link to the analytics settings. Never pass it for a client user. */
   showCost?: boolean;
+  /** Absent when nothing reported any in the month. Never rendered without `showCost`. */
+  timeSaved?: TimeSavedBreakdown;
   texts: BotInsightsTexts;
 };
 
 /** The Resumen tab's month block: KPIs, intents, sentiment, what needs action and the table per appearance. */
-export function BotInsights({ title, meta, month, view, showCost = false, texts }: BotInsightsProps) {
+export function BotInsights({ title, meta, month, view, showCost = false, timeSaved, texts }: BotInsightsProps) {
   const headingId = useId();
   const loading = view.state === "loading";
 
@@ -168,6 +192,7 @@ export function BotInsights({ title, meta, month, view, showCost = false, texts 
         </Card>
       )}
       {view.state === "ready" && <Ready view={view} showCost={showCost} texts={texts} />}
+      {showCost && timeSaved !== undefined && (view.state === "ready" || view.state === "error") && <TimeSavedCard data={timeSaved} missing={texts.missing} />}
     </section>
   );
 }
@@ -181,6 +206,44 @@ function CostCard({ cost, texts }: { cost: string; texts: BotInsightsTexts["cost
         <dd>{cost}</dd>
       </dl>
       <p className={styles.note}>{texts.note}</p>
+    </Card>
+  );
+}
+
+/** The admin's saved time by tool, under the rest of the month: only rendered with `showCost`. */
+function TimeSavedCard({ data, missing }: { data: TimeSavedBreakdown; missing: string }) {
+  const t = data.texts;
+  if (data.state === "error") {
+    return (
+      <Card title={t.title} headingLevel={3}>
+        <InlineAlert
+          action={
+            <Button size="sm" href={data.retryHref} icon="refresh">
+              {t.retry}
+            </Button>
+          }
+        >
+          {t.error}
+        </InlineAlert>
+      </Card>
+    );
+  }
+  return (
+    <Card title={t.title} headingLevel={3} aside={t.meta} flush footer={<p className={styles.note}>{t.note}</p>}>
+      <Table
+        caption={t.title}
+        captionHidden
+        columns={[
+          { key: "name", header: t.source, render: (r: TimeSavedRow) => (r.code ? <code className={styles.code}>{r.name}</code> : r.name) },
+          { key: "uses", header: t.uses, numeric: true, render: (r: TimeSavedRow) => r.uses },
+          { key: "reported", header: t.reported, numeric: true, render: (r: TimeSavedRow) => r.reported },
+          { key: "saved", header: t.saved, numeric: true, emphasis: true, render: (r: TimeSavedRow) => r.saved },
+        ]}
+        rows={data.rows}
+        rowKey={(r) => r.key}
+        missingLabel={missing}
+        total={{ name: t.total, ...data.total }}
+      />
     </Card>
   );
 }
@@ -257,9 +320,10 @@ function Ready({ view, showCost, texts }: { view: Extract<BotInsightsView, { sta
 
   return (
     <>
-      <KpiStrip cols={ready ? 5 : 2}>
+      <KpiStrip cols={(ready ? 5 : 2) + (metrics.timeSaved ? 1 : 0)}>
         <Kpi label={texts.kpis.conversations} value={metrics.conversations} main />
         <Kpi label={texts.kpis.contacts} value={metrics.contacts} />
+        {metrics.timeSaved && <Kpi {...metrics.timeSaved} />}
         {ready && (
           <>
             <Kpi

@@ -1,0 +1,2 @@
+ALTER TABLE "led_leads" ADD COLUMN "time_saved_minutes" integer;--> statement-breakpoint
+ALTER TABLE "led_leads" ADD CONSTRAINT "led_leads_time_saved_check" CHECK ("led_leads"."time_saved_minutes" is null or "led_leads"."time_saved_minutes" between 0 and 480);

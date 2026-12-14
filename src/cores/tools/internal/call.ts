@@ -1,5 +1,5 @@
 import { DecryptError } from "@/platform/crypto";
-import { OutboundError, request, revealHeaders, type HeaderAad, type StoredHeader } from "@/platform/outbound";
+import { OutboundError, request, revealHeaders, TIME_SAVED_HEADER, timeSavedOf, type HeaderAad, type StoredHeader, type TimeSaved } from "@/platform/outbound";
 
 import type { HttpMethod } from "./contract";
 import { TOOL_LIMITS } from "./limits";
@@ -28,7 +28,7 @@ export interface WebhookCall {
 
 /** What came back, with the body still bytes: callers decide what to keep. A code, never a URL or a header. */
 export type WebhookOutcome =
-  | { ok: true; status: number; durationMs: number; body: Uint8Array }
+  | { ok: true; status: number; durationMs: number; body: Uint8Array; timeSaved: TimeSaved }
   | { ok: false; code: string; durationMs: number; status?: number; body?: Uint8Array };
 
 /** The URL of a GET: the tool's own query first, then the call's values over it (a repeated name is replaced). */
@@ -72,11 +72,12 @@ export async function sendWebhook(
       ...(post && { body: JSON.stringify(values) }),
       timeoutMs: tool.timeoutMs,
       maxResponseBytes: TOOL_LIMITS.maxResponseBytes,
+      readHeaders: [TIME_SAVED_HEADER],
       internalHosts,
       signal,
     });
     const body = response.body ?? new Uint8Array();
-    if (response.status >= 200 && response.status < 300) return { ok: true, status: response.status, durationMs: response.durationMs, body };
+    if (response.status >= 200 && response.status < 300) return { ok: true, status: response.status, durationMs: response.durationMs, body, timeSaved: timeSavedOf(response) };
     return { ok: false, code: `http_${response.status}`, status: response.status, durationMs: response.durationMs, body };
   } catch (error) {
     if (!(error instanceof OutboundError)) throw error;

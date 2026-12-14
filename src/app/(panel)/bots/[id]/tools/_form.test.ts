@@ -220,6 +220,14 @@ describe("callCodeText", () => {
 });
 
 describe("testViewOf", () => {
+  it.each([
+    ["es", ["Tiempo ahorrado: 1 minuto.", "Tiempo ahorrado: 5 minutos.", "Tiempo ahorrado: no informa.", expect.stringContaining("valor no válido")]],
+    ["en", ["Time saved: 1 minute.", "Time saved: 5 minutes.", "Time saved: not reported.", expect.stringContaining("invalid value")]],
+  ] as const)("says in %s the time a call saved, that it was not reported or that the value is not valid", (locale, expected) => {
+    const said = ([1, 5, "absent", "invalid"] as const).map((timeSaved) => testViewOf(dictionary(locale), locale, { ok: true, status: 200, durationMs: 5, timeSaved }).timeSaved);
+    expect(said).toEqual(expected);
+  });
+
   it("words a failure, keeps the preview and maps the issues of an input that did not fit", () => {
     expect(testViewOf(m, "en", { ok: false, code: "http_500", status: 500, durationMs: 1800, preview: "boom" })).toStrictEqual({
       ok: false,
@@ -227,6 +235,7 @@ describe("testViewOf", () => {
       code: "http_500",
       codeText: "The server answered with status 500.",
       duration: "1.8 s",
+      timeSaved: undefined,
       preview: "boom",
     });
     expect(testViewOf(m, "en", { ok: false, code: "invalid_input", durationMs: 0, issues: { reference: "required", note: "unknown", other: "weird" } })).toStrictEqual({

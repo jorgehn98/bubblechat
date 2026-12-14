@@ -193,7 +193,7 @@ describe("exportPerson", () => {
     const other = await conversation(clientId, [["user", "otra"]]);
     const turnId = randomUUID();
     await db.insert(cnvToolCalls).values([
-      { conversationId: id, turnId, name: "search_knowledge", status: "ok", durationMs: 12, input: { query: "envíos" }, resultCount: 3, at: new Date("2026-01-01T10:00:00Z") },
+      { conversationId: id, turnId, name: "search_knowledge", status: "ok", durationMs: 12, input: { query: "envíos" }, resultCount: 3, timeSavedMinutes: 5, at: new Date("2026-01-01T10:00:00Z") },
       { conversationId: id, turnId, name: "stock", status: "error", code: "http_503", durationMs: 40, input: { fields: ["sku"] }, at: new Date("2026-01-01T10:00:01Z") },
     ]);
 
@@ -205,12 +205,13 @@ describe("exportPerson", () => {
       ["assistant", "Hola Ana", true],
       ["user", "gracias", true],
     ]);
-    expect(exported?.toolCalls.map(({ name, status, code, durationMs, input, resultCount }) => ({ name, status, code, durationMs, input, resultCount }))).toEqual([
-      { name: "search_knowledge", status: "ok", code: null, durationMs: 12, input: { query: "envíos" }, resultCount: 3 },
-      { name: "stock", status: "error", code: "http_503", durationMs: 40, input: { fields: ["sku"] }, resultCount: null },
+    // A call that reported no minutes, like every one older than the column, gives null.
+    expect(exported?.toolCalls.map(({ at: _at, ...call }) => call)).toEqual([
+      { name: "search_knowledge", status: "ok", code: null, durationMs: 12, input: { query: "envíos" }, resultCount: 3, timeSavedMinutes: 5 },
+      { name: "stock", status: "error", code: "http_503", durationMs: 40, input: { fields: ["sku"] }, resultCount: null, timeSavedMinutes: null },
     ]);
     // Nothing but what is stored: no ids of rows, no token hash, no output of a tool.
-    expect(Object.keys(exported?.toolCalls[0] ?? {}).toSorted()).toEqual(["at", "code", "durationMs", "input", "name", "resultCount", "status"]);
+    expect(Object.keys(exported?.toolCalls[0] ?? {}).toSorted()).toEqual(["at", "code", "durationMs", "input", "name", "resultCount", "status", "timeSavedMinutes"]);
     expect(Object.keys(exported?.conversation ?? {}).toSorted()).toEqual(["appearanceId", "botId", "clientId", "id", "language", "lastMessageAt", "startedAt"]);
     expect((await exportPerson(admin, [other]))[0]?.toolCalls).toEqual([]);
     expect(await exportPerson(admin, [])).toEqual([]);

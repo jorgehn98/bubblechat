@@ -7,6 +7,7 @@ import { getDb, safeErrorCode } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
 import { record as recordEvent, type IdRecord } from "@/platform/events";
 import { sendJob, type JobMeta, type JobOptions } from "@/platform/jobs";
+import { reportedMinutes } from "@/platform/outbound";
 
 import { ledForms, ledLeads } from "../schema";
 import { shapeBody, type WebhookBody } from "./body";
@@ -205,6 +206,8 @@ async function work(leadId: string, meta: JobMeta): Promise<void> {
         delivery: sql`case when ${ledLeads.revision} = ${lead.revision} then 'delivered' else ${ledLeads.delivery} end`,
         deliveredRevision: lead.revision,
         deliveredAt: sql`now()`,
+        // The first minutes reported stay: a correction, or a resend, of the same contact does not count again (LED-D23).
+        timeSavedMinutes: sql`coalesce(${ledLeads.timeSavedMinutes}, ${reportedMinutes(result.timeSaved)}::integer)`,
         // The error of a newer revision (an enqueue that failed, say) is not this delivery's to clear.
         lastErrorCode: sql`case when ${ledLeads.revision} = ${lead.revision} then null else ${ledLeads.lastErrorCode} end`,
       })

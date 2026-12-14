@@ -221,7 +221,8 @@ function issuesOf(error: ZodError, input: unknown): Record<string, string> {
  * Calls the saved webhook for real, even if the tool is off, with the input the admin typed (checked against
  * the saved schema), placeholder context (nil conversation and appearance, language `en`, the real bot) and
  * `Idempotency-Key: test:<uuid>`. The answer is the status or a code, the duration and the first 4 KB of the
- * response as text, whatever the status: only the admin sees it, and they wrote the destination. It touches
+ * response as text, whatever the status: only the admin sees it, and they wrote the destination. A 2xx also says
+ * what it reported of the minutes saved (`timeSaved`), which are not stored. It touches
  * neither the tool's last error nor events; each test that reached the target is audited (`tools.test_http_tool`).
  * Input that does not fit the schema sends nothing: `{ ok: false, code: "invalid_input", issues }`. Admin only.
  */
@@ -235,7 +236,7 @@ export async function testHttpTool(scope: Scope, id: string, input: unknown): Pr
   if (wasSent(outcome)) await record(actorOf(scope), subject(tool.id, tool.clientId), { action: "tools.test_http_tool", fields: [] });
   return {
     ok: outcome.ok,
-    ...(outcome.ok ? { status: outcome.status } : { code: outcome.code, ...(outcome.status !== undefined && { status: outcome.status }) }),
+    ...(outcome.ok ? { status: outcome.status, timeSaved: outcome.timeSaved } : { code: outcome.code, ...(outcome.status !== undefined && { status: outcome.status }) }),
     durationMs: outcome.durationMs,
     ...(outcome.body !== undefined && { preview: previewOf(outcome.body) }),
   };

@@ -101,12 +101,14 @@ export interface LeadExport {
   delivery: DeliveryState;
   /** When the webhook accepted the latest delivered revision; null if none has been. */
   deliveredAt: Date | null;
+  /** The minutes of work the webhook reported as saved (LED-D23); null when it reported none. */
+  timeSavedMinutes: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
 /**
- * Everything stored of up to 200 leads: the fields, the delivery state and when it was delivered.
+ * Everything stored of up to 200 leads: the fields, the delivery state, when it was delivered and the minutes it saved.
  * Admin only. An id that no longer exists is left out, so repeating it after an erasure answers with what remains.
  */
 export async function exportPerson(scope: Scope, leadIds: readonly string[]): Promise<LeadExport[]> {
@@ -123,6 +125,7 @@ export async function exportPerson(scope: Scope, leadIds: readonly string[]): Pr
         revision: ledLeads.revision,
         delivery: ledLeads.delivery,
         deliveredAt: ledLeads.deliveredAt,
+        timeSavedMinutes: ledLeads.timeSavedMinutes,
         updatedAt: ledLeads.updatedAt,
       })
       .from(ledLeads)

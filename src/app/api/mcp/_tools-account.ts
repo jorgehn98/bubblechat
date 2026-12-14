@@ -21,6 +21,7 @@ import {
   projectEvent,
   projectFigures,
   projectInsights,
+  projectTimeSaved,
 } from "./_projection";
 import { id, instant, month, monthStart, pageInput, type Register } from "./_tool";
 
@@ -107,7 +108,7 @@ export function accountTools(register: Register, { scope }: McpAccess): void {
 
   register(
     "get_metrics",
-    "Conversations, messages, contacts, tokens and the counts of the conversation analyses of a client or a bot in a UTC month. Pass exactly one of clientId and botId.",
+    "Conversations, messages, contacts, tokens, the counts of the conversation analyses and the minutes of work that the bots' webhooks reported as saved (timeSavedMinutes, an estimate) of a client or a bot in a UTC month. Pass exactly one of clientId and botId.",
     z
       .strictObject({ clientId: id.optional(), botId: id.optional(), month })
       .refine((input) => (input.clientId === undefined) !== (input.botId === undefined), "Pass exactly one of clientId and botId"),
@@ -121,6 +122,7 @@ export function accountTools(register: Register, { scope }: McpAccess): void {
         {
           month: yearMonth(metrics.month),
           totals: projectFigures(metrics.totals),
+          ...projectTimeSaved(metrics),
           insights: projectInsights(metrics.insights),
           byBot: Object.entries(byBot).map(([key, figures]) => ({ botId: key, ...projectFigures(figures) })),
           // An empty id holds the tokens of the calls that have no appearance.

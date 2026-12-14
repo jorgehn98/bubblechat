@@ -330,6 +330,20 @@
       "when": 1797236759056,
       "tag": "0046_bots_image_hosts",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797260687982,
+      "tag": "0047_conversations_time_saved",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797260690535,
+      "tag": "0048_leads_time_saved",
+      "breakpoints": true
     }
   ]
 }

@@ -6,7 +6,7 @@ import type { ConversationSummary, TranscriptMessage, TranscriptToolCall } from 
 import type { Lead } from "@/cores/leads";
 import type { SpendAnomaly } from "@/cores/models";
 import type { PublicStatus } from "@/cores/publication";
-import type { Figures } from "@/crosscut/metrics";
+import type { BotMetrics, Figures } from "@/crosscut/metrics";
 import type { EventEntry } from "@/platform/events";
 
 /**
@@ -94,6 +94,9 @@ export const projectAnomaly = (anomaly: SpendAnomaly) =>
 
 /** get_metrics */
 export const projectFigures = (figures: Figures) => pick(figures, ["conversations", "messages", "contacts", "inputTokens", "outputTokens"]);
+
+/** The total only: the names of the tools it comes from stay inside. */
+export const projectTimeSaved = (metrics: BotMetrics) => pick(metrics, ["timeSavedMinutes"]);
 
 export const projectInsights = (insights: BotInsights) => ({
   ...pick(insights, ["analyzed", "resolved", "unresolved", "unclear", "resolvedPercent", "sentimentMean", "flagged", "withUnanswered"]),

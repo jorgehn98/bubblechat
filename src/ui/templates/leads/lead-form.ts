@@ -1,5 +1,6 @@
 // LeadFormTemplate's types, apart so its server and client parts share them without an import cycle.
 import type { FormAction } from "../form-action";
+import type { TimeSavedHintTexts } from "../TimeSavedHint";
 import type { ErrorCodeTexts } from "./delivery";
 
 /** What the webhook sends: the envelope around the lead, or the form's fields at the root. */
@@ -37,8 +38,8 @@ export type WebhookHeaderInput = {
  */
 export type WebhookHeader = { name: string; secret: false; value: string } | { name: string; secret: true; pending?: true };
 
-/** Result of the last "Probar envío": a status and duration, or an outbound error code. Never the response body. */
-export type WebhookTestResult = { ok: true; status: string; duration: string } | { ok: false; code: string; duration?: string };
+/** Result of the last "Probar envío": a status, a duration and a sentence on the time saved, or an outbound error code. Never the response body. */
+export type WebhookTestResult = { ok: true; status: string; duration: string; timeSaved: string } | { ok: false; code: string; duration?: string };
 
 export type LeadFormTexts = {
   back?: string;
@@ -105,6 +106,7 @@ export type LeadFormTexts = {
     ok: string;
     /** "Falló tras {duration}." (when there is a duration). */
     failedAfter: string;
+    timeSavedHint: TimeSavedHintTexts;
     errors: ErrorCodeTexts;
   };
   save: string;
