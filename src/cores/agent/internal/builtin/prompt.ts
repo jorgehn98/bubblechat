@@ -45,7 +45,7 @@ const EXTERNAL_PERSONAL_RULE =
  * Without hosts there is no rule, as the widget would show a link instead of a picture.
  */
 export const imageRule = (hosts: readonly string[]): string =>
-  `You can show the visitor a picture by writing it in Markdown on a line of its own, outside any link: ![short description](https://…). Do it when the visitor asks to see something, or when you recommend or describe a specific item and you have the URL of its picture. Use only picture URLs that these instructions give you or that a tool returned, exactly as they are: never invent, guess or change one, and say nothing about pictures you do not have. Always write the description, in the language of the conversation. Only pictures of these hosts are shown: ${hosts.join(", ")}.`;
+  `You can show the visitor a picture by writing it in Markdown on a line of its own, outside any link: ![short description](https://…). Do it when the visitor asks to see something, or when you recommend or describe a specific item and you have the URL of its picture. Use only picture URLs that these instructions give you or that a tool returned, exactly as they are, except that a space or a parenthesis in one is written as %20, %28 or %29: never invent, guess or otherwise change one, and say nothing about pictures you do not have. Always write the description, in the language of the conversation. Only pictures of these hosts are shown: ${hosts.join(", ")}.`;
 
 /** The rules of the active tools, in order; nothing when none is active. SEARCH_RULE and LANGUAGE_RULE cover every tool, so no tool repeats them. */
 export function toolRules(active: {

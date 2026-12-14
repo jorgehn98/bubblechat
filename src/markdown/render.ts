@@ -274,17 +274,15 @@ function renderInline(s: string, extras: Extras): string {
         }
       } else if (c === "!" && links && s[i + 1] === "[") {
         const image = targetAt(i + 1, to);
-        const alt = image && s.slice(i + 2, image.end);
-        if (image && extras.images?.hosts.includes(new URL(unescapeHtml(image.href)).host)) {
-          out += extras.images.pending
-            ? `<span class="md-img">${alt}</span>`
-            : `<img class="md-img" loading="lazy" referrerpolicy="no-referrer" src="${image.href}" alt="${alt}">`;
+        if (image) {
+          const { host } = new URL(unescapeHtml(image.href));
+          const alt = s.slice(i + 2, image.end);
+          if (!extras.images?.hosts.includes(host)) {
+            // Not to be loaded: a link to it, named by its description or else by its host.
+            out += `<a href="${image.href}" rel="noopener noreferrer" target="_blank">${alt ? span(i + 2, image.end, false) : escapeHtml(host)}${extras.link}</a>`;
+          } else if (extras.images.pending) out += `<span class="md-img">${alt}</span>`;
+          else out += `<img class="md-img" loading="lazy" referrerpolicy="no-referrer" src="${image.href}" alt="${alt}">`;
           i = image.next;
-          continue;
-        }
-        // Not to be loaded: a link to it, named by its description.
-        if (alt) {
-          i++;
           continue;
         }
       } else if (c === "[" && links) {

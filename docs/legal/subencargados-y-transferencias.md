@@ -59,6 +59,8 @@ El administrador de la instancia puede conectar un asistente de IA propio a un a
 
 Los destinos que el CLIENTE conecte (webhooks de contactos, n8n, servidores MCP, CRM) son **encargados o destinatarios propios del CLIENTE**. El OPERADOR no responde de ellos ni los puede borrar: lo que se envía allí sale del control de la aplicación. El CLIENTE debe tener con ellos su propio contrato del art. 28 y su propia base para la transferencia.
 
+Lo mismo vale para los **servidores de imágenes** de un bot: el OPERADOR los anota en el panel por indicación del CLIENTE, y es el navegador del visitante quien les pide las fotos, así que reciben su dirección IP sin pasar por la aplicación.
+
 ## Histórico de cambios
 
 | Fecha | Cambio | Aviso enviado |

@@ -58,9 +58,9 @@ export const imageReply = [
   "",
   "And this one is of another host, so it is a link: ![lamp of another site](https://example.com/lamp.png)",
   "",
-  "| Picture | Reference |",
-  "|---|---|",
-  `| ![Desk lamp](https://${IMAGE_HOST}/id/367/400/300) | \`LAMP-01\` |`,
+  "| Picture | Reference | Description | Price |",
+  "|---|---|---|--:|",
+  `| ![Desk lamp](https://${IMAGE_HOST}/id/367/400/300) | \`LAMP-01\` | Desk lamp with an adjustable arm, a warm light and a heavy base that keeps it steady | €49.90 |`,
 ].join("\n");
 
 /** Injection attempts mixed with legitimate formatting: none of it may run or render as HTML. */

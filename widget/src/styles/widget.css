@@ -326,7 +326,8 @@
   color: var(--w-text-2);
   font-size: var(--bc-text-sm);
 }
-.w-md :is(td, th) .md-img { width: calc(var(--bc-launcher) * 1.5); }
+/* No percentage here: it would let a crowded table shrink the column, and the picture with it. */
+.w-md :is(td, th) .md-img { width: calc(var(--bc-launcher) * 1.5); max-width: none; }
 
 .w-quick { display: flex; flex-wrap: wrap; gap: var(--bc-space-2); }
 .w-quick :is(button, a) {

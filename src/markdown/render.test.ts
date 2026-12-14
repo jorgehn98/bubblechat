@@ -221,13 +221,18 @@ describe("renderMarkdown images", () => {
     "![x](data:image/png;base64,AAAA)",
     "![x](//img.example.com/a.png)",
     "![x](https://u:p@img.example.com/a.png)",
-    "![](https://other.example/a.png)",
     "![x](https://img.example.com/a.png",
     "`![x](https://img.example.com/a.png)`",
   ])("loads nothing for %j", (input) => {
     const html = renderMarkdown(input, {}, IMAGES);
     expect(html).not.toMatch(/<(img|a) /);
     expectSafeDom(html);
+  });
+
+  it("names a link to an image without a description by its host", () => {
+    expect(renderMarkdown("![](https://other.example/a.png)", {}, IMAGES)).toBe(`<p><a href="https://other.example/a.png" ${LINK}>other.example</a></p>`);
+    // A host can decode to a quote.
+    expect(renderMarkdown("![](https://a%22b.example/a.png)")).toBe(`<p><a href="https://a%22b.example/a.png" ${LINK}>a&quot;b.example</a></p>`);
   });
 
   it("shows the description in a box of the image's size while the text arrives, requesting nothing", () => {
@@ -242,7 +247,8 @@ describe("renderMarkdown images", () => {
   });
 });
 
-describe("renderMarkdown on partial streaming input", () => {  it.each([
+describe("renderMarkdown on partial streaming input", () => {
+  it.each([
     ["```js\nlet a = 1;\n**x", "<pre><code>let a = 1;\n**x</code></pre>"],
     ["some **bold", "<p>some **bold</p>"],
     ["some _em", "<p>some _em</p>"],

@@ -285,6 +285,7 @@ describe("bots: commands", () => {
     expect(await codeOf({ historyMessages: 0 })).toBe("23514");
     expect(await codeOf({ mcpConcurrentCalls: 101 })).toBe("23514");
     expect(await codeOf({ systemPrompt: "x".repeat(200_001) })).toBe("23514");
+    expect(await codeOf({ imageHosts: Array.from({ length: 33 }, (_, i) => `h${i}.example.com`) })).toBe("23514");
     // «Only» needs a provider to be the only one.
     expect(await codeOf({ providerOnly: true })).toBe("23514");
     // The visitor languages (BOT-D14): at least one, from the catalogue, none twice, the default among them.

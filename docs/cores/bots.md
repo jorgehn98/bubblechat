@@ -1,6 +1,6 @@
 # Núcleo `bots`: registro de decisiones
 
-Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModelSlug`, `providerSlugField`). Canales: `createBot`, `updateAgentConfig`, `setAdminStatus`, `setBotLanguages` (admin), `listBots` y `getBot` (admin y cliente), `getAgentSettings` (solo admin), `ownerOf` (núcleos superiores, como `appearances`), `renderSystemPrompt` y `agentConfig` (`agent`), `botStatus` (`publication`) `botLanguages` (solo `appearances` y `leads`, BOT-D14) y `botImageHosts` (solo `appearances`, BOT-D15).
+Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModelSlug`, `providerSlugField`). Canales: `createBot`, `updateAgentConfig`, `setAdminStatus`, `setBotLanguages` (admin), `listBots` y `getBot` (admin y cliente), `getAgentSettings` (solo admin), `ownerOf` (núcleos superiores, como `appearances`), `renderSystemPrompt` y `agentConfig` (`agent`), `botStatus` (`publication`), `botLanguages` (solo `appearances` y `leads`, BOT-D14) y `botImageHosts` (solo `appearances`, BOT-D15).
 
 ## BOT-D1. `mdl_calls` no gana clave foránea hacia `bot_bots`
 
@@ -104,6 +104,7 @@ Tests: `internal/rules.test.ts` (validación y orden), `bots.int.test.ts` (valor
 - **Vacío por defecto: sin fotos.** El prompt no las menciona y el widget muestra como enlace cualquier imagen que el modelo escriba.
 - **Hosts exactos**, normalizados con `normalizeDomain` (`platform/validation`, la misma regla que los dominios de una apariencia): sin esquema, puerto, ruta, comodín ni IP; los repetidos se quitan. A diferencia de un dominio de apariencia, uno no autoriza sus subdominios: aquí cada host es un tercero que recibe la IP del visitante, y el admin sabe cuál es.
 - **Por qué una lista.** Cargar una imagen avisa a su servidor. Sin lista, una instrucción colada en un documento o en el resultado de una herramienta podría hacer que el bot escribiera la URL de un tercero, con datos de la conversación en la ruta.
+- **Límite de la lista.** Acota a quién se pide la foto, no adónde redirige ese servidor ni quién más publica en él. Un almacenamiento compartido (`s3.amazonaws.com`), un servidor con redirecciones abiertas o un proxy de imágenes por URL anulan el punto anterior, y si el host es la propia web del cliente la petición lleva las cookies del visitante, así que una URL que haga algo con un GET lo haría sin un clic. Por eso la ayuda pide servidores dedicados a imágenes cuyo contenido controle el cliente; no se bloquea ninguno, porque una lista de esos servicios nunca estaría completa.
 - **Es del bot, no de la apariencia**: las URL salen de su catálogo, sus herramientas o su prompt, que son del bot.
 - **Quién lo lee.** `agentConfig` (la regla del prompt, AGT-D18), `getAgentSettings` (la pestaña Agente, solo admin) y `botImageHosts(botId)`, por id y sin ámbito, solo para que `appearances` los ponga en la configuración pública del widget.
 
