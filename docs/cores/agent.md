@@ -200,9 +200,25 @@ Con `imageHosts` (BOT-D15), las instrucciones del turno llevan `imageRule` (`int
 
 Si el prompt del bot ya dice algo sobre fotos («míralas en la web»), puede ganar a esta regla: pasó en una prueba con un modelo real, y la ayuda del campo lo avisa. No se intenta que la regla mande: el admin puede querer justo eso.
 
-**Descartado por ahora (issue #41): comprobar en el servidor que la URL de cada foto salió de una herramienta.** La respuesta se envía mientras se escribe, así que habría que retenerla. Se revisa si la regla no basta.
+Si aun así copia mal una URL, la corrige el servidor (AGT-D19).
 
 El prompt no es la barrera: quien decide qué se carga es el widget, con la lista de la configuración pública. Test: `src/app/api/widget/turn.int.test.ts`.
+
+## AGT-D19. Una URL mal copiada se corrige mientras se envía
+
+**Decisión de Jorge del 2026-12-14 (issue #44), que sustituye a lo descartado en AGT-D18.** Medido con un modelo y un catálogo reales: 8 de 295 enlaces salieron mal copiados, con la regla del prompt y también con una más firme en el prompt del bot. Siempre de dos formas: el dominio de la marca en vez del que dio la herramienta, o el nombre de un parámetro traducido al idioma de la respuesta (`IdArticolo` por `IdArticulo`).
+
+`createUrlRepair` (`internal/urls.ts`), uno por turno:
+
+- **Qué da por bueno (`learn`).** Las URL `https:` del prompt del bot, de los mensajes de la conversación que van al modelo y de cada resultado de herramienta del turno, antes de que el modelo lo lea. Los resultados de turnos anteriores no se guardan, y el modelo tampoco los ve: solo lo que quedó escrito.
+- **Cuándo corrige.** Solo si la URL escrita no es una de esas y **exactamente una** nombra lo mismo: igual nombre de archivo, valores de parámetros y fragmento, con 3 cifras o más entre ellos, y hasta 6 letras de diferencia en el resto (host, carpetas y nombres de parámetros). Lo que identifica al producto no se toca nunca: con otro número u otro archivo no hay corrección.
+- **En la duda, nada.** Ni se quita ni se adivina: una URL puede ser correcta y no estar entre las conocidas.
+- **Qué se retiene.** El texto sale según llega; solo una URL espera a estar entera (hasta 2048 caracteres; una más larga pasa sin mirar). Por eso no vale el motivo con el que se descartó antes, que habría que retener la respuesta.
+- **Se guarda lo mismo que se envía**: `openAnswer` corrige también el texto que almacena, así que el historial, la transcripción y el turno siguiente llevan la buena.
+
+Límite: una URL cuyo archivo y parámetros no tengan 3 cifras (`/catalogo/lampara-molly.jpg`) no se corrige, porque dos páginas de sitios distintos podrían llamarse igual.
+
+Tests: `internal/urls.test.ts` y `tests/integration/agent-tools.int.test.ts` (la URL partida entre trozos, la guardada y la del turno siguiente).
 
 ## Fuera de alcance ahora
 
