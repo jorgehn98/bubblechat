@@ -196,6 +196,10 @@ describe("renderMarkdown bare URLs", () => {
     ["(https://a.com/x(1).jpg), b", `(${bareLink("https://a.com/x(1).jpg", "a.com/x(1).jpg")}), b`],
     ["**https://a.com/** and *https://a.com/b_c_d*", `<strong>${bareLink("https://a.com/", "a.com")}</strong> and <em>${bareLink("https://a.com/b_c_d", "a.com/b_c_d")}</em>`],
     ["«https://a.com/ñ» https://a.com/&", `«${bareLink("https://a.com/ñ", "a.com/ñ")}» ${bareLink("https://a.com/", "a.com")}&amp;`],
+    ["„https://a.com/b“", `„${bareLink("https://a.com/b", "a.com/b")}“`],
+    // The text of a link that is still arriving, or that was refused: never one link through the "](".
+    ["[https://a.com/x](https://a.com/x", `[${bareLink("https://a.com/x", "a.com/x")}](https://a.com/x`],
+    ["[https://a.com/x](http://a.com/x)", `[${bareLink("https://a.com/x", "a.com/x")}](http://a.com/x)`],
     ['"https://a.com/b"<b>', `&quot;${bareLink("https://a.com/b", "a.com/b")}&quot;&lt;b&gt;`],
   ])("makes a link of the one in %j, shortened", (input, expected) => {
     const html = renderMarkdown(input);
@@ -208,7 +212,7 @@ describe("renderMarkdown bare URLs", () => {
     expect(renderMarkdown(`https://${host}/login`)).toContain(`>${host}/login</a>`);
   });
 
-  it.each(["http://a.com", "xhttps://a.com", "https://", "https://bank.example@evil.example/", "`https://a.com`", "[x](https://a.com", "[x](https://a.com/ b)", `https://a.com/${"a".repeat(2_048)}`])("leaves %j as text", (input) => {
+  it.each(["http://a.com", "xhttps://a.com", "https://", "https://bank.example@evil.example/", "https://a.com/L'Or", "`https://a.com`", "[x](https://a.com", "[x](https://a.com/ b)", `https://a.com/${"a".repeat(2_048)}`])("leaves %j as text", (input) => {
     expect(renderMarkdown(input)).not.toContain("<a ");
   });
 

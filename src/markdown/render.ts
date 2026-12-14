@@ -32,11 +32,13 @@ const MAX_COLUMNS = 20;
 // answer cannot make the transcript or the widget build thousands of rows.
 const MAX_ROWS = 200;
 const WORD = /[\p{L}\p{N}]/u;
-// A URL written without link syntax: up to a space, a quote, an angle bracket, a backtick or a backslash, in escaped text.
+// A URL written without link syntax: up to a space, a quote, an angle bracket, a backtick or a backslash, in escaped text,
+// or to the "](" of a link it is the text of. An apostrophe inside a word is part of it, and then it is refused whole
+// (isSafeUrl) rather than linked to the half before it.
 // Bounded just over MAX_URL, so a longer run is refused without being read whole at every "https://" inside it.
-const BARE_URL = /https:\/\/(?:&amp;|[^\s&`\\]){1,2048}/y;
+const BARE_URL = /https:\/\/(?:&amp;|&#39;(?=[\p{L}\p{N}])|(?!\]\()[^\s&`\\]){1,2048}/uy;
 // What ends a sentence, or the markup around a URL, rather than the URL.
-const SENTENCE_END = ".,;:!?*_~…»”’";
+const SENTENCE_END = ".,;:!?*_~…»“”’";
 // Most characters shown of what follows the host of a bare URL; the host is always whole, as it says where the link goes.
 const SHOWN_PATH = 24;
 const EMPHASIS = ["", "<em>", "<strong>", "<em><strong>"];

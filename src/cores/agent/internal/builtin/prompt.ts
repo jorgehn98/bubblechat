@@ -31,7 +31,7 @@ const LANGUAGE_RULE =
 
 /** Models now and then "correct" the host of a URL to the one of the brand they speak for, and the link stops working. */
 const URL_RULE =
-  "When you give the visitor a URL that a tool returned, copy it character by character, the host included, even if the host is not the one of this website.";
+  "When you give the visitor a URL that a tool returned, copy it character by character, the host included, even if the host is not the one of this website; only a space or a parenthesis in it is written as %20, %28 or %29.";
 
 /** The bot's own tools (webhook or MCP): their descriptions say what each is for; the model only gets the arguments right. */
 const EXTERNAL_RULE =
