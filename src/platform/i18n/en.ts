@@ -185,6 +185,10 @@ export const en = {
         too_large: "At most 100.",
       },
       months: { invalid: "Enter a whole number of months.", too_small: "At least 1 month.", too_large: "At most 120 months (10 years)." },
+      imageHosts: {
+        invalid: "One domain per line, without scheme, port or path, like images.example.com; IP addresses are not accepted.",
+        too_many: "Up to 32 domains.",
+      },
       internalHosts: {
         invalid: "One host per line, without scheme, port or path: n8n, tools.internal or 10.0.0.5.",
         too_many: "Up to 32 hosts.",
@@ -1708,6 +1712,10 @@ export const en = {
           prefer: "Prefer it (others if it fails)",
           only: "Only this provider",
         },
+      },
+      imageHosts: {
+        label: "Picture hosts (optional)",
+        help: "One domain per line, without https or a path, for example images.example.com. The widget shows the pictures of these servers in the answers; a picture of any other one is a link. Empty: no pictures. The assistant takes them from the URLs in the prompt, the catalogue or its tools. The visitor's browser asks that server for each picture, so it sees their IP address: say so in the site's privacy policy.",
       },
       reasoning: {
         label: "Reasoning effort",

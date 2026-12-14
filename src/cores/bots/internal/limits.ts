@@ -19,6 +19,8 @@ export const BOT_LIMITS = {
   historyMessages: { min: 1, max: 1000 },
   /** Calls at once to each of the bot's MCP servers; the ones over it are `unavailable` (TOL-D19). */
   mcpConcurrentCalls: { min: 1, max: 100 },
+  /** The hosts whose pictures the widget loads (BOT-D15): they go in the prompt and in the widget's configuration. */
+  imageHosts: 32,
 } as const;
 
 /** What OpenRouter takes as `reasoning.effort`; `models` owns the list and a test keeps both the same. */

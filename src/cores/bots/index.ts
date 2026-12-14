@@ -1,6 +1,7 @@
 export {
   agentConfig,
   agentModels,
+  botImageHosts,
   botLanguages,
   botName,
   botStatus,

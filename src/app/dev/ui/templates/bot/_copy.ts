@@ -144,6 +144,10 @@ const es = {
         only: "Solo este proveedor",
       },
     },
+    imageHosts: {
+      label: "Servidores de imágenes (opcional)",
+      help: "Un dominio por línea, sin https ni ruta, por ejemplo images.example.com. El widget muestra en las respuestas las fotos de estos servidores; una foto de cualquier otro sale como enlace. Vacío: sin fotos. El asistente las toma de las URL que haya en el prompt, el catálogo o sus herramientas. El navegador del visitante pide cada foto a ese servidor, que ve su dirección IP: indícalo en la política de privacidad del sitio.",
+    },
     reasoning: {
       label: "Esfuerzo de razonamiento",
       help: "Cuánto piensa el modelo antes de responder. «Lo que decida el modelo» no envía nada y el modelo decide. No todos los modelos aceptan todos los niveles: si el que elijas se rechaza, el visitante recibe un error, así que pruébalo después de cambiarlo. «Ninguno» apaga el razonamiento en los modelos que lo permiten.",
@@ -357,6 +361,10 @@ const en: typeof es = {
         prefer: "Prefer it (others if it fails)",
         only: "Only this provider",
       },
+    },
+    imageHosts: {
+      label: "Picture hosts (optional)",
+      help: "One domain per line, without https or a path, for example images.example.com. The widget shows the pictures of these servers in the answers; a picture of any other one is a link. Empty: no pictures. The assistant takes them from the URLs in the prompt, the catalogue or its tools. The visitor's browser asks that server for each picture, so it sees their IP address: say so in the site's privacy policy.",
     },
     reasoning: {
       label: "Reasoning effort",

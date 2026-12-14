@@ -19,6 +19,7 @@ import { drainSignal } from "@/platform/http";
 import { bindSession, type PanelCaller } from "./bind";
 import { activeTools, type BuiltinTurn, type TurnTools } from "./builtin";
 import type { NoticeGate } from "./builtin/notice";
+import { imageRule } from "./builtin/prompt";
 import { toToolSpecs, type AgentTool } from "./tools";
 
 // Without tools a turn is one model call. What the model reads of the conversation, its output, its time, its steps and
@@ -142,6 +143,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
         privacy: { zdr: config.zdr },
         instructions: [
           renderSystemPrompt(config.systemPrompt, { brandName: brand.brandName, language: brand.language }),
+          ...(config.imageHosts.length > 0 ? [imageRule(config.imageHosts)] : []),
           ...(tools.length > 0 ? [UNTRUSTED_TOOL_RESULTS_NOTICE, ...rules] : []),
         ].join("\n\n"),
         messages,

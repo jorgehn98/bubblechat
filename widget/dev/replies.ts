@@ -1,4 +1,4 @@
-import type { Language } from "./appearances.ts";
+import { IMAGE_HOST, type Language } from "./appearances.ts";
 
 // Canned assistant replies in limited Markdown, long enough to arrive in several chunks.
 
@@ -45,6 +45,23 @@ export function sampleReply(question: string, language: Language): string {
     "Type `/xss`, `/fail`, `/429`, `/409`, `/401` or `/500` to try the error cases.",
   ].join("\n");
 }
+
+/** A picture that loads, one that does not exist, one of a host that is not allowed and one in a table. */
+export const imageReply = [
+  "This is the **lamp** you asked for:",
+  "",
+  `![A lamp on a desk](https://${IMAGE_HOST}/id/367/800/600)`,
+  "",
+  "This picture does not exist:",
+  "",
+  `![A lamp that is not there](https://${IMAGE_HOST}/id/0/missing.png)`,
+  "",
+  "And this one is of another host, so it is a link: ![lamp of another site](https://example.com/lamp.png)",
+  "",
+  "| Picture | Reference |",
+  "|---|---|",
+  `| ![Desk lamp](https://${IMAGE_HOST}/id/367/400/300) | \`LAMP-01\` |`,
+].join("\n");
 
 /** Injection attempts mixed with legitimate formatting: none of it may run or render as HTML. */
 export const xssReply = [

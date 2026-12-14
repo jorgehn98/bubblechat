@@ -318,7 +318,7 @@ export function AppearanceEditorTemplate({
         subtitle={subtitle}
         aside={
           tryIt && (
-            <Button variant="secondary" href={tryIt.href} icon="chat">
+            <Button variant="secondary" href={tryIt.href} reload icon="chat">
               {tryIt.label}
             </Button>
           )

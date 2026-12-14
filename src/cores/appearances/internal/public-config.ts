@@ -29,6 +29,7 @@ export interface AppearancePublicConfig {
     inputPlaceholder: string;
     buttons: { label: string; kind: "message" | "link"; value: string }[];
   };
+  imageHosts: string[];
   poweredBy: { show: boolean; label?: string; url?: string };
 }
 
@@ -50,6 +51,8 @@ export interface PublicSource extends ActiveLanguages {
   poweredBy: { mode: PoweredByMode; name: string | null; url: string | null };
   /** Version of each image that exists, null for one that does not. */
   imageVersions: Record<ImageKind, number | null>;
+  /** The hosts whose pictures the widget loads in an answer, of the appearance's bot (BOT-D15). */
+  imageHosts: readonly string[];
 }
 
 /** The most candidates read from a request, and the longest one taken (the length of a BCP 47 tag in practice). */
@@ -125,6 +128,7 @@ export function toPublicConfig(
       inputPlaceholder: t.inputPlaceholder.trim() || fallback.inputPlaceholder,
       buttons: t.buttons.map(({ label, kind, value }) => ({ label, kind, value })),
     },
+    imageHosts: [...source.imageHosts],
     poweredBy:
       mode === "hide"
         ? { show: false }

@@ -33,6 +33,7 @@ function makeConfig(overrides: Partial<PublicConfig> = {}, texts: Partial<Public
       buttons: [],
       ...texts,
     },
+    imageHosts: [],
     poweredBy: { show: true },
     status: { state: "active" },
     ...overrides,
@@ -1167,6 +1168,7 @@ describe("new conversation", () => {
     await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
   });
 });
+
 describe("welcome buttons", () => {
   const buttons: PublicConfig["texts"]["buttons"] = [
     { label: "Ver catálogo", kind: "link", value: "https://acme.example/catalogo" },
@@ -1459,5 +1461,37 @@ describe("keyboard and small screens", () => {
     await vi.waitFor(() => expect(showModal).toHaveBeenCalledTimes(1));
     expect(dialog()?.open).toBe(true);
     expect(focused()).toBe(close);
+  });
+});
+
+describe("images in an answer", () => {
+  const ANSWER = "Here it is:\n\n![A lamp](https://img.example.com/lamp.png)\n\n![another](https://other.example/b.png)";
+
+  it("loads a picture of a listed host once the answer is complete, and links to any other", async () => {
+    const stream = controlledStream();
+    routes["GET config"] = () => json(makeConfig({ imageHosts: ["img.example.com"] }));
+    routes["POST turn"] = stream.response;
+    await openWidget();
+    await sendMessage("Show me the lamp");
+    stream.push(ANSWER);
+    await vi.waitFor(() => expect(log()?.querySelector("span.md-img")?.textContent).toBe("A lamp"));
+    expect(log()?.querySelector("img")).toBeNull();
+
+    stream.end();
+    await vi.waitFor(() => expect(log()?.querySelector("img")?.getAttribute("src")).toBe("https://img.example.com/lamp.png"));
+    expect(log()?.querySelector("img")?.getAttribute("alt")).toBe("A lamp");
+    expect(log()?.querySelectorAll("img")).toHaveLength(1);
+    expect(log()?.querySelector("a")?.getAttribute("href")).toBe("https://other.example/b.png");
+    await vi.waitFor(() => expect(announced()).toContain("A lamp"));
+  });
+
+  it("still answers with a configuration that names no hosts, as an older server's", async () => {
+    const { imageHosts: _none, ...older } = makeConfig();
+    routes["GET config"] = () => json(older);
+    routes["POST turn"] = textReply(ANSWER);
+    await openWidget();
+    await sendMessage("Show me the lamp");
+    await vi.waitFor(() => expect(log()?.querySelectorAll("a")).toHaveLength(2));
+    expect(log()?.querySelector("img")).toBeNull();
   });
 });

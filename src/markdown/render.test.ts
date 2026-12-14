@@ -3,8 +3,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { renderMarkdown } from "./render";
 
 const LINK = 'rel="noopener noreferrer" target="_blank"';
-const ALLOWED_TAGS = new Set(["P", "BR", "STRONG", "EM", "CODE", "PRE", "A", "UL", "OL", "LI", "DIV", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD"]);
-const ALLOWED_ATTRIBUTES = new Set(["A[href]", "A[rel]", "A[target]", "DIV[class]", "TH[data-align]", "TD[data-align]"]);
+const ALLOWED_TAGS = new Set(["P", "BR", "STRONG", "EM", "CODE", "PRE", "A", "UL", "OL", "LI", "DIV", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "IMG"]);
+const ALLOWED_ATTRIBUTES = new Set(["A[href]", "A[rel]", "A[target]", "DIV[class]", "TH[data-align]", "TD[data-align]", "IMG[class]", "IMG[loading]", "IMG[referrerpolicy]", "IMG[src]", "IMG[alt]"]);
 
 const window = new Window();
 afterAll(() => window.happyDOM.close());
@@ -22,6 +22,8 @@ function expectSafeDom(html: string): void {
   expect(fixed.filter((value) => !["md-table", "center", "right"].includes(value ?? ""))).toEqual([]);
   const hrefs = [...root.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
   expect(hrefs.filter((href) => !href.startsWith("https://"))).toEqual([]);
+  const sources = [...root.querySelectorAll("img")].map((image) => image.getAttribute("src") ?? "");
+  expect(sources.filter((src) => !src.startsWith("https://"))).toEqual([]);
 }
 
 describe("renderMarkdown formatting", () => {
@@ -42,7 +44,7 @@ describe("renderMarkdown formatting", () => {
     ["1. a\n   more\n- b", "<ol><li>a<br>more</li></ol><ul><li>b</li></ul>"],
     ["intro\n- a\n\n\nafter", "<p>intro</p><ul><li>a</li></ul><p>after</p>"],
     ["```ts\nconst a = **b** < c;\n\n[x](https://a.com)\n```\ntext", "<pre><code>const a = **b** &lt; c;\n\n[x](https://a.com)</code></pre><p>text</p>"],
-    ["# title\n![img](https://a.com/i.png)\n> quote\nhttps://a.com", "<p># title<br>!<a href=\"https://a.com/i.png\" " + LINK + ">img</a><br>&gt; quote<br>https://a.com</p>"],
+    ["# title\n![img](https://a.com/i.png)\n> quote\nhttps://a.com", "<p># title<br><a href=\"https://a.com/i.png\" " + LINK + ">img</a><br>&gt; quote<br>https://a.com</p>"],
     ["", ""],
   ])("%j", (input, expected) => {
     expect(renderMarkdown(input)).toBe(expected);
@@ -185,8 +187,62 @@ describe("renderMarkdown labels", () => {
   });
 });
 
-describe("renderMarkdown on partial streaming input", () => {
+const IMAGES = { hosts: ["img.example.com"] };
+const img = (src: string, alt: string) => `<img class="md-img" loading="lazy" referrerpolicy="no-referrer" src="${src}" alt="${alt}">`;
+
+describe("renderMarkdown images", () => {
   it.each([
+    ["![A lamp](https://img.example.com/a.php?id=1&s=2)", `<p>${img("https://img.example.com/a.php?id=1&amp;s=2", "A lamp")}</p>`],
+    ["Here: ![](https://img.example.com/a.png) it is", `<p>Here: ${img("https://img.example.com/a.png", "")} it is</p>`],
+    ["![x](https://IMG.example.com:443/a.png)", `<p>${img("https://IMG.example.com:443/a.png", "x")}</p>`],
+    ['![" onerror="alert(1)](https://img.example.com/a.png)', `<p>${img("https://img.example.com/a.png", "&quot; onerror=&quot;alert(1)")}</p>`],
+    ["- ![a](https://img.example.com/a.png)\n- b", `<ul><li>${img("https://img.example.com/a.png", "a")}</li><li>b</li></ul>`],
+    ["| a |\n|---|\n| ![a](https://img.example.com/a.png) |", TABLE(`<thead><tr><th>a</th></tr></thead><tbody><tr><td>${img("https://img.example.com/a.png", "a")}</td></tr></tbody>`)],
+  ])("loads %j from a listed host", (input, expected) => {
+    const html = renderMarkdown(input, {}, IMAGES);
+    expect(html).toBe(expected);
+    expectSafeDom(html);
+  });
+
+  it.each([
+    "https://other.example/a.png",
+    "https://sub.img.example.com/a.png",
+    "https://img.example.com.evil.example/a.png",
+    "https://img.example.com:8443/a.png",
+  ])("makes %s a link, as every image without a list", (url) => {
+    const link = `<p><a href="${url}" ${LINK}>a <strong>lamp</strong></a></p>`;
+    expect(renderMarkdown(`![a **lamp**](${url})`, {}, IMAGES)).toBe(link);
+    expect(renderMarkdown(`![a **lamp**](${url})`)).toBe(link);
+  });
+
+  it.each([
+    "![x](http://img.example.com/a.png)",
+    "![x](javascript:alert(1))",
+    "![x](data:image/png;base64,AAAA)",
+    "![x](//img.example.com/a.png)",
+    "![x](https://u:p@img.example.com/a.png)",
+    "![](https://other.example/a.png)",
+    "![x](https://img.example.com/a.png",
+    "`![x](https://img.example.com/a.png)`",
+  ])("loads nothing for %j", (input) => {
+    const html = renderMarkdown(input, {}, IMAGES);
+    expect(html).not.toMatch(/<(img|a) /);
+    expectSafeDom(html);
+  });
+
+  it("shows the description in a box of the image's size while the text arrives, requesting nothing", () => {
+    expect(renderMarkdown("![A lamp](https://img.example.com/a.png)", {}, { ...IMAGES, pending: true })).toBe('<p><span class="md-img">A lamp</span></p>');
+  });
+
+  it.each(["![", "![](", "![x](", "![x](https://img.example.com/a.png)"])("renders 20 000 repetitions of %j quickly", (unit) => {
+    const start = performance.now();
+    const html = renderMarkdown(unit.repeat(20_000), {}, IMAGES);
+    expect(performance.now() - start).toBeLessThan(1500);
+    expect(html).not.toBe("");
+  });
+});
+
+describe("renderMarkdown on partial streaming input", () => {  it.each([
     ["```js\nlet a = 1;\n**x", "<pre><code>let a = 1;\n**x</code></pre>"],
     ["some **bold", "<p>some **bold</p>"],
     ["some _em", "<p>some _em</p>"],

@@ -18,7 +18,11 @@ type Common = {
   className?: string;
 };
 
-type ButtonAsLink = Common & { href: string };
+type ButtonAsLink = Common & {
+  href: string;
+  /** Loads the page whole instead of navigating in the client: for one whose security policy is not this page's. */
+  reload?: boolean;
+};
 
 type ButtonAsButton = Common &
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "className"> & {
@@ -49,6 +53,13 @@ export function Button(props: ButtonProps) {
   );
 
   if (props.href !== undefined) {
+    if (props.reload) {
+      return (
+        <a href={props.href} className={classes}>
+          {face}
+        </a>
+      );
+    }
     return (
       <Link href={props.href} className={classes}>
         {face}

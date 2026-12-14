@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { isModelSlug, providerSlugField, REASONING_EFFORTS } from "@/cores/models";
 import { InvalidInputError } from "@/platform/domain";
+import { normalizeDomain } from "@/platform/validation";
 import { isVisitorLanguage, VISITOR_LANGUAGES, type VisitorLanguage } from "@/platform/i18n/visitor-languages";
 
 import { BOT_LIMITS } from "./limits";
@@ -19,6 +20,18 @@ const modelSchema = z.string().trim().min(1, "required").refine(isModelSlug, "in
 const fallbacksSchema = z.array(fallbackSchema).max(MAX_FALLBACK_MODELS, "too_many");
 // Lowercase, as OpenRouter writes them; null (or an empty field) is "OpenRouter chooses" (BOT-D13).
 const providerSchema = providerSlugField.nullable();
+
+// Exact host names, normalized as an appearance's domains are; repeated ones are dropped (BOT-D15).
+const imageHostsSchema = z
+  .array(
+    z.string().transform((entry, context) => {
+      const host = normalizeDomain(entry);
+      if (host === null) context.addIssue({ code: "custom", message: "invalid" });
+      return host ?? entry;
+    }),
+  )
+  .transform((hosts) => [...new Set(hosts)])
+  .refine((hosts) => hosts.length <= BOT_LIMITS.imageHosts, "too_many");
 
 // The optional settings of the agent: null is "not set" and an invalid value is `invalid`, out of range `too_small` or `too_large`.
 const reasoningEffortSchema = z.enum(REASONING_EFFORTS, "invalid").nullable();
@@ -51,6 +64,7 @@ export const agentPatchSchema = z.strictObject({
   mcpConcurrentCalls: limitSchema(BOT_LIMITS.mcpConcurrentCalls).optional(),
   provider: providerSchema.optional(),
   providerOnly: z.boolean().optional(),
+  imageHosts: imageHostsSchema.optional(),
 });
 
 export type CreateBotInput = z.input<typeof createBotSchema>;

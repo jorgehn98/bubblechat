@@ -45,12 +45,13 @@ describe("appearances.publicConfig against the widget contract", () => {
         texts,
         poweredBy: { mode: "inherit", name: null, url: null },
         imageVersions: { logo: 1, avatar: 1 },
+        imageHosts: ["images.client.example"],
       },
       { name: "BubbleChat", url: "https://github.com/jorgehn98/bubblechat" },
       "es",
       "https://chat.example.net",
     );
-    expect(Object.keys(config).toSorted()).toEqual(["appearanceId", "brand", "language", "languages", "poweredBy", "style", "texts", "theme"]);
+    expect(Object.keys(config).toSorted()).toEqual(["appearanceId", "brand", "imageHosts", "language", "languages", "poweredBy", "style", "texts", "theme"]);
     expect(Object.keys(config.style).toSorted()).toEqual(["accent", "position", "radius"]);
     expect(Object.keys(config.brand).toSorted()).toEqual(["avatarUrl", "logoUrl", "name"]);
     expect(Object.keys(config.texts).toSorted()).toEqual([

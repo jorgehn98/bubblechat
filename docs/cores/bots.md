@@ -1,6 +1,6 @@
 # Núcleo `bots`: registro de decisiones
 
-Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModelSlug`, `providerSlugField`). Canales: `createBot`, `updateAgentConfig`, `setAdminStatus`, `setBotLanguages` (admin), `listBots` y `getBot` (admin y cliente), `getAgentSettings` (solo admin), `ownerOf` (núcleos superiores, como `appearances`), `renderSystemPrompt` y `agentConfig` (`agent`), `botStatus` (`publication`) y `botLanguages` (solo `appearances` y `leads`, BOT-D14).
+Nivel 2, prefijo `bot_`. Importa `clients` (`clientStatus`) y `models` (`isModelSlug`, `providerSlugField`). Canales: `createBot`, `updateAgentConfig`, `setAdminStatus`, `setBotLanguages` (admin), `listBots` y `getBot` (admin y cliente), `getAgentSettings` (solo admin), `ownerOf` (núcleos superiores, como `appearances`), `renderSystemPrompt` y `agentConfig` (`agent`), `botStatus` (`publication`) `botLanguages` (solo `appearances` y `leads`, BOT-D14) y `botImageHosts` (solo `appearances`, BOT-D15).
 
 ## BOT-D1. `mdl_calls` no gana clave foránea hacia `bot_bots`
 
@@ -96,6 +96,20 @@ Tests: `bots.int.test.ts` (validación, minúsculas, quitarlo, auditoría y el C
 - **Panel.** La tarjeta «Idiomas del widget» de la pestaña Ajustes (solo admin; un usuario del cliente no tiene esa pestaña) lleva una casilla por idioma del catálogo, con su nombre en el idioma del panel, y el selector del predeterminado, que solo ofrece los marcados: al desmarcar el predeterminado queda vacío y obligatorio, así que el navegador no envía el formulario hasta elegir otro, y si llega igual el núcleo responde `not_active`. Un error se muestra en su campo y la tarjeta conserva lo marcado (se vuelve a montar tras cada resultado, porque React reinicia el formulario al acabar la acción). La ayuda dice que un idioma recién marcado empieza con los textos de serie y que conviene revisarlos en cada apariencia y poner sus etiquetas en el formulario de contacto. Acción: `app/(panel)/bots/[id]/languages-actions.ts`.
 
 Tests: `internal/rules.test.ts` (validación y orden), `bots.int.test.ts` (valor de los bots existentes, orden guardado y leído, auditoría, errores sin cambios, ámbito, ids, CHECK), `app/(panel)/bots/[id]/languages.int.test.ts` (la acción para el admin y el cliente, la tarjeta solo en Ajustes del admin, las pestañas de los editores) y `LanguagesScreen.dom.test.tsx` (el predeterminado entre los marcados y lo marcado tras un error).
+
+## BOT-D15. Servidores de imágenes: de dónde carga el widget las fotos de una respuesta
+
+**Decisión de Jorge del 2026-12-14 (issue #13).** Un bot puede enseñar fotos (`![descripción](https://…)`) y el navegador del visitante las pide **directamente** a su servidor, solo a los que el admin liste. `bot_bots` gana `image_hosts` (`text[]`, vacío por defecto, hasta 32 con un CHECK; migración `bots_image_hosts`) y `updateAgentConfig` acepta `imageHosts`.
+
+- **Vacío por defecto: sin fotos.** El prompt no las menciona y el widget muestra como enlace cualquier imagen que el modelo escriba.
+- **Hosts exactos**, normalizados con `normalizeDomain` (`platform/validation`, la misma regla que los dominios de una apariencia): sin esquema, puerto, ruta, comodín ni IP; los repetidos se quitan. A diferencia de un dominio de apariencia, uno no autoriza sus subdominios: aquí cada host es un tercero que recibe la IP del visitante, y el admin sabe cuál es.
+- **Por qué una lista.** Cargar una imagen avisa a su servidor. Sin lista, una instrucción colada en un documento o en el resultado de una herramienta podría hacer que el bot escribiera la URL de un tercero, con datos de la conversación en la ruta.
+- **Es del bot, no de la apariencia**: las URL salen de su catálogo, sus herramientas o su prompt, que son del bot.
+- **Quién lo lee.** `agentConfig` (la regla del prompt, AGT-D18), `getAgentSettings` (la pestaña Agente, solo admin) y `botImageHosts(botId)`, por id y sin ámbito, solo para que `appearances` los ponga en la configuración pública del widget.
+
+**Descartado: servir las fotos a través de BubbleChat.** Ocultaba la IP del visitante al servidor de las fotos, a cambio de más tráfico, una caché y otra salida a URL externas que proteger. El coste aceptado es que ese servidor ve la IP (sin la página de origen: `referrerpolicy="no-referrer"`) y podría poner una cookie suya: la ayuda del campo y `docs/legal/textos-privacidad-en-capas.md` lo dicen.
+
+Tests: `bots.int.test.ts`, `BotDetailScreen.test.tsx`, `src/markdown/render.test.ts` (qué se carga y qué es un enlace) y `widget/src/widget.test.tsx`.
 
 ## Fuera de alcance ahora
 

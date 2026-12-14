@@ -193,6 +193,12 @@ Decisión cruzada en [0019](../decisions/0019-panel-probar-widget-real.md). `bin
 - Las herramientas reciben `test` en `BuiltinTurn`; `save_contact` lo pasa a `leads.captureLead` (LED-D22). Nada más cambia en un turno de prueba: mismo estado, mismos límites, misma llamada al modelo y mismo gasto.
 - Tests: `src/app/api/widget/panel-try.int.test.ts`.
 
+## AGT-D18. La regla de las fotos va en el prompt solo si el bot tiene servidores de imágenes
+
+Con `imageHosts` (BOT-D15), las instrucciones del turno llevan `imageRule` (`internal/builtin/prompt.ts`) justo después del prompt del bot: cómo se escribe una foto, cuándo, siempre con descripción, y que la URL tiene que venir tal cual de las instrucciones o de una herramienta y ser de uno de esos hosts, que se listan. No depende de que haya herramientas, porque el prompt del admin puede traer las URL. Es igual en todos los turnos, así que no rompe la caché (MDL-D26); cambiar la lista la rompe una vez. Sin servidores no hay regla.
+
+El prompt no es la barrera: quien decide qué se carga es el widget, con la lista de la configuración pública. Test: `src/app/api/widget/turn.int.test.ts`.
+
 ## Fuera de alcance ahora
 
 Si `agent` crece, se divide en "prompt" y "ejecución" sin cambiar sus canales.

@@ -14,6 +14,8 @@ export type AgentFormValues = {
   /** Empty: OpenRouter chooses the provider. */
   provider: string;
   providerMode: "prefer" | "only";
+  /** One host per line. */
+  imageHosts: string;
 } & Record<(typeof LIMIT_FIELDS)[number], string>;
 
 /** The saved settings as the form shows them: an empty string for what is not set. */
@@ -26,6 +28,7 @@ export function agentFormValues(settings: AgentSettings): AgentFormValues {
     reasoningEffort: settings.reasoningEffort ?? "",
     provider: settings.provider ?? "",
     providerMode: settings.providerOnly ? "only" : "prefer",
+    imageHosts: settings.imageHosts.join("\n"),
     ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, settings[field] === null ? "" : String(settings[field])])),
   } as AgentFormValues;
 }
@@ -51,6 +54,7 @@ export function readAgentForm(formData: FormData): { values: AgentFormValues; pa
     reasoningEffort: text("reasoningEffort"),
     provider: provider.values.slug,
     providerMode: provider.values.mode,
+    imageHosts: text("imageHosts"),
     ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, text(field)])),
   } as AgentFormValues;
   return {
@@ -63,6 +67,7 @@ export function readAgentForm(formData: FormData): { values: AgentFormValues; pa
       reasoningEffort: (values.reasoningEffort || null) as AgentConfigPatch["reasoningEffort"],
       provider: provider.provider,
       providerOnly: provider.providerOnly,
+      imageHosts: values.imageHosts.split(/\r?\n/).map((host) => host.trim()).filter(Boolean),
       ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, optional(values[field])])),
     },
   };

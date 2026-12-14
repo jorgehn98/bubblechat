@@ -12,6 +12,7 @@ import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, type S
 import {
   agentConfig,
   agentModels,
+  botImageHosts,
   botLanguages,
   botName,
   botStatus,
@@ -50,6 +51,7 @@ const unset = {
   mcpConcurrentCalls: null,
   provider: null,
   providerOnly: false,
+  imageHosts: [],
 };
 const newBot = async (clientId: string, name = `Bot ${tag()}`, extra: Partial<typeof agent> = {}) =>
   (await createBot(admin, { clientId, name, ...agent, ...extra })).id;
@@ -183,6 +185,26 @@ describe("bots: commands", () => {
       ["provider", "providerOnly"],
       ["provider", "providerOnly"],
     ]);
+  });
+
+  it("keeps the picture hosts normalized and without repeats, gives them by id, and refuses what is not a host (BOT-D15)", async () => {
+    const id = await newBot(await newClient());
+    expect(await botImageHosts(id)).toEqual([]);
+    await updateAgentConfig(admin, id, { imageHosts: [" IMG.Example.com ", "img.example.com", "cdn.example.org"] });
+    expect(await getAgentSettings(admin, id)).toMatchObject({ imageHosts: ["img.example.com", "cdn.example.org"] });
+    expect(await botImageHosts(id)).toEqual(["img.example.com", "cdn.example.org"]);
+    await updateAgentConfig(admin, id, { zdr: true });
+    expect(await botImageHosts(id)).toEqual(["img.example.com", "cdn.example.org"]);
+    for (const host of ["https://img.example.com", "img.example.com/a", "img.example.com:8443", "*.example.com", "10.0.0.5", ""]) {
+      expect(await fieldsOf(updateAgentConfig(admin, id, { imageHosts: ["ok.example.com", host] }))).toEqual({ "imageHosts.1": "invalid" });
+    }
+    const many = Array.from({ length: 33 }, (_, i) => `h${i}.example.com`);
+    expect(await fieldsOf(updateAgentConfig(admin, id, { imageHosts: many }))).toEqual({ imageHosts: "too_many" });
+    await updateAgentConfig(admin, id, { imageHosts: many.slice(1) });
+    await updateAgentConfig(admin, id, { imageHosts: [] });
+    expect(await botImageHosts(id)).toEqual([]);
+    expect((await auditOf(id)).at(-1)?.change.fields).toEqual(["imageHosts"]);
+    for (const unknown of [randomUUID(), "not-a-uuid"]) expect(await botImageHosts(unknown)).toBeNull();
   });
 
   it.each([

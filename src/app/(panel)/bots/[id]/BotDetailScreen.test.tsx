@@ -90,6 +90,12 @@ describe("BotDetailScreen", () => {
     expect(posted({})).toMatchObject({ provider: null, providerOnly: false });
   });
 
+  it("offers the picture hosts empty, and reads them one per line", () => {
+    expect(host.querySelector<HTMLTextAreaElement>("textarea[name=imageHosts]")!.value).toBe("");
+    expect(posted({ imageHosts: " img.example.com \r\n\r\ncdn.example.org\n" })).toMatchObject({ imageHosts: ["img.example.com", "cdn.example.org"] });
+    expect(posted({})).toMatchObject({ imageHosts: [] });
+  });
+
   it("offers the reasoning effort with the model's own choice first, and every limit empty: nothing is limited by default", () => {
     const select = host.querySelector<HTMLSelectElement>("select[name=reasoningEffort]")!;
     expect([select.value, select.options[0]?.value, select.options[0]?.textContent]).toEqual(["", "", c.agent.reasoning.default]);

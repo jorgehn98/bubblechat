@@ -33,6 +33,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+const imgSrc = (path: string) => /img-src [^;]*/.exec(proxy(request(path, session)).headers.get("content-security-policy") ?? "")?.[0];
+
 describe("proxy", () => {
   it("sends a panel request without a session cookie to the login page, remembering where it was going", () => {
     const response = proxy(request("/clients?page=2"));
@@ -109,6 +111,11 @@ describe("proxy", () => {
     for (const path of ["/clients", "/conversationsx", "/contactsx", "/privacyx", "/activityx", "/unansweredx", "/knowledge?bot=b1", "/knowledge/catalogue?bot=b1&question=x", "/bots/b1", "/bots/b1/contact-form", "/login"]) {
       expect(proxy(request(path, session)).headers.get("cache-control")).toBeNull();
     }
+  });
+
+  it("lets pictures of other https sites load only on the «Probar» page, where the real widget runs", () => {
+    expect(imgSrc("/bots/b1/appearances/a1/try")).toBe("img-src 'self' https:");
+    for (const path of ["/bots/b1/appearances/a1", "/bots/b1/appearances/a1/try/x", "/bots/b1/try", "/conversations/c1", "/login"]) expect(imgSrc(path)).toBe("img-src 'self'");
   });
 
   it("uses a fresh nonce per request and hands the same one to the render", () => {
