@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.19] - 2026-12-14
+
+### Added
+
+- The time saved by the bot's tools (#16, #52). A flow says how many minutes of work it saved in its response, with the header `X-BubbleChat-Time-Saved`, and the month's total shows in the client's home and in the bot's summary, marked as an estimate. The admin also sees it by tool, next to the month's cost. It works for webhook tools and for the contact webhook; what is done in «Try» never counts. How to set it up: [docs/guides/time-saved.md](docs/guides/time-saved.md).
+- The test of a tool and of the contact webhook say what the response reported: the minutes, nothing, or an invalid value.
+- `get_metrics` of the admin MCP returns `timeSavedMinutes`, and the export of a person's data includes the minutes of each call and contact.
+
+### Upgrading
+
+- Migrations 0047 and 0048 add a column each, empty for what already exists: time counts from the first response with the header after the upgrade. Going back to 1.0.18 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back).
+
 ## [1.0.18] - 2026-12-14
 
 ### Added
