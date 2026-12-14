@@ -243,6 +243,23 @@ async function noteIncomplete(result: CallResult, turn: { conversationId: string
 }
 
 /**
+ * Leaves a trace of the URLs repaired in an answer (AGT-D19), which nobody could tell from the answer itself. Counts only:
+ * a URL can carry personal data, and events outlive the conversation.
+ */
+async function noteRepairs(turn: { conversationId: string; clientId: string; botId: string; urls: UrlRepair }): Promise<void> {
+  const { host, parameter } = turn.urls.repairs();
+  if (host + parameter === 0) return;
+  await record({
+    level: "info",
+    code: "agent.url_repaired",
+    clientId: turn.clientId,
+    subjectType: "conversation",
+    subjectId: turn.conversationId,
+    data: { botId: turn.botId, host, parameter },
+  }).catch(() => {});
+}
+
+/**
  * Waits for the model's first text before committing to a stream, then wraps what follows in a new
  * one. If the first read fails, or the call ends with no text (a provider refusal, a timeout, an
  * output limit spent on reasoning), nothing was produced and the turn is `failed`, an ordinary error response.
@@ -272,6 +289,7 @@ async function openAnswer(
         if (answer === "cut" || answer === "empty") await noteIncomplete(result, turn);
         try {
           const stored = await appendAssistantMessage({ conversationId, text: turn.urls.repair(result.text), complete: answer === "completed" });
+          await noteRepairs(turn);
           // The contact notice counts as shown only once the answer that carries it is stored (AGT-D13):
           // checked on the stored text, which the store may have cut.
           const notice = turn.noticeAppended?.();

@@ -219,6 +219,8 @@ El prompt no es la barrera: quien decide qué se carga es el widget, con la list
 
 Con las 78 conversaciones de la medición, corrige las 8 rotas y no cambia ninguna de las otras 287 (aplicado después sobre las respuestas guardadas, con los resultados de herramienta reconstruidos).
 
+**Rastro.** Una respuesta con correcciones deja un evento `agent.url_repaired` (nivel `info`, cliente, sujeto `conversation`, datos `{ botId, host, parameter }`: cuántas URL distintas, por lo que estaba mal), para saber cuánto actúa y poder abrir la conversación y mirar el enlace enviado. Sin las URL: pueden llevar datos personales y un evento vive más que la conversación.
+
 Límites: no corrige una URL sin 3 cifras en lo que nombra al producto, porque dos páginas de sitios distintos podrían llamarse igual; ni una que el bot ya escribió mal en un turno anterior y repite; ni una con espacios o paréntesis en la ruta, que el modelo escribe codificados.
 
 Falsa corrección posible: un prompt que pide cambiar solo el dominio («para franceses, `https://www.marca.fr`») sin dar la dirección completa. Si la herramienta devuelve `https://www.marca.es/producto/13385`, la `.fr` que compone el modelo se lee como un dominio mal copiado y sale la `.es`, del mismo producto. No se distingue del error medido; se evita poniendo en el prompt la plantilla entera (`https://www.marca.fr/producto/<ref>`).
