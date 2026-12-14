@@ -131,7 +131,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
       const { tools, rules } = toolsOfTurn;
       notice = toolsOfTurn.notice;
       urls.learn(config.systemPrompt);
-      for (const message of messages) urls.learn(message.content);
+      for (const message of messages) urls.learn(message.content, message.role === "assistant");
       chat = await streamChat({
         clientId,
         botId,

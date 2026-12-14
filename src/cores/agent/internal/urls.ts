@@ -4,10 +4,11 @@
 const HTTPS = "https://";
 /** The longest URL held back or learned, as the widget's renderer. */
 const MAX_URL = 2048;
-/** Digits a URL must have where it names its item: fewer, and two pages of different sites could pass for the same one. */
+/** Digits a URL must have in what names its item: fewer, and two pages of different sites could pass for the same one. */
 const MIN_DIGITS = 3;
-/** Most letters that may differ in the host, the folders and the parameter names together. */
-const MAX_EDITS = 6;
+/** The longest host or parameter name compared, and the most known URLs of one item: more than that tells nothing apart. */
+const MAX_PART = 100;
+const MAX_SAME_ITEM = 8;
 
 const STOPS = /[\s"'<>`\\|]/;
 /** What ends a sentence, or the Markdown around a URL, rather than the URL. */
@@ -38,39 +39,60 @@ function trimUrl(url: string): string {
   return url.slice(0, end);
 }
 
-/**
- * The two halves of a URL: `item` is what names the thing (the file name and the parameter values), which is never
- * repaired, and `frame` is the rest (host, folders and parameter names). Null when it cannot be repaired at all.
- */
-function split(value: string): { item: string; frame: string } | null {
-  const url = URL.parse(value);
-  if (url === null || url.username !== "" || url.password !== "") return null;
-  const folders = url.pathname.split("/");
-  const params = [...url.searchParams];
-  const item = JSON.stringify([folders.pop(), url.hash, ...params.map(([, content]) => content)]);
-  // The digits of an escaped letter ("%C3%A1") are not the item's.
-  if ((item.replaceAll(/%[0-9A-F]{2}/gi, "").match(/\d/g)?.length ?? 0) < MIN_DIGITS) return null;
-  return { item, frame: [url.host, ...folders, ...params.map(([name]) => name)].join("/") };
+interface Parts {
+  /** What names the thing: the whole path, the parameter values and the fragment. Never repaired. */
+  item: string;
+  host: string;
+  names: string[];
+  /** The URL without what varies from one item to another: host, folders and parameter names. */
+  shape: string;
 }
 
-/** Whether `a` becomes `b` with at most `max` letters added, removed or changed. */
-function within(a: string, b: string, max: number): boolean {
-  if (Math.abs(a.length - b.length) > max) return false;
+/** Null for what is never touched: not a URL, or one with credentials. */
+function partsOf(value: string): Parts | null {
+  const url = URL.parse(value);
+  if (url === null || url.username !== "" || url.password !== "") return null;
+  const params = [...url.searchParams];
+  const names = params.map(([name]) => name);
+  return {
+    item: JSON.stringify([url.pathname, url.hash, ...params.map(([, content]) => content)]),
+    host: url.host,
+    names,
+    shape: JSON.stringify([url.host, url.pathname.slice(0, url.pathname.lastIndexOf("/")), ...names]),
+  };
+}
+
+/** Enough digits to tell an item; the ones of an escaped letter ("%C3%A1") are not its own. */
+const hasNumber = (item: string): boolean => (item.replaceAll(/%[0-9A-F]{2}/gi, "").match(/\d/g)?.length ?? 0) >= MIN_DIGITS;
+
+/** Whether two hosts or names are the same one miscopied: up to a third of the letters added, removed or changed. */
+function similar(a: string, b: string): boolean {
+  const max = Math.floor(Math.max(a.length, b.length) / 3);
+  if (a.length > MAX_PART || b.length > MAX_PART || Math.abs(a.length - b.length) > max) return false;
   let row = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const next = [i];
     for (let j = 1; j <= b.length; j++) {
       next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)));
     }
-    if (Math.min(...next) > max) return false;
     row = next;
   }
   return row[b.length]! <= max;
 }
 
+/** The same item with one thing miscopied: the host, or the name of one parameter. */
+function miscopied(written: Parts, right: Parts): boolean {
+  if (written.host !== right.host) return written.names.join("&") === right.names.join("&") && similar(written.host, right.host);
+  const changed = written.names.flatMap((name, index) => (name === right.names[index] ? [] : [index]));
+  return changed.length === 1 && similar(written.names[changed[0]!]!, right.names[changed[0]!] ?? "");
+}
+
 export interface UrlRepair {
-  /** Takes the `https:` URLs of a text, or of a tool's result, as right. */
-  learn(source: unknown): void;
+  /**
+   * Takes the `https:` URLs of a text, or of a tool's result, as right. `written` says the model wrote it, in an earlier
+   * answer: its URLs are taken, but not as an example of how others are made, since one could be a miscopied one.
+   */
+  learn(source: unknown, written?: boolean): void;
   /** A whole text with its miscopied URLs repaired. */
   repair(text: string): string;
   /** The same for a text that arrives in chunks: it passes as it comes, and only a URL waits until it ends. */
@@ -78,29 +100,45 @@ export interface UrlRepair {
 }
 
 /**
- * Repairs a URL only when it is not one of those learned and exactly one of them names the same item and differs in a
- * few letters of the rest. In any other case it is left as written: it may be right and simply unknown here.
+ * Repairs a URL only when nothing learned explains it as written and exactly one learned URL names the same item and
+ * differs in its host or in one parameter's name, by a few letters. In any other case it is left as written: it may be
+ * right and simply unknown here.
  */
 export function createUrlRepair(): UrlRepair {
   const known = new Set<string>();
-  const byItem = new Map<string, { url: string; frame: string }[]>();
+  const shapes = new Set<string>();
+  const byItem = new Map<string, { url: string; parts: Parts }[]>();
+  // Each URL is decided once per turn, so what is stored is what was sent, whatever was learned in between.
+  const decided = new Map<string, string>();
 
-  const add = (url: string) => {
+  const add = (url: string, written: boolean) => {
     if (url.length > MAX_URL || known.has(url)) return;
     known.add(url);
-    const parts = split(url);
+    const parts = partsOf(url);
     if (parts === null) return;
+    if (!written) shapes.add(parts.shape);
+    if (!hasNumber(parts.item)) return;
     const same = byItem.get(parts.item);
-    if (same) same.push({ url, frame: parts.frame });
-    else byItem.set(parts.item, [{ url, frame: parts.frame }]);
+    if (same === undefined) byItem.set(parts.item, [{ url, parts }]);
+    else if (same.length <= MAX_SAME_ITEM) same.push({ url, parts });
+  };
+
+  const decide = (url: string): string => {
+    if (known.has(url)) return url;
+    const parts = partsOf(url);
+    // A URL of a known shape was made from a template, such as the ones of a bot's prompt, not copied.
+    if (parts === null || shapes.has(parts.shape)) return url;
+    const same = byItem.get(parts.item) ?? [];
+    if (same.length > MAX_SAME_ITEM) return url;
+    const near = same.filter((other) => miscopied(parts, other.parts));
+    // The URL may be going inside a Markdown link, which a parenthesis would end.
+    return near.length === 1 ? near[0]!.url.replaceAll("(", "%28").replaceAll(")", "%29") : url;
   };
 
   const repaired = (url: string): string => {
-    if (known.has(url)) return url;
-    const parts = split(url);
-    const near = parts && byItem.get(parts.item)?.filter(({ frame }) => within(parts.frame, frame, MAX_EDITS));
-    // The URL may be going inside a Markdown link, which a parenthesis would end.
-    return near?.length === 1 ? near[0]!.url.replaceAll("(", "%28").replaceAll(")", "%29") : url;
+    let result = decided.get(url);
+    if (result === undefined) decided.set(url, (result = decide(url)));
+    return result;
   };
 
   /** Takes from `text` all that can go out, repaired, and gives back what has to wait for more. */
@@ -124,11 +162,15 @@ export function createUrlRepair(): UrlRepair {
   };
 
   return {
-    learn(source) {
-      const text = typeof source === "string" ? source : (JSON.stringify(source) ?? "");
+    learn(source, written = false) {
+      // Tools also return URLs inside escaped HTML or JSON text, and in lists joined by commas.
+      const text = (typeof source === "string" ? source : (JSON.stringify(source) ?? ""))
+        .replaceAll(/\\{1,4}\//g, "/")
+        .replaceAll(/\\{1,4}u0026|&amp;/gi, "&")
+        .replaceAll(`,${HTTPS}`, ` ${HTTPS}`);
       for (let at = text.indexOf(HTTPS); at >= 0; ) {
         const url = trimUrl(text.slice(at, urlEnd(text, at)));
-        add(url);
+        add(url, written);
         at = text.indexOf(HTTPS, at + Math.max(url.length, HTTPS.length));
       }
     },
