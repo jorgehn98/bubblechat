@@ -437,6 +437,16 @@ describe("request", () => {
     expect(response.body).toBeUndefined();
   });
 
+  it("returns only the headers it was asked to read, with every value, whatever else the server sends", async () => {
+    const head = `X-Minutes: 5\r\nx-MINUTES: 7\r\n${names(80)}${sized(12_000)}`;
+    for (const maxResponseBytes of [0, 1024]) {
+      const response = await withRawResponse(head, (url) => call({ url, internalHosts: internal, maxResponseBytes, readHeaders: ["X-Minutes", "X-Missing"] }));
+      expect(response.status).toBe(200);
+      expect(response.readHeaders).toEqual({ "x-minutes": ["5", "7"], "x-missing": [] });
+      expect(response.headers).toBeUndefined();
+    }
+  });
+
   describe("response header bounds", () => {
 
     it("accepts 64 header names and fails closed on the 65th", async () => {

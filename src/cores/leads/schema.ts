@@ -60,6 +60,8 @@ export const ledLeads = pgTable(
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     /** When the delivery job last worked this lead, whatever came of it (LED-D10): an attempt, not necessarily a request. */
     lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    /** What the first accepted delivery that reported minutes said it saved (LED-D23): a contact counts once, whatever its corrections say. */
+    timeSavedMinutes: integer("time_saved_minutes"),
     /** Captured in a test conversation of the panel's «Probar» view (LED-D22): saved and delivered, labelled and left out of the counts. */
     test: boolean("test").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -70,6 +72,7 @@ export const ledLeads = pgTable(
     check("led_leads_delivery_check", sql`${table.delivery} in ('none', 'pending', 'delivered', 'failed')`),
     check("led_leads_language_check", sql`char_length(${table.language}) <= 35`),
     check("led_leads_revision_check", sql`${table.revision} >= 1 and ${table.deliveredRevision} between 0 and ${table.revision}`),
+    check("led_leads_time_saved_check", sql`${table.timeSavedMinutes} is null or ${table.timeSavedMinutes} between 0 and 480`),
     index("led_leads_client_created_idx").on(table.clientId, table.createdAt, table.id),
     index("led_leads_bot_created_idx").on(table.botId, table.createdAt, table.id),
     index("led_leads_email_norm_idx").on(table.emailNorm),

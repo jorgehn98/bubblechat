@@ -1,4 +1,4 @@
-import { dictionary } from "@/platform/i18n";
+import { dictionary, plural } from "@/platform/i18n";
 import { fill } from "@/ui/templates/fill";
 import type { WebhookFormState } from "@/ui/templates/tools/WebhookEditorTemplate";
 import { WebhookEditorTemplate } from "@/ui/templates/tools/WebhookEditorTemplate";
@@ -38,7 +38,7 @@ export default async function WebhookGallery({ searchParams }: { searchParams: S
   let savedUrl: string | undefined;
   let initialTest: ToolTestState | undefined;
 
-  if (state === "test-ok") initialTest = { result: { ok: true, status: 200, duration, preview } };
+  if (state === "test-ok") initialTest = { result: { ok: true, status: 200, duration, timeSaved: plural(ctx.lang, t.test.timeSaved.minutes, 5), preview } };
   if (state === "test-error") initialTest = { result: { ok: false, code: "http_502", codeText: c.failedCode, duration } };
   if (state === "test-issues") {
     initialTest = {

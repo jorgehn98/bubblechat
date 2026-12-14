@@ -76,9 +76,9 @@ export interface AgentTool<S extends AgentInputSchema = AgentInputSchema> {
   /**
    * `reportedError` says the tool ran and answered that it failed (MCP `isError`): the data still reaches the
    * model, wrapped, and the call is recorded as an error. A tool that cannot answer throws, optionally with a
-   * `ToolFailure` that carries the code to record.
+   * `ToolFailure` that carries the code to record. `timeSavedMinutes` is only recorded: the model reads `data`.
    */
-  run(input: InputOf<S>, context: AgentToolContext): Promise<{ data: unknown; appendText?: string; resultCount?: number; reportedError?: true }>;
+  run(input: InputOf<S>, context: AgentToolContext): Promise<{ data: unknown; appendText?: string; resultCount?: number; reportedError?: true; timeSavedMinutes?: number }>;
   /**
    * What of the input is stored with the call in the conversation's log, which the client can read. Each
    * tool decides: the input is never stored without passing through here. `null` or `undefined` stores
@@ -150,6 +150,7 @@ interface CallRecord {
   durationMs: number;
   input: unknown;
   resultCount?: number | undefined;
+  timeSavedMinutes?: number | undefined;
 }
 
 /** The limits of a turn's tool loop that the bot may set (BOT-D12): none is applied unless it is given. */
@@ -221,7 +222,7 @@ export function toToolSpecs(
     async execute(input, { abortSignal, turnId, toolCallId }) {
       const started = performance.now();
       const recorded = recordedInput(tool, input);
-      const finish = (call: Pick<CallRecord, "status" | "resultCount"> & { code?: ToolCallCode }) =>
+      const finish = (call: Pick<CallRecord, "status" | "resultCount" | "timeSavedMinutes"> & { code?: ToolCallCode }) =>
         store({ turnId, name: tool.name, input: recorded, durationMs: Math.round(performance.now() - started), ...call });
       /** A call that cannot go on: recorded as failed, and the model hears only that. */
       const abandon = async (code: ToolCallCode): Promise<never> => {
@@ -299,9 +300,9 @@ export function toToolSpecs(
         if (tool.external === true && UNANSWERED.has(code)) unanswered.add(tool.name);
         return abandon(code);
       }
-      const { resultCount, appendText, reportedError } = result;
+      const { resultCount, appendText, reportedError, timeSavedMinutes } = result;
       if (reportedError === true) await finish({ status: "error", code: "tool_reported_error" });
-      else await finish({ status: "ok", resultCount: typeof resultCount === "number" && Number.isSafeInteger(resultCount) && resultCount >= 0 ? resultCount : undefined });
+      else await finish({ status: "ok", resultCount: typeof resultCount === "number" && Number.isSafeInteger(resultCount) && resultCount >= 0 ? resultCount : undefined, timeSavedMinutes });
       return { output, ...(appendText === undefined ? {} : { appendText }) };
     },
   }));

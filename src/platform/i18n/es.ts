@@ -2538,6 +2538,11 @@ export const es: Messages = {
         failedAfter: "Falló tras {duration}.",
         preview: "Respuesta (primeros 4 KB, como texto)",
         previewEmpty: "La respuesta no trae cuerpo.",
+        timeSaved: {
+          minutes: { one: "Tiempo ahorrado: {count} minuto.", other: "Tiempo ahorrado: {count} minutos." },
+          absent: "Tiempo ahorrado: no informa.",
+          invalid: "Tiempo ahorrado: valor no válido. Tiene que ser un número entero de minutos, de 0 a 480.",
+        },
         issues: "La entrada no encaja con el esquema y no se ha enviado nada:",
         issueTexts: {
           required: "falta",

@@ -1,5 +1,5 @@
 import { DecryptError } from "@/platform/crypto";
-import { OutboundError, request, revealHeaders, type StoredHeader } from "@/platform/outbound";
+import { OutboundError, request, revealHeaders, TIME_SAVED_HEADER, timeSavedOf, type StoredHeader, type TimeSaved } from "@/platform/outbound";
 
 import type { FlatWebhookBody, WebhookBody } from "./body";
 import { headerAad } from "./headers";
@@ -10,7 +10,7 @@ export const DELIVERY_TIMEOUT_MS = 10_000;
 export const SLOW_DELIVERY_MS = 5_000;
 
 export type SendResult =
-  | { ok: true; status: number; durationMs: number }
+  | { ok: true; status: number; durationMs: number; timeSaved: TimeSaved }
   /** `retry`: the same request may work later (a timeout, a 5xx, a 429); anything else is final. */
   | { ok: false; code: string; retry: boolean; durationMs: number };
 
@@ -25,7 +25,7 @@ const OWN_HEADERS = new Set(["content-type", "idempotency-key", "x-bubblechat-te
 const RETRYABLE_STATUS = (status: number) => status === 408 || status === 429 || status >= 500;
 
 /**
- * POSTs a body to a lead webhook, never reading the response (only its status counts). The secret
+ * POSTs a body to a lead webhook, never reading the response's body: only its status and the minutes it reports as saved (LED-D23). The secret
  * headers are decrypted here and nowhere else; a result carries a code, never a header, URL or body.
  */
 export async function sendWebhook(input: {
@@ -56,9 +56,10 @@ export async function sendWebhook(input: {
       body: JSON.stringify(input.body),
       timeoutMs: DELIVERY_TIMEOUT_MS,
       maxResponseBytes: 0,
+      readHeaders: [TIME_SAVED_HEADER],
       internalHosts: input.internalHosts,
     });
-    if (response.status >= 200 && response.status < 300) return { ok: true, status: response.status, durationMs: response.durationMs };
+    if (response.status >= 200 && response.status < 300) return { ok: true, status: response.status, durationMs: response.durationMs, timeSaved: timeSavedOf(response) };
     return { ok: false, code: `http_${response.status}`, retry: RETRYABLE_STATUS(response.status), durationMs: response.durationMs };
   } catch (error) {
     if (!(error instanceof OutboundError)) throw error;

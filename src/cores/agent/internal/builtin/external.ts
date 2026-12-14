@@ -116,7 +116,11 @@ export function externalTools(
             ...(mcpConcurrentCalls === undefined ? {} : { mcpConcurrentCalls }),
           });
           if (!result.ok) throw new ToolFailure(result.code);
-          return { data: result.data, ...(result.isError === true ? { reportedError: true as const } : {}) };
+          return {
+            data: result.data,
+            ...(result.isError === true ? { reportedError: true as const } : {}),
+            ...(result.timeSavedMinutes === undefined ? {} : { timeSavedMinutes: result.timeSavedMinutes }),
+          };
         },
         recordInput: recordedFields(definition.recordFields, declared),
       };

@@ -16,7 +16,7 @@ const es = {
   title: "Formulario de contacto",
   retentionValue: "24 meses",
   subtitle: "Faro · lo que pide el agente y adónde lo envía",
-  test: { duration: "312 ms", failedDuration: "1,8 s" },
+  test: { duration: "312 ms", failedDuration: "1,8 s", timeSaved: "Tiempo ahorrado: 5 minutos." },
   errors: {
     formError: "No se ha guardado: corrige los 3 campos marcados.",
     key: "Usa solo minúsculas, números y guiones bajos, por ejemplo «empresa».",
@@ -101,7 +101,7 @@ const en: typeof es = {
   title: "Contact form",
   retentionValue: "24 months",
   subtitle: "Faro · what the agent asks for and where it is sent",
-  test: { duration: "312 ms", failedDuration: "1.8 s" },
+  test: { duration: "312 ms", failedDuration: "1.8 s", timeSaved: "Time saved: 5 minutes." },
   errors: {
     formError: "Not saved: fix the 3 fields marked.",
     key: "Use lowercase letters, digits and underscores only, e.g. “company”.",

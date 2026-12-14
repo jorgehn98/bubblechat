@@ -94,6 +94,8 @@ export const cnvToolCalls = pgTable(
     durationMs: integer("duration_ms").notNull(),
     input: jsonb("input"),
     resultCount: integer("result_count"),
+    /** What the webhook's response said it saved (CNV-D19); null when it did not say, or said something else. */
+    timeSavedMinutes: integer("time_saved_minutes"),
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -106,6 +108,8 @@ export const cnvToolCalls = pgTable(
     // The app caps the JSON at 4000 UTF-16 units; UTF-8 takes at most 3 bytes per unit (a surrogate pair is 4 bytes for 2 units).
     check("cnv_tool_calls_input_check", sql`${table.input} is null or octet_length(${table.input}::text) <= ${sql.raw(String(MAX_TOOL_INPUT_BYTES))}`),
     check("cnv_tool_calls_result_count_check", sql`${table.resultCount} is null or ${table.resultCount} >= 0`),
+    // Only a call that worked can have saved time.
+    check("cnv_tool_calls_time_saved_check", sql`${table.timeSavedMinutes} is null or (${table.status} = 'ok' and ${table.timeSavedMinutes} between 0 and 480)`),
     index("cnv_tool_calls_conversation_idx").on(table.conversationId, table.at, table.id),
   ],
 );

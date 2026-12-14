@@ -72,7 +72,7 @@ afterAll(async () => {
   await closeDb();
 });
 
-const reply = (code: number, body = "", headers: Record<string, string> = {}) => (res: ServerResponse) => void res.writeHead(code, headers).end(body);
+const reply = (code: number, body = "", headers: Record<string, string | string[]> = {}) => (res: ServerResponse) => void res.writeHead(code, headers).end(body);
 const resetServer = () => {
   received.length = 0;
   answer = reply(200, "ok");
@@ -603,6 +603,20 @@ describe("tools: callTool", () => {
     expect((await eventsOf(seeded.clientId)).map((event) => event.data.code)).toEqual(["network", "redirect_refused", "response_too_large", "timeout"]);
   }, 20_000);
 
+  it("gives the minutes a 2xx reports apart from the data, and answers the same without them when they are missing, not valid or come with a failure (TOL-D24)", async () => {
+    resetServer();
+    const seeded = await seedBot();
+    const id = await create(seeded);
+    answer = reply(200, "done", { "X-BubbleChat-Time-Saved": "5" });
+    expect(await call(seeded, id)).toEqual({ ok: true, data: "done", timeSavedMinutes: 5 });
+    for (const value of ["abc", "481", ["5", "5"]]) {
+      answer = reply(200, "done", { "X-BubbleChat-Time-Saved": value });
+      expect(await call(seeded, id)).toEqual({ ok: true, data: "done" });
+    }
+    answer = reply(500, "", { "X-BubbleChat-Time-Saved": "5" });
+    expect(await call(seeded, id)).toEqual({ ok: false, code: "http_500" });
+  });
+
   it("puts no time limit on a call for the model unless the caller gives one, whatever the tool's own timeoutMs says", async () => {
     resetServer();
     const seeded = await seedBot();
@@ -741,7 +755,7 @@ describe("tools: testHttpTool", () => {
     const id = await create(seeded, { enabled: false, contextFields: { visitor_id: "conversation_id", lang: "language", bot: "bot_id", is_test: "test" }, headers: [{ name: "X-Token", value: "t0k3n", secret: true }] });
     answer = reply(200, JSON.stringify({ stock: 7 }));
     const result = await testHttpTool(admin, id, { stock_ref: "AB-1" });
-    expect(result).toEqual({ ok: true, status: 200, durationMs: expect.any(Number), preview: '{"stock":7}' });
+    expect(result).toEqual({ ok: true, status: 200, timeSaved: "absent", durationMs: expect.any(Number), preview: '{"stock":7}' });
     const [req] = received;
     expect(req?.headers["idempotency-key"]).toMatch(/^test:[0-9a-f-]{36}$/);
     expect(req?.headers["x-token"]).toBe("t0k3n");
@@ -760,6 +774,16 @@ describe("tools: testHttpTool", () => {
     await testHttpTool(admin, brand, { stock_ref: "AB-1" });
     expect(JSON.parse(received[0]?.body ?? "")).toMatchObject({ brand: "00000000-0000-0000-0000-000000000000" });
     expect(JSON.stringify(await auditOf(id))).not.toMatch(/AB-1|127\.0\.0\.1|t0k3n/);
+  });
+
+  it("tells the minutes the response reported from a value that is not valid (TOL-D24)", async () => {
+    resetServer();
+    const seeded = await seedBot();
+    const id = await create(seeded);
+    answer = reply(200, "ok", { "X-BubbleChat-Time-Saved": "5" });
+    expect(await testHttpTool(admin, id, { stock_ref: "x" })).toMatchObject({ ok: true, timeSaved: 5 });
+    answer = reply(200, "ok", { "X-BubbleChat-Time-Saved": "abc" });
+    expect(await testHttpTool(admin, id, { stock_ref: "x" })).toMatchObject({ ok: true, timeSaved: "invalid" });
   });
 
   it("shows the body of an error status and the code of a failure, and touches neither the last error nor the events", async () => {

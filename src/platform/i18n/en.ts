@@ -2535,6 +2535,11 @@ export const en = {
         failedAfter: "Failed after {duration}.",
         preview: "Response (first 4 KB, as text)",
         previewEmpty: "The response has no body.",
+        timeSaved: {
+          minutes: { one: "Time saved: {count} minute.", other: "Time saved: {count} minutes." },
+          absent: "Time saved: not reported.",
+          invalid: "Time saved: invalid value. It must be a whole number of minutes, from 0 to 480.",
+        },
         issues: "The input does not fit the schema and nothing was sent:",
         issueTexts: {
           required: "missing",

@@ -37,8 +37,8 @@ export type WebhookHeaderInput = {
  */
 export type WebhookHeader = { name: string; secret: false; value: string } | { name: string; secret: true; pending?: true };
 
-/** Result of the last "Probar envío": a status and duration, or an outbound error code. Never the response body. */
-export type WebhookTestResult = { ok: true; status: string; duration: string } | { ok: false; code: string; duration?: string };
+/** Result of the last "Probar envío": a status, a duration and a sentence on the time saved, or an outbound error code. Never the response body. */
+export type WebhookTestResult = { ok: true; status: string; duration: string; timeSaved: string } | { ok: false; code: string; duration?: string };
 
 export type LeadFormTexts = {
   back?: string;

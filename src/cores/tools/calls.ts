@@ -4,6 +4,7 @@ import { internalHosts } from "@/cores/instance";
 import { getDb, safeErrorCode } from "@/platform/db";
 import { isUuid } from "@/platform/domain";
 import { record as recordEvent } from "@/platform/events";
+import { reportedMinutes } from "@/platform/outbound";
 
 import { dataOf, sendWebhook, type WebhookOutcome } from "./internal/call";
 import { httpKey, type ToolCallContext, type ToolCallResult, type ToolDefinition } from "./internal/contract";
@@ -121,7 +122,9 @@ async function run({ botId, key, input, context, signal, timeoutMs, mcpConcurren
   // A call the caller cut short says nothing about the tool: no last error, no event.
   if (!outcome.ok && outcome.code === "aborted") return { ok: false, code: "aborted" };
   await settle(tool, outcome);
-  return outcome.ok ? { ok: true, data: dataOf(outcome.body) } : { ok: false, code: outcome.code };
+  if (!outcome.ok) return { ok: false, code: outcome.code };
+  const minutes = reportedMinutes(outcome.timeSaved);
+  return { ok: true, data: dataOf(outcome.body), ...(minutes !== null && { timeSavedMinutes: minutes }) };
 }
 
 /**
@@ -132,7 +135,8 @@ async function run({ botId, key, input, context, signal, timeoutMs, mcpConcurren
  * an outbound code (`timeout`, `network`, `blocked_address`, `response_too_large`, `redirect_refused`…),
  * `secret_unreadable`, `unavailable` (an MCP server whose switch is open), `mcp_error`, `mcp_protocol` or `internal`.
  * A 2xx answers the JSON that parses, or else the text; an MCP tool answers its `structuredContent` or its texts, with
- * `isError: true` when the server says the tool failed. Neither the URL, the headers, the input nor the response
+ * `isError: true` when the server says the tool failed. A webhook's 2xx that reports valid minutes adds
+ * `timeSavedMinutes` (TOL-D24), which is for the log and never for the model. Neither the URL, the headers, the input nor the response
  * reach an event, the audit log or the logs.
  */
 export async function callTool(input: CallToolInput): Promise<ToolCallResult> {

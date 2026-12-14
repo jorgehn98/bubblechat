@@ -136,7 +136,7 @@ export function LeadFormEditor({
             <StatusSlot tone={test?.ok === false ? "danger" : "success"}>
               {test !== undefined &&
                 (test.ok ? (
-                  fill(t.ok, { status: test.status, duration: test.duration })
+                  `${fill(t.ok, { status: test.status, duration: test.duration })} ${test.timeSaved}`
                 ) : (
                   <>
                     <code className={styles.code}>{test.code}</code> {errorCodeText(test.code, t.errors)}

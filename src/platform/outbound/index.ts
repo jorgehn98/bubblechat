@@ -16,3 +16,4 @@ export {
 } from "./headers";
 export { request, type OutboundRequest, type OutboundResponse } from "./request";
 export { validateTargetUrl } from "./target";
+export { MAX_TIME_SAVED_MINUTES, reportedMinutes, TIME_SAVED_HEADER, timeSavedOf, type TimeSaved } from "./time-saved";

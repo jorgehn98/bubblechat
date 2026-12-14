@@ -399,7 +399,7 @@ describe("leads: testWebhook", () => {
     reset();
     const seeded = await seedBot({ webhook: { headers: [{ name: "Authorization", value: "Bearer abc", secret: true }, { name: "X-Env", value: "prod", secret: false }] } });
     const result = await testWebhook(admin, seeded.botId);
-    expect(result).toEqual({ ok: true, status: 200, durationMs: expect.any(Number) });
+    expect(result).toEqual({ ok: true, status: 200, durationMs: expect.any(Number), timeSaved: "absent" });
     expect(JSON.stringify(result)).not.toContain("response body");
     expect(received).toHaveLength(1);
     expect(received[0]?.headers).toMatchObject({
@@ -415,6 +415,15 @@ describe("leads: testWebhook", () => {
       bot: { id: seeded.botId },
     });
     expect((await auditFor({ type: "bot", id: seeded.botId }, { limit: 10 })).items.map((entry) => entry.change.action)).toContain("leads.test_webhook");
+  });
+
+  it("tells the minutes the response reported from a value that is not valid (LED-D23)", async () => {
+    reset();
+    const seeded = await seedBot();
+    answer = status(200, { "X-BubbleChat-Time-Saved": "5" });
+    expect(await testWebhook(admin, seeded.botId)).toMatchObject({ ok: true, timeSaved: 5 });
+    answer = status(200, { "X-BubbleChat-Time-Saved": "abc" });
+    expect(await testWebhook(admin, seeded.botId)).toMatchObject({ ok: true, timeSaved: "invalid" });
   });
 
   it("sends the example in the flat shape, with the system keys and test, when the webhook is set to it", async () => {
@@ -825,6 +834,37 @@ describe("leads: delivery", () => {
     expect(received[1]?.headers["idempotency-key"]).toBe(`${lead.id}:3`);
     expect(received[1]?.body).toMatchObject({ event: "lead.updated", lead: { revision: 3, fields: { name: "Ana M." } } });
     expect(await row(lead.id)).toMatchObject({ delivery: "delivered", delivered_revision: 3 });
+  });
+
+  it("keeps the first minutes reported for a contact: what later deliveries say, a resend by hand included, does not count again (LED-D23)", async () => {
+    const { seeded, lead } = await pendingLead();
+    const correct = (name: string) =>
+      captureLead({ botId: seeded.botId, conversationId: lead.conversationId, appearanceId: seeded.appearanceId, language: "es", fields: { ...visitor, name } });
+    const saying = (minutes: string) => status(200, { "X-BubbleChat-Time-Saved": minutes });
+    const saved = async () => (await row(lead.id)).time_saved_minutes;
+
+    // A value that is not valid is as good as none, and the contact is delivered all the same.
+    answer = saying("abc");
+    await deliver(lead.id);
+    expect(await row(lead.id)).toMatchObject({ delivery: "delivered", time_saved_minutes: null });
+
+    await correct("Ana M.");
+    answer = saying("5");
+    await deliver(lead.id);
+    expect(await saved()).toBe(5);
+
+    await correct("Ana María");
+    answer = saying("7");
+    await deliver(lead.id);
+    expect(await saved()).toBe(5);
+
+    await correct("Ana P.");
+    answer = status(400);
+    await deliver(lead.id);
+    await resendLead(admin, lead.id);
+    answer = saying("9");
+    await deliver(lead.id);
+    expect(await row(lead.id)).toMatchObject({ delivery: "delivered", delivered_revision: 4, time_saved_minutes: 5 });
   });
 
   it("keeps a correction that lands while the webhook answers: the lead stays pending with its revision, and the next delivery is an update", async () => {

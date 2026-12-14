@@ -210,7 +210,7 @@ describe("the test's answer", () => {
   });
 
   it("gives the status and the duration of a success, and the code of a failure", () => {
-    expect(testResultOf("en", { ok: true, status: 204, durationMs: 40 })).toStrictEqual({ ok: true, status: "204", duration: "40 ms" });
+    expect(testResultOf("en", { ok: true, status: 204, durationMs: 40, timeSaved: 5 })).toStrictEqual({ ok: true, status: "204", duration: "40 ms", timeSaved: "Time saved: 5 minutes." });
     expect(testResultOf("en", { ok: false, code: "http_502", durationMs: 2500 })).toStrictEqual({ ok: false, code: "http_502", duration: "2.5 s" });
     expect(testResultOf("en", { ok: false, code: "no_webhook" })).toStrictEqual({ ok: false, code: "no_webhook", duration: undefined });
   });

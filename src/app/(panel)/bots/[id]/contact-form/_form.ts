@@ -8,12 +8,12 @@ import {
   type TestWebhookResult,
   WEBHOOK_FORMATS,
 } from "@/cores/leads";
-import type { Locale } from "@/platform/i18n";
+import { dictionary, type Locale } from "@/platform/i18n";
 import { VISITOR_LANGUAGES } from "@/platform/i18n/visitor-languages";
 import type { LeadFormTemplateProps, WebhookHeaderInput, WebhookTestResult } from "@/ui/templates/leads/LeadFormTemplate";
 
 import type { ErrorTarget } from "../../../_errors";
-import { echoHeaders } from "../tools/_form";
+import { echoHeaders, timeSavedText } from "../tools/_form";
 
 const FIELD_TYPES = ["text", "email", "phone", "textarea"] as const satisfies readonly FieldType[];
 
@@ -149,8 +149,10 @@ export function durationText(locale: Locale, ms: number): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
 }
 
-/** The test's answer as the editor shows it: a status and a duration, or the code. */
+/** The test's answer as the editor shows it: a status, a duration and the time saved, or the code. */
 export function testResultOf(locale: Locale, result: TestWebhookResult): WebhookTestResult {
-  if (result.ok) return { ok: true, status: String(result.status), duration: durationText(locale, result.durationMs) };
+  if (result.ok) {
+    return { ok: true, status: String(result.status), duration: durationText(locale, result.durationMs), timeSaved: timeSavedText(dictionary(locale), locale, result.timeSaved) };
+  }
   return { ok: false, code: result.code, duration: result.durationMs === undefined ? undefined : durationText(locale, result.durationMs) };
 }

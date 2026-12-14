@@ -210,3 +210,12 @@ Decisión cruzada en [0019](../decisions/0019-panel-probar-widget-real.md). `cnv
 - **No se analizan.** `idleForAnalysis` las deja fuera, así que `analytics` nunca las lee, no gasta en ellas y no salen en sus cifras ni en las preguntas sin respuesta.
 - Retención, borrado, búsqueda de personas y exportación las tratan como a cualquier otra: son datos guardados igual.
 - Tests: `test-conversations.int.test.ts`.
+
+## CNV-D19. Minutos ahorrados por una llamada
+
+`cnv_tool_calls.time_saved_minutes` (`integer` anulable, migración `conversations_time_saved`) guarda los minutos que dijo la respuesta de un webhook (TOL-D24). `recordToolCall` los recibe en `timeSavedMinutes`, ya validados; nulo es «no informó», y así quedan las llamadas anteriores a esta columna, las MCP y las integradas. Un 0 es un dato: el flujo informó de que no ahorró nada.
+
+- **Solo con `ok`.** El canal y un `CHECK` exigen un entero de 0 a 480 y `status = 'ok'`. Un valor fuera de rango haría perder la fila entera de la llamada, así que quien llama lo normaliza antes (TOL-D24).
+- **Las pruebas se guardan igual.** Las llamadas de una conversación de «Probar» llevan sus minutos, y se dejan fuera al leer por `cnv_conversations.test`, como en los demás recuentos (CNV-D18).
+- **No es un dato del visitante.** `transcript` y `exportPerson` no lo devuelven; el borrado de la conversación se lo lleva en cascada, así que deja de contar.
+- Tests: `tool-calls.int.test.ts` y `agent-tools.int.test.ts`.
