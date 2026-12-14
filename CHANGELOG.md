@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.15] - 2026-12-14
+
+### Added
+
+- Pictures in the answers (#13, #39). Each bot has an optional list of picture hosts in its Agent tab, empty by default and for the admin only. The widget loads an image the assistant writes (`![description](https://…)`) only from exactly those hosts, straight from the visitor's browser, and shows any other image as a link; the assistant is told how to show one only when the bot has hosts. The panel's transcripts always show links. The picture's server sees the visitor's IP address: say so in the site's privacy policy, and list only servers whose content the client controls. See the Agent tab table in the [README](README.md#bots).
+
+### Changed
+
+- The «Try» page of an appearance, and only that page, allows `https:` images in its Content Security Policy, so the real widget shows the pictures there too.
+
+### Upgrading
+
+- Migration `0046_bots_image_hosts` adds `bot_bots.image_hosts`, empty for every bot: nothing changes until the admin lists a host. A site with its own Content Security Policy must allow those hosts in `img-src`. Going back to 1.0.14 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back).
+- The legal templates in `docs/legal/` describe the new recipients (privacy texts, subprocessors, record of processing): update your copies if you use pictures.
+
 ## [1.0.14] - 2026-12-13
 
 ### Fixed
