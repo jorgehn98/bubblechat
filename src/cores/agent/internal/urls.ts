@@ -97,6 +97,8 @@ export interface UrlRepair {
   repair(text: string): string;
   /** The same for a text that arrives in chunks: it passes as it comes, and only a URL waits until it ends. */
   stream(source: ReadableStream<string>): ReadableStream<string>;
+  /** How many different URLs were repaired so far, by what was wrong in them. */
+  repairs(): { host: number; parameter: number };
 }
 
 /**
@@ -110,6 +112,7 @@ export function createUrlRepair(): UrlRepair {
   const byItem = new Map<string, { url: string; parts: Parts }[]>();
   // Each URL is decided once per turn, so what is stored is what was sent, whatever was learned in between.
   const decided = new Map<string, string>();
+  const repairs = { host: 0, parameter: 0 };
 
   const add = (url: string, written: boolean) => {
     // Known from an earlier answer only, it may still teach its shape now.
@@ -132,8 +135,11 @@ export function createUrlRepair(): UrlRepair {
     const same = byItem.get(parts.item) ?? [];
     if (same.length > MAX_SAME_ITEM) return url;
     const near = same.filter((other) => miscopied(parts, other.parts));
+    if (near.length !== 1) return url;
+    const [right] = near;
+    repairs[right!.parts.host === parts.host ? "parameter" : "host"] += 1;
     // The URL may be going inside a Markdown link, which a parenthesis would end.
-    return near.length === 1 ? near[0]!.url.replaceAll("(", "%28").replaceAll(")", "%29") : url;
+    return right!.url.replaceAll("(", "%28").replaceAll(")", "%29");
   };
 
   const repaired = (url: string): string => {
@@ -176,6 +182,7 @@ export function createUrlRepair(): UrlRepair {
       }
     },
     repair: (text) => advance(text, true).out,
+    repairs: () => ({ ...repairs }),
     stream(source) {
       const reader = source.getReader();
       let held = "";

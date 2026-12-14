@@ -81,6 +81,14 @@ describe("createUrlRepair", () => {
     expect(json.repair(SHEET.replace("IdArticulo", "IdArticolo"))).toBe(SHEET);
   });
 
+  it("counts what it repaired, each URL once, by what was wrong", () => {
+    const counted = knowing([SHEET, PHOTO]);
+    const photo = PHOTO.replace("Articulo", "Articolo");
+    counted.repair(`${SHEET.replace("catalogue", "catalog")} ${photo} ${photo} ${PHOTO} https://other.example/1234`);
+    counted.repair(photo);
+    expect(counted.repairs()).toEqual({ host: 1, parameter: 1 });
+  });
+
   it("decides a URL once, so what is stored is what was sent, whatever a later tool returns", () => {
     const wrong = PHOTO.replace("Articulo", "Articolo");
     const late = knowing("nothing");
