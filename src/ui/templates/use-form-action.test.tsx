@@ -29,6 +29,11 @@ function resetLikeABrowser(this: HTMLFormElement): void {
   if (this.dispatchEvent(new Event("reset", { bubbles: true, cancelable: true }))) resetOfHappyDom.call(this);
 }
 
+// As the panel's dialogs: opened by a button, closed when their form is sent.
+const openModal = (dialog: HTMLDialogElement | null) => {
+  if (dialog !== null && !dialog.open) dialog.showModal();
+};
+
 function Screen({ modal = false }: { modal?: boolean }) {
   const [state, dispatch] = useFormAction<State, FormData>((_previous, data) => answer(String(data.get("prompt"))), {});
   // As the panel's screens do: a result mounts the fields again with what it carries.
@@ -41,7 +46,13 @@ function Screen({ modal = false }: { modal?: boolean }) {
   );
   return (
     <>
-      {modal ? <dialog open>{form}</dialog> : form}
+      {modal ? (
+        <dialog ref={openModal} onSubmit={(event) => event.currentTarget.close()}>
+          {form}
+        </dialog>
+      ) : (
+        form
+      )}
       <UnansweredNotice texts={texts} closeLabel="Close" />
     </>
   );
@@ -108,13 +119,21 @@ describe("useFormAction", () => {
     expect(alert().textContent).toContain("Panel upgraded.");
   });
 
-  it("shows the notice inside the open dialog, as what is outside a modal one cannot be reached, and closes it", async () => {
+  it("opens again the dialog that its form closed, with what was typed and the notice inside, as what is outside cannot be reached", async () => {
     await act(async () => root.render(<Screen modal />));
+    type("typed");
     answer = () => Promise.reject(new TypeError("Load failed"));
     await submit();
+    expect(host.querySelector("dialog")!.open).toBe(true);
+    expect(field().value).toBe("typed");
     expect(host.querySelector("dialog [role=alert]")?.textContent).toContain("Connection lost.");
     await act(async () => host.querySelector<HTMLButtonElement>("[role=alert] button")!.click());
     expect(alert().textContent).toBe("");
+
+    // An answer leaves it closed, as ever.
+    answer = async () => ({ saved: "done" });
+    await submit();
+    expect(host.querySelector("dialog")!.open).toBe(false);
   });
 });
 

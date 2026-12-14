@@ -86,7 +86,12 @@ export function useFormAction<State, Payload>(
         const reason = unansweredReason(error);
         if (reason === null) throw error;
         console.error(error);
-        if (form !== null) keeping.add(form);
+        if (form !== null) {
+          keeping.add(form);
+          // The dialogs close when their form is sent: back to it, where what was typed still is.
+          const dialog = form.closest("dialog");
+          if (dialog !== null && dialog.isConnected && !dialog.open) dialog.showModal();
+        }
         count += 1;
         show({ id: count, reason });
         // The same object: for the screen nothing has been answered, so it neither shows a result nor mounts its form again.
