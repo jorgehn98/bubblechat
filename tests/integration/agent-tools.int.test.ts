@@ -149,6 +149,12 @@ describe("a turn with tools", () => {
     // No tool runs now: the right one comes from the conversation. The answer ends with the URL.
     fake.answer = answerWith(["Again: ", wrong]);
     expect(await answerOf(await c.turn("Again", [read]))).toBe(`Again: ${right}`);
+
+    // One event for each answer, with counts and no URL; none for an answer with nothing to repair.
+    fake.answer = answerWith([`Right: ${right}`]);
+    await answerOf(await c.turn("Once more", [read]));
+    const event = { subject_id: await c.conversationId(), data: { botId: c.botId, host: 0, parameter: 1 } };
+    expect(await c.events("agent.url_repaired")).toEqual([event, event]);
   });
 
   it("gives the model a long result whole, wrapped as untrusted, with no cut", async () => {

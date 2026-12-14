@@ -26,6 +26,7 @@ export const eventLabels: Readonly<Record<string, Label>> = {
   "agent.tool_name_conflict": { es: "Herramienta externa descartada por repetir un nombre", en: "External tool dropped for repeating a name" },
   "agent.tool_call_not_recorded": { es: "Llamada a herramienta sin registrar", en: "Tool call not recorded" },
   "agent.tool_status_failed": { es: "Herramienta fuera del turno por un fallo", en: "Tool left out of the turn after a failure" },
+  "agent.url_repaired": { es: "Enlaces de una respuesta corregidos", en: "Links of an answer repaired" },
   "alerts.rate_limited": { es: "Alertas rechazadas por exceso de envíos", en: "Alerts refused: too many sent" },
   "alerts.received": { es: "Alerta de una automatización", en: "Automation alert" },
   "analytics.analysis_error": { es: "Error al analizar una conversación", en: "Error while analysing a conversation" },
