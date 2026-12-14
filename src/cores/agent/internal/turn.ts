@@ -21,6 +21,7 @@ import { activeTools, type BuiltinTurn, type TurnTools } from "./builtin";
 import type { NoticeGate } from "./builtin/notice";
 import { imageRule } from "./builtin/prompt";
 import { toToolSpecs, type AgentTool } from "./tools";
+import { createUrlRepair, type UrlRepair } from "./urls";
 
 // Without tools a turn is one model call. What the model reads of the conversation, its output, its time, its steps and
 // its tool calls have no limit unless the bot sets one (AGT-D4, BOT-D12).
@@ -116,6 +117,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
 
     let chat: Awaited<ReturnType<typeof streamChat>>;
     let notice: TurnTools["notice"];
+    const urls = createUrlRepair();
     try {
       // The whole conversation, or the newest messages the bot's window says; if it does not fit the model, OpenRouter shortens it.
       const messages = (await conversationMessages({ conversationId, ...(config.historyMessages === null ? {} : { last: config.historyMessages }) })).map(
@@ -128,6 +130,8 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
           : { tools: source, rules: [] };
       const { tools, rules } = toolsOfTurn;
       notice = toolsOfTurn.notice;
+      urls.learn(config.systemPrompt);
+      for (const message of messages) urls.learn(message.content, message.role === "assistant");
       chat = await streamChat({
         clientId,
         botId,
@@ -157,7 +161,14 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
                 { conversationId, clientId, botId, appearanceId, language: brand.language, test, ip: input.ip },
                 { toolTimeoutMs: milliseconds(config.toolTimeoutSeconds), maxToolCalls: config.maxToolCalls ?? undefined, mcpConcurrentCalls: config.mcpConcurrentCalls ?? undefined },
                 notice,
-              ),
+              ).map((spec) => ({
+                ...spec,
+                async execute(...call: Parameters<typeof spec.execute>) {
+                  const outcome = await spec.execute(...call);
+                  urls.learn(outcome);
+                  return outcome;
+                },
+              })),
               ...(config.maxSteps === null ? {} : { maxSteps: config.maxSteps }),
             }
           : {}),
@@ -168,7 +179,7 @@ export async function runTurnWith(input: TurnInput, timing: Timing, source: Tool
     }
 
     handedOver = true;
-    return await openAnswer(chat, { conversationId, clientId, botId, model: config.model, release, noticeAppended: notice?.appended });
+    return await openAnswer(chat, { conversationId, clientId, botId, model: config.model, release, noticeAppended: notice?.appended, urls });
   } finally {
     if (!handedOver) release();
   }
@@ -246,10 +257,11 @@ async function noteIncomplete(result: CallResult, turn: { conversationId: string
  */
 async function openAnswer(
   chat: Awaited<ReturnType<typeof streamChat>>,
-  turn: { conversationId: string; clientId: string; botId: string; model: string; release: () => void; noticeAppended: NoticeGate["appended"] | undefined },
+  turn: { conversationId: string; clientId: string; botId: string; model: string; release: () => void; noticeAppended: NoticeGate["appended"] | undefined; urls: UrlRepair },
 ): Promise<TurnResult> {
   const { conversationId, clientId } = turn;
-  const reader = chat.textStream.getReader();
+  // A URL the model miscopied goes out, and is stored, as a tool gave it (AGT-D19).
+  const reader = turn.urls.stream(chat.textStream).getReader();
 
   let finished: Promise<AnswerOutcome> | undefined;
   const finish = () =>
@@ -259,7 +271,7 @@ async function openAnswer(
         const answer = answerOutcome(result);
         if (answer === "cut" || answer === "empty") await noteIncomplete(result, turn);
         try {
-          const stored = await appendAssistantMessage({ conversationId, text: result.text, complete: answer === "completed" });
+          const stored = await appendAssistantMessage({ conversationId, text: turn.urls.repair(result.text), complete: answer === "completed" });
           // The contact notice counts as shown only once the answer that carries it is stored (AGT-D13):
           // checked on the stored text, which the store may have cut.
           const notice = turn.noticeAppended?.();

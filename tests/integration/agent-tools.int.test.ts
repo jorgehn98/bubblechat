@@ -137,6 +137,20 @@ describe("a turn with tools", () => {
     }
   });
 
+  it("repairs a URL the model miscopied from a tool, in the stream and in the stored message, and the next turn knows it (AGT-D19)", async () => {
+    const c = await conversation();
+    const right = "https://www.catalogue.example/upload/photo.php?IdArticulo=13385";
+    const wrong = "https://www.catalogue.example/upload/photo.php?IdArticolo=13385";
+    const read = lookup(async () => ({ data: { item: { photo: right } } }));
+    fake.answer = inOrder([answerWithToolCalls([ask("call_1", "photo")]), answerWith(["Here: ![La", "mp](https://www.cata", "logue.example/upload/photo.php?IdArt", "icolo=13385) as asked."])]);
+    expect(await answerOf(await c.turn("Show me", [read]))).toBe(`Here: ![Lamp](${right}) as asked.`);
+    expect((await c.messages()).at(-1)).toEqual(["assistant", `Here: ![Lamp](${right}) as asked.`, true]);
+
+    // No tool runs now: the right one comes from the conversation. The answer ends with the URL.
+    fake.answer = answerWith(["Again: ", wrong]);
+    expect(await answerOf(await c.turn("Again", [read]))).toBe(`Again: ${right}`);
+  });
+
   it("gives the model a long result whole, wrapped as untrusted, with no cut", async () => {
     const c = await conversation();
     fake.answer = inOrder([answerWithToolCalls([ask("call_1", "big")]), answerWith(["Done."])]);

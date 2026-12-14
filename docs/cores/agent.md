@@ -23,7 +23,7 @@ El paso 1 también rechaza un texto con NUL (U+0000) o con sustitutos sueltos (`
 
 `appendVisitorMessage` se ejecuta antes de llamar al modelo: un turno que falla no pierde lo que escribió el visitante. Cualquier excepción antes de tener el stream (bot desconocido o de otro cliente, error de base de datos, `MissingApiKeyError`, `ModelCallError`, fallo del primer registro de `models`) es `failed`, con el mensaje ya guardado si llegó a guardarse.
 
-Antes de devolver el stream, `runTurn` lee el primer trozo del modelo. `streamChat` devuelve el stream sin esperar al proveedor, así que un rechazo HTTP (402, 500…) solo aparece en esa primera lectura. Si falla, o si la llamada termina sin ningún texto (un tiempo agotado, una cancelación, o una llamada `completed` que no dijo nada), no se produjo nada: el turno es `failed` (en HTTP, un `500 internal` en JSON con CORS), el mensaje del visitante queda guardado, no se guarda respuesta y el candado se libera. Si llega un trozo, el stream devuelto lo emite el primero. En el log solo va un código (`safeErrorCode`) y el id de la conversación, nunca el texto ni `console.error(error)`.
+Antes de devolver el stream, `runTurn` lee el primer trozo del modelo. `streamChat` devuelve el stream sin esperar al proveedor, así que un rechazo HTTP (402, 500…) solo aparece en esa primera lectura. Si falla, o si la llamada termina sin ningún texto (un tiempo agotado, una cancelación, o una llamada `completed` que no dijo nada), no se produjo nada: el turno es `failed` (en HTTP, un `500 internal` en JSON con CORS), el mensaje del visitante queda guardado, no se guarda respuesta y el candado se libera (si falla mientras la respuesta es todavía una URL a medias, que espera a estar entera, el turno también es `failed`, pero ese fragmento sí se guarda, incompleto). Si llega un trozo, el stream devuelto lo emite el primero. En el log solo va un código (`safeErrorCode`) y el id de la conversación, nunca el texto ni `console.error(error)`.
 
 `release()` se llama exactamente una vez, al final: en el `finally` si el turno termina sin stream, y si hay stream, cuando se ha guardado la respuesta (o ha fallado el guardado). Nunca antes, porque un segundo turno de la misma sesión no debe empezar mientras el primero sigue escribiendo.
 
@@ -49,7 +49,7 @@ Todos los ajustes opcionales los lee `bots.agentConfig(botId)` al empezar el tur
 
 `runTurn` no devuelve el stream de `models`, sino uno nuevo que lo envuelve (`highWaterMark: 0`, solo lee cuando le piden):
 
-- Pasa los textos tal cual. Cuando el del modelo termina bien, primero `finish()` y después `close()`: la respuesta ya está guardada y el candado liberado cuando el widget ve el final, así que el siguiente turno encuentra la respuesta en el historial y no recibe un 429 espurio.
+- Pasa los textos tal cual, salvo una URL mal copiada (AGT-D19). Cuando el del modelo termina bien, primero `finish()` y después `close()`: la respuesta ya está guardada y el candado liberado cuando el widget ve el final, así que el siguiente turno encuentra la respuesta en el historial y no recibe un 429 espurio.
 - Si el del modelo falla, primero `finish()` y después `controller.error(new Error("model_failed"))`: la capa HTTP aborta la conexión y nunca la cierra limpia.
 - Lo mismo si la respuesta no está entera aunque el stream de texto se cierre con normalidad: el tiempo del bot (`turnTimeoutSeconds`) agotado, la señal de la petición abortada mientras el visitante aún lee, o el proveedor la cortó (`finishReason` `length`, el límite de `maxOutputTokens` si el bot lo tiene o el del propio modelo, `content-filter` o `error`; MDL-D24). `finish()` devuelve el resultado (`completed`, `cut`, `aborted` o `failed`) y solo `completed` cierra limpio; el resto da `controller.error(new Error("answer_incomplete"))`. Un cierre limpio de una respuesta cortada parecería una respuesta entera.
 - **Sin plazo de entrega (orden del propietario de 2026-12-10).** Antes, si el stream seguía abierto 150 s después de empezar el turno (el visitante no lee), un temporizador cancelaba la lectura del modelo y daba error al stream (`delivery_deadline`) para que un cliente que no lee no retuviera la llamada ni el candado. Se quitó con el límite de tiempo del turno: la llamada al modelo y el candado terminan cuando el modelo acaba (más abajo), lo lea el visitante o no; lo único que un cliente que no lee puede mantener es su propia conexión, que se cae cuando se va (`cancel` o señal de la petición).
@@ -200,9 +200,30 @@ Con `imageHosts` (BOT-D15), las instrucciones del turno llevan `imageRule` (`int
 
 Si el prompt del bot ya dice algo sobre fotos («míralas en la web»), puede ganar a esta regla: pasó en una prueba con un modelo real, y la ayuda del campo lo avisa. No se intenta que la regla mande: el admin puede querer justo eso.
 
-**Descartado por ahora (issue #41): comprobar en el servidor que la URL de cada foto salió de una herramienta.** La respuesta se envía mientras se escribe, así que habría que retenerla. Se revisa si la regla no basta.
+Si aun así copia mal una URL, la corrige el servidor (AGT-D19).
 
 El prompt no es la barrera: quien decide qué se carga es el widget, con la lista de la configuración pública. Test: `src/app/api/widget/turn.int.test.ts`.
+
+## AGT-D19. Una URL mal copiada se corrige mientras se envía
+
+**Decisión de Jorge del 2026-12-14 (issue #44), que sustituye a lo descartado en AGT-D18.** Medido con un modelo y un catálogo reales: 8 de 295 enlaces salieron mal copiados, con la regla del prompt y también con una más firme en el prompt del bot. Siempre de dos formas: el dominio de la marca en vez del que dio la herramienta, o el nombre de un parámetro traducido al idioma de la respuesta (`IdArticolo` por `IdArticulo`).
+
+`createUrlRepair` (`internal/urls.ts`), uno por turno:
+
+- **Qué da por bueno (`learn`).** Las URL `https:` del prompt del bot, de los mensajes de la conversación que van al modelo y de cada resultado de herramienta del turno, antes de que el modelo lo lea (también dentro de HTML o JSON escapado y en listas separadas por comas). Los resultados de turnos anteriores no se guardan, y el modelo tampoco los ve: solo lo que quedó escrito.
+- **Cuándo corrige.** Solo los dos errores medidos. La URL escrita no es una de las conocidas, y **exactamente una** de ellas tiene la misma ruta entera, los mismos valores de parámetros y el mismo fragmento, con 3 cifras o más entre ellos, y se distingue en una sola cosa: el host, o el nombre de un parámetro, con hasta un tercio de las letras cambiadas.
+- **Cuándo no, aunque lo parezca.** Si el host, las carpetas y los nombres de parámetros juntos ya se han visto en el prompt, en un mensaje del visitante o en una herramienta, la URL está hecha a partir de una plantilla («la ficha está en `https://…/ficha/<ref>`») y no se toca. Las respuestas anteriores del bot no enseñan plantillas, porque una URL suya pudo salir mal copiada. Con más de 8 conocidas que nombren lo mismo tampoco se corrige: no dicen cuál era.
+- **En la duda, nada.** Ni se quita ni se adivina: una URL puede ser correcta y no estar entre las conocidas. La primera versión admitía también cambios en las carpetas; la revisión encontró que cambiaba la ficha por la foto del mismo producto, `/en/` por `/es/` y un sitio por otro de nombre corto.
+- **Qué se retiene.** El texto sale según llega; solo una URL espera a estar entera (hasta 2048 caracteres; una más larga pasa sin mirar). Por eso no vale el motivo con el que se descartó antes, que habría que retener la respuesta.
+- **Se guarda lo mismo que se envía.** Cada URL se decide una vez por turno y `openAnswer` aplica esa decisión al texto que almacena, así que el historial, la transcripción y el turno siguiente llevan la misma.
+
+Con las 78 conversaciones de la medición, corrige las 8 rotas y no cambia ninguna de las otras 287 (aplicado después sobre las respuestas guardadas, con los resultados de herramienta reconstruidos).
+
+Límites: no corrige una URL sin 3 cifras en lo que nombra al producto, porque dos páginas de sitios distintos podrían llamarse igual; ni una que el bot ya escribió mal en un turno anterior y repite; ni una con espacios o paréntesis en la ruta, que el modelo escribe codificados.
+
+Falsa corrección posible: un prompt que pide cambiar solo el dominio («para franceses, `https://www.marca.fr`») sin dar la dirección completa. Si la herramienta devuelve `https://www.marca.es/producto/13385`, la `.fr` que compone el modelo se lee como un dominio mal copiado y sale la `.es`, del mismo producto. No se distingue del error medido; se evita poniendo en el prompt la plantilla entera (`https://www.marca.fr/producto/<ref>`).
+
+Tests: `internal/urls.test.ts` y `tests/integration/agent-tools.int.test.ts` (la URL partida entre trozos, la guardada y la del turno siguiente).
 
 ## Fuera de alcance ahora
 
