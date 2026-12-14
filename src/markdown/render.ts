@@ -46,13 +46,28 @@ export type RenderLabels = {
   newTab?: string;
 };
 
-/** The labels as markup: attributes of a table's box and the tail of a link. */
-type Extras = { table: string; link: string };
+/**
+ * Which images load. Without it, or from any other host, an image is a link to it: loading one tells its server the
+ * reader's address, so only the hosts the admin listed do.
+ */
+export type RenderImages = {
+  /** Exact hosts, lowercase and without a port, as `URL.host` gives them. */
+  hosts: readonly string[];
+  /**
+   * The text is still arriving: an image is a box of its size with its description. The markup is replaced at every
+   * chunk, and an image that had not finished loading would be requested again each time.
+   */
+  pending?: boolean;
+};
 
-export function renderMarkdown(text: string, labels: RenderLabels = {}): string {
+/** The labels as markup (attributes of a table's box and the tail of a link) and the images that load. */
+type Extras = { table: string; link: string; images?: RenderImages };
+
+export function renderMarkdown(text: string, labels: RenderLabels = {}, images?: RenderImages): string {
   const extras: Extras = {
     table: labels.table ? ` tabindex="0" role="region" aria-label="${escapeHtml(labels.table)}"` : "",
     link: labels.newTab ? `<span class="sr-only"> ${escapeHtml(labels.newTab)}</span>` : "",
+    images,
   };
   const lines = escapeHtml(text).split(/\r\n?|\n/);
   let out = "";
@@ -231,6 +246,20 @@ function renderInline(s: string, extras: Extras): string {
     return -1;
   };
 
+  // The `](href)` of the "[" at `i`: where its text ends, the href and where the text goes on. Null unless it is
+  // closed and the href is safe. A "[" inside the text means a nested link: only the innermost counts. The
+  // constant-time checks come before copying the href, so a line of failed "[x](" attempts before one distant ")"
+  // stays linear.
+  const targetAt = (i: number, to: number): { end: number; href: string; next: number } | null => {
+    const end = nextClose(i + 1);
+    if (end < 0 || end >= to || s[end + 1] !== "(") return null;
+    const inner = nextOpen(i + 1);
+    const paren = nextParen(end + 2);
+    if ((inner >= 0 && inner < end) || paren < 0 || paren >= to || paren - (end + 2) > MAX_URL || !s.startsWith(HTTPS, end + 2)) return null;
+    const href = s.slice(end + 2, paren);
+    return isSafeUrl(href) ? { end, href, next: paren + 1 } : null;
+  };
+
   const span = (from: number, to: number, links: boolean): string => {
     let out = "";
     let i = from;
@@ -243,28 +272,25 @@ function renderInline(s: string, extras: Extras): string {
           i = end + 1;
           continue;
         }
+      } else if (c === "!" && links && s[i + 1] === "[") {
+        const image = targetAt(i + 1, to);
+        if (image) {
+          const { host } = new URL(unescapeHtml(image.href));
+          const alt = s.slice(i + 2, image.end);
+          if (!extras.images?.hosts.includes(host)) {
+            // Not to be loaded: a link to it, named by its description or else by its host.
+            out += `<a href="${image.href}" rel="noopener noreferrer" target="_blank">${alt ? span(i + 2, image.end, false) : escapeHtml(host)}${extras.link}</a>`;
+          } else if (extras.images.pending) out += `<span class="md-img">${alt}</span>`;
+          else out += `<img class="md-img" loading="lazy" referrerpolicy="no-referrer" src="${image.href}" alt="${alt}">`;
+          i = image.next;
+          continue;
+        }
       } else if (c === "[" && links) {
-        const end = nextClose(i + 1);
-        if (end > i + 1 && end < to && s[end + 1] === "(") {
-          const inner = nextOpen(i + 1);
-          const paren = nextParen(end + 2);
-          // A "[" inside the text means a nested link: only the innermost counts. The
-          // constant-time checks come before copying the href, so a line of failed
-          // "[x](" attempts before one distant ")" stays linear.
-          if (
-            (inner < 0 || inner > end) &&
-            paren > 0 &&
-            paren < to &&
-            paren - (end + 2) <= MAX_URL &&
-            s.startsWith(HTTPS, end + 2)
-          ) {
-            const href = s.slice(end + 2, paren);
-            if (isSafeUrl(href)) {
-              out += `<a href="${href}" rel="noopener noreferrer" target="_blank">${span(i + 1, end, false)}${extras.link}</a>`;
-              i = paren + 1;
-              continue;
-            }
-          }
+        const link = targetAt(i, to);
+        if (link && link.end > i + 1) {
+          out += `<a href="${link.href}" rel="noopener noreferrer" target="_blank">${span(i + 1, link.end, false)}${extras.link}</a>`;
+          i = link.next;
+          continue;
         }
       } else if (c === "*" || c === "_") {
         let n = 1;

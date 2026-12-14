@@ -16,6 +16,9 @@ const isPersonalDataPath = ({ pathname, searchParams }: URL): boolean =>
   /^\/bots\/[^/]+\/contacts(\/|$)/.test(pathname) ||
   (pathname === "/knowledge" && searchParams.has("question"));
 
+/** The «Probar» page of an appearance, where the real widget runs. */
+const isTryPath = (pathname: string): boolean => /^\/bots\/[^/]+\/appearances\/[^/]+\/try\/?$/.test(pathname);
+
 /**
  * Panel gate. It only checks that a Better Auth session cookie exists, without opening the
  * database: each page authorizes for real through access.getScope. It also sets a CSP with
@@ -30,9 +33,9 @@ export function proxy(request: NextRequest): NextResponse {
   const publicUrl = URL.parse(process.env.BUBBLECHAT_PUBLIC_URL ?? "") ?? new URL(request.url);
   const https = publicUrl.protocol === "https:";
   const nonce = randomBytes(16).toString("base64");
-  const csp = buildPanelCsp(nonce, { dev: process.env.NODE_ENV === "development", https });
-
   const { pathname, search } = request.nextUrl;
+  const csp = buildPanelCsp(nonce, { dev: process.env.NODE_ENV === "development", https, remoteImages: isTryPath(pathname) });
+
   let response: NextResponse;
   if (process.env.NODE_ENV === "production" && (pathname === "/dev" || pathname.startsWith("/dev/"))) {
     // The UI gallery is development-only; its pages also call notFound() on their own.

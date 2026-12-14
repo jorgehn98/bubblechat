@@ -1,27 +1,6 @@
-import { isIP } from "node:net";
-
 import { z } from "zod";
 
-// Everything ASCII except letters, digits, "-" and "."; non-ASCII passes for IDN and is checked after the URL parser has converted it.
-// oxlint-disable-next-line no-control-regex
-const HOST_CHARS = /^[^\u0000-\u002c\u002f\u003a-\u0040\u005b-\u0060\u007b-\u007f]+$/;
-const label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
-const hostname = new RegExp(`^(?=.{1,253}$)${label}(?:\\.${label})*$`);
-const numericLastLabel = /\.(?:\d+|0x[0-9a-f]*)$/;
-
-/**
- * The canonical form of a domain entry, or null if it is not one: a host name, lowercase and
- * punycode for IDN, without scheme, port, path, credentials or wildcard. `localhost` is the
- * only host without a dot; IP addresses (and spellings a URL parser reads as one) are rejected.
- */
-export function normalizeDomain(input: unknown): string | null {
-  if (typeof input !== "string") return null;
-  const entry = input.trim();
-  if (!HOST_CHARS.test(entry)) return null;
-  const host = URL.parse(`https://${entry}`)?.hostname;
-  if (host === undefined || !hostname.test(host) || isIP(host) !== 0 || numericLastLabel.test(host)) return null;
-  return host === "localhost" || host.includes(".") ? host : null;
-}
+import { normalizeDomain } from "@/platform/validation";
 
 /**
  * Hosting suffixes where every subdomain belongs to somebody else. An entry authorises all its

@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { and, count, desc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { botLanguages, ownerOf } from "@/cores/bots";
+import { botImageHosts, botLanguages, ownerOf } from "@/cores/bots";
 import { clientStatus } from "@/cores/clients";
 import { record } from "@/platform/audit";
 import { getEnv } from "@/platform/config/env";
@@ -438,8 +438,13 @@ export async function publicConfig(appearanceId: string, language: string): Prom
   const db = getDb();
   const [row] = await db.select().from(appAppearances).where(eq(appAppearances.id, appearanceId));
   if (!row) return null;
-  const [versions, defaults, active] = await Promise.all([imageVersions(db, appearanceId), readDefaults(db), botLanguages(row.botId)]);
-  if (active === null) return null;
+  const [versions, defaults, active, imageHosts] = await Promise.all([
+    imageVersions(db, appearanceId),
+    readDefaults(db),
+    botLanguages(row.botId),
+    botImageHosts(row.botId),
+  ]);
+  if (active === null || imageHosts === null) return null;
   return toPublicConfig(
     {
       id: row.id,
@@ -452,6 +457,7 @@ export async function publicConfig(appearanceId: string, language: string): Prom
       texts: row.texts,
       poweredBy: { mode: row.poweredByMode, name: row.poweredByName, url: row.poweredByUrl },
       imageVersions: versions,
+      imageHosts,
     },
     defaults,
     language,

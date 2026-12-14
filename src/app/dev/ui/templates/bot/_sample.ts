@@ -32,6 +32,7 @@ export const agentValues = {
   // No provider pinned: OpenRouter chooses.
   provider: "",
   providerMode: "prefer" as const,
+  imageHosts: "",
   // The optional settings are off by default: empty fields.
   reasoningEffort: "",
   maxOutputTokens: "",

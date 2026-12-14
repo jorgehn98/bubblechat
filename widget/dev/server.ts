@@ -15,7 +15,7 @@ import { MAX_TURN_CHARS } from "../src/api/types.ts";
 import { createAppearances, fitLanguage, pausedMessage, publicConfig, publicStatus } from "./appearances.ts";
 import type { Language, MockAppearance } from "./appearances.ts";
 import { parseHostQuery, renderHostPage } from "./host-page.ts";
-import { sampleReply, xssReply } from "./replies.ts";
+import { imageReply, sampleReply, xssReply } from "./replies.ts";
 
 // Development mock of the widget API (docs/widget-api.md), plus host pages on an
 // allowed and a denied origin for the browser walkthrough. Everything lives in
@@ -252,7 +252,7 @@ async function handleTurn(req: IncomingMessage, origin: string, res: ServerRespo
 
   // The visitor's message is stored before streaming, so a failed answer never loses it.
   session.messages.push({ role: "user", text, at: new Date().toISOString(), complete: true });
-  const reply = text === "/xss" ? xssReply : sampleReply(text, language);
+  const reply = text === "/xss" ? xssReply : text === "/image" ? imageReply : sampleReply(text, language);
   const completed = await streamText(req, res, headers, reply, text === "/fail");
   if (completed) session.messages.push({ role: "assistant", text: reply, at: new Date().toISOString(), complete: true });
 }

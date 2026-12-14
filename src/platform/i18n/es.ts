@@ -182,6 +182,10 @@ export const es: Messages = {
         too_large: "Como máximo, 100.",
       },
       months: { invalid: "Escribe un número entero de meses.", too_small: "Como mínimo, 1 mes.", too_large: "Como máximo, 120 meses (10 años)." },
+      imageHosts: {
+        invalid: "Un dominio por línea, sin esquema, puerto ni ruta, como images.example.com; no se admiten direcciones IP.",
+        too_many: "Hasta 32 dominios.",
+      },
       internalHosts: {
         invalid: "Un host por línea, sin esquema, puerto ni ruta: n8n, tools.internal o 10.0.0.5.",
         too_many: "Hasta 32 hosts.",
@@ -1709,6 +1713,10 @@ export const es: Messages = {
           prefer: "Preferirlo (si falla, otros)",
           only: "Solo este proveedor",
         },
+      },
+      imageHosts: {
+        label: "Servidores de imágenes (opcional)",
+        help: "Un dominio por línea, sin https ni ruta, por ejemplo images.example.com. El widget muestra en las respuestas las fotos de estos servidores; una foto de cualquier otro sale como enlace. Vacío: sin fotos. El asistente las toma de las URL que haya en el prompt, el catálogo o sus herramientas. Pon solo servidores dedicados a imágenes cuyo contenido controle el cliente, no almacenamientos compartidos como s3.amazonaws.com. El navegador del visitante pide cada foto a ese servidor, que ve su dirección IP y podría poner una cookie: indícalo en la política de privacidad del sitio. La lista es pública.",
       },
       reasoning: {
         label: "Esfuerzo de razonamiento",

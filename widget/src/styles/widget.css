@@ -311,6 +311,24 @@
 .w-md [data-align="center"] { text-align: center; }
 .w-md [data-align="right"] { text-align: end; white-space: nowrap; }
 
+/* A picture of an answer: a box of fixed shape, so nothing moves when it loads, fails or is still a description. */
+.w-md .md-img {
+  display: block;
+  width: calc(var(--bc-widget-w) * 0.6);
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  margin-block: var(--bc-space-1);
+  overflow: hidden;
+  object-fit: contain;
+  border: var(--bc-border-width) solid var(--w-border);
+  border-radius: var(--bc-radius-sm);
+  background: var(--w-bg);
+  color: var(--w-text-2);
+  font-size: var(--bc-text-sm);
+}
+/* No percentage here: it would let a crowded table shrink the column, and the picture with it. */
+.w-md :is(td, th) .md-img { width: calc(var(--bc-launcher) * 1.5); max-width: none; }
+
 .w-quick { display: flex; flex-wrap: wrap; gap: var(--bc-space-2); }
 .w-quick :is(button, a) {
   display: inline-flex;

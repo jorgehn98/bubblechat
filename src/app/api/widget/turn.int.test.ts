@@ -107,6 +107,9 @@ function capturingLogs() {
   };
 }
 
+/** The system message of the newest request to the model, as JSON. */
+const lastSystemPrompt = () => JSON.stringify(((fake.requests.at(-1)?.body.messages ?? []) as unknown[])[0]);
+
 describe("a turn that goes well", () => {
   it("streams the answer with the contract's headers, after storing the visitor's message and before ending it stores the answer", async () => {
     const conversation = await open();
@@ -196,6 +199,15 @@ describe("a turn that goes well", () => {
     await updateAgentConfig(admin, conversation.botId, { provider: null });
     await readBody(await say(conversation, "Y otra"));
     expect(fake.requests.at(-1)?.body.provider).toEqual({ data_collection: "deny" });
+  });
+
+  it("tells the model how to show a picture, and from which hosts, only when the bot has some (BOT-D15)", async () => {
+    const conversation = await open();
+    await readBody(await say(conversation, "Hola"));
+    expect(lastSystemPrompt()).not.toContain("picture");
+    await updateAgentConfig(admin, conversation.botId, { imageHosts: ["img.example.com", "cdn.example.org"] });
+    await readBody(await say(conversation, "Otra"));
+    expect(lastSystemPrompt()).toContain("Only pictures of these hosts are shown: img.example.com, cdn.example.org.");
   });
 
   it("sends the whole conversation, however long, and only the newest messages when the bot sets a window", async () => {

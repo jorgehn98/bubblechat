@@ -1,6 +1,6 @@
 # Núcleo `appearances`: registro de decisiones
 
-Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`, `botLanguages`) y `clients` (`clientStatus`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `brandFor` (`agent`), `statusMessages` (`publication`), `embedSnippet`, `defaultTexts` (textos de serie de los seis idiomas, para la pantalla de nueva apariencia), `SHARED_HOSTING_SUFFIXES` (aviso de dominio compartido, APP-D16), `widgetDefaultsFor` (el nombre del lanzador y el texto del campo que usa el widget cuando la apariencia los deja vacíos, para el editor y su vista previa).
+Nivel 3, prefijo `app_`. Importa `bots` (`ownerOf`, `botLanguages`, `botImageHosts`) y `clients` (`clientStatus`). Canales: `createAppearance`, `updateAppearance`, `setAppearanceImage`, `setDefaultBranding`, `getDefaultBranding` (admin), `listAppearances`, `getAppearance` (admin y cliente), `appearanceImage`, `authorizeOrigin`, `publicConfig` (API del widget), `brandFor` (`agent`), `statusMessages` (`publication`), `embedSnippet`, `defaultTexts` (textos de serie de los seis idiomas, para la pantalla de nueva apariencia), `SHARED_HOSTING_SUFFIXES` (aviso de dominio compartido, APP-D16), `widgetDefaultsFor` (el nombre del lanzador y el texto del campo que usa el widget cuando la apariencia los deja vacíos, para el editor y su vista previa).
 
 ## APP-D1. Los idiomas son los del bot; los textos se guardan solo de los idiomas editados
 
@@ -44,7 +44,7 @@ Modos `inherit` (nombre y enlace por defecto de la instancia), `override` (nombr
 
 ## APP-D8. La configuración pública sale de una función pura que elige campo a campo
 
-`toPublicConfig` copia cada campo del contrato y nada más, de modo que una columna nueva no llega al widget por accidente: no hay prompt, modelo, ids de bot o cliente, dominios ni claves (guardián 7, con un productor de una apariencia completa). El idioma se elige con `fitLanguage` (APP-D5) entre los activos del bot; `languages` lleva los activos con el predeterminado primero y el resto en el orden del catálogo, y la forma del contrato no cambia. Los textos opcionales vacíos se omiten y no se emiten `subtitle` ni `style.density`. `AppearancePublicConfig` replica `PublicConfig` sin `status` porque un núcleo no puede importar `widget/`; `tests/unit/public-config-contract.test.ts` falla al compilar si los tipos se separan y comprueba en ejecución las claves de una configuración real. `status` lo añade `publication`.
+`toPublicConfig` copia cada campo del contrato y nada más, de modo que una columna nueva no llega al widget por accidente: no hay prompt, modelo, ids de bot o cliente, dominios ni claves (guardián 7, con un productor de una apariencia completa). El idioma se elige con `fitLanguage` (APP-D5) entre los activos del bot; `languages` lleva los activos con el predeterminado primero y el resto en el orden del catálogo, y la forma del contrato no cambia. Los textos opcionales vacíos se omiten y no se emiten `subtitle` ni `style.density`. `AppearancePublicConfig` replica `PublicConfig` sin `status` porque un núcleo no puede importar `widget/`; `tests/unit/public-config-contract.test.ts` falla al compilar si los tipos se separan y comprueba en ejecución las claves de una configuración real. `status` lo añade `publication`. `imageHosts` son los servidores de imágenes del bot (BOT-D15): hosts, nunca una URL.
 
 ## APP-D9. Claves foráneas escritas a mano y `client_id` copiado
 
@@ -56,7 +56,7 @@ Es el radio por defecto del widget real (`--w-radius`), y el que recibe una apar
 
 ## APP-D11. Validadores compartidos en `platform/validation`
 
-El color `#rrggbb`, la URL https pública y la validación de imágenes viven en `src/platform/validation/` y `instance` los usa sin cambiar de comportamiento. `src/ui/` conserva sus propias comprobaciones, porque no puede importar la plataforma.
+El color `#rrggbb`, la URL https pública, la validación de imágenes y la forma de un dominio (`normalizeDomain`, que también usa `bots`, BOT-D15) viven en `src/platform/validation/` y `instance` los usa sin cambiar de comportamiento. `src/ui/` conserva sus propias comprobaciones, porque no puede importar la plataforma.
 
 ## APP-D12. Decisiones aceptadas tras la revisión de seguridad
 

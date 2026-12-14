@@ -19,6 +19,7 @@ const source = (change: Partial<PublicSource> = {}): PublicSource => ({
   texts: initialTexts(),
   poweredBy: { mode: "inherit", name: null, url: null },
   imageVersions: { logo: null, avatar: null },
+  imageHosts: [],
   ...change,
 });
 
@@ -98,6 +99,7 @@ describe("toPublicConfig", () => {
         inputPlaceholder: "Type your message…",
         buttons: [],
       },
+      imageHosts: [],
       poweredBy: { show: true, label: "BubbleChat", url: "https://github.com/jorgehn98/bubblechat" },
     });
   });

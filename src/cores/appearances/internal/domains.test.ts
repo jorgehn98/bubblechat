@@ -1,58 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { domainsSchema, normalizeDomain, originMatches, SHARED_HOSTING_SUFFIXES } from "./domains";
+import { normalizeDomain } from "@/platform/validation";
 
-describe("normalizeDomain", () => {
-  it.each([
-    ["example.com", "example.com"],
-    ["  Shop.Example.COM ", "shop.example.com"],
-    ["localhost", "localhost"],
-    ["bücher.example", "xn--bcher-kva.example"],
-    ["a-b.c9.example.co.uk", "a-b.c9.example.co.uk"],
-  ])("accepts %j as %s", (input, expected) => {
-    expect(normalizeDomain(input)).toBe(expected);
-  });
-
-  it.each([
-    "",
-    " ",
-    "com",
-    "intranet",
-    "https://example.com",
-    "example.com:8443",
-    "example.com/path",
-    "example.com?x=1",
-    "example.com#x",
-    "user@example.com",
-    "*.example.com",
-    "exa mple.com",
-    "example.com.",
-    ".example.com",
-    "a..example.com",
-    "-a.example.com",
-    "a-.example.com",
-    "exa_mple.com",
-    "exa%6dple.com",
-    "example.com\\evil.net",
-    "127.0.0.1",
-    "127.1",
-    "2130706433",
-    "0x7f000001",
-    "[::1]",
-    "::1",
-    "10.0.0.256",
-    "host.123",
-    `${"a".repeat(64)}.example.com`,
-    `${"a.".repeat(130)}com`,
-    "localhost.",
-  ])("rejects %j", (input) => {
-    expect(normalizeDomain(input)).toBeNull();
-  });
-
-  it("rejects anything that is not a string", () => {
-    for (const input of [undefined, null, 5, {}, ["example.com"]]) expect(normalizeDomain(input)).toBeNull();
-  });
-});
+import { domainsSchema, originMatches, SHARED_HOSTING_SUFFIXES } from "./domains";
 
 describe("domainsSchema", () => {
   it("normalizes, drops duplicates and reports the invalid entry by position", () => {

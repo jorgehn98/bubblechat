@@ -132,7 +132,7 @@ export function renderHostPage(
           ${links}
         </ul>
       </div>
-      <p>Chat triggers: /429, /409, /500, /fail, /401, /xss. Anything else gets a sample Markdown answer.</p>
+      <p>Chat triggers: /429, /409, /500, /fail, /401, /xss, /image. Anything else gets a sample Markdown answer.</p>
       <button type="button">A host button</button>
     </div>
     ${browser}${script}${options.twice ? `\n    ${script}` : ""}

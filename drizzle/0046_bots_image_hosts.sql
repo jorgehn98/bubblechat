@@ -1,0 +1,2 @@
+ALTER TABLE "bot_bots" ADD COLUMN "image_hosts" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "bot_bots" ADD CONSTRAINT "bot_bots_image_hosts_check" CHECK (cardinality("bot_bots"."image_hosts") <= 32);

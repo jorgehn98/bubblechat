@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { createBot, setBotLanguages } from "@/cores/bots";
+import { createBot, setBotLanguages, updateAgentConfig } from "@/cores/bots";
 import { archiveClient, createClient, restoreClient } from "@/cores/clients";
 import { auditFor } from "@/platform/audit";
 import { closeDb, getDb, InvalidCursorError, runMigrations } from "@/platform/db";
@@ -378,7 +378,7 @@ describe("appearances: origin and public config", () => {
   });
 
   it("builds the public config from what is stored, with versioned image URLs and the instance's Powered by", async () => {
-    const { id } = await seedAppearance();
+    const { id, botId } = await seedAppearance();
     await updateAppearance(admin, id, {
       texts: { en: { buttons: [{ label: "Docs", kind: "link", value: "https://acme.example/docs" }], legalUrl: "https://acme.example/legal" } },
     });
@@ -399,6 +399,9 @@ describe("appearances: origin and public config", () => {
       poweredBy: { show: true, label: (await getDefaultBranding(admin)).name },
     });
     expect(config?.brand).not.toHaveProperty("logoUrl");
+    expect(config?.imageHosts).toEqual([]);
+    await updateAgentConfig(admin, botId, { imageHosts: ["img.acme.example"] });
+    expect((await publicConfig(id, "en"))?.imageHosts).toEqual(["img.acme.example"]);
     expect((await publicConfig(id, "fr"))?.language).toBe("es");
     expect(await publicConfig(randomUUID(), "es")).toBeNull();
     expect(await publicConfig("not-a-uuid", "es")).toBeNull();

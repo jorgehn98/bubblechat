@@ -41,6 +41,8 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
   const privacyUrl = httpsUrl(texts.privacyUrl);
   const legalUrl = httpsUrl(texts.legalUrl);
   const poweredByUrl = httpsUrl(config.poweredBy.url);
+  // A cached widget can outlive a server rolled back to a version without this field.
+  const imageHosts = config.imageHosts ?? [];
   const visitorHasWritten = chat.items.some((item) => item.kind === "user");
 
   // Modal where it covers the page, so the focus cannot go behind it. Switching mode needs a
@@ -221,7 +223,7 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
             {/* Not live: it would read the visitor's own message and every partial reply. LiveRegion does it. */}
             <div class="w-log" role="log" aria-live="off" aria-label={t.conversation} aria-busy={chat.busy ? "true" : undefined}>
               {chat.items.map((item) => (
-                <Item key={item.id} item={item} t={t} onRetry={(text) => send(text, item.id)} />
+                <Item key={item.id} item={item} imageHosts={imageHosts} t={t} onRetry={(text) => send(text, item.id)} />
               ))}
             </div>
             {chat.phase === "loading" && <p class="w-note">{t.loading}</p>}
@@ -314,7 +316,7 @@ function Speaker({ name }: { name: string }) {
   return <span class="sr-only">{name} </span>;
 }
 
-function Item({ item, t, onRetry }: { item: ChatItem; t: Messages; onRetry: (text: string) => void }) {
+function Item({ item, imageHosts, t, onRetry }: { item: ChatItem; imageHosts: string[]; t: Messages; onRetry: (text: string) => void }) {
   if (item.kind === "user") {
     return (
       <p class="msg msg-me">
@@ -344,7 +346,7 @@ function Item({ item, t, onRetry }: { item: ChatItem; t: Messages; onRetry: (tex
       ) : (
         item.text.trim() && (
           // renderMarkdown escapes the text: this is the widget's only HTML injection.
-          <div class="w-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text, t) }} />
+          <div class="w-md" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text, t, { hosts: imageHosts, pending: item.streaming }) }} />
         )
       )}
       {item.incomplete && <span class="w-note">{t.incomplete}</span>}

@@ -60,6 +60,8 @@ export interface AgentSettings {
   provider: string | null;
   /** With a provider: only that one, rather than that one first. Always false without one. */
   providerOnly: boolean;
+  /** The only hosts whose pictures the widget loads in an answer; empty shows none (BOT-D15). */
+  imageHosts: string[];
 }
 
 const listSchema = z.strictObject({
@@ -95,6 +97,7 @@ const agentColumns = {
   mcpConcurrentCalls: botBots.mcpConcurrentCalls,
   provider: botBots.provider,
   providerOnly: botBots.providerOnly,
+  imageHosts: botBots.imageHosts,
 };
 
 const languageColumns = { languages: botBots.languages, defaultLanguage: botBots.defaultLanguage };
@@ -172,6 +175,7 @@ export async function updateAgentConfig(scope: Scope, id: string, input: AgentCo
       mcpConcurrentCalls: patch.mcpConcurrentCalls === undefined ? bot.mcpConcurrentCalls : patch.mcpConcurrentCalls,
       provider: patch.provider === undefined ? bot.provider : patch.provider,
       providerOnly: patch.providerOnly ?? bot.providerOnly,
+      imageHosts: patch.imageHosts ?? bot.imageHosts,
     };
     // Without a provider there is nothing to allow alone: clearing it clears «only» too.
     if (next.provider === null) next.providerOnly = false;
@@ -314,6 +318,16 @@ export async function botLanguages(botId: string): Promise<BotLanguages | null> 
   if (!isUuid(botId)) return null;
   const [bot] = await getDb().select(languageColumns).from(botBots).where(eq(botBots.id, botId));
   return bot ? toLanguages(bot) : null;
+}
+
+/**
+ * The hosts whose pictures the widget may load in the answers of a bot, read by id with no scope: `appearances` puts
+ * them in the public configuration (BOT-D15). Null for a malformed or unknown id.
+ */
+export async function botImageHosts(botId: string): Promise<string[] | null> {
+  if (!isUuid(botId)) return null;
+  const [bot] = await getDb().select({ imageHosts: botBots.imageHosts }).from(botBots).where(eq(botBots.id, botId));
+  return bot?.imageHosts ?? null;
 }
 
 /** The client a bot belongs to, for higher cores that must copy it; null if the bot does not exist. */

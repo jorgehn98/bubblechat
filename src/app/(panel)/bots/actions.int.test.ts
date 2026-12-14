@@ -42,6 +42,7 @@ const unset = {
   mcpConcurrentCalls: null,
   provider: null,
   providerOnly: false,
+  imageHosts: [],
 };
 const newClient = async () => (await createClient(admin, { name: `Client ${randomUUID().slice(0, 8)}` })).id;
 const bot = (clientId: string, over: Array<[string, string]> = []) =>

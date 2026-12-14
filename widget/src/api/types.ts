@@ -43,6 +43,8 @@ export type PublicConfig = {
     inputPlaceholder: string;
     buttons: WelcomeButton[];
   };
+  /** The only hosts whose images the widget loads in an answer; from any other, an image is a link. */
+  imageHosts: string[];
   poweredBy: { show: boolean; label?: string; url?: string };
   status: PublicStatus;
 };

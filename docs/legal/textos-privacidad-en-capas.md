@@ -66,6 +66,8 @@ Añadir a la política de privacidad de la web del CLIENTE, completando los corc
 
 **Destinatarios y encargados.** Proveedores que actúan por nuestra cuenta: [OPERADOR] (gestión del asistente), su proveedor de alojamiento (Railway) y los proveedores de modelos de IA a través de OpenRouter, que por defecto no recogen datos [y, si procede: nuestras herramientas, CRM, etc.]. [Otros destinatarios.]
 
+[BORRAR SI EL BOT NO TIENE SERVIDORES DE IMÁGENES: **Imágenes.** Cuando el asistente te enseña una foto, tu navegador la pide directamente al servidor que la aloja ([SERVIDOR Y TITULAR]), que recibe tu dirección IP. [SI ESTÁ FUERA DEL EEE: PAÍS Y MECANISMO DE TRANSFERENCIA.]]
+
 **Transferencias internacionales.** Algunos proveedores están en EE. UU. [ELEGIR según la restricción de proveedores de la cuenta de OpenRouter — CON RESTRICCIÓN: Los proveedores de modelos de IA que pueden recibir tus mensajes están en [PAÍSES]. Las transferencias se apoyan en el Marco de Privacidad UE-EE. UU. o en cláusulas contractuales tipo. — SIN RESTRICCIÓN (un profesional debe validarlo): Tus mensajes pueden llegar a cualquier proveedor del modelo de IA que usamos, en cualquier país.]
 
 **Conservación.** Las conversaciones se conservan [12 meses] desde el último mensaje y los datos de contacto [24 meses] desde su recogida, salvo que antes pidas su supresión; después se borran automáticamente. [BORRAR SI NO HAY ANALÍTICA: Los análisis se borran con su conversación (tras el borrado automático, en una limpieza diaria posterior).] Puede quedar copia de seguridad hasta 27 días más. Lo que ya se haya enviado a nuestras herramientas [CRM, automatizaciones] se conserva según sus propios plazos.
@@ -79,5 +81,7 @@ Añadir a la política de privacidad de la web del CLIENTE, completando los corc
 Texto para la política de cookies / de privacidad del CLIENTE (art. 22.2 LSSI):
 
 > **Almacenamiento del chat.** El asistente no guarda nada en tu dispositivo hasta que abres el chat. Al abrirlo, guarda en el almacenamiento de sesión (`sessionStorage`) del navegador un identificador de la conversación, necesario para que el chat funcione y para que puedas continuar donde lo dejaste. Desaparece al cerrar la pestaña. No se usa para publicidad ni para seguirte entre webs.
+
+Si el bot tiene servidores de imágenes, comprobar que no ponen cookies al servir una foto (`curl -sL -D - -o /dev/null <url>` de una de ellas, sin ningún `Set-Cookie`): si las ponen, este texto y la exención de abajo dejan de valer.
 
 **Por qué no hace falta banner de consentimiento.** Es un identificador solo de sesión, estrictamente necesario para prestar el servicio que el usuario pide al abrir el chat; encaja en la exención del art. 22.2 LSSI según la guía de cookies de la AEPD (mayo de 2024). Esto solo vale mientras el chat no use nada más: **si el CLIENTE añade al chat analítica, publicidad o cualquier otro identificador, este texto y la exención dejan de valer.** (La analítica de conversaciones del propio asistente se hace en el servidor y no guarda nada más en el navegador.) [REVISAR.]

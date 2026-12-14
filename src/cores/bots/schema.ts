@@ -31,6 +31,8 @@ export const botBots = pgTable(
     provider: text("provider"),
     // Only that provider (`provider.only`), or that one first and others when it fails (`provider.order`).
     providerOnly: boolean("provider_only").notNull().default(false),
+    // The only hosts whose pictures the widget loads in an answer (BOT-D15); none shows no pictures.
+    imageHosts: text("image_hosts").array().notNull().default(sql`'{}'::text[]`),
     // The visitor languages the bot offers, in the catalogue's order, and the one used when none fits (BOT-D14).
     languages: text("languages").array().$type<VisitorLanguage[]>().notNull().default(sql`'{es,en}'::text[]`),
     defaultLanguage: text("default_language").$type<VisitorLanguage>().notNull().default("es"),
@@ -41,6 +43,7 @@ export const botBots = pgTable(
   (table) => [
     check("bot_bots_status_check", sql`${table.status} in ('active', 'paused')`),
     check("bot_bots_provider_check", sql`(${table.provider} is null or char_length(${table.provider}) between 1 and 129) and (${table.provider} is not null or not ${table.providerOnly})`),
+    check("bot_bots_image_hosts_check", sql`cardinality(${table.imageHosts}) <= ${sql.raw(String(BOT_LIMITS.imageHosts))}`),
     check("bot_bots_name_check", sql`char_length(${table.name}) between 1 and 120`),
     check("bot_bots_prompt_check", sql`char_length(${table.systemPrompt}) between 1 and ${sql.raw(String(BOT_LIMITS.promptChars))}`),
     check("bot_bots_fallbacks_check", sql`cardinality(${table.fallbackModels}) <= 3 and not (${table.model} = any(${table.fallbackModels}))`),

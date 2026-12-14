@@ -7,6 +7,9 @@ import type { PublicConfig, PublicStatus, WelcomeButton } from "../src/api/types
 export const LANGUAGES = ["es", "en", "fr", "pt", "de", "it"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
+/** A public placeholder service: the host of the pictures of `/image`. */
+export const IMAGE_HOST = "picsum.photos";
+
 type LocalizedTexts = PublicConfig["texts"];
 
 export type MockAppearance = {
@@ -220,6 +223,7 @@ export function publicConfig(appearance: MockAppearance, language: Language): Pu
     style: appearance.style,
     brand: appearance.brand,
     texts: appearance.texts[language],
+    imageHosts: [IMAGE_HOST],
     poweredBy,
     status: publicStatus(appearance, language),
   };
