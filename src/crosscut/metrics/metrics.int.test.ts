@@ -4,9 +4,9 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { closeDb, getDb, runMigrations } from "@/platform/db";
-import { InvalidInputError, type Scope } from "@/platform/domain";
+import { ForbiddenError, InvalidInputError, type Scope } from "@/platform/domain";
 
-import { botMetrics, clientMetrics, type Figures } from ".";
+import { botMetrics, botTimeSaved, clientMetrics, type Figures } from ".";
 
 const url = inject("testDatabaseUrl");
 const admin: Scope = { kind: "admin", userId: randomUUID() };
@@ -52,6 +52,11 @@ const lead = (side: Side, conversationId: string, createdAt: string) =>
     insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm, created_at)
     values (${side.botId}, ${side.clientId}, ${conversationId}, ${side.appearanceId}, 'es', '{"email":"ana@example.test"}'::jsonb, 'ana@example.test', ${createdAt})`);
 
+const toolCall = (conversationId: string, at: string, minutes: number) =>
+  getDb().execute(sql`
+    insert into cnv_tool_calls (conversation_id, turn_id, name, status, duration_ms, time_saved_minutes, at)
+    values (${conversationId}, gen_random_uuid(), 'send_docs', 'ok', 1, ${minutes}, ${at})`);
+
 const call = (side: Side, at: string, input: number | null, appearanceId: string | null = side.appearanceId, purpose = "chat") =>
   getDb().execute(sql`
     insert into mdl_calls (turn_id, step, at, client_id, bot_id, appearance_id, purpose, key_mode, model_requested, input_tokens, output_tokens, outcome, cost_state)
@@ -72,6 +77,7 @@ const figures = (conversations: number, messages: number, contacts: number, inpu
 
 const empty = {
   totals: figures(0, 0, 0, 0),
+  timeSavedMinutes: 0,
   byAppearance: {},
   insights: {
     analyzed: 0,
@@ -151,6 +157,34 @@ describe("metrics", () => {
     expect(result.byAppearance).toEqual({ [first.appearanceId]: figures(1, 1, 1, 10), [other.appearanceId]: figures(1, 3, 0, 100) });
     expect(result.insights).toMatchObject({ analyzed: 1, resolved: 1 });
     expect((await botMetrics(admin, { botId: second.botId, month })).totals).toEqual(figures(0, 1, 0, 1000));
+  });
+
+  it("adds the minutes of the calls of the month, by their own date, and of its contacts, and gives their sources to the admin alone", async () => {
+    const { a, b, first, second, foreign } = await seed();
+    // A conversation of February: its call of March counts in March, and the one of April in April.
+    const old = await conversation(first, "2026-02-20T00:00:00Z", [["user", "2026-02-20T00:00:00Z"]]);
+    await toolCall(old, "2026-02-28T23:59:59Z", 100);
+    await toolCall(old, "2026-03-01T00:00:00Z", 5);
+    await toolCall(old, "2026-04-01T00:00:00Z", 200);
+    await toolCall(await conversation(second, "2026-03-02T00:00:00Z", []), "2026-03-02T00:00:00Z", 3);
+    await toolCall(await conversation(foreign, "2026-03-02T00:00:00Z", []), "2026-03-02T00:00:00Z", 90);
+    // The only lead of the first bot is of March, and the one of the second of April.
+    await getDb().execute(sql`update led_leads set delivered_revision = 1, time_saved_minutes = 10 where client_id = ${a}`);
+
+    const asA = asClient(a);
+    expect((await clientMetrics(asA, { clientId: a, month })).timeSavedMinutes).toBe(18);
+    expect((await botMetrics(asA, { botId: first.botId, month })).timeSavedMinutes).toBe(15);
+    expect((await botMetrics(asA, { botId: second.botId, month })).timeSavedMinutes).toBe(3);
+    expect((await botMetrics(asA, { botId: first.botId, month: "2026-04-01" })).timeSavedMinutes).toBe(200);
+    expect((await clientMetrics(asA, { clientId: b, month })).timeSavedMinutes).toBe(0);
+    expect((await botMetrics(asA, { botId: foreign.botId, month })).timeSavedMinutes).toBe(0);
+    expect((await botMetrics(admin, { botId: foreign.botId, month })).timeSavedMinutes).toBe(90);
+
+    expect(await botTimeSaved(admin, { botId: first.botId, month })).toEqual({
+      tools: [{ name: "send_docs", uses: 1, reported: 1, minutes: 5 }],
+      contacts: { uses: 1, reported: 1, minutes: 10 },
+    });
+    await expect(botTimeSaved(asA, { botId: first.botId, month })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("gives a client user nothing of another client, answered like an unknown and a malformed id, even beside its own", async () => {

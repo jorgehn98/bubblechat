@@ -1,5 +1,7 @@
 // Sample data of the client home template page. Fictional names only; amounts are the canonical ones of December
 // 2026 (day 8 of 31, EUR), preformatted as the platform i18n would. The client sees only the total: never the breakdown.
+import { timeSavedKpi } from "@/app/(panel)/_time-saved";
+import { dictionary } from "@/platform/i18n";
 import type { ClientHomeTemplateProps } from "@/ui/templates/home/ClientHomeTemplate";
 import type { MonthKpiItem } from "@/ui/templates/home/MonthKpis";
 import type { MonthUsageData } from "@/ui/templates/home/MonthUsageCard";
@@ -33,6 +35,7 @@ export function homeProps(lang: Lang, state: HomeState, href: (path: string) => 
   const failing = state === "error";
   const retry = href(RETRY);
 
+  const timeSaved = empty ? undefined : timeSavedKpi(lang, dictionary(lang), kpiValues.timeSavedMinutes);
   const kpiItems: MonthKpiItem[] = [
     { label: c.kpis.labels[0], value: count(lang, empty ? 0 : kpiValues.conversations), delta: c.kpis.deltas[0] },
     { label: c.kpis.labels[1], value: count(lang, empty ? 0 : kpiValues.contacts), delta: empty ? undefined : c.kpis.deltas[1] },
@@ -48,6 +51,7 @@ export function homeProps(lang: Lang, state: HomeState, href: (path: string) => 
       delta: empty ? undefined : c.kpis.deltas[3],
       deltaTone: empty ? "neutral" : "warn",
     },
+    ...(timeSaved ? [timeSaved] : []),
   ];
 
   const data: MonthUsageData = {

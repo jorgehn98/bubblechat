@@ -12,6 +12,7 @@ import { StatusSlot } from "../../feedback/StatusSlot";
 import { useAttempts } from "../attempts";
 import { fill } from "../fill";
 import { SubmitButton } from "../SubmitButton";
+import { TimeSavedHint, type TimeSavedHintTexts } from "../TimeSavedHint";
 import { useFormAction } from "../use-form-action";
 import styles from "./tools.module.css";
 
@@ -53,6 +54,8 @@ export type ToolTestTexts = {
   preview: string;
   previewEmpty: string;
   issues: string;
+  /** Only a webhook's: an MCP tool reports no time. */
+  timeSavedHint?: TimeSavedHintTexts;
 };
 
 export type ToolTestAction = (previous: ToolTestState, formData: FormData) => Promise<ToolTestState>;
@@ -174,6 +177,7 @@ export function ToolTestPanel({ texts: t, example, action, initial, selector }: 
               </div>
             )}
           </div>
+          {t.timeSavedHint && <TimeSavedHint texts={t.timeSavedHint} className={styles.help} />}
           <div>
             <SubmitButton variant="secondary" icon="send" pendingLabel={t.running}>
               {t.run}

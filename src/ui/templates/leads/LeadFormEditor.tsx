@@ -17,6 +17,7 @@ import { Icon } from "../../icons/Icon";
 import { PageHeader } from "../../layout/PageHeader";
 import { fill } from "../fill";
 import { SubmitButton } from "../SubmitButton";
+import { TimeSavedHint } from "../TimeSavedHint";
 import { errorCodeText } from "./delivery";
 import type { LeadField, LeadFieldType, LeadFormTemplateProps, LeadFormTexts, LeadWebhookFormat, WebhookHeader } from "./lead-form";
 import styles from "./leads.module.css";
@@ -144,6 +145,7 @@ export function LeadFormEditor({
                   </>
                 ))}
             </StatusSlot>
+            <TimeSavedHint texts={t.timeSavedHint} className={styles.note} />
             <div className={styles.action}>
               <TestButton disabled={!canTest} reason={t.disabled} pendingLabel={t.running}>
                 {t.run}

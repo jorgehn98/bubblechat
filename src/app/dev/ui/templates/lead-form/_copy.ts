@@ -1,3 +1,4 @@
+import { dictionary } from "@/platform/i18n";
 import type { LeadFormTexts } from "@/ui/templates/leads/LeadFormTemplate";
 
 import type { Lang } from "../../_copy";
@@ -81,6 +82,7 @@ const es = {
       disabled: "Guarda una URL para poder probar el envío.",
       ok: "Respuesta {status} en {duration}.",
       failedAfter: "Falló tras {duration}.",
+      timeSavedHint: dictionary("es").tools.editor.test.timeSavedHint,
       errors: errorTexts.es,
     },
     save: "Guardar",
@@ -165,6 +167,7 @@ const en: typeof es = {
       disabled: "Save a URL to test the delivery.",
       ok: "Status {status} in {duration}.",
       failedAfter: "Failed after {duration}.",
+      timeSavedHint: dictionary("en").tools.editor.test.timeSavedHint,
       errors: errorTexts.en,
     },
     save: "Save",

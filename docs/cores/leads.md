@@ -165,9 +165,10 @@ Decisión cruzada en [0019](../decisions/0019-panel-probar-widget-real.md). `led
 
 - **Un contacto cuenta una vez.** La actualización que marca la revisión entregada hace `coalesce(time_saved_minutes, <valor>)`: vale el primer valor informado, y ni una corrección del visitante ni un reenvío a mano (LED-D20) lo cambian ni lo suman otra vez. Un 0 informado también es el primer valor.
 - **Los contactos de prueba se guardan igual** (LED-D22) y se dejan fuera al leer por `test`. `testWebhook` no guarda nada: devuelve `timeSaved` (los minutos, `absent` o `invalid`) y la pantalla lo dice.
+- **Lecturas para `metrics`** (MET-D5, `internal/counts.ts`). `minutesSavedByContacts` tiene la forma, el ámbito y el mes de `countLeads` (LED-D21: la creación del contacto) y suma los minutos. `deliveredContacts(scope, { botId, since, until })`, solo admin, da los contactos del mes que el webhook aceptó alguna vez (`delivered_revision > 0`, aunque una corrección posterior fallara), cuántos informaron y los minutos. Guardián 5: en `scopedLookups` y en `adminOnlyReads`.
 - **No es un dato del visitante.** `getLead`, `listLeads`, `exportCsv` y `exportPerson` no lo devuelven, y se borra con el contacto.
 - **Límite.** La entrega se corta a los 10 s y se reintenta: un flujo que responda más tarde se ejecuta más de una vez, y solo cuenta la respuesta que llega a tiempo.
-- Tests: `leads.int.test.ts`.
+- Tests: `leads.int.test.ts` y `counts.int.test.ts`.
 
 ## Fuera de alcance ahora
 

@@ -217,5 +217,6 @@ Decisión cruzada en [0019](../decisions/0019-panel-probar-widget-real.md). `cnv
 
 - **Solo con `ok`.** El canal y un `CHECK` exigen un entero de 0 a 480 y `status = 'ok'`. Un valor fuera de rango haría perder la fila entera de la llamada, así que quien llama lo normaliza antes (TOL-D24).
 - **Las pruebas se guardan igual.** Las llamadas de una conversación de «Probar» llevan sus minutos, y se dejan fuera al leer por `cnv_conversations.test`, como en los demás recuentos (CNV-D18).
+- **Lecturas para `metrics`** (MET-D5, `internal/counts.ts`). `minutesSavedByTools(scope, { by, since, until?, ids?, botId?, clientId? })` suma los minutos por la fecha de la llamada, con la forma y el ámbito de `countMessages` (CNV-D17); un grupo en el que nadie informó no aparece. `toolUses(scope, { botId, since, until })` da por nombre de herramienta los usos correctos, los que informaron y los minutos de un bot: **solo admin**, porque el cliente no ve esos nombres (CNV-D10). Un bot mal formado o desconocido da `[]`. Guardián 5: la primera en `scopedLookups` y la segunda en `adminOnlyReads`. Las medidas, en MET-D5: no hace falta un índice.
 - **No es un dato del visitante.** `transcript` y `exportPerson` no lo devuelven; el borrado de la conversación se lo lleva en cascada, así que deja de contar.
-- Tests: `tool-calls.int.test.ts` y `agent-tools.int.test.ts`.
+- Tests: `tool-calls.int.test.ts`, `counts.int.test.ts` y `agent-tools.int.test.ts`.

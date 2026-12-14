@@ -196,5 +196,6 @@ Issue [#16](https://github.com/jorgehn98/bubblechat/issues/16). El flujo que rec
 - **Va aparte de `data`.** `callTool` la devuelve en `timeSavedMinutes`, solo con un 2xx y un valor válido, porque `data` es lo que lee el modelo. Va en una cabecera y no en el cuerpo por lo mismo. La guarda `conversations` con la llamada (CNV-D19).
 - **Solo webhooks.** Una herramienta MCP o una integrada nunca lleva minutos.
 - **Prueba.** `testHttpTool` devuelve `timeSaved` (los minutos, `absent` o `invalid`) con un 2xx, y la pantalla dice «N minutos», «no informa» o «valor no válido». No se guarda nada. Una prueba fallida no lo dice.
-- **Límites.** Una llamada que se corta o vence no tiene minutos, aunque el flujo acabe después. Varias llamadas seguidas suman cada una los suyos.
+- **Dónde se ve.** El total del mes, en `metrics` (MET-D5). Los dos editores enlazan la guía para quien monta el flujo, [time-saved.md](../guides/time-saved.md).
+- **Límites.** El ajuste «Estimated time saved» de n8n es otro dato, que no se puede leer desde aquí y que cuenta también las pruebas. Una llamada que se corta o vence no tiene minutos, aunque el flujo acabe después. Varias llamadas seguidas suman cada una los suyos.
 - Tests: `time-saved.test.ts`, `request.test.ts`, `external.test.ts`, `tools.int.test.ts` y `agent-tools.int.test.ts`.

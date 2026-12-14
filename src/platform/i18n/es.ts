@@ -1449,7 +1449,11 @@ export const es: Messages = {
       submitting: "Guardando…",
     },
   },
-  metrics: { utcMonth: "Mes UTC", soFar: "Mes UTC · hasta el {date}" },
+  metrics: {
+    utcMonth: "Mes UTC",
+    soFar: "Mes UTC · hasta el {date}",
+    timeSaved: { label: "Tiempo ahorrado", estimate: "Estimación del trabajo que evita el asistente" },
+  },
   billingSettings: {
     saved: "Ajustes de facturación guardados.",
     form: {
@@ -1901,6 +1905,20 @@ export const es: Messages = {
           waiting: "El análisis está encendido, pero todavía no hay conversaciones analizadas. Se analizan cuando llevan {minutes} minutos sin mensajes.",
           noAnalysis: "Sin datos de análisis.",
         },
+      },
+      timeSaved: {
+        title: "Tiempo ahorrado por herramienta",
+        meta: "Estimación · sin las pruebas",
+        source: "Herramienta",
+        uses: "Usos",
+        reported: "Informaron",
+        saved: "Tiempo",
+        contacts: "Contactos enviados al webhook",
+        notReported: "No informa",
+        total: "Total",
+        note: "Los minutos los pone cada flujo en su respuesta. «No informa»: ninguna respuesta del mes trajo la cabecera X-BubbleChat-Time-Saved con un valor válido. Si una herramienta cambió de nombre, puede salir en dos filas.",
+        error: "No se ha podido leer el tiempo ahorrado por herramienta.",
+        retry: "Reintentar",
       },
       monthCost: { label: "IA a coste", note: "Coste de OpenRouter, sin su comisión.", error: "No se ha podido leer." },
       recent: {
@@ -2542,6 +2560,11 @@ export const es: Messages = {
           minutes: { one: "Tiempo ahorrado: {count} minuto.", other: "Tiempo ahorrado: {count} minutos." },
           absent: "Tiempo ahorrado: no informa.",
           invalid: "Tiempo ahorrado: valor no válido. Tiene que ser un número entero de minutos, de 0 a 480.",
+        },
+        timeSavedHint: {
+          text: "El flujo puede decir en su respuesta cuántos minutos de trabajo ahorra, para el resumen del mes.",
+          guide: "Cómo hacerlo (en inglés)",
+          newTab: "(se abre en una pestaña nueva)",
         },
         issues: "La entrada no encaja con el esquema y no se ha enviado nada:",
         issueTexts: {

@@ -67,6 +67,12 @@ a.row:hover {
   color: var(--bc-text-2);
 }
 
+/* A tool's own name: set as code so its characters stay distinguishable. */
+.code {
+  font-family: var(--bc-font-mono);
+  font-size: var(--bc-text-sm);
+}
+
 @media (max-width: 640px) {
   .row {
     min-height: var(--bc-touch);

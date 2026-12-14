@@ -1,1 +1,1 @@
-export { botMetrics, clientMetrics, type BotMetrics, type ClientMetrics, type Figures } from "./internal/metrics";
+export { botMetrics, botTimeSaved, clientMetrics, type BotMetrics, type BotTimeSaved, type ClientMetrics, type Figures } from "./internal/metrics";

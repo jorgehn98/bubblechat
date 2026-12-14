@@ -1,5 +1,9 @@
+import { timeSavedKpi } from "@/app/(panel)/_time-saved";
+import { timeSavedBreakdown, type TimeSavedRead } from "@/app/(panel)/bots/[id]/_time-saved";
 import type { BotSpendCap } from "@/cores/models";
-import type { BotInsightsView, InsightRow } from "@/ui/templates/bot/BotInsights";
+import type { ToolSummary } from "@/cores/tools";
+import { dictionary } from "@/platform/i18n";
+import type { BotInsightsView, InsightRow, TimeSavedBreakdown } from "@/ui/templates/bot/BotInsights";
 
 import type { Lang } from "../../_copy";
 import { count, euro } from "../../_sample";
@@ -65,7 +69,24 @@ const pct = (lang: Lang, n: number) => new Intl.NumberFormat(lang === "es" ? "es
 const share = (lang: Lang, n: number, total: number) => pct(lang, Math.round((n / total) * 100));
 
 /** The headline figures of Faro's December: the bot's summary and the client's home KPIs both read these. */
-export const summary = { conversations: 16, contacts: 4, resolvedPct: 75, unanswered: 5 } as const;
+export const summary = { conversations: 16, contacts: 4, resolvedPct: 75, unanswered: 5, timeSavedMinutes: 190 } as const;
+
+/** Where those minutes come from, as the admin's reads return it: one webhook in use does not report. */
+const timeSavedRead: TimeSavedRead = {
+  month: {
+    tools: [
+      { name: "check_stock", uses: 18, reported: 18, minutes: 90 },
+      { name: "book_workshop", uses: 3, reported: 0, minutes: 0 },
+      { name: "send_datasheet", uses: 7, reported: 6, minutes: 60 },
+    ],
+    contacts: { uses: summary.contacts, reported: summary.contacts, minutes: 40 },
+  },
+  tools: [{ kind: "http", name: "book_workshop" } as ToolSummary],
+};
+
+/** The admin's table of the saved time; `null` is a read that failed. */
+export const timeSavedSample = (lang: Lang, retryHref: string, failed: boolean): TimeSavedBreakdown | undefined =>
+  timeSavedBreakdown(lang, dictionary(lang), failed ? null : timeSavedRead, retryHref);
 
 /**
  * December 2026 of Faro as `metrics.botMetrics` and `analytics.botInsights` return it, already worded: 16
@@ -91,6 +112,7 @@ export function insightsReady(lang: Lang, links: { flagged: string; unresolved: 
     metrics: {
       conversations: count(lang, summary.conversations),
       contacts: count(lang, summary.contacts),
+      timeSaved: timeSavedKpi(lang, dictionary(lang), summary.timeSavedMinutes),
       appearances: [
         { id: "alameda", name: appearances[0].name, coat: appearances[0].coat, conversations: count(lang, 11), messages: count(lang, 64), contacts: count(lang, 3), tokens: tokens(lang, 61_300) },
         { id: "pedalea", name: appearances[1].name, coat: appearances[1].coat, conversations: count(lang, 3), messages: count(lang, 20), contacts: count(lang, 1), tokens: tokens(lang, 15_100) },

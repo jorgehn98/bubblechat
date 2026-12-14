@@ -38,8 +38,10 @@ import {
   exportPerson as exportConversations,
   findPerson as findConversations,
   listConversations,
+  minutesSavedByTools,
   retentionFor,
   retentionImpact as conversationsRetentionImpact,
+  toolUses,
   transcript,
 } from "@/cores/conversations";
 import { connection, lastSync, priceTable, projects, projectTokens, sources } from "@/cores/infra";
@@ -48,6 +50,7 @@ import { getDocument, getOverview, listDocuments, searchModels, setEmbeddingSett
 import {
   contactRetention,
   countLeads,
+  deliveredContacts,
   erasePerson as eraseLeads,
   exportCsv as exportLeadsCsv,
   exportPerson as exportLeads,
@@ -58,6 +61,7 @@ import {
   getForm,
   getLead,
   listLeads,
+  minutesSavedByContacts,
   retentionImpact as leadsRetentionImpact,
   testWebhook,
 } from "@/cores/leads";
@@ -170,6 +174,33 @@ async function seedGroupedConversation(db: Sql, clientId: string): Promise<void>
       now() + interval '1 day', now())
     returning id`;
   await db`insert into cnv_messages (conversation_id, role, text) values (${(row as { id: string }).id}, 'user', 'guardian'), (${(row as { id: string }).id}, 'assistant', 'guardian')`;
+  await db`
+    insert into cnv_tool_calls (conversation_id, turn_id, name, status, duration_ms, time_saved_minutes)
+    values (${(row as { id: string }).id}, gen_random_uuid(), 'guardian', 'ok', 1, 5)`;
+}
+
+/** A lead that reported minutes, whose bot (a real one, for the foreign key) and appearance are the client's id too. */
+async function seedGroupedLead(db: Sql, clientId: string): Promise<void> {
+  await seedClient(db, clientId, `guardian-${clientId}`);
+  await db`insert into bot_bots (id, client_id, name, system_prompt, model) values (${clientId}, ${clientId}, 'guardian', 'prompt', 'openai/gpt-5.5')`;
+  await db`
+    insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm, time_saved_minutes)
+    values (${clientId}, ${clientId}, gen_random_uuid(), ${clientId}, 'es', '{"email":"guardian@example.test"}'::jsonb, 'guardian@example.test', 5)`;
+}
+
+type GroupedRead = (scope: Scope, input: { by: "client" | "bot" | "appearance"; since: Date; ids?: string[]; botId?: string; clientId?: string }) => Promise<Record<string, number>>;
+
+/** A grouped read asked in every way a page asks it: by the id, without ids (the scope must still apply, on its own), of a bot and of a client. */
+async function groupedLookup(read: GroupedRead, scope: ClientScope, id: string) {
+  const since = new Date(Date.now() - 86_400_000);
+  const as = clientScope(scope);
+  const groups = ["client", "bot", "appearance"] as const;
+  return {
+    named: await Promise.all(groups.map((by) => read(as, { by, since, ids: [id] }))),
+    every: await Promise.all(groups.map((by) => read(as, { by, since }))),
+    ofBot: await read(as, { by: "appearance", since, botId: id }),
+    ofClient: await read(as, { by: "bot", since, clientId: id }),
+  };
 }
 
 /** Inserts a bot of a client already seeded (the prompt and model are placeholders: no read may return them). */
@@ -938,16 +969,26 @@ export const scopedLookups: ScopedLookup[] = [
     },
   },
   {
-    // The bot (a real one, for the foreign key) and the appearance of each lead are the client's id too.
+    // As conversations.countMessages, over the minutes the tool calls reported.
+    name: "conversations.minutesSavedByTools",
+    async seed(db, clientA, clientB) {
+      for (const clientId of [clientA, clientB]) await seedGroupedConversation(db, clientId);
+      return { a: clientA, b: clientB, markers: { a: [clientA], b: [clientB] } };
+    },
+    lookup: (_db, scope, id) => groupedLookup(minutesSavedByTools, scope, id),
+  },
+  {
+    name: "leads.minutesSavedByContacts",
+    async seed(db, clientA, clientB) {
+      for (const clientId of [clientA, clientB]) await seedGroupedLead(db, clientId);
+      return { a: clientA, b: clientB, markers: { a: [clientA], b: [clientB] } };
+    },
+    lookup: (_db, scope, id) => groupedLookup(minutesSavedByContacts, scope, id),
+  },
+  {
     name: "leads.countLeads",
     async seed(db, clientA, clientB) {
-      for (const clientId of [clientA, clientB]) {
-        await seedClient(db, clientId, `guardian-${clientId}`);
-        await db`insert into bot_bots (id, client_id, name, system_prompt, model) values (${clientId}, ${clientId}, 'guardian', 'prompt', 'openai/gpt-5.5')`;
-        await db`
-          insert into led_leads (bot_id, client_id, conversation_id, appearance_id, language, data, email_norm)
-          values (${clientId}, ${clientId}, gen_random_uuid(), ${clientId}, 'es', '{"email":"guardian@example.test"}'::jsonb, 'guardian@example.test')`;
-      }
+      for (const clientId of [clientA, clientB]) await seedGroupedLead(db, clientId);
       return { a: clientA, b: clientB, markers: { a: [clientA], b: [clientB] } };
     },
     async lookup(_db, scope, id) {
@@ -1088,6 +1129,8 @@ export interface AdminOnlyRead {
 
 const placeholderUser = () => ({ clientId: randomUUID(), userId: randomUUID() });
 
+const anyWindow = { since: new Date(0), until: new Date() };
+
 export const adminOnlyReads: AdminOnlyRead[] = [
   // The placeholder client has no key and no alerts: the admin gets NotFoundError or nothing, and nothing is written.
   { name: "alerts.createAlertKey", call: (scope) => createAlertKey(scope, randomUUID()) },
@@ -1133,6 +1176,8 @@ export const adminOnlyReads: AdminOnlyRead[] = [
   { name: "conversations.findPerson", call: (scope) => findConversations(scope, { conversationId: randomUUID() }) },
   { name: "conversations.retentionFor", call: (scope) => retentionFor(scope, randomUUID()) },
   { name: "conversations.retentionImpact", call: (scope) => conversationsRetentionImpact(scope, randomUUID(), 3) },
+  { name: "conversations.toolUses", call: (scope) => toolUses(scope, { botId: randomUUID(), ...anyWindow }) },
+  { name: "leads.deliveredContacts", call: (scope) => deliveredContacts(scope, { botId: randomUUID(), ...anyWindow }) },
   { name: "leads.erasePerson", call: (scope) => eraseLeads(scope, []) },
   { name: "leads.exportPerson", call: (scope) => exportLeads(scope, []) },
   { name: "leads.findByConversations", call: (scope) => findByConversations(scope, []) },

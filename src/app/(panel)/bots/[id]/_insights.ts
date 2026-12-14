@@ -5,9 +5,11 @@ import type { AppearanceMetric, BotInsightsProps, BotInsightsView, InsightRow, I
 import { fill } from "@/ui/templates/fill";
 
 import { capitalize, longDay, monthStart, monthYear, pickMonth } from "../../_billing/format";
+import { timeSavedKpi } from "../../_time-saved";
 import { ANALYTICS_SETTINGS_HREF } from "../../conversations/_analysis";
 import { conversationsHref, type AnalysisTab } from "../../conversations/_view";
 import { unansweredHref } from "../../unanswered/_view";
+import { timeSavedBreakdown, type TimeSavedRead } from "./_time-saved";
 
 type Appearance = { id: string; name: string; accent: string };
 type Status = { enabled: boolean; idleMinutes: number };
@@ -61,7 +63,7 @@ function appearanceRows(byAppearance: Record<string, Figures>, appearances: Appe
 
 /**
  * The month block of a bot's summary. `metrics` and `status` are null when they could not be read; `cost` is the
- * admin's alone and a client user's page passes none. Nothing here divides a figure dated by the analysis by one
+ * admin's alone and a client user's page passes none, and so is `timeSaved`, the tools by name. Nothing here divides a figure dated by the analysis by one
  * dated by the conversation (MET-D2).
  */
 export function botInsightsBlock({
@@ -75,6 +77,7 @@ export function botInsightsBlock({
   metrics,
   status,
   cost,
+  timeSaved,
 }: {
   locale: Locale;
   m: Messages;
@@ -87,6 +90,8 @@ export function botInsightsBlock({
   metrics: BotMetrics | null;
   status: Status | null;
   cost?: { value: string; note: string };
+  /** Null when it could not be read. */
+  timeSaved?: TimeSavedRead | null;
 }): BotInsightsProps {
   const t = m.bots.detail.insights;
   const { month, value, options } = pickMonth(locale, requestedMonth, today);
@@ -129,8 +134,8 @@ export function botInsightsBlock({
   };
 
   const ready = (data: BotMetrics): BotInsightsView => {
-    const { totals, byAppearance, insights } = data;
-    if (insights.analyzed === 0 && Object.values(totals).every((figure) => figure === 0)) {
+    const { totals, byAppearance, insights, timeSavedMinutes } = data;
+    if (insights.analyzed === 0 && timeSavedMinutes === 0 && Object.values(totals).every((figure) => figure === 0)) {
       return { state: "empty", action: { href: `${base}#appearances`, label: t.emptyAction } };
     }
     return {
@@ -138,6 +143,7 @@ export function botInsightsBlock({
       metrics: {
         conversations: number.format(totals.conversations),
         contacts: number.format(totals.contacts),
+        timeSaved: timeSavedKpi(locale, m, timeSavedMinutes),
         appearances: appearanceRows(byAppearance, appearances, locale, { none: t.noAppearance, unknown: m.conversations.unknownAppearance }),
         total: {
           conversations: number.format(totals.conversations),
@@ -151,13 +157,15 @@ export function botInsightsBlock({
     };
   };
 
+  const retryHref = `${base}?month=${value}`;
   return {
     title: capitalize(locale, monthYear(locale, month)),
     meta: current ? fill(m.metrics.soFar, { date: longDay(locale, today) }) : m.metrics.utcMonth,
     month: { value, options, action: base },
     // The cost is read apart from the figures: their failure does not take it away.
-    view: metrics === null ? { state: "error", retryHref: `${base}?month=${value}`, ...(shown && { cost: shown.value }) } : ready(metrics),
+    view: metrics === null ? { state: "error", retryHref, ...(shown && { cost: shown.value }) } : ready(metrics),
     showCost: admin,
+    ...(admin && timeSaved !== undefined && { timeSaved: timeSavedBreakdown(locale, m, timeSaved, retryHref) }),
     texts: {
       ...t.block,
       // The link to the settings is the admin's: a client user's page does not get its words either.

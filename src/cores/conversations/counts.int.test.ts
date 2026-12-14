@@ -4,10 +4,10 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { closeDb, createDb, runMigrations } from "@/platform/db";
-import { InvalidInputError, type Scope } from "@/platform/domain";
+import { ForbiddenError, InvalidInputError, type Scope } from "@/platform/domain";
 
-import { countConversations, countMessages, openSession } from "./index";
-import { cnvConversations, cnvMessages } from "./schema";
+import { countConversations, countMessages, minutesSavedByTools, openSession, recordToolCall, toolUses } from "./index";
+import { cnvConversations, cnvMessages, cnvToolCalls } from "./schema";
 
 const url = inject("testDatabaseUrl");
 const db = createDb(url, { max: 2 });
@@ -178,5 +178,57 @@ describe("countMessages", () => {
     expect(await countMessages(admin, { by: "bot", ...march, ids: [] })).toEqual({});
     expect(await countMessages({ kind: "client", userId: randomUUID(), clientId: "nope" }, { by: "client", ...march })).toEqual({});
     await expect(countMessages(admin, { by: "bot", since: "2026-12-01" as unknown as Date })).rejects.toBeInstanceOf(InvalidInputError);
+  });
+});
+
+/** A conversation of the bot with one call per entry: its tool, its instant and what it reported (null: nothing; "failed": an error). */
+async function calls(clientId: string, botId: string, appearanceId: string, entries: Array<[string, string, number | null | "failed"]>, test = false) {
+  const { conversationId } = await openSession({ clientId, botId, appearanceId, language: "es", test }, db);
+  for (const [name, at, minutes] of entries) {
+    const outcome = minutes === "failed" ? { status: "error" as const, code: "timeout" } : { status: "ok" as const, timeSavedMinutes: minutes };
+    const turnId = randomUUID();
+    await recordToolCall({ conversationId, turnId, name, durationMs: 1, ...outcome }, db);
+    await db.update(cnvToolCalls).set({ at: new Date(at) }).where(eq(cnvToolCalls.turnId, turnId));
+  }
+}
+
+describe("the minutes the tool calls saved", () => {
+  it("adds up those reported from `since` up to `until`, excluded, by the date of the call and without the tests", async () => {
+    const client = await newClient();
+    const [bot, other, app] = [id(), id(), id()];
+    await calls(client, bot, app, [
+      ["send_docs", "2026-02-28T23:59:59.999Z", 100],
+      ["send_docs", "2026-03-01T00:00:00.000Z", 5],
+      ["send_docs", "2026-03-31T23:59:59.999Z", 0],
+      ["check_stock", "2026-03-31T23:59:59.999Z", 7],
+      ["check_stock", "2026-03-15T00:00:00Z", null],
+      ["check_stock", "2026-03-15T00:00:00Z", "failed"],
+      ["check_stock", "2026-04-01T00:00:00.000Z", 100],
+      ["search_knowledge", "2026-03-15T00:00:00Z", null],
+    ]);
+    await calls(client, bot, app, [["send_docs", "2026-03-15T00:00:00Z", 100]], true);
+    await calls(client, other, app, [["send_docs", "2026-03-15T00:00:00Z", 1]]);
+
+    expect(await minutesSavedByTools(admin, { by: "client", ...march, clientId: client })).toEqual({ [client]: 13 });
+    expect(await minutesSavedByTools(asClient(client), { by: "bot", ...march })).toEqual({ [bot]: 12, [other]: 1 });
+    expect(await toolUses(admin, { botId: bot, ...march })).toEqual([
+      { name: "check_stock", uses: 2, reported: 1, minutes: 7 },
+      { name: "search_knowledge", uses: 1, reported: 0, minutes: 0 },
+      { name: "send_docs", uses: 2, reported: 2, minutes: 5 },
+    ]);
+  });
+
+  it("gives a client user nothing of another client, answered like an unknown and a malformed id, and never the tools", async () => {
+    const [a, b] = [await newClient(), await newClient()];
+    const [botA, botB] = [id(), id()];
+    await calls(a, botA, id(), [["send_docs", "2026-03-15T00:00:00Z", 5]]);
+    await calls(b, botB, id(), [["send_docs", "2026-03-15T00:00:00Z", 9]]);
+
+    expect(await minutesSavedByTools(asClient(a), { by: "client", ...march })).toEqual({ [a]: 5 });
+    for (const botId of [botB, id(), "not a valid id!"]) expect(await minutesSavedByTools(asClient(a), { by: "client", ...march, botId })).toEqual({});
+    for (const clientId of [b, randomUUID(), "nope"]) expect(await minutesSavedByTools(asClient(a), { by: "client", ...march, clientId })).toEqual({});
+
+    await expect(toolUses(asClient(a), { botId: botA, ...march })).rejects.toBeInstanceOf(ForbiddenError);
+    for (const botId of [id(), "not a valid id!"]) expect(await toolUses(admin, { botId, ...march })).toEqual([]);
   });
 });

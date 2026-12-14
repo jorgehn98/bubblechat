@@ -47,7 +47,7 @@ export default async function ContactFormPage({ params }: { params: Promise<{ id
         locales={VISITOR_LANGUAGES.filter((code) => isLocale(code) || bot.languages.includes(code)).map((code) => ({ code, label: code.toUpperCase() }))}
         maxFields={LEAD_FORM_LIMITS.maxFields}
         canTest={form.webhook.url !== ""}
-        texts={{ ...t.texts, back: bot.name, test: { ...t.texts.test, errors: m.leads.errors } }}
+        texts={{ ...t.texts, back: bot.name, test: { ...t.texts.test, errors: m.leads.errors, timeSavedHint: m.tools.editor.test.timeSavedHint } }}
         action={saveLeadFormAction.bind(null, bot.id)}
         testAction={testWebhookAction.bind(null, bot.id)}
       />

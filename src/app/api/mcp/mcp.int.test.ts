@@ -97,6 +97,7 @@ beforeAll(async () => {
     durationMs: 12,
     input: { query: visitor.toolInput },
     resultCount: 3,
+    timeSavedMinutes: 5,
   });
   await getDb().execute(sql`
     insert into ana_analyses (conversation_id, client_id, bot_id, appearance_id, analyzed_until, status, summary_es, summary_en,
@@ -451,6 +452,12 @@ describe("the eight tools", () => {
     const totals = { conversations: 1, messages: 2, contacts: 1, inputTokens: 100, outputTokens: 40 };
     expect(await one("get_metrics")).toMatchObject({ totals, byBot: [{ botId: seeded.botId }], insights: { analyzed: 1, unresolved: 1 } });
     expect((await call(token, "get_metrics", { botId: seeded.botId })).output).toMatchObject({ totals, byBot: [] });
+    // The saved time is beside the totals, for a client and for a bot, and without the tools it comes from.
+    for (const subject of [{ clientId: seeded.clientId }, { botId: seeded.botId }]) {
+      const { output } = await call(token, "get_metrics", subject);
+      expect(output).toMatchObject({ timeSavedMinutes: 5 });
+      expect(JSON.stringify(output)).not.toContain("search_catalogue");
+    }
 
     expect((await one("list_events")).items).toEqual(
       expect.arrayContaining([

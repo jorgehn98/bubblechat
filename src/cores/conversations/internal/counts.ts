@@ -1,11 +1,11 @@
-import { and, count, eq, exists, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, exists, gte, inArray, isNotNull, lt, sql, sum, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb } from "@/platform/db";
-import { isUuid, parseInput, type Scope } from "@/platform/domain";
+import { assertAdmin, isUuid, parseInput, type Scope } from "@/platform/domain";
 import { idSchema } from "@/platform/events/codes";
 
-import { cnvConversations, cnvMessages } from "../schema";
+import { cnvConversations, cnvMessages, cnvToolCalls } from "../schema";
 import { guarded } from "./errors";
 
 /** Most ids one count may name: the pages of the panel have 100 rows at most. */
@@ -25,6 +25,16 @@ const messagesSchema = z.strictObject(groupedShape);
 
 export type CountConversationsInput = z.input<typeof countSchema>;
 export type CountMessagesInput = z.input<typeof messagesSchema>;
+
+const toolUsesSchema = z.strictObject({ botId: z.string().max(128), since: z.date(), until: z.date() });
+
+/** The calls of one tool that worked: how many, how many of them reported the minutes they saved, and those minutes. */
+export interface ToolUse {
+  name: string;
+  uses: number;
+  reported: number;
+  minutes: number;
+}
 
 const groupColumn = {
   client: cnvConversations.clientId,
@@ -117,4 +127,51 @@ export async function countMessages(scope: Scope, input: CountMessagesInput): Pr
       .groupBy(column),
   );
   return byKey(rows);
+}
+
+/**
+ * The minutes of work that the tool calls made from `since` (included) up to `until` (excluded) reported as saved
+ * (CNV-D19), grouped by the client, bot or appearance of their conversation. Scope, `ids`, `botId`, `clientId`,
+ * malformed ids and test conversations as in `countMessages`. A group where no call reported any is absent.
+ */
+export async function minutesSavedByTools(scope: Scope, input: CountMessagesInput): Promise<Record<string, number>> {
+  const parsed = parseInput(messagesSchema, input);
+  const filter = conversationFilter(scope, parsed);
+  if (!filter) return {};
+  const { by, since, until } = parsed;
+  const column = groupColumn[by];
+  const rows = await guarded(() =>
+    getDb()
+      .select({ key: column, total: sum(cnvToolCalls.timeSavedMinutes).mapWith(Number) })
+      .from(cnvToolCalls)
+      .innerJoin(cnvConversations, eq(cnvConversations.id, cnvToolCalls.conversationId))
+      .where(and(isNotNull(cnvToolCalls.timeSavedMinutes), gte(cnvToolCalls.at, since), until === undefined ? undefined : lt(cnvToolCalls.at, until), filter.where))
+      .groupBy(column),
+  );
+  return byKey(rows);
+}
+
+/**
+ * The tools of one bot by the calls that worked from `since` (included) up to `until` (excluded), in name order:
+ * the built-ins and the MCP tools too, which never report minutes. Test conversations are left out. A malformed
+ * or unknown bot has none. Admin only: a client user never sees the names of the tools (CNV-D10).
+ */
+export async function toolUses(scope: Scope, input: z.input<typeof toolUsesSchema>): Promise<ToolUse[]> {
+  assertAdmin(scope);
+  const { botId, since, until } = parseInput(toolUsesSchema, input);
+  if (!idSchema.safeParse(botId).success) return [];
+  return guarded(() =>
+    getDb()
+      .select({
+        name: cnvToolCalls.name,
+        uses: count(),
+        reported: count(cnvToolCalls.timeSavedMinutes),
+        minutes: sql`coalesce(sum(${cnvToolCalls.timeSavedMinutes}), 0)`.mapWith(Number),
+      })
+      .from(cnvToolCalls)
+      .innerJoin(cnvConversations, eq(cnvConversations.id, cnvToolCalls.conversationId))
+      .where(and(eq(cnvConversations.botId, botId), eq(cnvConversations.test, false), eq(cnvToolCalls.status, "ok"), gte(cnvToolCalls.at, since), lt(cnvToolCalls.at, until)))
+      .groupBy(cnvToolCalls.name)
+      .orderBy(asc(cnvToolCalls.name)),
+  );
 }

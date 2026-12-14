@@ -12,7 +12,7 @@ import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
 import { botSpendCap, MODELS_CATALOGUE_URL, providersPageUrl } from "@/cores/models";
 import { listTools } from "@/cores/tools";
-import { botMetrics, type BotMetrics } from "@/crosscut/metrics";
+import { botMetrics, botTimeSaved, type BotMetrics } from "@/crosscut/metrics";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, type Scope } from "@/platform/domain";
 import { dictionary, plural, VISITOR_LANGUAGES } from "@/platform/i18n";
@@ -36,6 +36,7 @@ import { botInsightsBlock } from "./_insights";
 import { languagesAction } from "./languages-actions";
 import { LanguagesScreen } from "./LanguagesScreen";
 import { spendView } from "./_spend";
+import type { TimeSavedRead } from "./_time-saved";
 import { BotDetailScreen } from "./BotDetailScreen";
 import { retentionAction } from "./retention-actions";
 import { RetentionScreen } from "./RetentionScreen";
@@ -76,6 +77,17 @@ async function monthBreakdown(scope: Scope, clientId: string, month: string): Pr
   }
 }
 
+/** The month's saved time by tool, for the admin's summary; null when it could not be read: only its table says so. */
+async function monthTimeSaved(scope: Scope, botId: string, month: string): Promise<TimeSavedRead | null> {
+  try {
+    const [read, tools] = await Promise.all([botTimeSaved(scope, { botId, month }), listTools(scope, botId)]);
+    return { month: read, tools };
+  } catch (error) {
+    console.error(`Reading a bot's saved time failed: ${safeErrorCode(error)}`);
+    return null;
+  }
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const [{ scope }, { id }] = await Promise.all([requireScope(), params]);
   // Without the object the page answers 404. It must say so here too: a missing title in the streamed
@@ -106,7 +118,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   // Only the picker's months: anything else in `?month=` is the current one.
   const { month } = pickMonth(locale, requestedMonth, today);
   const latestRead = summary ? latestConversations(scope, bot.id) : Promise.resolve([]);
-  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, analyses, recent, conversationRetention, monthCost, metrics, status] = await Promise.all([
+  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, analyses, recent, conversationRetention, monthCost, timeSaved, metrics, status] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
@@ -126,6 +138,8 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     tab === "settings" ? retentionFor(scope, bot.id) : null,
     // The AI cost is the admin's alone: a client user's page never reads it.
     admin && summary ? monthBreakdown(scope, bot.clientId, month) : undefined,
+    // It names the bot's tools, which a client user never sees: nor does its page read them.
+    admin && summary ? monthTimeSaved(scope, bot.id, month) : undefined,
     summary ? monthMetrics(scope, bot.id, month) : null,
     summary ? readStatus(scope) : null,
   ]);
@@ -142,6 +156,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
         metrics,
         status,
         cost: monthCost === undefined ? undefined : botMonthCost(locale, m, { botId: bot.id, data: monthCost }),
+        timeSaved,
       })
     : undefined;
   // A tool's own screen is gone once it is deleted, so the tab it returns to says so. Only these two words count.
