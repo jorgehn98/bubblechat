@@ -29,3 +29,10 @@ export function markdownText(text: string): string {
     .replaceAll(ITEM_END, "");
   return unescapeHtml(stripped).trim();
 }
+
+// The link or image a cut left open at the end of a text: "[text", "[text](https://exam" or "![text]".
+const CUT_LINK = /!?\[([^[\]]*)(?:\]\([^()\s]*)?$|!\[([^[\]]*)\]$/;
+
+/** `markdownText` of the start of a longer text: a link or an image cut in the middle keeps its text and loses its markup. */
+export const markdownExcerpt = (text: string): string =>
+  markdownText(text.replace(CUT_LINK, (_, open: string | undefined, closed: string | undefined) => open ?? closed ?? ""));

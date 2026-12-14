@@ -87,7 +87,7 @@ describe("the contact tools and rules of a turn do not depend on whether the not
     expect(rule).toMatch(/call begin_contact first/);
     expect(rule).toMatch(/already contains the privacy notice.*do not call begin_contact again.*only for the fields of save_contact/);
     expect(rule).toMatch(/Never repeat the notice yourself/);
-    expect(rules(true, true).at(-3)).toMatch(/Never repeat the notice yourself/);
+    expect(rules(true, true).at(-4)).toMatch(/Never repeat the notice yourself/);
   });
 
   it("speaks of the international prefix only when the form has a phone field, and never asks for what the form does not have", () => {

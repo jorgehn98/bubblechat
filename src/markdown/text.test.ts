@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { markdownText } from "./text";
+import { markdownExcerpt, markdownText } from "./text";
 
 describe("markdownText", () => {
   it("drops the markers and keeps what a reader sees", () => {
@@ -61,5 +61,26 @@ describe("markdownText", () => {
       const cut = list.slice(0, length);
       expect(markdownText(cut).length).toBeLessThanOrEqual(cut.length);
     }
+  });
+});
+
+describe("markdownExcerpt", () => {
+  it.each([
+    ["In aluminium. ![Black LED do", "In aluminium. Black LED do"],
+    ["In aluminium. ![Black LED]", "In aluminium. Black LED"],
+    ["In aluminium. ![Black LED](https://www.exam", "In aluminium. Black LED"],
+    ["See [the data sh", "See the data sh"],
+    ["See [the data sheet](htt", "See the data sheet"],
+    ["See [the sheet](https://a.example/b) and [more](https://", "See the sheet and more"],
+    ["A whole one ![Lamp](https://a.example/b.png)", "A whole one Lamp"],
+    ["Sizes [cm]", "Sizes [cm]"],
+  ])("reads %j, cut there, without loose markup", (input, expected) => {
+    expect(markdownExcerpt(input)).toBe(expected);
+  });
+
+  it("reads a run of open brackets in linear time", () => {
+    const start = performance.now();
+    markdownExcerpt("[".repeat(100_000));
+    expect(performance.now() - start).toBeLessThan(1500);
   });
 });

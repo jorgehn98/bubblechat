@@ -1715,7 +1715,7 @@ export const en = {
       },
       imageHosts: {
         label: "Picture hosts (optional)",
-        help: "One domain per line, without https or a path, for example images.example.com. The widget shows the pictures of these servers in the answers; a picture of any other one is a link. Empty: no pictures. The assistant takes them from the URLs in the prompt, the catalogue or its tools. List only servers dedicated to pictures whose content the client controls, not shared storage such as s3.amazonaws.com. The visitor's browser asks that server for each picture, so it sees their IP address and could set a cookie: say so in the site's privacy policy. The list is public.",
+        help: "One domain per line, without https or a path, for example images.example.com. The widget shows the pictures of these servers in the answers; a picture of any other one is a link. Empty: no pictures. The assistant takes them from the URLs in the prompt, the catalogue or its tools. If the bot's prompt already says something about pictures, review it: it can contradict this setting. List only servers dedicated to pictures whose content the client controls, not shared storage such as s3.amazonaws.com. The visitor's browser asks that server for each picture, so it sees their IP address and could set a cookie: say so in the site's privacy policy. The list is public.",
       },
       reasoning: {
         label: "Reasoning effort",

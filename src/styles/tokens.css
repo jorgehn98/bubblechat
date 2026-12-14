@@ -139,6 +139,11 @@
   /* Raw colour primitives that are not a role by themselves */
   --bc-amber: #f59e0b;   /* base of the light warning wash */
 
+  /* Behind a picture of an answer, in both themes: product photos come on white, and on charcoal a band would show
+     at the sides of one. The ink is for its description while it loads or if it fails. */
+  --bc-picture: #ffffff;
+  --bc-picture-ink: #374151;
+
   /* Borders */
   --bc-border-width: 1px;
 
