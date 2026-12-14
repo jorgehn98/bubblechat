@@ -12,6 +12,7 @@ import type { DocumentChangeTexts } from "./DocumentChanges";
 import { DocumentStatusPill } from "./DocumentStatus";
 import type { DocumentStatus, DocumentTexts, DocumentType } from "./DocumentStatus";
 import styles from "./knowledge.module.css";
+import { ActionForm } from "../ActionForm";
 
 /** What the extraction could not keep (kno_documents warnings). */
 export type DocumentWarning = "tables_lost" | "images_lost" | "truncated";
@@ -149,11 +150,11 @@ export function DocumentDetailTemplate({
           }
           action={
             retryAction === undefined ? undefined : (
-              <form action={retryAction} className={styles.findingForm}>
+              <ActionForm action={retryAction} className={styles.findingForm}>
                 <SubmitButton pendingLabel={t.failed.retrying} icon="refresh">
                   {t.failed.retry}
                 </SubmitButton>
-              </form>
+              </ActionForm>
             )
           }
         >
@@ -166,11 +167,11 @@ export function DocumentDetailTemplate({
           label={t.stuck.label}
           action={
             retryAction === undefined ? undefined : (
-              <form action={retryAction} className={styles.findingForm}>
+              <ActionForm action={retryAction} className={styles.findingForm}>
                 <SubmitButton pendingLabel={t.failed.retrying} icon="refresh">
                   {t.failed.retry}
                 </SubmitButton>
-              </form>
+              </ActionForm>
             )
           }
         >

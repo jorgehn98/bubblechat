@@ -18,6 +18,14 @@ export const es: Messages = {
     invalidInput: "Revisa los campos marcados.",
     tooLong: "Usa como máximo {max} caracteres.",
     page: errorPage.es,
+    // A form action with no answer (useFormAction). `connection`: it may have been done. `outdated`: it was not.
+    unanswered: {
+      connection:
+        "No se ha podido confirmar el cambio: se ha perdido la conexión con el servidor. Lo que has escrito sigue aquí: vuelve a intentarlo. Si estabas creando o enviando algo, mira antes en otra pestaña si ya está hecho. Si se repite, comprueba también que tu sesión sigue abierta.",
+      outdated:
+        "El cambio no se ha guardado: el panel se ha actualizado y esta página se ha quedado antigua. Copia lo que hayas escrito y recarga la página.",
+      close: "Cerrar el aviso",
+    },
     codes: {
       required: "Rellena este campo.",
       too_long: "Es demasiado largo: acórtalo.",

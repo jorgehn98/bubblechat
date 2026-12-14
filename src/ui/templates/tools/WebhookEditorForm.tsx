@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { ResultFocus } from "../../a11y/ResultFocus";
@@ -22,6 +22,7 @@ import { fill } from "../fill";
 import { Headers, type HeadersTexts } from "../leads/LeadFormEditor";
 import type { WebhookHeader } from "../leads/lead-form";
 import { SubmitButton } from "../SubmitButton";
+import { useFormAction } from "../use-form-action";
 import { ToolTestPanel, type ToolTestAction, type ToolTestState, type ToolTestTexts } from "./ToolTestPanel";
 import styles from "./tools.module.css";
 import { CONTEXT_SOURCES, EXAMPLE_SCHEMA, propertyNames, type ContextRow, type ContextSource, type ToolEditorValues } from "./webhook-editor";
@@ -118,7 +119,7 @@ export function WebhookEditorForm({
   savedUrl,
   saved,
 }: WebhookEditorProps) {
-  const [state, save] = useActionState(action, initialState ?? {});
+  const [state, save] = useFormAction(action, initialState ?? {});
   const shown = state.notice ?? notice;
   // Every save result remounts the editor from the state the action sends back: React resets a form once its
   // action ends, and a fresh mount renders what the state says (as the contact form's editor does).

@@ -23,6 +23,7 @@ import type { DocumentChangeTexts } from "./DocumentChanges";
 import { DocumentStatusPill } from "./DocumentStatus";
 import type { DocumentStatus, DocumentTexts, DocumentType } from "./DocumentStatus";
 import styles from "./knowledge.module.css";
+import { ActionForm } from "../ActionForm";
 
 export type DocumentRow = {
   id: string;
@@ -184,12 +185,12 @@ export function KnowledgeDocumentsTemplate({
       render: (d) => (
         <span className={styles.rowActions}>
           {d.retryAction !== undefined && (
-            <form action={d.retryAction}>
+            <ActionForm action={d.retryAction}>
               <Button type="submit" size="sm" icon="refresh">
                 {t.retry}
                 <span className="bc-sr-only"> {d.name}</span>
               </Button>
-            </form>
+            </ActionForm>
           )}
           <ConfirmDialog
             trigger={{

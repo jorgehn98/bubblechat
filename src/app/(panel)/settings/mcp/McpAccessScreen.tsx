@@ -1,9 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
-
 import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { McpAccessTemplate, type McpAccessTemplateProps } from "@/ui/templates/settings/McpAccessTemplate";
+import { useFormAction } from "@/ui/templates/use-form-action";
 
 import { useAttempts } from "../../_attempts";
 import { mcpExamples } from "./_examples";
@@ -16,7 +15,7 @@ type Props = Omit<McpAccessTemplateProps, "actions" | "created" | "createForm" |
 
 export function McpAccessScreen({ create, revoke, ...template }: Props) {
   // The actions are not given the previous result: it can hold the new token, which must not travel back.
-  const [state, run] = useActionState((_previous: McpAccessState, action: () => Promise<McpAccessState>) => action(), {});
+  const [state, run] = useFormAction((_previous: McpAccessState, action: () => Promise<McpAccessState>) => action(), {});
   // A fresh mount of the create form after each result, with what it carries.
   const [attempt] = useAttempts(state);
   return (

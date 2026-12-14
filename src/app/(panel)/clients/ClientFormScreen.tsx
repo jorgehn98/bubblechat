@@ -1,9 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
-
 import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { ClientFormTemplate, type ClientFormTemplateProps } from "@/ui/templates/clients/ClientFormTemplate";
+import { useFormAction } from "@/ui/templates/use-form-action";
 
 import type { ClientFormState } from "./actions";
 
@@ -13,7 +12,7 @@ type ClientFormScreenProps = Omit<ClientFormTemplateProps, "action" | "errors" |
 
 /** New client and rename: the name only (clients have no coat of their own yet). */
 export function ClientFormScreen({ action, values, ...template }: ClientFormScreenProps) {
-  const [state, formAction] = useActionState(action, {});
+  const [state, formAction] = useFormAction(action, {});
   return (
     <ResultFocus result={state}>
       <ClientFormTemplate

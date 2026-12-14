@@ -13,6 +13,7 @@ import type { FormAction } from "../form-action";
 import { SubmitButton } from "../SubmitButton";
 import type { McpServerNotice, McpServerTexts, McpToolRow, McpToolState } from "./mcp-server";
 import styles from "./tools.module.css";
+import { ActionForm } from "../ActionForm";
 
 const TONE = { active: "ok", off: "neutral", unsupported: "neutral", changed: "warn" } as const satisfies Record<McpToolState, string>;
 
@@ -70,7 +71,7 @@ function OptionsDialog({ row, texts: t, action }: { row: McpToolRow; texts: McpS
           <Switch label={o.enabled} checked={false} disabled />
         </div>
       ) : (
-        <form key={formKey(row)} action={action} className={styles.stack}>
+        <ActionForm key={formKey(row)} action={action} className={styles.stack}>
           <input type="hidden" name="remoteName" value={row.remoteName} />
           {/* What the admin sees is what they approve: the core refuses to switch the tool on if this is no longer its text. */}
           <input type="hidden" name="fingerprint" value={row.fingerprint} />
@@ -103,7 +104,7 @@ function OptionsDialog({ row, texts: t, action }: { row: McpToolRow; texts: McpS
           <div className={styles.dialogActions}>
             <SubmitButton pendingLabel={o.saving}>{o.save}</SubmitButton>
           </div>
-        </form>
+        </ActionForm>
       )}
     </Dialog>
   );
@@ -126,7 +127,7 @@ function ReviewDialog({ row, texts: t, action }: { row: Extract<McpToolRow, { st
   );
   return (
     <Dialog trigger={trigger} title={fill(r.title, { name: row.exposedName })} description={r.intro} closeLabel={t.closeLabel} wide>
-      <form key={formKey(row)} action={action} className={styles.stack}>
+      <ActionForm key={formKey(row)} action={action} className={styles.stack}>
         <input type="hidden" name="remoteName" value={row.remoteName} />
         <input type="hidden" name="enabled" value="1" />
         {/* The version the admin is looking at: the core refuses the approval if the server changed it again meanwhile. */}
@@ -139,7 +140,7 @@ function ReviewDialog({ row, texts: t, action }: { row: Extract<McpToolRow, { st
         <div className={styles.dialogActions}>
           <SubmitButton pendingLabel={r.approving}>{r.approve}</SubmitButton>
         </div>
-      </form>
+      </ActionForm>
     </Dialog>
   );
 }

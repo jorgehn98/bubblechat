@@ -19,6 +19,14 @@ export const en = {
     invalidInput: "Check the highlighted fields.",
     tooLong: "Use at most {max} characters.",
     page: errorPage.en,
+    // A form action with no answer (useFormAction). `connection`: it may have been done. `outdated`: it was not.
+    unanswered: {
+      connection:
+        "The change could not be confirmed: the connection to the server was lost. What you typed is still here: try again. If you were creating or sending something, check in another tab first whether it is already done. If it keeps happening, check too that you are still signed in.",
+      outdated:
+        "The change was not saved: the panel has been upgraded and this page is out of date. Copy what you typed and reload the page.",
+      close: "Close the notice",
+    },
     /** By the `code` of a domain error or of a field. */
     codes: {
       required: "Fill in this field.",

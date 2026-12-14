@@ -123,6 +123,7 @@ Se ven en la galería `/dev/ui` («Componentes y estados» y sus plantillas).
 - **Vacío**: el marco y la cabecera se quedan; una frase que explica cuándo se llenará y la primera acción.
 - **Cargando**: maqueta final con barras de `--bc-skeleton` del tamaño real, sin brillo ni saltos. Al refrescar se quedan los valores anteriores y se actualiza la marca de frescura.
 - **Error**: dentro del bloque que falla, con qué falló, cuándo fue el último dato bueno y «Reintentar».
+- **Guardado sin respuesta** (la red falla, el servidor se reinicia o el panel se ha actualizado mientras se guardaba): la pantalla se queda como estaba, con lo escrito, y un aviso abajo a la derecha, o dentro del diálogo abierto, dice qué se sabe del cambio y qué hacer. Nunca dice «no se ha guardado» si la petición pudo llegar. Lo da `useFormAction` (`ui/templates/use-form-action.ts`), que usan los formularios del panel en lugar de `useActionState`; uno sin estado propio (un reintento, un borrado) va en `ActionForm`. Quedan fuera el inicio y el cierre de sesión y los que envían un fichero a una ruta.
 
 ## 8. Widget por defecto
 

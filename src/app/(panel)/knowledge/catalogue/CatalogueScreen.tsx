@@ -1,10 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
-
 import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { CatalogueTemplate, type CatalogueColumn, type CatalogueTemplateProps } from "@/ui/templates/catalogue/CatalogueTemplate";
 import type { FormAction } from "@/ui/templates/form-action";
+import { useFormAction } from "@/ui/templates/use-form-action";
 
 import type { ColumnsFormState, RowFormState } from "./actions";
 
@@ -24,8 +23,8 @@ type CatalogueScreenProps = Omit<CatalogueTemplateProps, "columnsForm" | "editor
  * every change of the catalogue, which drops the last result.
  */
 export function CatalogueScreen({ openColumns, saveColumns, saveRow, editor, columns, notice, ...template }: CatalogueScreenProps) {
-  const [row, saveRowForm] = useActionState(saveRow, {});
-  const [cols, saveColumnsForm] = useActionState(saveColumns, {});
+  const [row, saveRowForm] = useFormAction(saveRow, {});
+  const [cols, saveColumnsForm] = useFormAction(saveColumns, {});
   // A refused save is the news, not the notice of the last page.
   const refused = row.errors !== undefined || row.formError !== undefined || cols.openKey !== undefined;
   const shown: CatalogueColumn[] = cols.columns ?? columns;

@@ -1,9 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
-
 import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { BotFormTemplate, type BotFormTemplateProps } from "@/ui/templates/bot/BotFormTemplate";
+import { useFormAction } from "@/ui/templates/use-form-action";
 
 import { useAttempts } from "../_attempts";
 import type { BotFormState } from "./actions";
@@ -14,7 +13,7 @@ type BotFormScreenProps = Omit<BotFormTemplateProps, "action" | "errors" | "form
 
 /** The new-bot form: after a failed attempt it keeps what was typed and says which field to fix. */
 export function BotFormScreen({ action, values, ...template }: BotFormScreenProps) {
-  const [state, formAction] = useActionState(action, {});
+  const [state, formAction] = useFormAction(action, {});
   const [attempt] = useAttempts(state);
   return (
     <ResultFocus result={state}>

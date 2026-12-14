@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
 import { useResultFocus } from "@/ui/a11y/ResultFocus";
 import { Field } from "@/ui/controls/Field";
@@ -15,6 +15,7 @@ import { Col, Grid } from "@/ui/layout/Grid";
 import { AccentField } from "@/ui/templates/settings/AccentField";
 import { SettingsFrame, type SettingsHrefs } from "@/ui/templates/settings/SettingsFrame";
 import { SubmitButton } from "@/ui/templates/SubmitButton";
+import { useFormAction } from "@/ui/templates/use-form-action";
 import type { Messages } from "@/platform/i18n";
 
 import type { BrandingState, BrandingValues, LogoState, SettingsState, SettingsValues } from "./actions";
@@ -57,9 +58,9 @@ export function SettingsScreen({
   brandingValues,
   brandingAction,
 }: SettingsScreenProps) {
-  const [state, formAction] = useActionState(settingsAction, {});
-  const [logoState, logoFormAction] = useActionState(logoAction, {});
-  const [brandingState, brandingFormAction] = useActionState(brandingAction, {});
+  const [state, formAction] = useFormAction(settingsAction, {});
+  const [logoState, logoFormAction] = useFormAction(logoAction, {});
+  const [brandingState, brandingFormAction] = useFormAction(brandingAction, {});
   const branding = brandingState.values ?? brandingValues;
   const brandingErrors = brandingState.errors ?? {};
   const b = texts.defaultBranding;

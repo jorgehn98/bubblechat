@@ -10,6 +10,7 @@ import { Hidden } from "../Hidden";
 import { optionsKey } from "./import-options-key";
 import { useImportDraft } from "./ImportDraft";
 import styles from "./catalogue.module.css";
+import { ActionForm } from "../ActionForm";
 
 export type ImportOptionsTexts = {
   title: string;
@@ -75,7 +76,7 @@ export function ImportOptions({
   // Not in the file: ask for one rather than silently picking the first column.
   const known = fileColumns.includes(refColumn);
   return (
-    <form
+    <ActionForm
       action={action}
       onChange={(e) => {
         const data = new FormData(e.currentTarget);
@@ -136,6 +137,6 @@ export function ImportOptions({
           </div>
         </div>
       </Card>
-    </form>
+    </ActionForm>
   );
 }

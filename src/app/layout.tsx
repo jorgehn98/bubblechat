@@ -9,6 +9,7 @@ import { getNonce } from "@/app/_security/nonce";
 import { dictionary } from "@/platform/i18n";
 import { themeFromCookies } from "@/ui/theme/theme";
 import { ThemeController } from "@/ui/theme/ThemeController";
+import { UnansweredNotice } from "@/ui/feedback/UnansweredNotice";
 
 import "@/styles/fonts.css";
 import "@/styles/tokens.css";
@@ -37,6 +38,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const [locale, store] = await Promise.all([getLocale(), cookies()]);
   // The server paints the theme the cookies remember; ThemeController keeps it in sync after.
   const theme = themeFromCookies((name) => store.get(name)?.value);
+  const { unanswered } = dictionary(locale).errors;
   const secureCookies = URL.parse(process.env.BUBBLECHAT_PUBLIC_URL ?? "")?.protocol === "https:";
   return (
     // The word beside a required field's label (ui/controls/field.module.css) is text, so it comes from the dictionary.
@@ -44,6 +46,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <ThemeController preference={theme.preference} resolved={theme.resolved} secureCookies={secureCookies}>
           <LocaleProvider locale={locale}>{children}</LocaleProvider>
+          <UnansweredNotice texts={unanswered} closeLabel={unanswered.close} />
         </ThemeController>
       </body>
     </html>
