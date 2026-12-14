@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.17] - 2026-12-14
+
+### Fixed
+
+- A URL the model miscopies from a tool is repaired as the answer streams (#44, #45): the host of the brand instead of the one the tool returned, or a parameter name translated into the language of the answer. It is replaced only when exactly one URL of the turn's tool results, the bot's prompt or the conversation names the same item and differs in just that; in doubt it is left as written. The stored answer is the repaired one.
+
+### Changed
+
+- The assistant is told more firmly to translate the item's name in the description of a picture, instead of copying it from a catalogue in another language (#44, #45).
+
+### Upgrading
+
+- No migration and no setting. Going back to 1.0.16 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back). A prompt that asks to change only the domain of a tool's URL (`.fr` for French visitors) should give the whole address, or the tool's domain may win.
+
 ## [1.0.16] - 2026-12-14
 
 ### Fixed
