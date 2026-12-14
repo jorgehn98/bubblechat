@@ -1,12 +1,13 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 
 import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import type { AlertsTabProps } from "@/ui/templates/client/AlertsTab";
 import { ClientDetailTemplate, type ClientDetailTemplateProps } from "@/ui/templates/client/ClientDetailTemplate";
 import type { SpendTabProps } from "@/ui/templates/client/SpendTab";
 import type { FormAction } from "@/ui/templates/form-action";
+import { useFormAction } from "@/ui/templates/use-form-action";
 
 import { useAttempts } from "../../_attempts";
 import type { ClientIntent, ClientState } from "./actions";
@@ -77,17 +78,17 @@ export function ClientDetailScreen({
   alertAction,
   ...template
 }: ClientDetailScreenProps) {
-  const [state, dispatch] = useActionState(action, {});
+  const [state, dispatch] = useFormAction(action, {});
   // Which action answered last. Its notice is the one shown: Archive and Restore sit in the header of every tab, so
   // their result shows in the Spend and Alerts tabs too, until that tab's own action answers.
   const [latest, setLatest] = useState<"client" | "spend" | "alerts">("client");
   // React resets a form when its action ends: a fresh mount of the OpenRouter forms after a command shows the typed
   // workspace id again, while the key field, which is never given a value, comes back empty.
   const [attempt] = useAttempts(state, (result) => result.openrouter !== undefined);
-  const [spendState, spendDispatch] = useActionState(spendAction, {});
+  const [spendState, spendDispatch] = useFormAction(spendAction, {});
   // The alerts action is not given the previous result: it can hold the new key, which must not travel back.
   // null is no request: it empties the result, the key with it.
-  const [alertState, alertDispatch] = useActionState<AlertKeyState, FormData | null>(
+  const [alertState, alertDispatch] = useFormAction<AlertKeyState, FormData | null>(
     (_previous, formData) => (formData === null ? {} : alertAction(formData)),
     {},
   );

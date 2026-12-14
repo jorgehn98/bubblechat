@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { ResultFocus } from "../../a11y/ResultFocus";
 import { Field } from "../../controls/Field";
@@ -12,6 +12,7 @@ import { StatusSlot } from "../../feedback/StatusSlot";
 import { useAttempts } from "../attempts";
 import { fill } from "../fill";
 import { SubmitButton } from "../SubmitButton";
+import { useFormAction } from "../use-form-action";
 import styles from "./tools.module.css";
 
 /** A test's answer as the panel shows it, already worded. */
@@ -71,7 +72,7 @@ export type ToolTestPanelProps = {
 
 /** The test of a saved tool: a real call with the typed input, and what came back. Admin only. */
 export function ToolTestPanel({ texts: t, example, action, initial, selector }: ToolTestPanelProps) {
-  const [answer, run] = useActionState(action, initial ?? {});
+  const [answer, run] = useFormAction(action, initial ?? {});
   // Choosing another tool puts its own example in the input, and the answer on screen was about the other one: hide it
   // until a new answer arrives (a new state object).
   const [dismissed, setDismissed] = useState<ToolTestState | null>(null);

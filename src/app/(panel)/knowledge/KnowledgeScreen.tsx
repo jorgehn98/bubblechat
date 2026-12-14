@@ -1,10 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
-
 import type { AddDocumentError } from "@/ui/templates/knowledge/AddDocumentDialog";
 import { KnowledgeDocumentsTemplate, type KnowledgeDocumentsTemplateProps } from "@/ui/templates/knowledge/KnowledgeDocumentsTemplate";
 import { SearchModelsCards, type SearchModelsCardsProps } from "@/ui/templates/knowledge/SearchModelsCards";
+import { useFormAction } from "@/ui/templates/use-form-action";
 
 import { useAttempts } from "../_attempts";
 import type { AddTextState, AgentState, EmbeddingState, RerankState } from "./actions";
@@ -39,10 +38,10 @@ type KnowledgeScreenProps = Omit<KnowledgeDocumentsTemplateProps, "add" | "agent
 const idle = async (state: AgentState): Promise<AgentState> => state;
 
 export function KnowledgeScreen({ add, textAction, agent, models, ...template }: KnowledgeScreenProps) {
-  const [text, dispatchText] = useActionState(textAction, {});
-  const [saved, dispatchAgent] = useActionState(agent?.action ?? idle, {});
-  const [embedding, dispatchEmbedding] = useActionState<EmbeddingState, FormData>(models?.embedding.action ?? idle, {});
-  const [rerank, dispatchRerank] = useActionState<RerankState, FormData>(models?.rerank.action ?? idle, {});
+  const [text, dispatchText] = useFormAction(textAction, {});
+  const [saved, dispatchAgent] = useFormAction(agent?.action ?? idle, {});
+  const [embedding, dispatchEmbedding] = useFormAction<EmbeddingState, FormData>(models?.embedding.action ?? idle, {});
+  const [rerank, dispatchRerank] = useFormAction<RerankState, FormData>(models?.rerank.action ?? idle, {});
   // Uncontrolled fields: a fresh mount after each result shows what it carries, as typed or as saved.
   const [embeddingAttempt] = useAttempts(embedding);
   const [rerankAttempt] = useAttempts(rerank);

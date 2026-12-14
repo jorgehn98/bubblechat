@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { BotDetailTemplate, type BotDetailTemplateProps } from "@/ui/templates/bot/BotDetailTemplate";
 import type { AgentPanelProps, AgentPanelTexts } from "@/ui/templates/bot/AgentPanel";
 import { SpendCard, type SpendCardProps } from "@/ui/templates/bot/SpendCard";
 import type { FormAction } from "@/ui/templates/form-action";
+import { useFormAction } from "@/ui/templates/use-form-action";
 
 import { useAttempts } from "../../_attempts";
 import type { BotAgentIntent, BotAgentState } from "./actions";
@@ -33,7 +34,7 @@ type BotDetailScreenProps = Omit<BotDetailTemplateProps, "agent" | "settings"> &
 };
 
 export function BotDetailScreen({ agent, settings, action, ...template }: BotDetailScreenProps) {
-  const [state, dispatch] = useActionState(action, {});
+  const [state, dispatch] = useFormAction(action, {});
   // Only a save resets the Agente form, and its uncontrolled fields then need a fresh mount (of them alone) to show
   // the saved values. Pausing or resuming leaves what is typed there, unsaved, as it is. The cap field
   // is remounted the same way, to show the typed amount after a refusal and the saved one after a save.

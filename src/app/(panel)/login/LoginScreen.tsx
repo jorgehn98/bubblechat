@@ -16,6 +16,7 @@ type LoginScreenProps = Omit<LoginTemplateProps, "action" | "error" | "notice" |
 };
 
 export function LoginScreen({ action, failure, denied, ...template }: LoginScreenProps) {
+  // Not `useFormAction`: React's own hook given a server action lets the form be sent before the page has started.
   const [state, formAction] = useActionState(action, {});
   const [attempt] = useAttempts(state);
   return (

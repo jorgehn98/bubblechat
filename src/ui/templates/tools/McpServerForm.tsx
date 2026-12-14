@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
 import { Input } from "../../controls/Input";
 import { Switch } from "../../controls/Switch";
@@ -12,6 +12,7 @@ import { useAttempts } from "../attempts";
 import { fill } from "../fill";
 import { Headers } from "../leads/LeadFormEditor";
 import { SubmitButton } from "../SubmitButton";
+import { useFormAction } from "../use-form-action";
 import type { McpServerFormAction, McpServerFormState, McpServerFormValues, McpServerTexts } from "./mcp-server";
 import styles from "./tools.module.css";
 
@@ -49,7 +50,7 @@ function sameUrl(a: string, b: string): boolean {
 
 /** The client part of McpServerTemplate: rendered only through it, which makes the headers safe first. */
 export function McpServerForm({ initial, initialState, notice, savedUrl, limits, texts: t, action }: McpServerFormProps) {
-  const [state, save] = useActionState(action, initialState ?? {});
+  const [state, save] = useFormAction(action, initialState ?? {});
   const shown = state.notice ?? notice;
   // Every save result remounts the form from the state the action sends back: React resets a form once its
   // action ends, and a fresh mount renders what the state says.

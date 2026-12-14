@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
 import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import { AppearanceEditorTemplate, type AppearanceEditorTemplateProps } from "@/ui/templates/appearance/AppearanceEditorTemplate";
+import { useFormAction } from "@/ui/templates/use-form-action";
 
 import { useAttempts } from "../../../_attempts";
 import type { AppearanceFormState } from "./actions";
@@ -22,7 +23,7 @@ type AppearanceScreenProps = Omit<AppearanceEditorTemplateProps, "action" | "err
 
 /** Creates or saves an appearance (the same editor, the page picks the action). */
 export function AppearanceScreen({ action, tooLarge, refused, ...template }: AppearanceScreenProps) {
-  const [state, dispatch] = useActionState(action, {});
+  const [state, dispatch] = useFormAction(action, {});
   const [oversized, setOversized] = useState<Partial<Record<(typeof KINDS)[number], string>>>({});
   // Counts the attempts refused with an error in a text, for the editor to reopen the language that has
   // it. A refusal about anything else (domains, an image) leaves the person on the tab they were on.

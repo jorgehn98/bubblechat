@@ -1,10 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
-
 import { ResultFocus } from "@/ui/a11y/ResultFocus";
 import type { FormAction } from "@/ui/templates/form-action";
 import { RailwaySettingsTemplate, type RailwaySettingsTemplateProps } from "@/ui/templates/settings/RailwaySettingsTemplate";
+import { useFormAction } from "@/ui/templates/use-form-action";
 
 import { useAttempts } from "../../_attempts";
 import type { RailwayIntent, RailwaySettingsState } from "./actions";
@@ -14,7 +13,7 @@ type Props = Omit<RailwaySettingsTemplateProps, "actions" | "connectForm" | "pro
 };
 
 export function RailwaySettingsScreen({ action, ...template }: Props) {
-  const [state, dispatch] = useActionState(action, {});
+  const [state, dispatch] = useFormAction(action, {});
   // A fresh mount after each result, with what it carries; the token field never has a value.
   const [attempt] = useAttempts(state);
   const run =
