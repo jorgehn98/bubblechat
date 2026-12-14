@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.18] - 2026-12-14
+
+### Added
+
+- Activity shows when the server repaired URLs in an answer (`agent.url_repaired`, #48), with how many had a wrong host or a wrong parameter name, linked to the conversation. It holds no URL.
+
+### Fixed
+
+- A panel form that gets no answer when it is saved keeps what was typed and says what is known of the change (#46, #49): the network failed, the server was restarting, or the panel was upgraded while the page was open. It used to give way to the error screen and lose the text. The sign-in is as it was.
+
+### Upgrading
+
+- No migration. Going back to 1.0.17 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back). Panel pages left open from before this upgrade still have the old behaviour: reload them before saving.
+
 ## [1.0.17] - 2026-12-14
 
 ### Fixed
