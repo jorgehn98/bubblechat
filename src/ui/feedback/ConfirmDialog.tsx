@@ -8,6 +8,7 @@ import type { IconName } from "../icons/Icon";
 import type { FormAction } from "../templates/form-action";
 import styles from "./dialog.module.css";
 import { useFocusAfterRemoval } from "./focus-after-removal";
+import { ActionForm } from "../templates/ActionForm";
 
 type ConfirmDialogProps = {
   trigger: { label: ReactNode; variant?: "secondary" | "danger"; icon?: IconName; size?: "md" | "sm" };
@@ -93,11 +94,11 @@ export function ConfirmDialog({
               {confirmLabel}
             </Button>
           ) : (
-            <form action={action} onSubmit={close}>
+            <ActionForm action={action} onSubmit={close}>
               <Button type="submit" variant={confirmVariant}>
                 {confirmLabel}
               </Button>
-            </form>
+            </ActionForm>
           )}
         </div>
       </dialog>

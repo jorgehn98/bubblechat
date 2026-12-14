@@ -54,7 +54,7 @@ Screaming architecture by domain, with boundaries enforced by tests:
 - **Secrets** (customer keys, secret headers) are encrypted at rest; never log request bodies, query parameters or visitor text. Database errors are sanitised before they reach a logger.
 - **Prompt caching:** chat requests send the conversation id as `session_id` and a top-level `cache_control`. Keep the system prompt, tool rules and tool list stable across turns of a conversation.
 - **Widget:** stays under 40 KB gzip (`pnpm build:widget` fails otherwise) and renders inside a Shadow DOM. Its HTTP contract is [docs/widget-api.md](docs/widget-api.md).
-- **Panel forms:** use `useFormAction` (`src/ui/templates/use-form-action.ts`), not React's `useActionState` (the linter refuses it): a failed network must not lose what was typed.
+- **Panel forms:** use `useFormAction` (`src/ui/templates/use-form-action.ts`), not React's `useActionState` (the linter refuses it), and `ActionForm` for a form whose action has no state: a failed network must not lose what was typed.
 - **UI:** styles only through the tokens in `src/styles/tokens.css`; every user-facing text exists in Spanish and English; panel and widget target WCAG 2.2 AA, light and dark, from 320 px up.
 
 ## Conventions

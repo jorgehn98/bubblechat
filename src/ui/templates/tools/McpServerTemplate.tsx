@@ -15,6 +15,7 @@ import { McpToolsCard } from "./McpToolsCard";
 import type { McpConnection, McpConnectionStatus, McpServerFormState, McpServerNotice, McpServerTemplateProps, McpServerTexts } from "./mcp-server";
 import { ToolTestPanel } from "./ToolTestPanel";
 import styles from "./tools.module.css";
+import { ActionForm } from "../ActionForm";
 
 export type {
   McpConnection,
@@ -78,11 +79,11 @@ function ConnectionCard({
         )}
         {connection.status === "down" && <InlineAlert tone="warn">{fill(t.down, { since: connection.downSince })}</InlineAlert>}
         <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
-        <form action={refreshAction}>
+        <ActionForm action={refreshAction}>
           <SubmitButton variant="secondary" icon="refresh" pendingLabel={t.connecting}>
             {t.connect}
           </SubmitButton>
-        </form>
+        </ActionForm>
       </div>
     </Card>
   );

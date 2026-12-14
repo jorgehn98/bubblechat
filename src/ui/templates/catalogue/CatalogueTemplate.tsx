@@ -23,6 +23,7 @@ import { isNumericColumn } from "./numeric";
 import { RowEditor } from "./RowEditor";
 import type { RowEditorProps, RowEditorTexts } from "./RowEditor";
 import styles from "./catalogue.module.css";
+import { ActionForm } from "../ActionForm";
 
 export type { CatalogueColumn } from "./column";
 
@@ -137,12 +138,12 @@ export function CatalogueTemplate({
       <ContentHeader {...header} />
       <StatusSlot tone={notice?.tone}>{notice?.text}</StatusSlot>
       {canEditAgent && agent && (
-        <form action={agent.action} className={styles.agent} aria-label={texts.agent.title}>
+        <ActionForm action={agent.action} className={styles.agent} aria-label={texts.agent.title}>
           <Switch name="agentEnabled" label={texts.agent.label} description={agent.description} defaultChecked={agent.enabled} />
           <Button type="submit" size="sm">
             {texts.agent.save}
           </Button>
-        </form>
+        </ActionForm>
       )}
       {empty ? (
         <Card title={texts.table.title} aside={meta} flush>

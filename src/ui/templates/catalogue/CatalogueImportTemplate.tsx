@@ -27,6 +27,7 @@ import { ImportApply, ImportApplyForm, ImportDraft } from "./ImportDraft";
 import { ImportOptions } from "./ImportOptions";
 import type { ImportOptionsTexts } from "./ImportOptions";
 import styles from "./catalogue.module.css";
+import { ActionForm } from "../ActionForm";
 
 /** Why a file cannot be read (the catalogue limits and platform/csv). Texts may use `{line}`. */
 export type ImportFileError =
@@ -315,9 +316,9 @@ export function CatalogueImportTemplate({ title, subtitle, catalogueHref, sectio
           action={
             <span className={styles.staleActions}>
               {state.retryAction !== undefined && (
-                <form action={state.retryAction}>
+                <ActionForm action={state.retryAction}>
                   <SubmitButton pendingLabel={texts.stale.retrying}>{texts.stale.retry}</SubmitButton>
-                </form>
+                </ActionForm>
               )}
               {/* Without a retry, starting over is the screen's primary. */}
               <Button variant={state.retryAction === undefined ? "primary" : "ink"} href={fileHref}>

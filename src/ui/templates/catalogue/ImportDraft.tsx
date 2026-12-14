@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "../../controls/Button";
 import type { FormAction } from "../form-action";
+import { ActionForm } from "../ActionForm";
 
 type Draft = { applied: string; changed: boolean; change: (options: string) => void };
 
@@ -28,9 +29,9 @@ export function ImportDraft({ applied, children }: { applied: string; children: 
 export function ImportApplyForm({ action, className, children }: { action: FormAction; className?: string; children: ReactNode }) {
   const { changed } = useImportDraft();
   return (
-    <form action={action} className={className} onSubmit={(event) => changed && event.preventDefault()}>
+    <ActionForm action={action} className={className} onSubmit={(event) => changed && event.preventDefault()}>
       {children}
-    </form>
+    </ActionForm>
   );
 }
 

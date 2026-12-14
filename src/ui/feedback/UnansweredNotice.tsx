@@ -1,6 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 import { unanswered, type Unanswered } from "../templates/use-form-action";
@@ -14,12 +15,16 @@ type UnansweredNoticeProps = {
 };
 
 /**
- * Says that the last form action got no answer (`useFormAction`), until it is closed or a form is submitted again. Inside
- * the open modal dialog, if there is one: everything outside it is inert and under its backdrop.
+ * Says that the last form action got no answer (`useFormAction`), until it is closed, a form is submitted again or the
+ * page is left. Inside the form's dialog, or else the one that is open: everything outside it is inert and under its backdrop.
  */
 export function UnansweredNotice({ texts, closeLabel }: UnansweredNoticeProps) {
   const notice = useSyncExternalStore(unanswered.subscribe, unanswered.get, () => null);
-  const dialog = notice === null ? null : [...document.querySelectorAll("dialog[open]")].at(-1);
+  const pathname = usePathname();
+  // It speaks of what was typed on that page, so leaving it takes the notice too: the path is only what changes.
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  useEffect(() => unanswered.dismiss, [pathname]);
+  const dialog = notice === null ? null : (notice.dialog ?? [...document.querySelectorAll("dialog[open]")].at(-1));
   const region = (
     <div className={styles.region}>
       <div role="alert" className={styles.stack}>

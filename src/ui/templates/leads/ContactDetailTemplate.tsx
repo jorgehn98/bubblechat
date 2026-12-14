@@ -13,6 +13,7 @@ import { SubmitButton } from "../SubmitButton";
 import { deliveryPill, errorCodeText } from "./delivery";
 import type { ClientDelivery, DeliveryTexts, ErrorCodeTexts, LeadDelivery, LeadScope } from "./delivery";
 import styles from "./leads.module.css";
+import { ActionForm } from "../ActionForm";
 
 /** Admin-only delivery details; a client user's view never renders them. */
 export type DeliveryDetails = {
@@ -185,11 +186,11 @@ export function ContactDetailTemplate({
               aside={deliveryPill(delivery.status, scope, d.states)}
               footer={
                 resendAction === undefined ? undefined : (
-                  <form action={resendAction}>
+                  <ActionForm action={resendAction}>
                     <SubmitButton variant="secondary" pendingLabel={d.resending}>
                       {d.resend}
                     </SubmitButton>
-                  </form>
+                  </ActionForm>
                 )
               }
             >

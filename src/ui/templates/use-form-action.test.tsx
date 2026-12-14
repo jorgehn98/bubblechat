@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 
 import { UnansweredNotice } from "../feedback/UnansweredNotice";
+import { ActionForm } from "./ActionForm";
 import { useAttempts } from "./attempts";
 import { unanswered, unansweredReason, useFormAction } from "./use-form-action";
 
@@ -64,6 +65,7 @@ const submit = () =>
   act(async () => {
     host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
+const send = (id: string) => act(async () => void host.querySelector(`#${id}`)!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
 const type = (value: string) => {
   field().value = value;
 };
@@ -134,6 +136,62 @@ describe("useFormAction", () => {
     answer = async () => ({ saved: "done" });
     await submit();
     expect(host.querySelector("dialog")!.open).toBe(false);
+  });
+  it("does not tell the form of a reset that did not happen: some clear state of their own in onReset", async () => {
+    const onReset = vi.fn<() => void>();
+    function Listening() {
+      const [, dispatch] = useFormAction<State, FormData>(() => answer(""), {});
+      return <form action={dispatch} onReset={onReset} />;
+    }
+    await act(async () => root.render(<Listening />));
+    answer = () => Promise.reject(new TypeError("Failed to fetch"));
+    await submit();
+    expect(onReset).not.toHaveBeenCalled();
+    answer = async () => ({});
+    await submit();
+    expect(onReset).toHaveBeenCalled();
+  });
+
+  it("knows the form of an action that waited for the one before it", async () => {
+    let finishFirst!: () => void;
+    const answers = [() => new Promise<State>((resolve) => (finishFirst = () => resolve({}))), () => Promise.reject(new TypeError("Failed to fetch"))];
+    function TwoForms() {
+      // Not mounted again by the first result, as the panel's screens with several forms do not.
+      const [, dispatch] = useFormAction<State, FormData>(() => answers.shift()!(), {});
+      return (
+        <>
+          <form id="pause" action={dispatch} />
+          <form id="save" action={dispatch}>
+            <textarea name="prompt" defaultValue="stored" />
+          </form>
+        </>
+      );
+    }
+    await act(async () => root.render(<TwoForms />));
+    await send("pause");
+    type("typed");
+    await send("save");
+    // Long enough for the note of the form being sent to be gone.
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+    await act(async () => finishFirst());
+    expect(field().value).toBe("typed");
+  });
+
+  it("covers an action with no state of its own, through ActionForm", async () => {
+    await act(async () =>
+      root.render(
+        <>
+          <ActionForm action={() => Promise.reject(new TypeError("Failed to fetch"))}>
+            <textarea name="prompt" defaultValue="stored" />
+          </ActionForm>
+          <UnansweredNotice texts={texts} closeLabel="Close" />
+        </>,
+      ),
+    );
+    type("typed");
+    await submit();
+    expect(field().value).toBe("typed");
+    expect(alert().textContent).toContain("Connection lost.");
   });
 });
 
