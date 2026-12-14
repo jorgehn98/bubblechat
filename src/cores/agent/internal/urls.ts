@@ -112,12 +112,13 @@ export function createUrlRepair(): UrlRepair {
   const decided = new Map<string, string>();
 
   const add = (url: string, written: boolean) => {
-    if (url.length > MAX_URL || known.has(url)) return;
-    known.add(url);
+    // Known from an earlier answer only, it may still teach its shape now.
+    if (url.length > MAX_URL || (written && known.has(url))) return;
     const parts = partsOf(url);
-    if (parts === null) return;
-    if (!written) shapes.add(parts.shape);
-    if (!hasNumber(parts.item)) return;
+    if (parts !== null && !written) shapes.add(parts.shape);
+    if (known.has(url)) return;
+    known.add(url);
+    if (parts === null || !hasNumber(parts.item)) return;
     const same = byItem.get(parts.item);
     if (same === undefined) byItem.set(parts.item, [{ url, parts }]);
     else if (same.length <= MAX_SAME_ITEM) same.push({ url, parts });

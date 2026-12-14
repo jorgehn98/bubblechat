@@ -56,7 +56,7 @@ describe("createUrlRepair", () => {
     ["another item with the same file name", "", { photo: "https://cdn.example/products/13385/800x600.jpg" }, "https://cdn.example/products/13386/800x600.jpg"],
     ["the site of the prompt, when a result names a similar one", "Products: https://shop-acme.example/p/{ref}", { review: "see https://shop-acne.example/p/13385" }, "https://shop-acme.example/p/13385"],
     ["a short host that only looks like another", "", { review: "https://evil.co/p/13385" }, "https://acme.com/p/13385"],
-    ["what a result gave escaped as HTML", "", { html: "https://shop.example/p.php?cat=2&amp;id=13385" }, "https://shop.example/p.php?cat=2&id=13385"],
+    ["what a result gave escaped as HTML", "", { html: "https://shop.example/p.php?cat=2&amp;IdArticulo=13385" }, "https://shop.example/p.php?cat=2&IdArticulo=13385"],
   ])("never changes a right one: %s", (_, prompt, result, url) => {
     expect(knowing(prompt, result).repair(`See ${url}.`)).toBe(`See ${url}.`);
   });
@@ -66,6 +66,12 @@ describe("createUrlRepair", () => {
     later.learn("See https://www.catalogue.example/upload/photo.php?IdArticolo=999", true);
     later.learn({ photo: PHOTO });
     expect(later.repair(PHOTO.replace("Articulo", "Articolo"))).toBe(PHOTO);
+
+    // Unless a tool returns that same URL now.
+    const given = createUrlRepair();
+    given.learn("See https://shop.example/a/product-1001", true);
+    given.learn(["https://shop.example/a/product-1001", "https://shops.example/a/product-1002"]);
+    expect(given.repair("https://shop.example/a/product-1002")).toBe("https://shop.example/a/product-1002");
   });
 
   it("learns the URLs of a list joined by commas and of JSON inside a text", () => {
