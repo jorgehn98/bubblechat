@@ -322,8 +322,8 @@
   object-fit: contain;
   border: var(--bc-border-width) solid var(--w-border);
   border-radius: var(--bc-radius-sm);
-  background: var(--w-bg);
-  color: var(--w-text-2);
+  background: var(--bc-picture);
+  color: var(--bc-picture-ink);
   font-size: var(--bc-text-sm);
 }
 /* No percentage here: it would let a crowded table shrink the column, and the picture with it. */

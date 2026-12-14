@@ -146,7 +146,7 @@ const es = {
     },
     imageHosts: {
       label: "Servidores de imágenes (opcional)",
-      help: "Un dominio por línea, sin https ni ruta, por ejemplo images.example.com. El widget muestra en las respuestas las fotos de estos servidores; una foto de cualquier otro sale como enlace. Vacío: sin fotos. El asistente las toma de las URL que haya en el prompt, el catálogo o sus herramientas. Pon solo servidores dedicados a imágenes cuyo contenido controle el cliente, no almacenamientos compartidos como s3.amazonaws.com. El navegador del visitante pide cada foto a ese servidor, que ve su dirección IP y podría poner una cookie: indícalo en la política de privacidad del sitio. La lista es pública.",
+      help: "Un dominio por línea, sin https ni ruta, por ejemplo images.example.com. El widget muestra en las respuestas las fotos de estos servidores; una foto de cualquier otro sale como enlace. Vacío: sin fotos. El asistente las toma de las URL que haya en el prompt, el catálogo o sus herramientas. Si el prompt del bot ya dice algo sobre fotos, revísalo: puede contradecir esta opción. Pon solo servidores dedicados a imágenes cuyo contenido controle el cliente, no almacenamientos compartidos como s3.amazonaws.com. El navegador del visitante pide cada foto a ese servidor, que ve su dirección IP y podría poner una cookie: indícalo en la política de privacidad del sitio. La lista es pública.",
     },
     reasoning: {
       label: "Esfuerzo de razonamiento",
@@ -364,7 +364,7 @@ const en: typeof es = {
     },
     imageHosts: {
       label: "Picture hosts (optional)",
-      help: "One domain per line, without https or a path, for example images.example.com. The widget shows the pictures of these servers in the answers; a picture of any other one is a link. Empty: no pictures. The assistant takes them from the URLs in the prompt, the catalogue or its tools. List only servers dedicated to pictures whose content the client controls, not shared storage such as s3.amazonaws.com. The visitor's browser asks that server for each picture, so it sees their IP address and could set a cookie: say so in the site's privacy policy. The list is public.",
+      help: "One domain per line, without https or a path, for example images.example.com. The widget shows the pictures of these servers in the answers; a picture of any other one is a link. Empty: no pictures. The assistant takes them from the URLs in the prompt, the catalogue or its tools. If the bot's prompt already says something about pictures, review it: it can contradict this setting. List only servers dedicated to pictures whose content the client controls, not shared storage such as s3.amazonaws.com. The visitor's browser asks that server for each picture, so it sees their IP address and could set a cookie: say so in the site's privacy policy. The list is public.",
     },
     reasoning: {
       label: "Reasoning effort",

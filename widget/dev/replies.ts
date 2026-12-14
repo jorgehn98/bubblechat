@@ -52,6 +52,8 @@ export const imageReply = [
   "",
   `![A lamp on a desk](https://${IMAGE_HOST}/id/367/800/600)`,
   "",
+  "Its sheet: https://example.com/www/search/sheet.php?download=yes&id=13270.",
+  "",
   "This picture does not exist:",
   "",
   `![A lamp that is not there](https://${IMAGE_HOST}/id/0/missing.png)`,

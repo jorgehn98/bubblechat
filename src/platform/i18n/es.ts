@@ -1716,7 +1716,7 @@ export const es: Messages = {
       },
       imageHosts: {
         label: "Servidores de imágenes (opcional)",
-        help: "Un dominio por línea, sin https ni ruta, por ejemplo images.example.com. El widget muestra en las respuestas las fotos de estos servidores; una foto de cualquier otro sale como enlace. Vacío: sin fotos. El asistente las toma de las URL que haya en el prompt, el catálogo o sus herramientas. Pon solo servidores dedicados a imágenes cuyo contenido controle el cliente, no almacenamientos compartidos como s3.amazonaws.com. El navegador del visitante pide cada foto a ese servidor, que ve su dirección IP y podría poner una cookie: indícalo en la política de privacidad del sitio. La lista es pública.",
+        help: "Un dominio por línea, sin https ni ruta, por ejemplo images.example.com. El widget muestra en las respuestas las fotos de estos servidores; una foto de cualquier otro sale como enlace. Vacío: sin fotos. El asistente las toma de las URL que haya en el prompt, el catálogo o sus herramientas. Si el prompt del bot ya dice algo sobre fotos, revísalo: puede contradecir esta opción. Pon solo servidores dedicados a imágenes cuyo contenido controle el cliente, no almacenamientos compartidos como s3.amazonaws.com. El navegador del visitante pide cada foto a ese servidor, que ve su dirección IP y podría poner una cookie: indícalo en la política de privacidad del sitio. La lista es pública.",
       },
       reasoning: {
         label: "Esfuerzo de razonamiento",

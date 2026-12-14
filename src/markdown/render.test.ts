@@ -44,7 +44,7 @@ describe("renderMarkdown formatting", () => {
     ["1. a\n   more\n- b", "<ol><li>a<br>more</li></ol><ul><li>b</li></ul>"],
     ["intro\n- a\n\n\nafter", "<p>intro</p><ul><li>a</li></ul><p>after</p>"],
     ["```ts\nconst a = **b** < c;\n\n[x](https://a.com)\n```\ntext", "<pre><code>const a = **b** &lt; c;\n\n[x](https://a.com)</code></pre><p>text</p>"],
-    ["# title\n![img](https://a.com/i.png)\n> quote\nhttps://a.com", "<p># title<br><a href=\"https://a.com/i.png\" " + LINK + ">img</a><br>&gt; quote<br>https://a.com</p>"],
+    ["# title\n![img](https://a.com/i.png)\n> quote\nhttps://a.com", "<p># title<br><a href=\"https://a.com/i.png\" " + LINK + ">img</a><br>&gt; quote<br><a href=\"https://a.com\" " + LINK + ">a.com</a></p>"],
     ["", ""],
   ])("%j", (input, expected) => {
     expect(renderMarkdown(input)).toBe(expected);
@@ -185,6 +185,39 @@ describe("renderMarkdown labels", () => {
         '<div class="md-table" tabindex="0" role="region" aria-label="Table &quot;&lt;x&gt;&quot;"><table><thead><tr><th>a</th></tr></thead></table></div>',
     );
   });
+});
+
+const bareLink = (href: string, shown: string) => `<a href="${href}" ${LINK}>${shown}</a>`;
+
+describe("renderMarkdown bare URLs", () => {
+  it.each([
+    ["Sheet: https://www.example.com/a/sheet.php?d=1&id=2.", `Sheet: ${bareLink("https://www.example.com/a/sheet.php?d=1&amp;id=2", "www.example.com/a/sheet.php?d=1&amp;id=2")}.`],
+    ["https://example.com/a/very/long/path/to/a/sheet.pdf", bareLink("https://example.com/a/very/long/path/to/a/sheet.pdf", "example.com/a/very/long/path/to/a/s…")],
+    ["(https://a.com/x(1).jpg), b", `(${bareLink("https://a.com/x(1).jpg", "a.com/x(1).jpg")}), b`],
+    ["**https://a.com/** and *https://a.com/b_c_d*", `<strong>${bareLink("https://a.com/", "a.com")}</strong> and <em>${bareLink("https://a.com/b_c_d", "a.com/b_c_d")}</em>`],
+    ["«https://a.com/ñ» https://a.com/&", `«${bareLink("https://a.com/ñ", "a.com/ñ")}» ${bareLink("https://a.com/", "a.com")}&amp;`],
+    ['"https://a.com/b"<b>', `&quot;${bareLink("https://a.com/b", "a.com/b")}&quot;&lt;b&gt;`],
+  ])("makes a link of the one in %j, shortened", (input, expected) => {
+    const html = renderMarkdown(input);
+    expect(html).toBe(`<p>${expected}</p>`);
+    expectSafeDom(html);
+  });
+
+  it("always shows the whole host, however long, so the link does not hide where it goes", () => {
+    const host = `bank.example.${"a".repeat(50)}.evil.example`;
+    expect(renderMarkdown(`https://${host}/login`)).toContain(`>${host}/login</a>`);
+  });
+
+  it.each(["http://a.com", "xhttps://a.com", "https://", "https://bank.example@evil.example/", "`https://a.com`", "[x](https://a.com", "[x](https://a.com/ b)", `https://a.com/${"a".repeat(2_048)}`])("leaves %j as text", (input) => {
+    expect(renderMarkdown(input)).not.toContain("<a ");
+  });
+
+  it.each(["https://", "https://a@", "https://a.com/)", "https://a.com/ ", "(https://a.com/b) "])("renders 20 000 repetitions of %j quickly", (unit) => {
+    const start = performance.now();
+    const html = renderMarkdown(unit.repeat(20_000));
+    expect(performance.now() - start).toBeLessThan(1500);
+    expectSafeDom(html);
+  }, 20_000);
 });
 
 const IMAGES = { hosts: ["img.example.com"] };

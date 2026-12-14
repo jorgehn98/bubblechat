@@ -32,6 +32,13 @@ const MAX_COLUMNS = 20;
 // answer cannot make the transcript or the widget build thousands of rows.
 const MAX_ROWS = 200;
 const WORD = /[\p{L}\p{N}]/u;
+// A URL written without link syntax: up to a space, a quote, an angle bracket, a backtick or a backslash, in escaped text.
+// Bounded just over MAX_URL, so a longer run is refused without being read whole at every "https://" inside it.
+const BARE_URL = /https:\/\/(?:&amp;|[^\s&`\\]){1,2048}/y;
+// What ends a sentence, or the markup around a URL, rather than the URL.
+const SENTENCE_END = ".,;:!?*_~…»”’";
+// Most characters shown of what follows the host of a bare URL; the host is always whole, as it says where the link goes.
+const SHOWN_PATH = 24;
 const EMPHASIS = ["", "<em>", "<strong>", "<em><strong>"];
 const EMPHASIS_END = ["", "</em>", "</strong>", "</strong></em>"];
 
@@ -219,6 +226,35 @@ function isSafeUrl(escaped: string): boolean {
   }
 }
 
+/** The bare URL at `at` without the punctuation after it, or "" if there is none that can be a link. Escaped, as the text. */
+function bareUrl(s: string, at: number, to: number): string {
+  BARE_URL.lastIndex = at;
+  const url = BARE_URL.exec(s)?.[0].slice(0, to - at) ?? "";
+  if (url.length > MAX_URL) return "";
+  // A closing bracket is the URL's only with its pair inside it: "(see https://a.com/b(1))".
+  const unpaired = (open: string, close: string) => url.split(close).length - url.split(open).length;
+  let round = unpaired("(", ")");
+  let square = unpaired("[", "]");
+  let end = url.length;
+  for (;;) {
+    const last = url[end - 1];
+    if (last === ")" && round-- > 0) end--;
+    else if (last === "]" && square-- > 0) end--;
+    else if (url.endsWith("&amp;", end)) end -= 5;
+    else if (last && SENTENCE_END.includes(last)) end--;
+    else break;
+  }
+  const trimmed = url.slice(0, end);
+  return isSafeUrl(trimmed) ? trimmed : "";
+}
+
+/** How a bare URL reads: its host and the start of the rest, without the scheme. Escaped. */
+function shownUrl(escaped: string): string {
+  const url = unescapeHtml(escaped);
+  const rest = [...url.slice(HTTPS.length).replace(/^[^/?#]*\/?$|^[^/?#]*/, "")];
+  return escapeHtml(new URL(url).host + rest.slice(0, SHOWN_PATH).join("") + (rest.length > SHOWN_PATH ? "…" : ""));
+}
+
 // `s` is one already-escaped line; inline markup never spans lines.
 function renderInline(s: string, extras: Extras): string {
   const nextTick = finder(s, "`");
@@ -290,6 +326,14 @@ function renderInline(s: string, extras: Extras): string {
         if (link && link.end > i + 1) {
           out += `<a href="${link.href}" rel="noopener noreferrer" target="_blank">${span(i + 1, link.end, false)}${extras.link}</a>`;
           i = link.next;
+          continue;
+        }
+      } else if (c === "h" && links && s.startsWith(HTTPS, i) && !isWord(s[i - 1]) && !s.startsWith("](", i - 2)) {
+        // Not after "](": that is a link that is still arriving, or one that was refused.
+        const url = bareUrl(s, i, to);
+        if (url) {
+          out += `<a href="${url}" rel="noopener noreferrer" target="_blank">${shownUrl(url)}${extras.link}</a>`;
+          i += url.length;
           continue;
         }
       } else if (c === "*" || c === "_") {

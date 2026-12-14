@@ -1,6 +1,6 @@
 import type { Analysis } from "@/cores/analytics";
 import type { ConversationSummary } from "@/cores/conversations";
-import { markdownText } from "@/markdown/text";
+import { markdownExcerpt } from "@/markdown/text";
 import { plural, type Locale, type Messages } from "@/platform/i18n";
 import type { ConversationRow } from "@/ui/templates/conversations/ConversationList";
 
@@ -34,7 +34,7 @@ export function conversationRows(
       question: item.question ?? c.noQuestion,
       // The answer is the assistant's Markdown: the excerpt shows its text without the markers.
       // An answer with nothing to read once rendered (an empty code block) has no excerpt.
-      answer: (item.answer === null ? "" : markdownText(item.answer)) || undefined,
+      answer: (item.answer === null ? "" : markdownExcerpt(item.answer)) || undefined,
       messages: plural(locale, c.messages, item.messageCount),
       cost: cost(item.id),
       ...(item.test && { test: c.test }),
