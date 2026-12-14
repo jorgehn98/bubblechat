@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.16] - 2026-12-14
+
+### Fixed
+
+- A URL the assistant writes without link syntax (`https://…`) is a link in the widget and in the transcript; it was plain text (#41, #42). It reads as its whole host and the first 24 characters of the rest, so a long one no longer fills the bubble.
+- The conversation list no longer shows the raw markup of an image or a link when the excerpt of the answer was cut inside it (#41, #42).
+
+### Changed
+
+- The assistant is told to copy the URLs a tool returns exactly, host included, and to translate the description of a picture when the catalogue is in another language than the conversation (#41, #42).
+- Pictures in the widget sit on a light background in both themes, so a square one has no dark bands in the dark theme. The help of «Picture hosts» warns that the bot's prompt can contradict it.
+
+### Upgrading
+
+- No migration. Going back to 1.0.15 is safe; see [Rolling back](docs/guides/deploy.md#rolling-back). The prompt of every bot with tools changes, so its cached prefix is built again once.
+
 ## [1.0.15] - 2026-12-14
 
 ### Added
