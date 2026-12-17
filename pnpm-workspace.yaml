@@ -13,9 +13,10 @@ minimumReleaseAgeExclude:
 allowBuilds:
   esbuild: false
 
-# drizzle-kit pulls @esbuild-kit/core-utils, which pins esbuild ~0.18.20, affected by GHSA-67mh-4wv8-2f99 (its
-# development server answers any website). Nothing here runs that server, but the advisory flags the lockfile, so
-# it gets the esbuild drizzle-kit already uses. Remove this once drizzle-kit drops @esbuild-kit.
+# drizzle-kit pulls @esbuild-kit/core-utils, which pins esbuild ~0.18.20, affected
+# by GHSA-67mh-4wv8-2f99 (its development server answers any website). Nothing
+# here runs that server, but the advisory flags the lockfile, so it gets the
+# esbuild drizzle-kit already uses. Remove once drizzle-kit drops @esbuild-kit.
 overrides:
   '@esbuild-kit/core-utils>esbuild': 0.25.12
 
