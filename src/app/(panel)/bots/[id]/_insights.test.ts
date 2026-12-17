@@ -91,14 +91,41 @@ describe("a bot's month", () => {
     expect(analysis.intents).toEqual([{ key: "price", label: "Precio", count: "3", share: expect.stringContaining("75") }]);
   });
 
-  it("shows the answer feedback KPI only when there are ratings", () => {
+  it("shows the answer feedback as a card only when there are ratings, outside the KPI strip", () => {
     expect(ready().metrics.feedback).toBeUndefined();
     const rated = ready({ metrics: { ...metrics, feedback: { positive: 3, negative: 1 } } });
-    expect(rated.metrics.feedback).toEqual({ label: "Respuestas útiles", value: "75 %", delta: "3 útiles · 1 no útiles" });
+    expect(rated.metrics.feedback).toEqual({
+      title: "Valoración de respuestas",
+      label: "Respuestas útiles",
+      value: "75 %",
+      delta: "3 útiles · 1 no útiles",
+    });
     const html = renderToStaticMarkup(createElement(BotInsights, block({ metrics: { ...metrics, feedback: { positive: 3, negative: 1 } } })));
+    expect(html).toContain("Valoración de respuestas");
     expect(html).toContain("Respuestas útiles");
     expect(html).toContain("3 útiles · 1 no útiles");
-    expect(renderToStaticMarkup(createElement(BotInsights, block()))).not.toContain("Respuestas útiles");
+    expect(html.match(/--bc-cols:/g)).toHaveLength(1);
+    expect(html).toContain("--bc-cols:5");
+    expect(html).not.toContain("--bc-cols:6");
+    expect(renderToStaticMarkup(createElement(BotInsights, block()))).not.toContain("Valoración de respuestas");
+  });
+
+  it("keeps the KPI strip at six columns with analysis, saved time and feedback, and does not round 100% over a negative", () => {
+    const full = { ...metrics, timeSavedMinutes: 60, feedback: { positive: 199, negative: 1 } };
+    const view = ready({ metrics: full });
+    expect(view.metrics.feedback?.value).toContain("99,5");
+    expect(view.metrics.feedback?.value).not.toContain("100");
+    expect(view.metrics.feedback?.title).toBe("Valoración de respuestas");
+    const html = renderToStaticMarkup(createElement(BotInsights, block({ metrics: full })));
+    expect(html.match(/--bc-cols:/g)).toHaveLength(1);
+    expect(html).toContain("--bc-cols:6");
+    expect(html).not.toContain("--bc-cols:7");
+    expect(html).toContain("Valoración de respuestas");
+    const almost = ready({ metrics: { ...metrics, feedback: { positive: 1999, negative: 1 } } });
+    expect(almost.metrics.feedback?.value).toContain("99,9");
+    expect(almost.metrics.feedback?.value).not.toContain("100");
+    const clean = ready({ metrics: { ...metrics, feedback: { positive: 3, negative: 0 } } });
+    expect(clean.metrics.feedback?.value).toContain("100");
   });
 
   it("gives the cost to the admin only", () => {

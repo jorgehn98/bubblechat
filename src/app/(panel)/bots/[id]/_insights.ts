@@ -99,7 +99,7 @@ export function botInsightsBlock({
   const base = `/bots/${botId}`;
   const number = new Intl.NumberFormat(locale);
   const share = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
-  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
+  const feedbackShare = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   const shown = admin ? cost : undefined;
 
   // The tabs filter by the analysis date, so with the month's days they list what the block's figures count.
@@ -148,9 +148,10 @@ export function botInsightsBlock({
         timeSaved: timeSavedKpi(locale, m, timeSavedMinutes),
         ...(rated > 0 && {
           feedback: {
-            label: t.block.kpis.feedback,
-            value: percent.format(feedback.positive / rated),
-            delta: fill(t.block.feedbackNote, { positive: number.format(feedback.positive), negative: number.format(feedback.negative) }),
+            title: t.block.feedback.title,
+            label: t.block.feedback.label,
+            value: feedbackShare.format(Math.min(feedback.positive / rated, feedback.negative > 0 ? 0.999 : 1)),
+            delta: fill(t.block.feedback.note, { positive: number.format(feedback.positive), negative: number.format(feedback.negative) }),
           },
         }),
         appearances: appearanceRows(byAppearance, appearances, locale, { none: t.noAppearance, unknown: m.conversations.unknownAppearance }),
