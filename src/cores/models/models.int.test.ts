@@ -1,6 +1,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import type { streamText } from "ai";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { z } from "zod";
@@ -148,6 +149,7 @@ function tickingClock(step = 10, start = 1_000): () => number {
     return value;
   };
 }
+
 
 async function readAll(stream: ReadableStream<string>): Promise<string[]> {
   const parts: string[] = [];
@@ -372,27 +374,37 @@ describe("streamChat", () => {
     expect(await callRows(call.turnId)).toEqual(settled);
   });
 
-  it("records the duration and the first text of a chat step", async () => {
-    answerChat = answerWith({ id: "gen-timing-1", model: "openai/gpt-x", provider: "OpenAI", text: ["Hola", " mundo"], usage: { cost: 0.001 } });
-    const call = await startChat(chatInput(), { db, transport, now: tickingClock() });
+  it("records the exact duration and first text of a chat step", async () => {
+    let now = 1_000;
+    answerChat = (res) => {
+      now = 1_250;
+      answerWith({ id: "gen-timing-1", model: "openai/gpt-x", provider: "OpenAI", text: ["Hola", " mundo"], usage: { cost: 0.001 } })(res);
+    };
+    const call = await startChat(chatInput(), { db, transport, now: () => now });
     await call.done;
 
-    const [row] = await callRows(call.turnId);
-    expect(row?.durationMs).toBeGreaterThan(0);
-    expect(row?.firstTokenMs).toBeGreaterThan(0);
-    expect(row?.firstTokenMs).toBeLessThanOrEqual(row?.durationMs ?? 0);
+    expect(await callRows(call.turnId)).toMatchObject([{ durationMs: 250, firstTokenMs: 250 }]);
   });
 
-  it("records a duration without a first token when the call is aborted before any text", async () => {
+  it("records zero duration without a first token when the call is aborted before any text", async () => {
     const controller = new AbortController();
     controller.abort();
-    const call = await startChat(chatInput({ abortSignal: controller.signal }), { db, transport, now: tickingClock() });
+    const call = await startChat(chatInput({ abortSignal: controller.signal }), { db, transport, now: () => 1_000 });
     await call.done;
 
-    const [row] = await callRows(call.turnId);
-    expect(row?.outcome).toBe("aborted");
-    expect(row?.durationMs).toBeGreaterThan(0);
-    expect(row?.firstTokenMs).toBeNull();
+    expect(await callRows(call.turnId)).toMatchObject([{ outcome: "aborted", durationMs: 0, firstTokenMs: null }]);
+  });
+
+  it("records a synchronous stream failure with its duration and no first token", async () => {
+    let now = 1_000;
+    const stream = (() => {
+      now = 1_350;
+      throw new Error("sync boom");
+    }) as unknown as typeof streamText;
+    const input = chatInput();
+    await expect(startChat(input, { db, transport, now: () => now, stream })).rejects.toBeInstanceOf(ModelCallError);
+    const [row] = await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, input.clientId));
+    expect(row).toMatchObject({ outcome: "failed", durationMs: 350, firstTokenMs: null });
   });
 
   it("errors the stream with a safe code when OpenRouter refuses the call, and records the failure", async () => {
@@ -422,7 +434,9 @@ describe("streamChat", () => {
   });
 
   it("delivers every delta received before an error sent inside the stream, then fails and queues the cost lookup", async () => {
+    let now = 1_000;
     answerChat = (res) => {
+      now = 1_120;
       res.writeHead(200, { "content-type": "text/event-stream" });
       writeEvent(res, { id: "gen-midfail-1", model: "openai/gpt-x", choices: [{ index: 0, delta: { content: "Ho" } }] });
       writeEvent(res, { id: "gen-midfail-1", model: "openai/gpt-x", choices: [{ index: 0, delta: { content: "la" } }] });
@@ -430,7 +444,7 @@ describe("streamChat", () => {
       res.end("data: [DONE]\n\n");
     };
     const { value: call, logged } = await capturingLogs(async () => {
-      const started = await startChat(chatInput(), { db, transport });
+      const started = await startChat(chatInput(), { db, transport, now: () => now });
       // Nothing is read until the call has ended: the deltas must still all arrive before the error.
       expect(await started.done).toMatchObject({ outcome: "failed", text: "Hola" });
       return started;
@@ -443,7 +457,9 @@ describe("streamChat", () => {
     const failure = await reader.read().catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ModelCallError);
     expect(failure).toMatchObject({ code: "upstream_502" });
-    expect(await callRows(call.turnId)).toMatchObject([{ outcome: "failed", errorCode: "upstream_502", generationId: "gen-midfail-1", costState: "pending" }]);
+    expect(await callRows(call.turnId)).toMatchObject([
+      { outcome: "failed", errorCode: "upstream_502", generationId: "gen-midfail-1", costState: "pending", durationMs: 120, firstTokenMs: 120 },
+    ]);
     expect(await settleJobs(call.turnId)).toHaveLength(1);
   });
 
@@ -505,25 +521,28 @@ describe("streamChat", () => {
     expect(await settleJobs(call.turnId)).toHaveLength(1);
   });
 
-  it("stops when the caller's abort signal fires and closes the text stream", async () => {
+  it("stops when the caller's abort signal fires, keeping the first token time of the text received", async () => {
     let upstreamClosed!: () => void;
     const closed = new Promise<void>((resolve) => (upstreamClosed = resolve));
+    let now = 1_000;
     answerChat = async (res) => {
       res.writeHead(200, { "content-type": "text/event-stream" });
+      now = 1_200;
       writeEvent(res, { id: "gen-signal-1", model: "openai/gpt-x", choices: [{ index: 0, delta: { content: "Hola" } }] });
       await new Promise((resolve) => res.on("close", resolve));
       upstreamClosed();
     };
     const controller = new AbortController();
-    const call = await startChat(chatInput({ abortSignal: controller.signal }), { db, transport });
+    const call = await startChat(chatInput({ abortSignal: controller.signal }), { db, transport, now: () => now });
 
     const reader = call.textStream.getReader();
     expect(await reader.read()).toEqual({ done: false, value: "Hola" });
+    now = 1_800;
     controller.abort();
     expect(await reader.read()).toEqual({ done: true, value: undefined });
     await closed;
     expect(await call.done).toMatchObject({ outcome: "aborted", text: "Hola", finishReason: null, model: null });
-    expect(await callRows(call.turnId)).toMatchObject([{ outcome: "aborted", generationId: "gen-signal-1" }]);
+    expect(await callRows(call.turnId)).toMatchObject([{ outcome: "aborted", generationId: "gen-signal-1", durationMs: 200, firstTokenMs: 200 }]);
   });
 
   it("records a cancellation before the first chunk without a cost warning", async () => {
@@ -638,20 +657,30 @@ describe("streamChat with tools", () => {
     expect(JSON.stringify(second?.body.messages)).toContain("10 EUR");
   });
 
-  it("records first token only for the step that emitted text, with a duration for every step", async () => {
+  it("excludes tool execution from each step's duration and keeps first token only for text steps", async () => {
+    let now = 1_000;
     answerInOrder([
-      answerWithTools({ id: "gen-timing-tool-1", calls: [{ id: "call_t", name: "lookup", args: { q: "x" } }], usage: { cost: 0.001 } }),
-      answerWith({ id: "gen-timing-tool-2", model: "openai/gpt-x", provider: "OpenAI", text: ["Listo"], usage: { cost: 0.002 } }),
+      (res) => {
+        now = 1_200;
+        answerWithTools({ id: "gen-timing-tool-1", calls: [{ id: "call_t", name: "lookup", args: { q: "x" } }], usage: { cost: 0.001 } })(res);
+      },
+      (res) => {
+        now = 6_600;
+        answerWith({ id: "gen-timing-tool-2", model: "openai/gpt-x", provider: "OpenAI", text: ["Listo"], usage: { cost: 0.002 } })(res);
+      },
     ]);
-    const call = await startChat(toolPrompt([lookupSpec(async () => ({ output: {} }))]), { db, transport, now: tickingClock() });
+    const execute = vi.fn<ToolSpec["execute"]>(async () => {
+      // A slow webhook/MCP tool: its 5 s must not be attributed to the model.
+      now += 5_000;
+      return { output: {} };
+    });
+    const call = await startChat(toolPrompt([lookupSpec(execute)]), { db, transport, now: () => now });
     await call.done;
 
     const [first, second] = await callRows(call.turnId);
-    expect(first?.durationMs).toBeGreaterThan(0);
-    expect(first?.firstTokenMs).toBeNull();
-    expect(second?.durationMs).toBeGreaterThan(0);
-    expect(second?.firstTokenMs).toBeGreaterThan(0);
-    expect(second?.firstTokenMs).toBeLessThanOrEqual(second?.durationMs ?? 0);
+    expect(execute).toHaveBeenCalledOnce();
+    expect(first).toMatchObject({ durationMs: 200, firstTokenMs: null });
+    expect(second).toMatchObject({ durationMs: 400, firstTokenMs: 400 });
   });
 
   it("sends the session and the caching directive on every step of a call (MDL-D26)", async () => {

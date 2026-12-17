@@ -215,7 +215,7 @@ describe("botModelMetrics", () => {
   });
 
   it("returns zeros and no models for an empty month or an unknown or malformed bot", async () => {
-    for (const botId of [`bot_missing_${randomUUID()}`, "not a bot", ""]) {
+    for (const botId of [`bot_missing_${randomUUID()}`, "not a bot", "", "x".repeat(129), "a\u0000b"]) {
       expect(await botModelMetrics(admin, { botId, month })).toEqual({
         month,
         totals: {
@@ -234,6 +234,22 @@ describe("botModelMetrics", () => {
         byModel: [],
       });
     }
+  });
+
+  it("counts a zero duration as a latency sample but leaves it out of tokens per second", async () => {
+    const bot = `bot_zero_duration_${randomUUID()}`;
+    await seed(bot, [
+      { outcome: "completed", costState: "known", costUsd: "0.001", outputTokens: 100, durationMs: 0 },
+      { outcome: "completed", costState: "known", costUsd: "0.001", outputTokens: 50, durationMs: 500 },
+    ]);
+    const result = await botModelMetrics(admin, { botId: bot, month });
+    expect(result.totals).toMatchObject({
+      calls: 2,
+      durationSamples: 2,
+      meanDurationMs: 250,
+      maxDurationMs: 500,
+      tokensPerSecond: 100,
+    });
   });
 
   it("normalizes a uuid bot id to lowercase and rejects an invalid month for the admin", async () => {

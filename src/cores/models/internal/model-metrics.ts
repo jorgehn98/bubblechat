@@ -36,12 +36,9 @@ export interface BotModelMetrics {
   byModel: Array<{ model: string } & ModelCallStats>;
 }
 
+const MAX_BOT_ID_LENGTH = 128;
 const monthSchema = z.string("invalid").regex(/^(19[7-9]\d|2\d{3})-(0[1-9]|1[0-2])-01$/, "invalid");
-const id = z
-  .string()
-  .max(128)
-  .transform((value) => (isUuid(value) ? value.toLowerCase() : value));
-const inputSchema = z.strictObject({ botId: id, month: monthSchema });
+const inputSchema = z.strictObject({ botId: z.string(), month: monthSchema });
 
 const rowSchema = z.object({
   model: z.string().nullable(),
@@ -96,7 +93,13 @@ const windowOf = (month: string): { since: Date; until: Date } => {
 /** A bot's model metrics for a UTC month: all purposes, grouped by countedModelSql, admin only (MDL-D8, MDL-D29). */
 export async function botModelMetrics(scope: Scope, input: z.input<typeof inputSchema>): Promise<BotModelMetrics> {
   assertAdmin(scope);
-  const { botId, month } = parseInput(inputSchema, input);
+  const request = parseInput(inputSchema, input);
+  const { month } = request;
+  // A string Postgres cannot accept (NUL) or an oversized text id cannot match any bot: the empty month.
+  if (request.botId.length > MAX_BOT_ID_LENGTH || request.botId.includes("\u0000")) {
+    return { month, totals: emptyStats(), byModel: [] };
+  }
+  const botId = isUuid(request.botId) ? request.botId.toLowerCase() : request.botId;
   const { since, until } = windowOf(month);
   const rows = await getDb().execute<Record<string, unknown>>(sql`
     with calls as (

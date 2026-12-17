@@ -50,6 +50,8 @@ interface Deps {
   transport?: Transport;
   /** Monotonic clock for step latencies; tests pass a fake. */
   now?: () => number;
+  /** The streaming implementation; tests inject one that fails synchronously. */
+  stream?: typeof streamText;
 }
 
 type CallAttribution = Pick<CallRow, "turnId" | "clientId" | "botId" | "conversationId" | "appearanceId" | "purpose" | "keyMode" | "modelRequested">;
@@ -90,7 +92,7 @@ export function streamChat(input: ChatInput, db?: Db): Promise<ChatStream> {
   return startChat(input, { db: db ?? getDb() });
 }
 
-export async function startChat(rawInput: ChatInput, { db, transport: given, now = monotonicClock }: Deps): Promise<ChatStream> {
+export async function startChat(rawInput: ChatInput, { db, transport: given, now = monotonicClock, stream = streamText }: Deps): Promise<ChatStream> {
   const input = parseRecord(chatInputSchema, rawInput, "chat input");
   const transport = given ?? (await transportFor(input.clientId, db));
   const { apiKey } = transport;
@@ -126,6 +128,12 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
   let startedSteps = 0;
   // Start of each step, by step number: prepareStep is the fallback, onStepStart is the real start.
   const stepStarts = new Map<number, number>();
+  // End of each model response, before client-side tools run (onLanguageModelCallEnd).
+  const stepEnds = new Map<number, number>();
+  // Last stream part that came from the model; fallback for a stream cut before model-call-end.
+  const stepLastParts = new Map<number, number>();
+  // Maps the SDK's call id to its step so onLanguageModelCallEnd can time the model response alone.
+  const callSteps = new Map<string, number>();
   // First non-empty text delta of each step, by step number.
   const stepFirstTokens = new Map<number, number>();
   const callStartedAt = now();
@@ -136,7 +144,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
     signal = input.abortSignal ? AbortSignal.any([abort.signal, input.abortSignal]) : abort.signal;
     const openrouter = createOpenRouter({ apiKey, baseURL: transport.baseURL, compatibility: "strict" });
     toolRuntime = input.tools?.length ? createToolRuntime(input.tools, turnId, signal) : undefined;
-    result = streamText({
+    result = stream({
       model: openrouter(input.model.primary, {
         models: input.model.fallbacks,
         // The data policy and the bot's pinned provider (MDL-D5, MDL-D27).
@@ -185,9 +193,15 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
       onError: ({ error }) => {
         console.error(`Model call ${turnId} stream error: ${modelErrorCode(error)}`);
       },
-      onStepStart: ({ stepNumber }) => {
+      onStepStart: ({ stepNumber, callId }) => {
         startedSteps = Math.max(startedSteps, stepNumber + 1);
         stepStarts.set(stepNumber, now());
+        callSteps.set(callId, stepNumber);
+      },
+      // Fires after the model response is parsed and before client-side tools execute, so their time is excluded.
+      onLanguageModelCallEnd: ({ callId }) => {
+        const stepNumber = callSteps.get(callId);
+        if (stepNumber !== undefined) stepEnds.set(stepNumber, now());
       },
     });
   } catch (error) {
@@ -250,13 +264,23 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
     };
     try {
       for await (const part of result.stream) {
-        if (part.type === "raw") observeRaw(live, part.rawValue);
-        else if (part.type === "text-delta") {
+        if (part.type === "raw") {
+          stepLastParts.set(steps.length, now());
+          observeRaw(live, part.rawValue);
+        } else if (part.type === "text-delta") {
           if (part.text === "") continue;
-          if (!stepFirstTokens.has(steps.length)) stepFirstTokens.set(steps.length, now());
+          const stepNumber = steps.length;
+          const at = now();
+          if (!stepFirstTokens.has(stepNumber)) stepFirstTokens.set(stepNumber, at);
+          stepLastParts.set(stepNumber, at);
           emit(separateNextText ? `\n\n${part.text}` : part.text);
           separateNextText = false;
-        } else if (part.type === "tool-call") stepCalls.push(part.toolCallId);
+        } else if (part.type === "tool-call") {
+          stepLastParts.set(steps.length, now());
+          stepCalls.push(part.toolCallId);
+        } else if (part.type === "reasoning-delta") {
+          stepLastParts.set(steps.length, now());
+        }
         else if (part.type === "tool-error" && !toolRuntime?.wasRun(part.toolCallId)) {
           rejected.push({ step: steps.length, ...(TOOL_NAME.test(part.toolName) ? { toolName: part.toolName } : {}) });
         } else if (part.type === "error") {
@@ -273,6 +297,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
           model = live.model ?? null;
           const usage = part.providerMetadata?.openrouter?.usage;
           const stepNumber = steps.length;
+          const endedAt = stepEnds.get(stepNumber) ?? stepLastParts.get(stepNumber) ?? now();
           steps.push({
             step: stepNumber,
             outcome: live.error === undefined ? "completed" : "failed",
@@ -280,7 +305,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
             inputTokens: boundedCount(part.usage.inputTokens),
             outputTokens: boundedCount(part.usage.outputTokens),
             costUsd: isRecord(usage) ? boundedCost(usage.cost) : null,
-            timing: timingSince(stepStarts.get(stepNumber) ?? callStartedAt, now(), stepFirstTokens.get(stepNumber)),
+            timing: timingSince(stepStarts.get(stepNumber) ?? callStartedAt, endedAt, stepFirstTokens.get(stepNumber)),
           });
           live = {};
         }
@@ -299,6 +324,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
     // The step that was running when the call ended, or step 0 if none finished.
     if (steps.length === 0 || startedSteps > steps.length) {
       const stepNumber = steps.length;
+      const endedAt = stepEnds.get(stepNumber) ?? stepLastParts.get(stepNumber) ?? now();
       steps.push({
         step: stepNumber,
         outcome,
@@ -306,7 +332,7 @@ export async function startChat(rawInput: ChatInput, { db, transport: given, now
         inputTokens: null,
         outputTokens: null,
         costUsd: null,
-        timing: timingSince(stepStarts.get(stepNumber) ?? callStartedAt, now(), stepFirstTokens.get(stepNumber)),
+        timing: timingSince(stepStarts.get(stepNumber) ?? callStartedAt, endedAt, stepFirstTokens.get(stepNumber)),
       });
     }
     await settle(db, call, outcome, steps, firstError, rejected);
