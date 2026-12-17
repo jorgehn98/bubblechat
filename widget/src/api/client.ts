@@ -1,6 +1,8 @@
 import type {
   ApiErrorBody,
   HistoryResponse,
+  PersistenceRequest,
+  PersistenceResponse,
   PublicConfig,
   PublicStatus,
   SessionRequest,
@@ -64,6 +66,10 @@ export function createApi(origin: string) {
     },
     async session(request: SessionRequest): Promise<SessionResponse> {
       return (await call("session", json(request))).json() as Promise<SessionResponse>;
+    },
+    /** Extends to 30 days when the visitor ticks remember, or shortens back to 24 h when they untick it. */
+    async persistence(token: string, request: PersistenceRequest): Promise<PersistenceResponse> {
+      return (await call("persistence", json(request), token)).json() as Promise<PersistenceResponse>;
     },
     async history(token: string): Promise<HistoryResponse> {
       return (await call("history", {}, token)).json() as Promise<HistoryResponse>;

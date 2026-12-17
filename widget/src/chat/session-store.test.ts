@@ -201,6 +201,26 @@ describe("conversation persistence opt-in", () => {
     expect(store.read()?.token).toBe("tok_1");
   });
 
+  it("stores the expiry the server confirms when moving between storages, and keeps no entry when shortening expires now", () => {
+    const store = createSessionStore("app_1");
+    store.configure({ days: 30 });
+    store.write({ token: "tok_1", expiresAt: "2099-01-01T00:00:00Z" });
+
+    expect(store.remember(true, "2027-01-16T00:00:00.000Z")).toBe(true);
+    expect(localStored()).toEqual({ token: "tok_1", expiresAt: "2027-01-16T00:00:00.000Z" });
+    expect(sessionStored()).toBeNull();
+
+    expect(store.remember(false, "2000-01-01T00:00:00.000Z")).toBe(true);
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(store.isRemembered()).toBe(false);
+
+    store.write({ token: "tok_2", expiresAt: "2099-01-01T00:00:00Z" });
+    expect(store.remember(true, "2027-01-16T00:00:00.000Z")).toBe(true);
+    expect(store.remember(false, "2099-01-02T00:00:00.000Z")).toBe(true);
+    expect(sessionStored()).toEqual({ token: "tok_2", expiresAt: "2099-01-02T00:00:00.000Z" });
+  });
+
   it("keeps the session in sessionStorage when remembering cannot be written", () => {
     const realLocal = localStorage;
     vi.stubGlobal("localStorage", {

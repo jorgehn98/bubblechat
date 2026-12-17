@@ -160,17 +160,26 @@ export function createSessionStore(appearanceId: string) {
   const isRemembered = (): boolean => configured && persistenceDays > 0 && readFrom("local") !== null && readFrom("local") !== "unavailable";
 
   /**
-   * Moves the current session between sessionStorage (not remembered) and localStorage (remembered).
-   * Returns false when remembering could not be written; it then stays in the previous store.
+   * Moves the current session between sessionStorage (not remembered) and localStorage (remembered),
+   * with the expiry the server confirmed. When the new expiry is already past on unticking, no entry is
+   * kept: that session has expired. Returns false when remembering could not be written; it then
+   * stays in the previous store.
    */
-  function remember(on: boolean): boolean {
+  function remember(on: boolean, expiresAt?: string): boolean {
     if (!configured || persistenceDays === 0) return false;
+    const session = read();
+    if (!on) removeKey("local");
+    if (session === null) return !on;
+    const next = expiresAt !== undefined && Number.isFinite(Date.parse(expiresAt)) ? { ...session, expiresAt } : session;
     if (!on) {
-      const session = read();
-      removeKey("local");
-      if (session === null) return true;
-      if (!writeKey("session", session)) {
-        memory = session;
+      if (Date.parse(next.expiresAt) <= Date.now()) {
+        removeKey("session");
+        memory = null;
+        memoryActive = false;
+        return true;
+      }
+      if (!writeKey("session", next)) {
+        memory = next;
         memoryActive = true;
       } else {
         memory = null;
@@ -178,9 +187,7 @@ export function createSessionStore(appearanceId: string) {
       }
       return true;
     }
-    const session = read();
-    if (session === null) return false;
-    if (!writeKey("local", session)) return false;
+    if (!writeKey("local", next)) return false;
     removeKey("session");
     memory = null;
     memoryActive = false;

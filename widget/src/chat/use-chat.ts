@@ -53,6 +53,8 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [failure, setFailure] = useState<StartFailure>({ text: t.startError, retry: true });
   const [remembered, setRemembered] = useState(() => store.isRemembered());
+  const [remembering, setRemembering] = useState(false);
+  const rememberingRef = useRef(false);
   // A new object each time, so the same text is heard again.
   const announce = (text: string) => setNotice({ text });
   // Refs: async flows must see the latest values, not the render they started in.
@@ -289,17 +291,55 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     return true;
   }
 
-  /** Visitor's opt-in for persistent storage: off until they tick it, and lost when the entry is cleared. */
-  function remember(on: boolean): void {
-    if (!store.remember(on)) {
-      if (on) announce(t.rememberFailed);
-      return;
+  /**
+   * Visitor's opt-in for persistent storage: asks the server for the new fixed expiry, and only moves
+   * the entry (or updates its expiry) after the server answers. Off until they tick it and lost when
+   * the entry is cleared. Unticking always retires localStorage even if the server cannot be reached.
+   */
+  async function remember(on: boolean): Promise<void> {
+    if (rememberingRef.current) return;
+    const token = tokenRef.current;
+    if (token === null) return;
+    rememberingRef.current = true;
+    setRemembering(true);
+    const epoch = epochRef.current;
+    try {
+      let expiresAt: string;
+      try {
+        ({ expiresAt } = await api.persistence(token, { remember: on }));
+      } catch (error) {
+        if (epochRef.current !== epoch) return;
+        if (on) {
+          if (isUnauthorized(error)) {
+            store.clear();
+            setRemembered(false);
+          }
+          announce(t.rememberFailed);
+          return;
+        }
+        store.remember(false);
+        setRemembered(false);
+        announce(t.forgotten);
+        return;
+      }
+      if (epochRef.current !== epoch) return;
+      if (on && (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now())) {
+        announce(t.rememberFailed);
+        return;
+      }
+      if (!store.remember(on, expiresAt)) {
+        if (on) announce(t.rememberFailed);
+        return;
+      }
+      setRemembered(on);
+      announce(on ? t.remembered : t.forgotten);
+    } finally {
+      rememberingRef.current = false;
+      setRemembering(false);
     }
-    setRemembered(on);
-    announce(on ? t.remembered : t.forgotten);
   }
 
-  return { phase, status, items, busy, notice, failure, remembered, start, send, restart, remember, notify };
+  return { phase, status, items, busy, notice, failure, remembered, remembering, start, send, restart, remember, notify };
 }
 
 export type Chat = ReturnType<typeof useChat>;

@@ -41,7 +41,7 @@ const HOST_URL = `http://localhost:${HOST_PORT}`;
 const DENIED_URL = `http://localhost:${DENIED_PORT}`;
 
 const BUNDLE = new URL("../../public/widget.js", import.meta.url);
-const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_BODY_BYTES = 16 * 1024;
 const RETRY_AFTER_SECONDS = 30;
 const CHUNK_WORDS = 3;
@@ -52,6 +52,7 @@ const knownOrigins = new Set([...appearances.values()].flatMap((appearance) => a
 type Session = {
   appearance: MockAppearance;
   language: Language;
+  createdAt: number;
   expiresAt: number;
   messages: HistoryMessage[];
 };
@@ -200,11 +201,28 @@ async function handleSession(req: IncomingMessage, origin: string, res: ServerRe
     return sendJson(res, 200, response, headers);
   }
   const token = randomUUID();
-  const ttlMs = appearance.conversationPersistence ? appearance.conversationPersistence.days * 24 * 60 * 60 * 1000 : SESSION_TTL_MS;
-  const expiresAt = Date.now() + ttlMs;
-  sessions.set(token, { appearance, language, expiresAt, messages: [] });
+  const createdAt = Date.now();
+  const expiresAt = createdAt + SESSION_TTL_MS;
+  sessions.set(token, { appearance, language, createdAt, expiresAt, messages: [] });
   const response: SessionResponse = { token, expiresAt: new Date(expiresAt).toISOString(), status };
   sendJson(res, 200, response, headers);
+}
+
+async function handlePersistence(req: IncomingMessage, origin: string, res: ServerResponse): Promise<void> {
+  const headers = corsHeaders(origin);
+  const auth = authenticate(req);
+  if (!auth) return sendError(res, 401, "unauthorized", headers);
+  const { session } = auth;
+  if (!session.appearance.origins.includes(origin)) return sendError(res, 403, "origin_denied", headers);
+  const body = await readJson(req);
+  if (!isRecord(body) || typeof body.remember !== "boolean") {
+    return sendError(res, 400, "invalid", headers, { message: "Expected { remember: boolean }." });
+  }
+  const persistence = session.appearance.conversationPersistence;
+  if (!persistence) return sendError(res, 403, "forbidden", headers);
+  const ttlMs = body.remember ? persistence.days * 24 * 60 * 60 * 1000 : SESSION_TTL_MS;
+  session.expiresAt = session.createdAt + ttlMs;
+  sendJson(res, 200, { expiresAt: new Date(session.expiresAt).toISOString() }, headers);
 }
 
 function handleHistory(req: IncomingMessage, origin: string, res: ServerResponse): void {
@@ -293,6 +311,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<voi
       return handleConfig(url, origin, res);
     case "POST /api/widget/session":
       return handleSession(req, origin, res);
+    case "POST /api/widget/persistence":
+      return handlePersistence(req, origin, res);
     case "GET /api/widget/history":
       return handleHistory(req, origin, res);
     case "POST /api/widget/turn":

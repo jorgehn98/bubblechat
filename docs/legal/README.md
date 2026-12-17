@@ -42,7 +42,7 @@ The templates describe the product as of version 1.0.0, and every feature in the
 | Estimated usage total on the client user's home page | 1.0.0 | contract (clause 6.4), legal notice |
 | Pictures in the answers, loaded by the visitor's browser from the hosts listed per bot (off until the admin lists one) | 1.0.15 | privacy texts (second layer, browser storage), subprocessors, record of processing |
 | Admin MCP access (optional; personal data off by default per token) | 1.0.0 | subprocessors, record of processing |
-| Opt-in conversation persistence in the widget between tabs and visits (per appearance, off by default; only the session token in `localStorage`, 30 days) | unreleased | privacy texts (section 5.2), rights procedure |
+| Opt-in conversation persistence in the widget between tabs and visits (per appearance, off by default; the visitor's opt-in extends the session to 30 days and keeps only the session token in `localStorage`; unticking shortens it back to 24 hours) | unreleased | privacy texts (section 5.2), rights procedure |
 
 Two limits of the analytics change what you can sign. It is **one setting for the whole instance**: there is no switch per client or per bot, so turning it on analyses the conversations of every active client, archived ones excluded (if one of them does not agree, keep it off or give that client its own instance). And turning it on also analyses the conversations whose last message is **up to 7 days old**, which started before it was on: update the privacy texts before you turn it on.
 

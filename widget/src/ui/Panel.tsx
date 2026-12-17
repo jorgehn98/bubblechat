@@ -204,7 +204,8 @@ export function Panel({ config, apiOrigin, chat, t, onClose, onRestart, onPickLa
                   id="bc-remember"
                   type="checkbox"
                   checked={chat.remembered}
-                  onChange={(event) => chat.remember(event.currentTarget.checked)}
+                  disabled={chat.remembering}
+                  onChange={(event) => void chat.remember(event.currentTarget.checked)}
                   aria-describedby="bc-remember-hint"
                 />
                 <label for="bc-remember">
