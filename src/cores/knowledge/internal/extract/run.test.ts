@@ -156,8 +156,9 @@ describe("runChild", () => {
 
   it("starts the child with the 256 MB old-space heap, so a file that eats memory hits its limit", async () => {
     // The child reports V8's own heap limit instead of exhausting it: a real out-of-memory abort leaves a crash
-    // report on hosts with systemd-coredump on every run (#54). Old space plus young space: 352 MB on Node 26
-    // for 256; the default on a large host is gigabytes and 512 gives about 608.
+    // report on hosts with systemd-coredump on every run (#54). Old space plus young space, which V8 derives
+    // from the old space: 352 MB on Node 26 for 256, 608 for 512 and gigabytes without the flag. Remeasure on a
+    // Node upgrade.
     const probe = script(
       "heap.mjs",
       'import { getHeapStatistics } from "node:v8"; process.stdout.write(JSON.stringify({ ok: true, kind: "docx", markdown: String(getHeapStatistics().heap_size_limit), warnings: [] }));',
@@ -165,7 +166,7 @@ describe("runChild", () => {
     const result = await runChild("docx", Buffer.from("x"), { script: probe });
     const limitMb = Number((result as { markdown: string }).markdown) / 1024 / 1024;
     expect(limitMb).toBeGreaterThanOrEqual(256);
-    expect(limitMb).toBeLessThan(512);
+    expect(limitMb).toBeLessThan(384);
   });
 
   it("reports a child killed by a signal as extraction_failed and stays usable for the next file", async () => {
@@ -182,6 +183,7 @@ describe("runChild", () => {
     const hog = script("hog.mjs", "const keep = []; for (;;) keep.push(new Array(1_000_000).fill(1));");
     expect(await codeOf({ script: hog })).toBe("extraction_failed");
   }, 60_000);
+
   it("kills a child that does not finish in time", async () => {
     const started = Date.now();
     expect(await codeOf({ script: script("spin.mjs", "setInterval(() => {}, 1000)"), timeoutMs: 400 })).toBe("extraction_timeout");
