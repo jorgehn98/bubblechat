@@ -20,7 +20,16 @@ export {
   upsertRow,
   type ListRowsInput,
 } from "./catalogue";
-export { applyImport, getImport, listImportLines, previewImport, reviewImport } from "./importing";
+export {
+  applyImport,
+  getImport,
+  importCsvForIngest,
+  listImportLines,
+  previewImport,
+  reviewImport,
+  type IngestCatalogueInput,
+  type IngestCatalogueResult,
+} from "./importing";
 export type { CatalogueLanguage } from "./internal/language";
 export { assignRoles, assignRolesJob, ensureCatalogueRoles } from "./internal/assign-roles";
 export { purgeStaleImports, purgeStaleImportsJob } from "./internal/stale-imports";
