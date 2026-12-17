@@ -6,8 +6,8 @@ import { record as logEvent, type IdRecord } from "@/platform/events";
 import { sendJob, type JobOptions } from "@/platform/jobs";
 
 import { knoDocuments, knoUploads } from "../schema";
-import { AddDocumentError, type ExtractionErrorCode } from "./contract";
-import { extractFile } from "./extract/extract";
+import { AddDocumentError, type DocumentType, type ExtractionErrorCode } from "./contract";
+import { extractQueuedFile } from "./extract/extract";
 import { ExtractionError } from "./extract/run";
 import { INGEST_ATTEMPTS, INGEST_RETRIES, queueIngest } from "./ingest";
 import { EXTRACTIONS_AT_ONCE } from "./limits";
@@ -36,6 +36,7 @@ interface Pending {
   botId: string;
   clientId: string;
   name: string;
+  type: DocumentType;
   attempts: number;
 }
 
@@ -52,13 +53,20 @@ export async function extractQueued(data: IdRecord, db: Db = getDb()): Promise<v
     .update(knoDocuments)
     .set({ ingestAttempts: sql`${knoDocuments.ingestAttempts} + 1`, updatedAt: sql`now()` })
     .where(and(eq(knoDocuments.id, documentId), eq(knoDocuments.status, "queued"), lt(knoDocuments.ingestAttempts, INGEST_ATTEMPTS)))
-    .returning({ id: knoDocuments.id, botId: knoDocuments.botId, clientId: knoDocuments.clientId, name: knoDocuments.name, attempts: knoDocuments.ingestAttempts });
+    .returning({
+      id: knoDocuments.id,
+      botId: knoDocuments.botId,
+      clientId: knoDocuments.clientId,
+      name: knoDocuments.name,
+      type: knoDocuments.type,
+      attempts: knoDocuments.ingestAttempts,
+    });
   if (!pending) return;
   try {
     const [upload] = await db.select({ bytes: knoUploads.bytes }).from(knoUploads).where(eq(knoUploads.documentId, documentId));
     // Not possible while the document is queued; there is nothing to read if it happens.
     if (!upload) throw new AddDocumentError("extraction_failed");
-    const extracted = await extractFile(pending.name, upload.bytes);
+    const extracted = await extractQueuedFile(pending.type, upload.bytes);
     const stored = await db.transaction(async (tx) => {
       const updated = await tx
         .update(knoDocuments)

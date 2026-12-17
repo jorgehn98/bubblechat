@@ -113,23 +113,38 @@ export async function ingestKeyStatus(scope: Scope, clientId: string): Promise<I
 }
 
 /** The endpoint an active key opens, or null; the pattern is checked before the database is asked. */
-export async function endpointOf(key: string): Promise<{ id: string; clientId: string } | null> {
+export async function endpointOf(key: string): Promise<{ id: string; clientId: string; keyHash: string } | null> {
   if (!KEY_PATTERN.test(key)) return null;
+  const keyHash = hashOf(key);
   const [row] = await getDb()
     .select({ id: ingEndpoints.id, clientId: ingEndpoints.clientId })
     .from(ingEndpoints)
-    .where(and(eq(ingEndpoints.keyHash, hashOf(key)), isNull(ingEndpoints.revokedAt)));
-  return row ?? null;
+    .where(and(eq(ingEndpoints.keyHash, keyHash), isNull(ingEndpoints.revokedAt)));
+  return row ? { ...row, keyHash } : null;
 }
 
-/** Notes use of the key, at most once a minute, so a busy automation does not write the row on every request. */
-export async function noteUse(endpointId: string): Promise<void> {
+/** Whether the key that authenticated a request is still active and is still the row's current key. */
+export async function activeEndpoint(endpointId: string, keyHash: string): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ id: ingEndpoints.id })
+    .from(ingEndpoints)
+    .where(and(eq(ingEndpoints.id, endpointId), eq(ingEndpoints.keyHash, keyHash), isNull(ingEndpoints.revokedAt)));
+  return row !== undefined;
+}
+
+/**
+ * Notes use of the key, at most once a minute, so a busy automation does not write the row on every request.
+ * Only the authenticated key hash on an active row counts: a rotation or revocation meanwhile writes nothing.
+ */
+export async function noteUse(endpointId: string, keyHash: string): Promise<void> {
   await getDb()
     .update(ingEndpoints)
     .set({ lastUsedAt: sql`now()` })
     .where(
       and(
         eq(ingEndpoints.id, endpointId),
+        eq(ingEndpoints.keyHash, keyHash),
+        isNull(ingEndpoints.revokedAt),
         sql`(${ingEndpoints.lastUsedAt} is null or ${ingEndpoints.lastUsedAt} < now() - interval '1 minute')`,
       ),
     );

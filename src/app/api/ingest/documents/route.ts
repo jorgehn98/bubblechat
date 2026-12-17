@@ -1,4 +1,4 @@
-import { beginIngest, ingestDocument, type IngestSession } from "@/cores/ingest";
+import { beginIngest, ingestDocument, IngestUnauthorizedError, type IngestSession } from "@/cores/ingest";
 import { AddDocumentError, KNOWLEDGE_LIMITS } from "@/cores/knowledge";
 import { safeErrorCode } from "@/platform/db";
 import { InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
@@ -6,6 +6,7 @@ import { InvalidInputError, isUuid, NotFoundError } from "@/platform/domain";
 import { json, methodNotAllowed } from "../../_lib/http";
 import {
   BODY_DEADLINE_MS,
+  declaredContentLength,
   InvalidMultipart,
   readBoundedBody,
   readMultipart,
@@ -24,6 +25,7 @@ const MAX_MULTIPART_BYTES = KNOWLEDGE_LIMITS.maxUploadBytes + ENVELOPE_BYTES;
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 
 const invalidBody = (fields: Record<string, string>) => json(400, { error: "invalid_body", fields });
+const newFields = () => Object.create(null) as Record<string, string>;
 
 type DocumentRequest =
   | { botId: string; name?: string; file: { name: string; bytes: Uint8Array } }
@@ -34,7 +36,7 @@ type Parsed = { ok: true; value: DocumentRequest } | { ok: false; fields: Record
 function parseJson(value: unknown): Parsed {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return { ok: false, fields: { input: "invalid" } };
   const record = value as Record<string, unknown>;
-  const fields: Record<string, string> = {};
+  const fields = newFields();
   for (const key of Object.keys(record)) {
     if (key !== "botId" && key !== "name" && key !== "text") fields[key] = "unknown";
   }
@@ -50,7 +52,7 @@ function parseJson(value: unknown): Parsed {
 }
 
 async function parseMultipart(form: FormData): Promise<Parsed> {
-  const fields: Record<string, string> = {};
+  const fields = newFields();
   const allowed = new Set(["botId", "name", "file"]);
   for (const key of form.keys()) {
     if (!allowed.has(key)) fields[key] = "unknown";
@@ -85,6 +87,7 @@ function readFailure(error: unknown): Response | null {
 }
 
 function commandFailure(error: unknown): Response | null {
+  if (error instanceof IngestUnauthorizedError) return json(401, { error: "unauthorized" }, { "WWW-Authenticate": "Bearer" });
   if (error instanceof AddDocumentError) {
     if (error.code === "too_large") return json(413, { error: "too_large" });
     if (error.code === "too_many_queued") return json(429, { error: "too_many_queued" });
@@ -119,15 +122,16 @@ async function answer(request: Request): Promise<Response> {
   const jsonType = /^application\/json(?:\s*;|$)/i.test(contentType);
   if (!multipartType && !jsonType) return invalidBody({ input: "invalid" });
   const maxBytes = multipartType ? MAX_MULTIPART_BYTES : MAX_JSON_BYTES;
-  const declared = request.headers.get("content-length");
-  if (declared !== null && /^\d{1,15}$/.test(declared) && Number(declared) > maxBytes) return json(413, { error: "too_large" });
+  const declared = declaredContentLength(request);
+  if (declared !== null && declared > maxBytes) return json(413, { error: "too_large" });
 
-  if (multipartType) {
-    const release = userUploads.tryAcquire(`ingest:${session.keyId}`);
-    if (release === null) return json(409, { error: "extraction_busy" });
-    let leaveTurn: (() => void) | undefined;
-    try {
-      leaveTurn = await readTurns.take();
+  const release = userUploads.tryAcquire(`ingest:${session.keyId}`);
+  if (release === null) return json(409, { error: "extraction_busy" });
+  let leaveTurn: (() => void) | undefined;
+  try {
+    leaveTurn = await readTurns.take();
+    let parsed: Parsed;
+    if (multipartType) {
       let form: FormData;
       try {
         form = await readMultipart(request, { maxBytes, deadlineMs: BODY_DEADLINE_MS });
@@ -136,28 +140,29 @@ async function answer(request: Request): Promise<Response> {
         if (refused) return refused;
         throw error;
       }
-      return await add(session, await parseMultipart(form));
-    } finally {
-      leaveTurn?.();
-      release();
+      parsed = await parseMultipart(form);
+    } else {
+      let body: Buffer;
+      try {
+        body = await readBoundedBody(request, MAX_JSON_BYTES, BODY_DEADLINE_MS);
+      } catch (error) {
+        const refused = readFailure(error);
+        if (refused) return refused;
+        throw error;
+      }
+      let jsonValue: unknown;
+      try {
+        jsonValue = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+      } catch {
+        return invalidBody({ input: "invalid" });
+      }
+      parsed = parseJson(jsonValue);
     }
+    return await add(session, parsed);
+  } finally {
+    leaveTurn?.();
+    release();
   }
-
-  let body: Buffer;
-  try {
-    body = await readBoundedBody(request, MAX_JSON_BYTES, BODY_DEADLINE_MS);
-  } catch (error) {
-    const refused = readFailure(error);
-    if (refused) return refused;
-    throw error;
-  }
-  let jsonValue: unknown;
-  try {
-    jsonValue = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
-  } catch {
-    return invalidBody({ input: "invalid" });
-  }
-  return add(session, parseJson(jsonValue));
 }
 
 export async function POST(request: Request): Promise<Response> {

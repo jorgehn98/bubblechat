@@ -10,5 +10,5 @@ CREATE TABLE "ing_endpoints" (
 	CONSTRAINT "ing_endpoints_key_hash_key" UNIQUE("key_hash")
 );--> statement-breakpoint
 -- Written by hand: ingest may not import the clients schema, so Drizzle does not know this key.
--- It cascades (ING-D6): a client's key has no use without the client.
+-- It cascades (ING-D1): a client's key has no use without the client.
 ALTER TABLE "ing_endpoints" ADD CONSTRAINT "ing_endpoints_client_id_cli_clients_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."cli_clients"("id") ON DELETE cascade ON UPDATE no action;
