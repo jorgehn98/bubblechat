@@ -1,5 +1,6 @@
 import { isVisitorLanguage } from "@/platform/i18n/visitor-languages";
 
+import type { ProactiveConfig } from "./rules";
 import { defaultTexts, textsOf, type AppearanceTexts, type Language } from "./texts";
 
 export type PoweredByMode = "inherit" | "override" | "hide";
@@ -27,10 +28,12 @@ export interface AppearancePublicConfig {
     legalUrl?: string;
     welcome: string;
     inputPlaceholder: string;
+    proactiveMessage: string;
     buttons: { label: string; kind: "message" | "link"; value: string }[];
   };
   imageHosts: string[];
   poweredBy: { show: boolean; label?: string; url?: string };
+  proactive: ProactiveConfig;
 }
 
 /** The languages of the appearance's bot (BOT-D14): the active ones, the default first. */
@@ -47,6 +50,7 @@ export interface PublicSource extends ActiveLanguages {
   theme: "light" | "dark" | "auto";
   position: "left" | "right";
   radius: "sm" | "md" | "lg";
+  proactive: ProactiveConfig;
   texts: AppearanceTexts;
   poweredBy: { mode: PoweredByMode; name: string | null; url: string | null };
   /** Version of each image that exists, null for one that does not. */
@@ -83,10 +87,10 @@ export function fitLanguage(requested: unknown, { languages, defaultLanguage }: 
 export const imageUrl = (publicUrl: string, appearanceId: string, kind: ImageKind, version: number) =>
   `${publicUrl}/appearance-images/${appearanceId}/${kind}?v=${version}`;
 
-/** What the widget shows while a language's launcher label or input placeholder is empty: the editor offers them as hints. */
-export function widgetDefaultsFor(language: string): { launcherLabel: string; inputPlaceholder: string } {
-  const { launcherLabel, inputPlaceholder } = defaultTexts[isVisitorLanguage(language) ? language : "es"];
-  return { launcherLabel, inputPlaceholder };
+/** What the widget shows while a language's launcher label, input placeholder or proactive message is empty: the editor offers them as hints. */
+export function widgetDefaultsFor(language: string): { launcherLabel: string; inputPlaceholder: string; proactiveMessage: string } {
+  const { launcherLabel, inputPlaceholder, proactiveMessage } = defaultTexts[isVisitorLanguage(language) ? language : "es"];
+  return { launcherLabel, inputPlaceholder, proactiveMessage };
 }
 
 /**
@@ -126,9 +130,15 @@ export function toPublicConfig(
       ...(t.legalUrl === "" ? {} : { legalUrl: t.legalUrl }),
       welcome: t.welcome,
       inputPlaceholder: t.inputPlaceholder.trim() || fallback.inputPlaceholder,
+      proactiveMessage: t.proactiveMessage.trim() || fallback.proactiveMessage,
       buttons: t.buttons.map(({ label, kind, value }) => ({ label, kind, value })),
     },
     imageHosts: [...source.imageHosts],
+    proactive: {
+      enabled: source.proactive.enabled,
+      trigger: source.proactive.trigger,
+      delaySeconds: source.proactive.delaySeconds,
+    },
     poweredBy:
       mode === "hide"
         ? { show: false }

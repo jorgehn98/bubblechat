@@ -4,8 +4,24 @@ import type { Lang } from "../../_copy";
 
 /** What the widget writes by itself in each language. */
 const widgetWords = {
-  es: { ai: "IA", poweredBy: "Funciona con", privacy: "Política de privacidad", legal: "Aviso legal", launcherLabel: "Chatea con nosotros", inputPlaceholder: "Escribe tu mensaje…" },
-  en: { ai: "AI", poweredBy: "Powered by", privacy: "Privacy policy", legal: "Legal notice", launcherLabel: "Chat with us", inputPlaceholder: "Type your message…" },
+  es: {
+    ai: "IA",
+    poweredBy: "Funciona con",
+    privacy: "Política de privacidad",
+    legal: "Aviso legal",
+    launcherLabel: "Chatea con nosotros",
+    inputPlaceholder: "Escribe tu mensaje…",
+    proactiveMessage: "Hola, ¿necesitas ayuda?",
+  },
+  en: {
+    ai: "AI",
+    poweredBy: "Powered by",
+    privacy: "Privacy policy",
+    legal: "Legal notice",
+    launcherLabel: "Chat with us",
+    inputPlaceholder: "Type your message…",
+    proactiveMessage: "Hi, need any help?",
+  },
 };
 
 const es = {
@@ -57,6 +73,18 @@ const es = {
       radius: "Redondeo de las esquinas",
       radii: { sm: "Pequeño", md: "Medio", lg: "Grande" },
     },
+    proactive: {
+      title: "Burbuja proactiva",
+      enabled: "Mostrar la burbuja proactiva",
+      enabledHelp:
+        "Muestra un mensaje junto al lanzador antes de que el visitante abra el chat. Desactivada por defecto y se muestra una sola vez por página.",
+      trigger: "Cuándo aparece",
+      triggers: { after_delay: "Tras un retraso", idle: "Tras inactividad" },
+      triggerHelp:
+        "Tras un retraso: pasados los segundos desde que carga la página. Tras inactividad: pasados los segundos sin tocar, escribir ni desplazar la página; cada interacción reinicia la cuenta.",
+      delay: "Retraso (segundos)",
+      delayHelp: "Un número entero de 0 a 300. Por defecto, 10.",
+    },
     images: {
       title: "Imágenes",
       help: "PNG, JPEG o WebP, de hasta 256 KB. No se admite SVG. El widget muestra el avatar; si no hay, el logo; y sin ninguno, la inicial del nombre visible.",
@@ -106,6 +134,8 @@ const es = {
       inputPlaceholderHelp: "La pista que se ve en la caja del mensaje mientras está vacía. Vacío: usa el texto por defecto del idioma.",
       launcherLabel: "Nombre del botón del chat",
       launcherLabelHelp: "Lo que anuncian los lectores de pantalla en el botón que abre el chat; no se ve escrito. Vacío: usa el texto por defecto del idioma.",
+      proactiveMessage: "Mensaje de la burbuja proactiva",
+      proactiveMessageHelp: "Texto que ofrece abrir el chat junto al lanzador. Vacío: usa el texto por defecto del idioma.",
     },
     poweredBy: {
       title: "Funciona con",
@@ -183,6 +213,18 @@ const en: typeof es = {
       radius: "Corner rounding",
       radii: { sm: "Small", md: "Medium", lg: "Large" },
     },
+    proactive: {
+      title: "Proactive bubble",
+      enabled: "Show the proactive bubble",
+      enabledHelp:
+        "Shows a message next to the launcher before the visitor opens the chat. Off by default and shown once per page.",
+      trigger: "When it appears",
+      triggers: { after_delay: "After a delay", idle: "After inactivity" },
+      triggerHelp:
+        "After a delay: once the seconds since the page loads have passed. After inactivity: once the seconds without touching, typing or scrolling the page have passed; every interaction restarts the count.",
+      delay: "Delay (seconds)",
+      delayHelp: "A whole number from 0 to 300. Default: 10.",
+    },
     images: {
       title: "Images",
       help: "PNG, JPEG or WebP, up to 256 KB. SVG is not accepted. The widget shows the avatar; without one, the logo; with neither, the initial of the visible name.",
@@ -232,6 +274,8 @@ const en: typeof es = {
       inputPlaceholderHelp: "The hint shown in the message box while it is empty. Empty: uses the language's default text.",
       launcherLabel: "Chat button name",
       launcherLabelHelp: "What screen readers announce for the button that opens the chat; it is not shown on screen. Empty: uses the language's default text.",
+      proactiveMessage: "Proactive bubble message",
+      proactiveMessageHelp: "Text offering to open the chat next to the launcher. Empty: uses the language's default text.",
     },
     poweredBy: {
       title: "Powered by",

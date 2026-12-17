@@ -14,6 +14,7 @@ import type { FileInputTexts } from "../../controls/FileInput";
 import { IconButton } from "../../controls/IconButton";
 import { Input } from "../../controls/Input";
 import { Select } from "../../controls/Select";
+import { Switch } from "../../controls/Switch";
 import { Textarea } from "../../controls/Textarea";
 import seg from "../../controls/segmented.module.css";
 import { cx } from "../../cx";
@@ -52,6 +53,8 @@ export type AppearanceLocaleTexts = {
   launcherLabel: string;
   /** The hint in the empty message box; empty uses the widget's default. */
   inputPlaceholder: string;
+  /** The proactive bubble's message; empty uses the widget's default. */
+  proactiveMessage: string;
 };
 
 export type AppearanceValues = {
@@ -61,6 +64,8 @@ export type AppearanceValues = {
   theme: WidgetTheme;
   position: "left" | "right";
   radius: WidgetRadius;
+  /** The proactive bubble: off by default; the delay is kept as typed until the form is submitted. */
+  proactive: { enabled: boolean; trigger: "after_delay" | "idle"; delaySeconds: string };
   /** By locale code, e.g. { es: …, en: … }. */
   texts: Record<string, AppearanceLocaleTexts>;
   poweredBy: { mode: "inherit" | "override" | "hide"; name: string; url: string };
@@ -73,7 +78,15 @@ export type AppearanceValues = {
 export type PreviewLocale = {
   code: string;
   label: string;
-  widget: { ai: string; poweredBy: string; privacy: string; legal: string; launcherLabel: string; inputPlaceholder: string };
+  widget: {
+    ai: string;
+    poweredBy: string;
+    privacy: string;
+    legal: string;
+    launcherLabel: string;
+    inputPlaceholder: string;
+    proactiveMessage: string;
+  };
 };
 
 export type AppearanceImageTexts = {
@@ -125,6 +138,16 @@ export type AppearanceEditorTexts = {
     logo: AppearanceImageTexts;
     avatar: AppearanceImageTexts;
   };
+  proactive: {
+    title: string;
+    enabled: string;
+    enabledHelp: string;
+    trigger: string;
+    triggers: { after_delay: string; idle: string };
+    triggerHelp: string;
+    delay: string;
+    delayHelp: string;
+  };
   copy: {
     title: string;
     meta: string;
@@ -158,6 +181,8 @@ export type AppearanceEditorTexts = {
     launcherLabelHelp: string;
     inputPlaceholder: string;
     inputPlaceholderHelp: string;
+    proactiveMessage: string;
+    proactiveMessageHelp: string;
   };
   poweredBy: {
     title: string;
@@ -434,6 +459,41 @@ export function AppearanceEditorTemplate({
                 options={(["sm", "md", "lg"] as const).map((v) => ({ value: v, label: s.radii[v] }))}
                 onChange={(v) => set("radius", v)}
               />
+            </fieldset>
+          </Card>
+
+          <Card title={texts.proactive.title}>
+            <fieldset disabled={!canEditStyle} className={styles.plain}>
+              <Switch
+                name="proactive.enabled"
+                label={texts.proactive.enabled}
+                description={texts.proactive.enabledHelp}
+                checked={values.proactive.enabled}
+                onChange={(e) => set("proactive", { ...values.proactive, enabled: e.currentTarget.checked })}
+              />
+              <Choice
+                legend={texts.proactive.trigger}
+                name="proactive.trigger"
+                value={values.proactive.trigger}
+                options={(["after_delay", "idle"] as const).map((v) => ({ value: v, label: texts.proactive.triggers[v] }))}
+                onChange={(trigger) => set("proactive", { ...values.proactive, trigger })}
+              />
+              <p className={styles.help}>{texts.proactive.triggerHelp}</p>
+              <Field label={texts.proactive.delay} help={texts.proactive.delayHelp} error={errors?.["proactive.delaySeconds"]}>
+                {(f) => (
+                  <Input
+                    {...f}
+                    name="proactive.delaySeconds"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={300}
+                    step={1}
+                    value={values.proactive.delaySeconds}
+                    onChange={(e) => set("proactive", { ...values.proactive, delaySeconds: e.target.value })}
+                  />
+                )}
+              </Field>
             </fieldset>
           </Card>
 
@@ -725,8 +785,8 @@ function LocaleFields({
   texts: t,
 }: {
   code: string;
-  /** What the widget uses while the launcher label or the input placeholder is empty: shown as each field's placeholder. */
-  defaults: { launcherLabel: string; inputPlaceholder: string };
+  /** What the widget uses while the launcher label, the input placeholder or the proactive message is empty: shown as each field's placeholder. */
+  defaults: { launcherLabel: string; inputPlaceholder: string; proactiveMessage: string };
   value: AppearanceLocaleTexts;
   onChange: (patch: Partial<AppearanceLocaleTexts>) => void;
   errors?: Partial<Record<string, string>>;
@@ -840,6 +900,7 @@ function LocaleFields({
       {text("contactNotice", t.contactNotice, { help: t.contactNoticeHelp, long: true })}
       {text("inputPlaceholder", t.inputPlaceholder, { help: t.inputPlaceholderHelp, placeholder: defaults.inputPlaceholder })}
       {text("launcherLabel", t.launcherLabel, { help: t.launcherLabelHelp, placeholder: defaults.launcherLabel })}
+      {text("proactiveMessage", t.proactiveMessage, { help: t.proactiveMessageHelp, placeholder: defaults.proactiveMessage })}
 
       <fieldset className={styles.plain}>
         <legend className={styles.label}>{t.status}</legend>

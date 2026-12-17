@@ -75,6 +75,11 @@ describe("AppearanceEditorTemplate after its action ends", () => {
     await act(async () => {
       field<HTMLInputElement>("input[name=theme][value=dark]").click();
       field<HTMLInputElement>("input[name=radius][value=sm]").click();
+      field<HTMLInputElement>('input[name="proactive.trigger"][value="idle"]').click();
+      const delay = field<HTMLInputElement>('input[name="proactive.delaySeconds"]');
+      // React tracks the value property; the prototype setter lets the input event see a change.
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(delay, "25");
+      delay.dispatchEvent(new Event("input", { bubbles: true }));
       const kind = field<HTMLSelectElement>('select[name="texts.es.buttons.0.kind"]');
       kind.value = "link";
       kind.dispatchEvent(new Event("change", { bubbles: true }));
@@ -82,17 +87,23 @@ describe("AppearanceEditorTemplate after its action ends", () => {
     await submit();
     expect(posted).toHaveLength(1);
     expect(posted[0]?.get("theme")).toBe("dark");
+    expect(posted[0]?.get("proactive.trigger")).toBe("idle");
+    expect(posted[0]?.get("proactive.delaySeconds")).toBe("25");
     expect(posted[0]?.get("texts.es.buttons.0.kind")).toBe("link");
 
     // The action ended and React reset the form: what the person chose is still there ...
     expect(field<HTMLSelectElement>('select[name="texts.es.buttons.0.kind"]').value).toBe("link");
     expect(field<HTMLInputElement>("input[name=theme][value=dark]").checked).toBe(true);
     expect(field<HTMLInputElement>("input[name=radius][value=sm]").checked).toBe(true);
+    expect(field<HTMLInputElement>('input[name="proactive.trigger"][value="idle"]').checked).toBe(true);
+    expect(field<HTMLInputElement>('input[name="proactive.delaySeconds"]').value).toBe("25");
 
     // ... and the next save posts it again instead of the first render's choice.
     await submit();
     expect(posted[1]?.get("theme")).toBe("dark");
     expect(posted[1]?.get("radius")).toBe("sm");
+    expect(posted[1]?.get("proactive.trigger")).toBe("idle");
+    expect(posted[1]?.get("proactive.delaySeconds")).toBe("25");
     expect(posted[1]?.get("texts.es.buttons.0.kind")).toBe("link");
   });
 

@@ -21,11 +21,15 @@ export function createSessionStore(appearanceId: string) {
     }
   }
 
-  function read(): StoredSession | null {
+  /**
+   * The stored session if it is valid, without writing or clearing anything. An expired entry is invisible
+   * here and is only cleaned when the visitor opens the chat (read); blocked storage falls back to memory.
+   */
+  function peek(): StoredSession | null {
     let session = memory;
     try {
       const raw = sessionStorage.getItem(key);
-      const parsed = raw ? (JSON.parse(raw) as Partial<StoredSession>) : null;
+      const parsed = raw ? (JSON.parse(raw) as Partial<StoredSession> | null) : null;
       if (typeof parsed?.token === "string") {
         session = { token: parsed.token, expiresAt: parsed.expiresAt ?? null };
         if (typeof parsed.language === "string") session.language = parsed.language;
@@ -33,11 +37,24 @@ export function createSessionStore(appearanceId: string) {
     } catch {
       // Blocked storage or a corrupt entry: fall back to memory.
     }
-    if (session?.expiresAt && Date.parse(session.expiresAt) <= Date.now()) {
-      clear();
-      return null;
-    }
+    if (session?.expiresAt && Date.parse(session.expiresAt) <= Date.now()) return null;
     return session;
+  }
+
+  /** The stored session, cleaning an expired entry; called when the chat is opened. */
+  function read(): StoredSession | null {
+    const session = peek();
+    if (session) return session;
+    let expired = false;
+    try {
+      const raw = sessionStorage.getItem(key);
+      const parsed = raw ? (JSON.parse(raw) as Partial<StoredSession> | null) : null;
+      expired = typeof parsed?.token === "string" && !!parsed.expiresAt && Date.parse(parsed.expiresAt) <= Date.now();
+    } catch {
+      // Blocked storage or a corrupt entry: leave it rather than writing before the chat opens.
+    }
+    if (expired) clear();
+    return null;
   }
 
   function write({ token, expiresAt }: StoredSession): void {
@@ -55,11 +72,11 @@ export function createSessionStore(appearanceId: string) {
    */
   function choose(language: string | undefined): void {
     chosen = language;
-    const session = read();
+    const session = peek();
     if (session && session.language !== language) write(session);
   }
 
-  return { read, write, clear, choose, chosen: () => chosen };
+  return { read, peek, write, clear, choose, chosen: () => chosen };
 }
 
 export type SessionStore = ReturnType<typeof createSessionStore>;
