@@ -144,6 +144,23 @@ describe("generateObject", () => {
     expect(await events(input.clientId)).toEqual([]);
   });
 
+  it("records the duration of the request and no first token, including on failure", async () => {
+    let current = 200;
+    const clock = () => {
+      const value = current;
+      current += 15;
+      return value;
+    };
+    const input = objectInput();
+    await startObject(input, { db, transport, now: clock });
+    expect(await rowsOf(input.clientId)).toMatchObject([{ durationMs: 15, firstTokenMs: null }]);
+
+    fake.completionText = "not JSON";
+    const failed = objectInput();
+    await expect(startObject(failed, { db, transport, now: clock })).rejects.toMatchObject({ code: "schema_mismatch" });
+    expect(await rowsOf(failed.clientId)).toMatchObject([{ outcome: "failed", durationMs: 15, firstTokenMs: null }]);
+  });
+
   it("asks for a JSON schema without streaming, with the key and data_collection deny, and no output limit of its own", async () => {
     await startObject(objectInput(), { db, transport });
 

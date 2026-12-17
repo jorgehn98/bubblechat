@@ -15,6 +15,7 @@ import { InvalidInputError } from "@/platform/domain";
 import { InvalidRecordError } from "@/platform/events/codes";
 
 import { callsOfConversation, MissingApiKeyError, ModelCallError, settleCallJob, usageByConversation } from "./index";
+import { upsertCalls } from "./internal/calls";
 import { startChat } from "./internal/chat";
 import { startEmbed } from "./internal/embed";
 import type { ChatInput, EmbedInput, ToolSpec } from "./internal/input";
@@ -137,6 +138,16 @@ function chatInput(overrides: Partial<ChatInput> = {}): ChatInput {
 }
 
 const callRows = (turnId: string) => db.select().from(mdlCalls).where(eq(mdlCalls.turnId, turnId)).orderBy(asc(mdlCalls.step));
+
+/** A clock that advances by a fixed step on each read, so measured times are positive and deterministic. */
+function tickingClock(step = 10, start = 1_000): () => number {
+  let current = start;
+  return () => {
+    const value = current;
+    current += step;
+    return value;
+  };
+}
 
 async function readAll(stream: ReadableStream<string>): Promise<string[]> {
   const parts: string[] = [];
@@ -359,6 +370,29 @@ describe("streamChat", () => {
     await resolveCallWith(job?.data as Record<string, string | number>, { db, transport });
     expect(generationLookups).toBe(lookups);
     expect(await callRows(call.turnId)).toEqual(settled);
+  });
+
+  it("records the duration and the first text of a chat step", async () => {
+    answerChat = answerWith({ id: "gen-timing-1", model: "openai/gpt-x", provider: "OpenAI", text: ["Hola", " mundo"], usage: { cost: 0.001 } });
+    const call = await startChat(chatInput(), { db, transport, now: tickingClock() });
+    await call.done;
+
+    const [row] = await callRows(call.turnId);
+    expect(row?.durationMs).toBeGreaterThan(0);
+    expect(row?.firstTokenMs).toBeGreaterThan(0);
+    expect(row?.firstTokenMs).toBeLessThanOrEqual(row?.durationMs ?? 0);
+  });
+
+  it("records a duration without a first token when the call is aborted before any text", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const call = await startChat(chatInput({ abortSignal: controller.signal }), { db, transport, now: tickingClock() });
+    await call.done;
+
+    const [row] = await callRows(call.turnId);
+    expect(row?.outcome).toBe("aborted");
+    expect(row?.durationMs).toBeGreaterThan(0);
+    expect(row?.firstTokenMs).toBeNull();
   });
 
   it("errors the stream with a safe code when OpenRouter refuses the call, and records the failure", async () => {
@@ -602,6 +636,22 @@ describe("streamChat with tools", () => {
     expect(first?.body.tools).toMatchObject([{ type: "function", function: { name: "lookup", description: "Look something up" } }]);
     expect(JSON.stringify(second?.body.messages)).toContain("call_1");
     expect(JSON.stringify(second?.body.messages)).toContain("10 EUR");
+  });
+
+  it("records first token only for the step that emitted text, with a duration for every step", async () => {
+    answerInOrder([
+      answerWithTools({ id: "gen-timing-tool-1", calls: [{ id: "call_t", name: "lookup", args: { q: "x" } }], usage: { cost: 0.001 } }),
+      answerWith({ id: "gen-timing-tool-2", model: "openai/gpt-x", provider: "OpenAI", text: ["Listo"], usage: { cost: 0.002 } }),
+    ]);
+    const call = await startChat(toolPrompt([lookupSpec(async () => ({ output: {} }))]), { db, transport, now: tickingClock() });
+    await call.done;
+
+    const [first, second] = await callRows(call.turnId);
+    expect(first?.durationMs).toBeGreaterThan(0);
+    expect(first?.firstTokenMs).toBeNull();
+    expect(second?.durationMs).toBeGreaterThan(0);
+    expect(second?.firstTokenMs).toBeGreaterThan(0);
+    expect(second?.firstTokenMs).toBeLessThanOrEqual(second?.durationMs ?? 0);
   });
 
   it("sends the session and the caching directive on every step of a call (MDL-D26)", async () => {
@@ -909,6 +959,20 @@ describe("embed", () => {
     expect(result.usage).toEqual({ tokens: 12, costUsd: "0.0000024" });
   });
 
+  it("records the duration of the request and no first token, including on failure", async () => {
+    answerEmbeddings({ count: 1, dimensions: 4, usage: { cost: 0.000001 } });
+    const ok = await startEmbed(embedInput({ values: ["uno"] }), { db, transport, now: tickingClock(25) });
+    expect(await callRows(ok.turnId)).toMatchObject([{ durationMs: 25, firstTokenMs: null }]);
+
+    answerEmbed = (res) => {
+      res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: 503 } }));
+    };
+    const failed = embedInput({ values: ["uno"] });
+    await expect(startEmbed(failed, { db, transport, now: tickingClock(25) })).rejects.toBeInstanceOf(ModelCallError);
+    const [row] = await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, failed.clientId));
+    expect(row).toMatchObject({ outcome: "failed", durationMs: 25, firstTokenMs: null });
+  });
+
   it("marks the cost unavailable with a warning when the response has none", async () => {
     answerEmbeddings({ count: 2, dimensions: 4 });
     const input = embedInput();
@@ -1121,13 +1185,15 @@ describe("resolveCall", () => {
     expect(await callRows(payload.turnId)).toMatchObject([{ costState: "known", costUsd: "0.000700000000", providerName: null }]);
   });
 
-  it("creates a later step's row from step 0's attribution", async () => {
+  it("creates a later step's row from step 0's attribution, without timings", async () => {
     const { input, payload } = await pendingCall("gen-step0-1");
     generations.set("gen-step1-1", { status: 200, body: { data: { model: "openai/gpt-x", provider_name: "OpenAI", total_cost: 0.00042, tokens_prompt: 5, tokens_completion: 7 } } });
     await resolveCallWith({ turnId: payload.turnId, step: 1, generationId: "gen-step1-1" }, { db, transport });
 
     expect((await callRows(payload.turnId))[1]).toMatchObject({
       step: 1,
+      durationMs: null,
+      firstTokenMs: null,
       clientId: input.clientId,
       botId: input.botId,
       conversationId: input.conversationId,
@@ -1143,6 +1209,24 @@ describe("resolveCall", () => {
       costState: "known",
       outcome: "started",
     });
+  });
+
+  it("keeps the timings measured at settlement when the job fills the cost", async () => {
+    answerChat = answerWith({ id: "gen-timing-resolve-1", model: "openai/gpt-x", provider: "OpenAI", text: ["Hola"] });
+    const call = await startChat(chatInput(), { db, transport, now: tickingClock() });
+    await call.done;
+    const [before] = await callRows(call.turnId);
+    expect(before?.durationMs).toBeGreaterThan(0);
+    expect(before?.firstTokenMs).toBeGreaterThan(0);
+
+    generations.set("gen-timing-resolve-1", {
+      status: 200,
+      body: { data: { model: "openai/gpt-x", provider_name: "OpenAI", total_cost: 0.0005, tokens_prompt: 10, tokens_completion: 25 } },
+    });
+    await resolveCallWith({ turnId: call.turnId, step: 0, generationId: "gen-timing-resolve-1" }, { db, transport });
+    expect(await callRows(call.turnId)).toMatchObject([
+      { durationMs: before?.durationMs, firstTokenMs: before?.firstTokenMs, costState: "known", costUsd: "0.000500000000" },
+    ]);
   });
 
   it("ignores a job whose generation id is not the one the step recorded", async () => {
@@ -1192,6 +1276,41 @@ describe("resolveCall", () => {
     expect(generationLookups).toBe(lookups);
   });
 });
+describe("call timings", () => {
+  const base = {
+    step: 0,
+    clientId: "cli_timing_upsert",
+    botId: "bot_timing_upsert",
+    purpose: "chat" as const,
+    keyMode: "instance" as const,
+    modelRequested: "openai/gpt-x",
+    outcome: "started" as const,
+    costState: "pending" as const,
+  };
+
+  const row = (overrides: Partial<typeof mdlCalls.$inferInsert>) => ({ ...base, turnId: crypto.randomUUID(), ...overrides });
+
+  it("keeps timings already written and fills them only when they were missing", async () => {
+    const kept = { ...base, turnId: crypto.randomUUID(), durationMs: 20, firstTokenMs: 5 };
+    await upsertCalls(db, [kept]);
+    await upsertCalls(db, [{ ...kept, outcome: "completed", costState: "known", costUsd: "0.001", durationMs: 999, firstTokenMs: 999 }]);
+    expect(await callRows(kept.turnId)).toMatchObject([{ durationMs: 20, firstTokenMs: 5, outcome: "completed" }]);
+
+    const filled = { ...base, turnId: crypto.randomUUID() };
+    await db.insert(mdlCalls).values(filled);
+    await upsertCalls(db, [{ ...filled, outcome: "completed", costState: "known", costUsd: "0.001", durationMs: 30, firstTokenMs: 10 }]);
+    expect(await callRows(filled.turnId)).toMatchObject([{ durationMs: 30, firstTokenMs: 10 }]);
+  });
+
+  it("rejects negative durations and a first token without a duration or beyond it", async () => {
+    await expect(db.insert(mdlCalls).values(row({ durationMs: -1 }))).rejects.toThrow(/Failed query/);
+    await expect(db.insert(mdlCalls).values(row({ durationMs: 10, firstTokenMs: 11 }))).rejects.toThrow(/Failed query/);
+    await expect(db.insert(mdlCalls).values(row({ durationMs: null, firstTokenMs: 0 }))).rejects.toThrow(/Failed query/);
+    const [ok] = await db.insert(mdlCalls).values(row({ durationMs: 10, firstTokenMs: 10, outcome: "completed", costState: "unavailable" })).returning();
+    expect(ok).toMatchObject({ durationMs: 10, firstTokenMs: 10 });
+  });
+});
+
 // ---------------------------------------------------------------- usageByConversation
 
 describe("usageByConversation", () => {

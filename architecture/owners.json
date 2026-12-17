@@ -17,6 +17,7 @@
       "tablePrefix": "mdl_",
       "publicSurface": "src/cores/models/index.ts",
       "channels": [
+        "botModelMetrics",
         "botSpendCap",
         "callsOfConversation",
         "cappedBots",
