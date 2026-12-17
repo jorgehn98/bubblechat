@@ -95,6 +95,14 @@ export async function visibleOwner(scope: Scope, botId: string): Promise<{ clien
   return owner;
 }
 
+/** The owner of a bot for a client credential (ING-D6): another client's bot is null, like a missing or malformed one. */
+export async function visibleOwnerOf(clientId: string, botId: string): Promise<{ clientId: string } | null> {
+  if (!isUuid(botId)) return null;
+  const owner = await ownerOf(botId);
+  if (owner === null || owner.clientId !== clientId) return null;
+  return owner;
+}
+
 /** How long a command waits for the bot's lock before it gives up; a test shortens it. */
 export const lockWait = { ms: 5_000 };
 
