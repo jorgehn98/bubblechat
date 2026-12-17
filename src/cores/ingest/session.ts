@@ -13,7 +13,8 @@ const MAX_KEYS = 10_000;
 
 /**
  * The authenticated caller of an ingest request: its client, its key row and the hash of the key that was
- * presented. The hash stays internal to the core so a later command can check the same key is still active.
+ * presented. The route carries it between `beginIngest` and the command so the core can check the same key
+ * is still active; it is never logged or returned in an API response.
  */
 export interface IngestSession extends ClientCredential {
   keyHash: string;

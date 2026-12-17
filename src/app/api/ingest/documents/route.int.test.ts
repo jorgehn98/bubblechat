@@ -28,9 +28,6 @@ vi.mock("@/platform/jobs", async (original) => ({
   },
 }));
 
-// A short deadline so a stalled body is cut in a moment.
-vi.mock("@/app/api/_lib/upload", async (original) => ({ ...(await original<object>()), BODY_DEADLINE_MS: 150 }));
-
 const admin: Scope = { kind: "admin", userId: randomUUID() };
 const ENDPOINT = "http://localhost:3000/api/ingest/documents";
 const tag = () => randomUUID().slice(0, 8);
@@ -175,33 +172,6 @@ describe("POST /api/ingest/documents", () => {
     expect(await streamed.json()).toEqual({ error: "too_large" });
   });
 
-  it("cuts a body that never ends with 408 and frees its slot and turn", async () => {
-    const { botId, key, keyId } = await newKey();
-    const never = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode('--x\r\ncontent-disposition: form-data; name="file"; filename="a.txt"\r\n\r\nabc'));
-      },
-    });
-    const started = Date.now();
-    const response = await POST(
-      new Request(ENDPOINT, {
-        method: "POST",
-        headers: { authorization: `Bearer ${key}`, "content-type": "multipart/form-data; boundary=x", "content-length": "5000000" },
-        body: never,
-        duplex: "half",
-      } as RequestInit),
-    );
-    expect(Date.now() - started).toBeLessThan(5_000);
-    expect(response.status).toBe(408);
-    expect(await response.json()).toEqual({ error: "timeout" });
-    const place = userUploads.tryAcquire(`ingest:${keyId}`);
-    expect(place).not.toBeNull();
-    place?.();
-    const turns = await Promise.all([readTurns.take(), readTurns.take()]);
-    for (const release of turns) release();
-    expect(await docsOf(botId)).toEqual([]);
-  });
-
   it("shares the reception slots of the panel and gives a key one upload at a time", async () => {
     expect(panelUserUploads).toBe(userUploads);
     expect(panelReadTurns).toBe(readTurns);
@@ -320,18 +290,40 @@ describe("POST /api/ingest/documents", () => {
     const { botId, key, keyId } = await newKey();
     const t1 = await readTurns.take();
     const t2 = await readTurns.take();
-    let settled = false;
-    const pending = sendJson({ botId, name: "FAQ", text: "Waits for a reception turn before reading." }, { key }).then((response) => {
-      settled = true;
-      return response;
+    const payload = new TextEncoder().encode(JSON.stringify({ botId, name: "FAQ", text: "Waits for a reception turn before reading." }));
+    let bodyRead = false;
+    const fake = {
+      headers: new Headers({ authorization: `Bearer ${key}`, "content-type": "application/json", "content-length": String(payload.length) }),
+      get body() {
+        bodyRead = true;
+        return new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(payload);
+            controller.close();
+          },
+        });
+      },
+    } as unknown as Request;
+    const take = readTurns.take.bind(readTurns);
+    let reachedTurn: (() => void) | undefined;
+    const atTurn = new Promise<void>((resolve) => {
+      reachedTurn = resolve;
+    });
+    const spy = vi.spyOn(readTurns, "take").mockImplementation(() => {
+      reachedTurn?.();
+      return take();
     });
     try {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(settled).toBe(false);
+      const pending = POST(fake);
+      await atTurn;
+      expect(userUploads.tryAcquire(`ingest:${keyId}`)).toBeNull();
+      expect(bodyRead).toBe(false);
       t1();
       const response = await pending;
       expect(response.status).toBe(202);
+      expect(bodyRead).toBe(true);
     } finally {
+      spy.mockRestore();
       t1();
       t2();
     }

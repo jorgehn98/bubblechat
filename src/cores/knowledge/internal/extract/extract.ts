@@ -31,7 +31,7 @@ export function fileTypeOf(fileName: string): FileType | null {
 
 const startsWith = (bytes: Uint8Array, signature: readonly number[]) => signature.every((byte, index) => bytes[index] === byte);
 const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
-const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04]; // PK\\x03\\x04
+const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04]; // PK\x03\x04
 
 /** Text that is not worth indexing and text that is too big, as the refusals the panel shows. */
 function checked(text: string, { requireUseful }: { requireUseful: boolean }): string {
