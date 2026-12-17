@@ -1825,7 +1825,7 @@ export const es: Messages = {
       feedback: {
         title: "Valoración de respuestas",
         meta: "Solo lo cambia el admin",
-        note: "Activa la valoración de respuestas por parte del visitante. Desactivada por defecto; las valoraciones se guardan con la conversación.",
+        note: "Con la valoración activa, el widget muestra pulgar arriba y pulgar abajo bajo cada respuesta del asistente. El visitante puede cambiarla o quitarla. Desactivada por defecto; las valoraciones se guardan con la conversación.",
         label: "Permitir valorar las respuestas en el widget",
         help: "El cambio se aplica a todas las apariencias de este bot.",
         save: "Guardar valoración",

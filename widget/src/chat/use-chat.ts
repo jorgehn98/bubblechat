@@ -17,7 +17,7 @@ export type ChatItem =
       ref?: string;
       feedback?: FeedbackValue | null;
       feedbackSaving?: boolean;
-      feedbackError?: boolean;
+      feedbackError?: "retry" | "unavailable";
     }
   /** A failure; `retry` is the visitor text to send again, when there is one. Gone with the next turn. */
   | { id: number; kind: "error"; text: string; retry?: string };
@@ -82,6 +82,8 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   // Counts the conversations the visitor has left: a turn of an earlier one must not touch this one.
   const epochRef = useRef(0);
   const stopTurnRef = useRef<(() => void) | null>(null);
+  // Items with a rating request in flight: a second press in the same render is ignored.
+  const feedbackPendingRef = useRef(new Set<number>());
   // The interface's language now: a conversation that starts after an await takes the language picked meanwhile.
   const languageRef = useRef(language);
   useLayoutEffect(() => {
@@ -224,27 +226,26 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     stopTurnRef.current = stop;
     const turn = () => api.turn(tokenRef.current ?? "", { text, language }, abort.signal);
     let liveRef: string | undefined;
+    const begin = async (): Promise<ReadableStream<Uint8Array>> => {
+      const started = await turn();
+      if (started.ref) {
+        const ref = started.ref;
+        liveRef = ref;
+        patch(replyId, (item) => (item.kind === "assistant" ? { ...item, ref } : item));
+      }
+      return started.stream;
+    };
     try {
       let body: ReadableStream<Uint8Array>;
       try {
-        const started = await turn();
-        body = started.stream;
-        if (started.ref) {
-          liveRef = started.ref;
-          patch(replyId, (item) => (item.kind === "assistant" ? { ...item, ref: liveRef } : item));
-        }
+        body = await begin();
       } catch (error) {
         if (!isUnauthorized(error)) throw error;
         // Expired or foreign token: start a fresh conversation and retry once. Not if the visitor already left it.
         if (epochRef.current !== epoch) return;
         store.clear();
         if (!(await newSession(epoch, language))) return patch(replyId, () => null);
-        const started = await turn();
-        body = started.stream;
-        if (started.ref) {
-          liveRef = started.ref;
-          patch(replyId, (item) => (item.kind === "assistant" ? { ...item, ref: liveRef } : item));
-        }
+        body = await begin();
       }
 
       reader = body.getReader();
@@ -261,13 +262,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       // A clean end with no text is a failed generation, not an empty answer.
       if (!received) throw new StreamError("empty reply");
       const reply = received;
-      patch(replyId, (item) => ({
-        id: replyId,
-        kind: "assistant",
-        text: reply,
-        ...(liveRef !== undefined ? { ref: liveRef } : item.kind === "assistant" && item.ref !== undefined ? { ref: item.ref } : {}),
-        ...(item.kind === "assistant" && item.feedback ? { feedback: item.feedback } : {}),
-      }));
+      patch(replyId, () => ({ id: replyId, kind: "assistant", text: reply, ...(liveRef === undefined ? {} : { ref: liveRef }) }));
       // Only the whole reply, once: announcing each chunk would talk over itself.
       announce(markdownText(reply));
     } catch (error) {
@@ -311,22 +306,30 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   async function rate(id: number, value: FeedbackValue): Promise<void> {
     const token = tokenRef.current;
     const current = itemsRef.current.find((item) => item.id === id);
-    if (!token || current?.kind !== "assistant" || !current.ref || current.feedbackSaving) return;
+    if (!token || current?.kind !== "assistant" || !current.ref || current.feedbackSaving || current.feedbackError === "unavailable" || feedbackPendingRef.current.has(id)) return;
     const ref = current.ref;
     const previous = current.feedback ?? null;
     const next = previous === value ? null : value;
     const epoch = epochRef.current;
+    feedbackPendingRef.current.add(id);
     setItems((list) =>
-      list.map((item) => (item.id === id && item.kind === "assistant" ? { ...item, feedback: next, feedbackSaving: true, feedbackError: false } : item)),
+      list.map((item) => (item.id === id && item.kind === "assistant" ? { ...item, feedback: next, feedbackSaving: true, feedbackError: undefined } : item)),
     );
     try {
       await api.feedback(token, { ref, value: next });
       if (epochRef.current !== epoch) return;
       patch(id, (item) => (item.kind === "assistant" ? { ...item, feedbackSaving: false } : item));
-    } catch {
+    } catch (error) {
       if (epochRef.current !== epoch) return;
-      patch(id, (item) => (item.kind === "assistant" ? { ...item, feedback: previous, feedbackSaving: false, feedbackError: true } : item));
-      announce(t.feedbackError);
+      const unavailable = error instanceof ApiError && (error.httpStatus === 401 || error.httpStatus === 404);
+      patch(id, (item) =>
+        item.kind === "assistant"
+          ? { ...item, feedback: previous, feedbackSaving: false, feedbackError: unavailable ? "unavailable" : "retry" }
+          : item,
+      );
+      announce(unavailable ? t.feedbackUnavailable : t.feedbackError);
+    } finally {
+      feedbackPendingRef.current.delete(id);
     }
   }
 

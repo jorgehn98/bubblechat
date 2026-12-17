@@ -344,10 +344,9 @@
   color: var(--w-text-2);
   transition: border-color var(--bc-dur-micro) var(--bc-ease), color var(--bc-dur-micro) var(--bc-ease);
 }
-.w-feedback button:hover { border-color: var(--w-text-2); color: var(--w-text-1); }
+.w-feedback button:not([aria-disabled="true"]):hover { border-color: var(--w-text-2); color: var(--w-text-1); }
 .w-feedback button[aria-pressed="true"] { border-color: var(--w-text-1); background: var(--w-surface); color: var(--w-text-1); }
-.w-feedback button[aria-pressed="true"] .i { stroke-width: 2.25; }
-.w-feedback button:disabled { border-color: var(--w-border); color: var(--w-text-3); }
+.w-feedback button[aria-disabled="true"] { border-color: var(--w-border); color: var(--w-text-3); }
 
 .w-quick { display: flex; flex-wrap: wrap; gap: var(--bc-space-2); }
 .w-quick :is(button, a) {

@@ -380,7 +380,7 @@ function Item({
               aria-label={t.feedbackHelpful}
               title={t.feedbackHelpful}
               aria-pressed={item.feedback === "positive"}
-              disabled={item.feedbackSaving}
+              aria-disabled={item.feedbackSaving || item.feedbackError === "unavailable" || undefined}
               onClick={() => onRate(item.id, "positive")}
             >
               <Icon name="thumbUp" />
@@ -390,13 +390,15 @@ function Item({
               aria-label={t.feedbackNotHelpful}
               title={t.feedbackNotHelpful}
               aria-pressed={item.feedback === "negative"}
-              disabled={item.feedbackSaving}
+              aria-disabled={item.feedbackSaving || item.feedbackError === "unavailable" || undefined}
               onClick={() => onRate(item.id, "negative")}
             >
               <Icon name="thumbDown" />
             </button>
           </fieldset>
-          {item.feedbackError && <span class="w-note">{t.feedbackError}</span>}
+          {item.feedbackError && (
+            <span class="w-note">{item.feedbackError === "unavailable" ? t.feedbackUnavailable : t.feedbackError}</span>
+          )}
         </div>
       )}
     </div>

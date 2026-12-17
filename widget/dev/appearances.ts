@@ -171,6 +171,7 @@ export function createAppearances(allowedOrigin: string): Map<string, MockAppear
       style: { accent: "#e11d48", radius: "sm", position: "right", density: "compact" },
       brand: { name: "Acme Studio" },
       texts: texts("Acme Studio"),
+      feedbackEnabled: true,
       state: "active",
       origins: [allowedOrigin],
     },

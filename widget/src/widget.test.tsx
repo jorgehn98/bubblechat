@@ -1560,7 +1560,8 @@ describe("answer feedback", () => {
       ["Respuesta útil", "true"],
       ["Respuesta no útil", "false"],
     ]);
-    // The welcome message and visitor bubbles never get feedback controls.
+    // Only the one stored answer gets feedback controls: not the welcome message or visitor bubbles.
+    expect(shadow().querySelectorAll(".w-feedback")).toHaveLength(1);
     expect(log()?.querySelectorAll(".msg-me .w-feedback")).toHaveLength(0);
   });
 
@@ -1587,7 +1588,7 @@ describe("answer feedback", () => {
     expect(bodyOf(first)).toEqual({ ref: REF, value: "positive" });
     expect(authOf(first)).toBe("Bearer tok_1");
     await vi.waitFor(() => expect(feedbackButtons()[0]?.getAttribute("aria-pressed")).toBe("true"));
-    await vi.waitFor(() => expect(feedbackButtons()[0]?.disabled).toBe(false));
+    await vi.waitFor(() => expect(feedbackButtons()[0]?.getAttribute("aria-disabled")).toBeNull());
 
     routes["POST feedback"] = () => json({ value: "negative" });
     activate(feedbackButtons()[1] ?? null);
@@ -1595,13 +1596,60 @@ describe("answer feedback", () => {
     expect(bodyOf(callsTo("POST feedback")[1])).toEqual({ ref: REF, value: "negative" });
     await vi.waitFor(() => expect(feedbackButtons()[1]?.getAttribute("aria-pressed")).toBe("true"));
     expect(feedbackButtons()[0]?.getAttribute("aria-pressed")).toBe("false");
-    await vi.waitFor(() => expect(feedbackButtons()[1]?.disabled).toBe(false));
+    await vi.waitFor(() => expect(feedbackButtons()[1]?.getAttribute("aria-disabled")).toBeNull());
 
     routes["POST feedback"] = () => json({ value: null });
     activate(feedbackButtons()[1] ?? null);
     await vi.waitFor(() => expect(callsTo("POST feedback")).toHaveLength(3));
     expect(bodyOf(callsTo("POST feedback")[2])).toEqual({ ref: REF, value: null });
     await vi.waitFor(() => expect(feedbackButtons()[1]?.getAttribute("aria-pressed")).toBe("false"));
+  });
+
+  it("keeps the focus on the pressed button while saving and ignores a second press", async () => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    routes["POST turn"] = replyWith("Hola.", REF);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    routes["POST feedback"] = async () => {
+      await pending;
+      return json({ value: "positive" });
+    };
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+
+    const pressed = feedbackButtons()[0] ?? null;
+    activate(pressed);
+    await vi.waitFor(() => expect(pressed?.getAttribute("aria-disabled")).toBe("true"));
+    expect(focused()).toBe(pressed);
+    expect(pressed?.disabled).toBe(false);
+    pressed?.click();
+    expect(callsTo("POST feedback")).toHaveLength(1);
+
+    release();
+    await vi.waitFor(() => expect(pressed?.getAttribute("aria-pressed")).toBe("true"));
+    await vi.waitFor(() => expect(pressed?.getAttribute("aria-disabled")).toBeNull());
+    expect(focused()).toBe(pressed);
+  });
+
+  it.each([401, 404])("does not ask to retry when the rating endpoint answers %s", async (status) => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    routes["POST turn"] = replyWith("Hola.", REF);
+    routes["POST feedback"] = () => json({ error: { code: status === 401 ? "unauthorized" : "not_found" } }, status);
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+
+    activate(feedbackButtons()[0] ?? null);
+
+    const unavailable = "Esta respuesta ya no se puede valorar.";
+    await vi.waitFor(() => expect(text()).toContain(unavailable));
+    expect(text()).not.toContain("Inténtalo de nuevo.");
+    await vi.waitFor(() => expect(announced()).toContain(unavailable));
+    expect(feedbackButtons()[0]?.getAttribute("aria-pressed")).toBe("false");
+    expect(feedbackButtons()[0]?.getAttribute("aria-disabled")).toBe("true");
+    feedbackButtons()[0]?.click();
+    expect(callsTo("POST feedback")).toHaveLength(1);
   });
 
   it("reverts the choice, shows the error and announces it when saving fails, without adding a turn error", async () => {
@@ -1616,7 +1664,7 @@ describe("answer feedback", () => {
 
     await vi.waitFor(() => expect(text()).toContain("No se ha podido guardar la valoración. Inténtalo de nuevo."));
     expect(feedbackButtons()[0]?.getAttribute("aria-pressed")).toBe("false");
-    expect(feedbackButtons()[0]?.disabled).toBe(false);
+    expect(feedbackButtons()[0]?.getAttribute("aria-disabled")).toBeNull();
     expect(buttonNamed("Reintentar")).toBeUndefined();
     expect(log()?.querySelectorAll(".w-error")).toHaveLength(0);
     await vi.waitFor(() => expect(announced()).toContain("No se ha podido guardar la valoración."));
@@ -1648,6 +1696,35 @@ describe("answer feedback", () => {
     activate(newButton());
     await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
     await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(0));
+    expect(log()?.children).toHaveLength(0);
+  });
+
+  it("ignores a failed rating that arrives after starting a new conversation", async () => {
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    routes["POST session"] = [() => session("tok_1"), () => session("tok_2")];
+    routes["POST turn"] = replyWith("Hola.", REF);
+    let fail!: () => void;
+    const pending = new Promise<void>((resolve) => (fail = resolve));
+    let reached = false;
+    routes["POST feedback"] = async () => {
+      await pending;
+      reached = true;
+      return json({ error: { code: "internal" } }, 500);
+    };
+    await openWidget();
+    await sendMessage("Hola");
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+    activate(feedbackButtons()[0] ?? null);
+    await vi.waitFor(() => expect(callsTo("POST feedback")).toHaveLength(1));
+
+    const heard = recordAnnouncements();
+    activate(newButton());
+    await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    fail();
+    await vi.waitFor(() => expect(reached).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(heard.join(" ")).not.toContain("No se ha podido guardar la valoración.");
     expect(log()?.children).toHaveLength(0);
   });
 
