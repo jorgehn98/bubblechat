@@ -40,6 +40,7 @@ describe("appearances.publicConfig against the widget contract", () => {
         theme: "auto",
         position: "right",
         radius: "lg",
+        conversationPersistence: false,
         languages: ["es", "en"],
         defaultLanguage: "es",
         texts,
@@ -82,5 +83,46 @@ describe("appearances.publicConfig against the widget contract", () => {
       "welcome",
     ]);
     expect(config).not.toHaveProperty("status");
+    expect(config).not.toHaveProperty("conversationPersistence");
+  });
+
+  it("adds conversationPersistence only when enabled, and the widget accepts the optional field", () => {
+    const config: Omit<PublicConfig, "status"> = toPublicConfig(
+      {
+        id: "0b9f2d6e-6a3c-4a49-8f3b-1c2d3e4f5a6b",
+        name: "Client",
+        accent: "#5b5bd6",
+        theme: "auto",
+        position: "right",
+        radius: "lg",
+        conversationPersistence: true,
+        languages: ["es"],
+        defaultLanguage: "es",
+        texts: initialTexts(),
+        proactive: { enabled: false, trigger: "after_delay", delaySeconds: 10 },
+        poweredBy: { mode: "inherit", name: null, url: null },
+        imageVersions: { logo: null, avatar: null },
+        imageHosts: [],
+        feedbackEnabled: false,
+      },
+      { name: "BubbleChat", url: "https://github.com/jorgehn98/bubblechat" },
+      "es",
+      "https://chat.example.net",
+    );
+    expect(config.conversationPersistence).toEqual({ days: 30 });
+    expect(Object.keys(config).toSorted()).toEqual([
+      "appearanceId",
+      "brand",
+      "conversationPersistence",
+      "feedbackEnabled",
+      "imageHosts",
+      "language",
+      "languages",
+      "poweredBy",
+      "proactive",
+      "style",
+      "texts",
+      "theme",
+    ]);
   });
 });

@@ -300,6 +300,7 @@
         "retentionFor",
         "retentionImpact",
         "setRetention",
+        "setSessionExpiry",
         "toolUses",
         "transcript"
       ]
@@ -533,6 +534,7 @@
         "contactNotice",
         "statusMessages",
         "publicConfig",
+        "conversationPersistenceOf",
         "embedSnippet",
         "defaultTexts",
         "widgetDefaultsFor",

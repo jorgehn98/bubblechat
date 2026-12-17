@@ -16,6 +16,7 @@ import {
   authorizeOrigin,
   brandFor,
   contactNotice,
+  conversationPersistenceOf,
   createAppearance,
   embedSnippet,
   getAppearance,
@@ -86,6 +87,7 @@ describe("appearances: create", () => {
       theme: "auto",
       position: "right",
       radius: "lg",
+      conversationPersistence: false,
       proactive: { enabled: false, trigger: "after_delay", delaySeconds: 10 },
       languages: ["es", "en"],
       poweredBy: { mode: "inherit", name: null, url: null },
@@ -96,7 +98,7 @@ describe("appearances: create", () => {
     expect(entry).toMatchObject({
       actor: { type: "admin", id: admin.userId },
       subject: { type: "appearance", id, clientId },
-      change: { action: "appearance.create", fields: ["name", "domains", "accent", "theme", "position", "radius", "poweredBy", "proactive", "texts"] },
+      change: { action: "appearance.create", fields: ["name", "domains", "accent", "theme", "position", "radius", "conversationPersistence", "poweredBy", "proactive", "texts"] },
     });
   });
 
@@ -195,6 +197,20 @@ describe("appearances: update", () => {
     ]);
   });
 
+  it("turns conversation persistence on once, audits the field and keeps it when the patch leaves it out", async () => {
+    const { id } = await seedAppearance();
+    expect((await get(id)).conversationPersistence).toBe(false);
+    await updateAppearance(admin, id, { conversationPersistence: true });
+    expect((await get(id)).conversationPersistence).toBe(true);
+    await updateAppearance(admin, id, { name: "Acme Shop" });
+    expect(await get(id)).toMatchObject({ name: "Acme Shop", conversationPersistence: true });
+    expect(await actionsOf(id)).toEqual(["appearance.create", "appearance.update", "appearance.update"]);
+    expect((await auditOf(id)).slice(1).map((entry) => [entry.change.action, entry.change.fields])).toEqual([
+      ["appearance.update", ["conversationPersistence"]],
+      ["appearance.update", ["name"]],
+    ]);
+  });
+
   it("an absent key keeps the stored value, and a patch that changes nothing records nothing", async () => {
     const { id } = await seedAppearance({ poweredBy: { mode: "hide" } });
     await updateAppearance(admin, id, {});
@@ -249,6 +265,7 @@ describe("appearances: a client user", () => {
     ["theme", { theme: "dark" }],
     ["position", { position: "left" }],
     ["radius", { radius: "sm" }],
+    ["conversationPersistence", { conversationPersistence: true }],
     ["poweredBy", { poweredBy: { mode: "hide" } }],
     ["proactive", { proactive: { enabled: true, trigger: "idle", delaySeconds: 20 } }],
     ["a field that does not exist", { botId: randomUUID() }],
@@ -421,6 +438,9 @@ describe("appearances: origin and public config", () => {
     expect((await publicConfig(id, "fr"))?.language).toBe("es");
     expect(await publicConfig(randomUUID(), "es")).toBeNull();
     expect(await publicConfig("not-a-uuid", "es")).toBeNull();
+    expect(config).not.toHaveProperty("conversationPersistence");
+    await updateAppearance(admin, id, { conversationPersistence: true });
+    expect((await publicConfig(id, "en"))?.conversationPersistence).toEqual({ days: 30 });
   });
 
   it("never carries the bot, the client, the domains or the prompt", async () => {
@@ -437,6 +457,15 @@ describe("appearances: origin and public config", () => {
 });
 
 describe("appearances: reads for agent and publication", () => {
+  it("conversationPersistenceOf gives the token lifetime only when persistence is enabled", async () => {
+    const off = await seedAppearance();
+    const on = await seedAppearance({ conversationPersistence: true });
+    expect(await conversationPersistenceOf(off.id)).toBeNull();
+    expect(await conversationPersistenceOf(on.id)).toEqual({ days: 30 });
+    expect(await conversationPersistenceOf(randomUUID())).toBeNull();
+    expect(await conversationPersistenceOf("not-a-uuid")).toBeNull();
+  });
+
   it("brandFor gives the appearance's name and the fitted language, and null for an unknown id", async () => {
     const { id } = await seedAppearance({ name: "Acme Shop" });
     expect(await brandFor(id, "en-GB")).toEqual({ brandName: "Acme Shop", language: "en" });

@@ -6,6 +6,9 @@ import { defaultTexts, textsOf, type AppearanceTexts, type Language } from "./te
 export type PoweredByMode = "inherit" | "override" | "hide";
 export type ImageKind = "logo" | "avatar";
 
+/** Lifetime of a persistent conversation session: fixed, not sliding (APP-D19). Its hours (days * 24) must stay within setSessionExpiry's 720-hour maximum; the widget persistence route test checks it. */
+export const CONVERSATION_PERSISTENCE_DAYS = 30;
+
 /**
  * What the widget receives, without `status` (added by publication). It mirrors
  * `PublicConfig` of widget/src/api/types.ts, which a core may not import: a test
@@ -35,6 +38,8 @@ export interface AppearancePublicConfig {
   /** Whether the bot enables response feedback; the widget hides the controls when absent (an older server). */
   feedbackEnabled: boolean;
   poweredBy: { show: boolean; label?: string; url?: string };
+  /** Present only when the appearance allows persistent conversations (and never in the panel's Try view). */
+  conversationPersistence?: { days: number };
   proactive: ProactiveConfig;
 }
 
@@ -52,6 +57,7 @@ export interface PublicSource extends ActiveLanguages {
   theme: "light" | "dark" | "auto";
   position: "left" | "right";
   radius: "sm" | "md" | "lg";
+  conversationPersistence: boolean;
   proactive: ProactiveConfig;
   texts: AppearanceTexts;
   poweredBy: { mode: PoweredByMode; name: string | null; url: string | null };
@@ -139,6 +145,7 @@ export function toPublicConfig(
     },
     imageHosts: [...source.imageHosts],
     feedbackEnabled: source.feedbackEnabled,
+    ...(source.conversationPersistence ? { conversationPersistence: { days: CONVERSATION_PERSISTENCE_DAYS } } : {}),
     proactive: {
       enabled: source.proactive.enabled,
       trigger: source.proactive.trigger,

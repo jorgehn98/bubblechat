@@ -4,6 +4,7 @@ export {
   authorizeOrigin,
   brandFor,
   contactNotice,
+  conversationPersistenceOf,
   createAppearance,
   embedSnippet,
   getAppearance,

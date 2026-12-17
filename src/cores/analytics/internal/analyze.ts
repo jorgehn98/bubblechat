@@ -60,7 +60,7 @@ export interface PassResult {
   skipped: number;
 }
 
-/** Day margin on the list of what is analysed: a conversation lasts 24 hours at most (a session token does), so its first analysis cannot be older than that. */
+/** Day margin on the list of what is analysed: a conversation lasts 24 hours by default, or 30 days with conversation persistence (APP-D19); the hint list is only an optimisation because the row still enforces maxRuns. */
 const ANALYZED_MARGIN_MS = 2 * 24 * 3600 * 1000;
 /** Candidates read at a time, the most `idleForAnalysis` gives. */
 const PAGE_SIZE = 100;

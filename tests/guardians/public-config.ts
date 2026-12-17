@@ -35,6 +35,7 @@ function fullAppearance(): PublicSource {
     theme: "auto",
     position: "right",
     radius: "lg",
+    conversationPersistence: true,
     languages: [...VISITOR_LANGUAGES],
     defaultLanguage: "es",
     texts,

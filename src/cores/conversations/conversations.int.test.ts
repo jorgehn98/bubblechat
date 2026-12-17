@@ -17,6 +17,7 @@ import {
   history,
   InvalidMessageError,
   openSession,
+  setSessionExpiry,
 } from "./index";
 import { cnvBotSettings, cnvConversations, cnvMessages } from "./schema";
 
@@ -103,6 +104,43 @@ describe("openSession", () => {
     await expect(openSession({ clientId: randomUUID(), botId: "bot_x", appearanceId: "app_x", language: "es", ...change }, db)).rejects.toThrow(
       InvalidRecordError,
     );
+  });
+});
+
+describe("setSessionExpiry", () => {
+  it("sets a fixed expiry from created_at: 30 days on, 24 hours off, and repeating never slides it", async () => {
+    const session = await open();
+    const createdAt = (await conversationRow(session.conversationId))!.createdAt.getTime();
+
+    const extended = await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 720 }, db);
+    expect(extended?.getTime()).toBe(createdAt + 720 * 3_600_000);
+    expect((await authenticate({ token: session.token }, db))?.expiresAt.getTime()).toBe(extended?.getTime());
+    expect((await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 720 }, db))?.getTime()).toBe(extended?.getTime());
+
+    const shortened = await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 24 }, db);
+    expect(shortened?.getTime()).toBe(createdAt + 24 * 3_600_000);
+    expect((await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 720 }, db))?.getTime()).toBe(extended?.getTime());
+  });
+
+  it("expires the session at once when shortening puts the 24-hour expiry in the past", async () => {
+    const session = await open();
+    await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 720 }, db);
+    await db.update(cnvConversations).set({ createdAt: sql`now() - interval '25 hours'` }).where(eq(cnvConversations.id, session.conversationId));
+
+    const shortened = await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 24 }, db);
+    expect(shortened?.getTime()).toBeLessThan(Date.now());
+    expect(await authenticate({ token: session.token }, db)).toBeNull();
+    // An expired session can only be shortened; a late lengthening must not revive it.
+    expect(await setSessionExpiry({ conversationId: session.conversationId, ttlHours: 720 }, db)).toBeNull();
+    expect(await authenticate({ token: session.token }, db)).toBeNull();
+  });
+
+  it("returns null for an unknown or malformed conversation and rejects a ttl outside 1..720 hours", async () => {
+    const session = await open();
+    expect(await setSessionExpiry({ conversationId: randomUUID(), ttlHours: 24 }, db)).toBeNull();
+    expect(await setSessionExpiry({ conversationId: "not-a-uuid", ttlHours: 24 }, db)).toBeNull();
+    await expect(setSessionExpiry({ conversationId: session.conversationId, ttlHours: 0 }, db)).rejects.toThrow(InvalidRecordError);
+    await expect(setSessionExpiry({ conversationId: session.conversationId, ttlHours: 721 }, db)).rejects.toThrow(InvalidRecordError);
   });
 });
 

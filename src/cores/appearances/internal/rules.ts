@@ -57,6 +57,7 @@ export const createAppearanceSchema = z.strictObject({
   position,
   // lg is the widget's own default radius (--w-radius).
   radius: radius.default("lg"),
+  conversationPersistence: z.boolean().default(false),
   poweredBy: poweredBySchema.default({ mode: "inherit", name: null, url: null }),
   proactive: proactiveSchema.default(DEFAULT_PROACTIVE),
   /** Laid over the default texts, as in an update: what it leaves out keeps the default. */
@@ -64,7 +65,7 @@ export const createAppearanceSchema = z.strictObject({
 });
 
 /** The fields only the admin may change. */
-export const styleKeys = ["name", "domains", "accent", "theme", "position", "radius", "poweredBy", "proactive"] as const;
+export const styleKeys = ["name", "domains", "accent", "theme", "position", "radius", "conversationPersistence", "poweredBy", "proactive"] as const;
 
 /** Absent keys keep the stored value; a client user may send `texts` and nothing else. */
 export const appearancePatchSchema = z.strictObject({
@@ -74,6 +75,7 @@ export const appearancePatchSchema = z.strictObject({
   theme: theme.optional(),
   position: position.optional(),
   radius: radius.optional(),
+  conversationPersistence: z.boolean().optional(),
   poweredBy: poweredBySchema.optional(),
   proactive: proactiveSchema.optional(),
   texts: textsPatchSchema.optional(),

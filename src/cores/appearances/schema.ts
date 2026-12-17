@@ -33,6 +33,8 @@ export const appAppearances = pgTable(
      * languages once their texts are saved (APP-D1).
      */
     texts: jsonb("texts").$type<AppearanceTexts>().notNull(),
+    /** Opt-in conversation persistence across tabs and visits, off by default (APP-D19). */
+    conversationPersistence: boolean("conversation_persistence").notNull().default(false),
     poweredByMode: text("powered_by_mode", { enum: ["inherit", "override", "hide"] }).notNull().default("inherit"),
     poweredByName: text("powered_by_name"),
     poweredByUrl: text("powered_by_url"),

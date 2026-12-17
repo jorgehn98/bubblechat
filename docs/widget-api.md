@@ -1,6 +1,6 @@
 # Widget API
 
-The embeddable widget (`/widget.js`) talks to its BubbleChat instance through four JSON endpoints under `/api/widget/`. This page is the contract for people embedding the widget and for anyone implementing the server side. The TypeScript types live in [`widget/src/api/types.ts`](../widget/src/api/types.ts); this document mirrors them. Changes to the contract go through the project coordinator.
+The embeddable widget (`/widget.js`) talks to its BubbleChat instance through five JSON endpoints under `/api/widget/`. This page is the contract for people embedding the widget and for anyone implementing the server side. The TypeScript types live in [`widget/src/api/types.ts`](../widget/src/api/types.ts); this document mirrors them. Changes to the contract go through the project coordinator.
 
 ## Embedding
 
@@ -76,12 +76,12 @@ Two measurement traps: a page button that calls `send()` starts a conversation w
 
 ## CORS
 
-Every `/api/widget/*` route requires an `Origin` header that the appearance authorizes. A request without `Origin` gets `403` with `origin_denied`. On `config` and `session`, an `Origin` that is present but not authorized also gets `403 origin_denied` without CORS. On the routes that carry a session token (`history`, `turn`, `feedback`), a present but unauthorized `Origin` gets the same `401 unauthorized`, with CORS headers echoing it, as a missing or invalid token: the answer never reveals whether the token was valid.
+Every `/api/widget/*` route requires an `Origin` header that the appearance authorizes. A request without `Origin` gets `403` with `origin_denied`. On `config` and `session`, an `Origin` that is present but not authorized also gets `403 origin_denied` without CORS. On the routes that carry a session token (`history`, `persistence`, `turn`, `feedback`), a present but unauthorized `Origin` gets the same `401 unauthorized`, with CORS headers echoing it, as a missing or invalid token: the answer never reveals whether the token was valid.
 
 - Preflight `OPTIONS` answers `204` with `Access-Control-Allow-Origin` (the request origin echoed), `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age` and `Vary: Origin`.
 - Every response to an authorized origin, errors included, carries `Access-Control-Allow-Origin` (echoed), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After, X-BubbleChat-Message-Ref`.
 
-The routes that carry a token (`history`, `turn`, `feedback`) and the per-IP `429` of `config` answer before the origin can be authorized, so their `400`, `401` and `429` also echo the request's `Origin`: their body is generic and the widget has to read a `401` to drop a dead session. A `403` never carries CORS headers.
+The routes that carry a token (`history`, `persistence`, `turn`, `feedback`) and the per-IP `429` of `config` answer before the origin can be authorized, so their `400`, `401`, authenticated `403 forbidden` and `429` also echo the request's `Origin`: their body is generic and the widget has to read a `401` to drop a dead session. Only `403 origin_denied` (a missing `Origin`, an origin refused on a route without a token, or an unknown appearance) never carries CORS headers.
 
 ### The instance's own origin («Probar»)
 
@@ -109,7 +109,8 @@ type ApiErrorBody = {
 | --- | --- | --- |
 | `invalid` | 400 | Malformed body or parameters, or turn text empty or longer than 2000 characters (JavaScript `.length`, UTF-16 code units, after `trim()`). |
 | `unauthorized` | 401 | Bearer token missing, unknown, expired or issued for another appearance. |
-| `origin_denied` | 403 | `Origin` missing or not authorized, or the appearance does not exist. Both cases get the same answer so appearance ids cannot be enumerated from foreign origins. |
+| `origin_denied` | 403 | `Origin` missing or not authorized, or the appearance does not exist. Both cases get the same answer so appearance ids cannot be enumerated from foreign origins. Never carries CORS headers. |
+| `forbidden` | 403 | The authenticated operation is not allowed for this session or appearance (for example, asking to extend persistence for a test session or an appearance without the option). Carries the CORS headers of the authenticated route. |
 | `not_found` | 404 | Unknown route, or a resource behind a valid token. |
 | `not_active` | 409 | The appearance is not accepting messages; `status` sits next to `error`. |
 | `rate_limited` | 429 | Too many requests; `Retry-After` says how many seconds to wait. |
@@ -154,6 +155,8 @@ type PublicConfig = {
   imageHosts: string[]; // the only hosts whose images the widget loads in an answer (exact, lowercase, no port); usually empty
   feedbackEnabled: boolean; // whether to show thumbs up/down under each stored assistant answer; the bot's setting, off by default
   poweredBy: { show: boolean; label?: string; url?: string };
+  // Present only when the appearance allows persistent conversations (APP-D19); absent in the panel's Try view.
+  conversationPersistence?: { days: number };
   proactive: { enabled: boolean; trigger: "after_delay" | "idle"; delaySeconds: number }; // off by default
   status: PublicStatus;
 };
@@ -175,7 +178,19 @@ type SessionRequest = { appearanceId: string; language: string };
 type SessionResponse = { token: string | null; expiresAt: string | null; status: PublicStatus };
 ```
 
-`token` is opaque and `expiresAt` is an ISO 8601 timestamp. When `status.state` is not `active` there is no session: `token` and `expiresAt` are `null` and the widget shows `status.message`.
+`token` is opaque and `expiresAt` is an ISO 8601 timestamp. It is always 24 hours after opening, even when the appearance enables conversation persistence; extending it is a separate, visitor-initiated operation (`POST /api/widget/persistence`). When `status.state` is not `active` there is no session: `token` and `expiresAt` are `null` and the widget shows `status.message`.
+
+### `POST /api/widget/persistence`
+
+Header `Authorization: Bearer <token>`. Asks the server to change the session lifetime after the visitor's opt-in gesture; it is the only way a session becomes 30 days. The control is shown by the widget only when `config.conversationPersistence` is present (never in the panel's Try view).
+
+```ts
+type PersistenceRequest = { remember: boolean };
+type PersistenceResponse = { expiresAt: string }; // ISO 8601
+```
+
+- `remember: true` sets `expiresAt` to 30 days from the conversation's start (`created_at + 30 days`); `remember: false` shortens it back to the normal 24 hours from the conversation's start (`created_at + 24 hours`). It is fixed, never sliding: repeating the call, or unticking and ticking again, rewrites the same fixed instant and never extends it. When shortening puts the 24-hour expiry in the past, the session expires immediately and later authenticated calls get `401`; the operation itself still answers `200` with that past `expiresAt`. A token that is already expired on arrival gets `401` at authentication, so it cannot be shortened or lengthened over HTTP; only the core channel can record a shortening if the session expires between authentication and the update. An expired session can never be lengthened again: a late `remember: true` that passes authentication before the session expires (or another tab shortens it) is refused by the channel and the route answers `401`.
+- Only an authenticated visitor session is accepted. A test session always gets `403 forbidden` with CORS. `remember: true` also requires the appearance to have `conversationPersistence` (otherwise `403 forbidden` with CORS); `remember: false` is always allowed for a visitor session, even if the appearance has disabled the option, so consent can be withdrawn. A missing, invalid, expired or foreign token, a token used on an origin its appearance does not authorize, or a test token used from a site gets `401 unauthorized` with CORS; a request with no `Origin` gets `403 origin_denied` without CORS. Request bodies are limited to 16 KB and `remember` must be a boolean (`400 invalid`). The request counts towards the per-IP cheap-read budget like the other widget routes.
 
 ### `GET /api/widget/history`
 
@@ -241,7 +256,7 @@ Rates one stored assistant message of the token's conversation, identified by th
 
 ## Server limits
 
-The server limits are fixed and kept in memory, per IP address (an IPv6 address counts by its /64, with a second limit per /48): sessions, turns and cheap reads each have their own hourly limit (every request to the five routes also spends one read, before its body is read), and a session accepts one turn at a time and a limited number per ten minutes. A bot has no ceiling of its own, so many visitors at once never take each other's turn. Going over any of them is a `429` with `Retry-After`. The client IP is the TCP peer, or what `BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER` make of the proxy's headers; if it cannot be told, the request fails with `500` instead of sharing one limit. With `BUBBLECHAT_CLIENT_IP_HEADER` the app must not be reachable except through that proxy: otherwise every request chooses its own IP and the limits mean nothing. Request bodies are limited to 16 KB.
+The server limits are fixed and kept in memory, per IP address (an IPv6 address counts by its /64, with a second limit per /48): sessions, turns and cheap reads each have their own hourly limit (every request to these routes also spends one read, before its body is read), and a session accepts one turn at a time and a limited number per ten minutes. A bot has no ceiling of its own, so many visitors at once never take each other's turn. Going over any of them is a `429` with `Retry-After`. The client IP is the TCP peer, or what `BUBBLECHAT_TRUSTED_PROXIES` and `BUBBLECHAT_CLIENT_IP_HEADER` make of the proxy's headers; if it cannot be told, the request fails with `500` instead of sharing one limit. With `BUBBLECHAT_CLIENT_IP_HEADER` the app must not be reachable except through that proxy: otherwise every request chooses its own IP and the limits mean nothing. Request bodies are limited to 16 KB.
 
 ## Widget rules
 

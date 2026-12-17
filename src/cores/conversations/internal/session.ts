@@ -28,6 +28,12 @@ const openSchema = z.strictObject({
   test: z.boolean().default(false),
 });
 
+const expirySchema = z.strictObject({
+  conversationId: z.string(),
+  /** Fixed lifetime from the conversation's start: 24 h normal, 30 days (720 h) when the visitor opts into persistence. */
+  ttlHours: z.number().int().min(1).max(720),
+});
+
 const authenticateSchema = z.strictObject({
   token: z.string().regex(TOKEN),
   appearanceId: idSchema.optional(),
@@ -70,10 +76,12 @@ export async function holdConversation(tx: Executor, conversationId: string): Pr
 }
 
 /**
- * Opens a widget session and its conversation, valid for 24 hours from now
- * (not sliding). Call it only when the visitor opens the chat: nothing is
- * created before that (the widget API route enforces it). `test` marks the
- * conversation of the panel's «Probar» view (CNV-D18).
+ * Opens a widget session and its conversation, valid for 24 hours from now (not sliding).
+ * Every session starts with 24 hours, even when the appearance allows conversation persistence;
+ * the widget asks to extend it to 30 days only after the visitor opts in, with `setSessionExpiry`
+ * (CNV-D2, CNV-D20, APP-D19). Call it only when the visitor opens the chat: nothing is created
+ * before that (the widget API route enforces it). `test` marks the conversation of the panel's
+ * «Probar» view (CNV-D18).
  */
 export async function openSession(
   input: { clientId: string; botId: string; appearanceId: string; language: string; test?: boolean },
@@ -89,6 +97,31 @@ export async function openSession(
   );
   if (!row) throw new Error("Session insert returned no row");
   return { token, ...row };
+}
+
+/**
+ * Sets a conversation's session expiry to a fixed lifetime from its creation (created_at + ttlHours),
+ * never sliding: repeating or toggling rewrites the same fixed instant, and shortening below now
+ * makes the session expire at once. An expired session can only be shortened, never lengthened again:
+ * the row is only updated when it is still alive or the new fixed instant is not later than the old
+ * one (CNV-D20). Returns the stored expiry, or null for a malformed or unknown id or a refused
+ * lengthening of an expired session.
+ */
+export async function setSessionExpiry(
+  input: { conversationId: string; ttlHours: number },
+  db?: Db,
+): Promise<Date | null> {
+  const parsed = parseRecord(expirySchema, input, "session expiry");
+  if (!isUuid(parsed.conversationId)) return null;
+  const nextExpiry = sql`${cnvConversations.createdAt} + make_interval(hours => ${parsed.ttlHours}::int)`;
+  const [row] = await guarded(() =>
+    (db ?? getDb())
+      .update(cnvConversations)
+      .set({ expiresAt: nextExpiry })
+      .where(and(eq(cnvConversations.id, parsed.conversationId), sql`(${cnvConversations.expiresAt} > now() or ${nextExpiry} <= ${cnvConversations.expiresAt})`))
+      .returning({ expiresAt: cnvConversations.expiresAt }),
+  );
+  return row?.expiresAt ?? null;
 }
 
 /**

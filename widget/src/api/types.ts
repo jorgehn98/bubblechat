@@ -56,12 +56,18 @@ export type PublicConfig = {
   /** Whether to show thumbs up/down under each stored assistant answer. */
   feedbackEnabled: boolean;
   poweredBy: { show: boolean; label?: string; url?: string };
+  /** Present only when the appearance allows persistent conversations; absent in the panel's Try view. */
+  conversationPersistence?: { days: number };
   proactive: ProactiveConfig;
   status: PublicStatus;
 };
 
 export type SessionRequest = { appearanceId: string; language: string };
 export type SessionResponse = { token: string | null; expiresAt: string | null; status: PublicStatus };
+
+/** POST /api/widget/persistence: the visitor's opt-in extends the session to 30 days from its start; opting out shortens it to 24 h from its start. */
+export type PersistenceRequest = { remember: boolean };
+export type PersistenceResponse = { expiresAt: string };
 
 export type FeedbackValue = "positive" | "negative";
 
@@ -94,6 +100,7 @@ export const MAX_TURN_CHARS = 2000;
 
 export type ApiErrorCode =
   | "origin_denied"
+  | "forbidden"
   | "not_found"
   | "unauthorized"
   | "not_active"
