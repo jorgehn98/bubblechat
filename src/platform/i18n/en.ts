@@ -1827,7 +1827,7 @@ export const en = {
       feedback: {
         title: "Answer feedback",
         meta: "Only the admin changes it",
-        note: "Enables visitor rating of answers. Off by default; ratings are stored with the conversation.",
+        note: "Enables visitor rating of answers. Off by default; ratings are stored with the conversation and count in the metrics and in the conversation analysis.",
         label: "Let visitors rate the bot's answers in the widget",
         help: "The change applies to every appearance of this bot.",
         save: "Save feedback",
@@ -1947,7 +1947,7 @@ export const en = {
           },
           resolvedNote: "Unclear ones, not counted: {n}",
           unansweredNote: "Conversations with at least one",
-          feedback: { title: "Answer feedback", label: "Helpful answers", note: "{positive} helpful · {negative} not helpful" },
+          feedback: { title: "Answer feedback", label: "Helpful answers", note: "Helpful: {positive} · Not helpful: {negative}" },
           sentimentNote: "{figure} on a scale from −1 to 1",
           intents: { title: "Top intents", intent: "Intent", conversations: "Conversations", share: "Of the total" },
           sentiment: { title: "Sentiment", sentiment: "Sentiment", conversations: "Conversations", share: "Of the total" },

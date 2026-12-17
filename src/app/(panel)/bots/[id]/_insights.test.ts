@@ -132,12 +132,14 @@ describe("a bot's month", () => {
       title: "Valoración de respuestas",
       label: "Respuestas útiles",
       value: "75 %",
-      delta: "3 útiles · 1 no útiles",
+      delta: "Útiles: 3 · No útiles: 1",
     });
     const html = renderToStaticMarkup(createElement(BotInsights, block({ metrics: { ...metrics, feedback: { positive: 3, negative: 1 } } })));
     expect(html).toContain("Valoración de respuestas");
     expect(html).toContain("Respuestas útiles");
-    expect(html).toContain("3 útiles · 1 no útiles");
+    expect(html).toContain("Útiles: 3 · No útiles: 1");
+    const one = ready({ metrics: { ...metrics, feedback: { positive: 1, negative: 1 } } });
+    expect(one.metrics.feedback?.delta).toBe("Útiles: 1 · No útiles: 1");
     expect(html.match(/--bc-cols:/g)).toHaveLength(1);
     expect(html).toContain("--bc-cols:5");
     expect(html).not.toContain("--bc-cols:6");

@@ -1828,7 +1828,7 @@ export const es: Messages = {
       feedback: {
         title: "Valoración de respuestas",
         meta: "Solo lo cambia el admin",
-        note: "Activa la valoración de respuestas por parte del visitante. Desactivada por defecto; las valoraciones se guardan con la conversación.",
+        note: "Activa la valoración de respuestas por parte del visitante. Desactivada por defecto; las valoraciones se guardan con la conversación y cuentan en las métricas y en el análisis de conversaciones.",
         label: "Permitir valorar las respuestas en el widget",
         help: "El cambio se aplica a todas las apariencias de este bot.",
         save: "Guardar valoración",
@@ -1948,7 +1948,7 @@ export const es: Messages = {
           },
           resolvedNote: "Poco claras, sin contar: {n}",
           unansweredNote: "Conversaciones con alguna",
-          feedback: { title: "Valoración de respuestas", label: "Respuestas útiles", note: "{positive} útiles · {negative} no útiles" },
+          feedback: { title: "Valoración de respuestas", label: "Respuestas útiles", note: "Útiles: {positive} · No útiles: {negative}" },
           sentimentNote: "{figure} en una escala de −1 a 1",
           intents: { title: "Intenciones principales", intent: "Intención", conversations: "Conversaciones", share: "Del total" },
           sentiment: { title: "Sentimiento", sentiment: "Sentimiento", conversations: "Conversaciones", share: "Del total" },
