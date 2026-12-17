@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import type { BotModelMetrics } from "@/cores/models";
 import type { ToolSummary } from "@/cores/tools";
 import type { BotMetrics, BotTimeSaved, Figures } from "@/crosscut/metrics";
 import { dictionary } from "@/platform/i18n";
@@ -34,6 +35,39 @@ const metrics: BotMetrics = {
     "": figures({ inputTokens: 100 }),
   },
   insights,
+};
+
+const modelMetrics: BotModelMetrics = {
+  month: "2026-11-01",
+  totals: {
+    calls: 3,
+    failed: 1,
+    durationSamples: 2,
+    firstTokenSamples: 1,
+    meanDurationMs: 850,
+    maxDurationMs: 1200,
+    meanFirstTokenMs: 200,
+    tokensPerSecond: 25.5,
+    costUsd: "0.003",
+    costPerCallUsd: "0.001",
+    costComplete: false,
+  },
+  byModel: [
+    {
+      model: "openai/gpt-x",
+      calls: 2,
+      failed: 1,
+      durationSamples: 2,
+      firstTokenSamples: 1,
+      meanDurationMs: 850,
+      maxDurationMs: 1200,
+      meanFirstTokenMs: 200,
+      tokensPerSecond: 25.5,
+      costUsd: "0.003",
+      costPerCallUsd: "0.0015",
+      costComplete: false,
+    },
+  ],
 };
 
 const block = (over: Partial<Parameters<typeof botInsightsBlock>[0]> = {}) =>
@@ -185,5 +219,44 @@ describe("the time a bot saved in the month", () => {
     // Nor when the block carries it: the template paints it for the admin alone.
     const carried = { ...block({ ...client, admin: true }), showCost: false };
     expect(renderToStaticMarkup(createElement(BotInsights, carried))).not.toMatch(/check_stock|por herramienta/);
+  });
+});
+
+describe("the model metrics card", () => {
+  it("is given to the admin and painted with the table and its total", () => {
+    const { modelMetrics: view } = block({ admin: true, modelMetrics });
+    expect(view?.state).toBe("ready");
+    const metricHtml = renderToStaticMarkup(createElement(BotInsights, block({ admin: true, modelMetrics }))).replaceAll("\u00a0", " ");
+    for (const text of ["Métricas de modelo", "openai/gpt-x", "≥", "Tiempos medidos en 2 de 3 llamadas"]) expect(metricHtml).toContain(text);
+    const captionAt = metricHtml.indexOf("Métricas de modelo</caption>");
+    expect(captionAt).toBeGreaterThan(-1);
+    const tableStart = metricHtml.lastIndexOf("<table", captionAt);
+    const modelTable = metricHtml.slice(tableStart, metricHtml.indexOf("</table>", captionAt));
+    const footer = modelTable.slice(modelTable.indexOf("<tfoot>"), modelTable.indexOf("</tfoot>"));
+    expect(footer).toContain("Total");
+    expect(footer).toContain("≥");
+    expect(modelTable.slice(modelTable.indexOf("<tbody>"), modelTable.indexOf("</tbody>"))).not.toContain(">Total<");
+  });
+
+  it("is never given to a client user, even if the page passes it", () => {
+    expect(block({ admin: false, modelMetrics }).modelMetrics).toBeUndefined();
+    const carried = { ...block({ admin: true, modelMetrics }), showCost: false };
+    const carriedHtml = renderToStaticMarkup(createElement(BotInsights, carried));
+    expect(carriedHtml).not.toMatch(/Métricas de modelo|openai\/gpt-x|Tiempos medidos|Latencia media/);
+  });
+
+  it("stays when the month's figures are empty or failed, and has its own retry", () => {
+    const quiet = { ...metrics, totals: figures(), byAppearance: {}, insights: none };
+    const empty = renderToStaticMarkup(createElement(BotInsights, block({ admin: true, metrics: quiet, modelMetrics })));
+    expect(empty).toContain("Métricas de modelo");
+
+    const failed = renderToStaticMarkup(createElement(BotInsights, block({ admin: true, metrics: null, modelMetrics })));
+    expect(failed).toContain("No se ha podido leer el resumen del mes.");
+    expect(failed).toContain("Métricas de modelo");
+
+    const ownError = renderToStaticMarkup(createElement(BotInsights, block({ admin: true, modelMetrics: null }))).replaceAll("\u00a0", " ");
+    expect(ownError).toContain("No se han podido leer las métricas de modelo.");
+    expect(ownError).toContain('href="/bots/b1?month=2026-11"');
+    expect(ownError).toContain("Por apariencia");
   });
 });

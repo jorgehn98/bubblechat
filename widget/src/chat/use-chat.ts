@@ -3,6 +3,7 @@ import { markdownText } from "../../../src/markdown/text";
 import { ApiError, isUnauthorized, type WidgetApi } from "../api/client";
 import { MAX_TURN_CHARS, type HistoryMessage, type PublicStatus } from "../api/types";
 import { type Messages, messagesFor, statusMessage } from "../i18n/messages";
+import { replyEpilogue, replyText } from "./epilogue";
 import type { SessionStore } from "./session-store";
 
 export type ChatItem =
@@ -30,6 +31,10 @@ type Options = {
   /** The language of the interface: new sessions and turns are asked in it. */
   language: string;
   t: Messages;
+  /** The server answered the first visitor message of a conversation. */
+  onConversationStarted?: () => void;
+  /** The server created the conversation's contact (lead) in a turn that ended cleanly. */
+  onContactSaved?: () => void;
 };
 
 class StreamError extends Error {}
@@ -45,7 +50,7 @@ const fromHistory = (message: HistoryMessage): ChatItem =>
     ? { id: newId(), kind: "user", text: message.text }
     : { id: newId(), kind: "assistant", text: message.text, ...(message.complete ? {} : { incomplete: true }) };
 
-export function useChat({ api, store, appearanceId, language, t }: Options) {
+export function useChat({ api, store, appearanceId, language, t, onConversationStarted, onContactSaved }: Options) {
   const [phase, setPhase] = useState<ChatPhase>("idle");
   const [status, setStatus] = useState<PublicStatus | null>(null);
   const [items, setItems] = useState<ChatItem[]>([]);
@@ -60,6 +65,9 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   // Counts the conversations the visitor has left: a turn of an earlier one must not touch this one.
   const epochRef = useRef(0);
   const stopTurnRef = useRef<(() => void) | null>(null);
+  // Per conversation: the page hears of each once (a resumed one with messages has started already).
+  const startedRef = useRef(false);
+  const contactRef = useRef(false);
   // The interface's language now: a conversation that starts after an await takes the language picked meanwhile.
   const languageRef = useRef(language);
   useLayoutEffect(() => {
@@ -87,6 +95,8 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       return false;
     }
     tokenRef.current = session.token;
+    startedRef.current = false;
+    contactRef.current = false;
     store.write({ token: session.token, expiresAt: session.expiresAt });
     return true;
   }
@@ -111,6 +121,9 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
             return false;
           }
           setItems(history.messages.map(fromHistory));
+          // Any message means it started: an answer too long for the history comes back without its question.
+          startedRef.current = history.messages.length > 0;
+          contactRef.current = false;
           setPhase("ready");
           return true;
         } catch (error) {
@@ -200,7 +213,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       reader?.cancel().catch(() => {});
     };
     stopTurnRef.current = stop;
-    const turn = () => api.turn(tokenRef.current ?? "", { text, language }, abort.signal);
+    const turn = () => api.turn(tokenRef.current ?? "", { text, language, epilogue: true }, abort.signal);
     try {
       let body: ReadableStream<Uint8Array>;
       try {
@@ -213,6 +226,11 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         if (!(await newSession(epoch, language))) return patch(replyId, () => null);
         body = await turn();
       }
+      // The 200 is the server taking the message: the conversation exists for the page from here on.
+      if (epochRef.current === epoch && !startedRef.current) {
+        startedRef.current = true;
+        onConversationStarted?.();
+      }
 
       reader = body.getReader();
       const decoder = new TextDecoder();
@@ -220,17 +238,22 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         const { done, value } = await reader.read();
         if (done) break;
         received += decoder.decode(value, { stream: true });
-        const sofar = received;
+        const sofar = replyText(received);
         patch(replyId, (item) => ({ ...item, text: sofar }));
       }
       if (epochRef.current !== epoch) return;
       received += decoder.decode();
+      const reply = replyText(received);
       // A clean end with no text is a failed generation, not an empty answer.
-      if (!received) throw new StreamError("empty reply");
-      const reply = received;
+      if (!reply) throw new StreamError("empty reply");
       patch(replyId, () => ({ id: replyId, kind: "assistant", text: reply }));
       // Only the whole reply, once: announcing each chunk would talk over itself.
       announce(markdownText(reply));
+      // Read only now: a body that broke may hold half an epilogue.
+      if (replyEpilogue(received).contact === "created" && !contactRef.current) {
+        contactRef.current = true;
+        onContactSaved?.();
+      }
     } catch (error) {
       if (epochRef.current !== epoch) return;
       const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
@@ -248,7 +271,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         patch(replyId, () => ({ id: replyId, kind: "assistant", text: answer, ...(complete ? {} : { incomplete: true }) }));
         return announce(complete ? markdownText(answer) : t.incomplete);
       }
-      const partial = received;
+      const partial = replyText(received);
       patch(replyId, () => (partial ? { id: replyId, kind: "assistant", text: partial, incomplete: true } : null));
       const message =
         error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : stored?.visitor === false ? t.error : t.noAnswer;

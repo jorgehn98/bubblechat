@@ -17,6 +17,7 @@
       "tablePrefix": "mdl_",
       "publicSurface": "src/cores/models/index.ts",
       "channels": [
+        "botModelMetrics",
         "botSpendCap",
         "callsOfConversation",
         "cappedBots",
@@ -491,6 +492,9 @@
         "listBots",
         "getBot",
         "getAgentSettings",
+        "listAgentVersions",
+        "getAgentVersion",
+        "restoreAgentVersion",
         "ownerOf",
         "ownersOf",
         "renderSystemPrompt",

@@ -1,6 +1,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import type { streamText } from "ai";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { z } from "zod";
@@ -15,6 +16,7 @@ import { InvalidInputError } from "@/platform/domain";
 import { InvalidRecordError } from "@/platform/events/codes";
 
 import { callsOfConversation, MissingApiKeyError, ModelCallError, settleCallJob, usageByConversation } from "./index";
+import { upsertCalls } from "./internal/calls";
 import { startChat } from "./internal/chat";
 import { startEmbed } from "./internal/embed";
 import type { ChatInput, EmbedInput, ToolSpec } from "./internal/input";
@@ -137,6 +139,16 @@ function chatInput(overrides: Partial<ChatInput> = {}): ChatInput {
 }
 
 const callRows = (turnId: string) => db.select().from(mdlCalls).where(eq(mdlCalls.turnId, turnId)).orderBy(asc(mdlCalls.step));
+
+/** A clock that advances by a fixed step on each read, so measured times are positive and deterministic. */
+function tickingClock(step = 10, start = 1_000): () => number {
+  let current = start;
+  return () => {
+    const value = current;
+    current += step;
+    return value;
+  };
+}
 
 async function readAll(stream: ReadableStream<string>): Promise<string[]> {
   const parts: string[] = [];
@@ -361,6 +373,39 @@ describe("streamChat", () => {
     expect(await callRows(call.turnId)).toEqual(settled);
   });
 
+  it("records the exact duration and first text of a chat step", async () => {
+    let now = 1_000;
+    answerChat = (res) => {
+      now = 1_250;
+      answerWith({ id: "gen-timing-1", model: "openai/gpt-x", provider: "OpenAI", text: ["Hola", " mundo"], usage: { cost: 0.001 } })(res);
+    };
+    const call = await startChat(chatInput(), { db, transport, now: () => now });
+    await call.done;
+
+    expect(await callRows(call.turnId)).toMatchObject([{ durationMs: 250, firstTokenMs: 250 }]);
+  });
+
+  it("records zero duration without a first token when the call is aborted before any text", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const call = await startChat(chatInput({ abortSignal: controller.signal }), { db, transport, now: () => 1_000 });
+    await call.done;
+
+    expect(await callRows(call.turnId)).toMatchObject([{ outcome: "aborted", durationMs: 0, firstTokenMs: null }]);
+  });
+
+  it("records a synchronous stream failure with its duration and no first token", async () => {
+    let now = 1_000;
+    const stream = (() => {
+      now = 1_350;
+      throw new Error("sync boom");
+    }) as unknown as typeof streamText;
+    const input = chatInput();
+    await expect(startChat(input, { db, transport, now: () => now, stream })).rejects.toBeInstanceOf(ModelCallError);
+    const [row] = await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, input.clientId));
+    expect(row).toMatchObject({ outcome: "failed", durationMs: 350, firstTokenMs: null });
+  });
+
   it("errors the stream with a safe code when OpenRouter refuses the call, and records the failure", async () => {
     answerChat = (res) => {
       res
@@ -388,7 +433,9 @@ describe("streamChat", () => {
   });
 
   it("delivers every delta received before an error sent inside the stream, then fails and queues the cost lookup", async () => {
+    let now = 1_000;
     answerChat = (res) => {
+      now = 1_120;
       res.writeHead(200, { "content-type": "text/event-stream" });
       writeEvent(res, { id: "gen-midfail-1", model: "openai/gpt-x", choices: [{ index: 0, delta: { content: "Ho" } }] });
       writeEvent(res, { id: "gen-midfail-1", model: "openai/gpt-x", choices: [{ index: 0, delta: { content: "la" } }] });
@@ -396,7 +443,7 @@ describe("streamChat", () => {
       res.end("data: [DONE]\n\n");
     };
     const { value: call, logged } = await capturingLogs(async () => {
-      const started = await startChat(chatInput(), { db, transport });
+      const started = await startChat(chatInput(), { db, transport, now: () => now });
       // Nothing is read until the call has ended: the deltas must still all arrive before the error.
       expect(await started.done).toMatchObject({ outcome: "failed", text: "Hola" });
       return started;
@@ -409,7 +456,9 @@ describe("streamChat", () => {
     const failure = await reader.read().catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ModelCallError);
     expect(failure).toMatchObject({ code: "upstream_502" });
-    expect(await callRows(call.turnId)).toMatchObject([{ outcome: "failed", errorCode: "upstream_502", generationId: "gen-midfail-1", costState: "pending" }]);
+    expect(await callRows(call.turnId)).toMatchObject([
+      { outcome: "failed", errorCode: "upstream_502", generationId: "gen-midfail-1", costState: "pending", durationMs: 120, firstTokenMs: 120 },
+    ]);
     expect(await settleJobs(call.turnId)).toHaveLength(1);
   });
 
@@ -471,25 +520,28 @@ describe("streamChat", () => {
     expect(await settleJobs(call.turnId)).toHaveLength(1);
   });
 
-  it("stops when the caller's abort signal fires and closes the text stream", async () => {
+  it("stops when the caller's abort signal fires, keeping the first token time of the text received", async () => {
     let upstreamClosed!: () => void;
     const closed = new Promise<void>((resolve) => (upstreamClosed = resolve));
+    let now = 1_000;
     answerChat = async (res) => {
       res.writeHead(200, { "content-type": "text/event-stream" });
+      now = 1_200;
       writeEvent(res, { id: "gen-signal-1", model: "openai/gpt-x", choices: [{ index: 0, delta: { content: "Hola" } }] });
       await new Promise((resolve) => res.on("close", resolve));
       upstreamClosed();
     };
     const controller = new AbortController();
-    const call = await startChat(chatInput({ abortSignal: controller.signal }), { db, transport });
+    const call = await startChat(chatInput({ abortSignal: controller.signal }), { db, transport, now: () => now });
 
     const reader = call.textStream.getReader();
     expect(await reader.read()).toEqual({ done: false, value: "Hola" });
+    now = 1_800;
     controller.abort();
     expect(await reader.read()).toEqual({ done: true, value: undefined });
     await closed;
     expect(await call.done).toMatchObject({ outcome: "aborted", text: "Hola", finishReason: null, model: null });
-    expect(await callRows(call.turnId)).toMatchObject([{ outcome: "aborted", generationId: "gen-signal-1" }]);
+    expect(await callRows(call.turnId)).toMatchObject([{ outcome: "aborted", generationId: "gen-signal-1", durationMs: 800, firstTokenMs: 200 }]);
   });
 
   it("records a cancellation before the first chunk without a cost warning", async () => {
@@ -602,6 +654,32 @@ describe("streamChat with tools", () => {
     expect(first?.body.tools).toMatchObject([{ type: "function", function: { name: "lookup", description: "Look something up" } }]);
     expect(JSON.stringify(second?.body.messages)).toContain("call_1");
     expect(JSON.stringify(second?.body.messages)).toContain("10 EUR");
+  });
+
+  it("excludes tool execution from each step's duration and keeps first token only for text steps", async () => {
+    let now = 1_000;
+    answerInOrder([
+      (res) => {
+        now = 1_200;
+        answerWithTools({ id: "gen-timing-tool-1", calls: [{ id: "call_t", name: "lookup", args: { q: "x" } }], usage: { cost: 0.001 } })(res);
+      },
+      (res) => {
+        now = 6_600;
+        answerWith({ id: "gen-timing-tool-2", model: "openai/gpt-x", provider: "OpenAI", text: ["Listo"], usage: { cost: 0.002 } })(res);
+      },
+    ]);
+    const execute = vi.fn<ToolSpec["execute"]>(async () => {
+      // A slow webhook/MCP tool: its 5 s must not be attributed to the model.
+      now += 5_000;
+      return { output: {} };
+    });
+    const call = await startChat(toolPrompt([lookupSpec(execute)]), { db, transport, now: () => now });
+    await call.done;
+
+    const [first, second] = await callRows(call.turnId);
+    expect(execute).toHaveBeenCalledOnce();
+    expect(first).toMatchObject({ durationMs: 200, firstTokenMs: null });
+    expect(second).toMatchObject({ durationMs: 400, firstTokenMs: 400 });
   });
 
   it("sends the session and the caching directive on every step of a call (MDL-D26)", async () => {
@@ -909,6 +987,20 @@ describe("embed", () => {
     expect(result.usage).toEqual({ tokens: 12, costUsd: "0.0000024" });
   });
 
+  it("records the duration of the request and no first token, including on failure", async () => {
+    answerEmbeddings({ count: 1, dimensions: 4, usage: { cost: 0.000001 } });
+    const ok = await startEmbed(embedInput({ values: ["uno"] }), { db, transport, now: tickingClock(25) });
+    expect(await callRows(ok.turnId)).toMatchObject([{ durationMs: 25, firstTokenMs: null }]);
+
+    answerEmbed = (res) => {
+      res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: 503 } }));
+    };
+    const failed = embedInput({ values: ["uno"] });
+    await expect(startEmbed(failed, { db, transport, now: tickingClock(25) })).rejects.toBeInstanceOf(ModelCallError);
+    const [row] = await db.select().from(mdlCalls).where(eq(mdlCalls.clientId, failed.clientId));
+    expect(row).toMatchObject({ outcome: "failed", durationMs: 25, firstTokenMs: null });
+  });
+
   it("marks the cost unavailable with a warning when the response has none", async () => {
     answerEmbeddings({ count: 2, dimensions: 4 });
     const input = embedInput();
@@ -1121,13 +1213,15 @@ describe("resolveCall", () => {
     expect(await callRows(payload.turnId)).toMatchObject([{ costState: "known", costUsd: "0.000700000000", providerName: null }]);
   });
 
-  it("creates a later step's row from step 0's attribution", async () => {
+  it("creates a later step's row from step 0's attribution, without timings", async () => {
     const { input, payload } = await pendingCall("gen-step0-1");
     generations.set("gen-step1-1", { status: 200, body: { data: { model: "openai/gpt-x", provider_name: "OpenAI", total_cost: 0.00042, tokens_prompt: 5, tokens_completion: 7 } } });
     await resolveCallWith({ turnId: payload.turnId, step: 1, generationId: "gen-step1-1" }, { db, transport });
 
     expect((await callRows(payload.turnId))[1]).toMatchObject({
       step: 1,
+      durationMs: null,
+      firstTokenMs: null,
       clientId: input.clientId,
       botId: input.botId,
       conversationId: input.conversationId,
@@ -1143,6 +1237,24 @@ describe("resolveCall", () => {
       costState: "known",
       outcome: "started",
     });
+  });
+
+  it("keeps the timings measured at settlement when the job fills the cost", async () => {
+    answerChat = answerWith({ id: "gen-timing-resolve-1", model: "openai/gpt-x", provider: "OpenAI", text: ["Hola"] });
+    const call = await startChat(chatInput(), { db, transport, now: tickingClock() });
+    await call.done;
+    const [before] = await callRows(call.turnId);
+    expect(before?.durationMs).toBeGreaterThan(0);
+    expect(before?.firstTokenMs).toBeGreaterThan(0);
+
+    generations.set("gen-timing-resolve-1", {
+      status: 200,
+      body: { data: { model: "openai/gpt-x", provider_name: "OpenAI", total_cost: 0.0005, tokens_prompt: 10, tokens_completion: 25 } },
+    });
+    await resolveCallWith({ turnId: call.turnId, step: 0, generationId: "gen-timing-resolve-1" }, { db, transport });
+    expect(await callRows(call.turnId)).toMatchObject([
+      { durationMs: before?.durationMs, firstTokenMs: before?.firstTokenMs, costState: "known", costUsd: "0.000500000000" },
+    ]);
   });
 
   it("ignores a job whose generation id is not the one the step recorded", async () => {
@@ -1192,6 +1304,41 @@ describe("resolveCall", () => {
     expect(generationLookups).toBe(lookups);
   });
 });
+describe("call timings", () => {
+  const base = {
+    step: 0,
+    clientId: "cli_timing_upsert",
+    botId: "bot_timing_upsert",
+    purpose: "chat" as const,
+    keyMode: "instance" as const,
+    modelRequested: "openai/gpt-x",
+    outcome: "started" as const,
+    costState: "pending" as const,
+  };
+
+  const row = (overrides: Partial<typeof mdlCalls.$inferInsert>) => ({ ...base, turnId: crypto.randomUUID(), ...overrides });
+
+  it("keeps timings already written and fills them only when they were missing", async () => {
+    const kept = { ...base, turnId: crypto.randomUUID(), durationMs: 20, firstTokenMs: 5 };
+    await upsertCalls(db, [kept]);
+    await upsertCalls(db, [{ ...kept, outcome: "completed", costState: "known", costUsd: "0.001", durationMs: 999, firstTokenMs: 999 }]);
+    expect(await callRows(kept.turnId)).toMatchObject([{ durationMs: 20, firstTokenMs: 5, outcome: "completed" }]);
+
+    const filled = { ...base, turnId: crypto.randomUUID() };
+    await db.insert(mdlCalls).values(filled);
+    await upsertCalls(db, [{ ...filled, outcome: "completed", costState: "known", costUsd: "0.001", durationMs: 30, firstTokenMs: 10 }]);
+    expect(await callRows(filled.turnId)).toMatchObject([{ durationMs: 30, firstTokenMs: 10 }]);
+  });
+
+  it("rejects negative durations and a first token without a duration or beyond it", async () => {
+    await expect(db.insert(mdlCalls).values(row({ durationMs: -1 }))).rejects.toThrow(/Failed query/);
+    await expect(db.insert(mdlCalls).values(row({ durationMs: 10, firstTokenMs: 11 }))).rejects.toThrow(/Failed query/);
+    await expect(db.insert(mdlCalls).values(row({ durationMs: null, firstTokenMs: 0 }))).rejects.toThrow(/Failed query/);
+    const [ok] = await db.insert(mdlCalls).values(row({ durationMs: 10, firstTokenMs: 10, outcome: "completed", costState: "unavailable" })).returning();
+    expect(ok).toMatchObject({ durationMs: 10, firstTokenMs: 10 });
+  });
+});
+
 // ---------------------------------------------------------------- usageByConversation
 
 describe("usageByConversation", () => {

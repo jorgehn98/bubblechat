@@ -10,7 +10,7 @@ import { getClient } from "@/cores/clients";
 import { ConversationsStoreError, listConversations, retentionFor, type ConversationSummary } from "@/cores/conversations";
 import { getOverview } from "@/cores/knowledge";
 import { getForm } from "@/cores/leads";
-import { botSpendCap, MODELS_CATALOGUE_URL, providersPageUrl } from "@/cores/models";
+import { botModelMetrics, botSpendCap, MODELS_CATALOGUE_URL, providersPageUrl, type BotModelMetrics } from "@/cores/models";
 import { listTools } from "@/cores/tools";
 import { botMetrics, botTimeSaved, type BotMetrics } from "@/crosscut/metrics";
 import { safeErrorCode } from "@/platform/db";
@@ -77,6 +77,16 @@ async function monthBreakdown(scope: Scope, clientId: string, month: string): Pr
   }
 }
 
+/** The month's model metrics, for the admin's summary; null when it could not be read: only its card says so. */
+async function monthModelMetrics(scope: Scope, botId: string, month: string): Promise<BotModelMetrics | null> {
+  try {
+    return await botModelMetrics(scope, { botId, month });
+  } catch (error) {
+    console.error(`Reading a bot's model metrics failed: ${safeErrorCode(error)}`);
+    return null;
+  }
+}
+
 /** The month's saved time by tool, for the admin's summary; null when it could not be read: only its table says so. */
 async function monthTimeSaved(scope: Scope, botId: string, month: string): Promise<TimeSavedRead | null> {
   try {
@@ -119,7 +129,10 @@ export default async function BotPage({ params, searchParams }: { params: Promis
   const { month } = pickMonth(locale, requestedMonth, today);
   const latestRead = summary ? latestConversations(scope, bot.id) : Promise.resolve([]);
   const metricsRead = summary ? monthMetrics(scope, bot.id, month) : Promise.resolve(null);
-  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, analyses, recent, conversationRetention, monthCost, timeSaved, metrics, status] = await Promise.all([
+  // Both are heavy month aggregates: queue them after the month figures, one after the other (MET-D5).
+  const timeSavedRead = admin && summary ? metricsRead.then(() => monthTimeSaved(scope, bot.id, month)) : undefined;
+  const modelMetricsRead = timeSavedRead === undefined ? undefined : timeSavedRead.then(() => monthModelMetrics(scope, bot.id, month));
+  const [client, appearances, settings, leadForm, catalogue, knowledge, webhooks, spend, latest, analyses, recent, conversationRetention, monthCost, timeSaved, modelMetrics, metrics, status] = await Promise.all([
     getClient(scope, bot.clientId),
     listAppearances(scope, { botId: bot.id, limit: 100 }),
     tab === "agent" ? getAgentSettings(scope, bot.id) : null,
@@ -141,7 +154,8 @@ export default async function BotPage({ params, searchParams }: { params: Promis
     admin && summary ? monthBreakdown(scope, bot.clientId, month) : undefined,
     // It names the bot's tools, which a client user never sees: nor does its page read them. After the month's figures
     // and not beside them, like the minutes within those (MET-D5).
-    admin && summary ? metricsRead.then(() => monthTimeSaved(scope, bot.id, month)) : undefined,
+    timeSavedRead,
+    modelMetricsRead,
     metricsRead,
     summary ? readStatus(scope) : null,
   ]);
@@ -159,6 +173,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
         status,
         cost: monthCost === undefined ? undefined : botMonthCost(locale, m, { botId: bot.id, data: monthCost }),
         timeSaved,
+        modelMetrics: admin ? modelMetrics : undefined,
       })
     : undefined;
   // A tool's own screen is gone once it is deleted, so the tab it returns to says so. Only these two words count.
@@ -254,6 +269,7 @@ export default async function BotPage({ params, searchParams }: { params: Promis
             ? undefined
             : {
                 values: agentFormValues(settings),
+                versionsHref: `${base}/versions`,
                 modelsUrl: MODELS_CATALOGUE_URL,
                 providersUrl: providersPageUrl(settings.model),
                 texts: { ...b.fields, ...b.agent, webhooks: m.tools.list, mcpServers: m.tools.mcp.list },
