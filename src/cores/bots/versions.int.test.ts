@@ -426,16 +426,16 @@ describe("bots: bots_agent_versions migration backfill", () => {
           mcp_concurrent_calls, provider, provider_only, image_hosts
         )
         values (
-          ${client?.id as string}, 'Backfill bot', 'Prompt', 'openai/gpt-5.5', array['x-ai/grok-4.7'], true, 'high', 1200,
+          ${client?.id as string}, 'Backfill bot', '  Prompt  ', 'openai/gpt-5.5', array['x-ai/grok-4.7'], false, 'high', 1200,
           45, 9, 4, 6, 15, 3, 'openai', true, array['img.example.com']
         )
         returning id`;
       const botId = bot?.id as string;
       const expectedSettings: AgentSettings = {
-        systemPrompt: "Prompt",
+        systemPrompt: "  Prompt  ",
         model: "openai/gpt-5.5",
         fallbackModels: ["x-ai/grok-4.7"],
-        zdr: true,
+        zdr: false,
         reasoningEffort: "high",
         maxOutputTokens: 1200,
         turnTimeoutSeconds: 45,
@@ -472,8 +472,8 @@ describe("bots: bots_agent_versions migration backfill", () => {
       expect(rows[0]?.changed_fields).toEqual([...AGENT_CONFIG_FIELDS]);
       expect(rows[0]?.settings).toEqual(expectedSettings);
       expect(parseAgentSnapshot(rows[0]?.schema_version ?? 0, rows[0]?.settings)).toEqual(expectedSettings);
-      const [unchanged] = await scratch<{ system_prompt: string; max_steps: number | null }[]>`select system_prompt, max_steps from bot_bots where id = ${botId}`;
-      expect(unchanged).toEqual({ system_prompt: "Prompt", max_steps: 4 });
+      const [unchanged] = await scratch<{ system_prompt: string; max_steps: number | null; zdr: boolean }[]>`select system_prompt, max_steps, zdr from bot_bots where id = ${botId}`;
+      expect(unchanged).toEqual({ system_prompt: "  Prompt  ", max_steps: 4, zdr: false });
     } finally {
       if (scratch) await scratch.end({ timeout: 5 });
       rmSync(folder, { recursive: true, force: true });

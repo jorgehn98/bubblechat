@@ -65,7 +65,9 @@ describe("bots: agent configuration snapshots", () => {
     expect(() => parseAgentSnapshot(1, { ...settings, zdr: "no" })).toThrow(InvalidInputError);
     expect(() => parseAgentSnapshot(1, { ...settings, systemPrompt: "" })).toThrow(InvalidInputError);
     expect(() => parseAgentSnapshot(1, { ...settings, systemPrompt: "   " })).toThrow(InvalidInputError);
-    expect(() => parseAgentSnapshot(1, { ...settings, systemPrompt: " padded prompt " })).toThrow(InvalidInputError);
+    // Old prompts may keep leading or trailing spaces: they are valid as long as they are not empty after trim, and
+    // the snapshot is served and restored unchanged.
+    expect(parseAgentSnapshot(1, { ...settings, systemPrompt: " padded prompt " })).toMatchObject({ systemPrompt: " padded prompt " });
     expect(() => parseAgentSnapshot(1, { ...settings, systemPrompt: "x".repeat(200_001) })).toThrow(InvalidInputError);
     expect(() => parseAgentSnapshot(1, { ...settings, maxOutputTokens: 99 })).toThrow(InvalidInputError);
     expect(() => parseAgentSnapshot(1, { ...settings, maxSteps: 101 })).toThrow(InvalidInputError);
