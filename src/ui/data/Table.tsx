@@ -156,7 +156,7 @@ export function Table<Row>({
                   const Cell = names ? "th" : "td";
                   return (
                     <Cell key={column.key} scope={names ? "row" : undefined} className={cellClass(column)} data-phone={column.phone}>
-                      {total[column.key]}
+                      {total[column.key] ?? missing}
                     </Cell>
                   );
                 })}

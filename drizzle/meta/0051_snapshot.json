@@ -1,6 +1,6 @@
 {
-  "id": "72d7e87f-fd17-4867-b0b5-b0a7fa358504",
-  "prevId": "1bb94f3f-a7db-4e86-b14c-9589833ef560",
+  "id": "1fdb31d7-82bf-4343-a8e9-398ba2760ce6",
+  "prevId": "14ed9a55-1530-4283-8d30-f70610f8cd85",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1838,6 +1838,138 @@
       },
       "isRLSEnabled": false
     },
+    "public.bot_agent_versions": {
+      "name": "bot_agent_versions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "bot_agent_versions_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "bot_id": {
+          "name": "bot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        },
+        "actor_type": {
+          "name": "actor_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "restored_from": {
+          "name": "restored_from",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_fields": {
+          "name": "changed_fields",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "schema_version": {
+          "name": "schema_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "settings": {
+          "name": "settings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "bot_agent_versions_bot_created_idx": {
+          "name": "bot_agent_versions_bot_created_idx",
+          "columns": [
+            {
+              "expression": "bot_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "bot_agent_versions_actor_check": {
+          "name": "bot_agent_versions_actor_check",
+          "value": "\"bot_agent_versions\".\"actor_type\" in ('admin', 'system') and char_length(\"bot_agent_versions\".\"actor_id\") between 1 and 128"
+        },
+        "bot_agent_versions_origin_check": {
+          "name": "bot_agent_versions_origin_check",
+          "value": "\"bot_agent_versions\".\"origin\" in ('initial', 'created', 'updated', 'restored')"
+        },
+        "bot_agent_versions_schema_version_check": {
+          "name": "bot_agent_versions_schema_version_check",
+          "value": "\"bot_agent_versions\".\"schema_version\" >= 1"
+        },
+        "bot_agent_versions_settings_check": {
+          "name": "bot_agent_versions_settings_check",
+          "value": "jsonb_typeof(\"bot_agent_versions\".\"settings\") = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.bot_bots": {
       "name": "bot_bots",
       "schema": "",
@@ -1954,13 +2086,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::text[]"
-        },
-        "feedback_enabled": {
-          "name": "feedback_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "languages": {
           "name": "languages",
@@ -3152,24 +3277,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "ref": {
-          "name": "ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "feedback": {
-          "name": "feedback",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "feedback_at": {
-          "name": "feedback_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -3190,28 +3297,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "cnv_messages_conversation_ref_key": {
-          "name": "cnv_messages_conversation_ref_key",
-          "columns": [
-            {
-              "expression": "conversation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ref",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"cnv_messages\".\"ref\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3247,14 +3332,6 @@
         "cnv_messages_user_text_check": {
           "name": "cnv_messages_user_text_check",
           "value": "\"cnv_messages\".\"role\" <> 'user' or char_length(\"cnv_messages\".\"text\") <= 2000"
-        },
-        "cnv_messages_ref_check": {
-          "name": "cnv_messages_ref_check",
-          "value": "\"cnv_messages\".\"ref\" is null or (\"cnv_messages\".\"role\" = 'assistant' and \"cnv_messages\".\"ref\" ~ '^[A-Za-z0-9_-]{32}$')"
-        },
-        "cnv_messages_feedback_check": {
-          "name": "cnv_messages_feedback_check",
-          "value": "(\"cnv_messages\".\"feedback\" is null) = (\"cnv_messages\".\"feedback_at\" is null) and (\"cnv_messages\".\"feedback\" is null or (\"cnv_messages\".\"role\" = 'assistant' and \"cnv_messages\".\"feedback\" in ('positive', 'negative')))"
         }
       },
       "isRLSEnabled": false
@@ -5122,6 +5199,18 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "duration_ms": {
+          "name": "duration_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "first_token_ms": {
+          "name": "first_token_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -5259,6 +5348,14 @@
         "mdl_calls_cost_check": {
           "name": "mdl_calls_cost_check",
           "value": "(\"mdl_calls\".\"cost_usd\" is null or \"mdl_calls\".\"cost_usd\" >= 0) and (\"mdl_calls\".\"cost_state\" <> 'known' or \"mdl_calls\".\"cost_usd\" is not null)"
+        },
+        "mdl_calls_duration_check": {
+          "name": "mdl_calls_duration_check",
+          "value": "\"mdl_calls\".\"duration_ms\" is null or \"mdl_calls\".\"duration_ms\" >= 0"
+        },
+        "mdl_calls_first_token_check": {
+          "name": "mdl_calls_first_token_check",
+          "value": "\"mdl_calls\".\"first_token_ms\" is null or (\"mdl_calls\".\"duration_ms\" is not null and \"mdl_calls\".\"first_token_ms\" >= 0 and \"mdl_calls\".\"first_token_ms\" <= \"mdl_calls\".\"duration_ms\")"
         }
       },
       "isRLSEnabled": false

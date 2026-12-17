@@ -8,7 +8,7 @@ import { getDb, safeErrorCode, type Db } from "@/platform/db";
 import { parseRecord } from "@/platform/events/codes";
 
 import { mdlCalls } from "../schema";
-import { boundedCost, boundedCount, boundedName, GENERATION_ID, queueSettle, safeRecord, upsertCalls, type CallRow } from "./calls";
+import { boundedCost, boundedCount, boundedName, GENERATION_ID, monotonicClock, queueSettle, safeRecord, timingSince, upsertCalls, type CallRow, type CallTiming } from "./calls";
 import { isRecord, MissingApiKeyError, ModelCallError, modelErrorCode } from "./errors";
 import { objectInputSchema, type ObjectInput } from "./input";
 import { providerPreferences } from "./routing";
@@ -25,6 +25,8 @@ interface Deps {
   db: Db;
   /** Which key and endpoint to use; by default the client's own (`transportFor`). Tests pass a fake. */
   transport?: Transport;
+  /** Monotonic clock for the duration; tests pass a fake. */
+  now?: () => number;
 }
 
 type CallAttribution = Pick<CallRow, "turnId" | "step" | "clientId" | "botId" | "conversationId" | "appearanceId" | "purpose" | "keyMode" | "modelRequested">;
@@ -39,7 +41,7 @@ export function generateObject<S extends z.ZodObject>(input: ObjectInput<S>, db?
   return startObject(input, { db: db ?? getDb() });
 }
 
-export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S>, { db, transport: given }: Deps): Promise<ObjectResult<S>> {
+export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S>, { db, transport: given, now = monotonicClock }: Deps): Promise<ObjectResult<S>> {
   const input = parseRecord(objectInputSchema, rawInput, "object input");
   const { clientId, botId } = input;
   const transport = given ?? (await transportFor(clientId, db));
@@ -67,6 +69,7 @@ export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S
   let object: z.output<S> | undefined;
   let outcome: CallRow["outcome"] = "completed";
   let errorCode: string | null = null;
+  const startedAt = now();
   try {
     const openrouter = createOpenRouter({ apiKey, baseURL: transport.baseURL, compatibility: "strict" });
     const result = await generateText({
@@ -104,7 +107,7 @@ export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S
     }
   }
 
-  const row = closingRow(call, step, outcome, errorCode);
+  const row = closingRow(call, step, outcome, errorCode, timingSince(startedAt, now()));
   const failure = object === undefined ? new ModelCallError(errorCode ?? "aborted") : undefined;
   try {
     await upsertCalls(db, [row]);
@@ -134,7 +137,13 @@ export async function startObject<S extends z.ZodObject>(rawInput: ObjectInput<S
  * cost were spent, and a schema mismatch is not a reason to lose them. No step (a refused request, an abort
  * before the answer) leaves the cost unavailable.
  */
-function closingRow(call: CallAttribution, step: StepResult<ToolSet> | undefined, outcome: CallRow["outcome"], errorCode: string | null): CallRow {
+function closingRow(
+  call: CallAttribution,
+  step: StepResult<ToolSet> | undefined,
+  outcome: CallRow["outcome"],
+  errorCode: string | null,
+  timing: CallTiming,
+): CallRow {
   const metadata = step?.providerMetadata?.openrouter;
   const body = step?.response.body;
   const costUsd = isRecord(metadata) && isRecord(metadata.usage) ? boundedCost(metadata.usage.cost) : null;
@@ -152,5 +161,6 @@ function closingRow(call: CallAttribution, step: StepResult<ToolSet> | undefined
     costState: costUsd !== null ? "known" : generationId ? "pending" : "unavailable",
     errorCode,
     settledAt: new Date(),
+    ...timing,
   };
 }
