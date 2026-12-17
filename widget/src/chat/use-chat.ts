@@ -283,9 +283,10 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
         if (epochRef.current !== activeEpoch) return;
         const failedToken = tokenRef.current;
         if (failedToken === null) return;
-        // The renewal retires X and starts one shared replacement; a pending persistence renewal reuses it.
+        // Renew through the shared replacement path; a persistence renewal already in progress advanced
+        // the epoch and left this turn out at the check above.
         const renewed = await renewSession(failedToken, true);
-        if (!renewed.ok) return;
+        if (!renewed.ok) return patch(replyId, () => null);
         activeEpoch = renewed.epoch;
         body = await begin();
       }
@@ -373,12 +374,29 @@ export function useChat({ api, store, appearanceId, language, t, onConversationS
     setItems((list) =>
       list.map((item) => (item.id === id && item.kind === "assistant" ? { ...item, feedback: next, feedbackSaving: true, feedbackError: undefined } : item)),
     );
+    // A renewal replaced the conversation while the rating was in flight: revoke the optimistic vote and
+    // disable the rating, because the answer's reference belongs to the previous conversation.
+    const abandon = () => {
+      if (!itemsRef.current.some((item) => item.id === id && item.kind === "assistant")) return;
+      patch(id, (item) =>
+        item.kind === "assistant"
+          ? { ...item, feedback: previous, feedbackSaving: false, feedbackError: "unavailable" }
+          : item,
+      );
+      announce(t.feedbackUnavailable);
+    };
     try {
       await api.feedback(token, { ref, value: next });
-      if (epochRef.current !== epoch) return;
+      if (epochRef.current !== epoch) {
+        abandon();
+        return;
+      }
       patch(id, (item) => (item.kind === "assistant" ? { ...item, feedbackSaving: false } : item));
     } catch (error) {
-      if (epochRef.current !== epoch) return;
+      if (epochRef.current !== epoch) {
+        abandon();
+        return;
+      }
       const unavailable = error instanceof ApiError && (error.httpStatus === 401 || error.httpStatus === 404);
       patch(id, (item) =>
         item.kind === "assistant"

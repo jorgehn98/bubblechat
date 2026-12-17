@@ -2960,6 +2960,59 @@ describe("answer feedback", () => {
     expect(log()?.children).toHaveLength(0);
   });
 
+  it("revokes a pending rating when a turn 401 renews the session, without opening another session, and lets the new answer be rated", async () => {
+    const REF_X = "x".repeat(32);
+    const REF_Y = "y".repeat(32);
+    routes["GET config"] = () => json(makeConfig({ feedbackEnabled: true }));
+    routes["POST session"] = [() => session("tok_X"), () => session("tok_Y"), () => session("tok_Z")];
+    routes["POST turn"] = [
+      replyWith("Respuesta X", REF_X),
+      () => json({ error: { code: "unauthorized" } }, 401),
+      replyWith("Respuesta Y", REF_Y),
+    ];
+    const pendingFeedback = deferred();
+    routes["POST feedback"] = [pendingFeedback.route, () => json({ value: "positive" })];
+    await openWidget();
+    await sendMessage("Primera");
+    await vi.waitFor(() => expect(feedbackButtons()).toHaveLength(2));
+    const oldButtons = feedbackButtons();
+    activate(oldButtons[0] ?? null);
+    await vi.waitFor(() => expect(callsTo("POST feedback")).toHaveLength(1));
+    await vi.waitFor(() => expect(oldButtons[0]?.getAttribute("aria-disabled")).toBe("true"));
+    expect(oldButtons[0]?.getAttribute("aria-pressed")).toBe("true");
+
+    await sendMessage("Segunda");
+
+    await vi.waitFor(() => expect(text()).toContain("Respuesta Y"));
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(callsTo("POST turn").map(authOf)).toEqual(["Bearer tok_X", "Bearer tok_X", "Bearer tok_Y"]);
+    expect(sessionEntry()?.token).toBe("tok_Y");
+    expect(feedbackButtons()).toHaveLength(4);
+
+    pendingFeedback.resolve(json({ error: { code: "unauthorized" } }, 401));
+
+    const unavailable = "Esta respuesta ya no se puede valorar.";
+    await vi.waitFor(() => expect(text()).toContain(unavailable));
+    const groups = shadow().querySelectorAll(".w-feedback");
+    expect(groups).toHaveLength(2);
+    const oldGroupButtons = [...(groups[0]?.querySelectorAll("button") ?? [])];
+    expect(oldGroupButtons[0]?.getAttribute("aria-pressed")).toBe("false");
+    expect(oldGroupButtons[0]?.getAttribute("aria-disabled")).toBe("true");
+    expect(groups[0]?.textContent).toContain(unavailable);
+    expect(groups[1]?.textContent).not.toContain(unavailable);
+
+    const newButtons = [...(groups[1]?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    expect(newButtons[0]?.getAttribute("aria-disabled")).toBeNull();
+    expect(newButtons[0]?.getAttribute("aria-pressed")).toBe("false");
+    activate(newButtons[0] ?? null);
+    await vi.waitFor(() => expect(callsTo("POST feedback")).toHaveLength(2));
+    expect(authOf(callsTo("POST feedback")[1])).toBe("Bearer tok_Y");
+    expect(bodyOf(callsTo("POST feedback")[1])).toEqual({ ref: REF_Y, value: "positive" });
+    await vi.waitFor(() => expect(newButtons[0]?.getAttribute("aria-pressed")).toBe("true"));
+    await vi.waitFor(() => expect(newButtons[0]?.getAttribute("aria-disabled")).toBeNull());
+    expect(callsTo("POST session")).toHaveLength(2);
+  });
+
   it("shows the controls with translated labels in another widget language", async () => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_old", expiresAt: "2099-01-01T00:00:00Z" }));
     routes["GET config"] = () => json(makeConfig({ language: "fr", feedbackEnabled: true }));
