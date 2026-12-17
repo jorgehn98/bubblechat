@@ -607,6 +607,7 @@ function Choice<T extends string>({
   const invalid = error !== undefined;
   return (
     <fieldset
+      role="radiogroup"
       className={cx(styles.choice, invalid && fieldStyles.invalid)}
       aria-describedby={invalid ? errorId : undefined}
       aria-invalid={invalid || undefined}

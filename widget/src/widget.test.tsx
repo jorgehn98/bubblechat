@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PublicConfig } from "./api/types";
 import { HOST_TAG, start, UNMOUNT_EVENT } from "./boot";
 
@@ -1751,9 +1751,13 @@ describe("proactive bubble", () => {
     expect(vi.getTimerCount()).toBeGreaterThan(0);
     const documentRemove = vi.spyOn(document, "removeEventListener");
     const windowRemove = vi.spyOn(window, "removeEventListener");
+    onTestFinished(() => {
+      documentRemove.mockRestore();
+      windowRemove.mockRestore();
+    });
     const host = document.querySelector(HOST_TAG);
     host?.dispatchEvent(new Event(UNMOUNT_EVENT));
-    // Preact runs unmount effects after the commit, in a later paint turn; let it run without reaching the 2 s bubble.
+    // Flush pending microtasks without reaching the 2 s bubble.
     await vi.advanceTimersByTimeAsync(100);
     expect(vi.getTimerCount()).toBe(0);
     for (const type of ["pointerdown", "keydown", "scroll", "wheel", "touchstart"]) {
@@ -1765,8 +1769,6 @@ describe("proactive bubble", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     expect(vi.getTimerCount()).toBe(0);
     expect(bubbleRoot()).toBeNull();
-    documentRemove.mockRestore();
-    windowRemove.mockRestore();
     await vi.advanceTimersByTimeAsync(5000);
     expect(host?.shadowRoot?.childNodes).toHaveLength(0);
   });
