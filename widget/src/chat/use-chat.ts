@@ -64,6 +64,9 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
   // Counts the conversations the visitor has left: a turn of an earlier one must not touch this one.
   const epochRef = useRef(0);
   const stopTurnRef = useRef<(() => void) | null>(null);
+  // True while the pending start must open a new conversation: a failed fresh start or renewal retries
+  // in clean, never reading another tab's remembered conversation.
+  const pendingFreshRef = useRef(false);
   // The interface's language now: a conversation that starts after an await takes the language picked meanwhile.
   const languageRef = useRef(language);
   useLayoutEffect(() => {
@@ -106,7 +109,9 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     setPhase("loading");
     announce(words.loading);
     try {
-      if (fresh) {
+      if (fresh || pendingFreshRef.current) {
+        // A fresh start or the retry of a failed one never reads the store: another tab may have remembered a conversation.
+        pendingFreshRef.current = true;
         setRemembered(false);
       } else {
         const saved = store.read();
@@ -115,6 +120,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
           try {
             const history = await api.history(saved.token);
             tokenRef.current = saved.token;
+            pendingFreshRef.current = false;
             if (history.status.state !== "active") {
               showStatus(history.status, words);
               return false;
@@ -128,9 +134,12 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
             setRemembered(false);
           }
         }
+        // No resumable conversation: the retry after a failed creation must not pick up a stored one either.
+        pendingFreshRef.current = true;
       }
       // A new conversation passes its language; otherwise the interface's when asking, so one picked meanwhile counts.
       if (!(await newSession(epochRef.current, startLanguage))) return false;
+      pendingFreshRef.current = false;
       setPhase("ready");
       return true;
     } catch (error) {
@@ -167,6 +176,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
     if (tokenRef.current !== null) store.clear(tokenRef.current);
     store.choose(undefined);
     setRemembered(false);
+    pendingFreshRef.current = true;
     tokenRef.current = null;
     setItems([]);
     setStatus(null);
@@ -214,6 +224,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       reader?.cancel().catch(() => {});
     };
     stopTurnRef.current = stop;
+    let activeEpoch = epoch;
     const turn = () => api.turn(tokenRef.current ?? "", { text, language }, abort.signal);
     try {
       let body: ReadableStream<Uint8Array>;
@@ -222,11 +233,13 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       } catch (error) {
         if (!isUnauthorized(error)) throw error;
         // Expired or foreign token: start a fresh conversation and retry once. Not if the visitor already left it.
-        if (epochRef.current !== epoch) return;
+        if (epochRef.current !== activeEpoch) return;
         const failedToken = tokenRef.current;
-        if (failedToken !== null) store.clear(failedToken);
-        setRemembered(false);
-        if (!(await newSession(epoch, language))) return patch(replyId, () => null);
+        if (failedToken === null) return;
+        // The renewal retires X and starts one shared replacement; a pending persistence renewal reuses it.
+        const renewed = await renewSession(failedToken, true);
+        if (!renewed.ok) return;
+        activeEpoch = renewed.epoch;
         body = await turn();
       }
 
@@ -239,7 +252,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         const sofar = received;
         patch(replyId, (item) => ({ ...item, text: sofar }));
       }
-      if (epochRef.current !== epoch) return;
+      if (epochRef.current !== activeEpoch) return;
       received += decoder.decode();
       // A clean end with no text is a failed generation, not an empty answer.
       if (!received) throw new StreamError("empty reply");
@@ -248,7 +261,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       // Only the whole reply, once: announcing each chunk would talk over itself.
       announce(markdownText(reply));
     } catch (error) {
-      if (epochRef.current !== epoch) return;
+      if (epochRef.current !== activeEpoch) return;
       const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
       if (inactive) {
         patch(replyId, () => null);
@@ -257,7 +270,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       // Refused before the visitor's message was stored: nothing to look up.
       const refused = error instanceof ApiError && (error.httpStatus === 429 || error.httpStatus === 401);
       const stored = refused ? { visitor: false } : await readStored(text, sentAt);
-      if (epochRef.current !== epoch) return;
+      if (epochRef.current !== activeEpoch) return;
       if (stored?.answer) {
         // Stored already: show it as the history would, and never offer to pay for it twice.
         const { text: answer, complete } = stored.answer;
@@ -270,6 +283,12 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         error instanceof ApiError && error.httpStatus === 429 ? t.rateLimited(error.retryAfter) : stored?.visitor === false ? t.error : t.noAnswer;
       setItems((list) => [...list, { id: newId(), kind: "error", text: message, retry: text }]);
       announce(partial ? `${t.incomplete}. ${message}` : message);
+    } finally {
+      if (stopTurnRef.current === stop) {
+        stopTurnRef.current = null;
+        busyRef.current = false;
+        setBusy(false);
+      }
     }
   }
 
@@ -291,12 +310,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       return retryOf === undefined ? [...kept, { id: newId(), kind: "user", text }, reply] : [...kept, reply];
     });
     const epoch = epochRef.current;
-    void runTurn(text, replyId, epoch).finally(() => {
-      if (epochRef.current !== epoch) return;
-      stopTurnRef.current = null;
-      busyRef.current = false;
-      setBusy(false);
-    });
+    void runTurn(text, replyId, epoch);
     return true;
   }
 
@@ -306,31 +320,43 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
    * rejected token, stops the turn, clears the history and shows loading before a single new session.
    * A failure leaves the chat in the normal failed state with its retry, never using the old token.
    */
-  async function renewSession(failedToken: string): Promise<boolean> {
-    if (tokenRef.current !== failedToken) return false;
+  async function renewSession(failedToken: string, preserveTurn = false): Promise<{ ok: true; epoch: number } | { ok: false }> {
+    if (tokenRef.current !== failedToken) return { ok: false };
     const epoch = ++epochRef.current;
-    stopTurnRef.current?.();
-    stopTurnRef.current = null;
-    busyRef.current = false;
-    setBusy(false);
+    pendingFreshRef.current = true;
+    if (!preserveTurn) {
+      stopTurnRef.current?.();
+      stopTurnRef.current = null;
+      busyRef.current = false;
+      setBusy(false);
+      setItems([]);
+      setStatus(null);
+      setPhase("loading");
+      announce(t.loading);
+    }
+    // Retire X before the first await: no other flow may renew it or reuse it while this one opens a session.
     store.clear(failedToken);
     tokenRef.current = null;
     setRemembered(false);
-    setItems([]);
-    setStatus(null);
-    setPhase("loading");
-    announce(t.loading);
     try {
       const opened = await newSession(epoch, languageRef.current);
-      if (!opened || epochRef.current !== epoch) return false;
+      if (!opened || epochRef.current !== epoch) return { ok: false };
+      pendingFreshRef.current = false;
       setPhase("ready");
-      return true;
+      return { ok: true, epoch };
     } catch (error) {
-      if (epochRef.current !== epoch) return false;
+      if (epochRef.current !== epoch) return { ok: false };
+      if (preserveTurn) {
+        setItems([]);
+        setStatus(null);
+        stopTurnRef.current = null;
+        busyRef.current = false;
+        setBusy(false);
+      }
       const inactive = error instanceof ApiError && error.httpStatus === 409 ? error.publicStatus : undefined;
       if (inactive) {
         showStatus(inactive);
-        return false;
+        return { ok: false };
       }
       const limited = error instanceof ApiError && error.httpStatus === 429;
       const text = limited ? t.startLimited(error.retryAfter) : t.startError;
@@ -339,7 +365,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       if (wait) setTimeout(() => setFailure({ text: t.startError, retry: true }), wait * 1000);
       setPhase("failed");
       announce(text);
-      return false;
+      return { ok: false };
     }
   }
 
@@ -383,7 +409,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
         if (isUnauthorized(error)) {
           if (tokenRef.current === token) {
             const renewed = await renewSession(token);
-            if (renewed) announce(on ? t.rememberFailed : t.forgotten);
+            if (renewed.ok) announce(on ? t.rememberFailed : t.forgotten);
           }
           return;
         }
@@ -401,7 +427,7 @@ export function useChat({ api, store, appearanceId, language, t }: Options) {
       if (!Number.isFinite(parsedExpiry) || parsedExpiry <= Date.now()) {
         if (tokenRef.current === token) {
           const renewed = await renewSession(token);
-          if (renewed) announce(on ? t.rememberFailed : t.forgotten);
+          if (renewed.ok) announce(on ? t.rememberFailed : t.forgotten);
         }
         return;
       }

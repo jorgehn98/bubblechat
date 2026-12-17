@@ -178,18 +178,8 @@ export function createSessionStore(appearanceId: string) {
     }
   }
 
-  /**
-   * Clears the entries of one conversation token, leaving another tab's remembered conversation alone.
-   * Without a token it clears both stores (only for explicit full cleanup in tests).
-   */
-  function clear(token?: string): void {
-    if (token === undefined) {
-      memory = null;
-      memoryActive = false;
-      removeKey("local");
-      removeKey("session");
-      return;
-    }
+  /** Clears the entries of one conversation token, leaving another tab's remembered conversation alone. */
+  function clear(token: string): void {
     const rawLocal = rawFrom("local");
     if (rawLocal !== null && rawLocal !== "unavailable") {
       const local = parse(rawLocal, true);

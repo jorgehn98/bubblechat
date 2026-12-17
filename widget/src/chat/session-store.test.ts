@@ -159,7 +159,7 @@ describe("session store", () => {
     store.write({ token: "tok_1", expiresAt: "2099-01-01T00:00:00Z" });
     store.choose("pt");
 
-    store.clear();
+    store.clear("tok_1");
     store.write({ token: "tok_2", expiresAt: "2099-01-01T00:00:00Z" });
 
     expect(sessionStored()).toEqual({ token: "tok_2", expiresAt: "2099-01-01T00:00:00Z", language: "pt" });
@@ -274,12 +274,12 @@ describe("conversation persistence opt-in", () => {
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
-  it("clears both storages on clear() and starts the next session unremembered", () => {
+  it("clears the conversation's stored entry on clear(token) and starts the next session unremembered", () => {
     const store = createSessionStore("app_1");
     store.configure({ days: 30 });
     store.write({ token: "tok_1", expiresAt: future(1) });
     store.remember(true, "tok_1");
-    store.clear();
+    store.clear("tok_1");
     expect(sessionStorage.getItem(KEY)).toBeNull();
     expect(localStorage.getItem(KEY)).toBeNull();
     expect(store.isRemembered("tok_1")).toBe(false);

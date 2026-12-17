@@ -1138,12 +1138,10 @@ describe("new conversation", () => {
 
     activate(newButton());
     await vi.waitFor(() => expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2"));
+    await vi.waitFor(() => expect(callsTo("POST turn")[0]?.init.signal?.aborted).toBe(true));
     refuse();
-    // Let the refused turn run its recovery, if it were to.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(callsTo("POST session")).toHaveLength(2);
+    // Once the refused turn's response has been read, it must still not have opened another session.
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(2));
     expect(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "{}").token).toBe("tok_2");
   });
 
@@ -1616,6 +1614,204 @@ describe("conversation persistence", () => {
     expect(authOf(callsTo("POST turn")[0])).toBe("Bearer tok_new");
   });
 
+  it("retries a new conversation in fresh after /session fails, without resuming another tab's remembered entry", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    routes["POST session"] = [
+      () => session("tok_1"),
+      () => json({ error: { code: "internal" } }, 500),
+      () => session("tok_new"),
+    ];
+    routes["POST turn"] = textReply("Hola.");
+    routes["GET history"] = () =>
+      json({ messages: [{ role: "user", text: "Mensaje ajeno", at: "2026-12-08T10:00:00Z", complete: true }], status: { state: "active" } });
+    await openWidget();
+    await waitForField();
+    await sendMessage("Antes");
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
+    const other = { token: "tok_other", expiresAt: inDays(20), language: "de" };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other));
+    calls = [];
+
+    activate(newButton());
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido iniciar el chat. Inténtalo de nuevo."));
+    expect(callsTo("POST session")).toHaveLength(1);
+    expect(callsTo("GET history")).toHaveLength(0);
+    expect(localEntry()).toEqual(other);
+    expect(buttonNamed("Reintentar")).toBeDefined();
+
+    activate(buttonNamed("Reintentar"));
+    await waitForField();
+
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(callsTo("GET history")).toHaveLength(0);
+    expect(text()).not.toContain("Mensaje ajeno");
+    expect(localEntry()).toEqual(other);
+    expect(sessionEntry()?.token).toBe("tok_new");
+    await sendMessage("Después");
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
+    expect(authOf(callsTo("POST turn").at(-1))).toBe("Bearer tok_new");
+  });
+
+  it("retries a failed renewal in fresh after a persistence 401, without resuming another tab's remembered entry", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    routes["POST session"] = [
+      () => session("tok_1"),
+      () => json({ error: { code: "internal" } }, 500),
+      () => session("tok_new"),
+    ];
+    routes["POST persistence"] = () => json({ error: { code: "unauthorized" } }, 401);
+    routes["POST turn"] = textReply("Hola.");
+    routes["GET history"] = () =>
+      json({ messages: [{ role: "user", text: "Mensaje ajeno", at: "2026-12-08T10:00:00Z", complete: true }], status: { state: "active" } });
+    await openWidget();
+    await waitForField();
+    const other = { token: "tok_other", expiresAt: inDays(20), language: "de" };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other));
+
+    rememberBox()?.click();
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido iniciar el chat. Inténtalo de nuevo."));
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(callsTo("GET history")).toHaveLength(0);
+    expect(localEntry()).toEqual(other);
+    expect(buttonNamed("Reintentar")).toBeDefined();
+
+    activate(buttonNamed("Reintentar"));
+    await waitForField();
+
+    expect(callsTo("POST session")).toHaveLength(3);
+    expect(callsTo("GET history")).toHaveLength(0);
+    expect(text()).not.toContain("Mensaje ajeno");
+    expect(localEntry()).toEqual(other);
+    expect(sessionEntry()?.token).toBe("tok_new");
+    await sendMessage("Después");
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
+    expect(authOf(callsTo("POST turn").at(-1))).toBe("Bearer tok_new");
+  });
+
+  it("retries in fresh after a history 401 whose new session fails, without resuming another tab's remembered entry", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    routes["POST session"] = [
+      () => json({ error: { code: "internal" } }, 500),
+      () => session("tok_new"),
+    ];
+    routes["GET history"] = () => json({ error: { code: "unauthorized" } }, 401);
+    routes["POST turn"] = textReply("Hola.");
+    const other = { token: "tok_other", expiresAt: inDays(20), language: "de" };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other));
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok_1", expiresAt: inDays(1), language: "es" }));
+    await openWidget();
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido iniciar el chat. Inténtalo de nuevo."));
+    expect(callsTo("GET history")).toHaveLength(1);
+    expect(callsTo("POST session")).toHaveLength(1);
+    expect(localEntry()).toEqual(other);
+
+    activate(buttonNamed("Reintentar"));
+    await waitForField();
+
+    expect(callsTo("GET history")).toHaveLength(1);
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(sessionEntry()?.token).toBe("tok_new");
+    expect(localEntry()).toEqual(other);
+    await sendMessage("Después");
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
+    expect(authOf(callsTo("POST turn").at(-1))).toBe("Bearer tok_new");
+  });
+
+  it("opens one replacement session when the turn's 401 arrives before the persistence 401, and resends once with the new token", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    const pendingSession = deferred();
+    const pendingPersistence = deferred();
+    const pendingTurn = deferred();
+    routes["POST session"] = [() => session("tok_1"), pendingSession.route, () => session("tok_3")];
+    routes["POST persistence"] = pendingPersistence.route;
+    routes["POST turn"] = [pendingTurn.route, textReply("Hecho.")];
+    await openWidget();
+    await waitForField();
+    await sendMessage("Primera");
+    await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(1));
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(callsTo("POST persistence")).toHaveLength(1));
+
+    pendingTurn.resolve(json({ error: { code: "unauthorized" } }, 401));
+
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(2));
+    // X is retired before the replacement request awaits.
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+    pendingPersistence.resolve(json({ error: { code: "unauthorized" } }, 401));
+    pendingSession.resolve(session("tok_new"));
+
+    await vi.waitFor(() => expect(text()).toContain("Hecho."));
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(sessionEntry()?.token).toBe("tok_new");
+    expect(callsTo("POST turn").map(authOf)).toEqual(["Bearer tok_1", "Bearer tok_new"]);
+  });
+
+  it("shows a normal failure and retry in fresh when the replacement session started by a turn 401 fails, never reusing X", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    routes["POST session"] = [
+      () => session("tok_1"),
+      () => json({ error: { code: "internal" } }, 500),
+      () => session("tok_new"),
+    ];
+    routes["POST turn"] = [() => json({ error: { code: "unauthorized" } }, 401), textReply("Hola.")];
+    routes["GET history"] = () =>
+      json({ messages: [{ role: "user", text: "Mensaje ajeno", at: "2026-12-08T10:00:00Z", complete: true }], status: { state: "active" } });
+    await openWidget();
+    await waitForField();
+    const other = { token: "tok_other", expiresAt: inDays(20), language: "de" };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other));
+    await sendMessage("Primera");
+
+    await vi.waitFor(() => expect(text()).toContain("No se ha podido iniciar el chat. Inténtalo de nuevo."));
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(callsTo("POST turn")).toHaveLength(1);
+    expect(callsTo("GET history")).toHaveLength(0);
+    expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(localEntry()).toEqual(other);
+
+    activate(buttonNamed("Reintentar"));
+    await waitForField();
+
+    expect(callsTo("POST session")).toHaveLength(3);
+    expect(callsTo("POST turn")).toHaveLength(1);
+    expect(callsTo("GET history")).toHaveLength(0);
+    expect(sessionEntry()?.token).toBe("tok_new");
+    expect(localEntry()).toEqual(other);
+    await sendMessage("Después");
+    await vi.waitFor(() => expect(text()).toContain("Hola."));
+    expect(authOf(callsTo("POST turn").at(-1))).toBe("Bearer tok_new");
+  });
+
+  it("ignores a late persistence 401 for the replaced token once a new session is installed", async () => {
+    routes["GET config"] = () => json(enabledConfig());
+    const pendingSession = deferred();
+    const pendingPersistence = deferred();
+    const pendingTurn = deferred();
+    routes["POST session"] = [() => session("tok_1"), pendingSession.route, () => session("tok_3")];
+    routes["POST persistence"] = pendingPersistence.route;
+    routes["POST turn"] = [pendingTurn.route, textReply("Hecho.")];
+    await openWidget();
+    await waitForField();
+    await sendMessage("Primera");
+    await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(1));
+    rememberBox()?.click();
+    await vi.waitFor(() => expect(callsTo("POST persistence")).toHaveLength(1));
+    pendingTurn.resolve(json({ error: { code: "unauthorized" } }, 401));
+    await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(2));
+
+    pendingSession.resolve(session("tok_Z"));
+    await vi.waitFor(() => expect(text()).toContain("Hecho."));
+    pendingPersistence.resolve(json({ error: { code: "unauthorized" } }, 401));
+    await vi.waitFor(() => expect(rememberBox()?.getAttribute("aria-disabled")).toBeNull());
+
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(sessionEntry()?.token).toBe("tok_Z");
+    expect(callsTo("POST turn").map(authOf)).toEqual(["Bearer tok_1", "Bearer tok_Z"]);
+  });
+
   it("ignores a pending turn's 401 while renewing the session and opens only one replacement session", async () => {
     routes["GET config"] = () => json(enabledConfig());
     const pendingSession = deferred();
@@ -1630,14 +1826,12 @@ describe("conversation persistence", () => {
 
     rememberBox()?.click();
     await vi.waitFor(() => expect(callsTo("POST session")).toHaveLength(2));
+    await vi.waitFor(() => expect(callsTo("POST turn")[0]?.init.signal?.aborted).toBe(true));
     pendingTurn.resolve(json({ error: { code: "unauthorized" } }, 401));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(callsTo("POST session")).toHaveLength(2);
-    expect(text()).not.toContain("Primera");
-
     pendingSession.resolve(session("tok_new"));
     await waitForField();
+    expect(callsTo("POST session")).toHaveLength(2);
+    expect(text()).not.toContain("Primera");
     expect(sessionEntry()?.token).toBe("tok_new");
     await sendMessage("Después");
     await vi.waitFor(() => expect(callsTo("POST turn")).toHaveLength(2));
