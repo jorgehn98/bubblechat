@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { INGEST_GUIDE_URL } from "@/app/(panel)/clients/[id]/_ingest";
 import { dictionary } from "@/platform/i18n";
 import { IngestTab } from "@/ui/templates/client/IngestTab";
 
@@ -18,7 +19,7 @@ describe("IngestTab", () => {
     expect(out).toContain("https://chat.example.com/api/ingest/catalogue");
     expect(out).toContain(texts.copyDocumentsUrl);
     expect(out).toContain(texts.copyCatalogueUrl);
-    expect(out).toContain("https://github.com/jorgehn98/bubblechat/blob/main/docs/guides/ingest-api.md");
+    expect(out).toContain(INGEST_GUIDE_URL);
     expect(out).toContain("bcing_q7Tz2m…");
     expect(out).toContain(texts.regenerate.trigger);
     expect(out).toContain(texts.revoke.trigger);
