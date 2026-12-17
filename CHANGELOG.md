@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-17
+
+### Added
+
+- Answer feedback (#70, #68, #67). Each bot has an «Answer feedback» setting in its Settings tab, off by default and for the admin only. When it is on, the widget shows 👍 and 👎 under each stored answer, in the bot's six languages; the visitor can change or remove the rating, and it survives a reload in the same session. The widget gets an opaque reference per answer in the `X-BubbleChat-Message-Ref` header of `turn` and in `history`, and rates it with `POST /api/widget/feedback`. Ratings count in the month's metrics (an «Answer feedback» card in the bot's summary and `feedback` in `get_metrics` of the admin MCP), reach the conversation analysis as context, appear in the transcript and in a person's data export, and go with the conversation when it is deleted.
+- A JavaScript API for the page (#57, #64). `<bubblechat-widget>` has `open()`, `close()`, `toggle()`, `send(text)` and `isOpen()` once it is ready, and emits `bubblechat:ready`, `bubblechat:opened`, `bubblechat:closed`, `bubblechat:conversation-started` and `bubblechat:contact-saved`, whose `detail` is only `{ appearanceId, language }`. Opening and sending need a click or a key press of the visitor, so a page cannot open the chat on its own. The widget loads nothing of third parties: [docs/widget-api.md](docs/widget-api.md) has examples to forward the events to GA4, Meta or Tag Manager. The server tells the widget that a contact was created in an epilogue at the end of `turn`, only when the widget asks for it. The embedded mode is postponed (#55).
+- Agent configuration versions (#60, #71). Every real save of a bot's Agent tab, and its creation, stores a complete version of the 15 agent settings. The admin sees the list from the Agent tab, compares a version with the current configuration (with a line diff of the prompt) and restores it, which adds a new version and never deletes history. Existing bots get an initial version from the migration.
+- Ingest API (#69, #72, #73). Each client can have an ingest key, created, regenerated and revoked by the admin in the client page's «API» tab and shown once. An automation such as n8n sends `POST /api/ingest/documents` to add or replace a knowledge document (a file or text, with the same replacement by name and queue as the panel) and `POST /api/ingest/catalogue` to update the catalogue from a CSV that may carry only some columns, without deleting the rows or columns it leaves out. A line with fewer cells than the header blocks the import instead of emptying stored values. The key only reaches its own client's bots, is checked again before writing, and has its own rate limit. See [docs/guides/ingest-api.md](docs/guides/ingest-api.md).
+- Proactive bubble (#62). Each appearance can show a short message next to the launcher after a delay or after the visitor has been idle, off by default, with its text per language. It writes nothing in the browser before the chat is opened, and does not come back on that page once it was opened or dismissed.
+- Model metrics (#59, #61). Every model call now records its duration and, for streamed chat, the time to the first text. The bot's summary has an admin-only card with, per model and in total for the month, the calls, the error rate, the mean and maximum latency, the time to first text, the tokens per second and the cost per call. The latency of a chat step ends when the model answers, not after the tools it calls.
+- Conversation persistence (#56, #63). An appearance can let the visitor keep the conversation across tabs and visits, off by default. A session always starts with 24 hours; only when the visitor ticks «Remember this conversation on this device» does the widget ask `POST /api/widget/persistence` for a fixed lifetime of 30 days from the conversation's start, and only after the server confirms it does it keep the token in `localStorage`. Unticking shortens it back and removes it. Each tab keeps its own conversation.
+
+### Fixed
+
+- The knowledge extraction test no longer exhausts a child's memory on every run, which left a crash report each time on hosts with systemd-coredump (#54, #58).
+- Integration tests have 15 s instead of 5 s, because an import preview may wait for Postgres's autovacuum of the staging table (#65).
+- The lockfile no longer carries esbuild 0.18, flagged by GHSA-67mh-4wv8-2f99; nothing in BubbleChat ran its development server (#66).
+
+### Upgrading
+
+- Migrations 0049 to 0056 only add tables, columns, indexes and checks: the proactive bubble and persistence options of appearances, `bot_agent_versions` (with an initial version of every existing bot), the call timings of `mdl_calls`, the ingest keys (`ing_endpoints`) and the key that created a document, the feedback setting of bots, and the reference and rating of each message. Every new option starts off. Migration 0055 builds a unique index on `cnv_messages` without `CONCURRENTLY`, so writes of messages wait for it on start: about as long as a scan of that table.
+- Going back to 1.0.19 is safe: it ignores the new tables and columns. Documents created through the ingest API show no author there, and versions, ratings and timings saved meanwhile stay in the database unused. See [Rolling back](docs/guides/deploy.md#rolling-back).
+- A site with its own Content Security Policy needs nothing new: the widget only talks to the instance's own origin.
+- The legal templates in `docs/legal/` describe the new data and recipients (ratings, the page events forwarded to the site's analytics, the persistent identifier in the visitor's browser and the ingest keys): update your copies if you use these features.
 ## [1.0.19] - 2026-12-14
 
 ### Added
